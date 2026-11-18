@@ -17,7 +17,11 @@ import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventOutboxEntry;
 import com.bytequay.agent.core.AgentEventOutboxPayload;
 import com.bytequay.agent.core.AgentEventPayload;
+import com.bytequay.agent.core.AgentEventPayload.AssistantMessage;
+import com.bytequay.agent.core.AgentEventPayload.MessageKind;
+import com.bytequay.agent.core.AgentEventPayload.MessagePhase;
 import com.bytequay.agent.core.AgentEventService;
+import com.bytequay.agent.core.AgentEventSource;
 import com.bytequay.agent.core.AgentHistoryPage;
 import com.bytequay.agent.core.AgentStorageException;
 import com.bytequay.agent.core.AgentTask;
@@ -25,12 +29,15 @@ import com.bytequay.agent.core.BlobRef;
 import com.bytequay.agent.core.EventId;
 import com.bytequay.agent.core.InvalidAgentRequestException;
 import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.UnsequencedAgentEvent;
 import com.bytequay.agent.core.store.AgentEventOutboxStore;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.TaskLogStore;
 import com.google.common.collect.ImmutableList;
 import com.google.common.math.LongMath;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
@@ -44,25 +51,40 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.Executor;
 import java.util.concurrent.Flow;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 import static java.util.Objects.requireNonNull;
 
 public final class DefaultAgentEventService
-        implements AgentEventService
+        implements AgentEventService, AutoCloseable
 {
+    private static final Logger log = LoggerFactory.getLogger(DefaultAgentEventService.class);
+    private static final int PARTIAL_WINDOW_MILLIS = 100;
+    private static final int MAX_PARTIAL_BYTES = 4096;
     private static final int REPLAY_PAGE_SIZE = 8;
 
     private final TaskLogStore logStore;
     private final AgentEventOutboxStore outboxStore;
     private final AgentTaskStore taskStore;
     private final Clock clock;
+    private final Executor afterPartialWindow;
     private final ConcurrentMap<TaskId, TaskChannel> channels = new ConcurrentHashMap<>();
+    private volatile boolean closing;
 
     public DefaultAgentEventService(TaskLogStore logStore, AgentEventOutboxStore outboxStore, AgentTaskStore taskStore, Clock clock)
     {
+        this(logStore, outboxStore, taskStore, clock, CompletableFuture.delayedExecutor(PARTIAL_WINDOW_MILLIS, TimeUnit.MILLISECONDS, Thread::startVirtualThread));
+    }
+
+    DefaultAgentEventService(TaskLogStore logStore, AgentEventOutboxStore outboxStore, AgentTaskStore taskStore, Clock clock, Executor afterPartialWindow)
+    {
+        this.afterPartialWindow = requireNonNull(afterPartialWindow, "afterPartialWindow is null");
         this.logStore = requireNonNull(logStore, "logStore is null");
         this.outboxStore = requireNonNull(outboxStore, "outboxStore is null");
         this.taskStore = requireNonNull(taskStore, "taskStore is null");
@@ -70,39 +92,97 @@ public final class DefaultAgentEventService
     }
 
     @Override
+    public void stream(TaskId taskId, TurnId turnId, AgentEventSource source, AgentEventPayload payload)
+    {
+        if (!(payload instanceof AssistantMessage message) || message.phase() != MessagePhase.PARTIAL) {
+            AgentEventService.super.stream(taskId, turnId, source, payload);
+            return;
+        }
+        requireNonNull(turnId, "turnId is null");
+        requireNonNull(source, "source is null");
+        int bytes = message.text().getBytes(StandardCharsets.UTF_8).length;
+        if (bytes >= MAX_PARTIAL_BYTES) {
+            AgentEventService.super.stream(taskId, turnId, source, payload);
+            return;
+        }
+        TaskChannel channel = channel(taskId);
+        channel.write(() -> {
+            initializeForWrite(taskId, channel);
+            Instant now = clock.instant();
+            PartialMessage pending = channel.partial;
+            if (pending == null || !pending.accepts(turnId, source, message.messageKind(), bytes, now)) {
+                flushPartial(taskId, channel);
+                pending = new PartialMessage(turnId, source, message.messageKind(), now);
+                channel.partial = pending;
+            }
+            pending.text.append(message.text());
+            pending.bytes += bytes;
+            if (closing) {
+                flushPartial(taskId, channel);
+            }
+            else if (!channel.flushScheduled) {
+                channel.flushScheduled = true;
+                afterPartialWindow.execute(() -> flushBuffered(taskId, channel));
+            }
+            return null;
+        });
+    }
+
+    private void flushBuffered(TaskId taskId, TaskChannel channel)
+    {
+        try {
+            channel.write(() -> {
+                channel.flushScheduled = false;
+                flushPartial(taskId, channel);
+                return null;
+            });
+        }
+        catch (RuntimeException failure) {
+            // Keep the text. The next write, including terminal settlement, retries it before advancing.
+            log.warn("Could not append streamed text for task {}", taskId, failure);
+        }
+    }
+
+    @Override
+    public void close()
+    {
+        closing = true;
+        channels.forEach(this::flushBuffered);
+    }
+
+    private void flushPartial(TaskId taskId, TaskChannel channel)
+    {
+        PartialMessage pending = channel.partial;
+        if (pending != null) {
+            appendDisplay(channel, new UnsequencedAgentEvent(EventId.random(), taskId, Optional.of(pending.turn), pending.source,
+                    new AssistantMessage(pending.kind, MessagePhase.PARTIAL, pending.text.toString())), pending.started);
+            channel.partial = null;
+        }
+    }
+
+    @Override
     public AgentEventEnvelope append(UnsequencedAgentEvent event)
     {
         requireNonNull(event, "event is null");
         TaskChannel channel = channel(event.taskId());
-        AgentEventEnvelope envelope;
-        List<EventSubscription> subscriptions;
-        synchronized (channel) {
-            if (!channel.writerInitialized) {
-                // Once a channel serves writes its task is known; a streamed turn appends without asking the database.
-                taskStore.require(event.taskId());
-            }
+        return channel.write(() -> {
             initializeForWrite(event.taskId(), channel);
+            flushPartial(event.taskId(), channel);
             Optional<Long> existingSequence = channel.sequenceOf(event.eventId());
             if (existingSequence.isPresent()) {
-                // Appended earlier, so its subscribers already have it; a repeat must not reach them twice.
                 return requirePersistedEnvelope(event, existingSequence.orElseThrow());
             }
-            envelope = new AgentEventEnvelope(
-                    AgentEventEnvelope.CURRENT_SCHEMA_VERSION,
-                    event.eventId(),
-                    channel.lastSequence + 1,
-                    event.taskId(),
-                    event.turnId(),
-                    event.source(),
-                    Instant.now(clock),
-                    event.payload());
-            // A display event needs no flush of its own: the next state event's flush makes it durable too.
-            logStore.appendWithoutFlush(envelope);
-            channel.appended(envelope);
-            // Display events come only from a live turn, so none of them can settle a terminal task.
-            subscriptions = handOver(channel, envelope);
-        }
-        subscriptions.forEach(EventSubscription::drain);
+            return appendDisplay(channel, event, clock.instant());
+        });
+    }
+
+    private AgentEventEnvelope appendDisplay(TaskChannel channel, UnsequencedAgentEvent event, Instant occurredAt)
+    {
+        AgentEventEnvelope envelope = new AgentEventEnvelope(AgentEventEnvelope.CURRENT_SCHEMA_VERSION, event.eventId(), channel.lastSequence + 1,
+                event.taskId(), event.turnId(), event.source(), occurredAt, event.payload());
+        // A display event needs no flush of its own: the next state event's flush makes it durable too.
+        logStore.appendWithoutFlush(envelope);
+        channel.appended(envelope);
         return envelope;
     }
 
@@ -113,51 +193,35 @@ public final class DefaultAgentEventService
         AgentEventOutboxEntry discovered = requireOutboxEntry(eventId);
         AgentTask task = taskStore.require(discovered.taskId());
         TaskChannel channel = channel(discovered.taskId());
-        AgentEventEnvelope envelope;
-        List<EventSubscription> subscriptions;
-        RuntimeException deferred = null;
-        synchronized (channel) {
+        return channel.write(() -> {
             initializeForWrite(discovered.taskId(), channel);
+            flushPartial(discovered.taskId(), channel);
             AgentEventOutboxEntry entry = requireOutboxEntry(eventId);
             if (!entry.taskId().equals(discovered.taskId())) {
                 throw new AgentStorageException("Event outbox task identity changed: " + eventId);
             }
+            AgentEventEnvelope envelope;
             if (entry.sequence().isPresent()) {
-                // Appended, marked, and handed over; only a close that an earlier failed check missed can still be owed.
                 envelope = requirePersistedEnvelope(entry, entry.sequence().orElseThrow());
-                subscriptions = completeIfSettled(task, channel);
             }
             else {
                 Optional<Long> existingSequence = channel.sequenceOf(eventId);
                 if (existingSequence.isPresent()) {
-                    // Appended and handed over before its mark was lost; the mark is what is still owed.
                     envelope = requirePersistedEnvelope(entry, existingSequence.orElseThrow());
-                    outboxStore.markAppended(eventId, envelope.sequence());
-                    subscriptions = completeIfSettled(task, channel);
                 }
                 else {
                     envelope = materialize(entry, channel.lastSequence + 1);
                     logStore.append(envelope);
                     channel.appended(envelope);
-                    subscriptions = handOver(channel, envelope);
-                    try {
-                        outboxStore.markAppended(eventId, envelope.sequence());
-                        completeIfSettled(task, channel);
-                    }
-                    catch (RuntimeException failure) {
-                        // The event is in the log and with its subscribers. A lost mark leaves a pending
-                        // row that the next drain settles without appending again, and that drain also
-                        // redoes a close check that failed here.
-                        deferred = failure;
-                    }
                 }
+                outboxStore.markAppended(eventId, envelope.sequence());
             }
-        }
-        subscriptions.forEach(EventSubscription::drain);
-        if (deferred != null) {
-            throw deferred;
-        }
-        return envelope;
+            if (shouldComplete(task)) {
+                channel.subscriptions.forEach(EventSubscription::complete);
+                channel.notifySubscribers = true;
+            }
+            return envelope;
+        });
     }
 
     @Override
@@ -215,6 +279,7 @@ public final class DefaultAgentEventService
         if (channel.writerInitialized) {
             return;
         }
+        taskStore.require(taskId);
         // lastSequence first: it validates the prefix and repairs a torn tail before anything new can be appended.
         long lastSequence = logStore.lastSequence(taskId);
         channel.sequences.clear();
@@ -312,29 +377,34 @@ public final class DefaultAgentEventService
         return task.state().terminal() && !outboxStore.hasPending(task.id());
     }
 
-    /** Advances each subscriber's durable watermark; one that is caught up takes the event itself instead of rereading it. */
-    private static List<EventSubscription> handOver(TaskChannel channel, AgentEventEnvelope envelope)
-    {
-        List<EventSubscription> subscriptions = ImmutableList.copyOf(channel.subscriptions);
-        subscriptions.forEach(subscription -> subscription.appended(envelope));
-        return subscriptions;
-    }
-
-    /** Ends every current subscription of a terminal task once nothing of its is left to drain. */
-    private List<EventSubscription> completeIfSettled(AgentTask task, TaskChannel channel)
-    {
-        if (!shouldComplete(task)) {
-            return ImmutableList.of();
-        }
-        List<EventSubscription> subscriptions = ImmutableList.copyOf(channel.subscriptions);
-        subscriptions.forEach(EventSubscription::complete);
-        return subscriptions;
-    }
-
     private static void validateCursor(long afterSequence, int limit)
     {
         if (afterSequence < 0 || limit <= 0) {
             throw new InvalidAgentRequestException("afterSequence must be non-negative and limit must be positive");
+        }
+    }
+
+    private static final class PartialMessage
+    {
+        private final TurnId turn;
+        private final AgentEventSource source;
+        private final MessageKind kind;
+        private final Instant started;
+        private final StringBuilder text = new StringBuilder();
+        private int bytes;
+
+        private PartialMessage(TurnId turn, AgentEventSource source, MessageKind kind, Instant started)
+        {
+            this.turn = turn;
+            this.source = source;
+            this.kind = kind;
+            this.started = started;
+        }
+
+        private boolean accepts(TurnId turnId, AgentEventSource nextSource, MessageKind nextKind, int nextBytes, Instant now)
+        {
+            return turn.equals(turnId) && source.equals(nextSource) && kind == nextKind
+                    && bytes + nextBytes <= MAX_PARTIAL_BYTES && now.isBefore(started.plusMillis(PARTIAL_WINDOW_MILLIS));
         }
     }
 
@@ -346,6 +416,9 @@ public final class DefaultAgentEventService
         /** Every sequence up to this one is in the log and was handed to the subscribers of its time. */
         private long lastSequence;
         private boolean writerInitialized;
+        private PartialMessage partial;
+        private boolean flushScheduled;
+        private boolean notifySubscribers;
 
         private TaskChannel(long lastSequence)
         {
@@ -361,6 +434,30 @@ public final class DefaultAgentEventService
         {
             lastSequence = envelope.sequence();
             sequences.put(envelope.eventId(), envelope.sequence());
+            subscriptions.forEach(subscription -> subscription.appended(envelope));
+            notifySubscribers = true;
+        }
+
+        /** Notify outside the lock, including when a later write or outbox mark failed after a successful append. */
+        private <T> T write(Supplier<T> action)
+        {
+            List<EventSubscription> ready = ImmutableList.of();
+            try {
+                synchronized (this) {
+                    try {
+                        return action.get();
+                    }
+                    finally {
+                        if (notifySubscribers) {
+                            ready = ImmutableList.copyOf(subscriptions);
+                            notifySubscribers = false;
+                        }
+                    }
+                }
+            }
+            finally {
+                ready.forEach(EventSubscription::drain);
+            }
         }
 
         private synchronized void remove(EventSubscription subscription)

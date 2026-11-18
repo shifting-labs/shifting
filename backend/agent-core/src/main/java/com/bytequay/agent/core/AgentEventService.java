@@ -14,6 +14,7 @@
 package com.bytequay.agent.core;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.concurrent.Flow;
 
@@ -37,6 +38,12 @@ public interface AgentEventService
      * @throws AgentStorageException when the append fails
      */
     AgentEventEnvelope append(UnsequencedAgentEvent event);
+
+    /** Streams provider display output. Adjacent fragments of the same message may share a persisted envelope. */
+    default void stream(TaskId taskId, TurnId turnId, AgentEventSource source, AgentEventPayload payload)
+    {
+        append(new UnsequencedAgentEvent(EventId.random(), taskId, Optional.of(turnId), source, payload));
+    }
 
     /**
      * Drains one committed state-coupled event to the task log and subscribers.

@@ -19,6 +19,7 @@ import com.bytequay.agent.core.AgentEventOutboxPayload;
 import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.AgentEventPayload.MessageKind;
 import com.bytequay.agent.core.AgentEventPayload.MessagePhase;
+import com.bytequay.agent.core.AgentEventSource;
 import com.bytequay.agent.core.AgentHistoryPage;
 import com.bytequay.agent.core.AgentStorageException;
 import com.bytequay.agent.core.AgentTask;
@@ -27,6 +28,7 @@ import com.bytequay.agent.core.EventId;
 import com.bytequay.agent.core.InvalidAgentRequestException;
 import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.UnsequencedAgentEvent;
 import com.bytequay.agent.core.store.TaskLogStore;
 import com.bytequay.agent.spi.AgentLaneId;
@@ -42,6 +44,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -93,6 +96,101 @@ class TestDefaultAgentEventService
                 AgentPermissionPolicy.AUTO,
                 NOW);
         taskStore.insert(task);
+    }
+
+    @Test
+    void groupsStreamedTextThroughItsDeadlineAndBeforeTerminalSettlement()
+    {
+        ArrayDeque<Runnable> timers = new ArrayDeque<>();
+        service = new DefaultAgentEventService(logStore, outboxStore, taskStore, Clock.fixed(NOW, ZoneOffset.UTC), timers::add);
+        TestSubscriber subscriber = new TestSubscriber(logStore, outboxStore);
+        service.subscribe(task.id(), 0).subscribe(subscriber);
+        subscriber.request(Long.MAX_VALUE);
+        TurnId turn = TurnId.random();
+        for (int i = 0; i < 100; i++) {
+            service.stream(task.id(), turn, root(), partial("x"));
+        }
+        assertThat(timers).hasSize(1);
+        assertThat(logStore.events).isEmpty();
+        timers.remove().run();
+        assertThat(subscriber.events()).extracting(AgentEventEnvelope::payload).containsExactly(partial("x".repeat(100)));
+
+        service.stream(task.id(), turn, root(), partial("interrupted text"));
+        AgentEventOutboxEntry terminal = inlineOutbox("terminal");
+        outboxStore.insert(terminal);
+        taskStore.put(failedTask());
+        service.drain(terminal.eventId());
+        timers.remove().run();
+
+        assertThat(subscriber.events()).extracting(AgentEventEnvelope::sequence).containsExactly(1L, 2L, 3L);
+        assertThat(subscriber.events().get(1).payload()).isEqualTo(partial("interrupted text"));
+        assertThat(subscriber.events().getLast().eventId()).isEqualTo(terminal.eventId());
+        assertThat(subscriber.events()).containsExactlyElementsOf(service.readAfter(task.id(), 0, 10));
+        assertThat(subscriber.observedUnpersistedEvent()).isFalse();
+        assertThat(subscriber.completed()).isTrue();
+    }
+
+    @Test
+    void separatesMessagesBySourceKindTurnAndUtf8SizeAndFlushesOnClose()
+    {
+        ArrayDeque<Runnable> timers = new ArrayDeque<>();
+        service = new DefaultAgentEventService(logStore, outboxStore, taskStore, Clock.fixed(NOW, ZoneOffset.UTC), timers::add);
+        TurnId turn = TurnId.random();
+        TurnId next = TurnId.random();
+        AgentEventSource item = new AgentEventSource(Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of("item"), Optional.empty());
+        AgentEventPayload commentary = new AgentEventPayload.AssistantMessage(MessageKind.COMMENTARY, MessagePhase.PARTIAL, "comment");
+        service.stream(task.id(), turn, root(), partial("first"));
+        service.stream(task.id(), turn, item, partial("second"));
+        service.stream(task.id(), turn, item, commentary);
+        service.stream(task.id(), turn, item, partial("third"));
+        service.stream(task.id(), next, item, partial("€".repeat(1365)));
+        service.stream(task.id(), next, item, partial("€"));
+        AgentEventPayload error = new AgentEventPayload.Error("FAILED", "error", false);
+        service.stream(task.id(), next, item, error);
+        service.stream(task.id(), next, item, partial("last"));
+        service.close();
+        timers.remove().run();
+
+        assertThat(logStore.events).extracting(AgentEventEnvelope::payload)
+                .containsExactly(partial("first"), partial("second"), commentary, partial("third"), partial("€".repeat(1365)), partial("€"), error, partial("last"));
+        assertThat(logStore.events.get(1).source()).isEqualTo(item);
+        assertThat(logStore.events.get(4).turnId()).contains(next);
+    }
+
+    @Test
+    void retriesBufferedTextAfterAWriteFailureBeforePublishingLaterEvents()
+    {
+        ArrayDeque<Runnable> timers = new ArrayDeque<>();
+        service = new DefaultAgentEventService(logStore, outboxStore, taskStore, Clock.fixed(NOW, ZoneOffset.UTC), timers::add);
+        service.stream(task.id(), TurnId.random(), root(), partial("keep this"));
+        logStore.failNextAppend = true;
+        assertThatThrownBy(() -> service.append(event("boundary"))).isInstanceOf(AgentStorageException.class);
+        assertThat(logStore.events).isEmpty();
+        timers.remove().run();
+        service.append(event("boundary"));
+        assertThat(logStore.events).extracting(AgentEventEnvelope::payload).containsExactly(partial("keep this"), event("boundary").payload());
+    }
+
+    @Test
+    void aFailedShutdownFlushLeavesOtherTasksAbleToSave()
+    {
+        ArrayDeque<Runnable> timers = new ArrayDeque<>();
+        service = new DefaultAgentEventService(logStore, outboxStore, taskStore, Clock.fixed(NOW, ZoneOffset.UTC), timers::add);
+        AgentTask other = created(TaskId.random(), Optional.empty(), false, "Other", AgentLaneId.CODEX_CLI,
+                new RepositoryIdentity("bytequay", "sample"), Path.of("/tmp/other-worktree"), AgentPermissionPolicy.AUTO, NOW);
+        taskStore.insert(other);
+        service.stream(task.id(), TurnId.random(), root(), partial("one"));
+        service.stream(other.id(), TurnId.random(), root(), partial("two"));
+        logStore.failNextAppend = true;
+        service.close();
+        assertThat(logStore.events).hasSize(1);
+        timers.forEach(Runnable::run);
+        assertThat(logStore.events).extracting(AgentEventEnvelope::payload).containsExactlyInAnyOrder(partial("one"), partial("two"));
+    }
+
+    private static AgentEventPayload.AssistantMessage partial(String text)
+    {
+        return new AgentEventPayload.AssistantMessage(MessageKind.ANSWER, MessagePhase.PARTIAL, text);
     }
 
     @Test

@@ -29,7 +29,6 @@ import com.bytequay.agent.core.EventId;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.TurnSubagents;
-import com.bytequay.agent.core.UnsequencedAgentEvent;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.ProviderUsageSample;
@@ -173,7 +172,7 @@ final class AgentTurnEventRouter
         if (!launchedTurn.test(boundTurnId)) {
             throw new AgentConflictException("Task has no active turn: " + taskId);
         }
-        eventService.append(new UnsequencedAgentEvent(EventId.random(), taskId, Optional.of(boundTurnId), logged.orElseThrow().source(), logged.orElseThrow().payload()));
+        eventService.stream(taskId, boundTurnId, logged.orElseThrow().source(), logged.orElseThrow().payload());
         if (event instanceof AgentEvent.ToolCall call && call.activity() == AgentEvent.Activity.COMPLETED && call.source().isRoot()) {
             call.output().ifPresent(output -> confirmDevelopmentResult(taskId, boundTurnId, call, output));
         }
