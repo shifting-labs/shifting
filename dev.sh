@@ -126,19 +126,6 @@ session_token="${BYTEQUAY_DESKTOP_SESSION_TOKEN:-}"
 if [[ -z "$session_token" ]]; then
   session_token="$(/usr/bin/uuidgen | tr -d '-')$(/usr/bin/uuidgen | tr -d '-')"
 fi
-mkdir -p "$SESSION_DIRECTORY"
-# --reset-data parks the runtime database in a timestamped backup directory and
-# lets Hibernate create a fresh one; Hibernate's schema update never rewrites an
-# existing CHECK constraint, so an incompatible model change needs this. Cloned
-# repositories and the Codex home are kept.
-if [[ "$reset_data" == true ]]; then
-  backup="$SESSION_DIRECTORY/database-backup-$(date +%Y%m%dT%H%M%S)"
-  mkdir -p "$backup"
-  mv "$SESSION_DIRECTORY"/bytequay-*.db* "$backup"/ 2>/dev/null || true
-  echo "[dev] runtime database moved to $backup"
-fi
-(umask 077 && printf '%s\n' "$session_token" > "$SESSION_TOKEN_FILE")
-chmod 600 "$SESSION_TOKEN_FILE"
 export BYTEQUAY_DESKTOP_SESSION_TOKEN="$session_token"
 
 if [[ ! -d "$ROOT/frontend/node_modules" ]]; then
@@ -181,6 +168,9 @@ echo "[dev] starting backend (Spring Boot prefers :9527, then an available OS-as
 # restores. The session makes the JVM a group leader for cleanup().
 JVM_ARGS=(--enable-native-access=ALL-UNNAMED -Xmx2000m -Xms64m -XX:MaxMetaspaceSize=256m -XX:ReservedCodeCacheSize=128m -XX:+ExitOnOutOfMemoryError
     -XX:G1PeriodicGCInterval=60000 -XX:-G1PeriodicGCInvokesConcurrent -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30 -XX:GCTimeRatio=4 -XX:ParallelGCThreads=4 -XX:ConcGCThreads=1)
+if [[ "$reset_data" == true ]]; then
+  JVM_ARGS+=(-Dbytequay.dev.reset-data=true)
+fi
 # Maven replaces the target JAR during later builds. Keep the running JVM's
 # lazy-loaded classes on an unchanged copy until this dev session exits.
 backend_runtime_dir="$(mktemp -d "${TMPDIR:-/tmp}/bytequay-backend.XXXXXX")" || exit 1
@@ -195,6 +185,9 @@ pids+=("$backend_pid")
 if ! wait_for_backend; then
   exit 1
 fi
+mkdir -p "$SESSION_DIRECTORY" || exit 1
+(umask 077 && printf '%s\n' "$session_token" > "$SESSION_TOKEN_FILE") || exit 1
+chmod 600 "$SESSION_TOKEN_FILE" || exit 1
 export BYTEQUAY_BACKEND_PORT="$backend_port"
 echo "[dev] backend ready at http://127.0.0.1:$backend_port"
 

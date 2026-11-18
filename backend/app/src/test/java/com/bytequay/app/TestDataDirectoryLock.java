@@ -69,4 +69,24 @@ class TestDataDirectoryLock
 
         assertThat(DataDirectoryLock.acquire(directory, Duration.ofSeconds(10))).isTrue();
     }
+
+    @Test
+    void resetKeepsTheDatabaseAndItsWalTogetherInOneBackup()
+            throws Exception
+    {
+        Path database = Files.writeString(directory.resolve("bytequay-fixture.db"), "db");
+        Path wal = Files.writeString(directory.resolve("bytequay-fixture.db-wal"), "wal");
+        Path settings = Files.writeString(directory.resolve("other-settings"), "settings");
+
+        ByteQuayApplication.backUpDatabases(directory);
+
+        try (var entries = Files.list(directory)) {
+            Path backup = entries.filter(Files::isDirectory).findFirst().orElseThrow();
+            assertThat(backup.resolve(database.getFileName())).hasContent("db");
+            assertThat(backup.resolve(wal.getFileName())).hasContent("wal");
+        }
+        assertThat(database).doesNotExist();
+        assertThat(wal).doesNotExist();
+        assertThat(settings).hasContent("settings");
+    }
 }

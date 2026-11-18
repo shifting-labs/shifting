@@ -25,6 +25,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+
+import static java.nio.file.StandardCopyOption.COPY_ATTRIBUTES;
 
 @SpringBootApplication
 @Import(SqlitePersistenceConfiguration.class)
@@ -46,10 +50,51 @@ public final class ByteQuayApplication
         // The previous backend drains requests for at most spring.lifecycle.timeout-per-shutdown-phase after a quit.
         if (!DataDirectoryLock.acquire(dbDir, Duration.ofSeconds(20))) {
             System.exit(1);
+            return;
+        }
+        if (Boolean.getBoolean("bytequay.dev.reset-data")) {
+            backUpDatabases(dbDir);
         }
         SpringApplication application = new SpringApplication(ByteQuayApplication.class);
         // Runs once the properties resolve and before any bean exists, so nothing has a workspace open while it moves.
         application.addListeners(new WorkspaceRootMove());
         application.run(args);
+    }
+
+    static void backUpDatabases(Path directory)
+            throws IOException
+    {
+        List<Path> files = new ArrayList<>();
+        try (var databases = Files.newDirectoryStream(directory, "bytequay-*.db*")) {
+            databases.forEach(files::add);
+        }
+        if (files.isEmpty()) {
+            return;
+        }
+        Path backup = Files.createTempDirectory(directory, "database-backup-");
+        // Keep a complete copy before unlinking any file, including SQLite's WAL.
+        for (Path file : files) {
+            Files.copy(file, backup.resolve(file.getFileName()), COPY_ATTRIBUTES);
+        }
+        List<Path> removed = new ArrayList<>();
+        try {
+            for (Path file : files) {
+                Files.delete(file);
+                removed.add(file);
+            }
+        }
+        catch (IOException failure) {
+            IOException resetFailure = new IOException("Database reset failed; a complete backup is in " + backup, failure);
+            for (Path file : removed) {
+                try {
+                    Files.copy(backup.resolve(file.getFileName()), file, COPY_ATTRIBUTES);
+                }
+                catch (IOException restoreFailure) {
+                    resetFailure.addSuppressed(restoreFailure);
+                }
+            }
+            throw resetFailure;
+        }
+        log.info("Runtime database backed up to {}", backup);
     }
 }

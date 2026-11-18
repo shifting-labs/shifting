@@ -37,6 +37,7 @@ sleep "${BYTEQUAY_TEST_BUILD_DELAY:-0}"
 exit "${BYTEQUAY_TEST_BUILD_STATUS:-0}"
 ''')
         self.command("java", '''
+printf '%s\n' "$@" > "$BYTEQUAY_TEST_ROOT/java.args"
 echo 19527 > "$BYTEQUAY_BACKEND_PORT_FILE"
 echo "test backend started"
 exec sleep 120
@@ -49,9 +50,9 @@ exec sleep 120
         path.write_text(f"#!/bin/bash\n{body}\n")
         path.chmod(0o755)
 
-    def start(self, **overrides):
+    def start(self, *arguments, **overrides):
         process = subprocess.Popen(
-            ["bash", str(self.root / "dev.sh")],
+            ["bash", str(self.root / "dev.sh"), *arguments],
             env={**self.env, **overrides},
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -86,6 +87,19 @@ exec sleep 120
         self.assertIn("[dev] error: backend build failed", output)
         self.assertNotIn("test backend started", output)
         self.assertNotIn("test frontend started", output)
+
+    def test_reset_is_forwarded_to_java_without_touching_the_database(self):
+        data = self.root / "data"
+        data.mkdir()
+        database = data / "bytequay-fixture.db"
+        database.write_text("fixture database")
+
+        process = self.start("--reset-data")
+        output, _ = process.communicate(timeout=15)
+
+        self.assertEqual(process.returncode, 0, output)
+        self.assertIn("-Dbytequay.dev.reset-data=true", (self.root / "java.args").read_text().splitlines())
+        self.assertEqual(database.read_text(), "fixture database")
 
     def test_interrupt_stops_build(self):
         process = self.start(BYTEQUAY_TEST_BUILD_DELAY="120")
