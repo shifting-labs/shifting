@@ -124,7 +124,7 @@ struct GitLabClient: HostingClient {
   func timeline(repository: String, number: Int, after: String?) async throws -> HostingTimelinePage {
     let (data, response) = try await get(repository, "merge_requests/\(number)/discussions", page: after)
     let discussions = try HostingHTTP.decode([Discussion].self, from: data)
-    return HostingTimelinePage(events: discussions.compactMap(\.event), next: Self.next(response))
+    return HostingTimelinePage(events: discussions.compactMap(\.event), next: Self.next(response), threads: discussions.compactMap(\.thread))
   }
 
   func files(repository: String, number: Int, after: String?) async throws -> HostingFilePage {
@@ -313,11 +313,17 @@ struct GitLabClient: HostingClient {
     let id: String
     let notes: [Note]
 
+    /// A diff note with every reply; one on a new line is on the RIGHT, one only on an old line on the LEFT.
+    var thread: HostingThread? {
+      guard let first = notes.first, first.type == "DiffNote", let position = first.position, let path = position.newPath ?? position.oldPath else { return nil }
+      return HostingThread(path: path, line: position.newLine ?? position.oldLine, resolved: first.resolved ?? false, outdated: false,
+                           comments: notes.map { HostingComment(actor: $0.author?.username ?? "ghost", body: $0.body, at: $0.createdAt) },
+                           side: position.newLine == nil ? "LEFT" : "RIGHT")
+    }
+
     var event: HostingEvent? {
       guard let first = notes.first else { return nil }
-      if first.type == "DiffNote", let position = first.position, let path = position.newPath ?? position.oldPath {
-        let thread = HostingThread(path: path, line: position.newLine ?? position.oldLine, resolved: first.resolved ?? false, outdated: false,
-                                   comments: notes.map { HostingComment(actor: $0.author?.username ?? "ghost", body: $0.body) })
+      if let thread {
         return HostingEvent(id: id, event: "review_comment", actor: first.author?.username, at: first.createdAt, body: "", thread: thread)
       }
       // System notes are GitLab's activity lines, such as approvals, merges, and review requests.

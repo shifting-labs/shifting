@@ -170,20 +170,24 @@ enum HostedPullRequests {
   static func discussion(_ page: HostingTimelinePage, repository: Repository, number: Int, head: String, page index: Int, now: Date) -> ReadPRDiscussion {
     let events = page.events.enumerated().map { offset, event in
       let (body, shortened) = bounded(event.body, 16 * 1024)
-      let thread = event.thread.map { thread in
-        ReadPRThread(path: bounded(thread.path, 2048).0, line: thread.line, side: nil, resolved: thread.resolved, outdated: thread.outdated,
-                     comments: thread.comments.prefix(50).map {
-                       let (text, cut) = bounded($0.body, 16 * 1024)
-                       return ReadPRComment(id: nil, actor: $0.actor, at: nil, body: text, truncated: cut)
-                     }, truncated: thread.comments.count > 50)
-      }
+      let thread = event.thread.map(readThread)
       // Hosts name events with strings; a stable number per page position is enough for display.
       return ReadPREvent(id: Int64((index - 1) * 1000 + offset + 1), event: event.event, actor: event.actor, at: event.at.map(millis), body: body,
                          thread: thread, truncated: shortened, subject: event.subject, reactions: Array(event.reactions.prefix(8)))
     }
+    // Every page reads the threads; the first keeps them, for the files' diffs.
     return ReadPRDiscussion(version: 1, generatedAt: millis(now), workspaceID: repository.workspace.id, hostingAccountID: repository.accountID,
                             hostingRepositoryID: repository.repositoryID, number: number, expectedHead: head, validatedAt: millis(now), stale: false,
-                            page: index, pageSize: pageSize, events: events, hasNext: page.next != nil, truncated: events.contains(where: \.truncated))
+                            page: index, pageSize: pageSize, events: events, hasNext: page.next != nil, truncated: events.contains(where: \.truncated),
+                            threads: index == 1 ? page.threads.prefix(100).map(readThread) : nil)
+  }
+
+  private static func readThread(_ thread: HostingThread) -> ReadPRThread {
+    ReadPRThread(path: bounded(thread.path, 2048).0, line: thread.line, side: thread.side, resolved: thread.resolved, outdated: thread.outdated,
+                 comments: thread.comments.prefix(50).map {
+                   let (text, cut) = bounded($0.body, 16 * 1024)
+                   return ReadPRComment(id: nil, actor: $0.actor, at: $0.at.map(millis), body: text, truncated: cut)
+                 }, truncated: thread.comments.count > 50)
   }
 
   static func files(_ page: HostingFilePage, repository: Repository, number: Int, head: String, page index: Int, now: Date) -> ReadPRFiles {

@@ -58,10 +58,14 @@ struct ReadPRDiscussion: Decodable, Equatable, Sendable, ReadPRSection {
   let events: [ReadPREvent]
   let hasNext: Bool
   let truncated: Bool
+  /// Every review thread with all its replies, read with the first page on this iPhone; the files' diffs show them.
+  var threads: [ReadPRThread]?
 
   func validate(workspaceID: String, number: Int, expectedHead: String, page: Int, pageSize: Int) throws {
     try validateScope(workspaceID: workspaceID, number: number, expectedHead: expectedHead)
     guard self.page == page, self.pageSize == pageSize, events.count <= pageSize else { throw PairingError.invalidData }
+    try ReadBounds.count(threads ?? [], 100)
+    try threads?.forEach { try $0.validate() }
     try ReadBounds.count(events, 50)
     try ReadBounds.unique(events.map(\.id))
     try events.forEach { try $0.validate() }
@@ -195,7 +199,7 @@ struct ReadPRThread: Decodable, Equatable, Sendable {
     if let side {
       guard ["LEFT", "RIGHT"].contains(side) else { throw PairingError.invalidData }
     }
-    try ReadBounds.count(comments, 10)
+    try ReadBounds.count(comments, 50)
     try comments.forEach { try $0.validate() }
   }
 }

@@ -73,8 +73,11 @@ struct GitLabClientTests {
     #expect(page.next == nil)
     #expect(page.events.map(\.event) == ["commented", "activity", "review_comment"])
     #expect(page.events.first?.body == "Looks close\n\nexample-user: Thanks")
-    #expect(page.events.last?.thread == HostingThread(path: "src/parser.c", line: 12, resolved: true, outdated: false,
-                                                      comments: [HostingComment(actor: "example-user", body: "Rename this")]))
+    let thread = HostingThread(path: "src/parser.c", line: 12, resolved: true, outdated: false,
+                               comments: [HostingComment(actor: "example-user", body: "Rename this", at: Date(timeIntervalSince1970: 1_999_998_180))], side: "RIGHT")
+    #expect(page.events.last?.thread == thread)
+    // The diff's threads, with every reply.
+    #expect(page.threads == [thread])
   }
 
   @Test func diffsCountChangedLinesAndNameDeletedFilesByTheirOldPath() async throws {

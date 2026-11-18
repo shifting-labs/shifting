@@ -162,7 +162,10 @@ struct GitHubClientTests {
     let token = HostingStub.route { _ in
       StubResponse(json: """
       {"data": {"repository": {"pullRequest": {
-        "reviewThreads": {"nodes": [{"isResolved": true, "comments": {"nodes": [{"id": "comment-1"}]}}, {"isResolved": false, "comments": {"nodes": [{"id": "comment-2"}]}}]},
+        "reviewThreads": {"nodes": [{"isResolved": true, "isOutdated": false, "path": "src/App.swift", "line": 10, "diffSide": "RIGHT",
+                                     "comments": {"nodes": [{"id": "comment-1", "body": "Rename this", "createdAt": "2033-05-18T03:05:00Z", "author": {"login": "example-user"}},
+                                                            {"id": "comment-9", "body": "Renamed", "createdAt": null, "author": null}]}},
+                                    {"isResolved": false, "isOutdated": true, "path": "src/App.swift", "line": null, "diffSide": "LEFT", "comments": {"nodes": [{"id": "comment-2"}]}}]},
         "timelineItems": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": [
           {"__typename": "IssueComment", "id": "issue-1", "author": {"login": "author-user"}, "createdAt": "2033-05-18T03:00:00Z", "body": "Ready for review",
            "reactionGroups": [{"content": "THUMBS_UP", "viewerHasReacted": true, "reactors": {"totalCount": 2}}, {"content": "EYES", "viewerHasReacted": false, "reactors": {"totalCount": 0}}]},
@@ -183,6 +186,9 @@ struct GitHubClientTests {
     #expect(page.events[5].body == "reviewers")
     #expect(page.events[2].thread?.resolved == true && page.events[3].thread?.resolved == false && page.events[3].thread?.outdated == true)
     #expect(page.events[4].thread?.comments.first?.actor == "ghost")
+    // Every thread with all its replies, for the files' diffs; an outdated one keeps no line.
+    #expect(page.threads.map(\.line) == [10, nil] && page.threads.map(\.side) == ["RIGHT", "LEFT"] && page.threads.map(\.outdated) == [false, true])
+    #expect(page.threads.first?.comments.map(\.actor) == ["example-user", "ghost"] && page.threads.first?.comments.last?.body == "Renamed")
     #expect(page.events[0].subject == "issue-1" && page.events[0].reactions == [HostingReaction(content: "THUMBS_UP", count: 2, mine: true)])
     #expect(page.events[2].subject == "comment-1" && page.events[2].reactions.isEmpty)
   }

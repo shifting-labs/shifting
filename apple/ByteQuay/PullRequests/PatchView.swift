@@ -14,51 +14,135 @@
 import ByteQuaySync
 import SwiftUI
 
-/// One file's diff: the path, then each hunk with its header, line numbers, signs and wrapped code.
+/// One file's diff: the path, then each hunk with its header, line numbers, signs and wrapped code. Lines with review threads
+/// carry a marker that opens them under the line; threads whose line is gone sit above the diff.
 struct PatchView: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   let route: PatchRoute
+  /// Lines whose threads show, by their place in the diff.
+  @State private var open: Set<Int> = []
+  @State private var placedLine = false
 
   var body: some View {
     let state = sync.reads.state(query, macID: route.pullRequest.macID)
+    let threads = threads
     VStack(spacing: 0) {
       NavHeader(title: (route.path as NSString).lastPathComponent, subtitle: "+\(route.additions) −\(route.deletions)") { BackButton() } trailing: { EmptyView() }
-      ScrollView {
-        // Lazy: a long diff builds only the lines on screen.
-        LazyVStack(alignment: .leading, spacing: 0) {
-          Text(route.path).bqFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 10)
-          if case let .pullRequestPatch(value) = state.data, let patch = value.patch {
-            ForEach(Array(Self.lines(patch).enumerated()), id: \.offset) { _, line in
-              row(line)
-            }
-          } else if let message = (state.data == nil ? state.message : nil) ?? unavailable(state.data) {
-            VStack(spacing: 12) {
-              Text(message).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg2).multilineTextAlignment(.center)
-              Button("Try again") {
-                Task {
-                  await sync.release(query, macID: route.pullRequest.macID)
-                  await sync.load(query, macID: route.pullRequest.macID, store: store, forceRefresh: true)
+      ScrollViewReader { scroller in
+        ScrollView {
+          // Lazy: a long diff builds only the lines on screen.
+          LazyVStack(alignment: .leading, spacing: 0) {
+            Text(route.path).bqFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 10)
+            if case let .pullRequestPatch(value) = state.data, let patch = value.patch {
+              let lines = Self.lines(patch)
+              let placed = Self.place(threads, in: lines)
+              if !placed.elsewhere.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                  Text("Comments on earlier code").bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+                  ForEach(placed.elsewhere.indices, id: \.self) { index in
+                    ReviewThreadCard(thread: placed.elsewhere[index], repository: route.pullRequest.repository)
+                  }
                 }
+                .padding(.horizontal, 16).padding(.bottom, 12)
               }
-              .buttonStyle(BQButtonStyle(fill: false))
+              ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                let here = placed.byLine[index] ?? []
+                VStack(alignment: .leading, spacing: 0) {
+                  row(line, threads: here.count, open: open.contains(index)) {
+                    if open.contains(index) {
+                      open.remove(index)
+                    } else {
+                      open.insert(index)
+                    }
+                  }
+                  if open.contains(index) {
+                    VStack(alignment: .leading, spacing: 8) {
+                      ForEach(here.indices, id: \.self) { item in
+                        ReviewThreadCard(thread: here[item], repository: route.pullRequest.repository)
+                      }
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                  }
+                }
+                .id(index)
+              }
+              .onAppear { reveal(lines: lines, placed: placed, scroller: scroller) }
+              .onChange(of: placed.byLine.count) { reveal(lines: lines, placed: placed, scroller: scroller) }
+            } else if let message = (state.data == nil ? state.message : nil) ?? unavailable(state.data) {
+              VStack(spacing: 12) {
+                Text(message).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg2).multilineTextAlignment(.center)
+                Button("Try again") {
+                  Task {
+                    await sync.release(query, macID: route.pullRequest.macID)
+                    await sync.load(query, macID: route.pullRequest.macID, store: store, forceRefresh: true)
+                  }
+                }
+                .buttonStyle(BQButtonStyle(fill: false))
+              }
+              .frame(maxWidth: .infinity).padding(.top, 60).padding(.horizontal, 24)
+            } else {
+              HStack(spacing: 8) {
+                Spinner(size: 16)
+                Text("Loading the diff")
+              }
+              .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).frame(maxWidth: .infinity).padding(.top, 60)
             }
-            .frame(maxWidth: .infinity).padding(.top, 60).padding(.horizontal, 24)
-          } else {
-            HStack(spacing: 8) {
-              Spinner(size: 16)
-              Text("Loading the diff")
-            }
-            .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).frame(maxWidth: .infinity).padding(.top, 60)
           }
+          .padding(.bottom, 40)
         }
-        .padding(.bottom, 40)
       }
     }
     .background(BQ.page)
     .toolbar(.hidden, for: .navigationBar)
     .hidesTabBar()
-    .modifier(ReadPolling(addresses: store.isPreview ? [] : [ReadAddress(macID: route.pullRequest.macID, query: query)]))
+    .modifier(ReadPolling(addresses: store.isPreview ? [] : [ReadAddress(macID: route.pullRequest.macID, query: query),
+                                                             ReadAddress(macID: route.pullRequest.macID, query: discussion)]))
+  }
+
+  private var discussion: ReadQuery {
+    PullRequestScreen.discussionQuery(route.pullRequest, head: route.head)
+  }
+
+  /// This file's review threads, from the conversation's first page.
+  private var threads: [ReadPRThread] {
+    guard case let .pullRequestDiscussion(value) = sync.reads.state(discussion, macID: route.pullRequest.macID).data else { return [] }
+    return (value.threads ?? []).filter { $0.path == route.path }
+  }
+
+  /// Opened from a review comment: its line's threads show and the diff scrolls to them, once.
+  private func reveal(lines: [Line], placed: Placed, scroller: ScrollViewProxy) {
+    guard !placedLine, let line = route.line,
+          let index = placed.byLine.keys.sorted().first(where: { lines[$0].number == line }) ?? lines.firstIndex(where: { $0.kind != .removed && $0.number == line })
+    else { return }
+    placedLine = true
+    if placed.byLine[index] != nil {
+      open.insert(index)
+    }
+    Task { @MainActor in
+      withAnimation { scroller.scrollTo(index, anchor: .center) }
+    }
+  }
+
+  struct Placed {
+    /// Threads under the diff line they sit on, by the line's place.
+    var byLine: [Int: [ReadPRThread]] = [:]
+    /// Threads on code the diff no longer has.
+    var elsewhere: [ReadPRThread] = []
+  }
+
+  /// A thread sits on the new file's line, or on a removed line when it is on the old side.
+  nonisolated static func place(_ threads: [ReadPRThread], in lines: [Line]) -> Placed {
+    var placed = Placed()
+    for thread in threads {
+      let old = thread.side == "LEFT"
+      if let line = thread.line, let index = lines.firstIndex(where: { $0.number == line && (old ? $0.kind == .removed : $0.kind == .added || $0.kind == .context) }) {
+        placed.byLine[index, default: []].append(thread)
+      } else {
+        placed.elsewhere.append(thread)
+      }
+    }
+    return placed
   }
 
   private var query: ReadQuery {
@@ -70,21 +154,37 @@ struct PatchView: View {
     return value.unavailableReason ?? String(localized: "This file has no text diff.")
   }
 
-  @ViewBuilder private func row(_ line: Line) -> some View {
+  @ViewBuilder private func row(_ line: Line, threads: Int, open: Bool, toggle: @escaping () -> Void) -> some View {
     switch line.kind {
     case .hunk:
       Text(line.text).bqFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(BQ.info)
         .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 52).padding(.trailing, 16).padding(.vertical, 8).background(BQ.infoTint)
     case .added, .removed, .context:
-      HStack(alignment: .top, spacing: 8) {
+      let code = HStack(alignment: .top, spacing: 8) {
         Text(line.number.map(String.init) ?? "").foregroundStyle(BQ.fg2).frame(width: 30, alignment: .trailing)
         Text(line.kind == .added ? "+" : line.kind == .removed ? "−" : " ").foregroundStyle(BQ.fg2).frame(width: 10)
         Text(verbatim: line.text).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
+        if threads > 0 {
+          // Review comments on this line: a tap shows or hides them.
+          HStack(spacing: 3) {
+            DesignIcon("message-square", size: 12)
+            Text(verbatim: "\(threads)")
+          }
+          .bqFont(12, 16, weight: .semibold, mono: false, relativeTo: .caption).foregroundStyle(open ? .white : BQ.info)
+          .padding(.horizontal, 6).frame(minHeight: 20).background(open ? BQ.info : BQ.infoTint, in: Capsule())
+        }
       }
       .bqFont(13, 20, mono: true, relativeTo: .footnote)
       .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 1)
       .background(line.kind == .added ? BQ.okTint : line.kind == .removed ? BQ.badTint : .clear)
-      .accessibilityElement(children: .combine)
+      if threads > 0 {
+        Button(action: toggle) { code.contentShape(Rectangle()) }
+          .buttonStyle(.plain)
+          .accessibilityElement(children: .combine)
+          .accessibilityHint(open ? "Hides the review comments" : "Shows the review comments")
+      } else {
+        code.accessibilityElement(children: .combine)
+      }
     }
   }
 
@@ -123,6 +223,73 @@ struct PatchView: View {
         defer { old += 1; new += 1 }
         return Line(kind: .context, number: new, text: body)
       }
+    }
+  }
+}
+
+/// A review thread as GitHub shows it beside its code: every reply with its author and age, Resolved or Outdated marked. A
+/// resolved thread folds to one line until tapped.
+struct ReviewThreadCard: View {
+  let thread: ReadPRThread
+  let repository: String
+  @State private var unfolded = false
+
+  var body: some View {
+    if thread.resolved, !unfolded {
+      Button { unfolded = true } label: {
+        HStack(spacing: 8) {
+          DesignIcon("circle-check", size: 15).foregroundStyle(BQ.ok)
+          Text(thread.comments.count == 1 ? String(localized: "Resolved · 1 comment") : String(localized: "Resolved · \(thread.comments.count) comments"))
+            .foregroundStyle(BQ.fg2)
+          if let first = thread.comments.first {
+            Text(verbatim: first.actor).foregroundStyle(BQ.fg).lineLimit(1)
+          }
+          Spacer(minLength: 0)
+          DesignIcon("chevron-down", size: 15).foregroundStyle(BQ.fg3)
+        }
+        .bqFont(14, 19, relativeTo: .subheadline)
+        .padding(.horizontal, 12).frame(minHeight: 40)
+        .background(BQ.surface, in: RoundedRectangle(cornerRadius: 12))
+        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(BQ.line, lineWidth: 1) }
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityHint("Shows the resolved comments")
+    } else {
+      VStack(alignment: .leading, spacing: 10) {
+        if thread.resolved || thread.outdated {
+          HStack(spacing: 6) {
+            if thread.resolved {
+              StatusChip(icon: "circle-check", text: String(localized: "Resolved"), tone: .ok)
+            }
+            if thread.outdated {
+              StatusChip(icon: "clock", text: String(localized: "Outdated"), tone: .warn)
+            }
+          }
+        }
+        ForEach(thread.comments.indices, id: \.self) { index in
+          let comment = thread.comments[index]
+          VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+              Avatar(repository: repository, login: comment.actor, size: 20)
+              (Text(comment.actor).fontWeight(.semibold).foregroundColor(BQ.fg)
+                + Text(verbatim: comment.at.map { " · \(Feed.age(Date(milliseconds: $0)))" } ?? "").foregroundColor(BQ.fg2))
+                .bqFont(14, 19, relativeTo: .subheadline).lineLimit(1)
+            }
+            MarkdownView(text: comment.body, size: 15, repository: repository).foregroundStyle(BQ.fg).textSelection(.enabled)
+          }
+          .padding(.top, index == 0 ? 0 : 8)
+          .overlay(alignment: .top) {
+            if index > 0 {
+              Rectangle().fill(BQ.sep).frame(height: 0.5)
+            }
+          }
+        }
+      }
+      .padding(12)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background(BQ.surface, in: RoundedRectangle(cornerRadius: 12))
+      .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(BQ.line, lineWidth: 1) }
     }
   }
 }

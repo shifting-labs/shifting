@@ -67,6 +67,33 @@ final class PullRequestUITests: XCTestCase {
     }
   }
 
+  /// A review comment's file opens its diff at the comment's line with the thread showing; a resolved thread folds to one line,
+  /// and threads on code the diff no longer has sit above it.
+  @MainActor
+  func testReviewCommentsOpenInTheirFilesDiff() {
+    let app = XCUIApplication()
+    app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142"]
+    app.launch()
+    let path = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "src/tax/rates.ts:16")).firstMatch
+    XCTAssertTrue(path.waitForExistence(timeout: 10))
+    for _ in 0 ..< 8 where !path.isHittable {
+      app.swipeUp()
+    }
+    path.tap()
+    XCTAssertTrue(app.staticTexts["No — admin reads straight from the service."].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["This filtered the active rates twice."].exists)
+    capture("Review thread in the diff")
+    // Line 14's resolved thread folds to one line until tapped.
+    let line = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "if (cached) return cached")).firstMatch
+    XCTAssertTrue(line.waitForExistence(timeout: 3))
+    line.tap()
+    let folded = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Resolved · 2 comments")).firstMatch
+    XCTAssertTrue(folded.waitForExistence(timeout: 3))
+    XCTAssertFalse(app.staticTexts["Done."].exists)
+    folded.tap()
+    XCTAssertTrue(app.staticTexts["Done."].waitForExistence(timeout: 3))
+  }
+
   /// The end of the timeline opens the Comment sheet; "@" and a name's start offer the conversation's people.
   @MainActor
   func testCommentWithAMentionOnSampleData() {

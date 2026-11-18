@@ -170,14 +170,18 @@ struct HostingPullRequestFacts: Codable, Equatable, Sendable {
 struct HostingComment: Equatable, Sendable {
   let actor: String
   let body: String
+  var at: Date?
 }
 
 struct HostingThread: Equatable, Sendable {
   let path: String
+  /// The line it sits on now; nil once outdated code no longer has it.
   let line: Int?
   let resolved: Bool
   let outdated: Bool
   let comments: [HostingComment]
+  /// LEFT for the old file's removed lines, RIGHT for the new file's.
+  var side: String?
 }
 
 struct HostingEvent: Equatable, Sendable {
@@ -203,6 +207,8 @@ struct HostingReaction: Decodable, Equatable, Sendable {
 struct HostingTimelinePage: Equatable, Sendable {
   let events: [HostingEvent]
   let next: String?
+  /// Every review thread on the pull request with all its replies, for the files' diffs.
+  var threads: [HostingThread] = []
 }
 
 struct HostingFile: Equatable, Sendable {

@@ -30,4 +30,15 @@ struct PatchLinesTests {
     #expect(lines.map(\.number) == [nil, 12, 13, 13, 14, nil, 40])
     #expect(lines[1].text == "keep" && lines[3].text == "new")
   }
+
+  /// A thread sits on its side's line: the new file's for RIGHT, a removed line for LEFT; one whose line is gone sits apart.
+  @Test func reviewThreadsSitOnTheirLine() {
+    let lines = PatchView.lines("@@ -12,2 +12,2 @@\n keep\n-old\n+new")
+    func thread(_ line: Int?, _ side: String?) -> ReadPRThread {
+      ReadPRThread(path: "a.swift", line: line, side: side, resolved: false, outdated: line == nil, comments: [], truncated: false)
+    }
+    let placed = PatchView.place([thread(13, "RIGHT"), thread(13, "LEFT"), thread(12, nil), thread(nil, "RIGHT"), thread(99, "RIGHT")], in: lines)
+    #expect(placed.byLine[3]?.count == 1 && placed.byLine[2]?.count == 1 && placed.byLine[1]?.count == 1)
+    #expect(placed.elsewhere.count == 2)
+  }
 }

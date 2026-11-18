@@ -505,7 +505,7 @@ extension SampleData {
       let head = pull.headSHA
       let event = { (id: Int, kind: String, who: String, minutes: Double, body: String, path: String?) in
         ReadPREvent(id: Int64(id), event: kind, actor: who, at: generated - Int64(minutes * 60000), body: path == nil ? body : "",
-                    thread: path.map { ReadPRThread(path: $0, line: nil, side: nil, resolved: false, outdated: false,
+                    thread: path.map { ReadPRThread(path: $0, line: $0 == "src/tax/rates.ts" ? 16 : nil, side: nil, resolved: false, outdated: false,
                                                     comments: [ReadPRComment(id: nil, actor: who, at: nil, body: body, truncated: false)], truncated: false) },
                     truncated: false, subject: ["commented", "review_comment"].contains(kind) ? "sample-\(pull.number)-\(id)" : nil,
                     reactions: kind == "commented" ? [HostingReaction(content: "THUMBS_UP", count: 2, mine: false), HostingReaction(content: "ROCKET", count: 1, mine: true)] : [])
@@ -513,7 +513,7 @@ extension SampleData {
       var events = [event(1, "committed", pull.author, 120, String(fact.commits), nil)]
       switch pull.number {
       case 142:
-        events += [event(2, "review_comment", "sam", 40, "Do we need to drop the cache when someone edits a region’s rates in admin?", "src/tax/cache.ts"),
+        events += [event(2, "review_comment", "sam", 40, "Should inactive rates be cached too, for the admin view?", "src/tax/rates.ts"),
                    event(3, "commented", "riley", 31, "Yes — saving a region now calls `invalidateRegion()`, added in https://github.com/sample/app/commit/4e1c9a2b7d3f5e6a8c9d0e1f2a3b4c5d6e7f8a9b.", nil),
                    event(4, "review_requested", "riley", 25, "", nil)]
       case 145: events += [event(2, "approved", "jules", 20, "", nil), event(3, "commented", "jules", 20, "Looks good. Nice catch on the page title.", nil)]
@@ -523,8 +523,20 @@ extension SampleData {
       if pull.state == .merged || pull.state == .closed {
         events.append(event(9, pull.state == .merged ? "merged" : "closed", "alex", now.timeIntervalSince(pull.updatedAt) / 60, "", nil))
       }
-      let discussion = ReadPRDiscussion(version: 1, generatedAt: generated, workspaceID: pull.workspaceID, hostingAccountID: 1, hostingRepositoryID: 1, number: pull.number,
+      // Review threads beside the code: an open one with a reply, a resolved one, and one on code the diff no longer has.
+      let say = { (who: String, minutes: Double, body: String) in ReadPRComment(id: nil, actor: who, at: generated - Int64(minutes * 60000), body: body, truncated: false) }
+      let threads = pull.number != 142 ? [] : [
+        ReadPRThread(path: "src/tax/rates.ts", line: 16, side: "RIGHT", resolved: false, outdated: false,
+                     comments: [say("sam", 40, "Should inactive rates be cached too, for the admin view?"), say("riley", 33, "No — admin reads straight from the service.")],
+                     truncated: false),
+        ReadPRThread(path: "src/tax/rates.ts", line: 14, side: "RIGHT", resolved: true, outdated: false,
+                     comments: [say("jules", 38, "Nit: this early return could share a line with the lookup."), say("riley", 34, "Done.")], truncated: false),
+        ReadPRThread(path: "src/tax/rates.ts", line: nil, side: "RIGHT", resolved: false, outdated: true,
+                     comments: [say("sam", 90, "This filtered the active rates twice.")], truncated: false),
+      ]
+      var discussion = ReadPRDiscussion(version: 1, generatedAt: generated, workspaceID: pull.workspaceID, hostingAccountID: 1, hostingRepositoryID: 1, number: pull.number,
                                         expectedHead: head, validatedAt: generated, stale: false, page: 1, pageSize: 20, events: events, hasNext: false, truncated: false)
+      discussion.threads = threads
       let changed = files(pull.number, repo: String(pull.repository.dropFirst("sample/".count)))
       let fileRead = ReadPRFiles(version: 1, generatedAt: generated, workspaceID: pull.workspaceID, hostingAccountID: 1, hostingRepositoryID: 1, number: pull.number,
                                  expectedHead: head, validatedAt: generated, stale: false, page: 1, pageSize: 30,

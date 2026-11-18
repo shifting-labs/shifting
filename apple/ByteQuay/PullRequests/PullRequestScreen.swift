@@ -21,6 +21,8 @@ struct PatchRoute: Hashable {
   let path: String
   let additions: Int
   let deletions: Int
+  /// A review comment's line to open at, with its thread showing.
+  var line: Int?
 }
 
 /// A pull request: title, state and branches, then Conversation, Checks and Files, with Review, Approve and more in a floating bar.
@@ -127,6 +129,11 @@ struct PullRequestScreen: View {
   }
 
   private func discussionQuery(_ head: String) -> ReadQuery {
+    Self.discussionQuery(request, head: head)
+  }
+
+  /// The conversation's first page, which also carries every review thread.
+  static func discussionQuery(_ request: PullRequestSummary, head: String) -> ReadQuery {
     .pullRequestDiscussion(workspaceID: request.workspaceID, number: request.number, expectedHead: head, page: 1, pageSize: 20)
   }
 
@@ -378,7 +385,15 @@ struct PullRequestScreen: View {
     }
     Text("Timeline").bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg).padding(.top, 8)
     if let head = detail.expectedHead, case let .pullRequestDiscussion(discussion) = section(discussionQuery(head)) {
-      PullRequestTimeline(events: discussion.events, base: detail.baseRef ?? "", request: request)
+      PullRequestTimeline(events: discussion.events, base: detail.baseRef ?? "", request: request) { thread in
+        // The file's +/− come from the Files list when it has loaded.
+        var file: ReadPRFile?
+        if case let .pullRequestFiles(files) = section(filesQuery(head)) {
+          file = files.files.first { $0.path == thread.path }
+        }
+        shell.show(PatchRoute(pullRequest: request, head: head, path: thread.path, additions: file?.additions ?? 0, deletions: file?.deletions ?? 0,
+                              line: thread.line))
+      }
     } else {
       LoadingLine()
     }
@@ -743,6 +758,8 @@ struct CommentCard<Footer: View>: View {
   let author: String
   let time: String
   var path: String?
+  /// Opens the file's diff at the comment's line, from the path.
+  var openPath: (() -> Void)?
   let text: String
   @ViewBuilder let footer: Footer
 
@@ -753,7 +770,19 @@ struct CommentCard<Footer: View>: View {
         (Text(author).fontWeight(.semibold) + Text(" · \(time)").foregroundColor(BQ.fg2)).bqFont(14, 19, relativeTo: .subheadline)
       }
       if let path {
-        Text(path).bqFont(12.5, 17, relativeTo: .caption).foregroundStyle(BQ.fg2)
+        if let openPath {
+          Button(action: openPath) {
+            HStack(spacing: 4) {
+              DesignIcon("file-diff", size: 13)
+              Text(path).multilineTextAlignment(.leading)
+            }
+            .bqFont(12.5, 17, relativeTo: .caption).foregroundStyle(BQ.info).contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .accessibilityHint("Opens the file at this comment")
+        } else {
+          Text(path).bqFont(12.5, 17, relativeTo: .caption).foregroundStyle(BQ.fg2)
+        }
       }
       MarkdownView(text: text, size: 16, repository: repository).textSelection(.enabled)
       footer
@@ -770,13 +799,34 @@ struct PullRequestTimeline: View {
   let events: [ReadPREvent]
   let base: String
   let request: PullRequestSummary
+  /// Opens a review comment's file at its line.
+  var openThread: ((ReadPRThread) -> Void)?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       ForEach(Self.grouped(events), id: \.event.id) { event, reviewers in
         HStack(alignment: .top, spacing: 12) {
           if let comment = Self.comment(event) {
-            CommentCard(repository: request.repository, author: event.actor ?? "?", time: time(event), path: event.thread?.path, text: comment) {
+            CommentCard(repository: request.repository, author: event.actor ?? "?", time: time(event),
+                        path: event.thread.map { thread in thread.line.map { "\(thread.path):\($0)" } ?? thread.path },
+                        openPath: event.thread.flatMap { thread in openThread.map { open in { open(thread) } } }, text: comment)
+            {
+              // A thread's replies, as GitLab and GitHub threads carry them.
+              if let replies = event.thread?.comments.dropFirst(), !replies.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                  ForEach(Array(replies.enumerated()), id: \.offset) { _, reply in
+                    VStack(alignment: .leading, spacing: 4) {
+                      HStack(spacing: 6) {
+                        Avatar(repository: request.repository, login: reply.actor, size: 20)
+                        Text(reply.actor).bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+                      }
+                      MarkdownView(text: reply.body, size: 15, repository: request.repository).textSelection(.enabled)
+                    }
+                  }
+                }
+                .padding(.top, 4)
+                .overlay(alignment: .top) { Rectangle().fill(BQ.sep).frame(height: 0.5).offset(y: -4) }
+              }
               if let subject = event.subject {
                 ReactionRow(subject: subject, reactions: event.reactions ?? [], request: request)
               }

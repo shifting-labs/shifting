@@ -195,7 +195,8 @@ struct GitHubClient: HostingClient {
     query($owner: String!, $name: String!, $number: Int!, $after: String) {
       repository(owner: $owner, name: $name) {
         pullRequest(number: $number) {
-          reviewThreads(first: 100) { nodes { isResolved comments(first: 50) { nodes { id } } } }
+          reviewThreads(first: 100) { nodes { isResolved isOutdated path line diffSide
+            comments(first: 50) { nodes { id body createdAt author { login } } } } }
           timelineItems(first: 30, after: $after, itemTypes: [ISSUE_COMMENT, PULL_REQUEST_REVIEW, REVIEW_REQUESTED_EVENT, MERGED_EVENT, CLOSED_EVENT, REOPENED_EVENT]) {
             pageInfo { hasNextPage endCursor }
             nodes {
@@ -215,9 +216,11 @@ struct GitHubClient: HostingClient {
     """
     let data: TimelineData = try await graphQL(query, ["owner": owner, "name": name, "number": number, "after": after])
     guard let node = data.repository?.pullRequest else { throw HostingClientError.notFound }
-    let resolved = Set(node.reviewThreads.nodes.compactMap(\.self).filter(\.isResolved).flatMap { $0.comments.nodes.compactMap { $0?.id } })
+    let threads = node.reviewThreads.nodes.compactMap(\.self)
+    let resolved = Set(threads.filter(\.isResolved).flatMap { $0.comments.nodes.compactMap { $0?.id } })
     return HostingTimelinePage(events: node.timelineItems.nodes.compactMap { $0?.events(resolved: resolved) }.flatMap(\.self),
-                               next: node.timelineItems.pageInfo.hasNextPage ? node.timelineItems.pageInfo.endCursor : nil)
+                               next: node.timelineItems.pageInfo.hasNextPage ? node.timelineItems.pageInfo.endCursor : nil,
+                               threads: threads.compactMap(\.thread))
   }
 
   func files(repository: String, number: Int, after: String?) async throws -> HostingFilePage {
@@ -652,7 +655,24 @@ struct GitHubClient: HostingClient {
   }
 
   private struct TimelineData: Decodable {
-    struct Thread: Decodable { struct Comment: Decodable { let id: String }; let isResolved: Bool; let comments: Connection<Comment> }
+    struct Thread: Decodable {
+      struct Comment: Decodable { let id: String; let body: String?; let createdAt: Date?; let author: Login? }
+      let isResolved: Bool
+      let isOutdated: Bool?
+      let path: String?
+      let line: Int?
+      let diffSide: String?
+      let comments: Connection<Comment>
+
+      /// A thread with all its replies; an outdated one keeps no line.
+      var thread: HostingThread? {
+        guard let path else { return nil }
+        return HostingThread(path: path, line: line, resolved: isResolved, outdated: isOutdated ?? false,
+                             comments: comments.nodes.compactMap(\.self).map { HostingComment(actor: $0.author?.login ?? "ghost", body: $0.body ?? "", at: $0.createdAt) },
+                             side: diffSide)
+      }
+    }
+
     struct ReviewComment: Decodable {
       let id: String; let path: String; let line: Int?; let outdated: Bool; let body: String; let author: Login?; let reactionGroups: [Group]?
     }
