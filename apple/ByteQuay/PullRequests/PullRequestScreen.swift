@@ -1081,6 +1081,8 @@ struct PullRequestTimeline: View {
   let request: PullRequestSummary
   /// Opens a review comment's file at its line.
   var openThread: ((ReadPRThread) -> Void)?
+  /// Reviews opened or folded away from how they start.
+  @State private var toggled: Set<Int64> = []
 
   var body: some View {
     // A review's line comments sit under it when it is on this page, as GitHub's "X reviewed · N comments" does.
@@ -1116,11 +1118,31 @@ struct PullRequestTimeline: View {
     if !comments.isEmpty {
       line.text += comments.count == 1 ? String(localized: " · 1 comment") : String(localized: " · \(comments.count) comments")
     }
+    let written = event.body.trimmingCharacters(in: .whitespacesAndNewlines)
+    let more = !written.isEmpty || !comments.isEmpty
+    // A big review starts folded to its line, as GitHub keeps one behind "N comments"; a tap on the line opens or folds any.
+    let large = comments.count > 2 || written.count > 500
+    let shown = more && large == toggled.contains(event.id)
     return VStack(alignment: .leading, spacing: 8) {
-      HStack(alignment: .top, spacing: 12) {
-        eventLine(event, look: line)
+      Button {
+        if toggled.contains(event.id) {
+          toggled.remove(event.id)
+        } else {
+          toggled.insert(event.id)
+        }
+      } label: {
+        HStack(alignment: .top, spacing: 12) {
+          eventLine(event, look: line)
+          if more {
+            DesignIcon("chevron-right", size: 15).foregroundStyle(BQ.fg3).rotationEffect(.degrees(shown ? 90 : 0)).padding(.top, 6)
+          }
+        }
+        .contentShape(Rectangle())
       }
-      if !event.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !comments.isEmpty {
+      .buttonStyle(.plain).disabled(!more)
+      .accessibilityValue(more ? (shown ? String(localized: "Expanded") : String(localized: "Collapsed")) : "")
+      if shown {
+        // Full width, as every other comment card sits over the rail.
         VStack(alignment: .leading, spacing: 8) {
           if !event.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             CommentCard(repository: request.repository, author: event.actor ?? "?", time: time(event), badge: Self.association(event.association),
@@ -1135,7 +1157,6 @@ struct PullRequestTimeline: View {
             ReviewCommentEntry(event: comment, request: request, time: time(comment), openThread: openThread)
           }
         }
-        .padding(.leading, 40)
       }
     }
   }

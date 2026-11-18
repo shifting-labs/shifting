@@ -555,7 +555,17 @@ extension SampleData {
                    event(3, "commented", "riley", 31, "Yes — saving a region now calls `invalidateRegion()`, added in https://github.com/sample/app/commit/4e1c9a2b7d3f5e6a8c9d0e1f2a3b4c5d6e7f8a9b.", nil),
                    event(4, "review_requested", "riley", 25, "", nil)]
       case 145: events += [event(2, "approved", "jules", 20, "", nil), event(3, "commented", "jules", 20, "Looks good. Nice catch on the page title.", nil)]
-      case 88: events += [event(2, "approved", "riley", 35, "", nil), event(3, "review_requested", "sam", 40, "", nil)]
+      case 88:
+        // A big review: three line comments, folded to its line until tapped.
+        var approval = event(2, "approved", "riley", 35, "Ship it once the retry path logs the key.", nil)
+        approval.subject = "sample-review-88"
+        approval.review = "sample-review-88"
+        let notes = ["Log the idempotency key here.", "This retry should reuse the stored key.", "Nit: name this refundKey."].enumerated().map { index, text in
+          var note = event(4 + index, "review_comment", "riley", 35, text, "src/refunds/refund.ts")
+          note.review = "sample-review-88"
+          return note
+        }
+        events += [approval] + notes + [event(3, "review_requested", "sam", 40, "", nil)]
       default: break
       }
       if pull.state == .merged || pull.state == .closed {

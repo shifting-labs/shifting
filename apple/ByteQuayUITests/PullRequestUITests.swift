@@ -250,6 +250,26 @@ final class PullRequestUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Member"].waitForExistence(timeout: 10))
   }
 
+  /// A big review starts folded to its line; a tap on the line shows what it said and its line comments.
+  @MainActor
+  func testBigReviewsFoldToTheirLine() {
+    let app = XCUIApplication()
+    app.launchArguments = ["--ui-sample", "--ui-screen", "pr-88"]
+    app.launch()
+    let review = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "3 comments")).firstMatch
+    XCTAssertTrue(review.waitForExistence(timeout: 10))
+    for _ in 0 ..< 6 where !review.isHittable {
+      app.swipeUp()
+    }
+    let note = app.staticTexts["Log the idempotency key here."]
+    XCTAssertFalse(note.exists)
+    review.tap()
+    XCTAssertTrue(note.waitForExistence(timeout: 3))
+    capture("Big review open")
+    review.tap()
+    XCTAssertFalse(note.waitForExistence(timeout: 1))
+  }
+
   /// A long conversation waits behind Load more; Files reads every page, so its count and list are whole.
   @MainActor
   func testLongPullRequestsLoadEveryPage() {
