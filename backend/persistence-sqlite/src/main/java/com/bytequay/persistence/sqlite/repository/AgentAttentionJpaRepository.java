@@ -52,4 +52,18 @@ public interface AgentAttentionJpaRepository
             ORDER BY COALESCE(turn.endedAt, turn.createdAt, task.terminalAt) DESC, task.id
             """)
     List<AgentAttentionHead> results(Set<String> workspaceIds, Instant retainedSince, Pageable page);
+
+    /** Reviews whose latest verdict run ended, as of their task's latest ended turn; review turns carry no development result. */
+    @Query("""
+            SELECT turn.id AS id, task.workspaceId AS workspaceId, task.id AS taskId, turn.id AS turnId,
+                task.title AS title, run.endedAt AS occurredAt, task.terminalAt AS terminalAt
+            FROM AgentReviewEntity review JOIN AgentTaskEntity task ON task.id = review.taskId
+                JOIN AgentReviewRunEntity run ON run.id = review.latestCompletedRunId
+                JOIN AgentTurnEntity turn ON turn.taskId = task.id AND turn.endedAt IS NOT NULL
+                    AND NOT EXISTS (SELECT newer.id FROM AgentTurnEntity newer WHERE newer.taskId = task.id AND newer.endedAt IS NOT NULL
+                        AND (newer.createdAt > turn.createdAt OR newer.createdAt = turn.createdAt AND newer.id > turn.id))
+            WHERE task.workspaceId IN :workspaceIds AND run.endedAt >= :retainedSince AND (task.terminalAt IS NULL OR task.terminalAt >= :retainedSince)
+            ORDER BY run.endedAt DESC, task.id
+            """)
+    List<AgentAttentionHead> reviewResults(Set<String> workspaceIds, Instant retainedSince, Pageable page);
 }

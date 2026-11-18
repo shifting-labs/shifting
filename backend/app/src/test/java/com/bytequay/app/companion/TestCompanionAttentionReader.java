@@ -51,6 +51,7 @@ import java.util.stream.IntStream;
 import static com.bytequay.app.companion.TestCompanionCatalogService.workspace;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -166,6 +167,18 @@ class TestCompanionAttentionReader
         assertThat(reader.current().entries()).extracting(Entry::id).containsExactly(delivered.id());
     }
 
+    /** A review's verdict announces itself on the Mac, findings or not; a review whose latest turn isn't its verdict stays quiet there and here. */
+    @Test
+    void sendsAReviewResultOnlyWhenItsVerdictNoticeReachesTheUser()
+    {
+        AgentAttention verdict = result("Review owner/repo#62", Optional.empty());
+        AgentAttention explained = result("Review owner/repo#63", Optional.empty());
+        when(source.decisions(any(), any(), any(), eq(201))).thenReturn(ImmutableList.of());
+        when(source.results(any(), any(), eq(201))).thenReturn(ImmutableList.of(verdict, explained));
+        CompanionAttentionReader reader = reader(ImmutableMap.of(explained.taskId(), AssistantReport.Delivery.PASSIVE), Optional.of("review"));
+        assertThat(reader.current().entries()).extracting(Entry::id, Entry::turnId).containsExactly(tuple(verdict.id(), verdict.turnId().map(TurnId::toString)));
+    }
+
     @Test
     void disclosesSaturatedSourcePagesEvenWhenTheExpiryBoundaryIsFiltered()
     {
@@ -187,9 +200,16 @@ class TestCompanionAttentionReader
     @SuppressWarnings("unchecked")
     private CompanionAttentionReader reader(Map<TaskId, AssistantReport.Delivery> deliveries)
     {
+        return reader(deliveries, Optional.empty());
+    }
+
+    /** As above, each notice naming this review. */
+    @SuppressWarnings("unchecked")
+    private CompanionAttentionReader reader(Map<TaskId, AssistantReport.Delivery> deliveries, Optional<String> reviewId)
+    {
         when(workspaces.findAll()).thenReturn(ImmutableList.of(workspace("watched", "Project")));
         doAnswer(call -> ((Collection<TaskId>) call.getArgument(0)).stream().map(task -> new AppNotice("finished:" + task,
-                AppNotice.Kind.TURN_FINISHED, task.toString(), "watched", Optional.empty(), Optional.empty(), "Task", Optional.empty(), Optional.empty(), Optional.empty(),
+                AppNotice.Kind.TURN_FINISHED, task.toString(), "watched", Optional.empty(), reviewId, "Task", Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), "Done", "owner/repo", "claude", Optional.empty(), NOW, Optional.empty())
                 .delivered(deliveries.getOrDefault(task, AssistantReport.Delivery.ANNOUNCE), "The turn delivered its work.")).collect(toImmutableList()))
                 .when(notices).taskAlerts(any());

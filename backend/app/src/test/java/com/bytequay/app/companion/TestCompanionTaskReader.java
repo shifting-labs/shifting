@@ -69,6 +69,9 @@ import com.bytequay.core.domain.AgendaTarget;
 import com.bytequay.core.domain.AssistantReport;
 import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
+import com.bytequay.core.review.ReviewRun;
+import com.bytequay.core.review.ReviewStep;
+import com.bytequay.core.review.ReviewSummary;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
@@ -410,6 +413,38 @@ class TestCompanionTaskReader
         assertThat(detail.followUpAvailability()).isEqualTo("available");
         when(tasks.find(id)).thenReturn(Optional.of(task.withDevelopmentContinuation(true, NOW)));
         assertThat(reader.detail("workspace", id.toString()).followUpAvailability()).isEqualTo("automation");
+    }
+
+    @Test
+    void aReviewsVerdictIsItsResultOnceTheRunEnded()
+    {
+        AgentTask reviewTask = created(id, Optional.of("workspace"), false, "Review owner/repo#62", AgentLaneId.CODEX_CLI,
+                RepositoryIdentity.valueOf("example/project"), Path.of("/tmp/review-worktree"), task.defaults(), NOW);
+        when(tasks.find(id)).thenReturn(Optional.of(reviewTask));
+        AgentReview review = new AgentReview("review", "workspace", "owner/repo", OptionalInt.of(62), OptionalLong.empty(), id.toString(), Optional.empty(),
+                AgentReview.State.OPEN, false, Optional.empty(), Optional.empty(), Optional.empty(), 0, NOW, NOW, Optional.empty(), Optional.empty());
+        when(reviews.findReviewByTask(id.toString())).thenReturn(Optional.of(review));
+        when(evidence.of(reviewTask)).thenReturn(new CompanionResultEvidence.Evidence(Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.of(new CompanionTaskContract.PullRequestRef("owner/repo", 62, "Fix the test")), Optional.of(new CompanionTaskContract.Findings(2, 0, 1, 1, 0))));
+        // Before a verdict there is no result to show.
+        assertThat(reader.detail("workspace", id.toString()).latestResult()).isEmpty();
+
+        TurnId verdictTurn = TurnId.random();
+        ReviewRun run = new ReviewRun("verdict", "review", 1, ReviewRun.Scope.FULL, "main", "0".repeat(40), "1".repeat(40), "3".repeat(40), Optional.empty(),
+                Optional.empty(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(TurnId.random().toString(), verdictTurn.toString()), ReviewRun.State.ACCEPTED,
+                Optional.of(new ReviewSummary(1, "Fix the test", ImmutableList.of(), "Two findings need fixes before merge.", Optional.empty(), ImmutableList.of())),
+                Optional.empty(), Optional.empty(), ImmutableList.of(ReviewStep.initial()), false, ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(),
+                Optional.empty(), 0, NOW.minusSeconds(60), NOW.minusSeconds(5), Optional.of(NOW.minusSeconds(5)));
+        when(reviews.findReviewByTask(id.toString())).thenReturn(Optional.of(review.withLatestCompletedRun(run.id(), NOW)));
+        when(reviews.findRun("verdict")).thenReturn(Optional.of(run));
+        assertThat(reader.detail("workspace", id.toString()).latestResult()).get().satisfies(result -> {
+            assertThat(result.turnId()).contains(verdictTurn.toString());
+            assertThat(result.text()).isEqualTo("Two findings need fixes before merge.");
+            assertThat(result.updatedAt()).isEqualTo(NOW.minusSeconds(5).toEpochMilli());
+            assertThat(result.readyForDelivery()).isEmpty();
+            assertThat(result.findings()).contains(new CompanionTaskContract.Findings(2, 0, 1, 1, 0));
+            assertThat(result.pullRequest()).contains(new CompanionTaskContract.PullRequestRef("owner/repo", 62, "Fix the test"));
+        });
     }
 
     @Test

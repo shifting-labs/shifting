@@ -39,7 +39,12 @@ import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.ProviderTurnRef;
+import com.bytequay.core.review.AgentReview;
+import com.bytequay.core.review.AgentReviewStore;
+import com.bytequay.core.review.ReviewRun;
+import com.bytequay.core.review.ReviewStep;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
@@ -49,6 +54,8 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
 
 import static com.bytequay.agent.core.AgentTaskFixtures.created;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -67,6 +74,8 @@ class TestSqliteAgentAttentionStore
     private AgentTaskStore tasks;
     @Autowired
     private AgentTurnStore turns;
+    @Autowired
+    private AgentReviewStore reviews;
     @Autowired
     private EntityManager entityManager;
 
@@ -121,6 +130,29 @@ class TestSqliteAgentAttentionStore
         assertThat(attention.results(ImmutableSet.of(), NOW, 1)).isEmpty();
     }
 
+    @Test
+    void listsAReviewVerdictAsItsTasksLatestTurnWhenTheRunEnded()
+    {
+        AgentTask reviewed = task("watched");
+        AgentTask pending = task("watched");
+        finished(reviewed, NOW.minusSeconds(60));
+        AgentTurn latest = finished(reviewed, NOW.minusSeconds(30));
+        finished(pending, NOW.minusSeconds(20));
+        AgentReview review = reviews.insertReview(review("reviewed", reviewed));
+        ReviewRun run = reviews.insertRun(run("verdict", review.id(), latest));
+        reviews.acceptRun(review.withLatestCompletedRun(run.id(), NOW), run.ended(ReviewRun.State.ACCEPTED, Optional.empty(), NOW.minusSeconds(5)));
+        reviews.insertRun(run("unfinished", reviews.insertReview(review("pending", pending)).id(), latest));
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(attention.results(ImmutableSet.of("watched"), NOW.minus(Duration.ofDays(7)), 201)).singleElement().satisfies(row -> {
+            assertThat(row.id()).isEqualTo(latest.id().toString());
+            assertThat(row.taskId()).isEqualTo(reviewed.id());
+            assertThat(row.turnId()).contains(latest.id());
+            assertThat(row.occurredAt()).isEqualTo(NOW.minusSeconds(5));
+        });
+        assertThat(attention.results(ImmutableSet.of("watched"), NOW, 201)).isEmpty();
+    }
+
     private AgentTask task(String workspace)
     {
         AgentTask task = created(TaskId.random(), Optional.of(workspace), true, "Fixture task", AgentLaneId.CODEX_CLI,
@@ -150,5 +182,30 @@ class TestSqliteAgentAttentionStore
                 .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), at);
         turns.insert(turn);
         return turn;
+    }
+
+    private AgentTurn finished(AgentTask task, Instant at)
+    {
+        AgentTurnSettings settings = new AgentTurnSettings(Optional.empty(), Optional.empty(), AgentPermissionPolicy.AUTO, Duration.ZERO,
+                ImmutableList.of(), Optional.empty(), Optional.empty());
+        AgentTurn turn = AgentTurn.accepted(TurnId.random(), task.id(), at.toString(), settings, at).markDeliveryStarted(at)
+                .running(new ProviderTurnRef(at.toString()), Optional.empty()).finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), at);
+        turns.insert(turn);
+        return turn;
+    }
+
+    private static AgentReview review(String id, AgentTask task)
+    {
+        return new AgentReview(id, task.workspaceId().orElseThrow(), "example/project", OptionalInt.of(7), OptionalLong.empty(), task.id().toString(), Optional.empty(),
+                AgentReview.State.OPEN, false, Optional.empty(), Optional.empty(), Optional.empty(), 0, NOW, NOW, Optional.empty(), Optional.empty());
+    }
+
+    private static ReviewRun run(String id, String reviewId, AgentTurn turn)
+    {
+        String sha = "3".repeat(40);
+        return new ReviewRun(id, reviewId, 1, ReviewRun.Scope.FULL, "main", "0".repeat(40), "1".repeat(40), sha, Optional.empty(), Optional.empty(),
+                ImmutableList.of(), ImmutableList.of(), ImmutableList.of(turn.id().toString()), ReviewRun.State.RUNNING, Optional.empty(), Optional.empty(),
+                Optional.empty(), ImmutableList.of(ReviewStep.initial()), false, ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), Optional.empty(), 0,
+                NOW.minusSeconds(40), NOW.minusSeconds(40), Optional.empty());
     }
 }

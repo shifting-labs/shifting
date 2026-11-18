@@ -64,7 +64,9 @@ import com.bytequay.app.notices.AppNotice;
 import com.bytequay.app.notices.AppNoticeService;
 import com.bytequay.app.utils.ContextText;
 import com.bytequay.core.domain.AssistantReport;
+import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
+import com.bytequay.core.review.ReviewSummary;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
@@ -161,7 +163,7 @@ public class CompanionTaskReader
                     String displayed = text(summary.finalResponse(), 16 * 1024);
                     return new Result(Optional.empty(), displayed, Optional.empty(), task.updatedAt().toEpochMilli(), resultExpiresAt, !displayed.equals(summary.finalResponse()),
                             Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 0, Optional.empty(), Optional.empty(), ImmutableList.of());
-                })).map(found -> withNext(withEvidence(found, evidence.of(task), turns.countRequested(id)), id));
+                })).or(() -> verdict(task, resultExpiresAt)).map(found -> withNext(withEvidence(found, evidence.of(task), turns.countRequested(id)), id));
         List<QueuedAgentInput> queued = queues.pending(id, 33);
         List<QueuedInput> inputs = new ArrayList<>(queued.stream().limit(32).filter(input -> input.taskId().equals(id) && !input.state().historical())
                 .map(input -> new QueuedInput(input.id().toString(), input.state().name(), input.createdAt().toEpochMilli(), input.updatedAt().toEpochMilli())).toList());
@@ -467,6 +469,19 @@ public class CompanionTaskReader
                     turn.endedAt().orElse(turn.createdAt()).toEpochMilli(), expiresAt, !displayed.equals(source), Optional.empty(), Optional.empty(), Optional.empty(),
                     Optional.empty(), 0, Optional.empty(), Optional.empty(), ImmutableList.of());
         });
+    }
+
+    /** A review's latest verdict, in its own combined words; the findings it stands by come with the evidence. */
+    private Optional<Result> verdict(AgentTask task, long expiresAt)
+    {
+        return reviews.findReviewByTask(task.id().toString()).flatMap(AgentReview::latestCompletedRunId).flatMap(reviews::findRun)
+                .filter(run -> run.endedAt().isPresent()).map(run -> {
+                    String source = run.summary().map(ReviewSummary::combinedResult).filter(text -> !text.isBlank()).orElse("The review reached its verdict.");
+                    String displayed = text(source, 16 * 1024);
+                    return new Result(Optional.ofNullable(run.turnIds().isEmpty() ? null : run.turnIds().getLast()), displayed, Optional.empty(),
+                            run.endedAt().orElseThrow().toEpochMilli(), expiresAt, !displayed.equals(source), Optional.empty(), Optional.empty(), Optional.empty(),
+                            Optional.empty(), 0, Optional.empty(), Optional.empty(), ImmutableList.of());
+                });
     }
 
     private static Result withEvidence(Result result, CompanionResultEvidence.Evidence evidence, int turns)

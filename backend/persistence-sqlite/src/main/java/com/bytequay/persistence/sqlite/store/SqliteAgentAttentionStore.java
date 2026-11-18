@@ -28,9 +28,13 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
+import static java.util.Comparator.comparing;
+import static java.util.Comparator.reverseOrder;
 import static java.util.Objects.requireNonNull;
 
 @Repository
@@ -63,8 +67,13 @@ public class SqliteAgentAttentionStore
         if (workspaceIds.isEmpty()) {
             return ImmutableList.of();
         }
-        return repository.results(workspaceIds, retainedSince, PageRequest.of(0, limit)).stream()
-                .map(row -> head(row, AgentAttention.Kind.RESULT)).collect(toImmutableList());
+        List<AgentAttentionHead> developed = repository.results(workspaceIds, retainedSince, PageRequest.of(0, limit));
+        Set<String> listed = developed.stream().map(AgentAttentionHead::getTaskId).collect(toImmutableSet());
+        // A task is one result: a review that also reported development work keeps that row.
+        return Stream.concat(developed.stream(), repository.reviewResults(workspaceIds, retainedSince, PageRequest.of(0, limit)).stream()
+                        .filter(row -> !listed.contains(row.getTaskId())))
+                .sorted(comparing(AgentAttentionHead::getOccurredAt, reverseOrder()).thenComparing(AgentAttentionHead::getTaskId))
+                .limit(limit).map(row -> head(row, AgentAttention.Kind.RESULT)).collect(toImmutableList());
     }
 
     private static AgentAttention head(AgentAttentionHead row, AgentAttention.Kind kind)
