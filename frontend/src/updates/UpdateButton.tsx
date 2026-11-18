@@ -34,10 +34,12 @@ export default function UpdateButton() {
 
 export function UpdateAction({ state, onClick }: { state: AppUpdateState; onClick: () => void }) {
   if (state.status === 'idle') return null;
-  const busy = !['available', 'error'].includes(state.status);
+  const busy = !['available', 'downloaded', 'error'].includes(state.status);
   const label = state.status === 'available' ? `Update to v${state.version}` : state.status === 'error' ? `Retry v${state.version}`
+    : state.status === 'downloaded' ? `Restart to install v${state.version}`
     : state.status === 'confirming' ? 'Checking running work…' : state.status === 'downloading' ? 'Downloading and verifying…' : 'Restarting…';
-  const detail = state.message ?? `Install ByteQuay ${state.version}. The app will restart automatically when the download is verified.`;
+  const detail = state.message ?? (state.status === 'downloaded' ? `ByteQuay ${state.version} is ready to install.`
+    : `Install ByteQuay ${state.version}. The app will restart automatically when the download is verified and no work needs confirmation.`);
   return <div className="app-sidebar__update" aria-live="polite">
     <button type="button" className="app-sidebar__item" aria-label={label} title={detail} disabled={busy} aria-busy={busy}
       onClick={onClick}>

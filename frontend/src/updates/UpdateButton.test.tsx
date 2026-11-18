@@ -27,6 +27,11 @@ it.each(['confirming', 'downloading', 'restarting'] as const)('prevents repeat a
   const markup = renderToStaticMarkup(<UpdateAction state={{ status, version: '0.6.0' }} onClick={vi.fn()} />);
   expect(markup).toContain('disabled=""'); expect(markup).toContain('aria-busy="true"');
 });
+it('offers a restart when a verified update is waiting', () => {
+  const markup = renderToStaticMarkup(<UpdateAction state={{ status: 'downloaded', version: '0.6.0' }} onClick={vi.fn()} />);
+  expect(markup).toContain('aria-label="Restart to install v0.6.0"');
+  expect(markup).not.toContain('disabled=""');
+});
 it('makes update failures readable and retryable', () => {
   const markup = renderToStaticMarkup(<UpdateAction state={{ status: 'error', version: '0.6.0', message: 'Could not verify the update.' }} onClick={vi.fn()} />);
   expect(markup).toContain('role="alert"'); expect(markup).toContain('Retry v0.6.0'); expect(markup).not.toContain('disabled=""');

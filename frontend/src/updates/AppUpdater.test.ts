@@ -82,10 +82,25 @@ it('downloads only after a click, pins the release, ignores repeat clicks, and r
   let finish!: () => void;
   shutdown.mockReturnValue(new Promise<void>(resolve => { finish = resolve; }));
   events.emit('update-downloaded'); events.emit('update-downloaded');
+  await vi.advanceTimersByTimeAsync(0);
   expect(updater.read().status).toBe('restarting');
   expect(shutdown).toHaveBeenCalledTimes(1);
   expect(mocks.native.quitAndInstall).not.toHaveBeenCalled();
   finish(); await vi.advanceTimersByTimeAsync(0);
+  expect(mocks.native.quitAndInstall).toHaveBeenCalledTimes(1);
+});
+it('holds a verified update when work starts during its download and the user defers', async () => {
+  await start(); await updater.install();
+  running.mockResolvedValue(true);
+  mocks.confirm.mockResolvedValueOnce({ response: 0 });
+  events.emit('update-downloaded');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(mocks.confirm).toHaveBeenCalledTimes(1);
+  expect(updater.read()).toEqual({ status: 'downloaded', version: '0.6.0' });
+  expect(shutdown).not.toHaveBeenCalled();
+  running.mockResolvedValue(false);
+  await updater.install();
+  expect(mocks.native.checkForUpdates).toHaveBeenCalledTimes(1);
   expect(mocks.native.quitAndInstall).toHaveBeenCalledTimes(1);
 });
 it('confirms running work once before downloading and never asks again before automatic restart', async () => {

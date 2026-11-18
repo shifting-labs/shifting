@@ -24,6 +24,7 @@ export class AppUpdater {
   private checking = false;
   private stopped = false;
   private downloaded = false;
+  private restartConfirmed = false;
   private enabled = false;
 
   constructor(
@@ -78,25 +79,37 @@ export class AppUpdater {
   }
 
   async install(): Promise<void> {
-    if (!this.enabled || this.stopped || !['available', 'error'].includes(this.state.status) || !('version' in this.state)) return;
-    const { version } = this.state;
+    if (!this.enabled || this.stopped || !['available', 'downloaded', 'error'].includes(this.state.status) || !('version' in this.state)) return;
+    if (!this.downloaded) this.restartConfirmed = false;
+    await this.confirmAndProceed(this.state.version);
+  }
+
+  private async confirmAndProceed(version: string): Promise<void> {
     this.publish({ status: 'confirming', version });
     try {
-      // A failed restart preparation can retry the already verified update without another download or prompt.
-      const running = !this.downloaded && await this.hasRunningWork();
+      const running = !this.restartConfirmed && await this.hasRunningWork();
       if (this.stopped) return;
       if (running) {
         const window = this.window();
         if (!window || window.isDestroyed()) throw new Error('Open ByteQuay to start the update.');
         const result = await dialog.showMessageBox(window, {
           type: 'warning', title: 'Update ByteQuay', message: 'Update and interrupt running work?',
-          detail: `ByteQuay ${version} will download and restart automatically. Running tasks and terminal commands will be interrupted when it restarts, including work started during the download.`,
+          detail: this.downloaded ? `ByteQuay ${version} is ready. Restarting now will interrupt running tasks and terminal commands.`
+            : `ByteQuay ${version} will download and restart automatically. Running tasks and terminal commands will be interrupted when it restarts, including work started during the download.`,
           buttons: ['Cancel', 'Update and restart'], defaultId: 0, cancelId: 0, noLink: true,
         });
-        if (result.response !== 1) { this.publish({ status: 'available', version }); return; }
+        if (result.response !== 1) { this.publish({ status: this.downloaded ? 'downloaded' : 'available', version }); return; }
+        this.restartConfirmed = true;
       }
       if (this.stopped) return;
-      if (this.downloaded) { await this.restart(); return; }
+      if (this.downloaded) {
+        // Shutdown may already have stopped the backend when preparation fails and the user retries.
+        this.restartConfirmed = true;
+        this.publish({ status: 'restarting', version });
+        await this.prepareRestart();
+        if (!this.stopped) autoUpdater.quitAndInstall();
+        return;
+      }
       this.publish({ status: 'downloading', version });
       // Pin the feed to the version the user clicked, even if a newer release appears during the download.
       autoUpdater.setFeedURL({ url: `${RELEASES_URL}/download/v${version}/update-darwin-${process.arch}.json` });
@@ -109,7 +122,7 @@ export class AppUpdater {
     console.warn('ByteQuay update failed', error);
     if (this.stopped || this.state.status === 'idle') return;
     this.publish({ status: 'error', version: this.state.version, message: this.downloaded
-      ? 'The update is verified, but ByteQuay could not finish shutting down. Retry to restart.'
+      ? 'The update is verified. ByteQuay could not restart. Retry when you’re ready.'
       : 'Could not download or verify the update. ByteQuay is still running. Retry when you’re ready.' });
   };
 
@@ -121,13 +134,6 @@ export class AppUpdater {
     if (this.stopped || this.state.status !== 'downloading') return;
     // Squirrel emits this only after verifying the downloaded application's code signature.
     this.downloaded = true;
-    void this.restart().catch(this.failed);
+    void this.confirmAndProceed(this.state.version);
   };
-
-  private async restart(): Promise<void> {
-    if (this.state.status === 'idle' || this.stopped) return;
-    this.publish({ status: 'restarting', version: this.state.version });
-    await this.prepareRestart();
-    if (!this.stopped) autoUpdater.quitAndInstall();
-  }
 }

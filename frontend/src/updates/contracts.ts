@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 export type AppUpdateState = { status: 'idle' } | {
-  status: 'available' | 'confirming' | 'downloading' | 'restarting' | 'error';
+  status: 'available' | 'confirming' | 'downloading' | 'downloaded' | 'restarting' | 'error';
   version: string;
   message?: string;
 };
