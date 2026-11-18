@@ -37,11 +37,12 @@ export function EffortTicks({ effort, title }: { effort: number; title?: string 
   );
 }
 
-export function effortTip(finish: Pick<FinishDto, 'kind' | 'effort' | 'lines' | 'rounds' | 'daysOpen'>): string {
+export function effortTip(finish: Pick<FinishDto, 'kind' | 'effort' | 'lines' | 'rounds' | 'repairs' | 'daysOpen'>): string {
   const size = finish.lines < 50 ? 'S' : finish.lines < 300 ? 'M' : finish.lines < 1000 ? 'L' : 'XL';
+  const repairs = finish.repairs === 0 ? '' : ` · ${finish.repairs} failed ${finish.repairs === 1 ? 'check' : 'checks'} fixed`;
   return finish.kind === 'review'
     ? `Effort ${finish.effort} of 14 · size ${size}, ${finish.lines} lines · ${finish.rounds} ${finish.rounds === 1 ? 'commit' : 'commits'} you reviewed`
-    : `Effort ${finish.effort} of 14 · size ${size}, ${finish.lines} lines · ${finish.rounds} review ${finish.rounds === 1 ? 'round' : 'rounds'} after the first · ${finish.daysOpen} days open`;
+    : `Effort ${finish.effort} of 14 · size ${size}, ${finish.lines} lines · ${finish.rounds} review ${finish.rounds === 1 ? 'round' : 'rounds'} after the first · ${finish.daysOpen} days open${repairs}`;
 }
 
 const day = (value: string) => new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });

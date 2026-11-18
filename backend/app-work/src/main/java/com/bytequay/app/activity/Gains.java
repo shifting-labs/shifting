@@ -94,12 +94,13 @@ public class Gains
         Collection<PrReviewState> reviews = details.find(pr.id()).map(detail -> (Collection<PrReviewState>) detail.reviews()).orElse(ImmutableList.of());
         if (mine(pr, viewer)) {
             int rounds = Effort.rounds(reviews, pr.author());
-            return Optional.of(new Gain(Gain.Kind.SHIPPED, pr.mergedAt(), subject, pr.title(), Optional.of(pr.repo()), Effort.change(changed, rounds, open, false),
-                    Optional.of(new Gain.Facts(changed, open.toDays(), rounds))));
+            int repairs = pullRequests.findCheckRepairs(pr.id());
+            return Optional.of(new Gain(Gain.Kind.SHIPPED, pr.mergedAt(), subject, pr.title(), Optional.of(pr.repo()), Effort.change(changed, rounds, open, repairs),
+                    Optional.of(new Gain.Facts(changed, open.toDays(), rounds, repairs)), Optional.empty()));
         }
         int reviewed = viewer.map(login -> Effort.reviewedBy(reviews, login)).orElse(0);
         return reviewed == 0 ? Optional.empty() : Optional.of(new Gain(Gain.Kind.UNBLOCKED, pr.mergedAt(), subject, pr.title(), Optional.of(pr.repo()),
-                Effort.review(changed, reviewed), Optional.of(new Gain.Facts(changed, open.toDays(), reviewed))));
+                Effort.review(changed, reviewed), Optional.of(new Gain.Facts(changed, open.toDays(), reviewed, 0)), Optional.empty()));
     }
 
     private Gain shipped(Activity activity)
@@ -108,8 +109,9 @@ public class Gains
             int changed = pr.additions() + pr.deletions();
             Duration open = Duration.between(pr.createdAt(), Optional.ofNullable(pr.mergedAt()).orElse(activity.at()));
             int rounds = details.find(pr.id()).map(detail -> Effort.rounds(detail.reviews(), pr.author())).orElse(0);
-            return new Gain(Gain.Kind.SHIPPED, activity.at(), activity.subject(), activity.title(), activity.repository(), Effort.change(changed, rounds, open, false),
-                    Optional.of(new Gain.Facts(changed, open.toDays(), rounds)));
+            int repairs = pullRequests.findCheckRepairs(pr.id());
+            return new Gain(Gain.Kind.SHIPPED, activity.at(), activity.subject(), activity.title(), activity.repository(), Effort.change(changed, rounds, open, repairs),
+                    Optional.of(new Gain.Facts(changed, open.toDays(), rounds, repairs)), Optional.empty());
         }).orElseGet(() -> plain(activity, Gain.Kind.SHIPPED));
     }
 
@@ -120,7 +122,7 @@ public class Gains
             int changed = pr.additions() + pr.deletions();
             int rounds = viewer.flatMap(login -> details.find(pr.id()).map(detail -> Effort.reviewedBy(detail.reviews(), login))).filter(count -> count > 0).orElse(1);
             return new Gain(Gain.Kind.UNBLOCKED, pr.mergedAt(), activity.subject(), activity.title(), activity.repository(), Effort.review(changed, rounds),
-                    Optional.of(new Gain.Facts(changed, Duration.between(pr.createdAt(), pr.mergedAt()).toDays(), rounds)));
+                    Optional.of(new Gain.Facts(changed, Duration.between(pr.createdAt(), pr.mergedAt()).toDays(), rounds, 0)), Optional.empty());
         });
     }
 
@@ -142,6 +144,6 @@ public class Gains
 
     private static Gain plain(Activity activity, Gain.Kind kind)
     {
-        return new Gain(kind, activity.at(), activity.subject(), activity.title(), activity.repository(), 1, Optional.empty());
+        return new Gain(kind, activity.at(), activity.subject(), activity.title(), activity.repository(), 1, Optional.empty(), Optional.empty());
     }
 }

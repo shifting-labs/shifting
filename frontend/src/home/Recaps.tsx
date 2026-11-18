@@ -54,7 +54,7 @@ const pickShortKey = (item: AgendaItemDto) => pickKey(item.target, 'global', ite
 function lineTip(line: RecapLineDto): string {
   const effort = line.facts === null || line.kind === 'learned' || line.kind === 'closed' ? `Effort ${line.effort} of 14`
     : effortTip({ kind: line.kind === 'shipped' ? 'shipped' : 'review', effort: line.effort, lines: line.facts.changedLines, rounds: line.facts.rounds,
-      daysOpen: line.facts.daysOpen });
+      repairs: line.facts.repairs, daysOpen: line.facts.daysOpen });
   const key = shortKey(line.subject);
   return `${KINDS[line.kind].name}: ${line.title}${key === '' ? '' : ` (${key})`} · ${effort}`;
 }

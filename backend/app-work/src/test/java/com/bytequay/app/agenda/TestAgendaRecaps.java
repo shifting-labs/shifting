@@ -152,12 +152,12 @@ class TestAgendaRecaps
 
     private static Finishes.Finish finish(String kind, int effort, Optional<Finishes.Grown> area)
     {
-        return new Finishes.Finish(kind, effort, 200, 2, 3, kind.equals("review") ? Optional.of("riley") : Optional.empty(), area, ImmutableList.of());
+        return new Finishes.Finish(kind, effort, 200, 2, 0, 3, kind.equals("review") ? Optional.of("riley") : Optional.empty(), area, ImmutableList.of());
     }
 
     private static GainRecord record(String area, Gain.Kind kind, String subject, String at, int effort)
     {
-        return new GainRecord(area, new Gain(kind, instant(at), subject, "Title of " + subject, Optional.of("owner/repo"), effort, Optional.empty()));
+        return new GainRecord(area, new Gain(kind, instant(at), subject, "Title of " + subject, Optional.of("owner/repo"), effort, Optional.empty(), Optional.empty()));
     }
 
     private static Activity action(String at)

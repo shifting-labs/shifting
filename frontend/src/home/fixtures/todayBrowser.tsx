@@ -124,7 +124,7 @@ async function picksAreCardsThatFit(): Promise<void> {
     // A large finish from minutes ago: its card, story and the area it grew, still inside 420px.
     const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
     view.render({ ...AGENDA, items: [{ ...ITEMS[0], status: 'done', doneText: 'Merged', doneAt: minutesAgo(3), finish: { kind: 'shipped', effort: 12, lines: 2400, rounds: 3,
-      daysOpen: 40, unblocked: null, area: { key: `owner/repo:${'plugin/storage-with-a-very-long-folder-name/'.repeat(3)}`, before: 118, added: 12, level: 'go_to',
+      repairs: 2, daysOpen: 40, unblocked: null, area: { key: `owner/repo:${'plugin/storage-with-a-very-long-folder-name/'.repeat(3)}`, before: 118, added: 12, level: 'go_to',
         levelChanged: true }, story: ['opened', 'round', 'round', 'round', 'round', 'round', 'merged'].map((kind, index) => ({ kind: kind as 'opened' | 'round' | 'merged',
         at: minutesAgo((7 - index) * 60 * 24), round: kind === 'round' ? index : 0 })) } }, ...ITEMS.slice(1)] });
     const done = element<HTMLElement>('.assistant-card.is-done', view.host, 'A recent large finish shows its card');

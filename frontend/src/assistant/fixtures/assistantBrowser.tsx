@@ -1770,9 +1770,9 @@ const DAY_RECAP: RecapDayDto = {
   day: '2026-10-16', worth: null,
   finished: [
     { kind: 'shipped', title: 'Expose snapshot id in table metadata for every storage plugin that keeps manifests', subject: 'owner/repository#31377', effort: 9,
-      facts: { changedLines: 640, daysOpen: 11, rounds: 2 } },
+      facts: { changedLines: 640, daysOpen: 11, rounds: 2, repairs: 1 } },
     { kind: 'unblocked', title: 'Evict stale snapshot entries from the metadata cache', subject: 'owner/repository#31403', effort: 4,
-      facts: { changedLines: 210, daysOpen: 3, rounds: 1 } },
+      facts: { changedLines: 210, daysOpen: 3, rounds: 1, repairs: 0 } },
     { kind: 'learned', title: 'Read snapshot ids from committed metadata, not the staged copy', subject: 'memory:12', effort: 1, facts: null },
   ],
   grew: [

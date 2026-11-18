@@ -22,11 +22,13 @@ import java.util.Objects;
 
 /**
  * How much work a finished change took, from its own history, so harder work shows as harder work: its size, review rounds after the
- * first, days open, and, for the user's first change in an area, two more. A one-line fix merged the same day is 1.
+ * first, days open and failed checks fixed. A one-line fix merged the same day is 1; an area's first merged change adds two more where
+ * the area is known.
  */
 final class Effort
 {
     static final int MAXIMUM_ROUNDS = 3;
+    static final int MAXIMUM_REPAIRS = 2;
 
     private Effort() {}
 
@@ -65,10 +67,10 @@ final class Effort
         return (int) Math.min(MAXIMUM_ROUNDS, reviewed);
     }
 
-    /** A merged change of the user's own. Failed checks fixed before the merge would add up to two, but their history is not stored. */
-    static int change(int changedLines, int rounds, Duration open, boolean firstInArea)
+    /** A merged change of the user's own; failed checks fixed before the merge add at most two. */
+    static int change(int changedLines, int rounds, Duration open, int repairs)
     {
-        return size(changedLines) + rounds + days(open) + (firstInArea ? 2 : 0);
+        return size(changedLines) + rounds + days(open) + Math.min(MAXIMUM_REPAIRS, repairs);
     }
 
     /** A review of a change that merged: half the change's size, rounded up, and the rounds the reviewer reviewed. */

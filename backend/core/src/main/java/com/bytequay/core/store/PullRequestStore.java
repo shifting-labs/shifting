@@ -82,6 +82,9 @@ public interface PullRequestStore
     /** Every stored pull request merged at or after {@code from} and before {@code to}, oldest merge first. */
     List<PullRequest> findMergedBetween(Instant from, Instant to);
 
+    /** Failed checks fixed while the request was open: each pass after a failure the app saw. */
+    int findCheckRepairs(long prId);
+
     /** One repository's merged rows, newest merge first; a non-blank search matches the title or a #number. */
     List<PullRequest> findMergedRepositoryPullRequests(long hostingRepositoryId, String search, int limit);
 

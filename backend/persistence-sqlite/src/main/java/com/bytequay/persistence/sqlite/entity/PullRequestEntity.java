@@ -122,6 +122,14 @@ public class PullRequestEntity
     @Column(name = "ci_status")
     private PullRequestDetail.CiStatus ciStatus;
 
+    /** Failed checks fixed while open, which no provider keeps: each pass after a failure the app saw, whatever ran pending between them. */
+    @Column(name = "check_repairs", nullable = false, columnDefinition = "INTEGER DEFAULT 0")
+    private int checkRepairs;
+
+    /** The last finished checks failed, so the next pass is a repair. */
+    @Column(name = "checks_failed", nullable = false, columnDefinition = "boolean default false")
+    private boolean checksFailed;
+
     @Column(name = "comment_count", nullable = false)
     private int commentCount;
 
@@ -265,6 +273,18 @@ public class PullRequestEntity
                 Optional.ofNullable(getRequestedReviewers()).orElse(ImmutableList.of()), getCiStatus(), getAdditions(), getDeletions(), getCommentCount(), synthesizedState,
                 getClosedAt(), getMergedAt(), getMergeable(), getMergeableState(), getHeadPushedAt(), getHeadRef(), getMonitoredAt(), getActivityAt(), getReviewRequestedAt(),
                 getReviewDecision());
+    }
+
+    public void observeChecks(PullRequestDetail.CiStatus status)
+    {
+        if (status == PullRequestDetail.CiStatus.FAILING) {
+            checksFailed = true;
+        }
+        else if (status == PullRequestDetail.CiStatus.PASSING && checksFailed) {
+            checksFailed = false;
+            checkRepairs++;
+        }
+        ciStatus = status;
     }
 
     /**

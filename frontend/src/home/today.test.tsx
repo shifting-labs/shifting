@@ -176,7 +176,7 @@ describe('the workspace composer', () => {
 
 describe('finishes', () => {
   const finish = (effort: number, extra: Partial<FinishDto> = {}): FinishDto => ({
-    kind: 'shipped', effort, lines: 640, rounds: 2, daysOpen: 11, unblocked: null, story: [],
+    kind: 'shipped', effort, lines: 640, rounds: 2, repairs: 0, daysOpen: 11, unblocked: null, story: [],
     area: { key: 'owner/repository:plugin/storage', before: 34, added: effort, level: 'regular', levelChanged: true }, ...extra,
   });
   const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();

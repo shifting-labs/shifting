@@ -564,7 +564,7 @@ class TestAssistantContext
             throws Exception
     {
         when(gains.recent(any())).thenReturn(ImmutableList.of(new Gain(Gain.Kind.SHIPPED, NOW, "owner/repository#12", "Expose snapshot id in table metadata",
-                Optional.of("owner/repository"), 7, Optional.of(new Gain.Facts(640, 11, 2)))));
+                Optional.of("owner/repository"), 7, Optional.of(new Gain.Facts(640, 11, 2, 0)), Optional.empty())));
 
         JsonNode gain = read(context(Optional.empty(), ImmutableMap.of()).tool(), "gains").path("entries").path(0);
 
@@ -578,7 +578,7 @@ class TestAssistantContext
     void growthNamesEachAreasLevelAndMilestones()
             throws Exception
     {
-        when(growth.areas()).thenReturn(ImmutableList.of(new AreaGrowth("owner/repository:plugin/storage", AreaGrowth.Level.REGULAR, 52,
+        when(growth.areas()).thenReturn(ImmutableList.of(new AreaGrowth("owner/repository:plugin/storage", AreaGrowth.Level.REGULAR, 52, 1,
                 ImmutableMap.of(Gain.Kind.SHIPPED, 4), ImmutableMap.of("2026-11", 18), NOW.minusSeconds(86_400 * 60), NOW,
                 ImmutableList.of(new AreaGrowth.Milestone("first-merge", NOW.minusSeconds(86_400 * 50), "owner/repository#9")))));
 

@@ -110,6 +110,6 @@ class TestFinishes
 
     private static GainRecord record(String area, Gain.Kind kind, String subject, int effort)
     {
-        return new GainRecord(area, new Gain(kind, OPENED.minus(Duration.ofDays(30)), subject, "Earlier", Optional.of("owner/repo"), effort, Optional.empty()));
+        return new GainRecord(area, new Gain(kind, OPENED.minus(Duration.ofDays(30)), subject, "Earlier", Optional.of("owner/repo"), effort, Optional.empty(), Optional.empty()));
     }
 }

@@ -184,6 +184,22 @@ class TestSqlitePullRequestWorkspaceScope
     }
 
     @Test
+    void countsEachPassAfterAFailureAsACheckRepair()
+    {
+        PullRequest row = saveObserved(pullRequest(1, "owner/project", 1));
+        // Pending runs between a failure and a pass leave it standing; a pass with no failure before it repairs nothing.
+        for (PullRequestDetail.CiStatus status : ImmutableList.of(PullRequestDetail.CiStatus.PASSING, PullRequestDetail.CiStatus.FAILING, PullRequestDetail.CiStatus.PENDING,
+                PullRequestDetail.CiStatus.PASSING, PullRequestDetail.CiStatus.PENDING, PullRequestDetail.CiStatus.FAILING, PullRequestDetail.CiStatus.FAILING,
+                PullRequestDetail.CiStatus.PASSING, PullRequestDetail.CiStatus.PASSING)) {
+            store.updateEnrichment(row.id(), row.updatedAt(), status, 1, 0, 0, true, "clean", null, "feature",
+                    ImmutableList.of(), PullRequest.Origin.AUTHORED, Optional.empty(), Optional.empty(), ImmutableMap.of());
+        }
+
+        assertThat(store.findCheckRepairs(row.id())).isEqualTo(2);
+        assertThat(store.findById(row.id()).orElseThrow().ciStatus()).isEqualTo(PullRequestDetail.CiStatus.PASSING);
+    }
+
+    @Test
     void reviewProjectionDifferencesDoNotCreateActivityButChangedReviewSourcesDo()
     {
         PullRequest row = saveObserved(pullRequest(1, "owner/project", 1));

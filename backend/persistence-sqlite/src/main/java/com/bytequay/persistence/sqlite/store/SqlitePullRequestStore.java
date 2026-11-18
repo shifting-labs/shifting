@@ -310,6 +310,13 @@ public class SqlitePullRequestStore
 
     @Override
     @Transactional(readOnly = true)
+    public int findCheckRepairs(long prId)
+    {
+        return jpaRepository.findById(prId).map(PullRequestEntity::getCheckRepairs).orElse(0);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<PullRequest> findMergedRepositoryPullRequests(long hostingRepositoryId, String search, int limit)
     {
         checkArgument(limit > 0 && limit <= 100, "limit must be between 1 and 100");
@@ -464,7 +471,7 @@ public class SqlitePullRequestStore
                     .ifPresent(entity::setReviewRequestedAt);
             entity.setReviewDecision(reviewDecision.orElse(null));
             entity.observeRequestedReviewers(requestedReviewers);
-            entity.setCiStatus(ciStatus);
+            entity.observeChecks(ciStatus);
             entity.setAdditions(additions);
             entity.setDeletions(deletions);
             entity.setCommentCount(commentCount);

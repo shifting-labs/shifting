@@ -25,13 +25,14 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * One area's long history: how much finished work strengthened it, as a mastery total that never fades, and the firsts and round
- * numbers it passed. A level only names the total; nothing counts down to the next one.
+ * numbers it passed. A level names the total, and Go-to also others asking; nothing counts down to the next one.
  *
  * @param area the repository, and the folder when there is one, such as "acme/warehouse:plugin/storage"
  * @param mastery the efforts of all its gains, and two more for its first merged change
+ * @param askers the people who asked the user for a review there in the 90 days before it was read
  * @param months the effort gained in each month, such as "2026-11"
  */
-public record AreaGrowth(String area, Level level, int mastery, Map<Gain.Kind, Integer> counts, Map<String, Integer> months, Instant first, Instant last,
+public record AreaGrowth(String area, Level level, int mastery, int askers, Map<Gain.Kind, Integer> counts, Map<String, Integer> months, Instant first, Instant last,
         List<Milestone> milestones)
 {
     public AreaGrowth

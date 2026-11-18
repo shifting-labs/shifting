@@ -48,9 +48,9 @@ class TestGainLog
     @Test
     void keepsEachGainWithTheAreaItStrengthenedMostOnceTheLedgerMoves()
     {
-        Gain shipped = new Gain(Gain.Kind.SHIPPED, NOW, "owner/repo#12", "Expose snapshot id", Optional.of("owner/repo"), 7, Optional.empty());
-        Gain learned = new Gain(Gain.Kind.LEARNED, NOW, "memory:m1", "Read snapshot ids from committed metadata", Optional.of("owner/repo"), 1, Optional.empty());
-        Gain elsewhere = new Gain(Gain.Kind.CLOSED, NOW, "task:7f3c", "Add a cache", Optional.empty(), 1, Optional.empty());
+        Gain shipped = new Gain(Gain.Kind.SHIPPED, NOW, "owner/repo#12", "Expose snapshot id", Optional.of("owner/repo"), 7, Optional.empty(), Optional.empty());
+        Gain learned = new Gain(Gain.Kind.LEARNED, NOW, "memory:m1", "Read snapshot ids from committed metadata", Optional.of("owner/repo"), 1, Optional.empty(), Optional.empty());
+        Gain elsewhere = new Gain(Gain.Kind.CLOSED, NOW, "task:7f3c", "Add a cache", Optional.empty(), 1, Optional.empty(), Optional.empty());
         Gains gains = mock(Gains.class);
         when(gains.recent(any())).thenReturn(ImmutableList.of(shipped, learned, elsewhere));
         AreaProfiles profiles = mock(AreaProfiles.class);
@@ -72,7 +72,8 @@ class TestGainLog
         Activity asked = new Activity("ASKED:owner/repo#48@1", NOW, Activity.Verb.ASKED, Optional.of("owner/repo"), "owner/repo#48", "Bound the catalog cache");
         ActivityStore activities = mock(ActivityStore.class);
         when(activities.since(any())).thenReturn(ImmutableList.of(asked));
-        Gain old = new Gain(Gain.Kind.SHIPPED, NOW.minus(Duration.ofDays(120)), "owner/repo#5", "Retry snapshot commits", Optional.of("owner/repo"), 4, Optional.empty());
+        Gain old = new Gain(Gain.Kind.SHIPPED, NOW.minus(Duration.ofDays(120)), "owner/repo#5", "Retry snapshot commits", Optional.of("owner/repo"), 4, Optional.empty(),
+                Optional.empty());
         PullRequest merged = mock(PullRequest.class, withSettings().mockMaker(MockMakers.INLINE));
         when(merged.repo()).thenReturn("owner/repo");
         when(merged.id()).thenReturn(5L);
@@ -80,7 +81,11 @@ class TestGainLog
         Gains gains = mock(Gains.class);
         when(gains.recent(any())).thenReturn(ImmutableList.of());
         when(gains.merged(merged)).thenReturn(Optional.of(old));
+        PullRequest asking = mock(PullRequest.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(asking.author()).thenReturn("riley");
         PullRequestStore pullRequests = mock(PullRequestStore.class);
+        when(pullRequests.findIdByRepoAndNumber("owner/repo", 48)).thenReturn(Optional.of(48L));
+        when(pullRequests.findById(48L)).thenReturn(Optional.of(asking));
         when(pullRequests.findMergedBetween(NOW.minus(Duration.ofDays(180)), NOW.minus(Duration.ofDays(90)))).thenReturn(ImmutableList.of(merged));
         AreaProfiles profiles = mock(AreaProfiles.class);
         when(profiles.mainAreas(any())).thenReturn(ImmutableMap.of("owner/repo#48", "owner/repo:plugin/catalog"));
@@ -90,11 +95,11 @@ class TestGainLog
         GainLog log = new GainLog(gains, profiles, activities, pullRequests, settings, store, new WriteVersion(), Clock.fixed(NOW, ZoneOffset.UTC));
 
         log.keep();
-        // After a restart the asks are kept again, and the import does not run twice.
+        // After a restart the asks are kept again, each with whose change asked, and the import does not run twice.
         new GainLog(gains, profiles, activities, pullRequests, settings, store, new WriteVersion(), Clock.fixed(NOW, ZoneOffset.UTC)).keep();
 
         verify(store, times(2)).saveAll(ImmutableList.of(new GainRecord("owner/repo:plugin/catalog",
-                new Gain(Gain.Kind.ASKED, NOW, "owner/repo#48", "Bound the catalog cache", Optional.of("owner/repo"), 1, Optional.empty()))));
+                new Gain(Gain.Kind.ASKED, NOW, "owner/repo#48", "Bound the catalog cache", Optional.of("owner/repo"), 1, Optional.empty(), Optional.of("riley")))));
         verify(store, times(1)).saveAll(ImmutableList.of(new GainRecord("owner/repo:plugin/storage", old)));
     }
 }

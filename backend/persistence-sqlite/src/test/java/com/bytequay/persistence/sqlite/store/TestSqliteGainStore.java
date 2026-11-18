@@ -35,9 +35,9 @@ class TestSqliteGainStore
     {
         Instant time = Instant.parse("2026-11-03T08:00:00Z");
         GainRecord shipped = new GainRecord("owner/repo:plugin/storage", new Gain(Gain.Kind.SHIPPED, time.plusSeconds(60), "owner/repo#12", "Expose snapshot id",
-                Optional.of("owner/repo"), 7, Optional.of(new Gain.Facts(640, 11, 2))));
+                Optional.of("owner/repo"), 7, Optional.of(new Gain.Facts(640, 11, 2, 0)), Optional.empty()));
         GainRecord learned = new GainRecord("owner/repo", new Gain(Gain.Kind.LEARNED, time, "memory:m1", "Read snapshot ids from committed metadata",
-                Optional.of("owner/repo"), 1, Optional.empty()));
+                Optional.of("owner/repo"), 1, Optional.empty(), Optional.empty()));
         store.saveAll(ImmutableList.of(shipped, learned));
         store.saveAll(ImmutableList.of(shipped));
 

@@ -118,10 +118,10 @@ public class GrowthView
         // ponytail: one pass over the gains per week shown, at most 26; a running tally if the log grows past a few thousand gains.
         List<Map<String, Integer>> ends = weeks.stream()
                 .map(week -> week.plusWeeks(1).atStartOfDay(zone).toInstant())
-                .map(end -> Growth.grow(records.stream().filter(record -> record.gain().at().isBefore(end)).collect(toImmutableList())).stream()
+                .map(end -> Growth.grow(records.stream().filter(record -> record.gain().at().isBefore(end)).collect(toImmutableList()), end).stream()
                         .collect(toImmutableMap(AreaGrowth::area, AreaGrowth::mastery)))
                 .collect(toImmutableList());
-        List<AreaGrowth> grown = Growth.grow(records);
+        List<AreaGrowth> grown = Growth.grow(records, clock.instant());
         Map<String, String> trends = profiles.current().areas().stream()
                 .collect(toImmutableMap(AreaProfile.Area::key, area -> lower(area.trend().name()), (kept, ignored) -> kept));
         List<Area> areas = grown.stream()

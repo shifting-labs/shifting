@@ -71,7 +71,7 @@ class TestGrowthView
 
     private static GainRecord record(String area, Gain.Kind kind, String subject, String at, int effort)
     {
-        return new GainRecord(area, new Gain(kind, instant(at), subject, "Title of " + subject, Optional.of("owner/repo"), effort, Optional.empty()));
+        return new GainRecord(area, new Gain(kind, instant(at), subject, "Title of " + subject, Optional.of("owner/repo"), effort, Optional.empty(), Optional.empty()));
     }
 
     private static Instant instant(String at)

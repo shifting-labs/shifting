@@ -34,6 +34,7 @@ import static org.assertj.core.api.Assertions.tuple;
 class TestGrowth
 {
     private static final Instant START = Instant.parse("2026-09-01T09:00:00Z");
+    private static final String STORAGE = "owner/repo:plugin/storage";
 
     @Test
     void masteryNeverFadesAndMilestonesMarkFirstsAndRoundNumbers()
@@ -48,7 +49,7 @@ class TestGrowth
                 .addAll(unblocked)
                 .build();
 
-        List<AreaGrowth> areas = Growth.grow(records);
+        List<AreaGrowth> areas = Growth.grow(records, START.plus(Duration.ofDays(60)));
 
         AreaGrowth catalog = areas.getFirst();
         assertThat(catalog.area()).isEqualTo("owner/repo:plugin/catalog");
@@ -69,12 +70,47 @@ class TestGrowth
     }
 
     @Test
-    void aLevelOnlyNamesTheTotal()
+    void aLevelNamesTheTotalAndGoToAlsoOthersAsking()
     {
-        assertThat(Growth.level(9)).isEqualTo(AreaGrowth.Level.NEW);
-        assertThat(Growth.level(Growth.CONTRIBUTOR)).isEqualTo(AreaGrowth.Level.CONTRIBUTOR);
-        assertThat(Growth.level(Growth.REGULAR)).isEqualTo(AreaGrowth.Level.REGULAR);
-        assertThat(Growth.level(Growth.GO_TO)).isEqualTo(AreaGrowth.Level.GO_TO);
+        assertThat(Growth.level(9, 0)).isEqualTo(AreaGrowth.Level.NEW);
+        assertThat(Growth.level(Growth.CONTRIBUTOR, 0)).isEqualTo(AreaGrowth.Level.CONTRIBUTOR);
+        assertThat(Growth.level(Growth.REGULAR, 0)).isEqualTo(AreaGrowth.Level.REGULAR);
+        assertThat(Growth.level(Growth.GO_TO, Growth.GO_TO_ASKERS - 1)).isEqualTo(AreaGrowth.Level.REGULAR);
+        assertThat(Growth.level(Growth.GO_TO, Growth.GO_TO_ASKERS)).isEqualTo(AreaGrowth.Level.GO_TO);
+    }
+
+    @Test
+    void goToNeedsThreePeopleAskingInNinetyDaysAndIsAMilestoneOnce()
+    {
+        // Fifteen changes of effort 8 and the first merge's 2: mastery 122.
+        List<GainRecord> records = ImmutableList.<GainRecord>builder()
+                .addAll(IntStream.rangeClosed(1, 15).mapToObj(day -> record(STORAGE, Gain.Kind.SHIPPED, "owner/repo#" + day, 8, day)).collect(toImmutableList()))
+                .add(ask("owner/repo#40", Optional.of("riley"), 20))
+                .add(ask("owner/repo#41", Optional.of("Riley"), 21))
+                .add(ask("owner/repo#42", Optional.of("sam"), 22))
+                .add(ask("owner/repo#43", Optional.empty(), 23))
+                .add(ask("owner/repo#44", Optional.of("kai"), 30))
+                .build();
+
+        AreaGrowth two = Growth.grow(records.subList(0, records.size() - 1), START.plus(Duration.ofDays(29))).getFirst();
+        assertThat(two.mastery()).isEqualTo(122);
+        assertThat(two.askers()).isEqualTo(2);
+        assertThat(two.level()).isEqualTo(AreaGrowth.Level.REGULAR);
+
+        AreaGrowth three = Growth.grow(records, START.plus(Duration.ofDays(30))).getFirst();
+        assertThat(three.askers()).isEqualTo(3);
+        assertThat(three.level()).isEqualTo(AreaGrowth.Level.GO_TO);
+        assertThat(three.milestones()).extracting(AreaGrowth.Milestone::kind, AreaGrowth.Milestone::subject).contains(tuple("go-to", "owner/repo#44"));
+
+        // Once the first asks are over 90 days old it lapses; asked again, it is Go-to without a second milestone.
+        assertThat(Growth.grow(records, START.plus(Duration.ofDays(115))).getFirst().level()).isEqualTo(AreaGrowth.Level.REGULAR);
+        List<GainRecord> again = ImmutableList.<GainRecord>builder().addAll(records)
+                .add(ask("owner/repo#45", Optional.of("riley"), 116))
+                .add(ask("owner/repo#46", Optional.of("sam"), 117))
+                .build();
+        AreaGrowth back = Growth.grow(again, START.plus(Duration.ofDays(117))).getFirst();
+        assertThat(back.level()).isEqualTo(AreaGrowth.Level.GO_TO);
+        assertThat(back.milestones()).extracting(AreaGrowth.Milestone::kind).containsOnlyOnce("go-to");
     }
 
     @Test
@@ -83,7 +119,7 @@ class TestGrowth
         AreaGrowth storage = Growth.grow(ImmutableList.of(
                 record("owner/repo:plugin/storage", Gain.Kind.ASKED, "owner/repo#48", 1, 0),
                 record("owner/repo:plugin/storage", Gain.Kind.ASKED, "owner/repo#49", 1, 1),
-                record("owner/repo:plugin/storage", Gain.Kind.SHIPPED, "owner/repo#12", 7, 2))).getFirst();
+                record("owner/repo:plugin/storage", Gain.Kind.SHIPPED, "owner/repo#12", 7, 2)), START.plus(Duration.ofDays(2))).getFirst();
 
         // The change's 7 and the first merge's 2; asks earn nothing, and only the first is a milestone.
         assertThat(storage.mastery()).isEqualTo(9);
@@ -92,9 +128,14 @@ class TestGrowth
                 tuple("asked", "owner/repo#48"), tuple("first-gain", "owner/repo#12"), tuple("first-merge", "owner/repo#12"), tuple("story", "owner/repo#12"));
     }
 
+    private static GainRecord ask(String subject, Optional<String> from, int day)
+    {
+        return new GainRecord(STORAGE, new Gain(Gain.Kind.ASKED, START.plus(Duration.ofDays(day)), subject, "Title", Optional.of("owner/repo"), 1, Optional.empty(), from));
+    }
+
     private static GainRecord record(String area, Gain.Kind kind, String subject, int effort, int day)
     {
-        return new GainRecord(area, new Gain(kind, START.plus(Duration.ofDays(day)), subject, "Title", Optional.of("owner/repo"), effort, Optional.empty()));
+        return new GainRecord(area, new Gain(kind, START.plus(Duration.ofDays(day)), subject, "Title", Optional.of("owner/repo"), effort, Optional.empty(), Optional.empty()));
     }
 
     private static String month(Instant at)

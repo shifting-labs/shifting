@@ -34,7 +34,7 @@ const line = (kind: RecapLineDto['kind'], subject: string, effort: number, facts
 const day: RecapDayDto = {
   day: '2026-11-13', worth: true,
   finished: [
-    line('shipped', 'owner/repo#12', 9, { changedLines: 640, daysOpen: 11, rounds: 2 }), line('unblocked', 'owner/repo#34', 4), line('learned', 'memory:1', 1),
+    line('shipped', 'owner/repo#12', 9, { changedLines: 640, daysOpen: 11, rounds: 2, repairs: 1 }), line('unblocked', 'owner/repo#34', 4), line('learned', 'memory:1', 1),
     line('closed', 'work:w1', 1), line('closed', 'work:w2', 1), line('closed', 'work:w3', 1),
   ],
   grew: [{ area: 'owner/repo:plugin/storage', before: 39, after: 48, level: 'regular', levelChanged: true }],
@@ -46,7 +46,7 @@ describe('the day recap', () => {
     expect(html).toContain('Fri 13 Nov · recap');
     expect(html.match(/class="recap-finished"/g)).toHaveLength(5);
     expect(html.indexOf('Title of owner/repo#12')).toBeLessThan(html.indexOf('Title of owner/repo#34'));
-    expect(html).toContain('title="Shipped: Title of owner/repo#12 (#12) · Effort 9 of 14 · size L, 640 lines · 2 review rounds after the first · 11 days open"');
+    expect(html).toContain('title="Shipped: Title of owner/repo#12 (#12) · Effort 9 of 14 · size L, 640 lines · 2 review rounds after the first · 11 days open · 1 failed check fixed"');
     expect(html).toContain('style="width:64.28571428571429%"');
     expect(html).toContain('<span class="recap-tally__n">3</span>closed');
     expect(html).toContain('<span class="recap-tally__n">1</span>level');

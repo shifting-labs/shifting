@@ -19,6 +19,8 @@ import com.bytequay.core.store.GainStore;
 import com.google.common.collect.ImmutableList;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneId;
@@ -42,35 +44,39 @@ public class Growth
     static final int CONTRIBUTOR = 10;
     static final int REGULAR = 40;
     static final int GO_TO = 120;
+    static final int GO_TO_ASKERS = 3;
+    static final Duration ASKED_WITHIN = Duration.ofDays(90);
 
     private static final int FIRST_MERGE = 2;
     private static final List<Integer> UNBLOCKED_MARKS = ImmutableList.of(10, 50);
 
     private final GainStore gains;
+    private final Clock clock;
 
-    public Growth(GainStore gains)
+    public Growth(GainStore gains, Clock clock)
     {
         this.gains = requireNonNull(gains, "gains is null");
+        this.clock = requireNonNull(clock, "clock is null");
     }
 
     /** The areas, the most mastered first. */
     public List<AreaGrowth> areas()
     {
-        return grow(gains.all());
+        return grow(gains.all(), clock.instant());
     }
 
-    /** {@code records} oldest first, as the store keeps them. */
-    public static List<AreaGrowth> grow(List<GainRecord> records)
+    /** {@code records} oldest first, as the store keeps them, with each area's level as it stands at {@code at}. */
+    public static List<AreaGrowth> grow(List<GainRecord> records, Instant at)
     {
         Map<String, Tally> areas = new LinkedHashMap<>();
         records.forEach(record -> areas.computeIfAbsent(record.area(), Tally::new).add(record.gain()));
-        return areas.values().stream().map(Tally::growth).sorted(Comparator.comparingInt(AreaGrowth::mastery).reversed()).collect(toImmutableList());
+        return areas.values().stream().map(tally -> tally.growth(at)).sorted(Comparator.comparingInt(AreaGrowth::mastery).reversed()).collect(toImmutableList());
     }
 
-    public static AreaGrowth.Level level(int mastery)
+    /** Go-to also needs review requests from three people in the 90 days before, since others coming to the user is what it names. */
+    public static AreaGrowth.Level level(int mastery, int askers)
     {
-        if (mastery >= GO_TO) {
-            // ponytail: Go-to should also need review requests from three people here, which are not recorded yet.
+        if (mastery >= GO_TO && askers >= GO_TO_ASKERS) {
             return AreaGrowth.Level.GO_TO;
         }
         if (mastery >= REGULAR) {
@@ -85,6 +91,8 @@ public class Growth
         private final Map<Gain.Kind, Integer> counts = new EnumMap<>(Gain.Kind.class);
         private final Map<String, Integer> months = new TreeMap<>();
         private final List<AreaGrowth.Milestone> milestones = new ArrayList<>();
+        private final List<Gain> asks = new ArrayList<>();
+        private AreaGrowth.Level reached = AreaGrowth.Level.NEW;
         private int mastery;
         private Optional<Instant> first = Optional.empty();
         private boolean finished;
@@ -100,9 +108,12 @@ public class Growth
             first = first.or(() -> Optional.of(gain.at()));
             last = gain.at().isAfter(last) ? gain.at() : last;
             if (gain.kind() == Gain.Kind.ASKED) {
+                asks.add(gain);
                 if (counts.merge(Gain.Kind.ASKED, 1, Integer::sum) == 1) {
                     milestones.add(new AreaGrowth.Milestone("asked", gain.at(), gain.subject()));
                 }
+                // A third person asking can make the area Go-to.
+                reach(gain);
                 return;
             }
             if (!finished) {
@@ -114,12 +125,8 @@ public class Growth
                 effort += FIRST_MERGE;
                 milestones.add(new AreaGrowth.Milestone("first-merge", gain.at(), gain.subject()));
             }
-            AreaGrowth.Level before = level(mastery);
             mastery += effort;
-            AreaGrowth.Level after = level(mastery);
-            if (after != before) {
-                milestones.add(new AreaGrowth.Milestone(after.name().toLowerCase(Locale.ROOT).replace('_', '-'), gain.at(), gain.subject()));
-            }
+            reach(gain);
             // A level reached by the same change comes first.
             if (gain.kind() == Gain.Kind.SHIPPED && effort >= Finishes.STORY) {
                 milestones.add(new AreaGrowth.Milestone("story", gain.at(), gain.subject()));
@@ -131,9 +138,28 @@ public class Growth
             months.merge(YearMonth.from(gain.at().atZone(ZoneId.systemDefault())).toString(), effort, Integer::sum);
         }
 
-        AreaGrowth growth()
+        /** A level is a milestone the first time the area reaches it; Go-to lapses when the asks age out, and coming back is no new first. */
+        private void reach(Gain gain)
         {
-            return new AreaGrowth(area, level(mastery), mastery, counts, months, first.orElseThrow(), last, milestones);
+            AreaGrowth.Level level = level(mastery, askers(gain.at()));
+            if (level.compareTo(reached) > 0) {
+                reached = level;
+                milestones.add(new AreaGrowth.Milestone(level.name().toLowerCase(Locale.ROOT).replace('_', '-'), gain.at(), gain.subject()));
+            }
+        }
+
+        /** The people who asked for a review here in the 90 days up to {@code at}. */
+        private int askers(Instant at)
+        {
+            Instant since = at.minus(ASKED_WITHIN);
+            return (int) asks.stream().filter(ask -> ask.at().isAfter(since) && !ask.at().isAfter(at)).flatMap(ask -> ask.from().stream())
+                    .map(login -> login.toLowerCase(Locale.ROOT)).distinct().count();
+        }
+
+        AreaGrowth growth(Instant at)
+        {
+            int askers = askers(at);
+            return new AreaGrowth(area, level(mastery, askers), mastery, askers, counts, months, first.orElseThrow(), last, milestones);
         }
     }
 }

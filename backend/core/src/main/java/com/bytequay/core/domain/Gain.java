@@ -24,8 +24,9 @@ import static java.util.Objects.requireNonNull;
  *
  * @param subject the item, such as "acme/warehouse#12"
  * @param facts the change's own history, when it is stored: what the effort was made of
+ * @param from who asked, for an ask
  */
-public record Gain(Kind kind, Instant at, String subject, String title, Optional<String> repository, int effort, Optional<Facts> facts)
+public record Gain(Kind kind, Instant at, String subject, String title, Optional<String> repository, int effort, Optional<Facts> facts, Optional<String> from)
 {
     public Gain
     {
@@ -36,6 +37,7 @@ public record Gain(Kind kind, Instant at, String subject, String title, Optional
         requireNonNull(repository, "repository is null");
         checkArgument(effort > 0, "effort must be positive: %s", effort);
         requireNonNull(facts, "facts is null");
+        requireNonNull(from, "from is null");
     }
 
     public enum Kind
@@ -54,6 +56,7 @@ public record Gain(Kind kind, Instant at, String subject, String title, Optional
 
     /**
      * @param rounds the review rounds after the first for the user's change, or the rounds the user reviewed for someone else's
+     * @param repairs failed checks fixed before the user's change merged, as the app saw them; none for a review
      */
-    public record Facts(int changedLines, long daysOpen, int rounds) {}
+    public record Facts(int changedLines, long daysOpen, int rounds, int repairs) {}
 }

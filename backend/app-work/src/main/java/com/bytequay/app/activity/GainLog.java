@@ -17,6 +17,7 @@ import com.bytequay.app.config.WriteVersion;
 import com.bytequay.core.domain.Activity;
 import com.bytequay.core.domain.Gain;
 import com.bytequay.core.domain.GainRecord;
+import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.store.ActivityStore;
 import com.bytequay.core.store.AppSettingsStore;
 import com.bytequay.core.store.GainStore;
@@ -118,7 +119,8 @@ public class GainLog
         Map<String, String> areas = profiles.mainAreas(window);
         // An ask earns nothing; it is kept so the area's first one stays a medal after the ledger forgets it.
         Stream<Gain> asks = window.stream().filter(activity -> activity.verb() == Activity.Verb.ASKED)
-                .map(activity -> new Gain(Gain.Kind.ASKED, activity.at(), activity.subject(), activity.title(), activity.repository(), 1, Optional.empty()));
+                .map(activity -> new Gain(Gain.Kind.ASKED, activity.at(), activity.subject(), activity.title(), activity.repository(), 1, Optional.empty(),
+                        asker(activity.subject())));
         // ponytail: a gain whose item belongs to no repository has no area to strengthen, so it is not kept.
         store.saveAll(Stream.concat(gains.recent(ActivityCollector.KEPT).stream(), asks)
                 .flatMap(gain -> Optional.ofNullable(areas.get(gain.subject())).or(gain::repository).map(area -> new GainRecord(area, gain)).stream())
@@ -127,6 +129,12 @@ public class GainLog
             history(now);
         }
         seen = version;
+    }
+
+    /** The author of the change that asked for the review; a bot is no one asking. */
+    private Optional<String> asker(String subject)
+    {
+        return AreaProfiles.pullRequestId(pullRequests, subject).flatMap(pullRequests::findById).map(PullRequest::author).filter(login -> !login.endsWith("[bot]"));
     }
 
     /** Once, the merged pull requests of the 90 days before the ledger's window, read from stored rows only, so growth starts further back. */

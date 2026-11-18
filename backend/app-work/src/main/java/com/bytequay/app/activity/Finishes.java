@@ -65,11 +65,12 @@ public class Finishes
      * One finish.
      *
      * @param kind shipped for the user's own change, review for someone else's the user reviewed
+     * @param repairs failed checks fixed before the user's change merged; none for a review
      * @param unblocked whose change it was, for a review
      * @param area how much the area grew, when the pick has one
      * @param story the change's life in order, from effort 9
      */
-    public record Finish(String kind, int effort, int lines, int rounds, long daysOpen, Optional<String> unblocked, Optional<Grown> area, List<Step> story)
+    public record Finish(String kind, int effort, int lines, int rounds, int repairs, long daysOpen, Optional<String> unblocked, Optional<Grown> area, List<Step> story)
     {
         public Finish
         {
@@ -114,15 +115,17 @@ public class Finishes
                 return Optional.empty();
             }
             int effort = Effort.review(lines, reviewed);
-            return Optional.of(new Finish("review", effort, lines, reviewed, open.toDays(), Optional.ofNullable(pr.author()),
+            return Optional.of(new Finish("review", effort, lines, reviewed, 0, open.toDays(), Optional.ofNullable(pr.author()),
                     area.map(key -> growth(key, pr, Gain.Kind.UNBLOCKED, effort, false)), ImmutableList.of()));
         }
         String subject = pr.repo() + "#" + pr.number();
         boolean first = area.map(key -> gains.all().stream().noneMatch(record -> record.area().equals(key) && record.gain().kind() == Gain.Kind.SHIPPED
                 && !record.gain().subject().equals(subject))).orElse(false);
-        int effort = Effort.change(lines, rounds, open, false);
+        int repairs = pullRequests.findCheckRepairs(pr.id());
+        int effort = Effort.change(lines, rounds, open, repairs);
         int total = effort + (first ? FIRST_MERGE : 0);
-        return Optional.of(new Finish("shipped", total, lines, rounds, open.toDays(), Optional.empty(), area.map(key -> growth(key, pr, Gain.Kind.SHIPPED, effort, first)),
+        return Optional.of(new Finish("shipped", total, lines, rounds, repairs, open.toDays(), Optional.empty(),
+                area.map(key -> growth(key, pr, Gain.Kind.SHIPPED, effort, first)),
                 total >= STORY ? story(pr, reviews) : ImmutableList.of()));
     }
 
@@ -131,10 +134,12 @@ public class Finishes
     {
         String own = kind.name() + ":" + pr.repo() + "#" + pr.number();
         List<GainRecord> earlier = gains.all().stream().filter(record -> record.area().equals(key) && !record.key().equals(own)).collect(toImmutableList());
-        int before = Growth.grow(earlier).stream().findFirst().map(AreaGrowth::mastery).orElse(0);
+        Optional<AreaGrowth> grown = Growth.grow(earlier, pr.mergedAt()).stream().findFirst();
+        int before = grown.map(AreaGrowth::mastery).orElse(0);
+        int askers = grown.map(AreaGrowth::askers).orElse(0);
         int added = effort + (first ? FIRST_MERGE : 0);
-        AreaGrowth.Level was = Growth.level(before);
-        AreaGrowth.Level now = Growth.level(before + added);
+        AreaGrowth.Level was = Growth.level(before, askers);
+        AreaGrowth.Level now = Growth.level(before + added, askers);
         return new Grown(key, before, added, now.name().toLowerCase(Locale.ROOT), now != was);
     }
 

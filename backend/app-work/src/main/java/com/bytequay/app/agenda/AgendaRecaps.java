@@ -175,15 +175,19 @@ public class AgendaRecaps
         if (lines.isEmpty() || !caughtUp && usualEnd(date, zone).filter(end -> !LocalTime.ofInstant(clock.instant(), zone).isBefore(end)).isEmpty()) {
             return Optional.empty();
         }
-        Map<String, Integer> before = mastery(records.stream().filter(record -> record.gain().at().isBefore(start)).collect(toImmutableList()));
-        Map<String, Integer> after = new HashMap<>(mastery(records));
+        Map<String, Integer> before = mastery(Growth.grow(records.stream().filter(record -> record.gain().at().isBefore(start)).collect(toImmutableList()), start));
+        List<AreaGrowth> areas = Growth.grow(records, clock.instant());
+        Map<String, Integer> after = new HashMap<>(mastery(areas));
+        // Today's asks hold for before and after alike, so a changed level is this work's.
+        Map<String, Integer> askers = areas.stream().collect(toImmutableMap(AreaGrowth::area, AreaGrowth::askers));
         unlogged.forEach(item -> item.finish().flatMap(Finishes.Finish::area).ifPresent(grown -> after.merge(grown.key(), grown.added(), Integer::sum)));
         List<Grew> grew = after.entrySet().stream()
                 .filter(entry -> entry.getValue() > before.getOrDefault(entry.getKey(), 0))
                 .map(entry -> {
                     int was = before.getOrDefault(entry.getKey(), 0);
-                    AreaGrowth.Level level = Growth.level(entry.getValue());
-                    return new Grew(entry.getKey(), was, entry.getValue(), lower(level.name()), level != Growth.level(was));
+                    int people = askers.getOrDefault(entry.getKey(), 0);
+                    AreaGrowth.Level level = Growth.level(entry.getValue(), people);
+                    return new Grew(entry.getKey(), was, entry.getValue(), lower(level.name()), level != Growth.level(was, people));
                 })
                 .sorted(comparingInt((Grew area) -> area.after() - area.before()).reversed())
                 .collect(toImmutableList());
@@ -201,7 +205,7 @@ public class AgendaRecaps
         if (finished.isEmpty()) {
             return Optional.empty();
         }
-        Map<String, AreaGrowth> areas = Growth.grow(records).stream().collect(toImmutableMap(AreaGrowth::area, Function.identity()));
+        Map<String, AreaGrowth> areas = Growth.grow(records, end).stream().collect(toImmutableMap(AreaGrowth::area, Function.identity()));
         List<WeekArea> rows = finished.stream()
                 .collect(Collectors.groupingBy(GainRecord::area, LinkedHashMap::new, Collectors.mapping(record -> line(record.gain()), toImmutableList())))
                 .entrySet().stream()
@@ -258,9 +262,9 @@ public class AgendaRecaps
         return at;
     }
 
-    private static Map<String, Integer> mastery(List<GainRecord> records)
+    private static Map<String, Integer> mastery(List<AreaGrowth> areas)
     {
-        return Growth.grow(records).stream().collect(toImmutableMap(AreaGrowth::area, AreaGrowth::mastery));
+        return areas.stream().collect(toImmutableMap(AreaGrowth::area, AreaGrowth::mastery));
     }
 
     private static int count(List<GainRecord> records, Gain.Kind kind)
@@ -288,7 +292,7 @@ public class AgendaRecaps
     {
         Finishes.Finish finish = item.finish().orElseThrow();
         return new Line(finish.kind().equals("shipped") ? "shipped" : "unblocked", item.title(), subject(item), finish.effort(),
-                Optional.of(new Gain.Facts(finish.lines(), finish.daysOpen(), finish.rounds())));
+                Optional.of(new Gain.Facts(finish.lines(), finish.daysOpen(), finish.rounds(), finish.repairs())));
     }
 
     private static String lower(String value)

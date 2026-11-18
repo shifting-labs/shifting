@@ -1614,10 +1614,12 @@ export type AgendaItemDto = {
 /** The finish of a merged change: its effort and what it gave. */
 export type FinishDto = {
   kind: 'shipped' | 'review';
-  /** 1 to 14, from size, review rounds, days open and a first merge in the area. */
+  /** 1 to 14, from size, review rounds, days open, failed checks fixed and a first merge in the area. */
   effort: number;
   lines: number;
   rounds: number;
+  /** Failed checks fixed before the user's change merged; 0 for a review. */
+  repairs: number;
   daysOpen: number;
   /** Whose change a review unblocked. */
   unblocked: string | null;
@@ -1681,7 +1683,7 @@ export type RecapLineDto = {
   /** "owner/repo#12" for a pull request. */
   subject: string;
   effort: number;
-  facts: { changedLines: number; daysOpen: number; rounds: number } | null;
+  facts: { changedLines: number; daysOpen: number; rounds: number; repairs: number } | null;
 };
 
 export type RecapWeekDto = {

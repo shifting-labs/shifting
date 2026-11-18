@@ -28,9 +28,10 @@ class TestEffort
     @Test
     void harderWorkWeighsMore()
     {
-        assertThat(Effort.change(1, 0, Duration.ofHours(3), false)).isEqualTo(1);
-        assertThat(Effort.change(640, 2, Duration.ofDays(11), false)).isEqualTo(3 + 2 + 2);
-        assertThat(Effort.change(5000, 3, Duration.ofDays(40), true)).isEqualTo(4 + 3 + 3 + 2);
+        assertThat(Effort.change(1, 0, Duration.ofHours(3), 0)).isEqualTo(1);
+        assertThat(Effort.change(640, 2, Duration.ofDays(11), 1)).isEqualTo(3 + 2 + 2 + 1);
+        // Failed checks fixed count two at most.
+        assertThat(Effort.change(5000, 3, Duration.ofDays(40), 5)).isEqualTo(4 + 3 + 3 + 2);
         assertThat(Effort.review(120, 2)).isEqualTo(1 + 2);
         assertThat(Effort.review(640, 1)).isEqualTo(2 + 1);
     }

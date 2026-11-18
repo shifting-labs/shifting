@@ -52,6 +52,7 @@ class TestGains
                 review("sam", "c3"));
         stored(pullRequest(34, "riley", 100, 20, NOW.minus(Duration.ofDays(4)), Optional.of(NOW.minus(Duration.ofHours(2)))), review("me", "c1"), review("me", "c2"));
         stored(pullRequest(35, "sam", 10, 0, NOW.minus(Duration.ofDays(1)), Optional.empty()), review("me", "c1"));
+        when(pullRequests.findCheckRepairs(12)).thenReturn(1);
         ActivityStore activities = mock(ActivityStore.class);
         when(activities.since(any())).thenReturn(ImmutableList.of(
                 activity(Activity.Verb.APPROVED, "owner/repo#34", "Route reads by client tags", 3),
@@ -67,12 +68,12 @@ class TestGains
         assertThat(gains.recent(Duration.ofDays(7))).containsExactly(
                 // riley's change merged two hours ago after the user reviewed two of its commits.
                 new Gain(Gain.Kind.UNBLOCKED, NOW.minus(Duration.ofHours(2)), "owner/repo#34", "Route reads by client tags", Optional.of("owner/repo"), 1 + 2,
-                        Optional.of(new Gain.Facts(120, 3, 2))),
-                // 640 lines, open 11 days, three commits reviewed: two rounds after the first. Merging it is the same gain.
-                new Gain(Gain.Kind.SHIPPED, NOW.minus(Duration.ofDays(1)), "owner/repo#12", "Expose snapshot id in table metadata", Optional.of("owner/repo"), 3 + 2 + 2,
-                        Optional.of(new Gain.Facts(640, 11, 2))),
+                        Optional.of(new Gain.Facts(120, 3, 2, 0)), Optional.empty()),
+                // 640 lines, open 11 days, three commits reviewed: two rounds after the first; one failed check fixed. Merging it is the same gain.
+                new Gain(Gain.Kind.SHIPPED, NOW.minus(Duration.ofDays(1)), "owner/repo#12", "Expose snapshot id in table metadata", Optional.of("owner/repo"), 3 + 2 + 2 + 1,
+                        Optional.of(new Gain.Facts(640, 11, 2, 1)), Optional.empty()),
                 new Gain(Gain.Kind.LEARNED, NOW.minus(Duration.ofDays(2)), "memory:m1", "Read snapshot ids from committed metadata", Optional.of("owner/repo"), 1,
-                        Optional.empty()));
+                        Optional.empty(), Optional.empty()));
     }
 
     @Test
@@ -84,14 +85,16 @@ class TestGains
         stored(reviewed, review("me", "c1"), review("me", "c2"));
         PullRequest other = pullRequest(35, "sam", 10, 0, NOW.minus(Duration.ofDays(125)), Optional.of(NOW.minus(Duration.ofDays(122))));
         stored(other, review("riley", "c1"));
+        when(pullRequests.findCheckRepairs(12)).thenReturn(3);
         CredentialService credentials = mock(CredentialService.class);
         when(credentials.cachedLogin()).thenReturn(Optional.of("me"));
         Gains gains = new Gains(mock(ActivityStore.class), pullRequests, details, credentials, Clock.fixed(NOW, ZoneOffset.UTC));
 
-        assertThat(gains.merged(own)).contains(new Gain(Gain.Kind.SHIPPED, NOW.minus(Duration.ofDays(119)), "owner/repo#12", "Title", Optional.of("owner/repo"), 3 + 2 + 2,
-                Optional.of(new Gain.Facts(640, 11, 2))));
+        // Three failed checks fixed weigh two.
+        assertThat(gains.merged(own)).contains(new Gain(Gain.Kind.SHIPPED, NOW.minus(Duration.ofDays(119)), "owner/repo#12", "Title", Optional.of("owner/repo"), 3 + 2 + 2 + 2,
+                Optional.of(new Gain.Facts(640, 11, 2, 3)), Optional.empty()));
         assertThat(gains.merged(reviewed)).contains(new Gain(Gain.Kind.UNBLOCKED, NOW.minus(Duration.ofDays(121)), "owner/repo#34", "Title", Optional.of("owner/repo"), 1 + 2,
-                Optional.of(new Gain.Facts(120, 3, 2))));
+                Optional.of(new Gain.Facts(120, 3, 2, 0)), Optional.empty()));
         assertThat(gains.merged(other)).isEmpty();
     }
 
