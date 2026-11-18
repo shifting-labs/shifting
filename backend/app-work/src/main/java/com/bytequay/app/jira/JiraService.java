@@ -346,6 +346,11 @@ public class JiraService
         return client.cachedIssues();
     }
 
+    public List<JiraIssue> searchableCachedIssues()
+    {
+        return client.searchableCachedIssues();
+    }
+
     public List<JiraIssue> attention()
     {
         return client.attention();

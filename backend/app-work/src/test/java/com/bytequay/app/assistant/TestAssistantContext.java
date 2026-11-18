@@ -450,7 +450,7 @@ class TestAssistantContext
         when(issues.findPage(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(0), org.mockito.ArgumentMatchers.eq(200))).thenReturn(new RepositoryIssuePage(1, RepoRef.of("owner", "repository"),
                 ImmutableList.of(new RepositoryIssue(901, 77, "Snapshot ids in $snapshots", "body", "marlo-t", "", "https://github.com/owner/repository/issues/77", ImmutableList.of(),
                         ImmutableList.of(), 0, NOW.minusSeconds(86400), NOW.minusSeconds(600))), 0, 200, 1, false, Optional.empty()));
-        when(jira.cachedIssues()).thenReturn(ImmutableList.of(new JiraIssue("connection", "cloud", "10042", "ICE-7", "https://company.atlassian.net/browse/ICE-7",
+        when(jira.searchableCachedIssues()).thenReturn(ImmutableList.of(new JiraIssue("connection", "cloud", "10042", "ICE-7", "https://company.atlassian.net/browse/ICE-7",
                 "Expire snapshots by branch", "As described", "Story", new JiraDtos.Status("3", "In progress", "indeterminate"), Optional.empty(), ImmutableList.of(),
                 Optional.empty(), Optional.empty(), false, false, NOW.minusSeconds(300), Optional.empty(), Optional.empty(), ImmutableList.of(), false, Optional.empty(),
                 Optional.of(new JiraDtos.WorkspaceLink("ws1", "Repository")))));
@@ -480,7 +480,7 @@ class TestAssistantContext
                 .containsEntry("epic:LOCAL:w1", new ServedRef("search", Optional.of(AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "w1"))))
                 .containsEntry("pr:owner/repository#31402", new ServedRef("search", Optional.of(AgendaTarget.pull(7, "owner/repository", 31402, Optional.of("ws1")))));
         // Tickets come from Jira's cache; a search never asks Jira.
-        verify(jira, times(4)).cachedIssues();
+        verify(jira, times(4)).searchableCachedIssues();
         verifyNoMoreInteractions(jira);
     }
 

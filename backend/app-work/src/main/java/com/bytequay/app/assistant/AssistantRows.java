@@ -416,7 +416,7 @@ class AssistantRows
             }
             epics(workspace, items, words, found);
         }
-        for (JiraIssue ticket : jira.cachedIssues()) {
+        for (JiraIssue ticket : jira.searchableCachedIssues()) {
             boolean exact = ticket.key().equalsIgnoreCase(asked);
             if (exact || matches(ticket.key() + " " + ticket.title(), words)) {
                 add(found, new Found(AgendaRefs.jira(ticket.cloudId(), ticket.id()), ticket.key() + " " + ticket.title(), Optional.of(ticket.status().name()),

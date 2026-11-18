@@ -179,6 +179,22 @@ class TestDefaultJiraClient
     }
 
     @Test
+    void cachedSearchSkipsRemovedConnectionsWhileExistingLinksKeepTheirTickets()
+            throws Exception
+    {
+        JiraIssue kept = JiraMapping.issue("connection", "cloud", "https://example.atlassian.net", ticket());
+        JiraIssue removed = JiraMapping.issue("disconnected", "cloud", "https://example.atlassian.net", completedTicket("3001"));
+        cache.write("connection.cloud.issue.1001", kept);
+        cache.write("disconnected.cloud.issue.3001", removed);
+        JiraDtos.Connection connection = remote.get("connection");
+        when(remote.list()).thenReturn(ImmutableList.of(connection));
+
+        assertThat(jira.searchableCachedIssues()).containsExactly(kept);
+        assertThat(jira.cachedIssues()).containsExactlyInAnyOrder(kept, removed);
+        verify(remote, never()).request(anyString(), anyString(), anyString(), anyString(), any());
+    }
+
+    @Test
     void attentionIncludesConnectedBoardRowsAssignedToTheAccountWithoutRemoteReads()
             throws Exception
     {

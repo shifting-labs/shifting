@@ -36,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -43,6 +44,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 import static com.bytequay.integration.jira.JiraIdentifiers.segment;
 import static com.bytequay.integration.jira.impl.JiraMapping.nodes;
@@ -50,6 +52,7 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Throwables.throwIfUnchecked;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.joining;
 
@@ -586,11 +589,24 @@ public class DefaultJiraClient
     @Override
     public List<JiraIssue> cachedIssues()
     {
+        return cachedIssues(issue -> true);
+    }
+
+    @Override
+    public List<JiraIssue> searchableCachedIssues()
+    {
+        Set<String> savedConnections = connections.list().stream().map(JiraDtos.Connection::id).collect(toImmutableSet());
+        return cachedIssues(issue -> savedConnections.contains(issue.connectionId()));
+    }
+
+    private List<JiraIssue> cachedIssues(Predicate<JiraIssue> included)
+    {
         Map<String, JiraIssue> result = new LinkedHashMap<>();
         for (String key : cache.keys()) {
             if (key.matches("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.issue\\.[A-Za-z0-9_-]+")) {
-                cache.read(key, JiraIssue.class).map(this::metadata).ifPresent(issue -> result.merge(issue.cloudId() + ":" + issue.id(), issue,
-                        (left, right) -> right.updatedAt().isAfter(left.updatedAt()) ? right : left));
+                cache.read(key, JiraIssue.class).filter(included).map(this::metadata)
+                        .ifPresent(issue -> result.merge(issue.cloudId() + ":" + issue.id(), issue,
+                                (left, right) -> right.updatedAt().isAfter(left.updatedAt()) ? right : left));
             }
         }
         return ImmutableList.copyOf(result.values());

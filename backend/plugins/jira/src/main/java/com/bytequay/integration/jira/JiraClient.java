@@ -66,6 +66,8 @@ public interface JiraClient
 
     List<JiraIssue> cachedIssues();
 
+    List<JiraIssue> searchableCachedIssues();
+
     List<JiraIssue> attention();
 
     void refreshWatched();
