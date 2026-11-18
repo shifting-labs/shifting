@@ -26,7 +26,7 @@ and the resulting changes close enough to inspect together.
 | Feature | What it helps people do |
 | --- | --- |
 | Home and workspaces | Follow repositories, activity, and work that needs attention. |
-| Today | Start each working day with a few things worth doing first, each with its reason, picked from your own work. |
+| Today | Start each working day with a few things worth doing first, each with its reason, picked by fixed rules from your own work; see what finished work gave and where to grow next. |
 | Assistant | Ask about your day, find and open your work, start tasks, and answer them from one panel. |
 | Dictation | Speak into any composer, in your language or translated into another, and have it sent when you stop talking, after a countdown you can stop. |
 | Development tasks | Give Codex or Claude a request, follow its progress, inspect changes, and continue the conversation. |
@@ -224,6 +224,15 @@ or a missing readiness report prevents automatic continuation. Supported exact p
 card. The result retains the rule's name and revision so the user can understand
 what was done on their behalf. Actions whose remote outcome is uncertain remain
 visible and are not silently retried.
+
+### Reward finished work
+
+Picks come from the user's own actions by fixed rules, so the list works
+without a model; a model only names areas and suggests where to explore, and
+code checks what it says. Rewards follow finished work,
+sized by the effort behind it, never time spent or items opened. Mastery never
+fades, and nothing counts down to the next level. Each moment of reward ends in
+a next step, and a new level or medal is shown once.
 
 ### Keep work local
 

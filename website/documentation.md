@@ -207,19 +207,47 @@ methods. Use **Open in GitLab** for unsupported operations.
 
 ### Plan the day with Today
 
-Turn on Today in setup or **Settings → Agents → Features**. On working days it
-lists up to five things worth doing first, each with a reason. Making the list
-uses a model session; it never writes to GitHub or starts a task on its own.
+Today, in the Assistant, lists the few things worth doing first, each with one
+reason. Fixed rules pick them from what ByteQuay already stores, so making the
+list uses no model. It never writes to GitHub or starts work on its own.
 
-- Click a row for its reason and action. **Done** or **Tomorrow** sets it aside.
-- **Start task** starts suggested work with your saved automation.
-- On the last working day, **This week** looks back at what merged and slipped.
+- **Asked** comes first: a review, a mention or a question waiting on you. Then
+  **Unfinished**: your own work one step from done. Then **Focus**: open work
+  in the areas you work in most.
+- At most one **Explore** pick a day: a small change near your work, by someone
+  whose changes you often review, in an area you left, or in an area the day's
+  summary suggests. Two ignored ones rest that area for 14 days.
+- Up to five picks, fewer on a busy calendar day, and only asks on a day off.
+- A pick's button opens the item; **Start** starts suggested work with your
+  saved automation. **Tomorrow** sets a pick aside; **Less like this** shows
+  fewer like it.
+- A pick never moves. When one finishes, **Up next** suggests what fits after it.
+- **How picks are chosen** explains the rules. Pin or mute an area there, take
+  back a "less like this", or turn off picks that follow your areas.
+- With little history yet, under two areas or 20 actions, there is no Explore
+  pick. Focus picks come from the busiest areas of your repositories, and the
+  sheet offers those areas for pinning.
 
-**Done** on Home lists what you finished that day, with or without Today:
-pull requests merged or reviewed, issues closed, and tasks and work items done.
-Use the arrows or click a day on the contribution graph to see another day.
-The copy button takes the day as stand-up notes; today's notes add your work in
-progress from My work.
+### Lately, Growth and recaps
+
+- **Lately**, under the picks, sums up your last 14 days: a short summary, your
+  areas with their share, trend and level, and what waits on you. While you
+  are new it starts from your first action, with **First steps** under it.
+- Finished work counts as effort from 1 to 14: its size, review rounds, days
+  open, failed checks fixed, and your first merge in an area. A review counts
+  once its pull request merges. Small finishes show as a line; larger ones as a
+  card, the largest with their story.
+- **Growth**, from Lately's header, shows each area's effort week by week. An
+  area is Contributor at 10, Regular at 40, and Go-to at 120 once three or more
+  people asked you for reviews there in 90 days. Medals mark firsts and levels.
+- When the day's picks are done, or at your usual end of day, the day's recap
+  lists what you finished. On a week's first day the look-back shows last week
+  and ends with **Step up**: a change one size larger than your usual work in
+  an area where you are Regular or Go-to.
+
+**Recent → Done** lists what you finished: pull requests merged or reviewed,
+issues closed, and tasks and work items done, over a day or a week. **Copy
+summary** takes it as stand-up notes with links.
 
 <a id="assistant"></a>
 
@@ -230,7 +258,8 @@ Assistant** in **Settings → Agents → Features**; each message uses your mode
 allowance.
 
 1. Press **⌘J**, or type in the composer under My work on Home, and ask what
-   needs you, or about the item on screen.
+   needs you, about the item on screen, or what you did in an area over the
+   last 90 days.
 2. The pills under the composer open one view each: **All**, **Decision**,
    **Running**, **Results**, **Today**, and **My work**. Click the open pill
    again to go back to the conversation. Answer approvals and questions right

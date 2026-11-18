@@ -710,6 +710,38 @@ refresh dates a pull request's latest activity that ends an acknowledgment from
 its cached timeline and description, leaving out pushes, labels, bot comments
 and other reviewers' requests, so those stay in the timeline only.
 
+### Working context
+
+An activity ledger keeps the user's own actions for 90 days: what they opened,
+reviewed, merged, commented on, were asked to review, or finished. Collectors
+read stored rows, in-app actions and the daily summary of finished work, so the
+ledger adds no provider request. Area keys place each item in the folder of its
+repository that it changed most.
+
+The focus profile is computed on read from the ledger's last 14 days: each
+area's share, trend and counts by action. Once a day one model call names the
+areas, writes a summary of at most 20 words, and may propose two areas to
+explore among those where others have open changes. Code keeps only names and
+proposals for known areas within their word limits, and everything works
+without that call.
+
+Today's picks follow fixed rules over the agenda snapshot and the profile:
+reasons, points, slots by free calendar hours, caps per area and repository, at
+most one explore pick, and a list that never reorders. One row per day holds
+the list, the user's marks and the week's step up.
+
+Finished work earns effort from its own facts: size, review rounds, days open,
+failed checks fixed, and a first merge in an area. A fix is a pass after a
+failure that a detail refresh saw while the pull request was open, so it is
+kept with the pull request; no provider keeps that history. A permanent gain log
+keeps one record per finished item with its main area, so mastery, levels and
+milestones outlive the ledger. Growth is recomputed from that log on every
+read. Go-to also needs review requests from three people in 90 days, and each
+kept ask records whose change asked.
+
+The Assistant reads this context through its context tool: areas, gains,
+growth, and the ledger's activity a page at a time.
+
 Agent work-item access is a task-scoped capability: reads stay within the task's
 workspace and creation always saves locally. The desktop publication action binds a
 previewed revision to an explicit provider destination before sending it. Its durable
