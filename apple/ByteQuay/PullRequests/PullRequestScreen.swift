@@ -427,6 +427,10 @@ struct PullRequestScreen: View {
                    value: checks.map { "\($0.passed)/\($0.total)" } ?? String(localized: "None"), chevron: true)
       }
       .buttonStyle(.plain)
+      Button { openCommits() } label: {
+        summaryRow(icon: "git-commit-horizontal", color: BQ.fg2, title: String(localized: "Commits"), value: facts?.commits.map(String.init), chevron: true)
+      }
+      .buttonStyle(.plain)
       Button { tab = .files } label: {
         summaryRow(icon: "file-diff", color: BQ.fg2, title: String(localized: "Files changed"), value: lines(facts, detail: detail), chevron: true)
       }
@@ -759,6 +763,7 @@ struct PullRequestScreen: View {
     if let detail {
       actions.append(.init(title: String(localized: "Merge"), icon: "git-merge", detail: detail.draft ? String(localized: "Draft") : nil,
                            disabled: !open || detail.draft || outcomeChip(detail.facts) != nil) { confirm(.merge, detail: detail) })
+      actions.append(.init(title: String(localized: "Update branch"), icon: "git-branch", disabled: !open) { confirm(.updateBranch, detail: detail) })
       actions.append(.init(title: String(localized: "Close"), destructive: true, icon: "git-pull-request-closed", disabled: !open) { confirm(.close, detail: detail) })
     }
     let link = URL(string: detail?.facts?.url
@@ -781,11 +786,11 @@ struct PullRequestScreen: View {
   }
 
   private func confirm(_ act: PullRequestConfirm.Act, detail _: ReadPullRequestDetail) {
-    reread(requiresWrite: act == .merge || act == .close, merged: act == .deleteBranch) { current, context in
+    reread(requiresWrite: act == .merge || act == .close || act == .updateBranch, merged: act == .deleteBranch) { current, context in
       let commits = act == .privateReview ? await reviewCommits() : []
       overlays.sheet {
         PullRequestConfirm(act: act, request: request, detail: current, mac: Feed(store: store, sync: sync).mac(request.macID), login: login, commits: commits,
-                           seenHead: store.seenHead(request), run: { range in run(act, context: context, range: range) })
+                           seenHead: store.seenHead(request), run: { range, rebase in run(act, context: context, range: range, rebase: rebase) })
       }
     }
   }
@@ -867,7 +872,15 @@ struct PullRequestScreen: View {
     return await (try? sync.commits(workspaceID: request.workspaceID, number: request.number, macID: request.macID)) ?? []
   }
 
-  private func run(_ act: PullRequestConfirm.Act, context: PullRequestActionContext?, range: [String]) {
+  /// The pull request's commits, oldest first, as GitHub's Changes lists them.
+  private func openCommits() {
+    Task {
+      let commits = await reviewCommits()
+      overlays.sheet { CommitsSheet(repository: request.repository, commits: commits) }
+    }
+  }
+
+  private func run(_ act: PullRequestConfirm.Act, context: PullRequestActionContext?, range: [String], rebase: Bool) {
     overlays.dismiss()
     guard let context, !store.isPreview else {
       overlays.show(toast: String(localized: "Sample data · nothing was sent"))
@@ -885,9 +898,16 @@ struct PullRequestScreen: View {
         if await sync.send(.startReview(target: context.target, commits: range), macID: context.macID, store: store, inspectionOrigin: context.inspectionOrigin) == nil {
           overlays.show(toast: String(localized: "Couldn’t save the review request on this iPhone"))
         }
-      case .merge, .close, .deleteBranch:
-        let action: HostingWriteAction = act == .merge ? .merge : act == .close ? .close : .deleteBranch
+      case .merge, .close, .deleteBranch, .updateBranch:
+        let action: HostingWriteAction = switch act {
+        case .merge: .merge
+        case .close: .close
+        case .updateBranch: .updateBranch(rebase: rebase)
+        default: .deleteBranch
+        }
         switch await sync.write(action, context: context, store: store) {
+        case .success(.branchUpdated):
+          overlays.show(toast: String(localized: "Branch updated"))
         case let .success(result):
           outcome = result
           if act != .deleteBranch {
@@ -1392,7 +1412,7 @@ struct PrivateReviewCard: View {
 /// Confirms a merge, close, branch delete or private review, with the facts it acts on; a private review picks all commits or one
 /// consecutive range.
 struct PullRequestConfirm: View {
-  enum Act { case merge, close, privateReview, deleteBranch }
+  enum Act { case merge, close, privateReview, deleteBranch, updateBranch }
 
   let act: Act
   let request: PullRequestSummary
@@ -1401,8 +1421,10 @@ struct PullRequestConfirm: View {
   let login: String?
   let commits: [HostingCommit]
   let seenHead: String?
-  let run: ([String]) -> Void
+  /// The commits a private review covers, empty for all, and whether Update branch rebases.
+  let run: ([String], Bool) -> Void
   @Environment(Overlays.self) private var overlays
+  @State private var rebase = false
   @State private var range: ClosedRange<Int>?
   @State private var anchor: Int?
 
@@ -1426,7 +1448,20 @@ struct PullRequestConfirm: View {
       if act == .privateReview, !commits.isEmpty {
         picker
       }
-      Button { run(selectedCommits) } label: {
+      if act == .updateBranch, github {
+        // As GitHub's Update branch: a merge by default, or a rebase.
+        HStack(spacing: 6) {
+          ForEach([false, true], id: \.self) { choice in
+            let on = rebase == choice
+            Button { rebase = choice } label: {
+              Text(choice ? "Rebase" : "Merge").bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(on ? BQ.inverse : BQ.fg)
+                .padding(.horizontal, 13).frame(minHeight: 34).background(on ? BQ.fg : BQ.pill, in: Capsule())
+            }
+            .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+          }
+        }
+      }
+      Button { run(selectedCommits, rebase || !github) } label: {
         Text(button).bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(act == .privateReview ? BQ.inverse : .white)
           .frame(maxWidth: .infinity, minHeight: 52).background(buttonColor, in: Capsule())
       }
@@ -1456,6 +1491,7 @@ struct PullRequestConfirm: View {
     case .close: String(localized: "Close #\(request.number)?")
     case .privateReview: String(localized: "Request a private review?")
     case .deleteBranch: String(localized: "Delete branch?")
+    case .updateBranch: String(localized: "Update branch?")
     }
   }
 
@@ -1468,6 +1504,8 @@ struct PullRequestConfirm: View {
     case .close: [(String(localized: "Branch"), String(localized: "\(detail.headRef ?? "") · kept"))]
     case .privateReview: [(String(localized: "Runs on"), mac.name)]
     case .deleteBranch: [(String(localized: "Branch"), detail.headRef ?? ""), (String(localized: "As"), login.map { String(localized: "\($0) on \(host)") } ?? host)]
+    case .updateBranch: [(String(localized: "Branch"), detail.headRef ?? ""),
+                         (String(localized: "How"), rebase || !github ? String(localized: "Rebase onto \(base)") : String(localized: "Merge \(base) into it"))]
     }
   }
 
@@ -1476,6 +1514,7 @@ struct PullRequestConfirm: View {
     case .merge: return merge == .queue ? String(localized: "Merge when ready") : merge == .automatic ? String(localized: "Turn on automatic merge") : String(localized: "Merge")
     case .close: return String(localized: "Close pull request")
     case .deleteBranch: return String(localized: "Delete branch")
+    case .updateBranch: return String(localized: "Update branch")
     case .privateReview:
       guard let range, range.count < commits.count else { return String(localized: "Review all \(commits.count) commits") }
       return range.count == 1 ? String(localized: "Review 1 commit") : String(localized: "Review \(range.count) commits")

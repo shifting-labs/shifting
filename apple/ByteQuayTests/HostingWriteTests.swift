@@ -171,6 +171,28 @@ struct HostingWriteTests {
     #expect(sent[3].json?["state_event"] as? String == "close")
   }
 
+  /// Update branch merges the base in by REST or rebases by GraphQL on GitHub, both pinned to the head shown; GitLab only rebases.
+  @Test func updateBranchMergesOrRebases() async {
+    let token = HostingStub.route { request in
+      let query = request.json?["query"] as? String ?? ""
+      if query.contains("updatePullRequestBranch") {
+        return StubResponse(json: #"{"data": {"updatePullRequestBranch": {"clientMutationId": null}}}"#)
+      }
+      return StubResponse(json: query.isEmpty ? "{}" : #"{"data": {"repository": {"pullRequest": {"id": "PR_1", "baseRefName": "main"}}}}"#)
+    }
+    defer { HostingStub.forget(token) }
+    #expect(await outcome { try await github(token).write(.updateBranch(rebase: false), repository: "example/project", number: 12, head: Self.head) } == .success(.branchUpdated))
+    #expect(await outcome { try await github(token).write(.updateBranch(rebase: true), repository: "example/project", number: 12, head: Self.head) } == .success(.branchUpdated))
+    #expect(await outcome { try await gitlab(token).write(.updateBranch(rebase: true), repository: "group/project", number: 7, head: Self.head) } == .success(.branchUpdated))
+    #expect(await outcome { try await gitlab(token).write(.updateBranch(rebase: false), repository: "group/project", number: 7, head: Self.head) }
+      == .failure(.refused("GitLab updates a branch by rebasing.")))
+    let sent = HostingStub.requests(token)
+    #expect(sent[0].method == "PUT" && sent[0].url.hasSuffix("/pulls/12/update-branch") && sent[0].json?["expected_head_sha"] as? String == Self.head)
+    let mutation = sent[2].json?["variables"] as? [String: Any]
+    #expect(mutation?["id"] as? String == "PR_1" && mutation?["head"] as? String == Self.head)
+    #expect(sent[3].method == "PUT" && sent[3].url == "https://gitlab.example.com/api/v4/projects/group%2Fproject/merge_requests/7/rebase" && sent.count == 4)
+  }
+
   /// An issue closes for a reason on GitHub, plainly on GitLab, and reopens on both.
   @Test func issuesCloseForAReasonAndReopen() async throws {
     let token = HostingStub.route { _ in StubResponse(json: "{}") }

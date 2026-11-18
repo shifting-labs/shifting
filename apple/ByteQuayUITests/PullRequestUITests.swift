@@ -201,6 +201,30 @@ final class PullRequestUITests: XCTestCase {
     XCTAssertTrue((approved.value as? String ?? "").hasPrefix("Approved") || (approved.value as? String ?? "").contains(", Approved"))
   }
 
+  /// Changes lists the commits; Update branch merges the base in by default or rebases, and sends nothing in sample mode.
+  @MainActor
+  func testCommitsAndUpdateBranch() {
+    let app = XCUIApplication()
+    app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142"]
+    app.launch()
+    let commits = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Commits")).firstMatch
+    XCTAssertTrue(commits.waitForExistence(timeout: 10))
+    commits.tap()
+    XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Read tax rates through the cache")).firstMatch
+      .waitForExistence(timeout: 5))
+    capture("Commits")
+    app.buttons["Done"].tap()
+    app.buttons["More actions"].firstMatch.tap()
+    app.buttons["Update branch"].tap()
+    XCTAssertTrue(app.staticTexts["Update branch?"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["Merge main into it"].exists)
+    app.buttons["Rebase"].tap()
+    XCTAssertTrue(app.staticTexts["Rebase onto main"].waitForExistence(timeout: 3))
+    capture("Update branch")
+    app.buttons["Update branch"].tap()
+    XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
+  }
+
   /// A long conversation waits behind Load more; Files reads every page, so its count and list are whole.
   @MainActor
   func testLongPullRequestsLoadEveryPage() {

@@ -191,6 +191,11 @@ struct GitLabClient: HostingClient {
       }
       _ = try await send(retry, "POST", [:])
       return .rerun
+    case .updateBranch(rebase: true):
+      _ = try await send(request.appending(path: "rebase"), "PUT", [:])
+      return .branchUpdated
+    case .updateBranch(rebase: false):
+      throw HostingWriteError.refused(String(localized: "GitLab updates a branch by rebasing."))
     }
   }
 

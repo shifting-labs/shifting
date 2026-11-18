@@ -295,6 +295,24 @@ struct GitHubClient: HostingClient {
     case let .rerun(job):
       _ = try await send(account.apiBase.appending(path: "repos/\(owner)/\(name)/actions/jobs/\(job)/rerun"), "POST", [:])
       return .rerun
+    case .updateBranch(rebase: false):
+      _ = try await send(pull.appending(path: "update-branch"), "PUT", ["expected_head_sha": head])
+      return .branchUpdated
+    case .updateBranch(rebase: true):
+      // Only GraphQL rebases; it names the pull request by its node id.
+      let target: MergeTarget
+      do {
+        target = try await graphQL("""
+        query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { id baseRefName } } }
+        """, ["owner": owner, "name": name, "number": number])
+      } catch {
+        throw HostingWriteError.refused((error as? HostingClientError ?? .unavailable).localizedDescription)
+      }
+      guard let id = target.repository?.pullRequest?.id else { throw HostingWriteError.refused(HostingClientError.notFound.localizedDescription) }
+      _ = try await mutate("""
+      mutation($id: ID!, $head: GitObjectID!) { updatePullRequestBranch(input: { pullRequestId: $id, expectedHeadOid: $head, updateMethod: REBASE }) { clientMutationId } }
+      """, ["id": id, "head": head])
+      return .branchUpdated
     }
   }
 

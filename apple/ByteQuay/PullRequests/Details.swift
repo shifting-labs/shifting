@@ -119,3 +119,44 @@ struct DetailsSheet: View {
       .contentShape(Rectangle())
   }
 }
+
+/// A pull request's commits, oldest first, as GitHub's Changes lists them: title, short hash, author and age.
+struct CommitsSheet: View {
+  @Environment(Overlays.self) private var overlays
+  let repository: String
+  let commits: [HostingCommit]
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      HStack {
+        Text("Commits").bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg)
+        Spacer()
+        Button("Done") { overlays.dismiss() }
+          .bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.brandText).buttonStyle(.plain).frame(minHeight: 44)
+      }
+      if commits.isEmpty {
+        Text("Couldn’t read the commits. Try again.").bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+      } else {
+        VStack(spacing: 0) {
+          ForEach(commits, id: \.sha) { commit in
+            HStack(alignment: .top, spacing: 10) {
+              Avatar(repository: repository, login: commit.author, size: 24)
+              VStack(alignment: .leading, spacing: 2) {
+                Text(commit.title).bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(2)
+                Text([String(commit.sha.prefix(7)), commit.author, commit.at.map { Feed.age($0) }].compactMap(\.self).joined(separator: " · "))
+                  .bqFont(12.5, 17, relativeTo: .caption).foregroundStyle(BQ.fg2)
+              }
+              .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .overlay(alignment: .bottom) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
+            .accessibilityElement(children: .combine)
+          }
+        }
+        .background(BQ.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+      }
+    }
+  }
+}

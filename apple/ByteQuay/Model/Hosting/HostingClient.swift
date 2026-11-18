@@ -306,10 +306,12 @@ enum HostingWriteAction: Equatable, Sendable {
   case merge, close, deleteBranch
   /// Runs a check's job again.
   case rerun(job: Int64)
+  /// Brings the base branch's new commits in, by merge or by rebase.
+  case updateBranch(rebase: Bool)
 }
 
 enum HostingWriteResult: Equatable, Sendable {
-  case reviewed(HostingReview), merged, mergeQueued, autoMergeEnabled, closed, branchDeleted, rerun
+  case reviewed(HostingReview), merged, mergeQueued, autoMergeEnabled, closed, branchDeleted, rerun, branchUpdated
 }
 
 enum HostingWriteError: Error, Equatable {
