@@ -486,6 +486,23 @@ extension SampleData {
     return checks
   }
 
+  /// A sample check's job: four steps, the last one the check's own state, and the end of a test run's log.
+  static func job(_ check: ReadCheck) -> HostingJob {
+    let end = check.completedAt.map { Date(milliseconds: $0) } ?? .now
+    let names = ["Set up job", "Check out code", "Install dependencies", "Run \(check.name)"]
+    let steps = names.indices.map { index in
+      let last = index == names.count - 1
+      return HostingCheck(name: names[index], status: last ? check.status ?? "completed" : "completed", conclusion: last ? check.conclusion : "success",
+                          startedAt: end.addingTimeInterval(Double(index - names.count) * 20), completedAt: last && check.completedAt == nil ? nil
+                            : end.addingTimeInterval(Double(index + 1 - names.count) * 20))
+    }
+    let failed = check.conclusion == "failure"
+    let log = failed
+      ? "FAIL test/tax/cache.test.ts\n  ✕ drops a region's entry when its rates are saved (12 ms)\n\n    Expected: undefined\n    Received: 0.0825\n\nTests: 1 failed, 41 passed, 42 total\nError: Process completed with exit code 1."
+      : "PASS test/tax/cache.test.ts\nPASS test/tax/rates.test.ts\n\nTests: 42 passed, 42 total\nTime: 3.1 s"
+    return HostingJob(steps: steps, log: check.completedAt == nil ? "Running \(check.name)…" : log)
+  }
+
   static func pullRequestReads(now: Date) -> [(ReadAddress, ReadData)] {
     let generated = ms(now)
     return pullRequests(now: now).flatMap { pull -> [(ReadAddress, ReadData)] in
@@ -499,6 +516,8 @@ extension SampleData {
         facts.reviewers = [HostingReviewer(login: "jules", state: "CHANGES_REQUESTED"), HostingReviewer(login: "sam", state: "COMMENTED")]
         facts.assignees = ["riley"]
         facts.milestone = "Spring release"
+        facts.mergeState = "blocked"
+        facts.reviewDecision = "CHANGES_REQUESTED"
         facts.linked = [HostingLink(number: 131, title: "Cart recalculates tax on every update", closed: false)]
       }
       let detail = ReadPullRequestDetail(

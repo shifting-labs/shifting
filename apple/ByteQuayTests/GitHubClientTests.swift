@@ -138,13 +138,15 @@ struct GitHubClientTests {
       {"data": {"viewer": {"login": "example-user"}, "repository": {"viewerPermission": "WRITE", "pullRequest": \(row),
         "body": "Summary", "headRefName": "feature", "baseRefName": "main", "additions": 163, "deletions": 8,
         "url": "https://github.example.com/example/project/pull/12", "isMergeQueueEnabled": true, "isInMergeQueue": false, "autoMergeRequest": null,
+        "mergeStateStatus": "BLOCKED", "reviewDecision": "REVIEW_REQUIRED",
         "commitCount": {"totalCount": 3}, "labels": {"nodes": [{"name": "performance"}]},
         "mergedBy": {"login": "maintainer"}, "mergeCommit": {"abbreviatedOid": "0f9a8e7"},
         "viewerCanDeleteHeadRef": true, "headRef": {"id": "ref-1"},
         "latestReviews": {"nodes": [{"state": "APPROVED", "author": {"login": "a"}}, {"state": "CHANGES_REQUESTED", "author": {"login": "b"}}, {"state": "APPROVED", "author": null}]},
         "assignees": {"nodes": [{"login": "maintainer"}]}, "milestone": null, "closingIssuesReferences": {"nodes": [{"number": 4, "title": "Slow cart", "state": "OPEN"}]},
         "checkSuites": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"nodes": [
-          {"__typename": "CheckRun", "name": "build", "status": "COMPLETED", "conclusion": "FAILURE", "startedAt": "2033-05-18T03:00:00Z", "completedAt": "2033-05-18T03:10:00Z"},
+          {"__typename": "CheckRun", "name": "build", "status": "COMPLETED", "conclusion": "FAILURE", "startedAt": "2033-05-18T03:00:00Z", "completedAt": "2033-05-18T03:10:00Z",
+           "databaseId": 77, "detailsUrl": "https://github.example.com/example/project/actions/runs/5/job/77"},
           {"__typename": "StatusContext", "context": "ci/legacy", "state": "PENDING", "createdAt": "2033-05-18T03:00:00Z"}]}}}}]}}}}}
       """)
     }
@@ -154,8 +156,10 @@ struct GitHubClientTests {
     #expect(detail.viewerCanWrite && detail.body == "Summary" && detail.headRef == "feature" && detail.baseRef == "main")
     #expect(detail.checks.map(\.name) == ["build", "ci/legacy"])
     #expect(detail.checks.first?.conclusion == "failure" && detail.checks.last?.status == "in_progress" && detail.checks.last?.conclusion == nil)
+    #expect(detail.checks.map(\.job) == [77, nil])
     #expect(detail.facts == HostingPullRequestFacts(commits: 3, additions: 163, deletions: 8, approvals: 2, labels: ["performance"],
                                                     url: "https://github.example.com/example/project/pull/12", merge: .queue, mergePending: false,
+                                                    mergeState: "blocked", reviewDecision: "REVIEW_REQUIRED",
                                                     mergedBy: "maintainer", mergeCommit: "0f9a8e7",
                                                     canDeleteBranch: true,
                                                     reviewers: [HostingReviewer(login: "a", state: "APPROVED"), HostingReviewer(login: "b", state: "CHANGES_REQUESTED")],

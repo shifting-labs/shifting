@@ -164,7 +164,7 @@ enum HostedPullRequests {
     let (title, shortTitle) = bounded(pullRequest.title, 2000)
     let (body, shortBody) = bounded(detail.body, 16 * 1024)
     let checks = detail.checks.prefix(100).map {
-      ReadCheck(id: nil, name: bounded($0.name, 1000).0, status: $0.status, conclusion: $0.conclusion, startedAt: $0.startedAt.map(millis), completedAt: $0.completedAt.map(millis))
+      ReadCheck(id: $0.job, name: bounded($0.name, 1000).0, status: $0.status, conclusion: $0.conclusion, startedAt: $0.startedAt.map(millis), completedAt: $0.completedAt.map(millis))
     }
     // The Mac's status names the pull request each task opened; that task is linked here.
     let task = tasks.first { $0.macID == macID && $0.workspaceID == repository.workspace.id && $0.pullRequestNumber == pullRequest.number }

@@ -171,6 +171,41 @@ struct HostingWriteTests {
     #expect(sent[3].json?["state_event"] as? String == "close")
   }
 
+  /// Re-run sends the check's job again: an Actions job on GitHub, a job retry on GitLab.
+  @Test func rerunSendsTheJobAgain() async {
+    let token = HostingStub.route { _ in StubResponse(json: "{}") }
+    defer { HostingStub.forget(token) }
+    #expect(await outcome { try await github(token).write(.rerun(job: 77), repository: "example/project", number: 12, head: Self.head) } == .success(.rerun))
+    #expect(await outcome { try await gitlab(token).write(.rerun(job: 88), repository: "group/project", number: 7, head: Self.head) } == .success(.rerun))
+    #expect(HostingStub.requests(token).map(\.url) == ["https://api.github.com/repos/example/project/actions/jobs/77/rerun",
+                                                       "https://gitlab.example.com/api/v4/projects/group%2Fproject/jobs/88/retry"])
+    #expect(HostingStub.requests(token).allSatisfy { $0.method == "POST" })
+  }
+
+  /// A job's steps come from GitHub Actions and the end of its log from either host, asked for by range, without color codes,
+  /// timestamps or GitLab's section marks.
+  @Test func jobsReadStepsAndTheEndOfTheirLog() async throws {
+    let token = HostingStub.route { request in
+      if request.url.hasSuffix("/logs") || request.url.hasSuffix("/trace") {
+        return StubResponse(json: "2033-05-18T03:00:00.1234567Z \u{1B}[32mPASS\u{1B}[0m cache\r\nsection_end:1:test\r\u{1B}[0KDone\n")
+      }
+      return StubResponse(json: #"{"steps": [{"name": "Run tests", "status": "completed", "conclusion": "failure", "started_at": "2033-05-18T03:00:00Z", "completed_at": "2033-05-18T03:01:00Z"}]}"#)
+    }
+    defer { HostingStub.forget(token) }
+    let job = try await github(token).job(repository: "example/project", id: 77)
+    #expect(job.steps.map(\.name) == ["Run tests"] && job.steps.first?.conclusion == "failure")
+    #expect(job.log == "PASS cache\nDone")
+    let traced = try await gitlab(token).job(repository: "group/project", id: 88)
+    #expect(traced.steps.isEmpty && traced.log == "PASS cache\nDone")
+    let sent = HostingStub.requests(token)
+    #expect(sent.map(\.url) == ["https://api.github.com/repos/example/project/actions/jobs/77", "https://api.github.com/repos/example/project/actions/jobs/77/logs",
+                                "https://gitlab.example.com/api/v4/projects/group%2Fproject/jobs/88/trace"])
+    #expect(sent[1].range == "bytes=-8192" && sent[2].range == "bytes=-8192")
+    // A whole log keeps only its last lines, from a line's start.
+    let long = Data((String(repeating: "x", count: 9000) + "\nlast line").utf8)
+    #expect(HostingHTTP.tail(long) == "last line")
+  }
+
   @Test func gitLabMergeIsDoneOnlyWhenTheHostSaysMerged() async {
     for (response, expected) in [(StubResponse(json: #"{"state": "merged"}"#), Result<HostingWriteResult, HostingWriteError>.success(.merged)),
                                  (StubResponse(json: #"{"state": "opened"}"#), .failure(.unknown)),

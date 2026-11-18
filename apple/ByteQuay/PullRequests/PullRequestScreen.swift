@@ -73,7 +73,7 @@ struct PullRequestScreen: View {
             tabs(detail)
             switch tab {
             case .conversation: conversation(detail, mac: mac)
-            case .checks: PullRequestChecks(checks: detail.checks)
+            case .checks: checksTab(detail)
             case .files: files(detail)
             }
           } else if let message = state.message, !state.isWaiting {
@@ -534,6 +534,81 @@ struct PullRequestScreen: View {
     return "+\(files.map(\.additions).reduce(0, +)) −\(files.map(\.deletions).reduce(0, +))"
   }
 
+  // MARK: Checks
+
+  /// Why the pull request can't merge, the counts, then the checks; one with a job opens its steps and log.
+  @ViewBuilder private func checksTab(_ detail: ReadPullRequestDetail) -> some View {
+    let counts = Self.counts(detail.checks)
+    if detail.state.lowercased() == "open", let reason = Self.blocked(detail.facts, counts: counts) {
+      NoticeRow(icon: "circle-alert", text: String(localized: "Can’t merge yet · \(reason)"), tone: .warn)
+    }
+    if let counts {
+      // Zeros hidden.
+      Text([counts.failed > 0 ? String(localized: "\(counts.failed) failed") : nil, counts.pending > 0 ? String(localized: "\(counts.pending) running") : nil,
+            counts.passed > 0 ? String(localized: "\(counts.passed) passed") : nil].compactMap(\.self).joined(separator: " · "))
+        .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+    }
+    PullRequestChecks(checks: detail.checks) { openCheck($0, detail: detail) }
+  }
+
+  /// GitHub's merge state with its review decision, or GitLab's detailed merge status, in words; nil when nothing blocks it.
+  static func blocked(_ facts: HostingPullRequestFacts?, counts: CheckCounts?) -> String? {
+    let checks = (counts?.failed ?? 0) > 0 ? String(localized: "Some checks failed")
+      : (counts?.pending ?? 0) > 0 ? String(localized: "Checks are still running") : nil
+    return switch facts?.mergeState {
+    case "dirty", "conflict": String(localized: "This branch has conflicts")
+    case "behind", "need_rebase": String(localized: "The branch is out of date")
+    case "draft", "draft_status": String(localized: "It’s a draft")
+    case "not_approved", "requested_changes": String(localized: "Approval is required")
+    case "discussions_not_resolved": String(localized: "Threads aren’t resolved")
+    case "ci_must_pass", "ci_still_running": checks ?? String(localized: "Checks must pass")
+    case "blocked", "blocked_status":
+      switch facts?.reviewDecision {
+      case "CHANGES_REQUESTED": String(localized: "Changes were requested")
+      case "REVIEW_REQUIRED": String(localized: "A review is required")
+      default: checks ?? String(localized: "Branch rules block it")
+      }
+    default: nil
+    }
+  }
+
+  private func openCheck(_ check: ReadCheck, detail: ReadPullRequestDetail) {
+    guard let job = check.id else { return }
+    let rerunnable = detail.state.lowercased() == "open" && detail.viewerCanWrite == true && check.completedAt != nil
+    overlays.sheet {
+      CheckSheet(check: check, load: {
+        store.isPreview ? SampleData.job(check) : try await sync.job(job, workspaceID: request.workspaceID, macID: request.macID)
+      }, rerun: rerunnable ? { await rerun(job) } : nil)
+    }
+  }
+
+  /// Runs a check's job again once the pull request reads the same; false keeps the sheet open.
+  private func rerun(_ job: Int64) async -> Bool {
+    guard !store.isPreview else {
+      overlays.dismiss()
+      overlays.show(toast: String(localized: "Sample data · nothing was sent"))
+      return false
+    }
+    await refresh()
+    guard let grant = sync.activeGrant(request.macID),
+          let context = try? PullRequestActionContext(read: state, request: request, grant: grant, requiresWrite: true)
+    else {
+      overlays.show(toast: state.message ?? String(localized: "Couldn’t read this pull request again. Try again."))
+      return false
+    }
+    switch await sync.write(.rerun(job: job), context: context, store: store) {
+    case .success:
+      overlays.show(toast: String(localized: "Re-run started"))
+      return true
+    case let .failure(.refused(reason)):
+      overlays.show(toast: reason)
+      return false
+    case .failure(.unknown):
+      overlays.show(toast: String(localized: "The result is unknown; this pull request was read again"))
+      return false
+    }
+  }
+
   /// Passed, failed and still running, as rows and tabs count them.
   static func counts(_ checks: [ReadCheck]) -> CheckCounts? {
     guard !checks.isEmpty else { return nil }
@@ -853,6 +928,8 @@ struct ReadMore<Content: View>: View {
 /// The host's checks: an outcome icon, the name, and how long it ran or has been running.
 struct PullRequestChecks: View {
   let checks: [ReadCheck]
+  /// Opens a check with a job.
+  var open: ((ReadCheck) -> Void)?
 
   var body: some View {
     if checks.isEmpty {
@@ -861,14 +938,23 @@ struct PullRequestChecks: View {
       VStack(spacing: 0) {
         ForEach(Array(checks.enumerated()), id: \.offset) { _, check in
           let look = Self.look(check)
-          HStack(spacing: 12) {
+          let opens = check.id != nil && open != nil
+          let row = HStack(spacing: 12) {
             DesignIcon(look.icon, size: 18).foregroundStyle(look.color)
             Text(check.name).bqFont(14.5, 19, mono: true, relativeTo: .subheadline).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
             Text(Self.time(check)).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).multilineTextAlignment(.trailing)
+            if opens {
+              DesignIcon("chevron-right", size: 17).foregroundStyle(BQ.fg3)
+            }
           }
           .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 48)
-          .background(BQ.page).rowSeparator(inset: 0)
+          .background(BQ.page).rowSeparator(inset: 0).contentShape(Rectangle())
           .accessibilityElement(children: .combine)
+          if opens {
+            Button { open?(check) } label: { row }.buttonStyle(.plain)
+          } else {
+            row
+          }
         }
       }
       .clipShape(RoundedRectangle(cornerRadius: 14))

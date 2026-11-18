@@ -38,6 +38,7 @@ struct StubRequest: Sendable {
   let method: String
   let authorization: String?
   let body: Data?
+  var range: String?
 
   var json: [String: Any]? {
     body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
@@ -89,7 +90,8 @@ final class HostingStub: URLProtocol {
       client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
       return
     }
-    let recorded = StubRequest(url: url.absoluteString, method: request.httpMethod ?? "GET", authorization: authorization, body: Self.body(of: request))
+    let recorded = StubRequest(url: url.absoluteString, method: request.httpMethod ?? "GET", authorization: authorization, body: Self.body(of: request),
+                               range: request.value(forHTTPHeaderField: "Range"))
     Self.log.withLock { $0[token, default: []].append(recorded) }
     let response = handler(recorded)
     if let failure = response.failure {

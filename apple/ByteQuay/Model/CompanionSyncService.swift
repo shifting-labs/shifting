@@ -703,6 +703,12 @@ final class CompanionSyncService {
     }
   }
 
+  /// A check's job, its steps and the end of its log, read from GitHub or GitLab with this iPhone's sign-in.
+  func job(_ id: Int64, workspaceID: String, macID: UUID) async throws -> HostingJob {
+    guard case let .ready(client, repository, _) = hostedBinding(workspaceID, macID: macID) else { throw HostingClientError.unavailable }
+    return try await client.job(repository: repository.workspace.repository, id: id)
+  }
+
   /// An issue's description and latest comments, read from GitHub or GitLab with this iPhone's sign-in.
   func issue(_ number: Int, workspaceID: String, macID: UUID) async throws -> HostingIssueDetail {
     guard case let .ready(client, repository, _) = hostedBinding(workspaceID, macID: macID) else { throw HostingClientError.unavailable }

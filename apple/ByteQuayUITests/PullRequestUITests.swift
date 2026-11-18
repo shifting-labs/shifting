@@ -139,6 +139,25 @@ final class PullRequestUITests: XCTestCase {
     XCTAssertTrue(app.textViews["Comment"].waitForExistence(timeout: 5) || app.textFields["Comment"].exists)
   }
 
+  /// Checks says why it can't merge and counts the checks; a check opens its steps and log, and Re-run sends nothing in sample mode.
+  @MainActor
+  func testChecksOpenTheirStepsAndLog() {
+    let app = XCUIApplication()
+    app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142"]
+    app.launch()
+    let checks = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Checks")).firstMatch
+    XCTAssertTrue(checks.waitForExistence(timeout: 10))
+    checks.tap()
+    XCTAssertTrue(app.staticTexts["Can’t merge yet · Changes were requested"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["1 running · 11 passed"].exists)
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "typecheck")).firstMatch.tap()
+    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Tests: 42 passed")).firstMatch.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Run typecheck")).firstMatch.exists)
+    capture("Check")
+    app.buttons["Re-run"].tap()
+    XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
+  }
+
   /// A long conversation waits behind Load more; Files reads every page, so its count and list are whole.
   @MainActor
   func testLongPullRequestsLoadEveryPage() {

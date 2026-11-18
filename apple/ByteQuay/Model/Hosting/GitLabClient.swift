@@ -122,7 +122,8 @@ struct GitLabClient: HostingClient {
     return HostingPullRequestDetail(viewer: account.login, pullRequest: pullRequest, body: request.description ?? "", headRef: request.sourceBranch,
                                     baseRef: request.targetBranch, checks: checks, viewerCanWrite: request.user?.canMerge ?? false,
                                     facts: HostingPullRequestFacts(labels: request.labels ?? [], url: request.webURL, mergePending: request.mergeWhenPipelineSucceeds == true,
-                                                                   assignees: request.assignees?.map(\.username), milestone: request.milestone?.title))
+                                                                   mergeState: request.detailedMergeStatus, assignees: request.assignees?.map(\.username),
+                                                                   milestone: request.milestone?.title))
   }
 
   func timeline(repository: String, number: Int, after: String?) async throws -> HostingTimelinePage {
@@ -184,7 +185,20 @@ struct GitLabClient: HostingClient {
     case .deleteBranch:
       // ponytail: GitLab's merge request reports no delete permission, so nothing offers this there yet.
       throw HostingWriteError.refused(String(localized: "Delete this branch on GitLab."))
+    case let .rerun(job):
+      guard let retry = try? project(repository, "jobs/\(job)/retry").url else {
+        throw HostingWriteError.refused(HostingClientError.invalidResponse.localizedDescription)
+      }
+      _ = try await send(retry, "POST", [:])
+      return .rerun
     }
+  }
+
+  /// A GitLab job has no steps; only the end of its log.
+  func job(repository: String, id: Int64) async throws -> HostingJob {
+    guard let url = try project(repository, "jobs/\(id)/trace").url else { throw HostingClientError.invalidResponse }
+    // ponytail: GitLab may ignore the range and send the whole trace; logTail keeps its end, so a huge log costs one download.
+    return await HostingJob(steps: [], log: HostingHTTP.logTail(url, token: token, session: session))
   }
 
   func comment(repository: String, number: Int, pullRequest: Bool, body: String) async throws {
@@ -259,9 +273,10 @@ struct GitLabClient: HostingClient {
     let mergeWhenPipelineSucceeds: Bool?
     let assignees: [User]?
     let milestone: Milestone?
+    let detailedMergeStatus: String?
 
     private enum CodingKeys: String, CodingKey {
-      case iid, title, draft, state, sha, author, reviewers, description, user, assignees, milestone
+      case iid, title, draft, state, sha, author, reviewers, description, user, assignees, milestone, detailedMergeStatus = "detailed_merge_status"
       case updatedAt = "updated_at", closedAt = "closed_at", mergedAt = "merged_at"
       case sourceBranch = "source_branch", targetBranch = "target_branch", headPipeline = "head_pipeline", userNotesCount = "user_notes_count"
       case labels, webURL = "web_url", mergeWhenPipelineSucceeds = "merge_when_pipeline_succeeds"
@@ -291,14 +306,21 @@ struct GitLabClient: HostingClient {
   }
 
   private struct Job: Decodable {
+    let id: Int64?
     let name: String
     let status: String
     let startedAt: Date?
     let finishedAt: Date?
 
-    private enum CodingKeys: String, CodingKey { case name, status, startedAt = "started_at", finishedAt = "finished_at" }
+    private enum CodingKeys: String, CodingKey { case id, name, status, startedAt = "started_at", finishedAt = "finished_at" }
 
     var check: HostingCheck {
+      var check = state
+      check.job = id
+      return check
+    }
+
+    private var state: HostingCheck {
       switch status {
       case "success": HostingCheck(name: name, status: "completed", conclusion: "success", startedAt: startedAt, completedAt: finishedAt)
       case "failed": HostingCheck(name: name, status: "completed", conclusion: "failure", startedAt: startedAt, completedAt: finishedAt)

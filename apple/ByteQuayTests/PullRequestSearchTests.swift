@@ -102,6 +102,10 @@ private actor Pages: HostingClient {
     throw HostingClientError.invalidResponse
   }
 
+  func job(repository _: String, id _: Int64) throws -> HostingJob {
+    throw HostingClientError.unavailable
+  }
+
   func commits(repository _: String, number _: Int) throws -> [HostingCommit] {
     throw HostingClientError.invalidResponse
   }

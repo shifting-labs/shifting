@@ -42,3 +42,18 @@ struct PatchLinesTests {
     #expect(placed.elsewhere.count == 2)
   }
 }
+
+@MainActor
+struct MergeBlockedTests {
+  /// GitHub's merge state with its review decision, or GitLab's merge status, reads as one reason; a clean branch has none.
+  @Test func mergeStatesReadAsOneReason() {
+    let blocked = { (state: String?, decision: String?, counts: CheckCounts?) in
+      PullRequestScreen.blocked(HostingPullRequestFacts(mergeState: state, reviewDecision: decision), counts: counts)
+    }
+    #expect(blocked("blocked", "REVIEW_REQUIRED", nil) == "A review is required")
+    #expect(blocked("blocked", nil, CheckCounts(passed: 3, failed: 1, pending: 0)) == "Some checks failed")
+    #expect(blocked("dirty", nil, nil) == "This branch has conflicts")
+    #expect(blocked("not_approved", nil, nil) == "Approval is required")
+    #expect(blocked("clean", nil, nil) == nil && blocked(nil, nil, nil) == nil)
+  }
+}

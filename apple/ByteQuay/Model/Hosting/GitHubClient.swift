@@ -163,7 +163,7 @@ struct GitHubClient: HostingClient {
         viewerPermission
         pullRequest(number: $number) {
           \(Self.row)
-          body headRefName baseRefName additions deletions url isMergeQueueEnabled isInMergeQueue
+          body headRefName baseRefName additions deletions url isMergeQueueEnabled isInMergeQueue mergeStateStatus reviewDecision
           autoMergeRequest { enabledAt }
           mergedAt mergedBy { login } mergeCommit { abbreviatedOid } viewerCanDeleteHeadRef headRef { id }
           commitCount: commits(first: 1) { totalCount }
@@ -172,7 +172,7 @@ struct GitHubClient: HostingClient {
           assignees(first: 20) { nodes { login } } milestone { title } closingIssuesReferences(first: 10) { nodes { number title state } }
           checkSuites: commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
             __typename
-            ... on CheckRun { name status conclusion startedAt completedAt }
+            ... on CheckRun { name status conclusion startedAt completedAt databaseId detailsUrl }
             ... on StatusContext { context state createdAt }
           } } } } } }
         }
@@ -188,6 +188,7 @@ struct GitHubClient: HostingClient {
                                         labels: node.labels?.nodes.compactMap { $0?.name } ?? [], url: node.url,
                                         merge: node.isMergeQueueEnabled == true ? .queue : .now,
                                         mergePending: node.isInMergeQueue == true || node.autoMergeRequest != nil,
+                                        mergeState: node.mergeStateStatus?.lowercased(), reviewDecision: node.reviewDecision,
                                         mergedBy: node.mergedBy?.login, mergeCommit: node.mergeCommit?.abbreviatedOid, mergedAt: node.mergedAt,
                                         canDeleteBranch: node.viewerCanDeleteHeadRef == true && node.headRef != nil,
                                         reviewers: node.latestReviews?.nodes.compactMap { $0.flatMap { review in review.author.map { HostingReviewer(login: $0.login, state: review.state) } } },
@@ -291,7 +292,35 @@ struct GitHubClient: HostingClient {
       return try await merge(owner: owner, name: name, number: number, head: head, url: pull.appending(path: "merge"))
     case .deleteBranch:
       return try await deleteBranch(owner: owner, name: name, number: number)
+    case let .rerun(job):
+      _ = try await send(account.apiBase.appending(path: "repos/\(owner)/\(name)/actions/jobs/\(job)/rerun"), "POST", [:])
+      return .rerun
     }
+  }
+
+  /// An Actions job's steps and the end of its log; GitHub keeps logs for a limited time.
+  func job(repository: String, id: Int64) async throws -> HostingJob {
+    let (owner, name) = try Self.split(repository)
+    let url = account.apiBase.appending(path: "repos/\(owner)/\(name)/actions/jobs/\(id)")
+    let (data, _) = try await HostingHTTP.send(URLRequest(url: url), token: token, session: session)
+    let job = try HostingHTTP.decode(ActionsJob.self, from: data)
+    let log = await HostingHTTP.logTail(url.appending(path: "logs"), token: token, session: session)
+    return HostingJob(steps: (job.steps ?? []).map {
+      HostingCheck(name: $0.name, status: $0.status, conclusion: $0.conclusion, startedAt: $0.startedAt, completedAt: $0.completedAt)
+    }, log: log)
+  }
+
+  private struct ActionsJob: Decodable {
+    struct Step: Decodable {
+      let name: String
+      let status: String
+      let conclusion: String?
+      let startedAt: Date?
+      let completedAt: Date?
+      private enum CodingKeys: String, CodingKey { case name, status, conclusion, startedAt = "started_at", completedAt = "completed_at" }
+    }
+
+    let steps: [Step]?
   }
 
   /// Deletes the pull request's head branch, in a fork too, as GitHub's Delete branch does.
@@ -591,10 +620,16 @@ struct GitHubClient: HostingClient {
       let context: String?
       let state: String?
       let createdAt: Date?
+      let databaseId: Int64?
+      let detailsUrl: String?
 
       var check: HostingCheck? {
         switch __typename {
-        case "CheckRun": name.map { HostingCheck(name: $0, status: status?.lowercased() ?? "queued", conclusion: conclusion?.lowercased(), startedAt: startedAt, completedAt: completedAt) }
+        case "CheckRun": name.map {
+            // An Actions job's check run shares the job's id; other apps' runs have no job here.
+            HostingCheck(name: $0, status: status?.lowercased() ?? "queued", conclusion: conclusion?.lowercased(), startedAt: startedAt, completedAt: completedAt,
+                         job: detailsUrl?.contains("/actions/runs/") == true ? databaseId : nil)
+          }
         case "StatusContext": context.map {
             HostingCheck(name: $0, status: state == "PENDING" ? "in_progress" : "completed", conclusion: state == "PENDING" ? nil : state?.lowercased(),
                          startedAt: createdAt, completedAt: nil)
@@ -640,10 +675,12 @@ struct GitHubClient: HostingClient {
       let assignees: Connection<Login>?
       let milestone: Milestone?
       let closingIssuesReferences: Connection<Linked>?
+      let mergeStateStatus: String?
+      let reviewDecision: String?
 
       private enum Keys: String, CodingKey {
         case body, headRefName, baseRefName, checkSuites, additions, deletions, url, isMergeQueueEnabled, isInMergeQueue, autoMergeRequest, commitCount, labels, latestReviews
-        case mergedAt, mergedBy, mergeCommit, viewerCanDeleteHeadRef, headRef, assignees, milestone, closingIssuesReferences
+        case mergedAt, mergedBy, mergeCommit, viewerCanDeleteHeadRef, headRef, assignees, milestone, closingIssuesReferences, mergeStateStatus, reviewDecision
       }
 
       init(from decoder: any Decoder) throws {
@@ -670,6 +707,8 @@ struct GitHubClient: HostingClient {
         assignees = try values.decodeIfPresent(Connection<Login>.self, forKey: .assignees)
         milestone = try values.decodeIfPresent(Milestone.self, forKey: .milestone)
         closingIssuesReferences = try values.decodeIfPresent(Connection<Linked>.self, forKey: .closingIssuesReferences)
+        mergeStateStatus = try values.decodeIfPresent(String.self, forKey: .mergeStateStatus)
+        reviewDecision = try values.decodeIfPresent(String.self, forKey: .reviewDecision)
       }
     }
 

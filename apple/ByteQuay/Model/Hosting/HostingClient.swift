@@ -150,6 +150,14 @@ struct HostingCheck: Equatable, Sendable {
   let conclusion: String?
   let startedAt: Date?
   let completedAt: Date?
+  /// The GitHub Actions or GitLab job behind it, whose steps, log and Re-run the phone can reach.
+  var job: Int64?
+}
+
+/// A job's steps, which only GitHub Actions has, and the end of its log.
+struct HostingJob: Equatable, Sendable {
+  let steps: [HostingCheck]
+  let log: String
 }
 
 struct HostingPullRequestDetail: Equatable, Sendable {
@@ -175,6 +183,10 @@ struct HostingPullRequestFacts: Codable, Equatable, Sendable {
   var merge = Merge.now
   /// Already queued or set to merge automatically.
   var mergePending = false
+  /// GitHub's merge state, such as `blocked` or `dirty`, or GitLab's detailed merge status, such as `not_approved`.
+  var mergeState: String?
+  /// GitHub's REVIEW_REQUIRED, CHANGES_REQUESTED or APPROVED, when its rules ask for reviews.
+  var reviewDecision: String?
   /// Who merged it, the merge commit's short hash and when, once merged.
   var mergedBy: String?
   var mergeCommit: String?
@@ -284,10 +296,12 @@ enum HostingWriteAction: Equatable, Sendable {
   /// Comment and Request changes need a message; Approve may go without one.
   case review(HostingReview, body: String)
   case merge, close, deleteBranch
+  /// Runs a check's job again.
+  case rerun(job: Int64)
 }
 
 enum HostingWriteResult: Equatable, Sendable {
-  case reviewed(HostingReview), merged, mergeQueued, autoMergeEnabled, closed, branchDeleted
+  case reviewed(HostingReview), merged, mergeQueued, autoMergeEnabled, closed, branchDeleted, rerun
 }
 
 enum HostingWriteError: Error, Equatable {
@@ -317,6 +331,7 @@ protocol HostingClient: Sendable {
   /// One page of an issue list, newest update first.
   func searchIssues(_ search: HostingIssueSearch, after: String?) async throws -> HostingIssuePage
   func issue(repository: String, number: Int) async throws -> HostingIssueDetail
+  func job(repository: String, id: Int64) async throws -> HostingJob
 }
 
 extension HostingClient {
@@ -381,6 +396,40 @@ enum HostingHTTP {
     let text = details.isEmpty ? (object["message"] as? String) ?? (object["message"] as? [String])?.joined(separator: " ") ?? (object["error"] as? String)
       : details.joined(separator: " ")
     return text.map { String($0.prefix(500)) }.flatMap { $0.isEmpty ? nil : $0 }
+  }
+
+  /// The end of a job's log, without color codes, GitLab's section marks or GitHub's timestamps; empty when the host keeps
+  /// none. GitHub redirects to storage, which gets the range but not the token.
+  static func logTail(_ url: URL, token: String, session: URLSession) async -> String {
+    var request = URLRequest(url: url)
+    request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+    request.setValue("bytes=-\(tailBytes)", forHTTPHeaderField: "Range")
+    request.timeoutInterval = 30
+    guard let (data, response) = try? await session.data(for: request, delegate: TailRedirect()),
+          let http = response as? HTTPURLResponse, (200 ..< 300).contains(http.statusCode) else { return "" }
+    return tail(data)
+  }
+
+  static let tailBytes = 8192
+
+  /// A host that ignores the range sends the whole log; only its end is kept.
+  static func tail(_ data: Data) -> String {
+    var text = String(decoding: data.suffix(tailBytes), as: UTF8.self)
+    if data.count >= tailBytes, let newline = text.firstIndex(of: "\n") {
+      // The range starts mid-line.
+      text = String(text[text.index(after: newline)...])
+    }
+    let noise = /\x1B\[[0-9;]*[A-Za-z]|section_(?:start|end):\d+:[^\r\n]*\r?|^\d{4}-\d\d-\d\dT[\d:.]+Z\x20/.anchorsMatchLineEndings()
+    return text.replacing(noise, with: "").replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+
+  private final class TailRedirect: NSObject, URLSessionTaskDelegate {
+    func urlSession(_: URLSession, task _: URLSessionTask, willPerformHTTPRedirection _: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? {
+      guard let url = request.url else { return nil }
+      var next = URLRequest(url: url)
+      next.setValue("bytes=-\(HostingHTTP.tailBytes)", forHTTPHeaderField: "Range")
+      return next
+    }
   }
 
   static func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
