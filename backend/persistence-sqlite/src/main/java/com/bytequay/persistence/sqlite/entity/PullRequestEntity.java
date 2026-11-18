@@ -102,7 +102,8 @@ public class PullRequestEntity
     @Column(nullable = false)
     private boolean draft;
 
-    @Column(nullable = false)
+    /** When this Mac first stored the row. Set once: restamping it on every list pass rewrote each listed row and moved the attention list's version. */
+    @Column(nullable = false, updatable = false)
     private Instant syncedAt;
 
     /** When this Mac first stored the host's current updatedAt; minus updatedAt, how late that change arrived. */
@@ -201,11 +202,12 @@ public class PullRequestEntity
     public static PullRequestEntity from(FetchedPullRequest pr, Instant syncedAt)
     {
         PullRequestEntity entity = new PullRequestEntity();
+        entity.setSyncedAt(syncedAt);
         entity.updateSummary(pr, syncedAt);
         return entity;
     }
 
-    public void updateSummary(FetchedPullRequest pr, Instant syncedAt)
+    public void updateSummary(FetchedPullRequest pr, Instant observedAt)
     {
         this.setRepo(pr.repo());
         this.setNumber(pr.number());
@@ -218,7 +220,6 @@ public class PullRequestEntity
         this.setLabels(pr.labels());
         this.setLabelColors(pr.labelColors());
         this.setDraft(pr.draft());
-        this.setSyncedAt(syncedAt);
         // state/closedAt/mergedAt come straight from the provider response; the
         // enrichment a fetch cannot report is carried over by preserveEnrichment.
         this.setState(pr.mergedAt() != null ? "merged" : pr.state());
@@ -230,7 +231,7 @@ public class PullRequestEntity
         this.observeRequestedReviewers(pr.requestedReviewers());
         this.setActivityAt(pr.updatedAt());
         if (pr.origin() == PullRequest.Origin.REVIEW_REQUESTED) {
-            this.setReviewRequestedAt(syncedAt);
+            this.setReviewRequestedAt(observedAt);
         }
     }
 

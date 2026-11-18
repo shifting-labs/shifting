@@ -185,6 +185,7 @@ public class SqliteHostingPullRequestStore
         PullRequestEntity request = stored.orElseGet(() -> {
             PullRequestEntity created = PullRequestEntity.from(pullRequest, observedAt);
             created.setHostingRepository(target.repository());
+            created.setSyncedAt(storedAt);
             return requests.save(created);
         });
         if (request.getUpdatedAt() == null || !pullRequest.updatedAt().isBefore(request.getUpdatedAt())) {
@@ -201,8 +202,7 @@ public class SqliteHostingPullRequestStore
             if ("merged".equalsIgnoreCase(request.getState())) {
                 request.setMonitoredAt(null);
             }
-            // This Mac's time, not the host's: when the copy last caught up, and when it first held this version, which is how late it arrived.
-            request.setSyncedAt(storedAt);
+            // This Mac's time, not the host's: when the copy first held this version, which is how late it arrived.
             if (!pullRequest.updatedAt().equals(previousUpdatedAt)) {
                 request.setUpdateSeenAt(storedAt);
             }

@@ -271,7 +271,7 @@ class TestSqliteHostingPullRequestStore
     }
 
     @Test
-    void stampsWhenThisMacStoredEachVersionApartFromTheHostTime()
+    void stampsWhenThisMacFirstStoredTheRowAndEachVersion()
             throws InterruptedException
     {
         Scope scope = scope(GITHUB, "https://github.com");
@@ -283,14 +283,15 @@ class TestSqliteHostingPullRequestStore
 
         // The clock must move between reads for the stamps to tell them apart.
         Thread.sleep(5);
+        // A pass that finds the version already stored leaves the row as it was, so nothing is written.
         PullRequestEntity again = saveAndRead(scope, pullRequest(scope, 42, 7, "First", NOW));
-        assertThat(again.getSyncedAt()).isAfter(first.getSyncedAt());
+        assertThat(again.getSyncedAt()).isEqualTo(first.getSyncedAt());
         assertThat(again.getUpdateSeenAt()).isEqualTo(first.getUpdateSeenAt());
 
         Thread.sleep(5);
         PullRequestEntity newer = saveAndRead(scope, pullRequest(scope, 42, 7, "Second", NOW.plusSeconds(60)));
-        assertThat(newer.getSyncedAt()).isAfter(again.getSyncedAt());
-        assertThat(newer.getUpdateSeenAt()).isEqualTo(newer.getSyncedAt());
+        assertThat(newer.getSyncedAt()).isEqualTo(first.getSyncedAt());
+        assertThat(newer.getUpdateSeenAt()).isAfter(first.getUpdateSeenAt());
     }
 
     private PullRequestEntity saveAndRead(Scope scope, FetchedPullRequest pullRequest)
