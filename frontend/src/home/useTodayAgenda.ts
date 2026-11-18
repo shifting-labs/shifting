@@ -20,6 +20,9 @@ import { errorMessage } from '../errorMessage';
 /** Pull request refreshes arrive every few seconds; done states only need a look now and then. */
 const ATTENTION_REFRESH_MS = 30_000;
 
+/** Sent when the user comes back from an item or a web page, where a pick may have finished; Today, Lately and Growth read again. */
+export const AGENDA_CHANGED = 'bytequay:agenda-changed';
+
 export type PickMark = 'DONE' | 'TOMORROW' | 'LESS';
 
 export type TodayAgenda = {
@@ -63,12 +66,12 @@ export function useTodayAgenda(workspaceId?: string): TodayAgenda {
     const focused = () => { void load(); };
     const refreshed = () => { if (Date.now() - loadedAt.current >= ATTENTION_REFRESH_MS) void load(); };
     window.addEventListener('focus', focused);
-    window.addEventListener('bytequay:agenda-changed', focused);
+    window.addEventListener(AGENDA_CHANGED, focused);
     window.addEventListener('bytequay:pr-attention-updated', refreshed);
     return () => {
       request.current += 1;
       window.removeEventListener('focus', focused);
-      window.removeEventListener('bytequay:agenda-changed', focused);
+      window.removeEventListener(AGENDA_CHANGED, focused);
       window.removeEventListener('bytequay:pr-attention-updated', refreshed);
     };
   }, [load]);

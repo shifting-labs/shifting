@@ -62,6 +62,7 @@ import WorkspacesPage from './workspaces/WorkspacesPage';
 import WorkspaceShell from './workspaces/WorkspaceShell';
 import WorkspaceItemLayer from './workspaces/WorkspaceItemLayer';
 import { LayerCovered } from './Zoom';
+import { AGENDA_CHANGED } from './home/useTodayAgenda';
 import type { AppNotice, NoticeSnapshot } from './notices/contracts';
 import {
   workspaceIssueRoute,
@@ -171,6 +172,13 @@ function AppContent() {
   }, [browserAction]);
   /** Issues, pull requests and Jira tickets shown over the page, the one opened last on top. */
   const [layers, setLayers] = useState<ZoomedReference[]>([]);
+  // Coming back from an item or a web page is when a pick may have finished: Today, Lately and Growth read again.
+  const over = layers.length + (browserOpen ? 1 : 0);
+  const wasOver = useRef(over);
+  useEffect(() => {
+    if (over < wasOver.current) window.dispatchEvent(new Event(AGENDA_CHANGED));
+    wasOver.current = over;
+  }, [over]);
   const assistantCovered = layers.some(layer => assistantDetails.has(layerKey(layer)));
   const onHome = page === 'home';
   // The floating box over a page; on Home the dock shows instead, beside the page rather than over it.

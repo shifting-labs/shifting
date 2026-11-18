@@ -15,6 +15,7 @@ import { flushSync } from 'react-dom';
 import { createFixtureRoot } from './reactFixture';
 import App from '../App';
 import { zoomReference } from '../githubReference';
+import { AGENDA_CHANGED } from '../home/useTodayAgenda';
 import { saveHandled } from '../home/attention';
 import type { WorkItemDto, UnifiedWorkItem } from '../workitems/contracts';
 import { createPreviewBridge } from '../agents/fixtures/previewBridge';
@@ -133,7 +134,12 @@ async function withApp(hash: string, scenario: () => Promise<void>, bridge: Part
 }
 
 async function ticketLinksOverThePage(): Promise<void> {
-  await withApp(jiraRoute({ connectionId: 'connection', cloudId: 'site', issueId: ticket.id }), async () => {
+  // Each way back from a layer or a web page asks Today, Lately and Growth to read again.
+  let returns = 0;
+  const returned = () => { returns += 1; };
+  const count = () => returns;
+  window.addEventListener(AGENDA_CHANGED, returned);
+  try { await withApp(jiraRoute({ connectionId: 'connection', cloudId: 'site', issueId: ticket.id }), async () => {
     const zoomCard = () => document.querySelector('.issues-detail.zoom-card');
     await until(() => document.querySelector('dialog.jira-detail .md-reference') !== null, 'The ticket opened with its GitHub reference');
     const ticketDialog = document.querySelector<HTMLDialogElement>('dialog.jira-detail');
@@ -169,6 +175,7 @@ async function ticketLinksOverThePage(): Promise<void> {
     document.querySelector<HTMLButtonElement>('.inapp-browser__back-to-app')?.click();
     await until(() => document.querySelector('.inapp-browser-overlay') === null, 'Returned from the Jira web page');
     assert(ticketLayer()?.matches(':modal') && onTop(ticketLayer()) && zoomCard() !== null, 'Returning keeps the ticket above the issue');
+    assert(count() === 1, `Coming back from the web page reads the agenda again: ${count()}`);
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await settle();
     assert(zoomCard() !== null, 'Escape is not answered by a layer under the top one');
@@ -181,13 +188,15 @@ async function ticketLinksOverThePage(): Promise<void> {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await until(() => zoomCard() === null, 'Escape closed the issue');
     assert(ticketLayer()?.matches(':modal') && onTop(ticketLayer()), 'Escape leaves only the top layer');
+    assert(count() === 2, `Closing a layer reads the agenda again, once: ${count()}`);
 
     ticketLayer()?.querySelector<HTMLButtonElement>('button[aria-label="Close ticket"]')?.click();
     await until(() => ticketLayer() === null, 'The ticket layer closed');
     assert(document.querySelector('dialog.jira-detail') === ticketDialog && ticketDialog.matches(':modal') && onTop(ticketDialog),
       'Closing every layer restores the same page ticket on top');
     await until(() => ticketDialog.textContent?.includes('Tracked from the issue') ?? false, 'The page ticket shows a comment posted in a layer above it');
-  });
+  }); }
+  finally { window.removeEventListener(AGENDA_CHANGED, returned); }
 }
 
 async function assistantOverTicket(): Promise<void> {
