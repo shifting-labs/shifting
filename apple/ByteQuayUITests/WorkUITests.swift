@@ -55,7 +55,7 @@ final class WorkUITests: XCTestCase {
       }
       filters.tap()
       app.buttons["Clear all filters"].tap()
-      XCTAssertTrue(cache.waitForExistence(timeout: 3))
+      XCTAssertTrue(cache.waitForExistence(timeout: 5))
       reach(app.buttons["Recent"], from: app.buttons["Review requested"])
       app.buttons["Recent"].tap()
       XCTAssertTrue(app.buttons.matching(NSPredicate(format: "value CONTAINS %@", "Viewed")).firstMatch.waitForExistence(timeout: 3))

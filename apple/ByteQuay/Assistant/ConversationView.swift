@@ -52,6 +52,8 @@ struct ConversationView: View {
         .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 20)
       }
       .scrollDismissesKeyboard(.interactively)
+      // A tap anywhere above the composer closes its "@" shortcuts.
+      .simultaneousGesture(TapGesture().onEnded { shell.shortcutsOpen = false })
       .onChange(of: (read?.messages.count ?? 0) + pending.count) { _, _ in withAnimation { scroller.scrollTo("end", anchor: .bottom) } }
       .modifier(KeepsEditingFieldVisible(scroller: scroller))
       .onAppear { scroller.scrollTo("end", anchor: .bottom) }
@@ -89,6 +91,7 @@ struct ConversationView: View {
       }
     }
     .onDisappear {
+      shell.shortcutsOpen = false
       playback.stop()
       if shell.openChat == route {
         shell.openChat = nil
@@ -241,6 +244,9 @@ private struct ConversationComposer: View {
                            }))
         HStack(spacing: 6) {
           MacPill(mac: mac, locked: true) {}
+          if reply == nil {
+            ShortcutsButton()
+          }
           if let reply {
             Spacer(minLength: 0)
             // Words typed while it answers guide the reply; without any, the button stops it.

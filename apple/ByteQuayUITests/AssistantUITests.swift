@@ -75,15 +75,24 @@ final class AssistantUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Hold to talk"].waitForExistence(timeout: 3))
   }
 
-  /// An "@" shortcut fills the composer with a command and a repository, and the button beside Hold to talk sends it, for a
-  /// keyboard without a send key.
+  /// The "@" shortcuts are folded behind the @ button; a pick fills the composer with a command, then a repository, and the
+  /// button beside Hold to talk sends it, for a keyboard without a send key.
   @MainActor
   func testShortcutThenRepositoryThenSendButton() {
     let app = launch(["--ui-sample"])
-    let contribute = app.buttons["Contribute"].firstMatch
-    XCTAssertTrue(contribute.waitForExistence(timeout: 10))
+    let at = app.buttons["Shortcuts"]
+    XCTAssertTrue(at.waitForExistence(timeout: 10))
+    let contribute = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "@contribute")).firstMatch
+    XCTAssertFalse(contribute.exists)
     let send = app.buttons.matching(identifier: "sendTyped").firstMatch
     XCTAssertFalse(send.exists)
+    // The button opens and closes the panel.
+    at.tap()
+    XCTAssertTrue(contribute.waitForExistence(timeout: 3))
+    capture("Shortcuts open")
+    at.tap()
+    XCTAssertFalse(contribute.waitForExistence(timeout: 1))
+    at.tap()
     contribute.tap()
     let repository = app.buttons["sample/app"]
     XCTAssertTrue(repository.waitForExistence(timeout: 5))
@@ -99,8 +108,11 @@ final class AssistantUITests: XCTestCase {
   @MainActor
   func testReviewSuggestsPullRequestsAndFillsTheLink() {
     let app = launch(["--ui-sample"])
-    let review = app.buttons["Review"].firstMatch
-    XCTAssertTrue(review.waitForExistence(timeout: 10))
+    let at = app.buttons["Shortcuts"]
+    XCTAssertTrue(at.waitForExistence(timeout: 10))
+    at.tap()
+    let review = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "@review")).firstMatch
+    XCTAssertTrue(review.waitForExistence(timeout: 3))
     review.tap()
     let repository = app.buttons["sample/app"]
     XCTAssertTrue(repository.waitForExistence(timeout: 5))

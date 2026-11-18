@@ -50,6 +50,8 @@ struct AssistantHome: View {
           .padding(.bottom, 16)
         }
         .scrollDismissesKeyboard(.interactively)
+        // A tap anywhere above the composer closes its "@" shortcuts.
+        .simultaneousGesture(TapGesture().onEnded { shell.shortcutsOpen = false })
         // Floats above the tab bar, which sits 86 points above the screen's bottom edge, and above the keyboard while typing in
         // it; typing in a card's field, it steps aside.
         .safeAreaInset(edge: .bottom, spacing: 0) {

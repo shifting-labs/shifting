@@ -41,6 +41,7 @@ struct HomeComposer: View {
         shell.editingField = Self.fieldID
       }
     }
+    .onDisappear { shell.shortcutsOpen = false }
   }
 
   private func card(feed: Feed, mac: MacBadge?) -> some View {
@@ -75,6 +76,9 @@ struct HomeComposer: View {
       HStack(spacing: 6) {
         if let mac {
           MacPill(mac: mac) { pickDestination(feed) }
+        }
+        if destination != nil {
+          ShortcutsButton()
         }
         if let macID = destination {
           HoldToTalkButton(target: "home") { text in

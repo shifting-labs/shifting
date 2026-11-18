@@ -51,6 +51,8 @@ final class Shell {
   var assistantPath = NavigationPath()
   var workPath = NavigationPath()
   var settingsPath = NavigationPath()
+  /// The Assistant composer's "@" shortcuts panel, which its @ button opens; a pick, the button again or a tap elsewhere closes it.
+  var shortcutsOpen = false
   /// A home section or card to scroll to, such as `section-decision` or `decision-‹id›`; the home clears it once there.
   var jump: String?
   /// Detail screens with their own bottom bar, such as a pull request's actions.

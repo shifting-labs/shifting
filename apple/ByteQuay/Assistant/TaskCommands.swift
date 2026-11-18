@@ -13,12 +13,14 @@
  */
 import SwiftUI
 
-/// The Mac's "@" task commands above an Assistant composer: the shortcuts while the field is empty, then the commands matching
-/// what follows "@", the Mac's repositories after a command, @contribute's focus after its repository, and for @fix, @review and
-/// @backport the issues or pull requests its words find. A choice fills the field; the Mac starts @contribute, @fix and @review
-/// in the named repository itself, and its Assistant reads @backport.
+/// The Mac's "@" task commands in a panel above an Assistant composer: the shortcuts once its @ button opens it, the commands
+/// matching what follows a typed "@", the Mac's repositories after a command, @contribute's focus after its repository, and for
+/// @fix, @review and @backport the issues or pull requests its words find. A choice fills the field and closes the shortcuts; the
+/// Mac starts @contribute, @fix and @review in the named repository itself, and its Assistant reads @backport.
 struct TaskCommandSuggestions: View {
   @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  @Environment(Shell.self) private var shell
   @Binding var draft: String
   /// The Mac the message goes to, whose repositories it offers.
   let macID: UUID
@@ -33,10 +35,11 @@ struct TaskCommandSuggestions: View {
     let text: String
   }
 
+  /// The design's icons; the words stay the Mac's, which say what each command really does.
   static let commands = [
-    (name: "contribute", label: "Contribute", detail: "Find one small, worthwhile improvement", icon: "git-pull-request"),
-    (name: "fix", label: "Fix", detail: "Fix an open issue", icon: "circle-dot"),
-    (name: "review", label: "Review", detail: "Review someone else’s open PR", icon: "list-checks"),
+    (name: "contribute", label: "Contribute", detail: "Find one small, worthwhile improvement", icon: "git-pull-request-arrow"),
+    (name: "fix", label: "Fix", detail: "Fix an open issue", icon: "wrench"),
+    (name: "review", label: "Review", detail: "Review someone else’s open PR", icon: "sparkles"),
     (name: "backport", label: "Backport", detail: "Backport a PR through related workspaces", icon: "git-branch"),
   ]
 
@@ -91,67 +94,85 @@ struct TaskCommandSuggestions: View {
       ItemSuggestions(command: search.command, repository: repository, query: search.query) { label in
         pick("@\(search.command) \(repository.name) \(label) ")
       }
-    } else if let options = Self.options(draft, repositories: repositories) {
-      if !options.isEmpty {
-        let shown = Array(options.prefix(6))
-        VStack(spacing: 0) {
-          ForEach(shown, id: \.text) { option in
-            Button { pick(option.text) } label: { row(option) }
-              .buttonStyle(.plain)
-              .overlay(alignment: .top) {
-                if option != shown.first {
-                  Rectangle().fill(BQ.sep).frame(height: 0.5).padding(.leading, 44)
-                }
-              }
-          }
-        }
-        .background(BQ.surface, in: RoundedRectangle(cornerRadius: 18))
-        .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(BQ.line, lineWidth: 1) }
-        .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
-      }
-    } else {
-      ScrollView(.horizontal, showsIndicators: false) {
-        HStack(spacing: 6) {
-          ForEach(Self.commands, id: \.name) { command in
-            Button { pick("@\(command.name) ") } label: {
-              HStack(spacing: 5) {
-                DesignIcon(command.icon, size: 14)
-                Text(command.label)
-              }
-              .bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.fg)
-              .padding(.horizontal, 10).frame(minHeight: 34)
-              .background(BQ.surface, in: Capsule())
-              .overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("Starts an @\(command.name) message")
-          }
-        }
-        .padding(.horizontal, 2)
-      }
-      .scrollClipDisabled()
+    } else if let options = Self.options(draft, repositories: repositories), !options.isEmpty {
+      panel(label, options: options)
+    } else if shell.shortcutsOpen {
+      // From the @ button: a pick adds the command after any words already typed.
+      let lead = draft.isEmpty || draft.last?.isWhitespace == true ? draft : draft + " "
+      panel(String(localized: "Shortcuts"), options: Self.commands.map {
+        Option(icon: $0.icon, title: "@\($0.name)", detail: $0.detail, text: lead + "@\($0.name) ")
+      })
     }
+  }
+
+  /// What the panel lists, as its header says it.
+  private var label: String {
+    if draft.wholeMatch(of: /\s*@([^\s@]*)/) != nil {
+      return String(localized: "Shortcuts")
+    }
+    if draft.wholeMatch(of: /(?i)\s*@(contribute|fix|review|backport)[ \t]+(\S*)/) != nil {
+      return String(localized: "Repositories · \(Feed(store: store, sync: sync).mac(macID).name)")
+    }
+    return String(localized: "Focus")
+  }
+
+  /// The design's panel: a quiet header, then rows of a tinted tile, a title and one line of description; five rows at most.
+  private func panel(_ title: String, options: [Option]) -> some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Text(title).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+        .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 4)
+      ForEach(Array(options.prefix(5)), id: \.text) { option in
+        Button { pick(option.text) } label: { row(option) }
+          .buttonStyle(.plain)
+          .overlay(alignment: .top) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
+      }
+    }
+    .background(BQ.surface, in: RoundedRectangle(cornerRadius: 18))
+    .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(BQ.line, lineWidth: 1) }
+    .clipShape(RoundedRectangle(cornerRadius: 18))
+    .shadow(color: .black.opacity(0.14), radius: 14, y: 8)
+    .padding(.horizontal, 4)
+    .accessibilityElement(children: .contain).accessibilityLabel(title)
   }
 
   private func pick(_ text: String) {
     draft = text
+    shell.shortcutsOpen = false
     chose()
   }
 
   private func row(_ option: Option) -> some View {
     HStack(spacing: 12) {
-      DesignIcon(option.icon, size: 16).foregroundStyle(BQ.fg2).frame(width: 20)
-      VStack(alignment: .leading, spacing: 1) {
-        Text(verbatim: option.title).bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(1)
+      DesignIcon(option.icon, size: 17).foregroundStyle(BQ.brandText)
+        .frame(width: 32, height: 32).background(BQ.pill, in: RoundedRectangle(cornerRadius: 9))
+      VStack(alignment: .leading, spacing: 0) {
+        Text(verbatim: option.title).bqFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(BQ.fg).lineLimit(1)
         if let detail = option.detail {
-          Text(detail).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).lineLimit(1)
+          Text(detail).bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).lineLimit(1)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
     }
     .padding(.horizontal, 14).padding(.vertical, 8)
-    .frame(minHeight: 44)
+    .frame(minHeight: 52)
     .contentShape(Rectangle())
+  }
+}
+
+/// The 40-point "@" circle in an Assistant composer's buttons, which opens and closes the shortcuts panel.
+struct ShortcutsButton: View {
+  @Environment(Shell.self) private var shell
+
+  var body: some View {
+    let open = shell.shortcutsOpen
+    Button { shell.shortcutsOpen.toggle() } label: {
+      DesignIcon("at-sign", size: 19).foregroundStyle(open ? BQ.brandText : BQ.fg2)
+        .frame(width: 40, height: 40)
+        .background(open ? BQ.brandTint : .clear, in: Circle())
+        .overlay { Circle().strokeBorder(BQ.line, lineWidth: 1) }
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel("Shortcuts").accessibilityValue(open ? "Expanded" : "Collapsed")
   }
 }
 
