@@ -113,6 +113,31 @@ final class PullRequestUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Done."].waitForExistence(timeout: 3))
   }
 
+  /// A long conversation waits behind Load more; Files reads every page, so its count and list are whole.
+  @MainActor
+  func testLongPullRequestsLoadEveryPage() {
+    let app = XCUIApplication()
+    app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142"]
+    app.launch()
+    let more = app.buttons["Load more"]
+    for _ in 0 ..< 8 where !more.isHittable {
+      app.swipeUp()
+    }
+    XCTAssertTrue(more.isHittable)
+    let requested = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "requested a review")).firstMatch
+    XCTAssertFalse(requested.exists)
+    more.tap()
+    XCTAssertTrue(requested.waitForExistence(timeout: 3))
+    XCTAssertFalse(more.exists)
+
+    for _ in 0 ..< 8 {
+      app.swipeDown()
+    }
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Files")).firstMatch.tap()
+    XCTAssertTrue(app.buttons["test/tax/cache.test.ts, 61 additions, 0 deletions"].waitForExistence(timeout: 5))
+    capture("Every file")
+  }
+
   /// The end of the timeline opens the Comment sheet; "@" and a name's start offer the conversation's people.
   @MainActor
   func testCommentWithAMentionOnSampleData() {

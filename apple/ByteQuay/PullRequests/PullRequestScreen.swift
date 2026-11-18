@@ -48,6 +48,8 @@ struct PullRequestScreen: View {
   @State private var outcome: HostingWriteResult?
   @State private var busy = false
   @State private var message: String?
+  /// How many of the conversation's pages to read; "Load more" adds one.
+  @State private var timelinePages = 1
 
   var body: some View {
     let feed = Feed(store: store, sync: sync)
@@ -128,17 +130,49 @@ struct PullRequestScreen: View {
     sync.reads.state(query, macID: request.macID).data
   }
 
-  private func discussionQuery(_ head: String) -> ReadQuery {
-    Self.discussionQuery(request, head: head)
+  private func discussionQuery(_ head: String, page: Int = 1) -> ReadQuery {
+    Self.discussionQuery(request, head: head, page: page)
   }
 
-  /// The conversation's first page, which also carries every review thread.
-  static func discussionQuery(_ request: PullRequestSummary, head: String) -> ReadQuery {
-    .pullRequestDiscussion(workspaceID: request.workspaceID, number: request.number, expectedHead: head, page: 1, pageSize: 20)
+  /// A page of the conversation; the first also carries every review thread.
+  static func discussionQuery(_ request: PullRequestSummary, head: String, page: Int = 1) -> ReadQuery {
+    .pullRequestDiscussion(workspaceID: request.workspaceID, number: request.number, expectedHead: head, page: page, pageSize: 20)
   }
 
-  private func filesQuery(_ head: String) -> ReadQuery {
-    .pullRequestFiles(workspaceID: request.workspaceID, number: request.number, expectedHead: head, page: 1, pageSize: 30)
+  private func filesQuery(_ head: String, page: Int = 1) -> ReadQuery {
+    .pullRequestFiles(workspaceID: request.workspaceID, number: request.number, expectedHead: head, page: page, pageSize: 30)
+  }
+
+  /// The conversation's pages read so far, up to the ones asked for.
+  private func discussionPages(_ head: String) -> [ReadPRDiscussion] {
+    var pages: [ReadPRDiscussion] = []
+    for page in 1 ... max(1, timelinePages) {
+      guard case let .pullRequestDiscussion(value) = section(discussionQuery(head, page: page)) else { break }
+      pages.append(value)
+      if !value.hasNext {
+        break
+      }
+    }
+    return pages
+  }
+
+  /// Every page of changed files read so far: Files reads them all, up to 600 files.
+  private func filePages(_ head: String) -> [ReadPRFiles] {
+    var pages: [ReadPRFiles] = []
+    for page in 1 ... 20 {
+      guard case let .pullRequestFiles(value) = section(filesQuery(head, page: page)) else { break }
+      pages.append(value)
+      if !value.hasNext {
+        break
+      }
+    }
+    return pages
+  }
+
+  /// The changed files read so far; nil before the first page.
+  private func changedFiles(_ head: String) -> [ReadPRFile]? {
+    let pages = filePages(head)
+    return pages.isEmpty ? nil : pages.flatMap(\.files)
   }
 
   private func reviewQuery(_ head: String) -> ReadQuery {
@@ -149,7 +183,12 @@ struct PullRequestScreen: View {
     guard !store.isPreview else { return [] }
     var queries = [query, .catalog]
     if let head = detail?.expectedHead {
-      queries += [discussionQuery(head), filesQuery(head), reviewQuery(head)]
+      // Each next page once the one before says there is more: every file, and the conversation's pages asked for.
+      let files = filePages(head)
+      let conversation = discussionPages(head)
+      queries += (1 ... min(20, max(1, files.count + (files.last?.hasNext == true ? 1 : 0)))).map { filesQuery(head, page: $0) }
+      queries += (1 ... min(timelinePages, max(1, conversation.count + (conversation.last?.hasNext == true ? 1 : 0)))).map { discussionQuery(head, page: $0) }
+      queries.append(reviewQuery(head))
     }
     return queries.map { ReadAddress(macID: request.macID, query: $0) }
   }
@@ -304,17 +343,11 @@ struct PullRequestScreen: View {
 
   private func tabs(_ detail: ReadPullRequestDetail) -> some View {
     let checks = Self.counts(detail.checks)
-    let files: ReadPRFiles? = detail.expectedHead.flatMap {
-      if case let .pullRequestFiles(value) = section(filesQuery($0)) {
-        value
-      } else {
-        nil
-      }
-    }
+    let files = detail.expectedHead.flatMap(changedFiles)
     return HStack(spacing: 0) {
       tabButton(.conversation, "Conversation", count: nil)
       tabButton(.checks, "Checks", count: checks.map { "\($0.passed)/\($0.total)" })
-      tabButton(.files, "Files", count: files.map { String($0.files.count) })
+      tabButton(.files, "Files", count: files.map { String($0.count) })
     }
     .padding(.horizontal, 8)
     .overlay(alignment: .bottom) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
@@ -384,15 +417,27 @@ struct PullRequestScreen: View {
       mergedBanner(detail)
     }
     Text("Timeline").bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg).padding(.top, 8)
-    if let head = detail.expectedHead, case let .pullRequestDiscussion(discussion) = section(discussionQuery(head)) {
-      PullRequestTimeline(events: discussion.events, base: detail.baseRef ?? "", request: request) { thread in
+    if let head = detail.expectedHead, case let pages = discussionPages(head), !pages.isEmpty {
+      PullRequestTimeline(events: pages.flatMap(\.events), base: detail.baseRef ?? "", request: request) { thread in
         // The file's +/− come from the Files list when it has loaded.
-        var file: ReadPRFile?
-        if case let .pullRequestFiles(files) = section(filesQuery(head)) {
-          file = files.files.first { $0.path == thread.path }
-        }
+        let file = changedFiles(head)?.first { $0.path == thread.path }
         shell.show(PatchRoute(pullRequest: request, head: head, path: thread.path, additions: file?.additions ?? 0, deletions: file?.deletions ?? 0,
                               line: thread.line))
+      }
+      if pages.last?.hasNext == true {
+        if timelinePages > pages.count {
+          LoadingLine()
+        } else {
+          // As GitHub folds a long conversation: newer items wait behind Load more.
+          Button { timelinePages += 1 } label: {
+            Label { Text("Load more") } icon: { DesignIcon("chevron-down", size: 16) }
+              .bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+              .frame(maxWidth: .infinity, minHeight: 44)
+              .overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+              .contentShape(Capsule())
+          }
+          .buttonStyle(.plain)
+        }
       }
     } else {
       LoadingLine()
@@ -457,8 +502,8 @@ struct PullRequestScreen: View {
     if let additions = facts?.additions, let deletions = facts?.deletions {
       return "+\(additions) −\(deletions)"
     }
-    guard let head = detail.expectedHead, case let .pullRequestFiles(files) = section(filesQuery(head)) else { return nil }
-    return "+\(files.files.map(\.additions).reduce(0, +)) −\(files.files.map(\.deletions).reduce(0, +))"
+    guard let head = detail.expectedHead, let files = changedFiles(head) else { return nil }
+    return "+\(files.map(\.additions).reduce(0, +)) −\(files.map(\.deletions).reduce(0, +))"
   }
 
   /// Passed, failed and still running, as rows and tabs count them.
@@ -472,7 +517,7 @@ struct PullRequestScreen: View {
   // MARK: Files
 
   @ViewBuilder private func files(_ detail: ReadPullRequestDetail) -> some View {
-    if let head = detail.expectedHead, case let .pullRequestFiles(files) = section(filesQuery(head)) {
+    if let head = detail.expectedHead, let files = changedFiles(head) {
       HStack {
         Text("Files changed").bqFont(15, 20, weight: .semibold, relativeTo: .subheadline)
         Spacer()
@@ -480,7 +525,7 @@ struct PullRequestScreen: View {
       }
       .foregroundStyle(BQ.fg)
       VStack(spacing: 0) {
-        ForEach(files.files, id: \.path) { file in
+        ForEach(files, id: \.path) { file in
           let name = (file.path as NSString).lastPathComponent
           let folder = (file.path as NSString).deletingLastPathComponent
           Button {
@@ -506,6 +551,9 @@ struct PullRequestScreen: View {
           }
           .buttonStyle(.plain)
           .accessibilityLabel("\(file.path), \(file.additions) additions, \(file.deletions) deletions")
+        }
+        if let last = filePages(head).last, last.hasNext, last.page < 20 {
+          LoadingLine().frame(maxWidth: .infinity, minHeight: 44).background(BQ.page)
         }
       }
       .clipShape(RoundedRectangle(cornerRadius: 14))

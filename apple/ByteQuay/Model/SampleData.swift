@@ -544,19 +544,30 @@ extension SampleData {
         ReadPRThread(path: "src/tax/rates.ts", line: nil, side: "RIGHT", resolved: false, outdated: true,
                      comments: [say("sam", 90, "This filtered the active rates twice.")], truncated: false),
       ]
-      var discussion = ReadPRDiscussion(version: 1, generatedAt: generated, workspaceID: pull.workspaceID, hostingAccountID: 1, hostingRepositoryID: 1, number: pull.number,
-                                        expectedHead: head, validatedAt: generated, stale: false, page: 1, pageSize: 20, events: events, hasNext: false, truncated: false)
-      discussion.threads = threads
+      // PR 142 runs to a second page of both, so Load more and the full Files list show.
       let changed = files(pull.number, repo: String(pull.repository.dropFirst("sample/".count)))
-      let fileRead = ReadPRFiles(version: 1, generatedAt: generated, workspaceID: pull.workspaceID, hostingAccountID: 1, hostingRepositoryID: 1, number: pull.number,
-                                 expectedHead: head, validatedAt: generated, stale: false, page: 1, pageSize: 30,
-                                 files: changed.map { ReadPRFile(path: $0.path, status: $0.deletions == 0 ? "added" : "modified", additions: $0.additions, deletions: $0.deletions, patchAvailable: true) },
-                                 hasNext: false, truncated: false)
+      let paged = pull.number == 142
+      let eventPages = paged ? [Array(events.dropLast()), [events.last!]] : [events]
+      let filePages = paged ? [Array(changed.dropLast()), [changed.last!]] : [changed]
       var reads: [(ReadAddress, ReadData)] = [
         (ReadAddress(macID: pull.macID, query: .pullRequest(workspaceID: pull.workspaceID, number: pull.number)), .pullRequest(detail)),
-        (ReadAddress(macID: pull.macID, query: .pullRequestDiscussion(workspaceID: pull.workspaceID, number: pull.number, expectedHead: head, page: 1, pageSize: 20)), .pullRequestDiscussion(discussion)),
-        (ReadAddress(macID: pull.macID, query: .pullRequestFiles(workspaceID: pull.workspaceID, number: pull.number, expectedHead: head, page: 1, pageSize: 30)), .pullRequestFiles(fileRead)),
       ]
+      for (index, page) in eventPages.enumerated() {
+        var discussion = ReadPRDiscussion(version: 1, generatedAt: generated, workspaceID: pull.workspaceID, hostingAccountID: 1, hostingRepositoryID: 1, number: pull.number,
+                                          expectedHead: head, validatedAt: generated, stale: false, page: index + 1, pageSize: 20, events: page,
+                                          hasNext: index + 1 < eventPages.count, truncated: false)
+        discussion.threads = index == 0 ? threads : nil
+        reads.append((ReadAddress(macID: pull.macID, query: .pullRequestDiscussion(workspaceID: pull.workspaceID, number: pull.number, expectedHead: head, page: index + 1, pageSize: 20)),
+                      .pullRequestDiscussion(discussion)))
+      }
+      for (index, page) in filePages.enumerated() {
+        let fileRead = ReadPRFiles(version: 1, generatedAt: generated, workspaceID: pull.workspaceID, hostingAccountID: 1, hostingRepositoryID: 1, number: pull.number,
+                                   expectedHead: head, validatedAt: generated, stale: false, page: index + 1, pageSize: 30,
+                                   files: page.map { ReadPRFile(path: $0.path, status: $0.deletions == 0 ? "added" : "modified", additions: $0.additions, deletions: $0.deletions, patchAvailable: true) },
+                                   hasNext: index + 1 < filePages.count, truncated: false)
+        reads.append((ReadAddress(macID: pull.macID, query: .pullRequestFiles(workspaceID: pull.workspaceID, number: pull.number, expectedHead: head, page: index + 1, pageSize: 30)),
+                      .pullRequestFiles(fileRead)))
+      }
       for file in changed {
         let patch = ReadPRPatch(version: 1, generatedAt: generated, workspaceID: pull.workspaceID, hostingAccountID: 1, hostingRepositoryID: 1, number: pull.number,
                                 expectedHead: head, validatedAt: generated, stale: false, path: file.path,
