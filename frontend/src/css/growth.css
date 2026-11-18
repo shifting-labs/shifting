@@ -408,3 +408,16 @@
 
   .home-growth__slot { transition: none; }
 }
+
+/* A cold start's milestones, one dated row each, in the design's bordered list. */
+.milestone-list {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 12px;
+  border: 1px solid var(--assistant-line);
+  border-radius: 10px;
+  background: var(--surface-elevated);
+}
+
+.milestone-list__row { height: 34px; gap: 10px; font-size: 12.5px; }
+.milestone-list__row + .milestone-list__row { border-top: 1px solid var(--assistant-line-subtle); }

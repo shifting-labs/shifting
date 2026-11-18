@@ -41,7 +41,7 @@ import type { AgendaItemDto, AgendaTargetDto, AssistantItemDto, AssistantReceipt
 import AssistantList from './AssistantList';
 import { ApprovalCard, NoticeCard, RunningCard, RunningFold, StopButton } from './Cards';
 import DraftCard from './DraftCard';
-import { GrowthBlock } from './Growth';
+import { GrowthBlock, MilestoneList } from './Growth';
 import { LatelyBlock } from './Lately';
 import RuleOfferCard from './RuleOfferCard';
 import { AllResults, DurableReportCard, ResultCard, ResultGroups, type CardHost } from './ResultCards';
@@ -810,13 +810,15 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
           { kind: 'running', count: running.length, onOpen: () => onView('running') },
           { kind: 'questions', count: decisions.length, onOpen: () => onView('decision') },
         ]} />}
+        {recap?.week == null && lately?.cold === true && <FirstSteps />}
       </>;
       break;
     case 'today':
       body = today;
       break;
     case 'growth':
-      body = <GrowthPage today={waiting.today} medal={medal} onMedal={onMedal} onBack={() => onView('all')} onShow={onShow} />;
+      body = <GrowthPage today={waiting.today} since={lately?.cold === true ? lately.since : null} medal={medal} onMedal={onMedal} onBack={() => onView('all')}
+        onShow={onShow} />;
       break;
     case 'week': {
       // Home's week door: last week on its first look, else this week so far; then today's picks.
@@ -865,9 +867,23 @@ function AssistantSection({ label, meta, onBack }: { label: string; meta?: strin
   );
 }
 
+/** A cold start's milestones under Lately, until the profile knows enough to explore from. */
+function FirstSteps() {
+  const { growth } = useGrowth();
+  if (growth === null || !growth.areas.some(area => area.milestones.length > 0)) return null;
+  return (
+    <section className="today" aria-label="First steps">
+      <div className="today-head"><span className="today-head__label"><span className="today-head__title">First steps</span></span></div>
+      <MilestoneList growth={growth} />
+    </section>
+  );
+}
+
 /** Growth, read when it opens; today's explore pick is its Grow next. */
-function GrowthPage({ today, medal, onMedal, onBack, onShow }: {
+function GrowthPage({ today, since, medal, onMedal, onBack, onShow }: {
   today: TodayAgenda;
+  /** A cold start's first action, which trades the medals for milestones. */
+  since: string | null;
   medal: MedalKind | null;
   onMedal: (medal: MedalKind | null) => void;
   onBack: () => void;
@@ -877,7 +893,7 @@ function GrowthPage({ today, medal, onMedal, onBack, onShow }: {
   if (growth === null) return null;
   const next = today.agenda?.items.find(item => item.reason === 'explore' && item.status === 'open');
   return (
-    <GrowthBlock growth={growth} opened={medal} onOpenMedal={onMedal} onBack={onBack}
+    <GrowthBlock growth={growth} since={since} opened={medal} onOpenMedal={onMedal} onBack={onBack}
       next={next !== undefined && (
         <PickCard item={next} scope="global" now={Date.now()} focused={false} onOpen={onShow} onMark={today.mark} onStart={today.start}
           label={growNext(next)} />

@@ -46,6 +46,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Comparator.comparingInt;
 import static java.util.Objects.requireNonNull;
@@ -65,6 +66,7 @@ final class Picks
     static final Duration FEEDBACK = Duration.ofDays(14);
     private static final int IGNORED_EXPLORES = 2;
     private static final int OFTEN_REVIEWED = 3;
+    private static final int BUSIEST_AREAS = 3;
     private static final Duration FADED_AFTER = Duration.ofDays(14);
     private static final Duration FADED_WITHIN = Duration.ofDays(90);
     private static final int WAITED_DAYS = 4;
@@ -140,8 +142,9 @@ final class Picks
         }
         if (context.settings().personalized()) {
             Set<String> resting = resting(context);
+            Map<String, Integer> busiest = context.profile().known() ? ImmutableMap.of() : busiest(snapshot, context);
             for (Other other : snapshot.others()) {
-                other(other, context, resting).ifPresent(found::add);
+                other(other, context, resting, busiest).ifPresent(found::add);
             }
         }
         Set<String> muted = ImmutableSet.copyOf(context.settings().muted());
@@ -311,7 +314,7 @@ final class Picks
      * Someone else's pull request nobody asked the user about: a focus pick in one of their areas, or an explore pick when it is small and
      * linked to their work.
      */
-    private static Optional<Candidate> other(Other other, Context context, Set<String> resting)
+    private static Optional<Candidate> other(Other other, Context context, Set<String> resting, Map<String, Integer> busiest)
     {
         String area = Optional.ofNullable(context.areas().get(other.id())).orElse(other.repo());
         AgendaTarget target = AgendaTarget.pull(other.id(), other.repo(), other.number(), other.workspaceId());
@@ -322,6 +325,12 @@ final class Picks
             return Optional.of(score(item(other.ref(), Reason.FOCUS, Action.REVIEW, other.title(), info, other.at(), Optional.of(area), Optional.of(size), other.author()),
                     new Terms(), context));
         }
+        if (busiest.containsKey(area)) {
+            // A cold start has no focus of its own yet: the watched repositories' busiest areas stand in, at half an area's points.
+            int top = busiest.values().stream().mapToInt(Integer::intValue).max().orElse(1);
+            return Optional.of(score(item(other.ref(), Reason.FOCUS, Action.REVIEW, other.title(), info, other.at(), Optional.of(area), Optional.of(size), other.author()),
+                    new Terms().add((20 + Math.round(20f * busiest.get(area) / top)) / 2, busiest.get(area) + " open changes in " + folder(area)), context));
+        }
         if (size != Size.S || resting.contains(area)) {
             return Optional.empty();
         }
@@ -331,6 +340,18 @@ final class Picks
     }
 
     private record Link(AgendaItem.Explore kind, String why) {}
+
+    /** The areas with the most open changes by others outside the user's own, the busiest three, with how many each has. */
+    private static Map<String, Integer> busiest(AgendaSnapshot snapshot, Context context)
+    {
+        Map<String, Integer> open = new HashMap<>();
+        snapshot.others().forEach(other -> open.merge(Optional.ofNullable(context.areas().get(other.id())).orElse(other.repo()), 1, Integer::sum));
+        return open.entrySet().stream()
+                .filter(entry -> profileArea(entry.getKey(), context.profile()).isEmpty())
+                .sorted(Map.Entry.<String, Integer>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
+                .limit(BUSIEST_AREAS)
+                .collect(toImmutableMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
 
     /** What links a change outside the user's areas to their work: the day's proposal first, then a neighboring area, its author, an area they left. */
     private static Optional<Link> link(Other other, String area, Context context)

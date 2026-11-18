@@ -1649,6 +1649,10 @@ export type LatelyDto = {
   /** At most 20 words, written once a day; null before the day's naming ran. */
   summary: string | null;
   areas: LatelyAreaDto[];
+  /** Too little known yet to explore from, under two areas or 20 actions: a cold start, shown with First steps. */
+  cold: boolean;
+  /** The user's first action in the window, for a cold start. */
+  since: string | null;
 };
 
 export type LatelyAreaDto = {

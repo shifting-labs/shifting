@@ -188,6 +188,15 @@ public class AgendaService
             choices.put(area.key(), new AreaChoice(area.key(), Picks.folder(area.key()), area.name(), current.pinned().contains(area.key()),
                     current.muted().contains(area.key())));
         }
+        // A cold start offers the busiest areas today's focus picks came from, so the user can pin one.
+        AreaProfile profile = areas.current();
+        if (!profile.known()) {
+            store.find(today()).stream().flatMap(day -> day.items().stream())
+                    .filter(item -> item.reason() == AgendaItem.Reason.FOCUS)
+                    .flatMap(item -> item.area().stream())
+                    .forEach(key -> choices.putIfAbsent(key, new AreaChoice(key, Picks.folder(key), Optional.empty(), current.pinned().contains(key),
+                            current.muted().contains(key))));
+        }
         // An area the user chose stays listed after it leaves the recent ones, so it can be changed back.
         Stream.concat(current.pinned().stream(), current.muted().stream()).forEach(key -> choices.putIfAbsent(key,
                 new AreaChoice(key, Picks.folder(key), Optional.empty(), current.pinned().contains(key), current.muted().contains(key))));

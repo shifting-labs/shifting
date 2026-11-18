@@ -30,8 +30,8 @@ const agenda = (items: AgendaItemDto[]): AgendaDto => ({ day: '2026-11-13', gene
 
 describe('the doors on Home', () => {
   it('draws the three largest areas in shades of blue and the rest grey', () => {
-    expect(shareStrip({ summary: null, areas: [area('a:x', 42), area('a:y', 21), area('a:z', 12), area('a:w', 5)] }).map(segment => segment.flex)).toEqual([42, 21, 12, 25]);
-    expect(shareStrip({ summary: null, areas: [area('a:x', 60), area('a:y', 40)] })).toHaveLength(2);
+    expect(shareStrip({ summary: null, cold: false, since: null, areas: [area('a:x', 42), area('a:y', 21), area('a:z', 12), area('a:w', 5)] }).map(segment => segment.flex)).toEqual([42, 21, 12, 25]);
+    expect(shareStrip({ summary: null, cold: false, since: null, areas: [area('a:x', 60), area('a:y', 40)] })).toHaveLength(2);
     expect(shareStrip(null)).toEqual([{ flex: 100, color: 'var(--assistant-line)' }]);
   });
 
@@ -62,7 +62,7 @@ describe('the doors on Home', () => {
 });
 
 describe('Lately', () => {
-  const lately: LatelyDto = { summary: 'Reviewing storage plugins.', areas: [
+  const lately: LatelyDto = { summary: 'Reviewing storage plugins.', cold: false, since: null, areas: [
     area('owner/repo:plugin/storage', 42, { trend: 'rising', opened: 3, reviewed: 6, merged: 2, level: 'regular' }),
     area('owner/gateway', 12, { trend: 'fading' }),
   ] };
@@ -85,9 +85,12 @@ describe('Lately', () => {
   it('says nothing waits, and what comes before any finished work', () => {
     const quiet = renderToStaticMarkup(<LatelyBlock lately={lately} threads={[]} />);
     expect(quiet).toContain('Nothing needs you right now.');
-    const empty = renderToStaticMarkup(<LatelyBlock lately={{ summary: null, areas: [] }} threads={[]} />);
+    const empty = renderToStaticMarkup(<LatelyBlock lately={{ summary: null, areas: [], cold: true, since: null }} threads={[]} />);
     expect(empty).toContain('Nothing finished yet.');
     expect(empty).toContain('<span class="today-head__date">nothing yet</span>');
+    // A cold start dates Lately from its first action.
+    expect(renderToStaticMarkup(<LatelyBlock lately={{ ...lately, cold: true, since: '2026-11-10T09:00:00Z' }} threads={[]} />))
+      .toContain('<span class="today-head__date">since 10 Nov</span>');
     expect(quiet).toContain('<span class="today-head__date">14 days</span>');
   });
 });

@@ -48,6 +48,16 @@ describe('Growth', () => {
     expect(html).not.toContain('<b>');
   });
 
+  it('lists a cold start\'s milestones, the newest first, in the medals\' place and with no Grow next', () => {
+    const html = renderToStaticMarkup(<GrowthBlock growth={growth} since="2026-11-03T09:00:00Z" opened={null} onOpenMedal={() => {}} onBack={() => {}}
+      next={<span className="grow-next" />} />);
+    expect(html).toContain('<span class="today-head__date">since 3 Nov</span>');
+    expect(html).toContain('<span class="today-head__title">Milestones</span>');
+    expect(html).not.toContain('medal-card');
+    expect(html).not.toContain('grow-next');
+    expect(html.indexOf('<span class="recap-milestone__name">Regular</span>')).toBeLessThan(html.indexOf('<span class="recap-milestone__name">First merge</span>'));
+  });
+
   it('opens a medal on where and when it was earned, the newest first', () => {
     const html = renderToStaticMarkup(<GrowthBlock growth={growth} opened="first" onOpenMedal={() => {}} onBack={() => {}} next={null} />);
     expect(html).toContain('Your first finished work in an area.');

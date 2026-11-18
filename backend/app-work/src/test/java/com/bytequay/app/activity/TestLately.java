@@ -14,14 +14,19 @@
 package com.bytequay.app.activity;
 
 import com.bytequay.core.domain.Activity;
+import com.bytequay.core.store.ActivityStore;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -41,9 +46,17 @@ class TestLately
         when(growth.areas()).thenReturn(ImmutableList.of(new AreaGrowth("owner/repo:plugin/storage", AreaGrowth.Level.REGULAR, 48, 0, Optional.empty(), ImmutableMap.of(),
                 ImmutableMap.of(), Instant.EPOCH, Instant.EPOCH, ImmutableList.of())));
 
-        Lately.View view = new Lately(areas, growth).view();
+        ActivityStore activities = mock(ActivityStore.class);
+        Instant first = Instant.parse("2026-11-10T09:00:00Z");
+        when(activities.since(any())).thenReturn(ImmutableList.of(new Activity("SHIPPED:owner/repo#12@1", first, Activity.Verb.SHIPPED, Optional.of("owner/repo"),
+                "owner/repo#12", "Expose snapshot id")));
+
+        Lately.View view = new Lately(areas, growth, activities, Clock.fixed(first.plus(Duration.ofDays(3)), ZoneOffset.UTC)).view();
 
         assertThat(view.summary()).contains("Reviewing storage plugins");
+        // 17 actions in two areas is a cold start, which Lately dates from the first action.
+        assertThat(view.cold()).isTrue();
+        assertThat(view.since()).contains(first);
         // Reviews count every kind of review; reads count for nothing here; an area never grown in is New.
         assertThat(view.areas()).containsExactly(
                 new Lately.Area("owner/repo:plugin/storage", "plugin/storage", Optional.of("Storage plugins"), 42, "rising", 3, 6, 2, "regular"),

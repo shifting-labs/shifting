@@ -52,7 +52,7 @@ class TestPicks
     private static final String METASTORE = "owner/repo:plugin/metastore";
     private static final AreaProfile PROFILE = new AreaProfile(Optional.empty(), ImmutableList.of(
             new AreaProfile.Area("owner/repo", Optional.of("plugin/storage"), Optional.empty(), 0.42, AreaProfile.Trend.RISING,
-                    ImmutableMap.of(Activity.Verb.REVIEWED, 6), ImmutableList.of()),
+                    ImmutableMap.of(Activity.Verb.REVIEWED, 17), ImmutableList.of()),
             new AreaProfile.Area("owner/repo", Optional.of("plugin/catalog"), Optional.empty(), 0.21, AreaProfile.Trend.STEADY,
                     ImmutableMap.of(Activity.Verb.REVIEWED, 3), ImmutableList.of())), ImmutableMap.of());
     private static final Picks.Slots FULL_DAY = new Picks.Slots(5, false, true);
@@ -103,6 +103,27 @@ class TestPicks
         assertThat(Picks.stepUp(snapshot, context(PickSettings.DEFAULT, ImmutableList.of(),
                 ImmutableMap.of(STORAGE, grown(STORAGE, AreaGrowth.Level.CONTRIBUTOR, NOW, Optional.of(AgendaItem.Size.S))), ImmutableMap.of()), list)).isEmpty();
         assertThat(Picks.stepUp(snapshot, context(PickSettings.DEFAULT, ImmutableList.of()), list)).isEmpty();
+    }
+
+    @Test
+    void aColdStartTakesFocusFromTheBusiestWatchedAreasAtHalfThePoints()
+    {
+        AgendaSnapshot snapshot = day();
+        // Nine actions in one area are too few to explore from.
+        AreaProfile cold = new AreaProfile(Optional.empty(), ImmutableList.of(withActions(PROFILE.areas().getFirst(), 9)), ImmutableMap.of());
+
+        List<Picks.Candidate> candidates = Picks.candidates(snapshot,
+                new Picks.Context(cold, areas, ImmutableMap.of(), ImmutableMap.of(), PickSettings.DEFAULT, SINCE, NOW, 24, ImmutableList.of()));
+
+        // Outside the user's one area, plugin/metastore has two open changes and plugin/catalog one: half of 20 + 20, and of 20 + 10.
+        assertThat(candidates).filteredOn(candidate -> candidate.item().ref().equals("pr:owner/repo#105")).singleElement().satisfies(candidate -> {
+            assertThat(candidate.item().reason()).isEqualTo(Reason.FOCUS);
+            assertThat(candidate.item().why()).isEqualTo("2 open changes in plugin/metastore");
+            assertThat(candidate.points()).isEqualTo(20);
+        });
+        assertThat(candidates).filteredOn(candidate -> candidate.item().ref().equals("pr:owner/repo#107")).singleElement()
+                .satisfies(candidate -> assertThat(candidate.points()).isEqualTo(15));
+        assertThat(candidates).extracting(candidate -> candidate.item().reason()).doesNotContain(Reason.EXPLORE);
     }
 
     @Test
@@ -183,8 +204,9 @@ class TestPicks
         assertThat(Picks.slots(Optional.of(calendar(false, "09:00", "10:30")), true, true)).isEqualTo(new Picks.Slots(2, false, false));
         // Explore needs a profile that knows two areas and 20 actions; a day off or an all-day event keeps only asks.
         assertThat(Picks.slots(Optional.empty(), true, false).explore()).isFalse();
-        assertThat(PROFILE.known()).isFalse();
-        assertThat(new AreaProfile(Optional.empty(), ImmutableList.of(PROFILE.areas().getFirst(), withActions(PROFILE.areas().get(1), 14)), ImmutableMap.of()).known()).isTrue();
+        assertThat(PROFILE.known()).isTrue();
+        assertThat(new AreaProfile(Optional.empty(), ImmutableList.of(withActions(PROFILE.areas().getFirst(), 10), withActions(PROFILE.areas().get(1), 9)), ImmutableMap.of())
+                .known()).isFalse();
         assertThat(new AreaProfile(Optional.empty(), ImmutableList.of(withActions(PROFILE.areas().getFirst(), 40)), ImmutableMap.of()).known()).isFalse();
         assertThat(Picks.slots(Optional.of(calendar(true, "09:00", "18:00")), true, true).asksOnly()).isTrue();
         assertThat(Picks.slots(Optional.empty(), false, true).asksOnly()).isTrue();

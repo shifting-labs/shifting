@@ -21,6 +21,7 @@ import { LevelRings } from './Lately';
 import { MEDALS, Medal, medalHue } from './Medal';
 import { newMedals } from './useGrowth';
 import '../css/growth.css';
+import '../css/recap.css';
 
 type Level = LatelyAreaDto['level'];
 
@@ -33,6 +34,7 @@ const MILESTONES: Record<string, string> = {
   contributor: 'Contributor', regular: 'Regular', 'go-to': 'Go-to', story: 'Story',
 };
 const LEVEL_MEDALS: Partial<Record<MedalKind, Level>> = { contrib: 'contributor', regular: 'regular', goto: 'go_to' };
+const LEVEL_MILESTONES: Partial<Record<string, Level>> = { contributor: 'contributor', regular: 'regular', 'go-to': 'go_to' };
 const WEEK_MS = 7 * 86_400_000;
 /** Sparks around the pop-up's medals: where each sits from the middle, in a medal's hue. */
 const SPARKS: [number, number, MedalKind][] = [[-150, -70, 'first'], [140, -80, 'merge'], [-120, 62, 'contrib'], [160, 52, 'asked'], [-64, -92, 'regular'],
@@ -152,14 +154,40 @@ function GrowthKey() {
   );
 }
 
-/** Growth in the Assistant: every area over time, the medals earned, and the next area to grow into. */
-export function GrowthBlock({ growth, opened, onOpenMedal, onBack, next }: {
+/** Every milestone reached, the newest first: a level's rings or a diamond, its name, the area and the day. */
+export function MilestoneList({ growth }: { growth: GrowthDto }) {
+  const named = areaNames(growth.areas.map(area => area.key));
+  const rows = growth.areas.flatMap(area => area.milestones.map(milestone => ({ ...milestone, area: area.key })))
+    .sort((left, right) => Date.parse(right.at) - Date.parse(left.at));
+  if (rows.length === 0) return null;
+  return (
+    <div className="milestone-list" role="list" aria-label="Milestones">
+      {rows.map(row => {
+        const level = LEVEL_MILESTONES[row.kind];
+        const name = MILESTONES[row.kind] ?? row.kind;
+        return (
+          <div key={`${row.kind}:${row.area}`} role="listitem" className="recap-milestone milestone-list__row" title={`${name} · ${named(row.area)} · ${shortDay(row.at)}`}>
+            <span className="recap-milestone__mark">{level === undefined ? <span className="recap-diamond" /> : <LevelRings level={level} />}</span>
+            <span className="recap-milestone__name">{name}</span>
+            <span className="recap-milestone__area">{named(row.area)}</span>
+            <span className="recap-milestone__date">{shortDay(row.at)}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Growth in the Assistant: every area over time, the medals earned, and the next area to grow into; a cold start lists its milestones instead. */
+export function GrowthBlock({ growth, opened, onOpenMedal, onBack, next, since = null }: {
   growth: GrowthDto;
   opened: MedalKind | null;
   onOpenMedal: (kind: MedalKind | null) => void;
   onBack: () => void;
   /** Today's explore pick, as Grow next. */
   next: ReactNode;
+  /** A cold start's first action: its milestones take the medals' place, and there is no Grow next. */
+  since?: string | null;
 }) {
   const [key, setKey] = useState(false);
   const top = Math.max(1, ...growth.areas.map(area => area.mastery));
@@ -172,7 +200,7 @@ export function GrowthBlock({ growth, opened, onOpenMedal, onBack, next }: {
           <ArrowLeft size={14} aria-hidden="true" />
         </button>
         <span className="today-head__label"><span className="today-head__title">Growth</span></span>
-        {growth.areas.length > 0 && <span className="today-head__date">since {monthOf(growth.weeks[0])} · weekly</span>}
+        {growth.areas.length > 0 && <span className="today-head__date">{since === null ? `since ${monthOf(growth.weeks[0])} · weekly` : `since ${shortDay(since)}`}</span>}
         <span className="today-head__spacer" />
         <span className="today-head__facts">
           <button type="button" className="today-fact today-fact--button" aria-pressed={key} title={key ? 'Hide the key' : 'Show what each color, shape and length means'}
@@ -205,14 +233,20 @@ export function GrowthBlock({ growth, opened, onOpenMedal, onBack, next }: {
             </div>
           </div>
         )}
-      {growth.medals.length > 0 && <>
+      {since !== null && growth.areas.some(area => area.milestones.length > 0) && <>
+        <div className="today-head">
+          <span className="today-head__label"><span className="today-head__title">Milestones</span></span>
+        </div>
+        <MilestoneList growth={growth} />
+      </>}
+      {since === null && growth.medals.length > 0 && <>
         <div className="today-head">
           <span className="today-head__label"><span className="today-head__title">Medals</span></span>
           <span className="today-head__date">{earned} earned</span>
         </div>
         <Medals growth={growth} opened={opened} onOpen={onOpenMedal} />
       </>}
-      {next}
+      {since === null && next}
     </section>
   );
 }

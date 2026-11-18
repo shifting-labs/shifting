@@ -52,6 +52,8 @@ export function LevelRings({ level }: { level: LatelyAreaDto['level'] }) {
   );
 }
 
+const sinceDay = (at: string) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+
 /**
  * Lately: the day's summary, then each recent area with its level, what the user did there in 14 days, its trend and its share of their
  * work, and under them what waits on the user.
@@ -64,7 +66,7 @@ export function LatelyBlock({ lately, threads, onGrowth }: { lately: LatelyDto; 
     <section className="today lately" aria-label="Lately">
       <div className="today-head">
         <span className="today-head__label"><span className="today-head__title">Lately</span></span>
-        <span className="today-head__date">{lately.areas.length === 0 ? 'nothing yet' : '14 days'}</span>
+        <span className="today-head__date">{lately.areas.length === 0 ? 'nothing yet' : lately.since !== null ? `since ${sinceDay(lately.since)}` : '14 days'}</span>
         <span className="today-head__spacer" />
         <span className="today-head__facts">
           <button type="button" className="today-fact today-fact--button" aria-pressed={key} title={key ? 'Hide the key' : 'Show what each color, shape and length means'}
