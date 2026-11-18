@@ -110,7 +110,7 @@ final class IssuesAndTasksUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Cache the order list")).firstMatch.waitForExistence(timeout: 5))
     app.terminate()
 
-    app.launchArguments = ["--ui-sample", "--ui-screen", "task"]
+    app.launchArguments = ["--ui-sample", "--ui-screen", "task-result"]
     app.launch()
     XCTAssertTrue(app.staticTexts["Task"].waitForExistence(timeout: 10))
     XCTAssertFalse(app.buttons["Pull request"].exists)

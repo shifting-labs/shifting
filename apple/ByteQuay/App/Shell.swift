@@ -51,6 +51,9 @@ final class Shell {
   var assistantPath = NavigationPath()
   var workPath = NavigationPath()
   var settingsPath = NavigationPath()
+  /// Pull requests opened from a task's card, by `scopedID`, with that task's id: the page names it on its back button and
+  /// returns to it rather than opening it again.
+  var pullRequestOrigins: [String: String] = [:]
   /// The Assistant composer's "@" shortcuts panel, which its @ button opens; a pick, the button again or a tap elsewhere closes it.
   var shortcutsOpen = false
   /// A home section or card to scroll to, such as `section-decision` or `decision-‹id›`; the home clears it once there.
@@ -151,6 +154,8 @@ enum WorkListRoute: Hashable {
 struct TaskRoute: Hashable {
   let macID: UUID
   let taskID: String
+  /// The pull request page it was opened from, which its back button names and its pull request card returns to.
+  var fromPullRequest: Int?
 }
 
 /// A conversation on one Mac: an existing one, or a new one its first message starts.

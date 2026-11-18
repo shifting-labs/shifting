@@ -36,14 +36,16 @@ enum SampleData {
     let minutes: Double
     let line: String
     let request: String
-    /// The pull request it opened.
+    /// The pull request it opened, or for a review the one it reviews.
     var pullRequest: Int?
+    var kind = SnapshotProjection.Task.Kind.task
   }
 
   static let tasks: [SampleTask] = [
     SampleTask(id: id(1), mac: studio, workspace: "app", repo: "sample/app", agent: "Claude",
                title: "Retry failed webhook deliveries with exponential backoff and keep the existing idempotency key", status: .running, minutes: 12,
-               line: "Running the webhook tests", request: "Retry failed webhook deliveries up to five times with exponential backoff. Keep the existing idempotency key."),
+               line: "Running the webhook tests", request: "Retry failed webhook deliveries up to five times with exponential backoff. Keep the existing idempotency key.",
+               pullRequest: 147),
     SampleTask(id: id(2), mac: travel, workspace: "engine", repo: "sample/engine", agent: "Codex", title: "Upgrade the date library to 4.2", status: .waiting, minutes: 3,
                line: "Waiting for your approval", request: "Upgrade date-kit in sample/engine to 4.2 and keep the old rounding."),
     SampleTask(id: id(3), mac: studio, workspace: "docs", repo: "sample/docs", agent: "Claude", title: "Write the v3 migration guide", status: .waiting, minutes: 6,
@@ -54,6 +56,8 @@ enum SampleData {
                line: "Finished", request: "Profile the search index rebuild and make it faster without changing results."),
     SampleTask(id: id(6), mac: travel, workspace: "mobile", repo: "sample/mobile", agent: "Codex", title: "Add offline caching to the order list", status: .running, minutes: 41,
                line: "Writing tests for cache expiry", request: "Cache the order list for offline use and expire entries after 24 hours.", pullRequest: 61),
+    SampleTask(id: id(7), mac: studio, workspace: "app", repo: "sample/app", agent: "Claude", title: "Review sample/app #147", status: .completed, minutes: 9,
+               line: "Finished", request: "Review #147.", pullRequest: 147, kind: .review),
   ]
 
   /// A time today, such as 8:53, or the same time `days` earlier; before that time of day, a minute ago, so it is never in the
@@ -76,7 +80,7 @@ enum SampleData {
     return [(studio, "Studio Mac"), (travel, "Travel Mac")].compactMap { mac, name in
       let rows = tasks.filter { $0.mac == mac }.compactMap { task in
         let start = ms((finished[task.id] ?? now).addingTimeInterval(-task.minutes * 60))
-        return try? SnapshotProjection.Task(id: task.id, workspaceID: task.workspace, title: task.title, repository: task.repo, kind: .task, targetID: task.id,
+        return try? SnapshotProjection.Task(id: task.id, workspaceID: task.workspace, title: task.title, repository: task.repo, kind: task.kind, targetID: task.id,
                                             status: task.status, startedAt: start, expiresAt: nil, pullRequestNumber: task.pullRequest, agent: task.agent)
       }
       var attention: [SnapshotProjection.Attention] = []
@@ -86,7 +90,8 @@ enum SampleData {
       if mac == studio, let decision = decision(id(22), task: id(3), workspace: "docs", left: 285, ask: .question, now: millis) {
         attention.append(decision)
       }
-      for task in tasks where task.mac == mac && task.status == .completed {
+      // The review behind #147's Reviewer stays off Home, which keeps the design's sample results.
+      for task in tasks where task.mac == mac && task.status == .completed && task.kind != .review {
         let turn = id(Int(task.id.suffix(2))! + 40)
         if let item = try? SnapshotProjection.Attention(id: turn, kind: .result, workspaceID: task.workspace, taskID: task.id, turnID: turn, title: task.title,
                                                         occurredAt: ms(finished[task.id] ?? now), revision: 0, status: .available, expiresAt: millis + 7 * 86_400_000)
@@ -115,7 +120,7 @@ enum SampleData {
   /// Every read the sample Macs answer, decoded and checked like a Mac's.
   static func reads(now: Date) -> [(ReadAddress, ReadData)] {
     var reads: [(ReadAddress, [String: Any])] = []
-    for task in tasks {
+    for task in tasks where task.kind != .review {
       reads.append((ReadAddress(macID: task.mac, query: .task(workspaceID: task.workspace, taskID: task.id)), taskDetail(task, now: now)))
     }
     reads.append((ReadAddress(macID: studio, query: .assistantToday), today(now: now)))
@@ -340,6 +345,8 @@ extension SampleData {
       pr(145, studio, "app", "Show the order number on the receipt page", by: "alex", checks: (12, 0, 0), comments: 2, at: minutes(8), head: "9b77d03"),
       pr(91, travel, "engine", "Bump date-kit to 4.2.0", by: "alex", draft: true, checks: (0, 0, 3), comments: 0, at: minutes(3), head: "e02d4b1"),
       pr(57, travel, "mobile", "Retry uploads on flaky networks", by: "jules", checks: (6, 0, 1), comments: 3, at: minutes(120), head: "77e0d4a"),
+      pr(147, studio, "app", "Retry failed webhook deliveries with exponential backoff and keep the idempotency key on every attempt", by: "alex",
+         checks: (9, 0, 3), comments: 2, at: minutes(14), head: "c47d1e2"),
       pr(61, travel, "mobile", "Cache the order list for offline use and expire entries after 24 hours", by: "alex", checks: (7, 1, 0), comments: 0,
          at: minutes(41), head: "6a1c3f0"),
       pr(150, studio, "docs", "Document the v3 webhooks", by: "sam", checks: (4, 1, 0), comments: 0, at: minutes(180), head: "0f6b2c9"),
@@ -404,7 +411,7 @@ extension SampleData {
     142: ("main", "riley/tax-rate-cache", 3, (163, 8), 0, ["performance"]), 88: ("main", "sam/refund-idempotency", 2, (74, 12), 1, ["payments"]),
     145: ("main", "alex/receipt-order-number", 2, (48, 6), 1, []), 91: ("main", "codex/date-kit-4-2", 1, (9, 9), 0, []),
     57: ("main", "jules/upload-retry", 3, (96, 21), 1, ["network"]), 150: ("main", "sam/v3-webhooks", 1, (120, 3), 0, ["docs"]),
-    61: ("main", "codex/order-list-cache", 2, (180, 12), 0, []),
+    61: ("main", "codex/order-list-cache", 2, (180, 12), 0, []), 147: ("main", "claude/webhook-retry", 4, (212, 37), 0, []),
     139: ("main", "alex/refund-rounding", 1, (9, 4), 1, []), 133: ("main", "alex/css-drawer", 3, (140, 62), 0, []),
   ]
 
@@ -611,6 +618,22 @@ extension SampleData {
                                    hasNext: index + 1 < filePages.count, truncated: false)
         reads.append((ReadAddress(macID: pull.macID, query: .pullRequestFiles(workspaceID: pull.workspaceID, number: pull.number, expectedHead: head, page: index + 1, pageSize: 30)),
                       .pullRequestFiles(fileRead)))
+      }
+      if pull.number == 147 {
+        // Its Reviewer finished with three findings still open.
+        let findings = ["Cap the total backoff below the provider's 30 seconds", "Keep the idempotency key on the final retry",
+                        "Log the delivery ID when giving up"].enumerated().map { index, title in
+          ReadPRFinding(id: "finding-\(index + 1)", title: title, body: title + ".", severity: index == 0 ? "high" : "medium", state: "OPEN",
+                        validatedHead: head, outdated: false, path: "src/webhooks/retry.ts", side: "RIGHT", startLine: 31 + index * 9, endLine: 31 + index * 9,
+                        truncated: false)
+        }
+        let review = ReadPRReview(version: 1, generatedAt: generated, workspaceID: pull.workspaceID, hostingAccountID: 1, hostingRepositoryID: 1,
+                                  number: pull.number, expectedHead: head, validatedAt: generated, stale: false, page: 1, pageSize: 20,
+                                  review: ReadPRReviewSummary(id: "review-147", state: "OPEN", taskID: id(7), updatedAt: generated, observedHead: head,
+                                                              active: false, runState: nil),
+                                  findings: findings, hasNext: false, truncated: false)
+        reads.append((ReadAddress(macID: pull.macID, query: .pullRequestReview(workspaceID: pull.workspaceID, number: pull.number, expectedHead: head, page: 1,
+                                                                               pageSize: 20)), .pullRequestReview(review)))
       }
       for file in changed {
         let patch = ReadPRPatch(version: 1, generatedAt: generated, workspaceID: pull.workspaceID, hostingAccountID: 1, hostingRepositoryID: 1, number: pull.number,

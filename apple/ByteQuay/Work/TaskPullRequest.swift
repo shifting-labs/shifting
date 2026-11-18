@@ -54,13 +54,21 @@ struct TaskPullRequestCard: View {
   @Environment(Shell.self) private var shell
   let pull: PullRequestSummary
   let detail: ReadPullRequestDetail?
+  /// Opens the pull request; its page on top by default.
+  var open: (() -> Void)?
 
   var body: some View {
     let state = Self.state(pull, detail: detail)
     let counts = PullRequestScreen.counts(detail?.checks ?? [])
     let approvals = detail?.facts?.approvals ?? 0
     let merge = Self.merge(state: state.label, detail: detail, counts: counts)
-    Button { shell.show(pull) } label: {
+    Button {
+      if let open {
+        open()
+      } else {
+        shell.show(pull)
+      }
+    } label: {
       HStack(alignment: .top, spacing: 12) {
         DesignIcon(state.icon, size: 20).foregroundStyle(state.color)
           .frame(width: 40, height: 40).background(state.tint, in: RoundedRectangle(cornerRadius: 12))
@@ -148,6 +156,7 @@ struct TaskPullRequestView: View {
   @Environment(Shell.self) private var shell
   let pull: PullRequestSummary
   let detail: ReadPullRequestDetail?
+  var openCard: (() -> Void)?
   @State private var tab = Tab.checks
   @State private var open: Int64?
 
@@ -157,7 +166,7 @@ struct TaskPullRequestView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      TaskPullRequestCard(pull: pull, detail: detail)
+      TaskPullRequestCard(pull: pull, detail: detail, open: openCard)
       HStack(spacing: 8) {
         ForEach(Tab.allCases, id: \.self) { value in
           let on = tab == value

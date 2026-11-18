@@ -270,6 +270,40 @@ final class PullRequestUITests: XCTestCase {
     XCTAssertFalse(note.waitForExistence(timeout: 1))
   }
 
+  /// A pull request shows the Developer task that wrote it and its Reviewer; each opens its conversation in a sheet with a switch
+  /// between them, the sheet opens the task page, and the task's pull request card goes back instead of opening it again. A pull
+  /// request without linked tasks shows neither.
+  @MainActor
+  func testLinkedTasksOpenTheirConversation() {
+    let app = XCUIApplication()
+    app.launchArguments = ["--ui-sample", "--ui-screen", "pr-147"]
+    app.launch()
+    let developer = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Developer")).firstMatch
+    XCTAssertTrue(developer.waitForExistence(timeout: 10))
+    let reviewer = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Reviewer", "3")).firstMatch
+    XCTAssertTrue(reviewer.exists)
+    capture("Linked tasks")
+    developer.tap()
+    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Retry failed webhook deliveries with exponential backoff and keep the existing"))
+      .firstMatch.waitForExistence(timeout: 5))
+    capture("Developer sheet")
+    app.buttons["Reviewer"].firstMatch.tap()
+    XCTAssertTrue(app.staticTexts["Review sample/app #147"].waitForExistence(timeout: 5))
+    app.buttons["Open task page"].tap()
+    let back = app.buttons["Back to #147"]
+    XCTAssertTrue(back.waitForExistence(timeout: 5))
+    // The task's pull request card returns to the page it came from.
+    app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "pull request sample/app number 147")).firstMatch.tap()
+    XCTAssertTrue(developer.waitForExistence(timeout: 5))
+    XCTAssertFalse(back.exists)
+    app.terminate()
+
+    app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142"]
+    app.launch()
+    XCTAssertTrue(app.staticTexts["Changes"].waitForExistence(timeout: 10))
+    XCTAssertFalse(developer.exists)
+  }
+
   /// A long conversation waits behind Load more; Files reads every page, so its count and list are whole.
   @MainActor
   func testLongPullRequestsLoadEveryPage() {

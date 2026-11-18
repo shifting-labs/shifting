@@ -36,8 +36,13 @@ struct PullRequestScreen: View {
   @Environment(\.openURL) private var openURL
   @Environment(Shell.self) private var shell
   @Environment(\.scenePhase) private var phase
+  @Environment(\.dismiss) private var dismiss
   let request: PullRequestSummary
   @State private var tab = Self.firstTab
+  /// The linked task whose conversation shows in a sheet.
+  @State private var agent: AgentRole?
+  /// The task whose pull request card opened this page, which its back button names.
+  @State private var originTask: String?
   #if DEBUG
     /// `--ui-screen pr-checks` or `pr-files` opens on that tab for screenshots.
     nonisolated(unsafe) static var firstTab = Tab.conversation
@@ -59,7 +64,7 @@ struct PullRequestScreen: View {
     VStack(spacing: 0) {
       // As on GitHub: the title, with its repository under it.
       NavHeader(title: detail.map { $0.title.replacingOccurrences(of: "`", with: "") } ?? "\(request.repository) #\(request.number)",
-                subtitle: detail == nil ? nil : request.repository) { BackButton() } trailing: {
+                subtitle: detail == nil ? nil : request.repository) { BackButton(label: originTask == nil ? nil : String(localized: "Task")) } trailing: {
         HStack(spacing: 8) {
           if let detail {
             GlassButton(icon: "info", label: "Details") { details(detail) }
@@ -97,6 +102,18 @@ struct PullRequestScreen: View {
     .overlay(alignment: .bottom) {
       if let detail, detail.state.lowercased() == "open" {
         actionBar(detail)
+      }
+    }
+    .overlay {
+      if agent != nil, let head = detail?.expectedHead {
+        GeometryReader { geometry in
+          AgentSheet(request: request, linked: linked(head), role: $agent, height: geometry.size.height, openTask: openTask)
+        }
+      }
+    }
+    .onAppear {
+      if let origin = shell.pullRequestOrigins.removeValue(forKey: request.scopedID) {
+        originTask = origin
       }
     }
     .modifier(ReadPolling(addresses: addresses))
@@ -256,6 +273,9 @@ struct PullRequestScreen: View {
       }
       .scrollClipDisabled()
       authorLine(detail, commits: facts?.commits, mac: mac).padding(.top, 6)
+      if let head = detail.expectedHead, case let linked = linked(head), !linked.isEmpty {
+        LinkedTaskButtons(linked: linked) { role in withAnimation(.easeOut(duration: 0.24)) { agent = role } }
+      }
       if let openedHead, let head = detail.expectedHead, head != openedHead {
         NoticeRow(icon: "git-commit-horizontal", text: String(localized: "New commits since you opened this"), tone: .warn, action: String(localized: "Refresh")) {
           self.openedHead = head
@@ -751,6 +771,25 @@ struct PullRequestScreen: View {
       if outlined {
         Capsule().strokeBorder(BQ.line, lineWidth: 1)
       }
+    }
+  }
+
+  /// The Developer task that wrote this pull request and its Reviewer, from the Mac's task list and the review read.
+  private func linked(_ head: String) -> LinkedTasks {
+    let review: ReadPRReview? = if case let .pullRequestReview(value) = section(reviewQuery(head)) {
+      value
+    } else {
+      nil
+    }
+    return LinkedTasks(request, tasks: store.tasks, review: review)
+  }
+
+  /// The task page, or back to it when it opened this pull request.
+  private func openTask(_ task: TaskSummary) {
+    if originTask == task.id {
+      dismiss()
+    } else {
+      shell.show(TaskRoute(macID: task.macID, taskID: task.id, fromPullRequest: request.number))
     }
   }
 

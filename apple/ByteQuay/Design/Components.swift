@@ -495,9 +495,25 @@ struct NavHeader<Leading: View, Trailing: View>: View {
 /// The back button pushed screens show at the left of their header.
 struct BackButton: View {
   @Environment(\.dismiss) private var dismiss
+  /// Where it goes, such as "Task" or "#147", when the screen knows; the design names it beside the chevron.
+  var label: String?
 
   var body: some View {
-    GlassButton(icon: "chevron-left", size: 22, label: "Back") { dismiss() }
+    if let label {
+      Button { dismiss() } label: {
+        HStack(spacing: 4) {
+          DesignIcon("chevron-left", size: 20)
+          Text(label).lineLimit(1)
+        }
+        .bqFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(BQ.fg)
+        .padding(.leading, 10).padding(.trailing, 14).frame(maxWidth: 150, minHeight: 44)
+        .glass(in: Capsule())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel("Back to \(label)")
+    } else {
+      GlassButton(icon: "chevron-left", size: 22, label: "Back") { dismiss() }
+    }
   }
 }
 

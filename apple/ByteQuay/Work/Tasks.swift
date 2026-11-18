@@ -205,6 +205,7 @@ struct TaskScreen: View {
   @Environment(Shell.self) private var shell
   @Environment(Talk.self) private var talk
   let route: TaskRoute
+  @Environment(\.dismiss) private var dismiss
   @State private var pane = TaskPane.task
 
   var body: some View {
@@ -219,7 +220,7 @@ struct TaskScreen: View {
         ScrollView {
           VStack(alignment: .leading, spacing: 14) {
             if let pull, pane == .pullRequest {
-              TaskPullRequestView(pull: pull, detail: detail)
+              TaskPullRequestView(pull: pull, detail: detail, openCard: { open(pull, from: task) })
             } else {
               taskContent(task, run: run, look: look, mac: mac, feed: feed, pull: pull, detail: detail)
             }
@@ -231,7 +232,9 @@ struct TaskScreen: View {
       }
       .safeAreaInset(edge: .top, spacing: 0) {
         VStack(spacing: 0) {
-          NavHeader(title: "Task", subtitle: "\(mac.name) · \(task.repository)") { BackButton() } trailing: { EmptyView() }
+          NavHeader(title: "Task", subtitle: "\(mac.name) · \(task.repository)") {
+            BackButton(label: route.fromPullRequest.map { "#\($0)" })
+          } trailing: { EmptyView() }
           if pull != nil {
             TaskPaneSwitch(pane: $pane)
           }
@@ -252,6 +255,16 @@ struct TaskScreen: View {
         Spacer()
       }
       .background(BQ.page).toolbar(.hidden, for: .navigationBar).hidesTabBar()
+    }
+  }
+
+  /// Back to the pull request this task was opened from, or that pull request on top, naming this task on its back button.
+  private func open(_ pull: PullRequestSummary, from task: TaskSummary) {
+    if route.fromPullRequest == pull.number {
+      dismiss()
+    } else {
+      shell.pullRequestOrigins[pull.scopedID] = task.id
+      shell.show(pull)
     }
   }
 
@@ -291,7 +304,7 @@ struct TaskScreen: View {
       .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).frame(minHeight: 28)
     }
     if let pull {
-      TaskPullRequestCard(pull: pull, detail: detail)
+      TaskPullRequestCard(pull: pull, detail: detail) { open(pull, from: task) }
     }
     HStack(spacing: 8) {
       DesignIcon("activity", size: 16).foregroundStyle(BQ.fg2)
@@ -304,7 +317,7 @@ struct TaskScreen: View {
       DecisionCard(decision: decision)
     }
     if task.status == .completed, let result = run.detail?.latestResult {
-      resultCard(result)
+      Self.resultCard(result)
     }
     if let original = run.detail?.originalRequest, let label = original.label {
       RequestCard(label: label, text: original.text)
@@ -332,7 +345,7 @@ struct TaskScreen: View {
   }
 
   /// The agent's final message as the Mac shows it, in Markdown at reading weight, with the facts the Mac read.
-  private func resultCard(_ result: ReadTaskLatestResult) -> some View {
+  static func resultCard(_ result: ReadTaskLatestResult) -> some View {
     BQCard(strip: nil) {
       CardKicker(icon: "circle-check", text: "Result", color: BQ.ok,
                  side: StatusChip(text: String(localized: "Finished \(Feed.clock(Date(milliseconds: result.updatedAt)))")))
@@ -379,7 +392,7 @@ struct PromptField: View {
 }
 
 /// The running turn's newest steps, as the Mac names them: what the agent is reading, editing or running now, then what it did.
-private struct ActivityList: View {
+struct ActivityList: View {
   let steps: [ReadTaskActivityStep]
   let count: Int
   let mac: MacBadge
@@ -427,7 +440,7 @@ private struct ActivityList: View {
 }
 
 /// The task's composer. It owns the draft, so typing redraws only this bar, not the result and request above it.
-private struct TaskComposer: View {
+struct TaskComposer: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   @Environment(Overlays.self) private var overlays
