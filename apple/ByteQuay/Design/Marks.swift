@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import CryptoKit
 import SwiftUI
 
 /// The one avatar view: a repository owner's as a rounded square, or a person's (`login`) as a circle, as on the desktop. A
@@ -56,12 +57,17 @@ struct Avatar: View {
   }
 }
 
-/// Every avatar image this run: one address per name whatever size it shows at, one download at a time per address, decoded and
-/// shrunk off the main thread, then kept in memory. A row that leaves the screen doesn't cancel a download others wait for.
+/// Every avatar image: one address per name whatever size it shows at, one download per address each run, decoded and shrunk off
+/// the main thread, then kept in memory and on disk, so a face known from an earlier run draws on the first frame instead of its
+/// letter tile. A row that leaves the screen doesn't cancel a download others wait for.
 @MainActor
 enum AvatarImages {
   private static let memory = NSCache<NSURL, UIImage>()
   private static var loading: [URL: Task<UIImage?, Never>] = [:]
+  /// Addresses downloaded this run; a face shown from disk still downloads once a run, so a changed avatar replaces it.
+  private static var fresh: Set<URL> = []
+  static var directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?.appending(path: "Avatars", directoryHint: .isDirectory)
+  static var session = URLSession.shared
 
   /// `github.com/‹name›.png` redirects to the name's own avatar; `avatars.githubusercontent.com/‹name›` answers an organization
   /// with the default octocat. 120 px covers the largest avatar at 3x.
@@ -70,24 +76,43 @@ enum AvatarImages {
   }
 
   static func cached(_ url: URL) -> UIImage? {
-    memory.object(forKey: url as NSURL)
+    if let image = memory.object(forKey: url as NSURL) {
+      return image
+    }
+    guard let file = file(url), let image = UIImage(contentsOfFile: file.path) else { return nil }
+    memory.setObject(image, forKey: url as NSURL)
+    return image
   }
 
-  /// Nil when it can't be read; the tile stays, and the next appearance tries again.
+  /// Nil when it can't be read; a saved face or the tile stays, and the next appearance tries again.
   static func load(_ url: URL) async -> UIImage? {
-    if let image = cached(url) {
+    if fresh.contains(url), let image = cached(url) {
       return image
     }
     let download = loading[url] ?? Task {
       defer { loading[url] = nil }
-      guard let (data, response) = try? await URLSession.shared.data(from: url), (response as? HTTPURLResponse)?.statusCode == 200,
-            let image = await Task.detached(operation: { UIImage(data: data)?.preparingThumbnail(of: CGSize(width: 120, height: 120)) }).value
+      guard let (data, response) = try? await session.data(from: url), (response as? HTTPURLResponse)?.statusCode == 200,
+            let (image, png) = await Task.detached(operation: { () -> (UIImage, Data)? in
+              guard let image = UIImage(data: data)?.preparingThumbnail(of: CGSize(width: 120, height: 120)), let png = image.pngData() else { return nil }
+              return (image, png)
+            }).value
       else { return nil }
       memory.setObject(image, forKey: url as NSURL)
+      fresh.insert(url)
+      if let file = file(url) {
+        Task.detached(priority: .utility) {
+          try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+          try? png.write(to: file, options: .atomic)
+        }
+      }
       return image
     }
     loading[url] = download
-    return await download.value
+    return await download.value ?? cached(url)
+  }
+
+  static func file(_ url: URL) -> URL? {
+    directory?.appending(path: SHA256.hash(data: Data(url.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined() + ".png")
   }
 }
 
