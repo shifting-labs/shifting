@@ -92,11 +92,13 @@ function setHash(hash: string) {
  * opens on a new one, and the history or the line to continue goes back to an earlier one. It floats, and nothing paints over a native
  * view, so the app leaves a web page before it opens and the editor hides under any dialog.
  */
-export default function AssistantPanel({ open, covered = false, docked = false, chatEnabled = true, notices, request, onRequestDone, onScreen, onClose, onPage = setHash,
-  onOpenDetail, onOpened }: {
+export default function AssistantPanel({ open, covered = false, docked = false, raised = false, chatEnabled = true, notices, request, onRequestDone, onScreen,
+  onClose, onPage = setHash, onOpenDetail, onOpened }: {
   open: boolean;
   /** On Home it is the right column, opening on All, without its own composer: Home's composer answers into it. */
   docked?: boolean;
+  /** The dock asked for over an item opened on Home, drawn above the items. */
+  raised?: boolean;
   /** A detail opened from here keeps this view mounted until the user returns. */
   covered?: boolean;
   chatEnabled?: boolean;
@@ -573,7 +575,7 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
   if (!open) return zoom || null;
 
   return <>
-    <div className={`assistant-panel${docked ? ' is-docked' : ''}`} hidden={covered} inert={covered}>
+    <div className={`assistant-panel${docked ? ' is-docked' : ''}${raised ? ' is-raised' : ''}`} hidden={covered} inert={covered}>
       {!docked && <button type="button" className="assistant-backdrop" tabIndex={-1} aria-label="Close the Assistant" onClick={onClose} />}
       {docked && (
         <div className="assistant-dock-edge" role="separator" aria-orientation="vertical" aria-label="Assistant width" aria-valuemin={DOCK_MIN}

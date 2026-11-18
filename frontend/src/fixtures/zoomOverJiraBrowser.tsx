@@ -18,7 +18,7 @@ import { zoomReference } from '../githubReference';
 import { AGENDA_CHANGED } from '../home/useTodayAgenda';
 import { saveHandled } from '../home/attention';
 import type { WorkItemDto, UnifiedWorkItem } from '../workitems/contracts';
-import { createPreviewBridge } from '../agents/fixtures/previewBridge';
+import { createPreviewBridge, PREVIEW_CATALOG } from '../agents/fixtures/previewBridge';
 import { jiraRoute, type JiraConnection, type JiraIssueDetail } from '../jira/contracts';
 import { jiraDetail, jiraIssue } from '../jira/fixtures/jira';
 import { pr, prDetail } from '../pulls/fixtures/pullRequest';
@@ -66,6 +66,8 @@ function installBridge(overrides: Partial<Bridge> = {}) {
   };
   const bridge = {
     ...createPreviewBridge('workspace'),
+    // The app re-checks its agents once at startup; a failed re-check would leave it with none.
+    refreshModelSettings: async () => PREVIEW_CATALOG,
     listHostingAccounts: async () => [],
     hasPat: async () => true,
     getInAppBrowserState: async () => browser,
@@ -223,13 +225,18 @@ async function myWorkOverHome(): Promise<void> {
     const assistant = element<HTMLElement>('.assistant-float');
     const board = element('.mw-boardview', assistant);
     button('Jira', board).click();
-    const draft = element<HTMLTextAreaElement>('textarea', assistant);
+    // On Home the Assistant docks beside the page and Home's own composer takes the words.
+    const draft = element<HTMLTextAreaElement>('.assistant-home textarea');
     changeInput(draft, 'Check this ticket after reading its issue');
     await settle();
     const originalCard = card();
+    // Home's door opens the whole board; whatever lane is focused must be the same on return.
+    const focusedLane = () => board.querySelector('.mw-lane.is-focused')?.getAttribute('aria-label') ?? null;
+    const lane = focusedLane();
     card()?.click();
     await until(() => ticketLayer()?.matches(':modal') ?? false, 'The My work card opened the ticket');
-    assert(document.querySelector('.assistant-float') === assistant && !assistant.checkVisibility() && window.location.hash === '#/home' && onTop(ticketLayer()),
+    // On Home the dock stays in place under a layer, as the page does.
+    assert(document.querySelector('.assistant-float') === assistant && !onTop(assistant) && window.location.hash === '#/home' && onTop(ticketLayer()),
       'The ticket covers the retained Assistant without navigating away');
 
     ticketLayer()?.querySelector<HTMLAnchorElement>('.md-reference')?.click();
@@ -237,7 +244,7 @@ async function myWorkOverHome(): Promise<void> {
     await until(() => onTop(issueLayer()), 'The linked issue opens above the ticket');
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await until(() => issueLayer() === null, 'Escape closes the nested issue');
-    assert(onTop(ticketLayer()) && !assistant.checkVisibility(), 'Closing a nested issue stays in the ticket');
+    assert(onTop(ticketLayer()) && !onTop(assistant), 'Closing a nested issue stays in the ticket');
     ticketLayer()?.querySelector<HTMLAnchorElement>('.md-reference')?.click();
     await until(() => onTop(issueLayer()), 'The linked issue opens again');
     const ticketLink = () => issueLayer()?.querySelector<HTMLAnchorElement>(`a[href="${jiraIssue.url}"]`) ?? null;
@@ -246,11 +253,11 @@ async function myWorkOverHome(): Promise<void> {
     await until(() => ticketLayer()?.matches(':modal') ?? false, 'The issue brings the existing ticket back to the top');
     ticketLayer()?.querySelector<HTMLButtonElement>('[aria-label="Close ticket"]')?.click();
     await until(() => ticketLayer() === null && onTop(issueLayer()), 'Closing the reordered ticket returns to the issue');
-    assert(!assistant.checkVisibility(), 'The Assistant stays covered until every detail it opened closes');
+    assert(!onTop(assistant), 'The Assistant stays covered until every detail it opened closes');
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await until(() => issueLayer() === null && onTop(assistant), 'Closing the last detail restores My work');
     assert(document.querySelector('.mw-boardview') === board && card() === originalCard && button('Jira', board).getAttribute('aria-selected') === 'true'
-      && draft.value === 'Check this ticket after reading its issue' && board.querySelector('.mw-lane.is-focused')?.getAttribute('aria-label') === 'In progress',
+      && draft.value === 'Check this ticket after reading its issue' && focusedLane() === lane,
     'Returning restores the same board, source filter, focused lane and draft');
 
     card()?.click();
@@ -261,6 +268,18 @@ async function myWorkOverHome(): Promise<void> {
     await until(() => assignment()?.matches(':modal') ?? false, 'Starting from the ticket asks for its workspace');
     assert(window.location.hash === '#/home' && ticketLayer() !== null && onTop(assignment()), 'Development starts over the ticket, which stays over Home');
   });
+}
+
+async function doorOpensTheDockWithoutAnAgent(): Promise<void> {
+  const none = async () => ({ ...PREVIEW_CATALOG, providers: [] });
+  await withApp('#/home', async () => {
+    const door = () => document.querySelector<HTMLButtonElement>('.assistant-doors [data-door="mywork"]');
+    await until(() => door() !== null, 'Home shows its My work door');
+    assert(document.querySelector('.assistant-panel.is-docked') === null && document.querySelector('.assistant-home') === null,
+      'Without an agent Home has no composer and no dock until asked');
+    door()?.click();
+    await until(() => document.querySelector('.assistant-panel.is-docked .mw-boardview') !== null, 'The door opens My work in the dock anyway');
+  }, { getModelSettings: none, refreshModelSettings: none });
 }
 
 async function myWorkPullReturnsToTheBoard(): Promise<void> {
@@ -282,25 +301,29 @@ async function myWorkPullReturnsToTheBoard(): Promise<void> {
     await settle();
     button('Show 1 more', board).click();
     await until(() => card() !== undefined, 'The expanded ready lane includes the fourth card');
-    const draft = element<HTMLTextAreaElement>('textarea', assistant);
+    // On Home the Assistant docks beside the page and Home's own composer takes the words.
+    const draft = element<HTMLTextAreaElement>('.assistant-home textarea');
     changeInput(draft, 'Review the remaining ready changes');
     await settle();
     const scroller = element<HTMLElement>('.assistant-body');
     scroller.scrollTop = scroller.scrollHeight;
     const scroll = scroller.scrollTop;
     const originalCard = card();
+    // Home's door opens the whole board; whatever lane is focused must be the same on return.
+    const focusedLane = () => board.querySelector('.mw-lane.is-focused')?.getAttribute('aria-label') ?? null;
+    const lane = focusedLane();
     assert(originalCard !== undefined && scroll > 0, 'The expanded board scrolls to its final card');
     originalCard.focus();
     originalCard.click();
     const pullLayer = () => document.querySelector<HTMLElement>('.pull-detail.zoom-card:not(.issues-detail)');
     await until(() => pullLayer()?.textContent?.includes(pulls[3].title) ?? false, 'Clicking the ready card opens its pull request');
-    assert(onTop(pullLayer()) && !assistant.checkVisibility() && window.location.hash === '#/home', 'The pull request is interactive above the retained board');
+    assert(onTop(pullLayer()) && !onTop(assistant) && window.location.hash === '#/home', 'The pull request is interactive above the retained board');
     pullLayer()?.querySelector<HTMLButtonElement>('[aria-label="Close pull request details"]')?.click();
     await until(() => pullLayer() === null && onTop(assistant), 'Closing the pull request returns to My work');
     assert(document.querySelector('.mw-boardview') === board && card() === originalCard && button('PR', board).getAttribute('aria-selected') === 'true'
       && button('Show less', board).getAttribute('aria-expanded') === 'true' && scroller.scrollTop === scroll && draft.value === 'Review the remaining ready changes',
     'The same board keeps its source, expanded lane, scroll position and draft');
-    assert(board.querySelector('.mw-lane.is-focused')?.getAttribute('aria-label') === 'Ready to merge', 'The selected ready lane stays selected');
+    assert(focusedLane() === lane, 'The board keeps its lane focus');
 
     originalCard.click();
     await until(() => pullLayer()?.textContent?.includes(pulls[3].title) ?? false, 'The same card reopens its detail');
@@ -326,7 +349,8 @@ async function myWorkPullReturnsToTheBoard(): Promise<void> {
     await until(() => onTop(pullLayer()), 'A pull request opens above the Assistant and earlier issue');
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await until(() => pullLayer() === null && onTop(reopened), 'The Assistant returns while the earlier issue stays open');
-    assert(issueLayer() !== null && !onTop(issueLayer()), 'Returning stops at the Assistant instead of unwinding the earlier issue');
+    // The dock comes back above the earlier issue at the window's right; the issue stays open beside it.
+    assert(issueLayer() !== null, 'Returning stops at the Assistant instead of unwinding the earlier issue');
     button('All my work →', reopened).click();
     await until(() => window.location.hash === '#/work' && document.querySelector('.assistant-float') === null && issueLayer() === null,
       'Opening All my work leaves the Assistant and reference layers for its page');
@@ -408,6 +432,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['the Assistant opens above a Jira ticket', assistantOverTicket],
     ['My work opens and starts tickets on top of Home', myWorkOverHome],
     ['My work pull requests return to the retained board', myWorkPullReturnsToTheBoard],
+    ['a Home door opens the dock without an agent', doorOpensTheDockWithoutAnAgent],
     ['Local Epic cards and task links retain the underlying layers', localWorkAndTasksOverEpic],
   ]);
   return results;

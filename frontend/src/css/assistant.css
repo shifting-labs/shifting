@@ -1997,6 +1997,9 @@
   width: min(var(--assistant-dock-width, 540px), 60vw);
 }
 
+/* Asked for over an item opened on Home, the dock comes above the items, as the floating box does on other pages. */
+.assistant-panel.is-docked.is-raised { z-index: 1102; }
+
 .assistant-panel.is-docked .assistant-float {
   inset: 0;
   width: auto;

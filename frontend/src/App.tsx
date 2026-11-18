@@ -152,6 +152,10 @@ function AppContent() {
     setDockOpenState(open);
     try { localStorage.setItem(DOCK_OPEN_KEY, String(open)); } catch { /* preference is optional */ }
   }, []);
+  // A door or card that asked for the dock this visit, which opens it as asking opens the floating box elsewhere.
+  const [dockAsked, setDockAsked] = useState(false);
+  // Asked for over an item opened on Home, the dock comes above the items, as the floating box does elsewhere, until they all close.
+  const [dockRaised, setDockRaised] = useState(false);
   const [assistantDetails, setAssistantDetails] = useState<ReadonlySet<string>>(() => new Set());
   // A new object for every request, so the Assistant opens there again even when the same one was asked for last.
   const [assistantRequest, setAssistantRequest] = useState<AssistantRequest | null>(null);
@@ -160,7 +164,7 @@ function AppContent() {
   const [assistantHasHistory, setAssistantHasHistory] = useState(false);
   const assistantEnabled = setup?.assistantEnabled === true;
   const assistantAvailable = assistantEnabled && availability.development;
-  const assistantAccessible = assistantAvailable || notices.length > 0 || assistantEnabled && (assistantHasHistory || assistantOpen);
+  const assistantAccessible = assistantAvailable || notices.length > 0 || assistantEnabled && (assistantHasHistory || assistantOpen || dockAsked);
   const browserTab = browser.tabs.find(tab => tab.id === browser.activeTabId) ?? null;
   const browserOpen = browserTab !== null;
   const browserAction = useCallback((action: Promise<void>) => {
@@ -179,6 +183,7 @@ function AppContent() {
     if (over < wasOver.current) window.dispatchEvent(new Event(AGENDA_CHANGED));
     wasOver.current = over;
   }, [over]);
+  useEffect(() => { if (layers.length === 0) setDockRaised(false); }, [layers.length]);
   const assistantCovered = layers.some(layer => assistantDetails.has(layerKey(layer)));
   const onHome = page === 'home';
   // The floating box over a page; on Home the dock shows instead, beside the page rather than over it.
@@ -314,10 +319,11 @@ function AppContent() {
 
   useEffect(() => window.bridge.onAssistantToggle?.(open => {
     if (!assistantAccessible) return;
-    if (onHome) setDockOpen(open === true || !dockShown);
+    if (onHome && layers.length > 0 && !dockRaised) { setDockOpen(true); setDockRaised(true); }
+    else if (onHome) setDockOpen(open === true || !dockShown);
     else setAssistantOpen(open === true || !assistantShown);
     setAssistantDetails(new Set());
-  }), [assistantAccessible, assistantShown, dockShown, onHome, setDockOpen]);
+  }), [assistantAccessible, assistantShown, dockShown, dockRaised, layers.length, onHome, setDockOpen]);
 
   useEffect(() => {
     let current = true;
@@ -330,10 +336,10 @@ function AppContent() {
 
   useEffect(() => window.bridge.onAssistantOpenCard?.(id => {
     setAssistantDetails(new Set());
-    if (onHome) setDockOpen(true);
+    if (onHome) { setDockOpen(true); setDockAsked(true); setDockRaised(layers.length > 0); }
     else setAssistantOpen(true);
     setAssistantRequest({ view: 'decision', card: id });
-  }), [onHome, setDockOpen]);
+  }), [layers.length, onHome, setDockOpen]);
 
   // Home's doors and composer, and a card's decision mark, open the Assistant where they point. On Home a view opens the dock, and a
   // conversation its own window over the page, whether the dock is open or not.
@@ -341,10 +347,10 @@ function AppContent() {
     setAssistantDetails(new Set());
     if (request.quiet !== true) {
       if (!onHome) setAssistantOpen(true);
-      else if (request.view !== undefined) setDockOpen(true);
+      else if (request.view !== undefined) { setDockOpen(true); setDockAsked(true); setDockRaised(layers.length > 0); }
     }
     setAssistantRequest(request);
-  }), [onHome, setDockOpen]);
+  }), [layers.length, onHome, setDockOpen]);
 
   // The open Assistant lists every notice, so the window's own alerts stay quiet while it shows.
   useEffect(() => window.bridge.setAssistantPanelOpen?.(assistantShown || dockShown), [assistantShown, dockShown]);
@@ -407,7 +413,7 @@ function AppContent() {
         return;
       }
       // Keep the Assistant behind the detail it opened, including any further layers opened from that detail.
-      if (assistantOpen) setAssistantDetails(current => new Set([...current, layerKey(target)]));
+      if (assistantOpen || dockRaised) setAssistantDetails(current => new Set([...current, layerKey(target)]));
       // A reference that is already open comes back to the top, as it was, instead of opening twice; a start, such as an Epic's Run,
       // still opens its composer.
       setLayers(current => [
@@ -417,7 +423,7 @@ function AppContent() {
     };
     window.addEventListener(ZOOM_REFERENCE, open);
     return () => window.removeEventListener(ZOOM_REFERENCE, open);
-  }, [backToApp, assistantOpen]);
+  }, [backToApp, assistantOpen, dockRaised]);
 
   useEffect(() => {
     if (status !== 'ready') return;
@@ -921,7 +927,7 @@ function AppContent() {
       </div>
       {browserTab && <InAppBrowser tab={browserTab} fullScreen={fullScreen} railExpanded={railExpanded}
         error={browserError} onError={setBrowserError} onBack={backToApp} />}
-      <AssistantPanel open={onHome ? dockShown : assistantOpen} covered={assistantCovered} docked={onHome} chatEnabled={assistantAvailable} notices={notices}
+      <AssistantPanel open={onHome ? dockShown : assistantOpen} covered={assistantCovered} docked={onHome} raised={onHome && dockRaised} chatEnabled={assistantAvailable} notices={notices}
         request={assistantRequest} onRequestDone={assistantRequestDone} onScreen={onScreen} onClose={() => { if (onHome) setDockOpen(false); else setAssistantOpen(false); }}
         onPage={openPage} onOpenDetail={openTarget} onOpened={() => setPageComposerFocus(true)} />
     </div>
