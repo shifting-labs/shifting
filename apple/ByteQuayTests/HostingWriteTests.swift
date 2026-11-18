@@ -18,16 +18,21 @@ import Testing
 struct HostingWriteTests {
   private static let head = String(repeating: "c", count: 40)
 
-  @Test func gitHubApprovesTheDisplayedHeadAndClosesByState() async {
+  @Test func gitHubReviewsTheDisplayedHeadAndClosesByState() async {
     let token = HostingStub.route { _ in StubResponse(json: "{}") }
     defer { HostingStub.forget(token) }
-    #expect(await outcome { try await github(token).write(.approve, repository: "example/project", number: 12, head: Self.head) } == .success(.approved))
+    #expect(await outcome { try await github(token).write(.review(.approve, body: ""), repository: "example/project", number: 12, head: Self.head) }
+      == .success(.reviewed(.approve)))
+    #expect(await outcome { try await github(token).write(.review(.requestChanges, body: "Please add a test"), repository: "example/project", number: 12, head: Self.head) }
+      == .success(.reviewed(.requestChanges)))
     #expect(await outcome { try await github(token).write(.close, repository: "example/project", number: 12, head: Self.head) } == .success(.closed))
     let sent = HostingStub.requests(token)
-    #expect(sent.map(\.method) == ["POST", "PATCH"])
-    #expect(sent.map(\.url) == ["https://api.github.com/repos/example/project/pulls/12/reviews", "https://api.github.com/repos/example/project/pulls/12"])
+    #expect(sent.map(\.method) == ["POST", "POST", "PATCH"])
+    #expect(sent.map(\.url) == ["https://api.github.com/repos/example/project/pulls/12/reviews", "https://api.github.com/repos/example/project/pulls/12/reviews",
+                                "https://api.github.com/repos/example/project/pulls/12"])
     #expect(sent[0].json?["commit_id"] as? String == Self.head && sent[0].json?["event"] as? String == "APPROVE")
-    #expect(sent[1].json?["state"] as? String == "closed")
+    #expect(sent[1].json?["event"] as? String == "REQUEST_CHANGES" && sent[1].json?["body"] as? String == "Please add a test")
+    #expect(sent[2].json?["state"] as? String == "closed")
   }
 
   /// Delete branch looks up the head branch, then deletes that ref; a branch already gone sends nothing.
@@ -139,7 +144,7 @@ struct HostingWriteTests {
     for (response, expected) in cases {
       let token = HostingStub.route { _ in response }
       defer { HostingStub.forget(token) }
-      #expect(await outcome { try await github(token).write(.approve, repository: "example/project", number: 12, head: Self.head) } == expected)
+      #expect(await outcome { try await github(token).write(.review(.approve, body: ""), repository: "example/project", number: 12, head: Self.head) } == expected)
     }
     let token = HostingStub.route { _ in StubResponse(json: #"{"errors": [{"message": "Pull request is in clean status"}]}"#) }
     defer { HostingStub.forget(token) }
@@ -153,15 +158,17 @@ struct HostingWriteTests {
       request.url.hasSuffix("/merge") ? StubResponse(json: #"{"state": "merged"}"#) : StubResponse(json: "{}")
     }
     defer { HostingStub.forget(token) }
-    for action in HostingWriteAction.allCases {
+    // An approval with words is an approval and a note; Request changes and Delete branch send nothing.
+    let actions: [HostingWriteAction] = [.review(.approve, body: "Thanks"), .review(.requestChanges, body: "No"), .merge, .close, .deleteBranch]
+    for action in actions {
       _ = await outcome { try await gitlab(token).write(action, repository: "group/sub/project", number: 7, head: Self.head) }
     }
     let base = "https://gitlab.example.com/api/v4/projects/group%2Fsub%2Fproject/merge_requests/7"
     let sent = HostingStub.requests(token)
-    #expect(sent.map(\.url) == ["\(base)/approve", "\(base)/merge", base])
-    #expect(sent.map(\.method) == ["POST", "PUT", "PUT"])
-    #expect(sent[0].json?["sha"] as? String == Self.head && sent[1].json?["sha"] as? String == Self.head)
-    #expect(sent[2].json?["state_event"] as? String == "close")
+    #expect(sent.map(\.url) == ["\(base)/approve", "\(base)/notes", "\(base)/merge", base])
+    #expect(sent.map(\.method) == ["POST", "POST", "PUT", "PUT"])
+    #expect(sent[0].json?["sha"] as? String == Self.head && sent[1].json?["body"] as? String == "Thanks" && sent[2].json?["sha"] as? String == Self.head)
+    #expect(sent[3].json?["state_event"] as? String == "close")
   }
 
   @Test func gitLabMergeIsDoneOnlyWhenTheHostSaysMerged() async {

@@ -331,7 +331,7 @@ struct PullRequestScreen: View {
     switch outcome {
     case .mergeQueued: return Delivery(icon: "list-ordered", label: String(localized: "Queued to merge"), tone: .warn)
     case .autoMergeEnabled: return Delivery(icon: "clock", label: String(localized: "Automatic merge on"), tone: .info)
-    case .approved: return Delivery(icon: "circle-check", label: String(localized: "Approved"), tone: .ok)
+    case .reviewed(.approve): return Delivery(icon: "circle-check", label: String(localized: "Approved"), tone: .ok)
     default: break
     }
     guard let facts, facts.mergePending else { return nil }
@@ -393,7 +393,7 @@ struct PullRequestScreen: View {
     }
     Text("Changes").bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg).padding(.top, 10)
     VStack(spacing: 0) {
-      if request.reviewRequested, detail.state.lowercased() == "open", outcome != .approved {
+      if request.reviewRequested, detail.state.lowercased() == "open", !reviewed {
         summaryRow(icon: "eye", color: BQ.brandText, title: String(localized: "\(detail.reviewRequester ?? request.reviewRequester ?? String(localized: "Someone")) asked for your review"))
       }
       summaryRow(icon: "user-check", color: BQ.fg2, title: String(localized: "Reviews"), value: reviewsText(facts?.approvals))
@@ -445,20 +445,24 @@ struct PullRequestScreen: View {
     AddCommentRow(repository: request.repository, login: login) { openComment(detail) }
   }
 
-  /// The Comment sheet for this pull request, offering its author, reviewers and the timeline's people to mention.
-  private func openComment(_ detail: ReadPullRequestDetail) {
-    var events: [ReadPREvent] = []
-    if let head = detail.expectedHead, case let .pullRequestDiscussion(discussion) = section(discussionQuery(head)) {
-      events = discussion.events
-    }
+  /// The author, reviewers and the timeline's people, to mention; never the viewer.
+  private func people(_ detail: ReadPullRequestDetail) -> [String] {
+    let events = detail.expectedHead.map { discussionPages($0).flatMap(\.events) } ?? []
     var seen = Set<String>()
-    let people = ([detail.author] + detail.requestedReviewers + events.compactMap(\.actor))
+    return ([detail.author] + detail.requestedReviewers + events.compactMap(\.actor))
       .filter { $0.caseInsensitiveCompare(login ?? "") != .orderedSame && seen.insert($0.lowercased()).inserted }
-    let host = request.provider == "GITLAB" ? "GitLab" : "GitHub"
+  }
+
+  /// Such as "alex on GitHub".
+  private var signedIn: String {
+    String(localized: "\(login ?? String(localized: "you")) on \(request.provider == "GITLAB" ? "GitLab" : "GitHub")")
+  }
+
+  /// The Comment sheet for this pull request.
+  private func openComment(_ detail: ReadPullRequestDetail) {
+    let names = people(detail)
     overlays.sheet {
-      CommentSheet(repository: request.repository, reference: "\(request.repository) #\(request.number)",
-                   signedIn: String(localized: "\(login ?? String(localized: "you")) on \(host)"), people: people)
-      { body in
+      CommentSheet(repository: request.repository, reference: "\(request.repository) #\(request.number)", signedIn: signedIn, people: names) { body in
         if store.isPreview {
           overlays.dismiss()
           overlays.show(toast: String(localized: "Sample data · nothing was sent"))
@@ -571,21 +575,23 @@ struct PullRequestScreen: View {
 
   private func actionBar(_ detail: ReadPullRequestDetail) -> some View {
     let reviewing = detail.expectedHead.map { reviewRunning(section(reviewQuery($0))) } ?? false
-    let approve = outcome == .approved || !request.isMine
+    let approved = outcome == .reviewed(.approve)
+    // The host refuses a review of your own pull request's changes; comment on it instead.
+    let review = approved || !request.isMine
     return HStack(spacing: 8) {
-      // Review and Approve share the row 1 : 1.2, as the design's flex does; More keeps its 48 points.
-      RatioRow(weights: [reviewing ? nil : 1, approve ? 1.2 : nil].compactMap(\.self)) {
+      // AI review and Review share the row 1 : 1.2, as the design's flex does; More keeps its 48 points.
+      RatioRow(weights: [reviewing ? nil : 1, review ? 1.2 : nil].compactMap(\.self)) {
         if !reviewing {
-          Button { confirm(.review, detail: detail) } label: {
-            barLabel("Review", icon: "sparkles", foreground: BQ.fg, background: BQ.surface, outlined: true)
+          Button { confirm(.privateReview, detail: detail) } label: {
+            barLabel("AI review", icon: "sparkles", foreground: BQ.fg, background: BQ.surface, outlined: true)
           }
           .buttonStyle(.plain)
         }
-        if outcome == .approved {
+        if approved {
           barLabel("Approved", icon: "circle-check", foreground: BQ.ok, background: BQ.okTint)
-        } else if approve {
-          Button { confirm(.approve, detail: detail) } label: {
-            barLabel("Approve", icon: "check", foreground: .white, background: BQ.brand)
+        } else if review {
+          Button { self.review() } label: {
+            barLabel("Review", icon: "check", foreground: .white, background: BQ.brand)
           }
           .buttonStyle(.plain).disabled(busy)
         }
@@ -639,8 +645,44 @@ struct PullRequestScreen: View {
     overlays.alert("\(request.repository) #\(request.number)", actions: actions)
   }
 
-  /// Reads the pull request again so the sheet shows the version it will act on.
+  private var reviewed: Bool {
+    if case .some(.reviewed) = outcome {
+      true
+    } else {
+      false
+    }
+  }
+
   private func confirm(_ act: PullRequestConfirm.Act, detail _: ReadPullRequestDetail) {
+    reread(requiresWrite: act == .merge || act == .close, merged: act == .deleteBranch) { current, context in
+      let commits = act == .privateReview ? await reviewCommits() : []
+      overlays.sheet {
+        PullRequestConfirm(act: act, request: request, detail: current, mac: Feed(store: store, sync: sync).mac(request.macID), login: login, commits: commits,
+                           seenHead: store.seenHead(request), run: { range in run(act, context: context, range: range) })
+      }
+    }
+  }
+
+  /// The host review: a message and Comment, Approve or Request changes, on the version read again now.
+  private func review() {
+    reread { current, context in
+      let names = people(current)
+      overlays.sheet {
+        ReviewSheet(request: request, detail: current, signedIn: signedIn, people: names, stale: openedHead != nil && current.expectedHead != openedHead,
+                    refresh: {
+                      openedHead = current.expectedHead
+                      overlays.dismiss()
+                      review()
+                    },
+                    submit: { review, body in await submit(review, body: body, context: context) })
+      }
+    }
+  }
+
+  /// Reads the pull request again so the sheet shows the version it will act on.
+  private func reread(requiresWrite: Bool = false, merged: Bool = false,
+                      present: @escaping (ReadPullRequestDetail, PullRequestActionContext?) async -> Void)
+  {
     guard !busy else { return }
     busy = true
     Task {
@@ -650,23 +692,44 @@ struct PullRequestScreen: View {
       }
       guard let current = detail else { return }
       let context = store.isPreview ? nil : sync.activeGrant(request.macID).flatMap { grant in
-        try? PullRequestActionContext(read: state, request: request, grant: grant, requiresWrite: act == .merge || act == .close, merged: act == .deleteBranch)
+        try? PullRequestActionContext(read: state, request: request, grant: grant, requiresWrite: requiresWrite, merged: merged)
       }
       if !store.isPreview, context == nil {
         overlays.show(toast: state.message ?? String(localized: "Couldn’t read this pull request again. Try again."))
         return
       }
-      let commits = act == .review ? await reviewCommits() : []
-      overlays.sheet {
-        PullRequestConfirm(act: act, request: request, detail: current, mac: Feed(store: store, sync: sync).mac(request.macID), login: login, commits: commits,
-                           seenHead: store.seenHead(request), stale: openedHead != nil && current.expectedHead != openedHead,
-                           refresh: {
-                             openedHead = current.expectedHead
-                             overlays.dismiss()
-                             confirm(act, detail: current)
-                           },
-                           run: { range in run(act, context: context, range: range) })
+      await present(current, context)
+    }
+  }
+
+  /// Sends the review once, if the host still has the version the sheet showed; false keeps the sheet open with the words.
+  private func submit(_ review: HostingReview, body: String, context: PullRequestActionContext?) async -> Bool {
+    guard let context, !store.isPreview else {
+      overlays.dismiss()
+      overlays.show(toast: String(localized: "Sample data · nothing was sent"))
+      return false
+    }
+    // The sheet may have been open a while.
+    await refresh()
+    guard context.matches(read: state, request: request, grant: sync.activeGrant(request.macID)) else {
+      overlays.show(toast: String(localized: "This pull request changed. Check it again before trying."))
+      return false
+    }
+    switch await sync.write(.review(review, body: body), context: context, store: store) {
+    case let .success(result):
+      outcome = result
+      store.visit(request, action: review == .approve ? .approved : review == .requestChanges ? .changesRequested : .reviewed)
+      if let head = detail?.expectedHead {
+        await sync.load(discussionQuery(head), macID: request.macID, store: store, forceRefresh: true)
       }
+      overlays.show(toast: review == .approve ? String(localized: "Approved") : String(localized: "Review submitted"))
+      return true
+    case let .failure(.refused(reason)):
+      overlays.show(toast: reason)
+      return false
+    case .failure(.unknown):
+      overlays.show(toast: String(localized: "The result is unknown; this pull request was read again"))
+      return false
     }
   }
 
@@ -691,17 +754,17 @@ struct PullRequestScreen: View {
         return
       }
       switch act {
-      case .review:
+      case .privateReview:
         if await sync.send(.startReview(target: context.target, commits: range), macID: context.macID, store: store, inspectionOrigin: context.inspectionOrigin) == nil {
           overlays.show(toast: String(localized: "Couldn’t save the review request on this iPhone"))
         }
-      case .approve, .merge, .close, .deleteBranch:
-        let action: HostingWriteAction = act == .approve ? .approve : act == .merge ? .merge : act == .close ? .close : .deleteBranch
+      case .merge, .close, .deleteBranch:
+        let action: HostingWriteAction = act == .merge ? .merge : act == .close ? .close : .deleteBranch
         switch await sync.write(action, context: context, store: store) {
         case let .success(result):
           outcome = result
           if act != .deleteBranch {
-            store.visit(request, action: act == .approve ? .approved : act == .merge ? .merged : .closed)
+            store.visit(request, action: act == .merge ? .merged : .closed)
           }
         case let .failure(.refused(reason)): overlays.show(toast: reason)
         case .failure(.unknown): overlays.show(toast: String(localized: "The result is unknown; this pull request was read again"))
@@ -1188,9 +1251,10 @@ struct PrivateReviewCard: View {
   }
 }
 
-/// Confirms an approve, merge, close or private review, with the facts it acts on; a review picks all commits or one consecutive range.
+/// Confirms a merge, close, branch delete or private review, with the facts it acts on; a private review picks all commits or one
+/// consecutive range.
 struct PullRequestConfirm: View {
-  enum Act { case approve, merge, close, review, deleteBranch }
+  enum Act { case merge, close, privateReview, deleteBranch }
 
   let act: Act
   let request: PullRequestSummary
@@ -1199,8 +1263,6 @@ struct PullRequestConfirm: View {
   let login: String?
   let commits: [HostingCommit]
   let seenHead: String?
-  let stale: Bool
-  let refresh: () -> Void
   let run: ([String]) -> Void
   @Environment(Overlays.self) private var overlays
   @State private var range: ClosedRange<Int>?
@@ -1223,28 +1285,14 @@ struct PullRequestConfirm: View {
       }
       .clipShape(RoundedRectangle(cornerRadius: 14))
       .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
-      if act == .review, !commits.isEmpty {
+      if act == .privateReview, !commits.isEmpty {
         picker
       }
-      if stale, act == .approve {
-        HStack(spacing: 8) {
-          DesignIcon("git-commit-horizontal", size: 16)
-          Text("New commits since you opened this")
-        }
-        .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.warn)
-        Button(action: refresh) {
-          Label { Text("Refresh") } icon: { DesignIcon("refresh-cw", size: 17) }
-            .bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
-            .frame(maxWidth: .infinity, minHeight: 52).overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
-        }
-        .buttonStyle(.plain)
-      } else {
-        Button { run(selectedCommits) } label: {
-          Text(button).bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(act == .review ? BQ.inverse : .white)
-            .frame(maxWidth: .infinity, minHeight: 52).background(buttonColor, in: Capsule())
-        }
-        .buttonStyle(.plain)
+      Button { run(selectedCommits) } label: {
+        Text(button).bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(act == .privateReview ? BQ.inverse : .white)
+          .frame(maxWidth: .infinity, minHeight: 52).background(buttonColor, in: Capsule())
       }
+      .buttonStyle(.plain)
       Button { overlays.dismiss() } label: {
         Text("Cancel").bqFont(17, 22, relativeTo: .headline).foregroundStyle(BQ.brandText).frame(maxWidth: .infinity, minHeight: 44)
       }
@@ -1266,44 +1314,38 @@ struct PullRequestConfirm: View {
 
   private var title: String {
     switch act {
-    case .approve: String(localized: "Approve #\(request.number)?")
     case .merge: String(localized: "Merge #\(request.number)?")
     case .close: String(localized: "Close #\(request.number)?")
-    case .review: String(localized: "Request a private review?")
+    case .privateReview: String(localized: "Request a private review?")
     case .deleteBranch: String(localized: "Delete branch?")
     }
   }
 
   private var facts: [(String, String)] {
-    let head = String((detail.expectedHead ?? "").prefix(7))
-    let commits = detail.facts?.commits.map { $0 == 1 ? String(localized: "1 commit") : String(localized: "\($0) commits") }
     let base = detail.baseRef ?? ""
     return switch act {
-    case .approve: [(String(localized: "Version"), [head, commits].compactMap(\.self).joined(separator: " · ")),
-                    (String(localized: "As"), login.map { String(localized: "\($0) on \(host)") } ?? host)]
     case .merge: [(String(localized: "Into"), github ? "\(base) · rebase" : base),
                   (String(localized: "Result"), merge == .queue ? String(localized: "Joins the merge queue")
                     : merge == .automatic ? String(localized: "Automatic merge when checks pass") : String(localized: "Merges now"))]
     case .close: [(String(localized: "Branch"), String(localized: "\(detail.headRef ?? "") · kept"))]
-    case .review: [(String(localized: "Runs on"), mac.name)]
+    case .privateReview: [(String(localized: "Runs on"), mac.name)]
     case .deleteBranch: [(String(localized: "Branch"), detail.headRef ?? ""), (String(localized: "As"), login.map { String(localized: "\($0) on \(host)") } ?? host)]
     }
   }
 
   private var button: String {
     switch act {
-    case .approve: return String(localized: "Approve")
     case .merge: return merge == .queue ? String(localized: "Merge when ready") : merge == .automatic ? String(localized: "Turn on automatic merge") : String(localized: "Merge")
     case .close: return String(localized: "Close pull request")
     case .deleteBranch: return String(localized: "Delete branch")
-    case .review:
+    case .privateReview:
       guard let range, range.count < commits.count else { return String(localized: "Review all \(commits.count) commits") }
       return range.count == 1 ? String(localized: "Review 1 commit") : String(localized: "Review \(range.count) commits")
     }
   }
 
   private var buttonColor: Color {
-    act == .review ? BQ.fg : act == .close || act == .deleteBranch ? BQ.bad : BQ.brand
+    act == .privateReview ? BQ.fg : act == .close || act == .deleteBranch ? BQ.bad : BQ.brand
   }
 
   /// Empty means all commits; otherwise the chosen consecutive range, oldest first.

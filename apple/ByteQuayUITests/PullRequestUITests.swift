@@ -36,13 +36,20 @@ final class PullRequestUITests: XCTestCase {
       capture("Diff · \(suffix)")
       app.buttons["Back"].firstMatch.tap()
 
+      // The host review: Comment and Request changes need words; Approve goes without.
+      app.buttons["Review"].tap()
+      let submit = app.buttons["Submit"]
+      XCTAssertTrue(submit.waitForExistence(timeout: 5))
+      XCTAssertTrue(app.staticTexts["Version 4e1c9a2 · 3 commits"].exists)
+      app.buttons["Request changes"].tap()
+      XCTAssertFalse(submit.isEnabled)
+      capture("Review · \(suffix)")
       app.buttons["Approve"].tap()
-      XCTAssertTrue(app.staticTexts["Approve #142?"].waitForExistence(timeout: 5))
-      capture("Approve · \(suffix)")
-      app.buttons["Approve"].firstMatch.tap()
+      XCTAssertTrue(submit.isEnabled)
+      submit.tap()
       XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
 
-      app.buttons["Review"].tap()
+      app.buttons["AI review"].tap()
       XCTAssertTrue(app.staticTexts["Request a private review?"].waitForExistence(timeout: 5))
       XCTAssertTrue(app.buttons["Review all 3 commits"].exists)
       let second = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Read tax rates through the cache")).firstMatch

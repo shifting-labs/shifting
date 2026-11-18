@@ -182,11 +182,13 @@ struct RecentVisit: Codable, Equatable, Sendable {
 }
 
 enum RecentAction: String, Codable, Sendable {
-  case approved, merged, closed
+  case approved, changesRequested, reviewed, merged, closed
 
   var label: String {
     switch self {
     case .approved: String(localized: "You approved")
+    case .changesRequested: String(localized: "You requested changes")
+    case .reviewed: String(localized: "You reviewed")
     case .merged: String(localized: "You merged")
     case .closed: String(localized: "You closed")
     }

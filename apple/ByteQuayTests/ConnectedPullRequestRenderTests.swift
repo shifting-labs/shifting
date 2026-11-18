@@ -192,8 +192,8 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     }
 
     var before = detailReads()
-    let approved = await sync.write(.approve, context: context, store: store)
-    XCTAssertEqual(approved, .success(.approved))
+    let approved = await sync.write(.review(.approve, body: ""), context: context, store: store)
+    XCTAssertEqual(approved, .success(.reviewed(.approve)))
     XCTAssertEqual(detailReads(), before + 1)
     let review = try XCTUnwrap(HostingStub.requests(token).last { $0.url.hasSuffix("/reviews") })
     XCTAssertEqual(review.json?["commit_id"] as? String, fixture.head)
@@ -201,7 +201,7 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     // A lost answer is settled by reading the pull request again, never by sending the write twice.
     reviews.withLock { $0 = StubResponse(status: 502, json: "{}") }
     before = detailReads()
-    let lost = await sync.write(.approve, context: context, store: store)
+    let lost = await sync.write(.review(.approve, body: ""), context: context, store: store)
     XCTAssertEqual(lost, .failure(.unknown))
     XCTAssertEqual(detailReads(), before + 1)
     XCTAssertEqual(HostingStub.requests(token).count { $0.url.hasSuffix("/reviews") }, 2)

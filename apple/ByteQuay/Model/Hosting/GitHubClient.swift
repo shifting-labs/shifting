@@ -267,9 +267,14 @@ struct GitHubClient: HostingClient {
     let (owner, name) = parts
     let pull = account.apiBase.appending(path: "repos/\(owner)/\(name)/pulls/\(number)")
     switch action {
-    case .approve:
-      _ = try await send(pull.appending(path: "reviews"), "POST", ["commit_id": head, "event": "APPROVE", "body": ""])
-      return .approved
+    case let .review(review, body):
+      let event = switch review {
+      case .comment: "COMMENT"
+      case .approve: "APPROVE"
+      case .requestChanges: "REQUEST_CHANGES"
+      }
+      _ = try await send(pull.appending(path: "reviews"), "POST", ["commit_id": head, "event": event, "body": body])
+      return .reviewed(review)
     case .close:
       _ = try await send(pull, "PATCH", ["state": "closed"])
       return .closed

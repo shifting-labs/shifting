@@ -158,9 +158,17 @@ struct GitLabClient: HostingClient {
       throw HostingWriteError.refused(HostingClientError.invalidResponse.localizedDescription)
     }
     switch action {
-    case .approve:
-      _ = try await send(request.appending(path: "approve"), "POST", ["sha": head])
-      return .approved
+    case let .review(review, body):
+      // GitLab's review is an approval and a note; a note that fails after the approval reports the failure, and the reread shows the approval.
+      switch review {
+      case .requestChanges: throw HostingWriteError.refused(String(localized: "Request changes on GitLab."))
+      case .approve: _ = try await send(request.appending(path: "approve"), "POST", ["sha": head])
+      case .comment: break
+      }
+      if !body.isEmpty {
+        _ = try await send(request.appending(path: "notes"), "POST", ["body": body])
+      }
+      return .reviewed(review)
     case .close:
       _ = try await send(request, "PUT", ["state_event": "close"])
       return .closed

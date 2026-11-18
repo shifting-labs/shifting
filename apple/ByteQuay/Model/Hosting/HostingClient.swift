@@ -251,13 +251,20 @@ enum HostingClientError: Error, LocalizedError, Equatable {
   }
 }
 
-/// Approve, merge, and close are sent by this iPhone to the host itself, each naming the head it displayed.
-enum HostingWriteAction: String, CaseIterable, Sendable {
-  case approve, merge, close, deleteBranch
+/// What a review says. GitHub takes all three; GitLab approves or comments.
+enum HostingReview: String, CaseIterable, Sendable {
+  case comment, approve, requestChanges
+}
+
+/// Reviews, merge, and close are sent by this iPhone to the host itself, each naming the head it displayed.
+enum HostingWriteAction: Equatable, Sendable {
+  /// Comment and Request changes need a message; Approve may go without one.
+  case review(HostingReview, body: String)
+  case merge, close, deleteBranch
 }
 
 enum HostingWriteResult: Equatable, Sendable {
-  case approved, merged, mergeQueued, autoMergeEnabled, closed, branchDeleted
+  case reviewed(HostingReview), merged, mergeQueued, autoMergeEnabled, closed, branchDeleted
 }
 
 enum HostingWriteError: Error, Equatable {
