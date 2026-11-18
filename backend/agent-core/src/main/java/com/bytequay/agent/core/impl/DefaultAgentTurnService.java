@@ -83,6 +83,7 @@ import com.bytequay.agent.spi.ProviderTurnRef;
 import com.bytequay.agent.spi.RunningTurn;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -2193,9 +2194,7 @@ public final class DefaultAgentTurnService
 
     private boolean waitingForDevelopmentAnswer(TaskId taskId)
     {
-        Optional<AgentTurn> latest = turnStore.list(taskId).reversed().stream()
-                .filter(turn -> turn.developmentOrigin().filter(origin -> origin.kind() == DevelopmentTurnOrigin.Kind.REFINE_SUMMARY).isEmpty())
-                .filter(turn -> turn.developmentResult().isPresent()).findFirst();
+        Optional<AgentTurn> latest = Optional.ofNullable(turnStore.findLatestDevelopmentResults(ImmutableSet.of(taskId)).get(taskId));
         return latest.filter(turn -> turn.state() == TurnState.COMPLETED)
                 .flatMap(AgentTurn::developmentResult).filter(DevelopmentResultReport::asks).isPresent();
     }

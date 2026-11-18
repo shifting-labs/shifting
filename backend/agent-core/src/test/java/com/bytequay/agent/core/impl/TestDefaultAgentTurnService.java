@@ -2457,6 +2457,11 @@ class TestDefaultAgentTurnService
     {
         List<DevelopmentTurnCompletion> completed = new ArrayList<>();
         enableDevelopment(completed::add);
+        // The follow-up's question must be newer than the source's ready result.
+        Clock clock = new AdvancingClock(NOW);
+        taskService = new DefaultAgentTaskService(stores, worktrees, resources, lanes(driver), clock);
+        metrics = new DefaultAgentMetricsService(stores, stores, logs, clock);
+        service = service(driver, runtimeRegistry, events, approvals, clock);
         AgentTurn source = service.start(command("Change", "generated-source"));
         reportReady(source);
         driver.complete("Done");
