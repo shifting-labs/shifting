@@ -22,8 +22,7 @@ import java.time.format.DateTimeFormatterBuilder;
 /**
  * Stores {@link Instant} values as ISO-8601 text in SQLite.
  *
- * <p>Hibernate 6 maps Instant through TimestampUtcAsJdbcTimestampJdbcType, which calls
- * setTimestamp() on SQLite-JDBC. That driver stores the value as raw epoch milliseconds
+ * <p>Hibernate's native Instant mapping calls setTimestamp() on SQLite-JDBC. That driver stores the value as raw epoch milliseconds
  * (a long integer), then getTimestamp() fails to parse it back as a date string.
  * This converter bypasses that path by going through getString()/setString() instead.
  * Fields with {@code disableConversion = true} retain their existing native timestamp columns.

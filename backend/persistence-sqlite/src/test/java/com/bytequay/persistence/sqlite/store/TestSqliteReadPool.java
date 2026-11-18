@@ -13,6 +13,10 @@
  */
 package com.bytequay.persistence.sqlite.store;
 
+import com.bytequay.persistence.sqlite.entity.WorkspaceEntity;
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.type.descriptor.jdbc.TimestampJdbcType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,6 +49,9 @@ class TestSqliteReadPool
 
     @Autowired
     private PlatformTransactionManager transactions;
+
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
 
     @DynamicPropertySource
     static void configureDatabase(DynamicPropertyRegistry registry)
@@ -89,6 +96,19 @@ class TestSqliteReadPool
             writer.shutdownNow();
         }
         assertThat(jdbc.queryForObject("SELECT count(*) FROM read_pool_probe", Integer.class)).isEqualTo(1);
+    }
+
+    @Test
+    void readsInstantsWithoutASharedCalendar()
+    {
+        // Hibernate's default UTC Instant type shares one static Calendar that sqlite-jdbc mutates, so parallel readers swapped timestamps.
+        assertThat(entityManagerFactory.unwrap(SessionFactoryImplementor.class)
+                .getMappingMetamodel()
+                .getEntityDescriptor(WorkspaceEntity.class)
+                .findAttributeMapping("createdAt")
+                .getSingleJdbcMapping()
+                .getJdbcType())
+                .isExactlyInstanceOf(TimestampJdbcType.class);
     }
 
     @Test

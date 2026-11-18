@@ -20,6 +20,7 @@ import com.zaxxer.hikari.HikariDataSource;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.jpa.boot.spi.IntegratorProvider;
 import org.hibernate.jpa.boot.spi.JpaSettings;
+import org.hibernate.type.SqlTypes;
 import org.hibernate.type.format.jackson.JacksonJsonFormatMapper;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
@@ -102,5 +103,15 @@ public class SqlitePersistenceConfiguration
     HibernatePropertiesCustomizer jsonColumns()
     {
         return properties -> properties.put(AvailableSettings.JSON_FORMAT_MAPPER, new JacksonJsonFormatMapper(JsonColumns.mapper()));
+    }
+
+    /**
+     * Hibernate's default UTC Instant type reads every timestamp through one static Calendar, which sqlite-jdbc sets and then reads back,
+     * so parallel readers swapped values between rows. Plain TIMESTAMP reads the same stored epoch milliseconds without a shared Calendar.
+     */
+    @Bean
+    HibernatePropertiesCustomizer instantColumns()
+    {
+        return properties -> properties.put(AvailableSettings.PREFERRED_INSTANT_JDBC_TYPE, SqlTypes.TIMESTAMP);
     }
 }
