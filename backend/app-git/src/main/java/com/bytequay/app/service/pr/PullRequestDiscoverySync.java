@@ -772,6 +772,12 @@ final class PullRequestDiscoverySync
                 pushedAt = row.headPushedAt() != null && row.headPushedAt().isAfter(state.reviewedAt()) ? row.headPushedAt() : Instant.now();
             }
         }
+        // The version hashes mergeability, so this read's would change and change back on the next one. The read's other values wait
+        // for that one too: written without a version, they could replace newer detail enrichment.
+        FetchedPullRequest fetched = summary.pullRequest();
+        if (PullRequestAttention.mergeabilityPending(fetched.state(), fetched.mergeable(), fetched.mergeableState())) {
+            return;
+        }
         store.updateEnrichment(
                 row.id(), summary.pullRequest().updatedAt(), summary.ciStatus(), summary.additions(), summary.deletions(), summary.commentCount(),
                 summary.pullRequest().mergeable(), summary.pullRequest().mergeableState(), pushedAt, summary.pullRequest().headRef(),

@@ -1304,6 +1304,23 @@ class TestPullRequestService
     }
 
     @ParameterizedTest
+    @CsvSource(nullValues = "null", value = {"null,unknown,0", "null,draft,0", "true,unknown,0", "true,blocked,1", "null,null,1"})
+    void backgroundSummaryWaitsWhileGitHubWorksOutMergeability(Boolean mergeable, String mergeableState, int writes)
+    {
+        FetchedPullRequest fetched = pullRequest("open", REVIEWED_AT.plusSeconds(60), null, mergeable, mergeableState);
+        PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
+        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100)))
+                .thenReturn(new PullRequestHistoryPage(ImmutableList.of(fetched), false));
+        when(summaries.fetchSummaries("pat", ImmutableList.of(ref), "me")).thenReturn(ImmutableList.of(summary(fetched, PullRequestDetail.CiStatus.PASSING, "v1")));
+        when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest(fetched)));
+
+        service.discoverAccountPullRequests();
+
+        verify(summaries).fetchSummaries("pat", ImmutableList.of(ref), "me");
+        verify(store, times(writes)).updateEnrichment(eq(12L), any(), any(), anyInt(), anyInt(), anyInt(), any(), any(), any(), any(), anyList(), any(), any(), any(), any());
+    }
+
+    @ParameterizedTest
     @CsvSource({"APPROVED,false", "COMMENTED,true", "CHANGES_REQUESTED,true"})
     void backgroundSummaryKeepsApprovalWhenTheHeadChanges(HandledAction action, boolean needsReview)
     {
@@ -1821,6 +1838,17 @@ class TestPullRequestService
         assertThat(PullRequestAttention.activityFingerprints(partial)).containsKey("checks").doesNotContainKey("timeline");
         assertThat(PullRequestAttention.activityFingerprints(partial).get("raw")).isEqualTo(PullRequestAttention.activityFingerprints(baseline).get("raw"));
         assertThat(PullRequestAttention.activityFingerprints(partial).get("checks")).isNotEqualTo(PullRequestAttention.activityFingerprints(baseline).get("checks"));
+    }
+
+    @Test
+    void detailFingerprintWaitsWhileGitHubWorksOutMergeability()
+    {
+        assertThat(PullRequestAttention.activityFingerprints(detailWithMergeability("open", null, "unknown"))).containsKey("checks").doesNotContainKey("raw");
+        assertThat(PullRequestAttention.activityFingerprints(detailWithMergeability("open", null, "draft"))).doesNotContainKey("raw");
+        assertThat(PullRequestAttention.activityFingerprints(detailWithMergeability("open", true, "blocked"))).containsKey("raw");
+        // A closed pull request has nothing to work out, and GitLab reports no state while a request is unapproved.
+        assertThat(PullRequestAttention.activityFingerprints(detailWithMergeability("closed", null, "unknown"))).containsKey("raw");
+        assertThat(PullRequestAttention.activityFingerprints(detailWithMergeability("open", null, null))).containsKey("raw");
     }
 
     @Test
@@ -4161,6 +4189,14 @@ class TestPullRequestService
     {
         return new PrRawDetail(null, null, null, null, null, null, updatedAt, null, "body", ImmutableList.of(), null, ImmutableList.of(), null,
                 false, mergeable, mergeableState, 4, 2, 1, 0, ImmutableList.of(), "head", "feature", "main", "base");
+    }
+
+    private static StoredPrDetail detailWithMergeability(String state, Boolean mergeable, String mergeableState)
+    {
+        PrRawDetail raw = new PrRawDetail("title", "url", state, "author", null, REVIEWED_AT, REVIEWED_AT, null, "body", ImmutableList.of(), ImmutableMap.of(),
+                ImmutableList.of(), null, false, mergeable, mergeableState, 0, 0, 0, 0, ImmutableList.of(), "head", "feature", "main");
+        return new StoredPrDetail(raw, ImmutableList.of(), ImmutableList.of(),
+                ImmutableList.of(new PrCheckRunState(1L, "ci", "completed", "success", null, "check_run", null, null)), ImmutableList.of(), false);
     }
 
     private static PullRequest rowWithId(long id)

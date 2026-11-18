@@ -87,8 +87,10 @@ final class PullRequestAttention
                 raw.additions(), raw.deletions(), raw.changedFiles(), raw.requestedReviewerCount(),
                 raw.requestedReviewers().stream().sorted().collect(toImmutableList()), raw.headSha(), raw.headRef(), raw.baseRef());
         ImmutableMap.Builder<String, String> fingerprints = ImmutableMap.builder();
-        fingerprints.put("raw", fingerprint(canonicalRaw));
         // Each successful source advances independently; a failed timeline fetch cannot hide a CI change.
+        if (!mergeabilityPending(raw.state(), raw.mergeable(), raw.mergeableState())) {
+            fingerprints.put("raw", fingerprint(canonicalRaw));
+        }
         if (detail.reviewsComplete()) {
             fingerprints.put("reviews", fingerprint(detail.reviews().stream().map(Object::toString).sorted().collect(toImmutableList())));
         }
@@ -99,6 +101,17 @@ final class PullRequestAttention
             fingerprints.put("checks", fingerprint(detail.checkRuns().stream().map(Object::toString).sorted().collect(toImmutableList())));
         }
         return fingerprints.buildOrThrow();
+    }
+
+    /**
+     * GitHub reports an open pull request's mergeability as not yet worked out (no answer, or "unknown") on the first read after it
+     * has to work it out again, such as after commits land on the base branch, and that read starts the work. A fingerprint holding
+     * that answer changed and changed back on the next read, marking the pull request active twice for nothing. GitHub always reports
+     * a state; GitLab reports none while a request is, say, unapproved, which is no answer to wait for.
+     */
+    static boolean mergeabilityPending(String state, Boolean mergeable, String mergeableState)
+    {
+        return "open".equals(state) && mergeableState != null && (mergeable == null || "unknown".equals(mergeableState));
     }
 
     private static String fingerprint(Object value)
