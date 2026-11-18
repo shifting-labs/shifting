@@ -57,6 +57,16 @@ final class Overlays {
     current = nil
   }
 
+  /// The system share sheet over whatever shows now.
+  static func share(_ url: URL) {
+    guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first(where: { $0.activationState == .foregroundActive }),
+          var top = scene.keyWindow?.rootViewController else { return }
+    while let next = top.presentedViewController {
+      top = next
+    }
+    top.present(UIActivityViewController(activityItems: [url], applicationActivities: nil), animated: true)
+  }
+
   func show(toast text: String) {
     toast = text
     toastTask?.cancel()

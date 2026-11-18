@@ -33,6 +33,7 @@ struct PullRequestScreen: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   @Environment(Overlays.self) private var overlays
+  @Environment(\.openURL) private var openURL
   @Environment(Shell.self) private var shell
   @Environment(\.scenePhase) private var phase
   let request: PullRequestSummary
@@ -760,9 +761,12 @@ struct PullRequestScreen: View {
                            disabled: !open || detail.draft || outcomeChip(detail.facts) != nil) { confirm(.merge, detail: detail) })
       actions.append(.init(title: String(localized: "Close"), destructive: true, icon: "git-pull-request-closed", disabled: !open) { confirm(.close, detail: detail) })
     }
+    let link = URL(string: detail?.facts?.url
+      ?? "https://\(request.serverHost)/\(request.repository)/\(request.provider == "GITLAB" ? "-/merge_requests" : "pull")/\(request.number)")
+    actions.append(.init(title: String(localized: "Share"), icon: "share", disabled: link == nil) { link.map(Overlays.share) })
+    actions.append(.init(title: String(localized: "Open in browser"), icon: "external-link", disabled: link == nil) { link.map { openURL($0) } })
     actions.append(.init(title: String(localized: "Copy link"), icon: "link") {
-      let link = detail?.facts?.url ?? "https://\(request.serverHost)/\(request.repository)/\(request.provider == "GITLAB" ? "-/merge_requests" : "pull")/\(request.number)"
-      UIPasteboard.general.url = URL(string: link)
+      UIPasteboard.general.url = link
       overlays.show(toast: String(localized: "Link copied"))
     })
     overlays.alert("\(request.repository) #\(request.number)", actions: actions)

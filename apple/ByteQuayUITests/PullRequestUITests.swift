@@ -65,6 +65,7 @@ final class PullRequestUITests: XCTestCase {
 
       app.buttons["More actions"].firstMatch.tap()
       XCTAssertTrue(app.buttons["Copy link"].waitForExistence(timeout: 5))
+      XCTAssertTrue(app.buttons["Share"].exists && app.buttons["Open in browser"].exists)
       capture("More · \(suffix)")
       app.buttons["Merge"].tap()
       XCTAssertTrue(app.staticTexts["Merge #142?"].waitForExistence(timeout: 5))
