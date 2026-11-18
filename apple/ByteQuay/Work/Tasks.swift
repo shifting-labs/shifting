@@ -412,7 +412,7 @@ private struct TaskComposer: View {
           TalkPanel(verb: "Sending", now: "Send")
         } else {
           TextField(guiding ? "Guide this task" : "Follow up", text: $draft.sendingOnReturn { send(task, guiding: guiding) }, axis: .vertical)
-            .lineLimit(1 ... 3).bqFont(17, 22).foregroundStyle(BQ.fg)
+            .composerLines().bqFont(17, 22).foregroundStyle(BQ.fg)
             .padding(.top, 8).padding(.trailing, 6).padding(.bottom, 4)
             .focused($focused).submitLabel(.send)
         }

@@ -223,7 +223,7 @@ private struct ConversationComposer: View {
               DictatedLabel().padding(.top, 8)
             }
             TextField(reply == nil ? "Message the Assistant" : "Guide this reply", text: $draft.sendingOnReturn { send(streaming: reply) }, axis: .vertical)
-              .lineLimit(1 ... 3).bqFont(17, 22).foregroundStyle(BQ.fg)
+              .composerLines().bqFont(17, 22).foregroundStyle(BQ.fg)
               .padding(.top, 8).padding(.trailing, 6).padding(.bottom, 4)
               .focused($focused).submitLabel(.send)
               .accessibilityLabel("Message")

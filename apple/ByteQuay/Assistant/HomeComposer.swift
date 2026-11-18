@@ -53,7 +53,7 @@ struct HomeComposer: View {
             DictatedLabel().padding(.top, 6)
           }
           TextField("Message the Assistant", text: draft.sendingOnReturn(send), axis: .vertical)
-            .lineLimit(1 ... 5)
+            .composerLines()
             .bqFont(17, 22).foregroundStyle(BQ.fg)
             .padding(.trailing, 6).padding(.top, 8).padding(.bottom, 4)
             .focused($focused).submitLabel(.send)

@@ -138,6 +138,30 @@ final class AssistantUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
   }
 
+  /// Home, a chat and a task start their composers at three lines and grow them with the text, up to half the screen.
+  @MainActor
+  func testComposersStartAtThreeLinesAndGrowToHalfTheScreen() {
+    let long = "Look at the failing integration-tests check on #147. It times out on the fifth retry because the backoff adds up to "
+      + "31 seconds and the provider gives up at 30. Cap the total delay at 25 seconds, keep the idempotency key on every attempt, "
+      + "log the final failure reason with the delivery ID, and add a test for a 410 Gone response."
+    for (screen, label) in [(nil, "Message the Assistant"), ("chat", "Message"), ("task", "Guide this task")] as [(String?, String)] {
+      let app = launch(["--ui-sample"] + (screen.map { ["--ui-screen", $0] } ?? []))
+      let field = app.textViews[label].exists ? app.textViews[label] : app.textFields[label]
+      XCTAssertTrue(field.waitForExistence(timeout: 10), label)
+      // Three lines of 17-point text.
+      XCTAssertGreaterThanOrEqual(field.frame.height, 60, label)
+      let empty = field.frame.height
+      field.tap()
+      field.typeText(long)
+      // The task field's name is its placeholder, gone once there is text.
+      let typed = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+      XCTAssertGreaterThan(typed.frame.height, empty + 22, label)
+      XCTAssertLessThanOrEqual(typed.frame.height, app.frame.height * 0.5 - 70 + 12, label)
+      capture("Long composer · \(screen ?? "home")")
+      app.terminate()
+    }
+  }
+
   /// A Today to-do's Start task opens New task with the to-do written in, rather than only switching to Work.
   @MainActor
   func testTodayToDoStartsANewTaskWithItsText() {
