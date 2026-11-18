@@ -139,10 +139,10 @@ public class LaneAgents
     }
 
     /** The Claude Code CLI the app's settings name, with its config in {@code home} and what {@code setup} gives every session. */
-    public static Claude.Builder claude(AgentProperties properties, Path home, Duration keepSessions, AgentSetup setup)
+    public static Claude.Builder claude(AgentProperties properties, Path home, AgentSetup setup)
     {
+        // ByteQuay checks nested subagent activity before expiring a Claude project. The SDK checks only its direct children.
         Claude.Builder claude = Claude.builder().executable(Path.of(properties.claudeExecutable())).configDir(home).stateDirectory(state(properties))
-                .keepSessionsFor(keepSessions)
                 .toolServerName(TOOL_SERVER)
                 // ponytail: the setup names commands as patterns, such as `mvn *`; Claude takes the program.
                 .runOutsideSandbox(setup.unsandboxedCommands().stream().map(command -> command.replaceFirst(" \\*$", "")).toArray(String[]::new));
@@ -186,7 +186,7 @@ public class LaneAgents
         if (lane.value().startsWith(AgentLaneId.CLAUDE_ACCOUNT_PREFIX)) {
             ClaudeAccount account = claudeAccount(lane);
             return setup -> {
-                Claude.Builder claude = claude(properties, properties.claudeHome().resolve("accounts").resolve(account.id()), keepSessions, setup);
+                Claude.Builder claude = claude(properties, properties.claudeHome().resolve("accounts").resolve(account.id()), setup);
                 if (account.gatewayUrl().isPresent()) {
                     claude.gateway(URI.create(account.gatewayUrl().orElseThrow()), () -> keys.findSecretById(account.id())
                             .orElseThrow(() -> new AgentUnavailableException("This Claude gateway's token is missing; remove the account and add it again")));
