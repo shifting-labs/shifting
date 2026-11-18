@@ -63,7 +63,7 @@ public class CiLogReader
         requireNonNull(target, "target is null");
         requireNonNull(ci, "ci is null");
         requireNonNull(query, "query is null");
-        Optional<String> unavailable = rawLogs.cache(query, path -> ci.downloadLog(target, query.pullRequest().number(), query.job().id(), path));
+        Optional<String> unavailable = rawLogs.cache(target, ci, query);
         if (unavailable.isPresent()) {
             return BoundedCiLog.unavailable(unavailable.orElseThrow());
         }
@@ -89,7 +89,7 @@ public class CiLogReader
         return Ascii.truncate(normalized, MAX_ERROR_LINE, "");
     }
 
-    private static List<String> terminalErrors(String log)
+    public static List<String> terminalErrors(String log)
     {
         List<String> errors = log.lines()
                 .map(CiLogReader::normalizeLine)

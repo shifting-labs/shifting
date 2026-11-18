@@ -19,13 +19,11 @@ import com.bytequay.agent.core.TaskState;
 import com.bytequay.agent.core.TaskWorktree;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
-import com.bytequay.agent.core.store.TaskLogStore;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.BridgeResolver;
 import com.bytequay.agent.spi.CiDescriptionProposal;
 import com.bytequay.agent.spi.PullRequestCiBridge;
 import com.bytequay.app.ci.CiAutofixService;
-import com.bytequay.app.service.ci.BoundedCiLog;
 import com.bytequay.app.service.ci.CiLogExcerpt;
 import com.bytequay.app.service.ci.CiLogReader;
 import com.bytequay.app.service.ci.CiRawLogPage;
@@ -59,7 +57,6 @@ import com.google.common.collect.ImmutableList;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
@@ -89,8 +86,6 @@ public class PullRequestCiBridgeResolverImpl
     private final PrDetailStore details;
     private final WorkspaceHostingService hosting;
     private final HostingIntegrations integrations;
-    private final CiLogReader ciLogs;
-    private final TaskLogStore logs;
     private final ObjectMapper objectMapper;
     private final CiRawLogStore rawLogs;
     private final CiAutofixStore ciRuns;
@@ -100,7 +95,7 @@ public class PullRequestCiBridgeResolverImpl
     public PullRequestCiBridgeResolverImpl(
             AgentTaskStore tasks, WorkspaceStore workspaces, ManagedWorktreeService worktrees,
             PullRequestStore pullRequests, PullRequestService pullRequestCatalog, PrDetailStore details, WorkspaceHostingService hosting,
-            HostingIntegrations integrations, CiLogReader ciLogs, TaskLogStore logs, ObjectMapper objectMapper, CiRawLogStore rawLogs, CiAutofixStore ciRuns,
+            HostingIntegrations integrations, ObjectMapper objectMapper, CiRawLogStore rawLogs, CiAutofixStore ciRuns,
             AgentTurnStore turns, ObjectProvider<CiAutofixService> ci, PullRequestTaskStore assignments)
     {
         this.assignments = requireNonNull(assignments, "assignments is null");
@@ -112,8 +107,6 @@ public class PullRequestCiBridgeResolverImpl
         this.details = requireNonNull(details, "details is null");
         this.hosting = requireNonNull(hosting, "hosting is null");
         this.integrations = requireNonNull(integrations, "integrations is null");
-        this.ciLogs = requireNonNull(ciLogs, "ciLogs is null");
-        this.logs = requireNonNull(logs, "logs is null");
         this.objectMapper = requireNonNull(objectMapper, "objectMapper is null");
         this.rawLogs = requireNonNull(rawLogs, "rawLogs is null");
         this.ciRuns = requireNonNull(ciRuns, "ciRuns is null");
@@ -338,10 +331,11 @@ public class PullRequestCiBridgeResolverImpl
         }
         CiRun run = found.orElseThrow();
         CiJob job = run.jobs().stream().filter(value -> value.id() == jobId).findFirst().orElseThrow();
-        BoundedCiLog fetched = ciLogs.read(remote.target(), remote.integration().ci(), new ReadCiLogQuery(taskId, head.pullRequest(), run, job, MAXIMUM_LOG_BYTES));
+        ReadCiLogQuery query = new ReadCiLogQuery(taskId, head.pullRequest(), run, job, MAXIMUM_LOG_BYTES);
+        Optional<String> unavailable = rawLogs.cache(remote.target(), remote.integration().ci(), query);
         List<String> annotations = remote.integration().ci().failureNotes(remote.target(), head.pullRequest().number(), job.id());
-        String contents = fetched.rawLogId().map(logId -> rawLogs.read(taskId, logId))
-                .orElseGet(() -> fetched.blob().map(blob -> StandardCharsets.UTF_8.decode(logs.readBlob(taskId, blob)).toString()).orElse(""));
+        Optional<String> logId = unavailable.isEmpty() ? Optional.of(CiRawLogStore.id(query)) : Optional.empty();
+        String contents = logId.map(id -> rawLogs.read(taskId, id)).orElse("");
         CiHeadSnapshot after = remote.inspect(head.pullRequest().number());
         if (!scope(taskId).filter(scope::equals).isPresent()) {
             return message("unavailable", "The task or worktree changed while reading the CI log.");
@@ -354,32 +348,31 @@ public class PullRequestCiBridgeResolverImpl
                         && value.jobs().stream().anyMatch(current -> current.id() == job.id() && current.attempt() == job.attempt() && current.actionableFailure()))) {
             return message("stale", "The pull request head or CI run attempt changed while reading the log. Read the current CI summary again.");
         }
+        List<String> terminalErrors = CiLogReader.terminalErrors(contents);
         ObjectNode result = anchor(head);
         ObjectNode log = result.putObject("log").put("jobId", job.id()).put("runId", run.id()).put("attempt", job.attempt())
-                .put("unavailableReason", fetched.unavailableReason().orElse(null));
-        log.put("rawLogId", fetched.rawLogId().orElse(null)).put("diagnosticsMatched", fetched.diagnosticsMatched());
-        log.put("message", fetched.unavailableReason().orElseGet(() -> fetched.diagnosticsMatched()
-                ? "Error blocks selected from the cached raw log. Use read_ci_raw_log with logId set to rawLogId for complete evidence."
-                : "No diagnostic keywords or stack trace matched. Only the log tail (at most 32 KiB) is shown. "
-                        + "Call read_ci_raw_log with logId set to rawLogId for the full cached log."));
+                .put("unavailableReason", unavailable.orElse(null)).put("rawLogId", logId.orElse(null));
         annotations.forEach(log.putArray("failureNotes")::add);
         ArrayNode errors = log.putArray("terminalErrorLines");
-        log.put("terminalErrorLinesOmitted", fetched.terminalErrorLines().size());
-        for (String error : fetched.terminalErrorLines()) {
+        log.put("terminalErrorLinesOmitted", terminalErrors.size());
+        for (String error : terminalErrors) {
             errors.add(error);
             if (json(result).length() > SUMMARY_BUDGET) {
                 errors.remove(errors.size() - 1);
                 break;
             }
         }
-        log.put("terminalErrorLinesOmitted", fetched.terminalErrorLines().size() - errors.size());
+        log.put("terminalErrorLinesOmitted", terminalErrors.size() - errors.size());
         int excerptBudget = PullRequestCiBridge.MAXIMUM_OUTPUT_LENGTH - json(result).length() - 1024;
         while (true) {
             CiLogExcerpt excerpt = CiLogExcerpt.from(contents, Math.min(32 * 1024, excerptBudget), excerptBudget);
-            boolean compacted = fetched.compacted() || excerpt.compacted();
-            log.put("excerpt", excerpt.text())
-                    .put("excerptCompacted", compacted)
-                    .put("truncated", compacted || errors.size() < fetched.terminalErrorLines().size());
+            log.put("excerpt", excerpt.text()).put("diagnosticsMatched", excerpt.diagnosticsMatched())
+                    .put("excerptCompacted", excerpt.compacted())
+                    .put("truncated", excerpt.compacted() || errors.size() < terminalErrors.size())
+                    .put("message", unavailable.orElseGet(() -> excerpt.diagnosticsMatched()
+                            ? "Error blocks selected from the cached raw log. Use read_ci_raw_log with logId set to rawLogId for complete evidence."
+                            : "No diagnostic keywords or stack trace matched. Only the log tail (at most 32 KiB) is shown. "
+                                    + "Call read_ci_raw_log with logId set to rawLogId for the full cached log."));
             if (json(result).length() <= PullRequestCiBridge.MAXIMUM_OUTPUT_LENGTH) {
                 return json(result);
             }

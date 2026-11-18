@@ -16,6 +16,8 @@ package com.bytequay.app.service.ci;
 import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.AgentStorageException;
 import com.bytequay.agent.core.TaskId;
+import com.bytequay.core.hosting.HostingTarget;
+import com.bytequay.core.hosting.PullRequestCi;
 import com.google.common.hash.Hashing;
 import com.google.common.util.concurrent.Striped;
 import org.springframework.stereotype.Component;
@@ -54,6 +56,12 @@ public class CiRawLogStore
     {
         return Hashing.sha256().hashString(query.pullRequest().repoFullName() + "/" + query.run().id() + "/" + query.run().attempt()
                 + "/" + query.run().headSha() + "/" + query.job().id() + "/" + query.job().attempt(), UTF_8).toString();
+    }
+
+    /** Fetches the job once into its task cache. Returns the provider's reason when the log is unavailable. */
+    public Optional<String> cache(HostingTarget target, PullRequestCi ci, ReadCiLogQuery query)
+    {
+        return cache(query, path -> ci.downloadLog(target, query.pullRequest().number(), query.job().id(), path));
     }
 
     /** Publishes only a complete download. An unavailable or interrupted attempt leaves no cached file. */

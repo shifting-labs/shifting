@@ -15,7 +15,6 @@ package com.bytequay.app.agent;
 
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskDefaults;
-import com.bytequay.agent.core.BlobRef;
 import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskWorktree;
@@ -23,12 +22,9 @@ import com.bytequay.agent.core.TitleSource;
 import com.bytequay.agent.core.WorktreeSnapshot;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
-import com.bytequay.agent.core.store.TaskLogStore;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.PullRequestCiBridge;
-import com.bytequay.app.service.ci.BoundedCiLog;
-import com.bytequay.app.service.ci.CiLogReader;
 import com.bytequay.app.service.ci.CiRawLogPage;
 import com.bytequay.app.service.ci.CiRawLogStore;
 import com.bytequay.app.service.ci.ReadCiLogQuery;
@@ -76,7 +72,6 @@ import org.mockito.MockMakers;
 import org.springframework.beans.factory.ObjectProvider;
 
 import java.net.URI;
-import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -89,7 +84,6 @@ import static com.bytequay.app.service.hosting.HostingIntegrationFixtures.ci;
 import static com.bytequay.app.service.hosting.HostingIntegrationFixtures.integrations;
 import static com.bytequay.app.service.hosting.HostingIntegrationFixtures.targeting;
 import static com.bytequay.core.hosting.HostingProvider.GITHUB;
-import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -136,14 +130,12 @@ class TestPullRequestCiBridgeResolverImpl
     private final PrDetailStore details = mock(PrDetailStore.class);
     private final PullRequestCi ci = mock(PullRequestCi.class);
     private final PullRequestContentReader contents = mock(PullRequestContentReader.class);
-    private final CiLogReader ciLogs = mock(CiLogReader.class);
     private final WorkspaceHostingService hosting = mock(WorkspaceHostingService.class);
-    private final TaskLogStore logs = mock(TaskLogStore.class);
     private final CiRawLogStore rawLogs = mock(CiRawLogStore.class);
     private final CiAutofixStore ciRuns = mock(CiAutofixStore.class);
     private final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
     private final PullRequestCiBridgeResolverImpl resolver = new PullRequestCiBridgeResolverImpl(
-            tasks, workspaces, worktrees, pullRequests, catalog, details, hosting, integrations(ci(GITHUB, contents, mock(PullRequestWriter.class), ci)), ciLogs, logs, mapper,
+            tasks, workspaces, worktrees, pullRequests, catalog, details, hosting, integrations(ci(GITHUB, contents, mock(PullRequestWriter.class), ci)), mapper,
             rawLogs, ciRuns, mock(AgentTurnStore.class), mock(ObjectProvider.class), assignments);
     private final TaskId taskId = TaskId.random();
     private final TaskWorktree worktree = new TaskWorktree(taskId, "workspace", RepositoryIdentity.valueOf(FORK.fullName()),
@@ -190,7 +182,7 @@ class TestPullRequestCiBridgeResolverImpl
     {
         storeLog(COMMIT_FAILURE);
         PullRequestCiBridge bridge = resolver.resolve(taskId.toString()).orElseThrow();
-        verifyNoInteractions(ci, ciLogs);
+        verifyNoInteractions(ci, rawLogs);
 
         JsonNode summary = read(bridge, Optional.empty());
         assertThat(summary.path("status").asText()).isEqualTo("available");
@@ -203,7 +195,7 @@ class TestPullRequestCiBridgeResolverImpl
         assertThat(summary.at("/ci/requiredChecksVerified").asBoolean()).isFalse();
         assertThat(summary.at("/ci/runs/0/jobs/0/name").asText()).isEqualTo("check-commit-messages");
         assertThat(summary.at("/ci/runs/0/jobs/0/failedSteps").toString()).contains("Check commit messages");
-        verify(ciLogs, never()).read(any(), any(), any());
+        verify(rawLogs, never()).cache(any(), any(), any());
 
         long jobId = summary.at("/ci/runs/0/jobs/0/id").asLong();
         JsonNode detail = read(bridge, Optional.of(jobId));
@@ -213,7 +205,7 @@ class TestPullRequestCiBridgeResolverImpl
                 "0123456789ab Improve sample validation messages and cover missing log retries", "subject: 64 characters");
         assertThat(detail.at("/log/terminalErrorLines").toString()).contains("Process completed with exit code 1");
         ArgumentCaptor<ReadCiLogQuery> query = ArgumentCaptor.forClass(ReadCiLogQuery.class);
-        verify(ciLogs).read(targeting(HOSTED), eq(ci), query.capture());
+        verify(rawLogs).cache(targeting(HOSTED), eq(ci), query.capture());
         assertThat(query.getValue().taskId()).isEqualTo(taskId);
         assertThat(query.getValue().pullRequest()).isEqualTo(PR);
         assertThat(query.getValue().run().headSha()).isEqualTo(HEAD);
@@ -243,7 +235,7 @@ class TestPullRequestCiBridgeResolverImpl
         PullRequestCiBridge bridge = resolver.resolve(taskId.toString()).orElseThrow();
         assertThat(read(bridge, Optional.empty()).path("status").asText()).isEqualTo("no_pull_request");
         verify(catalog).syncRepositoryBranch("workspace", FORK.owner(), BRANCH);
-        verifyNoInteractions(ci, ciLogs);
+        verifyNoInteractions(ci, rawLogs);
 
         when(pullRequests.findByHeadRef(UPSTREAM.fullName(), BRANCH)).thenReturn(ImmutableList.of(row(PR)));
         assertThat(read(bridge, Optional.empty()).at("/pullRequest/number").asInt()).isEqualTo(PR.number());
@@ -278,7 +270,7 @@ class TestPullRequestCiBridgeResolverImpl
         JsonNode result = read(resolver.resolve(taskId.toString()).orElseThrow(), Optional.of(201L));
 
         assertThat(result.path("status").asText()).isEqualTo("ambiguous_pull_request");
-        verify(ciLogs, never()).read(any(), any(), any());
+        verify(rawLogs, never()).cache(any(), any(), any());
     }
 
     @Test
@@ -295,7 +287,7 @@ class TestPullRequestCiBridgeResolverImpl
         JsonNode result = read(resolver.resolve(taskId.toString()).orElseThrow(), Optional.of(201L));
 
         assertThat(result.path("status").asText()).isEqualTo("ambiguous_pull_request");
-        verify(ciLogs, never()).read(any(), any(), any());
+        verify(rawLogs, never()).cache(any(), any(), any());
     }
 
     @ParameterizedTest
@@ -308,8 +300,8 @@ class TestPullRequestCiBridgeResolverImpl
         JsonNode result = read(resolver.resolve(taskId.toString()).orElseThrow(), Optional.of(jobId));
 
         assertThat(result.path("status").asText()).isEqualTo("unknown_job");
-        verify(ciLogs, never()).read(any(), any(), any());
-        verifyNoInteractions(logs);
+        verify(rawLogs, never()).cache(any(), any(), any());
+        verify(rawLogs, never()).read(any(), any());
     }
 
     @ParameterizedTest
@@ -356,7 +348,7 @@ class TestPullRequestCiBridgeResolverImpl
         assertThat(result.at("/log/attempt").asInt()).isEqualTo(1);
         assertThat(result.at("/log/excerpt").asText()).contains("subject: 64 characters");
         ArgumentCaptor<ReadCiLogQuery> query = ArgumentCaptor.forClass(ReadCiLogQuery.class);
-        verify(ciLogs).read(targeting(HOSTED), eq(ci), query.capture());
+        verify(rawLogs).cache(targeting(HOSTED), eq(ci), query.capture());
         assertThat(query.getValue().run().attempt()).isEqualTo(2);
         assertThat(query.getValue().job().attempt()).isEqualTo(1);
     }
@@ -374,7 +366,7 @@ class TestPullRequestCiBridgeResolverImpl
 
         JsonNode result = read(resolver.resolve(taskId.toString()).orElseThrow(), Optional.of(201L));
 
-        verify(ciLogs).read(any(), any(), any());
+        verify(rawLogs).cache(any(), any(), any());
         assertThat(result.path("status").asText()).isEqualTo("stale");
         assertThat(result.has("log")).isFalse();
         assertThat(result.toString()).doesNotContain("0123456789ab", "subject: 64 characters");
@@ -389,7 +381,7 @@ class TestPullRequestCiBridgeResolverImpl
 
         assertThat(resolver.resolve(taskId.toString())).isEmpty();
         assertThat(read(bridge, Optional.of(201L)).path("status").asText()).isEqualTo("unavailable");
-        verifyNoInteractions(ci, ciLogs, hosting, logs, catalog);
+        verifyNoInteractions(ci, rawLogs, hosting, catalog);
     }
 
     @Test
@@ -399,8 +391,8 @@ class TestPullRequestCiBridgeResolverImpl
         storeLog(COMMIT_FAILURE);
         doAnswer(ignored -> {
             when(tasks.find(taskId)).thenReturn(Optional.of(task.fail("Closed", NOW.plusSeconds(1), NOW.plus(Duration.ofDays(7)))));
-            return BoundedCiLog.unavailable("Log expired");
-        }).when(ciLogs).read(any(), any(), any());
+            return Optional.of("Log expired");
+        }).when(rawLogs).cache(any(), any(), any());
 
         JsonNode result = read(resolver.resolve(taskId.toString()).orElseThrow(), Optional.of(201L));
 
@@ -412,7 +404,7 @@ class TestPullRequestCiBridgeResolverImpl
     void preservesFailureAnnotationsWhenTheJobLogIsUnavailable()
             throws Exception
     {
-        when(ciLogs.read(any(), any(), any())).thenReturn(BoundedCiLog.unavailable("This Actions log has expired"));
+        when(rawLogs.cache(any(), any(), any())).thenReturn(Optional.of("This Actions log has expired"));
         when(ci.failureNotes(targeting(HOSTED), eq(PR.number()), eq(201L))).thenReturn(ImmutableList.of("The self-hosted runner lost communication with the server."));
 
         JsonNode result = read(resolver.resolve(taskId.toString()).orElseThrow(), Optional.of(201L));
@@ -421,7 +413,7 @@ class TestPullRequestCiBridgeResolverImpl
         assertThat(result.path("status").asText()).isEqualTo("available");
         assertThat(result.at("/log/excerpt").asText()).isEmpty();
         assertThat(result.at("/log/failureNotes/0").asText()).isEqualTo("The self-hosted runner lost communication with the server.");
-        verifyNoInteractions(logs);
+        verify(rawLogs, never()).read(any(), any());
     }
 
     @Test
@@ -434,7 +426,7 @@ class TestPullRequestCiBridgeResolverImpl
 
         assertThat(result.path("status").asText()).isEqualTo("unavailable");
         assertThat(result.toString()).doesNotContain("token-secret", "https://token-secret@", "Request failed");
-        verify(ciLogs, never()).read(any(), any(), any());
+        verify(rawLogs, never()).cache(any(), any(), any());
     }
 
     @Test
@@ -553,7 +545,7 @@ class TestPullRequestCiBridgeResolverImpl
         assertThat(last.path("complete").asBoolean()).isTrue();
         assertThat(last.path("nextOffset").isNull()).isTrue();
         assertThat(last.path("text").asText()).isEqualTo("remaining original text");
-        verifyNoInteractions(ci, ciLogs, hosting, catalog, logs, pullRequests);
+        verifyNoInteractions(ci, hosting, catalog, pullRequests);
         when(tasks.find(taskId)).thenReturn(Optional.of(task.fail("Closed", NOW.plusSeconds(1), NOW.plus(Duration.ofDays(7)))));
         assertThat(mapper.readTree(bridge.readRaw().apply(id, 0L)).path("status").asText()).isEqualTo("unavailable");
     }
@@ -575,35 +567,29 @@ class TestPullRequestCiBridgeResolverImpl
         verifyNoInteractions(catalog, pullRequests, details);
         when(ci.inspect(targeting(HOSTED), eq(PR.number()))).thenReturn(snapshot(PR, NEXT, 1, "test", "failure"));
         assertThat(read(bridge, Optional.of(201L)).path("status").asText()).isEqualTo("stale");
-        verify(ciLogs, never()).read(any(), any(), any());
+        verify(rawLogs, never()).cache(any(), any(), any());
     }
 
     @Test
     void returnsRawIdentifierAndExplicitTailGuidanceWhenNoDiagnosticsMatched()
             throws Exception
     {
-        String id = "a".repeat(64);
         String source = "original beginning\n" + "downloaded artifact\n".repeat(4000) + "command exited\n";
-        BlobRef blob = new BlobRef("ci/excerpt.log", "text/plain", 0);
-        when(ciLogs.read(any(), any(), any())).thenReturn(new BoundedCiLog(Optional.of(blob), true, ImmutableList.of(), Optional.empty(), Optional.of(id), false));
-        when(rawLogs.read(taskId, id)).thenReturn(source);
+        storeLog(source);
         JsonNode result = read(resolver.resolve(taskId.toString()).orElseThrow(), Optional.of(201L));
         assertThat(result.at("/log/diagnosticsMatched").asBoolean()).isFalse();
-        assertThat(result.at("/log/rawLogId").asText()).isEqualTo(id);
+        assertThat(result.at("/log/rawLogId").asText()).matches("[0-9a-f]{64}");
         assertThat(result.at("/log/message").asText()).contains("No diagnostic", "tail", "32 KiB", "read_ci_raw_log");
         assertThat(result.at("/log/excerpt").asText()).isEqualTo(source.substring(source.length() - 32768));
         assertThat(result.at("/log/failureNotes").isEmpty()).isTrue();
-        verifyNoInteractions(logs);
+        verify(rawLogs).read(taskId, result.at("/log/rawLogId").asText());
     }
 
     @Test
     void returnsGitHubAnnotationsThatTheLogNeverShows()
             throws Exception
     {
-        String id = "a".repeat(64);
-        when(ciLogs.read(any(), any(), any()))
-                .thenReturn(new BoundedCiLog(Optional.of(new BlobRef("ci/excerpt.log", "text/plain", 0)), false, ImmutableList.of(), Optional.empty(), Optional.of(id), false));
-        when(rawLogs.read(taskId, id)).thenReturn("[INFO] Running ExampleTest\n");
+        storeLog("[INFO] Running ExampleTest\n");
         when(ci.failureNotes(targeting(HOSTED), eq(PR.number()), eq(201L))).thenReturn(ImmutableList.of("The self-hosted runner lost communication with the server."));
 
         JsonNode result = read(resolver.resolve(taskId.toString()).orElseThrow(), Optional.of(201L));
@@ -619,16 +605,7 @@ class TestPullRequestCiBridgeResolverImpl
 
     private void storeLog(String text)
     {
-        byte[] bytes = text.getBytes(UTF_8);
-        BlobRef blob = new BlobRef("ci/check-commit-messages.log", "text/plain", bytes.length);
-        when(ciLogs.read(any(), any(), any())).thenReturn(new BoundedCiLog(
-                Optional.of(blob),
-                false,
-                ImmutableList.of("##[error]Process completed with exit code 1."),
-                Optional.empty(),
-                Optional.empty(),
-                true));
-        when(logs.readBlob(taskId, blob)).thenAnswer(ignored -> ByteBuffer.wrap(bytes));
+        when(rawLogs.read(eq(taskId), any())).thenReturn(text);
     }
 
     private static CiHeadSnapshot snapshot(PullRequestRef ref, String head, int attempt, String name, String conclusion)
