@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { backendJson, backendJsonIfChanged } from './backendJson';
+import { backendJson, backendJsonIfChanged, sharedRead } from './backendJson';
 import { closeLab, labPage, labTask, openLab, resolveLabPage, stopLab } from '@bytequay/lab/main';
 import type { JiraLocation } from './jira/contracts';
 import { registerJiraIpc } from '@bytequay/jira/main';
@@ -1470,9 +1470,10 @@ function registerIpc(): void {
     return backendJson(`${backendBase()}/agent/usage/${encodeURIComponent(accountId)}`).then(parseProviderUsage);
   });
 
-  ipcMain.handle('settings:models', (_event, workspaceId?: string) =>
+  // Home and the Assistant read these together on every open; identical reads on their way share one request (sharedRead).
+  ipcMain.handle('settings:models', sharedRead((workspaceId?: string) =>
     backendJson(`${backendBase()}/api/settings/models${workspaceId === undefined ? '' : `?workspaceId=${encodeURIComponent(workspaceId)}`}`)
-      .then(parseModelSettings));
+      .then(parseModelSettings)));
   ipcMain.handle('settings:models:refresh', (_event, force = false, workspaceId?: string) =>
     backendJson(`${backendBase()}/api/settings/models/refresh?force=${force === true}${workspaceId === undefined ? '' : `&workspaceId=${encodeURIComponent(workspaceId)}`}`, { method: 'POST' })
       .then(parseModelSettings));
@@ -1734,16 +1735,16 @@ function registerIpc(): void {
   ipcMain.handle('recent:words', (_event, query: string, limit: number) =>
     backendJson(`${backendBase()}/recent/words?${new URLSearchParams({ q: query ?? '', limit: String(limit) })}`));
   ipcMain.handle('recent:changes', () => backendJson(`${backendBase()}/recent/changes`));
-  ipcMain.handle('agenda:today', (_event, workspaceId: unknown) =>
+  ipcMain.handle('agenda:today', sharedRead((workspaceId: unknown) =>
     backendJson(`${backendBase()}/api/agenda/today${typeof workspaceId === 'string' && workspaceId !== '' ? `?workspaceId=${encodeURIComponent(workspaceId)}` : ''}`,
-      { headers: agentHeaders() }));
+      { headers: agentHeaders() })));
   ipcMain.handle('agenda:mark', (_event, ref: unknown, mark: unknown) =>
     backendJson(`${backendBase()}/api/agenda/today/marks`, jsonInit('PUT', { ref, mark: mark === 'DONE' || mark === 'TOMORROW' || mark === 'LESS' ? mark : null }, agentHeaders())));
   ipcMain.handle('agenda:start', (_event, ref: unknown) => backendJson(`${backendBase()}/api/agenda/today/start`, jsonInit('POST', { ref }, agentHeaders())));
   ipcMain.handle('agenda:picks', () => backendJson(`${backendBase()}/api/agenda/picks`, { headers: agentHeaders() }));
-  ipcMain.handle('assistant:lately', () => backendJson(`${backendBase()}/api/assistant/lately`, { headers: agentHeaders() }));
-  ipcMain.handle('agenda:recap', () => backendJson(`${backendBase()}/api/agenda/recap`, { headers: agentHeaders() }));
-  ipcMain.handle('assistant:growth', () => backendJson(`${backendBase()}/api/assistant/growth`, { headers: agentHeaders() }));
+  ipcMain.handle('assistant:lately', sharedRead(() => backendJson(`${backendBase()}/api/assistant/lately`, { headers: agentHeaders() })));
+  ipcMain.handle('agenda:recap', sharedRead(() => backendJson(`${backendBase()}/api/agenda/recap`, { headers: agentHeaders() })));
+  ipcMain.handle('assistant:growth', sharedRead(() => backendJson(`${backendBase()}/api/assistant/growth`, { headers: agentHeaders() })));
   ipcMain.handle('assistant:medals:seen', () => backendJson(`${backendBase()}/api/assistant/medals/seen`, { method: 'POST', headers: agentHeaders() }));
   ipcMain.handle('agenda:worth', (_event, worth: unknown) =>
     backendJson(`${backendBase()}/api/agenda/today/worth`, jsonInit('PUT', { worth: typeof worth === 'boolean' ? worth : null }, agentHeaders())));
@@ -1752,7 +1753,7 @@ function registerIpc(): void {
   ipcMain.handle('agenda:picks:undo-less', (_event, ref: unknown) =>
     backendJson(`${backendBase()}/api/agenda/picks/less?ref=${encodeURIComponent(String(ref))}`, { method: 'DELETE', headers: agentHeaders() }));
   ipcMain.handle('agenda:picks:reset', () => backendJson(`${backendBase()}/api/agenda/picks/reset`, { method: 'POST', headers: agentHeaders() }));
-  ipcMain.handle('assistant:conversations', () => backendJson(`${backendBase()}/api/assistant/conversations`, { headers: agentHeaders() }));
+  ipcMain.handle('assistant:conversations', sharedRead(() => backendJson(`${backendBase()}/api/assistant/conversations`, { headers: agentHeaders() })));
   ipcMain.handle('assistant:conversation', (_event, conversationId: unknown) =>
     backendJson(`${backendBase()}/api/assistant/conversations/${encodeURIComponent(String(conversationId))}`, { headers: agentHeaders() }));
   ipcMain.handle('assistant:send', (_event, conversationId: unknown, text: unknown, visible: unknown, onScreen: unknown, key: unknown) =>
@@ -1804,7 +1805,12 @@ function registerIpc(): void {
   });
   ipcMain.handle('prs:list', (_event, workspaceId: string | undefined, page: number, pageSize: number) =>
     backendJson(`${workspaceId ? workspaceUrl(workspaceId, '/pull-requests') : `${backendBase()}/prs`}?${new URLSearchParams({ page: String(page), size: String(pageSize) })}`));
-  ipcMain.handle('prs:attention', () => backendJson(`${backendBase()}/prs/attention`));
+  ipcMain.handle('prs:attention', sharedRead(async () => {
+    // The poll's copy answers when the backend says nothing changed since it, which spares rebuilding every row.
+    const known = polledAttention;
+    const read = await backendJsonIfChanged<PullRequestDto[]>(`${backendBase()}/prs/attention`, known?.etag ?? null);
+    return read.changed ? read.value : known?.prs ?? backendJson<PullRequestDto[]>(`${backendBase()}/prs/attention`);
+  }));
   ipcMain.handle('issues:authored', () => backendJson(`${backendBase()}/issues/authored`));
   ipcMain.handle('done:list', (_event, from: unknown, to: unknown) =>
     backendJson(`${backendBase()}/api/done?${new URLSearchParams({ from: String(from), to: String(to) })}`));
@@ -2021,14 +2027,14 @@ function registerIpc(): void {
   ipcMain.handle('workspaces:hosting', (_event, workspaceId: string) => backendJson(workspaceUrl(workspaceId, '/hosting')));
   ipcMain.handle('workspaces:hosting:set', (_event, workspaceId: string, accountId: number) =>
     backendJson(workspaceUrl(workspaceId, '/hosting'), jsonInit('POST', { accountId })));
-  ipcMain.handle('workspaces:hosting:viewer', (_event, workspaceId: string) => backendJson(workspaceUrl(workspaceId, '/hosting/viewer')));
-  ipcMain.handle('workspaces:hosting:attention', async (_event, workspaceId: string) => {
+  ipcMain.handle('workspaces:hosting:viewer', sharedRead((workspaceId: string) => backendJson(workspaceUrl(workspaceId, '/hosting/viewer'))));
+  ipcMain.handle('workspaces:hosting:attention', sharedRead(async (workspaceId: string) => {
     const [login, pullRequests] = await Promise.all([
       backendJson<string | null>(workspaceUrl(workspaceId, '/hosting/viewer')),
       backendJson<PullRequestDto[]>(`${backendBase()}/prs/attention?${new URLSearchParams({ workspaceId })}`),
     ]);
     return { login, pullRequests };
-  });
+  }));
   ipcMain.handle('workspaces:search', (_event, query: string, limit: number) =>
     backendJson(`${backendBase()}/api/repository-search?${new URLSearchParams({ q: query, limit: String(limit) })}`));
   ipcMain.handle('workspaces:preview', (_event, selectedRepositoryId: number, topology?: WatchRepositoryTopology) =>
@@ -2042,7 +2048,7 @@ function registerIpc(): void {
     const path = `/api/jira/connections/${encodeURIComponent(location.connectionId)}/sites/${encodeURIComponent(location.cloudId)}/issues/${encodeURIComponent(location.issueId)}/local-children`;
     return backendJson(`${backendBase()}${path}`, jsonInit('POST', { id, title, description })).then(parseWorkItem);
   });
-  ipcMain.handle('workspaces:list', () => backendJson(`${backendBase()}/api/workspaces`));
+  ipcMain.handle('workspaces:list', sharedRead(() => backendJson(`${backendBase()}/api/workspaces`)));
   ipcMain.handle('workspaces:list-retired', () => backendJson(`${backendBase()}/api/workspaces/retired`));
   ipcMain.handle('workspaces:get', (_event, workspaceId: string) =>
     backendJson(workspaceUrl(workspaceId)));

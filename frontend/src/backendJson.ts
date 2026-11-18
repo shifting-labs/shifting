@@ -27,10 +27,34 @@ export async function backendJsonIfChanged<T>(input: string | URL, etag: string 
   return { changed: true, etag: response.headers.get('ETag'), value: await body<T>(response) };
 }
 
+/** Writes sent so far; a read asked after one never joins a read started before it (sharedRead). */
+let written = 0;
+
+/**
+ * An IPC read whose identical calls share one backend request while it is on its way, so a page and its parts asking at once cost one
+ * read. A call made after a write through this transport has finished starts its own read, so it sees that write.
+ */
+export function sharedRead<A extends unknown[], T>(read: (...args: A) => Promise<T>): (event: unknown, ...args: A) => Promise<T> {
+  const reading = new Map<string, Promise<T>>();
+  return (_event, ...args) => {
+    const key = `${written}:${JSON.stringify(args)}`;
+    const known = reading.get(key);
+    if (known !== undefined) return known;
+    const request = read(...args).finally(() => { reading.delete(key); });
+    reading.set(key, request);
+    return request;
+  };
+}
+
 async function send(input: string | URL, init?: RequestInit): Promise<Response> {
+  const mutation = !['GET', 'HEAD'].includes((init?.method ?? 'GET').toUpperCase());
+  try { return await exchange(input, mutation, init); }
+  finally { if (mutation) written += 1; }
+}
+
+async function exchange(input: string | URL, mutation: boolean, init?: RequestInit): Promise<Response> {
   const headers = new Headers(init?.headers);
   headers.set('X-ByteQuay-Session', sessionToken());
-  const mutation = !['GET', 'HEAD'].includes((init?.method ?? 'GET').toUpperCase());
   const response = await fetch(input, { signal: AbortSignal.timeout(60_000), ...init, headers }).catch((failure: unknown) => {
     // A lost connection cannot prove that a write was rejected; its request key must survive retry.
     throw mutation || (failure as { name?: unknown } | null)?.name === 'TimeoutError' ? new Error(UNCONFIRMED_REQUEST) : failure;

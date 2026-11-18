@@ -14,7 +14,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { UNCONFIRMED_REQUEST } from './agents/contracts';
 import { BackendHttpError } from './backendHttpError';
-import { backendJson, backendJsonIfChanged } from './backendJson';
+import { backendJson, backendJsonIfChanged, sharedRead } from './backendJson';
 
 vi.mock('./backendProcess', () => ({ sessionToken: () => 'desktop-session' }));
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -102,4 +102,27 @@ it('preserves the explicit companion read classification without classifying gen
   vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('fetch failed'); }));
   const lost = await backendJson('/local').catch(error => error);
   expect(lost).not.toBeInstanceOf(BackendHttpError);
+});
+
+it('shares a read already on its way, but not across a write', async () => {
+  let pending: (value: Response) => void = () => {};
+  const fetch = vi.fn((_input: string, init?: RequestInit) => init?.method === 'POST' ? Promise.resolve(Response.json({}))
+    : new Promise<Response>(resolve => { pending = resolve; }));
+  vi.stubGlobal('fetch', fetch);
+  const read = sharedRead((id: string) => backendJson<{ id: string }>(`/local/${id}`));
+  const first = read(null, 'a');
+  const second = read(null, 'a');
+  const other = read(null, 'b');
+  expect(second).toBe(first);
+  expect(other).not.toBe(first);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  // A read asked after a write has finished does not join the one started before it.
+  await backendJson('/local/a', { method: 'POST' });
+  const afterWrite = read(null, 'a');
+  expect(fetch).toHaveBeenCalledTimes(4);
+  pending(Response.json({ id: 'a' }));
+  await expect(afterWrite).resolves.toEqual({ id: 'a' });
+  // Once answered, the next read starts afresh.
+  void read(null, 'a');
+  expect(fetch).toHaveBeenCalledTimes(5);
 });
