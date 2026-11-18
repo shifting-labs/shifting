@@ -57,6 +57,7 @@ import com.bytequay.app.service.settings.AgentModelSetting;
 import com.bytequay.app.service.settings.AgentModelType;
 import com.bytequay.app.service.settings.AppSettingsService;
 import com.bytequay.app.service.settings.ModelSettingsService;
+import com.bytequay.app.workspace.ManagedWorktreeService;
 import com.bytequay.app.workspace.TaskPullRequestOwnership;
 import com.bytequay.app.workspace.WorkspaceCodeSyncResult;
 import com.bytequay.app.workspace.WorkspaceHostingService;
@@ -101,6 +102,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.MockMakers.INLINE;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -108,6 +110,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 class TestRelatedWorkspaceWork
 {
@@ -195,8 +198,8 @@ class TestRelatedWorkspaceWork
             taskData.put(target.id(), target);
             return target;
         });
-        creator = new InteractiveAgentTaskCreator(taskService, turnService, lanes, models, repositories, provisioning, git, appSettings,
-                new AgentTaskStartupProgress(), mock(PullRequestStore.class), hosting);
+        creator = new InteractiveAgentTaskCreator(taskService, turnService, lanes, models, repositories, provisioning,
+                mock(ManagedWorktreeService.class, withSettings().mockMaker(INLINE)), git, appSettings, new AgentTaskStartupProgress(), mock(PullRequestStore.class), hosting);
         when(turnService.start(any())).thenAnswer(call -> {
             StartAgentTurnCommand request = call.getArgument(0);
             AgentTurn turn = accepted(request.taskId(), request.idempotencyKey());

@@ -27,6 +27,7 @@ import com.bytequay.agent.core.AutomationLevel;
 import com.bytequay.agent.core.CreateInteractiveAgentTaskCommand;
 import com.bytequay.agent.core.DevelopmentAutomation;
 import com.bytequay.agent.core.RepositoryIdentity;
+import com.bytequay.agent.core.TaskBranches;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskWorktree;
 import com.bytequay.agent.core.TitleSource;
@@ -40,6 +41,7 @@ import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.service.settings.AppSettingsService;
 import com.bytequay.app.service.settings.ModelSettingsService;
+import com.bytequay.app.workspace.ManagedWorktreeService;
 import com.bytequay.app.workspace.WorkspaceCodeSyncResult;
 import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.app.workspace.WorkspaceProvisioningService;
@@ -58,6 +60,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.slf4j.LoggerFactory;
@@ -72,6 +75,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.MockMakers.INLINE;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -81,6 +85,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 class TestInteractiveAgentTaskCreator
 {
@@ -97,6 +102,7 @@ class TestInteractiveAgentTaskCreator
     private AppSettingsService settings;
     private WorkspaceRepositoryService workspaces;
     private WorkspaceProvisioningService provisioning;
+    private ManagedWorktreeService worktrees;
     private GitCommandRunner git;
     private AgentTaskStartupProgress progress;
     private InteractiveAgentTaskCreator creator;
@@ -113,6 +119,7 @@ class TestInteractiveAgentTaskCreator
         when(settings.developmentAutomation()).thenReturn(DevelopmentAutomation.DEFAULT);
         workspaces = mock(WorkspaceRepositoryService.class);
         provisioning = mock(WorkspaceProvisioningService.class);
+        worktrees = mock(ManagedWorktreeService.class, withSettings().mockMaker(INLINE));
         when(provisioning.synchronizeCode("workspace-1"))
                 .thenReturn(new WorkspaceCodeSyncResult("workspace-1", true, Optional.of(Instant.now()), ImmutableSet.of()));
         git = mock(GitCommandRunner.class);
@@ -126,7 +133,27 @@ class TestInteractiveAgentTaskCreator
                 .thenReturn(new GitCommandRunner.Result(0, "", false));
         WorkspaceHostingService hosting = mock(WorkspaceHostingService.class);
         when(hosting.viewerLogin(anyString())).thenReturn(Optional.of("Contributor"));
-        creator = new InteractiveAgentTaskCreator(tasks, turns, lanes, models, workspaces, provisioning, git, settings, progress, pullRequests, hosting);
+        creator = new InteractiveAgentTaskCreator(tasks, turns, lanes, models, workspaces, provisioning, worktrees, git, settings, progress, pullRequests, hosting);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void reusesAnAlreadyPreparedCheckoutBranch(boolean hadCollision)
+    {
+        Path repository = temporaryDirectory.resolve("repository");
+        when(workspaces.requireReadyRepository("workspace-1")).thenReturn(workspace(repository));
+        when(git.run(repository, "rev-parse", "--verify", "refs/remotes/origin/main^{commit}"))
+                .thenReturn(new GitCommandRunner.Result(0, START_COMMIT, false));
+        String firstChoice = TaskBranches.generate(TASK_ID, "Contributor", "Review");
+        String branch = hadCollision ? firstChoice + "-11111111" : firstChoice;
+        when(worktrees.preparedBranch(any())).thenReturn(Optional.of(branch));
+
+        create(defaults());
+
+        ArgumentCaptor<CreateInteractiveAgentTaskCommand> command = ArgumentCaptor.forClass(CreateInteractiveAgentTaskCommand.class);
+        verify(tasks).createInteractive(command.capture());
+        assertThat(command.getValue().generatedBranch()).isEqualTo(branch);
+        verify(git, never()).run(eq(repository), eq("for-each-ref"), anyString(), anyString(), anyString(), anyString());
     }
 
     @Test

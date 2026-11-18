@@ -22,6 +22,8 @@ import com.bytequay.agent.core.AgentTaskService;
 import com.bytequay.agent.core.AgentTurnService;
 import com.bytequay.agent.core.CreateInteractiveAgentTaskCommand;
 import com.bytequay.agent.core.DevelopmentAutomation;
+import com.bytequay.agent.core.ProvisionWorktreeCommand;
+import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.TaskBranches;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.spi.AgentLaneId;
@@ -32,6 +34,7 @@ import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.git.command.GitCommandRunner.Result;
 import com.bytequay.app.service.settings.AppSettingsService;
 import com.bytequay.app.service.settings.ModelSettingsService;
+import com.bytequay.app.workspace.ManagedWorktreeService;
 import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.app.workspace.WorkspaceOperationLocks;
 import com.bytequay.app.workspace.WorkspaceProvisioningService;
@@ -74,6 +77,7 @@ public final class InteractiveAgentTaskCreator
     private final AppSettingsService settings;
     private final WorkspaceRepositoryService workspaces;
     private final WorkspaceProvisioningService provisioning;
+    private final ManagedWorktreeService worktrees;
     private final GitCommandRunner git;
     private final AgentTaskStartupProgress progress;
     private final PullRequestStore pullRequests;
@@ -87,6 +91,7 @@ public final class InteractiveAgentTaskCreator
             ModelSettingsService models,
             WorkspaceRepositoryService workspaces,
             WorkspaceProvisioningService provisioning,
+            ManagedWorktreeService worktrees,
             GitCommandRunner git,
             AppSettingsService settings,
             AgentTaskStartupProgress progress,
@@ -99,6 +104,7 @@ public final class InteractiveAgentTaskCreator
         this.models = requireNonNull(models, "models is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.provisioning = requireNonNull(provisioning, "provisioning is null");
+        this.worktrees = requireNonNull(worktrees, "worktrees is null");
         this.git = requireNonNull(git, "git is null");
         this.settings = requireNonNull(settings, "settings is null");
         this.progress = requireNonNull(progress, "progress is null");
@@ -198,26 +204,17 @@ public final class InteractiveAgentTaskCreator
             return withLock(workspaceLock, () -> {
                 sendTiming.debug("send-timing phase=task.workspace_lock.acquired epochMs={} taskId={} turnId=-", System.currentTimeMillis(), taskId);
                 String login = hosting.viewerLogin(workspaceId).orElseThrow(() -> new AgentUnavailableException("Select a hosting account for this workspace"));
-                String branch = TaskBranches.generate(taskId, login, message);
+                RepositoryIdentity repository = repositoryIdentity(workspace.selectedRepository());
+                String commit = head.output().strip();
                 try {
-                    Result existing = git.run(workspace.repository(), "for-each-ref", "--format=%(refname)",
-                            "refs/heads/" + branch, "refs/remotes/origin/" + branch, "refs/remotes/upstream/" + branch);
-                    if (!existing.successful() || existing.truncated()) {
-                        throw new AgentStorageException("Cannot check the generated task branch");
-                    }
-                    Optional<Long> repositoryId = hosting.cachedRepositoryId(workspaceId);
-                    boolean published = !(repositoryId.isPresent()
-                            ? pullRequests.findByHostingHeadRef(repositoryId.orElseThrow(), branch)
-                            : pullRequests.findByHeadRef(workspace.monitoredRepository().fullName(), branch)).isEmpty();
-                    if (!existing.output().isBlank() || published) {
-                        branch += "-" + taskId.toString().substring(0, 8);
-                    }
+                    String branch = initialBranch(workspace, new ProvisionWorktreeCommand(taskId, workspaceId, repository, commit,
+                            TaskBranches.generate(taskId, login, message)));
                     CreateInteractiveAgentTaskCommand command = new CreateInteractiveAgentTaskCommand(
                             taskId,
                             workspace.workspaceId(),
                             laneId,
-                            repositoryIdentity(workspace.selectedRepository()),
-                            head.output().strip(),
+                            repository,
+                            commit,
                             branch,
                             message,
                             defaults.withDevelopmentAutomation(automation),
@@ -233,6 +230,30 @@ public final class InteractiveAgentTaskCreator
                 }
             });
         });
+    }
+
+    private String initialBranch(WorkspaceRepositoryContext workspace, ProvisionWorktreeCommand worktree)
+    {
+        String branch = worktree.generatedBranch();
+        String alternate = branch + "-" + worktree.taskId().toString().substring(0, 8);
+        Optional<String> prepared = worktrees.preparedBranch(worktree);
+        if (prepared.isPresent()) {
+            String current = prepared.orElseThrow();
+            if (!current.equals(branch) && !current.equals(alternate)) {
+                throw new AgentConflictException("The prepared task worktree is on an unexpected branch. Inspect the working copy before retrying.");
+            }
+            return current;
+        }
+        Result existing = git.run(workspace.repository(), "for-each-ref", "--format=%(refname)",
+                "refs/heads/" + branch, "refs/remotes/origin/" + branch, "refs/remotes/upstream/" + branch);
+        if (!existing.successful() || existing.truncated()) {
+            throw new AgentStorageException("Cannot check the generated task branch");
+        }
+        Optional<Long> repositoryId = hosting.cachedRepositoryId(workspace.workspaceId());
+        boolean published = !(repositoryId.isPresent()
+                ? pullRequests.findByHostingHeadRef(repositoryId.orElseThrow(), branch)
+                : pullRequests.findByHeadRef(workspace.monitoredRepository().fullName(), branch)).isEmpty();
+        return !existing.output().isBlank() || published ? alternate : branch;
     }
 
     private Optional<AgentTask> interactiveTask(String workspaceId, TaskId taskId)

@@ -153,6 +153,19 @@ public final class ManagedWorktreeService
         return inspectVerified(workspace, verifyManagedRepository(workspace), worktree);
     }
 
+    /** Reads an interrupted task setup's branch before the creator checks for unrelated branch collisions. */
+    public Optional<String> preparedBranch(ProvisionWorktreeCommand command)
+    {
+        requireNonNull(command, "command is null");
+        try {
+            Path path = paths.canonicalTaskWorktree(command.workspaceId(), command.taskId().toString());
+            return currentBranch(recordedWorktree(command, path, command.generatedBranch()));
+        }
+        catch (IOException failure) {
+            throw new InvalidAgentRequestException("Cannot resolve the prepared task worktree", failure);
+        }
+    }
+
     /** Reads the branch for PR discovery without changing the task's immutable cleanup ownership. */
     public Optional<String> currentBranch(TaskWorktree worktree)
     {

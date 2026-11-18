@@ -144,6 +144,16 @@ class TestManagedWorktreeService
     }
 
     @Test
+    void findsTheBranchOfAPreparedCheckoutBeforeChoosingAName()
+    {
+        ProvisionWorktreeCommand command = command(TaskId.random());
+        assertThat(service.preparedBranch(command)).isEmpty();
+        TaskWorktree checkout = service.provision(command);
+
+        assertThat(service.preparedBranch(command)).contains(checkout.generatedBranch());
+    }
+
+    @Test
     void shortIdCollisionNeverAdoptsOrOverwritesAnotherTasksBranch()
     {
         TaskId firstId = TaskId.valueOf("c587a121-0000-4000-8000-000000000001");

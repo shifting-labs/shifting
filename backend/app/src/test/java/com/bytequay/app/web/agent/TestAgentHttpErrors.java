@@ -151,6 +151,7 @@ class TestAgentHttpErrors
                         mock(ModelSettingsService.class),
                         workspaces,
                         mock(WorkspaceProvisioningService.class),
+                        managedWorktrees,
                         git,
                         appSettings,
                         startupProgress,
