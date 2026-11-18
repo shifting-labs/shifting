@@ -24,8 +24,11 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 
 import java.io.IOException;
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+
+import static com.bytequay.agent.core.AgentEventEnvelope.MAX_SERIALIZED_BYTES;
 
 /** The stored JSON form of one agent event, shared by every log that keeps agent events. */
 public final class AgentEventJson
@@ -37,6 +40,27 @@ public final class AgentEventJson
             .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
 
     private AgentEventJson() {}
+
+    /** Checks the published form before a message can enter the outbox or wait in the queue. */
+    public static void requireUserMessageFits(TaskId taskId, String text, List<AgentAttachmentReference> attachments)
+    {
+        String message = "Message is too large to save in the conversation. Shorten it and try again.";
+        if (text.length() > MAX_SERIALIZED_BYTES) {
+            throw new InvalidAgentRequestException(message);
+        }
+        // IDs are fixed-width. Reserve the longest timestamp, sequence and user delivery kind for queued input.
+        AgentEventEnvelope preview = new AgentEventEnvelope(AgentEventEnvelope.CURRENT_SCHEMA_VERSION, new EventId(taskId.value()), Long.MAX_VALUE,
+                taskId, Optional.of(new TurnId(taskId.value())), AgentEventSource.root(), Instant.MAX,
+                new AgentEventPayload.UserMessage(text, attachments, AgentEventPayload.DeliveryKind.QUEUED));
+        try {
+            if (write(preview).length > MAX_SERIALIZED_BYTES) {
+                throw new InvalidAgentRequestException(message);
+            }
+        }
+        catch (JsonProcessingException failure) {
+            throw new InvalidAgentRequestException("Message could not be saved in the conversation", failure);
+        }
+    }
 
     public static byte[] write(AgentEventEnvelope envelope)
             throws JsonProcessingException

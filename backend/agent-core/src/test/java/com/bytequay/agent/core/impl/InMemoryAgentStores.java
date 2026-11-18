@@ -43,6 +43,7 @@ import com.bytequay.agent.core.store.QueuedInputStore;
 import com.bytequay.agent.core.store.SteerDeliveryStore;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 
 import java.time.Instant;
 import java.util.Comparator;
@@ -479,8 +480,15 @@ final class InMemoryAgentStores
     @Override
     public synchronized List<AgentEventOutboxEntry> listPending(int limit)
     {
+        return listPendingExcluding(ImmutableSet.of(), limit);
+    }
+
+    @Override
+    public synchronized List<AgentEventOutboxEntry> listPendingExcluding(Set<TaskId> excludedTasks, int limit)
+    {
         return outbox.values().stream()
                 .filter(entry -> entry.sequence().isEmpty())
+                .filter(entry -> !excludedTasks.contains(entry.taskId()))
                 .limit(limit)
                 .collect(toImmutableList());
     }

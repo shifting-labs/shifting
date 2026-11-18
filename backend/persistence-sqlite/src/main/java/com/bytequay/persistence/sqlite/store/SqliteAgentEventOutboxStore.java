@@ -30,10 +30,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static com.bytequay.persistence.sqlite.store.SqliteStoreExceptions.mapConstraint;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
 
 @Repository
@@ -90,6 +92,20 @@ public class SqliteAgentEventOutboxStore
     {
         checkArgument(limit > 0, "limit must be positive");
         return repository.findByEventSequenceIsNullOrderByIdAsc(PageRequest.of(0, limit)).stream()
+                .map(AgentEventOutboxEntity::toDomain)
+                .collect(toImmutableList());
+    }
+
+    @Override
+    public List<AgentEventOutboxEntry> listPendingExcluding(Set<TaskId> excludedTasks, int limit)
+    {
+        requireNonNull(excludedTasks, "excludedTasks is null");
+        checkArgument(limit > 0, "limit must be positive");
+        if (excludedTasks.isEmpty()) {
+            return listPending(limit);
+        }
+        Set<String> ids = excludedTasks.stream().map(TaskId::toString).collect(toImmutableSet());
+        return repository.findByEventSequenceIsNullAndTaskIdNotInOrderByIdAsc(ids, PageRequest.of(0, limit)).stream()
                 .map(AgentEventOutboxEntity::toDomain)
                 .collect(toImmutableList());
     }

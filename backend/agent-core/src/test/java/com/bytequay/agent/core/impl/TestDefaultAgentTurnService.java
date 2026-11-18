@@ -3941,6 +3941,29 @@ class TestDefaultAgentTurnService
         assertThat(service.queued(task.id())).isEmpty();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"turn", "queue", "steer"})
+    void rejectsMessagesTooLargeForTheTranscriptBeforeAdmission(String route)
+    {
+        Optional<AgentTurn> active = route.equals("turn") ? Optional.empty() : Optional.of(service.start(command("first", "key-1")));
+        int eventsBefore = stores.outboxEntries().size();
+        String text = "\"".repeat(AgentEventEnvelope.MAX_SERIALIZED_BYTES / 2);
+        assertThatThrownBy(() -> {
+            switch (route) {
+                case "turn" -> service.start(command(text, "oversized"));
+                case "queue" -> service.enqueue(new QueueAgentInputCommand(
+                        task.id(), taskService.get(task.id()).version(), text, ImmutableList.of(), "oversized", Optional.empty()));
+                case "steer" -> service.steer(new SteerAgentTurnCommand(active.orElseThrow().id(), text, ImmutableList.of(), "oversized"));
+                default -> throw new AssertionError(route);
+            }
+        }).isInstanceOf(InvalidAgentRequestException.class).hasMessageContaining("Message is too large");
+
+        assertThat(stores.outboxEntries()).hasSize(eventsBefore);
+        assertThat(stores.steers()).isEmpty();
+        assertThat(service.queued(task.id())).isEmpty();
+        assertThat(stores.findActive(task.id()).map(AgentTurn::id)).isEqualTo(active.map(AgentTurn::id));
+    }
+
     @Test
     void refusesQueuedSteeringForAnotherTaskRemovedInputOrStaleTurn()
     {

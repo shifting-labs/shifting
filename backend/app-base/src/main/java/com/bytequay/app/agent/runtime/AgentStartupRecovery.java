@@ -14,7 +14,9 @@
 package com.bytequay.app.agent.runtime;
 
 import com.bytequay.agent.core.AgentConflictException;
+import com.bytequay.agent.core.AgentEventOutboxEntry;
 import com.bytequay.agent.core.AgentEventService;
+import com.bytequay.agent.core.AgentEventTooLargeException;
 import com.bytequay.agent.core.AgentProcessLaunch;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTurnService;
@@ -42,6 +44,7 @@ import org.springframework.stereotype.Component;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -99,14 +102,15 @@ public final class AgentStartupRecovery
     @Override
     public void afterSingletonsInstantiated()
     {
+        Set<TaskId> unreadableTasks = new HashSet<>();
         try {
-            drainPendingEvents();
+            drainPendingEvents(unreadableTasks);
             maintenance.recover();
-            drainPendingEvents();
+            drainPendingEvents(unreadableTasks);
             boolean attributable = recoverOwnedProcesses();
             // Settling a restarted turn records its interruption, which must reach the log before
             // anything can be served.
-            drainPendingEvents();
+            drainPendingEvents(unreadableTasks);
             if (!attributable) {
                 log.error("Agent operations remain unavailable: an owned provider process could not be " + "verified stopped, so a worktree may still have a live writer");
                 return;
@@ -123,7 +127,7 @@ public final class AgentStartupRecovery
                             log.error("Lost development task {} could not stop its owned work; its task remains blocked", taskId, failure);
                         }
                     });
-            drainPendingEvents();
+            drainPendingEvents(unreadableTasks);
             servingGate.open();
         }
         catch (RuntimeException failure) {
@@ -492,14 +496,28 @@ public final class AgentStartupRecovery
         }
     }
 
-    private void drainPendingEvents()
+    private void drainPendingEvents(Set<TaskId> unreadableTasks)
     {
         while (true) {
-            var pending = outboxStore.listPending(OUTBOX_BATCH_SIZE);
+            var pending = unreadableTasks.isEmpty()
+                    ? outboxStore.listPending(OUTBOX_BATCH_SIZE)
+                    : outboxStore.listPendingExcluding(unreadableTasks, OUTBOX_BATCH_SIZE);
             if (pending.isEmpty()) {
                 return;
             }
-            pending.forEach(entry -> eventService.drain(entry.eventId()));
+            for (AgentEventOutboxEntry entry : pending) {
+                if (unreadableTasks.contains(entry.taskId())) {
+                    continue;
+                }
+                try {
+                    eventService.drain(entry.eventId());
+                }
+                catch (AgentEventTooLargeException failure) {
+                    // Leave this task's events in their original order for diagnosis without holding up every other task.
+                    unreadableTasks.add(entry.taskId());
+                    log.error("Skipping pending events for task {}: event {} exceeds the log record limit", entry.taskId(), entry.eventId());
+                }
+            }
         }
     }
 }

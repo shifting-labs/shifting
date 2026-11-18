@@ -21,6 +21,7 @@ import com.bytequay.agent.core.AgentConflictException;
 import com.bytequay.agent.core.AgentEventOutboxEntry;
 import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.AgentEventService;
+import com.bytequay.agent.core.AgentEventTooLargeException;
 import com.bytequay.agent.core.ApprovalDecision;
 import com.bytequay.agent.core.ApprovalId;
 import com.bytequay.agent.core.ApprovalNotFoundException;
@@ -225,7 +226,7 @@ public final class DefaultAgentApprovalService
     public void denyPending(TurnId turnId)
     {
         requireNonNull(turnId, "turnId is null");
-        deny(approvalStore.listPending(turnId));
+        deny(approvalStore.listPending(turnId), false);
     }
 
     @Override
@@ -245,17 +246,17 @@ public final class DefaultAgentApprovalService
     @Override
     public void denyAllPending()
     {
-        deny(approvalStore.listPending());
+        deny(approvalStore.listPending(), true);
     }
 
     @Override
     public void withdraw(ApprovalId approvalId)
     {
         requireNonNull(approvalId, "approvalId is null");
-        approvalStore.find(approvalId).filter(AgentApproval::pending).ifPresent(approval -> deny(ImmutableList.of(approval)));
+        approvalStore.find(approvalId).filter(AgentApproval::pending).ifPresent(approval -> deny(ImmutableList.of(approval), false));
     }
 
-    private void deny(List<AgentApproval> approvals)
+    private void deny(List<AgentApproval> approvals, boolean recovering)
     {
         runEach(approvals, approval -> {
             try {
@@ -263,7 +264,10 @@ public final class DefaultAgentApprovalService
             }
             catch (RuntimeException failure) {
                 failLive(approval.request().id(), failure);
-                throw failure;
+                // Startup already isolated the oversized event, and the denial is durable before publishing it.
+                if (!recovering || !(failure instanceof AgentEventTooLargeException)) {
+                    throw failure;
+                }
             }
         });
     }

@@ -38,6 +38,7 @@ import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.persistence.sqlite.repository.AgentEventOutboxJpaRepository;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -241,6 +242,7 @@ class TestSqliteAgentEventOutboxStore
         store.markAppended(acknowledged.eventId(), 1);
 
         assertThat(store.listPending(2)).extracting(AgentEventOutboxEntry::eventId).containsExactly(first.eventId(), unrelated.eventId());
+        assertThat(store.listPendingExcluding(ImmutableSet.of(task), 1)).extracting(AgentEventOutboxEntry::eventId).containsExactly(unrelated.eventId());
         assertThat(store.listPending(task, 10)).extracting(AgentEventOutboxEntry::eventId).containsExactly(first.eventId(), last.eventId());
         assertThat(store.hasPending(task)).isTrue();
         assertIndexed("SELECT * FROM agent_event_outbox WHERE event_sequence IS NULL ORDER BY id LIMIT 100", "idx_agent_outbox_pending");

@@ -20,6 +20,7 @@ import com.bytequay.agent.core.AgentEventOutboxEntry;
 import com.bytequay.agent.core.AgentEventOutboxPayload;
 import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.AgentEventService;
+import com.bytequay.agent.core.AgentEventTooLargeException;
 import com.bytequay.agent.core.AgentHistoryPage;
 import com.bytequay.agent.core.AgentStorageException;
 import com.bytequay.agent.core.AgentTurn;
@@ -47,6 +48,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -71,6 +73,9 @@ import static com.bytequay.agent.spi.ProviderApprovalRequest.Decision.ALLOW_ONCE
 import static com.bytequay.agent.spi.ProviderApprovalRequest.Decision.DENY;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.spy;
 
 class TestDefaultAgentApprovalService
 {
@@ -508,13 +513,17 @@ class TestDefaultAgentApprovalService
         assertThat(resolving.get(1, TimeUnit.SECONDS)).isEqualTo(provider.get(1, TimeUnit.SECONDS));
     }
 
-    @Test
-    void reloadDeniesDurablePendingApprovalWithoutAProviderCallback()
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void reloadDeniesDurablePendingApprovalWithoutAProviderCallback(boolean oversizedEvent)
     {
         ApprovalRequest request = request(TurnId.random());
         CompletableFuture<ApprovalDecision> abandonedProvider = service.request(request, Duration.ofMinutes(1))
                 .toCompletableFuture();
-        RecordingEventService restartedEvents = new RecordingEventService(stores);
+        RecordingEventService restartedEvents = spy(new RecordingEventService(stores));
+        if (oversizedEvent) {
+            doThrow(new AgentEventTooLargeException()).when(restartedEvents).drain(any());
+        }
         DefaultAgentApprovalService restarted = new DefaultAgentApprovalService(
                 stores,
                 stores,
@@ -531,7 +540,8 @@ class TestDefaultAgentApprovalService
         assertThat(resolved.pending()).isFalse();
         assertThat(resolved.decision().orElseThrow().decision()).isEqualTo(ApprovalDecision.Decision.DENY);
         assertThat(resolved.outcome()).contains(AgentEventPayload.ApprovalOutcome.CANCELLED);
-        assertThat(restartedEvents.events).singleElement().satisfies(event -> assertThat(event.payload()).isInstanceOf(AgentEventPayload.ApprovalResolved.class));
+        assertThat(restartedEvents.events).hasSize(oversizedEvent ? 0 : 1)
+                .allSatisfy(event -> assertThat(event.payload()).isInstanceOf(AgentEventPayload.ApprovalResolved.class));
         assertThat(abandonedProvider).isNotDone();
     }
 

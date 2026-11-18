@@ -20,6 +20,7 @@ import com.bytequay.agent.core.TurnId;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 public interface AgentEventOutboxStore
 {
@@ -34,6 +35,8 @@ public interface AgentEventOutboxStore
     Optional<AgentEventOutboxEntry> firstUserMessage(TaskId taskId, TurnId turnId);
 
     List<AgentEventOutboxEntry> listPending(int limit);
+
+    List<AgentEventOutboxEntry> listPendingExcluding(Set<TaskId> excludedTasks, int limit);
 
     List<AgentEventOutboxEntry> listPending(TaskId taskId, int limit);
 

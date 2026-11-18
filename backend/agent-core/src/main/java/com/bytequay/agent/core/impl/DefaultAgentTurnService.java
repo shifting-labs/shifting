@@ -111,6 +111,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 
+import static com.bytequay.agent.core.AgentEventJson.requireUserMessageFits;
 import static com.bytequay.agent.core.AgentEventOutboxEntry.pendingInline;
 import static com.bytequay.agent.core.AgentEventOutboxEntry.pendingLifecycle;
 import static com.bytequay.agent.core.AgentEventOutboxEntry.pendingUserMessage;
@@ -1106,6 +1107,8 @@ public final class DefaultAgentTurnService
 
     private SteerAcceptance acceptSteerLocked(AgentTask task, AgentTurn turn, SteerAgentTurnCommand command, Optional<QueuedAgentInput> queued)
     {
+        List<AgentAttachmentReference> attachments = references(command.attachments());
+        requireUserMessageFits(task.id(), command.message(), attachments);
         Instant acceptedAt = Instant.now(clock);
         BlobRef messageBlob = logStore.writeBlob(task.id(), ByteBuffer.wrap(command.message().getBytes(UTF_8)), "text/plain; charset=utf-8");
         InputDeliveryId deliveryId = InputDeliveryId.random();
@@ -1118,7 +1121,7 @@ public final class DefaultAgentTurnService
                 outboxStore.insert(pendingLifecycle(EventId.random(), task.id(), Optional.of(turn.id()),
                         AgentEventPayload.LifecyclePhase.QUEUE_CHANGED, "Queued input steered into the running turn", acceptedAt));
             });
-            outboxStore.insert(pendingUserMessage(messageEventId, task.id(), turn.id(), messageBlob, references(command.attachments()),
+            outboxStore.insert(pendingUserMessage(messageEventId, task.id(), turn.id(), messageBlob, attachments,
                     AgentEventPayload.DeliveryKind.STEER, acceptedAt));
             return null;
         });
@@ -1208,6 +1211,8 @@ public final class DefaultAgentTurnService
             if (!ownTurnRunning && !behindReview) {
                 throw new AgentConflictException(claim.isPresent() ? claim.orElseThrow().conflictMessage() : "Task has no active turn to queue behind: " + task.id());
             }
+            List<AgentAttachmentReference> attachments = references(command.attachments());
+            requireUserMessageFits(task.id(), command.message(), attachments);
             Instant queuedAt = Instant.now(clock);
             BlobRef textBlob = logStore.writeBlob(task.id(), ByteBuffer.wrap(command.message().getBytes(UTF_8)), "text/plain; charset=utf-8");
             long position = queueStore.listQueued(task.id()).stream().mapToLong(QueuedAgentInput::position).max().orElse(0) + 1;
@@ -1218,7 +1223,7 @@ public final class DefaultAgentTurnService
                     command.idempotencyKey(),
                     textBlob,
                     command.message(),
-                    turnSettings(task, references(command.attachments()), command.developmentAutomation())
+                    turnSettings(task, attachments, command.developmentAutomation())
                             .withRepositoryContext(command.useRepositoryContext().orElse(true)),
                     queuedAt);
             QueuedAgentInput queued = eventCommitter.commit(
@@ -1450,8 +1455,11 @@ public final class DefaultAgentTurnService
      */
     private TurnAcceptance acceptQueuedLocked(AgentTask task, QueuedAgentInput head)
     {
-        List<AgentAttachment> attachments = readAttachments(task.id(), head.settings().attachments());
         String text = readUtf8(task.id(), head.textBlob());
+        if (head.messageEventId().isEmpty()) {
+            requireUserMessageFits(task.id(), text, head.settings().attachments());
+        }
+        List<AgentAttachment> attachments = readAttachments(task.id(), head.settings().attachments());
         TurnId turnId = TurnId.random();
         Instant acceptedAt = Instant.now(clock);
         AgentTurnSettings settings = head.settings();
@@ -1642,6 +1650,7 @@ public final class DefaultAgentTurnService
             AgentTurnSettings settings,
             Optional<DevelopmentTurnOrigin> origin)
     {
+        requireUserMessageFits(task.id(), message, settings.attachments());
         TurnId turnId = TurnId.random();
         Instant acceptedAt = Instant.now(clock);
         AgentTurn accepted = AgentTurn.accepted(turnId, task.id(), idempotencyKey, settings, acceptedAt);

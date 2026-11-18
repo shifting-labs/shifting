@@ -22,6 +22,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 public interface AgentEventOutboxJpaRepository
         extends JpaRepository<AgentEventOutboxEntity, Long>
@@ -33,6 +34,8 @@ public interface AgentEventOutboxJpaRepository
     Optional<AgentEventOutboxEntity> findFirstByTaskIdAndTurnIdAndPayloadKindOrderByIdAsc(String taskId, String turnId, String payloadKind);
 
     List<AgentEventOutboxEntity> findByEventSequenceIsNullOrderByIdAsc(Pageable pageable);
+
+    List<AgentEventOutboxEntity> findByEventSequenceIsNullAndTaskIdNotInOrderByIdAsc(Set<String> excludedTasks, Pageable pageable);
 
     List<AgentEventOutboxEntity> findByTaskIdAndEventSequenceIsNullOrderByIdAsc(String taskId, Pageable pageable);
 

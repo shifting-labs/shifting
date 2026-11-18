@@ -46,7 +46,6 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 public class AgentEventOutboxEntity
 {
     private static final int ENVELOPE_HEADROOM_BYTES = 4096;
-    private static final int MAX_JSON_ESCAPE_EXPANSION = 6;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -103,13 +102,9 @@ public class AgentEventOutboxEntity
     private static void checkEventBound(AgentEventOutboxPayload payload, String sourceJson, String payloadJson)
     {
         long bytes = (long) sourceJson.getBytes(UTF_8).length + payloadJson.getBytes(UTF_8).length + ENVELOPE_HEADROOM_BYTES;
-        if (payload instanceof AgentEventOutboxPayload.UserMessageBlob message) {
-            long textBytes = message.textBlob().size();
-            bytes += textBytes > AgentEventEnvelope.MAX_SERIALIZED_BYTES / MAX_JSON_ESCAPE_EXPANSION
-                    ? AgentEventEnvelope.MAX_SERIALIZED_BYTES + 1L
-                    : textBytes * MAX_JSON_ESCAPE_EXPANSION;
-        }
-        if (bytes > AgentEventEnvelope.MAX_SERIALIZED_BYTES) {
+        // User input admission checks the exact escaped text and metadata before writing the blob.
+        if (bytes > AgentEventEnvelope.MAX_SERIALIZED_BYTES || payload instanceof AgentEventOutboxPayload.UserMessageBlob message
+                && message.textBlob().size() >= AgentEventEnvelope.MAX_SERIALIZED_BYTES) {
             throw new AgentStorageException("Event outbox payload exceeds the task-log size limit");
         }
     }

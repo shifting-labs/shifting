@@ -41,6 +41,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 
+import static com.bytequay.agent.core.AgentEventJson.requireUserMessageFits;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
@@ -102,6 +103,7 @@ public class InteractiveAgentTaskStarter
     private AgentTask start(InteractiveTaskStart start, Optional<Admission> admission)
     {
         requireNonNull(start, "start is null");
+        requireUserMessageFits(start.taskId(), start.message(), ImmutableList.of());
         issueDevelopment.requireAttachedSources(start.taskId(), start.issueSource(), start.jiraSource());
         start.workItemId().ifPresent(id -> workItems.requireAttemptable(start.workspaceId(), id));
         return start.issueSource()

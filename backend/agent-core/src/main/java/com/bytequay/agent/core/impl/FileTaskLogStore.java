@@ -15,6 +15,7 @@ package com.bytequay.agent.core.impl;
 
 import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventJson;
+import com.bytequay.agent.core.AgentEventTooLargeException;
 import com.bytequay.agent.core.AgentHistoryPage;
 import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.AgentStorageException;
@@ -119,7 +120,7 @@ public final class FileTaskLogStore
             checkArgument(taskId.equals(envelope.taskId()), "Batch spans multiple tasks");
             byte[] json = serialize(envelope);
             if (json.length > maxEventBytes) {
-                throw new AgentStorageException("Event exceeds the configured size limit");
+                throw new AgentEventTooLargeException();
             }
             batch.write(json, 0, json.length);
             batch.write('\n');

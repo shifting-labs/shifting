@@ -21,6 +21,7 @@ import com.bytequay.agent.core.AgentEventOutboxPayload;
 import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.AgentEventService;
 import com.bytequay.agent.core.AgentEventSource;
+import com.bytequay.agent.core.AgentEventTooLargeException;
 import com.bytequay.agent.core.AgentMetrics;
 import com.bytequay.agent.core.AgentMetricsService;
 import com.bytequay.agent.core.AgentProcessLaunch;
@@ -283,6 +284,26 @@ class TestAgentStartupRecovery
 
         assertThat(servingGate.isReady()).isFalse();
         verifyNoInteractions(turnStore, taskStore, supervisor);
+    }
+
+    @Test
+    void aLegacyOversizedEventDoesNotBlockOtherTasksAtStartup()
+    {
+        AgentEventOutboxEntry oversized = event("oversized");
+        AgentEventOutboxEntry sameTask = event(oversized.taskId(), "same task");
+        AgentEventOutboxEntry otherTask = event("another task");
+        when(outboxStore.listPending(100)).thenReturn(ImmutableList.of(oversized, sameTask));
+        when(outboxStore.listPendingExcluding(ImmutableSet.of(oversized.taskId()), 100)).thenReturn(ImmutableList.of(otherTask), ImmutableList.of());
+        doThrow(new AgentEventTooLargeException()).when(eventService).drain(oversized.eventId());
+
+        new AgentStartupRecovery(outboxStore, eventService, maintenance(taskStore, turnStore), supervisor, servingGate, launchStore(), taskStore, turnStore,
+                mock(AgentTurnService.class), mock(LaneAgents.class))
+                .afterSingletonsInstantiated();
+
+        verify(eventService).drain(oversized.eventId());
+        verify(eventService, never()).drain(sameTask.eventId());
+        verify(eventService).drain(otherTask.eventId());
+        assertThat(servingGate.isReady()).isTrue();
     }
 
     @Test
@@ -983,9 +1004,14 @@ class TestAgentStartupRecovery
 
     private static AgentEventOutboxEntry event(String message)
     {
+        return event(TaskId.random(), message);
+    }
+
+    private static AgentEventOutboxEntry event(TaskId taskId, String message)
+    {
         return new AgentEventOutboxEntry(
                 EventId.random(),
-                TaskId.random(),
+                taskId,
                 Optional.empty(),
                 AgentEventSource.root(),
                 new AgentEventOutboxPayload.Inline(new AgentEventPayload.Error("startup", message, false)),
