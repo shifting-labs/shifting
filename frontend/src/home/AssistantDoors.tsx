@@ -13,7 +13,7 @@
  */
 import { CircleCheck, GitPullRequestArrow } from 'lucide-react';
 import { openAssistant } from '../assistant/model';
-import type { AgendaDto, LatelyDto } from '../types';
+import type { AgendaDto, LatelyDto, RecapDto } from '../types';
 import { WORK_LANES, type WorkItem } from './work';
 import '../css/lately.css';
 
@@ -32,18 +32,24 @@ export function reviewsWaiting(agenda: AgendaDto | null): number {
   return agenda?.items.filter(item => item.status === 'open' && (item.action === 'review' || item.action === 're_review')).length ?? 0;
 }
 
+/** The week door's bars: one per finished item, the hardest first, taller with effort. */
+const WEEK_BARS = 8;
+
 /**
- * Home's doors into the Assistant: what the user has been doing lately, today's picks and their work, each as a small picture with a
- * count, which opens that view.
+ * Home's doors into the Assistant: what the user has been doing lately, today's picks, their work and the week's finished work, each as a
+ * small picture with a count, which opens that view.
  */
-export default function AssistantDoors({ lately, agenda, work }: { lately: LatelyDto | null; agenda: AgendaDto | null; work: WorkItem[] }) {
+export default function AssistantDoors({ lately, agenda, work, recap }: { lately: LatelyDto | null; agenda: AgendaDto | null; work: WorkItem[]; recap: RecapDto | null }) {
   const reviews = reviewsWaiting(agenda);
+  // On a week's first look the door is last week's; any other day, this week's so far.
+  const week = recap?.week ?? recap?.thisWeek ?? null;
+  const weekName = recap?.week != null ? 'Last week' : 'This week';
   const picks = agenda?.items ?? [];
   const done = picks.filter(item => item.status === 'done').length;
   const lanes = WORK_LANES.filter(lane => work.some(item => item.lane === lane.id));
   return (
     <div className="assistant-doors" role="group" aria-label="Assistant views">
-      <button type="button" className="assistant-door" onClick={() => openAssistant({ view: 'all' })}
+      <button type="button" className="assistant-door" data-door="all" onClick={() => openAssistant({ view: 'all' })}
         title={reviews > 0 ? `Lately: your areas over 14 days; ${reviews} ${reviews === 1 ? 'review waits' : 'reviews wait'} on you` : 'Lately: your areas over 14 days'}>
         <span className="assistant-door__strip" aria-hidden="true">
           {shareStrip(lately).map((segment, index) => <span key={index} style={{ flex: `${segment.flex} 1 0`, background: segment.color }} />)}
@@ -53,22 +59,32 @@ export default function AssistantDoors({ lately, agenda, work }: { lately: Latel
       </button>
       {agenda !== null && (picks.length > 0
         ? (
-          <button type="button" className="assistant-door" onClick={() => openAssistant({ view: 'today' })}
+          <button type="button" className="assistant-door" data-door="today" onClick={() => openAssistant({ view: 'today' })}
             title={`Today's picks: ${done}/${picks.length} done. Filled: done · outline: open · dashed: set aside`}>
             <span className="assistant-door__squares" aria-hidden="true">{picks.map(item => <span key={item.ref} className={`is-${item.status}`} />)}</span>
             Today<span className="assistant-door__count">{done}/{picks.length}</span>
           </button>
         )
         : (
-          <button type="button" className="assistant-door" title="Nothing picked today" onClick={() => openAssistant({ view: 'today' })}>
+          <button type="button" className="assistant-door" data-door="today" title="Nothing picked today" onClick={() => openAssistant({ view: 'today' })}>
             <CircleCheck size={13} className="assistant-door__done" aria-hidden="true" />All caught up
           </button>
         ))}
       {work.length > 0 && (
-        <button type="button" className="assistant-door" onClick={() => openAssistant({ view: 'mywork' })}
+        <button type="button" className="assistant-door" data-door="mywork" onClick={() => openAssistant({ view: 'mywork' })}
           title={`${lanes.map(lane => lane.name).join(' · ')} · open in the Assistant`}>
           <span className="assistant-door__dots" aria-hidden="true">{lanes.map(lane => <span key={lane.id} className={`mw-dot is-${lane.id}`} />)}</span>
           My work<span className="assistant-door__count">{work.length}</span>
+        </button>
+      )}
+      {week !== null && (
+        <button type="button" className="assistant-door" data-door="week" onClick={() => openAssistant({ view: 'week' })}
+          title={`${weekName}: finished work, one bar per item, height by effort`}>
+          <span className="assistant-door__bars" aria-hidden="true">
+            {week.areas.flatMap(area => area.finished.map(line => line.effort)).sort((left, right) => right - left).slice(0, WEEK_BARS)
+              .map((effort, index) => <span key={index} style={{ height: 4 + Math.min(8, effort) }} />)}
+          </span>
+          {weekName}
         </button>
       )}
     </div>

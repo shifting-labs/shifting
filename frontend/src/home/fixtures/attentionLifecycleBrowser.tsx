@@ -227,7 +227,7 @@ async function approvedPullRequests(): Promise<void> {
   const f = mount([original]);
   const rows = (label: string) => f.host.querySelectorAll(`[aria-label="${label}"] .item-row`);
   // On Home, Approved by me folds to one line under Needs attention until opened.
-  const unfold = async () => { f.host.querySelector<HTMLButtonElement>('.atn-approved-line')?.click(); await settle(); };
+  const unfold = async () => { f.host.querySelector<HTMLButtonElement>('.atn-approved-line__all')?.click(); await settle(); };
   try {
     await settle();
     assert(f.host.querySelector('.atn-approved-line__count')?.textContent === '1', 'Approved by me folds to one line with its count');
@@ -496,7 +496,7 @@ async function latestSummary(): Promise<void> {
     assert(pending.length === 2, 'Both Homes start their local attention reads');
     assert(host.querySelector('.item-row') === null, 'Restart begins without a renderer PR snapshot');
     pending.splice(0).forEach(resolve => resolve([approved])); await settle();
-    host.querySelector<HTMLButtonElement>('.home-main .atn-approved-line')?.click(); await settle();
+    host.querySelector<HTMLButtonElement>('.home-main .atn-approved-line__all')?.click(); await settle();
     for (const selector of ['.home-main', '.workspace-attention']) {
       const surface = element<HTMLElement>(selector, host, 'Both Homes must render');
       assert(surface.querySelector('[aria-label="Approved by me"] .item-row')?.textContent?.includes(approved.title) === true

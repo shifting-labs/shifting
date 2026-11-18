@@ -1658,6 +1658,8 @@ export type LatelyAreaDto = {
 export type RecapDto = {
   day: RecapDayDto | null;
   week: RecapWeekDto | null;
+  /** This week's finished work so far, for Home's This week door. */
+  thisWeek: RecapWeekDto | null;
 };
 
 export type RecapDayDto = {

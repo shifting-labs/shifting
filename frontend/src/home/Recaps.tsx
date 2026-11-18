@@ -232,7 +232,13 @@ function rangeText(from: string, to: string): string {
  * The week's look-back on its first day with a list: last week's finished and closed work by area, each item a block as wide as its
  * effort, the levels and firsts reached, and one kept lesson that touches work still open.
  */
-export function WeekRecap({ week, items, onOpen }: { week: RecapWeekDto; items: AgendaItemDto[]; onOpen: (target: AgendaTargetDto) => void }) {
+export function WeekRecap({ week, items, onOpen, soFar = false }: {
+  week: RecapWeekDto;
+  items: AgendaItemDto[];
+  onOpen: (target: AgendaTargetDto) => void;
+  /** This week so far, rather than last week looked back on. */
+  soFar?: boolean;
+}) {
   const [key, setKey] = useState(false);
   const total = (area: RecapWeekDto['areas'][number]) => area.finished.reduce((sum, line) => sum + line.effort, 0);
   const most = Math.max(1, ...week.areas.map(total));
@@ -244,13 +250,13 @@ export function WeekRecap({ week, items, onOpen }: { week: RecapWeekDto; items: 
   const touched = week.lesson === null ? undefined : items.find(item => item.ref === week.lesson?.ref);
 
   return (
-    <section className="today recap" aria-label="Week look-back">
-      <RecapHead label="Week" date="first look" on={key} onToggle={() => setKey(value => !value)} />
+    <section className="today recap" aria-label={soFar ? 'This week' : 'Week look-back'}>
+      <RecapHead label="Week" date={soFar ? 'so far' : 'first look'} on={key} onToggle={() => setKey(value => !value)} />
       {key && <GainsKey />}
       <div className="recap-card">
         <div className="recap-card__head">
           <CalendarRange size={14} className="recap-card__icon" aria-hidden="true" />
-          <span className="recap-card__title">Last week · {rangeText(week.from, week.to)}</span>
+          <span className="recap-card__title">{soFar ? 'This week' : 'Last week'} · {rangeText(week.from, week.to)}</span>
           <span className="assistant-spacer" />
           {stats.map(({ kind, icon: Icon, count, tip }) => (
             <span key={kind} className="recap-stat" title={tip}><Icon size={13} className={`recap-kind is-${kind}`} aria-hidden="true" />{count}</span>

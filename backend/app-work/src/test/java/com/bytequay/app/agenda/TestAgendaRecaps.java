@@ -120,10 +120,16 @@ class TestAgendaRecaps
                 tuple("regular", STORAGE), tuple("story", STORAGE), tuple("first-gain", CATALOG), tuple("first-gain", "owner/repo"));
         assertThat(week.lesson()).map(AgendaRecaps.Lesson::ref).contains("pr:owner/repo#41");
 
-        // A later day of the same week has looked back already.
+        // A later day of the same week has looked back already; the week so far holds what it finished up to now.
         today("2026-11-17", pick(41, "open", Optional.empty()));
         when(days.recent(7)).thenReturn(ImmutableList.of(day("2026-11-17"), day("2026-11-16")));
-        assertThat(recaps("2026-11-17T09:00").recap().week()).isEmpty();
+        AgendaRecaps.Recap later = recaps("2026-11-17T09:00").recap();
+        assertThat(later.week()).isEmpty();
+        AgendaRecaps.Week soFar = later.thisWeek().orElseThrow();
+        assertThat(ImmutableList.of(soFar.from(), soFar.to())).containsExactly("2026-11-16", "2026-11-20");
+        assertThat(soFar.areas()).flatExtracting(AgendaRecaps.WeekArea::finished).extracting(AgendaRecaps.Line::subject).containsExactly("owner/repo#13");
+        // Before anything is finished this week there is no week so far.
+        assertThat(recaps("2026-11-16T09:00").recap().thisWeek()).isEmpty();
     }
 
     private AgendaRecaps recaps(String at)

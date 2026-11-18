@@ -64,7 +64,7 @@ export function LatelyBlock({ lately, threads, onGrowth }: { lately: LatelyDto; 
     <section className="today lately" aria-label="Lately">
       <div className="today-head">
         <span className="today-head__label"><span className="today-head__title">Lately</span></span>
-        <span className="today-head__date">14 days</span>
+        <span className="today-head__date">{lately.areas.length === 0 ? 'nothing yet' : '14 days'}</span>
         <span className="today-head__spacer" />
         <span className="today-head__facts">
           <button type="button" className="today-fact today-fact--button" aria-pressed={key} title={key ? 'Hide the key' : 'Show what each color, shape and length means'}

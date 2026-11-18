@@ -287,15 +287,17 @@ export default function AttentionList({
       )}
     </section>
     {approved.length > 0 && variant === 'home' && !approvedOpen && (
-      <button type="button" className="atn-approved-line" aria-expanded={false} title="Show what you approved" onClick={() => setApprovedOpen(true)}>
+      <section className="atn-approved-line" aria-label="Approved by me">
         <span className="atn-head__label">Approved by me</span>
         <span className="atn-approved-line__count">{approved.length}</span>
-        <span className="atn-approved-line__who" aria-hidden="true">
-          {approvedAuthors.slice(0, 3).map(author => <span key={author} title={author}>{author.charAt(0)}</span>)}
+        <span className="atn-approved-line__who" title={approvedAuthors.join(', ')}>
+          {approvedAuthors.slice(0, 3).map(author => <span key={author}>{author.charAt(0)}</span>)}
         </span>
-        <span className="atn-approved-line__names">{approvedAuthors.slice(0, 3).join(', ')}</span>
-        <ChevronDown size={14} className="atn-approved-line__chevron" aria-hidden="true" />
-      </button>
+        <span className="atn-approved-line__note">waiting to merge</span>
+        <button type="button" className="atn-approved-line__all" aria-expanded={false} onClick={() => setApprovedOpen(true)}>
+          Show all<ChevronDown size={13} aria-hidden="true" />
+        </button>
+      </section>
     )}
     {approved.length > 0 && (variant !== 'home' || approvedOpen) && (
       <section className={`atn-section is-${variant}`} aria-label="Approved by me">

@@ -20,6 +20,7 @@ import { openAssistant } from '../assistant/model';
 import { HomeGrowth, useMedalMoment } from '../assistant/Growth';
 import { useGrowth } from '../assistant/useGrowth';
 import { useLately } from '../assistant/useLately';
+import { useRecap } from '../assistant/useRecap';
 import {
   loadHandled,
   pullReferenceRoute,
@@ -69,6 +70,7 @@ function HomePage({
   const [handled, setHandled] = useState<Handled>(loadHandled);
   const today = useTodayAgenda();
   const lately = useLately();
+  const { recap } = useRecap(today.agenda);
   const { growth, see } = useGrowth();
   const moment = useMedalMoment(growth, see, medal => openAssistant({ view: 'growth', medal }));
   const growNext = today.agenda?.items.find(item => item.reason === 'explore' && item.status === 'open');
@@ -114,7 +116,7 @@ function HomePage({
         {growth !== null && <HomeGrowth growth={growth} next={growNext} pending={moment.pending} popped={moment.popped}
           onOpen={medal => openAssistant({ view: 'growth', medal })} />}
         {moment.node}
-        <AssistantDoors lately={lately} agenda={today.agenda} work={work} />
+        <AssistantDoors lately={lately} agenda={today.agenda} work={work} recap={recap} />
         {assistantChat && <HomeComposer />}
       </div>
 

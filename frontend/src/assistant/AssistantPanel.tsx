@@ -311,6 +311,14 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
     };
   }, [docked, open, covered, width]);
 
+  // Home marks the door to the view the dock shows (lately.css).
+  useEffect(() => {
+    if (!docked || !open || covered) return;
+    const root = document.documentElement;
+    root.dataset.assistantView = view;
+    return () => { delete root.dataset.assistantView; };
+  }, [docked, open, covered, view]);
+
   useEffect(() => {
     if (outgoing === null) return;
     setOutgoing(null);
@@ -781,6 +789,12 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
     case 'growth':
       body = <GrowthPage today={waiting.today} medal={medal} onMedal={onMedal} onBack={() => onView('all')} onShow={onShow} />;
       break;
+    case 'week': {
+      // Home's week door: last week on its first look, else this week so far; then today's picks.
+      const week = recap?.week ?? recap?.thisWeek ?? null;
+      body = <>{week !== null && <WeekRecap week={week} soFar={recap?.week == null} items={waiting.today.agenda?.items ?? []} onOpen={onShow} />}{today}</>;
+      break;
+    }
     case 'mywork':
       body = <MyWorkBoard items={work} lane={lane} onLane={onLane} onOpen={onShow} onDecision={() => onView('decision')}
         onAllWork={() => onLeave(() => onPage('#/work'))} />;
@@ -792,7 +806,8 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
     <div className="assistant-head">
       {composer}
       <div className="assistant-head__row">
-        <AssistantPills waiting={waiting} needsYou={work.some(item => item.lane === 'needs')} open={view === 'conversation' || view === 'growth' ? null : view} onPick={onPick} />
+        <AssistantPills waiting={waiting} needsYou={work.some(item => item.lane === 'needs')}
+          open={view === 'conversation' || view === 'growth' || view === 'week' ? null : view} onPick={onPick} />
         {onDockClose !== undefined && (
           <IconButton label="Close the Assistant (⌘J)" title="Close (⌘J)" onClick={onDockClose}><PanelRightClose size={15} aria-hidden="true" /></IconButton>
         )}

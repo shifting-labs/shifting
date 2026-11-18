@@ -328,7 +328,7 @@ describe('AttentionList', () => {
       const home = list([item], handled, 'home');
       expect(home).not.toContain('Change 42');
       expect(home).toContain('<span class="atn-approved-line__count">1</span>');
-      expect(home).toMatch(/<span class="atn-approved-line__names">[^<]+<\/span>/);
+      expect(home).toContain('<span class="atn-approved-line__note">waiting to merge</span>');
     }
     for (const variant of ['workspace'] as const) {
       for (const handled of [{}, { [item.key]: handledEntry(item, 'ack', null, 'acknowledged') }]) {

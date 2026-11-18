@@ -85,8 +85,12 @@ public class AgendaRecaps
         this.clock = requireNonNull(clock, "clock is null");
     }
 
-    /** What is due now: the day's recap, the week's look-back, both or neither. */
-    public record Recap(Optional<Day> day, Optional<Week> week) {}
+    /**
+     * What is due now: the day's recap, the week's look-back, both or neither; and the week so far, for a door to it.
+     *
+     * @param thisWeek this week's finished work so far, when there is any
+     */
+    public record Recap(Optional<Day> day, Optional<Week> week, Optional<Week> thisWeek) {}
 
     /**
      * The day's recap.
@@ -116,7 +120,7 @@ public class AgendaRecaps
     public record Grew(String area, int before, int after, String level, boolean levelChanged) {}
 
     /**
-     * Last week, looked back on.
+     * A week's finished work: last week, looked back on, or this week so far.
      *
      * @param from the week's first working day
      * @param to the week's last working day
@@ -149,7 +153,11 @@ public class AgendaRecaps
         LocalDate date = LocalDate.parse(today.day());
         ZoneId zone = ZoneId.systemDefault();
         List<GainRecord> records = gains.all();
-        return new Recap(day(today, date, records, zone), week(today, date, records, zone));
+        LocalDate monday = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        // The look-back is due on the first day of a week with a list; the week so far shows any day.
+        boolean lookBack = days.recent(7).stream().noneMatch(day -> day.day().isBefore(date) && !day.day().isBefore(monday));
+        Optional<Week> week = lookBack ? week(today, monday.minusWeeks(1), monday.atStartOfDay(zone).toInstant(), records, zone) : Optional.empty();
+        return new Recap(day(today, date, records, zone), week, week(today, monday, clock.instant(), records, zone));
     }
 
     private Optional<Day> day(AgendaView today, LocalDate date, List<GainRecord> records, ZoneId zone)
@@ -182,14 +190,10 @@ public class AgendaRecaps
         return Optional.of(new Day(today.day(), days.find(date).flatMap(AgendaDay::worth), lines, grew));
     }
 
-    private Optional<Week> week(AgendaView today, LocalDate date, List<GainRecord> records, ZoneId zone)
+    /** The week from its Monday, up to the end given, when it finished any work. */
+    private Optional<Week> week(AgendaView today, LocalDate monday, Instant end, List<GainRecord> records, ZoneId zone)
     {
-        LocalDate monday = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-        if (days.recent(7).stream().anyMatch(day -> day.day().isBefore(date) && !day.day().isBefore(monday))) {
-            return Optional.empty();
-        }
-        Instant start = monday.minusWeeks(1).atStartOfDay(zone).toInstant();
-        Instant end = monday.atStartOfDay(zone).toInstant();
+        Instant start = monday.atStartOfDay(zone).toInstant();
         List<GainRecord> finished = records.stream()
                 .filter(record -> !record.gain().at().isBefore(start) && record.gain().at().isBefore(end))
                 .filter(record -> record.gain().kind() != Gain.Kind.LEARNED && record.gain().kind() != Gain.Kind.ASKED)
@@ -213,11 +217,11 @@ public class AgendaRecaps
                 .sorted(comparing(Milestone::at).reversed())
                 .limit(WEEK_ROWS)
                 .collect(toImmutableList());
-        List<LocalDate> working = Stream.iterate(monday.minusWeeks(1), day -> day.plusDays(1)).limit(7)
+        List<LocalDate> working = Stream.iterate(monday, day -> day.plusDays(1)).limit(7)
                 .filter(day -> settings.schedule().workingDay(day.getDayOfWeek()))
                 .collect(toImmutableList());
-        LocalDate from = working.isEmpty() ? monday.minusWeeks(1) : working.getFirst();
-        LocalDate to = working.isEmpty() ? monday.minusDays(1) : working.getLast();
+        LocalDate from = working.isEmpty() ? monday : working.getFirst();
+        LocalDate to = working.isEmpty() ? monday.plusDays(6) : working.getLast();
         return Optional.of(new Week(from.toString(), to.toString(), count(finished, Gain.Kind.SHIPPED), count(finished, Gain.Kind.UNBLOCKED),
                 count(finished, Gain.Kind.CLOSED), rows, milestones, lesson(today, records)));
     }

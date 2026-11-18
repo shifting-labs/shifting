@@ -1881,6 +1881,9 @@ async function docksOnHome(): Promise<void> {
     assert(selected(view.host) === 'All' && headers(view.host)[0] === 'Decision · 1 waiting', `The dock opens on All: ${selected(view.host)} ${JSON.stringify(headers(view.host))}`);
     const root = document.documentElement;
     assert(root.dataset.assistantDock === 'open' && root.style.getPropertyValue('--assistant-dock-width') === '540px', 'Home makes room for the dock’s 540 px while it shows');
+    pill(view.host, 'today')?.click();
+    await settle();
+    assert(root.dataset.assistantView === 'today', `Home marks the door to the view the dock shows: ${root.dataset.assistantView}`);
     // Dragging the edge left widens the dock in steps of 10 px, no wider than 760 px, and the width stays once the drag ends.
     const edge = element<HTMLElement>('.assistant-dock-edge', panel, 'The dock’s edge can be dragged');
     edge.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 600 }));
@@ -1900,7 +1903,8 @@ async function docksOnHome(): Promise<void> {
     assert(Number(view.calls.closed) === 1, 'Its close button closes it');
     view.render(false);
     await settle();
-    assert(root.dataset.assistantDock === undefined && root.style.getPropertyValue('--assistant-dock-width') === '', 'Closed, it gives the room back');
+    assert(root.dataset.assistantDock === undefined && root.style.getPropertyValue('--assistant-dock-width') === '' && root.dataset.assistantView === undefined,
+      'Closed, it gives the room back');
   }
   finally { docked = false; view.dispose(); }
 }
@@ -2009,8 +2013,8 @@ async function recapsTheDayAndTheWeek(): Promise<void> {
   const rated: unknown[] = [];
   const marked: unknown[] = [];
   const day = mount(VIEW, 0, [], [], undefined, undefined, {
-    getRecap: async () => ({ day: DAY_RECAP, week: null }),
-    rateDay: async (worth: boolean | null) => { rated.push(worth); return { day: { ...DAY_RECAP, worth }, week: null }; },
+    getRecap: async () => ({ day: DAY_RECAP, week: null, thisWeek: null }),
+    rateDay: async (worth: boolean | null) => { rated.push(worth); return { day: { ...DAY_RECAP, worth }, week: null, thisWeek: null }; },
     markAgendaItem: async (...args: unknown[]) => { marked.push(args); return AGENDA; },
   });
   try {
@@ -2033,7 +2037,7 @@ async function recapsTheDayAndTheWeek(): Promise<void> {
   }
   finally { day.dispose(); }
 
-  const week = mount(VIEW, 0, [], [], undefined, undefined, { getRecap: async () => ({ day: null, week: WEEK_RECAP }) });
+  const week = mount(VIEW, 0, [], [], undefined, undefined, { getRecap: async () => ({ day: null, week: WEEK_RECAP, thisWeek: null }) });
   try {
     await settle();
     pill(week.host, 'all')?.click();
@@ -2048,6 +2052,22 @@ async function recapsTheDayAndTheWeek(): Promise<void> {
     assert(look.querySelector('.recap-lesson__touch')?.textContent === '#31377', 'The lesson names the open pick it touches');
   }
   finally { week.dispose(); }
+
+  // Any other day, Home's week door opens this week so far, with today's picks under it.
+  const soFar = mount(VIEW, 0, [], [], undefined, undefined, { getRecap: async () => ({ day: null, week: null, thisWeek: WEEK_RECAP }) });
+  try {
+    await settle();
+    soFar.render(true, { view: 'week' });
+    await settle();
+    const card = element<HTMLElement>('.recap', soFar.host, 'The week door opens the week');
+    assert(card.querySelector('.recap-card__title')?.textContent === 'This week · 5–9 Oct' && card.querySelector('.today-head')?.textContent?.includes('so far') === true,
+      `It is this week so far: ${card.querySelector('.recap-card__title')?.textContent}`);
+    assert(soFar.host.querySelector('.today-picks') !== null && selected(soFar.host) === undefined, 'Today\'s picks follow, and no pill is open');
+    pill(soFar.host, 'all')?.click();
+    await settle();
+    assert(soFar.host.querySelector('.recap') === null, 'All keeps the week to its first day');
+  }
+  finally { soFar.dispose(); }
 }
 
 export async function run(): Promise<{ name: string; error?: string }[]> {
@@ -2199,7 +2219,8 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
   const recap = name === 'recap' || name === 'week';
   const mounted = name === 'clear' ? mount(VIEW, 0, [], [], undefined, undefined,
     { listAssistantConversations: async () => [{ id: 'c-last', title: 'What needs my attention first?', updatedAt: new Date().toISOString(), running: false }] })
-    : recap ? mount(VIEW, 0, [], [], undefined, undefined, { getRecap: async () => ({ day: name === 'recap' ? DAY_RECAP : null, week: name === 'week' ? WEEK_RECAP : null }) })
+    : recap ? mount(VIEW, 0, [], [], undefined, undefined,
+      { getRecap: async () => ({ day: name === 'recap' ? DAY_RECAP : null, week: name === 'week' ? WEEK_RECAP : null, thisWeek: null }) })
       : name === 'growth' || name === 'medal' ? mount(VIEW, 0, [], [], undefined, undefined, { getGrowth: async () => GROWTH, seeMedals: async () => GROWTH })
       : mount(VIEW, 0, [...approvals, ...results], [RUNNING], undefined, undefined, work);
   preview = mounted;
@@ -2218,7 +2239,7 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
       { key: 'owner/repo:plugin/storage', folder: 'plugin/storage', name: null, share: 42, trend: 'rising', opened: 3, reviewed: 6, merged: 2, level: 'regular' },
       { key: 'owner/repo:plugin/catalog', folder: 'plugin/catalog', name: null, share: 21, trend: 'steady', opened: 1, reviewed: 3, merged: 1, level: 'contributor' }] };
     flushSync(() => root.render(<main className="home-main" style={{ padding: 28, maxWidth: 760 }}><div className="mw-home">
-      <AssistantDoors lately={lately} agenda={AGENDA} work={items} /><HomeComposer /></div></main>));
+      <AssistantDoors lately={lately} agenda={AGENDA} work={items} recap={{ day: null, week: null, thisWeek: WEEK_RECAP }} /><HomeComposer /></div></main>));
     preview = { dispose };
   }
   else mounted.render(true, name === 'landing' || name === 'clear' ? undefined : { view: recap ? 'all' : name });

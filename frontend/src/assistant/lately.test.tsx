@@ -13,7 +13,7 @@
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import type { AgendaDto, AgendaItemDto, LatelyAreaDto, LatelyDto } from '../types';
+import type { AgendaDto, AgendaItemDto, LatelyAreaDto, LatelyDto, RecapLineDto, RecapWeekDto } from '../types';
 import AssistantDoors, { reviewsWaiting, shareStrip } from '../home/AssistantDoors';
 import { LatelyBlock, type Thread } from './Lately';
 
@@ -41,11 +41,23 @@ describe('the doors on Home', () => {
   });
 
   it('shows today as squares with done over all, and All caught up when nothing was picked', () => {
-    const html = renderToStaticMarkup(<AssistantDoors lately={null} agenda={agenda([pick('a', 'done', 'merge'), pick('b', 'open', 'review'), pick('c', 'tomorrow', 'review')])} work={[]} />);
+    const html = renderToStaticMarkup(<AssistantDoors lately={null} agenda={agenda([pick('a', 'done', 'merge'), pick('b', 'open', 'review'), pick('c', 'tomorrow', 'review')])} work={[]}
+      recap={null} />);
     expect(html).toContain('<span class="is-done"></span><span class="is-open"></span><span class="is-tomorrow"></span>');
     expect(html).toContain('Today<span class="assistant-door__count">1/3</span>');
     expect(html).not.toContain('My work');
-    expect(renderToStaticMarkup(<AssistantDoors lately={null} agenda={agenda([])} work={[]} />)).toContain('All caught up');
+    expect(renderToStaticMarkup(<AssistantDoors lately={null} agenda={agenda([])} work={[]} recap={null} />)).toContain('All caught up');
+  });
+
+  it('opens the week from a door of bars, one per finished item and taller with effort: last week on its first look, else this week', () => {
+    const line = (effort: number): RecapLineDto => ({ kind: 'shipped', title: 'Title', subject: 'owner/repo#1', effort, facts: null });
+    const week: RecapWeekDto = { from: '2026-11-16', to: '2026-11-20', shipped: 3, unblocked: 0, closed: 0, milestones: [], lesson: null,
+      areas: [{ area: 'owner/repo:plugin/storage', level: 'regular', finished: [line(2), line(12)] }, { area: 'owner/repo:plugin/catalog', level: 'new', finished: [line(5)] }] };
+    const doors = (recap: Parameters<typeof AssistantDoors>[0]['recap']) => renderToStaticMarkup(<AssistantDoors lately={null} agenda={null} work={[]} recap={recap} />);
+    const html = doors({ day: null, week: null, thisWeek: week });
+    expect(html).toContain('<span class="assistant-door__bars" aria-hidden="true"><span style="height:12px"></span><span style="height:9px"></span><span style="height:6px"></span></span>This week');
+    expect(doors({ day: null, week, thisWeek: week })).toContain('Last week');
+    expect(doors({ day: null, week: null, thisWeek: null })).not.toContain('assistant-door__bars');
   });
 });
 
@@ -73,6 +85,9 @@ describe('Lately', () => {
   it('says nothing waits, and what comes before any finished work', () => {
     const quiet = renderToStaticMarkup(<LatelyBlock lately={lately} threads={[]} />);
     expect(quiet).toContain('Nothing needs you right now.');
-    expect(renderToStaticMarkup(<LatelyBlock lately={{ summary: null, areas: [] }} threads={[]} />)).toContain('Nothing finished yet.');
+    const empty = renderToStaticMarkup(<LatelyBlock lately={{ summary: null, areas: [] }} threads={[]} />);
+    expect(empty).toContain('Nothing finished yet.');
+    expect(empty).toContain('<span class="today-head__date">nothing yet</span>');
+    expect(quiet).toContain('<span class="today-head__date">14 days</span>');
   });
 });
