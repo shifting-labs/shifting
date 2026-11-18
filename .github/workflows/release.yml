@@ -80,7 +80,7 @@ jobs:
           APPLE_API_ISSUER: ${{ vars.APPLE_API_ISSUER }}
         run: bash scripts/prepare-macos-signing.sh
 
-      # Forge's generateAssets hook builds the backend JAR without tests,
+      # Forge's packaging hook builds the backend JAR without tests,
       # so we don't need a separate backend build step here.
       - name: Build Mac installers (DMG + ZIP)
         working-directory: frontend

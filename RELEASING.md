@@ -79,9 +79,9 @@ any tag matching `v*`:
 2. Installs JDK 25 LTS + the Node 24 LTS version pinned in `.nvmrc`.
 3. Imports the signing certificate and notarization key into a
    temporary keychain.
-4. Runs `npm ci` then `npm run make`. The `generateAssets` Forge hook
+4. Runs `npm ci` then `npm run make`. The Forge packaging hook
    builds the Spring Boot JAR without tests, Checkstyle or license
-   checks if it's missing; CI runs those gates. Forge signs the app
+   checks; CI runs those gates. Forge signs the app
    and staples its notarization ticket.
 5. Checks the signature, ticket, and Gatekeeper on the app and the
    app inside the ZIP, then signs, notarizes, and staples the DMG.

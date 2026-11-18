@@ -133,7 +133,6 @@ if [[ ! -d "$ROOT/frontend/node_modules" ]]; then
   ( cd "$ROOT/frontend" && npm install )
 fi
 
-node "$ROOT/scripts/ide-bundle.mjs"
 export BYTEQUAY_IDE_HOME="$ROOT/frontend/vendor/ide"
 
 echo "[dev] building backend..."

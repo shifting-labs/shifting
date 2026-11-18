@@ -58,6 +58,17 @@ const config: ForgeConfig = {
   hooks: {
     prePackage: async (_config, platform, arch) => {
       const root = join(__dirname, '..');
+      // A previous build can leave an old JAR or deleted classes in target. CI runs the backend gates separately.
+      // skipTests still builds the test jars that other modules depend on.
+      // eslint-disable-next-line no-console
+      console.log('[forge] building backend JAR…');
+      execSync('mvn -B -q -DskipTests -Dcheckstyle.skip=true -Dlicense.skip=true clean package', {
+        cwd: join(root, 'backend'),
+        stdio: 'inherit',
+      });
+      if (process.env.BYTEQUAY_SIGN_RELEASE === '1') {
+        execFileSync('bash', ['scripts/sign-backend-macos.sh', BACKEND_JAR], { cwd: root, stdio: 'inherit' });
+      }
       execFileSync(process.execPath, ['scripts/java-runtime.mjs', `${platform}-${arch}`], { cwd: root, stdio: 'inherit' });
       // Asset generation may have skipped the helper for lack of the macOS 26 SDK; a package must not.
       execFileSync(process.execPath, ['scripts/dictation-helper.mjs', `${platform}-${arch}`], { cwd: root, stdio: 'inherit' });
@@ -77,24 +88,12 @@ const config: ForgeConfig = {
       }
       chmodSync(join(target, prebuild, 'spawn-helper'), 0o755);
     },
-    // Clean first: another branch may have left an old JAR or deleted classes/resources in target.
-    // CI runs the full backend gates separately, so packaging skips tests, Checkstyle and license checks.
-    // skipTests still builds the test jars that other modules depend on; maven.test.skip would not.
     generateAssets: async (_config, platform, arch) => {
       const root = join(__dirname, '..');
       execFileSync(process.execPath, ['scripts/ide-bundle.mjs', `${platform}-${arch}`], { cwd: root, stdio: 'inherit' });
       execFileSync(process.execPath, ['scripts/lab-runtime.mjs', `${platform}-${arch}`], { cwd: root, stdio: 'inherit' });
       execFileSync(process.execPath, ['scripts/dictation-helper.mjs', `${platform}-${arch}`, '--optional'], { cwd: root, stdio: 'inherit' });
       execFileSync(process.execPath, ['scripts/companion-helper.mjs', `${platform}-${arch}`, '--optional'], { cwd: root, stdio: 'inherit' });
-      // eslint-disable-next-line no-console
-      console.log('[forge] building backend JAR…');
-      execSync('mvn -B -q -DskipTests -Dcheckstyle.skip=true -Dlicense.skip=true clean package', {
-        cwd: join(__dirname, '..', 'backend'),
-        stdio: 'inherit',
-      });
-      if (process.env.BYTEQUAY_SIGN_RELEASE === '1') {
-        execFileSync('bash', ['scripts/sign-backend-macos.sh', BACKEND_JAR], { cwd: root, stdio: 'inherit' });
-      }
     },
   },
   // N-API prebuilds load in any Electron, so nothing is rebuilt against its headers.
