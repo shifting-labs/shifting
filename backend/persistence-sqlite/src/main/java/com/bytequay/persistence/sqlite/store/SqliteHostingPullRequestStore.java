@@ -29,12 +29,14 @@ import com.bytequay.persistence.sqlite.repository.HostingRepositoryJpaRepository
 import com.bytequay.persistence.sqlite.repository.PullRequestJpaRepository;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Lists;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -45,6 +47,7 @@ import static com.bytequay.core.domain.Checks.checkOptionalText;
 import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.mapping;
@@ -55,6 +58,8 @@ import static java.util.stream.Collectors.toSet;
 public class SqliteHostingPullRequestStore
         implements HostingPullRequestStore
 {
+    private static final int PAGE_BATCH_SIZE = 500;
+
     private final HostingAccountJpaRepository accounts;
     private final HostingRepositoryJpaRepository repositories;
     private final PullRequestJpaRepository requests;
@@ -88,7 +93,8 @@ public class SqliteHostingPullRequestStore
         requireNonNull(validatedAt, "validatedAt is null");
         checkText(credentialScope, "credentialScope");
         Target target = target(accountId, repositoryId);
-        PullRequestEntity request = request(target, pullRequest, validatedAt, validatedAt);
+        Optional<PullRequestEntity> stored = requests.findByHostingRepositoryIdAndNumber(repositoryId, pullRequest.number());
+        PullRequestEntity request = request(target, pullRequest, stored, validatedAt, validatedAt);
         HostingPullRequestSnapshotEntity snapshot = snapshots.findByAccountIdAndRequestHostingRepositoryIdAndRequestNumber(accountId, repositoryId, pullRequest.number())
                 .orElseGet(() -> new HostingPullRequestSnapshotEntity(request, target.account()));
         snapshot.update(new HostingPullRequestSnapshot(request.hostingIdentity(), accountId, credentialScope, pullRequest, detail, etag, validatedAt));
@@ -115,10 +121,27 @@ public class SqliteHostingPullRequestStore
         checkText(credentialScope, "credentialScope");
         // The wall clock at storage time, which is all the stamp records; this store reads no other time.
         Instant storedAt = Instant.now();
-        for (FetchedPullRequest pullRequest : pullRequests) {
-            PullRequestEntity request = request(target, pullRequest, pullRequest.updatedAt(), storedAt);
-            HostingPullRequestSnapshotEntity snapshot = snapshots.findByAccountIdAndRequestHostingRepositoryIdAndRequestNumber(accountId, repositoryId, pullRequest.number())
-                    .orElseGet(() -> new HostingPullRequestSnapshotEntity(request, target.account()));
+        for (List<FetchedPullRequest> batch : Lists.partition(pullRequests, PAGE_BATCH_SIZE)) {
+            saveBatch(target, credentialScope, batch, storedAt);
+        }
+    }
+
+    private void saveBatch(Target target, String credentialScope, List<FetchedPullRequest> batch, Instant storedAt)
+    {
+        Set<Integer> numbers = batch.stream().map(FetchedPullRequest::number).collect(toImmutableSet());
+        List<PullRequestEntity> stored = requests.findByHostingRepositoryIdAndNumberIn(target.repository().getId(), numbers);
+        Map<Integer, PullRequestEntity> byNumber = new HashMap<>();
+        stored.forEach(row -> byNumber.put(row.getNumber(), row));
+        Map<Long, HostingPullRequestSnapshotEntity> byRequestId = new HashMap<>();
+        if (!stored.isEmpty()) {
+            List<Long> requestIds = stored.stream().map(PullRequestEntity::getId).collect(toImmutableList());
+            snapshots.findByAccountIdAndRequestIdIn(target.account().getId(), requestIds)
+                    .forEach(row -> byRequestId.put(row.requestId(), row));
+        }
+        for (FetchedPullRequest pullRequest : batch) {
+            PullRequestEntity request = request(target, pullRequest, Optional.ofNullable(byNumber.get(pullRequest.number())), pullRequest.updatedAt(), storedAt);
+            byNumber.put(pullRequest.number(), request);
+            HostingPullRequestSnapshotEntity snapshot = byRequestId.computeIfAbsent(request.getId(), ignored -> new HostingPullRequestSnapshotEntity(request, target.account()));
             snapshot.updateSummary(credentialScope, pullRequest);
             snapshots.save(snapshot);
         }
@@ -155,10 +178,9 @@ public class SqliteHostingPullRequestStore
                 .collect(groupingBy(ReadingAccount::getRequestId, mapping(ReadingAccount::getAccountId, toSet())));
     }
 
-    private PullRequestEntity request(Target target, FetchedPullRequest pullRequest, Instant observedAt, Instant storedAt)
+    private PullRequestEntity request(Target target, FetchedPullRequest pullRequest, Optional<PullRequestEntity> stored, Instant observedAt, Instant storedAt)
     {
         checkArgument(pullRequest.number() > 0, "number must be positive");
-        Optional<PullRequestEntity> stored = requests.findByHostingRepositoryIdAndNumber(target.repository().getId(), pullRequest.number());
         Instant previousUpdatedAt = stored.map(PullRequestEntity::getUpdatedAt).orElse(null);
         PullRequestEntity request = stored.orElseGet(() -> {
             PullRequestEntity created = PullRequestEntity.from(pullRequest, observedAt);

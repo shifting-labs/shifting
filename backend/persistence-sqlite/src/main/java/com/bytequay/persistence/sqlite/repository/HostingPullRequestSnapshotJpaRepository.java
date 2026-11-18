@@ -29,6 +29,8 @@ public interface HostingPullRequestSnapshotJpaRepository
 {
     Optional<HostingPullRequestSnapshotEntity> findByAccountIdAndRequestHostingRepositoryIdAndRequestNumber(long accountId, long repositoryId, int number);
 
+    List<HostingPullRequestSnapshotEntity> findByAccountIdAndRequestIdIn(long accountId, Collection<Long> requestIds);
+
     Slice<HostingPullRequestSnapshotEntity> findByAccountIdAndRequestHostingRepositoryIdAndCredentialScope(long accountId, long repositoryId, String scope, Pageable pageable);
 
     void deleteByRequestHostingRepositoryIdAndRequestNumber(long repositoryId, int number);

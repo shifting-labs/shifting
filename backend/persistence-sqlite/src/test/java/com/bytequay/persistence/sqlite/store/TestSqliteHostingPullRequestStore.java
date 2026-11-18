@@ -38,6 +38,8 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import jakarta.persistence.EntityManager;
+import org.hibernate.Session;
+import org.hibernate.SessionEventListener;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -52,9 +54,13 @@ import java.util.Optional;
 import static com.bytequay.core.hosting.HostingProvider.GITHUB;
 import static com.bytequay.core.hosting.HostingProvider.GITLAB;
 import static com.bytequay.core.hosting.HostingPullRequestSnapshot.CONNECTED_ACCOUNT;
+import static java.util.Collections.nCopies;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.atMost;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 class TestSqliteHostingPullRequestStore
         extends AbstractTestTransactionalSqliteStore
@@ -138,6 +144,32 @@ class TestSqliteHostingPullRequestStore
         assertThat(store.find(scope.account().id(), scope.repository().id(), 7)).contains(fetched);
         assertThat(requests.count()).isEqualTo(3);
         assertThat(snapshots.count()).isEqualTo(3);
+    }
+
+    @Test
+    void appliesRepeatedNumbersInPageOrderAcrossBatches()
+    {
+        Scope scope = scope(GITHUB, "https://github.com");
+        FetchedPullRequest first = pullRequest(scope, 42, 7, "First", NOW);
+        FetchedPullRequest newest = pullRequest(scope, 42, 7, "Newest", NOW.plusSeconds(5));
+        FetchedPullRequest equalTime = pullRequest(scope, 42, 7, "Same version", newest.updatedAt());
+        FetchedPullRequest stale = pullRequest(scope, 42, 7, "Older", NOW.minusSeconds(5));
+        SessionEventListener statements = mock();
+        entities.unwrap(Session.class).addEventListeners(statements);
+        store.savePage(scope.account().id(), scope.repository().id(), CONNECTED_ACCOUNT, ImmutableList.<FetchedPullRequest>builder()
+                .add(first)
+                .addAll(nCopies(499, newest))
+                .add(equalTime, stale)
+                .build());
+        entities.flush();
+        // Allow for both batches, their writes and generated IDs while catching a lookup for each input row.
+        verify(statements, atMost(20)).jdbcPrepareStatementStart();
+        entities.clear();
+
+        assertThat(requests.findByHostingRepositoryIdAndNumber(scope.repository().id(), 7).map(PullRequestEntity::getTitle)).contains(equalTime.title());
+        assertThat(store.findPage(scope.account().id(), scope.repository().id(), CONNECTED_ACCOUNT, 1, 100).items()).containsExactly(stale);
+        assertThat(requests.count()).isOne();
+        assertThat(snapshots.count()).isOne();
     }
 
     @Test

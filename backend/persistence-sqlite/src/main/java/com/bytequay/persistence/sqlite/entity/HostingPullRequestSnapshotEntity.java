@@ -95,6 +95,11 @@ public class HostingPullRequestSnapshotEntity
         updatedAt = summary.updatedAt();
     }
 
+    public long requestId()
+    {
+        return request.getId();
+    }
+
     public FetchedPullRequest summary()
     {
         return pullRequest;
