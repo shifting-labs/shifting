@@ -22,7 +22,6 @@ import com.bytequay.core.domain.PrDetailFreshness;
 import com.bytequay.core.domain.PrStateSummary;
 import com.bytequay.core.domain.PrTimelineEntry;
 import com.bytequay.core.domain.PrTimelineEvent;
-import com.bytequay.core.domain.PullRequestRef;
 import com.bytequay.core.domain.StoredPrDetail;
 
 import java.time.Instant;
@@ -106,5 +105,5 @@ public interface PrDetailStore
     void updateDiscussionEtags(long prId, Map<String, String> etags);
 
     /** Records or returns one local timeline event identified by its stable local event key. */
-    PrTimelineEvent recordLocalTimelineEvent(PullRequestRef pullRequest, PrTimelineEvent event);
+    PrTimelineEvent recordLocalTimelineEvent(long hostingRepositoryId, int number, PrTimelineEvent event);
 }

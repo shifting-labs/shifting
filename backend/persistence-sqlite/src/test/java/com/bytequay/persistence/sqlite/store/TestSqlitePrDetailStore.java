@@ -69,6 +69,7 @@ class TestSqlitePrDetailStore
     private static final Instant NOW = Instant.parse("2026-08-18T00:00:00Z");
 
     private long prId;
+    private long hostingRepositoryId;
 
     @Autowired
     private SqlitePrDetailStore store;
@@ -107,10 +108,17 @@ class TestSqlitePrDetailStore
     @BeforeEach
     void seedPullRequest()
     {
+        PullRequestEntity row = seedPullRequest(HostingServer.GITHUB_COM);
+        prId = row.getId();
+        hostingRepositoryId = row.getHostingRepository().getId();
+    }
+
+    private PullRequestEntity seedPullRequest(HostingServer server)
+    {
         String path = PULL_REQUEST.repoFullName();
-        HostingInstance instance = identities.upsertInstance(new HostingServer(GITHUB, URI.create("https://github.com"), URI.create("https://api.github.com")));
-        HostingRepository repository = identities.upsertRepository(instance.id(), new RemoteHostingRepository("1", path, URI.create("https://github.com/" + path),
-                URI.create("https://github.com/" + path + ".git"), Optional.empty(), Optional.of("main")));
+        HostingInstance instance = identities.upsertInstance(server);
+        HostingRepository repository = identities.upsertRepository(instance.id(), new RemoteHostingRepository("1", path, server.webBaseUrl().resolve("/" + path),
+                server.webBaseUrl().resolve("/" + path + ".git"), Optional.empty(), Optional.of("main")));
         PullRequestEntity pullRequest = new PullRequestEntity();
         pullRequest.setHostingRepository(repositories.getReferenceById(repository.id()));
         pullRequest.setRepo(path);
@@ -120,14 +128,14 @@ class TestSqlitePrDetailStore
         pullRequest.setLabels(ImmutableList.of());
         pullRequest.setLabelColors(ImmutableMap.of());
         pullRequest.setSyncedAt(NOW);
-        prId = pullRequests.saveAndFlush(pullRequest).getId();
+        return pullRequests.saveAndFlush(pullRequest);
     }
 
     @Test
     void discussionPagesAreNewestFirstAndKeepStableIdentities()
     {
         for (int index = 0; index < 5; index++) {
-            store.recordLocalTimelineEvent(PULL_REQUEST, new PrTimelineEvent(null, "commented", "alice", NOW.plusSeconds(index), "Comment " + index,
+            store.recordLocalTimelineEvent(hostingRepositoryId, PULL_REQUEST.number(), new PrTimelineEvent(null, "commented", "alice", NOW.plusSeconds(index), "Comment " + index,
                     Optional.of("companion-test-" + index)));
         }
         var first = store.timelinePage(prId, 0, 2);
@@ -290,7 +298,8 @@ class TestSqlitePrDetailStore
                 new PrTimelineEvent(4L, "subscribed", "viewer", NOW.plusSeconds(3), null, Optional.empty()),
                 new PrTimelineEvent(5L, "unsubscribed", "viewer", NOW.plusSeconds(4), null, Optional.empty()),
                 remote(6, null))));
-        store.recordLocalTimelineEvent(PULL_REQUEST, new PrTimelineEvent(null, "ci_autofix", "viewer", NOW.plusSeconds(5), "local work", Optional.of("local:activity")));
+        store.recordLocalTimelineEvent(hostingRepositoryId, PULL_REQUEST.number(),
+                new PrTimelineEvent(null, "ci_autofix", "viewer", NOW.plusSeconds(5), "local work", Optional.of("local:activity")));
         store.save(prId + 100, detail(remote(7, NOW.plusSeconds(6))));
 
         assertThat(store.findLatestActivities(ImmutableSet.of(prId, prId + 200)))
@@ -393,8 +402,8 @@ class TestSqlitePrDetailStore
         store.save(prId, detail(remote(1, NOW.plusSeconds(2))));
         PrTimelineEvent local = new PrTimelineEvent(null, "ci_autofix", "author", NOW.plusSeconds(1), "verified push facts", Optional.of("ci-autofix:run:attempt:sha"));
 
-        assertThat(store.recordLocalTimelineEvent(PULL_REQUEST, local)).isEqualTo(local);
-        assertThat(store.recordLocalTimelineEvent(PULL_REQUEST, local)).isEqualTo(local);
+        assertThat(store.recordLocalTimelineEvent(hostingRepositoryId, PULL_REQUEST.number(), local)).isEqualTo(local);
+        assertThat(store.recordLocalTimelineEvent(hostingRepositoryId, PULL_REQUEST.number(), local)).isEqualTo(local);
         assertThat(timeline.count()).isEqualTo(2);
 
         store.save(prId, detail(remote(2, NOW.plusSeconds(3))));
@@ -402,6 +411,18 @@ class TestSqlitePrDetailStore
         assertThat(store.find(prId).orElseThrow().timeline())
                 .extracting(PrTimelineEvent::localEventKey)
                 .containsExactly(Optional.of("ci-autofix:run:attempt:sha"), Optional.empty());
+    }
+
+    @Test
+    void localEventsUseTheRepositoryIdentityWhenAnotherServerHasTheSamePathAndNumber()
+    {
+        PullRequestEntity other = seedPullRequest(new HostingServer(GITHUB, URI.create("https://git.example.test"), URI.create("https://git.example.test/api")));
+        PrTimelineEvent local = new PrTimelineEvent(null, "ci_autofix", "author", NOW, "this server's push", Optional.of("ci-autofix:server"));
+
+        store.recordLocalTimelineEvent(other.getHostingRepository().getId(), PULL_REQUEST.number(), local);
+
+        assertThat(timeline.findByPrIdOrderByTimestampAscIdAsc(prId)).isEmpty();
+        assertThat(timeline.findByPrIdOrderByTimestampAscIdAsc(other.getId())).hasSize(1);
     }
 
     @Test
@@ -413,8 +434,8 @@ class TestSqlitePrDetailStore
         PrTimelineEvent localSecond = new PrTimelineEvent(null, "ci_autofix", "author", NOW, "started", Optional.of("ci-autofix:precision:second"));
         PrTimelineEvent localMillis = new PrTimelineEvent(
                 null, "ci_autofix", "author", NOW.plusMillis(123), "finished", Optional.of("ci-autofix:precision:millis"));
-        store.recordLocalTimelineEvent(PULL_REQUEST, localMillis);
-        store.recordLocalTimelineEvent(PULL_REQUEST, localSecond);
+        store.recordLocalTimelineEvent(hostingRepositoryId, PULL_REQUEST.number(), localMillis);
+        store.recordLocalTimelineEvent(hostingRepositoryId, PULL_REQUEST.number(), localSecond);
 
         assertThat(store.find(prId).orElseThrow().timeline()).containsExactly(localSecond, remoteNanos, localMillis, remoteMicros);
     }
@@ -425,7 +446,7 @@ class TestSqlitePrDetailStore
         PrTimelineEvent first = remote(1, NOW);
         store.save(prId, detail(first));
         PrTimelineEvent local = new PrTimelineEvent(null, "ci_autofix", "author", NOW.plusSeconds(1), "verified push facts", Optional.of("ci-autofix:patch:sha"));
-        store.recordLocalTimelineEvent(PULL_REQUEST, local);
+        store.recordLocalTimelineEvent(hostingRepositoryId, PULL_REQUEST.number(), local);
 
         StoredPrDetail cached = store.find(prId).orElseThrow();
         PrTimelineEvent second = remote(2, NOW.plusSeconds(2));

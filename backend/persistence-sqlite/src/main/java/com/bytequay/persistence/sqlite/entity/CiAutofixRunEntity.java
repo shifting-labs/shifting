@@ -88,6 +88,7 @@ public class CiAutofixRunEntity
     private String baseRef;
 
     @Column(nullable = false)
+    @Getter
     private String workspaceId;
 
     @Column(nullable = false)
@@ -201,9 +202,15 @@ public class CiAutofixRunEntity
 
     public static CiAutofixRunEntity fromDomain(CiAutofixRun run)
     {
+        return fromDomain(run, run.scope().activeBranchSlot());
+    }
+
+    public static CiAutofixRunEntity fromDomain(CiAutofixRun run, String activeBranchSlot)
+    {
         CiAutofixRunEntity entity = new CiAutofixRunEntity();
         entity.id = run.id().toString();
         entity.version = run.version();
+        entity.activeBranchSlot = activeBranchSlot;
         entity.updateFrom(run);
         return entity;
     }
@@ -232,7 +239,9 @@ public class CiAutofixRunEntity
         parentTaskId = scope.parentTaskId().orElse(null);
         agentTaskId = run.agentTaskId().orElse(null);
         status = run.status();
-        activeBranchSlot = status == Status.FINISHED ? null : scope.activeBranchSlot();
+        if (status == Status.FINISHED) {
+            activeBranchSlot = null;
+        }
         pauseReason = run.pauseReason().orElse(null);
         finishReason = run.finishReason().orElse(null);
         summary = run.summary().orElse(null);

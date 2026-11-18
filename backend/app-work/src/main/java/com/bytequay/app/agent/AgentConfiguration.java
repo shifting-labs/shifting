@@ -140,9 +140,9 @@ public class AgentConfiguration
     @Bean
     public DevelopmentCiOwnership developmentCiOwnership(
             CiAutofixStore store, AgentTaskStore tasks, AgentTurnStore turns, PullRequestTaskStore assignments, PullRequestStore pullRequests,
-            AgentEventService events, AgentRuntimeRegistry runtimes)
+            WorkspaceStore workspaces, AgentEventService events, AgentRuntimeRegistry runtimes)
     {
-        return new DevelopmentCiOwnership(store, tasks, turns, assignments, pullRequests, events, runtimes);
+        return new DevelopmentCiOwnership(store, tasks, turns, assignments, pullRequests, workspaces, events, runtimes);
     }
 
     @Bean(destroyMethod = "close")

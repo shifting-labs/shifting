@@ -261,6 +261,7 @@ class TestCiAutofixService
         when(ci.deliveryChecks(any(), anyInt())).thenAnswer(_ -> deliveryChecks(true, ImmutableList.of(), ImmutableList.of()));
         when(hosting.captureRead("workspace-1")).thenReturn(route("author"));
         when(hosting.storedRead("workspace-1")).thenReturn(route("author"));
+        when(hosting.cachedRepositoryId("workspace-1")).thenReturn(Optional.of(route("author").repository().id()));
         when(workspaceStore.findById("workspace-1")).thenReturn(Optional.of(workspace()));
         AgentCapabilities capabilities = new AgentCapabilities(false, false, false, Set.of(AgentPermissionPolicy.CI_AUTOFIX), Set.of());
         AgentProviderStatus providerStatus = new AgentProviderStatus(AgentLaneId.CLAUDE_CLI, AgentProviderStatus.Readiness.READY, Optional.of("test"), "ready", capabilities);
@@ -314,7 +315,7 @@ class TestCiAutofixService
         turnStore = mock(AgentTurnStore.class);
         runtimes = new AgentRuntimeRegistry(mock(AgentTaskStore.class), ignored -> {}, ignored -> false, true);
         ownership = new DevelopmentCiOwnership(store, taskStore, turnStore, mock(PullRequestTaskStore.class), mock(PullRequestStore.class),
-                eventService, runtimes);
+                workspaceStore, eventService, runtimes);
         service = service(store, Clock.fixed(NOW, ZoneOffset.UTC), ownership);
     }
 
@@ -2718,7 +2719,7 @@ class TestCiAutofixService
     private CiAutofixService service(InMemoryCiAutofixStore requestedStore, Clock requestedClock)
     {
         return service(requestedStore, requestedClock, new DevelopmentCiOwnership(requestedStore, taskStore, turnStore,
-                mock(PullRequestTaskStore.class), mock(PullRequestStore.class), eventService, runtimes));
+                mock(PullRequestTaskStore.class), mock(PullRequestStore.class), workspaceStore, eventService, runtimes));
     }
 
     private CiAutofixService service(InMemoryCiAutofixStore requestedStore, Clock requestedClock, DevelopmentCiOwnership requestedOwnership)

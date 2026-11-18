@@ -34,6 +34,7 @@ import com.bytequay.core.ci.CiAutofixStore;
 import com.bytequay.core.domain.PullRequestTask;
 import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.PullRequestTaskStore;
+import com.bytequay.core.store.WorkspaceStore;
 import com.google.common.collect.ImmutableList;
 
 import java.time.Instant;
@@ -71,19 +72,21 @@ public final class DevelopmentCiOwnership
     private final AgentTurnStore turns;
     private final PullRequestTaskStore assignments;
     private final PullRequestStore pullRequests;
+    private final WorkspaceStore workspaces;
     private final AgentEventService events;
     private final AgentRuntimeRegistry runtimes;
     private final Set<CiAutofixRunId> revoked = ConcurrentHashMap.newKeySet();
     private final ConcurrentMap<CiAutofixRunId, Object> monitors = new ConcurrentHashMap<>();
 
     public DevelopmentCiOwnership(CiAutofixStore store, AgentTaskStore tasks, AgentTurnStore turns, PullRequestTaskStore assignments, PullRequestStore pullRequests,
-            AgentEventService events, AgentRuntimeRegistry runtimes)
+            WorkspaceStore workspaces, AgentEventService events, AgentRuntimeRegistry runtimes)
     {
         this.store = requireNonNull(store, "store is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.turns = requireNonNull(turns, "turns is null");
         this.assignments = requireNonNull(assignments, "assignments is null");
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
+        this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.events = requireNonNull(events, "events is null");
         this.runtimes = requireNonNull(runtimes, "runtimes is null");
     }
@@ -142,7 +145,7 @@ public final class DevelopmentCiOwnership
         }
         var worktree = owner.taskWorktree().orElseThrow();
         Optional<String> assignedBranch = assignment(owner)
-                .flatMap(pr -> pullRequests.findIdByRepoAndNumber(pr.repo(), pr.number()).flatMap(pullRequests::findById))
+                .flatMap(pr -> workspaces.findHostingRepositoryId(pr.workspaceId()).flatMap(id -> pullRequests.findByHostingRepository(id, pr.number())))
                 .flatMap(pr -> Optional.ofNullable(pr.headRef()));
         // The task's own runs only watch CI; a user's turn stops their repairs before it reaches this check. The repair's own task is
         // that writer, and one live run per branch leaves no other.
@@ -150,7 +153,8 @@ public final class DevelopmentCiOwnership
         if (!ownRepair && store.listByParentTaskId(owner.id().toString()).stream().anyMatch(DevelopmentCiOwnership::writing)) {
             throw new AgentConflictException("CI Autofix is still repairing this task branch; wait for it or stop it first");
         }
-        store.findByActiveBranch(worktree.physicalRepository().owner() + "/" + worktree.physicalRepository().name(), assignedBranch.orElse(worktree.generatedBranch()))
+        store.findByActiveBranch(worktree.workspaceId(), worktree.physicalRepository().owner() + "/" + worktree.physicalRepository().name(),
+                        assignedBranch.orElse(worktree.generatedBranch()))
                 .filter(run -> run.scope().parentTaskId().filter(owner.id().toString()::equals).isEmpty())
                 .ifPresent(run -> {
                     throw new AgentConflictException("CI Autofix owns this task branch; stop its run before starting source work");

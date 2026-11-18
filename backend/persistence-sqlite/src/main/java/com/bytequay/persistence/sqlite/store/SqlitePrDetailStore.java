@@ -25,7 +25,6 @@ import com.bytequay.core.domain.PrStateSummary;
 import com.bytequay.core.domain.PrTimelineEntry;
 import com.bytequay.core.domain.PrTimelineEvent;
 import com.bytequay.core.domain.PrTimelinePayload;
-import com.bytequay.core.domain.PullRequestRef;
 import com.bytequay.core.domain.StoredPrDetail;
 import com.bytequay.core.store.PrDetailStore;
 import com.bytequay.persistence.sqlite.converter.InstantToTextConverter;
@@ -414,15 +413,14 @@ public class SqlitePrDetailStore
 
     @Override
     @Transactional
-    public PrTimelineEvent recordLocalTimelineEvent(PullRequestRef pullRequest, PrTimelineEvent event)
+    public PrTimelineEvent recordLocalTimelineEvent(long hostingRepositoryId, int number, PrTimelineEvent event)
     {
-        requireNonNull(pullRequest, "pullRequest is null");
         requireNonNull(event, "event is null");
         String eventKey = event.localEventKey()
                 .orElseThrow(() -> new IllegalArgumentException("local timeline event has no event key"));
-        long prId = pullRequestRepo.findByPath(pullRequest.repoFullName(), pullRequest.number()).stream().findFirst()
+        long prId = pullRequestRepo.findByHostingRepositoryIdAndNumber(hostingRepositoryId, number)
                 .map(PullRequestEntity::getId)
-                .orElseThrow(() -> new IllegalArgumentException("Pull request is not stored: " + pullRequest.fullName()));
+                .orElseThrow(() -> new IllegalArgumentException("Pull request " + number + " is not stored for hosting repository " + hostingRepositoryId));
         timelineRepo.insertLocalEvent(prId, event.event(), event.actor(), InstantToTextConverter.format(event.timestamp()), event.body(), eventKey);
         return timelineRepo.findByPrIdAndLocalEventKey(prId, eventKey)
                 .map(PrTimelineEntity::toDomain)

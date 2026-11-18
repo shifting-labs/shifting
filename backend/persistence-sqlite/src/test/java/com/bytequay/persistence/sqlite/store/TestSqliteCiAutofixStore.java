@@ -43,12 +43,15 @@ import com.bytequay.core.ci.CiDescriptionChange;
 import com.bytequay.core.ci.CiRerunAssessment;
 import com.bytequay.core.domain.PullRequestRef;
 import com.bytequay.core.domain.RepoRef;
+import com.bytequay.core.domain.Workspace;
+import com.bytequay.core.hosting.HostingServer;
 import com.bytequay.core.rebase.BranchRebase;
 import com.bytequay.core.rebase.BranchRebaseId;
 import com.bytequay.core.rebase.BranchRebaseStore;
 import com.bytequay.core.store.StorageException;
 import com.bytequay.persistence.sqlite.entity.CiAutofixAttemptEntity;
 import com.bytequay.persistence.sqlite.entity.CiAutofixRunEntity;
+import com.bytequay.persistence.sqlite.entity.WorkspaceEntity;
 import com.bytequay.persistence.sqlite.repository.CiAutofixAttemptJpaRepository;
 import com.bytequay.persistence.sqlite.repository.CiAutofixRunJpaRepository;
 import com.google.common.collect.ImmutableList;
@@ -62,6 +65,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
+import java.net.URI;
 import java.nio.file.Path;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -69,6 +73,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static com.bytequay.agent.core.AgentTaskFixtures.created;
+import static com.bytequay.core.hosting.HostingProvider.GITLAB;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -267,8 +272,8 @@ class TestSqliteCiAutofixStore
 
         assertThat(store.find(first.id())).contains(first);
         assertThat(store.find(anotherFork.id())).contains(anotherFork);
-        assertThat(store.findByActiveBranch("AUTHOR/SAMPLE", "feature")).contains(first);
-        assertThat(store.findByActiveBranch("upstream/sample", "feature")).isEmpty();
+        assertThat(store.findByActiveBranch(first.scope().workspaceId(), "AUTHOR/SAMPLE", "feature")).contains(first);
+        assertThat(store.findByActiveBranch(first.scope().workspaceId(), "upstream/sample", "feature")).isEmpty();
         assertThat(jdbc.queryForObject("SELECT fork_repository_owner FROM ci_autofix_run WHERE id = ?", String.class, first.id().toString())).isEqualTo("author");
         assertThat(first.scope().physicalRepository()).isEqualTo(RepoRef.of("bytequay", "physical"));
         assertThatThrownBy(() -> store.insert(newRun("same-fork-head", "feature", PullRequestRef.of("another-upstream", "sample", 2), fork, NOW)))
@@ -290,6 +295,33 @@ class TestSqliteCiAutofixStore
 
         assertThatThrownBy(() -> store.find(run.id())).isInstanceOf(StorageException.class)
                 .hasRootCauseInstanceOf(AgentStorageException.class).hasStackTraceContaining("head repository is incomplete");
+    }
+
+    @Test
+    void reservesABranchOnlyWithinItsHostingServerIncludingExistingReservations()
+    {
+        CiAutofixRun original = newRun("original", "shared-branch", NOW);
+        CiAutofixRun otherServer = newRun("other-server", "shared-branch", NOW);
+        CiAutofixRun sameServer = newRun("same-server", "shared-branch", NOW);
+        persistWorkspace(original, 1L, HostingServer.GITHUB_COM);
+        persistWorkspace(sameServer, 2L, HostingServer.GITHUB_COM);
+        persistWorkspace(otherServer, 1L, new HostingServer(GITLAB, URI.create("https://git.example.test"), URI.create("https://git.example.test/api/v4")));
+        runRepository.saveAndFlush(CiAutofixRunEntity.fromDomain(original));
+
+        store.insert(otherServer);
+
+        assertThat(store.findByActiveBranch(otherServer.scope().workspaceId(), otherServer.scope().headRepository().fullName(), "shared-branch")).contains(otherServer);
+        assertThat(store.findByActiveBranch(sameServer.scope().workspaceId(), sameServer.scope().headRepository().fullName(), "shared-branch")).contains(original);
+        assertThatThrownBy(() -> store.insert(sameServer)).isInstanceOf(CiAutofixConflictException.class);
+    }
+
+    private void persistWorkspace(CiAutofixRun run, long remoteId, HostingServer server)
+    {
+        String id = run.scope().workspaceId();
+        RepoRef repository = run.scope().headRepository();
+        entityManager.persist(WorkspaceEntity.fromDomain(new Workspace(id, id, remoteId, repository, Optional.empty(), Optional.empty(), remoteId, repository,
+                Workspace.Topology.DIRECT, "main", server.webBaseUrl() + "/" + repository.fullName() + ".git", Optional.empty(), Optional.empty(),
+                "/tmp/workspaces/" + id, Optional.empty(), Optional.empty(), 0, NOW, NOW, server)));
     }
 
     @Test
@@ -370,7 +402,7 @@ class TestSqliteCiAutofixStore
                 checkout.canonicalWorktree(), "owned-feature", "main", HEAD, BASE, NOW));
 
         assertThat(store.listByParentTaskId(parent.toString())).containsExactly(owned);
-        assertThat(store.findByActiveBranch("BYTEQUAY/SAMPLE", "owned-feature")).contains(owned);
+        assertThat(store.findByActiveBranch(scope.workspaceId(), "BYTEQUAY/SAMPLE", "owned-feature")).contains(owned);
         assertThat(store.listNonFinished(1)).containsExactly(owned);
         assertThat(store.listNonFinished(10)).containsExactly(owned, standalone);
         assertThat(rebases.listRunning(10)).contains(rebase);
@@ -380,7 +412,7 @@ class TestSqliteCiAutofixStore
         CiAutofixRun terminal = store.update(owned.finish(FinishReason.CANCELLED, "Source deleted local child", NOW.plusSeconds(2)));
         assertThat(terminal.agentTaskId()).isEmpty();
         assertThat(store.listByParentTaskId(parent.toString())).containsExactly(terminal);
-        assertThat(store.findByActiveBranch("bytequay/sample", "owned-feature")).isEmpty();
+        assertThat(store.findByActiveBranch(scope.workspaceId(), "bytequay/sample", "owned-feature")).isEmpty();
         assertThat(rebases.listIndependentlyRunning(10)).doesNotContain(rebase);
     }
 

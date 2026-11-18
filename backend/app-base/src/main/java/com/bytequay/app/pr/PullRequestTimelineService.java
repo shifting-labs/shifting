@@ -14,7 +14,6 @@
 package com.bytequay.app.pr;
 
 import com.bytequay.core.domain.PrTimelineEvent;
-import com.bytequay.core.domain.PullRequestRef;
 import com.bytequay.core.store.PrDetailStore;
 import org.springframework.stereotype.Service;
 
@@ -23,6 +22,7 @@ import java.util.Optional;
 
 import static com.bytequay.core.domain.Checks.checkSha;
 import static com.bytequay.core.domain.Checks.checkText;
+import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
 @Service
@@ -42,15 +42,15 @@ public class PullRequestTimelineService
      * timeline and the changed files in the Files tab, so the event names only
      * the push.
      */
-    public void record(PullRequestRef pullRequest, String eventKey, String actor, Instant timestamp, String expectedRemoteSha, String pushedSha)
+    public void record(long hostingRepositoryId, int number, String eventKey, String actor, Instant timestamp, String expectedRemoteSha, String pushedSha)
     {
-        requireNonNull(pullRequest, "pullRequest is null");
+        checkArgument(hostingRepositoryId > 0 && number > 0, "Pull request identity must be positive");
         checkText(eventKey, "eventKey", 200);
         checkText(actor, "actor", 100);
         requireNonNull(timestamp, "timestamp is null");
         checkSha(expectedRemoteSha, "expectedRemoteSha");
         checkSha(pushedSha, "pushedSha");
         String body = "CI Autofix pushed " + pushedSha.substring(0, 7) + " over " + expectedRemoteSha.substring(0, 7);
-        store.recordLocalTimelineEvent(pullRequest, new PrTimelineEvent(null, "ci_autofix", actor, timestamp, body, Optional.of(eventKey)));
+        store.recordLocalTimelineEvent(hostingRepositoryId, number, new PrTimelineEvent(null, "ci_autofix", actor, timestamp, body, Optional.of(eventKey)));
     }
 }

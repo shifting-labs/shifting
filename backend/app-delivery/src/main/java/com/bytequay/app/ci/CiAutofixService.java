@@ -937,8 +937,11 @@ public class CiAutofixService
     private CiAutofixRun recordTimelineEvent(CiAutofixRun run, CiAutofixAttempt attempt, Instant now)
     {
         String eventKey = "ci-autofix:" + run.id() + ":" + attempt.id() + ":" + attempt.pushedSha().orElseThrow();
+        long hostingRepositoryId = hosting.cachedRepositoryId(run.scope().workspaceId())
+                .orElseThrow(() -> new CiAutofixConflictException("The CI Autofix workspace has no stored hosting repository"));
         timelineService.record(
-                run.scope().pullRequest(),
+                hostingRepositoryId,
+                run.scope().pullRequest().number(),
                 eventKey,
                 run.scope().author(),
                 attempt.pushedAt().orElseThrow(),

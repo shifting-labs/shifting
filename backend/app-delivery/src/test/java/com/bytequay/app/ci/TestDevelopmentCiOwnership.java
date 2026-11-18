@@ -47,6 +47,7 @@ import com.bytequay.core.domain.PullRequestTask;
 import com.bytequay.core.domain.RepoRef;
 import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.PullRequestTaskStore;
+import com.bytequay.core.store.WorkspaceStore;
 import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -86,7 +87,8 @@ class TestDevelopmentCiOwnership
     private final PullRequestStore pullRequests = mock(PullRequestStore.class);
     private final AgentEventService events = mock(AgentEventService.class);
     private final AgentRuntimeRegistry runtimes = new AgentRuntimeRegistry(mock(AgentTaskStore.class), ignored -> {}, ignored -> false, true);
-    private final DevelopmentCiOwnership ownership = new DevelopmentCiOwnership(store, tasks, turns, assignments, pullRequests, events, runtimes);
+    private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
+    private final DevelopmentCiOwnership ownership = new DevelopmentCiOwnership(store, tasks, turns, assignments, pullRequests, workspaces, events, runtimes);
 
     @Test
     void acceptsAssignedParentWithSeparateLocalBranch()
@@ -141,12 +143,12 @@ class TestDevelopmentCiOwnership
         CiAutofixRun run = assignedRun(Optional.empty());
         PullRequest pr = mock(PullRequest.class, withSettings().mockMaker(MockMakers.INLINE));
         when(pr.headRef()).thenReturn(run.scope().headRef());
-        when(pullRequests.findIdByRepoAndNumber(BASE.fullName(), 1)).thenReturn(Optional.of(1L));
-        when(pullRequests.findById(1)).thenReturn(Optional.of(pr));
-        when(store.findByActiveBranch(FORK.fullName(), run.scope().headRef())).thenReturn(Optional.of(run));
+        when(workspaces.findHostingRepositoryId("workspace")).thenReturn(Optional.of(1L));
+        when(pullRequests.findByHostingRepository(1L, 1)).thenReturn(Optional.of(pr));
+        when(store.findByActiveBranch("workspace", FORK.fullName(), run.scope().headRef())).thenReturn(Optional.of(run));
 
         assertThatThrownBy(() -> ownership.requireSourceAdmission(source)).isInstanceOf(AgentConflictException.class);
-        verify(store).findByActiveBranch(FORK.fullName(), run.scope().headRef());
+        verify(store).findByActiveBranch("workspace", FORK.fullName(), run.scope().headRef());
     }
 
     @Test
@@ -156,7 +158,7 @@ class TestDevelopmentCiOwnership
         assign(source);
         CiAutofixRun run = assignedRun(Optional.of(source.id().toString()));
         when(store.listByParentTaskId(source.id().toString())).thenReturn(ImmutableList.of(run));
-        when(store.findByActiveBranch(FORK.fullName(), source.taskWorktree().orElseThrow().generatedBranch())).thenReturn(Optional.of(run));
+        when(store.findByActiveBranch("workspace", FORK.fullName(), source.taskWorktree().orElseThrow().generatedBranch())).thenReturn(Optional.of(run));
 
         ownership.requireSourceAdmission(source);
 
@@ -330,10 +332,10 @@ class TestDevelopmentCiOwnership
     {
         AgentTask source = task(FORK);
         CiAutofixRun run = run(source, FORK, Optional.empty());
-        when(store.findByActiveBranch(FORK.fullName(), run.scope().headRef())).thenReturn(Optional.of(run));
+        when(store.findByActiveBranch("workspace", FORK.fullName(), run.scope().headRef())).thenReturn(Optional.of(run));
 
         assertThatThrownBy(() -> ownership.requireSourceAdmission(source)).isInstanceOf(AgentConflictException.class);
-        verify(store).findByActiveBranch(FORK.fullName(), run.scope().headRef());
+        verify(store).findByActiveBranch("workspace", FORK.fullName(), run.scope().headRef());
     }
 
     private static AgentTask task(RepoRef repository)

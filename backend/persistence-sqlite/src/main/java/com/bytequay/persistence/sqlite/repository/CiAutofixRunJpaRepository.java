@@ -14,9 +14,12 @@
 package com.bytequay.persistence.sqlite.repository;
 
 import com.bytequay.core.ci.CiAutofixRun.Status;
+import com.bytequay.core.hosting.HostingServer;
 import com.bytequay.persistence.sqlite.entity.CiAutofixRunEntity;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.Collection;
 import java.util.List;
@@ -32,6 +35,9 @@ public interface CiAutofixRunJpaRepository
     List<CiAutofixRunEntity> findByParentTaskIdOrderByCreatedAtAsc(String parentTaskId);
 
     Optional<CiAutofixRunEntity> findByActiveBranchSlot(String activeBranchSlot);
+
+    @Query("SELECT workspace.hostingServer FROM WorkspaceEntity workspace WHERE workspace.id = :workspaceId")
+    Optional<HostingServer> findWorkspaceServer(@Param("workspaceId") String workspaceId);
 
     List<CiAutofixRunEntity> findAllByOrderByUpdatedAtDesc(Pageable pageable);
 

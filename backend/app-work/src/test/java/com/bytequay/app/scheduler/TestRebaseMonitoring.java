@@ -38,6 +38,7 @@ import com.bytequay.core.rebase.BranchRebaseId;
 import com.bytequay.core.rebase.BranchRebaseStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.PullRequestTaskStore;
+import com.bytequay.core.store.WorkspaceStore;
 import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
 
@@ -72,7 +73,7 @@ class TestRebaseMonitoring
                 git,
                 Clock.fixed(Instant.parse("2026-08-20T00:00:00Z"), ZoneOffset.UTC),
                 new DevelopmentCiOwnership(mock(CiAutofixStore.class), mock(AgentTaskStore.class), mock(AgentTurnStore.class),
-                        mock(PullRequestTaskStore.class), mock(PullRequestStore.class), mock(AgentEventService.class),
+                        mock(PullRequestTaskStore.class), mock(PullRequestStore.class), mock(WorkspaceStore.class), mock(AgentEventService.class),
                         new AgentRuntimeRegistry(mock(AgentTaskStore.class), ignored -> {}, ignored -> false, true)));
 
         monitor(store, service, readyAgentServingGate()).monitorRebases();

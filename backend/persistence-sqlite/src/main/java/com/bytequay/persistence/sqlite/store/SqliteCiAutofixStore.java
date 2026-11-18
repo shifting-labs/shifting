@@ -20,6 +20,7 @@ import com.bytequay.core.ci.CiAutofixRun;
 import com.bytequay.core.ci.CiAutofixRun.Status;
 import com.bytequay.core.ci.CiAutofixRunId;
 import com.bytequay.core.ci.CiAutofixStore;
+import com.bytequay.core.hosting.HostingServer;
 import com.bytequay.core.store.StorageException;
 import com.bytequay.persistence.sqlite.entity.CiAutofixAttemptEntity;
 import com.bytequay.persistence.sqlite.entity.CiAutofixRunEntity;
@@ -72,7 +73,12 @@ public class SqliteCiAutofixStore
             throw new CiAutofixConflictException("CI Autofix run already exists: " + run.id());
         }
         try {
-            runRepository.saveAndFlush(CiAutofixRunEntity.fromDomain(run));
+            Optional<HostingServer> server = runRepository.findWorkspaceServer(run.scope().workspaceId());
+            String branch = run.scope().activeBranchSlot();
+            if (run.status() != Status.FINISHED && findLegacyReservation(server, branch).isPresent()) {
+                throw new CiAutofixConflictException("CI Autofix already owns this repository branch");
+            }
+            runRepository.saveAndFlush(CiAutofixRunEntity.fromDomain(run, server.map(value -> branchSlot(value, branch)).orElse(branch)));
             attemptRepository.saveAllAndFlush(run.attempts().stream()
                     .map(CiAutofixAttemptEntity::fromDomain)
                     .collect(toImmutableList()));
@@ -116,13 +122,29 @@ public class SqliteCiAutofixStore
     }
 
     @Override
-    public Optional<CiAutofixRun> findByActiveBranch(String headRepositoryFullName, String headRef)
+    public Optional<CiAutofixRun> findByActiveBranch(String workspaceId, String headRepositoryFullName, String headRef)
     {
+        requireNonNull(workspaceId, "workspaceId is null");
         requireNonNull(headRepositoryFullName, "headRepositoryFullName is null");
         requireNonNull(headRef, "headRef is null");
-        return read("Cannot read CI Autofix branch reservation",
-                () -> runRepository.findByActiveBranchSlot(headRepositoryFullName.toLowerCase(Locale.ROOT) + ":" + headRef).map(this::toProjection),
-                StorageException::new);
+        return read("Cannot read CI Autofix branch reservation", () -> {
+            Optional<HostingServer> server = runRepository.findWorkspaceServer(workspaceId);
+            String branch = headRepositoryFullName.toLowerCase(Locale.ROOT) + ":" + headRef;
+            return server.flatMap(value -> runRepository.findByActiveBranchSlot(branchSlot(value, branch)))
+                    .or(() -> findLegacyReservation(server, branch)).map(this::toProjection);
+        }, StorageException::new);
+    }
+
+    private Optional<CiAutofixRunEntity> findLegacyReservation(Optional<HostingServer> server, String branch)
+    {
+        // Existing reservations have only a path. Their workspace still identifies the server.
+        return runRepository.findByActiveBranchSlot(branch).filter(run -> server.isEmpty()
+                || runRepository.findWorkspaceServer(run.getWorkspaceId()).map(server.orElseThrow()::equals).orElse(true));
+    }
+
+    private static String branchSlot(HostingServer server, String branch)
+    {
+        return server.provider() + "\n" + server.webBaseUrl() + "\n" + server.apiBaseUrl() + "\n" + branch;
     }
 
     @Override

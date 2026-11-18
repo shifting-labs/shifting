@@ -14,7 +14,6 @@
 package com.bytequay.app.pr;
 
 import com.bytequay.core.domain.PrTimelineEvent;
-import com.bytequay.core.domain.PullRequestRef;
 import com.bytequay.core.store.PrDetailStore;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -33,15 +32,14 @@ class TestPullRequestTimelineService
     @Test
     void namesOnlyThePushedAndReplacedCommits()
     {
-        PullRequestRef pullRequest = PullRequestRef.of("bytequay", "sample", 42);
         PrDetailStore store = mock(PrDetailStore.class);
-        when(store.recordLocalTimelineEvent(eq(pullRequest), any())).thenAnswer(invocation -> invocation.getArgument(1));
+        when(store.recordLocalTimelineEvent(eq(5L), eq(42), any())).thenAnswer(invocation -> invocation.getArgument(2));
         PullRequestTimelineService service = new PullRequestTimelineService(store);
 
-        service.record(pullRequest, "ci-autofix:run:attempt:sha", "author", Instant.parse("2026-08-18T00:00:00Z"), "a".repeat(40), "b".repeat(40));
+        service.record(5L, 42, "ci-autofix:run:attempt:sha", "author", Instant.parse("2026-08-18T00:00:00Z"), "a".repeat(40), "b".repeat(40));
 
         ArgumentCaptor<PrTimelineEvent> event = ArgumentCaptor.forClass(PrTimelineEvent.class);
-        verify(store).recordLocalTimelineEvent(eq(pullRequest), event.capture());
+        verify(store).recordLocalTimelineEvent(eq(5L), eq(42), event.capture());
         assertThat(event.getValue().body()).isEqualTo("CI Autofix pushed bbbbbbb over aaaaaaa");
         assertThat(event.getValue().localEventKey()).contains("ci-autofix:run:attempt:sha");
     }

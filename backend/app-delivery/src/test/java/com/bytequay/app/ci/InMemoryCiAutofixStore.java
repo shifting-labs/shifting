@@ -80,7 +80,7 @@ final class InMemoryCiAutofixStore
     }
 
     @Override
-    public Optional<CiAutofixRun> findByActiveBranch(String headRepositoryFullName, String headRef)
+    public Optional<CiAutofixRun> findByActiveBranch(String workspaceId, String headRepositoryFullName, String headRef)
     {
         return Optional.ofNullable(run).filter(value -> value.status() != Status.FINISHED
                 && value.scope().headRepository().fullName().equalsIgnoreCase(headRepositoryFullName) && value.scope().headRef().equals(headRef));
