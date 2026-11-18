@@ -281,12 +281,9 @@ async function floatsOverThePage(): Promise<void> {
     changeInput(input, '');
     assert(view.host.querySelector('.assistant-talk') === null && top(view.host)?.dataset.card === 'approval:a1'
       && JSON.stringify(headers(view.host)) === '["Decision · 1 waiting","Next step · 1"]', `A new conversation opens on what needs the user: ${JSON.stringify(headers(view.host))}`);
-    assert(JSON.stringify(pills(view.host)) === JSON.stringify(['All', 'Decision1', 'Running', 'Results1', 'Today0/2', 'My work']),
-      `Zero counts hide and All has none: ${JSON.stringify(pills(view.host))}`);
+    assert(JSON.stringify(pills(view.host)) === JSON.stringify(['All', 'Decision1', 'Results1', 'Today0/2', 'My work']),
+      `Zero counts hide, an empty Running leaves the row, and All has none: ${JSON.stringify(pills(view.host))}`);
     assert(selected(view.host) === undefined, 'No pill is open on the conversation');
-    pill(view.host, 'running')?.click();
-    await settle();
-    assert(pill(view.host, 'running')?.classList.contains('is-empty') === true && selected(view.host) === undefined, 'An empty pill is dim and opens nothing');
     pill(view.host, 'today')?.click();
     await settle();
     assert(view.host.querySelector('.assistant-today .today-pick') !== null && selected(view.host) === 'Today0/2', 'Today opens the picks under the pills');
@@ -442,7 +439,7 @@ async function answersWithTheTasksButtons(): Promise<void> {
     assert(JSON.stringify(view.calls.resolved) === JSON.stringify([['a1', 'ALLOW', null, null]]), `Allow once reaches the task: ${JSON.stringify(view.calls.resolved)}`);
     assert(JSON.stringify(view.calls.answered) === '["a1"]', 'The answer leaves a receipt in the conversation');
     assert(view.host.querySelector('.agt-appr') === null && selected(view.host) === undefined, 'An answered card leaves, and the emptied view hands back to the conversation');
-    assert(JSON.stringify(pills(view.host)) === JSON.stringify(['All', 'Decision', 'Running', 'Results1', 'Today0/2', 'My work']), `Decision empties: ${JSON.stringify(pills(view.host))}`);
+    assert(JSON.stringify(pills(view.host)) === JSON.stringify(['All', 'Results1', 'Today0/2', 'My work']), `An emptied Decision leaves the row: ${JSON.stringify(pills(view.host))}`);
     pill(view.host, 'finished')?.click();
     await settle();
     const result = top(view.host);
@@ -715,7 +712,7 @@ async function drawsResultsWithTheirEvidence(): Promise<void> {
   });
   try {
     await settle();
-    assert(pill(view.host, 'decision')?.classList.contains('is-empty') === true && pill(view.host, 'finished')?.textContent === 'Results2',
+    assert(pill(view.host, 'decision') === null && pill(view.host, 'finished')?.textContent === 'Results2',
       `A failure is a result, not a decision, and checks still running never count: ${JSON.stringify(pills(view.host))}`);
     pill(view.host, 'finished')?.click();
     await settle();

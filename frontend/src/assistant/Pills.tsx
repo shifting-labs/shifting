@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { useEffect, useState } from 'react';
+import { LoaderCircle, MessageCircleQuestion } from 'lucide-react';
 import { subscribeRunningTasks } from '../agents/RunningTasks';
 import type { RunningTask } from '../agents/runningTaskModel';
 import { doneRatio, showsToday } from '../home/today';
@@ -52,8 +53,9 @@ export const counted = (card: WaitingCard): boolean => card.group === 'finished'
 
 /**
  * The pills under a composer, each a door to one view: a count only where it changes what to do next, zero counts hidden, and an empty
- * pill dim and opening nothing. Decision says when its soonest card stops waiting, in the warning colour near the end; My work shows a
- * dot while Needs you holds work.
+ * pill dim and opening nothing; Decision and Running leave the row while empty, unless open. Decision says when its soonest card stops
+ * waiting, in the warning colour near the end; My work shows a dot while Needs you holds work. In a narrow box Decision and Running show
+ * their icon in place of their name (assistant.css).
  */
 export default function AssistantPills({ waiting, needsYou, open, onPick }: {
   waiting: Waiting;
@@ -78,14 +80,19 @@ export default function AssistantPills({ waiting, needsYou, open, onPick }: {
     <div className="assistant-pills" role="group" aria-label="Assistant views">
       {PILLS.map(pill => {
         const none = empty(pill);
+        if (none && (pill === 'decision' || pill === 'running') && open !== pill) return null;
         const urgent = pill === 'decision' && left?.urgent === true;
+        const shown = !none && counts[pill] !== null && counts[pill] !== '0' && pill !== 'all' ? counts[pill] : null;
+        const Icon = pill === 'decision' ? MessageCircleQuestion : pill === 'running' ? LoaderCircle : null;
         return (
           <button key={pill} type="button" data-pill={pill} aria-disabled={none} aria-pressed={open === pill}
+            aria-label={Icon === null ? undefined : [LABELS[pill], shown, pill === 'decision' ? left?.text : null].filter(Boolean).join(' ')}
             className={`assistant-pill${open === pill ? ' is-open' : ''}${none ? ' is-empty' : ''}${urgent ? ' is-urgent' : ''}`}
             title={none ? 'Nothing here' : pill === 'mywork' && needsYou ? 'Needs you has work' : TITLES[pill]}
             onClick={() => { if (!none) onPick(pill); }}>
-            {LABELS[pill]}
-            {!none && counts[pill] !== null && counts[pill] !== '0' && pill !== 'all' && <span className="assistant-pill__count">{counts[pill]}</span>}
+            {Icon !== null && <Icon size={13} className="assistant-pill__icon" aria-hidden="true" />}
+            <span className="assistant-pill__label">{LABELS[pill]}</span>
+            {shown !== null && <span className="assistant-pill__count">{shown}</span>}
             {pill === 'decision' && left !== null && <><span className="assistant-pill__count">·</span><span className="assistant-pill__left">{left.text}</span></>}
             {pill === 'mywork' && needsYou && <span className="assistant-pill__dot" aria-label="Needs you has work" />}
           </button>

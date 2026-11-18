@@ -116,7 +116,7 @@ describe('AttentionList', () => {
     expect(html).toContain('<img class="avatar"');
     expect([...html.matchAll(/class="card-key">#(\d+)</g)].map(match => Number(match[1]))).toEqual([7, 1, 2, 3, 4]);
     expect(html.match(/ is-new"/g)).toHaveLength(1);
-    expect(html).toContain('>Show more</button>');
+    expect(html).toContain('>Show more<svg');
     const quiet = list(older.slice(0, 5));
     expect(quiet).not.toContain('atn-group');
     expect(quiet).not.toContain('Show more');

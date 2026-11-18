@@ -83,21 +83,36 @@
   gap: 12px;
 }
 
-/* Approved by me, folded to one line under Needs attention on Home. */
+/* Approved by me under Needs attention on Home: one line, the whole of which unfolds the pull requests under it and folds them back. */
+.atn-approved {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
 .atn-approved-line {
   display: flex;
+  width: 100%;
   min-width: 0;
   min-height: 36px;
   box-sizing: border-box;
   align-items: center;
   gap: 10px;
   padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  color: var(--text-2);
-  font-size: 12.5px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
-.atn-approved-line__count { flex: none; color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+.atn-approved-line:hover { background: light-dark(#f6f8fa, #2b2f37); }
+.atn-approved-line:focus-visible { outline: 2px solid var(--control-strong); outline-offset: -2px; }
+.atn-approved-line__count { flex: none; color: var(--fg-dim); font-size: 12px; font-variant-numeric: tabular-nums; }
 .atn-approved-line__who { display: inline-flex; flex: none; }
 
 /* The people asking, as overlapping avatars ringed in the page colour. */
@@ -119,16 +134,26 @@
   flex: none;
   align-items: center;
   gap: 4px;
-  padding: 2px 0;
-  border: 0;
-  background: none;
   color: var(--fg-link);
-  font: inherit;
   font-size: 11.5px;
-  cursor: pointer;
+  white-space: nowrap;
 }
 
-.atn-approved-line__all:focus-visible { outline: 2px solid var(--control-strong); outline-offset: 2px; }
+.atn-approved > .item-list {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--bg-card);
+}
+
+/* How an approved pull request's checks stand, in their colour. */
+.atn-checks { display: inline-flex; align-items: center; gap: 4px; }
+.atn-checks > svg { flex: none; }
+.atn-checks > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.atn-checks.is-pass > svg { color: var(--fg-success); }
+.atn-checks.is-run > svg { color: var(--fg-warning); }
+.atn-checks.is-fail > svg { color: var(--fg-danger); }
 
 /* A two-line row: who, where and the latest event share the second line, the event giving way first. */
 .item-row.is-compact .item-row__meta:empty {
@@ -160,6 +185,7 @@
 /* A compact header in regular weight: the label, then the Homes' source tabs or the count on Circles' Needs you. */
 .atn-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-height: 22px;
@@ -432,26 +458,6 @@
   color: var(--fg-muted);
 }
 
-.atn-handled {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-  font-size: 11.5px;
-  color: var(--fg-dim);
-}
-
-.atn-handled__action,
-.atn-more__action {
-  padding: 2px 0;
-  border: 0;
-  background: none;
-  color: var(--fg-link);
-  font: inherit;
-  cursor: pointer;
-}
-
 /* Needs attention's parts: what is new since the viewer last looked, then the rest. */
 .atn-group {
   margin-top: 10px;
@@ -477,13 +483,6 @@
   height: 6px;
   border-radius: 50%;
   background: var(--accent);
-}
-
-.atn-more {
-  display: flex;
-  gap: 12px;
-  margin-top: 8px;
-  font-size: 11.5px;
 }
 
 /* ── Snooze menu ─────────────────────────────────────────────── */
@@ -1141,19 +1140,19 @@
   background: var(--bg-card);
 }
 
-.atn-section.is-home .item-list > [role="listitem"] + [role="listitem"] > .item-row { border-top-color: var(--border); }
+:is(.atn-section.is-home, .atn-approved) .item-list > [role="listitem"] + [role="listitem"] > .item-row { border-top-color: var(--border); }
 
-.atn-section.is-home .item-row {
+:is(.atn-section.is-home, .atn-approved) .item-row {
   grid-template-columns: 16px minmax(0, 1fr) auto;
   column-gap: 10px;
   padding: 10px 12px;
   background: transparent;
 }
 
-.atn-section.is-home .item-row:hover { background: light-dark(#f6f8fa, #2b2f37); }
-.atn-section.is-home .item-row__title { align-items: center; gap: 8px; }
-.atn-section.is-home .item-row__title > span:first-child { line-height: 20px; }
-.atn-section.is-home .card-key { font-family: inherit; font-size: 12px; color: var(--fg-dim); }
+:is(.atn-section.is-home, .atn-approved) .item-row:hover { background: light-dark(#f6f8fa, #2b2f37); }
+:is(.atn-section.is-home, .atn-approved) .item-row__title { align-items: center; gap: 8px; }
+:is(.atn-section.is-home, .atn-approved) .item-row__title > span:first-child { line-height: 20px; }
+:is(.atn-section.is-home, .atn-approved) .card-key { font-family: inherit; font-size: 12px; color: var(--fg-dim); }
 
 .atn-section.is-home .pill.is-outline {
   padding: 0 7px;
@@ -1163,9 +1162,111 @@
   line-height: 17px;
 }
 
-.atn-section.is-home .item-row__meta { flex-wrap: nowrap; gap: 6px; white-space: nowrap; }
-.atn-section.is-home .item-row__sep { color: var(--fg-dim); }
-.atn-section.is-home .item-row__muted { color: var(--fg-muted); }
-.atn-section.is-home .item-person { gap: 6px; padding: 0; color: var(--fg-default); }
-.atn-section.is-home .item-person > span { font-weight: 400; }
-.atn-section.is-home .item-row > :is(.card-age, .card-actions) { padding-top: 2px; font-variant-numeric: tabular-nums; }
+:is(.atn-section.is-home, .atn-approved) .item-row__meta { flex-wrap: nowrap; gap: 6px; white-space: nowrap; }
+:is(.atn-section.is-home, .atn-approved) .item-row__sep { color: var(--fg-dim); }
+:is(.atn-section.is-home, .atn-approved) .item-row__muted { color: var(--fg-muted); }
+:is(.atn-section.is-home, .atn-approved) .item-person { gap: 6px; padding: 0; color: var(--fg-default); }
+:is(.atn-section.is-home, .atn-approved) .item-person > span { font-weight: 400; }
+:is(.atn-section.is-home, .atn-approved) .item-row > :is(.card-age, .card-actions) { padding-top: 2px; font-variant-numeric: tabular-nums; }
+
+/* Needs attention's head ends with what was handled this session and Show more; on a narrow Home they wrap to their own line, right-aligned. */
+.atn-head__side {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 8px;
+  margin-left: auto;
+}
+
+.atn-head__hidden {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  color: var(--fg-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.atn-head__hidden > svg { color: var(--fg-dim); }
+.atn-head__dot { color: var(--fg-dim); font-size: 12px; }
+.atn-head__rule { width: 1px; height: 12px; background: var(--line-default); }
+
+.atn-head__link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--fg-link);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.atn-head__link:focus-visible { outline: 2px solid var(--control-strong); outline-offset: 2px; }
+
+/* What was handled this session, opened from the head: each line its state and a way to bring it back. */
+.atn-tray {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px dashed var(--line-default);
+  border-radius: 10px;
+}
+
+.atn-tray__row {
+  display: flex;
+  min-width: 0;
+  min-height: 36px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+}
+
+.atn-tray__row + .atn-tray__row { border-top: 1px solid var(--border); }
+.atn-tray__row > svg { flex: none; color: var(--fg-dim); }
+.atn-tray__title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.atn-tray__title:focus-visible { outline: 2px solid var(--control-strong); outline-offset: 2px; }
+.atn-tray__key { flex: none; color: var(--fg-dim); font-size: 12px; }
+.atn-tray__state { flex: none; margin-left: auto; color: var(--fg-dim); font-size: 12px; white-space: nowrap; }
+
+.atn-tray__row > .atn-tray__back {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-muted);
+}
+
+.atn-tray__row > .atn-tray__back:hover { background: light-dark(#f0f1f3, #30353e); color: var(--fg-default); }
+
+/* Everything on the list was handled this session. */
+.atn-clear.is-hidden { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 20px; }
+.atn-clear.is-hidden > svg { flex: none; color: var(--fg-dim); }
+.atn-section.is-home .atn-clear { margin-top: 0; }

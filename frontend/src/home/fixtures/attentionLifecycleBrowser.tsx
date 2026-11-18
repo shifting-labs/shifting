@@ -226,8 +226,8 @@ async function approvedPullRequests(): Promise<void> {
   assert(original.pr !== null, 'Approved fixture required');
   const f = mount([original]);
   const rows = (label: string) => f.host.querySelectorAll(`[aria-label="${label}"] .item-row`);
-  // On Home, Approved by me folds to one line under Needs attention until opened.
-  const unfold = async () => { f.host.querySelector<HTMLButtonElement>('.atn-approved-line__all')?.click(); await settle(); };
+  // On Home, Approved by me folds to one line under Needs attention until the line is clicked.
+  const unfold = async () => { f.host.querySelector<HTMLButtonElement>('.atn-approved-line')?.click(); await settle(); };
   try {
     await settle();
     assert(f.host.querySelector('.atn-approved-line__count')?.textContent === '1', 'Approved by me folds to one line with its count');
@@ -240,17 +240,16 @@ async function approvedPullRequests(): Promise<void> {
         label: null, requestedReviewer: null, excerpt: 'Updated after approval' } };
     await f.items([pullRequestItem(changed, attentionKind(changed, 'viewer'))]);
     assert(rows('Needs attention').length === 0 && rows('Approved by me').length === 1
-      && rows('Approved by me')[0].textContent?.includes('Updated after approval') === true, 'Pushes, checks and comments update the approved row quietly');
+      && rows('Approved by me')[0].textContent?.includes('checks failing') === true, 'Pushes, checks and comments update the approved row quietly');
     const requested: PullRequestDto = { ...changed, handledAction: null, reviewRequestedAt: '2026-09-03T00:00:00Z' };
     await f.items([pullRequestItem(requested, attentionKind(requested, 'viewer'))]);
     assert(rows('Needs attention').length === 1 && rows('Approved by me').length === 0, 'An explicit re-review request returns to Needs attention');
     const many = Array.from({ length: 6 }, (_, index) => item(index + 70)).concat(Array.from({ length: 6 }, (_, index) => approvedItem(index + 80)));
     await f.items(many);
-    assert(rows('Needs attention').length === 5 && rows('Approved by me').length === 5, 'Needs attention and Approved by me each start with five rows');
-    button(f.host, 'Show all (6)').click(); await settle();
-    assert(rows('Approved by me').length === 6 && rows('Needs attention').length === 5, 'Show all reveals the remaining approved PRs without expanding Needs attention');
-    button(f.host, 'Show less').click(); await settle();
-    assert(rows('Approved by me').length === 5, 'Show less returns Approved by me to five rows');
+    assert(rows('Needs attention').length === 5 && rows('Approved by me').length === 6, 'Needs attention starts with five rows; open, Approved by me lists all six');
+    await unfold();
+    assert(rows('Approved by me').length === 0 && f.host.querySelector('.atn-approved-line__count')?.textContent === '6'
+      && f.host.querySelector('.atn-approved-line')?.getAttribute('aria-expanded') === 'false', 'Clicking the line again folds it back to its count');
   }
   finally { await f.dispose(); }
 }
@@ -496,7 +495,7 @@ async function latestSummary(): Promise<void> {
     assert(pending.length === 2, 'Both Homes start their local attention reads');
     assert(host.querySelector('.item-row') === null, 'Restart begins without a renderer PR snapshot');
     pending.splice(0).forEach(resolve => resolve([approved])); await settle();
-    host.querySelector<HTMLButtonElement>('.home-main .atn-approved-line__all')?.click(); await settle();
+    host.querySelector<HTMLButtonElement>('.home-main .atn-approved-line')?.click(); await settle();
     for (const selector of ['.home-main', '.workspace-attention']) {
       const surface = element<HTMLElement>(selector, host, 'Both Homes must render');
       assert(surface.querySelector('[aria-label="Approved by me"] .item-row')?.textContent?.includes(approved.title) === true

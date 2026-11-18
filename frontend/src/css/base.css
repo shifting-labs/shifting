@@ -100,6 +100,15 @@
   --control-strong-hover: light-dark(#27272a, #f1f3f7);
   --control-on-strong: light-dark(#fafafa, #1e2025);
 
+  /* The Assistant's and Recent's filled buttons: black in light, white in dark, as Claude's desktop app draws them. */
+  --primary: light-dark(#1f2328, #f0f3f6);
+  --primary-fg: light-dark(#ffffff, #1f2328);
+  --primary-hover: light-dark(#32383f, #dce1e9);
+  --primary-active: light-dark(#424a53, #c9cdd4);
+  --primary-border: light-dark(rgba(31, 35, 40, 0.15), rgb(210 220 235 / 15%));
+  --primary-disabled-bg: light-dark(#eceff2, #30353e);
+  --primary-disabled-fg: light-dark(#8c959f, #758195);
+
   /* CTA palette — GitHub-flavored green that matches the rest of the
      light-theme palette without competing with the blue accent. */
 

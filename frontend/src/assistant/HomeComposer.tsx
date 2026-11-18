@@ -121,10 +121,16 @@ export default function HomeComposer() {
           fresh();
         }
       }}>
-      <div className="assistant-home__box">
+      <div className="assistant-home__box"
+        onMouseDown={event => {
+          // Anywhere in the box but its own controls puts the caret in the draft.
+          if (!(event.target instanceof Element) || event.target.closest('button, a, textarea, input, [role="dialog"]') !== null) return;
+          event.preventDefault();
+          input.current?.focus();
+        }}>
         {/* Home unmounts when left, so this takes focus on every return to Home. */}
         <Composer {...suggestions.inputProps} inputRef={input} aria-label="Message the Assistant" placeholder={async ? 'Describe work to run in the background…' : SUGGESTION}
-          value={draft} maxLength={16 * 1024} autoFocus onSubmit={submit} submitEnabled={draft.trim() !== ''} header={suggestions.list}
+          value={draft} maxLength={16 * 1024} rows={3} autoFocus onSubmit={submit} submitEnabled={draft.trim() !== ''} header={suggestions.list}
           onKeyDown={event => {
             suggestions.inputProps.onKeyDown?.(event);
             if (event.defaultPrevented || async || !takesSuggestion(event, draft)) return;
@@ -136,6 +142,8 @@ export default function HomeComposer() {
             title="Async: Send starts the work in the background. Follow it in Running; questions arrive in Decision, finished work in Results.">
             <span className="assistant-async__track" aria-hidden="true"><span /></span>Async
           </button>
+          {/* Shown while the draft is typed into (assistant.css). */}
+          {draft.trim() !== '' && <span className="assistant-home__hint">⏎ Send · ⇧⏎ New line</span>}
           <span className="assistant-spacer" />
           <IconButton label="Rules" title="Rules" onClick={() => { window.location.hash = settingsRoute('rules'); }}><SlidersHorizontal size={15} aria-hidden="true" /></IconButton>
           <IconButton label="New conversation" title="New conversation (⌘N)" onClick={fresh}><SquarePen size={15} aria-hidden="true" /></IconButton>

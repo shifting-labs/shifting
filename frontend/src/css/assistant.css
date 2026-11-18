@@ -349,6 +349,20 @@
   background: var(--fg-danger);
 }
 
+/* Under 500px of box the pills sit tighter, and Decision and Running show their icon in place of their name. */
+.assistant-head__row { container-type: inline-size; }
+.assistant-pill__icon { display: none; flex: none; }
+.assistant-pill[data-pill="decision"] .assistant-pill__icon { color: var(--fg-warning); }
+.assistant-pill[data-pill="running"] .assistant-pill__icon { color: var(--fg-link); }
+
+/* The row is the box less the head's 12px sides. */
+@container (width < 476px) {
+  .assistant-pills { gap: 4px; }
+  .assistant-pill { gap: 5px; padding: 0 8px; }
+  .assistant-pill__icon { display: block; }
+  .assistant-pill__icon + .assistant-pill__label { display: none; }
+}
+
 .assistant-pill:focus-visible {
   outline: 2px solid var(--control-strong);
   outline-offset: 2px;
@@ -712,12 +726,21 @@
 
 .assistant-button.is-primary {
   padding: 0 11px;
-  border-color: light-dark(rgba(31, 35, 40, 0.15), rgb(210 220 235 / 15%));
-  background: light-dark(#1f883d, #287a43);
-  color: var(--on-solid);
+  border-color: var(--primary-border);
+  background: var(--primary);
+  color: var(--primary-fg);
 }
 
-.assistant-button.is-primary:hover:not(:disabled) { background: light-dark(#1a7f37, #32894f); }
+.assistant-button.is-primary:hover:not(:disabled) { background: var(--primary-hover); }
+.assistant-button.is-primary:active:not(:disabled) { background: var(--primary-active); }
+
+.assistant-button.is-primary:disabled {
+  border-color: transparent;
+  background: var(--primary-disabled-bg);
+  color: var(--primary-disabled-fg);
+  cursor: not-allowed;
+  opacity: 1;
+}
 
 /* A reset that forgets what the user set: the word in red, still a plain button. */
 .assistant-button.is-danger { color: var(--fg-danger); }
@@ -1098,12 +1121,13 @@
 /* The recommendation comes first and reads like the card's primary action. */
 .assistant-option.is-recommended {
   padding: 4px 11px;
-  border-color: light-dark(rgba(31, 35, 40, 0.15), rgb(210 220 235 / 15%));
-  background: light-dark(#1f883d, #287a43);
-  color: var(--on-solid);
+  border-color: var(--primary-border);
+  background: var(--primary);
+  color: var(--primary-fg);
 }
 
-.assistant-option.is-recommended:hover:not(:disabled) { background: light-dark(#1a7f37, #32894f); }
+.assistant-option.is-recommended:hover:not(:disabled) { background: var(--primary-hover); }
+.assistant-option.is-recommended:active:not(:disabled) { background: var(--primary-active); }
 .assistant-ask .assistant-option { min-height: 24px; padding: 3px 10px; border-color: transparent; border-radius: 12px; background: var(--assistant-pill); }
 
 /* A question that one click cannot answer keeps the task's own form inside the row. */
@@ -1124,10 +1148,13 @@
 }
 
 .assistant-question-form .agt-decisions .agt-decision.is-allow {
-  border-color: light-dark(rgba(31, 35, 40, 0.15), rgb(210 220 235 / 15%));
-  background: light-dark(#1f883d, #287a43);
-  color: var(--on-solid);
+  border-color: var(--primary-border);
+  background: var(--primary);
+  color: var(--primary-fg);
 }
+
+.assistant-question-form .agt-decisions .agt-decision.is-allow:hover:not(:disabled) { background: var(--primary-hover); }
+.assistant-question-form .agt-decisions .agt-decision.is-allow:active:not(:disabled) { background: var(--primary-active); }
 
 .assistant-question-form .agt-decisions .agt-decision:disabled { opacity: 0.5; }
 
@@ -1905,21 +1932,14 @@
   padding: 0 12px;
 }
 
-.assistant-draft .assistant-button.is-primary {
-  border-color: light-dark(rgba(31, 35, 40, 0.15), rgb(210 220 235 / 15%));
-  background: light-dark(#1f883d, #287a43);
-  color: var(--on-solid);
-}
-
-.assistant-draft .assistant-button.is-primary:hover:not(:disabled) { background: light-dark(#1a7f37, #32894f); }
-
 /* A reset that forgets what the user set: the word in red, still a plain button. */
 .assistant-button.is-danger { color: var(--fg-danger); }
-.assistant-draft .assistant-button.is-primary:disabled { background: light-dark(#94d3a2, var(--dark-green-soft)); }
 
-/* While it creates, the button keeps its green and reads Creating…. */
+/* While it creates, the button keeps its colour and reads Creating…. */
 .assistant-draft .assistant-button.is-primary[aria-busy="true"] {
-  background: light-dark(#1f883d, #287a43);
+  border-color: var(--primary-border);
+  background: var(--primary);
+  color: var(--primary-fg);
   opacity: 0.7;
 }
 
@@ -2043,8 +2063,13 @@
   cursor: pointer;
 }
 
-.assistant-async[aria-checked="true"] { border-color: color-mix(in oklab, var(--fg-link) 45%, var(--assistant-line)); color: var(--fg-default); }
-.assistant-async__track { position: relative; width: 22px; height: 12px; flex: none; border-radius: 6px; background: var(--assistant-line); transition: background 120ms ease; }
+.assistant-async[aria-checked="true"] {
+  border-color: color-mix(in oklab, var(--fg-link) 45%, transparent);
+  background: color-mix(in oklab, var(--fg-link) 14%, transparent);
+  color: var(--fg-link);
+}
+
+.assistant-async__track { position: relative; width: 22px; height: 12px; flex: none; border-radius: 6px; background: light-dark(#afb8c1, #545d68); transition: background 120ms ease; }
 .assistant-async[aria-checked="true"] .assistant-async__track { background: var(--fg-link); }
 
 .assistant-async__track > span {
@@ -2214,7 +2239,7 @@
 .home-growth,
 .medal-moment,
 .atn-section.is-home,
-.atn-approved-line { line-height: normal; }
+.atn-approved { line-height: normal; }
 
 .assistant-talk { line-height: 20px; }
 
@@ -2224,6 +2249,37 @@
 :is(.assistant-home, .assistant-panel, .assistant-zoom) .agt-compose__row .card-iconbtn { width: 26px; height: 26px; }
 /* The arrow comes as the button's content, which the shared composer sizes as a label; it stays the round send button. */
 :is(.assistant-home, .assistant-panel, .assistant-zoom) .agt-send.is-label { width: 30px; padding: 0; border-radius: 50%; }
+
+/* Home's composer stands three lines tall on the card colour so it reads as the place to start: its border darkens under the pointer,
+   and while typing it takes a soft ring and says how to send. A click anywhere in its box puts the caret in the draft. */
+.assistant-home .agt-compose {
+  background: var(--bg-card);
+  box-shadow: 0 1px 2px light-dark(rgb(31 35 40 / 6%), rgb(0 0 0 / 24%));
+  cursor: text;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.assistant-home .agt-compose:hover { border-color: light-dark(#afb8c1, #545d68); }
+
+.assistant-home .agt-compose:has(.agt-compose__input:focus) {
+  border-color: light-dark(#57606a, #a9b2bf);
+  box-shadow: 0 0 0 3px light-dark(rgb(31 35 40 / 8%), rgb(210 220 235 / 10%)), 0 1px 2px light-dark(rgb(31 35 40 / 6%), rgb(0 0 0 / 24%));
+}
+
+.assistant-home :is(.agt-compose__input, .agt-compose__highlights) { padding: 14px 16px 2px; line-height: 20px; }
+.assistant-home .agt-compose__input { min-height: 76px; cursor: text; }
+
+.assistant-home__hint {
+  display: none;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-dim);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.assistant-home .agt-compose:has(.agt-compose__input:focus) .assistant-home__hint { display: block; }
 .agt-send > svg { display: block; margin: auto; }
 
 /* A section after another stands 6px further off, as the design spaces its sections. */

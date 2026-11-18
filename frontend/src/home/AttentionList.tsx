@@ -13,10 +13,12 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { plural } from '@bytequay/ui/displayText';
+import { AlarmClock, Check, ChevronDown, ChevronUp, EyeOff, LoaderCircle, Undo2, X, type LucideIcon } from 'lucide-react';
 import Toast from '../Toast';
 import Avatar from '../Avatar';
 import { anchorPanel } from '../ReferenceCard';
+import { CardAge, ItemRow, SourceIcon } from '../cards/Card';
 import AttentionRow from './AttentionRow';
 import { pullRequestIsMine } from '../pulls/model';
 import { useSnoozedAttention } from './useSnoozedAttention';
@@ -30,6 +32,7 @@ import {
   attentionEnded,
   attentionIsNew,
   attentionSource,
+  attentionTime,
   handledEntry,
   handledSummary,
   myPullRequestCards,
@@ -138,6 +141,9 @@ export default function AttentionList({
     .filter((entry): entry is HandledEntry => entry !== undefined);
   const summary = handledSummary(sessionEntries);
   const sessionItems = session.flatMap(key => handled[key] === undefined ? [] : reminders.filter(item => item.key === key));
+  // One link pages: Show more while more wait, then Show less back to the first page.
+  const more = !myPrs && cards.length > shown;
+  const less = !myPrs && !more && shown > ATTENTION_CARD_LIMIT;
 
   function handle(item: AttentionItem, entry: HandledEntry, text: string) {
     const key = item.key;
@@ -230,8 +236,48 @@ export default function AttentionList({
               </button>
             ))}
           </div>
+          {(summary !== '' || more || less) && (
+            <div className="atn-head__side">
+              {summary !== '' && <>
+                <span className="atn-head__hidden" title="Hidden this session. Snoozed items come back when their snooze ends; acknowledged ones come back when something new happens on them.">
+                  <EyeOff size={13} aria-hidden="true" />{summary}
+                </span>
+                <span className="atn-head__dot" aria-hidden="true">·</span>
+                <button type="button" className="atn-head__link" aria-expanded={showHandled} onClick={() => setShowHandled(value => !value)}>{showHandled ? 'Hide' : 'View'}</button>
+                <span className="atn-head__dot" aria-hidden="true">·</span>
+                <button type="button" className="atn-head__link" title="Bring every acknowledged and snoozed item back into the list" onClick={() => restore(session)}>Bring back</button>
+              </>}
+              {(more || less) && <>
+                {summary !== '' && <span className="atn-head__rule" aria-hidden="true" />}
+                <button type="button" className="atn-head__link" aria-expanded={less} title={more ? `Show ${MORE_STEP} more` : `Back to the first ${ATTENTION_CARD_LIMIT}`}
+                  onClick={() => setShown(more ? shown + MORE_STEP : ATTENTION_CARD_LIMIT)}>
+                  {more ? 'Show more' : 'Show less'}{more ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronUp size={13} aria-hidden="true" />}
+                </button>
+              </>}
+            </div>
+          )}
         </>}
       </div>
+
+      {showHandled && sessionItems.length > 0 && (
+        <div className="atn-tray" role="list" aria-label="Hidden this session">
+          {sessionItems.map(item => {
+            const entry = handled[item.key];
+            const reference = item.reference ?? `#${item.number}`;
+            return (
+              <div key={item.key} role="listitem" className="atn-tray__row" title={item.title}>
+                {entry?.kind === 'snooze' ? <AlarmClock size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
+                <button type="button" className="atn-tray__title" onClick={() => onOpen(item)}>{item.title}</button>
+                <span className="atn-tray__key">{reference}</span>
+                <span className="atn-tray__state">{entry?.kind === 'snooze' ? `Snoozed · ${entry.label}` : 'Acknowledged'}</span>
+                <button type="button" className="card-iconbtn atn-tray__back" aria-label={`Bring back ${reference}`} title="Bring back" onClick={() => restore([item.key])}>
+                  <Undo2 size={14} aria-hidden="true" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {cards.length > 0 ? <>
         {variant === 'home'
@@ -247,39 +293,10 @@ export default function AttentionList({
               <div className="item-list" role="list" aria-label={fresh.length > 0 ? 'Earlier' : undefined}>{earlier.map(item => row(item))}</div>
             </>}
           </>}
-        {!myPrs && (cards.length > shown || shown > ATTENTION_CARD_LIMIT) && (
-          <div className="atn-more">
-            {cards.length > shown && <button type="button" className="atn-more__action" onClick={() => setShown(value => value + MORE_STEP)}>Show more</button>}
-            {shown > ATTENTION_CARD_LIMIT && <button type="button" className="atn-more__action" onClick={() => setShown(ATTENTION_CARD_LIMIT)}>Show less</button>}
-          </div>
-        )}
-      </> : (
+      </> : !myPrs && summary !== '' ? (
+        <div className="atn-clear is-hidden"><EyeOff size={14} aria-hidden="true" />All acknowledged or snoozed for now.</div>
+      ) : (
         <div className="atn-clear">{myPrs ? 'No pull requests to show right now.' : onlyTeam ? 'Nothing from your circles needs you right now.' : openOnly ? 'Nothing open needs you right now.' : 'Nothing needs you right now.'}</div>
-      )}
-
-      {summary !== '' && (
-        <div className="atn-handled">
-          <span>{summary} this session</span>
-          <button className="atn-handled__action" type="button" aria-expanded={showHandled} onClick={() => setShowHandled(value => !value)}>
-            {showHandled ? 'Hide them' : 'View them'}
-          </button>
-          <button className="atn-handled__action" type="button" onClick={() => restore(session)}>
-            Bring back
-          </button>
-        </div>
-      )}
-
-      {showHandled && sessionItems.length > 0 && (
-        <div className="item-list" role="list" aria-label="Handled this session">
-          {sessionItems.map(item => {
-            const match = teamAttentionMatch(item, directories);
-            return (
-              <AttentionRow key={item.key} item={item} viewerLogin={viewerLogin} showRepo={variant === 'home'} compact
-                circle={match === null ? null : { match, circles: [match.circle] }}
-                onToday={todayKeys?.has(item.key.toLowerCase()) ?? false} onOpen={() => onOpen(item)} />
-            );
-          })}
-        </div>
       )}
 
       {snooze && <SnoozeMenu anchor={snooze.anchor} onClose={() => setSnooze(null)} onPick={option => applySnooze(snooze.item, option.id, option.label)} />}
@@ -294,28 +311,31 @@ export default function AttentionList({
         />
       )}
     </section>
-    {approved.length > 0 && variant === 'home' && !approvedOpen && (
-      <section className="atn-approved-line" aria-label="Approved by me">
-        <span className="atn-head__label">Approved by me</span>
-        <span className="atn-approved-line__count">{approved.length}</span>
-        <span className="atn-approved-line__who" title={approvedAuthors.map(author => author.login).join(', ')}>
-          {approvedAuthors.slice(0, 3).map(author => <Avatar key={author.login} login={author.login} avatarUrl={author.avatarUrl} size={18} />)}
-        </span>
-        <span className="atn-approved-line__note">waiting to merge</span>
-        <button type="button" className="atn-approved-line__all" aria-expanded={false} onClick={() => setApprovedOpen(true)}>
-          Show all<ChevronDown size={13} aria-hidden="true" />
+    {approved.length > 0 && variant === 'home' && (
+      <section className="atn-approved" aria-label="Approved by me">
+        <button type="button" className="atn-approved-line" aria-expanded={approvedOpen} onClick={() => setApprovedOpen(open => !open)}
+          title={approvedOpen ? 'Fold the approved pull requests' : `Show the ${plural(approved.length, 'pull request')} you approved that ${approved.length === 1 ? 'is' : 'are'} waiting to merge`}>
+          <span className="atn-head__label">Approved by me</span>
+          <span className="atn-approved-line__count">{approved.length}</span>
+          <span className="atn-approved-line__who" aria-hidden="true" title={approvedAuthors.map(author => author.login).join(', ')}>
+            {approvedAuthors.slice(0, 4).map(author => <Avatar key={author.login} login={author.login} avatarUrl={author.avatarUrl} size={18} />)}
+          </span>
+          <span className="atn-approved-line__note">waiting to merge</span>
+          <span className="atn-approved-line__all">
+            {approvedOpen ? 'Show less' : 'Show all'}{approvedOpen ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
+          </span>
         </button>
+        {approvedOpen && (
+          <div className="item-list" role="list" aria-label="Approved by me, waiting to merge">
+            {approved.map(item => <ApprovedRow key={item.key} item={item} onOpen={() => onOpen(item)} />)}
+          </div>
+        )}
       </section>
     )}
-    {approved.length > 0 && (variant !== 'home' || approvedOpen) && (
+    {approved.length > 0 && variant !== 'home' && (
       <section className={`atn-section is-${variant}`} aria-label="Approved by me">
         <div className="atn-head">
           <span className="atn-head__label">Approved by me</span>
-          {variant === 'home' && (
-            <button type="button" className="card-iconbtn" aria-label="Fold Approved by me" title="Fold to one line" onClick={() => setApprovedOpen(false)}>
-              <ChevronUp size={16} aria-hidden="true" />
-            </button>
-          )}
           {approved.length > ATTENTION_CARD_LIMIT && (
             <button type="button" className="atn-approved__toggle" aria-expanded={showAllApproved} onClick={() => setShowAllApproved(value => !value)}>
               {showAllApproved ? 'Show less' : `Show all (${approved.length})`}
@@ -326,7 +346,7 @@ export default function AttentionList({
           {(showAllApproved ? approved : approved.slice(0, ATTENTION_CARD_LIMIT)).map(item => {
             const match = teamAttentionMatch(item, directories);
             return (
-              <AttentionRow key={item.key} item={item} viewerLogin={viewerLogin} showRepo={variant === 'home'} compact
+              <AttentionRow key={item.key} item={item} viewerLogin={viewerLogin} showRepo={false} compact
                 circle={match === null ? null : { match, circles: [match.circle] }}
                 onToday={todayKeys?.has(item.key.toLowerCase()) ?? false} onOpen={() => onOpen(item)} />
             );
@@ -335,6 +355,42 @@ export default function AttentionList({
       </section>
     )}
   </div>;
+}
+
+const CHECKS: Record<'PASSING' | 'PENDING' | 'FAILING', { icon: LucideIcon; tone: string }> = {
+  PASSING: { icon: Check, tone: 'pass' },
+  PENDING: { icon: LoaderCircle, tone: 'run' },
+  FAILING: { icon: X, tone: 'fail' },
+};
+
+/** A pull request you approved, waiting to merge: who asked and where, then how its checks stand. */
+function ApprovedRow({ item, onOpen }: { item: AttentionItem; onOpen: () => void }) {
+  const reference = item.reference ?? `#${item.number}`;
+  const where = item.workspaceName || item.repo;
+  const ci = item.pr?.ciStatus;
+  const checks = ci === 'PASSING' || ci === 'PENDING' || ci === 'FAILING' ? CHECKS[ci] : null;
+  const failing = item.pr?.failingChecks?.length ?? 0;
+  const text = ci === 'PASSING' ? 'checks pass' : ci === 'PENDING' ? 'checks running' : failing > 0 ? plural(failing, 'failing check') : 'checks failing';
+  return (
+    <div role="listitem">
+      <ItemRow className="atn-row is-compact" label={`Pull request ${reference}: ${item.title}`} onOpen={onOpen}
+        icon={<SourceIcon source="pr" size={16} tinted />} title={item.title} marks={<span className="card-key">{reference}</span>} meta={null}
+        age={<CardAge at={attentionTime(item)} />}>
+        <div className="item-row__latest">
+          <div className="item-row__meta item-row__line">
+            {item.author !== null && item.author !== '' && (
+              <span className="item-person"><Avatar login={item.author} avatarUrl={item.authorAvatarUrl} size={18} /><span>{item.author}</span></span>
+            )}
+            {where !== '' && <><span className="item-row__sep">·</span><span className="item-row__muted">{where}</span></>}
+            {checks !== null && <>
+              <span className="item-row__sep">·</span>
+              <span className={`item-row__event atn-checks is-${checks.tone}`}><checks.icon size={13} aria-hidden="true" /><span>{text}</span></span>
+            </>}
+          </div>
+        </div>
+      </ItemRow>
+    </div>
+  );
 }
 
 function readLooked(list: string): number {
