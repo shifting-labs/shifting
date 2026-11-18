@@ -403,8 +403,10 @@ class TestSqliteCiAutofixStore
 
         assertThat(store.listByParentTaskId(parent.toString())).containsExactly(owned);
         assertThat(store.findByActiveBranch(scope.workspaceId(), "BYTEQUAY/SAMPLE", "owned-feature")).contains(owned);
-        assertThat(store.listNonFinished(1)).containsExactly(owned);
-        assertThat(store.listNonFinished(10)).containsExactly(owned, standalone);
+        List<CiAutofixRunId> polled = store.listNonFinishedIds(Optional.empty(), 10);
+        assertThat(polled).containsExactlyInAnyOrder(owned.id(), standalone.id());
+        assertThat(store.listNonFinishedIds(Optional.empty(), 1)).containsExactly(polled.getFirst());
+        assertThat(store.listNonFinishedIds(Optional.of(polled.getFirst()), 1)).containsExactly(polled.getLast());
         assertThat(rebases.listRunning(10)).contains(rebase);
         assertThat(rebases.listIndependentlyRunning(10)).doesNotContain(rebase);
 

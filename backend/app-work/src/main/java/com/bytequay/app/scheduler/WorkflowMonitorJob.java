@@ -26,6 +26,7 @@ import com.bytequay.core.backport.BackportChainStore;
 import com.bytequay.core.cherrypick.CherryPickExecution;
 import com.bytequay.core.cherrypick.CherryPickExecutionStore;
 import com.bytequay.core.ci.CiAutofixRun;
+import com.bytequay.core.ci.CiAutofixRunId;
 import com.bytequay.core.ci.CiAutofixStore;
 import com.bytequay.core.rebase.BranchRebase;
 import com.bytequay.core.rebase.BranchRebaseStore;
@@ -68,6 +69,7 @@ public class WorkflowMonitorJob
     private final AgentServingGate servingGate;
     private final Clock clock;
     private volatile Instant cherryPicksRetriedAt = Instant.MIN;
+    private Optional<CiAutofixRunId> lastCiRunPolled = Optional.empty();
     // By workflow id, the last failure message: a workflow that keeps failing the same way logs its stack once.
     private final Map<Object, String> failures = new ConcurrentHashMap<>();
 
@@ -116,7 +118,12 @@ public class WorkflowMonitorJob
         if (!servingGate.isReady()) {
             return;
         }
-        advanceEach("CI Autofix run", ciRuns.listNonFinished(BATCH_SIZE).stream().map(CiAutofixRun::id).collect(toImmutableList()), ciService::advance);
+        List<CiAutofixRunId> ids = ciRuns.listNonFinishedIds(lastCiRunPolled, BATCH_SIZE);
+        if (ids.isEmpty() && lastCiRunPolled.isPresent()) {
+            ids = ciRuns.listNonFinishedIds(Optional.empty(), BATCH_SIZE);
+        }
+        lastCiRunPolled = ids.size() == BATCH_SIZE ? Optional.of(ids.getLast()) : Optional.empty();
+        advanceEach("CI Autofix run", ids, ciService::advance);
         retryFinished("CI Autofix run", AgentPermissionPolicy.CI_AUTOFIX, BATCH_SIZE,
                 taskId -> ciRuns.findByAgentTaskId(taskId).filter(run -> run.status() == CiAutofixRun.Status.FINISHED).map(CiAutofixRun::id), ciService::advance);
     }

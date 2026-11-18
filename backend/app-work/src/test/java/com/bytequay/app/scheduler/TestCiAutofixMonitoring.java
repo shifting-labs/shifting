@@ -45,6 +45,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
+import java.util.stream.IntStream;
 
 import static com.bytequay.agent.core.AgentTaskFixtures.created;
 import static com.bytequay.app.agent.runtime.AgentServingGates.readyAgentServingGate;
@@ -71,13 +72,30 @@ class TestCiAutofixMonitoring
     {
         CiAutofixRun first = run();
         CiAutofixRun second = run();
-        when(store.listNonFinished(20)).thenReturn(ImmutableList.of(first, second));
+        when(store.listNonFinishedIds(Optional.empty(), 20)).thenReturn(ImmutableList.of(first.id(), second.id()));
         doThrow(new IllegalStateException("provider unavailable")).when(service).advance(first.id());
 
         monitor(store, taskStore, service, readyAgentServingGate(), CLOCK).monitorCiAutofix();
 
         verify(service).advance(first.id());
         verify(service).advance(second.id());
+    }
+
+    @Test
+    void reachesTheNextRunEvenWhenTheFirstBatchDoesNotChange()
+    {
+        var firstBatch = IntStream.range(0, 20).mapToObj(ignored -> CiAutofixRunId.random()).collect(ImmutableList.toImmutableList());
+        CiAutofixRunId next = CiAutofixRunId.random();
+        when(store.listNonFinishedIds(Optional.empty(), 20)).thenReturn(firstBatch);
+        when(store.listNonFinishedIds(Optional.of(firstBatch.getLast()), 20)).thenReturn(ImmutableList.of(next));
+        WorkflowMonitorJob job = monitor(store, taskStore, service, readyAgentServingGate(), CLOCK);
+
+        job.monitorCiAutofix();
+        job.monitorCiAutofix();
+        job.monitorCiAutofix();
+
+        verify(service).advance(next);
+        verify(service, times(2)).advance(firstBatch.getFirst());
     }
 
     @ParameterizedTest
@@ -182,7 +200,7 @@ class TestCiAutofixMonitoring
         AgentTask task = liveTask();
         CiAutofixRun finished = run().assignAgentTask(task.id().toString(), MONITOR_NOW.minusSeconds(90))
                 .finish(CiAutofixRun.FinishReason.GREEN, "green", MONITOR_NOW.minusSeconds(80));
-        when(store.listNonFinished(20)).thenReturn(ImmutableList.of(running));
+        when(store.listNonFinishedIds(Optional.empty(), 20)).thenReturn(ImmutableList.of(running.id()));
         when(taskStore.listLive()).thenReturn(ImmutableList.of(task));
         when(taskStore.listPendingWorktreeCleanup(AgentPermissionPolicy.CI_AUTOFIX, MONITOR_NOW.minusSeconds(60))).thenReturn(ImmutableList.of(task));
         when(store.findByAgentTaskId(task.id().toString())).thenReturn(Optional.of(finished));

@@ -159,12 +159,13 @@ public class SqliteCiAutofixStore
     }
 
     @Override
-    public List<CiAutofixRun> listNonFinished(int limit)
+    public List<CiAutofixRunId> listNonFinishedIds(Optional<CiAutofixRunId> after, int limit)
     {
+        requireNonNull(after, "after is null");
         checkLimit(limit);
         return read("Cannot list unfinished CI Autofix runs",
-                () -> runRepository.findByStatusInOrderByUpdatedAtAsc(NON_FINISHED, PageRequest.of(0, limit)).stream()
-                        .map(this::toProjection)
+                () -> runRepository.findUnfinishedIds(NON_FINISHED, after.map(CiAutofixRunId::toString).orElse(""), PageRequest.of(0, limit)).stream()
+                        .map(CiAutofixRunId::valueOf)
                         .collect(toImmutableList()),
                 StorageException::new);
     }

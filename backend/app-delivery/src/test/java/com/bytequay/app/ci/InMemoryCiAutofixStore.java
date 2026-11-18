@@ -92,15 +92,12 @@ final class InMemoryCiAutofixStore
         return run == null ? ImmutableList.of() : ImmutableList.of(run);
     }
 
-    private List<CiAutofixRun> nonFinished()
-    {
-        return run == null || run.status() == Status.FINISHED ? ImmutableList.of() : ImmutableList.of(run);
-    }
-
     @Override
-    public List<CiAutofixRun> listNonFinished(int limit)
+    public List<CiAutofixRunId> listNonFinishedIds(Optional<CiAutofixRunId> after, int limit)
     {
-        return nonFinished();
+        return Optional.ofNullable(run).filter(value -> value.status() != Status.FINISHED).map(CiAutofixRun::id)
+                .filter(id -> after.filter(cursor -> id.toString().compareTo(cursor.toString()) <= 0).isEmpty())
+                .stream().collect(toImmutableList());
     }
 
     @Override

@@ -1407,7 +1407,7 @@ class TestCiAutofixService
         run = service.advance(service.advance(run.id()).id());
         assertThat(run.status()).isEqualTo(Status.FINISHED);
         assertThat(run.finishReason()).contains(FinishReason.GREEN);
-        assertThat(store.listNonFinished(20)).isEmpty();
+        assertThat(store.listNonFinishedIds(Optional.empty(), 20)).isEmpty();
         verify(ci, times(1)).rerunFailedJobs(any(), anyInt(), any());
         verify(turnService, times(1)).start(any());
         verify(gitService, never()).push(any());

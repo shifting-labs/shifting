@@ -41,5 +41,6 @@ public interface CiAutofixRunJpaRepository
 
     List<CiAutofixRunEntity> findAllByOrderByUpdatedAtDesc(Pageable pageable);
 
-    List<CiAutofixRunEntity> findByStatusInOrderByUpdatedAtAsc(Collection<Status> statuses, Pageable pageable);
+    @Query("SELECT run.id FROM CiAutofixRunEntity run WHERE run.status IN :statuses AND run.id > :after ORDER BY run.id")
+    List<String> findUnfinishedIds(@Param("statuses") Collection<Status> statuses, @Param("after") String after, Pageable pageable);
 }

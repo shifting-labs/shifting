@@ -74,8 +74,8 @@ public interface CiAutofixStore
      */
     List<CiAutofixRun> listRecent(int limit);
 
-    /** Lists unfinished runs for the monitor, least recently updated first. */
-    List<CiAutofixRun> listNonFinished(int limit);
+    /** Lists unfinished run IDs in stable order, starting after the monitor's last ID. */
+    List<CiAutofixRunId> listNonFinishedIds(Optional<CiAutofixRunId> after, int limit);
 
     /**
      * Atomically replaces one run and its attempts using optimistic version checking.
