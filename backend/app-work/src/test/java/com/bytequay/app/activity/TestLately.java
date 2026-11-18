@@ -38,8 +38,8 @@ class TestLately
         AreaProfiles areas = mock(AreaProfiles.class);
         when(areas.current()).thenReturn(new AreaProfile(Optional.of("Reviewing storage plugins"), ImmutableList.of(storage, gateway)));
         Growth growth = mock(Growth.class);
-        when(growth.areas()).thenReturn(ImmutableList.of(new AreaGrowth("owner/repo:plugin/storage", AreaGrowth.Level.REGULAR, 48, 0, ImmutableMap.of(), ImmutableMap.of(),
-                Instant.EPOCH, Instant.EPOCH, ImmutableList.of())));
+        when(growth.areas()).thenReturn(ImmutableList.of(new AreaGrowth("owner/repo:plugin/storage", AreaGrowth.Level.REGULAR, 48, 0, Optional.empty(), ImmutableMap.of(),
+                ImmutableMap.of(), Instant.EPOCH, Instant.EPOCH, ImmutableList.of())));
 
         Lately.View view = new Lately(areas, growth).view();
 

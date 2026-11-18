@@ -304,7 +304,7 @@ class TestAssistantContext
         when(agendaService.today(Optional.empty())).thenReturn(new AgendaView(TODAY.toString(), NOW, ImmutableList.of(new AgendaView.Item("pr:owner/repository#31402",
                 "unfinished", "rerun", "Fix the retry test", "A check failed on your last push", Optional.empty(), Optional.of("ws1"), pull, Optional.empty(),
                 Optional.of("owner/repository:plugin/storage"), Optional.of("M"), Optional.empty(), "done", false, Optional.of("Merged"), Optional.of(NOW), Optional.empty(), Optional.empty())),
-                Optional.empty()));
+                Optional.empty(), Optional.empty()));
         AssistantContext context = context(Optional.empty(), ImmutableMap.of());
 
         JsonNode today = read(context.tool(), "today");
@@ -315,7 +315,7 @@ class TestAssistantContext
         // Its items may be listed and opened later in the conversation.
         assertThat(context.served()).containsEntry("pr:owner/repository#31402", new ServedRef("today", Optional.of(pull)));
 
-        when(agendaService.today(Optional.empty())).thenReturn(new AgendaView(TODAY.toString(), NOW, ImmutableList.of(), Optional.empty()));
+        when(agendaService.today(Optional.empty())).thenReturn(new AgendaView(TODAY.toString(), NOW, ImmutableList.of(), Optional.empty(), Optional.empty()));
         assertThat(read(context.tool(), "today").toString()).isEqualTo("{\"kind\":\"today\"}");
     }
 
@@ -578,7 +578,7 @@ class TestAssistantContext
     void growthNamesEachAreasLevelAndMilestones()
             throws Exception
     {
-        when(growth.areas()).thenReturn(ImmutableList.of(new AreaGrowth("owner/repository:plugin/storage", AreaGrowth.Level.REGULAR, 52, 1,
+        when(growth.areas()).thenReturn(ImmutableList.of(new AreaGrowth("owner/repository:plugin/storage", AreaGrowth.Level.REGULAR, 52, 1, Optional.empty(),
                 ImmutableMap.of(Gain.Kind.SHIPPED, 4), ImmutableMap.of("2026-11", 18), NOW.minusSeconds(86_400 * 60), NOW,
                 ImmutableList.of(new AreaGrowth.Milestone("first-merge", NOW.minusSeconds(86_400 * 50), "owner/repository#9")))));
 
@@ -667,6 +667,6 @@ class TestAssistantContext
 
     private static AgendaDay day(LocalDate day, Instant at, Optional<AgendaCalendar> calendar)
     {
-        return new AgendaDay(day, at, at.minusSeconds(86400), at, ImmutableSet.of(), ImmutableList.of(), ImmutableMap.of(), calendar, Optional.empty());
+        return new AgendaDay(day, at, at.minusSeconds(86400), at, ImmutableSet.of(), ImmutableList.of(), ImmutableMap.of(), calendar, Optional.empty(), Optional.empty());
     }
 }

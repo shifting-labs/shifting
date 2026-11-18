@@ -49,6 +49,9 @@ const PULL = target('PULL', { repo: 'owner/repository', number: 31377 });
 
 const AGENDA: AgendaDto = {
   day: '2026-10-16', generatedAt: '2026-10-16T07:02:00Z', calendar: null,
+  stepUp: { ref: 'pr:owner/repository#31390', reason: 'focus', action: 'review', title: 'Split the manifest cache per snapshot', at: null, workspaceId: 'ws1',
+    why: 'One size above your usual plugin/storage work', target: target('PULL', { repo: 'owner/repository', number: 31390 }), where: null,
+    area: 'owner/repository:plugin/storage', size: 'L', upNextOf: null, explore: null, status: 'open', byYou: false, doneText: null, doneAt: null, finish: null },
   items: [
     { ref: 'work:w22', reason: 'unfinished', action: 'start', title: 'Expose snapshot id in metadata', at: null, workspaceId: 'ws1',
       why: 'Next in Snapshot metadata', target: target('WORK', { id: 'w22' }), where: 'Snapshot metadata · 3/6', area: null, size: null, upNextOf: null, explore: null,
@@ -2049,6 +2052,13 @@ async function recapsTheDayAndTheWeek(): Promise<void> {
     const look = element<HTMLElement>('.recap', week.host, 'The look-back shows on its first day');
     assert((look.compareDocumentPosition(element('.today-picks', week.host, 'The picks follow')) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
       'The look-back sits above the picks');
+    // It ends in one step up, between it and the picks, with no Tomorrow.
+    const step = element<HTMLElement>('[data-pick="pr:owner/repository#31390"]', week.host, 'The look-back ends in a step up').closest('.today-pick') as HTMLElement;
+    assert(step.querySelector('.today-pick__label-name')?.textContent === 'Step up' && step.querySelector('.today-pick__label-note')?.textContent === 'plugin/storage',
+      `Its label names the area: ${step.querySelector('.today-pick__label')?.textContent}`);
+    assert((look.compareDocumentPosition(step) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+      && (step.compareDocumentPosition(element('.today-picks', week.host, 'The picks follow')) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0, 'between the look-back and the picks');
+    assert(![...step.querySelectorAll('button')].some(button => button.textContent === 'Tomorrow'), 'A step up has no Tomorrow');
     assert(week.host.querySelector('.lately-card') === null, 'and takes the place of Lately');
     assert(look.querySelector('.recap-card__title')?.textContent === 'Last week · 5–9 Oct', `The week's working days: ${look.querySelector('.recap-card__title')?.textContent}`);
     const body = element<HTMLElement>('.assistant-body', week.host, 'The panel has a body');
@@ -2067,6 +2077,7 @@ async function recapsTheDayAndTheWeek(): Promise<void> {
     assert(card.querySelector('.recap-card__title')?.textContent === 'This week · 5–9 Oct' && card.querySelector('.today-head')?.textContent?.includes('so far') === true,
       `It is this week so far: ${card.querySelector('.recap-card__title')?.textContent}`);
     assert(soFar.host.querySelector('.today-picks') !== null && selected(soFar.host) === undefined, 'Today\'s picks follow, and no pill is open');
+    assert(soFar.host.querySelector('[data-pick="pr:owner/repository#31390"]') === null, 'The week so far offers no step up');
     pill(soFar.host, 'all')?.click();
     await settle();
     assert(soFar.host.querySelector('.recap') === null, 'All keeps the week to its first day');

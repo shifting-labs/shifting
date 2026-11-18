@@ -1637,6 +1637,8 @@ export type AgendaDto = {
   items: AgendaItemDto[];
   /** How much of the day the user's calendar held when the list was made, as times only. */
   calendar: AgendaCalendarDto | null;
+  /** One change a size above the user's usual in an area they are strong in; the week's look-back offers it. Not on the list. */
+  stepUp: AgendaItemDto | null;
 };
 
 /** What the user has been doing lately: the day's summary and each recent area. */

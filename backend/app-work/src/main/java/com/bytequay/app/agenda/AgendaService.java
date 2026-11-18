@@ -123,7 +123,9 @@ public class AgendaService
                 .filter(item -> workspaceId.isEmpty() || item.workspaceId().equals(workspaceId))
                 .map(item -> item(item, statuses.getOrDefault(item.ref(), AgendaDone.Status.OPEN)))
                 .collect(toImmutableList());
-        return new AgendaView(day.day().toString(), day.generatedAt(), items, day.calendar());
+        // The step up goes only to the global list, under the week's look-back.
+        Optional<AgendaView.Item> stepUp = day.stepUp().filter(ignored -> workspaceId.isEmpty()).map(item -> item(item, done.status(day, item)));
+        return new AgendaView(day.day().toString(), day.generatedAt(), items, day.calendar(), stepUp);
     }
 
     /** Marks a pick done, sets it aside until tomorrow or as "less like this"; an empty mark lets stored facts decide again. */
@@ -133,7 +135,8 @@ public class AgendaService
         requireNonNull(mark, "mark is null");
         synchronized (this) {
             AgendaDay day = store.find(today()).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Today's list is not made yet"));
-            AgendaItem item = day.items().stream().filter(each -> each.ref().equals(ref)).findFirst()
+            // The week's step up is marked like a pick, though it is not on the list.
+            AgendaItem item = Stream.concat(day.items().stream(), day.stepUp().stream()).filter(each -> each.ref().equals(ref)).findFirst()
                     .orElseThrow(() -> new IllegalArgumentException("That item is not on today's list"));
             Map<String, AgendaDay.Mark> marks = new HashMap<>(day.marks());
             boolean wasLess = marks.get(ref) == AgendaDay.Mark.LESS;
@@ -236,7 +239,7 @@ public class AgendaService
         catch (RuntimeException unreadable) {
             // The list shown stays; the next look after ten minutes tries again.
             log.warn("Could not fill today's picks: {}", unreadable.getMessage(), unreadable);
-            next = day.filled(now, day.finished(), day.items());
+            next = day.filled(now, day.finished(), day.items(), day.stepUp());
         }
         store.save(next);
         if (day.filledAt().equals(Instant.EPOCH) && day.items().isEmpty()) {
@@ -256,7 +259,8 @@ public class AgendaService
             log.warn("Could not read today's calendar: {}", unavailable.getMessage());
             calendar = AgendaCalendar.of("unavailable");
         }
-        return new AgendaDay(today, now, since, Instant.EPOCH, ImmutableSet.of(), ImmutableList.of(), ImmutableMap.of(), Optional.of(calendar), Optional.empty());
+        return new AgendaDay(today, now, since, Instant.EPOCH, ImmutableSet.of(), ImmutableList.of(), ImmutableMap.of(), Optional.of(calendar), Optional.empty(),
+                Optional.empty());
     }
 
     private AgendaDay fill(AgendaDay day, Map<String, AgendaDone.Status> statuses, Set<String> finished, Instant now)
@@ -273,7 +277,7 @@ public class AgendaService
         Picks.Slots slots = Picks.slots(day.calendar(), settings.schedule().workingDay(day.day().getDayOfWeek()), Picks.known(profile));
         Set<String> closed = statuses.entrySet().stream().filter(entry -> !entry.getValue().open()).map(Map.Entry::getKey).collect(toImmutableSet());
         List<AgendaItem> items = Picks.fill(day.items(), closed, Sets.difference(finished, day.finished()), Picks.candidates(snapshot, context), slots, now);
-        return day.filled(now, finished, items);
+        return day.filled(now, finished, items, day.stepUp().or(() -> Picks.stepUp(snapshot, context, items)));
     }
 
     private void place(Map<Long, String> placed, RefInfo info, String title, AreaProfile profile)

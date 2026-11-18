@@ -35,6 +35,7 @@ import static java.util.Objects.requireNonNull;
  * @param marks the user's own marks by ref; whether a pick is done otherwise follows from stored facts
  * @param calendar how much of the day the user's calendar held when the list was first made, as times only
  * @param worth the user's own answer to the recap's optional "Worth it?"
+ * @param stepUp one change a size above the user's usual, in an area they are strong in, for the week's look-back; kept once found
  */
 public record AgendaDay(
         LocalDate day,
@@ -45,7 +46,8 @@ public record AgendaDay(
         List<AgendaItem> items,
         Map<String, Mark> marks,
         Optional<AgendaCalendar> calendar,
-        Optional<Boolean> worth)
+        Optional<Boolean> worth,
+        Optional<AgendaItem> stepUp)
 {
     /** Done by the user's word, set aside until tomorrow, or "less like this", which also sets it aside. */
     public enum Mark
@@ -64,21 +66,22 @@ public record AgendaDay(
         marks = ImmutableMap.copyOf(marks);
         requireNonNull(calendar, "calendar is null");
         requireNonNull(worth, "worth is null");
+        requireNonNull(stepUp, "stepUp is null");
     }
 
     public AgendaDay withMarks(Map<String, Mark> next)
     {
         // A changed mark frees or takes a slot, so the next read fills again.
-        return new AgendaDay(day, generatedAt, since, Instant.EPOCH, finished, items, next, calendar, worth);
+        return new AgendaDay(day, generatedAt, since, Instant.EPOCH, finished, items, next, calendar, worth, stepUp);
     }
 
-    public AgendaDay filled(Instant at, Set<String> finishedNow, List<AgendaItem> next)
+    public AgendaDay filled(Instant at, Set<String> finishedNow, List<AgendaItem> next, Optional<AgendaItem> stepUpNow)
     {
-        return new AgendaDay(day, generatedAt, since, at, finishedNow, next, marks, calendar, worth);
+        return new AgendaDay(day, generatedAt, since, at, finishedNow, next, marks, calendar, worth, stepUpNow);
     }
 
     public AgendaDay withWorth(Optional<Boolean> answer)
     {
-        return new AgendaDay(day, generatedAt, since, filledAt, finished, items, marks, calendar, answer);
+        return new AgendaDay(day, generatedAt, since, filledAt, finished, items, marks, calendar, answer, stepUp);
     }
 }

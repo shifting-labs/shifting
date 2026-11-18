@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.activity;
 
+import com.bytequay.core.domain.AgendaItem;
 import com.bytequay.core.domain.Gain;
 import com.bytequay.core.domain.GainRecord;
 import com.bytequay.core.store.GainStore;
@@ -105,6 +106,7 @@ public class Growth
         private final Map<String, Integer> months = new TreeMap<>();
         private final List<AreaGrowth.Milestone> milestones = new ArrayList<>();
         private final List<Gain> asks = new ArrayList<>();
+        private final List<Gain> sized = new ArrayList<>();
         private AreaGrowth.Level reached = AreaGrowth.Level.NEW;
         private int mastery;
         private Optional<Instant> first = Optional.empty();
@@ -132,6 +134,9 @@ public class Growth
             if (!finished) {
                 finished = true;
                 milestones.add(new AreaGrowth.Milestone("first-gain", gain.at(), gain.subject()));
+            }
+            if (gain.facts().isPresent() && (gain.kind() == Gain.Kind.SHIPPED || gain.kind() == Gain.Kind.UNBLOCKED)) {
+                sized.add(gain);
             }
             int effort = gain.effort();
             if (gain.kind() == Gain.Kind.SHIPPED && !counts.containsKey(Gain.Kind.SHIPPED)) {
@@ -169,10 +174,19 @@ public class Growth
                     .map(login -> login.toLowerCase(Locale.ROOT)).distinct().count();
         }
 
+        /** The median size of the changes the user shipped or reviewed here in the 90 days up to {@code at}. */
+        private Optional<AgendaItem.Size> usualSize(Instant at)
+        {
+            Instant since = at.minus(RECENT);
+            List<Integer> lines = sized.stream().filter(gain -> gain.at().isAfter(since) && !gain.at().isAfter(at))
+                    .map(gain -> gain.facts().orElseThrow().changedLines()).sorted().collect(toImmutableList());
+            return lines.isEmpty() ? Optional.empty() : Optional.of(AgendaItem.Size.of(lines.get((lines.size() - 1) / 2)));
+        }
+
         AreaGrowth growth(Instant at)
         {
             int askers = askers(at);
-            return new AreaGrowth(area, level(mastery, askers), mastery, askers, counts, months, first.orElseThrow(), last, milestones);
+            return new AreaGrowth(area, level(mastery, askers), mastery, askers, usualSize(at), counts, months, first.orElseThrow(), last, milestones);
         }
     }
 }

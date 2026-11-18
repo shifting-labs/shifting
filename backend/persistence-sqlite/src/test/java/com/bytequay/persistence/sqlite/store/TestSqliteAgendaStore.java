@@ -53,7 +53,7 @@ class TestSqliteAgendaStore
                 Optional.empty(), Optional.of("owner/repository:plugin/storage"), Optional.of(AgendaItem.Size.S), Optional.of("sam"), Optional.of(item.ref()), Optional.empty());
         AgendaDay day = new AgendaDay(LocalDate.parse("2026-10-16"), MADE, MADE.minusSeconds(86400), MADE, ImmutableSet.of(item.ref()), ImmutableList.of(item, next),
                 ImmutableMap.of(), Optional.of(new AgendaCalendar("used", 5.5, false, ImmutableList.of(new AgendaCalendar.Block("11:00", "12:30")),
-                        ImmutableList.of(new AgendaCalendar.Block("12:30", "15:00")))), Optional.of(true));
+                        ImmutableList.of(new AgendaCalendar.Block("12:30", "15:00")))), Optional.of(true), Optional.empty());
         store.save(day);
         store.save(day.withMarks(ImmutableMap.of(next.ref(), AgendaDay.Mark.LESS)));
         entities.flush();
@@ -70,7 +70,8 @@ class TestSqliteAgendaStore
     void listsTheNewestDaysFirstAndDropsOldDays()
     {
         for (String date : ImmutableList.of("2026-10-13", "2026-10-15", "2026-10-14")) {
-            store.save(new AgendaDay(LocalDate.parse(date), MADE, MADE, MADE, ImmutableSet.of(), ImmutableList.of(), ImmutableMap.of(), Optional.empty(), Optional.empty()));
+            store.save(new AgendaDay(LocalDate.parse(date), MADE, MADE, MADE, ImmutableSet.of(), ImmutableList.of(), ImmutableMap.of(), Optional.empty(), Optional.empty(),
+                    Optional.empty()));
         }
         entities.flush();
         entities.clear();

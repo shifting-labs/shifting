@@ -33,7 +33,7 @@ function item(ref: string, status: AgendaItemDto['status'], extra: Partial<Agend
 }
 
 function agenda(extra: Partial<AgendaDto> = {}): AgendaDto {
-  return { day: '2026-10-16', generatedAt: '2026-10-16T09:02:00Z', items: [], calendar: null, ...extra };
+  return { day: '2026-10-16', generatedAt: '2026-10-16T09:02:00Z', items: [], calendar: null, stepUp: null, ...extra };
 }
 
 function render(value: AgendaDto, scope: 'global' | 'workspace' = 'global', error: string | null = null): string {

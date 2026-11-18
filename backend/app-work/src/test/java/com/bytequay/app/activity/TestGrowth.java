@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.activity;
 
+import com.bytequay.core.domain.AgendaItem;
 import com.bytequay.core.domain.Gain;
 import com.bytequay.core.domain.GainRecord;
 import com.bytequay.core.store.GainStore;
@@ -116,6 +117,28 @@ class TestGrowth
         AreaGrowth back = Growth.grow(again, START.plus(Duration.ofDays(117))).getFirst();
         assertThat(back.level()).isEqualTo(AreaGrowth.Level.GO_TO);
         assertThat(back.milestones()).extracting(AreaGrowth.Milestone::kind).containsOnlyOnce("go-to");
+    }
+
+    @Test
+    void theUsualSizeIsTheMedianOfWhatTheUserFinishedThereInNinetyDays()
+    {
+        List<GainRecord> records = ImmutableList.of(
+                sized(Gain.Kind.SHIPPED, "owner/repo#70", 5000, -40),
+                sized(Gain.Kind.SHIPPED, "owner/repo#71", 40, 10),
+                sized(Gain.Kind.UNBLOCKED, "owner/repo#72", 2000, 20),
+                sized(Gain.Kind.SHIPPED, "owner/repo#73", 120, 30),
+                sized(Gain.Kind.UNBLOCKED, "owner/repo#74", 640, 40),
+                sized(Gain.Kind.SHIPPED, "owner/repo#75", 200, 50));
+
+        // 40, 120, 200, 640 and 2,000 lines: 200 is M. The 5,000-line change is over 90 days old by then.
+        assertThat(Growth.grow(records, START.plus(Duration.ofDays(60))).getFirst().usualSize()).contains(AgendaItem.Size.M);
+        assertThat(Growth.grow(records.subList(0, 1), START.plus(Duration.ofDays(60))).getFirst().usualSize()).isEmpty();
+    }
+
+    private static GainRecord sized(Gain.Kind kind, String subject, int lines, int day)
+    {
+        return new GainRecord(STORAGE, new Gain(kind, START.plus(Duration.ofDays(day)), subject, "Title", Optional.of("owner/repo"), 3,
+                Optional.of(new Gain.Facts(lines, 2, 1, 0)), Optional.empty()));
     }
 
     @Test

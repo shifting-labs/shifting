@@ -171,8 +171,8 @@ export function PickCard({ item, scope, now, after, label, focused, onOpen, onMa
   now: number;
   /** The finished pick this one was suggested under. */
   after?: AgendaItemDto;
-  /** A label of its own over the card, such as Growth's Grow next. */
-  label?: { name: string; note: string; tip: string };
+  /** A label of its own over the card, such as Growth's Grow next; a compass unless it brings its own icon. */
+  label?: { name: string; note: string; tip: string; icon?: LucideIcon };
   /** Pointed at from the stretch marker's Next: outlined for a moment so the eye finds it. */
   focused: boolean;
   onOpen: (target: AgendaTargetDto) => void;
@@ -201,7 +201,7 @@ export function PickCard({ item, scope, now, after, label, focused, onOpen, onMa
     <div className={`today-pick${after === undefined && label === undefined ? '' : ' is-up-next'}`}>
       {label !== undefined && (
         <div className="today-pick__label" title={label.tip}>
-          <Compass size={13} aria-hidden="true" />
+          {label.icon === undefined ? <Compass size={13} aria-hidden="true" /> : <label.icon size={13} aria-hidden="true" />}
           <span className="today-pick__label-name">{label.name}</span>
           <span className="today-pick__label-note">{label.note}</span>
         </div>
@@ -231,9 +231,11 @@ export function PickCard({ item, scope, now, after, label, focused, onOpen, onMa
             <button type="button" className="assistant-button is-primary" disabled={starting} title={`${ACTION_LABELS[item.action]} ${key}`} onClick={primary}>
               {starting ? <LoaderCircle size={13} className="pick-spin" aria-hidden="true" /> : <Primary size={13} aria-hidden="true" />}{ACTION_LABELS[item.action]}
             </button>
-            <button type="button" className="assistant-button" title="Set aside until tomorrow; it keeps its place" onClick={() => onMark(item.ref, 'TOMORROW')}>
-              <AlarmClock size={13} aria-hidden="true" />Tomorrow
-            </button>
+            {label === undefined && (
+              <button type="button" className="assistant-button" title="Set aside until tomorrow; it keeps its place" onClick={() => onMark(item.ref, 'TOMORROW')}>
+                <AlarmClock size={13} aria-hidden="true" />Tomorrow
+              </button>
+            )}
             <span className="assistant-spacer" />
             <IconButton label="Less like this" title="Less like this: fewer picks like it from now on" onClick={() => onMark(item.ref, 'LESS')}>
               <CircleMinus size={14} aria-hidden="true" />

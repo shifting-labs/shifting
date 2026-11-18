@@ -17,7 +17,7 @@ import {
   AlarmClock, ArrowUp, ArrowUpRight, Ban, CalendarCheck, CheckCheck, CircleCheck, CircleDot, Clock, Flag, GitBranch, GitCompareArrows, GitMerge, GitPullRequest,
   GitPullRequestArrow, GitPullRequestClosed, GitPullRequestDraft, History, ArrowLeft, LoaderCircle, Maximize2, Minimize2, PanelRightClose, Sparkles,
   EyeOff, ListEnd, ListPlus, ListTodo, MessageSquare, MessageSquarePlus, MessageSquareReply, Pencil, Play, RefreshCw, RotateCw, ScrollText, Send, ShieldCheck,
-  SquarePen, SquarePlus, SlidersHorizontal, Tag, TriangleAlert, UserPlus, Wrench, X, type LucideIcon,
+  SquarePen, SquarePlus, SlidersHorizontal, Tag, TrendingUp, TriangleAlert, UserPlus, Wrench, X, type LucideIcon,
 } from 'lucide-react';
 import { relativeTime } from '@bytequay/ui/relativeTime';
 import Composer from '../Composer';
@@ -802,6 +802,7 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
         {decisionGroup}
         {runningGroup}
         {recap?.week != null && <WeekRecap week={recap.week} items={waiting.today.agenda?.items ?? []} onOpen={onShow} />}
+        {recap?.week != null && <StepUp today={waiting.today} onShow={onShow} />}
         {today}
         <AllResults cards={cards} host={host} section={section} running={null} />
         {recap?.week == null && lately !== null && <LatelyBlock lately={lately} onGrowth={() => onView('growth')} threads={[
@@ -820,7 +821,11 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
     case 'week': {
       // Home's week door: last week on its first look, else this week so far; then today's picks.
       const week = recap?.week ?? recap?.thisWeek ?? null;
-      body = <>{week !== null && <WeekRecap week={week} soFar={recap?.week == null} items={waiting.today.agenda?.items ?? []} onOpen={onShow} />}{today}</>;
+      body = <>
+        {week !== null && <WeekRecap week={week} soFar={recap?.week == null} items={waiting.today.agenda?.items ?? []} onOpen={onShow} />}
+        {recap?.week != null && <StepUp today={waiting.today} onShow={onShow} />}
+        {today}
+      </>;
       break;
     }
     case 'mywork':
@@ -877,6 +882,16 @@ function GrowthPage({ today, medal, onMedal, onBack, onShow }: {
         <PickCard item={next} scope="global" now={Date.now()} focused={false} onOpen={onShow} onMark={today.mark} onStart={today.start}
           label={growNext(next)} />
       )} />
+  );
+}
+
+/** The week's look-back ends in one step up: a change a size above the user's usual, in an area they are strong in. */
+function StepUp({ today, onShow }: { today: TodayAgenda; onShow: (target: AgendaTargetDto) => void }) {
+  const step = today.agenda?.stepUp ?? null;
+  if (step === null || step.status !== 'open') return null;
+  return (
+    <PickCard item={step} scope="global" now={Date.now()} focused={false} onOpen={onShow} onMark={today.mark} onStart={today.start}
+      label={{ name: 'Step up', note: step.area === null ? '' : areaFolder(step.area), tip: 'Slightly larger work in an area you are strong in', icon: TrendingUp }} />
   );
 }
 

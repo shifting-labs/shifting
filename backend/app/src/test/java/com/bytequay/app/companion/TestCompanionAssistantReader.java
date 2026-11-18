@@ -123,7 +123,7 @@ class TestCompanionAssistantReader
 
     private static AgendaView day(List<AgendaView.Item> items)
     {
-        return new AgendaView("2026-11-10", NOW.minusSeconds(60), items, Optional.empty());
+        return new AgendaView("2026-11-10", NOW.minusSeconds(60), items, Optional.empty(), Optional.empty());
     }
 
     private static AgendaView.Item item(int index, String why, String status)

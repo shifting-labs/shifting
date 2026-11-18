@@ -214,7 +214,7 @@ class TestAgendaService
                 ImmutableList.of(new AgendaItem("work:w22", AgendaItem.Reason.UNFINISHED, AgendaItem.Action.START, "Expose snapshot id", "Next in Snapshot metadata",
                         Optional.empty(), Optional.of("ws1"),
                         AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "w22"), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                        Optional.empty(), Optional.empty()))));
+                        Optional.empty(), Optional.empty())), Optional.empty()));
         agenda.start("work:w22");
         agenda.start("work:w22");
 

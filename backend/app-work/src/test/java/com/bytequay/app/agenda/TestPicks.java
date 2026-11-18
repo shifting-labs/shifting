@@ -86,6 +86,26 @@ class TestPicks
     }
 
     @Test
+    void aStepUpIsOneSizeAboveTheUsualInAnAreaTheUserIsStrongIn()
+    {
+        AgendaSnapshot snapshot = day();
+        Picks.Context context = context(PickSettings.DEFAULT, ImmutableList.of(),
+                ImmutableMap.of(STORAGE, grown(STORAGE, AreaGrowth.Level.REGULAR, NOW, Optional.of(AgendaItem.Size.S))), ImmutableMap.of());
+        List<AgendaItem> list = Picks.fill(ImmutableList.of(), ImmutableSet.of(), ImmutableSet.of(), Picks.candidates(snapshot, context), FULL_DAY, NOW);
+
+        // The user usually finishes S work in plugin/storage; #101 is M but already on the list, so the step up is #103.
+        assertThat(Picks.stepUp(snapshot, context, list)).hasValueSatisfying(step -> {
+            assertThat(step.ref()).isEqualTo("pr:owner/repo#103");
+            assertThat(step.reason()).isEqualTo(Reason.FOCUS);
+            assertThat(step.why()).isEqualTo("One size above your usual plugin/storage work");
+        });
+        // Not yet a Regular there, or no usual size: no step up.
+        assertThat(Picks.stepUp(snapshot, context(PickSettings.DEFAULT, ImmutableList.of(),
+                ImmutableMap.of(STORAGE, grown(STORAGE, AreaGrowth.Level.CONTRIBUTOR, NOW, Optional.of(AgendaItem.Size.S))), ImmutableMap.of()), list)).isEmpty();
+        assertThat(Picks.stepUp(snapshot, context(PickSettings.DEFAULT, ImmutableList.of()), list)).isEmpty();
+    }
+
+    @Test
     void exploreAlsoFollowsWhomTheUserReviewsAndAreasTheyLeft()
     {
         AgendaSnapshot base = day();
@@ -278,7 +298,12 @@ class TestPicks
 
     private static AreaGrowth grown(String area, AreaGrowth.Level level, Instant last)
     {
-        return new AreaGrowth(area, level, 50, 0, ImmutableMap.of(), ImmutableMap.of(), last.minus(Duration.ofDays(200)), last, ImmutableList.of());
+        return grown(area, level, last, Optional.empty());
+    }
+
+    private static AreaGrowth grown(String area, AreaGrowth.Level level, Instant last, Optional<AgendaItem.Size> usual)
+    {
+        return new AreaGrowth(area, level, 50, 0, usual, ImmutableMap.of(), ImmutableMap.of(), last.minus(Duration.ofDays(200)), last, ImmutableList.of());
     }
 
     private static AreaProfile.Area withActions(AreaProfile.Area area, int reviewed)
@@ -298,7 +323,7 @@ class TestPicks
     private static AgendaDay earlierDay(AgendaItem item, Instant at)
     {
         return new AgendaDay(LocalDate.ofInstant(at, ZoneOffset.UTC), at, at.minus(Duration.ofDays(1)), at, ImmutableSet.of(), ImmutableList.of(item),
-                ImmutableMap.of(), Optional.empty(), Optional.empty());
+                ImmutableMap.of(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     private static AgendaCalendar calendar(boolean allDay, String from, String to)

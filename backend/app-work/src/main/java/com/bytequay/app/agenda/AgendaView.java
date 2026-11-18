@@ -28,8 +28,9 @@ import static java.util.Objects.requireNonNull;
  * Today's picks as the Assistant and Home draw them, in the order they were first shown.
  *
  * @param calendar how much of the day the user's calendar held when the list was made
+ * @param stepUp one change a size above the user's usual in an area they are strong in, which the week's look-back offers
  */
-public record AgendaView(String day, Instant generatedAt, List<Item> items, Optional<AgendaCalendar> calendar)
+public record AgendaView(String day, Instant generatedAt, List<Item> items, Optional<AgendaCalendar> calendar, Optional<Item> stepUp)
 {
     public AgendaView
     {
@@ -37,6 +38,7 @@ public record AgendaView(String day, Instant generatedAt, List<Item> items, Opti
         requireNonNull(generatedAt, "generatedAt is null");
         items = ImmutableList.copyOf(items);
         requireNonNull(calendar, "calendar is null");
+        requireNonNull(stepUp, "stepUp is null");
     }
 
     /**

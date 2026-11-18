@@ -374,6 +374,46 @@ final class Picks
         return profile.areas().stream().filter(each -> each.key().startsWith(container) && !each.key().equals(area)).findFirst();
     }
 
+    /**
+     * One change a size above the user's usual in an area of theirs where they are a Regular or above, for the week's look-back: the best
+     * that is not on the list, as a focus pick would rank it.
+     */
+    static Optional<AgendaItem> stepUp(AgendaSnapshot snapshot, Context context, List<AgendaItem> list)
+    {
+        if (!context.settings().personalized()) {
+            return Optional.empty();
+        }
+        Set<String> listed = list.stream().map(AgendaItem::ref).collect(toImmutableSet());
+        return snapshot.others().stream()
+                .filter(other -> !listed.contains(other.ref()))
+                .flatMap(other -> stepUp(other, context).stream())
+                .max(comparingInt(Candidate::points))
+                .map(Candidate::item);
+    }
+
+    private static Optional<Candidate> stepUp(Other other, Context context)
+    {
+        String area = Optional.ofNullable(context.areas().get(other.id())).orElse(other.repo());
+        Size size = Size.of(other.lines());
+        if (profileArea(area, context.profile()).isEmpty() || context.settings().muted().contains(area)) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(context.growth().get(area))
+                .filter(grown -> grown.level().compareTo(AreaGrowth.Level.REGULAR) >= 0)
+                .flatMap(AreaGrowth::usualSize)
+                .filter(usual -> usual.ordinal() + 1 == size.ordinal())
+                .map(usual -> {
+                    RefInfo info = new RefInfo(other.at(), other.workspaceId(), AgendaTarget.pull(other.id(), other.repo(), other.number(), other.workspaceId()));
+                    Candidate ranked = score(item(other.ref(), Reason.FOCUS, Action.REVIEW, other.title(), info, other.at(), Optional.of(area), Optional.of(size), other.author()),
+                            new Terms(), context);
+                    AgendaItem item = ranked.item();
+                    // Ranked as a focus pick, it says what makes it a step.
+                    return new Candidate(new AgendaItem(item.ref(), item.reason(), item.action(), item.title(), "One size above your usual " + folder(area) + " work",
+                            item.at(), item.workspaceId(), item.target(), item.where(), item.area(), item.size(), item.author(), Optional.empty(), Optional.empty()),
+                            ranked.points());
+                });
+    }
+
     /** Areas whose explore picks were ignored twice in the last 14 days, which rest until then. */
     private static Set<String> resting(Context context)
     {

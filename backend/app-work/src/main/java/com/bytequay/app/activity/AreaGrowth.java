@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.activity;
 
+import com.bytequay.core.domain.AgendaItem;
 import com.bytequay.core.domain.Gain;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
@@ -20,6 +21,7 @@ import com.google.common.collect.ImmutableMap;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static java.util.Objects.requireNonNull;
 
@@ -30,15 +32,17 @@ import static java.util.Objects.requireNonNull;
  * @param area the repository, and the folder when there is one, such as "acme/warehouse:plugin/storage"
  * @param mastery the efforts of all its gains, and two more for its first merged change
  * @param askers the people who asked the user for a review there in the 90 days before it was read
+ * @param usualSize the median size of the changes the user finished there in those 90 days
  * @param months the effort gained in each month, such as "2026-11"
  */
-public record AreaGrowth(String area, Level level, int mastery, int askers, Map<Gain.Kind, Integer> counts, Map<String, Integer> months, Instant first, Instant last,
-        List<Milestone> milestones)
+public record AreaGrowth(String area, Level level, int mastery, int askers, Optional<AgendaItem.Size> usualSize, Map<Gain.Kind, Integer> counts,
+        Map<String, Integer> months, Instant first, Instant last, List<Milestone> milestones)
 {
     public AreaGrowth
     {
         requireNonNull(area, "area is null");
         requireNonNull(level, "level is null");
+        requireNonNull(usualSize, "usualSize is null");
         counts = ImmutableMap.copyOf(counts);
         months = ImmutableMap.copyOf(months);
         requireNonNull(first, "first is null");

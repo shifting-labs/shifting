@@ -140,7 +140,7 @@ class TestAgendaRecaps
 
     private void today(String day, AgendaView.Item... items)
     {
-        when(agenda.today(Optional.empty())).thenReturn(new AgendaView(day, instant(day + "T08:00"), ImmutableList.copyOf(items), Optional.empty()));
+        when(agenda.today(Optional.empty())).thenReturn(new AgendaView(day, instant(day + "T08:00"), ImmutableList.copyOf(items), Optional.empty(), Optional.empty()));
     }
 
     private static AgendaView.Item pick(int number, String status, Optional<Finishes.Finish> finish)
@@ -168,7 +168,7 @@ class TestAgendaRecaps
     private static AgendaDay day(String day)
     {
         Instant at = instant(day + "T08:00");
-        return new AgendaDay(LocalDate.parse(day), at, at, at, ImmutableSet.of(), List.of(), ImmutableMap.of(), Optional.empty(), Optional.empty());
+        return new AgendaDay(LocalDate.parse(day), at, at, at, ImmutableSet.of(), List.of(), ImmutableMap.of(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     private static Instant instant(String at)
