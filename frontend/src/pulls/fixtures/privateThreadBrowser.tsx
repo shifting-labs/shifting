@@ -191,11 +191,16 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       // Beside the metadata chips it took a line of its own once the labels filled the row.
       assert(toggle.previousElementSibling?.getAttribute('aria-label') === 'Open in browser', 'The toggle must follow Open in browser');
       host.style.width = '640px';
-      const state = fixtureElement<HTMLElement>('.pr-overview__branches > .pr-state', host, 'The state pill is missing');
-      const branch = fixtureElement<HTMLElement>('.pr-overview__head-branch code', host, 'The head branch is missing');
-      assert(toggle.getBoundingClientRect().top < state.getBoundingClientRect().bottom && branch.scrollWidth > branch.clientWidth,
-        'A long head branch must shrink so the toggle stays on the state pill\'s line');
-      host.style.width = '';
+      try {
+        await settle();
+        const state = fixtureElement<HTMLElement>('.pr-overview__branches > .pr-state', host, 'The state pill is missing');
+        const branch = fixtureElement<HTMLElement>('.pr-overview__head-branch code', host, 'The head branch is missing');
+        const toggleTop = toggle.getBoundingClientRect().top;
+        const stateBottom = state.getBoundingClientRect().bottom;
+        assert(toggleTop < stateBottom, `The toggle must stay on the state pill's line (${toggleTop} vs ${stateBottom})`);
+        assert(branch.scrollWidth > branch.clientWidth, `The long head branch must overflow its available width (${branch.scrollWidth} vs ${branch.clientWidth})`);
+      }
+      finally { host.style.width = ''; }
       assert(host.querySelector('.pr-private-strip') === null && toggle.textContent === '', 'The old text toolbar must be absent');
       assert(toggle.getAttribute('aria-label') === 'Private threads' && toggle.getAttribute('aria-pressed') === 'true' && toggle.getAttribute('title') === 'Hide private threads', 'The toggle must start on');
       chip()?.click();

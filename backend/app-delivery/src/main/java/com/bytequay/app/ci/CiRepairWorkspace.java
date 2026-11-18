@@ -38,7 +38,6 @@ import com.bytequay.core.hosting.HostingServer;
 import com.bytequay.core.store.WorkspaceStore;
 
 import java.net.URI;
-import java.time.Clock;
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -57,10 +56,9 @@ final class CiRepairWorkspace
     private final WorkspaceRepositoryService workspaces;
     private final WorkspaceStore workspaceStore;
     private final DevelopmentCiOwnership ownership;
-    private final Clock clock;
 
     CiRepairWorkspace(CiAutofixStore store, AgentTaskService taskService, AgentTurnService turnService, WorktreeService worktreeService,
-            WorkspaceRepositoryService workspaces, WorkspaceStore workspaceStore, DevelopmentCiOwnership ownership, Clock clock)
+            WorkspaceRepositoryService workspaces, WorkspaceStore workspaceStore, DevelopmentCiOwnership ownership)
     {
         this.store = requireNonNull(store, "store is null");
         this.taskService = requireNonNull(taskService, "taskService is null");
@@ -69,7 +67,6 @@ final class CiRepairWorkspace
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.workspaceStore = requireNonNull(workspaceStore, "workspaceStore is null");
         this.ownership = requireNonNull(ownership, "ownership is null");
-        this.clock = requireNonNull(clock, "clock is null");
     }
 
     AgentTask requireOpenTask(CiAutofixRun run)
@@ -105,7 +102,7 @@ final class CiRepairWorkspace
     }
 
     /** Gives a development run its task's repair task, created at the first failure that needs one and kept for later runs. */
-    CiAutofixRun assignRepairTask(CiAutofixRun run)
+    CiAutofixRun assignRepairTask(CiAutofixRun run, Instant now)
     {
         if (run.agentTaskId().isPresent() || run.scope().parentTaskId().isEmpty()) {
             return run;
@@ -119,7 +116,7 @@ final class CiRepairWorkspace
                 .filter(task -> task.state() == TaskState.OPEN)
                 .findFirst()
                 .orElseGet(() -> taskService.createShared(repairTaskCommand(run, TaskId.random(), repository), parent))));
-        return store.update(run.assignAgentTask(repair.get().id().toString(), Instant.now(clock)));
+        return store.update(run.assignAgentTask(repair.get().id().toString(), now));
     }
 
     private static CreateAgentTaskCommand repairTaskCommand(CiAutofixRun run, TaskId taskId, RepositoryIdentity repository)

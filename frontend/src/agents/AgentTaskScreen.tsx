@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 
-import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { ConfirmDialog } from '../ConfirmDialog';
 import type { IdeUnsavedChanges } from '../ide/contracts';
 import UnsavedChanges from '../ide/UnsavedChanges';
@@ -170,6 +170,7 @@ export default function AgentTaskScreen({
   const confirmationRequestRef = useRef(0);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const editingQueuedRef = useRef(false);
+  const focusAfterQueueEdit = useRef<string | null>(null);
   const [attaching, setAttaching] = useState(false);
   const attachmentPendingRef = useRef(false);
   // Fold choices are the user's, kept here so a live update can never override them.
@@ -256,6 +257,16 @@ export default function AgentTaskScreen({
   const inlineSending = useRef(false);
   const ciSending = useRef(false);
   const ciRequest = useRef<{ runId: string; message: string; key: string; expectedTurnId?: string } | null>(null);
+
+  useLayoutEffect(() => {
+    const focusTaskId = focusAfterQueueEdit.current;
+    if (focusTaskId === null || state.sending) return;
+    focusAfterQueueEdit.current = null;
+    if (focusTaskId !== taskId) return;
+    const input = composerRef.current;
+    input?.focus();
+    input?.setSelectionRange(input.value.length, input.value.length);
+  });
 
   useEffect(() => {
     mountedRef.current = true;
@@ -1009,12 +1020,8 @@ export default function AgentTaskScreen({
     }
     finally {
       editingQueuedRef.current = false;
+      if (mountedRef.current && currentTaskId.current === taskId) focusAfterQueueEdit.current = taskId;
       dispatch({ type: 'composer/sending', sending: false });
-      requestAnimationFrame(() => {
-        composerRef.current?.focus();
-        const length = composerRef.current?.value.length ?? 0;
-        composerRef.current?.setSelectionRange(length, length);
-      });
     }
   });
 

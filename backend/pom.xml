@@ -70,6 +70,11 @@
                     <argLine>--enable-native-access=ALL-UNNAMED -javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar</argLine>
                     <forkCount>4</forkCount>
                     <reuseForks>true</reuseForks>
+                    <!-- Synthetic repositories must be independent of host signing, hooks and URL rewrites. -->
+                    <environmentVariables>
+                        <GIT_CONFIG_GLOBAL>/dev/null</GIT_CONFIG_GLOBAL>
+                        <GIT_CONFIG_NOSYSTEM>1</GIT_CONFIG_NOSYSTEM>
+                    </environmentVariables>
                 </configuration>
             </plugin>
 

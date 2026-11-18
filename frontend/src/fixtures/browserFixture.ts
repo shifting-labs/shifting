@@ -20,7 +20,7 @@ import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import electron from 'electron';
 import { build } from 'esbuild';
-import { electronFixtureLifecycle } from './electronFixtureLifecycle';
+import { electronFixtureLifecycle, reapElectronAfterQuit } from './electronFixtureLifecycle';
 
 export type ScenarioResult = { name: string; error?: string };
 
@@ -133,30 +133,7 @@ async function runBuiltFixture<T>(fixture: BrowserFixture, bundle: string): Prom
     const args = [join(directory, 'main.cjs')];
     const command = process.platform === 'linux' && !process.env.DISPLAY ? 'xvfb-run' : executable;
     const running = promisify(execFile)(command, command === executable ? args : ['-a', executable, ...args], { env: environment, timeout, killSignal: 'SIGKILL' });
-    let quitCode: number | undefined;
-    let stderr = '';
-    let shutdownTimer: NodeJS.Timeout | undefined;
-    let reapedAfterQuit = false;
-    if (process.platform === 'darwin') running.child.stderr?.on('data', chunk => {
-      stderr += chunk;
-      for (const quit of stderr.matchAll(new RegExp(`\\n${exitMarker}(-?\\d+)\\n`, 'g'))) {
-        const code = Number(quit[1]);
-        if (quitCode === undefined || code !== 0) quitCode = code;
-      }
-      if (quitCode === undefined || shutdownTimer !== undefined) return;
-      // macOS can leave Electron alive in native teardown after its final quit callback.
-      shutdownTimer = setTimeout(() => {
-        const child = running.child;
-        if (child.exitCode === null && child.signalCode === null && !child.killed) reapedAfterQuit = child.kill('SIGKILL');
-      }, deadline(1000)).unref();
-    });
-    const result = await running.catch((error: unknown) => {
-      if (reapedAfterQuit && quitCode === 0 && error instanceof Error
-        && 'code' in error && error.code === null && 'signal' in error && error.signal === 'SIGKILL'
-        && 'stdout' in error && typeof error.stdout === 'string') return { stdout: error.stdout };
-      throw error;
-    }).finally(() => clearTimeout(shutdownTimer));
-    if (quitCode !== undefined && quitCode !== 0) throw new Error(`Electron fixture failed during shutdown:\n${stderr}`);
+    const result = process.platform === 'darwin' ? await reapElectronAfterQuit(running, exitMarker, deadline(1000)) : await running;
     return JSON.parse(result.stdout.trim()) as T;
   }
   finally { await rm(directory, { recursive: true, force: true }); }

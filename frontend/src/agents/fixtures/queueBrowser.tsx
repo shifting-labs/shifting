@@ -16,7 +16,7 @@ import { flushSync } from 'react-dom';
 import AgentTaskScreen from '../AgentTaskScreen';
 import { createPreviewBridge } from './previewBridge';
 import type { AgentTurnDto } from '../../types';
-import { assert, changeInput, settle, element } from '../../fixtures/harness';
+import { assert, changeInput, settle, element, until } from '../../fixtures/harness';
 import '../../css/base.css';
 
 async function testSteering(): Promise<string> {
@@ -146,9 +146,9 @@ async function testEditing(): Promise<string> {
     up();
     assert(Number(calls) === 2, 'Repeated input cannot claim another queued message');
     release();
-    for (let frame = 0; frame < 30 && input.disabled; frame++) await settle();
+    await until(() => !input.disabled && document.activeElement === input && input.selectionStart === message.length,
+      'Editing focuses the composer at the end');
     assert(String(input.value) === message, 'Up Arrow restores the entire first message, including newlines');
-    assert(document.activeElement === input && input.selectionStart === message.length, 'Editing focuses the composer at the end');
     assert(host.querySelectorAll('.agt-queue__row').length === 1, 'Only the first message is removed');
     assert(host.querySelector('[aria-label="Remove image queued.png"]') !== null, 'Queued images return to the composer');
     assert((await bridge.getAgentTask(event.taskId, 'workspace-1')).defaults.effort === 'medium', 'Queued model settings are restored');

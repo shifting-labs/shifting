@@ -171,17 +171,34 @@ ipcMain.handle('fixture:stop', (_event, workspaceId, id) => { calls.push(['stop'
 const BODY = `
 const { webContents } = require('electron');
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-const until = async (check, what) => {
-  for (let attempt = 0; attempt < 200; attempt++) { const value = await check(); if (value) return value; await sleep(50); }
-  throw new Error('Timed out waiting for ' + what);
+const stepTimeout = ${deadline(10_000)};
+const timeoutError = what => new Error('Timed out waiting for ' + what);
+const within = async (run, what) => {
+  const expires = Date.now() + stepTimeout;
+  let timer;
+  try {
+    return await Promise.race([
+      new Promise((_resolve, reject) => { timer = setTimeout(() => reject(timeoutError(what)), stepTimeout); }),
+      Promise.resolve().then(() => run(expires)),
+    ]);
+  } finally { clearTimeout(timer); }
 };
+const until = (check, what) => within(async expires => {
+  do {
+    const value = await check();
+    if (value) return value;
+    await sleep(50);
+  } while (Date.now() < expires);
+  throw timeoutError(what);
+}, what);
+const evaluate = (contents, script, what) => within(() => contents.executeJavaScript(script), what);
 const shown = (host, heading) => until(async () => {
   const contents = webContents.getAllWebContents().find(entry => !entry.isDestroyed() && !entry.isLoading() && entry.getURL().startsWith('bytequay-artifact://' + host + '/'));
   const frame = contents?.mainFrame.frames[0];
   return frame && artifactView.view.getVisible() && await frame.executeJavaScript("document.querySelector('h1')?.textContent") === heading && frame;
 }, heading);
-const inApp = script => window.webContents.executeJavaScript(script);
-const version = id => artifactView.view.webContents.executeJavaScript('(() => { const select = document.querySelector("select"); select.value = ' + JSON.stringify(id) + '; select.dispatchEvent(new Event("change")); })()');
+const inApp = script => evaluate(window.webContents, script, 'the app renderer to finish ' + script.slice(0, 100));
+const version = id => evaluate(artifactView.view.webContents, '(() => { const select = document.querySelector("select"); select.value = ' + JSON.stringify(id) + '; select.dispatchEvent(new Event("change")); })()', 'version ' + id + ' to be selected');
 const artifactPresentations = [];
 const showArtifact = artifactView.show.bind(artifactView);
 artifactView.show = (...args) => { artifactPresentations.push(args); return showArtifact(...args); };
@@ -197,7 +214,7 @@ const type = async (label, value) => {
   await until(() => inApp('document.querySelector(' + JSON.stringify('textarea[aria-label="' + label + '"]') + ')?.value === ""'), 'an empty ' + label);
   await click('textarea[aria-label="' + label + '"]');
   await inApp('document.querySelector(' + JSON.stringify('textarea[aria-label="' + label + '"]') + ').focus()');
-  await window.webContents.insertText(value);
+  await within(() => window.webContents.insertText(value), 'text entry in ' + label);
 };
 const send = label => until(() => inApp('(() => { const button = document.querySelector(' + JSON.stringify('[aria-label="' + label + '"]')
   + '); if (!button || button.disabled) return false; button.click(); return true; })()'), label);
@@ -208,13 +225,14 @@ const capture = async name => {
   const view = artifactView.view;
   const laid = view && view.getVisible();
   if (laid) {
-    await view.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
-    const shot = (await view.webContents.capturePage()).toDataURL();
+    await evaluate(view.webContents, 'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))', 'the native view to paint ' + name);
+    const shot = (await within(() => view.webContents.capturePage(), 'the native view screenshot ' + name)).toDataURL();
     const bounds = view.getBounds();
     await inApp('new Promise(resolve => { const image = new Image(); image.id = "capture"; image.onload = resolve; image.src = '
       + JSON.stringify(shot) + '; Object.assign(image.style, { position: "fixed", left: "' + bounds.x + 'px", top: "' + bounds.y + 'px", width: "' + bounds.width + 'px", height: "' + bounds.height + 'px" }); document.body.append(image); })');
   }
-  require('fs').writeFileSync(process.env.BYTEQUAY_ARTIFACT_CAPTURE + '-' + name + '.png', (await window.webContents.capturePage()).toPNG());
+  const shot = await within(() => window.webContents.capturePage(), 'the app screenshot ' + name);
+  require('fs').writeFileSync(process.env.BYTEQUAY_ARTIFACT_CAPTURE + '-' + name + '.png', shot.toPNG());
   if (laid) await inApp('document.getElementById("capture").remove()');
 };
 // A native view in a hidden window may never finish loading; this one is shown, but transparent and click-through.
@@ -251,16 +269,16 @@ answer('a1', 't3', "Here's the page.");
 done('a1', 't3');
 
 const first = await shown('a1', 'Deletes on read');
-const checks = await first.executeJavaScript('window.checks');
-const tried = await first.executeJavaScript("document.getElementById('toggle').click(); !document.getElementById('answer').hidden");
+const checks = await evaluate(first, 'window.checks', 'the page isolation checks');
+const tried = await evaluate(first, "document.getElementById('toggle').click(); !document.getElementById('answer').hidden", 'the page interaction');
 await inApp('(() => { const dialog = document.createElement("dialog"); dialog.id = "confirmation"; dialog.textContent = "Confirm closing"; document.body.append(dialog); dialog.showModal(); })()');
 const modalHidesPage = await until(() => !artifactView.view.getVisible(), 'the native modal to cover the page without an explicit role');
 await inApp('document.getElementById("confirmation").close()');
 const afterModal = await shown('a1', 'Deletes on read');
-const modalRetainedPage = afterModal === first && await first.executeJavaScript('!document.getElementById("answer").hidden');
+const modalRetainedPage = afterModal === first && await evaluate(first, '!document.getElementById("answer").hidden', 'page state after closing the modal');
 await inApp('document.getElementById("confirmation").remove()');
 window.webContents.debugger.attach('1.3');
-await window.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
+await within(() => window.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true }), 'focus emulation');
 await inApp('(() => { const entrance = document.createElement("dialog"); entrance.id = "companion-entrance"; entrance.open = true; entrance.textContent = "A companion is arriving"; const input = document.createElement("input"); input.id = "entrance-focus-choice"; document.body.append(entrance, input); })()');
 await inApp('document.getElementById("companion-entrance").setAttribute("data-focus-break-entrance", "")');
 await until(() => !artifactView.view.getVisible(), 'the companion to cover the native page');
@@ -270,27 +288,35 @@ const entranceKeepsNewFocus = await until(() => artifactPresentations.slice(befo
   'the page to relinquish focus selected during entrance');
 await inApp('document.getElementById("companion-entrance").removeAttribute("data-focus-break-entrance")');
 const afterEntrance = await shown('a1', 'Deletes on read');
-const entranceRetainedPage = afterEntrance === first && await first.executeJavaScript('!document.getElementById("answer").hidden');
+const entranceRetainedPage = afterEntrance === first && await evaluate(first, '!document.getElementById("answer").hidden', 'page state after the entrance');
 await inApp('document.getElementById("companion-entrance").remove(); document.getElementById("entrance-focus-choice").remove()');
 window.webContents.debugger.detach();
 const stayed = first.url;
 const box = JSON.parse(await inApp("JSON.stringify(document.querySelector('.artifacts-page__view').getBoundingClientRect())"));
 const bounds = artifactView.view.getBounds();
 const placed = bounds.x === Math.ceil(box.x) && bounds.y === Math.ceil(box.y) && Math.abs(bounds.width - box.width) <= 1 && Math.abs(bounds.height - box.height) <= 1;
-const colour = () => first.executeJavaScript('getComputedStyle(document.body).color');
+const colour = () => evaluate(first, 'getComputedStyle(document.body).color', 'the page text colour');
 const light = await colour();
 await capture('page-light');
 nativeTheme.themeSource = 'dark';
 const dark = await until(async () => { const value = await colour(); return value === light ? null : value; }, 'dark colours');
 await capture('page-dark');
 nativeTheme.themeSource = 'light';
-const panel = await artifactView.view.webContents.executeJavaScript('[...document.querySelector(".reader-bar").children].map(element => element.textContent).join("")');
+const panel = await evaluate(artifactView.view.webContents, '[...document.querySelector(".reader-bar").children].map(element => element.textContent).join("")', 'the reader toolbar');
 const pageLine = await until(async () => inApp("document.querySelectorAll('.agt-turn')[2]?.querySelector('.artifacts-pageline')?.textContent ?? ''"), 'the page line under its turn');
 
-const refusedNavigations = [];
-artifactView.view.webContents.on('did-fail-load', (_event, _code, description, url) => refusedNavigations.push({ description, url }));
-await first.executeJavaScript("location.href = 'https://example.com/'; true");
-const navigationBlocked = await until(() => refusedNavigations.some(failure => failure.url === 'https://example.com/' && failure.description === 'ERR_BLOCKED_BY_CSP'), 'the page navigation to be blocked');
+const refusedNavigation = Promise.withResolvers();
+const onFailedLoad = (_event, _code, description, url) => {
+  if (url === 'https://example.com/' && description === 'ERR_BLOCKED_BY_CSP') refusedNavigation.resolve(true);
+};
+const artifactContents = artifactView.view.webContents;
+artifactContents.on('did-fail-load', onFailedLoad);
+let navigationBlocked;
+try {
+  // Navigation can tear down the script's context before it returns; observe the browser's refusal directly.
+  void first.executeJavaScript("location.href = 'https://example.com/'; true").catch(error => console.error('Navigation request failed', error));
+  navigationBlocked = await within(() => refusedNavigation.promise, 'the page navigation to be blocked');
+} finally { artifactContents.off('did-fail-load', onFailedLoad); }
 await type('Message the agent', 'Make the diagram simpler');
 await send('Send message');
 await send('Stop');
@@ -299,7 +325,7 @@ await capture('working');
 conversations.a1.view.pages.push(page('v2', 2, 't5'));
 done('a1', 't5');
 await shown('a1', 'Deletes on read, simpler');
-const versions = await artifactView.view.webContents.executeJavaScript('[...document.querySelectorAll("select option")].map(option => option.textContent)');
+const versions = await evaluate(artifactView.view.webContents, '[...document.querySelectorAll("select option")].map(option => option.textContent)', 'the reader version options');
 await version('v1');
 await shown('a1', 'Deletes on read');
 await capture('versions');

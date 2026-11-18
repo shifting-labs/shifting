@@ -94,6 +94,7 @@ import com.bytequay.core.ci.CiJob;
 import com.bytequay.core.ci.CiRerunResult;
 import com.bytequay.core.ci.CiRun;
 import com.bytequay.core.ci.CiStep;
+import com.bytequay.core.ci.RerunFailedJobsCommand;
 import com.bytequay.core.domain.PullRequestIdentity;
 import com.bytequay.core.domain.PullRequestRef;
 import com.bytequay.core.domain.RepoRef;
@@ -116,6 +117,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
@@ -165,6 +167,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class TestCiAutofixService
@@ -618,10 +621,12 @@ class TestCiAutofixService
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void rejectsChangedPullRequestScopeBeforeAJournaledPush(boolean baseRetarget)
+    @CsvSource({"true,true", "true,false", "false,false"})
+    void rejectsChangedPullRequestScopeBeforeAJournaledPush(boolean forkHead, boolean baseRetarget)
     {
-        useForkWorkspace(true);
+        if (forkHead) {
+            useForkWorkspace(true);
+        }
         CiAutofixRun run = service.start(startCommand("fork-changed-before-push"));
         run = finishRepair(run, "fingerprint");
         assertThat(run.pushJournal()).isPresent();
@@ -629,8 +634,12 @@ class TestCiAutofixService
 
         CiAutofixRun rejected = service.advance(run.id());
 
+        assertThat(rejected.status()).isEqualTo(Status.FINISHED);
         assertThat(rejected.finishReason()).contains(FinishReason.STALE_HEAD);
+        assertThat(rejected.expectedRemoteHead()).isEqualTo(HEAD);
+        assertThat(rejected.attempts().getFirst().pushedSha()).isEmpty();
         verify(gitService, never()).push(any());
+        verifyNoInteractions(timelineService);
     }
 
     @ParameterizedTest
@@ -1290,28 +1299,50 @@ class TestCiAutofixService
     }
 
     @Test
-    void failedRerunStartsAnotherDiagnosisInsteadOfRepeatingTheSameEmptyResult()
+    void diagnosesAgainAfterEachFailedRerunUntilTheFixBudgetIsExhausted()
     {
-        CiAutofixRun run = service.start(startCommand("empty-result"));
-        service.requestRerun(taskId, turnId, 200, "The runner lost its network connection before tests started");
-        when(turnService.get(turnId)).thenReturn(terminalTurn(TurnState.COMPLETED, Optional.empty()));
-        run = service.advance(run.id());
         when(gitService.inspectAgentResult(any())).thenReturn(CiGitInspection.noChange());
         when(ci.rerunFailedJobs(any(), anyInt(), any())).thenReturn(new CiRerunResult(CiRerunResult.Outcome.ACCEPTED, "accepted"));
-        run = service.advance(run.id());
-        when(ci.inspect(any(), anyInt())).thenReturn(failedSnapshot(HEAD, BASE, 2));
-        run = service.advance(run.id());
-        run = service.advance(run.id());
-        assertThat(run.rerunJournal()).isEmpty();
-        run = service.advance(run.id());
-        assertThat(run.status()).isEqualTo(Status.ACTIVE);
-        assertThat(run.attempts()).hasSize(2);
-        assertThat(run.attempts().getLast().agentTurnId()).isEmpty();
-        verify(ci).rerunFailedJobs(any(), anyInt(), any());
+        CiAutofixRun run = service.start(startCommand("failed-reruns"));
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            assertThat(run.attemptsUsed()).isEqualTo(attempt);
+            TurnId currentTurn = TurnId.valueOf(run.currentTurnId().orElseThrow());
+            service.requestRerun(taskId, currentTurn, 200, "The runner lost its network connection before tests started");
+            when(turnService.get(currentTurn)).thenReturn(terminalTurn(currentTurn, TurnState.COMPLETED, Optional.empty()));
+            run = service.advance(run.id());
+            run = service.advance(run.id());
+            assertThat(run.rerunJournal()).isPresent();
+
+            when(ci.inspect(any(), anyInt())).thenReturn(failedSnapshot(HEAD, BASE, attempt + 1));
+            run = service.advance(run.id());
+            run = service.advance(run.id());
+            assertThat(run.rerunJournal()).isEmpty();
+            assertThat(run.rerunCounter().used()).isEqualTo(attempt);
+            assertThat(run.attempts().getLast().observedCiResult()).isEqualTo(CiResult.FAILED);
+            run = service.advance(run.id());
+            if (attempt < 3) {
+                assertThat(run.status()).isEqualTo(Status.ACTIVE);
+                assertThat(run.attempts().getLast().agentTurnId()).isEmpty();
+                TurnId nextTurn = TurnId.random();
+                when(turnService.start(any())).thenReturn(runningTurn(nextTurn, "provider-" + attempt, "ignored"));
+                run = service.advance(run.id());
+                assertThat(run.currentTurnId()).contains(nextTurn.toString());
+            }
+        }
+
+        assertThat(run.status()).isEqualTo(Status.FINISHED);
+        assertThat(run.finishReason()).contains(FinishReason.MAX_ATTEMPTS);
+        assertThat(run.expectedRemoteHead()).isEqualTo(HEAD);
+        assertThat(service.advance(run.id())).isEqualTo(run);
+        ArgumentCaptor<RerunFailedJobsCommand> reruns = ArgumentCaptor.forClass(RerunFailedJobsCommand.class);
+        verify(ci, times(3)).rerunFailedJobs(targeting(HOSTED), eq(PULL_REQUEST.number()), reruns.capture());
+        assertThat(reruns.getAllValues()).containsExactly(
+                new RerunFailedJobsCommand(100, HEAD, 1, true),
+                new RerunFailedJobsCommand(100, HEAD, 2, true),
+                new RerunFailedJobsCommand(100, HEAD, 3, true));
+        verify(turnService, times(3)).start(any());
         verify(gitService, never()).push(any());
-        run = service.advance(run.id());
-        assertThat(run.currentTurnId()).isPresent();
-        verify(turnService, times(2)).start(any());
+        verifyNoInteractions(timelineService);
     }
 
     @Test
@@ -2488,6 +2519,10 @@ class TestCiAutofixService
     @Test
     void developmentRunWaitsWhileItsTaskWorksAndRepairsOnceIdle()
     {
+        AtomicReference<Instant> now = new AtomicReference<>(NOW);
+        Clock clock = mock(Clock.class);
+        when(clock.instant()).thenAnswer(_ -> now.get());
+        service = service(store, clock, ownership);
         AgentTask parent = developmentParent();
         reserveParent(parent);
         when(taskStore.find(parent.id())).thenReturn(Optional.of(parent));
@@ -2502,7 +2537,16 @@ class TestCiAutofixService
         verify(provisioning, never()).synchronizeCode(any());
 
         when(taskStore.find(parent.id())).thenReturn(Optional.of(parent.withDevelopmentContinuation(false, NOW)));
-        run = service.advance(service.advance(run.id()).id());
+        // The shared task takes time to create, but the run must prepare the rebase on this tick.
+        doAnswer(invocation -> {
+            now.set(NOW.plusSeconds(1));
+            return sharedTask(invocation.getArgument(0), invocation.getArgument(1));
+        }).when(taskService).createShared(any(), eq(parent.id()));
+        run = service.advance(run.id());
+        assertThat(run.agentTaskId()).contains(taskId.toString());
+        assertThat(run.attempts()).singleElement();
+        assertThat(run.currentTurnId()).isEmpty();
+        run = service.advance(run.id());
 
         assertThat(run.currentTurnId()).contains(turnId.toString());
         verify(turnService).start(any());

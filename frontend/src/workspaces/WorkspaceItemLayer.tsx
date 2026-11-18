@@ -42,7 +42,7 @@ export default function WorkspaceItemLayer({ target, onClose }: { target: Target
     {!zoom.full && <ZoomScrim onClose={zoom.close} />}
     <section className={zoom.cardClass} role="dialog" aria-modal="true" data-navigation-layer aria-label={target.kind === 'work' ? 'Local work item' : target.kind === 'review' ? 'Review' : 'Task'}>
       {workspace === null ? <>
-        {target.kind !== 'work' ? <TaskHeader actions={actions} />
+        {target.kind !== 'work' ? <TaskHeader topbar={target.kind === 'task'} actions={actions} />
           : <header className="pull-detail__header"><div className="pull-detail__toolbar"><div className="pull-detail__header-actions">{actions}</div></div></header>}
         <div className="pull-detail__body" role={error === null ? 'status' : 'alert'}>{error ?? 'Loading…'}</div>
       </> : target.kind === 'work'

@@ -997,6 +997,7 @@ export async function runListSearch(): Promise<string> {
   Object.assign(window, { bridge });
   const { host, root, dispose } = createFixtureRoot();
   host.style.cssText = 'width: 1400px; height: 900px; display: flex';
+  const debounce = controlTimers(250);
   // The title span carries the number too; the assertions read the title alone.
   const titles = () => [...host.querySelectorAll('.pulls-list .pull-row__title')]
     .map(row => (row.textContent ?? '').replace(/\s*#\d+$/, '').trim());
@@ -1016,8 +1017,8 @@ export async function runListSearch(): Promise<string> {
   const type = async (value: string) => {
     const input = fixtureElement<HTMLInputElement>('.pulls-search input', host, 'The list must offer a search box');
     changeInput(input, value);
-    // The box debounces for 250ms before the filter runs.
-    await new Promise(resolve => window.setTimeout(resolve, 320));
+    await settle();
+    debounce.tick();
     await settle();
   };
   try {
@@ -1092,6 +1093,7 @@ export async function runListSearch(): Promise<string> {
   }
   finally {
     dispose();
+    debounce.restore();
     Object.assign(window, { bridge: originalBridge });
   }
 }
@@ -2196,6 +2198,11 @@ export async function runPreparePrivateThreads(mode: 'ready' | 'failure' | 'mode
     changeInput(input, value);
   };
   const send = () => field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }));
+  const sendWhenReady = async () => {
+    await until(() => host.querySelector('.pr-private-compose .agr-composer button.is-primary:enabled') !== null,
+      `The private question must be ready to send (${mode})`);
+    send();
+  };
   try {
     mount();
     await until(() => host.querySelector('.pr-ask-agent') !== null, `Ask agent must be visible without a task or review (${mode})`);
@@ -2219,7 +2226,7 @@ export async function runPreparePrivateThreads(mode: 'ready' | 'failure' | 'mode
         && !host.textContent?.includes('Loading PR context…'), 'Confirmed setup must refresh the PR without navigating away');
       assert(watched && field().value === 'Does their explanation address my concern?', 'Successful setup must preserve the question');
     }
-    send();
+    await sendWhenReady();
     if (mode === 'failure' || mode === 'model') {
       await until(() => host.textContent?.includes(mode === 'failure' ? 'Could not fetch the PR branch' : 'Choose a Review model') === true,
         'Failed setup must appear beside the question');
@@ -2233,9 +2240,9 @@ export async function runPreparePrivateThreads(mode: 'ready' | 'failure' | 'mode
           && !host.textContent?.includes('Loading PR context…'), 'Returning from settings must reopen the draft');
         assert(field().value === 'Does their explanation address my concern?', 'Navigation to model setup must preserve the draft');
       }
-      send();
+      await sendWhenReady();
     }
-    await until(() => release !== null, 'The first question must prepare a working copy');
+    await until(() => release !== null, `The first question must prepare a working copy (${mode})`);
     assert(host.textContent?.includes('Preparing PR context…'), 'Preparation must show progress in the private composer');
     assert(asked.length === 0 && reviewCount === 0, 'Preparation must not start a review or send before context is ready');
     if (mode === 'switch') {
@@ -2256,7 +2263,7 @@ export async function runPreparePrivateThreads(mode: 'ready' | 'failure' | 'mode
     flushSync(() => root.render(null));
     mount();
     await until(() => host.textContent?.includes('The exception is handled by the caller.') === true, 'Saved discussion must reopen after navigation');
-    type('Which caller?'); await settle(); send();
+    type('Which caller?'); await settle(); await sendWhenReady();
     await until(() => asked.length === 2, 'Follow-up must reuse the prepared discussion');
     assert(Number(prepareCount) === (mode === 'failure' ? 2 : 1) && reviewCount === 0, 'Follow-ups must reuse context without starting a review');
     assert(saved[0].messages.length === 4, 'The discussion must retain both exchanges');

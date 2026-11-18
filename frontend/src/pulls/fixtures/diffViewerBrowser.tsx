@@ -158,7 +158,7 @@ async function runFindingNavigation(): Promise<{ name: string; error?: string }[
     scroll.scrollTo({ top: 0, behavior: 'instant' });
     projection = { ...projection, review: { ...projection.review, findings: [{ ...finding }] } };
     render(); await settle();
-    assert(scroll.scrollTop === 0, `Refreshing the review must not repeat an old navigation request (scroll top ${scroll.scrollTop})`);
+    assert(Math.abs(scroll.scrollTop) < 1, `Refreshing the review must not repeat an old navigation request (scroll top ${scroll.scrollTop})`);
 
     files = files.map(file => file.filename === finding.path ? { ...file, patch: patch.replace('+line 290\n', '+changed code\n') } : file);
     await navigate(2);

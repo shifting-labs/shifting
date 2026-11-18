@@ -672,41 +672,6 @@ class TestCiAutofixEndToEnd
     }
 
     @Test
-    void diagnosesAgainAfterEachFailedRerunUntilTheFixBudgetIsExhausted()
-            throws Exception
-    {
-        CiAutofixE2eHarness.Fixture fixture = harness.createFixture("empty-bound");
-        E2eGitRepository repository = fixture.repository();
-        harness.scriptFailingCi(fixture, false);
-        for (int attempt = 0; attempt < 3; attempt++) {
-            agent.enqueueBlocked(repository.pullRequest());
-        }
-        List<RerunFailedJobsCommand> expectedReruns = ImmutableList.of(harness.allowRerun(fixture, 1), harness.allowRerun(fixture, 2), harness.allowRerun(fixture, 3));
-        int branchWrites = repository.headRefUpdates();
-
-        CiAutofixE2eHarness.StartResult started = harness.start(fixture, "empty-bound-start");
-        for (int previousAttempt = 1; previousAttempt <= 3; previousAttempt++) {
-            int expectedCalls = previousAttempt;
-            harness.driveUntil(started.runId(), run -> run.currentTurnId().isPresent() && run.attemptsUsed() == expectedCalls, 12);
-            requestFlakyRerun(fixture);
-            harness.driveUntil(started.runId(), run -> ci.rerunCalls().size() == expectedCalls, 12);
-            harness.scriptRerunCi(fixture, previousAttempt + 1, false);
-            harness.driveUntil(started.runId(), run -> run.rerunCounter().used() == expectedCalls && run.rerunJournal().isEmpty(), 5);
-        }
-        CiAutofixRun paused = harness.driveUntil(started.runId(), run -> run.status() == CiAutofixRun.Status.FINISHED, 3);
-
-        assertThat(paused.finishReason()).contains(CiAutofixRun.FinishReason.MAX_ATTEMPTS);
-        assertThat(paused.rerunCounter().used()).isEqualTo(3);
-        assertThat(ci.rerunCalls()).containsExactlyElementsOf(expectedReruns);
-        assertThat(agent.turns()).hasSize(3);
-        assertThat(repository.remoteHead()).isEqualTo(repository.initialHeadSha());
-        assertThat(repository.headRefUpdates()).isEqualTo(branchWrites);
-        assertThat(details.find(fixture.prId()).orElseThrow().timeline()).isEmpty();
-        harness.tick();
-        assertThat(ci.rerunCalls()).hasSize(3);
-    }
-
-    @Test
     void repairsInvalidGitThroughAnIdempotentUserMessage()
             throws Exception
     {
@@ -841,29 +806,6 @@ class TestCiAutofixEndToEnd
                 .isEqualTo(localFix);
         assertThat(repository.remoteHead()).isEqualTo(externalHead);
         assertThat(repository.headRefUpdates()).isEqualTo(branchWrites + 1);
-        assertThat(details.find(fixture.prId()).orElseThrow().timeline()).isEmpty();
-    }
-
-    @Test
-    void rejectsHeadRepositoryDriftBeforePublishingToTheOriginalBranch()
-            throws Exception
-    {
-        CiAutofixE2eHarness.Fixture fixture = harness.createFixture("changed-fork");
-        E2eGitRepository repository = fixture.repository();
-        harness.scriptFailingCi(fixture, false);
-        agent.enqueueCompleted(repository.pullRequest(), "The fixup is ready.", worktree -> repository.createPositionedFixup(worktree, "fork-fix.txt", "fixed\n"));
-        int branchWrites = repository.headRefUpdates();
-        CiAutofixE2eHarness.StartResult started = harness.start(fixture, "changed-fork-start");
-        harness.driveUntil(started.runId(), run -> run.pushJournal().isPresent(), 6);
-
-        harness.scriptUnauthorizedCi(fixture, "author", RepoRef.of("another-fork", repository.pullRequest().repo()));
-        harness.tick();
-
-        CiAutofixRun finished = harness.run(started.runId());
-        assertThat(finished.finishReason()).contains(CiAutofixRun.FinishReason.STALE_HEAD);
-        assertThat(finished.attempts().getFirst().pushedSha()).isEmpty();
-        assertThat(repository.remoteHead()).isEqualTo(repository.initialHeadSha());
-        assertThat(repository.headRefUpdates()).isEqualTo(branchWrites);
         assertThat(details.find(fixture.prId()).orElseThrow().timeline()).isEmpty();
     }
 

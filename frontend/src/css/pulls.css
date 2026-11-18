@@ -643,7 +643,7 @@
 .pull-request-overview .pr-overview__branches code { padding: 4px 10px; font-size: 13.5px; }
 .pr-overview__base-branch { display: inline-flex; min-width: 0; align-items: center; gap: 9px; }
 /* The head branch narrows before the row wraps; right-to-left clips its start, keeping the distinctive end in view. */
-.pr-overview__head-branch { display: inline-flex; flex: 1 1 120px; min-width: 0; max-width: max-content; align-items: stretch; border-radius: 8px; background: var(--bg-info); }
+.pr-overview__head-branch { display: inline-flex; flex: 1 1 64px; min-width: 0; max-width: max-content; align-items: stretch; border-radius: 8px; background: var(--bg-info); }
 .pr-overview__head-branch code { min-width: 0; border-radius: 8px 0 0 8px; direction: rtl; }
 .pr-overview__head-branch button { width: 30px; height: auto; border-left: 1px solid light-dark(#b6e3ff, var(--dark-blue-soft)); border-radius: 0 8px 8px 0; }
 .pr-state { display: inline-flex; align-items: center; gap: 6px; border-radius: 8px; background: light-dark(#1f883d, #287a43); color: var(--on-solid); padding: 3px 9px; font-size: 12.5px; font-weight: 500; }

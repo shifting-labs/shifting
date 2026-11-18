@@ -187,7 +187,7 @@ public class CiAutofixService
         this.clock = requireNonNull(clock, "clock is null");
         this.ownership = requireNonNull(ownership, "ownership is null");
         this.recovery = requireNonNull(recovery, "recovery is null");
-        this.repairWorkspace = new CiRepairWorkspace(store, taskService, turnService, worktreeService, workspaces, workspaceStore, ownership, clock);
+        this.repairWorkspace = new CiRepairWorkspace(store, taskService, turnService, worktreeService, workspaces, workspaceStore, ownership);
         this.baseRebase = new CiBaseRebase(store, gitService, rebaseService, ownership, repairWorkspace, clock);
     }
 
@@ -387,13 +387,14 @@ public class CiAutofixService
             return run;
         }
         try {
-            Optional<CiAutofixRun> inherited = leaveInheritedFailures(run, snapshot, Instant.now(clock));
+            Instant now = Instant.now(clock);
+            Optional<CiAutofixRun> inherited = leaveInheritedFailures(run, snapshot, now);
             if (inherited.isPresent()) {
                 return inherited.orElseThrow();
             }
-            CiAutofixRun assigned = repairWorkspace.assignRepairTask(run);
+            CiAutofixRun assigned = repairWorkspace.assignRepairTask(run, now);
             AgentTask task = repairWorkspace.requireOpenTask(assigned);
-            CiBaseRebase.Result gate = baseRebase.ensure(assigned, task, snapshot, Instant.now(clock));
+            CiBaseRebase.Result gate = baseRebase.ensure(assigned, task, snapshot, now);
             return gate.ready() ? startFixTurn(gate.run(), task, snapshot) : gate.run();
         }
         catch (RuntimeException failure) {
@@ -854,7 +855,7 @@ public class CiAutofixService
             basePrepared = run.latestObservedBaseSha().equals(snapshot.baseSha());
         }
         if (!basePrepared && needsBranchRebase(run, snapshot)) {
-            run = repairWorkspace.assignRepairTask(run);
+            run = repairWorkspace.assignRepairTask(run, now);
             CiBaseRebase.Result gate = baseRebase.ensure(run, repairWorkspace.requireOpenTask(run), snapshot, now);
             if (!gate.ready()) {
                 return gate.run();
@@ -871,7 +872,7 @@ public class CiAutofixService
             if (snapshot.actionableFailures().isEmpty()) {
                 return snapshot.green() ? finishGreenOrCheckFixups(run, now) : waitForCi(run, snapshot, now);
             }
-            run = repairWorkspace.assignRepairTask(run);
+            run = repairWorkspace.assignRepairTask(run, now);
             return prepareFixAttempt(run, repairWorkspace.requireOpenTask(run), snapshot);
         }
 
