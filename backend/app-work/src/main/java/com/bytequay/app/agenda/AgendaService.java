@@ -81,10 +81,11 @@ public class AgendaService
     private final Growth growth;
     private final Finishes finishes;
     private final ItemTaskStarter starts;
+    private final Lessons lessons;
     private final Clock clock;
 
     public AgendaService(AgendaStore store, AgendaReader reader, AgendaCalendarReader calendars, AgendaDone done, AgendaSettings settings, PickSettingsService picks,
-            AreaProfiles areas, Growth growth, Finishes finishes, ItemTaskStarter starts, Clock clock)
+            AreaProfiles areas, Growth growth, Finishes finishes, ItemTaskStarter starts, Lessons lessons, Clock clock)
     {
         this.store = requireNonNull(store, "store is null");
         this.reader = requireNonNull(reader, "reader is null");
@@ -96,6 +97,7 @@ public class AgendaService
         this.growth = requireNonNull(growth, "growth is null");
         this.finishes = requireNonNull(finishes, "finishes is null");
         this.starts = requireNonNull(starts, "starts is null");
+        this.lessons = requireNonNull(lessons, "lessons is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -125,7 +127,8 @@ public class AgendaService
                 .collect(toImmutableList());
         // The step up goes only to the global list, under the week's look-back.
         Optional<AgendaView.Item> stepUp = day.stepUp().filter(ignored -> workspaceId.isEmpty()).map(item -> item(item, done.status(day, item)));
-        return new AgendaView(day.day().toString(), day.generatedAt(), items, day.calendar(), stepUp);
+        List<AgendaView.Item> open = Stream.concat(items.stream(), stepUp.stream()).filter(item -> item.status().equals("open")).toList();
+        return new AgendaView(day.day().toString(), day.generatedAt(), items, day.calendar(), stepUp, lessons.today(), lessons.kept(open));
     }
 
     /** Marks a pick done, sets it aside until tomorrow or as "less like this"; an empty mark lets stored facts decide again. */

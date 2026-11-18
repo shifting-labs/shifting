@@ -53,7 +53,7 @@ function source(value: unknown) {
   return {
     kind: oneOf(item.kind, ['PULL_REQUEST', 'PAGE', 'USER', 'COMMAND'], 'memory source kind'), url: optionalText(item.url),
     quote: text(item.quote, 'memory source quote'), at: text(item.at, 'memory source time'), section: optionalText(item.section),
-    user: user === null ? null : { where: oneOf(user.where, ['TASK_MESSAGE', 'REVIEW_MESSAGE', 'RESOLVE', 'DISMISS'], 'memory source where'),
+    user: user === null ? null : { where: oneOf(user.where, ['TASK_MESSAGE', 'REVIEW_MESSAGE', 'RESOLVE', 'DISMISS', 'LESSON'], 'memory source where'),
       id: text(user.id, 'memory source user id'), item: text(user.item, 'memory source user item') },
     command: command === null ? null : { taskId: text(command.taskId, 'memory source command task'), turnId: text(command.turnId, 'memory source command turn'),
       command: text(command.command, 'memory source command'), directory: text(command.directory, 'memory source command directory'),

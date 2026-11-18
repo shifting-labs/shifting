@@ -26,7 +26,7 @@ const pick = (ref: string, status: AgendaItemDto['status'], action: AgendaItemDt
   doneText: null, doneAt: null, finish: null, target: { kind: 'PULL', workspaceId: null, repo: 'owner/repo', number: 1, id: null, connectionId: null, cloudId: null },
 });
 
-const agenda = (items: AgendaItemDto[]): AgendaDto => ({ day: '2026-11-13', generatedAt: '2026-11-13T09:00:00Z', items, calendar: null, stepUp: null });
+const agenda = (items: AgendaItemDto[]): AgendaDto => ({ day: '2026-11-13', generatedAt: '2026-11-13T09:00:00Z', items, calendar: null, stepUp: null, lesson: null, lessons: {} });
 
 describe('the doors on Home', () => {
   it('draws the three largest areas in shades of blue and the rest grey', () => {

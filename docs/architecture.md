@@ -739,6 +739,13 @@ milestones outlive the ledger. Growth is recomputed from that log on every
 read. Go-to also needs review requests from three people in 90 days, and each
 kept ask records whose change asked.
 
+Once a day, after the day's hardest finish of done-card size, one model call
+drafts a lesson of at most 140 characters from that change's review discussion,
+read once from GitHub. The draft waits in a row of its own until the user keeps,
+edits or discards it. A kept lesson becomes a memory the user owns, scoped to
+the change's area, so agents receive it; a pick shows the newest kept memory of
+its area.
+
 The Assistant reads this context through its context tool: areas, gains,
 growth, and the ledger's activity a page at a time.
 

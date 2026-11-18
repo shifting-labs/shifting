@@ -47,6 +47,6 @@ it('draws, marks, starts and explains the Today picks in Chromium', async () => 
       }
     `,
   });
-  expect(results).toHaveLength(5);
+  expect(results).toHaveLength(6);
   expect(results.filter(result => result.error !== undefined)).toEqual([]);
 }, deadline(SCREENSHOTS ? 120_000 : 30_000));

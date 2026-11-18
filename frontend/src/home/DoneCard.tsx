@@ -11,14 +11,19 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { ArrowRight, GitMerge, GitPullRequest, Mountain, Sprout, UserRoundCheck, Wrench } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowRight, Check, GitMerge, GitPullRequest, Lightbulb, Mountain, Pencil, Sprout, TriangleAlert, UserRoundCheck, Wrench, X } from 'lucide-react';
 import { LevelRings } from '../assistant/Lately';
 import Avatar from '../Avatar';
-import type { AgendaItemDto, FinishDto, LatelyAreaDto } from '../types';
+import { IconButton } from '../cards/Card';
+import { errorMessage } from '../errorMessage';
+import type { AgendaItemDto, FinishDto, LatelyAreaDto, LessonDraftDto } from '../types';
 import { areaFolder } from './today';
 
 /** A finish this recent shows as a card; later it is a line where it stood. */
 export const FRESH_MS = 60 * 60 * 1000;
+/** A lesson is one sentence; the backend keeps at most this many characters. */
+const MAX_LESSON = 140;
 /** A run of finishes ends after this pause. */
 const PAUSE_MS = 30 * 60 * 1000;
 /** The area bar's full width, in effort. */
@@ -51,7 +56,24 @@ const day = (value: string) => new Date(value).toLocaleDateString('en-US', { mon
  * A finish worth a moment: what kind of work it was and its effort, then whom it unblocked and how much its area grew, and for a large
  * change the story of how it got there.
  */
-export function DoneCard({ item, finish, keyText }: { item: AgendaItemDto; finish: FinishDto; keyText: string }) {
+/** A finish of effort 4 or more from the last hour is a card; anything else done is a line. */
+export function showsAsCard(item: AgendaItemDto, now: number): boolean {
+  return item.status === 'done' && (item.finish?.effort ?? 0) >= 4 && item.doneAt !== null && now - Date.parse(item.doneAt) < FRESH_MS;
+}
+
+/** The change a pick is about as the ledger names it, such as owner/repo#12. */
+export function subjectOf(item: AgendaItemDto): string {
+  return `${item.target.repo ?? ''}#${item.target.number ?? 0}`;
+}
+
+export function DoneCard({ item, finish, keyText, lesson, onLesson }: {
+  item: AgendaItemDto;
+  finish: FinishDto;
+  keyText: string;
+  /** The day's drafted lesson, when it is for this change. */
+  lesson?: LessonDraftDto;
+  onLesson?: () => void;
+}) {
   const size = finish.lines < 50 ? 'S' : finish.lines < 300 ? 'M' : finish.lines < 1000 ? 'L' : 'XL';
   const source = finish.kind === 'shipped' ? `Shipped · ${keyText} · ${size} · ${finish.lines} lines` : `Review merged · ${keyText}`;
   const short = keyText.replace(/^.*(?=#\d+$)/, '');
@@ -73,7 +95,92 @@ export function DoneCard({ item, finish, keyText }: { item: AgendaItemDto; finis
             </div>
           )}
           {finish.area !== null && <AreaGrowth area={finish.area} />}
+          {lesson !== undefined && <LessonRow lesson={lesson} onChanged={onLesson} />}
         </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The day's drafted lesson as a gain row: Keep it for the user's agents, Edit it in place first, or Discard it. Kept, it stays as the
+ * row "Lesson kept from #12"; discarded, nothing is left.
+ */
+export function LessonRow({ lesson, onChanged }: { lesson: LessonDraftDto; onChanged?: () => void }) {
+  const [shown, setShown] = useState(lesson);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => setShown(lesson), [lesson]);
+  const key = shown.subject.replace(/^.*(?=#\d+$)/, '');
+  const send = (keep: boolean, text: string | null) => {
+    setBusy(true);
+    setError(null);
+    void window.bridge.keepLesson(keep, text)
+      .then(next => {
+        setShown(next);
+        setEditing(null);
+        onChanged?.();
+      })
+      .catch((cause: unknown) => setError(errorMessage(cause)))
+      .finally(() => setBusy(false));
+  };
+  if (shown.state === 'discarded') return null;
+  if (shown.state === 'kept') {
+    return (
+      <div className="done-gain" title={shown.text}>
+        <Lightbulb size={14} className="done-gain__icon is-learned" aria-hidden="true" />
+        <span className="done-lesson__kept">Lesson kept from {key}</span>
+      </div>
+    );
+  }
+  return (
+    <div className="done-gain done-lesson">
+      <span title={`A lesson drafted from ${key} for your agents; nothing is kept unless you keep it`}>
+        <Lightbulb size={14} className="done-gain__icon is-learned" aria-hidden="true" />
+      </span>
+      <div className="done-lesson__main">
+        {editing === null
+          ? <span className="done-lesson__text">{shown.text}</span>
+          : (
+            <textarea className="done-lesson__input" rows={1} maxLength={MAX_LESSON} value={editing} aria-label="Lesson" autoFocus
+              onChange={event => setEditing(event.target.value)}
+              onKeyDown={event => {
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setEditing(null);
+                }
+                else if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  if (editing.trim() !== '') send(true, editing);
+                }
+              }} />
+          )}
+        <div className="done-lesson__actions">
+          {editing === null
+            ? <>
+              <button type="button" className="assistant-button is-primary" disabled={busy} title={`Keep this lesson for your agents in ${key}'s area`}
+                onClick={() => send(true, shown.text)}>
+                <Check size={13} aria-hidden="true" />Keep
+              </button>
+              <button type="button" className="assistant-button" disabled={busy} title="Change the words, then keep it" onClick={() => setEditing(shown.text)}>
+                <Pencil size={13} aria-hidden="true" />Edit
+              </button>
+              <span className="assistant-spacer" />
+              <IconButton label="Discard" title="Discard this draft; nothing is kept" disabled={busy} onClick={() => send(false, null)}>
+                <X size={14} aria-hidden="true" />
+              </IconButton>
+            </>
+            : <>
+              <button type="button" className="assistant-button is-primary" disabled={busy || editing.trim() === ''} title="Keep the lesson in these words"
+                onClick={() => send(true, editing)}>
+                <Check size={13} aria-hidden="true" />Save
+              </button>
+              <button type="button" className="assistant-button" disabled={busy} title="Back to the draft (Esc)" onClick={() => setEditing(null)}>Cancel</button>
+            </>}
+        </div>
+        {error !== null && <div className="pick-refusal" role="alert"><TriangleAlert size={12} aria-hidden="true" /><span>{error}</span></div>}
       </div>
     </div>
   );

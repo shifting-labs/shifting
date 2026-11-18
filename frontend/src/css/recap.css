@@ -124,6 +124,15 @@
 .recap-tally__n { color: var(--fg-default); }
 .recap-grew { display: flex; min-width: 0; min-height: 22px; align-items: center; }
 
+/* The day's drafted lesson once its done card has gone, under what finished. */
+.recap-draft {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--assistant-line-subtle);
+}
+
 .recap-open {
   display: flex;
   flex-direction: column;

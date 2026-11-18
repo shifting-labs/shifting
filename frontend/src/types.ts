@@ -1662,6 +1662,26 @@ export type AgendaDto = {
   calendar: AgendaCalendarDto | null;
   /** One change a size above the user's usual in an area they are strong in; the week's look-back offers it. Not on the list. */
   stepUp: AgendaItemDto | null;
+  /** The day's drafted lesson, until the user discards it. */
+  lesson: LessonDraftDto | null;
+  /** The newest lesson the user kept in each open pick's area, by area key. */
+  lessons: Record<string, KeptLessonDto>;
+};
+
+/** The day's one drafted lesson, for its hardest finished change; nothing is kept without the user. */
+export type LessonDraftDto = {
+  /** The finished change it is for, such as owner/repo#12. */
+  subject: string;
+  text: string;
+  state: 'drafted' | 'kept' | 'discarded';
+};
+
+/** The newest lesson the user kept in an area. */
+export type KeptLessonDto = {
+  text: string;
+  /** The change it was kept from, such as #12. */
+  from: string | null;
+  at: string;
 };
 
 /** What the user has been doing lately: the day's summary and each recent area. */
@@ -1706,6 +1726,8 @@ export type RecapDayDto = {
   finished: RecapLineDto[];
   /** Each area the day strengthened, the most first. */
   grew: { area: string; before: number; after: number; level: LatelyAreaDto['level']; levelChanged: boolean }[];
+  /** The day's drafted lesson, for one of the finished changes. */
+  lesson: LessonDraftDto | null;
 };
 
 export type RecapLineDto = {
@@ -2392,6 +2414,8 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   seeMedals: () => Promise<GrowthDto>;
   /** The recap's optional "Worth it?"; null takes the answer back. */
   rateDay: (worth: boolean | null) => Promise<RecapDto>;
+  /** Keeps today's drafted lesson in the words given, or discards it. */
+  keepLesson: (keep: boolean, text: string | null) => Promise<LessonDraftDto>;
   savePicks: (pinned: string[], muted: string[], personalized: boolean) => Promise<PicksDto>;
   undoLess: (ref: string) => Promise<PicksDto>;
   resetPicks: () => Promise<PicksDto>;

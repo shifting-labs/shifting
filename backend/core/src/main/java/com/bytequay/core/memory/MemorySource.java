@@ -158,6 +158,8 @@ public record MemorySource(
         REVIEW_MESSAGE,
         RESOLVE,
         DISMISS,
+        // A lesson the user kept from the day's draft; the id is the change it came from, such as owner/repo#12.
+        LESSON,
     }
 
     /**

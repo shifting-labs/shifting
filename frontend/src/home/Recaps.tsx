@@ -20,7 +20,7 @@ import CopyLinkButton from '@bytequay/ui/CopyLinkButton';
 import { LevelRings } from '../assistant/Lately';
 import { IconButton } from '../cards/Card';
 import type { AgendaItemDto, AgendaTargetDto, RecapDayDto, RecapLineDto, RecapWeekDto } from '../types';
-import { AreaBar, EffortTicks, LEVEL_NAMES, areaGrowthTip, effortTip } from './DoneCard';
+import { AreaBar, EffortTicks, LEVEL_NAMES, LessonRow, areaGrowthTip, effortTip, showsAsCard, subjectOf } from './DoneCard';
 import { ACTION_ICONS, ACTION_LABELS } from './TodayList';
 import { standupText } from './done';
 import { areaFolder, areaNames, dayText, pickKey } from './today';
@@ -139,6 +139,8 @@ export function DayRecap({ day, today, work, onRate, onOpen }: {
   };
   const standup = async () => standupText(day.day, day.day, (await window.bridge.fetchDone(day.day, day.day)).items, work);
   const rating = (worth: boolean) => day.worth === worth ? null : worth;
+  // While its change's done card is fresh, the draft sits there; after that, here.
+  const lesson = day.lesson !== null && !items.some(item => subjectOf(item) === day.lesson?.subject && showsAsCard(item, Date.now())) ? day.lesson : null;
 
   return (
     <section className="today recap" aria-label="Day recap">
@@ -188,6 +190,12 @@ export function DayRecap({ day, today, work, onRate, onOpen }: {
             })}
           </div>
         </div>
+        {lesson !== null && (
+          <div className="recap-draft">
+            <span className="recap-label">Lesson</span>
+            <LessonRow lesson={lesson} onChanged={today.reload} />
+          </div>
+        )}
         {open.length > 0 && (
           <div className="recap-open">
             <span className="recap-label">Still open</span>

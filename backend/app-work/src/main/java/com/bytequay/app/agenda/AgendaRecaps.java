@@ -98,8 +98,9 @@ public class AgendaRecaps
      * @param worth the user's answer to "Worth it?"
      * @param finished every gain of the day, the hardest first
      * @param grew each area the day strengthened, the most first
+     * @param lesson the day's drafted lesson, for one of the finished changes
      */
-    public record Day(String day, Optional<Boolean> worth, List<Line> finished, List<Grew> grew) {}
+    public record Day(String day, Optional<Boolean> worth, List<Line> finished, List<Grew> grew, Optional<Lessons.Draft> lesson) {}
 
     /**
      * One finished item.
@@ -191,7 +192,7 @@ public class AgendaRecaps
                 })
                 .sorted(comparingInt((Grew area) -> area.after() - area.before()).reversed())
                 .collect(toImmutableList());
-        return Optional.of(new Day(today.day(), days.find(date).flatMap(AgendaDay::worth), lines, grew));
+        return Optional.of(new Day(today.day(), days.find(date).flatMap(AgendaDay::worth), lines, grew, today.lesson()));
     }
 
     /** The week from its Monday, up to the end given, when it finished any work. */

@@ -18,6 +18,7 @@ import com.bytequay.app.agenda.AgendaSchedule;
 import com.bytequay.app.agenda.AgendaService;
 import com.bytequay.app.agenda.AgendaSettings;
 import com.bytequay.app.agenda.AgendaView;
+import com.bytequay.app.agenda.Lessons;
 import com.bytequay.core.domain.AgendaDay;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -41,12 +42,14 @@ public class AgendaController
     private final AgendaService agenda;
     private final AgendaRecaps recaps;
     private final AgendaSettings settings;
+    private final Lessons lessons;
 
-    public AgendaController(AgendaService agenda, AgendaRecaps recaps, AgendaSettings settings)
+    public AgendaController(AgendaService agenda, AgendaRecaps recaps, AgendaSettings settings, Lessons lessons)
     {
         this.agenda = requireNonNull(agenda, "agenda is null");
         this.recaps = requireNonNull(recaps, "recaps is null");
         this.settings = requireNonNull(settings, "settings is null");
+        this.lessons = requireNonNull(lessons, "lessons is null");
     }
 
     @GetMapping("/agenda/today")
@@ -89,6 +92,15 @@ public class AgendaController
 
     /** An empty answer takes the rating back. */
     public record WorthRequest(Optional<Boolean> worth) {}
+
+    @PutMapping("/agenda/today/lesson")
+    public Lessons.Draft lesson(@RequestBody LessonRequest request)
+    {
+        return request.keep() ? lessons.keep(request.text().orElse("")) : lessons.discard();
+    }
+
+    /** Keeps today's drafted lesson in the words given, or discards it. */
+    public record LessonRequest(boolean keep, Optional<String> text) {}
 
     @GetMapping("/agenda/picks")
     public AgendaService.PicksView picks()

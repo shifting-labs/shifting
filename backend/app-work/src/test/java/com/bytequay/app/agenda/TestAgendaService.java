@@ -125,7 +125,7 @@ class TestAgendaService
         AgendaDone done = new AgendaDone(mock(PullRequestStore.class), mock(WorkItemStore.class), mock(EpicStore.class), mock(RecentStore.class),
                 mock(ObjectProvider.class), mock(WorkspaceStore.class), mock(RepositoryIssueStore.class), mock(IssueDevelopmentService.class), clock);
         agenda = new AgendaService(store, reader, calendars, done, new AgendaSettings(settings, AgendaFixtures.mapper()),
-                new PickSettingsService(settings, AgendaFixtures.mapper(), clock), areas, growth, mock(Finishes.class), starts, clock);
+                new PickSettingsService(settings, AgendaFixtures.mapper(), clock), areas, growth, mock(Finishes.class), starts, mock(Lessons.class), clock);
     }
 
     @Test

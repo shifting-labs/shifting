@@ -28,7 +28,7 @@ import { IconButton, SourceIcon } from '../cards/Card';
 import { MyWorkBoard } from '../home/MyWork';
 import { reviewsWaiting } from '../home/AssistantDoors';
 import { DayRecap, WeekRecap } from '../home/Recaps';
-import TodayList, { PickCard, openTarget } from '../home/TodayList';
+import TodayList, { PickCard, keptIn, openTarget } from '../home/TodayList';
 import { reloadHandled, type AttentionSource } from '../home/attention';
 import { areaFolder, clockTime } from '../home/today';
 import type { TodayAgenda } from '../home/useTodayAgenda';
@@ -896,7 +896,7 @@ function GrowthPage({ today, since, medal, onMedal, onBack, onShow }: {
     <GrowthBlock growth={growth} since={since} opened={medal} onOpenMedal={onMedal} onBack={onBack}
       next={next !== undefined && (
         <PickCard item={next} scope="global" now={Date.now()} focused={false} onOpen={onShow} onMark={today.mark} onStart={today.start}
-          label={growNext(next)} />
+          label={growNext(next)} lesson={today.agenda === null ? undefined : keptIn(today.agenda, next)} />
       )} />
   );
 }
@@ -907,7 +907,8 @@ function StepUp({ today, onShow }: { today: TodayAgenda; onShow: (target: Agenda
   if (step === null || step.status !== 'open') return null;
   return (
     <PickCard item={step} scope="global" now={Date.now()} focused={false} onOpen={onShow} onMark={today.mark} onStart={today.start}
-      label={{ name: 'Step up', note: step.area === null ? '' : areaFolder(step.area), tip: 'Slightly larger work in an area you are strong in', icon: TrendingUp }} />
+      label={{ name: 'Step up', note: step.area === null ? '' : areaFolder(step.area), tip: 'Slightly larger work in an area you are strong in', icon: TrendingUp }}
+      lesson={today.agenda === null ? undefined : keptIn(today.agenda, step)} />
   );
 }
 

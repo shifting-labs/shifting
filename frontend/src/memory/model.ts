@@ -52,7 +52,7 @@ export function sourceChip(memory: MemoryDto): { kind: 'PR' | 'PAGE' | 'USER' | 
 }
 
 const WHERE_LABEL: Record<NonNullable<MemorySourceDto['user']>['where'], string> = { TASK_MESSAGE: 'You, in a task', REVIEW_MESSAGE: 'You, in a review',
-  RESOLVE: 'You, resolving a finding', DISMISS: 'You, dismissing a spec finding' };
+  RESOLVE: 'You, resolving a finding', DISMISS: 'You, dismissing a spec finding', LESSON: 'You, keeping a lesson' };
 
 /** "github.com · PROTOCOL.md": the host and the page's last path segment. */
 export function pageLabel(url: string): string {

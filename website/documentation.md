@@ -244,6 +244,13 @@ list uses no model. It never writes to GitHub or starts work on its own.
   lists what you finished. On a week's first day the look-back shows last week
   and ends with **Step up**: a change one size larger than your usual work in
   an area where you are Regular or Go-to.
+- Once a day, after your hardest finish of card size, the Assistant drafts a
+  one-sentence lesson from its review discussion. It shows on that finish's
+  card, then in the day's recap. **Keep** saves it as a memory your agents
+  receive in that area, **Edit** changes the words first, and **Discard**
+  drops it. Nothing is kept unless you keep it.
+- A pick in an area where you kept lessons shows the newest one, so you recall
+  it before starting.
 
 **Recent → Done** lists what you finished: pull requests merged or reviewed,
 issues closed, and tasks and work items done, over a day or a week. **Copy

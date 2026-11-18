@@ -17,9 +17,11 @@ import com.bytequay.app.activity.Finishes;
 import com.bytequay.core.domain.AgendaCalendar;
 import com.bytequay.core.domain.AgendaTarget;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static java.util.Objects.requireNonNull;
@@ -29,8 +31,11 @@ import static java.util.Objects.requireNonNull;
  *
  * @param calendar how much of the day the user's calendar held when the list was made
  * @param stepUp one change a size above the user's usual in an area they are strong in, which the week's look-back offers
+ * @param lesson the day's drafted lesson, until the user discards it
+ * @param lessons the newest lesson the user kept in each open pick's area, by area key
  */
-public record AgendaView(String day, Instant generatedAt, List<Item> items, Optional<AgendaCalendar> calendar, Optional<Item> stepUp)
+public record AgendaView(String day, Instant generatedAt, List<Item> items, Optional<AgendaCalendar> calendar, Optional<Item> stepUp,
+        Optional<Lessons.Draft> lesson, Map<String, Lessons.Kept> lessons)
 {
     public AgendaView
     {
@@ -39,6 +44,8 @@ public record AgendaView(String day, Instant generatedAt, List<Item> items, Opti
         items = ImmutableList.copyOf(items);
         requireNonNull(calendar, "calendar is null");
         requireNonNull(stepUp, "stepUp is null");
+        requireNonNull(lesson, "lesson is null");
+        lessons = ImmutableMap.copyOf(lessons);
     }
 
     /**

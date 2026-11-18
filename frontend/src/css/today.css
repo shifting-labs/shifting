@@ -274,6 +274,21 @@
   text-wrap: pretty;
 }
 
+/* The newest lesson kept in the pick's area: one line, the rest and where it came from on hover. */
+.pick-lesson {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--fg-muted);
+  font-size: 12.5px;
+  line-height: 17px;
+}
+
+.pick-lesson__icon { flex: none; color: var(--fg-orange); }
+.pick-lesson__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .pick-actions {
   display: flex;
   min-width: 0;
@@ -684,6 +699,51 @@
 .done-gain__icon { flex: none; }
 .done-gain__icon.is-unblocked { color: var(--fg-link); }
 .done-gain__icon.is-grown { color: var(--fg-success); }
+.done-gain__icon.is-learned { color: var(--fg-orange); }
+
+/* The day's drafted lesson: the sentence, then Keep, Edit and Discard; editing, a field one line tall that grows to two. */
+.done-lesson { align-items: flex-start; }
+.done-lesson > span:first-child { display: inline-flex; flex: none; margin-top: 2px; }
+
+.done-lesson__main {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.done-lesson__text { overflow-wrap: anywhere; text-wrap: pretty; }
+.done-lesson__kept { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.done-lesson__input {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  max-height: 46px;
+  padding: 4px 8px;
+  border: 1px solid var(--assistant-line);
+  border-radius: 6px;
+  background: var(--surface-canvas);
+  color: var(--fg-default);
+  font: inherit;
+  line-height: 18px;
+  resize: none;
+  field-sizing: content;
+}
+
+.done-lesson__input:focus-visible {
+  outline: 2px solid var(--control-strong);
+  outline-offset: 2px;
+}
+
+.done-lesson__actions {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
 
 .done-person {
   display: inline-flex;

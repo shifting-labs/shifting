@@ -50,10 +50,22 @@ const ITEMS: AgendaItemDto[] = [
 ];
 
 const AGENDA: AgendaDto = {
-  day: '2026-10-16', generatedAt: '2026-10-16T09:02:00Z', items: ITEMS, stepUp: null,
+  day: '2026-10-16', generatedAt: '2026-10-16T09:02:00Z', items: ITEMS, stepUp: null, lesson: null, lessons: {},
   calendar: { state: 'used', busyHours: 5.5, allDay: false, busy: [{ from: '10:00', to: '12:30' }, { from: '15:00', to: '18:00' }],
     free: [{ from: '09:00', to: '10:00' }, { from: '12:30', to: '15:00' }] },
 };
+
+// A drafted lesson of about 140 characters on a finish from minutes ago, and a longer kept one in plugin/storage: real-length text.
+const DRAFT = 'Read snapshot ids from committed table metadata, never from the staged manifest copy, since a concurrent commit can replace it mid-read.';
+const KEPT = 'Close every manifest reader in a finally block; a leaked reader keeps the snapshot pinned and blocks expiry for the whole catalog afterwards.';
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+const LESSONS = (): AgendaDto => ({
+  ...AGENDA,
+  items: [{ ...ITEMS[0], status: 'done', doneText: 'Merged', doneAt: minutesAgo(3), finish: { kind: 'shipped', effort: 7, lines: 420, rounds: 2, repairs: 1, daysOpen: 9,
+    unblocked: null, area: { key: 'owner/repo:plugin/storage', before: 40, added: 7, level: 'regular', levelChanged: false }, story: [] } }, ...ITEMS.slice(1)],
+  lesson: { subject: 'owner/repo#34', text: DRAFT, state: 'drafted' },
+  lessons: { 'owner/repo:plugin/storage': { text: KEPT, from: '#12', at: '2026-10-13T12:00:00Z' } },
+});
 
 const ATTENTION: AttentionItem[] = [34, 48].map(number => pullRequestItem(pr({
   id: number, repo: 'owner/repo', number, title: number === 34 ? 'Evict stale snapshot entries from the metadata cache' : 'Bound the catalog cache by bytes',
@@ -231,9 +243,62 @@ async function sheetChangesThePicks(): Promise<void> {
   finally { view.dispose(); }
 }
 
+function setValue(field: HTMLTextAreaElement, value: string): void {
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(field, value);
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+async function keepsEditsAndDiscardsTheDraftedLesson(): Promise<void> {
+  const calls: string[] = [];
+  const bridge = window as unknown as { bridge: Record<string, unknown> };
+  bridge.bridge = { ...bridge.bridge, keepLesson: async (keep: boolean, text: string | null) => {
+    calls.push(keep ? `keep ${text}` : 'discard');
+    return { subject: 'owner/repo#34', text: text ?? DRAFT, state: keep ? 'kept' : 'discarded' };
+  } };
+  const view = mount('global', LESSONS());
+  const done = () => element<HTMLElement>('.assistant-card.is-done', view.host, 'The fresh finish shows its card');
+  try {
+    for (const width of ['420px', '760px']) {
+      view.host.style.width = width;
+      assert(element('.done-lesson__text', done()).textContent === DRAFT, 'The done card shows the drafted lesson');
+      assert(done().scrollWidth <= done().clientWidth + 1 && view.host.scrollWidth <= view.host.clientWidth + 1, `The draft wraps inside its card at ${width}`);
+      const line = element<HTMLElement>('.pick-lesson', view.host, 'A pick in the area recalls its kept lesson');
+      const text = element<HTMLElement>('.pick-lesson__text', line);
+      assert(line.getBoundingClientRect().height <= 18, `The kept lesson stays one line at ${width}: ${line.getBoundingClientRect().height}px`);
+      assert(text.scrollWidth > text.clientWidth, `A long kept lesson is clamped at ${width}`);
+      assert(line.title === `${KEPT}\nkept from #12 · Oct 13`, `Its tooltip has the whole lesson and where it came from: ${line.title}`);
+    }
+    view.host.style.width = '420px';
+    flushSync(() => button(done(), 'Edit').click());
+    const field = element<HTMLTextAreaElement>('.done-lesson__input', done(), 'Edit opens the lesson in a field');
+    assert(field.value === DRAFT, 'The field starts with the draft');
+    assert(field.getBoundingClientRect().height <= 46, `The field grows to two lines at most: ${field.getBoundingClientRect().height}px`);
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await settle();
+    assert(done().querySelector('.done-lesson__input') === null && calls.length === 0, 'Esc goes back to the draft and keeps nothing');
+    flushSync(() => button(done(), 'Edit').click());
+    const short = element<HTMLTextAreaElement>('.done-lesson__input', done());
+    setValue(short, 'Close every reader you open.');
+    await settle();
+    assert(short.getBoundingClientRect().height <= 28, `A short lesson is one line tall: ${short.getBoundingClientRect().height}px`);
+    flushSync(() => button(done(), 'Save').click());
+    await settle();
+    assert(JSON.stringify(calls) === JSON.stringify(['keep Close every reader you open.']), `Save keeps the lesson in the user's words: ${JSON.stringify(calls)}`);
+    const kept = element<HTMLElement>('.done-lesson__kept', done(), 'A kept lesson stays as a gain row');
+    assert(kept.textContent === 'Lesson kept from #34', `The row says where it came from: ${kept.textContent}`);
+    view.render(LESSONS());
+    await settle();
+    flushSync(() => button(done(), 'Discard').click());
+    await settle();
+    assert(calls[1] === 'discard' && done().querySelector('.done-lesson, .done-lesson__kept') === null, 'Discard leaves nothing behind');
+  }
+  finally { view.dispose(); }
+}
+
 export async function run(): Promise<{ name: string; error?: string }[]> {
   return runScenarios([['picks are cards that fit', picksAreCardsThatFit], ['marks without opening', marksWithoutOpening],
-    ['starts work from its pick', startsWorkFromItsPick], ['Up next and All caught up', upNextAndCaughtUp], ['the sheet changes the picks', sheetChangesThePicks]]);
+    ['starts work from its pick', startsWorkFromItsPick], ['Up next and All caught up', upNextAndCaughtUp], ['the sheet changes the picks', sheetChangesThePicks],
+    ['keeps, edits and discards the drafted lesson', keepsEditsAndDiscardsTheDraftedLesson]]);
 }
 
 let preview: Mounted | null = null;
@@ -243,7 +308,8 @@ export async function showPreview(scope: TodayScope, keyOpen: boolean): Promise<
   preview?.dispose();
   document.body.style.margin = '0';
   document.body.style.background = 'var(--bg)';
-  preview = mount(scope);
+  // The global Today shows the lessons: a draft on a fresh finish, and the kept lesson on a storage pick.
+  preview = mount(scope, scope === 'global' ? LESSONS() : AGENDA);
   if (keyOpen) flushSync(() => preview === null ? undefined : button(preview.host, 'Key').click());
   // A hidden window paints no frames, so a timer lets layout settle instead.
   await new Promise(resolve => setTimeout(resolve, 50));

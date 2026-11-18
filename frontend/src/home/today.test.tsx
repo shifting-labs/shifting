@@ -33,7 +33,7 @@ function item(ref: string, status: AgendaItemDto['status'], extra: Partial<Agend
 }
 
 function agenda(extra: Partial<AgendaDto> = {}): AgendaDto {
-  return { day: '2026-10-16', generatedAt: '2026-10-16T09:02:00Z', items: [], calendar: null, stepUp: null, ...extra };
+  return { day: '2026-10-16', generatedAt: '2026-10-16T09:02:00Z', items: [], calendar: null, stepUp: null, lesson: null, lessons: {}, ...extra };
 }
 
 function render(value: AgendaDto, scope: 'global' | 'workspace' = 'global', error: string | null = null): string {
@@ -153,6 +153,21 @@ describe('the Today section', () => {
   });
 });
 
+describe('a kept lesson on a pick', () => {
+  const lessons = { 'owner/repository:plugin/storage': { text: 'Close every reader you open.', from: '#12', at: '2026-11-13T12:00:00Z' } };
+
+  it('recalls the newest lesson kept in the pick\'s area in one line, with where it came from on hover', () => {
+    const html = render(agenda({ items: [item('pr:owner/repository#1', 'open')], lessons }));
+    expect(html).toContain('<div class="pick-lesson" title="Close every reader you open.\nkept from #12 · Nov 13">');
+    expect(html.indexOf('pick-why')).toBeLessThan(html.indexOf('pick-lesson'));
+    expect(html.indexOf('pick-lesson')).toBeLessThan(html.indexOf('pick-actions'));
+  });
+
+  it('shows nothing for a pick in another area', () => {
+    expect(render(agenda({ items: [item('pr:owner/repository#1', 'open', { area: 'owner/repository:docs' })], lessons }))).not.toContain('pick-lesson');
+  });
+});
+
 describe('the workspace composer', () => {
   it('offers today\'s open picks for this repository first among its starting points', () => {
     const value = agenda({ items: [
@@ -194,6 +209,22 @@ describe('finishes', () => {
     expect(html).toContain('11 days');
     expect(html).toContain('+9</span><span class="done-area__level">Regular</span>');
     expect(html.match(/<span style="animation-delay/g)).toHaveLength(9);
+  });
+
+  it('puts the day\'s drafted lesson on its fresh done card, and a kept one as a gain row', () => {
+    const done = item('pr:owner/repository#12', 'done', { doneText: 'Merged', doneAt: at(5), finish: finish(6) });
+    const text = 'Read snapshot ids from committed metadata, not the staged copy.';
+    const drafted = render(agenda({ items: [done], lesson: { subject: 'owner/repository#31377', text, state: 'drafted' } }));
+    expect(drafted).toContain(`<span class="done-lesson__text">${text}</span>`);
+    expect(drafted).toContain('Keep</button>');
+    expect(drafted).toContain('Edit</button>');
+    expect(drafted).toContain('aria-label="Discard"');
+    const kept = render(agenda({ items: [done], lesson: { subject: 'owner/repository#31377', text, state: 'kept' } }));
+    expect(kept).toContain(`<div class="done-gain" title="${text}">`);
+    expect(kept).toContain('Lesson kept from #31377');
+    expect(kept).not.toContain('Keep</button>');
+    // A draft for another change stays off this card.
+    expect(render(agenda({ items: [done], lesson: { subject: 'owner/repository#9', text, state: 'drafted' } }))).not.toContain('done-lesson');
   });
 
   it('keeps an older or small finish as a line with its ticks and whom it unblocked', () => {

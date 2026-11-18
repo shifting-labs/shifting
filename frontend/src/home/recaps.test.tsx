@@ -24,7 +24,7 @@ const pick = (number: number, status: AgendaItemDto['status'], action: AgendaIte
 });
 
 const today = (items: AgendaItemDto[]): TodayAgenda => ({
-  agenda: { day: '2026-11-13', generatedAt: '2026-11-13T09:00:00Z', items, calendar: null, stepUp: null }, error: null, mark: () => {}, start: async () => {}, reload: () => {},
+  agenda: { day: '2026-11-13', generatedAt: '2026-11-13T09:00:00Z', items, calendar: null, stepUp: null, lesson: null, lessons: {} }, error: null, mark: () => {}, start: async () => {}, reload: () => {},
 });
 
 const line = (kind: RecapLineDto['kind'], subject: string, effort: number, facts: RecapLineDto['facts'] = null): RecapLineDto => ({
@@ -32,7 +32,7 @@ const line = (kind: RecapLineDto['kind'], subject: string, effort: number, facts
 });
 
 const day: RecapDayDto = {
-  day: '2026-11-13', worth: true,
+  day: '2026-11-13', worth: true, lesson: null,
   finished: [
     line('shipped', 'owner/repo#12', 9, { changedLines: 640, daysOpen: 11, rounds: 2, repairs: 1 }), line('unblocked', 'owner/repo#34', 4), line('learned', 'memory:1', 1),
     line('closed', 'work:w1', 1), line('closed', 'work:w2', 1), line('closed', 'work:w3', 1),
@@ -66,6 +66,26 @@ describe('the day recap', () => {
     expect(html).toContain('Reply</span>');
     expect(html).toContain('aria-label="Kept for tomorrow"');
     expect(html).toContain('Keep for tomorrow');
+  });
+});
+
+describe('the day\'s drafted lesson in the recap', () => {
+  const lesson = { subject: 'owner/repo#12', text: 'Read snapshot ids from committed metadata, not the staged copy.', state: 'drafted' as const };
+  const recap = (items: AgendaItemDto[]) =>
+    renderToStaticMarkup(<DayRecap day={{ ...day, lesson }} today={today(items)} work={[]} onRate={() => {}} onOpen={() => {}} />);
+
+  it('sits under what finished once its change\'s done card has gone', () => {
+    const html = recap([]);
+    expect(html).toContain('<div class="recap-draft"><span class="recap-label">Lesson</span>');
+    expect(html).toContain('Read snapshot ids from committed metadata, not the staged copy.');
+    expect(html.indexOf('recap-card__grid')).toBeLessThan(html.indexOf('recap-draft'));
+  });
+
+  it('stays on the done card while that card is fresh', () => {
+    const done: AgendaItemDto = { ...pick(12, 'done', 'review'), doneAt: new Date(Date.now() - 5 * 60_000).toISOString(),
+      finish: { kind: 'shipped', effort: 9, lines: 640, rounds: 2, repairs: 1, daysOpen: 11, unblocked: null, area: null, story: [] } };
+    expect(recap([done])).not.toContain('recap-draft');
+    expect(recap([{ ...done, doneAt: new Date(Date.now() - 90 * 60_000).toISOString() }])).toContain('recap-draft');
   });
 });
 

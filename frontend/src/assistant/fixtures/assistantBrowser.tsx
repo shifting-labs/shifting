@@ -48,7 +48,7 @@ const target = (kind: AgendaTargetDto['kind'], extra: Partial<AgendaTargetDto>):
 const PULL = target('PULL', { repo: 'owner/repository', number: 31377 });
 
 const AGENDA: AgendaDto = {
-  day: '2026-10-16', generatedAt: '2026-10-16T07:02:00Z', calendar: null,
+  day: '2026-10-16', generatedAt: '2026-10-16T07:02:00Z', calendar: null, lesson: null, lessons: {},
   stepUp: { ref: 'pr:owner/repository#31390', reason: 'focus', action: 'review', title: 'Split the manifest cache per snapshot', at: null, workspaceId: 'ws1',
     why: 'One size above your usual plugin/storage work', target: target('PULL', { repo: 'owner/repository', number: 31390 }), where: null,
     area: 'owner/repository:plugin/storage', size: 'L', upNextOf: null, explore: null, status: 'open', byYou: false, doneText: null, doneAt: null, finish: null },
@@ -1771,6 +1771,8 @@ async function sendsRulesToTheAssistant(): Promise<void> {
 // Real-length titles and areas, so the cards keep their layout at the panel's width.
 const DAY_RECAP: RecapDayDto = {
   day: '2026-10-16', worth: null,
+  lesson: { subject: 'owner/repository#31377', state: 'drafted',
+    text: 'Read snapshot ids from committed table metadata, never from the staged manifest copy, since a concurrent commit can replace it mid-read.' },
   finished: [
     { kind: 'shipped', title: 'Expose snapshot id in table metadata for every storage plugin that keeps manifests', subject: 'owner/repository#31377', effort: 9,
       facts: { changedLines: 640, daysOpen: 11, rounds: 2, repairs: 1 } },

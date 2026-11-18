@@ -13,17 +13,17 @@
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import {
-  AlarmClock, ArrowUpRight, CircleCheck, CircleHelp, CircleMinus, Compass, CornerDownRight, Eye, GitMerge, GitPullRequestArrow, Hourglass, Info, LoaderCircle,
+  AlarmClock, ArrowUpRight, CircleCheck, CircleHelp, CircleMinus, Compass, CornerDownRight, Eye, GitMerge, GitPullRequestArrow, Hourglass, Info, Lightbulb, LoaderCircle,
   MessageSquareReply, Play, RefreshCw, TriangleAlert, Undo2, UserRoundCheck, type LucideIcon,
 } from 'lucide-react';
 import { IconButton } from '../cards/Card';
 import { zoomReference } from '../githubReference';
 import { errorMessage } from '../errorMessage';
-import type { AgendaAction, AgendaItemDto, AgendaTargetDto, PickReason } from '../types';
+import type { AgendaAction, AgendaDto, AgendaItemDto, AgendaTargetDto, KeptLessonDto, PickReason } from '../types';
 import { workspaceAgentTaskRoute, workspaceReviewTaskRoute } from '../workspaces/model';
 import { areaFolder, calendarFact, dayText, doneText, pickKey, showsToday, waitedText, type TodayScope } from './today';
 import type { TodayAgenda } from './useTodayAgenda';
-import { DoneCard, EffortTicks, FRESH_MS, StretchMarker, effortTip, stretchOf } from './DoneCard';
+import { DoneCard, EffortTicks, StretchMarker, effortTip, showsAsCard, stretchOf, subjectOf } from './DoneCard';
 import { REASONS, ReasonTile, SizeMark } from './PickParts';
 import PicksSheet from './PicksSheet';
 import '../css/assistant.css';
@@ -146,9 +146,11 @@ export default function TodayList({ today, scope, onOpen = openTarget, variant =
           return (
             <div key={item.ref} role="listitem" className="today-picks__item">
               {item.status === 'open'
-                ? <PickCard item={item} scope={scope} now={now} after={after} focused={focused === item.ref} onOpen={onOpen} onMark={mark} onStart={start} />
-                : fresh(item, now) && item.finish !== null
-                  ? <DoneCard item={item} finish={item.finish} keyText={pickKey(item.target, scope, item.where)} />
+                ? <PickCard item={item} scope={scope} now={now} after={after} focused={focused === item.ref} onOpen={onOpen} onMark={mark} onStart={start}
+                  lesson={keptIn(agenda, item)} />
+                : showsAsCard(item, now) && item.finish !== null
+                  ? <DoneCard item={item} finish={item.finish} keyText={pickKey(item.target, scope, item.where)} onLesson={reload}
+                    lesson={agenda.lesson !== null && agenda.lesson.subject === subjectOf(item) ? agenda.lesson : undefined} />
                   : <PickLine item={item} scope={scope} onMark={mark} onOpen={onOpen} />}
             </div>
           );
@@ -160,12 +162,14 @@ export default function TodayList({ today, scope, onOpen = openTarget, variant =
   );
 }
 
-/** A finish of effort 4 or more from the last hour is a card; anything else done is a line. */
-function fresh(item: AgendaItemDto, now: number): boolean {
-  return item.status === 'done' && (item.finish?.effort ?? 0) >= 4 && item.doneAt !== null && now - Date.parse(item.doneAt) < FRESH_MS;
+const keptDay = (at: string) => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+/** The newest lesson the user kept in the pick's area. */
+export function keptIn(agenda: AgendaDto, item: AgendaItemDto): KeptLessonDto | undefined {
+  return item.area === null ? undefined : agenda.lessons[item.area];
 }
 
-export function PickCard({ item, scope, now, after, label, focused, onOpen, onMark, onStart }: {
+export function PickCard({ item, scope, now, after, label, lesson, focused, onOpen, onMark, onStart }: {
   item: AgendaItemDto;
   scope: TodayScope;
   now: number;
@@ -173,6 +177,8 @@ export function PickCard({ item, scope, now, after, label, focused, onOpen, onMa
   after?: AgendaItemDto;
   /** A label of its own over the card, such as Growth's Grow next; a compass unless it brings its own icon. */
   label?: { name: string; note: string; tip: string; icon?: LucideIcon };
+  /** The newest lesson the user kept in the pick's area, recalled before starting. */
+  lesson?: KeptLessonDto;
   /** Pointed at from the stretch marker's Next: outlined for a moment so the eye finds it. */
   focused: boolean;
   onOpen: (target: AgendaTargetDto) => void;
@@ -227,6 +233,12 @@ export function PickCard({ item, scope, now, after, label, focused, onOpen, onMa
         </div>
         <div className="assistant-card__body pick-body">
           {item.why !== '' && <div className="pick-why">{item.why}</div>}
+          {lesson !== undefined && (
+            <div className="pick-lesson" title={`${lesson.text}\nkept${lesson.from === null ? '' : ` from ${lesson.from}`} · ${keptDay(lesson.at)}`}>
+              <Lightbulb size={12} className="pick-lesson__icon" aria-hidden="true" />
+              <span className="pick-lesson__text">{lesson.text}</span>
+            </div>
+          )}
           <div className="pick-actions">
             <button type="button" className="assistant-button is-primary" disabled={starting} title={`${ACTION_LABELS[item.action]} ${key}`} onClick={primary}>
               {starting ? <LoaderCircle size={13} className="pick-spin" aria-hidden="true" /> : <Primary size={13} aria-hidden="true" />}{ACTION_LABELS[item.action]}

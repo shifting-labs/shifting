@@ -1768,6 +1768,8 @@ function registerIpc(): void {
   ipcMain.handle('assistant:medals:seen', () => backendJson(`${backendBase()}/api/assistant/medals/seen`, { method: 'POST', headers: agentHeaders() }));
   ipcMain.handle('agenda:worth', (_event, worth: unknown) =>
     backendJson(`${backendBase()}/api/agenda/today/worth`, jsonInit('PUT', { worth: typeof worth === 'boolean' ? worth : null }, agentHeaders())));
+  ipcMain.handle('agenda:lesson', (_event, keep: unknown, text: unknown) =>
+    backendJson(`${backendBase()}/api/agenda/today/lesson`, jsonInit('PUT', { keep: keep === true, text: typeof text === 'string' ? text : null }, agentHeaders())));
   ipcMain.handle('agenda:picks:save', (_event, pinned: unknown, muted: unknown, personalized: unknown) =>
     backendJson(`${backendBase()}/api/agenda/picks`, jsonInit('PUT', { pinned, muted, personalized: personalized === true }, agentHeaders())));
   ipcMain.handle('agenda:picks:undo-less', (_event, ref: unknown) =>
