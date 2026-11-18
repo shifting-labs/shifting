@@ -163,6 +163,13 @@ class InMemoryReviewStore
     }
 
     @Override
+    public Optional<ReviewRun> findLatestRun(String reviewId)
+    {
+        List<ReviewRun> ordered = listRuns(reviewId);
+        return ordered.isEmpty() ? Optional.empty() : Optional.of(ordered.getLast());
+    }
+
+    @Override
     public List<ReviewRun> listRuns(String reviewId)
     {
         return runs.values().stream()

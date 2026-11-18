@@ -190,6 +190,12 @@ public class SqliteAgentReviewStore
     }
 
     @Override
+    public Optional<ReviewRun> findLatestRun(String reviewId)
+    {
+        return runs.findFirstByReviewIdOrderByOrdinalDesc(reviewId).map(AgentReviewRunEntity::toDomain);
+    }
+
+    @Override
     public List<ReviewRun> listRuns(String reviewId)
     {
         return runs.findByReviewIdOrderByOrdinalAsc(reviewId).stream().map(AgentReviewRunEntity::toDomain).collect(toImmutableList());

@@ -43,7 +43,7 @@ import java.util.Optional;
 import static com.bytequay.persistence.sqlite.entity.JsonGuard.REVIEW;
 
 @Entity
-@Table(name = "agent_review_run", indexes = @Index(name = "idx_agent_review_run_review", columnList = "review_id"))
+@Table(name = "agent_review_run", indexes = @Index(name = "idx_agent_review_run_review_ordinal", columnList = "review_id, ordinal"))
 public class AgentReviewRunEntity
         extends AssignedIdEntity<String>
 {

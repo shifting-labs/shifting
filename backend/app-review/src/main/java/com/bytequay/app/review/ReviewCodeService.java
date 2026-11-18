@@ -576,18 +576,18 @@ public class ReviewCodeService
     private Source source(String reviewId, boolean live)
     {
         AgentReview review = store.findReview(reviewId).orElseThrow(() -> new ReviewNotFoundException("Review not found: " + reviewId));
-        List<ReviewRun> runs = store.listRuns(reviewId);
+        Optional<ReviewRun> latest = store.findLatestRun(reviewId);
         AgentTask task = reviews.task(reviewId);
         Optional<Path> checkout = checkout(task);
         Optional<String> ended = review.state() == AgentReview.State.OPEN ? Optional.empty() : Optional.of("This review has ended — read-only");
-        if (runs.isEmpty()) {
+        if (latest.isEmpty()) {
             Path directory = checkout.orElseGet(() -> repository(task));
             String head = checkout.isPresent() ? head(directory) : review.worktreeHeadSha().orElseThrow();
             Supplier<Base> base = Suppliers.memoize(() -> reviewBase(review, Optional.empty(), directory, head));
             return new Source(task, checkout, Suppliers.memoize(() -> localDiff.diff(directory, base.get().sha(), Optional.of(head)).files()),
                     () -> Optional.of(base.get().sha()), () -> head, () -> head, ended);
         }
-        ReviewRun run = runs.getLast();
+        ReviewRun run = latest.orElseThrow();
         if (live && checkout.isPresent()) {
             Path directory = checkout.orElseThrow();
             String head = head(directory);

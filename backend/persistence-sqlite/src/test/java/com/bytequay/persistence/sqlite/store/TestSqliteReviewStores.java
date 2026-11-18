@@ -213,6 +213,20 @@ class TestSqliteReviewStores
     }
 
     @Test
+    void readsOnlyTheHighestOrdinalForOneReview()
+    {
+        ReviewRun latest = store.insertRun(newRun("second", "review", 2, ReviewRun.Scope.FULL, ImmutableList.of(), ImmutableList.of()));
+        store.insertRun(newRun("other", "another-review", 3, ReviewRun.Scope.FULL, ImmutableList.of(), ImmutableList.of()));
+        store.insertRun(newRun("first", "review").withTurn("later-update", NOW.plusSeconds(30)));
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(store.findLatestRun("empty-review")).isEmpty();
+        assertThat(store.findLatestRun("review")).contains(latest);
+        assertThat(entityManager.unwrap(Session.class).getStatistics().getEntityCount()).isOne();
+    }
+
+    @Test
     void roundTripsEveryReviewRecordThroughSqlite()
     {
         AgentReview review = newReview("review-1", "workspace-a", "bytequay/sample", 7, "task-1", NOW);

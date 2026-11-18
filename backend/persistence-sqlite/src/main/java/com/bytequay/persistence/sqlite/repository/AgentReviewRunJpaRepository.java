@@ -19,11 +19,14 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 public interface AgentReviewRunJpaRepository
         extends JpaRepository<AgentReviewRunEntity, String>
 {
+    Optional<AgentReviewRunEntity> findFirstByReviewIdOrderByOrdinalDesc(String reviewId);
+
     List<AgentReviewRunEntity> findByReviewIdOrderByOrdinalAsc(String reviewId);
 
     @Query(value = """

@@ -191,7 +191,7 @@ class TestReviewCodeService
         checkout = worktree.canonicalWorktree();
 
         when(store.findReview(REVIEW_ID)).thenReturn(Optional.of(review(AgentReview.State.OPEN)));
-        when(store.listRuns(REVIEW_ID)).thenReturn(ImmutableList.of(run(head)));
+        givenRuns(run(head));
         when(reviews.task(REVIEW_ID)).thenReturn(openTask());
         when(workspaces.requireReadyRepository(WORKSPACE_ID)).thenReturn(new WorkspaceRepositoryContext(
                 WORKSPACE_ID, repository, 1, REPOSITORY, OptionalLong.empty(), REPOSITORY, "origin", "origin", "main", ImmutableList.of()));
@@ -379,7 +379,7 @@ class TestReviewCodeService
         write(checkout, TEST_PATH, "previous reviewed test\n");
         git(checkout, "commit", "-am", "Previous review");
         String reviewedHead = git(checkout, "rev-parse", "HEAD");
-        when(store.listRuns(REVIEW_ID)).thenReturn(ImmutableList.of(run(reviewedHead, oldBase)));
+        givenRuns(run(reviewedHead, oldBase));
 
         git(repository, "reset", "--hard", head);
         write(repository, "Upstream.java", "rewritten upstream\n");
@@ -480,7 +480,7 @@ class TestReviewCodeService
         WorktreeDiffReader reader = new WorktreeDiffReader(new GitCommandRunner());
         String tree = reader.snapshotTree(checkout);
         ReviewRun reviewed = run(head, head, head, reader.diff(checkout, head, Optional.of(tree)).files(), Optional.of(tree));
-        when(store.listRuns(REVIEW_ID)).thenReturn(ImmutableList.of(reviewed));
+        givenRuns(reviewed);
         write(checkout, "local.txt", "later developer edit\n");
         assertThat(service.snapshot(service.reviewHost(REVIEW_ID), tree, "local.txt").content()).contains("reviewed local edit\n");
         assertThat(service.changes(service.reviewHost(REVIEW_ID), ChangeScope.COMMITTED, Optional.empty(), Optional.empty(), Optional.empty()).files())
@@ -604,7 +604,7 @@ class TestReviewCodeService
         String pullRequestHead = git(checkout, "rev-parse", "HEAD");
         write(checkout, path, "a\nB\nc\nnew one\nnew two\nd\nf\nlocal\n");
         write(checkout, "src/test/java/TestUntracked.java", "untracked\n");
-        when(store.listRuns(REVIEW_ID)).thenReturn(ImmutableList.of(run(pullRequestHead, base)));
+        givenRuns(run(pullRequestHead, base));
 
         assertThat(service.file(service.reviewHost(REVIEW_ID), path).lineChanges()).containsExactly(
                 new LineChange(LineChange.Kind.MODIFIED, 2, 1, ImmutableList.of("b")),
@@ -722,12 +722,12 @@ class TestReviewCodeService
         String pullRequestHead = git(checkout, "rev-parse", "HEAD");
         // So the explicit -M, not the default, pairs the rename.
         git(checkout, "config", "diff.renames", "false");
-        when(store.listRuns(REVIEW_ID)).thenReturn(ImmutableList.of(run(pullRequestHead, base, ImmutableList.of(new DiffFile(
+        givenRuns(run(pullRequestHead, base, ImmutableList.of(new DiffFile(
                 "src/test/java/TestAfter.java",
                 "renamed",
                 1,
                 1,
-                null)))));
+                null))));
 
         assertThat(service.file(service.reviewHost(REVIEW_ID), "src/test/java/TestAfter.java").lineChanges())
                 .containsExactly(new LineChange(LineChange.Kind.MODIFIED, 3, 1, ImmutableList.of("three")));
@@ -771,16 +771,17 @@ class TestReviewCodeService
 
         git(checkout, "add", "src/test");
         git(checkout, "commit", "-m", "Binary and large files");
-        when(store.listRuns(REVIEW_ID)).thenReturn(ImmutableList.of(run(head), run(git(checkout, "rev-parse", "HEAD"))));
+        givenRuns(run(head), run(git(checkout, "rev-parse", "HEAD")));
         worktrees.cleanup(worktree);
         assertUnavailable(service.file(service.reviewHost(REVIEW_ID), "src/test/image.png"), "Binary file");
         assertUnavailable(service.file(service.reviewHost(REVIEW_ID), "src/test/large.txt"), "This file is larger than 2 MiB");
+        verify(store, never()).listRuns(REVIEW_ID);
     }
 
     @Test
     void exploresAndEditsAPreparedWorktreeBeforeAnyReviewRun()
     {
-        when(store.listRuns(REVIEW_ID)).thenReturn(ImmutableList.of());
+        givenRuns();
         git(repository, "update-ref", "refs/remotes/origin/main", head);
         assertThat(service.ideWorktree(service.reviewHost(REVIEW_ID))).isEqualTo(worktree);
         assertThat(service.terminal(service.reviewHost(REVIEW_ID)).workingDirectory()).isEqualTo(checkout);
@@ -1173,7 +1174,7 @@ class TestReviewCodeService
         assertThatThrownBy(() -> service.changes(taskHost(), ChangeScope.ALL, Optional.empty(), Optional.of(second), Optional.of(first)))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        when(store.listRuns(REVIEW_ID)).thenReturn(ImmutableList.of(run(first, head)));
+        givenRuns(run(first, head));
         Changes reviewed = service.changes(service.reviewHost(REVIEW_ID), ChangeScope.COMMITTED, Optional.empty(), Optional.empty(), Optional.empty());
         assertThat(reviewed.headSha()).isEqualTo(first);
         assertThat(reviewed.files()).extracting(DiffFile::filename).containsExactlyInAnyOrder(MAIN_PATH, quoted);
@@ -1195,7 +1196,7 @@ class TestReviewCodeService
         write(checkout, MAIN_PATH, "rewritten reviewed change\n");
         git(checkout, "commit", "-am", "Rewritten review");
         String currentHead = git(checkout, "rev-parse", "HEAD");
-        when(store.listRuns(REVIEW_ID)).thenReturn(ImmutableList.of(earlier, run(currentHead, upstream)));
+        givenRuns(earlier, run(currentHead, upstream));
 
         Changes selected = service.changes(service.reviewHost(REVIEW_ID), ChangeScope.COMMITTED, Optional.empty(), Optional.empty(), Optional.of(earlierHead));
         assertThat(selected.baseSha()).isEqualTo(head);
@@ -1275,6 +1276,12 @@ class TestReviewCodeService
     {
         AgentReview review = pullRequestReview(REVIEW_ID, WORKSPACE_ID, REPOSITORY.fullName(), 7, worktree.taskId().toString(), NOW);
         return state == AgentReview.State.CLOSED ? review.closed(NOW).withFollowUpPaused(false, NOW) : review;
+    }
+
+    private void givenRuns(ReviewRun... runs)
+    {
+        when(store.listRuns(REVIEW_ID)).thenReturn(ImmutableList.copyOf(runs));
+        when(store.findLatestRun(REVIEW_ID)).thenReturn(runs.length == 0 ? Optional.empty() : Optional.of(runs[runs.length - 1]));
     }
 
     private static ReviewRun run(String headSha)

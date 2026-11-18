@@ -159,6 +159,7 @@ class TestLocalRunService
 
         when(reviewStore.findReview(REVIEW_ID)).thenReturn(Optional.of(review(true)));
         when(reviewStore.listRuns(REVIEW_ID)).thenReturn(ImmutableList.of(reviewRun()));
+        when(reviewStore.findLatestRun(REVIEW_ID)).thenReturn(Optional.of(reviewRun()));
         when(reviews.task(REVIEW_ID)).thenReturn(task(Optional.empty()));
         when(tasks.get(worktree.taskId())).thenReturn(developmentTask(Optional.empty()));
         code = new ReviewCodeService(reviewStore, reviews, worktrees, mock(WorkspaceRepositoryService.class), runner,

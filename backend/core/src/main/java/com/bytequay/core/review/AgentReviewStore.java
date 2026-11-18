@@ -58,6 +58,8 @@ public interface AgentReviewStore
 
     Optional<ReviewRun> findRun(String runId);
 
+    Optional<ReviewRun> findLatestRun(String reviewId);
+
     List<ReviewRun> listRuns(String reviewId);
 
     /** Latest-run counts and whether any run is active, without loading retained diffs or conversation data. Reviews without runs are omitted. */
