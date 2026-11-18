@@ -192,6 +192,36 @@ class TestRepositories(unittest.TestCase):
         self.assertEqual(cleanup.remove(self.repos / "o"), {self.clone: "a worktree made from it is still there"})
         self.assertTrue((elsewhere / "tracked.txt").exists())
 
+    def test_a_stale_tracking_ref_can_hold_the_last_copy_of_a_commit(self):
+        git("switch", "-c", "removed-branch", cwd=self.clone)
+        git("commit", "-q", "--allow-empty", "-m", "only in this clone", cwd=self.clone)
+        git("push", "-q", "origin", "removed-branch", cwd=self.clone)
+        git("switch", "-", cwd=self.clone)
+        git("branch", "-D", "removed-branch", cwd=self.clone)
+        git("update-ref", "-d", "refs/heads/removed-branch", cwd=self.origin)
+
+        self.assertEqual(cleanup.remove(self.repos), {self.clone: "it has commits on no remote"})
+        self.assertIn("only in this clone", git("log", "-1", "--oneline", "origin/removed-branch", cwd=self.clone))
+
+    def test_an_unavailable_remote_keeps_the_clone(self):
+        git("remote", "set-url", "origin", str(self.origin.with_name("missing.git")), cwd=self.clone)
+
+        self.assertEqual(cleanup.remove(self.repos), {self.clone: "git could not verify its remotes"})
+        self.assertTrue(self.clone.exists())
+
+    def test_an_edit_during_remote_verification_keeps_the_clone(self):
+        run = subprocess.run
+
+        def edit_after_remote_read(command, *args, **kwargs):
+            result = run(command, *args, **kwargs)
+            if "ls-remote" in command:
+                (self.clone / "tracked.txt").write_text("new unsaved edit")
+            return result
+
+        with mock.patch.object(cleanup.subprocess, "run", side_effect=edit_after_remote_read):
+            self.assertEqual(cleanup.remove(self.repos), {self.clone: "it holds changes not committed"})
+        self.assertEqual((self.clone / "tracked.txt").read_text(), "new unsaved edit")
+
     def test_repository_keeps_detached_head_and_unpublished_tag_commits(self):
         git("checkout", "-q", "--detach", cwd=self.clone)
         git("commit", "-q", "--allow-empty", "-m", "detached work", cwd=self.clone)

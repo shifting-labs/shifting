@@ -27,9 +27,6 @@ QUIET = 86400  # seconds; what changed more recently than this stays, in case so
 STATE = "cleanup.json"
 # Why git keeps a worktree, from what it says; anything else is "git refused to remove it". Its own words name paths.
 REFUSALS = {"modified or untracked": "it holds changes not committed", "locked": "it is locked"}
-# What makes a repository's own folder hold work found nowhere else, asked of git in this order.
-UNSAVED = ((("status", "--porcelain"), "it holds changes not committed"), (("log", "HEAD", "--branches", "--tags", "--not", "--remotes", "--oneline", "-1"), "it has commits on no remote"),
-           (("stash", "list"), "it has a stash"))
 
 
 @dataclass(frozen=True)
@@ -87,12 +84,37 @@ def unsaved(repository):
     committed, commits on no remote branch, a stash, or a worktree made from it that is still there."""
     git = lambda *arguments: subprocess.run(["git", "-C", str(repository), *arguments], capture_output=True, text=True)
     git("worktree", "prune")  # forget the worktrees whose folders are gone already
-    for arguments, why in UNSAVED:
-        done = git(*arguments)
-        if done.returncode:
-            return "git cannot read it"
-        if done.stdout.strip():
-            return why
+    remotes = git("remote")
+    if remotes.returncode:
+        return "git cannot read it"
+    published = []
+    # A stale tracking ref may itself hold the last copy. Verify the remote without pruning local refs.
+    for remote in remotes.stdout.splitlines():
+        try:
+            refs = subprocess.run(["git", "-C", str(repository), "ls-remote", "--refs", "--heads", "--tags", "--", remote],
+                                  capture_output=True, text=True, timeout=30, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+        except subprocess.TimeoutExpired:
+            return "git could not verify its remotes"
+        if refs.returncode:
+            return "git could not verify its remotes"
+        published.extend(f"^{line.split()[0]}\n" for line in refs.stdout.splitlines())
+    status = git("status", "--porcelain")
+    if status.returncode:
+        return "git cannot read it"
+    if status.stdout.strip():
+        return "it holds changes not committed"
+    commits = subprocess.run(["git", "-C", str(repository), "log", "--ignore-missing", "--oneline", "-1",
+                              "HEAD", "--branches", "--tags", "--remotes", "--stdin"],
+                             input="".join(published), capture_output=True, text=True)
+    if commits.returncode:
+        return "git cannot read it"
+    if commits.stdout.strip():
+        return "it has commits on no remote"
+    stash = git("stash", "list")
+    if stash.returncode:
+        return "git cannot read it"
+    if stash.stdout.strip():
+        return "it has a stash"
     listed = git("worktree", "list", "--porcelain")
     if listed.returncode:
         return "git cannot read it"
@@ -150,6 +172,8 @@ def remove(path):
         why = let_go(tree)
         if why:
             kept[tree] = why
+        elif (tree / ".git").is_dir():
+            clear(tree, kept)
     clear(path, kept)
     return kept
 
