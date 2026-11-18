@@ -72,6 +72,13 @@ public class SqliteRepositoryIssueStore
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Optional<RepositoryIssue> findByRemoteId(long repositoryId, long issueId)
+    {
+        return issueRows.findById(RepositoryIssueEntity.key(repositoryId, issueId)).map(RepositoryIssueEntity::toDomain);
+    }
+
+    @Override
     @Transactional
     public void saveSyncPage(long repositoryId, List<RepositoryIssue> issues)
     {

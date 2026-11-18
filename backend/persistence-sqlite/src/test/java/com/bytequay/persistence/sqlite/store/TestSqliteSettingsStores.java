@@ -129,6 +129,9 @@ class TestSqliteSettingsStores
         entities.clear();
 
         assertThat(settings.keys("jira.")).containsExactlyInAnyOrder("jira.a_b.issue.1", "jira.axb.issue.2");
+        assertThat(settings.keys("jira.", "a_b.issue.1")).containsExactly("jira.a_b.issue.1");
+        assertThat(settings.keys("jira.a_b.", "jira.a_b.issue.1")).containsExactly("jira.a_b.issue.1");
+        assertThat(settings.keys("jira.", "A_B.issue.1")).isEmpty();
         assertThat(settings.keys("jira.a_b.")).containsExactly("jira.a_b.issue.1");
         assertThat(settings.keys("jira.%")).isEmpty();
     }

@@ -45,6 +45,8 @@ import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static com.bytequay.integration.jira.JiraIdentifiers.segment;
 import static com.bytequay.integration.jira.impl.JiraMapping.nodes;
@@ -63,6 +65,7 @@ public class DefaultJiraClient
     private static final String BOARD_FIELDS = "summary,issuetype,status,assignee,labels,priority,parent,subtasks,updated,duedate,resolutiondate,statuscategorychangedate";
     private static final String FIELDS = BOARD_FIELDS + ",description,issuelinks";
     private static final String KEY = "[A-Z][A-Z0-9_]*-[1-9][0-9]*";
+    private static final Pattern ISSUE_CACHE_KEY = Pattern.compile("[A-Za-z0-9_-]+\\.([A-Za-z0-9_-]+)\\.issue\\.([A-Za-z0-9_-]+)");
     private static final int MAX_PAGES = 20;
     private final DefaultJiraConnections connections;
     private final JiraCache cache;
@@ -589,21 +592,34 @@ public class DefaultJiraClient
     @Override
     public List<JiraIssue> cachedIssues()
     {
-        return cachedIssues(issue -> true);
+        return cachedIssues(cache.keys(), key -> true, issue -> true);
+    }
+
+    @Override
+    public List<JiraIssue> cachedIssues(Set<TicketId> tickets)
+    {
+        if (tickets.isEmpty()) {
+            return ImmutableList.of();
+        }
+        // For several aliases retain the catalog's original cache order, including ties across credentials.
+        TicketId first = tickets.iterator().next();
+        List<String> keys = tickets.size() == 1 ? cache.keys("." + first.cloudId() + ".issue." + first.issueId()) : cache.keys();
+        return cachedIssues(keys, key -> tickets.contains(new TicketId(key.group(1), key.group(2))), issue -> true);
     }
 
     @Override
     public List<JiraIssue> searchableCachedIssues()
     {
         Set<String> savedConnections = connections.list().stream().map(JiraDtos.Connection::id).collect(toImmutableSet());
-        return cachedIssues(issue -> savedConnections.contains(issue.connectionId()));
+        return cachedIssues(cache.keys(), key -> true, issue -> savedConnections.contains(issue.connectionId()));
     }
 
-    private List<JiraIssue> cachedIssues(Predicate<JiraIssue> included)
+    private List<JiraIssue> cachedIssues(List<String> keys, Predicate<Matcher> includeKey, Predicate<JiraIssue> included)
     {
         Map<String, JiraIssue> result = new LinkedHashMap<>();
-        for (String key : cache.keys()) {
-            if (key.matches("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.issue\\.[A-Za-z0-9_-]+")) {
+        for (String key : keys) {
+            Matcher match = ISSUE_CACHE_KEY.matcher(key);
+            if (match.matches() && includeKey.test(match)) {
                 cache.read(key, JiraIssue.class).filter(included).map(this::metadata)
                         .ifPresent(issue -> result.merge(issue.cloudId() + ":" + issue.id(), issue,
                                 (left, right) -> right.updatedAt().isAfter(left.updatedAt()) ? right : left));

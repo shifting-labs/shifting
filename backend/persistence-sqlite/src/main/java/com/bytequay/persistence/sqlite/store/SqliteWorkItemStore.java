@@ -62,6 +62,12 @@ public class SqliteWorkItemStore
     }
 
     @Override
+    public boolean hasEpicMember(String workspaceId, String epicId)
+    {
+        return items.hasEpicMember(workspaceId, epicId) != 0;
+    }
+
+    @Override
     public Optional<WorkItem> find(String id)
     {
         return items.findById(id).map(WorkItemEntity::toDomain);

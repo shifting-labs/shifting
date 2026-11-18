@@ -49,6 +49,11 @@ public class JiraCache
         return settings.keys("jira.").stream().map(key -> key.substring("jira.".length())).collect(toImmutableList());
     }
 
+    public List<String> keys(String suffix)
+    {
+        return settings.keys("jira.", suffix).stream().map(key -> key.substring("jira.".length())).collect(toImmutableList());
+    }
+
     public void delete(String key)
     {
         settings.delete("jira." + key);

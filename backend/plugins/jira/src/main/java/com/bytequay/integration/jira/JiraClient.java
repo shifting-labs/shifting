@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /** Explicit remote operations and cache-only projections for Jira tickets. */
 public interface JiraClient
@@ -65,6 +66,11 @@ public interface JiraClient
     JiraDtos.Detail editComment(String connectionId, String cloudId, String issueId, String commentId, String body, Map<String, String> mentions, String expectedUpdated);
 
     List<JiraIssue> cachedIssues();
+
+    /** Matching catalog snapshots across credentials, including previously saved connections. */
+    List<JiraIssue> cachedIssues(Set<TicketId> tickets);
+
+    record TicketId(String cloudId, String issueId) {}
 
     List<JiraIssue> searchableCachedIssues();
 

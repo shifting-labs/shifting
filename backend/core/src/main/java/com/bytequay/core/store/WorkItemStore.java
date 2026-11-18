@@ -29,6 +29,8 @@ public interface WorkItemStore
 
     Optional<WorkItem> findByIdentity(String identity);
 
+    boolean hasEpicMember(String workspaceId, String epicId);
+
     void insert(WorkItem item);
 
     /** Atomically replaces the expected revision and reserves new source/task identities. */

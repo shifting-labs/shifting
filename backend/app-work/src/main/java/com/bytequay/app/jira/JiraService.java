@@ -42,6 +42,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -339,6 +340,11 @@ public class JiraService
     public JiraDtos.Detail editComment(String connectionId, String cloudId, String issueId, String commentId, String body, Map<String, String> mentions, String expectedUpdated)
     {
         return client.editComment(connectionId, cloudId, issueId, commentId, body, mentions, expectedUpdated);
+    }
+
+    public List<JiraIssue> cachedIssues(Set<JiraClient.TicketId> tickets)
+    {
+        return client.cachedIssues(tickets);
     }
 
     public List<JiraIssue> cachedIssues()

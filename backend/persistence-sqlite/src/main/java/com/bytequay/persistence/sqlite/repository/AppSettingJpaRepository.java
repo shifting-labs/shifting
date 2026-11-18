@@ -22,6 +22,6 @@ import java.util.List;
 public interface AppSettingJpaRepository
         extends JpaRepository<AppSettingEntity, String>
 {
-    @Query("SELECT s.key FROM AppSettingEntity s WHERE s.key LIKE :prefix ESCAPE '\\'")
-    List<String> findKeysByPrefix(String prefix);
+    @Query("SELECT s.key FROM AppSettingEntity s WHERE s.key LIKE :prefix ESCAPE '\\' AND (:suffix = '' OR substring(s.key, length(s.key) - length(:suffix) + 1) = :suffix)")
+    List<String> findKeys(String prefix, String suffix);
 }

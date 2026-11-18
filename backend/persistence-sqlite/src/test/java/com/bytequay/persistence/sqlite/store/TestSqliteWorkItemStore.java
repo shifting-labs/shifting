@@ -114,6 +114,18 @@ class TestSqliteWorkItemStore
     }
 
     @Test
+    void epicMembershipUsesTheExactWorkspaceAndParent()
+    {
+        WorkItem item = item("member", "workspace");
+        store.insert(new WorkItem(item.id(), item.workspaceId(), item.title(), item.kind(), item.acceptanceCriteria(), item.completionRule(), item.state(),
+                item.revision(), item.links(), item.history(), item.createdAt(), item.updatedAt(), item.priority(), item.blockedBy(),
+                Optional.of("ISSUE:host:77"), 0, item.contextLinks()));
+        assertThat(store.hasEpicMember("workspace", "ISSUE:host:77")).isTrue();
+        assertThat(store.hasEpicMember("other", "ISSUE:host:77")).isFalse();
+        assertThat(store.hasEpicMember("workspace", "ISSUE:host:7")).isFalse();
+    }
+
+    @Test
     void anEpicRoundTripsItsChildrenAndWhatTheUserDidWithThem()
     {
         EpicChild synced = new EpicChild("ISSUE:github.com:8", GoalItemKind.ISSUE, "org/repo#8", "#8", "Parse", "Open", false, Optional.of("https://github.com/org/repo/issues/8"));

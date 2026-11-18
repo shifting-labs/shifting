@@ -112,7 +112,7 @@ public class EpicSources
         int separator = rest.indexOf(':');
         checkArgument(separator > 0, "Invalid Jira Epic");
         int length = Integer.parseInt(rest.substring(0, separator));
-        checkArgument(length > 0 && rest.length() > separator + length + 2 && rest.charAt(separator + 1 + length) == ':', "Invalid Jira Epic");
+        checkArgument(length > 0 && length < rest.length() - separator - 2 && rest.charAt(separator + 1 + length) == ':', "Invalid Jira Epic");
         return Optional.of(new Ticket(rest.substring(separator + 1, separator + 1 + length), rest.substring(separator + length + 2)));
     }
 

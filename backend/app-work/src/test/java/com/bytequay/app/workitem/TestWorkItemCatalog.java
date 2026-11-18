@@ -30,15 +30,18 @@ import com.bytequay.core.store.IssueDevelopmentStore;
 import com.bytequay.core.store.RepositoryIssueStore;
 import com.bytequay.core.store.WorkItemStore;
 import com.bytequay.core.store.WorkspaceStore;
+import com.bytequay.integration.jira.JiraClient.TicketId;
 import com.bytequay.integration.jira.JiraDtos;
 import com.bytequay.integration.jira.JiraIssue;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockMakers;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -47,6 +50,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -159,6 +163,7 @@ class TestWorkItemCatalog
         Workspace workspace = mock(Workspace.class, withSettings().mockMaker(MockMakers.INLINE));
         when(workspace.issueHost()).thenReturn("github.com");
         when(workspaces.findById("workspace")).thenReturn(Optional.of(workspace));
+        when(workspaces.findHostingRepositoryId("workspace")).thenReturn(Optional.of(101L));
         when(workspace.monitoredRepositoryId()).thenReturn(1L);
         when(workspace.monitoredRepository()).thenReturn(RepoRef.of("org", "repo"));
         RepositoryIssue issue = new RepositoryIssue(10, 1, "Remote request", "Remote context", "alice", "", "https://github.com/org/repo/issues/1",
@@ -177,7 +182,9 @@ class TestWorkItemCatalog
                 local.completionRule(), local.state(), local.revision(), ImmutableList.of(), local.history(), now, now, local.priority(), ImmutableList.of(),
                 Optional.empty(), 0, false, ImmutableList.of());
         when(store.list("workspace")).thenReturn(ImmutableList.of(local));
-        when(work.list("workspace")).thenReturn(ImmutableList.of(view));
+        when(store.find("local")).thenReturn(Optional.of(local));
+        when(work.view(local)).thenReturn(view);
+        when(issues.findByRemoteId(101, 10)).thenReturn(Optional.of(issue));
         WorkItemCatalog catalog = new WorkItemCatalog(workspaces, issues, jira, store, work, mock(IssueDevelopmentStore.class));
         assertThat(catalog.list("workspace")).extracting(UnifiedWorkItem::source)
                 .containsExactlyInAnyOrder(UnifiedWorkItem.Source.LOCAL, UnifiedWorkItem.Source.ISSUE, UnifiedWorkItem.Source.JIRA);
@@ -190,6 +197,8 @@ class TestWorkItemCatalog
                 local.completionRule(), local.state(), 1, ImmutableList.of(link), local.history(), now, now, local.priority(),
                 ImmutableList.of(), Optional.empty(), 0, ImmutableList.of());
         when(store.list("workspace")).thenReturn(ImmutableList.of(published));
+        when(store.find("local")).thenReturn(Optional.of(published));
+        when(work.view(published)).thenReturn(view);
         assertThat(catalog.list("workspace")).hasSize(2);
         UnifiedWorkItem exposed = catalog.read("workspace", "local");
         assertThat(exposed.source()).isEqualTo(UnifiedWorkItem.Source.ISSUE);
@@ -297,6 +306,7 @@ class TestWorkItemCatalog
                 WorkItem.State.PLANNED, 0, ImmutableList.of(), ImmutableList.of(), Instant.EPOCH, Instant.EPOCH, WorkItem.Priority.NORMAL,
                 ImmutableList.of(), Optional.of("ISSUE:github.com:88"), 0, ImmutableList.of());
         when(fixture.store.list("workspace")).thenReturn(ImmutableList.of(owner, inEpic, elsewhere));
+        when(fixture.store.hasEpicMember("workspace", "ISSUE:github.com:77")).thenReturn(true);
         when(fixture.markers.findEpic("github.com", 77)).thenReturn(Optional.of(new IssueEpic("github.com", 77, "org/repo", 5, true, Instant.EPOCH)));
         when(fixture.markers.findEpic("github.com", 88)).thenReturn(Optional.of(new IssueEpic("github.com", 88, "other/repo", 6, true, Instant.EPOCH)));
 
@@ -308,6 +318,120 @@ class TestWorkItemCatalog
         assertThat(fixture.catalog.read("workspace", "ISSUE:github.com:10").title()).isEqualTo("Remote request");
     }
 
+    @Test
+    void directReadMatchesTheCatalogAcrossSourceAndTaskAliasesWithoutEnumeratingWorkspaceData()
+    {
+        ContextFixture fixture = new ContextFixture();
+        WorkItemLink issue = new WorkItemLink("ISSUE:github.com:10", new GoalItem(GoalItemKind.ISSUE, "org/repo#1", "#1", "Accepted", Instant.EPOCH));
+        WorkItemLink jira = new WorkItemLink(WorkItemLink.jiraIdentity("cloud", "workspace"),
+                new GoalItem(GoalItemKind.JIRA, GoalItem.jiraKey("connection", "cloud", "workspace"), "ENG-1", "Accepted", Instant.EPOCH));
+        WorkItemLink task = new WorkItemLink("TASK:attempt", new GoalItem(GoalItemKind.TASK, "attempt", "Task", "Implementation", Instant.EPOCH));
+        GoalItemView running = new GoalItemView(GoalItemKind.TASK, "attempt", "Task", "Implementation", GoalItemState.WORKING, "Running",
+                false, Optional.empty(), Optional.empty(), Optional.of(Instant.EPOCH), Optional.empty());
+        WorkItem local = linked("work", jira, issue, task);
+        WorkItemView view = view(local, ImmutableList.of(running));
+        when(fixture.work.view(local)).thenReturn(view);
+        when(fixture.store.list("workspace")).thenReturn(ImmutableList.of(local));
+        when(fixture.store.find("work")).thenReturn(Optional.of(local));
+        local.links().forEach(link -> when(fixture.store.findByIdentity(link.identity())).thenReturn(Optional.of(local)));
+
+        UnifiedWorkItem expected = fixture.catalog.list("workspace").getFirst();
+        assertThat(expected.source()).isEqualTo(UnifiedWorkItem.Source.JIRA);
+        assertThat(expected.work().orElseThrow().links()).containsExactly(running);
+        clearInvocations(fixture.store, fixture.work, fixture.issues, fixture.jira);
+        for (String id : ImmutableList.of("work", jira.identity(), issue.identity(), task.identity())) {
+            assertThat(fixture.catalog.read("workspace", id)).isEqualTo(expected);
+        }
+        verify(fixture.store, never()).list(anyString());
+        verify(fixture.work, never()).list(anyString());
+        verify(fixture.jira, never()).cachedIssues();
+        verifyNoInteractions(fixture.issues);
+    }
+
+    @Test
+    void severalHostedAliasesUseTheSameSnapshotAsTheOrderedCatalog()
+    {
+        ContextFixture fixture = new ContextFixture();
+        RepositoryIssue newer = new RepositoryIssue(11, 2, "Newer", "Body", "alice", "", "https://github.com/org/repo/issues/2", ImmutableList.of(), ImmutableList.of(),
+                0, Instant.EPOCH, Instant.EPOCH.plusSeconds(1));
+        RepositoryIssue older = new RepositoryIssue(10, 1, "Older", "Body", "alice", "", "https://github.com/org/repo/issues/1", ImmutableList.of(), ImmutableList.of(),
+                0, Instant.EPOCH, Instant.EPOCH);
+        WorkItem local = linked("work", new WorkItemLink("ISSUE:github.com:10", new GoalItem(GoalItemKind.ISSUE, "org/repo#1", "#1", "Accepted", Instant.EPOCH)),
+                new WorkItemLink("ISSUE:github.com:11", new GoalItem(GoalItemKind.ISSUE, "org/repo#2", "#2", "Accepted", Instant.EPOCH)));
+        when(fixture.store.list("workspace")).thenReturn(ImmutableList.of(local));
+        when(fixture.issues.findPage(any(), any(), eq(0), eq(100))).thenReturn(new RepositoryIssuePage(101, RepoRef.of("org", "repo"), ImmutableList.of(newer, older),
+                0, 100, 2, false, Optional.empty()));
+        when(fixture.store.findByIdentity("ISSUE:github.com:11")).thenReturn(Optional.of(local));
+        when(fixture.issues.findByRemoteId(101, 11)).thenReturn(Optional.of(newer));
+        when(fixture.issues.findByRemoteId(101, 10)).thenReturn(Optional.of(older));
+
+        UnifiedWorkItem expected = fixture.catalog.list("workspace").stream().filter(item -> item.id().equals("work")).findFirst().orElseThrow();
+        assertThat(expected.title()).isEqualTo("Older");
+        assertThat(fixture.catalog.read("workspace", "ISSUE:github.com:11")).isEqualTo(expected);
+    }
+
+    @Test
+    void hostedLookupReadsOneRowInsteadOfPagingThroughOneThousandIssues()
+    {
+        ContextFixture fixture = new ContextFixture();
+        List<RepositoryIssue> rows = IntStream.rangeClosed(1, 1000).mapToObj(number -> new RepositoryIssue(10000L + number, number, "Issue " + number,
+                "Body", "alice", "", "https://github.com/org/repo/issues/" + number, ImmutableList.of(), ImmutableList.of(), 0,
+                Instant.EPOCH, Instant.EPOCH)).toList();
+        for (int page = 0; page < 10; page++) {
+            when(fixture.issues.findPage(any(), any(), eq(page), eq(100))).thenReturn(new RepositoryIssuePage(101, RepoRef.of("org", "repo"),
+                    rows.subList(page * 100, (page + 1) * 100), page, 100, 1000, page < 9, Optional.empty()));
+        }
+        RepositoryIssue selected = rows.getLast();
+        String id = WorkItemLink.issueIdentity("github.com", selected.id());
+        when(fixture.issues.findByRemoteId(101, selected.id())).thenReturn(Optional.of(selected));
+        UnifiedWorkItem expected = fixture.catalog.list("workspace").stream().filter(item -> item.id().equals(id)).findFirst().orElseThrow();
+        verify(fixture.issues, org.mockito.Mockito.times(10)).findPage(any(), any(), anyInt(), eq(100));
+        verify(fixture.jira).cachedIssues();
+        clearInvocations(fixture.issues, fixture.store, fixture.work, fixture.jira);
+
+        assertThat(fixture.catalog.read("workspace", id)).isEqualTo(expected);
+        verify(fixture.issues).findByRemoteId(101, selected.id());
+        verify(fixture.issues, never()).findPage(any(), any(), anyInt(), anyInt());
+        verify(fixture.store, never()).list(anyString());
+        verifyNoInteractions(fixture.work, fixture.jira);
+    }
+
+    @Test
+    void previouslySavedEpicMembershipKeepsItsExactPlaceholderIdentity()
+    {
+        ContextFixture fixture = new ContextFixture();
+        String stored = "ISSUE:github.com:010";
+        WorkItem member = local("member", ImmutableList.of());
+        WorkItem inEpic = new WorkItem(member.id(), member.workspaceId(), member.title(), member.kind(), member.acceptanceCriteria(), member.completionRule(),
+                member.state(), member.revision(), member.links(), member.history(), member.createdAt(), member.updatedAt(), member.priority(), member.blockedBy(),
+                Optional.of(stored), 0, member.contextLinks());
+        when(fixture.store.list("workspace")).thenReturn(ImmutableList.of(inEpic));
+        when(fixture.store.hasEpicMember("workspace", stored)).thenReturn(true);
+        when(fixture.markers.findEpic("github.com", 10)).thenReturn(Optional.of(new IssueEpic("github.com", 10, "org/repo", 1, true, Instant.EPOCH)));
+
+        UnifiedWorkItem listed = fixture.catalog.list("workspace").stream().filter(item -> item.id().equals(stored)).findFirst().orElseThrow();
+        assertThat(listed.status()).isEqualTo("Epic");
+        assertThat(fixture.catalog.read("workspace", stored)).isEqualTo(listed);
+    }
+
+    @Test
+    void invalidForeignAndUnreferencedSourcesStayUnavailable()
+    {
+        ContextFixture fixture = new ContextFixture();
+        when(fixture.markers.findEpic("github.com", 77)).thenReturn(Optional.of(new IssueEpic("github.com", 77, "org/repo", 5, true, Instant.EPOCH)));
+        for (String id : ImmutableList.of("ISSUE:github.com:77", "ISSUE:other:10", "ISSUE:github.com:010", "ISSUE:github.com:other:10",
+                "JIRA:2147483647:x:y", "JIRA:05:cloud:workspace", WorkItemLink.jiraIdentity("cloud", "other"))) {
+            assertThatThrownBy(() -> fixture.catalog.read("workspace", id)).hasMessageContaining("not found");
+        }
+    }
+
+    private static WorkItemView view(WorkItem local, List<GoalItemView> links)
+    {
+        return new WorkItemView(local.id(), local.workspaceId(), local.title(), local.kind(), local.acceptanceCriteria(), local.completionRule(), local.state(),
+                local.revision(), links, local.history(), local.createdAt(), local.updatedAt(), local.priority(), local.blockedBy(), local.epicId(), local.epicRank(),
+                false, local.contextLinks());
+    }
+
     private static WorkItem local(String id, List<WorkItemContextLink> links)
     {
         return new WorkItem(id, "workspace", id, WorkItem.Kind.DEVELOP, "Context", WorkItem.CompletionRule.MERGED_DELIVERY,
@@ -315,10 +439,10 @@ class TestWorkItemCatalog
                 ImmutableList.of(), Optional.empty(), 0, links);
     }
 
-    private static WorkItem linked(String id, WorkItemLink link)
+    private static WorkItem linked(String id, WorkItemLink... links)
     {
         return new WorkItem(id, "workspace", id, WorkItem.Kind.DEVELOP, "", WorkItem.CompletionRule.MERGED_DELIVERY,
-                WorkItem.State.PLANNED, 0, ImmutableList.of(link), ImmutableList.of(), Instant.EPOCH, Instant.EPOCH, WorkItem.Priority.NORMAL,
+                WorkItem.State.PLANNED, 0, ImmutableList.copyOf(links), ImmutableList.of(), Instant.EPOCH, Instant.EPOCH, WorkItem.Priority.NORMAL,
                 ImmutableList.of(), Optional.empty(), 0, ImmutableList.of());
     }
 
@@ -336,6 +460,7 @@ class TestWorkItemCatalog
         {
             WorkspaceStore workspaces = mock(WorkspaceStore.class);
             when(workspace.issueHost()).thenReturn("github.com");
+            when(workspaces.findHostingRepositoryId("workspace")).thenReturn(Optional.of(101L));
             when(workspaces.findById("workspace")).thenReturn(Optional.of(workspace));
             when(workspace.monitoredRepositoryId()).thenReturn(1L);
             when(workspace.monitoredRepository()).thenReturn(RepoRef.of("org", "repo"));
@@ -343,10 +468,14 @@ class TestWorkItemCatalog
                     ImmutableList.of(), ImmutableList.of(), 0, Instant.EPOCH, Instant.EPOCH);
             when(issues.findPage(any(), any(), eq(0), eq(100))).thenReturn(new RepositoryIssuePage(1, RepoRef.of("org", "repo"),
                     ImmutableList.of(issue), 0, 100, 1, false, Optional.of(Instant.EPOCH)));
+            when(issues.findByRemoteId(101, 10)).thenReturn(Optional.of(issue));
             when(issues.find(any(), any(), eq(1))).thenReturn(Optional.of(issue));
             when(jira.cachedIssues()).thenReturn(ImmutableList.of(ticket("workspace"), ticket("other")));
+            when(jira.cachedIssues(ImmutableSet.of(new TicketId("cloud", "workspace")))).thenReturn(ImmutableList.of(ticket("workspace")));
+            when(jira.cachedIssues(ImmutableSet.of(new TicketId("cloud", "other")))).thenReturn(ImmutableList.of(ticket("other")));
             when(jira.cachedIssue("cloud", "workspace")).thenReturn(Optional.of(ticket("workspace")));
             catalog = new WorkItemCatalog(workspaces, issues, jira, store, work, markers);
+            when(work.view(any())).thenAnswer(call -> view(call.getArgument(0), ImmutableList.of()));
             owner(ImmutableList.of());
         }
 
@@ -354,7 +483,10 @@ class TestWorkItemCatalog
         {
             WorkItem owner = local("owner", links);
             when(work.requireItem("workspace", "owner")).thenReturn(owner);
-            when(store.list("workspace")).thenReturn(ImmutableList.of(owner, local("target", ImmutableList.of())));
+            WorkItem target = local("target", ImmutableList.of());
+            when(store.find("owner")).thenReturn(Optional.of(owner));
+            when(store.find("target")).thenReturn(Optional.of(target));
+            when(store.list("workspace")).thenReturn(ImmutableList.of(owner, target));
         }
     }
 

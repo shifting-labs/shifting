@@ -27,6 +27,11 @@ public interface AppSettingsStore
 
     List<String> keys(String prefix);
 
+    default List<String> keys(String prefix, String suffix)
+    {
+        return keys(prefix).stream().filter(key -> key.endsWith(suffix)).toList();
+    }
+
     void put(String key, String value);
 
     void delete(String key);

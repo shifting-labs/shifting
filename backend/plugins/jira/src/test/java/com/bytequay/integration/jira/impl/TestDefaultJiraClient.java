@@ -15,6 +15,7 @@ package com.bytequay.integration.jira.impl;
 
 import com.bytequay.core.domain.RecentReason;
 import com.bytequay.core.store.AppSettingsStore;
+import com.bytequay.integration.jira.JiraClient.TicketId;
 import com.bytequay.integration.jira.JiraDtos;
 import com.bytequay.integration.jira.JiraIssue;
 import com.bytequay.integration.jira.JiraIssueContext;
@@ -31,6 +32,7 @@ import com.fasterxml.jackson.databind.type.LogicalType;
 import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -103,6 +105,7 @@ class TestDefaultJiraClient
         }).when(remote).request(anyString(), anyString(), anyString(), anyString(), any(), any());
         when(context.metadata(any())).thenAnswer(call -> call.getArgument(0));
         when(settings.get(anyString())).thenAnswer(call -> Optional.ofNullable(saved.get(call.getArgument(0))));
+        when(settings.keys(anyString(), anyString())).thenCallRealMethod();
         when(settings.keys(anyString())).thenAnswer(call -> saved.keySet().stream().filter(key -> key.startsWith(call.getArgument(0))).collect(ImmutableList.toImmutableList()));
         doAnswer(call -> {
             saved.put(call.getArgument(0), call.getArgument(1));
@@ -192,6 +195,22 @@ class TestDefaultJiraClient
         assertThat(jira.searchableCachedIssues()).containsExactly(kept);
         assertThat(jira.cachedIssues()).containsExactlyInAnyOrder(kept, removed);
         verify(remote, never()).request(anyString(), anyString(), anyString(), anyString(), any());
+    }
+
+    @Test
+    void targetedCatalogReadRetainsTheNewestSnapshotAcrossCredentialsAndSkipsUnrelatedBodies()
+            throws Exception
+    {
+        JiraIssue old = JiraMapping.issue("connection", "cloud", "https://example.atlassian.net", ticket());
+        ObjectNode updated = (ObjectNode) ticket();
+        ((ObjectNode) updated.path("fields")).put("updated", "2026-10-01T00:00:00.000+0000");
+        JiraIssue fresh = JiraMapping.issue("disconnected", "cloud", "https://example.atlassian.net", updated);
+        cache.write("connection.cloud.issue.1001", old);
+        cache.write("disconnected.cloud.issue.1001", fresh);
+        saved.put("jira.connection.cloud.issue.1002", "unrelated body");
+        assertThat(jira.cachedIssues(ImmutableSet.of(new TicketId("cloud", "1001")))).containsExactly(fresh);
+        verify(settings, never()).get("jira.connection.cloud.issue.1002");
+        verifyNoInteractions(remote);
     }
 
     @Test

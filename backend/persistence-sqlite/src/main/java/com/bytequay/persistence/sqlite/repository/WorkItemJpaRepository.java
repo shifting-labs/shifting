@@ -30,6 +30,9 @@ public interface WorkItemJpaRepository
     @Query(value = "SELECT * FROM work_item WHERE workspace_id = :workspaceId ORDER BY json_extract(value, '$.updatedAt') DESC, id LIMIT :limit", nativeQuery = true)
     List<WorkItemEntity> findRecent(@Param("workspaceId") String workspaceId, @Param("limit") int limit);
 
+    @Query(value = "SELECT EXISTS(SELECT 1 FROM work_item WHERE workspace_id = :workspaceId AND json_extract(value, '$.epicId') = :epicId)", nativeQuery = true)
+    int hasEpicMember(@Param("workspaceId") String workspaceId, @Param("epicId") String epicId);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE WorkItemEntity w SET w.value = :value, w.revision = :next WHERE w.id = :id AND w.revision = :expected")
     int replace(@Param("id") String id, @Param("value") WorkItem value, @Param("next") long next, @Param("expected") long expected);

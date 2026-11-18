@@ -30,6 +30,8 @@ public interface RepositoryIssueStore
 
     Optional<RepositoryIssue> find(long repositoryId, int issueNumber);
 
+    Optional<RepositoryIssue> findByRemoteId(long repositoryId, long issueId);
+
     default Optional<RepositoryIssue> find(WorkspaceStore workspaces, Workspace workspace, int number)
     {
         return workspaces.findHostingRepositoryId(workspace.id()).flatMap(id -> find(id, number));

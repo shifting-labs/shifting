@@ -43,6 +43,12 @@ final class InMemoryWorkItemStore
     }
 
     @Override
+    public boolean hasEpicMember(String workspaceId, String epicId)
+    {
+        return items.values().stream().anyMatch(item -> item.workspaceId().equals(workspaceId) && item.epicId().filter(epicId::equals).isPresent());
+    }
+
+    @Override
     public Optional<WorkItem> find(String id)
     {
         return Optional.ofNullable(items.get(id));

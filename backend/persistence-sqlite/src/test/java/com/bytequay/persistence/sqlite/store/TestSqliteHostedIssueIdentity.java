@@ -40,6 +40,9 @@ class TestSqliteHostedIssueIdentity
         issues.completeSync(101, ImmutableSet.of(70L), Instant.EPOCH);
         issues.completeSync(102, ImmutableSet.of(70L), Instant.EPOCH);
 
+        assertThat(issues.findByRemoteId(101, 70)).contains(first);
+        assertThat(issues.findByRemoteId(102, 70)).contains(second);
+        assertThat(issues.findByRemoteId(101, 7)).isEmpty();
         assertThat(issues.find(101, 7)).contains(first);
         assertThat(issues.find(102, 7)).contains(second);
         issues.completeSync(101, ImmutableSet.of(), Instant.EPOCH);

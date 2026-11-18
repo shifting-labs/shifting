@@ -653,7 +653,7 @@ public class WorkItemService
         return epicId.isPresent() && epicId.equals(blockerEpic);
     }
 
-    private WorkItemView view(WorkItem item)
+    WorkItemView view(WorkItem item)
     {
         List<GoalItemView> links = item.links().stream().map(link -> references.view(item.workspaceId(), link.reference())).collect(toImmutableList());
         return new WorkItemView(item.id(), item.workspaceId(), item.title(), item.kind(), item.acceptanceCriteria(), item.completionRule(), item.state(),
