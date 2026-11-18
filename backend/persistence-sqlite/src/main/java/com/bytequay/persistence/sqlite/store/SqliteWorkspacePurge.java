@@ -202,7 +202,8 @@ final class SqliteWorkspacePurge
         for (String table : ImmutableList.of("recent_touch", "recent_text")) {
             update("DELETE FROM " + table + " WHERE item_type = 'PULL_REQUEST' AND item_key IN (SELECT 'pr:' || id FROM pull_requests WHERE id IN (" + pullRequests + "))", parameters);
         }
-        for (String table : ImmutableList.of("pr_check_runs", "pr_reviews", "pr_timeline", "pr_diff", "pr_detail", "pr_view_state", "pr_metadata_snapshots")) {
+        for (String table : ImmutableList.of("pr_check_runs", "pr_reviews", "pr_timeline", "pr_diff", "pr_detail", "pr_view_state", "pr_metadata_snapshots",
+                "pr_dashboard_accounts")) {
             update("DELETE FROM " + table + " WHERE pr_id IN (" + pullRequests + ")", parameters);
         }
         update("DELETE FROM pull_requests WHERE id IN (" + pullRequests + ")", parameters);

@@ -80,7 +80,12 @@ public class CredentialService
 
     public boolean isGitHubAccountConfigured()
     {
-        return account().flatMap(hosting::credentialSource).isPresent();
+        return configuredHostingAccountId().isPresent();
+    }
+
+    public Optional<Long> configuredHostingAccountId()
+    {
+        return account().filter(id -> hosting.credentialSource(id).isPresent());
     }
 
     /** Returns the current GitHub account token: {@code gh}'s live token for an account connected through it, else the pasted PAT. */
@@ -91,7 +96,7 @@ public class CredentialService
 
     public HostingReadSession captureHostingRead()
     {
-        long accountId = account().filter(id -> hosting.credentialSource(id).isPresent())
+        long accountId = configuredHostingAccountId()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatusCode.valueOf(401), "GitHub PAT not configured. Add it in Settings → GitHub token."));
         HostingReadSession session = hosting.readSession(accountId);
         cachedHostingRead = Optional.of(session);

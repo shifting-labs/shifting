@@ -52,7 +52,11 @@ public interface PullRequestStore
     void setMonitored(long prId, boolean monitored);
 
     /** Shows or hides a request that account discovery found; a hidden one stays stored. */
-    void setDashboardVisible(long prId, boolean visible);
+    void setDashboardVisible(long accountId, long prId, boolean visible);
+
+    Set<Long> findDashboardVisibleIds(long accountId);
+
+    void clearUnclaimedDashboardVisibility();
 
     /** The requests account discovery currently shows, newest first. */
     List<PullRequest> findDashboardVisible();

@@ -165,13 +165,28 @@ public class SqlitePullRequestStore
 
     @Override
     @Transactional
-    public void setDashboardVisible(long prId, boolean visible)
+    public void setDashboardVisible(long accountId, long prId, boolean visible)
     {
         PullRequestEntity row = jpaRepository.findById(prId).orElseThrow();
-        // An unchanged mark must not count as a write, or every discovery pass would refresh the attention list.
-        if (row.isDashboardVisible() != visible) {
-            row.setDashboardVisible(visible);
+        Set<Long> accounts = row.getDashboardAccounts();
+        boolean changed = visible ? accounts.add(accountId) : accounts.remove(accountId);
+        if (changed) {
+            row.setDashboardVisible(!accounts.isEmpty());
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<Long> findDashboardVisibleIds(long accountId)
+    {
+        return ImmutableSet.copyOf(jpaRepository.findDashboardVisibleIds(accountId));
+    }
+
+    @Override
+    @Transactional
+    public void clearUnclaimedDashboardVisibility()
+    {
+        jpaRepository.clearUnclaimedDashboardVisibility();
     }
 
     @Override

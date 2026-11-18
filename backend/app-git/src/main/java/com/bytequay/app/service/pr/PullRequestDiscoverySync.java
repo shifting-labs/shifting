@@ -348,7 +348,7 @@ final class PullRequestDiscoverySync
         FetchedPullRequest observed = fetched.withInboxReviewRequest(notice.reason() == ActivityNotice.Reason.REVIEW_REQUESTED);
         requests.saveSummaries(session, route.repository().id(), ImmutableList.of(observed));
         PullRequest row = rows.find(route).orElseThrow();
-        store.setDashboardVisible(row.id(), true);
+        store.setDashboardVisible(session.accountId(), row.id(), true);
         // Save the dirty marker before enrichment: a comment request failure cannot hide the notification.
         if (notice.reason() != ActivityNotice.Reason.CI) {
             store.observeActivity(row.id(), Optional.empty(), notice.updatedAt());
@@ -400,6 +400,7 @@ final class PullRequestDiscoverySync
     void discoverAccountPullRequests()
     {
         forEachAccount(this::discoverAccountPullRequests);
+        store.clearUnclaimedDashboardVisibility();
     }
 
     private void discoverAccountPullRequests(HostingReadSession session)
@@ -631,15 +632,19 @@ final class PullRequestDiscoverySync
     private void forEachAccount(Consumer<HostingReadSession> action)
     {
         RuntimeException failure = null;
-        for (HostingReadSession session : discoveryReads()) {
+        Optional<Long> desktop = credentialService.configuredHostingAccountId();
+        List<Long> accounts = Stream.concat(desktop.stream(), connectedDiscoveryAccounts().stream()).distinct().collect(toImmutableList());
+        for (long accountId : accounts) {
             try {
-                action.accept(session);
+                action.accept(desktop.filter(id -> id == accountId).isPresent()
+                        ? credentialService.captureHostingRead()
+                        : connections.readSession(accountId));
             }
             catch (RuntimeException next) {
                 if (failure == null) {
                     failure = next;
                 }
-                else {
+                else if (failure != next) {
                     failure.addSuppressed(next);
                 }
             }
@@ -647,18 +652,6 @@ final class PullRequestDiscoverySync
         if (failure != null) {
             throw failure;
         }
-    }
-
-    /** The desktop sign-in when one is set up, then every other connected account. */
-    private List<HostingReadSession> discoveryReads()
-    {
-        ImmutableList.Builder<HostingReadSession> reads = ImmutableList.builder();
-        Optional<HostingReadSession> desktop = credentialService.isGitHubAccountConfigured() ? Optional.of(credentialService.captureHostingRead()) : Optional.empty();
-        desktop.ifPresent(reads::add);
-        connectedDiscoveryAccounts().stream()
-                .filter(account -> desktop.filter(session -> session.accountId() == account).isEmpty())
-                .forEach(account -> reads.add(connections.readSession(account)));
-        return reads.build();
     }
 
     List<Long> connectedDiscoveryAccounts()
@@ -703,11 +696,9 @@ final class PullRequestDiscoverySync
                 .flatMap(Optional::stream)
                 .map(PullRequest::id)
                 .collect(toImmutableSet());
-        List<PullRequest> shown = store.findDashboardVisible();
-        Map<Long, Set<Long>> readers = requests.readingAccounts(shown.stream().map(PullRequest::id).collect(toImmutableSet()));
-        shown.stream()
-                .filter(row -> readers.getOrDefault(row.id(), ImmutableSet.of()).contains(session.accountId()) && !kept.contains(row.id()))
-                .forEach(row -> store.setDashboardVisible(row.id(), false));
+        store.findDashboardVisibleIds(session.accountId()).stream()
+                .filter(id -> !kept.contains(id))
+                .forEach(id -> store.setDashboardVisible(session.accountId(), id, false));
     }
 
     /** Stores a summary under its repository and returns its row. */
@@ -722,7 +713,7 @@ final class PullRequestDiscoverySync
     private PullRequest saveDiscovered(HostingReadSession session, FetchedPullRequest pullRequest)
     {
         PullRequest row = storeSummary(session, pullRequest);
-        store.setDashboardVisible(row.id(), true);
+        store.setDashboardVisible(session.accountId(), row.id(), true);
         return row;
     }
 

@@ -136,16 +136,14 @@ public class PullRequestRefreshService
     {
         DiscoveryAccounts accounts = discoveryAccounts();
         if (!dashboardIsFresh(accounts)) {
-            refresh(this::refreshDashboardIfStale);
-            events.publishEvent(new PullRequestsRefreshed());
+            refreshAndPublish(this::refreshDashboardIfStale);
         }
     }
 
     /** The scheduler already enforces its interval; a completed-scan cache must not skip the next due scan. */
     public void refreshScheduledDashboard()
     {
-        refresh(() -> discoverDashboard(discoveryAccounts()));
-        events.publishEvent(new PullRequestsRefreshed());
+        refreshAndPublish(() -> discoverDashboard(discoveryAccounts()));
     }
 
     /** Refreshes discovered rows and the bounded warm-detail set for each repository. */
@@ -154,14 +152,33 @@ public class PullRequestRefreshService
         if (!refreshLock.tryLock()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A pull request refresh is already in progress; try again shortly");
         }
+        RuntimeException problem = null;
         try {
             pullRequests.discoverAccountPullRequests();
+        }
+        catch (RuntimeException failure) {
+            problem = failure;
         }
         finally {
             refreshLock.unlock();
         }
-        workspaces.findAll().forEach(workspace -> refreshWorkspace(workspace.id()));
+        for (var workspace : workspaces.findAll()) {
+            try {
+                refreshWorkspace(workspace.id());
+            }
+            catch (RuntimeException failure) {
+                if (problem == null) {
+                    problem = failure;
+                }
+                else if (problem != failure) {
+                    problem.addSuppressed(failure);
+                }
+            }
+        }
         events.publishEvent(new PullRequestsRefreshed());
+        if (problem != null) {
+            throw problem;
+        }
     }
 
     private void refreshDashboardIfStale()
@@ -220,6 +237,16 @@ public class PullRequestRefreshService
         });
     }
 
+    private void refreshAndPublish(Runnable action)
+    {
+        try {
+            refresh(action);
+        }
+        finally {
+            events.publishEvent(new PullRequestsRefreshed());
+        }
+    }
+
     public boolean hasDiscoveryAccounts()
     {
         return pullRequests.hasDiscoveryAccounts();
@@ -227,9 +254,7 @@ public class PullRequestRefreshService
 
     private DiscoveryAccounts discoveryAccounts()
     {
-        // Resolving the desktop credential also keeps its cached profile current.
-        Optional<GitHubCredential> desktop = credentials.isGitHubAccountConfigured() ? Optional.of(credentials.resolveGitHubCredential()) : Optional.empty();
-        return new DiscoveryAccounts(desktop, pullRequests.connectedDiscoveryAccounts());
+        return new DiscoveryAccounts(credentials.configuredHostingAccountId(), credentials.cachedCredential(), pullRequests.connectedDiscoveryAccounts());
     }
 
     private boolean dashboardIsFresh(DiscoveryAccounts accounts)
@@ -240,12 +265,12 @@ public class PullRequestRefreshService
                 && snapshot.refreshedAt().isAfter(Instant.now().minus(DASHBOARD_FRESHNESS));
     }
 
-    private record DiscoveryAccounts(Optional<GitHubCredential> desktop, List<Long> connected)
+    private record DiscoveryAccounts(Optional<Long> desktopAccount, Optional<GitHubCredential> desktop, List<Long> connected)
     {
         boolean sameAs(DiscoveryAccounts other)
         {
             // CredentialService replaces the cached record when the token generation changes.
-            return desktop.orElse(null) == other.desktop().orElse(null) && connected.equals(other.connected());
+            return desktopAccount.equals(other.desktopAccount()) && desktop.orElse(null) == other.desktop().orElse(null) && connected.equals(other.connected());
         }
     }
 

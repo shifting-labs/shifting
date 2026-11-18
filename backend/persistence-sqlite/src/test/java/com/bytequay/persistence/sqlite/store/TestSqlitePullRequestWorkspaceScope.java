@@ -625,7 +625,7 @@ class TestSqlitePullRequestWorkspaceScope
     private PullRequest saveObserved(FetchedPullRequest pullRequest)
     {
         PullRequest row = saveListed(pullRequest);
-        store.setDashboardVisible(row.id(), true);
+        store.setDashboardVisible(1L, row.id(), true);
         return store.findById(row.id()).orElseThrow();
     }
 

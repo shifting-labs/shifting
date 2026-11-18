@@ -18,6 +18,7 @@ import com.bytequay.persistence.sqlite.entity.PullRequestEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -40,6 +41,13 @@ public interface PullRequestJpaRepository
 
     @Query("SELECT e FROM PullRequestEntity e WHERE e.dashboardVisible = true ORDER BY e.updatedAt DESC, e.id DESC")
     List<PullRequestEntity> findDashboardVisible();
+
+    @Query("SELECT e.id FROM PullRequestEntity e WHERE :accountId MEMBER OF e.dashboardAccounts")
+    Set<Long> findDashboardVisibleIds(@Param("accountId") long accountId);
+
+    @Modifying
+    @Query("UPDATE PullRequestEntity e SET e.dashboardVisible = false WHERE e.dashboardVisible = true AND e.dashboardAccounts IS EMPTY")
+    void clearUnclaimedDashboardVisibility();
 
     @Query("SELECT e FROM PullRequestEntity e WHERE " + DASHBOARD)
     Page<PullRequestEntity> findDashboardPage(Pageable pageable);

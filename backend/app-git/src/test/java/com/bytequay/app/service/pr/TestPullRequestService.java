@@ -238,6 +238,7 @@ class TestPullRequestService
         session = new HostingReadSession(10, "desktop-scope", new HostingAccess(instance, "pat"));
         lenient().when(credentialService.captureHostingRead()).thenReturn(session);
         lenient().when(credentialService.isGitHubAccountConfigured()).thenReturn(true);
+        lenient().when(credentialService.configuredHostingAccountId()).thenReturn(Optional.of(10L));
         lenient().when(connections.account(session)).thenReturn(new HostingAccount(10, 1, "100", "me"));
         lenient().when(connections.resolveRepository(eq(session), anyString())).thenAnswer(invocation -> hostingRepository(invocation.getArgument(1)));
         lenient().when(connections.findRepository(eq(session), anyString())).thenAnswer(invocation -> Optional.of(hostingRepository(invocation.getArgument(1))));
@@ -1134,8 +1135,8 @@ class TestPullRequestService
         ArgumentCaptor<List<FetchedPullRequest>> saved = ArgumentCaptor.forClass(List.class);
         verify(requests, times(120)).saveSummaries(eq(session), eq(20L), saved.capture());
         assertThat(saved.getAllValues().stream().flatMap(List::stream)).containsExactlyElementsOf(rows);
-        verify(store, times(120)).setDashboardVisible(12L, true);
-        verify(store).findDashboardVisible();
+        verify(store, times(120)).setDashboardVisible(10L, 12L, true);
+        verify(store).findDashboardVisibleIds(10L);
         ArgumentCaptor<List<PullRequestRef>> summarized = ArgumentCaptor.forClass(List.class);
         verify(summaries, times(24)).fetchSummaries(eq("pat"), summarized.capture(), eq("me"));
         assertThat(summarized.getAllValues()).allSatisfy(batch -> assertThat(batch).hasSize(5));
@@ -1157,10 +1158,10 @@ class TestPullRequestService
 
         verify(gitHub, times(10)).searchPullRequestsPaged(eq("pat"), eq("is:pr is:open author:@me"), anyInt(), eq(100));
         verify(requests).saveSummaries(session, 20, ImmutableList.of(pullRequest()));
-        verify(store).setDashboardVisible(12L, true);
+        verify(store).setDashboardVisible(10L, 12L, true);
         // Only a complete pass hides what it no longer finds.
-        verify(store, never()).findDashboardVisible();
-        verify(store, never()).setDashboardVisible(anyLong(), eq(false));
+        verify(store, never()).findDashboardVisibleIds(anyLong());
+        verify(store, never()).setDashboardVisible(anyLong(), anyLong(), eq(false));
         verifyNoInteractions(summaries, detailStore, diffStore, actions, accounts);
     }
 
@@ -1202,7 +1203,7 @@ class TestPullRequestService
         assertThat(saved.subList(0, 31)).containsExactlyElementsOf(rows);
         assertThat(saved.subList(31, 57)).containsExactlyElementsOf(rows.stream().filter(row -> row.number() < 6 || row.number() > 10).collect(toImmutableList()));
         // Discovery shows each request once; card summaries leave the dashboard alone.
-        verify(store, times(31)).setDashboardVisible(12L, true);
+        verify(store, times(31)).setDashboardVisible(10L, 12L, true);
         ArgumentCaptor<List<PullRequestRef>> summarized = ArgumentCaptor.forClass(List.class);
         verify(summaries, times(7)).fetchSummaries(eq("pat"), summarized.capture(), eq("me"));
         assertThat(summarized.getAllValues()).extracting(List::size).containsExactly(5, 5, 5, 5, 5, 5, 1);
@@ -1225,11 +1226,11 @@ class TestPullRequestService
 
         assertThatThrownBy(service::discoverAccountPullRequests).isSameAs(failure);
 
-        verify(store).findDashboardVisible();
+        verify(store).findDashboardVisibleIds(10L);
         ArgumentCaptor<List<FetchedPullRequest>> saved = ArgumentCaptor.forClass(List.class);
         verify(requests, times(6)).saveSummaries(eq(session), eq(20L), saved.capture());
         assertThat(saved.getAllValues().stream().flatMap(List::stream)).containsExactlyElementsOf(rows);
-        verify(store, times(6)).setDashboardVisible(12L, true);
+        verify(store, times(6)).setDashboardVisible(10L, 12L, true);
         verify(summaries).fetchSummaries("pat", firstBatch, "me");
         verifyNoMoreInteractions(summaries);
         verifyNoInteractions(detailStore, diffStore, actions, accounts, metadata);
@@ -1407,7 +1408,7 @@ class TestPullRequestService
         });
         service.syncAttentionSummaries();
         verify(requests, times(120)).saveSummaries(eq(session), eq(20L), anyList());
-        verify(store, times(120)).setDashboardVisible(12L, true);
+        verify(store, times(120)).setDashboardVisible(10L, 12L, true);
         verify(syncSettings).put(anyString(), anyString());
         verify(gitHub, times(2)).searchPullRequestsPaged(eq("pat"), anyString(), anyInt(), eq(100));
         verifyNoInteractions(detailStore, diffStore, actions);
@@ -1427,7 +1428,7 @@ class TestPullRequestService
         });
         service.syncAttentionSummaries();
         verify(requests).saveSummaries(session, 20, ImmutableList.of(pullRequest().withViewerOrigin("me")));
-        verify(store).setDashboardVisible(12L, true);
+        verify(store).setDashboardVisible(10L, 12L, true);
         verify(syncSettings, never()).put(anyString(), anyString());
 
         // The failed query used its turn; the next tick moves on instead of retrying it first.
@@ -1527,8 +1528,9 @@ class TestPullRequestService
         verify(store, never()).findHostingIdentity(anyLong());
     }
 
-    @Test
-    void discoversEveryOtherConnectedAccountIntoItsOwnRowsAndReportsAFailureAfterTheOthers()
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void discoversEveryOtherConnectedAccountIntoItsOwnRowsAndReportsAFailureAfterTheOthers(boolean credentialFailure)
     {
         HostingInstance gitlab = new HostingInstance(2, GITLAB, URI.create("https://gitlab.example.com"), URI.create("https://gitlab.example.com/api/v4"));
         HostingInstance github = new HostingInstance(1, GITHUB, URI.create("https://github.com"), URI.create("https://api.github.com"));
@@ -1553,14 +1555,17 @@ class TestPullRequestService
                 URI.create("https://gitlab.example.com/group/project.git"), Optional.empty(), Optional.of("main"));
         when(connections.findRepository(gitlabSession, "group/project")).thenReturn(Optional.of(project));
         when(store.findByHostingRepository(21, 4)).thenReturn(Optional.of(storedPullRequest(merge)));
-        PullRequest stale = rowWithId(99);
-        when(store.findDashboardVisible()).thenReturn(ImmutableList.of(stale));
-        when(requests.readingAccounts(ImmutableSet.of(99L))).thenReturn(ImmutableMap.of(99L, ImmutableSet.of(11L)));
+        when(store.findDashboardVisibleIds(11L)).thenReturn(ImmutableSet.of(99L));
         integrations = integrations(pullRequests(GITHUB, contents, new GitHubPullRequestWriter(gitHub, writes, actions), discovery),
                 pullRequests(GITLAB, mock(PullRequestContentReader.class), mock(PullRequestWriter.class), gitlabDiscovery));
         service = newService(Clock.systemUTC());
         RuntimeException failure = new IllegalStateException("search failed");
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100))).thenThrow(failure);
+        if (credentialFailure) {
+            when(credentialService.captureHostingRead()).thenThrow(failure);
+        }
+        else {
+            when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100))).thenThrow(failure);
+        }
 
         assertThatThrownBy(service::discoverAccountPullRequests).isSameAs(failure);
 
@@ -1568,9 +1573,9 @@ class TestPullRequestService
         verify(gitlabDiscovery).summaries(gitlabSession.access(), ImmutableList.of(PullRequestRef.of("group", "project", 4)), "me");
         verify(connections, never()).readSession(10);
         verify(gitHub, times(5)).searchPullRequestsPaged(eq("other-token"), anyString(), eq(1), eq(100));
-        verify(store).setDashboardVisible(12L, true);
-        // Only the account that reads a stale request hides it.
-        verify(store).setDashboardVisible(99L, false);
+        verify(store).setDashboardVisible(11L, 12L, true);
+        // Only the account that discovered a stale request hides its own mark.
+        verify(store).setDashboardVisible(11L, 99L, false);
     }
 
     @Test
@@ -1711,7 +1716,7 @@ class TestPullRequestService
         service.syncAttentionSummaries();
 
         verify(requests).saveSummaries(session, 20, ImmutableList.of(askingTeam(pullRequest()).withOrigin(PullRequest.Origin.REVIEW_REQUESTED)));
-        verify(store).setDashboardVisible(12L, true);
+        verify(store).setDashboardVisible(10L, 12L, true);
         verify(store).observeActivity(12L, Optional.empty(), REVIEWED_AT);
         verify(syncSettings, never()).put(anyString(), anyString());
         verifyNoInteractions(detailStore, diffStore, actions);
@@ -2028,8 +2033,8 @@ class TestPullRequestService
         verify(requests).refreshPage(route.session(), 1, true, 1, 100);
         verifyNoInteractions(gitHub);
         verify(requests).saveSummaries(route.session(), 1, ImmutableList.of(fetched.withOrigin(notified && team ? PullRequest.Origin.REVIEW_REQUESTED : PullRequest.Origin.OTHER)));
-        verify(store, never()).findDashboardVisible();
-        verify(store, never()).setDashboardVisible(anyLong(), anyBoolean());
+        verify(store, never()).findDashboardVisibleIds(anyLong());
+        verify(store, never()).setDashboardVisible(anyLong(), anyLong(), anyBoolean());
         verifyNoInteractions(detailStore, diffStore, actions, accounts, metadata);
     }
 

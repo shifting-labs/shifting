@@ -348,7 +348,7 @@ class TestPullRequestRefreshService
         GitHubCredential firstCredential = credential("token-a", "alice");
         GitHubCredential secondCredential = credential("token-b", "bob");
         AtomicReference<GitHubCredential> current = new AtomicReference<>(firstCredential);
-        when(credentials.resolveGitHubCredential()).thenAnswer(invocation -> current.get());
+        when(credentials.cachedCredential()).thenAnswer(invocation -> Optional.of(current.get()));
         when(credentials.isGitHubAccountConfigured()).thenReturn(true);
         PullRequestRefreshService service = new PullRequestRefreshService(pullRequests, credentials, noWorkspaces(), event -> {});
 
@@ -367,7 +367,7 @@ class TestPullRequestRefreshService
         GitHubCredential firstCredential = credential("token-a", "alice");
         GitHubCredential secondCredential = credential("token-b", "bob");
         AtomicReference<GitHubCredential> current = new AtomicReference<>(firstCredential);
-        when(credentials.resolveGitHubCredential()).thenAnswer(invocation -> current.get());
+        when(credentials.cachedCredential()).thenAnswer(invocation -> Optional.of(current.get()));
         when(credentials.isGitHubAccountConfigured()).thenReturn(true);
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
@@ -595,7 +595,7 @@ class TestPullRequestRefreshService
     {
         CredentialService credentials = mock(CredentialService.class);
         when(credentials.isGitHubAccountConfigured()).thenReturn(true);
-        when(credentials.resolveGitHubCredential()).thenReturn(credential);
+        when(credentials.cachedCredential()).thenReturn(Optional.of(credential));
         return credentials;
     }
 

@@ -21,7 +21,9 @@ import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.hosting.HostingPullRequest;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -40,9 +42,11 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -107,6 +111,11 @@ public class PullRequestEntity
 
     @Column(name = "dashboard_visible", nullable = false)
     private boolean dashboardVisible;
+
+    @ElementCollection
+    @CollectionTable(name = "pr_dashboard_accounts", joinColumns = @JoinColumn(name = "pr_id"), indexes = @Index(columnList = "account_id"))
+    @Column(name = "account_id", nullable = false)
+    private Set<Long> dashboardAccounts = new HashSet<>();
 
     /** Set by the sync job from the accompanying detail fetch. NULL when not yet enriched. */
     @Enumerated(EnumType.STRING)

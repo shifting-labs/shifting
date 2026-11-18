@@ -355,16 +355,23 @@ class TestSqliteHostingPullRequestStore
     void showsDiscoveredRequestsWithTheAccountsThatReadThem()
     {
         Scope scope = scope(GITHUB, "https://github.com");
+        HostingAccount other = identities.upsertAccount(scope.instance().id(), new RemoteHostingAccount("2", "bob"));
         HostingPullRequestSnapshot hosted = save(scope, "Hosted title", "new-body");
         long id = hosted.request().id();
         entities.flush();
         entities.clear();
 
         assertThat(desktop.findDashboardVisible()).isEmpty();
-        desktop.setDashboardVisible(id, true);
+        desktop.setDashboardVisible(hosted.accountId(), id, true);
+        desktop.setDashboardVisible(other.id(), id, false);
         assertThat(desktop.findDashboardVisible()).extracting(PullRequest::id).containsExactly(id);
         assertThat(store.findReadingAccounts(ImmutableSet.of(id))).containsExactly(Map.entry(id, ImmutableSet.of(hosted.accountId())));
-        desktop.setDashboardVisible(id, false);
+        assertThat(desktop.findDashboardVisibleIds(hosted.accountId())).containsExactly(id);
+        assertThat(desktop.findDashboardVisibleIds(other.id())).isEmpty();
+        desktop.setDashboardVisible(other.id(), id, true);
+        desktop.setDashboardVisible(hosted.accountId(), id, false);
+        assertThat(desktop.findDashboardVisible()).extracting(PullRequest::id).containsExactly(id);
+        desktop.setDashboardVisible(other.id(), id, false);
         assertThat(desktop.findDashboardVisible()).isEmpty();
     }
 
