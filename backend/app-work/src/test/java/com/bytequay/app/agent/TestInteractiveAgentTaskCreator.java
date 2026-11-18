@@ -39,6 +39,7 @@ import com.bytequay.agent.spi.AgentProviderUnavailableException;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.git.command.GitCommandRunner;
+import com.bytequay.app.mcp.McpServerRegistry;
 import com.bytequay.app.service.settings.AppSettingsService;
 import com.bytequay.app.service.settings.ModelSettingsService;
 import com.bytequay.app.workspace.ManagedWorktreeService;
@@ -133,7 +134,8 @@ class TestInteractiveAgentTaskCreator
                 .thenReturn(new GitCommandRunner.Result(0, "", false));
         WorkspaceHostingService hosting = mock(WorkspaceHostingService.class);
         when(hosting.viewerLogin(anyString())).thenReturn(Optional.of("Contributor"));
-        creator = new InteractiveAgentTaskCreator(tasks, turns, lanes, models, workspaces, provisioning, worktrees, git, settings, progress, pullRequests, hosting);
+        creator = new InteractiveAgentTaskCreator(tasks, turns, lanes, models, mock(McpServerRegistry.class), workspaces, provisioning,
+                worktrees, git, settings, progress, pullRequests, hosting);
     }
 
     @ParameterizedTest

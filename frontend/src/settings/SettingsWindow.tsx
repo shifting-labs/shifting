@@ -30,6 +30,7 @@ import DeleteWorkspaceDialog from '../workspaces/DeleteWorkspaceDialog';
 import UnwatchWorkspaceDialog from '../workspaces/UnwatchWorkspaceDialog';
 import ModelsPage, { type ModelChoice } from './ModelsPage';
 import ProviderSignInDialog from '../agents/ProviderSignInDialog';
+import McpServersPage from './McpServersPage';
 import SkillsPage from './SkillsPage';
 import RulesPage from './RulesPage';
 import ShortcutsPage from './ShortcutsPage';
@@ -54,10 +55,12 @@ import type { CliAccountLogin } from './model';
 import { errorMessage } from '../errorMessage';
 import '../css/settings-window.css';
 
-export default function SettingsWindow({ section, workspace, onWorkspacesChanged }: {
+export default function SettingsWindow({ section, workspace, workspaces = [], onUseMcpServer, onWorkspacesChanged }: {
   section: SettingsSection;
   /** Resolved by the shell, because its sidebar owns the workspace picker. */
   workspace: WorkspaceDto | null;
+  workspaces?: WorkspaceDto[];
+  onUseMcpServer?: (workspaceId: string, serverId: string) => void;
   /** Renaming, unwatching or deleting changes the list the picker shows. */
   onWorkspacesChanged: () => void;
 }) {
@@ -463,6 +466,7 @@ export default function SettingsWindow({ section, workspace, onWorkspacesChanged
                   catch { /* Keep the failed selection visible beside its error until the user retries. */ }
                 });
             }} />}
+          {section === 'mcp' && <McpServersPage workspaces={workspaces} currentWorkspaceId={workspace?.id} onUse={onUseMcpServer} />}
           {section === 'skills' && (
             <SkillsPage
               skills={skills ?? []}

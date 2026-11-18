@@ -28,6 +28,7 @@ import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.persistence.sqlite.converter.DevelopmentAutomationConverter;
+import com.google.common.collect.ImmutableList;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Embedded;
@@ -38,9 +39,12 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import lombok.Getter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 @Entity
@@ -97,6 +101,10 @@ public class AgentTaskEntity
     private String defaultEffort;
 
     private String defaultServiceTier;
+
+    @Column(columnDefinition = "TEXT")
+    @JdbcTypeCode(SqlTypes.JSON)
+    private List<String> mcpServerIds;
 
     @Column(columnDefinition = "TEXT")
     @Convert(converter = DevelopmentAutomationConverter.class)
@@ -182,6 +190,7 @@ public class AgentTaskEntity
         worktreeOwnerTaskId = task.taskWorktree().filter(value -> !value.taskId().equals(task.id())).map(value -> value.taskId().toString()).orElse(null);
         generatedBranch = task.taskWorktree().map(TaskWorktree::generatedBranch).orElse(null);
         startCommit = task.taskWorktree().map(TaskWorktree::startCommit).orElse(null);
+        mcpServerIds = task.defaults().mcpServerIds();
         defaultModel = task.defaults().model().orElse(null);
         defaultLaneId = task.defaults().laneId().map(AgentLaneId::value).orElse(null);
         defaultEffort = task.defaults().effort().orElse(null);
@@ -230,7 +239,8 @@ public class AgentTaskEntity
                         permissionPolicy,
                         Optional.ofNullable(defaultServiceTier),
                         Optional.ofNullable(developmentAutomation),
-                        Optional.ofNullable(defaultLaneId).map(AgentLaneId::new)),
+                        Optional.ofNullable(defaultLaneId).map(AgentLaneId::new),
+                        mcpServerIds == null ? ImmutableList.of() : mcpServerIds),
                 state,
                 worktreeMutationClaim(),
                 version,

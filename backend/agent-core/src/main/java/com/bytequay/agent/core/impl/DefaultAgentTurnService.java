@@ -804,7 +804,7 @@ public final class DefaultAgentTurnService
                 task = requireAcceptedLaunch(turn);
                 existing = runtimeRegistry.session(taskId);
             }
-            TaskSessions.SessionPlan plan = TaskSessions.plan(sessionContext(task, turn.id(), turn.settings().orElseThrow()), environment);
+            TaskSessions.SessionPlan plan = TaskSessions.plan(sessionContext(task, turn), environment);
             Optional<TaskSessions.TaskSession> prepared = prepareExistingSession(task, turn, plan, existing);
             synchronized (runtimeRegistry.taskLock(taskId)) {
                 task = requireAcceptedLaunch(turn);
@@ -1955,12 +1955,13 @@ public final class DefaultAgentTurnService
         return Optional.empty();
     }
 
-    private AgentSessionContext sessionContext(AgentTask task, TurnId turnId, AgentTurnSettings settings)
+    private AgentSessionContext sessionContext(AgentTask task, AgentTurn turn)
     {
+        TurnId turnId = turn.id();
         timing("turn.session_context.begin", task.id(), turnId);
         lanes.checkWorkspaceAccess(task.laneId(), task.workspaceId());
         // Retained sessions route approvals to whichever turn is running when the request arrives.
-        AgentSessionContext context = sessionPolicy.context(task, settings, resourceService.require(task.id()),
+        AgentSessionContext context = sessionPolicy.context(task, turn, resourceService.require(task.id()),
                 (request, timeout) -> requestApproval(task.id(), request, timeout));
         timing("turn.session_context.end", task.id(), turnId);
         return context;
@@ -2365,8 +2366,9 @@ public final class DefaultAgentTurnService
         if (!retryAllowed(taskId, turnId, Duration.ZERO)) {
             throw new AgentConflictException("Turn can no longer be retried: " + turnId);
         }
-        AgentTurnSettings settings = turnStore.require(turnId).settings().orElseThrow();
-        TaskSessions.SessionPlan plan = TaskSessions.plan(sessionContext(taskStore.require(taskId), turnId, settings), environment);
+        AgentTurn turn = turnStore.require(turnId);
+        AgentTurnSettings settings = turn.settings().orElseThrow();
+        TaskSessions.SessionPlan plan = TaskSessions.plan(sessionContext(taskStore.require(taskId), turn), environment);
         runtimeRegistry.closeSession(taskId);
         synchronized (runtimeRegistry.taskLock(taskId)) {
             if (!retryAllowed(taskId, turnId, Duration.ZERO)) {

@@ -734,6 +734,7 @@ export function createTaskCreationTracker(createKey: () => string = () => global
         defaults.permissionPolicy,
         defaults.serviceTier ?? null,
         defaults.developmentAutomation ?? null,
+        defaults.mcpServerIds ?? [],
         developmentAutomation ?? null,
         draftAttachmentIds,
         issueSource ?? null,

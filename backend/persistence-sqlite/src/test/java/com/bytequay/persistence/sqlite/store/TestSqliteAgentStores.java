@@ -173,7 +173,7 @@ class TestSqliteAgentStores
                         TitleSource.USER,
                         AgentLaneId.CODEX_CLI,
                         worktree,
-                        AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO),
+                        AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO).withMcpServerIds(ImmutableList.of("server-b", "server-a")),
                         now)
                 .withSessionReference(new AgentSessionRef(AgentLaneId.CODEX_CLI, 1, "session-1"), now.plusSeconds(3))
                 .complete(summary, now.plusSeconds(5), now.plus(Duration.ofDays(7)));

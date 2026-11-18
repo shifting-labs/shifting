@@ -707,6 +707,14 @@ describe('steering and queueing', () => {
     expect(submissions.requestFor('fork-workspace', 'Implement it', 'codex', defaults).issueSource).toBeUndefined();
   });
 
+  it('replays an unchanged MCP selection and gives a different grant its own creation identity', () => {
+    const tracker = createTaskCreationTracker();
+    const defaults = { model: 'm', effort: null, permissionPolicy: 'AUTO' };
+    const first = tracker.requestFor('repo', 'Find notes', 'claude', { ...defaults, mcpServerIds: ['notes'] });
+    expect(tracker.requestFor('repo', 'Find notes', 'claude', { ...defaults, mcpServerIds: ['notes'] })).toBe(first);
+    expect(tracker.requestFor('repo', 'Find notes', 'claude', defaults).idempotencyKey).not.toBe(first.idempotencyKey);
+  });
+
   it('retains initial image drafts on replay and changes creation identity when images or Fast change', () => {
     let next = 0;
     const submissions = createTaskCreationTracker(() => `intent-${++next}`);

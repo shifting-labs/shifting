@@ -4563,3 +4563,8 @@ button.agt-disc-mark:hover {
 .agt-remembered__icon { flex: none; color: var(--fg-warning); }
 .agt-remembered__text { min-width: 0; overflow-wrap: anywhere; }
 .agt-remembered__error { color: var(--fg-danger); font-size: 12px; }
+
+.agt-mcp-picker { min-width: 210px; max-height: 320px; overflow: auto; }
+.agt-mcp-picker .agt-picker__row { cursor: pointer; }
+.agt-mcp-picker .agt-picker__row small { display: block; color: var(--text-3); }
+.agt-mcp-picker .agt-mcp-note, .agt-mcp-picker > .agt-action { display: block; padding: 6px 9px; font-size: 12px; }

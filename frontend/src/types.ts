@@ -729,7 +729,27 @@ export type AutomationLevel = 'COMMIT' | 'DRAFT_PR' | 'CI_FIX' | 'REVIEW_FIX' | 
 
 export type DevelopmentAutomationDto = ReturnType<typeof agentContracts.parseDevelopmentAutomation>;
 
+export type McpServerConfig = {
+  name: string;
+  transport: 'HTTP' | 'STDIO';
+  target: string;
+  args: string[];
+  auth: 'NONE' | 'BEARER' | 'OAUTH';
+  clientId: string | null;
+  allRepositories: boolean;
+  workspaceIds: string[];
+};
+export type McpServerInput = McpServerConfig & { token?: string };
+export type McpServerAction = 'connect' | 'disconnect' | 'sign-out';
+export type McpServerDto = McpServerConfig & {
+  id: string;
+  status: 'CONNECTED' | 'DISCONNECTED' | 'AUTH_REQUIRED' | 'AUTHENTICATING' | 'ERROR' | 'CONNECTING';
+  tools: string[];
+  error: string | null;
+};
+
 export type AgentTaskDefaultsDto = {
+  mcpServerIds?: string[];
   developmentAutomation?: DevelopmentAutomationDto | null;
   model: string | null;
   effort: string | null;
@@ -2260,6 +2280,11 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   restrictCodexAccount: (laneId: string, workspaceId: string) => Promise<ModelSettingsDto>;
   removeCodexAccount: (laneId: string) => Promise<ModelSettingsDto>;
   removeModelApiKey: (alias: string) => Promise<ModelSettingsDto>;
+  getMcpServers: (workspaceId?: string) => Promise<McpServerDto[]>;
+  saveMcpServer: (id: string | null, input: McpServerInput) => Promise<McpServerDto[]>;
+  changeMcpConnection: (id: string, action: McpServerAction) => Promise<McpServerDto[]>;
+  authenticateMcpServer: (id: string) => Promise<void>;
+  removeMcpServer: (id: string) => Promise<McpServerDto[]>;
   getAgentSkills: () => Promise<AgentSkillDto[]>;
   addAgentSkill: (skill: AgentSkillInput) => Promise<AgentSkillDto[]>;
   updateAgentSkill: (id: string, skill: AgentSkillInput) => Promise<AgentSkillDto[]>;

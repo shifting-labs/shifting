@@ -131,6 +131,13 @@ public final class DeterministicAgent
         checkState(nextDevelopmentResult.compareAndSet(null, report), "a development report is already pending");
     }
 
+    public FakeAgent.FakeTurn heldProviderTurn()
+    {
+        HeldTurn held = heldTurn.get();
+        checkState(held != null, "no turn is held");
+        return held.turn();
+    }
+
     /** Answers the held turn; one a stop already ended stays ended. */
     public void completeHeldTurn()
     {

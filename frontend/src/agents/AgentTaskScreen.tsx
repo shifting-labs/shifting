@@ -1371,6 +1371,16 @@ export default function AgentTaskScreen({
         submissions.draftChanged(taskId, text, draft.attachments.map((attachment) => attachment.id));
         dispatch({ type: 'composer/changed', text });
       }}
+      onSelectMcpServers={ids => run(async current => {
+        const task = stateRef.current.task;
+        if (!task || stateRef.current.sending) return;
+        dispatch({ type: 'composer/sending', sending: true });
+        try {
+          const updated = await live().updateAgentTaskDefaults(taskId, workspaceId, task.version, { ...task.defaults, mcpServerIds: ids });
+          if (current()) applyTask(updated);
+        }
+        finally { if (currentTaskId.current === taskId && mountedRef.current) dispatch({ type: 'composer/sending', sending: false }); }
+      })}
       onSelectModel={(model, effort, serviceTier) => { void selectModel(model, effort, serviceTier); }}
       onStopServer={() => { void stopServer(); }}
       ciStopping={ciStopping}

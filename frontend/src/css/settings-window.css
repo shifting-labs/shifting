@@ -686,3 +686,17 @@
 .setw-day.is-on { border-color: light-dark(#1d1d1f, var(--dark-border-strong)); background: var(--control-strong); color: var(--control-on-strong); }
 .setw-day:disabled { opacity: 0.5; cursor: default; }
 .setw-day:focus-visible { outline: 2px solid var(--control-strong); outline-offset: 2px; }
+
+.setw-mcp-server + .setw-mcp-server { border-top: 1px solid light-dark(#ededf0, var(--dark-border-muted)); }
+.setw-mcp-server .setw-row { flex-wrap: wrap; }
+.setw-mcp-server .setw-row-main { min-width: min(100%, 185px); }
+.setw-mcp-target { display: block; overflow-wrap: anywhere; margin-bottom: 3px; }
+.setw-mcp-details, .setw-mcp-error { padding: 0 16px 13px; font-size: 12px; overflow-wrap: anywhere; }
+.setw-mcp-error { color: var(--fg-danger); }
+.setw-mcp-actions, .setw-mcp-tools { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 7px; }
+.setw-mcp-tools code { background: var(--surface-canvas); padding: 2px 4px; border-radius: 3px; }
+.setw-mcp-fields { min-width: 0; padding: 0; border: none; margin: 0; display: grid; gap: 10px; max-height: 55vh; overflow-y: auto; }
+.setw-mcp-fields select, .setw-mcp-select { max-width: 100%; font: inherit; }
+.setw-mcp-repos { display: grid; gap: 5px; }
+.setw-mcp-repos label { display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.setw-dialog-body .setw-mcp-repos input { width: auto; flex: none; }

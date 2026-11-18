@@ -14,6 +14,7 @@
 package com.bytequay.agent.core.impl;
 
 import com.bytequay.agent.core.AgentTask;
+import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnSettings;
 import com.bytequay.agent.core.BuildCacheRoots;
 import com.bytequay.agent.core.CherryPickCommands;
@@ -83,8 +84,10 @@ final class AgentSessionPolicy
         this.environment = ImmutableMap.copyOf(environment);
     }
 
-    AgentSessionContext context(AgentTask task, AgentTurnSettings settings, TaskResources resources, AgentApprovalHandler approvals)
+    AgentSessionContext context(AgentTask task, AgentTurn turn, TaskResources resources, AgentApprovalHandler approvals)
     {
+        AgentTurnSettings settings = turn.settings().orElseThrow();
+        boolean composerTurn = task.interactive() && turn.developmentOrigin().isEmpty();
         // A CI repair writes its development task's checkout; branch admission keeps the two from writing at once.
         SessionAccess access = task.taskWorktree().isPresent() && !task.ownsWorktree() && settings.permissionPolicy() != AgentPermissionPolicy.CI_AUTOFIX
                 ? SessionAccess.REVIEW_READ_ONLY : SessionAccess.FULL;
@@ -93,6 +96,10 @@ final class AgentSessionPolicy
         boolean cherryPick = settings.permissionPolicy() == AgentPermissionPolicy.CHERRY_PICK;
         boolean network = full && !cherryPick;
         boolean review = taskTools.review(taskId);
+        // Older Codex threads can receive new root-only tools through their shared MCP endpoint only while running without children.
+        boolean legacyMcp = !task.laneId().usesClaude() && composerTurn && !task.defaults().mcpServerIds().isEmpty()
+                && full && !review && settings.permissionPolicy() == AgentPermissionPolicy.AUTO
+                && task.sessionReference().stream().anyMatch(reference -> reference.contractVersion() == 1);
         AgentPermissionScope base = new AgentPermissionScope(settings.permissionPolicy(), access, review, full && taskTools.issueBound(taskId));
         // ByteQuay's command rules lead the agent's instructions and tell Claude's own reviewer what to refuse.
         AgentPermissionScope scope = AgentCommandPolicy.apply(base
@@ -112,7 +119,7 @@ final class AgentSessionPolicy
                 .withWebSearch(full && !settings.permissionPolicy().unattended())
                 // An unattended repair or cherry-pick works alone, so one agent answers for every change it makes. A review starts
                 // helpers only when it is attended in its own checkout; any other review works alone too.
-                .withNoSubagents(settings.permissionPolicy().unattended() || review && (!base.reviewReads() || !taskTools.reviewChildContext(taskId)))
+                .withNoSubagents(legacyMcp || settings.permissionPolicy().unattended() || review && (!base.reviewReads() || !taskTools.reviewChildContext(taskId)))
                 // A private review's helpers only read, so every finding it reports is the reviewer's own.
                 .withReadOnlySubagents(review)
                 // A cherry-pick may change history only by its expected fixup, so ByteQuay judges every command it runs.
@@ -123,10 +130,10 @@ final class AgentSessionPolicy
                 .withCommits(full && !review)
                 // A private review's experiments each ask before they change the checkout.
                 .withApproveEveryEdit(review));
-        TaskToolCatalog.SessionTools offered = taskTools.forSession(taskId, scope, approvals);
+        TaskToolCatalog.SessionTools offered = composerTurn ? taskTools.forSession(task, scope, approvals) : taskTools.forSession(taskId, scope, approvals);
         // App Server cannot add a root-only tool to a Codex conversation that started without one; it waits for the next conversation.
         // A session whose subagents only read resumes such a conversation alone instead, so its root-only tools stay.
-        boolean rootTools = task.laneId().usesClaude() || scope.readOnlySubagents()
+        boolean rootTools = legacyMcp || task.laneId().usesClaude() || scope.readOnlySubagents()
                 || task.sessionReference().stream().noneMatch(reference -> reference.contractVersion() == 1);
         List<Tool> tools = rootTools ? offered.tools() : offered.tools().stream().filter(Tool::subagents).collect(toImmutableList());
         String instructions = managedInstructions.apply(task) + developmentInstructions(settings);

@@ -60,6 +60,7 @@ import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.ci.CiAutofixService;
 import com.bytequay.app.context.ContextBuildService;
 import com.bytequay.app.discussion.ReviewFixService;
+import com.bytequay.app.mcp.McpServerRegistry;
 import com.bytequay.app.merge.AutoMergeService;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.service.recent.RecentTouchRecorder;
@@ -133,6 +134,7 @@ public class AgentController
     private final AgentMetricsService metricsService;
     private final LaneAgents lanes;
     private final ModelSettingsService modelSettings;
+    private final McpServerRegistry mcpServers;
     private final AppSettingsService appSettings;
     private final AgentResourceService resourceService;
     private final RecentTouchRecorder recent;
@@ -161,6 +163,7 @@ public class AgentController
             AgentMetricsService metricsService,
             LaneAgents lanes,
             ModelSettingsService modelSettings,
+            McpServerRegistry mcpServers,
             AgentResourceService resourceService,
             RecentTouchRecorder recent,
             PullRequestTaskStore pullRequestTasks,
@@ -187,6 +190,7 @@ public class AgentController
         this.completionService = requireNonNull(completionService, "completionService is null");
         this.metricsService = requireNonNull(metricsService, "metricsService is null");
         this.lanes = requireNonNull(lanes, "lanes is null");
+        this.mcpServers = requireNonNull(mcpServers, "mcpServers is null");
         this.modelSettings = requireNonNull(modelSettings, "modelSettings is null");
         this.resourceService = requireNonNull(resourceService, "resourceService is null");
         this.recent = requireNonNull(recent, "recent is null");
@@ -265,7 +269,8 @@ public class AgentController
                         request.defaults().effort(),
                         AgentPermissionPolicy.valueOf(request.defaults().permissionPolicy()),
                         request.defaults().serviceTier(),
-                        request.defaults().developmentAutomation().map(DevelopmentAutomationDto::toDomain)),
+                        request.defaults().developmentAutomation().map(DevelopmentAutomationDto::toDomain))
+                        .withMcpServerIds(request.defaults().mcpServerIds().orElse(ImmutableList.of())),
                 request.idempotencyKey(),
                 request.developmentAutomation().map(DevelopmentAutomationDto::toDomain),
                 request.issueSource(),
@@ -304,10 +309,12 @@ public class AgentController
                 request.defaults().model().orElseThrow(() -> new IllegalArgumentException("model must not be blank")),
                 request.defaults().effort(),
                 request.defaults().serviceTier());
-        // A started task keeps the automation it was created with; this update only retunes its model.
+        // A started task keeps its original automation when the user changes models or MCP servers.
         Optional<DevelopmentAutomation> automation = task.defaults().developmentAutomation();
         checkArgument(request.defaults().developmentAutomation().map(DevelopmentAutomationDto::toDomain).or(() -> automation).equals(automation),
                 "Automation settings cannot change after a task starts");
+        List<String> selected = request.defaults().mcpServerIds().orElse(task.defaults().mcpServerIds());
+        mcpServers.checkSelection(workspaceId, selected.stream().filter(idValue -> !task.defaults().mcpServerIds().contains(idValue)).collect(toImmutableList()));
         return taskResponse(taskService.updateDefaults(new UpdateAgentTaskDefaultsCommand(
                 id,
                 request.expectedVersion(),
@@ -316,7 +323,7 @@ public class AgentController
                         request.defaults().effort(),
                         AgentPermissionPolicy.valueOf(request.defaults().permissionPolicy()),
                         request.defaults().serviceTier(),
-                        automation))));
+                        automation).withMcpServerIds(selected))));
     }
 
     @PatchMapping("/tasks/{taskId}")

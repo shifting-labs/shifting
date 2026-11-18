@@ -52,6 +52,7 @@ import com.bytequay.agent.spi.ProviderTurnRef;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.backport.BackportChainService;
 import com.bytequay.app.git.command.GitCommandRunner;
+import com.bytequay.app.mcp.McpServerRegistry;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.service.settings.AgentModelSetting;
 import com.bytequay.app.service.settings.AgentModelType;
@@ -198,7 +199,7 @@ class TestRelatedWorkspaceWork
             taskData.put(target.id(), target);
             return target;
         });
-        creator = new InteractiveAgentTaskCreator(taskService, turnService, lanes, models, repositories, provisioning,
+        creator = new InteractiveAgentTaskCreator(taskService, turnService, lanes, models, mock(McpServerRegistry.class), repositories, provisioning,
                 mock(ManagedWorktreeService.class, withSettings().mockMaker(INLINE)), git, appSettings, new AgentTaskStartupProgress(), mock(PullRequestStore.class), hosting);
         when(turnService.start(any())).thenAnswer(call -> {
             StartAgentTurnCommand request = call.getArgument(0);

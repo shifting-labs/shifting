@@ -15,7 +15,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import {
   BookMarked, Bot, ChevronDown, ChevronLeft, ChevronRight, CircleDot, CircleUser, FileText, FlaskConical, GitBranch, Globe, History, House, KeyRound,
   Keyboard, LayoutDashboard, LayoutGrid, ListChecks, LoaderCircle, PanelLeft, ScrollText, Search, Settings, SquareCheck, SquareLibrary,
-  Pin, Smartphone, Sparkles, Sun, Tags, ToggleRight, TriangleAlert, Users,
+  Pin, Plug, Smartphone, Sparkles, Sun, Tags, ToggleRight, TriangleAlert, Users,
 } from 'lucide-react';
 import UsageMeter from './usage/UsageMeter';
 import UpdateButton from './updates/UpdateButton';
@@ -58,6 +58,7 @@ const SETTINGS_ICONS: Record<SettingsSection, ReactNode> = {
   models: <Sparkles size={16} strokeWidth={1.7} aria-hidden="true" />,
   workflow: <ListChecks size={16} strokeWidth={1.7} aria-hidden="true" />,
   features: <ToggleRight size={16} strokeWidth={1.7} aria-hidden="true" />,
+  mcp: <Plug size={16} strokeWidth={1.7} aria-hidden="true" />,
   skills: <SquareLibrary size={16} strokeWidth={1.7} aria-hidden="true" />,
   rules: <ScrollText size={16} strokeWidth={1.7} aria-hidden="true" />,
   jira: <JiraIcon size={16} />,

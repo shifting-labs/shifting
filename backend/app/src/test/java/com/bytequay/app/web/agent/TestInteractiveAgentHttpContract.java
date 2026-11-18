@@ -115,7 +115,7 @@ class TestInteractiveAgentHttpContract
                 "workspace-1",
                 "Review the pull request",
                 "codex",
-                new InteractiveAgentHttpContract.TaskDefaults(Optional.of("gpt-5.6-codex"), Optional.of("high"), "AUTO", Optional.empty(), Optional.empty()),
+                new InteractiveAgentHttpContract.TaskDefaults(Optional.of("gpt-5.6-codex"), Optional.of("high"), "AUTO", Optional.empty(), Optional.empty(), Optional.empty()),
                 "create-key", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()));
 
         assertThat(request.fieldNames()).toIterable()
@@ -152,15 +152,16 @@ class TestInteractiveAgentHttpContract
         assertThat(json.path("initialTurnId").asText()).isEqualTo("first-turn");
         assertThat(json.has("source")).isFalse();
         assertThat(json.has("repo")).isFalse();
+        var defaults = new InteractiveAgentHttpContract.TaskDefaults(Optional.of("model"), Optional.empty(), "AUTO", Optional.empty(), Optional.empty(), Optional.empty());
         assertThatThrownBy(() -> new InteractiveAgentHttpContract.CreateTaskRequest(
                 TaskId.random().toString(), "workspace", "Implement", "codex",
-                new InteractiveAgentHttpContract.TaskDefaults(Optional.of("model"), Optional.empty(), "AUTO", Optional.empty(), Optional.empty()), "key", Optional.empty(),
+                defaults, "key", Optional.empty(),
                 Optional.of(new IssueSourceInput(7, 7, Instant.EPOCH, Optional.empty())),
                 Optional.of(new JiraSourceInput("connection", "cloud", "10001", "APP-7", source.title(), source.body(), Instant.EPOCH, Optional.empty())), Optional.empty()))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("only one issue source");
         assertThatThrownBy(() -> new InteractiveAgentHttpContract.CreateTaskRequest(
                 TaskId.random().toString(), "workspace", "Implement", "codex",
-                new InteractiveAgentHttpContract.TaskDefaults(Optional.of("model"), Optional.empty(), "AUTO", Optional.empty(), Optional.empty()), "key", Optional.empty(),
+                defaults, "key", Optional.empty(),
                 Optional.of(new IssueSourceInput(7, 7, Instant.EPOCH, Optional.empty())), Optional.empty(), Optional.of("work-item")))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("from its source");
     }
@@ -173,7 +174,7 @@ class TestInteractiveAgentHttpContract
                 "workspace-1",
                 "Task",
                 "codex",
-                new InteractiveAgentHttpContract.TaskDefaults(Optional.empty(), Optional.empty(), "AUTO", Optional.empty(), Optional.empty()),
+                new InteractiveAgentHttpContract.TaskDefaults(Optional.empty(), Optional.empty(), "AUTO", Optional.empty(), Optional.empty(), Optional.empty()),
                 "create-key", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("model");
@@ -182,7 +183,7 @@ class TestInteractiveAgentHttpContract
                 "workspace-1",
                 "Task",
                 "codex",
-                new InteractiveAgentHttpContract.TaskDefaults(Optional.of("gpt-5.6-codex"), Optional.empty(), "CI_AUTOFIX", Optional.empty(), Optional.empty()),
+                new InteractiveAgentHttpContract.TaskDefaults(Optional.of("gpt-5.6-codex"), Optional.empty(), "CI_AUTOFIX", Optional.empty(), Optional.empty(), Optional.empty()),
                 "create-key", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("AUTO");
@@ -192,7 +193,7 @@ class TestInteractiveAgentHttpContract
     void guardsDefaultsUpdatesWithAVersionAndTheSamePermissionRule()
     {
         InteractiveAgentHttpContract.TaskDefaults defaults = new InteractiveAgentHttpContract.TaskDefaults(
-                Optional.of("gpt-5.6-codex"), Optional.of("high"), "AUTO", Optional.empty(), Optional.empty());
+                Optional.of("gpt-5.6-codex"), Optional.of("high"), "AUTO", Optional.empty(), Optional.empty(), Optional.empty());
 
         // Without a version a stale screen could overwrite a change it never saw.
         assertThatThrownBy(() -> new InteractiveAgentHttpContract.UpdateDefaultsRequest(-1, defaults))
@@ -202,7 +203,7 @@ class TestInteractiveAgentHttpContract
         // An update must not be a way around the rule creation enforces.
         assertThatThrownBy(() -> new InteractiveAgentHttpContract.UpdateDefaultsRequest(
                 0,
-                new InteractiveAgentHttpContract.TaskDefaults(Optional.of("gpt-5.6-codex"), Optional.empty(), "CI_AUTOFIX", Optional.empty(), Optional.empty())))
+                new InteractiveAgentHttpContract.TaskDefaults(Optional.of("gpt-5.6-codex"), Optional.empty(), "CI_AUTOFIX", Optional.empty(), Optional.empty(), Optional.empty())))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("AUTO");
     }

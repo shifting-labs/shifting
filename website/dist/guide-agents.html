@@ -47,6 +47,7 @@
             ><a href="lab-guide.html">ByteQuay Lab</a
             ><span class="mini-label doc-on-page">On this page</span
             ><a href="#models">Choose your model</a
+            ><a href="#mcp-servers">Use an MCP server</a
             ><a href="#claude-accounts">Claude Code accounts</a
             ><a href="#codex-accounts">Codex accounts</a
             ><a href="#codex-gateways">Codex gateways</a
@@ -88,6 +89,25 @@
             <p>
               Keys are stored encrypted on your Mac.
             </p>
+          </section>
+          <section id="mcp-servers">
+            <h2>Use an MCP server in a task</h2>
+            <ol>
+              <li>Open <strong>Settings → Agents → MCP servers</strong> and choose <strong>Add server</strong>.</li>
+              <li>For a remote server, enter its Streamable HTTP URL and choose browser sign-in, a bearer token,
+                or no authentication. For a local server, enter the executable and one argument per line.
+                Connecting starts the command on your Mac.</li>
+              <li>Choose <strong>All repositories</strong> or <strong>Selected repositories</strong>.
+                An empty selection keeps the server private to Settings. Save the server, then choose
+                <strong>Authenticate</strong> or <strong>Connect</strong> when prompted.</li>
+              <li>Once connected, choose <strong>Use in composer</strong>, or open <strong>MCP</strong> in a
+                new or existing task. Select the server for that conversation and send your request with
+                Claude Code, Codex, or a DeepSeek API key. Each tool call shows the server, tool, and arguments
+                for you to approve or deny.</li>
+            </ol>
+            <p>Open <strong>Details</strong> in Settings to see discovered tools, edit repository access,
+              reconnect, or disconnect. Disconnecting keeps the saved credentials. For a browser-authenticated
+              server, <strong>Sign out</strong> clears its saved tokens.</p>
           </section>
           <section id="claude-accounts">
             <h2>Keep Claude Code accounts separate</h2>

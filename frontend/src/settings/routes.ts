@@ -20,6 +20,7 @@ export type SettingsSection =
   | 'browser'
   | 'shortcuts'
   | 'models'
+  | 'mcp'
   | 'skills'
   | 'rules'
   | 'workflow'
@@ -77,6 +78,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     slug: 'models',
     rows: ['Development', 'Review', 'Providers', 'API keys', 'Add API key'],
   },
+  { section: 'mcp', group: 'Agents', label: 'MCP servers', slug: 'mcp', rows: ['Add server', 'Authenticate', 'Connect', 'Repository access'] },
   { section: 'skills', group: 'Agents', label: 'Skills', slug: 'skills', rows: ['Your instructions', 'Add skill'] },
   { section: 'rules', group: 'Agents', label: 'Rules', slug: 'rules', rows: ['Active rules', 'Learning and suggestions', 'Paste a rule', 'Activate rule'] },
   {

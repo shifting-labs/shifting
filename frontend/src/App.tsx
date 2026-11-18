@@ -192,6 +192,8 @@ function AppContent() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   // A null workspace is every workspace's tasks, from a page outside one.
   const [taskSwitcher, setTaskSwitcher] = useState<{ workspaceId: string | null; activeTaskId: string | null } | null>(null);
+  const [mcpLaunch, setMcpLaunch] = useState<{ workspaceId: string; serverId: string } | null>(null);
+  const takeMcpLaunch = useCallback(() => setMcpLaunch(null), []);
   const [composerFocus, setComposerFocus] = useState<{ route: string; workspaceId?: string } | null>(null);
   const [pageComposerFocus, setPageComposerFocus] = useState(false);
   const [fullScreen, setFullScreen] = useState(false);
@@ -858,6 +860,8 @@ function AppContent() {
               initialAgentTaskId={initialAgentTaskId}
               initialAgentReviewId={initialAgentReviewId}
               initialCherryPickId={initialCherryPickId}
+              mcpServerId={mcpLaunch?.workspaceId === workspace.id ? mcpLaunch.serverId : undefined}
+              onMcpLaunchTaken={takeMcpLaunch}
               browserOpen={browserOpen}
               onSelectPullRequest={selectWorkspacePullRequest}
               onSelectAgentTask={selectAgentTask}
@@ -867,7 +871,13 @@ function AppContent() {
           {settingsPage !== null && (
           <SettingsWindow
             section={settingsPage}
-            workspace={settingsWorkspace}
+            workspace={settingsWorkspace} workspaces={settingsWorkspaces}
+            onUseMcpServer={(workspaceId, serverId) => {
+              const route = workspaceRoute(workspaceId, 'tasks');
+              setMcpLaunch({ workspaceId, serverId });
+              navigateTo(route, 'push');
+              setComposerFocus({ route, workspaceId });
+            }}
             onWorkspacesChanged={() => { setSettingsWorkspaceId(null); loadSettingsWorkspaces(); }}
           />
         )}

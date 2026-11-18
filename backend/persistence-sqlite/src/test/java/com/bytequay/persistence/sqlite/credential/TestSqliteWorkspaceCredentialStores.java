@@ -13,9 +13,12 @@
  */
 package com.bytequay.persistence.sqlite.credential;
 
+import com.bytequay.core.domain.McpServerConfig;
 import com.bytequay.core.domain.ModelApiKey;
 import com.bytequay.core.store.JiraConnectionStore;
+import com.bytequay.core.store.McpServerStore;
 import com.bytequay.persistence.sqlite.config.SqlitePersistenceConfiguration;
+import com.google.common.collect.ImmutableList;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,6 +30,7 @@ import org.springframework.test.context.DynamicPropertySource;
 
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -52,6 +56,12 @@ class TestSqliteWorkspaceCredentialStores
     private ModelApiKeyJpaRepository apiKeyRows;
 
     @Autowired
+    private McpServerStore mcpServers;
+
+    @Autowired
+    private McpServerJpaRepository mcpServerRows;
+
+    @Autowired
     private CredentialCipher cipher;
 
     @Autowired
@@ -64,6 +74,23 @@ class TestSqliteWorkspaceCredentialStores
         registry.add("spring.datasource.driver-class-name", () -> "org.sqlite.JDBC");
         registry.add("spring.jpa.database-platform", () -> "com.bytequay.persistence.sqlite.config.SqliteDialect");
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "update");
+    }
+
+    @Test
+    void mcpCredentialsAreEncryptedAndRemovedWithTheServer()
+    {
+        McpServerConfig config = new McpServerConfig("Docs", McpServerConfig.Transport.HTTP, "https://example.test/mcp", ImmutableList.of(),
+                McpServerConfig.Auth.OAUTH, Optional.of("desktop"), false, ImmutableList.of("repo"));
+        mcpServers.save("docs", config, true, Optional.of("example-refresh-token"));
+        mcpServerRows.flush();
+        entityManager.clear();
+        assertThat(mcpServers.list()).containsExactly(new McpServerStore.Saved("docs", config, true, true));
+        assertThat(mcpServerRows.findById("docs").orElseThrow().getCiphertext()).doesNotContain("example-refresh-token");
+        assertThat(mcpServers.credential("docs")).contains("example-refresh-token");
+        mcpServers.save("docs", config, false, Optional.empty());
+        assertThat(mcpServers.credential("docs")).isEmpty();
+        mcpServers.delete("docs");
+        assertThat(mcpServers.list()).isEmpty();
     }
 
     @Test

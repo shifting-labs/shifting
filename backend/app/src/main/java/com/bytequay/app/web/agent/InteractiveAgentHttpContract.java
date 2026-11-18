@@ -226,7 +226,8 @@ final class InteractiveAgentHttpContract
                 defaults.effort(),
                 defaults.permissionPolicy().name(),
                 defaults.serviceTier(),
-                defaults.developmentAutomation().map(DevelopmentAutomationDto::from));
+                defaults.developmentAutomation().map(DevelopmentAutomationDto::from),
+                Optional.of(defaults.mcpServerIds()));
     }
 
     static TurnSettings settings(AgentTurnSettings settings)
@@ -310,10 +311,12 @@ final class InteractiveAgentHttpContract
             Optional<String> effort,
             String permissionPolicy,
             Optional<String> serviceTier,
-            Optional<DevelopmentAutomationDto> developmentAutomation)
+            Optional<DevelopmentAutomationDto> developmentAutomation,
+            Optional<List<String>> mcpServerIds)
     {
         TaskDefaults
         {
+            mcpServerIds = mcpServerIds.map(ImmutableList::copyOf);
             requireNonNull(developmentAutomation, "developmentAutomation is null");
             checkOptionalText(model, "model");
             checkOptionalText(effort, "effort");

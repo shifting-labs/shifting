@@ -1341,7 +1341,7 @@ export function ConversationComposer({
   value, onChange, onSend, onStop, onSteer, onQueue, onEditQueued, running, sending, disabled,
   sendEnabled, steerEnabled, queueEnabled, models, model, effort, serviceTier, provider = '',
   onSelectModel, providers, laneId, onSelectProvider, onAttach, attachEnabled = false,
-  attachTitle = 'Image attachments are unavailable', attachments = [], previews = {}, onRemoveAttachment, footer, automation,
+  attachTitle = 'Image attachments are unavailable', attachments = [], previews = {}, onRemoveAttachment, footer, automation, mcp,
   composerRef, onPaste, connection, closing = false, mentions = false, routedToCi = false, ciMessageHint,
   placeholder = "Let's ship something",
   steerTitle = 'Sends into the running turn now', queueTitle = 'Runs after this turn finishes',
@@ -1377,6 +1377,7 @@ export function ConversationComposer({
   onRemoveAttachment?: (attachmentId: string) => void;
   footer?: React.ReactNode;
   automation?: React.ReactNode;
+  mcp?: React.ReactNode;
   composerRef?: React.Ref<HTMLTextAreaElement>;
   onPaste?: React.ClipboardEventHandler<HTMLTextAreaElement>;
   placeholder?: string;
@@ -1492,7 +1493,7 @@ export function ConversationComposer({
         {/* Without the controls the row still keeps send and stop at its end, where they are with them. */}
         {turnControls ? <ComposerModelControls models={models} model={model} effort={effort} serviceTier={serviceTier} provider={provider}
           providers={providers} laneId={laneId} onSelectProvider={onSelectProvider} onSelectModel={onSelectModel}
-          disabled={sending || disabled || closing} modelLabel="Model and effort for the next message" automation={automation}
+          disabled={sending || disabled || closing} modelLabel="Model and effort for the next message" automation={automation} mcp={mcp}
           onAttach={onAttach} attachEnabled={attachEnabled} attachTitle={attachTitle} /> : <span className="agt-spacer" />}
         {turnControls && running && !routedToCi && value.trim() !== '' && <>
           <button type="button" className="agt-steer" disabled={!steerEnabled} title={steerTitle} onClick={onSteer}>Steer</button>
