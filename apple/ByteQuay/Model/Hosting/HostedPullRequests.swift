@@ -193,7 +193,8 @@ enum HostedPullRequests {
       let thread = event.thread.map(readThread)
       // Hosts name events with strings; a stable number per page position is enough for display.
       return ReadPREvent(id: Int64((index - 1) * 1000 + offset + 1), event: event.event, actor: event.actor, at: event.at.map(millis), body: body,
-                         thread: thread, truncated: shortened, subject: event.subject, reactions: Array(event.reactions.prefix(8)), review: event.review)
+                         thread: thread, truncated: shortened, subject: event.subject, reactions: Array(event.reactions.prefix(8)), review: event.review,
+                         association: event.association.map { String($0.prefix(32)) })
     }
     // Every page reads the threads; the first keeps them, for the files' diffs.
     return ReadPRDiscussion(version: 1, generatedAt: millis(now), workspaceID: repository.workspace.id, hostingAccountID: repository.accountID,

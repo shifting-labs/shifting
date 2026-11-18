@@ -225,6 +225,31 @@ final class PullRequestUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
   }
 
+  /// A filter on shows "≡ 1", whose menu clears every filter; a member's comment carries its badge.
+  @MainActor
+  func testFilterCountClearsAndCommentsBadgeMembers() {
+    let app = XCUIApplication()
+    app.launchArguments = ["--ui-sample", "--ui-screen", "prs"]
+    app.launch()
+    let open = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Open")).firstMatch
+    XCTAssertTrue(open.waitForExistence(timeout: 10))
+    XCTAssertFalse(app.buttons["1 filter"].exists)
+    open.tap()
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Closed")).firstMatch.tap()
+    let count = app.buttons["1 filter"]
+    XCTAssertTrue(count.waitForExistence(timeout: 5))
+    count.tap()
+    app.buttons["Clear all filters"].tap()
+    // Cleared: the state chip reads Open again and the count is gone.
+    XCTAssertTrue(app.buttons["Open"].waitForExistence(timeout: 3))
+    XCTAssertFalse(count.exists)
+    app.terminate()
+
+    app.launchArguments = ["--ui-sample", "--ui-screen", "pr-145"]
+    app.launch()
+    XCTAssertTrue(app.staticTexts["Member"].waitForExistence(timeout: 10))
+  }
+
   /// A long conversation waits behind Load more; Files reads every page, so its count and list are whole.
   @MainActor
   func testLongPullRequestsLoadEveryPage() {

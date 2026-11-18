@@ -167,6 +167,8 @@ struct ReadPREvent: Decodable, Equatable, Sendable {
   var reactions: [HostingReaction]?
   /// Read from the host on this iPhone only: the review it belongs to, its own id on a review.
   var review: String?
+  /// Read from the host on this iPhone only: GitHub's word for the author's place in the repository.
+  var association: String?
 
   fileprivate func validate() throws {
     try ReadBounds.positive(id)
@@ -179,6 +181,9 @@ struct ReadPREvent: Decodable, Equatable, Sendable {
     try thread?.validate()
     if let subject {
       try ReadBounds.text(subject, 256)
+    }
+    if let association {
+      try ReadBounds.text(association, 32)
     }
     guard (reactions?.count ?? 0) <= 8 else { throw PairingError.invalidData }
   }

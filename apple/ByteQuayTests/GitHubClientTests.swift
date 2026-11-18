@@ -109,7 +109,7 @@ struct GitHubClientTests {
   @Test func searchesIssuesAndReadsOneWithItsLatestComments() async throws {
     let issue = """
     {"number": 8, "title": "Show an estimated date", "state": "CLOSED", "updatedAt": "2033-05-18T03:33:20Z", "author": {"login": "author-user"},
-     "repository": {"nameWithOwner": "example/project"}, "labels": {"nodes": [{"name": "bug"}]}, "comments": {"totalCount": 2}
+     "repository": {"nameWithOwner": "example/project"}, "labels": {"nodes": [{"name": "bug"}]}, "comments": {"totalCount": 2}, "linked": {"totalCount": 1}
     """
     let token = HostingStub.route { request in
       if (request.json?["variables"] as? [String: Any])?["terms"] != nil {
@@ -124,7 +124,7 @@ struct GitHubClientTests {
     #expect(variables["terms"] as? String == "is:issue is:closed mentions:@me repo:example/project date sort:updated-desc")
     let found = try #require(page.issues.first)
     #expect(page.next == "page-2" && found.repository == "example/project" && found.number == 8 && found.closed && found.author == "author-user")
-    #expect(found.labels == ["bug"] && found.comments == 2)
+    #expect(found.labels == ["bug"] && found.comments == 2 && found.linkedPullRequests == 1)
     #expect(GitHubClient.terms(HostingIssueSearch(repositories: ["a/b"])) == "is:issue is:open assignee:@me repo:a/b sort:updated-desc")
     let detail = try await client(token).issue(repository: "example/project", number: 8)
     #expect(detail.issue == found && detail.body == "Steps" && detail.url == "https://github.com/example/project/issues/8")

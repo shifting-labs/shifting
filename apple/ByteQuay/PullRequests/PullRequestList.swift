@@ -70,21 +70,16 @@ struct PullRequestList: View {
       .padding(.top, 10)
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: 8) {
+          // As GitHub's "≡ N": how many filters are on, and Clear all.
+          if filterCount > 0 {
+            FilterChip(label: String(filterCount), icon: "list-filter", on: true, chevron: false) { clearMenu() }
+              .accessibilityLabel(filterCount == 1 ? String(localized: "1 filter") : String(localized: "\(filterCount) filters"))
+          }
           if list != .recent {
             FilterChip(label: closed ? String(localized: "Closed") : String(localized: "Open"), on: closed) { stateMenu() }
           }
           FilterChip(label: chosenRepository?.name ?? String(localized: "Repository"), on: repository != nil) { repositoryMenu(feed) }
           FilterChip(label: chosenCircle?.name ?? String(localized: "Circle"), icon: "users", on: circle != nil) { circleMenu(feed) }
-          if filtered {
-            Button("Clear") {
-              closed = false
-              repository = nil
-              circle = nil
-              query = ""
-            }
-            .bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.brandText)
-            .padding(.horizontal, 12).frame(minHeight: 44)
-          }
         }
         .padding(.horizontal, 16)
       }
@@ -174,7 +169,23 @@ struct PullRequestList: View {
   }
 
   private var filtered: Bool {
-    closed || repository != nil || circle != nil || !query.trimmingCharacters(in: .whitespaces).isEmpty
+    filterCount > 0
+  }
+
+  /// The state, repository, Circle and search words, each counted once when set.
+  private var filterCount: Int {
+    [closed, repository != nil, circle != nil, !query.trimmingCharacters(in: .whitespaces).isEmpty].count(where: \.self)
+  }
+
+  private func clearMenu() {
+    overlays.alert(filterCount == 1 ? String(localized: "1 filter") : String(localized: "\(filterCount) filters"), actions: [
+      .init(title: String(localized: "Clear all filters"), icon: "x") {
+        closed = false
+        repository = nil
+        circle = nil
+        query = ""
+      },
+    ])
   }
 
   private var emptyText: LocalizedStringKey {

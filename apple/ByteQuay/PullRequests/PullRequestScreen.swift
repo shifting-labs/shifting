@@ -1033,6 +1033,8 @@ struct CommentCard<Footer: View>: View {
   var path: String?
   /// Opens the file's diff at the comment's line, from the path.
   var openPath: (() -> Void)?
+  /// The author's place in the repository, such as Member, as GitHub badges it.
+  var badge: String?
   let text: String
   @ViewBuilder let footer: Footer
 
@@ -1041,6 +1043,11 @@ struct CommentCard<Footer: View>: View {
       HStack(spacing: 8) {
         Avatar(repository: repository, login: author, size: 24)
         (Text(author).fontWeight(.semibold) + Text(" · \(time)").foregroundColor(BQ.fg2)).bqFont(14, 19, relativeTo: .subheadline)
+        if let badge {
+          Spacer(minLength: 4)
+          Text(badge).bqFont(12, 16, weight: .medium, relativeTo: .caption).foregroundStyle(BQ.fg2).lineLimit(1)
+            .padding(.horizontal, 8).padding(.vertical, 1).overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+        }
       }
       if let path {
         if let openPath {
@@ -1087,7 +1094,7 @@ struct PullRequestTimeline: View {
           } else if event.event == "review_comment" {
             ReviewCommentEntry(event: event, request: request, time: time(event), openThread: openThread)
           } else if let comment = Self.comment(event) {
-            CommentCard(repository: request.repository, author: event.actor ?? "?", time: time(event), text: comment) {
+            CommentCard(repository: request.repository, author: event.actor ?? "?", time: time(event), badge: Self.association(event.association), text: comment) {
               if let subject = event.subject {
                 ReactionRow(subject: subject, reactions: event.reactions ?? [], request: request)
               }
@@ -1116,7 +1123,9 @@ struct PullRequestTimeline: View {
       if !event.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !comments.isEmpty {
         VStack(alignment: .leading, spacing: 8) {
           if !event.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            CommentCard(repository: request.repository, author: event.actor ?? "?", time: time(event), text: event.body) {
+            CommentCard(repository: request.repository, author: event.actor ?? "?", time: time(event), badge: Self.association(event.association),
+                        text: event.body)
+            {
               if let subject = event.subject {
                 ReactionRow(subject: subject, reactions: event.reactions ?? [], request: request)
               }
@@ -1217,6 +1226,18 @@ private struct ReviewCommentEntry: View {
 }
 
 extension PullRequestTimeline {
+  /// GitHub's author association in words; none for someone outside the repository.
+  static func association(_ value: String?) -> String? {
+    switch value {
+    case "OWNER": String(localized: "Owner")
+    case "MEMBER": String(localized: "Member")
+    case "COLLABORATOR": String(localized: "Collaborator")
+    case "CONTRIBUTOR": String(localized: "Contributor")
+    case "FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER": String(localized: "First-time contributor")
+    default: nil
+    }
+  }
+
   /// Back-to-back review requests by one person within five minutes read as one line naming everyone asked, as on the host.
   static func grouped(_ events: [ReadPREvent]) -> [(event: ReadPREvent, reviewers: [String])] {
     var rows: [(event: ReadPREvent, reviewers: [String])] = []

@@ -63,6 +63,8 @@ struct WorkItemSummary: Identifiable, Hashable, Sendable {
   var updatedAt: Date?
   /// Tasks the Mac started from this item.
   var taskIDs: [String] = []
+  /// A host issue's open pull requests that close it.
+  var linkedPullRequests: Int?
   var scopedID: String {
     "\(macID.uuidString)/\(id)"
   }

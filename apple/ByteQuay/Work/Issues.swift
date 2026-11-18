@@ -235,7 +235,8 @@ extension WorkItemSummary {
     guard let repository = repositories.first(where: { $0.workspace.repository.caseInsensitiveCompare(issue.repository) == .orderedSame }) else { return nil }
     self.init(id: "issue:\(issue.repository)#\(issue.number)", macID: macID, title: issue.title, repository: issue.repository, summary: "", sourceLabel: "ISSUE",
               statusLabel: issue.closed ? "DONE" : "OPEN", source: repository.workspace.provider == "GITLAB" ? .gitlab : .github, ref: "#\(issue.number)",
-              author: issue.author, labels: issue.labels, comments: issue.comments, workspaceID: repository.workspace.id, updatedAt: issue.updatedAt)
+              author: issue.author, labels: issue.labels, comments: issue.comments, workspaceID: repository.workspace.id, updatedAt: issue.updatedAt,
+              linkedPullRequests: issue.linkedPullRequests)
   }
 
   /// A GitHub or GitLab issue's number.
@@ -297,6 +298,12 @@ struct IssueRow: View {
               Text(String(comments))
             }
           }
+          if let linked = item.linkedPullRequests, linked > 0 {
+            HStack(spacing: 4) {
+              DesignIcon("git-pull-request", size: 14)
+              Text(String(linked))
+            }
+          }
           ForEach(item.labels, id: \.self) { label in
             Text(label).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg).padding(.horizontal, 8).padding(.vertical, 1)
               .overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
@@ -320,7 +327,9 @@ struct IssueRow: View {
     .contentShape(Rectangle())
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("\(item.isClosed ? String(localized: "Closed") : String(localized: "Open")) \(icon.host) \(item.ref ?? ""): \(item.title)")
-    .accessibilityValue(mac.name)
+    .accessibilityValue([item.linkedPullRequests.flatMap { $0 == 0 ? nil : $0 == 1 ? String(localized: "1 linked pull request")
+        : String(localized: "\($0) linked pull requests")
+    }, mac.name].compactMap(\.self).joined(separator: ", "))
   }
 }
 

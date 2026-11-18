@@ -97,6 +97,8 @@ struct HostingIssue: Equatable, Sendable {
   let updatedAt: Date
   var labels: [String] = []
   var comments: Int?
+  /// Open pull requests that close it.
+  var linkedPullRequests: Int?
 }
 
 struct HostingIssuePage: Equatable, Sendable {
@@ -235,6 +237,8 @@ struct HostingEvent: Equatable, Sendable {
   var reactions: [HostingReaction] = []
   /// The review it belongs to: a review's own id on the review, its id on each of its line comments.
   var review: String?
+  /// GitHub's word for the author's place in the repository, such as MEMBER or CONTRIBUTOR.
+  var association: String?
 }
 
 /// One emoji's reactions: `content` is GitHub's name, such as `THUMBS_UP`.

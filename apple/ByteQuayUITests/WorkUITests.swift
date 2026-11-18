@@ -48,8 +48,13 @@ final class WorkUITests: XCTestCase {
       capture("Circle menu · \(suffix)")
       app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Mobile")).firstMatch.tap()
       XCTAssertTrue(app.staticTexts["No matches"].waitForExistence(timeout: 3))
-      reach(app.buttons["Clear"], from: app.buttons["Mobile"])
-      app.buttons["Clear"].tap()
+      // The filter count leads the chips; its menu clears them.
+      let filters = app.buttons["1 filter"]
+      for _ in 0 ..< 3 where filters.frame.minX < app.frame.minX {
+        app.buttons["Mobile"].swipeRight()
+      }
+      filters.tap()
+      app.buttons["Clear all filters"].tap()
       XCTAssertTrue(cache.waitForExistence(timeout: 3))
       reach(app.buttons["Recent"], from: app.buttons["Review requested"])
       app.buttons["Recent"].tap()

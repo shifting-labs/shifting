@@ -535,7 +535,8 @@ extension SampleData {
                     thread: path.map { ReadPRThread(path: $0, line: $0 == "src/tax/rates.ts" ? 16 : nil, side: nil, resolved: false, outdated: false,
                                                     comments: [ReadPRComment(id: nil, actor: who, at: nil, body: body, truncated: false)], truncated: false) },
                     truncated: false, subject: ["commented", "review_comment"].contains(kind) ? "sample-\(pull.number)-\(id)" : nil,
-                    reactions: kind == "commented" ? [HostingReaction(content: "THUMBS_UP", count: 2, mine: false), HostingReaction(content: "ROCKET", count: 1, mine: true)] : [])
+                    reactions: kind == "commented" ? [HostingReaction(content: "THUMBS_UP", count: 2, mine: false), HostingReaction(content: "ROCKET", count: 1, mine: true)] : [],
+                    association: kind == "commented" ? "MEMBER" : nil)
       }
       var events = [event(1, "committed", pull.author, 120, String(fact.commits), nil)]
       switch pull.number {

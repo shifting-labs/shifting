@@ -132,7 +132,10 @@ struct GitHubClient: HostingClient {
       + ["sort:updated-desc"]).joined(separator: " ")
   }
 
-  private static let issueRow = "number title state updatedAt author { login } repository { nameWithOwner } labels(first: 5) { nodes { name } } comments { totalCount }"
+  private static let issueRow = """
+  number title state updatedAt author { login } repository { nameWithOwner } labels(first: 5) { nodes { name } } comments { totalCount }
+  linked: closedByPullRequestsReferences { totalCount }
+  """
 
   static func terms(_ search: HostingPullRequestSearch) -> String {
     var terms = ["is:pr", search.closed ? "is:closed" : "is:open"]
@@ -211,8 +214,8 @@ struct GitHubClient: HostingClient {
             pageInfo { hasNextPage endCursor }
             nodes {
               __typename
-              ... on IssueComment { id author { login } createdAt body \(Self.reactions) }
-              ... on PullRequestReview { id author { login } submittedAt createdAt state body \(Self.reactions)
+              ... on IssueComment { id author { login } authorAssociation createdAt body \(Self.reactions) }
+              ... on PullRequestReview { id author { login } authorAssociation submittedAt createdAt state body \(Self.reactions)
                 comments(first: 30) { nodes { id path line outdated body author { login } \(Self.reactions) } } }
               ... on ReviewRequestedEvent { id actor { login } createdAt requestedReviewer { ... on User { login } ... on Team { slug } } }
               ... on MergedEvent { id actor { login } createdAt }
@@ -612,6 +615,7 @@ struct GitHubClient: HostingClient {
       let repository: Repository?
       let labels: Connection<Name>?
       let comments: Total?
+      let linked: Total?
       let body: String?
       let url: String?
       let thread: Connection<Comment>?
@@ -622,7 +626,8 @@ struct GitHubClient: HostingClient {
       var issue: HostingIssue? {
         guard let repository else { return nil }
         return HostingIssue(repository: repository.nameWithOwner, number: number, title: title, author: author?.login ?? "ghost", closed: state != "OPEN",
-                            updatedAt: updatedAt, labels: (labels?.nodes ?? []).compactMap { $0?.name }, comments: comments?.totalCount)
+                            updatedAt: updatedAt, labels: (labels?.nodes ?? []).compactMap { $0?.name }, comments: comments?.totalCount,
+                            linkedPullRequests: linked?.totalCount)
       }
     }
 
@@ -810,16 +815,17 @@ struct GitHubClient: HostingClient {
       let comments: Connection<ReviewComment>?
       let requestedReviewer: Reviewer?
       let reactionGroups: [Group]?
+      let authorAssociation: String?
 
       func events(resolved: Set<String>) -> [HostingEvent] {
         guard let id else { return [] }
         switch __typename {
         case "IssueComment":
           return [HostingEvent(id: id, event: "commented", actor: author?.login, at: createdAt, body: body ?? "", thread: nil, subject: id,
-                               reactions: Group.reactions(reactionGroups))]
+                               reactions: Group.reactions(reactionGroups), association: authorAssociation)]
         case "PullRequestReview":
           let review = HostingEvent(id: id, event: state?.lowercased() ?? "reviewed", actor: author?.login, at: submittedAt ?? createdAt, body: body ?? "", thread: nil,
-                                    subject: id, reactions: Group.reactions(reactionGroups), review: id)
+                                    subject: id, reactions: Group.reactions(reactionGroups), review: id, association: authorAssociation)
           // Each inline comment becomes its own thread entry, so the discussion reads like the host's conversation view.
           let threads = (comments?.nodes ?? []).compactMap(\.self).map { comment in
             HostingEvent(id: comment.id, event: "review_comment", actor: comment.author?.login, at: submittedAt ?? createdAt, body: "",

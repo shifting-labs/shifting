@@ -84,17 +84,18 @@ struct GitLabClient: HostingClient {
     let userNotesCount: Int?
     let description: String?
     let webURL: String?
+    let mergeRequestsCount: Int?
     let assignees: [User]?
     let milestone: Milestone?
 
     private enum CodingKeys: String, CodingKey {
       case iid, title, state, author, labels, description, assignees, milestone
-      case updatedAt = "updated_at", userNotesCount = "user_notes_count", webURL = "web_url"
+      case updatedAt = "updated_at", userNotesCount = "user_notes_count", webURL = "web_url", mergeRequestsCount = "merge_requests_count"
     }
 
     func issue(_ repository: String) -> HostingIssue {
       HostingIssue(repository: repository, number: iid, title: title, author: author?.username ?? "ghost", closed: state != "opened", updatedAt: updatedAt,
-                   labels: labels ?? [], comments: userNotesCount)
+                   labels: labels ?? [], comments: userNotesCount, linkedPullRequests: mergeRequestsCount)
     }
   }
 
