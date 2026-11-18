@@ -106,6 +106,7 @@ import { CompanionHost, hardwareModel, type MacFacts } from './companion/Compani
 import { PairingApprovalPrompt } from './companion/PairingApprovalPrompt';
 import { registerCompanionIpc } from './companion/ipc';
 import { clipboardImagePng, MAX_ATTACHMENT_BYTES } from './agents/clipboardImage';
+import { readSelectedImages } from './agents/imageFiles';
 import type {
   AppPreferencesDto,
   AgentApprovalDecision,
@@ -305,22 +306,14 @@ async function readClipboardImagePng(): Promise<Buffer | null> {
   return clipboardImagePng(nativeImage.createFromBuffer(Buffer.from(await blob.arrayBuffer())));
 }
 
-async function pickImageFiles(): Promise<Omit<AgentDraftAttachmentDto, 'id'>[]> {
-    if (mainWindow === null) return [];
-    const picked = await dialog.showOpenDialog(mainWindow, {
-      title: 'Attach images',
-      properties: ['openFile', 'multiSelections'],
-      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif'] }],
-    });
-    const drafts: Omit<AgentDraftAttachmentDto, 'id'>[] = [];
-    for (const filePath of picked.filePaths) {
-      const stat = await fs.promises.stat(filePath);
-      if (!stat.isFile() || stat.size > MAX_ATTACHMENT_BYTES) throw new Error(`${path.basename(filePath)} must be an image under 10 MiB`);
-      const bytes = await fs.promises.readFile(filePath);
-      if (bytes.length > MAX_ATTACHMENT_BYTES) throw new Error(`${path.basename(filePath)} is larger than 10 MiB`);
-      drafts.push({ name: path.basename(filePath), mediaType: imageMediaType(filePath), bytes });
-    }
-    return drafts;
+async function pickImageFiles(available = () => MAX_DRAFT_ATTACHMENTS): Promise<Omit<AgentDraftAttachmentDto, 'id'>[]> {
+  if (mainWindow === null) return [];
+  const picked = await dialog.showOpenDialog(mainWindow, {
+    title: 'Attach images',
+    properties: ['openFile', 'multiSelections'],
+    filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif'] }],
+  });
+  return readSelectedImages(picked.filePaths, available());
 }
 
 async function uploadAgentImage(taskId: string, workspaceId: string, name: string, mediaType: string, bytes: Uint8Array): Promise<AgentAttachmentDto> {
@@ -335,12 +328,6 @@ async function uploadAgentImage(taskId: string, workspaceId: string, name: strin
   }));
 }
 
-function imageMediaType(filePath: string): string {
-  const extension = path.extname(filePath).toLowerCase();
-  if (extension === '.png') return 'image/png';
-  if (extension === '.gif') return 'image/gif';
-  return 'image/jpeg';
-}
 let heldNotices: { etag: string | null; value: unknown } | null = null;
 const appNotices = new NoticeHost(() => mainWindow,
   async () => {
@@ -1018,9 +1005,7 @@ function registerIpc(): void {
     backendJson(taskUrl(taskId, `/queue/${encodeURIComponent(queuedInputId)}/steer`, { workspaceId, turnId }), { method: 'POST' })
       .then(parseAgentInputDelivery));
   ipcMain.handle('agent:attachments:pick-drafts', async () => {
-    const drafts = await pickImageFiles();
-    if (draftAttachments.size + drafts.length > MAX_DRAFT_ATTACHMENTS) throw new Error('Attach up to 8 images');
-    return retainDraftImages(drafts);
+    return retainDraftImages(await pickImageFiles(() => MAX_DRAFT_ATTACHMENTS - draftAttachments.size));
   });
   ipcMain.handle('agent:attachments:paste-drafts', async () => {
     const bytes = await readClipboardImagePng();
