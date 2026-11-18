@@ -116,4 +116,13 @@ struct AssistantPresentationTests {
     #expect(CommentSheet.mention("Thanks @riley ") == nil)
     #expect(CommentSheet.mentioning("riley", in: "Thanks @ri") == "Thanks @riley ")
   }
+
+  /// The toolbar's pair marks open after a space and close right after the words; line marks start a new line.
+  @Test @MainActor func markdownMarksGoWhereTypingGoes() {
+    let bold = MentionField.marks[0]
+    let quote = MentionField.marks[3]
+    #expect(MentionField.adding(bold, to: "Looks") == "Looks **" && MentionField.isOpen("**", in: "Looks **"))
+    #expect(MentionField.adding(bold, to: "Looks **good") == "Looks **good**" && !MentionField.isOpen("**", in: "Looks **good**"))
+    #expect(MentionField.adding(quote, to: "Seen") == "Seen\n> " && MentionField.adding(quote, to: "") == "> ")
+  }
 }

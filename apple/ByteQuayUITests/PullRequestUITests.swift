@@ -244,7 +244,16 @@ final class PullRequestUITests: XCTestCase {
     XCTAssertTrue(riley.waitForExistence(timeout: 5))
     riley.tap()
     XCTAssertEqual(field.value as? String, "Thanks @riley ")
+    // Bold opens and closes around the next words; Preview shows them rendered.
+    app.buttons["Bold"].tap()
+    field.typeText("for this")
+    app.buttons["Bold"].tap()
+    XCTAssertEqual(field.value as? String, "Thanks @riley **for this**")
     capture("Comment sheet")
+    app.buttons["Preview"].tap()
+    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "for this")).firstMatch.waitForExistence(timeout: 3))
+    XCTAssertFalse(field.exists)
+    capture("Comment preview")
     app.buttons["Comment"].tap()
     XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
   }

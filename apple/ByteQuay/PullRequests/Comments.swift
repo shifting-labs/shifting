@@ -113,7 +113,8 @@ struct CommentSheet: View {
   }
 }
 
-/// A message field, focused when it shows, offering the conversation's people after "@", with an @ button below.
+/// A message field, focused when it shows, offering the conversation's people after "@": Write and Preview as GitHub has them,
+/// and a Markdown toolbar under the text.
 struct MentionField: View {
   let repository: String
   let placeholder: LocalizedStringKey
@@ -122,8 +123,36 @@ struct MentionField: View {
   @Binding var text: String
   var autofocus = true
   @FocusState private var focused: Bool
+  @State private var previewing = false
 
   var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      HStack(spacing: 6) {
+        tab("Write", on: !previewing) {
+          previewing = false
+          focused = true
+        }
+        tab("Preview", on: previewing) { previewing = true }
+      }
+      if previewing {
+        Group {
+          if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            Text("Nothing to preview").bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg2)
+          } else {
+            MarkdownView(text: text, size: 16, repository: repository).foregroundStyle(BQ.fg)
+          }
+        }
+        .padding(12).frame(maxWidth: .infinity, minHeight: 110, alignment: .topLeading)
+        .background(BQ.page, in: RoundedRectangle(cornerRadius: 14))
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+      } else {
+        writing
+      }
+    }
+    .onAppear { focused = autofocus }
+  }
+
+  private var writing: some View {
     VStack(alignment: .leading, spacing: 12) {
       TextField(placeholder, text: $text, axis: .vertical)
         .lineLimit(4 ... 10).bqFont(17, 22).foregroundStyle(BQ.fg)
@@ -152,15 +181,66 @@ struct MentionField: View {
         }
         .accessibilityLabel("Mention")
       }
-      HStack {
-        Button { text += text.isEmpty || text.last?.isWhitespace == true ? "@" : " @" } label: {
-          DesignIcon("at-sign", size: 18).foregroundStyle(BQ.fg2).frame(width: 44, height: 44)
+      HStack(spacing: 0) {
+        ForEach(Self.marks, id: \.icon) { mark in
+          let open = !mark.line && Self.isOpen(mark.text, in: text)
+          // Typing goes on in the field after a mark.
+          Button {
+            text = Self.adding(mark, to: text)
+            focused = true
+          } label: {
+            DesignIcon(mark.icon, size: 18).foregroundStyle(open ? BQ.brandText : BQ.fg2).frame(width: 40, height: 44)
+              .background(open ? BQ.brandTint : .clear, in: RoundedRectangle(cornerRadius: 8))
+          }
+          .buttonStyle(.plain).accessibilityLabel(mark.label).accessibilityAddTraits(open ? .isSelected : [])
+        }
+        Button {
+          text += text.isEmpty || text.last?.isWhitespace == true ? "@" : " @"
+          focused = true
+        } label: {
+          DesignIcon("at-sign", size: 18).foregroundStyle(BQ.fg2).frame(width: 40, height: 44)
         }
         .buttonStyle(.plain).accessibilityLabel("Mention someone")
-        Spacer()
+        Spacer(minLength: 0)
       }
     }
-    .onAppear { focused = autofocus }
+  }
+
+  private func tab(_ title: LocalizedStringKey, on: Bool, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      Text(title).bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(on ? BQ.inverse : BQ.fg)
+        .padding(.horizontal, 13).frame(minHeight: 34).background(on ? BQ.fg : BQ.pill, in: Capsule())
+    }
+    .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+  }
+
+  struct Mark {
+    let icon: String
+    let label: LocalizedStringKey
+    let text: String
+    /// Starts a line, such as a quote or a list item, instead of wrapping words.
+    var line = false
+  }
+
+  // ponytail: a SwiftUI field on iOS 17 can't read its cursor, so marks go where typing goes, at the end; a pair's second tap
+  // closes it. A link needs no button: GitHub and GitLab link a pasted URL.
+  static let marks = [
+    Mark(icon: "bold", label: "Bold", text: "**"), Mark(icon: "italic", label: "Italic", text: "_"), Mark(icon: "code", label: "Code", text: "`"),
+    Mark(icon: "text-quote", label: "Quote", text: "> ", line: true), Mark(icon: "list", label: "Bulleted list", text: "- ", line: true),
+    Mark(icon: "list-ordered", label: "Numbered list", text: "1. ", line: true),
+  ]
+
+  /// Whether a pair mark is open at the end: an odd number of them so far.
+  static func isOpen(_ mark: String, in text: String) -> Bool {
+    text.components(separatedBy: mark).count.isMultiple(of: 2)
+  }
+
+  /// The text with a mark added at its end: a line mark on a new line; a pair's opening after a space, its closing right after the words.
+  static func adding(_ mark: Mark, to text: String) -> String {
+    if mark.line {
+      return text + (text.isEmpty || text.hasSuffix("\n") ? "" : "\n") + mark.text
+    }
+    return text + (isOpen(mark.text, in: text) || text.isEmpty || text.last?.isWhitespace == true ? "" : " ") + mark.text
   }
 }
 
