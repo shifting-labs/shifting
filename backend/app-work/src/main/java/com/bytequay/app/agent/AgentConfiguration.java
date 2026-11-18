@@ -253,6 +253,7 @@ public class AgentConfiguration
             BridgeResolver<PullRequestLookupBridge> pullRequestLookups,
             BridgeResolver<WorkItemBridge> workItems,
             BridgeResolver<GoogleWorkspaceBridge> googleWorkspace,
+            TaskMcpTools mcpTools,
             BridgeResolver<PullRequestCiBridge> pullRequestChecks,
             ObjectProvider<CiMemoryService> ciMemory,
             BridgeResolver<LocalReviewBridge> localReviews,
@@ -289,6 +290,7 @@ public class AgentConfiguration
                         .pullRequestLookups(pullRequestLookups)
                         .workItems(workItems)
                         .googleWorkspace(googleWorkspace)
+                        .mcpTools(mcpTools::forTask)
                         .pullRequestChecks(pullRequestChecks)
                         .ciMemory((taskId, query) -> ciMemory.getObject().read(new ReadCiMemoryCommand(TaskId.valueOf(taskId), query)).markdown())
                         .localReviews(localReviews)

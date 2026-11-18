@@ -15,7 +15,9 @@ package com.bytequay.agent.core;
 
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.google.common.collect.ImmutableList;
 
+import java.util.List;
 import java.util.Optional;
 
 import static com.bytequay.core.domain.Checks.checkOptionalText;
@@ -29,8 +31,20 @@ public record AgentTaskDefaults(
         AgentPermissionPolicy permissionPolicy,
         Optional<String> serviceTier,
         Optional<DevelopmentAutomation> developmentAutomation,
-        Optional<AgentLaneId> laneId)
+        Optional<AgentLaneId> laneId,
+        List<String> mcpServerIds)
 {
+    public AgentTaskDefaults(Optional<String> model, Optional<String> effort, AgentPermissionPolicy permissionPolicy, Optional<String> serviceTier,
+            Optional<DevelopmentAutomation> developmentAutomation, Optional<AgentLaneId> laneId)
+    {
+        this(model, effort, permissionPolicy, serviceTier, developmentAutomation, laneId, ImmutableList.of());
+    }
+
+    public AgentTaskDefaults withMcpServerIds(List<String> ids)
+    {
+        return new AgentTaskDefaults(model, effort, permissionPolicy, serviceTier, developmentAutomation, laneId, ids);
+    }
+
     public AgentTaskDefaults(Optional<String> model, Optional<String> effort, AgentPermissionPolicy permissionPolicy, Optional<String> serviceTier,
             Optional<DevelopmentAutomation> developmentAutomation)
     {
@@ -39,7 +53,7 @@ public record AgentTaskDefaults(
 
     public AgentTaskDefaults withLaneId(AgentLaneId lane)
     {
-        return new AgentTaskDefaults(model, effort, permissionPolicy, serviceTier, developmentAutomation, Optional.of(lane));
+        return new AgentTaskDefaults(model, effort, permissionPolicy, serviceTier, developmentAutomation, Optional.of(lane), mcpServerIds);
     }
 
     public AgentTaskDefaults(Optional<String> model, Optional<String> effort, AgentPermissionPolicy permissionPolicy)
@@ -54,11 +68,14 @@ public record AgentTaskDefaults(
 
     public AgentTaskDefaults withDevelopmentAutomation(DevelopmentAutomation automation)
     {
-        return new AgentTaskDefaults(model, effort, permissionPolicy, serviceTier, Optional.of(automation), laneId);
+        return new AgentTaskDefaults(model, effort, permissionPolicy, serviceTier, Optional.of(automation), laneId, mcpServerIds);
     }
 
     public AgentTaskDefaults
     {
+        mcpServerIds = ImmutableList.sortedCopyOf(mcpServerIds);
+        checkArgument(mcpServerIds.size() <= 100 && mcpServerIds.stream().allMatch(id -> !id.isBlank() && id.length() <= 128), "Invalid MCP server selection");
+        checkArgument(mcpServerIds.stream().distinct().count() == mcpServerIds.size(), "Duplicate MCP server selection");
         requireNonNull(developmentAutomation, "developmentAutomation is null");
         requireNonNull(laneId, "laneId is null");
         checkOptionalText(model, "model");

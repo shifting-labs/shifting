@@ -596,6 +596,26 @@ Open **Settings → Agents → Models**.
 
 Keys are stored encrypted on your Mac.
 
+<a id="mcp-servers"></a>
+
+## Use an MCP server in a task
+
+1. Open **Settings → Agents → MCP servers** and choose **Add server**.
+2. For a remote server, enter its Streamable HTTP URL and choose browser sign-in,
+   a bearer token, or no authentication. For a local server, enter the executable
+   and one argument per line. Connecting starts the command on your Mac.
+3. Choose **All repositories** or **Selected repositories**. An empty selection
+   keeps the server private to Settings. Save the server, then choose
+   **Authenticate** or **Connect** when prompted.
+4. Once connected, choose **Use in composer**, or open **MCP** in a new or
+   existing task. Select the server for that conversation and send your request
+   with Claude Code, Codex, or a DeepSeek API key. Each tool call shows the server,
+   tool, and arguments for you to approve or deny.
+
+Open **Details** in Settings to see discovered tools, edit repository access,
+reconnect, or disconnect. Disconnecting keeps the saved credentials. For a
+browser-authenticated server, **Sign out** clears its saved tokens.
+
 <a id="claude-accounts"></a>
 
 ## Keep Claude Code accounts separate

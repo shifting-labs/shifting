@@ -1,0 +1,75 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.bytequay.app.agent;
+
+import com.bytequay.agent.core.AgentTask;
+import com.bytequay.agent.core.TaskToolCatalog;
+import com.bytequay.agent.core.store.AgentTaskStore;
+import com.bytequay.agent.spi.AgentApprovalHandler;
+import com.bytequay.app.mcp.McpServerRegistry;
+import com.bytequay.app.mcp.McpToolOffer;
+import com.google.common.hash.Hashing;
+import io.github.shiftinglabs.codej.Tool;
+import org.springframework.stereotype.Component;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Locale;
+
+import static com.google.common.collect.ImmutableList.toImmutableList;
+import static java.util.Objects.requireNonNull;
+
+@Component
+class TaskMcpTools
+{
+    private final AgentTaskStore tasks;
+    private final McpServerRegistry servers;
+
+    TaskMcpTools(AgentTaskStore tasks, McpServerRegistry servers)
+    {
+        this.tasks = requireNonNull(tasks, "tasks is null");
+        this.servers = requireNonNull(servers, "servers is null");
+    }
+
+    List<Tool> forTask(AgentTask task, AgentApprovalHandler approvals)
+    {
+        String workspace = task.workspaceId().orElseThrow();
+        return servers.tools(workspace, task.defaults().mcpServerIds()).stream()
+                .map(offer -> tool(task, offer, approvals))
+                .collect(toImmutableList());
+    }
+
+    private Tool tool(AgentTask task, McpToolOffer offer, AgentApprovalHandler approvals)
+    {
+        String title = offer.serverName() + " · " + offer.name();
+        String name = providerName(offer);
+        return Tool.withSchema(name, title + ". " + offer.description(), offer.inputSchema(), arguments -> {
+            if (!TaskToolCatalog.approveMcpCall(approvals, title, arguments, name)) {
+                throw new IllegalStateException("MCP tool call was not approved");
+            }
+            // Scope, connection and selection may have changed while the approval card was open.
+            AgentTask current = tasks.require(task.id());
+            return servers.call(current.workspaceId().orElseThrow(), current.defaults().mcpServerIds(), offer.serverId(), offer.name(), offer.revision(), arguments);
+        });
+    }
+
+    private static String providerName(McpToolOffer offer)
+    {
+        // The SDK requires short ASCII identifiers. The suffix also invalidates retained sessions after a reconnect.
+        String label = offer.name().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_]", "_");
+        String identity = offer.serverId() + "\n" + offer.revision() + "\n" + offer.name();
+        String suffix = Hashing.sha256().hashString(identity, StandardCharsets.UTF_8).toString().substring(0, 16);
+        return "mcp_" + label.substring(0, Math.min(43, label.length())) + "_" + suffix;
+    }
+}

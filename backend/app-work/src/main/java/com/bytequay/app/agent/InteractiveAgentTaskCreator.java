@@ -32,6 +32,7 @@ import com.bytequay.app.agent.AgentTaskStartupProgress.Phase;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.git.command.GitCommandRunner.Result;
+import com.bytequay.app.mcp.McpServerRegistry;
 import com.bytequay.app.service.settings.AppSettingsService;
 import com.bytequay.app.service.settings.ModelSettingsService;
 import com.bytequay.app.workspace.ManagedWorktreeService;
@@ -74,6 +75,7 @@ public final class InteractiveAgentTaskCreator
     private final AgentTurnService turns;
     private final LaneAgents lanes;
     private final ModelSettingsService models;
+    private final McpServerRegistry mcpServers;
     private final AppSettingsService settings;
     private final WorkspaceRepositoryService workspaces;
     private final WorkspaceProvisioningService provisioning;
@@ -89,6 +91,7 @@ public final class InteractiveAgentTaskCreator
             AgentTurnService turns,
             LaneAgents lanes,
             ModelSettingsService models,
+            McpServerRegistry mcpServers,
             WorkspaceRepositoryService workspaces,
             WorkspaceProvisioningService provisioning,
             ManagedWorktreeService worktrees,
@@ -101,6 +104,7 @@ public final class InteractiveAgentTaskCreator
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.turns = requireNonNull(turns, "turns is null");
         this.lanes = requireNonNull(lanes, "lanes is null");
+        this.mcpServers = requireNonNull(mcpServers, "mcpServers is null");
         this.models = requireNonNull(models, "models is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.provisioning = requireNonNull(provisioning, "provisioning is null");
@@ -174,6 +178,7 @@ public final class InteractiveAgentTaskCreator
                 }
                 return task;
             }
+            mcpServers.checkSelection(workspaceId, defaults.mcpServerIds());
             DevelopmentAutomation automation = defaults.developmentAutomation().orElseGet(settings::developmentAutomation);
             settings.validateDevelopmentAutomation(automation);
             initialAutomation.ifPresent(settings::validateDevelopmentAutomation);
@@ -295,6 +300,7 @@ public final class InteractiveAgentTaskCreator
         defaults.developmentAutomation().ifPresent(value -> add(digest, "defaults.automation=" + value));
         initialAutomation.ifPresent(value -> add(digest, "initial.automation=" + value));
         issueIdentity.ifPresent(value -> add(digest, "issueSource=" + value));
+        defaults.mcpServerIds().forEach(id -> add(digest, "mcpServer=" + id));
         add(digest, idempotencyKey);
         attachmentDigest.ifPresent(value -> add(digest, value));
         return digest.hash().toString();

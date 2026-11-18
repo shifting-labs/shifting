@@ -1,0 +1,126 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.bytequay.app.agent;
+
+import com.bytequay.agent.core.AgentTask;
+import com.bytequay.agent.core.AgentTaskDefaults;
+import com.bytequay.agent.core.RepositoryIdentity;
+import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.TaskToolCatalog;
+import com.bytequay.agent.core.TaskWorktree;
+import com.bytequay.agent.core.TitleSource;
+import com.bytequay.agent.core.store.AgentTaskStore;
+import com.bytequay.agent.spi.AgentApprovalHandler;
+import com.bytequay.agent.spi.AgentLaneId;
+import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.agent.spi.AgentPermissionScope;
+import com.bytequay.agent.spi.ProviderApprovalDecision;
+import com.bytequay.agent.spi.SessionAccess;
+import com.bytequay.app.mcp.McpServerRegistry;
+import com.bytequay.app.mcp.McpToolOffer;
+import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.codej.Tool;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+
+import static com.bytequay.agent.spi.ProviderApprovalRequest.Decision.ALLOW_ONCE;
+import static com.bytequay.agent.spi.ProviderApprovalRequest.Decision.DENY;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+class TestTaskMcpTools
+{
+    private static final String WORKSPACE = "repo-a";
+    private static final List<String> SELECTED = ImmutableList.of("server");
+    private static final McpToolOffer SEARCH = new McpToolOffer("server", "Team docs", "Search.Documents", "Search docs", "{\"type\":\"object\"}", "rev");
+    private static final AgentPermissionScope ATTENDED = new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false);
+    private final AgentTaskStore tasks = mock(AgentTaskStore.class);
+    private final McpServerRegistry servers = mock(McpServerRegistry.class);
+    private final TaskToolCatalog catalog = TaskToolCatalog.builder().mcpTools(new TaskMcpTools(tasks, servers)::forTask).build();
+
+    @ParameterizedTest
+    @ValueSource(strings = {"claude", "codex", "deepseek-key-test"})
+    void offersTheSelectedToolAndUsesTheSameApprovalAcrossLanes(String lane)
+            throws Exception
+    {
+        AgentTask task = task(lane);
+        when(servers.tools(WORKSPACE, SELECTED)).thenReturn(ImmutableList.of(SEARCH));
+        when(tasks.require(task.id())).thenReturn(task);
+        when(servers.call(WORKSPACE, SELECTED, "server", SEARCH.name(), "rev", "{}")).thenReturn("found");
+        AgentApprovalHandler approve = (request, timeout) -> {
+            assertThat(request.title()).isEqualTo("Team docs · Search.Documents");
+            assertThat(request.detail()).isEqualTo("{}");
+            assertThat(request.availableDecisions()).containsExactly(ALLOW_ONCE, DENY);
+            return CompletableFuture.completedFuture(ProviderApprovalDecision.allow(Optional.empty()));
+        };
+        Tool tool = catalog.forSession(task, ATTENDED, approve).tools().getFirst();
+        assertThat(tool.name()).matches("mcp_search_documents_[a-f0-9]{16}");
+        assertThat(tool.subagents()).isFalse();
+        assertThat(tool.inputSchema()).isEqualTo(SEARCH.inputSchema());
+        assertThat(tool.call("{}")).isEqualTo("found");
+    }
+
+    @Test
+    void denialAndChangesWhileAnApprovalIsOpen()
+            throws Exception
+    {
+        AgentTask task = task("codex");
+        when(servers.tools(WORKSPACE, SELECTED)).thenReturn(ImmutableList.of(SEARCH));
+        AgentApprovalHandler deny = (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny());
+        Tool tool = catalog.forSession(task, ATTENDED, deny).tools().getFirst();
+        assertThatThrownBy(() -> tool.call("{}")).hasMessageContaining("not approved");
+        verifyNoInteractions(tasks);
+
+        List<String> cleared = ImmutableList.of();
+        AgentApprovalHandler deselectThenApprove = (request, timeout) -> {
+            when(tasks.require(task.id())).thenReturn(task.withDefaults(task.defaults().withMcpServerIds(cleared), Instant.now()));
+            return CompletableFuture.completedFuture(ProviderApprovalDecision.allow(Optional.empty()));
+        };
+        when(servers.call(WORKSPACE, cleared, "server", SEARCH.name(), "rev", "{}")).thenThrow(new IllegalArgumentException("Selection revoked"));
+        Tool stale = catalog.forSession(task, ATTENDED, deselectThenApprove).tools().getFirst();
+        assertThatThrownBy(() -> stale.call("{}")).hasMessageContaining("Selection revoked");
+        verify(servers).call(WORKSPACE, cleared, "server", SEARCH.name(), "rev", "{}");
+    }
+
+    @Test
+    void backgroundTasksAndReviewsDoNotDiscoverExternalTools()
+    {
+        AgentTask task = task("codex");
+        AgentApprovalHandler deny = (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny());
+        catalog.forSession(task, new AgentPermissionScope(AgentPermissionPolicy.CI_AUTOFIX, SessionAccess.FULL, false, false), deny);
+        catalog.forSession(task, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.REVIEW_READ_ONLY, true, false), deny);
+        catalog.forSession(task.withDefaults(task.defaults().withMcpServerIds(ImmutableList.of()), Instant.now()), ATTENDED, deny);
+        verifyNoInteractions(servers);
+    }
+
+    private static AgentTask task(String lane)
+    {
+        TaskId id = TaskId.random();
+        TaskWorktree tree = new TaskWorktree(id, WORKSPACE, new RepositoryIdentity("owner", "repo"),
+                Path.of("/tmp", id.toString()), "bytequay/task/" + id, "a".repeat(40));
+        return AgentTask.created(id, true, Optional.empty(), "Task", TitleSource.USER, new AgentLaneId(lane), tree,
+                AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO).withMcpServerIds(SELECTED), Instant.EPOCH);
+    }
+}

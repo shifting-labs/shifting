@@ -24,6 +24,7 @@ import com.bytequay.agent.core.TaskWorktree;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.DevelopmentResultReport;
+import com.bytequay.app.mcp.TestMcpClientRuntime;
 import com.bytequay.app.workitem.GoalReferenceReader;
 import com.bytequay.app.workspace.WorkspaceCodeSyncResult;
 import com.bytequay.app.workspace.WorkspaceHostingRead;
@@ -46,9 +47,11 @@ import com.bytequay.core.hosting.HostingServer;
 import com.bytequay.integration.jira.JiraDtos;
 import com.bytequay.integration.jira.JiraIssue;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.codej.Tool;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -64,8 +67,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.FutureTask;
 import java.util.stream.StreamSupport;
 
+import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.never;
@@ -76,6 +81,79 @@ import static org.mockito.Mockito.when;
 class TestAgentTaskHttpApi
         extends AbstractTestAgentHttpApi
 {
+    @Test
+    void selectedMcpToolRunsAfterApprovalAndLeavesTheNextTurnWhenDeselected()
+            throws Exception
+    {
+        String servers = "/api/settings/mcp-servers";
+        String name = "Fixture " + workspaceId;
+        var added = post(servers, ImmutableMap.of(
+                "name", name, "transport", "STDIO", "target", Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "args", ImmutableList.of("-cp", System.getProperty("java.class.path"), TestMcpClientRuntime.class.getName()),
+                "auth", "NONE", "allRepositories", false, "workspaceIds", ImmutableList.of(workspaceId)), null);
+        assertThat(added.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String serverId = StreamSupport.stream(added.getBody().spliterator(), false)
+                .filter(server -> server.required("name").asText().equals(name)).findFirst().orElseThrow().required("id").asText();
+        String settingsPath = servers + "/" + serverId;
+        try {
+            assertThat(post(settingsPath + "/connect", ImmutableMap.of(), null).getBody()).anySatisfy(server -> {
+                assertThat(server.required("id").asText()).isEqualTo(serverId);
+                assertThat(server.required("status").asText()).isEqualTo("CONNECTED");
+            });
+            ObjectNode request = objectMapper.valueToTree(createTaskBody("codex"));
+            request.withObject("/defaults").putArray("mcpServerIds").add(serverId);
+            driver.holdNextTurn();
+            var created = post("/agent/tasks", request, null);
+            assertThat(created.getStatusCode()).as("create response: %s", created.getBody()).isEqualTo(HttpStatus.CREATED);
+            String taskId = created.getBody().required("id").asText();
+            String taskPath = "/agent/tasks/" + taskId;
+            String workspaceQuery = "?workspaceId=" + workspaceId;
+            try {
+                assertThat(get(taskPath + workspaceQuery).getBody().at("/defaults/mcpServerIds")).extracting(JsonNode::asText).containsExactly(serverId);
+                var turn = driver.heldProviderTurn();
+                String tool = turn.session().options().tools().stream().map(Tool::name).filter(value -> value.startsWith("mcp_search_")).findFirst().orElseThrow();
+                var call = new FutureTask<>(() -> turn.call(tool, "{\"q\":\"handbook\"}"));
+                Thread.startVirtualThread(call);
+                try {
+                    String turnId = created.getBody().at("/mutationClaim/ownerId").asText();
+                    String pending = taskPath + "/pending-approvals?turnId=" + turnId;
+                    awaitCondition(() -> get(pending).getBody().path(0).hasNonNull("approvalId"));
+                    JsonNode approval = get(pending).getBody().required(0);
+                    assertThat(approval.required("title").asText()).isEqualTo(name + " · search");
+                    assertThat(approval.required("availableDecisions")).extracting(JsonNode::asText).containsExactlyInAnyOrder("ALLOW_ONCE", "DENY");
+                    assertThat(call.isDone()).isFalse();
+                    assertThat(post("/agent/approvals/" + approval.required("approvalId").asText(), ImmutableMap.of("decision", "ALLOW"), null).getStatusCode())
+                            .isEqualTo(HttpStatus.OK);
+                    assertThat(call.get(5, SECONDS)).contains("handbook");
+                }
+                finally {
+                    call.cancel(true);
+                }
+            }
+            finally {
+                driver.completeHeldTurn();
+            }
+
+            awaitContinuationSettled(taskId);
+            request.withObject("/defaults").putArray("mcpServerIds");
+            var updated = rest.exchange(url(taskPath + "/defaults" + workspaceQuery), HttpMethod.PUT,
+                    new HttpEntity<>(ImmutableMap.of("expectedVersion", taskVersion(taskId), "defaults", request.required("defaults")), headers()), JsonNode.class);
+            assertThat(updated.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(updated.getBody().at("/defaults/mcpServerIds")).isEmpty();
+            driver.holdNextTurn();
+            startTurn(taskId, "Continue without the fixture", "without-mcp");
+            try {
+                assertThat(driver.heldProviderTurn().session().options().tools()).extracting(Tool::name).noneMatch(value -> value.startsWith("mcp_"));
+            }
+            finally {
+                driver.completeHeldTurn();
+            }
+        }
+        finally {
+            delete(settingsPath);
+        }
+    }
+
     @Test
     void protectsAgentEndpointsAndReportsProviderStatus()
             throws Exception

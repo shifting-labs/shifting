@@ -18,7 +18,7 @@ import { ProviderPicker } from './ProviderPicker';
 
 export default function ComposerModelControls({
   models, model, effort, serviceTier, provider = '', providers, laneId, onSelectProvider, onOpenSettings,
-  onSelectModel, disabled, modelLabel, automation, onAttach, attachEnabled, attachTitle,
+  onSelectModel, disabled, modelLabel, automation, mcp, onAttach, attachEnabled, attachTitle,
 }: {
   models: ModelOptionDto[];
   model: string | null;
@@ -33,6 +33,7 @@ export default function ComposerModelControls({
   disabled: boolean;
   modelLabel: string;
   automation?: ReactNode;
+  mcp?: ReactNode;
   onAttach?: () => void;
   attachEnabled: boolean;
   attachTitle: string;
@@ -43,6 +44,7 @@ export default function ComposerModelControls({
     {providers !== undefined && laneId !== undefined && onSelectProvider !== undefined && <ProviderPicker
       providers={providers} selectedId={laneId} onSelect={onSelectProvider} onOpenSettings={onOpenSettings} disabled={disabled} />}
     {automation}
+    {mcp}
     <ModelPicker ariaLabel={modelLabel} disabled={models.length === 0 || disabled || onSelectModel === undefined}
       models={models} provider={provider} selectedModel={model ?? ''} selectedEffort={effort ?? undefined} selectedServiceTier={serviceTier}
       onSelect={onSelectModel ?? (() => {})} />

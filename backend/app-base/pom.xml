@@ -16,6 +16,12 @@
 
     <dependencies>
         <dependency>
+            <groupId>io.modelcontextprotocol.sdk</groupId>
+            <artifactId>mcp-json-jackson2</artifactId>
+            <version>2.2.0</version>
+        </dependency>
+
+        <dependency>
             <groupId>com.bytequay</groupId>
             <artifactId>core</artifactId>
             <version>${project.version}</version>

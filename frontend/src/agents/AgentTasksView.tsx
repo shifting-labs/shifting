@@ -39,6 +39,7 @@ import { ProviderIcon } from './ProviderIcon';
 import TaskHeader from './TaskHeader';
 import { AutomationControl } from './AutomationControl';
 import Composer, { ComposerAttachments } from '../Composer';
+import McpServerPicker from './McpServerPicker';
 import ComposerModelControls from './ComposerModelControls';
 import '../css/agents.css';
 import type {
@@ -97,6 +98,8 @@ interface AgentTasksViewProps {
   onOpenSettings?: () => void;
   /** A launch chosen before the composer opened; the person may change it until the first message creates a task. */
   launch?: TaskLaunch;
+  mcpServerId?: string;
+  onMcpLaunchTaken?: () => void;
   /** An instruction prepared for the source issue, which the person reviews before sending. */
   initialDraft?: string;
   /** The source issue's ended task this composer starts another attempt after; the issue's task opens otherwise. */
@@ -193,6 +196,7 @@ export function useAgentTaskCreation({ workspaceId, initialLaunch, bridge, onOpe
   const [error, setError] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<ModelSettingsDto | null>(null);
   const [laneId, setLaneId] = useState(initialLaunch?.laneId ?? INTERACTIVE_LANE_ID);
+  const [mcpServerIds, setMcpServerIds] = useState<string[]>([]);
   const [selection, setSelection] = useState<TaskModelSelection | null>(null);
   const [draft, setDraft] = useState(initialDraft ?? (sourceJira === null ? '' : `Implement ${sourceJira.key}: ${sourceJira.title}`));
   const [reference, setReference] = useState<ComposerReference | null>(null);
@@ -231,6 +235,7 @@ export function useAgentTaskCreation({ workspaceId, initialLaunch, bridge, onOpe
     busyRef.current = false;
     setOperation(null);
     setStartup(null);
+    setMcpServerIds([]);
     return () => { mountedRef.current = false; creationScope.current += 1; clearImages(); };
   }, [clearImages, workspaceId]);
 
@@ -426,6 +431,7 @@ export function useAgentTaskCreation({ workspaceId, initialLaunch, bridge, onOpe
     setOperation('sending');
     setError(null);
     const request = submissions.requestFor(workspaceId, message, laneId, {
+      ...(mcpServerIds.length ? { mcpServerIds } : {}),
       model: selection.model,
       effort: selection.effort,
       permissionPolicy: 'AUTO',
@@ -460,6 +466,7 @@ export function useAgentTaskCreation({ workspaceId, initialLaunch, bridge, onOpe
       setReference(null);
       // A choice made for one task does not carry over to the next.
       setAutomation(savedAutomation);
+      setMcpServerIds([]);
       clearImages();
       setImages([]);
       setError(null);
@@ -505,7 +512,7 @@ export function useAgentTaskCreation({ workspaceId, initialLaunch, bridge, onOpe
       }
     }
   }, [blocker, bridge, clearImages, draft, images, issue, sourceJira, laneId, onOpenCreatedTask, onOpenTask, replaces, savedAutomation, selection, submissions, automation,
-    setTasks, workItemId, workspaceId]);
+    setTasks, workItemId, workspaceId, mcpServerIds]);
 
   // A decided start reaches the composer that opens for it, or one already open on the same work; saying it was taken keeps a composer
   // opened later from sending it again.
@@ -544,6 +551,8 @@ export function useAgentTaskCreation({ workspaceId, initialLaunch, bridge, onOpe
       onPasteImages: () => { void attach('clipboard'); },
       onRemoveImage: removeImage,
       onDraftChange: changeDraft,
+      mcpServerIds,
+      onSelectMcpServers: setMcpServerIds,
       onSelectProvider: selectProvider,
       onSelectModel: (model: string, effort: string | null, serviceTier: string | null) => setSelection({ model, effort, serviceTier }),
       onCreate: () => { void create(); },
@@ -726,6 +735,7 @@ export default function AgentTasksView({
   taskAttention = NO_TASK_ATTENTION,
   onOpenSettings,
   launch,
+  mcpServerId, onMcpLaunchTaken,
   initialDraft,
   replaces,
   workItemId,
@@ -737,6 +747,12 @@ export default function AgentTasksView({
   const live = useCallback((): AgentBridgePort => explicitBridge ?? window.bridge, [explicitBridge]);
   const creation = useAgentTaskCreation({ workspaceId, initialLaunch: launch, bridge: live, onOpenTask, sourceIssueNumber, onOpenCreatedTask, initialDraft, replaces,
     workItemId, autoStart, onAutoStart, taskAttention, active });
+  const { onSelectMcpServers } = creation.composer;
+  useEffect(() => {
+    if (active === false || !mcpServerId || autoStart || sourceIssueNumber != null) return;
+    onSelectMcpServers(ids => ids.includes(mcpServerId) ? ids : [...ids, mcpServerId]);
+    onMcpLaunchTaken?.();
+  }, [active, autoStart, sourceIssueNumber, mcpServerId, onMcpLaunchTaken, onSelectMcpServers]);
   const { tasks, setTasks } = creation;
   const tasksRef = useRef(tasks);
   tasksRef.current = tasks;
@@ -839,6 +855,8 @@ export function ComposerDock({ repository, chips, children }: {
 }
 
 export type TaskComposerProps = {
+  mcpServerIds?: string[];
+  onSelectMcpServers?: (ids: string[]) => void;
   workspaceId?: string;
   /** The first message; sending it creates the task and names it until the agent answers. */
   draft: string;
@@ -876,7 +894,7 @@ export function artifactsQuestion(draft: string): string | null {
 /** The card that creates a task: the first message above its provider, automation and model controls. */
 export function TaskComposer({
   draft, blocker, laneId, providers, models, selection, onDraftChange, onSelectProvider, onSelectModel, onCreate, onOpenSettings, workspaceId,
-  images = [], busy = false, attaching = false, onAttach, onPasteImages, onRemoveImage, automation, issueAttachment, onAskArtifacts,
+  mcpServerIds = [], onSelectMcpServers, images = [], busy = false, attaching = false, onAttach, onPasteImages, onRemoveImage, automation, issueAttachment, onAskArtifacts,
   backport = false, reference = null, onReferenceChange,
 }: TaskComposerProps & { backport?: boolean }): React.JSX.Element {
   const availability = useAgentAvailability(workspaceId);
@@ -981,6 +999,7 @@ export function TaskComposer({
           providers={providers} laneId={laneId} onSelectProvider={onSelectProvider} onSelectModel={onSelectModel}
           onOpenSettings={onOpenSettings !== undefined || providers.some(provider => isDeepSeekKeyLane(provider.id)) ? openProviderSettings : undefined}
           disabled={busy} modelLabel="Model and effort for the new task" automation={automation}
+          mcp={workspaceId && onSelectMcpServers && question === null && <McpServerPicker workspaceId={workspaceId} selected={mcpServerIds} onChange={onSelectMcpServers} disabled={busy} />}
           onAttach={onAttach} attachEnabled={imagesAccepted}
           attachTitle={imagesAccepted ? 'Attach images or paste with ⌘V' : 'This model does not accept images'} />
       </Composer>

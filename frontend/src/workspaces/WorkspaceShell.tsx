@@ -68,6 +68,8 @@ type Props = {
   sourceIssueNumber?: number | null;
   /** Route-owned: which agent task is open, so a reload reopens the same one. */
   initialAgentTaskId: string | null;
+  mcpServerId?: string;
+  onMcpLaunchTaken?: () => void;
   initialAgentReviewId?: string | null;
   initialCherryPickId?: string | null;
   browserOpen?: boolean;
@@ -86,7 +88,7 @@ export default function WorkspaceShell(props: Props) {
   return <WorkspaceContent {...props} />;
 }
 
-function WorkspaceContent({ workspace, taskAttention, tab, relatedWorkspaceId = null, onSelectTab, onWorkspaceChanged, initialIssueNumber, sourceIssueNumber = null, initialAgentTaskId, initialAgentReviewId = null, initialCherryPickId = null, browserOpen = false, onSelectAgentTask, onSelectIssue }: Props) {
+function WorkspaceContent({ mcpServerId, onMcpLaunchTaken, workspace, taskAttention, tab, relatedWorkspaceId = null, onSelectTab, onWorkspaceChanged, initialIssueNumber, sourceIssueNumber = null, initialAgentTaskId, initialAgentReviewId = null, initialCherryPickId = null, browserOpen = false, onSelectAgentTask, onSelectIssue }: Props) {
   const [openCherryPick, setOpenCherryPick] = useState<string | null>(null);
   // The Epic whose view is open over Home, by the identity its work names it with.
   const [openEpic, setOpenEpic] = useState<string | null>(null);
@@ -310,6 +312,7 @@ function WorkspaceContent({ workspace, taskAttention, tab, relatedWorkspaceId = 
             initialDraft={sourceIssueNumber === null ? startWork?.draft : startDraft}
             replaces={sourceIssueNumber === null ? undefined : startReplaces}
             workItemId={sourceIssueNumber === null ? startWork?.itemId : undefined}
+            mcpServerId={mcpServerId} onMcpLaunchTaken={onMcpLaunchTaken}
             autoStart={startNow !== undefined && startNow === (sourceIssueNumber ?? startWork?.key)}
             onAutoStart={startTaken}
             onOpenCreatedTask={task => {

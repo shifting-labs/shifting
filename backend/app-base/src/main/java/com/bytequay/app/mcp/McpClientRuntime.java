@@ -1,0 +1,225 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.bytequay.app.mcp;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
+import io.modelcontextprotocol.client.transport.McpHttpClientTransportAuthorizationException;
+import io.modelcontextprotocol.client.transport.ServerParameters;
+import io.modelcontextprotocol.json.McpJsonMapper;
+import io.modelcontextprotocol.json.jackson2.JacksonMcpJsonMapperSupplier;
+import io.modelcontextprotocol.json.schema.JsonSchemaValidator;
+import io.modelcontextprotocol.json.schema.jackson2.JacksonJsonSchemaValidatorSupplier;
+import io.modelcontextprotocol.modern.McpException;
+import io.modelcontextprotocol.modern.client.McpClient;
+import io.modelcontextprotocol.modern.client.McpSyncClient;
+import io.modelcontextprotocol.modern.client.McpTimeoutException;
+import io.modelcontextprotocol.modern.client.transport.HttpClientMcpTransport;
+import io.modelcontextprotocol.modern.client.transport.McpClientTransport;
+import io.modelcontextprotocol.modern.client.transport.McpHttpRequestCustomizer;
+import io.modelcontextprotocol.modern.client.transport.McpHttpStatusException;
+import io.modelcontextprotocol.modern.client.transport.StdioMcpClientTransport;
+import org.springframework.stereotype.Component;
+
+import java.net.URI;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.BiFunction;
+import java.util.function.Supplier;
+
+import static com.google.common.base.Preconditions.checkArgument;
+import static java.util.Locale.ROOT;
+
+@Component
+public class McpClientRuntime
+{
+    static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(20);
+    static final Duration CALL_TIMEOUT = Duration.ofMinutes(2);
+    static final int MAX_BYTES = 4 * 1024 * 1024;
+    private static final Set<Integer> DISCOVERY_REJECTED = ImmutableSet.of(400, 404, 405, 406, 415);
+
+    // OAuth callbacks can run on a JDK HTTP thread with no access to Boot's nested-jar service providers.
+    static final McpJsonMapper WIRE_JSON = new JacksonMcpJsonMapperSupplier().get();
+    static final JsonSchemaValidator SCHEMA_VALIDATOR = new JacksonJsonSchemaValidatorSupplier().get();
+
+    private final ObjectMapper mapper;
+
+    public McpClientRuntime(ObjectMapper mapper)
+    {
+        this.mapper = mapper;
+    }
+
+    public McpConnection connect(String transport, String target, List<String> args, Supplier<Optional<String>> bearerToken)
+    {
+        boolean local = switch (transport.toLowerCase(ROOT)) {
+            case "http" -> false;
+            case "stdio" -> true;
+            default -> throw new IllegalArgumentException("Unknown MCP transport");
+        };
+        Optional<URI> uri = local ? Optional.empty() : Optional.of(McpOAuth.endpoint(URI.create(target)));
+        ServerParameters process = process(target, args);
+        try {
+            return modern(uri, process, bearerToken);
+        }
+        catch (RuntimeException failure) {
+            // Legacy servers reject the stateless protocol's discovery request. Only discovery is retried.
+            if (!(failure instanceof McpException || failure instanceof McpTimeoutException
+                    || failure instanceof McpHttpStatusException status && DISCOVERY_REJECTED.contains(status.statusCode()))) {
+                throw sanitized(failure, "Could not discover the MCP server");
+            }
+        }
+        try {
+            return LegacyMcpClient.connect(this, uri, process, bearerToken);
+        }
+        catch (RuntimeException failure) {
+            throw sanitized(failure, "Could not initialize the MCP server");
+        }
+    }
+
+    private static ServerParameters process(String command, List<String> args)
+    {
+        // The SDK adds these environment entries to an inherited ProcessBuilder. Start with a clean
+        // environment so the child cannot inherit the desktop session token or provider credentials.
+        ServerParameters params = ServerParameters.builder(command).args(args).build();
+        ImmutableList.Builder<String> arguments = ImmutableList.<String>builder().add("-i");
+        params.getEnv().forEach((key, value) -> arguments.add(key + "=" + value));
+        return ServerParameters.builder("/usr/bin/env").args(arguments.add(command).addAll(args).build()).build();
+    }
+
+    private McpConnection modern(Optional<URI> uri, ServerParameters process, Supplier<Optional<String>> bearerToken)
+    {
+        McpClientTransport transport;
+        Runnable close;
+        if (uri.isPresent()) {
+            transport = HttpClientMcpTransport.builder(uri.orElseThrow()).jsonMapper(WIRE_JSON).connectTimeout(CONNECT_TIMEOUT).maxResponseSize(MAX_BYTES)
+                    .requestCustomizer(McpHttpRequestCustomizer.fromSync((request, headers, context) ->
+                            bearerToken.get().ifPresent(token -> headers.set("Authorization", "Bearer " + token))))
+                    .build();
+            close = () -> {};
+        }
+        else {
+            StdioMcpClientTransport stdio = StdioMcpClientTransport.builder(process).jsonMapper(WIRE_JSON).inputMaxSize(MAX_BYTES).stderrConsumer(_ -> {}).start();
+            transport = stdio;
+            close = stdio::close;
+        }
+        try {
+            McpSyncClient client = McpClient.sync(transport).jsonMapper(WIRE_JSON).roundTimeout(CONNECT_TIMEOUT).callTimeout(CALL_TIMEOUT).build();
+            var capabilities = client.discover().capabilities();
+            List<McpRemoteTool> tools = capabilities.tools() == null ? ImmutableList.of() : client.listTools().callTimeout(CONNECT_TIMEOUT).list().tools().stream()
+                    .map(tool -> describe(tool.name(), tool.description(), tool.inputSchema())).toList();
+            return connection(tools, (name, arguments) -> result(client.tool(name).arguments(arguments).roundTimeout(CALL_TIMEOUT).call()), close);
+        }
+        catch (RuntimeException failure) {
+            close.run();
+            throw failure;
+        }
+    }
+
+    McpRemoteTool describe(String name, String description, Object inputSchema)
+    {
+        return new McpRemoteTool(name, Optional.ofNullable(description).orElse(""), json(inputSchema));
+    }
+
+    McpConnection connection(List<McpRemoteTool> tools, BiFunction<String, Map<String, Object>, String> call, Runnable close)
+    {
+        return new McpConnection()
+        {
+            private final List<McpRemoteTool> offered = ImmutableList.copyOf(tools);
+
+            @Override
+            public List<McpRemoteTool> tools()
+            {
+                return offered;
+            }
+
+            @Override
+            public String call(String name, String argumentsJson)
+            {
+                checkArgument(offered.stream().anyMatch(tool -> tool.name().equals(name)), "The tool is unavailable");
+                Map<String, Object> arguments;
+                try {
+                    arguments = mapper.readValue(argumentsJson, new TypeReference<>() {});
+                    checkArgument(arguments != null, "Tool arguments must be a JSON object");
+                }
+                catch (JsonProcessingException _) {
+                    throw new IllegalArgumentException("Tool arguments must be a JSON object");
+                }
+                try {
+                    return call.apply(name, arguments);
+                }
+                catch (RuntimeException failure) {
+                    throw sanitized(failure, "The MCP tool call failed");
+                }
+            }
+
+            @Override
+            public void close()
+            {
+                close.run();
+            }
+        };
+    }
+
+    // The host-tool interface carries text. Preserve MCP's error flag, textual blocks and structured results,
+    // without sending base64 images or resource blobs to the language model as text.
+    String result(Object response)
+    {
+        var value = mapper.valueToTree(response);
+        var result = mapper.createObjectNode();
+        result.put("isError", value.path("isError").asBoolean());
+        var content = result.putArray("content");
+        value.path("content").forEach(block -> {
+            if (block.path("type").asText().equals("text")) {
+                content.add(block.path("text").asText());
+            }
+            else {
+                content.add("[" + block.path("type").asText("non-text") + " content]");
+            }
+        });
+        if (value.hasNonNull("structuredContent")) {
+            result.set("structuredContent", value.get("structuredContent"));
+        }
+        return json(result);
+    }
+
+    private String json(Object value)
+    {
+        try {
+            return mapper.writeValueAsString(value);
+        }
+        catch (JsonProcessingException _) {
+            throw new IllegalStateException("Invalid MCP response");
+        }
+    }
+
+    static IllegalStateException sanitized(RuntimeException failure, String fallback)
+    {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof McpAuthenticationException authentication) {
+                return authentication;
+            }
+            if (cause instanceof McpHttpClientTransportAuthorizationException
+                    || cause instanceof McpHttpStatusException http && (http.statusCode() == 401 || http.statusCode() == 403)) {
+                return new McpAuthenticationException("The MCP server requires authentication");
+            }
+        }
+        return new IllegalStateException(fallback);
+    }
+}

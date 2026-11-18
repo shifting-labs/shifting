@@ -164,6 +164,7 @@ function automationField(source: Record<string, unknown>, path: string): { devel
 function defaults(value: unknown, path: string): AgentTaskDefaultsDto {
   const source = object(value, path);
   return {
+    ...(source.mcpServerIds == null ? {} : { mcpServerIds: textList(source.mcpServerIds, `${path}.mcpServerIds`) }),
     model: optionalText(source.model, `${path}.model`),
     effort: optionalText(source.effort, `${path}.effort`),
     serviceTier: optionalText(source.serviceTier, `${path}.serviceTier`),

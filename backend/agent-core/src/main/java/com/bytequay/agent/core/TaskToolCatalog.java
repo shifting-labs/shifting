@@ -259,6 +259,7 @@ public final class TaskToolCatalog
     private final BridgeResolver<TaskPullRequestEditBridge> pullRequestEdits;
     private final BridgeResolver<DevelopmentResultBridge> developments;
     private final DraftPullRequestPublisher draftPullRequests;
+    private final BiFunction<AgentTask, AgentApprovalHandler, List<Tool>> mcpTools;
 
     public static TaskToolCatalogBuilder builder()
     {
@@ -284,6 +285,7 @@ public final class TaskToolCatalog
         private BridgeResolver<TaskPullRequestEditBridge> pullRequestEdits = BridgeResolver.none();
         private BridgeResolver<DevelopmentResultBridge> developments = BridgeResolver.none();
         private DraftPullRequestPublisher draftPullRequests = DraftPullRequestPublisher.NONE;
+        private BiFunction<AgentTask, AgentApprovalHandler, List<Tool>> mcpTools = (task, approvals) -> ImmutableList.of();
 
         private TaskToolCatalogBuilder() {}
     }
@@ -295,7 +297,7 @@ public final class TaskToolCatalog
             BridgeResolver<PullRequestCiBridge> pullRequestChecks, CiMemoryReader ciMemory, BridgeResolver<LocalReviewBridge> localReviews, BridgeResolver<MemoryBridge> memories,
             BridgeResolver<RelatedWorkspaceBridge> relatedWork, BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements,
             BridgeResolver<TaskPublicationBridge> taskPublications, BridgeResolver<TaskPullRequestEditBridge> pullRequestEdits,
-            BridgeResolver<DevelopmentResultBridge> developments, DraftPullRequestPublisher draftPullRequests)
+            BridgeResolver<DevelopmentResultBridge> developments, DraftPullRequestPublisher draftPullRequests, BiFunction<AgentTask, AgentApprovalHandler, List<Tool>> mcpTools)
     {
         this.reviews = requireNonNull(reviews, "reviews is null");
         this.issueContexts = requireNonNull(issueContexts, "issueContexts is null");
@@ -312,6 +314,7 @@ public final class TaskToolCatalog
         this.taskPublications = requireNonNull(taskPublications, "taskPublications is null");
         this.pullRequestEdits = requireNonNull(pullRequestEdits, "pullRequestEdits is null");
         this.developments = requireNonNull(developments, "developments is null");
+        this.mcpTools = requireNonNull(mcpTools, "mcpTools is null");
         this.draftPullRequests = requireNonNull(draftPullRequests, "draftPullRequests is null");
     }
 
@@ -331,6 +334,20 @@ public final class TaskToolCatalog
     public boolean issueBound(String taskId)
     {
         return issueContexts.resolve(taskId).isPresent();
+    }
+
+    public SessionTools forSession(AgentTask task, AgentPermissionScope scope, AgentApprovalHandler approvals)
+    {
+        SessionTools builtIn = forSession(task.id().toString(), scope, approvals);
+        if (!task.interactive() || task.defaults().mcpServerIds().isEmpty() || scope.review() || scope.access().restricted() || scope.policy() != AgentPermissionPolicy.AUTO) {
+            return builtIn;
+        }
+        List<Tool> external = mcpTools.apply(task, approvals);
+        if (external.isEmpty()) {
+            return builtIn;
+        }
+        return new SessionTools(ImmutableList.<Tool>builder().addAll(builtIn.tools()).addAll(external).build(),
+                builtIn.instructions() + "\nThe user selected external MCP tools for this conversation. Discover and use the relevant tools when needed; each call asks for approval.");
     }
 
     /**
@@ -844,6 +861,12 @@ public final class TaskToolCatalog
         }
         checkArgument(words.isTextual() && !words.asText().isBlank() && words.asText().length() <= MAX_WORDS_CHARACTERS, invalid);
         return Optional.of(words.asText());
+    }
+
+    /** Requests one explicit decision for the external operation and its full arguments. */
+    public static boolean approveMcpCall(AgentApprovalHandler approvals, String title, String arguments, String tool)
+    {
+        return ask(approvals, title, arguments, tool, "MCP arguments are too long to preview for approval").decision() == ProviderApprovalDecision.Decision.ALLOW;
     }
 
     /** Shows one Allow once / Deny card for a write the user's own words did not ask for, and waits for the answer. */

@@ -57,6 +57,7 @@ import com.bytequay.app.ci.CiAutofixService;
 import com.bytequay.app.context.ContextBuildService;
 import com.bytequay.app.discussion.ReviewFixService;
 import com.bytequay.app.git.command.GitCommandRunner;
+import com.bytequay.app.mcp.McpServerRegistry;
 import com.bytequay.app.merge.AutoMergeService;
 import com.bytequay.app.process.ProcessSupervisor;
 import com.bytequay.app.service.pr.PullRequestService;
@@ -149,6 +150,7 @@ class TestAgentHttpErrors
                         turnService,
                         lanes,
                         mock(ModelSettingsService.class),
+                        mock(McpServerRegistry.class),
                         workspaces,
                         mock(WorkspaceProvisioningService.class),
                         managedWorktrees,
@@ -175,6 +177,7 @@ class TestAgentHttpErrors
                 mock(AgentMetricsService.class),
                 lanes,
                 mock(ModelSettingsService.class),
+                mock(McpServerRegistry.class),
                 mock(AgentResourceService.class),
                 mock(RecentTouchRecorder.class),
                 mock(PullRequestTaskStore.class),

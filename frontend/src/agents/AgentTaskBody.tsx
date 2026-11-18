@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 
+import McpServerPicker from './McpServerPicker';
 import { PanelRight } from 'lucide-react';
 import React, { useCallback, useMemo } from 'react';
 import '../css/agents.css';
@@ -135,7 +136,7 @@ function completeTitle(status: AgentRuntimeStatus, state: AgentTaskState): strin
 
 /** The task view renders supplied task state; AgentTaskScreen owns its stream, actions, and clock. */
 export function AgentTaskBody({
-  state, models, onBack, backLabel, navAction, onSend: send, onCancel, onComplete, onDecide, onCompose, onSelectModel,
+  state, models, onBack, backLabel, navAction, onSend: send, onCancel, onComplete, onDecide, onCompose, onSelectModel, onSelectMcpServers,
   discussions, onSelectPassage, onOpenDiscussion, onJumpToPassage, onHoverDiscussion, discussionFocus,
   onStopServer, onMarkFailed, onRename, onArchive, composerRef,
   provider = '',
@@ -259,6 +260,7 @@ export function AgentTaskBody({
   onComplete: () => void;
   onDecide: ApprovalDecider;
   onCompose: (text: string) => void;
+  onSelectMcpServers?: (ids: string[]) => Promise<void>;
   onSelectModel: (model: string, effort: string | null, serviceTier: string | null) => void;
   onStopServer: () => void;
   onMarkFailed: () => void;
@@ -620,6 +622,8 @@ export function AgentTaskBody({
       {!terminal && status !== 'recovery' && !providerRecoveryRequired && (
         <ConversationComposer
           automation={automationControl}
+          mcp={state.task?.interactive && onSelectMcpServers && !routedToCi && <McpServerPicker workspaceId={state.task.workspaceId}
+            selected={state.task.defaults.mcpServerIds ?? []} onChange={onSelectMcpServers} disabled={state.sending || status !== 'idle' || automationActive} />}
           mentions={state.task?.interactive === true} routedToCi={routedToCi}
           ciMessageHint={routedToCi ? ciUnavailable ?? (currentCi?.status === 'ACTIVE' ? 'Steer the running CI agent' : 'Send to CI Autofix') : undefined}
           placeholder={question !== null ? 'Waiting for your response…'

@@ -33,6 +33,7 @@ import { parseArtifactPage, parseArtifactRows, parseArtifactView } from './artif
 import { repositoryAvatar } from './repositoryAvatars';
 import { ARTIFACT_NOTICE } from './notices/contracts';
 import { NoticeHost } from './notices/host';
+import { mcpAuthorizationUrl, mcpConnectionAction, mcpServerId, parseMcpServers } from './settings/mcpContracts';
 import { isAssistantShortcut, isNextTaskShortcut } from './assistantShortcut';
 import { APP_NAVIGATION_SHORTCUTS, type AppNavigationTarget } from './appNavigation';
 import { registerGoogleIpc } from '@bytequay/google/main';
@@ -118,6 +119,7 @@ import type {
   CommitHistoryRefDto,
   CommitHistorySourceDto,
   CreateAgentTaskRequest,
+  McpServerInput,
   GitHubCodeSnippetRequest,
   HostingServerDto,
   IssueAttentionRead,
@@ -1547,6 +1549,24 @@ function registerIpc(): void {
     backendJson(`${backendBase()}/api/settings/api-keys/${encodeURIComponent(alias)}`, {
       method: 'DELETE',
     }).then(parseModelSettings));
+  const mcpServersUrl = (event: Electron.IpcMainInvokeEvent) => {
+    if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) {
+      throw new Error('MCP servers can only be managed from ByteQuay.');
+    }
+    return `${backendBase()}/api/settings/mcp-servers`;
+  };
+  ipcMain.handle('mcp:list', (event, workspaceId?: string) =>
+    backendJson(mcpServersUrl(event) + (workspaceId === undefined ? '' : `?${new URLSearchParams({ workspaceId })}`)).then(parseMcpServers));
+  ipcMain.handle('mcp:save', (event, id: string | null, input: McpServerInput) =>
+    backendJson(mcpServersUrl(event) + (id === null ? '' : `/${mcpServerId(id)}`), jsonInit(id === null ? 'POST' : 'PUT', input)).then(parseMcpServers));
+  ipcMain.handle('mcp:connection', (event, id: string, action: unknown) =>
+    backendJson(`${mcpServersUrl(event)}/${mcpServerId(id)}/${mcpConnectionAction(action)}`, jsonInit('POST', {})).then(parseMcpServers));
+  ipcMain.handle('mcp:authenticate', async (event, id: string) => {
+    const result = await backendJson(`${mcpServersUrl(event)}/${mcpServerId(id)}/authenticate`, jsonInit('POST', {}));
+    await shell.openExternal(mcpAuthorizationUrl(result));
+  });
+  ipcMain.handle('mcp:remove', (event, id: string) =>
+    backendJson(`${mcpServersUrl(event)}/${mcpServerId(id)}`, { method: 'DELETE' }).then(parseMcpServers));
   ipcMain.handle('settings:agent-skills', () =>
     backendJson(`${backendBase()}/api/settings/agent-skills`).then(parseAgentSkills));
   ipcMain.handle('settings:agent-skills:add', (_event, skill: unknown) =>
