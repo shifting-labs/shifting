@@ -301,7 +301,7 @@ struct GitLabClient: HostingClient {
       return HostingPullRequest(number: iid, title: title, author: author?.username ?? "ghost", state: state, draft: draft ?? false, updatedAt: updatedAt,
                                 endedAt: mergedAt ?? closedAt, headSHA: sha ?? "", requestedReviewers: reviewers,
                                 viewerRequested: reviewers.contains { $0.caseInsensitiveCompare(viewer) == .orderedSame }, reviewRequester: nil, checks: checks,
-                                comments: userNotesCount)
+                                comments: userNotesCount, labels: labels ?? [])
     }
   }
 

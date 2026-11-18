@@ -250,8 +250,17 @@ struct PullRequestRow: View {
   var body: some View {
     let state = pullRequest.stateIcon
     let mac = Feed(store: store, sync: sync).mac(pullRequest.macID)
+    let review = Self.review(pullRequest)
+    let labels = pullRequest.labels ?? []
+    // New since this iPhone last opened it, as GitHub's unread dot.
+    let unread = store.recentVisitDate(for: pullRequest).map { pullRequest.updatedAt > $0 } ?? false
     HStack(alignment: .top, spacing: 12) {
       DesignIcon(state.name, size: 20).foregroundStyle(state.color).frame(width: 22).padding(.top, 1)
+        .overlay(alignment: .topLeading) {
+          if unread {
+            Circle().fill(BQ.info).frame(width: 8, height: 8).offset(x: -8, y: -1)
+          }
+        }
       VStack(alignment: .leading, spacing: 2) {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
           HStack(spacing: 5) {
@@ -263,10 +272,26 @@ struct PullRequestRow: View {
         }
         .bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
         Text(MarkdownView.title(pullRequest.title)).bqTitle().foregroundStyle(BQ.fg)
+        if !labels.isEmpty {
+          FlowRow(spacing: 6, lineSpacing: 4) {
+            ForEach(labels.prefix(3), id: \.self) { label in
+              Text(label).bqFont(12.5, 17, weight: .semibold, relativeTo: .caption).foregroundStyle(BQ.fg).lineLimit(1)
+                .padding(.horizontal, 8).padding(.vertical, 1).overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+            }
+          }
+          .padding(.top, 3)
+        }
         FlowRow(spacing: 12, lineSpacing: 4) {
           HStack(spacing: 6) {
             Avatar(repository: pullRequest.repository, login: pullRequest.author, size: 18)
             Text(pullRequest.author)
+          }
+          if let review {
+            HStack(spacing: 4) {
+              DesignIcon(review.icon, size: 14)
+              Text(review.text)
+            }
+            .foregroundStyle(review.color)
           }
           if let checks = pullRequest.checkBadge {
             HStack(spacing: 4) {
@@ -300,8 +325,21 @@ struct PullRequestRow: View {
     .contentShape(Rectangle())
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("\(state.label) pull request \(pullRequest.repository) number \(pullRequest.number): \(pullRequest.title), by \(pullRequest.author)")
-    .accessibilityValue([pullRequest.checkBadge?.text.map { String(localized: "checks \($0)") }, mac.name, visit.map { $0.action?.label ?? String(localized: "Viewed") }]
-      .compactMap(\.self).joined(separator: ", "))
+    .accessibilityValue([unread ? String(localized: "New activity") : nil, review?.text, labels.isEmpty ? nil : labels.joined(separator: ", "),
+                         pullRequest.checkBadge?.text.map { String(localized: "checks \($0)") }, mac.name, visit.map { $0.action?.label ?? String(localized: "Viewed") }]
+        .compactMap(\.self).joined(separator: ", "))
+  }
+
+  /// Your review asked for while open, else where its reviews stand.
+  static func review(_ pullRequest: PullRequestSummary) -> (icon: String, text: String, color: Color)? {
+    if pullRequest.reviewRequested, pullRequest.state == .open {
+      return ("eye", String(localized: "Review requested"), BQ.brandText)
+    }
+    return switch pullRequest.reviewDecision {
+    case "APPROVED": ("circle-check", String(localized: "Approved"), BQ.ok)
+    case "CHANGES_REQUESTED": ("circle-x", String(localized: "Changes requested"), BQ.bad)
+    default: nil
+    }
   }
 }
 

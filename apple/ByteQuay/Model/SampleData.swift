@@ -327,7 +327,8 @@ extension SampleData {
                                 reviewRequester: asked ? author : nil, requestedReviewers: asked ? ["alex"] : [], reviewRequested: asked, isMine: author == "alex", isWatched: true,
                                 state: state, summary: "", checksSummary: "", headSHA: fullHead(head), updatedAt: at,
                                 expiresAt: state == .open ? nil : now.addingTimeInterval(30 * 86400), draft: draft,
-                                checks: CheckCounts(passed: checks.0, failed: checks.1, pending: checks.2), comments: comments)
+                                checks: CheckCounts(passed: checks.0, failed: checks.1, pending: checks.2), comments: comments,
+                                labels: pullFacts[number]?.labels, reviewDecision: [142: "CHANGES_REQUESTED", 145: "APPROVED", 88: "APPROVED"][number])
     }
     let minutes = { (value: Double) in now.addingTimeInterval(-value * 60) }
     return [

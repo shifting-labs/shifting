@@ -163,11 +163,11 @@ struct GitHubClient: HostingClient {
         viewerPermission
         pullRequest(number: $number) {
           \(Self.row)
-          body headRefName baseRefName additions deletions url isMergeQueueEnabled isInMergeQueue mergeStateStatus reviewDecision
+          body headRefName baseRefName additions deletions url isMergeQueueEnabled isInMergeQueue mergeStateStatus
           autoMergeRequest { enabledAt }
           mergedAt mergedBy { login } mergeCommit { abbreviatedOid } viewerCanDeleteHeadRef headRef { id }
           commitCount: commits(first: 1) { totalCount }
-          labels(first: 20) { nodes { name } }
+          allLabels: labels(first: 20) { nodes { name } }
           latestReviews(first: 50) { nodes { state author { login } } }
           assignees(first: 20) { nodes { login } } milestone { title } closingIssuesReferences(first: 10) { nodes { number title state } }
           checkSuites: commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
@@ -432,9 +432,10 @@ struct GitHubClient: HostingClient {
 
   /// A list row: state, author, comments and checks.
   private static let lightRow = """
-  number title isDraft state updatedAt closedAt mergedAt headRefOid
+  number title isDraft state updatedAt closedAt mergedAt headRefOid reviewDecision
   author { login }
   totalCommentsCount
+  labels(first: 5) { nodes { name } }
   rollup: commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 1) {
     checkRunCountsByState { state count } statusContextCountsByState { state count }
   } } } } }
@@ -527,6 +528,9 @@ struct GitHubClient: HostingClient {
     let requests: Connection<Asked>?
     let rollup: Connection<Rollup>
     let totalCommentsCount: Int?
+    struct Name: Decodable { let name: String }
+    let labels: Connection<Name>?
+    let reviewDecision: String?
 
     /// `asked` marks a row GitHub's search found asking for the viewer's review, directly or through a team.
     func pullRequest(viewer: String, asked: Bool = false) -> HostingPullRequest? {
@@ -544,7 +548,8 @@ struct GitHubClient: HostingClient {
       return HostingPullRequest(number: number, title: title, author: author?.login ?? "ghost", state: state, draft: isDraft, updatedAt: updatedAt,
                                 endedAt: mergedAt ?? closedAt, headSHA: headRefOid, requestedReviewers: reviewers, viewerRequested: viewerRequested,
                                 reviewRequester: viewerRequested ? requester : nil, checks: checks,
-                                checkCounts: rollup.nodes.first??.commit.statusCheckRollup?.contexts.map(Self.counts), comments: totalCommentsCount)
+                                checkCounts: rollup.nodes.first??.commit.statusCheckRollup?.contexts.map(Self.counts), comments: totalCommentsCount,
+                                labels: (labels?.nodes ?? []).compactMap { $0?.name }, reviewDecision: reviewDecision)
     }
 
     /// Check runs and commit statuses together; anything not yet passed or failed is still pending.
@@ -679,7 +684,8 @@ struct GitHubClient: HostingClient {
       let reviewDecision: String?
 
       private enum Keys: String, CodingKey {
-        case body, headRefName, baseRefName, checkSuites, additions, deletions, url, isMergeQueueEnabled, isInMergeQueue, autoMergeRequest, commitCount, labels, latestReviews
+        case body, headRefName, baseRefName, checkSuites, additions, deletions, url, isMergeQueueEnabled, isInMergeQueue, autoMergeRequest, commitCount, latestReviews
+        case labels = "allLabels"
         case mergedAt, mergedBy, mergeCommit, viewerCanDeleteHeadRef, headRef, assignees, milestone, closingIssuesReferences, mergeStateStatus, reviewDecision
       }
 

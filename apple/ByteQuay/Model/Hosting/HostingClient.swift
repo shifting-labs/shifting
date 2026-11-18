@@ -50,6 +50,9 @@ struct HostingPullRequest: Equatable, Sendable {
   /// Exact counts where the list reports them; GitLab's list doesn't.
   var checkCounts: CheckCounts?
   var comments: Int?
+  var labels: [String] = []
+  /// GitHub's REVIEW_REQUIRED, CHANGES_REQUESTED or APPROVED; GitLab's list has none.
+  var reviewDecision: String?
 }
 
 struct HostingPullRequestPage: Equatable, Sendable {

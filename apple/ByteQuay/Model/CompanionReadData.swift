@@ -232,10 +232,17 @@ struct ReadPullRequest: Decodable, Equatable, Sendable {
   let truncated: Bool
   var checks: CheckCounts?
   var comments: Int?
+  var labels: [String]?
+  var reviewDecision: String?
 
   fileprivate func validate() throws {
     try ReadBounds.positive(id)
     try ReadBounds.prNumber(number)
+    try ReadBounds.count(labels ?? [], 20)
+    try labels?.forEach { try ReadBounds.text($0, 200) }
+    if let reviewDecision {
+      try ReadBounds.text(reviewDecision, 32)
+    }
     try ReadBounds.text(repository, 1600)
     try ReadBounds.text(title, 2000)
     try ReadBounds.id(author)

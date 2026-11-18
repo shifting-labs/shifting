@@ -182,6 +182,24 @@ final class PullRequestUITests: XCTestCase {
     capture("Diff steps")
   }
 
+  /// A list row carries its labels and where its review stands: yours asked for, approved, or changes requested.
+  @MainActor
+  func testRowsShowLabelsAndReviewState() {
+    let app = XCUIApplication()
+    app.launchArguments = ["--ui-sample", "--ui-screen", "prs"]
+    app.launch()
+    let asked = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "number 142:")).firstMatch
+    XCTAssertTrue(asked.waitForExistence(timeout: 10))
+    XCTAssertTrue((asked.value as? String ?? "").contains("Review requested, performance"))
+    capture("Rows")
+    app.terminate()
+    app.launchArguments = ["--ui-sample", "--ui-screen", "prs-yours"]
+    app.launch()
+    let approved = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "number 145:")).firstMatch
+    XCTAssertTrue(approved.waitForExistence(timeout: 10))
+    XCTAssertTrue((approved.value as? String ?? "").hasPrefix("Approved") || (approved.value as? String ?? "").contains(", Approved"))
+  }
+
   /// A long conversation waits behind Load more; Files reads every page, so its count and list are whole.
   @MainActor
   func testLongPullRequestsLoadEveryPage() {

@@ -23,7 +23,7 @@ struct GitHubClientTests {
    "requests": {"nodes": [{"actor": {"login": "first-asker"}, "requestedReviewer": {"login": "example-user"}},
                           {"actor": {"login": "other-asker"}, "requestedReviewer": {"login": "someone-else"}},
                           {"actor": {"login": "latest-asker"}, "requestedReviewer": {"login": "example-user"}}]},
-   "totalCommentsCount": 4,
+   "totalCommentsCount": 4, "labels": {"nodes": [{"name": "bug"}, null]}, "reviewDecision": "CHANGES_REQUESTED",
    "rollup": {"nodes": [{"commit": {"statusCheckRollup": {"state": "FAILURE", "contexts": {
      "checkRunCountsByState": [{"state": "SUCCESS", "count": 9}, {"state": "SKIPPED", "count": 1}, {"state": "TIMED_OUT", "count": 1}, {"state": "IN_PROGRESS", "count": 2}],
      "statusContextCountsByState": [{"state": "SUCCESS", "count": 1}, {"state": "ERROR", "count": 1}, {"state": "EXPECTED", "count": 1}]}}}}]}}
@@ -50,9 +50,10 @@ struct GitHubClientTests {
     #expect(first.checkCounts == CheckCounts(passed: 11, failed: 2, pending: 3) && first.comments == 4)
     #expect(first.requestedReviewers == ["Example-User", "reviewers"])
     #expect(first.viewerRequested && first.reviewRequester == "latest-asker")
+    #expect(first.labels == ["bug"] && first.reviewDecision == "CHANGES_REQUESTED")
     let merged = try #require(page.pullRequests.last)
     #expect(merged.state == .merged && merged.draft && merged.author == "ghost" && merged.endedAt != nil && !merged.viewerRequested && merged.reviewRequester == nil)
-    #expect(merged.checkCounts == nil && merged.comments == nil)
+    #expect(merged.checkCounts == nil && merged.comments == nil && merged.labels.isEmpty && merged.reviewDecision == nil)
     let query = try #require(sent.json?["query"] as? String)
     #expect(query.contains("checkRunCountsByState") && query.contains("totalCommentsCount"))
   }
@@ -138,8 +139,8 @@ struct GitHubClientTests {
       {"data": {"viewer": {"login": "example-user"}, "repository": {"viewerPermission": "WRITE", "pullRequest": \(row),
         "body": "Summary", "headRefName": "feature", "baseRefName": "main", "additions": 163, "deletions": 8,
         "url": "https://github.example.com/example/project/pull/12", "isMergeQueueEnabled": true, "isInMergeQueue": false, "autoMergeRequest": null,
-        "mergeStateStatus": "BLOCKED", "reviewDecision": "REVIEW_REQUIRED",
-        "commitCount": {"totalCount": 3}, "labels": {"nodes": [{"name": "performance"}]},
+        "mergeStateStatus": "BLOCKED",
+        "commitCount": {"totalCount": 3}, "allLabels": {"nodes": [{"name": "performance"}]},
         "mergedBy": {"login": "maintainer"}, "mergeCommit": {"abbreviatedOid": "0f9a8e7"},
         "viewerCanDeleteHeadRef": true, "headRef": {"id": "ref-1"},
         "latestReviews": {"nodes": [{"state": "APPROVED", "author": {"login": "a"}}, {"state": "CHANGES_REQUESTED", "author": {"login": "b"}}, {"state": "APPROVED", "author": null}]},
@@ -159,7 +160,7 @@ struct GitHubClientTests {
     #expect(detail.checks.map(\.job) == [77, nil])
     #expect(detail.facts == HostingPullRequestFacts(commits: 3, additions: 163, deletions: 8, approvals: 2, labels: ["performance"],
                                                     url: "https://github.example.com/example/project/pull/12", merge: .queue, mergePending: false,
-                                                    mergeState: "blocked", reviewDecision: "REVIEW_REQUIRED",
+                                                    mergeState: "blocked", reviewDecision: "CHANGES_REQUESTED",
                                                     mergedBy: "maintainer", mergeCommit: "0f9a8e7",
                                                     canDeleteBranch: true,
                                                     reviewers: [HostingReviewer(login: "a", state: "APPROVED"), HostingReviewer(login: "b", state: "CHANGES_REQUESTED")],

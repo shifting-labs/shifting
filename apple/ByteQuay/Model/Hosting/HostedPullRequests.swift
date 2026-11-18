@@ -140,7 +140,8 @@ enum HostedPullRequests {
                              author: pullRequest.author, state: pullRequest.state.rawValue, draft: pullRequest.draft, updatedAt: millis(pullRequest.updatedAt),
                              expiresAt: expires.map(millis), origin: origin, requestedReviewers: Array(pullRequest.requestedReviewers.prefix(200)),
                              reviewRequester: pullRequest.reviewRequester, ciStatus: pullRequest.checks.map(checksLabel), expectedHead: pullRequest.headSHA.isEmpty ? nil : pullRequest.headSHA,
-                             truncated: shortened, checks: pullRequest.checkCounts, comments: pullRequest.comments)
+                             truncated: shortened, checks: pullRequest.checkCounts, comments: pullRequest.comments,
+                             labels: pullRequest.labels.prefix(20).map { bounded($0, 200).0 }, reviewDecision: pullRequest.reviewDecision.map { String($0.prefix(32)) })
     }
     return ReadPullRequests(version: 1, generatedAt: millis(now), workspaceID: repository.workspace.id, hostingAccountID: repository.accountID,
                             hostingRepositoryID: repository.repositoryID, provider: repository.workspace.provider, serverHost: repository.workspace.serverHost,

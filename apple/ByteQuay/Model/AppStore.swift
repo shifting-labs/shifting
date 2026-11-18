@@ -575,7 +575,8 @@ extension ReadPullRequests {
                          requestedReviewers: row.requestedReviewers, reviewRequested: row.origin == "REVIEW_REQUESTED", isMine: row.origin == "AUTHORED", isWatched: true,
                          state: PullRequestState(rawValue: row.state.lowercased()) ?? .unknown, summary: "Open to load the current description and checks.",
                          checksSummary: row.ciStatus ?? "Checks not loaded", headSHA: row.expectedHead ?? "", updatedAt: Date(milliseconds: row.updatedAt),
-                         expiresAt: row.expiresAt.map { Date(milliseconds: $0) }, draft: row.draft, checks: row.checks, comments: row.comments)
+                         expiresAt: row.expiresAt.map { Date(milliseconds: $0) }, draft: row.draft, checks: row.checks, comments: row.comments,
+                         labels: row.labels, reviewDecision: row.reviewDecision)
     }
   }
 }

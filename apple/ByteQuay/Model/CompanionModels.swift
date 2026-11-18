@@ -103,6 +103,9 @@ struct PullRequestSummary: Codable, Identifiable, Hashable, Sendable {
   /// The head commit's checks by outcome, when the host's list reports them.
   var checks: CheckCounts?
   var comments: Int?
+  var labels: [String]?
+  /// GitHub's REVIEW_REQUIRED, CHANGES_REQUESTED or APPROVED.
+  var reviewDecision: String?
   var scopedID: String {
     "\(macID.uuidString)/\(workspaceID)/\(id)"
   }
