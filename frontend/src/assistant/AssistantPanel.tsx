@@ -531,7 +531,7 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
         {chat?.model && <span className="assistant-model" title={`Answers with ${chat.model}`}>{chat.model}</span>}
         {talkOpen && <IconButton label="New conversation" title="New conversation (⌘N)" onClick={startNew}><SquarePen size={15} aria-hidden="true" /></IconButton>}
         {latest !== undefined && (
-          <IconButton label="Conversations" title="History" tone="active" pressed={history} onClick={() => setHistory(shown => !shown)}><History size={15} aria-hidden="true" /></IconButton>
+          <IconButton label="Conversations" title="History" tone={history ? 'selected' : undefined} pressed={history} onClick={() => setHistory(shown => !shown)}><History size={15} aria-hidden="true" /></IconButton>
         )}
       </>}
     </Composer>
@@ -625,7 +625,7 @@ function ConversationWindow({ title, running, full, history, scroller, conversat
           <span className="assistant-zoom__title" title={title}>{title}</span>
           {running && <span className="assistant-zoom__status"><LoaderCircle size={12} aria-hidden="true" />Running</span>}
           <span className="assistant-spacer" />
-          <IconButton label="Conversations" title="Continue a conversation" tone="active" pressed={history} onClick={onHistory}><History size={15} aria-hidden="true" /></IconButton>
+          <IconButton label="Conversations" title="Continue a conversation" tone={history ? 'selected' : undefined} pressed={history} onClick={onHistory}><History size={15} aria-hidden="true" /></IconButton>
           <IconButton label="New conversation" title="New conversation (⌘N)" onClick={onNew}><SquarePen size={15} aria-hidden="true" /></IconButton>
           <IconButton label={full ? 'Exit full screen' : 'Enter full screen'} pressed={full} onClick={onFull}>
             {full ? <Minimize2 size={15} aria-hidden="true" /> : <Maximize2 size={15} aria-hidden="true" />}

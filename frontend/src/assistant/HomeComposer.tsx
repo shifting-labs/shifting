@@ -139,7 +139,7 @@ export default function HomeComposer() {
           <span className="assistant-spacer" />
           <IconButton label="Rules" title="Rules" onClick={() => { window.location.hash = settingsRoute('rules'); }}><SlidersHorizontal size={15} aria-hidden="true" /></IconButton>
           <IconButton label="New conversation" title="New conversation (⌘N)" onClick={fresh}><SquarePen size={15} aria-hidden="true" /></IconButton>
-          <IconButton label="Conversations" title="Continue a conversation" tone="active" pressed={history} onClick={() => setHistory(shown => !shown)}>
+          <IconButton label="Conversations" title="Continue a conversation" tone={history ? 'selected' : undefined} pressed={history} onClick={() => setHistory(shown => !shown)}>
             <History size={15} aria-hidden="true" />
           </IconButton>
         </Composer>
