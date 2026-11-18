@@ -217,7 +217,8 @@ struct AppStoreTests {
     #expect(store.filteredPullRequests(section: .recent, circle: .circle(paymentsID), search: "pagination").isEmpty)
     #expect(store.filteredPullRequests(section: .recent, circle: .circle(paymentsID), search: "#142").count == 1)
     #expect(store.filteredPullRequests(section: .reviewRequested).count == 2)
-    #expect(store.filteredPullRequests(section: .yours).count == 4)
+    // alex's open pull requests: #145, #91 and #61, plus the merged #139 and closed #133.
+    #expect(store.filteredPullRequests(section: .yours).count == 5)
 
     let studio = store.macs[0].id
     store.setRepositoryVisible(false, id: "app", macID: studio)

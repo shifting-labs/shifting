@@ -36,6 +36,8 @@ enum SampleData {
     let minutes: Double
     let line: String
     let request: String
+    /// The pull request it opened.
+    var pullRequest: Int?
   }
 
   static let tasks: [SampleTask] = [
@@ -51,7 +53,7 @@ enum SampleData {
     SampleTask(id: id(5), mac: studio, workspace: "engine", repo: "sample/engine", agent: "Claude", title: "Speed up the search index rebuild", status: .completed, minutes: 60,
                line: "Finished", request: "Profile the search index rebuild and make it faster without changing results."),
     SampleTask(id: id(6), mac: travel, workspace: "mobile", repo: "sample/mobile", agent: "Codex", title: "Add offline caching to the order list", status: .running, minutes: 41,
-               line: "Writing tests for cache expiry", request: "Cache the order list for offline use and expire entries after 24 hours."),
+               line: "Writing tests for cache expiry", request: "Cache the order list for offline use and expire entries after 24 hours.", pullRequest: 61),
   ]
 
   /// A time today, such as 8:53, or the same time `days` earlier; before that time of day, a minute ago, so it is never in the
@@ -75,7 +77,7 @@ enum SampleData {
       let rows = tasks.filter { $0.mac == mac }.compactMap { task in
         let start = ms((finished[task.id] ?? now).addingTimeInterval(-task.minutes * 60))
         return try? SnapshotProjection.Task(id: task.id, workspaceID: task.workspace, title: task.title, repository: task.repo, kind: .task, targetID: task.id,
-                                            status: task.status, startedAt: start, expiresAt: nil, agent: task.agent)
+                                            status: task.status, startedAt: start, expiresAt: nil, pullRequestNumber: task.pullRequest, agent: task.agent)
       }
       var attention: [SnapshotProjection.Attention] = []
       if mac == travel, let decision = decision(id(21), task: id(2), workspace: "engine", left: 252, ask: .approval, now: millis) {
@@ -338,6 +340,8 @@ extension SampleData {
       pr(145, studio, "app", "Show the order number on the receipt page", by: "alex", checks: (12, 0, 0), comments: 2, at: minutes(8), head: "9b77d03"),
       pr(91, travel, "engine", "Bump date-kit to 4.2.0", by: "alex", draft: true, checks: (0, 0, 3), comments: 0, at: minutes(3), head: "e02d4b1"),
       pr(57, travel, "mobile", "Retry uploads on flaky networks", by: "jules", checks: (6, 0, 1), comments: 3, at: minutes(120), head: "77e0d4a"),
+      pr(61, travel, "mobile", "Cache the order list for offline use and expire entries after 24 hours", by: "alex", checks: (7, 1, 0), comments: 0,
+         at: minutes(41), head: "6a1c3f0"),
       pr(150, studio, "docs", "Document the v3 webhooks", by: "sam", checks: (4, 1, 0), comments: 0, at: minutes(180), head: "0f6b2c9"),
       pr(139, studio, "app", "Fix rounding in refund totals", by: "alex", state: .merged, checks: (12, 0, 0), comments: 1, at: at(16, 0, daysAgo: 1, now: now), head: "d41e8b2"),
       pr(133, studio, "app", "Try a CSS-only cart drawer", by: "alex", state: .closed, checks: (10, 2, 0), comments: 5, at: at(11, 0, daysAgo: 4, now: now), head: "3b9f0e7"),
@@ -400,6 +404,7 @@ extension SampleData {
     142: ("main", "riley/tax-rate-cache", 3, (163, 8), 0, ["performance"]), 88: ("main", "sam/refund-idempotency", 2, (74, 12), 1, ["payments"]),
     145: ("main", "alex/receipt-order-number", 2, (48, 6), 1, []), 91: ("main", "codex/date-kit-4-2", 1, (9, 9), 0, []),
     57: ("main", "jules/upload-retry", 3, (96, 21), 1, ["network"]), 150: ("main", "sam/v3-webhooks", 1, (120, 3), 0, ["docs"]),
+    61: ("main", "codex/order-list-cache", 2, (180, 12), 0, []),
     139: ("main", "alex/refund-rounding", 1, (9, 4), 1, []), 133: ("main", "alex/css-drawer", 3, (140, 62), 0, []),
   ]
 
@@ -407,6 +412,7 @@ extension SampleData {
     switch number {
     case 142: [("src/tax/cache.ts", 84, 0), ("src/tax/rates.ts", 12, 7), ("src/admin/regions/save.ts", 6, 1), ("test/tax/cache.test.ts", 61, 0)]
     case 145: [("src/receipt/Header.tsx", 31, 4), ("src/receipt/strings.ts", 3, 0), ("test/receipt/Header.test.tsx", 14, 2)]
+    case 61: [("ios/Orders/OrderListCache.swift", 120, 0), ("ios/OrdersTests/OrderListCacheTests.swift", 58, 0), ("ios/Orders/OrderList.swift", 2, 12)]
     default: [("src/\(repo)/index.ts", 7, 4), ("test/index.test.ts", 3, 2)]
     }
   }

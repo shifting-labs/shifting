@@ -167,8 +167,10 @@ enum HostedPullRequests {
     let checks = detail.checks.prefix(100).map {
       ReadCheck(id: $0.job, name: bounded($0.name, 1000).0, status: $0.status, conclusion: $0.conclusion, startedAt: $0.startedAt.map(millis), completedAt: $0.completedAt.map(millis))
     }
-    // The Mac's status names the pull request each task opened; that task is linked here.
-    let task = tasks.first { $0.macID == macID && $0.workspaceID == repository.workspace.id && $0.pullRequestNumber == pullRequest.number }
+    // The Mac's status names the pull request each task opened; that task is linked here, not the pull request's review.
+    let task = tasks.first {
+      $0.macID == macID && $0.workspaceID == repository.workspace.id && $0.pullRequestNumber == pullRequest.number && $0.kind != .review
+    }
     let link = task.map {
       ReadPullRequestTaskLink(workspaceID: repository.workspace.id, hostingAccountID: repository.accountID, hostingRepositoryID: repository.repositoryID,
                               number: pullRequest.number, taskID: $0.id, title: bounded($0.title, 2000).0,

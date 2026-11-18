@@ -345,6 +345,7 @@ final class AppStore {
       CompanionMac(id: $0.macID, name: $0.macName, accountLabel: "iCloud",
                    lastContact: max(Date(milliseconds: $0.publishedAt), presence[$0.macID] ?? .distantPast))
     }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending })
+    let kinds: [SnapshotProjection.Task.Kind: TaskKind] = [.task: .task, .review: .review, .cherryPick: .cherryPick, .ciFix: .ciFix]
     assign(\.tasks, current.flatMap { snapshot in
       snapshot.snapshot.tasks.filter { $0.expiresAt.map { $0 > millis } ?? true }.map { task in
         let status: TaskStatus = switch task.status {
@@ -358,7 +359,8 @@ final class AppStore {
                            status: status, currentRequest: "\(task.kind.rawValue.replacingOccurrences(of: "_", with: " ").capitalized) · \(task.status.rawValue.capitalized)",
                            latestResult: nil, updatedAt: Date(milliseconds: snapshot.publishedAt),
                            elapsedSeconds: Int(max(0, ((status == .running || status == .needsInput ? millis : snapshot.publishedAt) - task.startedAt) / 1000)),
-                           workspaceID: task.workspaceID, pullRequestNumber: task.pullRequestNumber)
+                           workspaceID: task.workspaceID, pullRequestNumber: task.pullRequestNumber,
+                           kind: kinds[task.kind] ?? .task)
       }
     })
     let macIDs = Set(macs.map(\.id))

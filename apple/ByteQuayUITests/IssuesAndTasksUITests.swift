@@ -85,6 +85,37 @@ final class IssuesAndTasksUITests: XCTestCase {
     }
   }
 
+  /// A task with a pull request shows its summary under the state; the Pull request switch shows its checks in place, its files
+  /// and its conversation, and the card opens the pull request. A task without one shows neither.
+  @MainActor
+  func testTaskShowsItsPullRequest() {
+    let app = XCUIApplication()
+    app.launchArguments = ["--ui-sample", "--ui-screen", "task-pr"]
+    app.launch()
+    let card = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "pull request sample/mobile number 61")).firstMatch
+    XCTAssertTrue(card.waitForExistence(timeout: 10))
+    XCTAssertTrue((card.value as? String ?? "").contains("Blocked"))
+    capture("Task with its PR")
+    app.buttons["Pull request"].tap()
+    let failing = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "build")).firstMatch
+    XCTAssertTrue(failing.waitForExistence(timeout: 5))
+    failing.tap()
+    let log = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Log")).firstMatch
+    XCTAssertTrue(log.waitForExistence(timeout: 5))
+    XCTAssertTrue((log.value as? String ?? "").contains("FAIL"))
+    capture("Task's PR checks")
+    app.buttons["Files"].tap()
+    XCTAssertTrue(app.buttons["ios/Orders/OrderListCache.swift, 120 additions, 0 deletions"].waitForExistence(timeout: 5))
+    card.tap()
+    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Cache the order list")).firstMatch.waitForExistence(timeout: 5))
+    app.terminate()
+
+    app.launchArguments = ["--ui-sample", "--ui-screen", "task"]
+    app.launch()
+    XCTAssertTrue(app.staticTexts["Task"].waitForExistence(timeout: 10))
+    XCTAssertFalse(app.buttons["Pull request"].exists)
+  }
+
   @MainActor
   private func launch(dark: Bool) -> XCUIApplication {
     let app = XCUIApplication()

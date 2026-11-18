@@ -38,11 +38,17 @@ struct TaskSummary: Identifiable, Hashable, Sendable {
   let updatedAt: Date
   let elapsedSeconds: Int
   var workspaceID: String?
-  /// The pull request the task owns or opened, in the task's workspace repository.
+  /// The pull request the task owns or opened, in the task's workspace repository; a review's is the one it reviews.
   var pullRequestNumber: Int?
+  /// What the Mac runs it as: a task, a pull request's review, a backport or a CI fix.
+  var kind = TaskKind.task
   var scopedID: String {
     "\(macID.uuidString)/\(id)"
   }
+}
+
+enum TaskKind: Sendable {
+  case task, review, cherryPick, ciFix
 }
 
 struct WorkItemSummary: Identifiable, Hashable, Sendable {

@@ -205,6 +205,7 @@ struct TaskScreen: View {
   @Environment(Shell.self) private var shell
   @Environment(Talk.self) private var talk
   let route: TaskRoute
+  @State private var pane = TaskPane.task
 
   var body: some View {
     let feed = Feed(store: store, sync: sync)
@@ -212,54 +213,16 @@ struct TaskScreen: View {
     if let task = store.tasks.first(where: { $0.macID == route.macID && $0.id == route.taskID }) {
       let run = feed.run(task)
       let look = TaskRow.look(task.status)
+      let pull = pullRequest(task)
+      let detail = pull.flatMap(pullRequestDetail)
       ScrollViewReader { scroller in
         ScrollView {
           VStack(alignment: .leading, spacing: 14) {
-            Text(task.title).bqFont(22, 28, weight: .bold, relativeTo: .title2).foregroundStyle(BQ.fg)
-            FlowRow(spacing: 10, lineSpacing: 6) {
-              HStack(spacing: 5) {
-                if task.status == .running {
-                  Spinner(size: 14)
-                } else {
-                  DesignIcon(look.icon, size: 14)
-                }
-                let finished = run.detail?.latestResult.map { Date(milliseconds: $0.updatedAt) }
-                Text(task.status == .stopped || task.status == .failed ? look.label : "\(look.label) · \(Feed.span(Double(task.runSeconds(finishedAt: finished))))")
-              }
-              .bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(look.color)
-              .padding(.horizontal, 10).frame(minHeight: 28).background(look.tint, in: Capsule())
-              HStack(spacing: 5) {
-                MacLabel(mac: mac)
-                Text(task.agent).padding(.leading, 4)
-              }
-              .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).frame(minHeight: 28)
+            if let pull, pane == .pullRequest {
+              TaskPullRequestView(pull: pull, detail: detail)
+            } else {
+              taskContent(task, run: run, look: look, mac: mac, feed: feed, pull: pull, detail: detail)
             }
-            HStack(spacing: 8) {
-              DesignIcon("activity", size: 16).foregroundStyle(BQ.fg2)
-              Text(activity(task, run: run)).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
-            }
-            if let turn = run.detail?.currentTurn, let steps = turn.activity, !steps.isEmpty {
-              ActivityList(steps: steps, count: max(turn.activityCount ?? 0, steps.count), mac: mac)
-            }
-            if let decision = feed.decisions.first(where: { $0.task?.id == task.id && $0.mac.id == task.macID }) {
-              DecisionCard(decision: decision)
-            }
-            if task.status == .completed, let result = run.detail?.latestResult {
-              resultCard(result)
-            }
-            if let original = run.detail?.originalRequest, let label = original.label {
-              RequestCard(label: label, text: original.text)
-            } else if let request = run.detail?.originalRequest?.text ?? Optional(task.currentRequest), !request.isEmpty {
-              Text("Your request").textCase(.uppercase).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.top, 4)
-              Text(verbatim: request).bqFont(16, 22, relativeTo: .callout).foregroundStyle(BQ.fg).textSelection(.enabled)
-                .padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
-                .background(BQ.raised, in: RoundedRectangle(cornerRadius: 14))
-            }
-            HStack(spacing: 6) {
-              DesignIcon("history", size: 13)
-              Text("History on Mac")
-            }
-            .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
           }
           .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 20)
         }
@@ -267,14 +230,21 @@ struct TaskScreen: View {
         .modifier(KeepsEditingFieldVisible(scroller: scroller))
       }
       .safeAreaInset(edge: .top, spacing: 0) {
-        NavHeader(title: "Task", subtitle: "\(mac.name) · \(task.repository)") { BackButton() } trailing: { EmptyView() }.background(BQ.page)
+        VStack(spacing: 0) {
+          NavHeader(title: "Task", subtitle: "\(mac.name) · \(task.repository)") { BackButton() } trailing: { EmptyView() }
+          if pull != nil {
+            TaskPaneSwitch(pane: $pane)
+          }
+        }
+        .background(BQ.page)
       }
       .safeAreaInset(edge: .bottom, spacing: 0) { TaskComposer(task: task, mac: mac, run: run) }
       .background(BQ.page)
       .toolbar(.hidden, for: .navigationBar)
       .hidesTabBar()
-      .modifier(ReadPolling(addresses: store.isPreview ? [] : task.workspaceID.map { [ReadAddress(macID: task.macID, query: .task(workspaceID: $0, taskID: task.id))] } ?? [],
-                            interval: .seconds(task.status == .running || task.status == .needsInput ? 20 : 60)))
+      .modifier(ReadPolling(addresses: store.isPreview ? [] : (task.workspaceID.map { [ReadAddress(macID: task.macID, query: .task(workspaceID: $0, taskID: task.id))] } ?? [])
+          + (pull.map { TaskPullRequestView.addresses($0, detail: detail, sync: sync) } ?? []),
+        interval: .seconds(task.status == .running || task.status == .needsInput ? 20 : 60)))
     } else {
       VStack(spacing: 0) {
         NavHeader(title: "Task") { BackButton() } trailing: { EmptyView() }
@@ -283,6 +253,72 @@ struct TaskScreen: View {
       }
       .background(BQ.page).toolbar(.hidden, for: .navigationBar).hidesTabBar()
     }
+  }
+
+  /// The pull request the task opened, or for a review the one it reviews; nil without one.
+  private func pullRequest(_ task: TaskSummary) -> PullRequestSummary? {
+    guard let number = task.pullRequestNumber, let workspaceID = task.workspaceID else { return nil }
+    return sync.pullRequest(macID: task.macID, workspaceID: workspaceID, number: number, store: store)
+  }
+
+  private func pullRequestDetail(_ pull: PullRequestSummary) -> ReadPullRequestDetail? {
+    if case let .pullRequest(value) = sync.reads.state(.pullRequest(workspaceID: pull.workspaceID, number: pull.number), macID: pull.macID).data {
+      return value
+    }
+    return nil
+  }
+
+  @ViewBuilder private func taskContent(_ task: TaskSummary, run: Feed.Run, look: (icon: String, color: Color, label: String, tint: Color), mac: MacBadge, feed: Feed,
+                                        pull: PullRequestSummary?, detail: ReadPullRequestDetail?) -> some View
+  {
+    Text(task.title).bqFont(22, 28, weight: .bold, relativeTo: .title2).foregroundStyle(BQ.fg)
+    FlowRow(spacing: 10, lineSpacing: 6) {
+      HStack(spacing: 5) {
+        if task.status == .running {
+          Spinner(size: 14)
+        } else {
+          DesignIcon(look.icon, size: 14)
+        }
+        let finished = run.detail?.latestResult.map { Date(milliseconds: $0.updatedAt) }
+        Text(task.status == .stopped || task.status == .failed ? look.label : "\(look.label) · \(Feed.span(Double(task.runSeconds(finishedAt: finished))))")
+      }
+      .bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(look.color)
+      .padding(.horizontal, 10).frame(minHeight: 28).background(look.tint, in: Capsule())
+      HStack(spacing: 5) {
+        MacLabel(mac: mac)
+        Text(task.agent).padding(.leading, 4)
+      }
+      .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).frame(minHeight: 28)
+    }
+    if let pull {
+      TaskPullRequestCard(pull: pull, detail: detail)
+    }
+    HStack(spacing: 8) {
+      DesignIcon("activity", size: 16).foregroundStyle(BQ.fg2)
+      Text(activity(task, run: run)).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
+    }
+    if let turn = run.detail?.currentTurn, let steps = turn.activity, !steps.isEmpty {
+      ActivityList(steps: steps, count: max(turn.activityCount ?? 0, steps.count), mac: mac)
+    }
+    if let decision = feed.decisions.first(where: { $0.task?.id == task.id && $0.mac.id == task.macID }) {
+      DecisionCard(decision: decision)
+    }
+    if task.status == .completed, let result = run.detail?.latestResult {
+      resultCard(result)
+    }
+    if let original = run.detail?.originalRequest, let label = original.label {
+      RequestCard(label: label, text: original.text)
+    } else if let request = run.detail?.originalRequest?.text ?? Optional(task.currentRequest), !request.isEmpty {
+      Text("Your request").textCase(.uppercase).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.top, 4)
+      Text(verbatim: request).bqFont(16, 22, relativeTo: .callout).foregroundStyle(BQ.fg).textSelection(.enabled)
+        .padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
+        .background(BQ.raised, in: RoundedRectangle(cornerRadius: 14))
+    }
+    HStack(spacing: 6) {
+      DesignIcon("history", size: 13)
+      Text("History on Mac")
+    }
+    .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
   }
 
   private func activity(_ task: TaskSummary, run: Feed.Run) -> String {

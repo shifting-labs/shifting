@@ -217,7 +217,7 @@ extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
           path.append(PatchRoute(pullRequest: pull, head: pull.headSHA, path: "src/tax/rates.ts", additions: 12, deletions: 7))
         }
         shell.workPath = path
-      case "issues", "issue", "tasks", "task", "task-needs", "task-result":
+      case "issues", "issue", "tasks", "task", "task-needs", "task-result", "task-pr":
         shell.area = .work
         var path = NavigationPath()
         path.append(requested?.hasPrefix("issue") == true ? WorkListRoute.issues : WorkListRoute.tasks)
@@ -226,6 +226,7 @@ extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
         case "task": path.append(TaskRoute(macID: SampleData.studio, taskID: SampleData.id(1)))
         case "task-needs": path.append(TaskRoute(macID: SampleData.travel, taskID: SampleData.id(2)))
         case "task-result": path.append(TaskRoute(macID: SampleData.travel, taskID: SampleData.id(4)))
+        case "task-pr": path.append(TaskRoute(macID: SampleData.travel, taskID: SampleData.id(6)))
         default: break
         }
         shell.workPath = path

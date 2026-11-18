@@ -601,18 +601,20 @@ struct PullRequestScreen: View {
     overlays.sheet {
       CheckSheet(check: check, load: {
         store.isPreview ? SampleData.job(check) : try await sync.job(job, workspaceID: request.workspaceID, macID: request.macID)
-      }, rerun: rerunnable ? { await rerun(job) } : nil)
+      }, rerun: rerunnable ? { await Self.rerun(job, request: request, sync: sync, store: store, overlays: overlays) } : nil)
     }
   }
 
   /// Runs a check's job again once the pull request reads the same; false keeps the sheet open.
-  private func rerun(_ job: Int64) async -> Bool {
+  static func rerun(_ job: Int64, request: PullRequestSummary, sync: CompanionSyncService, store: AppStore, overlays: Overlays) async -> Bool {
     guard !store.isPreview else {
       overlays.dismiss()
       overlays.show(toast: String(localized: "Sample data · nothing was sent"))
       return false
     }
-    await refresh()
+    let query = ReadQuery.pullRequest(workspaceID: request.workspaceID, number: request.number)
+    await sync.load(query, macID: request.macID, store: store, forceRefresh: true)
+    let state = sync.reads.state(query, macID: request.macID)
     guard let grant = sync.activeGrant(request.macID),
           let context = try? PullRequestActionContext(read: state, request: request, grant: grant, requiresWrite: true)
     else {
