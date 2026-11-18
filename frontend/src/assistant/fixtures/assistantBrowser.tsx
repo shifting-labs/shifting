@@ -35,7 +35,7 @@ import AssistantDoors from '../../home/AssistantDoors';
 import { publishShownWork } from '../../home/useMyWork';
 import { WORK_LANES, type WorkItem } from '../../home/work';
 import HomeComposer from '../HomeComposer';
-import { REPLIED_EVENT, dayLabel, localDay, type AssistantRequest } from '../model';
+import { CONVERSATIONS_EVENT, REPLIED_EVENT, dayLabel, localDay, type AssistantRequest } from '../model';
 import type { DigestPull, DigestRequest, DigestReview, ResultDigest } from '../results';
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -1905,6 +1905,36 @@ async function docksOnHome(): Promise<void> {
   finally { docked = false; view.dispose(); }
 }
 
+/** On Home a message opens its conversation in a window over the page, apart from the dock, which keeps its view. */
+async function opensTheConversationOverHome(): Promise<void> {
+  docked = true;
+  const view = mount();
+  try {
+    await settle();
+    view.render(true, { message: 'What needs my attention first?', conversation: 'home-1' });
+    await settle();
+    const card = element<HTMLElement>('.assistant-zoom__card', view.host, 'A message from Home opens the conversation window');
+    assert(view.calls.sent.length === 1 && view.calls.sent[0][0] === 'home-1', `It goes to the conversation Home named: ${JSON.stringify(view.calls.sent)}`);
+    assert(selected(view.host) === 'All' && card.closest('.assistant-panel') === null, 'The dock keeps its view, under the window');
+    const reply = element<HTMLTextAreaElement>('.assistant-zoom__foot textarea', card, 'The window has its reply box');
+    assert(reply.placeholder === 'Reply…' && document.activeElement === reply, `The reply box takes focus: ${reply.placeholder}`);
+    assert(card.querySelector('.assistant-zoom__title')?.textContent === 'What needs my attention first?' && card.querySelector('.agt-user') !== null,
+      `It is titled by its first message, which it shows: ${card.querySelector('.assistant-zoom__title')?.textContent}`);
+    press(reply, 'Escape');
+    await settle();
+    assert(view.host.querySelector('.assistant-zoom') === null && view.host.querySelector('.assistant-panel.is-docked') !== null, 'Esc closes the window, and the dock stays');
+    view.render(true, { conversation: 'home-1' });
+    await settle();
+    element<HTMLElement>('.assistant-zoom__scrim', view.host, 'A conversation from Home’s list opens it again').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    await settle();
+    assert(view.host.querySelector('.assistant-zoom') === null, 'A click outside closes it');
+    view.render(false, { conversation: 'home-1' });
+    await settle();
+    assert(view.host.querySelector('.assistant-zoom__card') !== null && view.host.querySelector('.assistant-panel') === null, 'It opens with the dock closed too');
+  }
+  finally { docked = false; view.dispose(); }
+}
+
 /** With Async on, Home's composer sends without opening the Assistant, and says when the answer is ready. */
 async function sendsAsyncFromHome(): Promise<void> {
   const fixture = createFixtureRoot();
@@ -1921,13 +1951,51 @@ async function sendsAsyncFromHome(): Promise<void> {
     changeInput(input, 'Summarize the review on #31377');
     enter(input);
     await settle();
-    assert(requests.length === 1 && requests[0].quiet === true && requests[0].message === 'Summarize the review on #31377',
-      `With Async on, Send asks the Assistant without opening it: ${JSON.stringify(requests)}`);
+    const sent = requests[0];
+    assert(requests.length === 1 && sent.quiet === true && sent.message === 'Summarize the review on #31377' && typeof sent.conversation === 'string',
+      `With Async on, Send starts its own conversation without opening the Assistant: ${JSON.stringify(requests)}`);
+    assert(input.placeholder === 'Describe work to run in the background…', `Async says what Send will do: ${input.placeholder}`);
     assert(fixture.host.querySelector('.assistant-background__lead')?.textContent === 'Working in the background', 'Home says the work goes on');
     window.dispatchEvent(new Event(REPLIED_EVENT));
     await settle();
     assert(fixture.host.querySelector('.assistant-background__lead')?.textContent === 'Answer ready' && fixture.host.querySelector('.assistant-background__dot') !== null,
       'The answer waits with a dot');
+    buttonIn(fixture.host.querySelector('.assistant-background'), 'Running')?.click();
+    buttonIn(fixture.host.querySelector('.assistant-background'), 'View')?.click();
+    await settle();
+    assert(requests[1]?.view === 'running' && requests[2]?.conversation === sent.conversation && fixture.host.querySelector('.assistant-background') === null,
+      `Running opens the dock's Running, and View that conversation: ${JSON.stringify(requests.slice(1))}`);
+    // The Assistant's latest conversations: the three newest to continue under the composer, and all of them in the history.
+    const now = Date.now();
+    const at = (ago: number) => new Date(now - ago).toISOString();
+    window.dispatchEvent(new CustomEvent(CONVERSATIONS_EVENT, { detail: [
+      { id: 'c41', title: 'Start #41: parallelize manifest reads', updatedAt: at(60_000), running: true },
+      { id: 'c9', title: 'What needs my attention first?', updatedAt: at(120_000), running: false },
+      { id: 'c8', title: 'Why did checks fail on #41?', updatedAt: at(3 * 24 * 3_600_000), running: false },
+      { id: 'c2', title: 'Where is the storage plugin tested?', updatedAt: at(20 * 24 * 3_600_000), running: false },
+    ] }));
+    await settle();
+    const chips = [...fixture.host.querySelectorAll<HTMLButtonElement>('.assistant-continue__chip')];
+    assert(chips.length === 3 && chips[0].textContent?.startsWith('Start #41') === true && chips[0].querySelector('.assistant-home__spin') !== null,
+      `Continue offers the three newest, a working one spinning: ${chips.map(chip => chip.textContent).join(' | ')}`);
+    chips[1].click();
+    assert(requests.at(-1)?.conversation === 'c9', 'A chip opens its conversation');
+    element<HTMLButtonElement>('button[aria-label="Conversations"]', fixture.host, 'The history is one click away').click();
+    await settle();
+    const groups = [...fixture.host.querySelectorAll('.assistant-home__history [role="group"]')].map(group => group.getAttribute('aria-label'));
+    const rows = fixture.host.querySelectorAll('.assistant-home__history .assistant-home__item');
+    assert(JSON.stringify(groups) === '["Today","Earlier"]' && rows.length === 5, `The history lists Today, then Earlier, under New conversation: ${JSON.stringify(groups)} ${rows.length}`);
+    (rows[4] as HTMLButtonElement).click();
+    await settle();
+    assert(requests.at(-1)?.conversation === 'c2' && fixture.host.querySelector('.assistant-home__history') === null, 'Choosing one opens it and closes the list');
+    element<HTMLButtonElement>('.assistant-async', fixture.host, 'Async turns off').click();
+    await settle();
+    changeInput(input, 'What needs my attention first?');
+    enter(input);
+    await settle();
+    const last = requests.at(-1);
+    assert(last?.quiet === false && last.message === 'What needs my attention first?' && typeof last.conversation === 'string' && last.conversation !== sent.conversation,
+      `Without Async, each send opens a new conversation: ${JSON.stringify(last)}`);
   }
   finally {
     window.removeEventListener('bytequay:assistant-open', listen);
@@ -2000,7 +2068,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['suggests what to send next', suggestsWhatToSendNext],
     ['keeps rule receipts separate from completion', keepsRuleReceiptsSeparateFromCompletion], ['sends @rules to the Assistant', sendsRulesToTheAssistant],
     ['recaps the day and looks back on the week', recapsTheDayAndTheWeek], ['shows growth and lands new medals', showsGrowthAndLandsNewMedals],
-    ['docks on Home', docksOnHome], ['sends async from Home', sendsAsyncFromHome]]);
+    ['docks on Home', docksOnHome], ['opens the conversation over Home', opensTheConversationOverHome], ['sends async from Home', sendsAsyncFromHome]]);
 }
 
 const receiptsView = (): AssistantViewDto => {

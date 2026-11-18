@@ -327,12 +327,13 @@ function AppContent() {
     setAssistantRequest({ view: 'decision', card: id });
   }), [onHome, setDockOpen]);
 
-  // Home's doors and composer, and a card's decision mark, open the Assistant where they point.
+  // Home's doors and composer, and a card's decision mark, open the Assistant where they point. On Home a view opens the dock, and a
+  // conversation its own window over the page, whether the dock is open or not.
   useEffect(() => onOpenAssistant(request => {
     setAssistantDetails(new Set());
     if (request.quiet !== true) {
-      if (onHome) setDockOpen(true);
-      else setAssistantOpen(true);
+      if (!onHome) setAssistantOpen(true);
+      else if (request.view !== undefined) setDockOpen(true);
     }
     setAssistantRequest(request);
   }), [onHome, setDockOpen]);
