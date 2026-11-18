@@ -103,13 +103,14 @@
   display: grid;
   width: 18px;
   height: 18px;
+  box-sizing: border-box;
   margin-left: -4px;
   place-items: center;
-  border: 1.5px solid var(--bg-card);
+  border: 1.5px solid var(--surface-canvas);
   border-radius: 50%;
-  background: var(--bg-elev);
-  color: var(--text-1);
-  font-size: 10.5px;
+  background: var(--surface-inset);
+  color: var(--fg-default);
+  font-size: 10px;
   text-transform: uppercase;
 }
 
@@ -1127,3 +1128,61 @@
 .assistant-reopen:focus-visible { outline: 2px solid var(--control-strong); outline-offset: 2px; }
 .assistant-reopen__dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--fg-link); }
 .assistant-reopen__key { color: var(--fg-dim); }
+
+/* Home's Needs attention as its design draws it: the head, then one list of rows on the card colour, each row an icon, the title with its
+   key, state and Today, then who, where and what happened, and its age. Circles' and the workspace's lists keep the shared rows. */
+.atn-section.is-home { display: flex; flex-direction: column; gap: 8px; }
+.atn-section.is-home .atn-head { flex-wrap: wrap; }
+.atn-section.is-home .atn-filters { border-color: var(--border); }
+.atn-section.is-home .atn-filter.is-active { box-shadow: none; }
+.atn-section.is-home .atn-group { display: none; }
+.atn-section.is-home .atn-row.is-new::before { content: none; }
+
+.atn-section.is-home .item-list {
+  margin-top: 0;
+  border-color: var(--border);
+  background: var(--bg-card);
+}
+
+.atn-section.is-home .item-list > [role="listitem"] + [role="listitem"] > .item-row { border-top-color: var(--border); }
+
+.atn-section.is-home .item-row {
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  column-gap: 10px;
+  padding: 10px 12px;
+  background: transparent;
+}
+
+.atn-section.is-home .item-row:hover { background: light-dark(#f6f8fa, #2b2f37); }
+.atn-section.is-home .item-row__title { align-items: center; gap: 8px; }
+.atn-section.is-home .item-row__title > span:first-child { line-height: 20px; }
+.atn-section.is-home .card-key { font-family: inherit; font-size: 12px; color: var(--fg-dim); }
+
+.atn-section.is-home .pill.is-outline {
+  padding: 0 7px;
+  border-color: var(--line-default);
+  border-radius: 999px;
+  color: var(--fg-muted);
+  line-height: 17px;
+}
+
+.atn-section.is-home .item-row__meta { flex-wrap: nowrap; gap: 6px; white-space: nowrap; }
+.atn-section.is-home .item-row__sep { color: var(--fg-dim); }
+.atn-section.is-home .item-row__muted { color: var(--fg-muted); }
+.atn-section.is-home .item-person { gap: 6px; padding: 0; color: var(--fg-default); }
+.atn-section.is-home .item-person > span { font-weight: 400; }
+.atn-section.is-home .item-row > :is(.card-age, .card-actions) { padding-top: 2px; font-variant-numeric: tabular-nums; }
+
+/* Who a row is from on Home: an initial in a grey circle, as the design draws people. */
+.item-initial {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--surface-inset);
+  color: var(--fg-default);
+  font-size: 10.5px;
+  text-transform: uppercase;
+}

@@ -30,7 +30,8 @@ import { laneLabel } from '../settings/model';
 import type { AgendaTargetDto, AssistantReportDto } from '../types';
 import { useAsyncAction } from '../useAsyncAction';
 import {
-  ActionBar, Age, CardRow, Chip, EvidenceLine, OFFERED, Options, ReceiptRow, ReplyBox, ReportEvidence, Settled, clearCard, sendToTask, settleCard, taskSource, useTaskCommits,
+  ActionBar, Age, CardRow, Chip, EvidenceLine, OFFERED, Options, ReceiptRow, ReplyBox, ReportEvidence, Settled, StatePill, clearCard, sendToTask, settleCard, taskSource,
+  useTaskCommits,
   type CardAction, type Strip, type Tone,
 } from './Cards';
 import { localDay, type WaitingCard } from './model';
@@ -265,7 +266,7 @@ function ReviewResultCard({ notice, lane, digest, host, children }: CardProps) {
   const openReview: CardAction = { id: 'open-review', label: 'Open review', run: async () => host.openNotice(notice.id) };
   const openPull: CardAction = { id: 'open-pr', label: 'Open PR', run: async () => { if (target !== null) host.show(target); else host.openNotice(notice.id); } };
   if (review === null) {
-    return <CardRow strip={STRIPS[lane]} icon={Eye} tone="accent" verdict={sentence(notice.message)} source={reviewSource(notice, pull, null)} side={<Age at={notice.occurredAt} />}
+    return <CardRow strip={STRIPS[lane]} icon={Eye} tone="accent" verdict={sentence(notice.message)} source={reviewSource(notice, pull, null)} side={<><StatePill text="Result" tone="success" /><Age at={notice.occurredAt} /></>}
       actions={<ActionBar secondary={[openReview]} onClear={() => clearCard(notice)} />}>{children}<RuleReceipt notice={notice} /></CardRow>;
   }
   const moved = headMoved(review);
@@ -308,7 +309,7 @@ function ReviewResultCard({ notice, lane, digest, host, children }: CardProps) {
   const was = severityCounts(review.findings).map(({ severity, count }) => `${count} ${severity}`).join(' ');
   return (
     <CardRow strip={STRIPS[lane]} icon={moved ? History : Eye} tone={moved ? 'warn' : 'accent'} verdict={reviewVerdict(review, own || pull?.mine === true, recommended === 'merge')}
-      source={reviewSource(notice, pull, review)} side={<Age at={notice.occurredAt} />}
+      source={reviewSource(notice, pull, review)} side={<><StatePill text="Result" tone="success" /><Age at={notice.occurredAt} /></>}
       evidence={moved ? <>
         <Chip icon={<TriangleAlert size={12} aria-hidden="true" />} tone="warn" title={`Reviewed ${sha(review.reviewedHead)} · now ${sha(review.currentHead)}`}>head moved</Chip>
         {was !== '' && <span className="assistant-dim">Was {was}</span>}
@@ -536,7 +537,7 @@ function TaskResultCard({ notice, lane, digest, host, children }: CardProps) {
   const secondary = recommended === 'merge' ? [openPull, continueWork] : recommended === 'fix-ci' ? [openChecks, continueWork] : [continueWork, openTask];
   return (
     <CardRow strip={STRIPS[lane]} icon={look.icon} tone={look.tone} verdict={verdict} source={taskSource(notice, pull === null ? notice.branch === undefined ? null : `branch ${notice.branch}` : `PR #${pull.number}`)}
-      side={<Age at={notice.occurredAt} />}
+      side={<><StatePill text="Result" tone="success" /><Age at={notice.occurredAt} /></>}
       evidence={pull !== null ? <>
         <Chip icon={pull.draft ? <GitPullRequestDraft size={12} aria-hidden="true" /> : <GitPullRequest size={12} aria-hidden="true" />} title={pull.draft ? 'Draft pull request' : 'Ready for review'}>
           {pull.draft ? 'Draft' : 'Ready'}
@@ -596,7 +597,7 @@ function FailureCard({ notice, lane, host, children }: CardProps) {
   const secondary = rule ? [{ id: 'open-pr', label: 'Open PR', run: async () => { if (target !== null) host.show(target); } }] : primary?.id === 'open' ? [] : [openTask];
   return (
     <CardRow strip={lane === 'next' ? 'failed' : STRIPS[lane]} icon={CircleX} tone="danger" verdict={verdict}
-      source={review ? reviewSource(notice, null, null) : taskSource(notice)} side={<Age at={notice.occurredAt} />}
+      source={review ? reviewSource(notice, null, null) : taskSource(notice)} side={<><StatePill text="Failed" tone="danger" /><Age at={notice.occurredAt} /></>}
       actions={<ActionBar primary={primary} secondary={secondary} onClear={() => clearCard(notice)} />}>
       {children}
       {!rule && notice.message !== '' && <EvidenceLine icon={Terminal}>{notice.message}</EvidenceLine>}
@@ -617,7 +618,7 @@ function RuleResultCard({ notice, lane, digest, host, children }: CardProps) {
   const verdict = review === null ? sentence(notice.message) : reviewVerdict(review, false, false);
   return (
     <CardRow strip={STRIPS[lane]} icon={Eye} tone="accent" verdict={verdict}
-      source={[pullName(notice, pull), notice.repository, `rule ${name}`].join(' · ')} side={<Age at={notice.occurredAt} />}
+      source={[pullName(notice, pull), notice.repository, `rule ${name}`].join(' · ')} side={<><StatePill text="Result" tone="success" /><Age at={notice.occurredAt} /></>}
       evidence={review === null ? undefined : <ReviewChips review={review} pull={null} />}
       actions={<ActionBar secondary={[{ id: 'open', label: 'Open', run: async () => host.openNotice(notice.id) },
         { id: 'dismiss', label: 'Dismiss', run: async () => { await window.bridge.dismissAgentRuleRun(rule, key); await window.bridge.removeAppNotice(notice.id); } }]} />}>
@@ -633,7 +634,7 @@ function RuleActionCard({ notice, lane, host, children }: CardProps) {
   const failed = notice.kind === 'FAILURE';
   return (
     <CardRow strip={failed ? 'failed' : STRIPS[lane]} icon={failed ? CircleX : run?.outcome === 'QUEUED' ? LoaderCircle : GitPullRequest} tone={failed ? 'danger' : 'accent'}
-      verdict={sentence(notice.message)} source={[heading(notice), notice.repository, 'Rules'].join(' · ')} side={<Age at={notice.occurredAt} />}
+      verdict={sentence(notice.message)} source={[heading(notice), notice.repository, 'Rules'].join(' · ')} side={<><StatePill text="Result" tone="success" /><Age at={notice.occurredAt} /></>}
       actions={<ActionBar secondary={[{ id: 'open-pr', label: 'Open PR', run: async () => { if (target !== null) host.show(target); else host.openNotice(notice.id); } }]}
         onClear={() => clearCard(notice)} />}>
       {children}
@@ -645,7 +646,7 @@ function RuleActionCard({ notice, lane, host, children }: CardProps) {
 /** The Epic's next work once a pull request of it merged: nothing to do yet but start it. */
 function NextWorkCard({ notice, lane, host, children }: CardProps) {
   return (
-    <CardRow strip={STRIPS[lane]} icon={ListTodo} tone="muted" verdict={`Next in Epic: ${sentence(notice.title)}`} source={notice.repository} side={<Age at={notice.occurredAt} />}
+    <CardRow strip={STRIPS[lane]} icon={ListTodo} tone="muted" verdict={`Next in Epic: ${sentence(notice.title)}`} source={notice.repository} side={<><StatePill text="Next" tone="accent" /><Age at={notice.occurredAt} /></>}
       actions={<ActionBar secondary={[{ id: 'open', label: 'Open work', run: async () => host.openNotice(notice.id) }]} onClear={() => clearCard(notice)} />}>
       {children}
       {notice.message !== '' && <EvidenceLine icon={GitMerge}>{notice.message}</EvidenceLine>}

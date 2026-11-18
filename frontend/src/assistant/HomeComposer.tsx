@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useEffect, useRef, useState } from 'react';
-import { History, LoaderCircle, MessageSquare, SlidersHorizontal, SquarePen } from 'lucide-react';
+import { ArrowUp, History, LoaderCircle, MessageSquare, SlidersHorizontal, SquarePen } from 'lucide-react';
 import Composer from '../Composer';
 import { useTaskSuggestions } from '../agents/useTaskSuggestions';
 import { settingsRoute } from '../settings/routes';
@@ -131,7 +131,7 @@ export default function HomeComposer() {
             event.preventDefault();
             setDraft(SUGGESTION);
           }}
-          submitLabel="Send to the Assistant" submitTitle="Send (Enter)">
+          submitLabel="Send to the Assistant" submitTitle="Send (Enter)" submitContent={<ArrowUp size={16} aria-hidden="true" />}>
           <button type="button" role="switch" aria-checked={async} className="assistant-async" onClick={toggleAsync}
             title="Async: Send starts the work in the background. Follow it in Running; questions arrive in Decision, finished work in Results.">
             <span className="assistant-async__track" aria-hidden="true"><span /></span>Async

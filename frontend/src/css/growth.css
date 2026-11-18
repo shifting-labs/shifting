@@ -207,7 +207,7 @@
   cursor: pointer;
 }
 
-.home-growth__medals-open { height: 24px; gap: 8px; margin-left: -6px; }
+.home-growth__medals-open { height: 24px; gap: 8px; margin-left: -6px; color: var(--fg-default); font-size: inherit; }
 .home-growth__open:hover,
 .home-growth__medals-open:hover,
 .home-growth__slot:hover { background: var(--assistant-selected); color: var(--fg-default); }

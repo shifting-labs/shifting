@@ -11,10 +11,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
-  Activity, ArrowUpRight, ChevronDown, ChevronRight, CircleArrowUp, CircleCheck, Clock, FolderPen, GitCommitHorizontal, Globe, Hand, Hourglass, LoaderCircle, MessageCircle, MessageCircleQuestion,
-  MessageSquareReply, Search, ShieldCheck, ShieldOff, SquareTerminal, TimerOff, TriangleAlert, Undo2, Upload, X, XCircle, type LucideIcon,
+  Activity, ArrowUpRight, Check, CircleArrowUp, CircleCheck, Clock, FolderPen, GitCommitHorizontal, Globe, Hand, Hourglass, LoaderCircle, MessageCircle,
+  MessageCircleQuestion, MessageSquare, MessageSquareReply, Search, ShieldCheck, ShieldOff, SquareTerminal, Terminal, TimerOff, TriangleAlert, Undo2, Upload, X, XCircle,
+  type LucideIcon,
 } from 'lucide-react';
 import { clock } from '@bytequay/ui/displayText';
 import { relativeTime } from '@bytequay/ui/relativeTime';
@@ -239,9 +240,27 @@ export const clearCard = (notice: AppNotice): void => clearLater(notice.id, head
 /** Keeps the card's receipt and lets its notice go. */
 export const settleCard = (receipt: Omit<Receipt, 'at'>): void => settle({ ...receipt, at: Date.now() }, id => window.bridge.removeAppNotice(id));
 
-export function StatePill({ text, expiresAt, urgent }: { text: string; expiresAt?: string; urgent?: boolean }) {
-  const left = useTimeLeft(expiresAt);
-  return <span className={`assistant-state${urgent === true || left?.urgent === true ? ' is-warn' : ''}`}>{text}{left !== null && ` · ${left.text} left`}</span>;
+/** A card's state as a chip tinted by its kind, then the time left before its deadline. */
+export function StatePill({ text, expiresAt, urgent, tone = 'warn' }: { text: string; expiresAt?: string; urgent?: boolean; tone?: Tone }) {
+  return <>
+    <span className={`assistant-state${urgent === true ? ' is-danger' : tone === 'warn' ? '' : ` is-${tone}`}`}>{text}</span>
+    {expiresAt !== undefined && <DeadlineTimer expiresAt={expiresAt} />}
+  </>;
+}
+
+/** A card waits 15 minutes for its answer; a ring empties over them, beside the minutes left, or m:ss in the last ten; red in the last two. */
+const ANSWER_WAIT_MS = 15 * 60_000;
+
+export function DeadlineTimer({ expiresAt }: { expiresAt: string }) {
+  const left = Math.max(0, Date.parse(expiresAt) - useNow(true));
+  const seconds = Math.ceil(left / 1000);
+  const text = left <= 0 ? 'expired' : seconds >= 600 ? `${Math.ceil(seconds / 60)}m left` : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} left`;
+  const ring = { '--left': `${Math.round(360 * Math.min(1, left / ANSWER_WAIT_MS))}deg` } as CSSProperties;
+  return (
+    <span className={`assistant-timer${left <= 0 ? ' is-over' : left < 120_000 ? ' is-urgent' : ''}`} role="timer" title="It waits for your answer until then">
+      <span className="assistant-timer__ring" style={ring} aria-hidden="true" />{text}
+    </span>
+  );
 }
 
 /** Stop, asked first, since it ends the turn's work. */
@@ -433,15 +452,16 @@ export function ApprovalCard({ notice, focused, conversation, onAnswered, onOpen
     return (
       <CardRow strip="decide" id={notice.id} focused={focused} urgent={urgent} icon={MessageCircleQuestion} tone="warn"
         verdict={single === null ? `${agent} has ${plural(questions.length, 'question')} before it goes on.` : single.question} source={source}
-        side={<StatePill text="Waiting" expiresAt={expiresAt} />}>
-        {single !== null && allow !== undefined
-          ? <div className="assistant-options" role="radiogroup" aria-label={single.question}>
-            {single.options.map(option => <button key={option.label} type="button" className="assistant-option" title={option.description || undefined} disabled={answering}
-              onClick={() => decide(approval.approvalId, allow, { [single.question]: option.label })}>{option.label}</button>)}
-          </div>
-          : <div className="assistant-question-form"><PendingApprovalCard approval={approval} onDecide={decide} /></div>}
-        {single !== null && allow !== undefined && <ReplyBox label="Answer in your own words" placeholder="Or answer in your own words"
-          onSend={async text => decide(approval.approvalId, allow, { [single.question]: text })} />}
+        side={<StatePill text="Question" expiresAt={expiresAt} />}
+        actions={single !== null && allow !== undefined ? <div className="assistant-actions" role="radiogroup" aria-label={single.question}>
+          {single.options.map((option, index) => <button key={option.label} type="button" className={`assistant-button${index === 0 ? ' is-primary' : ''}`}
+            title={option.description || undefined} disabled={answering} onClick={() => decide(approval.approvalId, allow, { [single.question]: option.label })}>
+            {index === 0 && <Check size={13} aria-hidden="true" />}{option.label}
+          </button>)}
+          <span className="assistant-spacer" />
+          <button type="button" className="assistant-text-button" onClick={onOpen}><MessageSquare size={12} aria-hidden="true" />View</button>
+        </div> : undefined}>
+        {(single === null || allow === undefined) && <div className="assistant-question-form"><PendingApprovalCard approval={approval} onDecide={decide} /></div>}
         {error !== null && <p className="assistant-card__fail" role="alert">{error}</p>}
       </CardRow>
     );
@@ -449,24 +469,27 @@ export function ApprovalCard({ notice, focused, conversation, onAnswered, onOpen
   const lines = approval === undefined ? null : approvalLines(approval);
   const outside = approval !== undefined && !approval.sandboxed;
   const decisions = approval === undefined ? [] : approvalDecisions({ actionable: approval.actionable, outcome: null, decisions: approval.availableDecisions });
+  // The command and what it needs as chips, the reason in the card's tooltip; its decisions in a row, Allow first.
+  const why = lines?.why ?? null;
   return (
-    <CardRow strip="decide" id={notice.id} focused={focused} urgent={urgent} icon={Hand} tone="warn" tip={outside ? approval?.title : undefined}
+    <CardRow strip="decide" id={notice.id} focused={focused} urgent={urgent} icon={Hand} tone="warn" tip={outside ? approval?.title : why ?? undefined}
       verdict={approval === undefined || lines === null ? heading(notice) : approvalVerdict(agent, approval, lines)} source={source}
-      side={<StatePill text={outside ? 'Outside sandbox' : 'Permission requested'} expiresAt={expiresAt} />}
+      side={<StatePill text={outside ? 'Outside sandbox' : 'Approval'} expiresAt={expiresAt} />}
+      evidence={lines !== null && (lines.runs !== null || lines.needs.length > 0) ? <>
+        {lines.runs !== null && <Chip mono icon={<Terminal size={12} aria-hidden="true" />} title={why === null ? 'The exact command it asks to run' : `“${why}”`}>{lines.runs}</Chip>}
+        {lines.needs.map(need => <Chip key={need.text} icon={<need.icon size={12} aria-hidden="true" />} title={need.text}>{need.text}</Chip>)}
+      </> : undefined}
       actions={approval !== undefined && decisions.length > 0 ? <div className="assistant-actions">
         {decisions.map(choice => <button key={choice.offered} type="button" className={`assistant-button${choice.decision === 'ALLOW' ? ' is-primary' : ''}`} disabled={answering}
           aria-label={`${choice.label}: ${approval.title}`} onClick={() => decide(approval.approvalId, choice.decision)}>
-          {choice.decision === 'ALLOW' && <ShieldCheck size={13} aria-hidden="true" />}{choice.label}
+          {choice.decision === 'ALLOW' && <Check size={13} aria-hidden="true" />}{choice.label}
         </button>)}
+        <span className="assistant-spacer" />
+        <button type="button" className="assistant-text-button" onClick={onOpen}><MessageSquare size={12} aria-hidden="true" />View</button>
       </div> : undefined}>
-      {approval === undefined ? <div className="assistant-dim">Loading…</div> : lines !== null && <div className="assistant-facts">
-        {lines.runs !== null && <div className="assistant-fact-line"><span>Runs</span><div><code className="assistant-command">{lines.runs}</code></div></div>}
-        {lines.why !== null && <div className="assistant-fact-line"><span>Why</span><div>“{lines.why}”</div></div>}
-        {lines.needs.length > 0 && <div className="assistant-fact-line"><span>Needs</span><div className="assistant-needs">
-          {lines.needs.map(need => <span key={need.text}><need.icon size={12} aria-hidden="true" />{need.text}</span>)}
-        </div></div>}
-        {lines.runs === null && lines.why === null && lines.needs.length === 0 && approval.detail !== '' && <pre className="assistant-command is-block">{approval.detail}</pre>}
-      </div>}
+      {approval === undefined && <div className="assistant-dim">Loading…</div>}
+      {approval !== undefined && lines !== null && lines.runs === null && why === null && lines.needs.length === 0 && approval.detail !== ''
+        && <pre className="assistant-command is-block">{approval.detail}</pre>}
       {approval !== undefined && !approval.actionable && <div className="assistant-dim">Waiting on the provider</div>}
       {error !== null && <p className="assistant-card__fail" role="alert">{error}</p>}
     </CardRow>
@@ -546,7 +569,6 @@ const NOTICE_ICONS: Partial<Record<AppNotice['kind'], LucideIcon>> = { QUESTION:
  * a turn that looks stuck, a recovery, a paused queue, or CI Autofix waiting on the user. The line is the notice's own, verbatim.
  */
 function TaskNoticeCard({ notice, focused, digest, onOpen, onClear }: NoticeCardProps) {
-  const [full, setFull] = useState(false);
   const answering = useAsyncAction();
   const [answerKey] = useState(() => crypto.randomUUID());
   const left = useTimeLeft(notice.expiresAt);
@@ -569,19 +591,19 @@ function TaskNoticeCard({ notice, focused, digest, onOpen, onClear }: NoticeCard
       settleCard({ noticeId: notice.id, icon: MessageSquareReply, lead: `Answered “${firstSentence(text, 60)}”`, rest: notice.title,
         link: { label: 'Open task', open: onOpen } });
     };
+    // The answers in the action row, the first as the primary; View opens the task, where it can also be answered in words.
     return (
       <CardRow strip="decide" id={notice.id} focused={focused} urgent={left?.urgent === true} icon={MessageCircleQuestion} tone="warn" verdict={verdict} source={taskSource(notice)}
-        side={<StatePill text="Waiting" expiresAt={notice.expiresAt} />} actions={<ActionBar secondary={[{ ...open, label: 'Open task' }, dismiss]} />}>
-        <Options options={options} label={verdict} busy={answering.busy} onPick={(option, index) => void answering.run(() => answer(option, `${answerKey}:${index}`))} />
-        {answering.error !== null && <p className="assistant-card__fail" role="alert">{answering.error}</p>}
-        {details.trim() !== verdict && <>
-          {full && <div className="assistant-full">{details}</div>}
-          <button type="button" className="assistant-fold-toggle" aria-expanded={full} onClick={() => setFull(value => !value)}>
-            {full ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}{full ? 'Less' : 'Details'}
-          </button>
-        </>}
+        tip={details.trim() === verdict ? undefined : details} side={<StatePill text="Question" expiresAt={notice.expiresAt} />}
+        actions={<div className="assistant-actions" role="group" aria-label={verdict}>
+          {options.map((option, index) => <button key={option} type="button" className={`assistant-button${index === 0 ? ' is-primary' : ''}`} disabled={answering.busy}
+            onClick={() => void answering.run(() => answer(option, `${answerKey}:${index}`))}>{index === 0 && <Check size={13} aria-hidden="true" />}{option}</button>)}
+          <span className="assistant-spacer" />
+          <button type="button" className="assistant-text-button" onClick={onOpen}><MessageSquare size={12} aria-hidden="true" />View</button>
+          <IconButton label="Clear" title="Clear" onClick={onClear}><X size={13} aria-hidden="true" /></IconButton>
+          {answering.error !== null && <div className="assistant-card__fail" role="alert">{answering.error}</div>}
+        </div>}>
         {offer !== null && <OfferLine notice={notice} offer={offer} commits={commits} />}
-        <ReplyBox label="Answer in your own words" placeholder={options.length > 0 ? 'Or answer in your own words' : 'Answer in your own words'} onSend={answer} />
       </CardRow>
     );
   }
@@ -644,18 +666,22 @@ function useLive(taskId: string): Live {
 }
 
 /** A task at work: its current step and how long that has run; under the pointer, Open and Stop take their place. */
+/** A task at work: how long it has run, its current step as a chip, then Open and, for a task's own turn, Stop. */
 export function RunningCard({ task, onOpen }: { task: RunningTask; onOpen: () => void }) {
   const { step, turnId } = useLive(task.id);
   const now = useNow(step !== null && step.endedAt === null);
   const took = step === null ? null : (step.endedAt ?? now) - step.startedAt;
   return (
-    <CardRow nowrap spinning icon={LoaderCircle} tone="accent" verdict={task.title}
+    <CardRow spinning icon={LoaderCircle} tone="accent" verdict={task.title}
       source={[task.repository, task.pullRequestNumber === null ? null : `#${task.pullRequestNumber}`].filter(Boolean).join(' · ')}
-      side={step === null ? 'Working' : took !== null && took >= 1000 ? `${step.text} · ${formatDuration(took)}` : step.text}
-      hover={<>
-        <button type="button" className="assistant-button" onClick={onOpen}>Open</button>
+      side={<Age at={task.startedAt} />}
+      evidence={<Chip icon={<Activity size={12} aria-hidden="true" />} title={step === null ? 'Working' : step.text}>
+        {step === null ? 'Working' : took !== null && took >= 1000 ? `${step.text} · ${formatDuration(took)}` : step.text}
+      </Chip>}
+      actions={<div className="assistant-actions">
+        <button type="button" className="assistant-button is-primary" onClick={onOpen}><ArrowUpRight size={13} aria-hidden="true" />Open</button>
         {task.kind === 'TASK' && turnId !== null && <StopButton turnId={turnId} />}
-      </>} />
+      </div>} />
   );
 }
 

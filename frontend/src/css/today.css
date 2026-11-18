@@ -130,7 +130,7 @@
   flex: none;
   padding: 0 5px;
   border-radius: 4px;
-  background: var(--bg-info);
+  background: color-mix(in oklab, var(--fg-link) 16%, transparent);
   color: var(--fg-link);
   font-size: 11px;
   line-height: 16px;

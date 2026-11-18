@@ -438,11 +438,17 @@
 }
 
 .assistant-card__verdict {
+  display: -webkit-box;
+  overflow: hidden;
   font-size: 13.5px;
   line-height: 19px;
   overflow-wrap: anywhere;
   text-wrap: pretty;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
+
+.assistant-card.is-nowrap .assistant-card__verdict { display: block; }
 
 .assistant-card.is-nowrap .assistant-card__verdict,
 .assistant-card__source {
@@ -462,11 +468,11 @@
   display: flex;
   min-height: 19px;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .assistant-card__right {
-  color: var(--fg-muted);
+  color: var(--fg-dim);
   font-size: 12px;
   white-space: nowrap;
 }
@@ -487,7 +493,7 @@
   min-width: 0;
   flex-direction: column;
   gap: 10px;
-  margin-top: 9px;
+  margin-top: 8px;
   grid-column: 2 / 4;
 }
 
@@ -548,18 +554,21 @@
 
 .assistant-chip-e {
   display: inline-flex;
-  height: 20px;
+  max-width: 100%;
+  height: 22px;
   box-sizing: border-box;
   align-items: center;
-  gap: 4px;
-  padding: 0 7px;
+  gap: 5px;
+  padding: 0 8px;
   border: 1px solid var(--assistant-line);
-  border-radius: 10px;
+  border-radius: 11px;
   color: var(--fg-muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+.assistant-chip-e .assistant-mono { min-width: 0; overflow: hidden; font-size: 12px; text-overflow: ellipsis; }
 
 .assistant-chip-e > svg { flex: none; }
 .assistant-chip-e.is-success > svg { color: var(--fg-success); }
@@ -634,24 +643,33 @@
 .assistant-actions__warn { flex: none; color: var(--fg-warning); }
 .assistant-actions__ask { flex: 1; min-width: 180px; font-size: 12.5px; }
 
+/* A card's state, tinted by its kind; a deadline's ring and time left sit beside it. */
 .assistant-state {
-  display: inline-flex;
-  height: 20px;
-  box-sizing: border-box;
-  align-items: center;
-  padding: 0 8px;
-  border: 1px solid var(--assistant-gold);
-  border-radius: 10px;
-  color: var(--fg-default);
+  padding: 0 7px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--fg-warning) 18%, transparent);
+  color: var(--fg-warning);
   font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
+  line-height: 18px;
   white-space: nowrap;
 }
 
-.assistant-state.is-warn {
-  border-color: transparent;
-  background: var(--bg-warning);
-  color: var(--fg-warning);
+.assistant-state.is-accent { background: color-mix(in oklab, var(--fg-link) 16%, transparent); color: var(--fg-link); }
+.assistant-state.is-success { background: color-mix(in oklab, var(--fg-success) 16%, transparent); color: var(--fg-success); }
+.assistant-state.is-danger { background: color-mix(in oklab, var(--fg-danger) 16%, transparent); color: var(--fg-danger); }
+.assistant-state.is-muted { background: color-mix(in oklab, var(--fg-muted) 12%, transparent); color: var(--fg-muted); }
+
+.assistant-timer { display: inline-flex; align-items: center; gap: 5px; color: var(--fg-warning); font-variant-numeric: tabular-nums; }
+.assistant-timer.is-urgent { color: var(--fg-danger); }
+.assistant-timer.is-over { color: var(--fg-dim); }
+
+.assistant-timer__ring {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 50%;
+  background: conic-gradient(currentColor var(--left), color-mix(in oklab, currentColor 22%, transparent) 0);
+  mask: radial-gradient(circle, transparent 3.5px, #000 4px);
 }
 
 .assistant-button {
@@ -715,12 +733,12 @@
 /* A secondary text action, such as Ask or a finding's own: no border, a tint under the pointer. */
 .assistant-text-button {
   display: inline-flex;
-  height: 22px;
+  height: 26px;
   align-items: center;
-  gap: 5px;
-  padding: 0 7px;
+  gap: 4px;
+  padding: 0 6px;
   border: 0;
-  border-radius: 5px;
+  border-radius: 6px;
   background: transparent;
   color: var(--fg-muted);
   font: inherit;
@@ -1055,15 +1073,16 @@
   gap: 6px;
 }
 
+/* An answer is a button like a card's actions: the recommended one first, as the primary. */
 .assistant-option {
   display: inline-flex;
   max-width: 100%;
   min-height: 26px;
   box-sizing: border-box;
   align-items: center;
-  padding: 4px 11px;
+  padding: 4px 10px;
   border: 1px solid var(--assistant-line);
-  border-radius: 13px;
+  border-radius: 6px;
   background: var(--surface-elevated);
   color: var(--fg-default);
   font: inherit;
@@ -1078,6 +1097,7 @@
 
 /* The recommendation comes first and reads like the card's primary action. */
 .assistant-option.is-recommended {
+  padding: 4px 11px;
   border-color: light-dark(rgba(31, 35, 40, 0.15), rgb(210 220 235 / 15%));
   background: light-dark(#1f883d, #287a43);
   color: var(--on-solid);
@@ -2190,3 +2210,27 @@
   .assistant-zoom__card,
   .assistant-zoom__status > svg { animation: none; }
 }
+
+/* The designed surfaces keep the browser's normal line height under their own, as their design does; the app's 20px would make every
+   line taller. A conversation's words keep 20px, as the design writes them. */
+.assistant-panel,
+.assistant-zoom,
+.assistant-home,
+.assistant-doors,
+.home-growth,
+.medal-moment,
+.atn-section.is-home,
+.atn-approved-line { line-height: normal; }
+
+.assistant-talk { line-height: 20px; }
+
+/* The Assistant's composers keep their grey border while typing, and send with a round arrow in the text colour. */
+:is(.assistant-home, .assistant-panel, .assistant-zoom) .agt-compose:focus-within { border-color: var(--line-default); }
+:is(.assistant-home, .assistant-panel, .assistant-zoom) .agt-send:not(:disabled, .is-stop) { background: var(--fg-default); color: var(--surface-canvas); }
+:is(.assistant-home, .assistant-panel, .assistant-zoom) .agt-compose__row .card-iconbtn { width: 26px; height: 26px; }
+/* The arrow comes as the button's content, which the shared composer sizes as a label; it stays the round send button. */
+:is(.assistant-home, .assistant-panel, .assistant-zoom) .agt-send.is-label { width: 30px; padding: 0; border-radius: 50%; }
+.agt-send > svg { display: block; margin: auto; }
+
+/* A section after another stands 6px further off, as the design spaces its sections. */
+.assistant-body > :is(.assistant-today, .today):not(:first-child) { margin-top: 6px; }

@@ -14,7 +14,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import {
-  AlarmClock, ArrowUpRight, Ban, CalendarCheck, CheckCheck, CircleCheck, CircleDot, Clock, Flag, GitBranch, GitCompareArrows, GitMerge, GitPullRequest,
+  AlarmClock, ArrowUp, ArrowUpRight, Ban, CalendarCheck, CheckCheck, CircleCheck, CircleDot, Clock, Flag, GitBranch, GitCompareArrows, GitMerge, GitPullRequest,
   GitPullRequestArrow, GitPullRequestClosed, GitPullRequestDraft, History, ArrowLeft, LoaderCircle, Maximize2, Minimize2, PanelRightClose, Sparkles,
   EyeOff, ListEnd, ListPlus, ListTodo, MessageSquare, MessageSquarePlus, MessageSquareReply, Pencil, Play, RefreshCw, RotateCw, ScrollText, Send, ShieldCheck,
   SquarePen, SquarePlus, SlidersHorizontal, Tag, TriangleAlert, UserPlus, Wrench, X, type LucideIcon,
@@ -502,6 +502,7 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
       notice={(error ?? failure) !== null && <p className="assistant-error" role="alert">{error ?? failure}</p>}
       submitEnabled={draft.trim() !== '' && !sending} showSubmit={!running || draft.trim() !== ''}
       submitLabel={busy ? 'Send after the current reply' : 'Send to the Assistant'} submitTitle={busy ? 'Answers after the current reply (Enter)' : 'Send (Enter)'}
+      submitContent={<ArrowUp size={16} aria-hidden="true" />}
       trailingActions={running && draft.trim() === '' && (
         <button type="button" className="agt-send is-stop" aria-label="Stop this reply" title="Stop this reply" onClick={stop}>
           <span className="agt-stop-square" aria-hidden="true" />

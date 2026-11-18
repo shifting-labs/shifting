@@ -433,8 +433,8 @@ async function answersWithTheTasksButtons(): Promise<void> {
     const card = element<HTMLElement>('.assistant-card[data-card="approval:a1"]', view.host, 'The approval shows');
     assert(card.querySelector('.assistant-card__verdict')?.textContent === 'Claude asks to run a command.'
       && card.querySelector('.assistant-card__source')?.textContent === 'Metadata cache · owner/repository · Claude'
-      && card.querySelector('.assistant-command')?.textContent === './mvnw -pl :catalog test -Dtest=TestIcebergSnapshotId'
-      && card.querySelector('.assistant-state')?.textContent === 'Permission requested' && card.dataset.strip === 'decide',
+      && card.querySelector('.assistant-chip-e .assistant-mono')?.textContent === './mvnw -pl :catalog test -Dtest=TestIcebergSnapshotId'
+      && card.querySelector('.assistant-state')?.textContent === 'Approval' && card.dataset.strip === 'decide',
       `It says who asks to run what, for which task, and what it waits for: ${card.textContent}`);
     const allow = element<HTMLButtonElement>('.assistant-card button[aria-label="Allow once: Run the focused Maven test"]', view.host, 'The approval shows the task’s own buttons');
     allow.click();
@@ -619,14 +619,14 @@ async function showsRunningTasksAndAll(): Promise<void> {
     const card = top(view.host);
     assert(card?.querySelector('.assistant-card__verdict')?.textContent === 'Expose snapshot id in metadata'
       && card.querySelector('.assistant-card__source')?.textContent === 'owner/repository · #31377', `A running task names where it runs: ${card?.textContent}`);
-    assert(/^IcebergMetadata\.java · 1\ds$/.test(card?.querySelector('.assistant-card__right')?.textContent ?? ''),
-      `It shows its current step and how long it has run: ${card?.querySelector('.assistant-card__right')?.textContent}`);
+    assert(/^IcebergMetadata\.java · 1\ds$/.test(card?.querySelector('.assistant-chip-e')?.textContent ?? ''),
+      `It shows its current step and how long it has run: ${card?.querySelector('.assistant-chip-e')?.textContent}`);
     history = [...history, step(2, '/bin/zsh -lc "./mvnw -pl :catalog test"', 'OTHER', null)];
     // A return to the app reads the task at once, rather than at its next poll.
     document.dispatchEvent(new Event('visibilitychange'));
     await settle();
-    assert(card?.querySelector('.assistant-card__right')?.textContent?.startsWith('./mvnw -pl :catalog test') === true,
-      `A new step replaces the last one: ${card?.querySelector('.assistant-card__right')?.textContent}`);
+    assert(card?.querySelector('.assistant-chip-e')?.textContent?.startsWith('./mvnw -pl :catalog test') === true,
+      `A new step replaces the last one: ${card?.querySelector('.assistant-chip-e')?.textContent}`);
     assert(buttonIn(card, 'Stop work…') === undefined, 'A review has no Stop here');
     buttonIn(card, 'Open')?.click();
     assert(window.location.hash === workspaceReviewTaskRoute('ws1', 'r7') && Number(view.calls.closed) === 1, `Open goes to the running task: ${window.location.hash}`);
@@ -1639,12 +1639,11 @@ async function asksTheTurnsQuestionWithItsAnswers(): Promise<void> {
     await settle();
     const card = element<HTMLElement>(`.assistant-card[data-card="${asked.id}"]`, view.host, 'The question waits on the user');
     assert(card.querySelector('.assistant-card__verdict')?.textContent === asked.message, `The card asks the decision itself: ${card.textContent}`);
-    assert(card.textContent?.includes('Two callers') === false, 'The agent’s report stays folded');
-    buttonIn(card, 'Details')?.click();
-    await settle();
-    assert(card.querySelector('.assistant-full')?.textContent === report, `Details hold the whole report: ${card.querySelector('.assistant-full')?.textContent}`);
-    assert(buttonIn(card, 'Open task') !== undefined && buttonIn(card, 'Dismiss') !== undefined, 'It opens its task, and a Dismiss button puts it away');
-    assert(buttonIn(card, 'Keep it')?.classList.contains('is-recommended') === true && buttonIn(card, 'Remove it')?.classList.contains('is-recommended') === false,
+    assert(card.textContent?.includes('Two callers') === false && card.querySelector('.assistant-card__icon')?.getAttribute('title') === report,
+      'The agent’s whole report is the tile’s tooltip, out of the way');
+    assert(card.querySelector('.assistant-state')?.textContent === 'Question' && buttonIn(card, 'View') !== undefined && card.querySelector('button[aria-label="Clear"]') !== null,
+      'It is a Question, with View for its task and Clear to put it away');
+    assert(buttonIn(card, 'Keep it')?.classList.contains('is-primary') === true && buttonIn(card, 'Remove it')?.classList.contains('is-primary') === false,
       'The first answer is the recommendation and looks like it');
     buttonIn(card, 'Keep it')?.click();
     await settle();
@@ -1683,7 +1682,7 @@ async function suggestsWhatToSendNext(): Promise<void> {
     await settle();
     const card = element<HTMLElement>(`.assistant-card[data-card="${stopped.id}"]`, view.host, 'The stop waits on the user');
     assert(card.querySelector('.assistant-card__verdict')?.textContent === why, `It says why it stopped: ${card.textContent}`);
-    assert(buttonIn(card, 'Update the description')?.classList.contains('is-recommended') === true && buttonIn(card, 'Leave it') !== undefined,
+    assert(buttonIn(card, 'Update the description')?.classList.contains('is-primary') === true && buttonIn(card, 'Leave it') !== undefined,
       'The Assistant’s suggestions are the answers, its recommendation first');
     buttonIn(card, 'Update the description')?.click();
     await settle();

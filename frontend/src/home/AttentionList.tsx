@@ -185,6 +185,7 @@ export default function AttentionList({
         viewerLogin={viewerLogin}
         showRepo={variant === 'home'}
         compact
+        initials={variant === 'home'}
         isNew={isNew}
         onToday={todayKeys?.has(item.key.toLowerCase()) ?? false}
         onOpen={() => onOpen(item)}
@@ -231,14 +232,19 @@ export default function AttentionList({
       </div>
 
       {cards.length > 0 ? <>
-        {fresh.length > 0 && <>
-          <div className="atn-group">New since you looked</div>
-          <div className="item-list" role="list" aria-label="New since you looked">{fresh.map(item => row(item, true))}</div>
-        </>}
-        {earlier.length > 0 && <>
-          {fresh.length > 0 && <div className="atn-group">Earlier</div>}
-          <div className="item-list" role="list" aria-label={fresh.length > 0 ? 'Earlier' : undefined}>{earlier.map(item => row(item))}</div>
-        </>}
+        {variant === 'home'
+          // Home's design is one list, newest news first.
+          ? <div className="item-list" role="list">{fresh.map(item => row(item, true))}{earlier.map(item => row(item))}</div>
+          : <>
+            {fresh.length > 0 && <>
+              <div className="atn-group">New since you looked</div>
+              <div className="item-list" role="list" aria-label="New since you looked">{fresh.map(item => row(item, true))}</div>
+            </>}
+            {earlier.length > 0 && <>
+              {fresh.length > 0 && <div className="atn-group">Earlier</div>}
+              <div className="item-list" role="list" aria-label={fresh.length > 0 ? 'Earlier' : undefined}>{earlier.map(item => row(item))}</div>
+            </>}
+          </>}
         {!myPrs && (cards.length > shown || shown > ATTENTION_CARD_LIMIT) && (
           <div className="atn-more">
             {cards.length > shown && <button type="button" className="atn-more__action" onClick={() => setShown(value => value + MORE_STEP)}>Show more</button>}

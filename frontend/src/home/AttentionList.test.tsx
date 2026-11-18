@@ -100,7 +100,7 @@ describe('AttentionList', () => {
     expect([...html.matchAll(/class="card-key">#(\d+)</g)].map(match => Number(match[1]))).toEqual([1, 3]);
   });
 
-  it('puts news since the last look first with a dot, above higher-ranked older asks, and offers more', () => {
+  it('puts news since the last look first, above higher-ranked older asks, in one list on Home, and offers more', () => {
     const looked = Date.parse('2026-08-27T12:00:00Z');
     vi.stubGlobal('window', { localStorage: { getItem: (key: string) => key === 'bytequay.attention.looked.home' ? String(looked) : null } });
     const older = [1, 2, 3, 4, 5, 6].map(number => {
@@ -110,8 +110,10 @@ describe('AttentionList', () => {
     const reviewed = prItem(7, 'updated');
     const news = { ...reviewed, pr: reviewed.pr === null ? null : { ...reviewed.pr, reviewedAt: '2026-08-20T00:00:00Z', handledAction: 'COMMENTED' as const } };
     const html = list([...older, news]);
-    expect(html).toContain('<div class="atn-group">New since you looked</div>');
-    expect(html).toContain('<div class="atn-group">Earlier</div>');
+    // Home's design is one list, initials for people, and no group names.
+    expect(html).not.toContain('atn-group');
+    expect(html.match(/class="item-list"/g)).toHaveLength(1);
+    expect(html).toContain('<span class="item-initial" aria-hidden="true">');
     expect([...html.matchAll(/class="card-key">#(\d+)</g)].map(match => Number(match[1]))).toEqual([7, 1, 2, 3, 4]);
     expect(html.match(/ is-new"/g)).toHaveLength(1);
     expect(html).toContain('>Show more</button>');

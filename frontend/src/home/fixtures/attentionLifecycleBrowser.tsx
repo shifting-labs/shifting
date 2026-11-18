@@ -571,7 +571,8 @@ async function newSinceLooked(): Promise<void> {
     await settle();
     assert(f.host.querySelector('.atn-group') === null, 'A first visit has nothing new');
     await f.items([item(51), at(52, '2026-09-05T00:00:30Z')]);
-    assert(dotted() === 1 && f.host.querySelector('.atn-group')?.textContent === 'New since you looked', 'News during the visit is grouped and dotted');
+    // Home's design is one list: news is marked new and comes first, with no group name.
+    assert(dotted() === 1 && f.host.querySelector('.atn-group') === null, 'News during the visit is marked new');
     assert(f.cards()[0]?.textContent?.includes('Review change 52') === true, 'News comes first');
     clock += 60_000;
     send('blur');

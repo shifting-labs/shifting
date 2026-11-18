@@ -282,7 +282,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       try {
         await settle();
         const text = countdown.host.textContent ?? '';
-        assert(text.includes('Posting replies · 4 min left') && !text.includes('Posting at'), `The second alert counts down: ${text}`);
+        assert(/Posting replies[34]:\d\d left/.test(text) && !text.includes('Posting at'), `The second alert counts down: ${text}`);
       }
       finally { countdown.dispose(); }
       held = [];

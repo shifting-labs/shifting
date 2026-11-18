@@ -75,6 +75,8 @@ type Props = {
   onStart?: () => void;
   /** Whether the item is on today's agenda, shown as a Today tag beside the title. */
   onToday?: boolean;
+  /** Who it is from as an initial, as Home's design draws people, rather than an avatar. */
+  initials?: boolean;
   /** Two lines, as both Homes list items: who and where share one line with the latest event. */
   compact?: boolean;
   /** Whether the item has news since the viewer last looked at the list, which a dot marks. */
@@ -114,7 +116,7 @@ function latestAt(item: AttentionItem, summary: AttentionSummary): string | null
  * row opens the item's hover card; its actions take the age's place while the pointer or focus is inside.
  */
 export default function AttentionRow({
-  item, viewerLogin, showRepo, showState = true, circle = null, age, onOpen, onAcknowledge, onSnooze, onStart, onToday = false, compact = false, isNew = false,
+  item, viewerLogin, showRepo, showState = true, circle = null, age, onOpen, onAcknowledge, onSnooze, onStart, onToday = false, compact = false, isNew = false, initials = false,
 }: Props) {
   const availability = useAgentAvailability(item.workspaceId ?? undefined);
   const hover = useHoverCard(PREVIEW_OPEN_MS);
@@ -139,7 +141,9 @@ export default function AttentionRow({
   const snooze = onSnooze === undefined ? undefined : (button: HTMLElement): void => { hover.close(); onSnooze(button.getBoundingClientRect()); };
 
   const name = person === null ? null : <>
-    <Avatar login={person.login} avatarUrl={person.avatarUrl} size={18} allowGitHubFallback={github} /><span>{person.login}</span>
+    {initials ? <span className="item-initial" aria-hidden="true">{person.login.charAt(0)}</span>
+      : <Avatar login={person.login} avatarUrl={person.avatarUrl} size={18} allowGitHubFallback={github} />}
+    <span>{person.login}</span>
   </>;
   const onPerson = circle?.onPerson;
   const who = name !== null && (member !== null && onPerson !== undefined
