@@ -27,6 +27,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -94,7 +95,7 @@ public class Gains
         Collection<PrReviewState> reviews = details.find(pr.id()).map(detail -> (Collection<PrReviewState>) detail.reviews()).orElse(ImmutableList.of());
         if (mine(pr, viewer)) {
             int rounds = Effort.rounds(reviews, pr.author());
-            int repairs = pullRequests.findCheckRepairs(pr.id());
+            int repairs = Effort.repairs(pullRequests.findCheckRepairs(pr.id()), pr.mergedAt());
             return Optional.of(new Gain(Gain.Kind.SHIPPED, pr.mergedAt(), subject, pr.title(), Optional.of(pr.repo()), Effort.change(changed, rounds, open, repairs),
                     Optional.of(new Gain.Facts(changed, open.toDays(), rounds, repairs)), Optional.empty()));
         }
@@ -107,9 +108,10 @@ public class Gains
     {
         return pullRequest(activity.subject()).map(pr -> {
             int changed = pr.additions() + pr.deletions();
-            Duration open = Duration.between(pr.createdAt(), Optional.ofNullable(pr.mergedAt()).orElse(activity.at()));
+            Instant merged = Optional.ofNullable(pr.mergedAt()).orElse(activity.at());
+            Duration open = Duration.between(pr.createdAt(), merged);
             int rounds = details.find(pr.id()).map(detail -> Effort.rounds(detail.reviews(), pr.author())).orElse(0);
-            int repairs = pullRequests.findCheckRepairs(pr.id());
+            int repairs = Effort.repairs(pullRequests.findCheckRepairs(pr.id()), merged);
             return new Gain(Gain.Kind.SHIPPED, activity.at(), activity.subject(), activity.title(), activity.repository(), Effort.change(changed, rounds, open, repairs),
                     Optional.of(new Gain.Facts(changed, open.toDays(), rounds, repairs)), Optional.empty());
         }).orElseGet(() -> plain(activity, Gain.Kind.SHIPPED));

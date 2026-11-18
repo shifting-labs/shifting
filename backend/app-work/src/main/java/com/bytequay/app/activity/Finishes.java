@@ -27,11 +27,13 @@ import org.springframework.stereotype.Service;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
@@ -121,12 +123,12 @@ public class Finishes
         String subject = pr.repo() + "#" + pr.number();
         boolean first = area.map(key -> gains.all().stream().noneMatch(record -> record.area().equals(key) && record.gain().kind() == Gain.Kind.SHIPPED
                 && !record.gain().subject().equals(subject))).orElse(false);
-        int repairs = pullRequests.findCheckRepairs(pr.id());
-        int effort = Effort.change(lines, rounds, open, repairs);
+        List<Instant> fixes = pullRequests.findCheckRepairs(pr.id()).stream().filter(at -> at.isBefore(pr.mergedAt())).collect(toImmutableList());
+        int effort = Effort.change(lines, rounds, open, fixes.size());
         int total = effort + (first ? FIRST_MERGE : 0);
-        return Optional.of(new Finish("shipped", total, lines, rounds, repairs, open.toDays(), Optional.empty(),
+        return Optional.of(new Finish("shipped", total, lines, rounds, fixes.size(), open.toDays(), Optional.empty(),
                 area.map(key -> growth(key, pr, Gain.Kind.SHIPPED, effort, first)),
-                total >= STORY ? story(pr, reviews) : ImmutableList.of()));
+                total >= STORY ? story(pr, reviews, fixes) : ImmutableList.of()));
     }
 
     /** The area's effort before this finish, from the kept gains without it, and what it added. */
@@ -143,8 +145,8 @@ public class Finishes
         return new Grown(key, before, added, now.name().toLowerCase(Locale.ROOT), now != was);
     }
 
-    /** Opened, each round people other than the author reviewed, in order, then merged. */
-    static List<Step> story(PullRequest pr, Collection<PrReviewState> reviews)
+    /** Opened, then each round people other than the author reviewed and each failed check fixed, in order, then merged. */
+    static List<Step> story(PullRequest pr, Collection<PrReviewState> reviews, List<Instant> fixes)
     {
         // Each reviewed commit is one round, dated by its first review.
         Map<String, Instant> rounds = reviews.stream()
@@ -152,10 +154,10 @@ public class Finishes
                 .filter(review -> review.commitId() != null && review.submittedAt() != null)
                 .collect(toImmutableMap(PrReviewState::commitId, PrReviewState::submittedAt, (first, second) -> first.isBefore(second) ? first : second));
         List<Instant> times = rounds.values().stream().sorted().collect(toImmutableList());
-        ImmutableList.Builder<Step> story = ImmutableList.builder();
-        story.add(new Step("opened", pr.createdAt(), 0));
-        IntStream.range(0, times.size()).forEach(index -> story.add(new Step("round", times.get(index), index + 1)));
-        story.add(new Step("merged", pr.mergedAt(), 0));
-        return story.build();
+        Stream<Step> between = Stream.concat(IntStream.range(0, times.size()).mapToObj(index -> new Step("round", times.get(index), index + 1)),
+                fixes.stream().map(at -> new Step("fixed", at, 0)));
+        return Stream.of(Stream.of(new Step("opened", pr.createdAt(), 0)), between.sorted(Comparator.comparing(Step::at)), Stream.of(new Step("merged", pr.mergedAt(), 0)))
+                .flatMap(steps -> steps)
+                .collect(toImmutableList());
     }
 }

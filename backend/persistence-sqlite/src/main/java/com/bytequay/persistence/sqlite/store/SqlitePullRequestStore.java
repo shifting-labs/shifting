@@ -30,6 +30,7 @@ import com.bytequay.persistence.sqlite.repository.PullRequestJpaRepository.Atten
 import com.bytequay.persistence.sqlite.repository.PullRequestJpaRepository.CardActivity;
 import com.bytequay.persistence.sqlite.repository.PullRequestJpaRepository.DiscussionActivity;
 import com.bytequay.persistence.sqlite.repository.PullRequestJpaRepository.HostingIdentity;
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.primitives.Ints;
@@ -310,9 +311,9 @@ public class SqlitePullRequestStore
 
     @Override
     @Transactional(readOnly = true)
-    public int findCheckRepairs(long prId)
+    public List<Instant> findCheckRepairs(long prId)
     {
-        return jpaRepository.findById(prId).map(PullRequestEntity::getCheckRepairs).orElse(0);
+        return jpaRepository.findById(prId).map(PullRequestEntity::getCheckRepairs).<List<Instant>>map(ImmutableList::copyOf).orElse(ImmutableList.of());
     }
 
     @Override
@@ -471,7 +472,7 @@ public class SqlitePullRequestStore
                     .ifPresent(entity::setReviewRequestedAt);
             entity.setReviewDecision(reviewDecision.orElse(null));
             entity.observeRequestedReviewers(requestedReviewers);
-            entity.observeChecks(ciStatus);
+            entity.observeChecks(ciStatus, Instant.now());
             entity.setAdditions(additions);
             entity.setDeletions(deletions);
             entity.setCommentCount(commentCount);

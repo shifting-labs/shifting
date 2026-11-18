@@ -38,7 +38,7 @@ export const MEDALS: Record<MedalKind, { name: string; about: string; chip: stri
   contrib: { name: 'Contributor', about: 'An area’s effort over all time reached Contributor.', chip: 'oklch(0.45 0.09 198)', ink: '#ffffff' },
   regular: { name: 'Regular', about: 'An area’s effort over all time reached Regular.', chip: 'oklch(0.45 0.12 150)', ink: '#ffffff' },
   goto: { name: 'Go-to', about: 'An area’s effort over all time reached Go-to.', chip: 'oklch(0.43 0.11 165)', ink: '#ffffff' },
-  story: { name: 'Story', about: 'A change with effort 9 or more keeps its story: opened, review rounds, merged.', chip: 'oklch(0.45 0.14 275)', ink: '#ffffff' },
+  story: { name: 'Story', about: 'A change with effort 9 or more keeps its story: opened, review rounds, checks fixed, merged.', chip: 'oklch(0.45 0.14 275)', ink: '#ffffff' },
 };
 
 /** The medal's own hue, for a card or chip behind it. */

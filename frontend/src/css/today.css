@@ -817,6 +817,7 @@
 
 .done-story__node.is-opened { border-color: var(--fg-dim); color: var(--fg-muted); }
 .done-story__node.is-merged { border-color: var(--fg-purple); background: var(--bg-purple); color: var(--fg-purple); }
+.done-story__node.is-fixed { border-color: var(--fg-danger); color: var(--fg-danger); }
 
 /* A run of finishes before a pause: a quiet dashed pill above the picks. */
 .stretch {

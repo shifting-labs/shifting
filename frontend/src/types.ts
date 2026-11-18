@@ -1629,8 +1629,8 @@ export type FinishDto = {
   /** Whose change a review unblocked. */
   unblocked: string | null;
   area: { key: string; before: number; added: number; level: LatelyAreaDto['level']; levelChanged: boolean } | null;
-  /** From effort 9: opened, each review round, merged, in order. */
-  story: { kind: 'opened' | 'round' | 'merged'; at: string; round: number }[];
+  /** From effort 9: opened, each review round and failed check fixed, merged, in order. */
+  story: { kind: 'opened' | 'round' | 'fixed' | 'merged'; at: string; round: number }[];
 };
 
 /** Today's picks in the order they were first shown, which never changes. */

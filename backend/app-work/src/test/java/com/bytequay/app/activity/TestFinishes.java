@@ -68,6 +68,22 @@ class TestFinishes
     }
 
     @Test
+    void failedChecksFixedBeforeTheMergeWeighAndTakeTheirPlaceInTheStory()
+    {
+        when(credentials.cachedLogin()).thenReturn(Optional.of("you"));
+        stored(pullRequest(12, "you", 600, 40), ImmutableList.of(review("riley", "c1", 1), review("riley", "c2", 4), review("sam", "c3", 8)));
+        // Fixed on days 3 and 6; a pass the app saw after the merge is no repair.
+        when(pullRequests.findCheckRepairs(12)).thenReturn(ImmutableList.of(OPENED.plus(Duration.ofDays(3)), OPENED.plus(Duration.ofDays(6)), MERGED.plus(Duration.ofHours(2))));
+
+        Finishes.Finish finish = finishes.of("owner/repo", 12, Optional.empty()).orElseThrow();
+
+        // 3 + 2 + 2, and two repairs: 9 keeps its story.
+        assertThat(finish.repairs()).isEqualTo(2);
+        assertThat(finish.effort()).isEqualTo(9);
+        assertThat(finish.story()).extracting(Finishes.Step::kind).containsExactly("opened", "round", "fixed", "round", "fixed", "round", "merged");
+    }
+
+    @Test
     void aReviewCountsForTheOneItUnblockedAndAChangeMergedWithoutTheUserCountsNothing()
     {
         when(credentials.cachedLogin()).thenReturn(Optional.of("you"));

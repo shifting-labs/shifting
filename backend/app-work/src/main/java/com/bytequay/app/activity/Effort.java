@@ -17,6 +17,7 @@ import com.bytequay.core.domain.AgendaItem;
 import com.bytequay.core.domain.PrReviewState;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.Objects;
 
@@ -65,6 +66,12 @@ final class Effort
         long reviewed = reviews.stream().filter(review -> login.equalsIgnoreCase(review.login())).map(PrReviewState::commitId).filter(Objects::nonNull).distinct()
                 .count();
         return (int) Math.min(MAXIMUM_ROUNDS, reviewed);
+    }
+
+    /** The failed checks fixed before the merge, of those {@code fixes} the app saw. */
+    static int repairs(Collection<Instant> fixes, Instant merged)
+    {
+        return (int) fixes.stream().filter(at -> at.isBefore(merged)).count();
     }
 
     /** A merged change of the user's own; failed checks fixed before the merge add at most two. */

@@ -183,10 +183,14 @@ describe('finishes', () => {
 
   it('shows a recent finish of effort 4 or more as a card with its story and growth', () => {
     const story: FinishDto['story'] = [{ kind: 'opened', at: '2026-11-02T09:00:00Z', round: 0 }, { kind: 'round', at: '2026-11-05T09:00:00Z', round: 1 },
-      { kind: 'round', at: '2026-11-08T09:00:00Z', round: 2 }, { kind: 'merged', at: '2026-11-13T09:00:00Z', round: 0 }];
+      { kind: 'fixed', at: '2026-11-06T09:00:00Z', round: 0 }, { kind: 'round', at: '2026-11-08T09:00:00Z', round: 2 },
+      { kind: 'merged', at: '2026-11-13T09:00:00Z', round: 0 }];
     const html = render(agenda({ items: [item('pr:owner/repository#12', 'done', { doneText: 'Merged', doneAt: at(5), finish: finish(9, { story }) })] }));
     expect(html).toContain('Shipped · owner/repository#31377 · L · 640 lines');
-    expect(html.match(/done-story__node/g)).toHaveLength(4);
+    expect(html.match(/done-story__node/g)).toHaveLength(5);
+    // A fixed check sits between the rounds, as a wrench.
+    expect(html).toContain('2 review rounds, 1 failed check fixed, merged');
+    expect(html).toContain('class="done-story__node is-fixed" title="Failed checks fixed, Nov 6"');
     expect(html).toContain('11 days');
     expect(html).toContain('+9</span><span class="done-area__level">Regular</span>');
     expect(html.match(/<span style="animation-delay/g)).toHaveLength(9);

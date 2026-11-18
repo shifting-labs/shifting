@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { ArrowRight, GitMerge, GitPullRequest, Mountain, Sprout, UserRoundCheck } from 'lucide-react';
+import { ArrowRight, GitMerge, GitPullRequest, Mountain, Sprout, UserRoundCheck, Wrench } from 'lucide-react';
 import { LevelRings } from '../assistant/Lately';
 import Avatar from '../Avatar';
 import type { AgendaItemDto, FinishDto, LatelyAreaDto } from '../types';
@@ -114,14 +114,18 @@ function Story({ story }: { story: FinishDto['story'] }) {
   const last = story[story.length - 1];
   const days = Math.round((Date.parse(last.at) - Date.parse(first.at)) / 86_400_000);
   const rounds = story.filter(step => step.kind === 'round').length;
+  const fixed = story.filter(step => step.kind === 'fixed').length;
+  const checks = fixed === 0 ? '' : `, ${fixed} failed ${fixed === 1 ? 'check' : 'checks'} fixed`;
   return (
-    <div className="done-story" role="img" aria-label={`Opened ${day(first.at)}, ${rounds} review ${rounds === 1 ? 'round' : 'rounds'}, merged ${day(last.at)}`}>
+    <div className="done-story" role="img" aria-label={`Opened ${day(first.at)}, ${rounds} review ${rounds === 1 ? 'round' : 'rounds'}${checks}, merged ${day(last.at)}`}>
       <div className="done-story__dates"><span>{day(first.at)}</span><span className="done-story__span">{days} {days === 1 ? 'day' : 'days'}</span><span>{day(last.at)}</span></div>
       <div className="done-story__line">
         {story.map((step, index) => (
           <span key={index} className={`done-story__node is-${step.kind}`}
-            title={step.kind === 'opened' ? `Opened ${day(step.at)}` : step.kind === 'merged' ? `Merged ${day(step.at)}` : `Review round ${step.round}, ${day(step.at)}`}>
-            {step.kind === 'opened' ? <GitPullRequest size={12} aria-hidden="true" /> : step.kind === 'merged' ? <GitMerge size={12} aria-hidden="true" /> : step.round}
+            title={step.kind === 'opened' ? `Opened ${day(step.at)}` : step.kind === 'merged' ? `Merged ${day(step.at)}`
+              : step.kind === 'fixed' ? `Failed checks fixed, ${day(step.at)}` : `Review round ${step.round}, ${day(step.at)}`}>
+            {step.kind === 'opened' ? <GitPullRequest size={12} aria-hidden="true" /> : step.kind === 'merged' ? <GitMerge size={12} aria-hidden="true" />
+              : step.kind === 'fixed' ? <Wrench size={12} aria-hidden="true" /> : step.round}
           </span>
         ))}
       </div>

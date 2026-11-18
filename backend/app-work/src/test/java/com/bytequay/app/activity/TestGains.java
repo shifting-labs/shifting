@@ -52,7 +52,7 @@ class TestGains
                 review("sam", "c3"));
         stored(pullRequest(34, "riley", 100, 20, NOW.minus(Duration.ofDays(4)), Optional.of(NOW.minus(Duration.ofHours(2)))), review("me", "c1"), review("me", "c2"));
         stored(pullRequest(35, "sam", 10, 0, NOW.minus(Duration.ofDays(1)), Optional.empty()), review("me", "c1"));
-        when(pullRequests.findCheckRepairs(12)).thenReturn(1);
+        when(pullRequests.findCheckRepairs(12)).thenReturn(ImmutableList.of(NOW.minus(Duration.ofDays(2))));
         ActivityStore activities = mock(ActivityStore.class);
         when(activities.since(any())).thenReturn(ImmutableList.of(
                 activity(Activity.Verb.APPROVED, "owner/repo#34", "Route reads by client tags", 3),
@@ -85,7 +85,9 @@ class TestGains
         stored(reviewed, review("me", "c1"), review("me", "c2"));
         PullRequest other = pullRequest(35, "sam", 10, 0, NOW.minus(Duration.ofDays(125)), Optional.of(NOW.minus(Duration.ofDays(122))));
         stored(other, review("riley", "c1"));
-        when(pullRequests.findCheckRepairs(12)).thenReturn(3);
+        // A pass the app saw after the merge is no repair.
+        when(pullRequests.findCheckRepairs(12)).thenReturn(ImmutableList.of(NOW.minus(Duration.ofDays(125)), NOW.minus(Duration.ofDays(124)),
+                NOW.minus(Duration.ofDays(123)), NOW.minus(Duration.ofDays(100))));
         CredentialService credentials = mock(CredentialService.class);
         when(credentials.cachedLogin()).thenReturn(Optional.of("me"));
         Gains gains = new Gains(mock(ActivityStore.class), pullRequests, details, credentials, Clock.fixed(NOW, ZoneOffset.UTC));

@@ -195,7 +195,7 @@ class TestSqlitePullRequestWorkspaceScope
                     ImmutableList.of(), PullRequest.Origin.AUTHORED, Optional.empty(), Optional.empty(), ImmutableMap.of());
         }
 
-        assertThat(store.findCheckRepairs(row.id())).isEqualTo(2);
+        assertThat(store.findCheckRepairs(row.id())).hasSize(2);
         assertThat(store.findById(row.id()).orElseThrow().ciStatus()).isEqualTo(PullRequestDetail.CiStatus.PASSING);
     }
 

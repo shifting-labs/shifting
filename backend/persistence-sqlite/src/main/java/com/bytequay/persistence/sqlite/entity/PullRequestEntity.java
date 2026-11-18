@@ -122,9 +122,10 @@ public class PullRequestEntity
     @Column(name = "ci_status")
     private PullRequestDetail.CiStatus ciStatus;
 
-    /** Failed checks fixed while open, which no provider keeps: each pass after a failure the app saw, whatever ran pending between them. */
-    @Column(name = "check_repairs", nullable = false, columnDefinition = "INTEGER DEFAULT 0")
-    private int checkRepairs;
+    /** When failed checks were fixed while open, which no provider keeps: each pass after a failure the app saw, whatever ran pending between. */
+    @Column(name = "check_repairs_at", columnDefinition = "TEXT")
+    @JdbcTypeCode(SqlTypes.JSON)
+    private List<Instant> checkRepairs;
 
     /** The last finished checks failed, so the next pass is a repair. */
     @Column(name = "checks_failed", nullable = false, columnDefinition = "boolean default false")
@@ -275,14 +276,14 @@ public class PullRequestEntity
                 getReviewDecision());
     }
 
-    public void observeChecks(PullRequestDetail.CiStatus status)
+    public void observeChecks(PullRequestDetail.CiStatus status, Instant at)
     {
         if (status == PullRequestDetail.CiStatus.FAILING) {
             checksFailed = true;
         }
         else if (status == PullRequestDetail.CiStatus.PASSING && checksFailed) {
             checksFailed = false;
-            checkRepairs++;
+            checkRepairs = ImmutableList.<Instant>builder().addAll(Optional.ofNullable(checkRepairs).orElse(ImmutableList.of())).add(at).build();
         }
         ciStatus = status;
     }
