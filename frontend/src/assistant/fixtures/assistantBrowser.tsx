@@ -1885,18 +1885,26 @@ async function docksOnHome(): Promise<void> {
     assert(root.dataset.assistantView === 'today', `Home marks the door to the view the dock shows: ${root.dataset.assistantView}`);
     // Dragging the edge left widens the dock in steps of 10 px, no wider than 760 px, and the width stays once the drag ends.
     const edge = element<HTMLElement>('.assistant-dock-edge', panel, 'The dock’s edge can be dragged');
-    edge.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 600 }));
-    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 543 }));
+    edge.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 600, buttons: 1 }));
+    edge.dispatchEvent(new PointerEvent('pointermove', { clientX: 543, buttons: 1 }));
     await settle();
     assert(root.style.getPropertyValue('--assistant-dock-width') === '600px' && root.classList.contains('is-resizing-dock'), `57 px left is 60 more: ${root.style.getPropertyValue('--assistant-dock-width')}`);
-    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 0 }));
-    window.dispatchEvent(new PointerEvent('pointerup', { clientX: 0 }));
+    edge.dispatchEvent(new PointerEvent('pointermove', { clientX: 0, buttons: 1 }));
+    edge.dispatchEvent(new PointerEvent('pointerup', { clientX: 0 }));
     await settle();
     assert(root.style.getPropertyValue('--assistant-dock-width') === '760px' && !root.classList.contains('is-resizing-dock')
       && window.localStorage.getItem('bytequay.assistant.dock-width') === '760', 'It stops at 760 px and keeps the width');
+    // A release the window never saw ends the drag at the next move without a button, so the edge never follows a free pointer.
+    edge.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 600, buttons: 1 }));
+    edge.dispatchEvent(new PointerEvent('pointermove', { clientX: 620, buttons: 1 }));
+    edge.dispatchEvent(new PointerEvent('pointermove', { clientX: 900, buttons: 0 }));
+    edge.dispatchEvent(new PointerEvent('pointermove', { clientX: 300, buttons: 0 }));
+    await settle();
+    assert(root.style.getPropertyValue('--assistant-dock-width') === '740px' && !root.classList.contains('is-resizing-dock')
+      && window.localStorage.getItem('bytequay.assistant.dock-width') === '740', `A free pointer moves nothing: ${root.style.getPropertyValue('--assistant-dock-width')}`);
     press(edge, 'ArrowRight');
     await settle();
-    assert(edge.getAttribute('aria-valuenow') === '750', 'The arrow keys size it too');
+    assert(edge.getAttribute('aria-valuenow') === '730', 'The arrow keys size it too');
     window.localStorage.removeItem('bytequay.assistant.dock-width');
     element<HTMLButtonElement>('button[aria-label="Close the Assistant (⌘J)"]', panel, 'The dock closes from beside its pills').click();
     assert(Number(view.calls.closed) === 1, 'Its close button closes it');

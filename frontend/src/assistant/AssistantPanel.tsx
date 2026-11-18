@@ -425,24 +425,31 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
   // Dragging the dock's edge, or its arrow keys, sizes it in steps of 10px; the width is kept once the drag ends.
   const resize = (event: ReactPointerEvent<HTMLElement>) => {
     event.preventDefault();
+    const edge = event.currentTarget;
+    // The edge keeps the pointer, so a release outside the window still ends the drag.
+    try { edge.setPointerCapture(event.pointerId); } catch { /* a pointer the browser no longer tracks */ }
     const from = event.clientX;
     const start = width;
     let last = start;
-    const move = (moved: PointerEvent) => {
-      last = dockWidth(start - (moved.clientX - from));
-      setWidth(last);
-    };
     const end = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', end);
-      window.removeEventListener('pointercancel', end);
+      edge.removeEventListener('pointermove', move);
+      edge.removeEventListener('pointerup', end);
+      edge.removeEventListener('pointercancel', end);
+      edge.removeEventListener('lostpointercapture', end);
       document.documentElement.classList.remove('is-resizing-dock');
       saveDockWidth(last);
     };
+    const move = (moved: PointerEvent) => {
+      // No button held means the release went unseen: the drag is over.
+      if (moved.buttons === 0) { end(); return; }
+      last = dockWidth(start - (moved.clientX - from));
+      setWidth(last);
+    };
     document.documentElement.classList.add('is-resizing-dock');
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', end);
-    window.addEventListener('pointercancel', end);
+    edge.addEventListener('pointermove', move);
+    edge.addEventListener('pointerup', end);
+    edge.addEventListener('pointercancel', end);
+    edge.addEventListener('lostpointercapture', end);
   };
   const resizeByKey = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;

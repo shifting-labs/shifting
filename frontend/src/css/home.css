@@ -1,6 +1,6 @@
 /* ── Home Page ─────────────────────────────────────── */
 
-/* One column that scrolls on its own, at most 960px wide and centred; the docked Assistant is the right column (assistant.css). */
+/* One column that scrolls on its own, at most 960px wide with its sides and centred; the docked Assistant is the right column (assistant.css). */
 .home-page {
   position: relative;
   height: 100%;
@@ -27,7 +27,8 @@
 .home-main > * {
   flex-shrink: 0;
   width: 100%;
-  max-width: 960px;
+  /* The design's column is 960px with its 24px sides inside. */
+  max-width: 912px;
   box-sizing: border-box;
   margin-inline: auto;
 }
