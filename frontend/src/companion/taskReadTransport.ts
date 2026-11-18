@@ -75,8 +75,22 @@ const lines = fields({ added: count, removed: count });
 // What the phone's result card shows instead of the agent's text: the pull request, the turns, and a review's findings by severity.
 const pullRequest = fields({ repository: text(256), number: count, title: text(512) });
 const findings = fields({ total: count, critical: count, high: count, medium: count, low: count });
+const nonEmpty = (maximum: number): Parse => value => {
+  const result = text(maximum)(value) as string;
+  if (!result) throw new Error('Invalid task display text.');
+  return result;
+};
+// The Assistant's sentence on the turn and what to send next, as the phone shows them; a backend without them relays none.
+const summary: Parse = value => value === undefined || value === null ? null : nonEmpty(512)(value);
+const suggestions: Parse = value => {
+  if (value === undefined) return [];
+  const parsed = list(nonEmpty(256), 3)(value) as string[];
+  if (new Set(parsed).size !== parsed.length) throw new Error('Invalid task display text.');
+  return parsed;
+};
 const result = fields({ turnID: nullable(id), text: text(16384), readyForDelivery: nullable(flag), updatedAt: time, expiresAt: time, truncated: flag,
-  checks: nullable(checks), lines: nullable(lines), commits: nullable(count), pullRequest: nullable(pullRequest), turns: count, findings: nullable(findings) });
+  checks: nullable(checks), lines: nullable(lines), commits: nullable(count), pullRequest: nullable(pullRequest), turns: count, findings: nullable(findings),
+  summary, suggestions });
 const queued = fields({ id, state: oneOf('QUEUED', 'STARTING', 'PAUSED', 'UNCERTAIN'), createdAt: time, updatedAt: time });
 const subagent = fields({ id, label: text(2000), state: oneOf('COMPLETED', 'FAILED', 'UNKNOWN'), startedAt: nullable(time), endedAt: nullable(time) });
 const scope = fields({ operation: oneOf('network-access', 'github-read'), hosts: list(text(253), 32), repository: nullable(text(65536)) });

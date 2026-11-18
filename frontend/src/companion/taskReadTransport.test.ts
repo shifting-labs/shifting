@@ -20,7 +20,7 @@ const task = { version: 1, generatedAt: 2, workspaceID: 'workspace', taskID: 'ta
     plan: null, planTruncated: false, subagents: null, subagentsTruncated: false, activity: [], activityCount: 0 },
   latestResult: { turnID: 'previous', text: 'Earlier result', readyForDelivery: true, updatedAt: 1, expiresAt: 86400000, truncated: false,
     checks: { passed: 3, failed: 0, total: 3 }, lines: { added: 42, removed: 11 }, commits: 1, pullRequest: { repository: 'owner/repo', number: 62, title: 'Fix the test' },
-    turns: 2, findings: null }, queuedInputs: [], queueTruncated: false,
+    turns: 2, findings: null, summary: 'The test now passes.', suggestions: ['Open a pull request', 'Add a changelog line'] }, queuedInputs: [], queueTruncated: false,
   subagents: [], subagentsTruncated: false, decisions: [], decisionsUnavailable: false, truncated: false, relatedPullRequests: [] };
 const decision = { decisionID: 'decision', taskID: 'task', turnID: 'current', kind: 'approval', title: 'Run command', detail: 'Exact authorization',
   requestedPermissions: ['command'], scope: null, sandboxed: true, command: 'true', availableDecisions: ['allowOnce', 'deny'], sourceDeadline: 3000, questions: [] };
@@ -39,6 +39,16 @@ it('keeps result evidence the Mac could read and rejects impossible check counts
   expect(() => parseTaskRead({ ...task, latestResult: { ...review, findings: { total: 1, critical: 2, high: 0, medium: 0, low: 0 } } })).toThrow();
   expect(() => parseTaskRead({ ...task, latestResult: { ...task.latestResult, turns: undefined } })).toThrow();
   expect(() => parseTaskRead({ ...task, agent: undefined })).toThrow();
+});
+
+it('relays the result summary and suggestions within the phone limits, and none from a backend without them', () => {
+  expect(parseTaskRead(task)).toEqual(task);
+  const { summary: _summary, suggestions: _suggestions, ...older } = task.latestResult;
+  expect(parseTaskRead({ ...task, latestResult: older })).toEqual({ ...task, latestResult: { ...older, summary: null, suggestions: [] } });
+  for (const bad of [{ summary: '' }, { summary: 'x'.repeat(513) }, { suggestions: ['a', 'a'] }, { suggestions: ['a', 'b', 'c', 'd'] }, { suggestions: [''] },
+    { suggestions: ['x'.repeat(257)] }]) {
+    expect(() => parseTaskRead({ ...task, latestResult: { ...task.latestResult, ...bad } })).toThrow();
+  }
 });
 
 it('shows a generic completed summary without inventing a source turn or delivery readiness', () => {
