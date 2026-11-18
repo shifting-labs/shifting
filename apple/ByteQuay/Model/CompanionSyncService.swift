@@ -179,7 +179,7 @@ final class CompanionSyncService {
   @ObservationIgnored private var cacheRestored = false
   // Page cursors and loaded file diffs for pull requests read from GitHub or GitLab; memory only.
   @ObservationIgnored private var hostedCursors: [String: String] = [:]
-  @ObservationIgnored private var hostedPatches: [String: [String: String?]] = [:]
+  @ObservationIgnored private var hostedPatches: [String: (at: Date, patches: [String: String?])] = [:]
   @ObservationIgnored private var sweepContinues = true
   @ObservationIgnored private var lastSweepAt = Date.distantPast
   @ObservationIgnored private var cloud: (any CompanionCloud)?
@@ -495,6 +495,8 @@ final class CompanionSyncService {
       signInNote = nil
     }
     signInKeys.removeAll()
+    hostedCursors.removeAll()
+    hostedPatches.removeAll()
     cacheRestored = false
     snapshots = [:]
     contentBytes = nil
@@ -566,6 +568,7 @@ final class CompanionSyncService {
     if reads.state(.catalog, macID: macID).data == nil {
       await load(.catalog, macID: macID, store: store)
     }
+    guard activeGrant(macID)?.grantID == grant.grantID, !Task.isCancelled else { return }
     let current = generation
     var state = ReadViewState(sourceGrant: grant, data: previous.isHosted ? previous.data : nil, generatedAt: previous.isHosted ? previous.generatedAt : nil, isHosted: true)
     let client: any HostingClient
@@ -583,10 +586,8 @@ final class CompanionSyncService {
       return
     }
     let cursor = HostedPullRequests.cursorKey(query, macID: macID).flatMap { hostedCursors[$0] }
-    let pullRequest: String? = switch query {
-    case let .pullRequestFiles(_, number, _, _, _), let .pullRequestPatch(_, number, _, _): HostedPullRequests.key(macID: macID, workspaceID: workspaceID, number: number)
-    default: nil
-    }
+    let patchKey = HostedPullRequests.patchKey(query, macID: macID)
+    let cached = forceRefresh ? nil : patchKey.flatMap { hostedPatches[$0] }.flatMap { Date.now.timeIntervalSince($0.at) < 15 ? $0.patches : nil }
     if state.data == nil {
       var loading = state
       loading.isWaiting = true
@@ -594,21 +595,39 @@ final class CompanionSyncService {
       reads.adopt(loading, query: query, macID: macID)
     }
     do {
-      let answer = try await HostedPullRequests.read(query, client: client, repository: repository, cursor: cursor, patches: pullRequest.flatMap { hostedPatches[$0] },
+      let answer = try await HostedPullRequests.read(query, client: client, repository: repository, cursor: cursor, patches: cached,
                                                      tasks: store.tasks, macID: macID, now: .now)
-      guard generation == current, !Task.isCancelled else { return }
-      if let key = HostedPullRequests.nextCursorKey(query, macID: macID), let next = answer.next {
-        hostedCursors[key] = next
+      guard generation == current, activeGrant(macID)?.grantID == grant.grantID, !Task.isCancelled else { return }
+      if let key = HostedPullRequests.nextCursorKey(query, macID: macID) {
+        if hostedCursors.count >= 128, hostedCursors[key] == nil, let first = hostedCursors.keys.first {
+          hostedCursors.removeValue(forKey: first)
+        }
+        hostedCursors[key] = answer.next
       }
-      if let pullRequest, !answer.patches.isEmpty {
-        hostedPatches[pullRequest, default: [:]].merge(answer.patches) { _, new in new }
+      if let patchKey, !answer.patches.isEmpty {
+        let now = Date.now
+        hostedPatches = hostedPatches.filter { now.timeIntervalSince($0.value.at) < 15 }
+        if hostedPatches.count >= 8, hostedPatches[patchKey] == nil,
+           let oldest = hostedPatches.min(by: { $0.value.at < $1.value.at })?.key
+        {
+          hostedPatches.removeValue(forKey: oldest)
+        }
+        let patches = (hostedPatches[patchKey]?.patches ?? [:]).merging(answer.patches) { _, new in new }
+        hostedPatches[patchKey] = (now, patches)
       }
       state.data = answer.data
       state.generatedAt = .now
     } catch {
-      guard generation == current, !Task.isCancelled else { return }
+      guard generation == current, activeGrant(macID)?.grantID == grant.grantID, !Task.isCancelled else { return }
       let refused = error as? HostingClientError == .unauthorized
       state.isUnavailable = error as? HostingClientError == .notFound
+      if error as? HostingClientError == .headChanged {
+        if let patchKey {
+          hostedPatches.removeValue(forKey: patchKey)
+        }
+        state.data = nil
+        state.generatedAt = nil
+      }
       // The previous answer stays visible as stale, so it can't authorize an action until a read succeeds.
       state.isCached = state.data != nil
       state.message = (error as? HostingClientError ?? .unavailable).localizedDescription
@@ -627,7 +646,7 @@ final class CompanionSyncService {
             await loadHosted(query, macID: macID, grant: grant, store: store, forceRefresh: true, renewed: true)
             return
           }
-          guard generation == current, !Task.isCancelled else { return }
+          guard generation == current, activeGrant(macID)?.grantID == grant.grantID, !Task.isCancelled else { return }
         }
         state.message = String(localized: "\(account.serverHost) refused this iPhone's sign-in from \(mac). Open ByteQuay on \(mac), then retry.")
       } else if refused {
@@ -1047,6 +1066,8 @@ final class CompanionSyncService {
         signInNote = nil
       }
       signInKeys.removeAll()
+      hostedCursors.removeAll()
+      hostedPatches.removeAll()
       pairingMacs = []
       pairingDiscovery = PairingDiscovery()
       pairingDiscoveryScope = nil
@@ -1078,6 +1099,9 @@ final class CompanionSyncService {
 
   private func removeSnapshot(_ macID: UUID) {
     reads.clear(macID: macID)
+    let prefix = "\(macID.uuidString)/"
+    hostedPatches = hostedPatches.filter { !$0.key.hasPrefix(prefix) }
+    hostedCursors = hostedCursors.filter { !$0.key.hasPrefix(prefix) }
     if snapshots.removeValue(forKey: macID) != nil {
       navigationID = UUID()
     }

@@ -127,6 +127,12 @@ struct GitLabClient: HostingClient {
     return HostingTimelinePage(events: discussions.compactMap(\.event), next: Self.next(response), threads: discussions.compactMap(\.thread))
   }
 
+  func pullRequestHead(repository: String, number: Int) async throws -> String {
+    let (data, _) = try await get(repository, "merge_requests/\(number)")
+    guard let head = try HostingHTTP.decode(Request.self, from: data).sha else { throw HostingClientError.invalidResponse }
+    return head
+  }
+
   func files(repository: String, number: Int, after: String?) async throws -> HostingFilePage {
     let (data, response) = try await get(repository, "merge_requests/\(number)/diffs", page: after)
     let diffs = try HostingHTTP.decode([Diff].self, from: data)

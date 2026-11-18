@@ -46,17 +46,25 @@ enum HostedPullRequests {
     }
   }
 
-  /// The pull request a section belongs to, which patches and files share.
-  static func key(macID: UUID, workspaceID: String, number: Int) -> String {
-    "\(macID.uuidString)/\(workspaceID)/\(number)"
+  /// The revision a section belongs to, which patches and files share.
+  private static func revisionKey(macID: UUID, workspaceID: String, number: Int, head: String) -> String {
+    "\(macID.uuidString)/\(workspaceID)/\(number)/\(head)"
+  }
+
+  static func patchKey(_ query: ReadQuery, macID: UUID) -> String? {
+    switch query {
+    case let .pullRequestFiles(workspaceID, number, head, _, _), let .pullRequestPatch(workspaceID, number, head, _):
+      revisionKey(macID: macID, workspaceID: workspaceID, number: number, head: head)
+    default: nil
+    }
   }
 
   /// The page's own position, so a later page can resume from the cursor its previous page returned.
   static func cursorKey(_ query: ReadQuery, macID: UUID) -> String? {
     switch query {
     case let .pullRequests(workspaceID, page, _): "\(macID.uuidString)/\(workspaceID)/list/\(page)"
-    case let .pullRequestDiscussion(workspaceID, number, _, page, _): "\(key(macID: macID, workspaceID: workspaceID, number: number))/discussion/\(page)"
-    case let .pullRequestFiles(workspaceID, number, _, page, _): "\(key(macID: macID, workspaceID: workspaceID, number: number))/files/\(page)"
+    case let .pullRequestDiscussion(workspaceID, number, head, page, _): "\(revisionKey(macID: macID, workspaceID: workspaceID, number: number, head: head))/discussion/\(page)"
+    case let .pullRequestFiles(workspaceID, number, head, page, _): "\(revisionKey(macID: macID, workspaceID: workspaceID, number: number, head: head))/files/\(page)"
     default: nil
     }
   }
@@ -77,6 +85,9 @@ enum HostedPullRequests {
                    tasks: [TaskSummary], macID: UUID, now: Date) async throws -> Answer
   {
     let name = repository.workspace.repository
+    func checkHead(_ head: String, _ number: Int) async throws {
+      guard try await client.pullRequestHead(repository: name, number: number) == head else { throw HostingClientError.headChanged }
+    }
     switch query {
     case let .pullRequests(_, page, _):
       guard page == 1 || cursor != nil else { throw HostingClientError.invalidResponse }
@@ -91,11 +102,18 @@ enum HostedPullRequests {
       return Answer(data: .pullRequestDiscussion(discussion(result, repository: repository, number: number, head: head, page: page, now: now)), next: result.next)
     case let .pullRequestFiles(_, number, head, page, _):
       guard page == 1 || cursor != nil else { throw HostingClientError.invalidResponse }
+      // The hosts' file-list endpoints follow the live PR rather than accepting a head commit.
+      try await checkHead(head, number)
       let result = try await client.files(repository: name, number: number, after: cursor)
+      try await checkHead(head, number)
       return Answer(data: .pullRequestFiles(files(result, repository: repository, number: number, head: head, page: page, now: now)), next: result.next,
                     patches: Dictionary(result.files.map { ($0.path, $0.patch) }, uniquingKeysWith: { first, _ in first }))
     case let .pullRequestPatch(_, number, head, path):
+      try await checkHead(head, number)
       var known = patches ?? [:]
+      if let cached = known[path] {
+        return Answer(data: .pullRequestPatch(patch(.some(cached), path: path, repository: repository, number: number, head: head, now: now)), next: nil)
+      }
       var after: String?
       // A patch comes from the changed-files pages; read them only until the file appears.
       for _ in 0 ..< 10 where known[path] == nil {
@@ -104,6 +122,7 @@ enum HostedPullRequests {
         guard let next = result.next else { break }
         after = next
       }
+      try await checkHead(head, number)
       return Answer(data: .pullRequestPatch(patch(known[path], path: path, repository: repository, number: number, head: head, now: now)), next: nil, patches: known)
     default:
       throw HostingClientError.invalidResponse

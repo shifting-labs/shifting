@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 @testable import ByteQuay
+import ByteQuaySync
 import Foundation
 import Testing
 
@@ -87,14 +88,41 @@ struct HostedPullRequestsTests {
     guard case let .pullRequestPatch(absent) = missing.data else { Issue.record("Expected a patch"); return }
     #expect(absent.unavailableReason?.contains("not in the pull request") == true)
   }
+
+  @Test func filesAndPatchesDoNotUseAnotherHeadsLiveDiff() async throws {
+    let oldHead = String(repeating: "c", count: 40)
+    let newHead = String(repeating: "d", count: 40)
+    let page = HostingFilePage(files: [HostingFile(path: "a.swift", status: "modified", additions: 1, deletions: 0, patch: "@@ changed")], next: nil)
+    let client = PagedFiles(pages: [page], heads: [oldHead, newHead])
+    let files = ReadQuery.pullRequestFiles(workspaceID: "workspace", number: 12, expectedHead: oldHead, page: 1, pageSize: 30)
+    await #expect(throws: HostingClientError.headChanged) {
+      try await HostedPullRequests.read(files, client: client, repository: repository, cursor: nil, patches: nil, tasks: [], macID: macID, now: now)
+    }
+    let stalePatch = ReadQuery.pullRequestPatch(workspaceID: "workspace", number: 12, expectedHead: oldHead, path: "a.swift")
+    await #expect(throws: HostingClientError.headChanged) {
+      try await HostedPullRequests.read(stalePatch, client: client, repository: repository, cursor: nil, patches: ["a.swift": "@@ old"], tasks: [], macID: macID, now: now)
+    }
+    #expect(await client.reads == [nil])
+    let currentPatch = ReadQuery.pullRequestPatch(workspaceID: "workspace", number: 12, expectedHead: newHead, path: "a.swift")
+    #expect(HostedPullRequests.patchKey(files, macID: macID) == HostedPullRequests.patchKey(stalePatch, macID: macID))
+    #expect(HostedPullRequests.patchKey(files, macID: macID) != HostedPullRequests.patchKey(currentPatch, macID: macID))
+  }
 }
 
 private actor PagedFiles: HostingClient {
   let pages: [HostingFilePage]
+  let heads: [String]
+  private var headReads = 0
   private(set) var reads: [String?] = []
 
-  init(pages: [HostingFilePage]) {
+  init(pages: [HostingFilePage], heads: [String] = [String(repeating: "c", count: 40)]) {
     self.pages = pages
+    self.heads = heads
+  }
+
+  func pullRequestHead(repository _: String, number _: Int) -> String {
+    defer { headReads += 1 }
+    return heads[min(headReads, heads.count - 1)]
   }
 
   func files(repository _: String, number _: Int, after: String?) -> HostingFilePage {

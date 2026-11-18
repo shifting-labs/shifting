@@ -558,6 +558,10 @@ struct PullRequestScreen: View {
       }
       .clipShape(RoundedRectangle(cornerRadius: 14))
       .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+    } else if let head = detail.expectedHead, let message = sync.reads.state(filesQuery(head), macID: request.macID).message {
+      NoticeRow(icon: "circle-alert", text: message, tone: .warn, action: String(localized: "Refresh")) {
+        Task { await refresh() }
+      }
     } else {
       LoadingLine()
     }

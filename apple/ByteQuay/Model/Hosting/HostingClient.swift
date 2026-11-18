@@ -237,7 +237,7 @@ struct HostingFilePage: Equatable, Sendable {
 }
 
 enum HostingClientError: Error, LocalizedError, Equatable {
-  case unauthorized, notFound, rateLimited, unavailable, invalidResponse
+  case unauthorized, notFound, rateLimited, unavailable, invalidResponse, headChanged
 
   var errorDescription: String? {
     switch self {
@@ -246,6 +246,7 @@ enum HostingClientError: Error, LocalizedError, Equatable {
     case .rateLimited: "The server's request limit was reached. Try again in a few minutes."
     case .unavailable: "The server could not be reached from this iPhone."
     case .invalidResponse: "The server's response could not be read."
+    case .headChanged: String(localized: "The pull request changed. Refresh its details to see the current files.")
     }
   }
 }
@@ -270,6 +271,7 @@ enum HostingWriteError: Error, Equatable {
 protocol HostingClient: Sendable {
   func pullRequests(repository: String, after: String?) async throws -> HostingPullRequestPage
   func pullRequest(repository: String, number: Int) async throws -> HostingPullRequestDetail
+  func pullRequestHead(repository: String, number: Int) async throws -> String
   func timeline(repository: String, number: Int, after: String?) async throws -> HostingTimelinePage
   func files(repository: String, number: Int, after: String?) async throws -> HostingFilePage
   /// Oldest first, at most 250, as the host lists them.
@@ -285,6 +287,12 @@ protocol HostingClient: Sendable {
   /// One page of an issue list, newest update first.
   func searchIssues(_ search: HostingIssueSearch, after: String?) async throws -> HostingIssuePage
   func issue(repository: String, number: Int) async throws -> HostingIssueDetail
+}
+
+extension HostingClient {
+  func pullRequestHead(repository: String, number: Int) async throws -> String {
+    try await pullRequest(repository: repository, number: number).pullRequest.headSHA
+  }
 }
 
 enum HostingHTTP {

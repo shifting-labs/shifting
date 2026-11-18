@@ -223,6 +223,15 @@ struct GitHubClient: HostingClient {
                                threads: threads.compactMap(\.thread))
   }
 
+  func pullRequestHead(repository: String, number: Int) async throws -> String {
+    let (owner, name) = try Self.split(repository)
+    let data: HeadLookup = try await graphQL("""
+    query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { headRefOid } } }
+    """, ["owner": owner, "name": name, "number": number])
+    guard let head = data.repository?.pullRequest?.headRefOid else { throw HostingClientError.notFound }
+    return head
+  }
+
   func files(repository: String, number: Int, after: String?) async throws -> HostingFilePage {
     _ = try Self.split(repository)
     let page = after.flatMap(Int.init) ?? 1
@@ -643,7 +652,7 @@ struct GitHubClient: HostingClient {
 
   private struct HeadLookup: Decodable {
     struct Ref: Decodable { let id: String }
-    struct PullRequest: Decodable { let headRef: Ref? }
+    struct PullRequest: Decodable { let headRef: Ref?; let headRefOid: String? }
     struct Repository: Decodable { let pullRequest: PullRequest? }
     let repository: Repository?
   }
