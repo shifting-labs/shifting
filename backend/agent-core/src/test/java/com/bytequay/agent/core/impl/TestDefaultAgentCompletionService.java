@@ -459,6 +459,23 @@ class TestDefaultAgentCompletionService
         assertThat(stores.find(uncertain.id()).orElseThrow().pauseReason()).contains("Task completed without resending it");
     }
 
+    @Test
+    void preservesUncertainInputWhenUncommittedWorkPreventsCompletion()
+    {
+        QueuedAgentInput uncertain = queuedInput(taskId, 1, "queue-1")
+                .starting(TurnId.random(), EventId.random(), NOW)
+                .uncertain("Delivery was not acknowledged", NOW);
+        stores.insert(uncertain);
+        worktrees.uncommitted = true;
+
+        assertThatThrownBy(() -> service(Clock.fixed(NOW, ZoneOffset.UTC)).complete(new CompleteAgentTaskCommand(taskId, Optional.empty())))
+                .isInstanceOf(AgentConflictException.class)
+                .hasMessageContaining("not clean");
+
+        assertThat(stores.find(taskId).orElseThrow().state()).isEqualTo(TaskState.OPEN);
+        assertThat(stores.find(uncertain.id()).orElseThrow().state()).isEqualTo(QueuedAgentInput.State.UNCERTAIN);
+    }
+
     private static QueuedAgentInput queuedInput(TaskId taskId, long position, String idempotencyKey)
     {
         return QueuedAgentInput.queued(

@@ -45,7 +45,6 @@ import org.slf4j.LoggerFactory;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -163,20 +162,12 @@ public final class DefaultAgentCompletionService
                 throw new AgentConflictException(owner.conflictMessage());
             });
             AgentTask prepared = prepareIdleWorktree(task);
-            List<QueuedAgentInput> queue = queueStore.listQueued(task.id());
-            queue.stream().filter(input -> input.state().live()).findFirst().ifPresent(input -> {
+            queueStore.listQueued(task.id()).stream().filter(input -> input.state().live()).findFirst().ifPresent(input -> {
                 throw new AgentConflictException("Task still has queued input: " + input.id());
             });
             Instant claimedAt = Instant.now(clock);
             WorktreeMutationClaim claim = new WorktreeMutationClaim(WorktreeMutationClaim.Kind.COMPLETION, UUID.randomUUID().toString(), claimedAt);
-            return unitOfWork.execute(() -> {
-                // Completing is the user declining to resend what may never have arrived. Recorded
-                // as abandoned, not removed: nothing here knows the provider did not run it.
-                queue.stream()
-                        .filter(input -> input.state() == QueuedAgentInput.State.UNCERTAIN)
-                        .forEach(input -> queueStore.update(input.abandoned("Task completed without resending it", claimedAt)));
-                return taskStore.update(prepared.claimWorktreeMutation(claim, claimedAt));
-            });
+            return taskStore.update(prepared.claimWorktreeMutation(claim, claimedAt));
         }
     }
 
@@ -204,6 +195,9 @@ public final class DefaultAgentCompletionService
         return unitOfWork.execute(() -> {
             AgentTask current = taskStore.require(taskId);
             AgentTask terminal = taskStore.update(current.complete(summary, completedAt, deleteAfter, claim));
+            queueStore.listQueued(taskId).stream()
+                    .filter(input -> input.state() == QueuedAgentInput.State.UNCERTAIN)
+                    .forEach(input -> queueStore.update(input.abandoned("Task completed without resending it", completedAt)));
             outboxStore.insert(pendingLifecycle(eventId, terminal.id(), Optional.empty(), AgentEventPayload.LifecyclePhase.TASK_COMPLETED, "Task completed", completedAt));
             return terminal;
         });
