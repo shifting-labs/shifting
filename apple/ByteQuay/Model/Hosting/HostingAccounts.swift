@@ -187,7 +187,7 @@ final class HostingAccounts {
   /// Checks the token against the server's current-user endpoint before saving anything. `macID` names the Mac that
   /// handed the token over.
   @discardableResult
-  func add(provider: HostingAccount.Provider, serverHost: String, token: String, from macID: UUID? = nil) async throws -> HostingAccount {
+  func add(provider: HostingAccount.Provider, serverHost: String, token: String, from macID: UUID? = nil, canSave: () -> Bool = { true }) async throws -> HostingAccount {
     guard let host = HostingAccount.host(serverHost) else { throw HostingAccountError.invalidServer }
     let secret = token.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !secret.isEmpty else { throw HostingAccountError.emptyToken }
@@ -203,6 +203,7 @@ final class HostingAccounts {
     struct User: Decodable { let login: String?; let username: String? }
     guard let user = try? JSONDecoder().decode(User.self, from: data), let login = provider == .github ? user.login : user.username,
           !login.isEmpty, login.utf8.count <= 256 else { throw HostingAccountError.rejected }
+    guard canSave() else { throw CancellationError() }
     let account = HostingAccount(provider: provider, serverHost: host, login: login, macID: macID)
     guard tokens.save(secret, for: account.id) else { throw HostingAccountError.storageUnavailable }
     remembered[account.id] = secret

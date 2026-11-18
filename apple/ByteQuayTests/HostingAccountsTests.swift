@@ -96,6 +96,18 @@ struct HostingAccountsTests {
     f.accounts.remove(from: mac)
     #expect(f.accounts.accounts == [typed] && f.accounts.token(for: handed) == nil && f.accounts.token(for: typed) == token)
   }
+
+  @Test func validatedHandoversStillNeedAuthorityWhenTheTokenIsSaved() async throws {
+    let f = try HostingFixture()
+    defer { f.clean() }
+    let token = HostingStub.route { _ in StubResponse(json: #"{"login":"example-user"}"#) }
+    defer { HostingStub.forget(token) }
+    await #expect(throws: CancellationError.self) {
+      try await f.accounts.add(provider: .github, serverHost: "github.com", token: token, from: UUID(), canSave: { false })
+    }
+    #expect(HostingStub.requests(token).count == 1)
+    #expect(f.accounts.accounts.isEmpty && f.tokens.values.isEmpty)
+  }
 }
 
 @MainActor

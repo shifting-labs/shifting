@@ -153,7 +153,7 @@ final class CompanionSyncService {
   private(set) var signInNote: String?
   /// One-time keys for sign-in hand-overs still on their way, by request. Never saved: after a restart the user asks again,
   /// and once a key is gone nothing the Mac sealed for it can be opened.
-  @ObservationIgnored private var signInKeys: [UUID: (key: P256.KeyAgreement.PrivateKey, provider: HostingAccount.Provider)] = [:]
+  @ObservationIgnored private var signInKeys: [UUID: (key: P256.KeyAgreement.PrivateKey, provider: HostingAccount.Provider, grant: PairingGrant)] = [:]
   /// Whether each hand-over saved a sign-in, until its asker reads it.
   @ObservationIgnored private var signInOutcomes: [UUID: Bool] = [:]
   @ObservationIgnored private let renewals = SignInRenewals()
@@ -430,15 +430,19 @@ final class CompanionSyncService {
       let receiptsComplete = await outbox.refresh(via: cloud)
       try checkGeneration(current)
       await adoptSignIns()
+      try checkGeneration(current)
       // Every device sweeps, so expired copies leave even when no Mac comes back. One page per refresh keeps it short.
       if !receiveOnly, sweepContinues || Date.now.timeIntervalSince(lastSweepAt) >= 86400 {
-        sweepContinues = await (try? cloud.cleanExpiredDocuments(accountScope: scope)) ?? true
+        let more = await (try? cloud.cleanExpiredDocuments(accountScope: scope)) ?? true
+        try checkGeneration(current)
+        sweepContinues = more
         if !sweepContinues {
           lastSweepAt = .now
         }
-        try checkGeneration(current)
       }
-      contentBytes = await cloud.contentBytes(accountScope: scope)
+      let measuredBytes = await cloud.contentBytes(accountScope: scope)
+      try checkGeneration(current)
+      contentBytes = measuredBytes
       if !receiveOnly {
         store.presence = seen
       }
@@ -487,6 +491,10 @@ final class CompanionSyncService {
     accountVerified = false
     reads.suspend()
     outbox.suspend()
+    if !signInKeys.isEmpty {
+      signInNote = nil
+    }
+    signInKeys.removeAll()
     cacheRestored = false
     snapshots = [:]
     contentBytes = nil
@@ -502,6 +510,10 @@ final class CompanionSyncService {
   func forget(_ macID: UUID, store: AppStore) {
     generation = UUID()
     hosting.remove(from: macID)
+    if signInKeys.values.contains(where: { $0.grant.macID == macID }) {
+      signInNote = nil
+    }
+    signInKeys = signInKeys.filter { $0.value.grant.macID != macID }
     paired.removeAll { $0.id == macID }
     store.removeSavedData(macID: macID)
     removeSnapshot(macID)
@@ -818,11 +830,13 @@ final class CompanionSyncService {
   private func requestSignIn(from macID: UUID, provider: HostingAccount.Provider, store: AppStore) async -> Bool {
     let key = P256.KeyAgreement.PrivateKey()
     let operation = RemoteOperation.shareSignIn(publicKey: key.publicKey.derRepresentation.base64EncodedString(), provider: provider.rawValue)
-    guard let id = await send(operation, macID: macID, store: store, quiet: true) else {
+    guard let grant = activeGrant(macID), let id = await send(operation, macID: macID, store: store, quiet: true),
+          activeGrant(macID)?.grantID == grant.grantID
+    else {
       signInNote = String(localized: "The request couldn't be sent. Check that this iPhone is still paired with the Mac.")
       return false
     }
-    signInKeys[id] = (key, provider)
+    signInKeys[id] = (key, provider, grant)
     signInNote = String(localized: "Asking your Mac…")
     for _ in 0 ..< 12 where signInKeys[id] != nil {
       do { try await Task.sleep(for: .seconds(10)) } catch { break }
@@ -836,7 +850,9 @@ final class CompanionSyncService {
 
   private func adoptSignIns() async {
     for (id, asked) in signInKeys {
-      guard let entry = outbox.visibleEntries.first(where: { $0.id == id }), let receipt = entry.receipt, receipt.status.isTerminal else { continue }
+      let macID = asked.grant.macID
+      let canSave = { self.activeGrant(macID)?.grantID == asked.grant.grantID }
+      guard signInKeys[id] != nil, canSave(), let entry = outbox.visibleEntries.first(where: { $0.id == id }), let receipt = entry.receipt, receipt.status.isTerminal else { continue }
       signInKeys[id] = nil
       guard receipt.status == .completed, let sealed = receipt.result?.sealed,
             let signIns = try? SignIn.open(sealed, key: asked.key, requestID: entry.request.requestID)
@@ -846,15 +862,16 @@ final class CompanionSyncService {
       }
       var added: [String] = [], failed: [String] = []
       // Only the host the user chose is kept, whatever else arrives.
-      for signIn in signIns where signIn.provider == asked.provider.rawValue {
+      for signIn in signIns where signIn.provider == asked.provider.rawValue && canSave() {
         do {
           guard let provider = HostingAccount.Provider(rawValue: signIn.provider) else { throw HostingAccountError.invalidServer }
-          let account = try await hosting.add(provider: provider, serverHost: signIn.serverHost, token: signIn.token, from: entry.request.destinationMacID)
+          let account = try await hosting.add(provider: provider, serverHost: signIn.serverHost, token: signIn.token, from: macID, canSave: canSave)
           added.append("\(account.login) on \(account.serverHost)")
         } catch {
           failed.append(signIn.serverHost)
         }
       }
+      guard canSave() else { continue }
       signInOutcomes[id] = !added.isEmpty
       signInNote = [added.isEmpty ? nil : String(localized: "Signed in as \(added.formatted())."),
                     failed.isEmpty ? nil : String(localized: "This iPhone couldn't reach \(failed.formatted()).")]
@@ -1026,6 +1043,10 @@ final class CompanionSyncService {
       pending = []
       paired = []
       snapshots = [:]
+      if !signInKeys.isEmpty {
+        signInNote = nil
+      }
+      signInKeys.removeAll()
       pairingMacs = []
       pairingDiscovery = PairingDiscovery()
       pairingDiscoveryScope = nil
