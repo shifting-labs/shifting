@@ -13,9 +13,15 @@
  */
 package com.bytequay.app.agent;
 
+import com.bytequay.agent.core.AgentEventEnvelope;
+import com.bytequay.agent.core.AgentEventPayload;
+import com.bytequay.agent.core.AgentEventPayload.MessageKind;
+import com.bytequay.agent.core.AgentEventPayload.MessagePhase;
+import com.bytequay.agent.core.AgentEventSource;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskDefaults;
 import com.bytequay.agent.core.AgentTaskService;
+import com.bytequay.agent.core.EventId;
 import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.store.TaskLogStore;
@@ -26,6 +32,7 @@ import com.bytequay.app.agent.RelatedPullRequests.Ref;
 import com.bytequay.app.agent.RelatedPullRequests.Relation;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.workspace.TaskPullRequestOwnership;
+import com.bytequay.core.domain.RepoRef;
 import com.bytequay.core.domain.TaskPullRequestLink;
 import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.TaskPullRequestLinkStore;
@@ -41,6 +48,7 @@ import static com.bytequay.agent.core.AgentTaskFixtures.created;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class TestRelatedPullRequests
@@ -64,6 +72,7 @@ class TestRelatedPullRequests
         AgentTask task = created(taskId, Optional.of("internal"), true, "Backport", AgentLaneId.CODEX_CLI, new RepositoryIdentity("acme", "engine-internal"),
                 Path.of("/tmp/internal"), new AgentTaskDefaults(Optional.empty(), Optional.empty(), AgentPermissionPolicy.AUTO), Instant.EPOCH);
         when(tasks.getInteractive("internal", taskId)).thenReturn(task);
+        when(ownership.repository("internal")).thenReturn(RepoRef.of("acme", "engine-internal"));
         when(ownership.linkedPullRequest(any())).thenReturn(Optional.empty());
         var upstreamPr = new RelatedWorkspaceWork.LinkedPullRequest(48210, "Cover the empty probe side", "open", true, Optional.empty(), Optional.empty());
         when(work.list("internal")).thenReturn(ImmutableList.of(
@@ -110,12 +119,39 @@ class TestRelatedPullRequests
                 new TaskPullRequestLink(taskId.toString(), "upstream/engine", 48210, Instant.EPOCH),
                 new TaskPullRequestLink(taskId.toString(), "acme/engine-internal", 905, Instant.EPOCH)));
 
-        var items = new RelatedPullRequests(tasks, work, mock(TaskPullRequestOwnership.class), mock(PullRequestStore.class), mock(PullRequestService.class), logs, links,
+        TaskPullRequestOwnership ownership = mock(TaskPullRequestOwnership.class);
+        when(ownership.repository("internal")).thenReturn(RepoRef.of("acme", "engine-internal"));
+        var items = new RelatedPullRequests(tasks, work, ownership, mock(PullRequestStore.class), mock(PullRequestService.class), logs, links,
                 Clock.systemUTC()).list("internal", taskId.toString());
 
         assertThat(items).extracting(Item::relation).containsExactly(Relation.STARTED_FROM_HERE, Relation.LINKED);
         assertThat(items.get(1).pullRequest()).map(RelatedWorkspaceWork.LinkedPullRequest::title).contains("acme/engine-internal#905");
         assertThat(items.get(1).pullRequest()).map(RelatedWorkspaceWork.LinkedPullRequest::state).contains("unknown");
+    }
+
+    @Test
+    void readsBareMentionsInTheWorkspaceRepositoryNotTheForkTheTaskChecksOut()
+    {
+        AgentTaskService tasks = mock(AgentTaskService.class);
+        RelatedWorkspaceWork work = mock(RelatedWorkspaceWork.class);
+        TaskPullRequestOwnership ownership = mock(TaskPullRequestOwnership.class);
+        PullRequestStore store = mock(PullRequestStore.class);
+        TaskLogStore logs = mock(TaskLogStore.class);
+        TaskId taskId = TaskId.random();
+        AgentTask task = created(taskId, Optional.of("internal"), true, "Fix", AgentLaneId.CODEX_CLI, new RepositoryIdentity("someone", "engine"),
+                Path.of("/tmp/internal"), new AgentTaskDefaults(Optional.empty(), Optional.empty(), AgentPermissionPolicy.AUTO), Instant.EPOCH);
+        when(tasks.getInteractive("internal", taskId)).thenReturn(task);
+        when(ownership.repository("internal")).thenReturn(RepoRef.of("upstream", "engine"));
+        when(work.list("internal")).thenReturn(ImmutableList.of());
+        when(work.incoming("internal", taskId.toString())).thenReturn(Optional.empty());
+        when(logs.lastSequence(taskId)).thenReturn(1L);
+        when(logs.readAfter(taskId, 0, 500)).thenReturn(ImmutableList.of(new AgentEventEnvelope(AgentEventEnvelope.CURRENT_SCHEMA_VERSION, EventId.random(), 1, taskId,
+                Optional.empty(), AgentEventSource.root(), Instant.EPOCH, new AgentEventPayload.AssistantMessage(MessageKind.ANSWER, MessagePhase.FINAL, "Opened #77"))));
+
+        new RelatedPullRequests(tasks, work, ownership, store, mock(PullRequestService.class), logs, mock(TaskPullRequestLinkStore.class), Clock.systemUTC())
+                .list("internal", taskId.toString());
+
+        verify(store).findIdByRepoAndNumber("upstream/engine", 77);
     }
 
     private static RelatedWorkspaceWork.View view(String sourceTaskId, String repository, String targetTaskId, String direction,

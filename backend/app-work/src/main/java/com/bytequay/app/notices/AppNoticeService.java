@@ -462,7 +462,7 @@ public class AppNoticeService
             EpicNextWork.Pick work = pick.orElseThrow();
             return Optional.of(new AppNotice("next:" + task.id() + ":" + work.itemId(), AppNotice.Kind.NEXT_WORK, task.id().toString(), task.workspaceId().orElseThrow(),
                     Optional.empty(), Optional.empty(), clip(work.title(), 160), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), clip(work.message(), 280),
-                    task.repository().toString(), task.laneId().value(), Optional.of(work.itemId()), work.at(), Optional.empty()));
+                    repository(task), task.laneId().value(), Optional.of(work.itemId()), work.at(), Optional.empty()));
         }
         // A turn that holds delivery asks the user only with a question; otherwise it is a result, such as nothing to deliver.
         Optional<AgentTurn> held = task.state() == TaskState.OPEN && latest.filter(turn -> turn.state() == TurnState.COMPLETED).isPresent()
@@ -685,8 +685,14 @@ public class AppNoticeService
         Optional<AppNotice.Changes> changes = overview.map(run -> new AppNotice.Changes(
                 run.scope() == ReviewRun.Scope.INCREMENTAL, run.commits(), run.files(), run.additions(), run.deletions()));
         return new AppNotice(id, kind, task.id().toString(), task.workspaceId().orElseThrow(), turn.map(value -> value.id().toString()), review.map(AgentReview::id),
-                clip(task.title(), 160), pullRequest, pullRequestTitle, branch, changes, clip(message, 280), task.repository().toString(), task.laneId().value(),
+                clip(task.title(), 160), pullRequest, pullRequestTitle, branch, changes, clip(message, 280), repository(task), task.laneId().value(),
                 Optional.empty(), occurredAt, expiresAt);
+    }
+
+    /** The workspace's monitored repository, which links a report's bare #N, rather than the fork a task checks out. */
+    private String repository(AgentTask task)
+    {
+        return task.workspaceId().flatMap(workspaces::findById).map(workspace -> workspace.monitoredRepository().fullName()).orElse(task.repository().toString());
     }
 
     private static String clip(String text, int limit)

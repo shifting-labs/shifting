@@ -105,10 +105,11 @@ class TestRunningTaskReader
     void setup()
     {
         when(clock.instant()).thenReturn(NOW);
-        RepoRef repo = new RepoRef("owner", "repo");
-        Workspace workspace = new Workspace("workspace", "Repository", 1, repo, Optional.empty(), Optional.empty(), 1, repo, Workspace.Topology.DIRECT,
-                "main", "https://github.com/owner/repo.git", Optional.empty(), Optional.empty(), "/tmp/repository", Optional.empty(), Optional.empty(), 0, NOW, NOW,
-                HostingServer.GITHUB_COM);
+        // A fork: tasks check out owner/repo, and their pull requests are in upstream/repo.
+        RepoRef upstream = new RepoRef("upstream", "repo");
+        Workspace workspace = new Workspace("workspace", "Repository", 1, new RepoRef("owner", "repo"), Optional.of(2L), Optional.of(upstream), 2, upstream,
+                Workspace.Topology.FORK, "main", "https://github.com/owner/repo.git", Optional.of("main"), Optional.of("https://github.com/upstream/repo.git"),
+                "/tmp/repository", Optional.empty(), Optional.empty(), 0, NOW, NOW, HostingServer.GITHUB_COM);
         when(workspaces.findAllRetained()).thenReturn(ImmutableList.of(workspace));
     }
 
@@ -128,6 +129,8 @@ class TestRunningTaskReader
             assertThat(item.status()).isEqualTo(Status.RUNNING);
             assertThat(item.expiresAt()).isEmpty();
             assertThat(item.agent()).isEqualTo("Codex");
+            // A pinned pull request matches its running work by this repository and number.
+            assertThat(item.repository()).isEqualTo("upstream/repo");
         });
         verify(turns).findLatest(ImmutableSet.of(old.id(), idle.id(), newer.id()));
         verify(turns, never()).list(any());

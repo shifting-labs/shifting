@@ -100,7 +100,7 @@ public class RelatedPullRequests
     public List<Item> list(String workspaceId, String taskId)
     {
         AgentTask task = tasks.getInteractive(workspaceId, TaskId.valueOf(taskId));
-        String repository = task.repository().toString();
+        String repository = ownership.repository(workspaceId).fullName();
         ImmutableList.Builder<Item> items = ImmutableList.builder();
         Set<String> listed = new LinkedHashSet<>();
         ownership.linkedPullRequest(task).ifPresent(pr -> {
@@ -199,7 +199,7 @@ public class RelatedPullRequests
                 : Optional.empty();
     }
 
-    /** Pull request references in one message: GitHub URLs, owner/repo#n, and #n in the task's own repository. */
+    /** Pull request references in one message: GitHub URLs, owner/repo#n, and #n in the task workspace's repository. */
     static Set<Ref> references(String text, String repository)
     {
         Set<Ref> refs = new LinkedHashSet<>();

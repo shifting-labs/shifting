@@ -353,7 +353,8 @@ public class RelatedWorkspaceWork
             result = result.map(text -> text.substring(0, 64_000));
             limitation = Optional.of("Answer shortened; open the destination conversation for the full result.");
         }
-        return new View(workspaceId, source.map(task -> task.repository().toString()).orElse(workspaceId), link.sourceTaskId(),
+        // A task checks out a fork's physical repository, but its pull request is in the workspace's monitored one.
+        return new View(workspaceId, source.flatMap(AgentTask::workspaceId).map(id -> ownership.repository(id).fullName()).orElse(workspaceId), link.sourceTaskId(),
                 source.map(AgentTask::title).orElse("Unavailable conversation"), link.sourceTurnId(),
                 target.map(task -> task.id().toString()).orElse(null), link.request().workspaceId(), target.map(AgentTask::title).orElse("Not started"),
                 link.repository(), link.kind().map(Enum::name).orElse("SAME"), link.request().purpose().name(), link.request().question(),

@@ -33,6 +33,7 @@ import com.bytequay.core.cherrypick.CherryPickLifecycle;
 import com.bytequay.core.ci.CiAutofixRun;
 import com.bytequay.core.ci.CiAutofixStore;
 import com.bytequay.core.domain.PullRequest;
+import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.review.ReviewRunOverview;
 import com.bytequay.core.store.PullRequestStore;
@@ -51,6 +52,7 @@ import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
 
+import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Comparator.comparing;
 import static java.util.Comparator.reverseOrder;
@@ -95,22 +97,25 @@ public class RunningTaskReader
     {
         Instant now = clock.instant();
         Set<String> waitingTurns = approvals.listPending().stream().map(approval -> approval.request().turnId().toString()).collect(toImmutableSet());
+        List<Workspace> retained = workspaces.findAllRetained();
+        // A task checks out a fork's physical repository, but its pull requests are in the workspace's monitored one.
+        Map<String, String> repositories = retained.stream().collect(toImmutableMap(Workspace::id, workspace -> workspace.monitoredRepository().fullName()));
         // Workspace history has no recent-page limit that could hide an older running task.
-        List<AgentTask> visibleTasks = workspaces.findAllRetained().stream()
+        List<AgentTask> visibleTasks = retained.stream()
                 .flatMap(workspace -> tasks.listByWorkspace(workspace.id()).stream())
                 .filter(task -> task.archivedAt().isEmpty())
                 .filter(task -> !task.state().terminal() || task.updatedAt().plus(COMPLETION_RETENTION).isAfter(now))
                 .collect(ImmutableList.toImmutableList());
         Map<TaskId, AgentTurn> latestTurns = turns.findLatest(visibleTasks.stream().map(AgentTask::id).collect(toImmutableSet()));
         return visibleTasks.stream()
-                .flatMap(task -> read(task, waitingTurns, Optional.ofNullable(latestTurns.get(task.id()))).stream())
+                .flatMap(task -> read(task, repositories.get(task.workspaceId().orElseThrow()), waitingTurns, Optional.ofNullable(latestTurns.get(task.id()))).stream())
                 .filter(item -> item.expiresAt().map(at -> at.isAfter(now)).orElse(true))
                 .sorted(comparing((RunningTask task) -> task.expiresAt().isPresent()).thenComparing(RunningTask::startedAt, reverseOrder())
                         .thenComparing(RunningTask::id))
                 .collect(ImmutableList.toImmutableList());
     }
 
-    private Optional<RunningTask> read(AgentTask task, Set<String> waitingTurns, Optional<AgentTurn> latest)
+    private Optional<RunningTask> read(AgentTask task, String repository, Set<String> waitingTurns, Optional<AgentTurn> latest)
     {
         Kind kind = Kind.TASK;
         String targetId = task.id().toString();
@@ -136,10 +141,10 @@ public class RunningTaskReader
             else {
                 var cherry = cherryPicks.findByAgentTaskId(task.id().toString());
                 if (cherry.isPresent()) {
-                    return Optional.of(cherryPick(task, cherry.orElseThrow()));
+                    return Optional.of(cherryPick(task, repository, cherry.orElseThrow()));
                 }
                 var ci = ciFixes.findByAgentTaskId(task.id().toString()).filter(value -> value.scope().parentTaskId().isEmpty());
-                return ci.map(value -> ciFix(task, value));
+                return ci.map(value -> ciFix(task, repository, value));
             }
         }
         Instant startedAt = latest.map(AgentTurn::createdAt).orElse(task.createdAt());
@@ -183,10 +188,10 @@ public class RunningTaskReader
         if (latest.isEmpty() && status == Status.COMPLETED) {
             return Optional.empty();
         }
-        return Optional.of(item(task, kind, targetId, title, status, startedAt, endedAt, number, branch));
+        return Optional.of(item(task, repository, kind, targetId, title, status, startedAt, endedAt, number, branch));
     }
 
-    private static RunningTask cherryPick(AgentTask task, CherryPickExecution execution)
+    private static RunningTask cherryPick(AgentTask task, String repository, CherryPickExecution execution)
     {
         CherryPickLifecycle lifecycle = execution.lifecycle();
         boolean needsUser = lifecycle.hold().isPresent() || (lifecycle.stage() == CherryPickLifecycle.Stage.SQUASH && lifecycle.squash().isEmpty());
@@ -196,10 +201,10 @@ public class RunningTaskReader
             case FINISHED -> execution.finishReason().orElseThrow() == CherryPickExecution.FinishReason.COMPLETED ? Status.COMPLETED : Status.STOPPED;
         };
         OptionalInt number = execution.delivery().flatMap(CherryPickExecution.Delivery::pullRequestNumber).map(OptionalInt::of).orElse(OptionalInt.empty());
-        return item(task, Kind.CHERRY_PICK, execution.id().toString(), task.title(), status, execution.createdAt(), execution.terminalAt(), number, Optional.empty());
+        return item(task, repository, Kind.CHERRY_PICK, execution.id().toString(), task.title(), status, execution.createdAt(), execution.terminalAt(), number, Optional.empty());
     }
 
-    private static RunningTask ciFix(AgentTask task, CiAutofixRun run)
+    private static RunningTask ciFix(AgentTask task, String repository, CiAutofixRun run)
     {
         Status status = switch (run.status()) {
             case ACTIVE -> Status.RUNNING;
@@ -211,14 +216,14 @@ public class RunningTaskReader
             };
         };
         int number = run.scope().pullRequest().number();
-        return item(task, Kind.CI_FIX, Integer.toString(number), "Get CI green on #" + number, status, run.createdAt(), run.terminalAt(),
+        return item(task, repository, Kind.CI_FIX, Integer.toString(number), "Get CI green on #" + number, status, run.createdAt(), run.terminalAt(),
                 OptionalInt.of(number), Optional.of(run.scope().headRef()));
     }
 
-    private static RunningTask item(AgentTask task, Kind kind, String targetId, String title, Status status, Instant startedAt, Optional<Instant> endedAt,
-            OptionalInt number, Optional<String> branch)
+    private static RunningTask item(AgentTask task, String repository, Kind kind, String targetId, String title, Status status, Instant startedAt,
+            Optional<Instant> endedAt, OptionalInt number, Optional<String> branch)
     {
-        return new RunningTask(task.id().toString(), task.workspaceId().orElseThrow(), title, task.repository().toString(), kind, targetId,
+        return new RunningTask(task.id().toString(), task.workspaceId().orElseThrow(), title, repository, kind, targetId,
                 status, startedAt, endedAt.map(at -> at.plus(COMPLETION_RETENTION)), number, branch, RunningTask.agent(task.laneId()));
     }
 }

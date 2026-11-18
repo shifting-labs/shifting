@@ -162,6 +162,9 @@ class TestRelatedWorkspaceWork
         source = task(TaskId.random(), "repository", new AgentTaskDefaults(Optional.empty(), Optional.empty(), AgentPermissionPolicy.AUTO));
         sourceTurn = accepted(source.id(), "human-request");
         taskData.put(source.id(), source);
+        // The source workspace is a fork: its tasks check out owner/repository, and their pull requests open in upstream/repository.
+        when(ownership.repository("repository")).thenReturn(RepoRef.of("upstream", "repository"));
+        when(ownership.repository("iceberg")).thenReturn(RepoRef.of("apache", "iceberg"));
         when(tasks.find(any())).thenAnswer(call -> Optional.ofNullable(taskData.get(call.getArgument(0))));
         when(turns.findActive(source.id())).thenReturn(Optional.of(sourceTurn));
         when(turns.findByIdempotencyKey(any(), anyString())).thenAnswer(call -> Optional.ofNullable(dispatched.get(call.getArgument(1))));
@@ -324,14 +327,17 @@ class TestRelatedWorkspaceWork
         var service = service();
         var request = new RelatedWorkspaceWork.Request("fix", "iceberg", RelatedWorkspaceWork.Purpose.FIX, "Add the connector test", Optional.empty(), Optional.empty());
         AgentTask target = taskData.get(TaskId.valueOf(service.start(source.id().toString(), sourceTurn.id(), request).targetTaskId()));
-        when(ownership.linkedPullRequest(source)).thenReturn(Optional.of(row("owner/repository", 912, false)));
+        when(ownership.linkedPullRequest(source)).thenReturn(Optional.of(row("upstream/repository", 912, false)));
         when(ownership.linkedPullRequest(target)).thenReturn(Optional.of(row("apache/iceberg", 48210, true)));
         when(pullRequests.findPullRequestDetail("apache/iceberg", 48210)).thenReturn(Optional.of(detail("Follow-up to #47755.",
                 ImmutableList.of("successful", "failing", "pending", "skipped", "cancelled", "neutral"))));
-        when(pullRequests.findPullRequestDetail("owner/repository", 912)).thenReturn(Optional.of(detail(" ", ImmutableList.of())));
+        when(pullRequests.findPullRequestDetail("upstream/repository", 912)).thenReturn(Optional.of(detail(" ", ImmutableList.of())));
 
         var view = service.list("repository").getFirst();
 
+        // The source pull request opens by this repository and its number, so it must name the upstream, not the fork the task checked out.
+        assertThat(source.repository()).hasToString("owner/repository");
+        assertThat(view.sourceRepository()).isEqualTo("upstream/repository");
         assertThat(view.direction()).contains("DEPENDENCY");
         assertThat(view.sourcePullRequest()).contains(new RelatedWorkspaceWork.LinkedPullRequest(912, "Pull request 912", "open", false,
                 Optional.of(new RelatedWorkspaceWork.Checks(0, 0, 0, 0)), Optional.empty()));

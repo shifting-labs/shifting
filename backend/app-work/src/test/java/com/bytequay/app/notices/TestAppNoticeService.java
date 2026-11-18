@@ -580,6 +580,21 @@ class TestAppNoticeService
     }
 
     @Test
+    void aForkTasksNoticeNamesTheRepositoryItsPullRequestIsIn()
+    {
+        AgentTask fork = created(task.id(), task.workspaceId(), true, task.title(), task.laneId(), new RepositoryIdentity("fork-owner", "repo"), task.worktree(), task.defaults(), NOW);
+        RepoRef upstream = RepoRef.of("owner", "repo");
+        when(workspaces.findById("workspace")).thenReturn(Optional.of(new Workspace("workspace", "repo", 1, RepoRef.of("fork-owner", "repo"), Optional.of(2L),
+                Optional.of(upstream), 2, upstream, Workspace.Topology.FORK, "main", "https://github.com/fork-owner/repo.git", Optional.of("main"),
+                Optional.of("https://github.com/owner/repo.git"), "/tmp/notice-workspace", Optional.of(NOW), Optional.of(NOW), 0, NOW, NOW, HostingServer.GITHUB_COM)));
+        show(fork, turn().finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(10)));
+        when(ownership.linkedPullRequest(any())).thenReturn(Optional.of(linked(false, PullRequestDetail.CiStatus.PASSING, "open")));
+
+        // The report's bare #58 links into this repository, so it must be the pull request's, not the fork the task checks out.
+        assertThat(service.current()).singleElement().extracting(AppNotice::repository).isEqualTo("owner/repo");
+    }
+
+    @Test
     void aFinishedTurnCarriesTheAgentsOwnAccountOfItsOutcome()
     {
         show(task, turn().withDevelopmentResult(new DevelopmentResultReport(true, Optional.of("Added the parser and its tests.")))
