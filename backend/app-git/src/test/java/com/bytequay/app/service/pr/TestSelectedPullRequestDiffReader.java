@@ -45,8 +45,10 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 class TestSelectedPullRequestDiffReader
@@ -200,7 +202,9 @@ class TestSelectedPullRequestDiffReader
         assertThat(read.observedHeadSha()).isEmpty();
         assertThat(read.sourceUpdatedAt()).isEmpty();
         assertThat(read.reportedChangedFiles()).isEmpty();
-        verifyNoInteractions(details, selected, refresh);
+        verify(details).findCredentialScope(ID);
+        verifyNoMoreInteractions(details);
+        verifyNoInteractions(selected, refresh);
         verify(pullRequests, never()).prepareRead(any(), anyInt());
         verify(pullRequests).findStored(route);
         verify(diffs).find(ID, null, null);
@@ -222,7 +226,9 @@ class TestSelectedPullRequestDiffReader
 
         assertThatThrownBy(() -> reader.read(route, Optional.of(version), false)).isInstanceOfSatisfying(ResponseStatusException.class,
                 failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.CONFLICT)).hasMessageContaining("restart");
-        verifyNoInteractions(details, selected, refresh);
+        verify(details, times(change.equals("missing-row") ? 0 : 1)).findCredentialScope(ID);
+        verifyNoMoreInteractions(details);
+        verifyNoInteractions(selected, refresh);
     }
 
     @ParameterizedTest
@@ -335,6 +341,7 @@ class TestSelectedPullRequestDiffReader
     {
         when(pullRequests.findStored(read)).thenReturn(Optional.of(row(read.repository().fullPath(), read.number())));
         when(diffs.find(ID, null, null)).thenReturn(Optional.of(diff(files)));
+        when(details.findCredentialScope(ID)).thenReturn(Optional.of(read.scope()));
         when(details.find(ID)).thenReturn(Optional.of(detail(HEAD, files.size())));
     }
 

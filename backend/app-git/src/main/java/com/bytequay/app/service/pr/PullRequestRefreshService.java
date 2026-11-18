@@ -116,15 +116,19 @@ public class PullRequestRefreshService
     /** Refreshes one diff snapshot and returns the newly persisted files. */
     public List<DiffFile> refreshDiffFiles(PullRequestRead route, String baseSha, String headSha)
     {
-        pullRequests.refreshPullRequestDiffFromRemote(route, baseSha, headSha);
-        return pullRequests.getPullRequestDiffFiles(route, baseSha, headSha);
+        return route.withSnapshot(() -> {
+            pullRequests.refreshPullRequestDiffFromRemote(route, baseSha, headSha);
+            return pullRequests.getPullRequestDiffFiles(route, baseSha, headSha);
+        });
     }
 
     /** Refreshes one file body and returns the newly persisted content. */
     public DiffFileContent refreshDiffFileContent(PullRequestRead route, String path, String baseSha, String headSha)
     {
-        pullRequests.refreshPullRequestDiffFileContentFromRemote(route, path, baseSha, headSha);
-        return pullRequests.getPullRequestDiffFileContent(route, path, baseSha, headSha);
+        return route.withSnapshot(() -> {
+            pullRequests.refreshPullRequestDiffFileContentFromRemote(route, path, baseSha, headSha);
+            return pullRequests.getPullRequestDiffFileContent(route, path, baseSha, headSha);
+        });
     }
 
     /** Reuses a recent or in-flight dashboard refresh instead of queuing the same account scan again. */

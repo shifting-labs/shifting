@@ -124,9 +124,14 @@ public class PullRequestSnapshotService
 
     void prepareScope(long prId, String scope)
     {
-        if (!details.findCredentialScope(prId).equals(Optional.of(scope))) {
+        if (!matchesScope(prId, scope)) {
             clearRemote(prId);
         }
+    }
+
+    boolean matchesScope(long prId, String scope)
+    {
+        return details.findCredentialScope(prId).filter(scope::equals).isPresent();
     }
 
     void clearRemote(long prId)
@@ -318,12 +323,14 @@ public class PullRequestSnapshotService
                 .map(raw -> raw.headSha());
     }
 
-    Optional<StoredPrDetail> patchDetail(long prId, UnaryOperator<StoredPrDetail> patcher)
+    Optional<StoredPrDetail> patchDetail(PullRequestRead route, long prId, UnaryOperator<StoredPrDetail> patcher)
     {
         requireNonNull(patcher, "patcher is null");
-        Optional<StoredPrDetail> patched = details.find(prId).map(patcher);
-        patched.ifPresent(detail -> details.saveCached(prId, detail));
-        return patched;
+        return route.withSnapshot(() -> {
+            Optional<StoredPrDetail> patched = matchesScope(prId, route.scope()) ? details.find(prId).map(patcher) : Optional.empty();
+            patched.ifPresent(detail -> details.saveCached(prId, detail));
+            return patched;
+        });
     }
 
     private StoredPrDiff storedDiff(long prId, String baseSha, String headSha)

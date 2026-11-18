@@ -52,6 +52,7 @@ import com.bytequay.core.domain.RepositoryMetadataSnapshot;
 import com.bytequay.core.domain.StoredPrDetail;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.hosting.DiscussionProbe;
+import com.bytequay.core.hosting.HostingCacheTarget;
 import com.bytequay.core.hosting.HostingCapabilities;
 import com.bytequay.core.hosting.HostingFailure;
 import com.bytequay.core.hosting.HostingPullRequest;
@@ -266,7 +267,6 @@ public class PullRequestService
     /** Resolves an exact search without fetching discussions or marking the pull request viewed. */
     public PullRequest lookupPullRequest(PullRequestRead route)
     {
-        prepareRead(route);
         HostingPullRequestSnapshot metadata = requests.cached(route.session(), route.repository().id(), route.number())
                 .orElseGet(() -> refreshMetadata(route, false));
         return rows.observe(route, metadata.pullRequest().withViewerOrigin(route.login()));
@@ -275,8 +275,7 @@ public class PullRequestService
     /** Reads the cached description the same way, so it is empty until a detail read has stored the pull request once. */
     public Optional<String> findStoredDescription(PullRequestRead route)
     {
-        prepareRead(route);
-        return findStoredId(route).flatMap(details::find).map(detail -> Optional.ofNullable(detail.raw().body()).orElse(""));
+        return findStoredDetail(route).map(detail -> Optional.ofNullable(detail.raw().body()).orElse(""));
     }
 
     /** Reads cached avatar URLs without loading full details or contacting the provider. */
@@ -600,14 +599,24 @@ public class PullRequestService
     /** Refreshes one pull request's cached detail when it is older than {@code freshness}; a failure keeps the cached copy. */
     public void warmDetail(String repo, int number, Duration freshness)
     {
+        warmDetail(repo + "#" + number, () -> refreshPullRequestDetailFromRemote(repo, number, freshness));
+    }
+
+    public void warmDetail(PullRequestRead route, Duration freshness)
+    {
+        warmDetail(route.ref().fullName(), () -> refreshPullRequestDetailFromRemote(route, freshness));
+    }
+
+    private void warmDetail(String ref, Runnable refresh)
+    {
         try {
-            refreshPullRequestDetailFromRemote(repo, number, freshness);
+            refresh.run();
         }
         catch (RuntimeException failure) {
             if (isRateLimit(failure) || failure instanceof HostingFailure) {
                 throw failure;
             }
-            log.warn("Could not warm PR {}#{}; retaining cached detail: {}", repo, number, failure.getMessage());
+            log.warn("Could not warm PR {}; retaining cached detail: {}", ref, failure.getMessage());
         }
     }
 
@@ -632,10 +641,7 @@ public class PullRequestService
 
     public PullRequestDetail getPullRequestDetail(PullRequestRead route)
     {
-        prepareRead(route);
-        return findStoredId(route)
-                .flatMap(id -> snapshots.findDetail(route.repository().fullPath(), route.number(), id))
-                .orElseGet(() -> refreshPullRequestDetailFromRemote(route).detail());
+        return findPullRequestDetail(route).orElseGet(() -> refreshPullRequestDetailFromRemote(route).detail());
     }
 
     /**
@@ -653,9 +659,7 @@ public class PullRequestService
         if (stored.isPresent()) {
             return prepareRead(stored.orElseThrow(), repo, number);
         }
-        PullRequestRead route = requestRead(desktop.orElseGet(credentialService::captureHostingRead), repo, number);
-        prepareRead(route);
-        return route;
+        return requestRead(desktop.orElseGet(credentialService::captureHostingRead), repo, number);
     }
 
     public PullRequestRead prepareRead(PullRequestRoute routing, String repo, int number)
@@ -663,9 +667,7 @@ public class PullRequestService
         if (routing.accountId().isEmpty()) {
             return prepareRead(routing.workspaceId().orElse(null), repo, number);
         }
-        PullRequestRead route = requestRead(connections.readSession(routing.accountId().getAsLong()), repo, number);
-        prepareRead(route);
-        return route;
+        return requestRead(connections.readSession(routing.accountId().getAsLong()), repo, number);
     }
 
     private HostingRepository accountRepository(HostingReadSession session, String repo)
@@ -686,9 +688,7 @@ public class PullRequestService
         }
         WorkspaceHostingRead selected = workspaceHosting.captureRead(workspaceId);
         checkArgument(selected.repository().fullPath().equalsIgnoreCase(repo), "Request belongs to another workspace repository");
-        PullRequestRead route = new PullRequestRead(selected.session(), selected.repository(), number, selected.login());
-        prepareRead(route);
-        return route;
+        return new PullRequestRead(selected.session(), selected.repository(), number, selected.login());
     }
 
     public String requestHeadRef(PullRequestRead route)
@@ -740,6 +740,7 @@ public class PullRequestService
         return new PullRequestRead(session, accountRepository(session, repo), number, connections.account(session).login());
     }
 
+    /** Clear an old credential's remote groups while the caller holds the snapshot lock. */
     void prepareRead(PullRequestRead route)
     {
         findStoredId(route).ifPresent(id -> snapshots.prepareScope(id, route.scope()));
@@ -752,7 +753,10 @@ public class PullRequestService
         }
         catch (HostingFailure failure) {
             if (PullRequestSnapshotService.inaccessible(failure)) {
-                findStoredId(route).ifPresent(snapshots::clearRemote);
+                route.withSnapshot(() -> {
+                    findStoredId(route).filter(id -> snapshots.matchesScope(id, route.scope())).ifPresent(snapshots::clearRemote);
+                    return null;
+                });
             }
             throw failure;
         }
@@ -812,7 +816,6 @@ public class PullRequestService
 
     private DetailRefresh refreshDetailOnce(PullRequestRead route, RefreshPolicy policy)
     {
-        prepareRead(route);
         PullRequestRef ref = route.ref();
         DetailKey key = new DetailKey(parseRef(ref.repoFullName().toLowerCase(Locale.ROOT), ref.number()), route.scope());
         DetailWork work = new DetailWork(policy, new CompletableFuture<>());
@@ -835,7 +838,10 @@ public class PullRequestService
             return result;
         }
         try {
-            DetailRefresh result = refreshDetailGroups(route, policy);
+            DetailRefresh result = route.withSnapshot(() -> {
+                prepareRead(route);
+                return refreshDetailGroups(route, policy);
+            });
             work.result().complete(result);
             return result;
         }
@@ -953,38 +959,52 @@ public class PullRequestService
     /** Returns locally persisted diff files without contacting the provider. */
     public List<DiffFile> getPullRequestDiffFiles(PullRequestRead route, String baseSha, String headSha)
     {
-        prepareRead(route);
-        return snapshots.getDiffFiles(storedPullRequestId(route), baseSha, headSha);
+        return route.withSnapshot(() -> {
+            prepareRead(route);
+            return snapshots.getDiffFiles(storedPullRequestId(route), baseSha, headSha);
+        });
     }
 
     /** Rejects a cached diff from another head before a review freezes it as evidence. */
     public List<DiffFile> getValidatedPullRequestDiffFiles(PullRequestRead route, String headSha)
     {
-        prepareRead(route);
-        return snapshots.getValidatedDiffFiles(storedPullRequestId(route), headSha);
+        return route.withSnapshot(() -> {
+            prepareRead(route);
+            return snapshots.getValidatedDiffFiles(storedPullRequestId(route), headSha);
+        });
     }
 
     public List<DiffCommit> getPullRequestDiffCommits(PullRequestRead route)
     {
-        prepareRead(route);
-        return snapshots.getDiffCommits(storedPullRequestId(route));
+        return route.withSnapshot(() -> {
+            prepareRead(route);
+            return snapshots.getDiffCommits(storedPullRequestId(route));
+        });
     }
 
     /** Returns locally persisted file content without contacting the provider. */
     public DiffFileContent getPullRequestDiffFileContent(PullRequestRead route, String path, String baseSha, String headSha)
     {
-        prepareRead(route);
-        return snapshots.getFileContent(storedPullRequestId(route), path, baseSha, headSha);
+        return route.withSnapshot(() -> {
+            prepareRead(route);
+            return snapshots.getFileContent(storedPullRequestId(route), path, baseSha, headSha);
+        });
     }
 
     void refreshPullRequestDiffFromRemote(PullRequestRead route, String baseSha, String headSha)
     {
-        snapshots.refreshDiff(route, storedPullRequestId(route), baseSha, headSha);
+        route.withSnapshot(() -> {
+            snapshots.refreshDiff(route, storedPullRequestId(route), baseSha, headSha);
+            return null;
+        });
     }
 
     void refreshPullRequestDiffFileContentFromRemote(PullRequestRead route, String path, String baseSha, String headSha)
     {
-        snapshots.refreshFileContent(route, storedPullRequestId(route), path, baseSha, headSha);
+        route.withSnapshot(() -> {
+            snapshots.refreshFileContent(route, storedPullRequestId(route), path, baseSha, headSha);
+            return null;
+        });
     }
 
     /** What the app supports through the implementation chosen for the request's server. */
@@ -1126,8 +1146,7 @@ public class PullRequestService
 
     public Optional<String> findHeadSha(PullRequestRead route)
     {
-        prepareRead(route);
-        return findStoredId(route).flatMap(snapshots::findHeadSha);
+        return findStoredDetail(route).map(StoredPrDetail::raw).map(PrRawDetail::headSha);
     }
 
     /** Merges directly, falling back to GitHub's merge queue when required. */
@@ -1237,7 +1256,14 @@ public class PullRequestService
 
     public Optional<PullRequestDetail> findWorkspacePullRequestDetail(String workspaceId, String repo, int number)
     {
-        return findWorkspaceStored(workspaceId, repo, number).flatMap(row -> snapshots.findDetail(repo, number, row.id()));
+        return findWorkspaceStored(workspaceId, repo, number).flatMap(row -> workspaceCacheTarget(workspaceId).flatMap(target ->
+                PullRequestRead.withSnapshot(target.repositoryId(), number, () -> snapshots.matchesScope(row.id(), PullRequestRead.scope(target))
+                        ? snapshots.findDetail(repo, number, row.id()) : Optional.empty())));
+    }
+
+    Optional<HostingCacheTarget> workspaceCacheTarget(String workspaceId)
+    {
+        return workspaceHosting.cacheTarget(workspaceId);
     }
 
     public List<PullRequest> findWorkspacePullRequestsByHeadRef(String workspaceId, String headRef)
@@ -1248,8 +1274,18 @@ public class PullRequestService
 
     public Optional<PullRequestDetail> findPullRequestDetail(PullRequestRead route)
     {
-        prepareRead(route);
-        return findStoredId(route).flatMap(id -> snapshots.findDetail(route.repository().fullPath(), route.number(), id));
+        return route.withSnapshot(() -> {
+            prepareRead(route);
+            return findStoredId(route).flatMap(id -> snapshots.findDetail(route.repository().fullPath(), route.number(), id));
+        });
+    }
+
+    public Optional<StoredPrDetail> findStoredDetail(PullRequestRead route)
+    {
+        return route.withSnapshot(() -> {
+            prepareRead(route);
+            return findStoredId(route).flatMap(details::find);
+        });
     }
 
     private void updateListState(long prId, StoredPrDetail detail)

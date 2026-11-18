@@ -520,9 +520,7 @@ class TestPullRequestService
 
         verify(requests, never()).refresh(any(), anyLong(), anyInt(), anyBoolean());
         verify(store, never()).saveHosted(anyLong(), any());
-        verify(detailStore, times(2)).findCredentialScope(cached.id());
-        verifyNoMoreInteractions(detailStore);
-        verifyNoInteractions(gitHub, viewStateStore, diffStore);
+        verifyNoInteractions(detailStore, gitHub, viewStateStore, diffStore);
     }
 
     @ParameterizedTest
@@ -560,7 +558,6 @@ class TestPullRequestService
         PullRequest row = storedPullRequest();
         when(requests.cached(selected, 21, 7)).thenReturn(Optional.of(snapshot(pullRequest())));
         when(store.findByHostingRepository(21, 7)).thenReturn(Optional.of(row));
-        when(detailStore.findCredentialScope(row.id())).thenReturn(Optional.of(route.scope()));
 
         assertThat(service.lookupPullRequest(route)).isEqualTo(row);
 
@@ -2352,6 +2349,50 @@ class TestPullRequestService
         verifyNoInteractions(credentialService, connections, requests, writes, viewStateStore);
     }
 
+    @Test
+    void credentialSwitchWaitsForThePreviousReadersSnapshot()
+            throws Exception
+    {
+        PullRequestRead first = read(PullRequestRef.of("owner", "repo", 7));
+        HostingReadSession other = new HostingReadSession(11, "connected-account", first.session().access());
+        PullRequestRead second = new PullRequestRead(other, first.repository(), first.number(), "alice");
+        CountDownLatch reading = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicReference<Optional<StoredPrDetail>> cached = new AtomicReference<>(Optional.of(stored()));
+        when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
+        when(detailStore.find(12L)).thenAnswer(invocation -> {
+            reading.countDown();
+            assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
+            return cached.get();
+        });
+        doAnswer(invocation -> {
+            cached.set(Optional.empty());
+            return null;
+        }).when(detailStore).clearRemote(12L);
+
+        AtomicReference<Optional<StoredPrDetail>> firstResult = new AtomicReference<>();
+        AtomicReference<Optional<StoredPrDetail>> secondResult = new AtomicReference<>();
+        Thread firstRead = Thread.ofVirtual().start(() -> firstResult.set(service.findStoredDetail(first)));
+        assertThat(reading.await(5, TimeUnit.SECONDS)).isTrue();
+        Thread secondRead = Thread.ofVirtual().start(() -> secondResult.set(service.findStoredDetail(second)));
+        try {
+            Instant deadline = Instant.now().plusSeconds(5);
+            while (secondRead.getState() != Thread.State.WAITING && Instant.now().isBefore(deadline)) {
+                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
+            }
+            assertThat(secondRead.getState()).isEqualTo(Thread.State.WAITING);
+            verify(detailStore, never()).clearRemote(12L);
+        }
+        finally {
+            release.countDown();
+            firstRead.join(5000);
+            secondRead.join(5000);
+        }
+        assertThat(firstResult.get()).contains(stored());
+        assertThat(secondResult.get()).isEmpty();
+        verify(detailStore).clearRemote(12L);
+    }
+
     @ParameterizedTest
     @EnumSource(value = HostingFailure.Kind.class, names = {"AUTHENTICATION_REQUIRED", "FORBIDDEN", "MISSING_OR_INACCESSIBLE"})
     void inaccessibleMetadataClearsDesktopRemoteProjectionsWithoutDeletingLocalIdentity(HostingFailure.Kind kind)
@@ -2903,7 +2944,6 @@ class TestPullRequestService
     {
         assertThatThrownBy(() -> service.updateTitle(service.prepareRead("owner/repo", 7), title)).isInstanceOf(IllegalArgumentException.class);
         verify(store).findIdByRepoAndNumber("owner/repo", 7);
-        verify(store).findByHostingRepository(20, 7);
         verifyNoMoreInteractions(store);
         verifyNoInteractions(writes, detailStore, recent);
     }
@@ -2917,7 +2957,6 @@ class TestPullRequestService
         assertThatThrownBy(() -> service.updateTitle(service.prepareRead("owner/repo", 7), "Updated title")).isSameAs(failure);
 
         verify(store).findIdByRepoAndNumber("owner/repo", 7);
-        verify(store).findByHostingRepository(20, 7);
         verifyNoMoreInteractions(store);
         verifyNoInteractions(detailStore, recent);
     }
@@ -3050,7 +3089,6 @@ class TestPullRequestService
             assertThatThrownBy(edit).isInstanceOfSatisfying(ResponseStatusException.class, failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
         }
         verify(store, times(6)).findIdByRepoAndNumber("owner/repo", 7);
-        verify(store, times(6)).findByHostingRepository(20, 7);
         verifyNoMoreInteractions(store);
         verifyNoInteractions(writes, detailStore, recent);
     }
@@ -3100,7 +3138,6 @@ class TestPullRequestService
         verify(writes).markReadyForReview("pat", "PR_7");
         verify(recent).pullRequestAction(12L, RecentReason.EDITED, 0);
         verify(detailStore).updateEtag(12L, Optional.empty());
-        verify(detailStore).findCredentialScope(12L);
         verifyNoMoreInteractions(writes, detailStore);
         verifyNoInteractions(diffStore);
     }
@@ -3118,7 +3155,6 @@ class TestPullRequestService
         verify(writes).pullRequestNodeId("pat", PullRequestRef.of("owner", "repo", 7));
         verify(writes).markReadyForReview("pat", "PR_7");
         verify(detailStore).updateEtag(12L, Optional.empty());
-        verify(detailStore).findCredentialScope(12L);
         verifyNoMoreInteractions(writes, detailStore);
         verifyNoInteractions(recent, diffStore);
     }
@@ -3483,9 +3519,7 @@ class TestPullRequestService
         assertThatThrownBy(() -> service.mergePullRequest("owner/repo", 7, 12L, strategy, "displayed-head"))
                 .isInstanceOfSatisfying(ResponseStatusException.class, failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
 
-        verify(detailStore, times(collidingRequest ? 1 : 0)).findCredentialScope(99L);
-        verifyNoMoreInteractions(detailStore);
-        verifyNoInteractions(writes, gitHub, actions, viewStateStore, recent, diffStore);
+        verifyNoInteractions(detailStore, writes, gitHub, actions, viewStateStore, recent, diffStore);
     }
 
     @Test
@@ -3520,7 +3554,6 @@ class TestPullRequestService
         verify(store, never()).setMonitored(anyLong(), anyBoolean());
         verify(viewStateStore, never()).markReviewed(anyLong(), any(HandledAction.class), any(), any(Instant.class));
         verify(detailStore).updateEtag(12L, Optional.empty());
-        verify(detailStore).findCredentialScope(12L);
         verifyNoMoreInteractions(detailStore);
         verifyNoInteractions(diffStore, gitHub, actions);
     }
@@ -3539,7 +3572,6 @@ class TestPullRequestService
         verify(writes, never()).mergePullRequest(anyString(), any(), any());
         verify(viewStateStore, never()).markReviewed(anyLong(), any(HandledAction.class), any(), any(Instant.class));
         verify(detailStore).updateEtag(12L, Optional.empty());
-        verify(detailStore).findCredentialScope(12L);
         verifyNoMoreInteractions(detailStore);
         verifyNoInteractions(diffStore, gitHub, actions);
     }
@@ -3571,7 +3603,6 @@ class TestPullRequestService
         verify(writes, never()).mergePullRequest(anyString(), any(), any());
         verify(writes, never()).enqueuePullRequest(anyString(), anyString(), anyString());
         verify(detailStore).updateEtag(12L, Optional.empty());
-        verify(detailStore).findCredentialScope(12L);
         verifyNoMoreInteractions(detailStore);
         verifyNoInteractions(diffStore, gitHub, actions, viewStateStore, recent);
     }
@@ -3613,7 +3644,6 @@ class TestPullRequestService
         }
         verify(writes, never()).mergePullRequest(anyString(), any(), any());
         verify(detailStore).updateEtag(12L, Optional.empty());
-        verify(detailStore).findCredentialScope(12L);
         verifyNoMoreInteractions(detailStore);
         verifyNoInteractions(diffStore, viewStateStore);
     }

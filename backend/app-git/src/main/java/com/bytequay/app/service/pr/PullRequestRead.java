@@ -15,9 +15,15 @@ package com.bytequay.app.service.pr;
 
 import com.bytequay.app.service.hosting.HostingReadSession;
 import com.bytequay.core.domain.PullRequestRef;
+import com.bytequay.core.hosting.HostingCacheTarget;
 import com.bytequay.core.hosting.HostingRepository;
 import com.bytequay.core.hosting.HostingTarget;
+import com.google.common.util.concurrent.Striped;
 
+import java.util.concurrent.locks.Lock;
+import java.util.function.Supplier;
+
+import static com.bytequay.app.utils.Locks.withLock;
 import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
@@ -25,6 +31,7 @@ import static java.util.Objects.requireNonNull;
 /** One account and retained repository selected for the entire request read. */
 public record PullRequestRead(HostingReadSession session, HostingRepository repository, int number, String login)
 {
+    private static final Striped<Lock> SNAPSHOT_LOCKS = Striped.lazyWeakLock(1024);
     public PullRequestRead
     {
         requireNonNull(session, "session is null");
@@ -43,6 +50,24 @@ public record PullRequestRead(HostingReadSession session, HostingRepository repo
     {
         return session.cacheScope() + ":" + repository.id();
     }
+
+    static String scope(HostingCacheTarget target)
+    {
+        return target.accountId() + ":" + target.credentialScope() + ":" + target.repositoryId();
+    }
+
+    <T> T withSnapshot(Supplier<T> action)
+    {
+        return withSnapshot(repository.id(), number, action);
+    }
+
+    static <T> T withSnapshot(long repositoryId, int number, Supplier<T> action)
+    {
+        // The remote groups share one stored row, so every credential for this PR must use the same lock.
+        return withLock(SNAPSHOT_LOCKS.get(new SnapshotKey(repositoryId, number)), action);
+    }
+
+    private record SnapshotKey(long repositoryId, int number) {}
 
     public PullRequestRef ref()
     {

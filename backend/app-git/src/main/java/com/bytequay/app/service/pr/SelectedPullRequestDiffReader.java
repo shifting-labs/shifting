@@ -89,7 +89,7 @@ public class SelectedPullRequestDiffReader
         String repository = route.repository().fullPath().toLowerCase(Locale.ROOT);
         int number = route.number();
         if (expectedVersion.isPresent()) {
-            return continuation(repository, number, row(repository, number, route), expectedVersion.orElseThrow());
+            return route.withSnapshot(() -> continuation(repository, number, row(repository, number, route), route.scope(), expectedVersion.orElseThrow()));
         }
 
         Optional<PullRequest> row = row(repository, number, route);
@@ -101,13 +101,13 @@ public class SelectedPullRequestDiffReader
             failed = hydrated.refreshFailed();
             row = row(repository, number, route);
         }
-        Optional<Cached> original = row.flatMap(value -> cached(value, true));
+        Optional<Cached> original = cached(route, row);
         if (original.isPresent() && !forceRefresh && coordinatesMatch(original.orElseThrow())) {
             return result(repository, number, original.orElseThrow(), attempted, failed);
         }
         try {
             refresh.refreshDiffFiles(route, null, null);
-            Optional<Cached> updated = row(repository, number, route).flatMap(value -> cached(value, true));
+            Optional<Cached> updated = cached(route, row(repository, number, route));
             Cached available = updated.or(() -> original)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Selected pull request diff has not been refreshed"));
             return result(repository, number, available, true, updated.isEmpty());
@@ -125,7 +125,9 @@ public class SelectedPullRequestDiffReader
     {
         validateVersion(expectedVersion, forceRefresh);
         if (expectedVersion.isPresent()) {
-            return continuation(repo, number, pullRequests.findWorkspaceStored(workspaceId, repo, number), expectedVersion.orElseThrow());
+            var target = pullRequests.workspaceCacheTarget(workspaceId).orElseThrow(SelectedPullRequestDiffReader::restart);
+            return PullRequestRead.withSnapshot(target.repositoryId(), number, () -> continuation(repo, number,
+                    pullRequests.findWorkspaceStored(workspaceId, repo, number), PullRequestRead.scope(target), expectedVersion.orElseThrow()));
         }
         return read(pullRequests.prepareRead(workspaceId, repo, number), expectedVersion, forceRefresh);
     }
@@ -137,9 +139,10 @@ public class SelectedPullRequestDiffReader
         checkArgument(expectedVersion.isEmpty() || !forceRefresh, "A diff continuation cannot force refresh");
     }
 
-    private Read continuation(String repo, int number, Optional<PullRequest> row, String version)
+    private Read continuation(String repo, int number, Optional<PullRequest> row, String scope, String version)
     {
-        Cached cached = row.flatMap(value -> cached(value, false)).orElseThrow(SelectedPullRequestDiffReader::restart);
+        Cached cached = row.filter(value -> details.findCredentialScope(value.id()).filter(scope::equals).isPresent())
+                .flatMap(value -> cached(value, false)).orElseThrow(SelectedPullRequestDiffReader::restart);
         Read read = result(repo, number, cached, false, false);
         if (!read.version().equals(version)) {
             throw restart();
@@ -161,6 +164,14 @@ public class SelectedPullRequestDiffReader
             diff.files().forEach(file -> checkArgument(paths.add(file.filename()), "Selected diff contains duplicate file paths"));
             Optional<PrRawDetail> raw = includeMetadata ? details.find(row.id()).map(StoredPrDetail::raw) : Optional.empty();
             return new Cached(diff, raw, includeMetadata);
+        });
+    }
+
+    private Optional<Cached> cached(PullRequestRead route, Optional<PullRequest> row)
+    {
+        return route.withSnapshot(() -> {
+            pullRequests.prepareRead(route);
+            return row.flatMap(value -> cached(value, true));
         });
     }
 

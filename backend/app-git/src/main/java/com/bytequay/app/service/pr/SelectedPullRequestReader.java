@@ -75,7 +75,6 @@ public class SelectedPullRequestReader
     public Read read(PullRequestRead route, Section section)
     {
         requireNonNull(section, "section is null");
-        pullRequests.prepareRead(route);
         String repository = route.repository().fullPath().toLowerCase(Locale.ROOT);
         int number = route.number();
         Optional<Cached> cached = cached(route);
@@ -121,13 +120,16 @@ public class SelectedPullRequestReader
 
     private Optional<Cached> cached(PullRequestRead route)
     {
-        String repo = route.repository().fullPath();
-        int number = route.number();
-        Optional<PullRequest> row = pullRequests.findStored(route);
-        row.ifPresent(value -> checkArgument(value.repo().equalsIgnoreCase(repo) && value.number() == number, "Stored PR identity does not match selected request"));
-        return row.flatMap(value -> details.find(value.id())
-                .map(stored -> new Cached(value, stored, details.findSyncedAt(value.id()),
-                        Optional.ofNullable(details.findFreshness(value.id())).orElseGet(PrDetailFreshness::unknown))));
+        return route.withSnapshot(() -> {
+            pullRequests.prepareRead(route);
+            String repo = route.repository().fullPath();
+            int number = route.number();
+            Optional<PullRequest> row = pullRequests.findStored(route);
+            row.ifPresent(value -> checkArgument(value.repo().equalsIgnoreCase(repo) && value.number() == number, "Stored PR identity does not match selected request"));
+            return row.flatMap(value -> details.find(value.id())
+                    .map(stored -> new Cached(value, stored, details.findSyncedAt(value.id()),
+                            Optional.ofNullable(details.findFreshness(value.id())).orElseGet(PrDetailFreshness::unknown))));
+        });
     }
 
     private boolean fresh(Cached cached, Section section)

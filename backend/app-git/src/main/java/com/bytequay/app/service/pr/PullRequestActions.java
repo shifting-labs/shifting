@@ -198,7 +198,7 @@ final class PullRequestActions
         integrations.of(route.target()).writer().updateTitle(route.target(), route.number(), normalizedTitle);
         afterWrite(route, () -> {
             rowId.apply(route).ifPresent(prId -> {
-                snapshots.patchDetail(prId, cached -> new StoredPrDetail(cached.raw().withTitle(normalizedTitle), cached.reviews(), cached.timeline(),
+                snapshots.patchDetail(route, prId, cached -> new StoredPrDetail(cached.raw().withTitle(normalizedTitle), cached.reviews(), cached.timeline(),
                         cached.checkRuns(), cached.unavailableSections(), cached.viewerCanWrite()));
                 store.updateTitle(prId, normalizedTitle);
             });
@@ -329,7 +329,7 @@ final class PullRequestActions
     private Optional<PullRequestDetail> patchThreadReply(PullRequestRead route, Optional<Long> prId, long repliedTo, PrTimelineComment reply)
     {
         boolean[] found = new boolean[1];
-        Optional<StoredPrDetail> patched = prId.flatMap(id -> snapshots.patchDetail(id, cached -> {
+        Optional<StoredPrDetail> patched = prId.flatMap(id -> snapshots.patchDetail(route, id, cached -> {
             List<PrTimelineEvent> timeline = cached.timeline().stream().map(event -> {
                 List<PrTimelineComment> comments = event.payload().comments();
                 if (!"review_thread".equals(event.event()) || comments.stream().noneMatch(comment -> Long.valueOf(repliedTo).equals(comment.remoteId()))) {
@@ -375,7 +375,7 @@ final class PullRequestActions
         integrations.of(route.target()).writer().editComment(route.target(), route.number(), comment, commentId, body);
         Optional<PullRequestDetail> patched = afterWrite(route, () -> {
             Optional<Long> prId = rowId.apply(route);
-            return prId.flatMap(id -> snapshots.patchDetail(id, cached -> withEditedBody(cached, comment, commentId, body)))
+            return prId.flatMap(id -> snapshots.patchDetail(route, id, cached -> withEditedBody(cached, comment, commentId, body)))
                     .map(stored -> PullRequestDetailMapper.toPullRequestDetail(prId.orElseThrow(), route.repository().fullPath(), route.number(), stored, stored.viewerCanWrite()));
         }, Optional.empty());
         afterWrite(route, () -> {
@@ -505,7 +505,7 @@ final class PullRequestActions
             invalidatePullRequestCaches(route);
             return readDetail.apply(route);
         }
-        Optional<StoredPrDetail> patched = snapshots.patchDetail(prId, cached -> {
+        Optional<StoredPrDetail> patched = snapshots.patchDetail(route, prId, cached -> {
             List<PrReviewState> reviews = new ArrayList<>(cached.reviews());
             created.ifPresent(value -> {
                 reviews.removeIf(review -> Objects.equals(review.remoteId(), value.remoteId())
@@ -656,14 +656,18 @@ final class PullRequestActions
     private void invalidatePullRequestDetail(PullRequestRead route)
     {
         // Keep locally patched data readable while requiring the next refresh to revalidate it.
-        rowId.apply(route)
-                .ifPresent(prId -> details.updateEtag(prId, Optional.empty()));
+        route.withSnapshot(() -> {
+            rowId.apply(route).ifPresent(prId -> details.updateEtag(prId, Optional.empty()));
+            return null;
+        });
     }
 
     private void invalidatePullRequestCaches(PullRequestRead route)
     {
-        rowId.apply(route)
-                .ifPresent(snapshots::clearRemote);
+        route.withSnapshot(() -> {
+            rowId.apply(route).ifPresent(snapshots::clearRemote);
+            return null;
+        });
     }
 
     private PullRequestDetail patchCachedTimeline(PullRequestRead route, Optional<Long> prId, PrTimelineEvent created)
@@ -674,7 +678,7 @@ final class PullRequestActions
             invalidatePullRequestCaches(route);
             return readDetail.apply(route);
         }
-        Optional<StoredPrDetail> patched = prId.flatMap(id -> snapshots.patchDetail(id, cached -> {
+        Optional<StoredPrDetail> patched = prId.flatMap(id -> snapshots.patchDetail(route, id, cached -> {
             List<PrTimelineEvent> timeline = new ArrayList<>(cached.timeline());
             timeline.removeIf(event -> created.remoteId().equals(event.remoteId())
                     && created.event().equals(event.event()));

@@ -282,7 +282,7 @@ public class WorkspaceHostingService
         return requests.refresh(route.session(), route.repository().id(), number, false);
     }
 
-    private Optional<HostingCacheTarget> cacheTarget(String workspaceId)
+    public Optional<HostingCacheTarget> cacheTarget(String workspaceId)
     {
         return workspaces.findHostingBinding(workspaceId)
                 .map(binding -> new HostingCacheTarget(binding.accountId(), binding.monitoredRepositoryId(), CONNECTED_ACCOUNT));
