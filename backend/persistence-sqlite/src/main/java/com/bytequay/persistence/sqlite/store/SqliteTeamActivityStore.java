@@ -50,6 +50,7 @@ public class SqliteTeamActivityStore
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<TeamActivityEvent> findSince(long accountId, Instant since)
     {
         return events.findByAccountIdAndOccurredAtGreaterThanEqualOrderByOccurredAtDesc(accountId, since).stream()

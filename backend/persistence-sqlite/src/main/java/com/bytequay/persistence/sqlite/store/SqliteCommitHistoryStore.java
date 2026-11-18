@@ -49,6 +49,7 @@ public class SqliteCommitHistoryStore
     }
 
     @Override
+    @Transactional(readOnly = true)
     public CommitEnrichmentSnapshot findEnrichment(long hostingRepositoryId, Collection<String> shas)
     {
         requireNonNull(shas, "shas is null");
@@ -77,6 +78,7 @@ public class SqliteCommitHistoryStore
     }
 
     @Override
+    @Transactional(readOnly = true)
     public CommitRefreshMetadata findRefreshMetadata(String workspaceId)
     {
         requireNonNull(workspaceId, "workspaceId is null");

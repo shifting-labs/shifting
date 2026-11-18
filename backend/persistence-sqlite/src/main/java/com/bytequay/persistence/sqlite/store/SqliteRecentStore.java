@@ -67,6 +67,7 @@ public class SqliteRecentStore
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<RecentTouch> findTouches(LocalDate from, LocalDate to)
     {
         requireNonNull(from, "from is null");
@@ -95,6 +96,7 @@ public class SqliteRecentStore
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<RecentText> findTextByItemKeys(Set<String> itemKeys)
     {
         requireNonNull(itemKeys, "itemKeys is null");
@@ -107,6 +109,7 @@ public class SqliteRecentStore
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Map<String, RecentText> findLatestTextByItemKeys(Set<String> itemKeys)
     {
         requireNonNull(itemKeys, "itemKeys is null");
@@ -118,6 +121,7 @@ public class SqliteRecentStore
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<RecentText> findTextContaining(String fragment, int limit)
     {
         requireNonNull(fragment, "fragment is null");

@@ -103,6 +103,7 @@ public class SqlitePrDetailStore
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Optional<Instant> findSyncedAt(String repo, int number)
     {
         return pullRequestRepo.findByPath(repo, number).stream().findFirst()
@@ -111,12 +112,14 @@ public class SqlitePrDetailStore
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Optional<Instant> findSyncedAt(long prId)
     {
         return detailRepo.findSyncedAtByPrId(prId);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public PrDetailFreshness findFreshness(long prId)
     {
         // Four timestamps, not the whole row: attention reads this once per failing pull request.
@@ -166,6 +169,7 @@ public class SqlitePrDetailStore
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Optional<CachedPrMetadata> findMetadata(long prId)
     {
         checkArgument(prId > 0, "prId must be positive");
@@ -174,6 +178,7 @@ public class SqlitePrDetailStore
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Optional<String> findCredentialScope(long prId)
     {
         checkArgument(prId > 0, "prId must be positive");
@@ -234,6 +239,7 @@ public class SqlitePrDetailStore
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Map<Long, String> findAuthorAvatarUrls(Set<Long> prIds)
     {
         requireNonNull(prIds, "prIds is null");
@@ -245,6 +251,7 @@ public class SqlitePrDetailStore
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Map<Long, String> findHeadShas(Set<Long> prIds)
     {
         requireNonNull(prIds, "prIds is null");
@@ -330,18 +337,21 @@ public class SqlitePrDetailStore
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Optional<String> findCheckRunsEtag(long prId)
     {
         return detailRepo.findById(prId).map(PrDetailEntity::getCheckRunsEtag);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Optional<String> findCommitStatusesEtag(long prId)
     {
         return detailRepo.findById(prId).map(PrDetailEntity::getCommitStatusesEtag);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Map<String, String> findDiscussionEtags(long prId)
     {
         return detailRepo.findById(prId).map(PrDetailEntity::getDiscussionEtags).map(ImmutableMap::copyOf).orElse(ImmutableMap.of());

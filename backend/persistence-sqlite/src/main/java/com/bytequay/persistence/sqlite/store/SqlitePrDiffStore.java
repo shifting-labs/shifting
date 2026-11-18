@@ -48,6 +48,7 @@ public class SqlitePrDiffStore
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Optional<StoredPrDiff> find(long prId, String baseSha, String headSha)
     {
         return repository.findById(snapshotId(prId, baseSha, headSha))
@@ -92,6 +93,7 @@ public class SqlitePrDiffStore
     }
 
     @Override
+    @Transactional(readOnly = true)
     public PrDiffEtags findDefaultEtags(long prId)
     {
         return repository.findById(snapshotId(prId, null, null))

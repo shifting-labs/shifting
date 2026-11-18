@@ -50,12 +50,14 @@ public class SqliteRepositoryMetadataStore
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Optional<RepositoryMetadataSnapshot> find(long repositoryId)
     {
         return repository.findById(repositoryId).map(RepositoryMetadataEntity::toDomain);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<RepositoryContributor> findPeople(long instanceId)
     {
         Map<Long, RepositoryContributor> byId = new LinkedHashMap<>();

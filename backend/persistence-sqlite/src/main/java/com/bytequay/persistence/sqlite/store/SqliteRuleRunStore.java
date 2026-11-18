@@ -45,6 +45,7 @@ public class SqliteRuleRunStore
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<RuleRun> findByRule(String ruleId)
     {
         return runs.findByRuleIdOrderByOccurredAtDesc(ruleId).stream().map(RuleRunEntity::toDomain).collect(toImmutableList());

@@ -269,6 +269,7 @@ public class SqlitePullRequestStore
     }
 
     @Override
+    @Transactional(readOnly = true)
     public PullRequestPage findPage(int page, int pageSize)
     {
         Page<PullRequestEntity> rows = jpaRepository.findDashboardPage(pageRequest(page, pageSize));
@@ -352,6 +353,7 @@ public class SqlitePullRequestStore
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Optional<Long> findIdByRepoAndNumber(String repo, int number)
     {
         requireNonNull(repo, "repo is null");
