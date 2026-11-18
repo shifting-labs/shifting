@@ -1320,6 +1320,28 @@ class TestPullRequestService
         verify(store, times(writes)).updateEnrichment(eq(12L), any(), any(), anyInt(), anyInt(), anyInt(), any(), any(), any(), any(), anyList(), any(), any(), any(), any());
     }
 
+    @Test
+    void backgroundSummaryWaitingForMergeabilityIsReadAgainNextTurn()
+    {
+        FetchedPullRequest pending = pullRequest("open", REVIEWED_AT.plusSeconds(60), null, null, "unknown");
+        FetchedPullRequest known = pullRequest("open", REVIEWED_AT.plusSeconds(60), null, true, "blocked");
+        PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
+        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100)))
+                .thenReturn(new PullRequestHistoryPage(ImmutableList.of(pending), false));
+        when(summaries.fetchSummaries("pat", ImmutableList.of(ref), "me")).thenReturn(
+                ImmutableList.of(summary(pending, PullRequestDetail.CiStatus.PASSING, "v1")),
+                ImmutableList.of(summary(known, PullRequestDetail.CiStatus.PASSING, "v2")));
+        when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest(pending)));
+
+        // Moments apart: a summary of one's own pull request that was read and stamped waits a minute for its next read.
+        service.discoverAccountPullRequests();
+        service.discoverAccountPullRequests();
+
+        verify(summaries, times(2)).fetchSummaries("pat", ImmutableList.of(ref), "me");
+        verify(store).updateEnrichment(eq(12L), any(), any(), anyInt(), anyInt(), anyInt(), eq(true), eq("blocked"), any(), any(), anyList(), any(), any(), any(),
+                eq(ImmutableMap.of("summary", "v2")));
+    }
+
     @ParameterizedTest
     @CsvSource({"APPROVED,false", "COMMENTED,true", "CHANGES_REQUESTED,true"})
     void backgroundSummaryKeepsApprovalWhenTheHeadChanges(HandledAction action, boolean needsReview)

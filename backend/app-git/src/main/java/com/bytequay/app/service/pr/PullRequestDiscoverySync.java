@@ -610,7 +610,13 @@ final class PullRequestDiscoverySync
                 if (row.updatedAt().isAfter(summary.pullRequest().updatedAt())) {
                     continue;
                 }
-                storeCardSummary(session, row, summary, login);
+                if (!storeCardSummary(session, row, summary, login)) {
+                    // GitHub works mergeability out within seconds of the read that found it missing, so the card's next turn, normally
+                    // the next tick, writes what this read held.
+                    // ponytail: a request GitHub never works out is read every turn; stamp it after one retry if that shows.
+                    stamps(session).remove(ref);
+                    continue;
+                }
                 Instant source = summary.discussionUpdatedAt().isAfter(summary.pullRequest().updatedAt()) ? summary.discussionUpdatedAt() : summary.pullRequest().updatedAt();
                 synchronized (summaryStamps) {
                     // An inbox update or credential switch during this request must remain eligible for a newer read.
@@ -748,7 +754,8 @@ final class PullRequestDiscoverySync
         return refs.build();
     }
 
-    private void storeCardSummary(HostingReadSession session, PullRequest row, PullRequestCardSummary summary, String login)
+    /** Whether the enrichment was written; it waits while GitHub works out mergeability. */
+    private boolean storeCardSummary(HostingReadSession session, PullRequest row, PullRequestCardSummary summary, String login)
     {
         store.observeActivity(row.id(), summary.latestActivity(), summary.discussionUpdatedAt());
         PrViewState state = viewStateStore.findByPrIds(ImmutableSet.of(row.id())).get(row.id());
@@ -776,13 +783,14 @@ final class PullRequestDiscoverySync
         // for that one too: written without a version, they could replace newer detail enrichment.
         FetchedPullRequest fetched = summary.pullRequest();
         if (PullRequestAttention.mergeabilityPending(fetched.state(), fetched.mergeable(), fetched.mergeableState())) {
-            return;
+            return false;
         }
         store.updateEnrichment(
                 row.id(), summary.pullRequest().updatedAt(), summary.ciStatus(), summary.additions(), summary.deletions(), summary.commentCount(),
                 summary.pullRequest().mergeable(), summary.pullRequest().mergeableState(), pushedAt, summary.pullRequest().headRef(),
                 summary.pullRequest().requestedReviewers(), row.origin(), summary.reviewRequestedAt(), summary.reviewDecision(),
                 ImmutableMap.of("summary", summary.activityVersion()));
+        return true;
     }
 
     private boolean hasUnseenAuthorReply(HostingReadSession session, PullRequest row, PullRequestCardSummary summary, String login, Instant reviewedAt)
