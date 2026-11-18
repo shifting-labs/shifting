@@ -47,7 +47,8 @@ final class AssistantContext
 {
     static final String NAME = "assistant_context";
     private static final List<String> KINDS = ImmutableList.<String>builder().addAll(AgendaPages.KINDS)
-            .add("today", "running", "waiting", "screen", "lookup", "result", "discussion", "search", "start_options", "areas", "gains", "growth").build();
+            .add("today", "running", "waiting", "screen", "lookup", "result", "discussion", "search", "start_options", "areas", "gains", "growth", "activity")
+            .build();
     /** The kinds that read one item the agent names by its ref. */
     private static final Set<String> NAMED = ImmutableSet.of("lookup", "result", "discussion");
     private static final int MAXIMUM_ARGUMENTS = 4096;
@@ -95,10 +96,12 @@ final class AssistantContext
                                 + "gains (what the user's finished work gave over the last 7 days, the newest first: their merged changes, changes that "
                                 + "merged after their review, kept lessons and finished items, each with its effort from 1 to 14 and the facts it came from), "
                                 + "growth (each area's long history, the most mastered first: its level, its mastery from all finished work, when it began "
-                                + "and last grew, and dated milestones such as first-merge)"),
+                                + "and last grew, and dated milestones such as first-merge), "
+                                + "activity (what the user did over the last 90 days, the newest first: each action, such as reviewed, shipped, commented or "
+                                + "lesson_kept, with its item, title, repository and area; ref narrows it to one area or repository)"),
                 "page", ImmutableMap.of("type", "integer", "minimum", 0, "description", "From nextPage; 0 when absent"),
                 "ref", ImmutableMap.of("type", "string", "description", "For lookup, result and discussion: a ref such as pr:owner/name#12, task:id, review:id or "
-                        + "work:id"),
+                        + "work:id. For activity: an area such as owner/repo:plugin/storage, or a repository such as owner/repo"),
                 "query", ImmutableMap.of("type", "string", "description", "For search: words every matching title holds, or a number such as 31402 or a key "
                         + "such as ICE-7")), "kind");
         return ReviewTool.of(NAME, "Read the user's day in ByteQuay as it is now: what moved, what runs and waits, what is on screen, how a task can start, and any "
@@ -129,7 +132,7 @@ final class AssistantContext
             }
             checkArgument(KINDS.contains(kind), "kind must be one of %s", String.join(", ", KINDS));
             boolean named = NAMED.contains(kind);
-            Set<String> fields = named ? ImmutableSet.of("kind", "page", "ref")
+            Set<String> fields = named || kind.equals("activity") ? ImmutableSet.of("kind", "page", "ref")
                     : kind.equals("search") ? ImmutableSet.of("kind", "page", "query") : ImmutableSet.of("kind", "page");
             request.fieldNames().forEachRemaining(field -> checkArgument(fields.contains(field), "Unknown field: %s", field));
             String ref = request.path("ref").asText("").strip();
@@ -153,6 +156,7 @@ final class AssistantContext
                 case "areas" -> reader.areas();
                 case "gains" -> reader.gains();
                 case "growth" -> reader.growth();
+                case "activity" -> reader.activity(ref, page.asInt(0));
                 default -> throw new IllegalArgumentException("Unknown kind " + kind);
             };
             read.refs().forEach((handedOut, target) -> served.putIfAbsent(handedOut, new ServedRef(kind, target)));

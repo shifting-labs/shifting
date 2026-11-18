@@ -76,6 +76,7 @@ import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.hosting.HostingPullRequest;
 import com.bytequay.core.hosting.HostingServer;
 import com.bytequay.core.review.AgentReviewStore;
+import com.bytequay.core.store.ActivityStore;
 import com.bytequay.core.store.AgendaStore;
 import com.bytequay.core.store.EpicStore;
 import com.bytequay.core.store.PrDetailStore;
@@ -162,10 +163,11 @@ class TestAssistantContext
     private final ResultDigestService digests = mock(ResultDigestService.class);
     private final AssistantDiscussion discussions = mock(AssistantDiscussion.class);
     private final AreaProfiles areas = mock(AreaProfiles.class);
+    private final ActivityStore ledger = mock(ActivityStore.class);
     private final Gains gains = mock(Gains.class);
     private final Growth growth = mock(Growth.class);
     private final AssistantReader reader = new AssistantReader(agenda, agendas, agendaService, running, notices, approvals, tasks, activities, reviews, digests, discussions,
-            pullRequests, workItems, workspaces, rows, credentials, models, settings, areas, gains, growth, mapper, Clock.fixed(NOW, ZoneOffset.UTC));
+            pullRequests, workItems, workspaces, rows, credentials, models, settings, areas, gains, growth, ledger, mapper, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void storesHoldOneDay()
@@ -588,6 +590,28 @@ class TestAssistantContext
         assertThat(area.path("level").asText()).isEqualTo("regular");
         assertThat(area.path("mastery").asInt()).isEqualTo(52);
         assertThat(area.path("milestones").path(0).path("kind").asText()).isEqualTo("first-merge");
+    }
+
+    @Test
+    void activityListsWhatTheUserDidNewestFirstAndNarrowsToAnArea()
+            throws Exception
+    {
+        when(ledger.since(any())).thenReturn(ImmutableList.of(
+                new Activity("REVIEWED:owner/repository#31402@1", NOW.minusSeconds(86_400 * 3), Activity.Verb.REVIEWED, Optional.of("owner/repository"),
+                        "owner/repository#31402", "Evict stale snapshot entries"),
+                new Activity("SHIPPED:owner/repository#12@1", NOW.minusSeconds(86_400), Activity.Verb.SHIPPED, Optional.of("owner/repository"), "owner/repository#12",
+                        "Expose snapshot id in table metadata"),
+                new Activity("COMMENTED:owner/gateway#5@1", NOW.minusSeconds(3600), Activity.Verb.COMMENTED, Optional.of("owner/gateway"), "owner/gateway#5",
+                        "Route reads by client tags")));
+        when(areas.mainAreas(any())).thenReturn(ImmutableMap.of("owner/repository#31402", "owner/repository:plugin/storage", "owner/repository#12",
+                "owner/repository:plugin/storage", "owner/gateway#5", "owner/gateway"));
+        Tool tool = context(Optional.empty(), ImmutableMap.of()).tool();
+
+        assertThat(read(tool, "activity").path("entries")).extracting(entry -> entry.path("item").asText())
+                .containsExactly("owner/gateway#5", "owner/repository#12", "owner/repository#31402");
+        JsonNode storage = mapper.readTree(tool.call("{\"kind\":\"activity\",\"ref\":\"owner/repository:plugin/storage\"}"));
+        assertThat(storage.path("entries")).extracting(entry -> entry.path("action").asText()).containsExactly("shipped", "reviewed");
+        assertThat(storage.path("entries").path(0).path("area").asText()).isEqualTo("owner/repository:plugin/storage");
     }
 
     private JsonNode read(Tool tool, String kind)

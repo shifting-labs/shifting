@@ -48,6 +48,7 @@ import com.bytequay.app.service.settings.AgentModelSetting;
 import com.bytequay.app.service.settings.AgentModelType;
 import com.bytequay.app.service.settings.AppSettingsService;
 import com.bytequay.app.service.settings.ModelSettingsService;
+import com.bytequay.core.domain.Activity;
 import com.bytequay.core.domain.AgendaCalendar;
 import com.bytequay.core.domain.AgendaDay;
 import com.bytequay.core.domain.AgendaTarget;
@@ -55,6 +56,7 @@ import com.bytequay.core.domain.Gain;
 import com.bytequay.core.domain.WorkItem;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.review.AgentReviewStore;
+import com.bytequay.core.store.ActivityStore;
 import com.bytequay.core.store.AgendaStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.WorkItemStore;
@@ -66,6 +68,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Lists;
 import com.google.common.collect.Streams;
 import org.springframework.stereotype.Component;
 
@@ -104,6 +107,7 @@ class AssistantReader
     private static final int RECENT_AREAS = 3;
     private static final Duration GAINS_WINDOW = Duration.ofDays(7);
     private static final int GROWTH_AREAS = 10;
+    private static final Duration ACTIVITY_WINDOW = Duration.ofDays(90);
 
     private final AgendaReader agenda;
     private final AgendaStore agendas;
@@ -126,6 +130,7 @@ class AssistantReader
     private final AreaProfiles areas;
     private final Gains gains;
     private final Growth growth;
+    private final ActivityStore ledger;
     private final ObjectMapper mapper;
     private final Clock clock;
 
@@ -151,6 +156,7 @@ class AssistantReader
             AreaProfiles areas,
             Gains gains,
             Growth growth,
+            ActivityStore ledger,
             ObjectMapper mapper,
             Clock clock)
     {
@@ -175,6 +181,7 @@ class AssistantReader
         this.areas = requireNonNull(areas, "areas is null");
         this.gains = requireNonNull(gains, "gains is null");
         this.growth = requireNonNull(growth, "growth is null");
+        this.ledger = requireNonNull(ledger, "ledger is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
@@ -497,6 +504,30 @@ class AssistantReader
     }
 
     record GrowthEntry(String area, String level, int mastery, Instant first, Instant last, List<AreaGrowth.Milestone> milestones) {}
+
+    /**
+     * What the user did over the last 90 days, the newest first, a page at a time: each action with its item, title, repository and main
+     * area. A non-empty {@code ref} narrows it to one area key, such as owner/repo:plugin/storage, or to a repository.
+     */
+    Page activity(String ref, int page)
+    {
+        List<Activity> window = ledger.since(clock.instant().minus(ACTIVITY_WINDOW));
+        Map<String, String> placed = areas.mainAreas(window);
+        List<Activity> matching = Lists.reverse(window).stream()
+                .filter(activity -> ref.isEmpty() || activity.repository().filter(ref::equals).isPresent() || ref.equals(placed.get(activity.subject())))
+                .collect(toImmutableList());
+        int from = Math.min(matching.size(), page * AgendaPages.PAGE);
+        int to = Math.min(matching.size(), from + AgendaPages.PAGE);
+        List<ActivityEntry> entries = matching.subList(from, to).stream()
+                .map(activity -> new ActivityEntry(lower(activity.verb()), activity.subject(), activity.title(), activity.repository(),
+                        Optional.ofNullable(placed.get(activity.subject())), activity.at()))
+                .collect(toImmutableList());
+        return new Page(new Activities("activity", ref, page, entries, to < matching.size() ? Optional.of(page + 1) : Optional.empty()), ImmutableMap.of());
+    }
+
+    record Activities(String kind, String ref, int page, List<ActivityEntry> entries, Optional<Integer> nextPage) {}
+
+    record ActivityEntry(String action, String item, String title, Optional<String> repository, Optional<String> area, Instant at) {}
 
     /** A line on the user's recent work for every message, so a conversation starts knowing it: the day's summary and the largest areas. */
     Optional<String> recentWork()

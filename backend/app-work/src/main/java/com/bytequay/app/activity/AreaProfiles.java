@@ -164,7 +164,7 @@ public class AreaProfiles
     }
 
     /** Each item's main area as an area key, the one it changed most; an item that cannot be placed belongs to its repository. */
-    Map<String, String> mainAreas(List<Activity> activities)
+    public Map<String, String> mainAreas(List<Activity> activities)
     {
         Map<String, List<String>> placed = place(activities);
         Map<String, String> main = new HashMap<>();
