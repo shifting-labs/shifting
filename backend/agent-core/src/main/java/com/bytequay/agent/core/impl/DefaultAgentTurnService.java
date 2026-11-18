@@ -112,15 +112,15 @@ import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 
 import static com.bytequay.agent.core.AgentEventJson.requireUserMessageFits;
-import static com.bytequay.agent.core.AgentEventOutboxEntry.pendingInline;
 import static com.bytequay.agent.core.AgentEventOutboxEntry.pendingLifecycle;
 import static com.bytequay.agent.core.AgentEventOutboxEntry.pendingUserMessage;
-import static com.bytequay.agent.core.AgentEventSource.root;
 import static com.bytequay.agent.core.impl.AgentEventOutboxDrainer.drainPending;
 import static com.bytequay.agent.core.impl.AgentFailures.failureMessage;
 import static com.bytequay.agent.core.impl.AgentFailures.message;
 import static com.bytequay.agent.core.impl.AgentFailures.runAll;
 import static com.bytequay.agent.core.impl.AgentFailures.suppressFailure;
+import static com.bytequay.agent.core.impl.SteerSettlement.queueSteerKey;
+import static com.bytequay.agent.core.impl.SteerSettlement.recordSteer;
 import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -981,8 +981,8 @@ public final class DefaultAgentTurnService
             throw new AgentConflictException("Turn and queued input must belong to task " + taskId);
         }
         // Keyed by turn as well: an input whose steer was refused returns to the queue and may be steered into a later turn.
-        String idempotencyKey = "queue-steer:" + queuedInputId + ":" + turnId;
-        AgentInputDelivery delivery = steer(turnId, idempotencyKey, (task, turn) -> {
+        String idempotencyKey = queueSteerKey(queuedInputId, turnId);
+        return steer(turnId, idempotencyKey, (task, turn) -> {
             QueuedAgentInput input = requireQueued(queuedInputId);
             if ((input.state() != QueuedAgentInput.State.QUEUED && input.state() != QueuedAgentInput.State.PAUSED) || input.messageEventId().isPresent()) {
                 throw new AgentConflictException("Queued input is no longer waiting for its first delivery: " + input.id());
@@ -990,30 +990,6 @@ public final class DefaultAgentTurnService
             List<AgentAttachment> attachments = readAttachments(taskId, input.settings().attachments());
             return acceptSteerLocked(task, turn, new SteerAgentTurnCommand(turnId, readUtf8(taskId, input.textBlob()), attachments, idempotencyKey), Optional.of(input));
         });
-        if (delivery.state() == AgentInputDelivery.State.FAILED) {
-            restoreRefusedSteer(queuedInputId, delivery);
-        }
-        return delivery;
-    }
-
-    /** A steer the provider definitely did not take consumed nothing, so its queued input waits again. */
-    private void restoreRefusedSteer(QueuedInputId queuedInputId, AgentInputDelivery refused)
-    {
-        EventId steerMessage = EventId.steerMessage(refused.id());
-        synchronized (runtimeRegistry.taskLock(refused.taskId())) {
-            QueuedAgentInput input = requireQueued(queuedInputId);
-            if (input.state() != QueuedAgentInput.State.STARTED || !input.messageEventId().equals(Optional.of(steerMessage))) {
-                return;
-            }
-            Instant now = Instant.now(clock);
-            unitOfWork.execute(() -> {
-                queueStore.update(input.steerRefused(steerMessage, "Could not add it to the running turn: " + refused.failure().orElse("the provider refused it"), now));
-                outboxStore.insert(pendingLifecycle(EventId.random(), refused.taskId(), Optional.of(refused.turnId()),
-                        AgentEventPayload.LifecyclePhase.QUEUE_CHANGED, "Queued input returned after its steer failed", now));
-                return null;
-            });
-        }
-        drainPending(outboxStore, eventService, refused.taskId());
     }
 
     private AgentInputDelivery steer(TurnId turnId, String idempotencyKey, BiFunction<AgentTask, AgentTurn, SteerAcceptance> accept)
@@ -1158,24 +1134,11 @@ public final class DefaultAgentTurnService
                 case UNKNOWN -> current.unknown(failure.orElseThrow(), now);
                 case ACCEPTED, SENDING -> throw new IllegalArgumentException("outcome is not terminal: " + outcome);
             };
-            Optional<String> errorCode = switch (outcome) {
-                case FAILED -> Optional.of("STEER_FAILED");
-                case UNKNOWN -> Optional.of("STEER_UNKNOWN");
-                case DELIVERED -> Optional.empty();
-                case ACCEPTED, SENDING -> throw new IllegalArgumentException("outcome is not terminal: " + outcome);
-            };
-            if (errorCode.isEmpty()) {
-                return unitOfWork.execute(() -> steerStore.update(settled));
+            AgentInputDelivery recorded = unitOfWork.execute(() -> recordSteer(settled, steerStore, queueStore, outboxStore, now));
+            if (outcome != AgentInputDelivery.State.DELIVERED) {
+                drainPending(outboxStore, eventService, accepted.taskId());
             }
-            return eventCommitter.commit(
-                    pendingInline(
-                            EventId.random(),
-                            settled.taskId(),
-                            Optional.of(settled.turnId()),
-                            root(),
-                            new AgentEventPayload.Error(errorCode.orElseThrow(), failure.orElseThrow(), false),
-                            now),
-                    () -> steerStore.update(settled));
+            return recorded;
         }
     }
 
@@ -2326,15 +2289,7 @@ public final class DefaultAgentTurnService
             if (!delivery.turnId().equals(turnId) || delivery.state() != AgentInputDelivery.State.ACCEPTED) {
                 continue;
             }
-            AgentInputDelivery settled = delivery.failed("Turn ended before the input was sent", endedAt);
-            steerStore.update(settled);
-            outboxStore.insert(pendingInline(
-                    EventId.random(),
-                    settled.taskId(),
-                    Optional.of(settled.turnId()),
-                    root(),
-                    new AgentEventPayload.Error("STEER_FAILED", settled.failure().orElseThrow(), false),
-                    endedAt));
+            recordSteer(delivery.failed("Turn ended before the input was sent", endedAt), steerStore, queueStore, outboxStore, endedAt);
         }
     }
 

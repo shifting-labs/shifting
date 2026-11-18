@@ -45,9 +45,10 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 
-import static com.bytequay.agent.core.AgentEventOutboxEntry.pendingInline;
 import static com.bytequay.agent.core.AgentEventOutboxEntry.pendingLifecycle;
-import static com.bytequay.agent.core.AgentEventSource.root;
+import static com.bytequay.agent.core.impl.SteerSettlement.queueSteerKey;
+import static com.bytequay.agent.core.impl.SteerSettlement.recordSteer;
+import static com.bytequay.agent.core.impl.SteerSettlement.restoreRefusedSteer;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
@@ -161,6 +162,12 @@ public final class AgentMaintenance
                         "Backend restarted before the input was sent",
                         "Backend restarted while the input was being sent",
                         now));
+                case STARTED -> steerStore.findSteerByIdempotencyKey(taskId, queueSteerKey(input.id(), input.turnId().orElseThrow()))
+                        .filter(delivery -> delivery.state() == AgentInputDelivery.State.FAILED)
+                        .ifPresent(delivery -> unitOfWork.execute(() -> {
+                            restoreRefusedSteer(input, delivery, queueStore, outboxStore, now);
+                            return null;
+                        }));
                 default -> {}
             }
         }
@@ -175,21 +182,7 @@ public final class AgentMaintenance
                 AgentInputDelivery settled = delivery.state() == AgentInputDelivery.State.SENDING
                         ? delivery.unknown("Backend restarted while the input was being sent", now)
                         : delivery.failed("Backend restarted before the input was sent", now);
-                EventId eventId = EventId.random();
-                unitOfWork.execute(() -> {
-                    steerStore.update(settled);
-                    outboxStore.insert(pendingInline(
-                            eventId,
-                            settled.taskId(),
-                            Optional.of(settled.turnId()),
-                            root(),
-                            new AgentEventPayload.Error(
-                                    settled.state() == AgentInputDelivery.State.UNKNOWN ? "STEER_UNKNOWN" : "STEER_FAILED",
-                                    settled.failure().orElseThrow(),
-                                    false),
-                            now));
-                    return null;
-                });
+                unitOfWork.execute(() -> recordSteer(settled, steerStore, queueStore, outboxStore, now));
             }
         }
     }

@@ -3941,6 +3941,28 @@ class TestDefaultAgentTurnService
         assertThat(service.queued(task.id())).isEmpty();
     }
 
+    @Test
+    void restoresAnUnsentQueuedSteerWhenTheTurnEnds()
+    {
+        AgentTurn first = service.start(command("first", "key-1"));
+        QueuedAgentInput input = service.enqueue(new QueueAgentInputCommand(
+                task.id(), taskService.get(task.id()).version(), "queued unsent", ImmutableList.of(), "unsent", Optional.empty()));
+        FailOnceDrainEventService failingEvents = new FailOnceDrainEventService(events, false);
+        failingEvents.failNextDrain();
+        service = service(driver, runtimeRegistry, failingEvents);
+
+        assertThatThrownBy(() -> service.steerQueued(task.id(), first.id(), input.id()))
+                .isInstanceOf(AgentStorageException.class).hasMessage("blocked event log");
+        driver.complete("done");
+
+        assertThat(driver.steers()).isEmpty();
+        assertThat(service.queued(task.id())).singleElement().satisfies(queued -> {
+            assertThat(queued.id()).isEqualTo(input.id());
+            assertThat(queued.state()).isEqualTo(QueuedAgentInput.State.PAUSED);
+            assertThat(queued.messageEventId()).isEmpty();
+        });
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"turn", "queue", "steer"})
     void rejectsMessagesTooLargeForTheTranscriptBeforeAdmission(String route)

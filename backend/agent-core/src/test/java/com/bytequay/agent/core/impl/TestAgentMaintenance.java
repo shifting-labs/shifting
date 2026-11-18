@@ -369,6 +369,31 @@ class TestAgentMaintenance
                 .count()).isEqualTo(2);
     }
 
+    @ParameterizedTest
+    @EnumSource(value = AgentInputDelivery.State.class, names = {"ACCEPTED", "SENDING", "FAILED"})
+    void restoresOnlyDefinitelyUnsentQueuedSteersAfterRestart(AgentInputDelivery.State before)
+    {
+        TaskId taskId = TaskId.random();
+        stores.insert(managedTask(taskId));
+        AgentTurn running = runningTurn(taskId);
+        stores.insert(running);
+        QueuedAgentInput input = queuedInput(taskId);
+        AgentInputDelivery accepted = AgentInputDelivery.accepted(InputDeliveryId.random(), taskId, running.id(),
+                SteerSettlement.queueSteerKey(input.id(), running.id()), NOW);
+        stores.insert(input.steered(running.id(), EventId.steerMessage(accepted.id()), NOW));
+        stores.insert(switch (before) {
+            case ACCEPTED -> accepted;
+            case SENDING -> accepted.sending(NOW);
+            case FAILED -> accepted.sending(NOW).failed("Turn already ended", NOW);
+            default -> throw new AssertionError(before);
+        });
+
+        maintenance(NOW.plusSeconds(10)).recover();
+
+        assertThat(stores.find(input.id()).orElseThrow().state())
+                .isEqualTo(before == AgentInputDelivery.State.SENDING ? QueuedAgentInput.State.STARTED : QueuedAgentInput.State.PAUSED);
+    }
+
     private static QueuedAgentInput queuedInput(TaskId taskId)
     {
         return QueuedAgentInput.queued(QueuedInputId.random(), taskId, 1, "queue-1", new BlobRef("blobs/queue-1", "text/plain; charset=utf-8", 5), "later", turnSettings(), NOW);
