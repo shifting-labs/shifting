@@ -121,6 +121,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -929,6 +930,31 @@ class TestDefaultAgentTurnService
 
         assertThat(service.get(turn.id()).state()).isEqualTo(TurnState.COMPLETED);
         assertThat(stores.find(task.id()).orElseThrow().worktreeMutationClaim()).isEmpty();
+    }
+
+    @Test
+    void retriesAddEachAttemptsReportedUsageOnceToTheTurnAndTranscript()
+    {
+        service.retryWait((wait, retry) -> retry.run());
+        AgentTurn turn = service.start(command("first", "key-1"));
+        driver.emitUsage(new Usage(100, 5, 20, Optional.of(new BigDecimal("0.10"))));
+        driver.failTransiently("At capacity");
+        driver.emitUsage(new Usage(20, 1, 3, Optional.of(new BigDecimal("0.02"))));
+        driver.emitUsage(new Usage(40, 2, 6, Optional.of(new BigDecimal("0.04"))));
+        driver.failTransiently("At capacity");
+        driver.emitUsage(new Usage(2, 0, 1, Optional.of(new BigDecimal("0.01"))));
+        driver.complete("done");
+
+        AgentMetrics total = service.get(turn.id()).metrics();
+        assertThat(total.inputTokens()).isEqualTo(142);
+        assertThat(total.cachedInputTokens()).isEqualTo(7);
+        assertThat(total.outputTokens()).isEqualTo(27);
+        assertThat(total.cost()).contains(new BigDecimal("0.15"));
+        assertThat(metrics.taskTotals(task.id()).inputTokens()).isEqualTo(142);
+        assertThat(events.readAfter(task.id(), 0, 100)).extracting(AgentEventEnvelope::payload)
+                .filteredOn(AgentEventPayload.UsageUpdated.class::isInstance)
+                .extracting(value -> ((AgentEventPayload.UsageUpdated) value).inputTokens())
+                .containsExactly(100L, 120L, 140L, 142L);
     }
 
     @Test

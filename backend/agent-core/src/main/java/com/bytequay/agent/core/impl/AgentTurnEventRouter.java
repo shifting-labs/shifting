@@ -18,6 +18,7 @@ import com.bytequay.agent.core.AgentEventAdapter;
 import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.AgentEventService;
 import com.bytequay.agent.core.AgentEventSource;
+import com.bytequay.agent.core.AgentMetrics;
 import com.bytequay.agent.core.AgentMetricsService;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnSettings;
@@ -75,6 +76,26 @@ final class AgentTurnEventRouter
         this.runtimeRegistry = requireNonNull(runtimeRegistry, "runtimeRegistry is null");
         this.launchedTurn = requireNonNull(launchedTurn, "launchedTurn is null");
         this.clock = requireNonNull(clock, "clock is null");
+    }
+
+    /** The provider restarts its running totals for each attempt, while the task's turn and transcript span them all. */
+    Consumer<AgentEvent> retryListener(AgentTurn turn)
+    {
+        Consumer<AgentEvent> next = listener(turn.taskId(), turn.id());
+        AgentMetrics prior = turn.metrics();
+        return event -> {
+            if (event instanceof AgentEvent.UsageUpdate update && update.source().isRoot()) {
+                Usage current = update.usage();
+                next.accept(new AgentEvent.UsageUpdate(update.source(), new Usage(
+                        Math.addExact(prior.inputTokens(), current.inputTokens()),
+                        Math.addExact(prior.cachedInputTokens(), current.cachedInputTokens()),
+                        Math.addExact(prior.outputTokens(), current.outputTokens()),
+                        prior.plusCost(current.cost()))));
+            }
+            else {
+                next.accept(event);
+            }
+        };
     }
 
     /** The listener for one turn's events; its own adapter keeps each command's output in the pieces it printed. */

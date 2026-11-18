@@ -2374,12 +2374,13 @@ public final class DefaultAgentTurnService
                 throw new AgentConflictException("Turn can no longer be retried: " + turnId);
             }
             Duration limit = settings.maximumRuntime();
-            Duration remaining = limit.isZero() ? limit : limit.minus(runtime(turnStore.require(turnId)));
+            AgentTurn previous = turnStore.require(turnId);
+            Duration remaining = limit.isZero() ? limit : limit.minus(runtime(previous));
             TaskSessions.TaskSession session = session(taskStore.require(taskId), turnId, plan, Optional.empty());
             try {
                 RunningTurn next = TaskSessions.start(session, new AgentTurnCommand(
                         turnId.toString(), RETRY_INPUT, ImmutableList.of(), remaining, settings.model(), settings.effort(), settings.serviceTier()),
-                        eventRouter.listener(taskId, turnId));
+                        eventRouter.retryListener(previous));
                 turnStore.update(turnStore.require(turnId).restarted(next.reference()).withSetup(next.setup()));
                 return next;
             }

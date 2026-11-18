@@ -40,6 +40,15 @@ public record AgentMetrics(long inputTokens, long cachedInputTokens, long output
         cost = cost.map(value -> value.round(new MathContext(15)).stripTrailingZeros());
     }
 
+    /** A combined cost is known only when every part with recorded usage has a price. */
+    public Optional<BigDecimal> plusCost(Optional<BigDecimal> additionalCost)
+    {
+        if (cost.isEmpty() && (inputTokens > 0 || cachedInputTokens > 0 || outputTokens > 0)) {
+            return Optional.empty();
+        }
+        return additionalCost.map(value -> cost.orElse(BigDecimal.ZERO).add(value));
+    }
+
     public static AgentMetrics empty()
     {
         return new AgentMetrics(0, 0, 0, Optional.empty(), Duration.ZERO);

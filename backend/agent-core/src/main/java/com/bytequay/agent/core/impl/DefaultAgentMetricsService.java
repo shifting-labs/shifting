@@ -83,7 +83,7 @@ public final class DefaultAgentMetricsService
         AgentMetrics updated = switch (sample.semantics()) {
             case CUMULATIVE -> cumulativeMetrics(baselineTotals(taskId, turnId), turn.metrics(), sample);
             case CUMULATIVE_FOR_INVOCATION -> cumulativeMetrics(AgentMetrics.empty(), turn.metrics(), sample);
-            case DELTA, FINAL_FOR_INVOCATION -> addMetrics(turn.metrics(), sample, addCost(turn.metrics(), sample));
+            case DELTA, FINAL_FOR_INVOCATION -> addMetrics(turn.metrics(), sample, turn.metrics().plusCost(sample.cost()));
             case FINAL_WITH_SESSION_COST -> addMetrics(turn.metrics(), sample, sample.cost().flatMap(sessionCost -> ownCost(taskId, turnId, sessionCost)));
         };
         if (updated.equals(turn.metrics())) {
@@ -232,20 +232,6 @@ public final class DefaultAgentMetricsService
         catch (ArithmeticException e) {
             throw new AgentStorageException("Provider token counters overflowed", e);
         }
-    }
-
-    private static Optional<BigDecimal> addCost(AgentMetrics current, ProviderUsageSample sample)
-    {
-        if (sample.cost().isEmpty()) {
-            return Optional.empty();
-        }
-        if (current.cost().isEmpty()) {
-            if (current.inputTokens() == 0 && current.cachedInputTokens() == 0 && current.outputTokens() == 0) {
-                return sample.cost();
-            }
-            return Optional.empty();
-        }
-        return Optional.of(current.cost().orElseThrow().add(sample.cost().orElseThrow()));
     }
 
     /** Counts a turn's finished tool and command activity; child-agent events carry the owning turn and count with it. */
