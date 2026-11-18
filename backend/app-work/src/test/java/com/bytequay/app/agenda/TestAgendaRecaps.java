@@ -147,7 +147,7 @@ class TestAgendaRecaps
     {
         return new AgendaView.Item("pr:owner/repo#" + number, "asked", "review", "Change " + number, "", Optional.empty(), Optional.of("ws1"),
                 AgendaTarget.pull(number, "owner/repo", number, Optional.of("ws1")), Optional.empty(), Optional.of(STORAGE), Optional.of("M"), Optional.empty(), status,
-                false, Optional.empty(), Optional.empty(), finish);
+                false, Optional.empty(), Optional.empty(), finish, Optional.empty());
     }
 
     private static Finishes.Finish finish(String kind, int effort, Optional<Finishes.Grown> area)

@@ -40,6 +40,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -63,6 +64,12 @@ final class Picks
     static final int REPOSITORY_CAP = 3;
     static final Duration FEEDBACK = Duration.ofDays(14);
     private static final int IGNORED_EXPLORES = 2;
+    // Under 20 actions or two areas the profile knows too little to explore from.
+    private static final int KNOWN_ACTIONS = 20;
+    private static final int KNOWN_AREAS = 2;
+    private static final int OFTEN_REVIEWED = 3;
+    private static final Duration FADED_AFTER = Duration.ofDays(14);
+    private static final Duration FADED_WITHIN = Duration.ofDays(90);
     private static final int WAITED_DAYS = 4;
     private static final Duration UP_NEXT_ASK = Duration.ofDays(1);
     private static final Set<Activity.Verb> REVIEWS = ImmutableSet.of(Activity.Verb.REVIEWED, Activity.Verb.APPROVED, Activity.Verb.CHANGES_REQUESTED);
@@ -75,7 +82,8 @@ final class Picks
     record Candidate(AgendaItem item, int points) {}
 
     /**
-     * How many picks may be open, and which: only asks on a day off, and an explore pick only with two areas known and two free hours.
+     * How many picks may be open, and which: only asks on a day off, and an explore pick only when the profile knows enough and two hours
+     * are free.
      */
     record Slots(int open, boolean asksOnly, boolean explore) {}
 
@@ -83,18 +91,20 @@ final class Picks
      * What the rules read besides the day's snapshot.
      *
      * @param areas each pull request's area key by its row id
-     * @param levels each area's level by area key
+     * @param growth each area's long history by area key
+     * @param reviewed how many of each person's changes the user's reviews unblocked lately, by lower-case login
      * @param since where "new" starts
      * @param earlier the lists of earlier days, newest first
      */
-    record Context(AreaProfile profile, Map<Long, String> areas, Map<String, AreaGrowth.Level> levels, PickSettings settings, Instant since, Instant now,
-            double freeHours, List<AgendaDay> earlier)
+    record Context(AreaProfile profile, Map<Long, String> areas, Map<String, AreaGrowth> growth, Map<String, Integer> reviewed, PickSettings settings, Instant since,
+            Instant now, double freeHours, List<AgendaDay> earlier)
     {
         Context
         {
             requireNonNull(profile, "profile is null");
             areas = ImmutableMap.copyOf(areas);
-            levels = ImmutableMap.copyOf(levels);
+            growth = ImmutableMap.copyOf(growth);
+            reviewed = ImmutableMap.copyOf(reviewed);
             requireNonNull(settings, "settings is null");
             requireNonNull(since, "since is null");
             requireNonNull(now, "now is null");
@@ -103,12 +113,19 @@ final class Picks
     }
 
     /** Five open picks, three with two to four free hours, two with less, and only asks on a day off or an all-day event. */
-    static Slots slots(Optional<AgendaCalendar> calendar, boolean workingDay, int areas)
+    static Slots slots(Optional<AgendaCalendar> calendar, boolean workingDay, boolean known)
     {
         boolean dayOff = !workingDay || calendar.filter(AgendaCalendar::used).filter(AgendaCalendar::allDay).isPresent();
         double free = freeHours(calendar);
         int open = free >= 4 ? 5 : free >= 2 ? 3 : 2;
-        return new Slots(open, dayOff, !dayOff && free >= 2 && areas >= 2);
+        return new Slots(open, dayOff, !dayOff && free >= 2 && known);
+    }
+
+    /** Whether the profile knows enough to explore from: two areas and 20 actions in its window. */
+    static boolean known(AreaProfile profile)
+    {
+        int actions = profile.areas().stream().flatMap(area -> area.counts().values().stream()).mapToInt(Integer::intValue).sum();
+        return profile.areas().size() >= KNOWN_AREAS && actions >= KNOWN_ACTIONS;
     }
 
     /** The free hours the calendar found today; a day without a calendar counts as free. */
@@ -302,7 +319,7 @@ final class Picks
 
     /**
      * Someone else's pull request nobody asked the user about: a focus pick in one of their areas, or an explore pick when it is small and
-     * next to one, under the same container.
+     * linked to their work.
      */
     private static Optional<Candidate> other(Other other, Context context, Set<String> resting)
     {
@@ -318,9 +335,31 @@ final class Picks
         if (size != Size.S || resting.contains(area)) {
             return Optional.empty();
         }
-        return sibling(area, context.profile()).map(next -> score(
-                item(other.ref(), Reason.EXPLORE, Action.REVIEW, other.title(), info, other.at(), Optional.of(area), Optional.of(size), other.author()),
-                new Terms().add(30, other.lines() + " lines in " + folder(area) + ", next to your " + last(folder(next.key())) + " work"), context));
+        return link(other, area, context).map(found -> score(new AgendaItem(other.ref(), Reason.EXPLORE, Action.REVIEW, other.title(), "", other.at(), info.workspaceId(),
+                info.target(), info.where(), Optional.of(area), Optional.of(size), other.author(), Optional.empty(), Optional.of(found.kind())),
+                new Terms().add(30, found.why()), context));
+    }
+
+    private record Link(AgendaItem.Explore kind, String why) {}
+
+    /** What links a change outside the user's areas to their work: a neighboring area first, then its author, then an area they left. */
+    private static Optional<Link> link(Other other, String area, Context context)
+    {
+        return sibling(area, context.profile())
+                .map(next -> new Link(AgendaItem.Explore.SIBLING, other.lines() + " lines in " + folder(area) + ", next to your " + last(folder(next.key())) + " work"))
+                .or(() -> other.author().filter(login -> context.reviewed().getOrDefault(login.toLowerCase(Locale.ROOT), 0) >= OFTEN_REVIEWED)
+                        .map(login -> new Link(AgendaItem.Explore.AUTHOR, other.lines() + " lines by " + login + ", whose changes you often review")))
+                .or(() -> faded(area, context).map(weeks -> new Link(AgendaItem.Explore.FADED, folder(area) + " was your focus " + weeks + " weeks ago")));
+    }
+
+    /** The weeks since the user last worked in an area they reached Contributor in, when that was before the profile's window and within 90 days. */
+    private static Optional<Long> faded(String area, Context context)
+    {
+        return Optional.ofNullable(context.growth().get(area))
+                .filter(grown -> grown.level().compareTo(AreaGrowth.Level.CONTRIBUTOR) >= 0)
+                .map(grown -> Duration.between(grown.last(), context.now()))
+                .filter(since -> since.compareTo(FADED_AFTER) >= 0 && since.compareTo(FADED_WITHIN) < 0)
+                .map(since -> since.toDays() / 7);
     }
 
     /** One of the user's areas under the same container as this one, the busiest first. */
@@ -375,7 +414,7 @@ final class Picks
             terms.add(KEPT, "You kept it for today");
         }
         return new Candidate(new AgendaItem(item.ref(), item.reason(), item.action(), item.title(), terms.why(), item.at(), item.workspaceId(), item.target(), item.where(),
-                item.area(), item.size(), item.author(), item.upNextOf()), terms.total());
+                item.area(), item.size(), item.author(), item.upNextOf(), item.explore()), terms.total());
     }
 
     private static void areaTerms(String area, Terms terms, Context context)
@@ -389,7 +428,7 @@ final class Picks
             int reviews = found.counts().entrySet().stream().filter(entry -> REVIEWS.contains(entry.getKey())).mapToInt(Map.Entry::getValue).sum();
             terms.add(20 + share, busiest ? "In " + folder + ", your busiest area"
                     : reviews > 0 ? "You reviewed " + reviews + " changes in " + folder + " lately" : "In " + folder + ", one of your areas");
-            AreaGrowth.Level level = context.levels().getOrDefault(area, AreaGrowth.Level.NEW);
+            AreaGrowth.Level level = Optional.ofNullable(context.growth().get(area)).map(AreaGrowth::level).orElse(AreaGrowth.Level.NEW);
             if (found.trend() == AreaProfile.Trend.RISING && level.compareTo(AreaGrowth.Level.CONTRIBUTOR) >= 0) {
                 terms.add(5, folder + " is growing");
             }
@@ -435,7 +474,7 @@ final class Picks
     private static AgendaItem item(String ref, Reason reason, Action action, String title, RefInfo info, Optional<Instant> at, Optional<String> area, Optional<Size> size,
             Optional<String> author)
     {
-        return new AgendaItem(ref, reason, action, title, "", at, info.workspaceId(), info.target(), info.where(), area, size, author, Optional.empty());
+        return new AgendaItem(ref, reason, action, title, "", at, info.workspaceId(), info.target(), info.where(), area, size, author, Optional.empty(), Optional.empty());
     }
 
     /** The folder an area key names, or its repository's own name for a whole repository. */

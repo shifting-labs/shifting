@@ -1602,6 +1602,8 @@ export type AgendaItemDto = {
   size: 'S' | 'M' | 'L' | 'XL' | null;
   /** The finished pick this one was suggested under; it shows right below it. */
   upNextOf: string | null;
+  /** What links an explore pick to the user's work: an area next to theirs, someone whose changes they often review, or an area they left. */
+  explore: 'sibling' | 'author' | 'faded' | null;
   status: 'open' | 'done' | 'tomorrow' | 'less';
   /** Whether the user marked it, rather than a stored fact closing it. */
   byYou: boolean;

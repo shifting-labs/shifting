@@ -268,9 +268,9 @@ public class AgendaService
         snapshot.asks().forEach(ask -> place(placed, snapshot.refs().get(ask.ref()), ask.title(), profile));
         snapshot.mine().forEach(mine -> place(placed, snapshot.refs().get(mine.ref()), mine.title(), profile));
         snapshot.others().forEach(other -> placed.put(other.id(), areas.areaOf(other.repo(), other.id(), other.title(), profile)));
-        Map<String, AreaGrowth.Level> levels = growth.areas().stream().collect(toImmutableMap(AreaGrowth::area, AreaGrowth::level));
-        Picks.Context context = new Picks.Context(profile, placed, levels, picks.get(), day.since(), now, Picks.freeHours(day.calendar()), earlier);
-        Picks.Slots slots = Picks.slots(day.calendar(), settings.schedule().workingDay(day.day().getDayOfWeek()), profile.areas().size());
+        Map<String, AreaGrowth> grown = growth.areas().stream().collect(toImmutableMap(AreaGrowth::area, area -> area));
+        Picks.Context context = new Picks.Context(profile, placed, grown, growth.reviewed(now), picks.get(), day.since(), now, Picks.freeHours(day.calendar()), earlier);
+        Picks.Slots slots = Picks.slots(day.calendar(), settings.schedule().workingDay(day.day().getDayOfWeek()), Picks.known(profile));
         Set<String> closed = statuses.entrySet().stream().filter(entry -> !entry.getValue().open()).map(Map.Entry::getKey).collect(toImmutableSet());
         List<AgendaItem> items = Picks.fill(day.items(), closed, Sets.difference(finished, day.finished()), Picks.candidates(snapshot, context), slots, now);
         return day.filled(now, finished, items);
@@ -305,7 +305,7 @@ public class AgendaService
                 : Optional.empty();
         return new AgendaView.Item(item.ref(), lower(item.reason().name()), lower(item.action().name()), item.title(), item.why(), item.at(), item.workspaceId(),
                 item.target(), item.where(), item.area(), item.size().map(Enum::name), item.upNextOf(), lower(status.state().name()), status.byYou(), status.text(),
-                status.at(), finish);
+                status.at(), finish, item.explore().map(kind -> lower(kind.name())));
     }
 
     private static String lower(String value)

@@ -32,7 +32,7 @@ const target = (kind: AgendaTargetDto['kind'], extra: Partial<AgendaTargetDto>):
 
 const pick = (ref: string, extra: Partial<AgendaItemDto>): AgendaItemDto => ({
   ref, reason: 'asked', action: 'review', title: ref, why: '', at: null, workspaceId: 'ws1', target: target('WORK', { id: ref }), where: null,
-  area: 'owner/repo:plugin/storage', size: 'M', upNextOf: null, status: 'open', byYou: false, doneText: null, doneAt: null, finish: null, ...extra,
+  area: 'owner/repo:plugin/storage', size: 'M', upNextOf: null, explore: null, status: 'open', byYou: false, doneText: null, doneAt: null, finish: null, ...extra,
 });
 
 // The design's sample day: a re-review, the user's approved change, a focus pick, an explore pick, and an Epic's next item.
@@ -43,7 +43,7 @@ const ITEMS: AgendaItemDto[] = [
     workspaceId: null, area: 'owner/gateway', target: target('PULL', { repo: 'owner/gateway', number: 612, id: '612', workspaceId: null }) }),
   pick('pr:owner/repo#41', { reason: 'focus', title: 'Parallelize manifest reads in storage plugins', why: 'In plugin/storage, your busiest area', size: 'L',
     target: target('PULL', { repo: 'owner/repo', number: 41, id: '41' }) }),
-  pick('pr:owner/repo#57', { reason: 'explore', title: 'Fix the cache key for views', why: '40 lines in plugin/metastore, next to your storage work', size: 'S',
+  pick('pr:owner/repo#57', { reason: 'explore', explore: 'sibling', title: 'Fix the cache key for views', why: '40 lines in plugin/metastore, next to your storage work', size: 'S',
     area: 'owner/repo:plugin/metastore', target: target('PULL', { repo: 'owner/repo', number: 57, id: '57' }) }),
   pick('work:w22', { reason: 'unfinished', action: 'start', title: 'Expose snapshot id in table metadata', why: 'Next in Snapshot metadata', size: null,
     where: 'Snapshot metadata · 3/6', area: null }),

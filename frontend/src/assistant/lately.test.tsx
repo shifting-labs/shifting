@@ -22,7 +22,7 @@ const area = (key: string, share: number, extra: Partial<LatelyAreaDto> = {}): L
 });
 
 const pick = (ref: string, status: AgendaItemDto['status'], action: AgendaItemDto['action']): AgendaItemDto => ({
-  ref, reason: 'asked', action, title: ref, why: '', at: null, workspaceId: null, where: null, area: null, size: null, upNextOf: null, status, byYou: false,
+  ref, reason: 'asked', action, title: ref, why: '', at: null, workspaceId: null, where: null, area: null, size: null, upNextOf: null, explore: null, status, byYou: false,
   doneText: null, doneAt: null, finish: null, target: { kind: 'PULL', workspaceId: null, repo: 'owner/repo', number: 1, id: null, connectionId: null, cloudId: null },
 });
 

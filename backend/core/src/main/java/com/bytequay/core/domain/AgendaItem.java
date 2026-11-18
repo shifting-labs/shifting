@@ -30,6 +30,7 @@ import static java.util.Objects.requireNonNull;
  * @param area the area key the item falls in, when known; caps, Up next and "less like this" go by it
  * @param author who opened the item, for the cap of one focus pick per author
  * @param upNextOf the finished pick this one was suggested under; it is shown in place, below that pick
+ * @param explore what links an explore pick to the user's work
  */
 public record AgendaItem(
         String ref,
@@ -44,11 +45,23 @@ public record AgendaItem(
         Optional<String> area,
         Optional<Size> size,
         Optional<String> author,
-        Optional<String> upNextOf)
+        Optional<String> upNextOf,
+        Optional<Explore> explore)
 {
     public enum Reason
     {
         ASKED, UNFINISHED, FOCUS, EXPLORE
+    }
+
+    /** What links an explore pick to the user's work. */
+    public enum Explore
+    {
+        /** Under the same container as one of the user's areas. */
+        SIBLING,
+        /** By someone whose changes the user often reviews. */
+        AUTHOR,
+        /** An area the user worked in before, not lately. */
+        FADED
     }
 
     public enum Action
@@ -88,10 +101,11 @@ public record AgendaItem(
         requireNonNull(size, "size is null");
         requireNonNull(author, "author is null");
         requireNonNull(upNextOf, "upNextOf is null");
+        requireNonNull(explore, "explore is null");
     }
 
     public AgendaItem upNextOf(String ref)
     {
-        return new AgendaItem(this.ref, reason, action, title, why, at, workspaceId, target, where, area, size, author, Optional.of(ref));
+        return new AgendaItem(this.ref, reason, action, title, why, at, workspaceId, target, where, area, size, author, Optional.of(ref), explore);
     }
 }

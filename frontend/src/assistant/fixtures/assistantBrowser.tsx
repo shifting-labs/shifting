@@ -51,10 +51,10 @@ const AGENDA: AgendaDto = {
   day: '2026-10-16', generatedAt: '2026-10-16T07:02:00Z', calendar: null,
   items: [
     { ref: 'work:w22', reason: 'unfinished', action: 'start', title: 'Expose snapshot id in metadata', at: null, workspaceId: 'ws1',
-      why: 'Next in Snapshot metadata', target: target('WORK', { id: 'w22' }), where: 'Snapshot metadata · 3/6', area: null, size: null, upNextOf: null,
+      why: 'Next in Snapshot metadata', target: target('WORK', { id: 'w22' }), where: 'Snapshot metadata · 3/6', area: null, size: null, upNextOf: null, explore: null,
       status: 'open', byYou: false, doneText: null, doneAt: null, finish: null },
     { ref: 'pr:owner/repository#31377', reason: 'asked', action: 'review', title: 'Add metadata cache', at: '2026-10-13T08:00:00Z', workspaceId: 'ws1',
-      why: 'riley asked for your review', target: PULL, where: null, area: 'owner/repository:plugin/storage', size: 'M', upNextOf: null, status: 'open',
+      why: 'riley asked for your review', target: PULL, where: null, area: 'owner/repository:plugin/storage', size: 'M', upNextOf: null, explore: null, status: 'open',
       byYou: false, doneText: null, doneAt: null, finish: null },
   ],
 };

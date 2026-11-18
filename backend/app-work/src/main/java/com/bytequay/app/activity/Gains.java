@@ -100,7 +100,7 @@ public class Gains
         }
         int reviewed = viewer.map(login -> Effort.reviewedBy(reviews, login)).orElse(0);
         return reviewed == 0 ? Optional.empty() : Optional.of(new Gain(Gain.Kind.UNBLOCKED, pr.mergedAt(), subject, pr.title(), Optional.of(pr.repo()),
-                Effort.review(changed, reviewed), Optional.of(new Gain.Facts(changed, open.toDays(), reviewed, 0)), Optional.empty()));
+                Effort.review(changed, reviewed), Optional.of(new Gain.Facts(changed, open.toDays(), reviewed, 0)), Optional.ofNullable(pr.author())));
     }
 
     private Gain shipped(Activity activity)
@@ -122,7 +122,7 @@ public class Gains
             int changed = pr.additions() + pr.deletions();
             int rounds = viewer.flatMap(login -> details.find(pr.id()).map(detail -> Effort.reviewedBy(detail.reviews(), login))).filter(count -> count > 0).orElse(1);
             return new Gain(Gain.Kind.UNBLOCKED, pr.mergedAt(), activity.subject(), activity.title(), activity.repository(), Effort.review(changed, rounds),
-                    Optional.of(new Gain.Facts(changed, Duration.between(pr.createdAt(), pr.mergedAt()).toDays(), rounds, 0)), Optional.empty());
+                    Optional.of(new Gain.Facts(changed, Duration.between(pr.createdAt(), pr.mergedAt()).toDays(), rounds, 0)), Optional.ofNullable(pr.author()));
         });
     }
 

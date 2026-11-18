@@ -27,7 +27,7 @@ const pull = (repo: string, number: number): AgendaTargetDto =>
 function item(ref: string, status: AgendaItemDto['status'], extra: Partial<AgendaItemDto> = {}): AgendaItemDto {
   return {
     ref, reason: 'asked', action: 'review', title: `Review ${ref}`, why: 'riley asked for your review', at: '2026-10-13T08:00:00Z', workspaceId: 'ws1',
-    target: pull('owner/repository', 31377), where: null, area: 'owner/repository:plugin/storage', size: 'M', upNextOf: null, status, byYou: false,
+    target: pull('owner/repository', 31377), where: null, area: 'owner/repository:plugin/storage', size: 'M', upNextOf: null, explore: null, status, byYou: false,
     doneText: null, doneAt: null, finish: null, ...extra,
   };
 }

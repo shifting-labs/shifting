@@ -36,6 +36,8 @@ import java.util.TreeMap;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
+import static java.util.stream.Collectors.groupingBy;
+import static java.util.stream.Collectors.summingInt;
 
 /** Each area's long history, worked out from the kept gains whenever it is read, so there is no running total to keep right. */
 @Service
@@ -45,7 +47,8 @@ public class Growth
     static final int REGULAR = 40;
     static final int GO_TO = 120;
     static final int GO_TO_ASKERS = 3;
-    static final Duration ASKED_WITHIN = Duration.ofDays(90);
+    /** Others asking, and the people the user's reviews unblocked, count over the 90 days before. */
+    static final Duration RECENT = Duration.ofDays(90);
 
     private static final int FIRST_MERGE = 2;
     private static final List<Integer> UNBLOCKED_MARKS = ImmutableList.of(10, 50);
@@ -71,6 +74,16 @@ public class Growth
         Map<String, Tally> areas = new LinkedHashMap<>();
         records.forEach(record -> areas.computeIfAbsent(record.area(), Tally::new).add(record.gain()));
         return areas.values().stream().map(tally -> tally.growth(at)).sorted(Comparator.comparingInt(AreaGrowth::mastery).reversed()).collect(toImmutableList());
+    }
+
+    /** How many of each person's changes the user's reviews unblocked in the 90 days before {@code at}, by lower-case login. */
+    public Map<String, Integer> reviewed(Instant at)
+    {
+        Instant since = at.minus(RECENT);
+        return gains.all().stream().map(GainRecord::gain)
+                .filter(gain -> gain.kind() == Gain.Kind.UNBLOCKED && gain.at().isAfter(since) && !gain.at().isAfter(at))
+                .flatMap(gain -> gain.from().stream())
+                .collect(groupingBy(login -> login.toLowerCase(Locale.ROOT), summingInt(ignored -> 1)));
     }
 
     /** Go-to also needs review requests from three people in the 90 days before, since others coming to the user is what it names. */
@@ -151,7 +164,7 @@ public class Growth
         /** The people who asked for a review here in the 90 days up to {@code at}. */
         private int askers(Instant at)
         {
-            Instant since = at.minus(ASKED_WITHIN);
+            Instant since = at.minus(RECENT);
             return (int) asks.stream().filter(ask -> ask.at().isAfter(since) && !ask.at().isAfter(at)).flatMap(ask -> ask.from().stream())
                     .map(login -> login.toLowerCase(Locale.ROOT)).distinct().count();
         }

@@ -19,7 +19,7 @@ import type { TodayAgenda } from './useTodayAgenda';
 
 const pick = (number: number, status: AgendaItemDto['status'], action: AgendaItemDto['action'], reason: AgendaItemDto['reason'] = 'asked'): AgendaItemDto => ({
   ref: `pr:owner/repo#${number}`, reason, action, title: `Change ${number}`, why: '', at: null, workspaceId: null, where: null, area: null, size: null,
-  upNextOf: null, status, byYou: false, doneText: null, doneAt: null, finish: null,
+  upNextOf: null, explore: null, status, byYou: false, doneText: null, doneAt: null, finish: null,
   target: { kind: 'PULL', workspaceId: null, repo: 'owner/repo', number, id: null, connectionId: null, cloudId: null },
 });
 

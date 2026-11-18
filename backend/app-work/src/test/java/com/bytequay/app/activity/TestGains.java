@@ -68,7 +68,7 @@ class TestGains
         assertThat(gains.recent(Duration.ofDays(7))).containsExactly(
                 // riley's change merged two hours ago after the user reviewed two of its commits.
                 new Gain(Gain.Kind.UNBLOCKED, NOW.minus(Duration.ofHours(2)), "owner/repo#34", "Route reads by client tags", Optional.of("owner/repo"), 1 + 2,
-                        Optional.of(new Gain.Facts(120, 3, 2, 0)), Optional.empty()),
+                        Optional.of(new Gain.Facts(120, 3, 2, 0)), Optional.of("riley")),
                 // 640 lines, open 11 days, three commits reviewed: two rounds after the first; one failed check fixed. Merging it is the same gain.
                 new Gain(Gain.Kind.SHIPPED, NOW.minus(Duration.ofDays(1)), "owner/repo#12", "Expose snapshot id in table metadata", Optional.of("owner/repo"), 3 + 2 + 2 + 1,
                         Optional.of(new Gain.Facts(640, 11, 2, 1)), Optional.empty()),
@@ -94,7 +94,7 @@ class TestGains
         assertThat(gains.merged(own)).contains(new Gain(Gain.Kind.SHIPPED, NOW.minus(Duration.ofDays(119)), "owner/repo#12", "Title", Optional.of("owner/repo"), 3 + 2 + 2 + 2,
                 Optional.of(new Gain.Facts(640, 11, 2, 3)), Optional.empty()));
         assertThat(gains.merged(reviewed)).contains(new Gain(Gain.Kind.UNBLOCKED, NOW.minus(Duration.ofDays(121)), "owner/repo#34", "Title", Optional.of("owner/repo"), 1 + 2,
-                Optional.of(new Gain.Facts(120, 3, 2, 0)), Optional.empty()));
+                Optional.of(new Gain.Facts(120, 3, 2, 0)), Optional.of("riley")));
         assertThat(gains.merged(other)).isEmpty();
     }
 

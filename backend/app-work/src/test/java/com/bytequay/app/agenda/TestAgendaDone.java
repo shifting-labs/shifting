@@ -163,7 +163,7 @@ class TestAgendaDone
     private static AgendaItem item(String ref, AgendaItem.Action action, AgendaTarget target)
     {
         return new AgendaItem(ref, AgendaItem.Reason.UNFINISHED, action, "Item " + ref, "", Optional.empty(), Optional.of("ws1"), target, Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     private static AgendaDay day(AgendaItem item, Map<String, AgendaDay.Mark> marks)

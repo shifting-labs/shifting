@@ -82,6 +82,32 @@ class TestPicks
                 "40 lines in plugin/metastore, next to your storage work");
         assertThat(list.getFirst().size()).contains(AgendaItem.Size.M);
         assertThat(list.get(3).area()).contains(STORAGE);
+        assertThat(list.getLast().explore()).contains(AgendaItem.Explore.SIBLING);
+    }
+
+    @Test
+    void exploreAlsoFollowsWhomTheUserReviewsAndAreasTheyLeft()
+    {
+        AgendaSnapshot base = day();
+        // Away from the user's areas and from any container of theirs.
+        List<Other> others = ImmutableList.of(
+                other(201, "riley", 30, "owner/repo:docs/guides"),
+                other(202, "kai", 20, "owner/repo:core/planner"),
+                other(203, "kai", 20, "owner/repo:core/parser"),
+                other(204, "sam", 20, "owner/repo:docs/site"));
+        AgendaSnapshot snapshot = new AgendaSnapshot(base.overview(), base.changes(), base.mine(), base.tasks(), base.asks(), base.epics(), base.history(), others, refs);
+        Map<String, AreaGrowth> growth = ImmutableMap.of(
+                "owner/repo:core/planner", grown("owner/repo:core/planner", AreaGrowth.Level.CONTRIBUTOR, NOW.minus(Duration.ofDays(35))),
+                "owner/repo:core/parser", grown("owner/repo:core/parser", AreaGrowth.Level.CONTRIBUTOR, NOW.minus(Duration.ofDays(120))));
+
+        List<Picks.Candidate> candidates = Picks.candidates(snapshot, context(PickSettings.DEFAULT, ImmutableList.of(), growth, ImmutableMap.of("riley", 3, "sam", 2)));
+
+        // sam's two reviewed changes are not often, and core/parser was left too long ago.
+        assertThat(candidates).filteredOn(candidate -> candidate.item().reason() == Reason.EXPLORE)
+                .extracting(candidate -> candidate.item().ref(), candidate -> candidate.item().explore().orElseThrow(), candidate -> candidate.item().why())
+                .containsExactly(
+                        tuple("pr:owner/repo#201", AgendaItem.Explore.AUTHOR, "30 lines by riley, whose changes you often review"),
+                        tuple("pr:owner/repo#202", AgendaItem.Explore.FADED, "core/planner was your focus 5 weeks ago"));
     }
 
     @Test
@@ -128,13 +154,16 @@ class TestPicks
     @Test
     void theDaysSizeFollowsTheFreeHours()
     {
-        assertThat(Picks.slots(Optional.empty(), true, 2)).isEqualTo(new Picks.Slots(5, false, true));
-        assertThat(Picks.slots(Optional.of(calendar(false, "09:00", "12:00")), true, 2)).isEqualTo(new Picks.Slots(3, false, true));
-        assertThat(Picks.slots(Optional.of(calendar(false, "09:00", "10:30")), true, 2)).isEqualTo(new Picks.Slots(2, false, false));
-        // Explore needs two known areas; a day off or an all-day event keeps only asks.
-        assertThat(Picks.slots(Optional.empty(), true, 1).explore()).isFalse();
-        assertThat(Picks.slots(Optional.of(calendar(true, "09:00", "18:00")), true, 2).asksOnly()).isTrue();
-        assertThat(Picks.slots(Optional.empty(), false, 2).asksOnly()).isTrue();
+        assertThat(Picks.slots(Optional.empty(), true, true)).isEqualTo(new Picks.Slots(5, false, true));
+        assertThat(Picks.slots(Optional.of(calendar(false, "09:00", "12:00")), true, true)).isEqualTo(new Picks.Slots(3, false, true));
+        assertThat(Picks.slots(Optional.of(calendar(false, "09:00", "10:30")), true, true)).isEqualTo(new Picks.Slots(2, false, false));
+        // Explore needs a profile that knows two areas and 20 actions; a day off or an all-day event keeps only asks.
+        assertThat(Picks.slots(Optional.empty(), true, false).explore()).isFalse();
+        assertThat(Picks.known(PROFILE)).isFalse();
+        assertThat(Picks.known(new AreaProfile(Optional.empty(), ImmutableList.of(PROFILE.areas().getFirst(), withActions(PROFILE.areas().get(1), 14))))).isTrue();
+        assertThat(Picks.known(new AreaProfile(Optional.empty(), ImmutableList.of(withActions(PROFILE.areas().getFirst(), 40))))).isFalse();
+        assertThat(Picks.slots(Optional.of(calendar(true, "09:00", "18:00")), true, true).asksOnly()).isTrue();
+        assertThat(Picks.slots(Optional.empty(), false, true).asksOnly()).isTrue();
 
         List<Picks.Candidate> candidates = Picks.candidates(day(), context(PickSettings.DEFAULT, ImmutableList.of()));
         assertThat(Picks.fill(ImmutableList.of(), ImmutableSet.of(), ImmutableSet.of(), candidates, new Picks.Slots(5, true, false), NOW))
@@ -239,14 +268,30 @@ class TestPicks
 
     private Picks.Context context(PickSettings settings, List<AgendaDay> earlier)
     {
-        return new Picks.Context(PROFILE, areas, ImmutableMap.of(STORAGE, AreaGrowth.Level.REGULAR), settings, SINCE, NOW, 24, earlier);
+        return context(settings, earlier, ImmutableMap.of(STORAGE, grown(STORAGE, AreaGrowth.Level.REGULAR, NOW)), ImmutableMap.of());
+    }
+
+    private Picks.Context context(PickSettings settings, List<AgendaDay> earlier, Map<String, AreaGrowth> growth, Map<String, Integer> reviewed)
+    {
+        return new Picks.Context(PROFILE, areas, growth, reviewed, settings, SINCE, NOW, 24, earlier);
+    }
+
+    private static AreaGrowth grown(String area, AreaGrowth.Level level, Instant last)
+    {
+        return new AreaGrowth(area, level, 50, 0, ImmutableMap.of(), ImmutableMap.of(), last.minus(Duration.ofDays(200)), last, ImmutableList.of());
+    }
+
+    private static AreaProfile.Area withActions(AreaProfile.Area area, int reviewed)
+    {
+        return new AreaProfile.Area(area.repository(), area.folder(), area.name(), area.share(), area.trend(), ImmutableMap.of(Activity.Verb.REVIEWED, reviewed),
+                area.titles());
     }
 
     private static AgendaDay shownExplore(Instant at)
     {
         AgendaItem explore = new AgendaItem("pr:owner/repo#" + at.getEpochSecond(), Reason.EXPLORE, AgendaItem.Action.REVIEW, "Earlier explore", "", Optional.empty(),
                 Optional.of("ws1"), AgendaTarget.pull(1, "owner/repo", 1, Optional.of("ws1")), Optional.empty(), Optional.of(METASTORE), Optional.of(AgendaItem.Size.S),
-                Optional.of("alex"), Optional.empty());
+                Optional.of("alex"), Optional.empty(), Optional.empty());
         return earlierDay(explore, at);
     }
 

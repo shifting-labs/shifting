@@ -49,6 +49,7 @@ public record AgendaView(String day, Instant generatedAt, List<Item> items, Opti
      * @param byYou whether the user marked it, rather than a stored fact closing it
      * @param doneText what closed it, such as "Merged"
      * @param finish what a merged change the user shipped or reviewed gave
+     * @param explore what links an explore pick to the user's work: sibling, author or faded
      */
     public record Item(
             String ref,
@@ -67,5 +68,6 @@ public record AgendaView(String day, Instant generatedAt, List<Item> items, Opti
             boolean byYou,
             Optional<String> doneText,
             Optional<Instant> doneAt,
-            Optional<Finishes.Finish> finish) {}
+            Optional<Finishes.Finish> finish,
+            Optional<String> explore) {}
 }

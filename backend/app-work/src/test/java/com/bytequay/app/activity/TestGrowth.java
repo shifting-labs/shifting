@@ -15,13 +15,16 @@ package com.bytequay.app.activity;
 
 import com.bytequay.core.domain.Gain;
 import com.bytequay.core.domain.GainRecord;
+import com.bytequay.core.store.GainStore;
 import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.IntStream;
@@ -30,6 +33,8 @@ import static com.google.common.collect.ImmutableList.toImmutableList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class TestGrowth
 {
@@ -126,6 +131,28 @@ class TestGrowth
         assertThat(storage.first()).isEqualTo(START);
         assertThat(storage.milestones()).extracting(AreaGrowth.Milestone::kind, AreaGrowth.Milestone::subject).containsExactly(
                 tuple("asked", "owner/repo#48"), tuple("first-gain", "owner/repo#12"), tuple("first-merge", "owner/repo#12"), tuple("story", "owner/repo#12"));
+    }
+
+    @Test
+    void countsWhoseChangesTheUsersReviewsUnblockedInNinetyDays()
+    {
+        List<GainRecord> records = ImmutableList.of(
+                review("owner/repo#60", "sam", -40),
+                review("owner/repo#61", "riley", 50),
+                review("owner/repo#62", "Riley", 55),
+                ask("owner/repo#63", Optional.of("kai"), 56),
+                review("owner/repo#64", "riley", 58));
+        GainStore store = mock(GainStore.class);
+        when(store.all()).thenReturn(records);
+
+        // sam's review is over 90 days old by then, and an ask is no review.
+        assertThat(new Growth(store, Clock.fixed(START, ZoneOffset.UTC)).reviewed(START.plus(Duration.ofDays(60)))).containsExactly(entry("riley", 3));
+    }
+
+    private static GainRecord review(String subject, String from, int day)
+    {
+        return new GainRecord(STORAGE, new Gain(Gain.Kind.UNBLOCKED, START.plus(Duration.ofDays(day)), subject, "Title", Optional.of("owner/repo"), 2, Optional.empty(),
+                Optional.of(from)));
     }
 
     private static GainRecord ask(String subject, Optional<String> from, int day)

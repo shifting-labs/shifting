@@ -37,7 +37,7 @@ import type { WorkItem, WorkLane } from '../home/work';
 import { requestPullComment } from '../pulls/PullOverview';
 import { APPROVAL_NOTICE, type AppNotice } from '../notices/contracts';
 import { settingsRoute, type SettingsSection } from '../settings/routes';
-import type { AgendaTargetDto, AssistantItemDto, AssistantReceiptDto, AssistantRowDto, AssistantSummaryDto, MedalKind } from '../types';
+import type { AgendaItemDto, AgendaTargetDto, AssistantItemDto, AssistantReceiptDto, AssistantRowDto, AssistantSummaryDto, MedalKind } from '../types';
 import AssistantList from './AssistantList';
 import { ApprovalCard, NoticeCard, RunningCard, RunningFold, StopButton } from './Cards';
 import DraftCard from './DraftCard';
@@ -875,9 +875,19 @@ function GrowthPage({ today, medal, onMedal, onBack, onShow }: {
     <GrowthBlock growth={growth} opened={medal} onOpenMedal={onMedal} onBack={onBack}
       next={next !== undefined && (
         <PickCard item={next} scope="global" now={Date.now()} focused={false} onOpen={onShow} onMark={today.mark} onStart={today.start}
-          label={{ name: 'Grow next', note: next.area === null ? 'a neighboring area' : `${areaFolder(next.area)}, a neighboring area`, tip: 'A neighboring area where a small item waits' }} />
+          label={growNext(next)} />
       )} />
   );
+}
+
+/** Grow next names what links today's explore pick to the user's work. */
+function growNext(item: AgendaItemDto): { name: string; note: string; tip: string } {
+  const at = (link: string) => item.area === null ? link : `${areaFolder(item.area)}, ${link}`;
+  switch (item.explore) {
+    case 'author': return { name: 'Grow next', note: at('by someone you often review'), tip: 'A small item by someone whose changes you often review' };
+    case 'faded': return { name: 'Grow next', note: at('an area you worked in'), tip: 'An area you worked in before, where a small item waits' };
+    default: return { name: 'Grow next', note: at('a neighboring area'), tip: 'A neighboring area where a small item waits' };
+  }
 }
 
 /** My work for the Assistant opened away from Home, which has no list to hand it. */

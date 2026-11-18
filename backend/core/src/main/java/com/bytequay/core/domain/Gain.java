@@ -24,7 +24,7 @@ import static java.util.Objects.requireNonNull;
  *
  * @param subject the item, such as "acme/warehouse#12"
  * @param facts the change's own history, when it is stored: what the effort was made of
- * @param from who asked, for an ask
+ * @param from the other person: who asked, for an ask; whose change it was, for a review that unblocked them
  */
 public record Gain(Kind kind, Instant at, String subject, String title, Optional<String> repository, int effort, Optional<Facts> facts, Optional<String> from)
 {
