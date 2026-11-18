@@ -595,11 +595,24 @@ async function newSinceLooked(): Promise<void> {
   }
 }
 
+async function paging(): Promise<void> {
+  const f = mount(Array.from({ length: 30 }, (_, index) => item(index + 100)));
+  try {
+    await settle();
+    assert(f.cards().length === 5 && !f.host.textContent?.includes('Show less'), 'The first page has only Show more');
+    button(f.host, 'Show more').click(); await settle();
+    assert(f.cards().length === 15, 'Show more adds ten');
+    button(f.host, 'Show less').click(); await settle();
+    assert(f.cards().length === 5, 'Show less folds back while more still wait');
+  }
+  finally { await f.dispose(); }
+}
+
 export async function run(): Promise<{ name: string; error?: string }[]> {
   return runScenarios([['viewed until close', viewing], ['successful action status', actions], ['canonical post-write snapshot', canonicalSnapshot],
     ['global pins', pinning], ['timed snoozes', snoozing], ['retained reminders', retainedReminder], ['hover cards', hoverCards],
     ['latest summary wins', latestSummary], ['workspace reads only its pushes', workspacePushes], ['persistent own PRs', myPullRequests],
-    ['quiet approved PRs', approvedPullRequests], ['new since you looked', newSinceLooked]]);
+    ['quiet approved PRs', approvedPullRequests], ['new since you looked', newSinceLooked], ['show more folds back', paging]]);
 }
 
 let preview: ReturnType<typeof mount> | null = null;

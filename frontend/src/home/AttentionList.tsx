@@ -141,9 +141,9 @@ export default function AttentionList({
     .filter((entry): entry is HandledEntry => entry !== undefined);
   const summary = handledSummary(sessionEntries);
   const sessionItems = session.flatMap(key => handled[key] === undefined ? [] : reminders.filter(item => item.key === key));
-  // One link pages: Show more while more wait, then Show less back to the first page.
+  // Show more while more wait; once past the first page, Show less folds back to it at any point.
   const more = !myPrs && cards.length > shown;
-  const less = !myPrs && !more && shown > ATTENTION_CARD_LIMIT;
+  const less = !myPrs && shown > ATTENTION_CARD_LIMIT;
 
   function handle(item: AttentionItem, entry: HandledEntry, text: string) {
     const key = item.key;
@@ -249,10 +249,13 @@ export default function AttentionList({
               </>}
               {(more || less) && <>
                 {summary !== '' && <span className="atn-head__rule" aria-hidden="true" />}
-                <button type="button" className="atn-head__link" aria-expanded={less} title={more ? `Show ${MORE_STEP} more` : `Back to the first ${ATTENTION_CARD_LIMIT}`}
-                  onClick={() => setShown(more ? shown + MORE_STEP : ATTENTION_CARD_LIMIT)}>
-                  {more ? 'Show more' : 'Show less'}{more ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronUp size={13} aria-hidden="true" />}
-                </button>
+                {more && <button type="button" className="atn-head__link" title={`Show ${MORE_STEP} more`} onClick={() => setShown(shown + MORE_STEP)}>
+                  Show more<ChevronDown size={13} aria-hidden="true" />
+                </button>}
+                {more && less && <span className="atn-head__dot" aria-hidden="true">·</span>}
+                {less && <button type="button" className="atn-head__link" title={`Back to the first ${ATTENTION_CARD_LIMIT}`} onClick={() => setShown(ATTENTION_CARD_LIMIT)}>
+                  Show less<ChevronUp size={13} aria-hidden="true" />
+                </button>}
               </>}
             </div>
           )}
