@@ -42,14 +42,17 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableMap.toImmutableMap;
 
 @Entity
 @Table(
@@ -247,7 +250,10 @@ public class PullRequestEntity
         }
     }
 
-    /** Takes the reviewers a read reports; a card summary reads a requested team as owner/*, so the team names an earlier read stored stand in. */
+    /**
+     * Takes the reviewers a read reports; a card summary reads a requested team as owner/*, so the team names an earlier read stored stand in.
+     * Sorted, people before teams, because the detail and summary reads list the same reviewers in different orders, and each would rewrite the row.
+     */
     public void observeRequestedReviewers(List<String> observed)
     {
         List<String> teams = Optional.ofNullable(getRequestedReviewers()).orElse(ImmutableList.of()).stream()
@@ -256,7 +262,15 @@ public class PullRequestEntity
         setRequestedReviewers(observed.stream()
                 .flatMap(reviewer -> reviewer.endsWith("/*") && !teams.isEmpty() ? teams.stream() : Stream.of(reviewer))
                 .distinct()
+                .sorted(Comparator.comparing((String reviewer) -> reviewer.contains("/")).thenComparing(Comparator.naturalOrder()))
                 .collect(toImmutableList()));
+    }
+
+    /** Reads report a label's color in either case; one stored case keeps a read of the other from rewriting the row. */
+    public void setLabelColors(Map<String, String> labelColors)
+    {
+        this.labelColors = labelColors == null ? null : labelColors.entrySet().stream()
+                .collect(toImmutableMap(Map.Entry::getKey, entry -> entry.getValue().toLowerCase(Locale.ROOT)));
     }
 
     /** This row as the domain pull request, carrying the given view state. */

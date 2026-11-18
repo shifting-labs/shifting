@@ -48,6 +48,7 @@ import org.springframework.orm.jpa.JpaSystemException;
 
 import java.net.URI;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -292,6 +293,28 @@ class TestSqliteHostingPullRequestStore
         PullRequestEntity newer = saveAndRead(scope, pullRequest(scope, 42, 7, "Second", NOW.plusSeconds(60)));
         assertThat(newer.getSyncedAt()).isEqualTo(first.getSyncedAt());
         assertThat(newer.getUpdateSeenAt()).isAfter(first.getUpdateSeenAt());
+    }
+
+    @Test
+    void storesReviewersAndLabelColorsAlikeWhicheverReadReportsThem()
+    {
+        Scope scope = scope(GITHUB, "https://github.com");
+        FetchedPullRequest listed = pullRequest(scope, 42, 7, "First", NOW);
+        PullRequestEntity first = saveAndRead(scope, reviewedBy(listed, ImmutableList.of("zoe", "amy"), "B60205"));
+        assertThat(first.getRequestedReviewers()).containsExactly("amy", "zoe");
+        assertThat(first.getLabelColors()).isEqualTo(ImmutableMap.of("bug", "b60205"));
+
+        // Another read lists the same reviewers in another order and the color in another case.
+        PullRequestEntity again = saveAndRead(scope, reviewedBy(listed, ImmutableList.of("amy", "zoe"), "b60205"));
+        assertThat(again.getRequestedReviewers()).isEqualTo(first.getRequestedReviewers());
+        assertThat(again.getLabelColors()).isEqualTo(first.getLabelColors());
+    }
+
+    private static FetchedPullRequest reviewedBy(FetchedPullRequest pullRequest, List<String> reviewers, String bugColor)
+    {
+        return new FetchedPullRequest(pullRequest.remoteId(), pullRequest.repo(), pullRequest.number(), pullRequest.title(), pullRequest.author(), pullRequest.htmlUrl(),
+                pullRequest.createdAt(), pullRequest.updatedAt(), pullRequest.origin(), pullRequest.labels(), ImmutableMap.of("bug", bugColor), pullRequest.draft(),
+                pullRequest.state(), pullRequest.closedAt(), pullRequest.mergedAt(), reviewers, pullRequest.mergeable(), pullRequest.mergeableState(), pullRequest.headRef());
     }
 
     private PullRequestEntity saveAndRead(Scope scope, FetchedPullRequest pullRequest)

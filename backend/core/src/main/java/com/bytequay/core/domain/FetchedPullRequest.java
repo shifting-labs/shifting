@@ -77,6 +77,14 @@ public record FetchedPullRequest(
                 mergeable, mergeableState, headRef);
     }
 
+    public FetchedPullRequest withAuthor(String author)
+    {
+        return new FetchedPullRequest(
+                remoteId, repo, number, title, author, htmlUrl, createdAt, updatedAt, origin,
+                labels, labelColors, draft, state, closedAt, mergedAt, requestedReviewers,
+                mergeable, mergeableState, headRef);
+    }
+
     /** This pull request with its relationship to the current account derived from known remote facts. */
     public FetchedPullRequest withViewerOrigin(String viewerLogin)
     {

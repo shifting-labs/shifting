@@ -1085,6 +1085,40 @@ class TestPullRequestService
     }
 
     @Test
+    void cardSummariesKeepTheStoredAuthorAndOrigin()
+    {
+        // The account search lists a pull request Copilot opened for the viewer as the viewer's own, under Copilot's REST login.
+        PullRequest row = storedPullRequest(pullRequest().withAuthor("Copilot"));
+        FetchedPullRequest read = pullRequest().withAuthor("copilot-swe-agent").withOrigin(PullRequest.Origin.REVIEW_REQUESTED);
+        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100))).thenReturn(new PullRequestHistoryPage(ImmutableList.of(), false));
+        when(store.findAttentionCandidates()).thenReturn(ImmutableList.of(row));
+        when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(row));
+        PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
+        when(summaries.fetchSummaries("pat", ImmutableList.of(ref), "me")).thenReturn(ImmutableList.of(summary(read, PullRequestDetail.CiStatus.PASSING, "v1")));
+
+        service.syncAttentionSummaries();
+
+        verify(requests).saveSummaries(session, 20, ImmutableList.of(read.withAuthor("Copilot").withOrigin(PullRequest.Origin.AUTHORED)));
+    }
+
+    @Test
+    void aCardSummaryAddsAReviewRequestTheStoredRowLacks()
+    {
+        // Someone else's pull request is read on each pass only while it is followed.
+        PullRequest row = monitored(storedPullRequest(pullRequest().withAuthor("bob").withOrigin(PullRequest.Origin.OTHER)));
+        FetchedPullRequest read = pullRequest().withAuthor("bob").withOrigin(PullRequest.Origin.REVIEW_REQUESTED);
+        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100))).thenReturn(new PullRequestHistoryPage(ImmutableList.of(), false));
+        when(store.findAttentionCandidates()).thenReturn(ImmutableList.of(row));
+        when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(row));
+        PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
+        when(summaries.fetchSummaries("pat", ImmutableList.of(ref), "me")).thenReturn(ImmutableList.of(summary(read, PullRequestDetail.CiStatus.PASSING, "v1")));
+
+        service.syncAttentionSummaries();
+
+        verify(requests).saveSummaries(session, 20, ImmutableList.of(read));
+    }
+
+    @Test
     void olderMonitoredRowsStayCoveredByFastCardSyncWithoutWarmingDetails()
     {
         PullRequest monitored = monitoredPullRequest(91);

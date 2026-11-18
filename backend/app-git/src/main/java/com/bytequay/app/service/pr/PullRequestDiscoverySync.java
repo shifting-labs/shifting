@@ -599,7 +599,14 @@ final class PullRequestDiscoverySync
                 }
                 FetchedPullRequest fetched = summary.pullRequest();
                 PullRequestRef ref = parseRef(fetched.repo(), fetched.number());
-                PullRequest row = storeSummary(session, fetched.withInboxReviewRequest(reviewRequests.contains(ref)));
+                // GraphQL names some authors unlike the REST reads (Copilot's agent, apps without "[bot]") and cannot see that a search lists
+                // the request as the viewer's own: writing its view back flipped the stored author and origin on every pass. It may only add
+                // a review request the stored row lacks.
+                FetchedPullRequest observed = findDiscovered(session, ref)
+                        .map(stored -> fetched.withAuthor(stored.author())
+                                .withOrigin(stored.origin() == OTHER && fetched.origin() == REVIEW_REQUESTED ? REVIEW_REQUESTED : stored.origin()))
+                        .orElse(fetched);
+                PullRequest row = storeSummary(session, observed.withInboxReviewRequest(reviewRequests.contains(ref)));
                 if (row.updatedAt().isAfter(summary.pullRequest().updatedAt())) {
                     continue;
                 }
