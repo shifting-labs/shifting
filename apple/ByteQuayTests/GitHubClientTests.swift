@@ -114,7 +114,7 @@ struct GitHubClientTests {
       if (request.json?["variables"] as? [String: Any])?["terms"] != nil {
         return StubResponse(json: #"{"data": {"search": {"pageInfo": {"hasNextPage": true, "endCursor": "page-2"}, "nodes": [\#(issue)}]}}}"#)
       }
-      return StubResponse(json: #"{"data": {"repository": {"issue": \#(issue), "body": "Steps", "url": "https://github.com/example/project/issues/8", "thread": {"nodes": [{"author": null, "createdAt": "2033-05-18T03:00:00Z", "body": "Seen too"}]}}}}}"#)
+      return StubResponse(json: #"{"data": {"repository": {"issue": \#(issue), "body": "Steps", "url": "https://github.com/example/project/issues/8", "thread": {"nodes": [{"author": null, "createdAt": "2033-05-18T03:00:00Z", "body": "Seen too"}]}, "assignees": {"nodes": [{"login": "author-user"}]}, "milestone": {"title": "Next"}, "closedByPullRequestsReferences": {"nodes": [{"number": 9, "title": "Add the date", "state": "MERGED"}]}}}}}"#)
     }
     defer { HostingStub.forget(token) }
     let search = HostingIssueSearch(repositories: ["example/project"], involvement: .mentioned, closed: true, text: " date ")
@@ -128,6 +128,7 @@ struct GitHubClientTests {
     let detail = try await client(token).issue(repository: "example/project", number: 8)
     #expect(detail.issue == found && detail.body == "Steps" && detail.url == "https://github.com/example/project/issues/8")
     #expect(detail.comments.map(\.author) == ["ghost"] && detail.comments.first?.body == "Seen too")
+    #expect(detail.assignees == ["author-user"] && detail.milestone == "Next" && detail.linked == [HostingLink(number: 9, title: "Add the date", closed: true)])
   }
 
   @Test func readsDetailChecksAndWritePermissionFromAnEnterpriseServer() async throws {
@@ -140,7 +141,8 @@ struct GitHubClientTests {
         "commitCount": {"totalCount": 3}, "labels": {"nodes": [{"name": "performance"}]},
         "mergedBy": {"login": "maintainer"}, "mergeCommit": {"abbreviatedOid": "0f9a8e7"},
         "viewerCanDeleteHeadRef": true, "headRef": {"id": "ref-1"},
-        "latestReviews": {"nodes": [{"state": "APPROVED"}, {"state": "CHANGES_REQUESTED"}, {"state": "APPROVED"}]},
+        "latestReviews": {"nodes": [{"state": "APPROVED", "author": {"login": "a"}}, {"state": "CHANGES_REQUESTED", "author": {"login": "b"}}, {"state": "APPROVED", "author": null}]},
+        "assignees": {"nodes": [{"login": "maintainer"}]}, "milestone": null, "closingIssuesReferences": {"nodes": [{"number": 4, "title": "Slow cart", "state": "OPEN"}]},
         "checkSuites": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"nodes": [
           {"__typename": "CheckRun", "name": "build", "status": "COMPLETED", "conclusion": "FAILURE", "startedAt": "2033-05-18T03:00:00Z", "completedAt": "2033-05-18T03:10:00Z"},
           {"__typename": "StatusContext", "context": "ci/legacy", "state": "PENDING", "createdAt": "2033-05-18T03:00:00Z"}]}}}}]}}}}}
@@ -155,7 +157,9 @@ struct GitHubClientTests {
     #expect(detail.facts == HostingPullRequestFacts(commits: 3, additions: 163, deletions: 8, approvals: 2, labels: ["performance"],
                                                     url: "https://github.example.com/example/project/pull/12", merge: .queue, mergePending: false,
                                                     mergedBy: "maintainer", mergeCommit: "0f9a8e7",
-                                                    canDeleteBranch: true))
+                                                    canDeleteBranch: true,
+                                                    reviewers: [HostingReviewer(login: "a", state: "APPROVED"), HostingReviewer(login: "b", state: "CHANGES_REQUESTED")],
+                                                    assignees: ["maintainer"], linked: [HostingLink(number: 4, title: "Slow cart", closed: false)]))
   }
 
   @Test func timelineMarksResolvedThreadsAndKeepsReviewOrder() async throws {

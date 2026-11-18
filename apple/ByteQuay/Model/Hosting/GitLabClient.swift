@@ -70,7 +70,8 @@ struct GitLabClient: HostingClient {
     let issue = try await HostingHTTP.decode(Issue.self, from: found.0)
     let comments = try await HostingHTTP.decode([Note].self, from: notes.0).filter { !$0.system }.reversed()
     return HostingIssueDetail(issue: issue.issue(repository), body: issue.description ?? "", url: issue.webURL,
-                              comments: comments.map { HostingIssueComment(author: $0.author?.username ?? "ghost", at: $0.createdAt, body: $0.body) })
+                              comments: comments.map { HostingIssueComment(author: $0.author?.username ?? "ghost", at: $0.createdAt, body: $0.body) },
+                              assignees: (issue.assignees ?? []).map(\.username), milestone: issue.milestone?.title)
   }
 
   private struct Issue: Decodable {
@@ -83,9 +84,11 @@ struct GitLabClient: HostingClient {
     let userNotesCount: Int?
     let description: String?
     let webURL: String?
+    let assignees: [User]?
+    let milestone: Milestone?
 
     private enum CodingKeys: String, CodingKey {
-      case iid, title, state, author, labels, description
+      case iid, title, state, author, labels, description, assignees, milestone
       case updatedAt = "updated_at", userNotesCount = "user_notes_count", webURL = "web_url"
     }
 
@@ -118,7 +121,8 @@ struct GitLabClient: HostingClient {
     }
     return HostingPullRequestDetail(viewer: account.login, pullRequest: pullRequest, body: request.description ?? "", headRef: request.sourceBranch,
                                     baseRef: request.targetBranch, checks: checks, viewerCanWrite: request.user?.canMerge ?? false,
-                                    facts: HostingPullRequestFacts(labels: request.labels ?? [], url: request.webURL, mergePending: request.mergeWhenPipelineSucceeds == true))
+                                    facts: HostingPullRequestFacts(labels: request.labels ?? [], url: request.webURL, mergePending: request.mergeWhenPipelineSucceeds == true,
+                                                                   assignees: request.assignees?.map(\.username), milestone: request.milestone?.title))
   }
 
   func timeline(repository: String, number: Int, after: String?) async throws -> HostingTimelinePage {
@@ -225,6 +229,7 @@ struct GitLabClient: HostingClient {
   }
 
   private struct User: Decodable { let username: String }
+  private struct Milestone: Decodable { let title: String }
 
   private struct Request: Decodable {
     struct Pipeline: Decodable { let id: Int?; let status: String? }
@@ -252,9 +257,11 @@ struct GitLabClient: HostingClient {
     let labels: [String]?
     let webURL: String?
     let mergeWhenPipelineSucceeds: Bool?
+    let assignees: [User]?
+    let milestone: Milestone?
 
     private enum CodingKeys: String, CodingKey {
-      case iid, title, draft, state, sha, author, reviewers, description, user
+      case iid, title, draft, state, sha, author, reviewers, description, user, assignees, milestone
       case updatedAt = "updated_at", closedAt = "closed_at", mergedAt = "merged_at"
       case sourceBranch = "source_branch", targetBranch = "target_branch", headPipeline = "head_pipeline", userNotesCount = "user_notes_count"
       case labels, webURL = "web_url", mergeWhenPipelineSucceeds = "merge_when_pipeline_succeeds"

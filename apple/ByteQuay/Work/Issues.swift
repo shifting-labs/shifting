@@ -467,8 +467,13 @@ struct HostIssueScreen: View {
     let tracked = store.trackedItem(macID: route.macID, workspaceID: route.workspaceID, number: route.number)
     VStack(spacing: 0) {
       NavHeader(title: "\(route.repository) #\(route.number)") { BackButton() } trailing: {
-        if let url = detail?.url.flatMap(URL.init(string:)) {
-          GlassButton(icon: "external-link", label: "Open in browser") { openURL(url) }
+        HStack(spacing: 8) {
+          if let detail {
+            GlassButton(icon: "info", label: "Details") { details(detail) }
+          }
+          if let url = detail?.url.flatMap(URL.init(string:)) {
+            GlassButton(icon: "external-link", label: "Open in browser") { openURL(url) }
+          }
         }
       }
       ScrollView {
@@ -494,13 +499,25 @@ struct HostIssueScreen: View {
     .toolbar(.hidden, for: .navigationBar)
     .hidesTabBar()
     .overlay(alignment: .bottom) {
-      if let detail, startable(tracked) {
-        Button { start(detail, tracked: tracked, mac: mac) } label: {
-          Label { Text("Start task") } icon: { DesignIcon("play", size: 17) }
-            .bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(.white)
-            .frame(maxWidth: .infinity, minHeight: 48).background(BQ.brand, in: Capsule())
+      if let detail {
+        HStack(spacing: 8) {
+          if startable(tracked) {
+            Button { start(detail, tracked: tracked, mac: mac) } label: {
+              Label { Text("Start task") } icon: { DesignIcon("play", size: 17) }
+                .bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(.white)
+                .frame(maxWidth: .infinity, minHeight: 48).background(BQ.brand, in: Capsule())
+            }
+            .buttonStyle(.plain)
+          } else {
+            Spacer()
+          }
+          // As GitHub floats it, so a long thread needn't scroll to its end.
+          Button { openComment(detail) } label: {
+            DesignIcon("message-square", size: 20).foregroundStyle(BQ.fg).frame(width: 48, height: 48)
+              .background(BQ.surface, in: Circle()).overlay { Circle().strokeBorder(BQ.line, lineWidth: 1) }
+          }
+          .buttonStyle(.plain).accessibilityLabel("New comment")
         }
-        .buttonStyle(.plain)
         .padding(.horizontal, 16).padding(.bottom, 28)
         .frame(maxHeight: .infinity, alignment: .bottom)
         .ignoresSafeArea(.container, edges: .bottom)
@@ -607,6 +624,19 @@ struct HostIssueScreen: View {
   private var login: String? {
     guard case let .catalog(catalog) = sync.reads.state(.catalog, macID: route.macID).data else { return store.isPreview ? "alex" : nil }
     return catalog.workspaces.first { $0.id == route.workspaceID }?.hostingLogin
+  }
+
+  /// The read-only Details sheet: assignees, labels, milestone and the pull requests that close it.
+  private func details(_ detail: HostingIssueDetail) {
+    overlays.sheet {
+      DetailsSheet(repository: route.repository, reviewers: nil, assignees: detail.assignees, labels: detail.issue.labels, milestone: detail.milestone,
+                   linkedTitle: "Linked pull requests", linkedPullRequests: true, linked: detail.linked)
+      { item in
+        guard let pull = sync.pullRequest(macID: route.macID, workspaceID: route.workspaceID, number: item.number, title: item.title, store: store) else { return }
+        overlays.dismiss()
+        shell.show(pull)
+      }
+    }
   }
 
   /// The Comment sheet for this issue, offering its author and commenters to mention.

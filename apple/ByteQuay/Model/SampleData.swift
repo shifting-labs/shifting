@@ -492,15 +492,22 @@ extension SampleData {
       guard let fact = pullFacts[pull.number] else { return [] }
       let gitLab = pull.provider == "GITLAB"
       let checks = sampleChecks(pull.checks, generated: generated)
+      var facts = HostingPullRequestFacts(commits: fact.commits, additions: fact.lines.0, deletions: fact.lines.1, approvals: fact.approvals, labels: fact.labels,
+                                          url: "https://\(pull.serverHost)/\(pull.repository)/\(gitLab ? "-/merge_requests" : "pull")/\(pull.number)",
+                                          merge: pull.repository == "sample/app" ? .queue : gitLab ? .automatic : .now, mergePending: pull.number == 57)
+      if pull.number == 142 {
+        facts.reviewers = [HostingReviewer(login: "jules", state: "CHANGES_REQUESTED"), HostingReviewer(login: "sam", state: "COMMENTED")]
+        facts.assignees = ["riley"]
+        facts.milestone = "Spring release"
+        facts.linked = [HostingLink(number: 131, title: "Cart recalculates tax on every update", closed: false)]
+      }
       let detail = ReadPullRequestDetail(
         version: 1, generatedAt: generated, workspaceID: pull.workspaceID, hostingAccountID: 1, hostingRepositoryID: 1, provider: pull.provider, serverHost: pull.serverHost,
         id: Int64(pull.number), number: pull.number, title: pull.title, author: pull.author, state: pull.state.rawValue, draft: pull.draft, body: bodies[pull.number] ?? "",
         expectedHead: pull.headSHA, requestedReviewers: pull.requestedReviewers, requestedReviewersComplete: true, viewerCanWrite: true, validatedAt: generated,
         permissionsValidatedAt: generated, checksValidatedAt: generated, checks: checks, checksComplete: true, stale: false, truncated: false,
         headRef: fact.head, baseRef: fact.base, linkedTask: nil, privateReview: nil, linksComplete: true, cardExpiresAt: pull.expiresAt.map(ms),
-        facts: HostingPullRequestFacts(commits: fact.commits, additions: fact.lines.0, deletions: fact.lines.1, approvals: fact.approvals, labels: fact.labels,
-                                       url: "https://\(pull.serverHost)/\(pull.repository)/\(gitLab ? "-/merge_requests" : "pull")/\(pull.number)",
-                                       merge: pull.repository == "sample/app" ? .queue : gitLab ? .automatic : .now, mergePending: pull.number == 57)
+        facts: facts
       )
       let head = pull.headSHA
       let event = { (id: Int, kind: String, who: String, minutes: Double, body: String, path: String?) in

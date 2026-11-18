@@ -113,6 +113,24 @@ struct HostingIssueDetail: Equatable, Sendable {
   let body: String
   let url: String?
   let comments: [HostingIssueComment]
+  var assignees: [String] = []
+  var milestone: String?
+  /// The pull requests that close it, on GitHub.
+  var linked: [HostingLink] = []
+}
+
+/// A pull request or issue another one names: an issue a pull request closes, or a pull request that closes an issue.
+struct HostingLink: Codable, Equatable, Sendable {
+  let number: Int
+  let title: String
+  let closed: Bool
+}
+
+/// A reviewer and their latest review: APPROVED, CHANGES_REQUESTED, COMMENTED, or DISMISSED; nil on GitLab, which lists
+/// reviewers without one.
+struct HostingReviewer: Codable, Equatable, Sendable {
+  let login: String
+  var state: String?
 }
 
 struct HostingFoundPullRequest: Equatable, Sendable {
@@ -163,6 +181,11 @@ struct HostingPullRequestFacts: Codable, Equatable, Sendable {
   var mergedAt: Date?
   /// Whether this sign-in may delete the head branch, which still exists.
   var canDeleteBranch: Bool?
+  var reviewers: [HostingReviewer]?
+  var assignees: [String]?
+  var milestone: String?
+  /// The issues it closes, on GitHub.
+  var linked: [HostingLink]?
 
   enum Merge: String, Codable, Sendable { case now, queue, automatic }
 }

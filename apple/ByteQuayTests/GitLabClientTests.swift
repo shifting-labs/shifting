@@ -20,7 +20,7 @@ struct GitLabClientTests {
   {"iid": 7, "title": "Tidy the parser", "draft": false, "state": "opened", "updated_at": "2033-05-18T03:33:20.123Z", "closed_at": null, "merged_at": null,
    "sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", "author": {"username": "author-user"}, "reviewers": [{"username": "Example-User"}],
    "description": "Summary", "source_branch": "tidy", "target_branch": "main", "head_pipeline": {"id": 99, "status": "running"}, "user": {"can_merge": true},
-   "user_notes_count": 3}
+   "user_notes_count": 3, "assignees": [{"username": "author-user"}], "milestone": {"title": "Next"}}
   """
 
   @Test func listsMergeRequestsOfANestedGroupProject() async throws {
@@ -55,6 +55,7 @@ struct GitLabClientTests {
     ])
     #expect(detail.viewerCanWrite && detail.body == "Summary" && detail.headRef == "tidy" && detail.baseRef == "main")
     #expect(detail.checks.map(\.conclusion) == ["failure", nil] && detail.checks.last?.status == "queued")
+    #expect(detail.facts.assignees == ["author-user"] && detail.facts.milestone == "Next" && detail.facts.reviewers == nil)
   }
 
   @Test func discussionsBecomeCommentsActivityAndResolvedThreads() async throws {

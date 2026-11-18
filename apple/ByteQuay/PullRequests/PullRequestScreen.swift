@@ -59,7 +59,12 @@ struct PullRequestScreen: View {
       // As on GitHub: the title, with its repository under it.
       NavHeader(title: detail.map { $0.title.replacingOccurrences(of: "`", with: "") } ?? "\(request.repository) #\(request.number)",
                 subtitle: detail == nil ? nil : request.repository) { BackButton() } trailing: {
-        GlassButton(icon: "ellipsis", label: "More actions") { more(detail) }
+        HStack(spacing: 8) {
+          if let detail {
+            GlassButton(icon: "info", label: "Details") { details(detail) }
+          }
+          GlassButton(icon: "ellipsis", label: "More actions") { more(detail) }
+        }
       }
       ScrollView {
         VStack(alignment: .leading, spacing: 14) {
@@ -458,6 +463,25 @@ struct PullRequestScreen: View {
     String(localized: "\(login ?? String(localized: "you")) on \(request.provider == "GITLAB" ? "GitLab" : "GitHub")")
   }
 
+  /// The read-only Details sheet: each reviewer's latest review, or Requested while asked again or not yet, then assignees,
+  /// labels, milestone and the issues it closes.
+  private func details(_ detail: ReadPullRequestDetail) {
+    let facts = detail.facts
+    var reviewers = (facts?.reviewers ?? []).filter { $0.login.caseInsensitiveCompare(detail.author) != .orderedSame }
+    for login in detail.requestedReviewers {
+      reviewers.removeAll { $0.login.caseInsensitiveCompare(login) == .orderedSame }
+      reviewers.append(HostingReviewer(login: login))
+    }
+    overlays.sheet {
+      DetailsSheet(repository: request.repository, reviewers: reviewers, assignees: facts?.assignees ?? [], labels: facts?.labels ?? [],
+                   milestone: facts?.milestone, linkedTitle: "Closes", linkedPullRequests: false, linked: facts?.linked ?? [],
+                   open: store.isPreview ? nil : { item in
+                     overlays.dismiss()
+                     shell.show(HostIssueRoute(macID: request.macID, workspaceID: request.workspaceID, repository: request.repository, number: item.number))
+                   })
+    }
+  }
+
   /// The Comment sheet for this pull request.
   private func openComment(_ detail: ReadPullRequestDetail) {
     let names = people(detail)
@@ -596,11 +620,8 @@ struct PullRequestScreen: View {
           .buttonStyle(.plain).disabled(busy)
         }
       }
-      Button { more(detail) } label: {
-        DesignIcon("ellipsis", size: 20).foregroundStyle(BQ.fg).frame(width: 48, height: 48)
-          .background(BQ.surface, in: Circle()).overlay { Circle().strokeBorder(BQ.line, lineWidth: 1) }
-      }
-      .buttonStyle(.plain).accessibilityLabel("More actions")
+      barCircle("message-square", label: "New comment") { openComment(detail) }
+      barCircle("ellipsis", label: "More actions") { more(detail) }
     }
     .padding(6)
     .glass(in: Capsule())
@@ -608,6 +629,14 @@ struct PullRequestScreen: View {
     .padding(.horizontal, 12).padding(.bottom, 28)
     .frame(maxHeight: .infinity, alignment: .bottom)
     .ignoresSafeArea(.container, edges: .bottom)
+  }
+
+  private func barCircle(_ icon: String, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      DesignIcon(icon, size: 20).foregroundStyle(BQ.fg).frame(width: 48, height: 48)
+        .background(BQ.surface, in: Circle()).overlay { Circle().strokeBorder(BQ.line, lineWidth: 1) }
+    }
+    .buttonStyle(.plain).accessibilityLabel(label)
   }
 
   private func barLabel(_ title: LocalizedStringKey, icon: String, foreground: Color, background: Color, outlined: Bool = false) -> some View {

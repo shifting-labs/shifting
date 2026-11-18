@@ -120,6 +120,25 @@ final class PullRequestUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Done."].waitForExistence(timeout: 3))
   }
 
+  /// (i) lists each reviewer's latest review, the assignees, labels, milestone and the issues it closes; the floating Comment opens
+  /// the Comment sheet from anywhere on the page.
+  @MainActor
+  func testDetailsAndFloatingComment() {
+    let app = XCUIApplication()
+    app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142"]
+    app.launch()
+    let details = app.buttons["Details"]
+    XCTAssertTrue(details.waitForExistence(timeout: 10))
+    details.tap()
+    XCTAssertTrue(app.staticTexts["Changes requested"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["Commented"].exists && app.staticTexts["Requested"].exists)
+    XCTAssertTrue(app.staticTexts["Spring release"].exists && app.staticTexts["Cart recalculates tax on every update #131"].exists)
+    capture("Details")
+    app.buttons["Done"].tap()
+    app.buttons["New comment"].tap()
+    XCTAssertTrue(app.textViews["Comment"].waitForExistence(timeout: 5) || app.textFields["Comment"].exists)
+  }
+
   /// A long conversation waits behind Load more; Files reads every page, so its count and list are whole.
   @MainActor
   func testLongPullRequestsLoadEveryPage() {

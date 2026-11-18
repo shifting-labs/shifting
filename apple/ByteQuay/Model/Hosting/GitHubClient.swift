@@ -104,7 +104,10 @@ struct GitHubClient: HostingClient {
     let query = """
     query($owner: String!, $name: String!, $number: Int!) {
       repository(owner: $owner, name: $name) {
-        issue(number: $number) { \(Self.issueRow) body url thread: comments(last: 30) { nodes { author { login } createdAt body } } }
+        issue(number: $number) {
+          \(Self.issueRow) body url thread: comments(last: 30) { nodes { author { login } createdAt body } }
+          assignees(first: 20) { nodes { login } } milestone { title } closedByPullRequestsReferences(first: 10) { nodes { number title state } }
+        }
       }
     }
     """
@@ -112,7 +115,9 @@ struct GitHubClient: HostingClient {
     guard let node = data.repository?.issue, let issue = node.issue else { throw HostingClientError.notFound }
     // A deleted account shows as GitHub's placeholder user.
     return HostingIssueDetail(issue: issue, body: node.body ?? "", url: node.url,
-                              comments: (node.thread?.nodes ?? []).compactMap { $0.map { HostingIssueComment(author: $0.author?.login ?? "ghost", at: $0.createdAt, body: $0.body) } })
+                              comments: (node.thread?.nodes ?? []).compactMap { $0.map { HostingIssueComment(author: $0.author?.login ?? "ghost", at: $0.createdAt, body: $0.body) } },
+                              assignees: (node.assignees?.nodes ?? []).compactMap { $0?.login }, milestone: node.milestone?.title,
+                              linked: (node.closedByPullRequestsReferences?.nodes ?? []).compactMap { $0?.link })
   }
 
   static func terms(_ search: HostingIssueSearch) -> String {
@@ -163,7 +168,8 @@ struct GitHubClient: HostingClient {
           mergedAt mergedBy { login } mergeCommit { abbreviatedOid } viewerCanDeleteHeadRef headRef { id }
           commitCount: commits(first: 1) { totalCount }
           labels(first: 20) { nodes { name } }
-          latestReviews(first: 50) { nodes { state } }
+          latestReviews(first: 50) { nodes { state author { login } } }
+          assignees(first: 20) { nodes { login } } milestone { title } closingIssuesReferences(first: 10) { nodes { number title state } }
           checkSuites: commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
             __typename
             ... on CheckRun { name status conclusion startedAt completedAt }
@@ -183,7 +189,10 @@ struct GitHubClient: HostingClient {
                                         merge: node.isMergeQueueEnabled == true ? .queue : .now,
                                         mergePending: node.isInMergeQueue == true || node.autoMergeRequest != nil,
                                         mergedBy: node.mergedBy?.login, mergeCommit: node.mergeCommit?.abbreviatedOid, mergedAt: node.mergedAt,
-                                        canDeleteBranch: node.viewerCanDeleteHeadRef == true && node.headRef != nil)
+                                        canDeleteBranch: node.viewerCanDeleteHeadRef == true && node.headRef != nil,
+                                        reviewers: node.latestReviews?.nodes.compactMap { $0.flatMap { review in review.author.map { HostingReviewer(login: $0.login, state: review.state) } } },
+                                        assignees: node.assignees?.nodes.compactMap { $0?.login }, milestone: node.milestone?.title,
+                                        linked: node.closingIssuesReferences?.nodes.compactMap { $0?.link })
     return HostingPullRequestDetail(viewer: data.viewer.login, pullRequest: pullRequest, body: node.body, headRef: node.headRefName,
                                     baseRef: node.baseRefName, checks: checks,
                                     viewerCanWrite: ["ADMIN", "MAINTAIN", "WRITE"].contains(repository.viewerPermission ?? ""), facts: facts)
@@ -434,6 +443,17 @@ struct GitHubClient: HostingClient {
 
   private struct Login: Decodable { let login: String }
   private struct Connection<Node: Decodable>: Decodable { let nodes: [Node?] }
+  private struct Milestone: Decodable { let title: String }
+  /// An issue or pull request another one names; merged counts as closed.
+  private struct Linked: Decodable {
+    let number: Int
+    let title: String
+    let state: String
+    var link: HostingLink {
+      HostingLink(number: number, title: title, closed: state != "OPEN")
+    }
+  }
+
   private struct PageInfo: Decodable { let hasNextPage: Bool; let endCursor: String? }
   private struct Paged<Node: Decodable>: Decodable { let pageInfo: PageInfo; let nodes: [Node?] }
 
@@ -537,6 +557,9 @@ struct GitHubClient: HostingClient {
       let body: String?
       let url: String?
       let thread: Connection<Comment>?
+      let assignees: Connection<Login>?
+      let milestone: Milestone?
+      let closedByPullRequestsReferences: Connection<Linked>?
 
       var issue: HostingIssue? {
         guard let repository else { return nil }
@@ -590,7 +613,7 @@ struct GitHubClient: HostingClient {
     struct PullRequest: Decodable {
       struct Total: Decodable { let totalCount: Int }
       struct Name: Decodable { let name: String }
-      struct Review: Decodable { let state: String }
+      struct Review: Decodable { let state: String; let author: Login? }
       struct AutoMerge: Decodable { let enabledAt: Date? }
       struct Login: Decodable { let login: String }
       struct Commit: Decodable { let abbreviatedOid: String }
@@ -614,10 +637,13 @@ struct GitHubClient: HostingClient {
       let mergeCommit: Commit?
       let viewerCanDeleteHeadRef: Bool?
       let headRef: Ref?
+      let assignees: Connection<Login>?
+      let milestone: Milestone?
+      let closingIssuesReferences: Connection<Linked>?
 
       private enum Keys: String, CodingKey {
         case body, headRefName, baseRefName, checkSuites, additions, deletions, url, isMergeQueueEnabled, isInMergeQueue, autoMergeRequest, commitCount, labels, latestReviews
-        case mergedAt, mergedBy, mergeCommit, viewerCanDeleteHeadRef, headRef
+        case mergedAt, mergedBy, mergeCommit, viewerCanDeleteHeadRef, headRef, assignees, milestone, closingIssuesReferences
       }
 
       init(from decoder: any Decoder) throws {
@@ -641,6 +667,9 @@ struct GitHubClient: HostingClient {
         mergeCommit = try values.decodeIfPresent(Commit.self, forKey: .mergeCommit)
         viewerCanDeleteHeadRef = try values.decodeIfPresent(Bool.self, forKey: .viewerCanDeleteHeadRef)
         headRef = try values.decodeIfPresent(Ref.self, forKey: .headRef)
+        assignees = try values.decodeIfPresent(Connection<Login>.self, forKey: .assignees)
+        milestone = try values.decodeIfPresent(Milestone.self, forKey: .milestone)
+        closingIssuesReferences = try values.decodeIfPresent(Connection<Linked>.self, forKey: .closingIssuesReferences)
       }
     }
 
