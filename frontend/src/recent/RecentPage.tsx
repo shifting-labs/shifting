@@ -112,8 +112,8 @@ export default function RecentPage({ active = true, onOpenRow }: {
   const [calendarMonth, setCalendarMonth] = useState(today);
   const [scrollTo, setScrollTo] = useState<string | null>(null);
   const [view, setView] = useState<View>(storedView);
-  // The signed-in account Home last read, so your own rows show your face beside "you".
-  const [me] = useState(() => getCached<UserProfileDto>(ATTENTION_SEED.profile) ?? null);
+  // The signed-in account Home last read, so your own rows show your face beside "you"; read on each render, since Recent mounts first.
+  const me = getCached<UserProfileDto>(ATTENTION_SEED.profile) ?? null;
   const done = useDone(active && view === 'done', query, workspace);
 
   const streamRef = useRef<HTMLDivElement>(null);
@@ -460,12 +460,12 @@ export function Row({ row, change, me = null, open, onToggle, onOpen }: {
   };
   const repo = splitRepo(row.repo);
   const Icon = TYPE_ICON[row.type];
-  // subtitle carries the author only for the two types that have one; on a ticket it is the key and site, on a task its lane and on a
-  // commit its sha.
+  // subtitle carries the author only for the two types that have one; on a ticket it is the key and site, on a task its lane (shown when
+  // the task names no repository) and on a commit its sha.
   const author = row.type === 'PULL_REQUEST' || row.type === 'ISSUE' ? row.subtitle : null;
   const [ticket, site] = row.type === 'JIRA' ? (row.subtitle ?? '').split(' · ') : [];
   const key = row.number !== null ? `${repo?.name ?? ''}#${row.number}` : ticket || null;
-  const where = row.type === 'JIRA' ? site || null : row.type === 'TASK' ? row.subtitle : row.repo;
+  const where = row.type === 'JIRA' ? site || null : row.type === 'TASK' ? row.repo ?? row.subtitle : row.repo;
   const meta = [where, change?.summary].filter(Boolean).join(' · ');
   const person = row.mine ? { login: me?.login ?? null, avatarUrl: me?.avatarUrl ?? null, name: 'you' }
     : author === null ? null : { login: author, avatarUrl: null, name: author };
