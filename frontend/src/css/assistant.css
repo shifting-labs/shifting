@@ -2228,3 +2228,45 @@
 
 /* A section after another stands 6px further off, as the design spaces its sections. */
 .assistant-body > :is(.assistant-today, .today):not(:first-child) { margin-top: 6px; }
+
+/* In Home's window the conversation reads as the design's: the user's words in a bubble on the right, each turn of the Assistant's
+   beside a sparkles tile, 20px between them, and no times. */
+.assistant-zoom .assistant-talk { display: contents; }
+.assistant-zoom .assistant-time { display: none; }
+
+.assistant-zoom .agt-user__bubble {
+  max-width: 78%;
+  padding: 9px 13px;
+  border-radius: 14px 14px 4px 14px;
+  background: var(--surface-inset);
+  font-size: 13.5px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.assistant-zoom__turn { display: grid; grid-template-columns: 26px minmax(0, 1fr); align-items: start; column-gap: 12px; }
+.assistant-zoom__mark.is-turn { width: 26px; height: 26px; border-radius: 7px; }
+.assistant-zoom__said { display: flex; min-width: 0; flex-direction: column; gap: 10px; padding-top: 3px; }
+.assistant-zoom .assistant-reply { max-width: none; font-size: 13.5px; line-height: 20px; }
+
+.assistant-typing { display: inline-flex; height: 20px; align-items: center; gap: 4px; }
+
+.assistant-typing > span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--fg-muted);
+  animation: assistant-dot 1s ease-in-out infinite;
+}
+
+.assistant-typing > span:nth-child(2) { animation-delay: 0.15s; }
+.assistant-typing > span:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes assistant-dot {
+  0%, 80%, 100% { opacity: 0.25; translate: 0 0; }
+  40% { opacity: 1; translate: 0 -2px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .assistant-typing > span { animation: none; opacity: 0.6; }
+}

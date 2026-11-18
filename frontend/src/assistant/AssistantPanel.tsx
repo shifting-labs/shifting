@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent,
+import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import {
   AlarmClock, ArrowUp, ArrowUpRight, Ban, CalendarCheck, CheckCheck, CircleCheck, CircleDot, Clock, Flag, GitBranch, GitCompareArrows, GitMerge, GitPullRequest,
@@ -466,12 +466,23 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
       : <Entry key={item.id} item={item} waiting={waitingIds.has(item.id)} rows={chat?.rows ?? {}} drafts={drafts} ruled={ruled} model={chat?.model ?? null}
         retryable={chatEnabled && !running && item.id === lastExchange} onRetry={retry} onSettings={openSettings} onOpen={show} onComplete={completeTask}
         onPull={actOnPull} onRefresh={refresh} />);
-  // Thinking stands under the message being answered, above any still waiting in line.
+  // Thinking stands under the message being answered, above any still waiting in line; in Home's window, as the design's three dots.
   const waitingFrom = shown.findIndex(item => waitingIds.has(item.id));
+  const said = shown.map(item => item.kind !== 'USER');
   if (running) {
-    entries.splice(waitingFrom === -1 ? entries.length : waitingFrom, 0,
-      <p key="thinking" className="assistant-thinking" role="status">Thinking<span className="assistant-caret" aria-hidden="true" /></p>);
+    const at = waitingFrom === -1 ? entries.length : waitingFrom;
+    entries.splice(at, 0, docked
+      ? <span key="thinking" className="assistant-typing" role="status" aria-label="The Assistant is writing"><span /><span /><span /></span>
+      : <p key="thinking" className="assistant-thinking" role="status">Thinking<span className="assistant-caret" aria-hidden="true" /></p>);
+    said.splice(at, 0, true);
   }
+  // Home's window draws each turn of the Assistant's beside one sparkles tile, as the design does; the user's own words stand alone.
+  const turns: { assistant: boolean; nodes: ReactNode[] }[] = [];
+  entries.forEach((node, index) => {
+    const last = turns.at(-1);
+    if (said[index] && last?.assistant === true) last.nodes.push(node);
+    else turns.push({ assistant: said[index], nodes: [node] });
+  });
 
   // A new conversation opens on what needs the user; not while a chosen one is still being read, so the landing does not flash before it.
   const landing = !history && !talkOpen && chat?.id === conversation;
@@ -549,7 +560,14 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
     <ConversationWindow title={title} running={busy} full={full} history={history} scroller={zoomScroller} onFull={() => setFull(value => !value)}
       onHistory={() => setHistory(shown => !shown)} onNew={startNew} onClose={closeZoom}
       conversations={<Conversations conversations={conversations} current={conversation} onChoose={choose} />}
-      talk={talkOpen ? <div className="assistant-talk" onClickCapture={openLink} onAuxClickCapture={openLink}>{entries}</div> : null}
+      talk={talkOpen ? <div className="assistant-talk" onClickCapture={openLink} onAuxClickCapture={openLink}>
+        {turns.map((turn, index) => !turn.assistant ? <Fragment key={index}>{turn.nodes}</Fragment> : (
+          <div key={index} className="assistant-zoom__turn">
+            <span className="assistant-zoom__mark is-turn" aria-hidden="true"><Sparkles size={14} /></span>
+            <div className="assistant-zoom__said">{turn.nodes}</div>
+          </div>
+        ))}
+      </div> : null}
       composer={composer} />
   );
   if (!open) return zoom || null;
