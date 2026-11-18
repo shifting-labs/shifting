@@ -15,7 +15,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowUpRight, Compass, Info, MoveRight, Plus, TrendingDown, TrendingUp, X, type LucideIcon } from 'lucide-react';
 import { IconButton } from '../cards/Card';
-import { areaFolder } from '../home/today';
+import { areaFolder, areaNames } from '../home/today';
 import type { AgendaItemDto, GrowthAreaDto, GrowthDto, LatelyAreaDto, MedalKind } from '../types';
 import { LevelRings } from './Lately';
 import { MEDALS, Medal, medalHue } from './Medal';
@@ -164,6 +164,7 @@ export function GrowthBlock({ growth, opened, onOpenMedal, onBack, next }: {
   const [key, setKey] = useState(false);
   const top = Math.max(1, ...growth.areas.map(area => area.mastery));
   const earned = growth.medals.reduce((sum, medal) => sum + medal.earned.length, 0);
+  const named = areaNames(growth.areas.map(area => area.key));
   return (
     <section className="today growth" aria-label="Growth">
       <div className="today-head">
@@ -187,10 +188,10 @@ export function GrowthBlock({ growth, opened, onOpenMedal, onBack, next }: {
           <div className="growth-card">
             {growth.areas.map(area => (
               <div key={area.key} className={`growth-area${area.trend === 'fading' ? ' is-fading' : ''}`}
-                title={`${areaFolder(area.key)} · ${LEVEL_NAMES[area.level]}${area.trend === null ? '' : ` · ${TRENDS[area.trend][1].toLowerCase()}`} · effort ${area.mastery} all time`}>
+                title={`${named(area.key)} · ${LEVEL_NAMES[area.level]}${area.trend === null ? '' : ` · ${TRENDS[area.trend][1].toLowerCase()}`} · effort ${area.mastery} all time`}>
                 <div className="growth-area__head">
                   <LevelRings level={area.level} />
-                  <span className="growth-area__path">{areaFolder(area.key)}</span>
+                  <span className="growth-area__path">{named(area.key)}</span>
                   <span className="growth-area__level">{LEVEL_NAMES[area.level]}</span>
                   <span className="assistant-spacer" />
                   <Trend trend={area.trend} />
@@ -229,6 +230,7 @@ export function HomeGrowth({ growth, next, pending, popped, onOpen }: {
 }) {
   const areas = growth.areas.slice(0, 4);
   const top = Math.max(1, ...areas.map(area => area.mastery));
+  const named = areaNames(areas.map(area => area.key));
   const seen = Date.parse(growth.seen);
   const earned = growth.medals.reduce((sum, medal) => sum + medal.earned.length, 0);
   const first = growth.weeks.length > 0 ? monthOf(growth.weeks[0]) : '';
@@ -250,10 +252,10 @@ export function HomeGrowth({ growth, next, pending, popped, onOpen }: {
         <div className="home-growth__areas" role="list" aria-label="Growth by area">
           {areas.map(area => (
             <div key={area.key} role="listitem" className={`home-growth__area${area.trend === 'fading' ? ' is-fading' : ''}`}
-              title={`${areaFolder(area.key)} · ${LEVEL_NAMES[area.level]} · effort ${area.mastery} all time`}>
+              title={`${named(area.key)} · ${LEVEL_NAMES[area.level]} · effort ${area.mastery} all time`}>
               <div className="home-growth__area-head">
                 <LevelRings level={area.level} />
-                <span className="home-growth__path">{areaFolder(area.key)}</span>
+                <span className="home-growth__path">{named(area.key)}</span>
                 <Trend trend={area.trend} />
               </div>
               <Columns area={area} weeks={growth.weeks} top={top} height={46} />

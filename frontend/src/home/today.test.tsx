@@ -17,7 +17,7 @@ import type { AgendaCalendarDto, AgendaDto, AgendaItemDto, AgendaTargetDto, Fini
 import { AgentHomeView } from '../agents/AgentHome';
 import { stretchOf } from './DoneCard';
 import TodayList from './TodayList';
-import { areaFolder, attentionKey, calendarFact, doneRatio, doneText, pickKey, showsToday, todayKeys, waitedText, whereText, withoutSnoozed } from './today';
+import { areaFolder, areaNames, attentionKey, calendarFact, doneRatio, doneText, pickKey, showsToday, todayKeys, waitedText, whereText, withoutSnoozed } from './today';
 import type { Handled } from './attention';
 import type { TodayAgenda } from './useTodayAgenda';
 
@@ -60,6 +60,10 @@ describe('the Today model', () => {
   it('reads an area key and how long someone has waited', () => {
     expect(areaFolder('owner/repository:plugin/storage')).toBe('plugin/storage');
     expect(areaFolder('owner/gateway')).toBe('gateway');
+    // Shown together, two areas with one folder, such as a fork's and its upstream's, name their repositories.
+    const named = areaNames(['upstream/engine:plugin/delta', 'me/engine_fork:plugin/delta', 'upstream/engine:core/main', 'a/tools', 'b/tools']);
+    expect(['upstream/engine:plugin/delta', 'me/engine_fork:plugin/delta', 'upstream/engine:core/main', 'a/tools'].map(named))
+      .toEqual(['engine:plugin/delta', 'engine_fork:plugin/delta', 'core/main', 'a/tools']);
     const now = Date.parse('2026-10-16T12:00:00Z');
     expect(waitedText('2026-10-16T11:30:00Z', now)).toBeNull();
     expect(waitedText('2026-10-16T07:00:00Z', now)).toBe('5h');

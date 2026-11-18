@@ -23,7 +23,7 @@ import type { AgendaItemDto, AgendaTargetDto, RecapDayDto, RecapLineDto, RecapWe
 import { AreaBar, EffortTicks, LEVEL_NAMES, areaGrowthTip, effortTip } from './DoneCard';
 import { ACTION_ICONS, ACTION_LABELS } from './TodayList';
 import { standupText } from './done';
-import { areaFolder, dayText, pickKey } from './today';
+import { areaFolder, areaNames, dayText, pickKey } from './today';
 import type { TodayAgenda } from './useTodayAgenda';
 import type { WorkItem } from './work';
 import '../css/recap.css';
@@ -248,6 +248,7 @@ export function WeekRecap({ week, items, onOpen, soFar = false }: {
     { kind: 'closed', icon: CheckCheck, count: week.closed, tip: `${week.closed} closed` },
   ].filter(stat => stat.count > 0);
   const touched = week.lesson === null ? undefined : items.find(item => item.ref === week.lesson?.ref);
+  const named = areaNames([...week.areas.map(area => area.area), ...week.milestones.map(milestone => milestone.area)]);
 
   return (
     <section className="today recap" aria-label={soFar ? 'This week' : 'Week look-back'}>
@@ -266,9 +267,9 @@ export function WeekRecap({ week, items, onOpen, soFar = false }: {
           <div className="recap-column">
             <span className="recap-label">Finished by area</span>
             {week.areas.map(area => (
-              <div key={area.area} className="recap-area" title={`${areaFolder(area.area)}: ${area.finished.length} finished, effort ${total(area)}`}>
+              <div key={area.area} className="recap-area" title={`${named(area.area)}: ${area.finished.length} finished, effort ${total(area)}`}>
                 <LevelRings level={area.level} />
-                <span className="recap-area__path">{areaFolder(area.area)}</span>
+                <span className="recap-area__path">{named(area.area)}</span>
                 <span className="recap-area__total">{total(area)}</span>
                 <span className="recap-area__track">
                   <span className="recap-area__blocks" style={{ width: `${total(area) / most * 100}%` }}>
@@ -288,10 +289,10 @@ export function WeekRecap({ week, items, onOpen, soFar = false }: {
                 const level = LEVEL_MILESTONES[milestone.kind];
                 const name = MILESTONES[milestone.kind] ?? milestone.kind;
                 return (
-                  <div key={`${milestone.kind}:${milestone.area}`} className="recap-milestone" title={`${areaFolder(milestone.area)}: ${name} on ${shortDay(milestone.at)}`}>
+                  <div key={`${milestone.kind}:${milestone.area}`} className="recap-milestone" title={`${named(milestone.area)}: ${name} on ${shortDay(milestone.at)}`}>
                     <span className="recap-milestone__mark">{level === undefined ? <span className="recap-diamond" /> : <LevelRings level={level} />}</span>
                     <span className="recap-milestone__name">{name}</span>
-                    <span className="recap-milestone__area">{areaFolder(milestone.area)}</span>
+                    <span className="recap-milestone__area">{named(milestone.area)}</span>
                     <span className="recap-milestone__date">{shortDay(milestone.at)}</span>
                   </div>
                 );

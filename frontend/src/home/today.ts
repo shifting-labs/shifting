@@ -66,6 +66,21 @@ export function areaFolder(area: string): string {
   return colon >= 0 ? area.slice(colon + 1) : area.slice(area.indexOf('/') + 1);
 }
 
+/**
+ * Names for areas shown together: each by its folder, but where two share one, such as a fork's and its upstream's, the repository
+ * comes first ("engine_fork:plugin/storage"), or the whole owner/repo for a repository's own area.
+ */
+export function areaNames(keys: readonly string[]): (area: string) => string {
+  const folders = keys.map(areaFolder);
+  const shared = new Set(folders.filter((folder, index) => folders.indexOf(folder) !== index));
+  return area => {
+    const folder = areaFolder(area);
+    if (!shared.has(folder)) return folder;
+    const colon = area.indexOf(':');
+    return colon < 0 ? area : `${area.slice(area.indexOf('/') + 1, colon)}:${folder}`;
+  };
+}
+
 /** How long someone has waited, compact: "5h", "2d"; nothing under an hour. */
 export function waitedText(at: string, now: number): string | null {
   const hours = Math.floor((now - Date.parse(at)) / 3_600_000);
