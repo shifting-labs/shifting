@@ -128,7 +128,7 @@ final class AgentTurnEventRouter
                 checkArgument(turn.id().equals(boundTurnId), "Plan belongs to another turn");
                 AgentEventAdapter.CanonicalEvent update = adapter.adapt(plan).orElseThrow();
                 List<AgentEventPayload.PlanItem> items = ((AgentEventPayload.PlanUpdated) update.payload()).items();
-                eventCommitter.commitIfAbsent(
+                eventCommitter.commit(
                         pendingInline(EventId.random(), taskId, Optional.of(turn.id()), update.source(), update.payload(), Instant.now(clock)),
                         () -> turnStore.update(turn.withPlan(items)));
             }
@@ -156,7 +156,7 @@ final class AgentTurnEventRouter
                     TurnSubagents after = before.observe(child, now);
                     if (!after.equals(before)) {
                         AgentEventAdapter.CanonicalEvent update = adapter.adapt(child).orElseThrow();
-                        eventCommitter.commitIfAbsent(
+                        eventCommitter.commit(
                                 pendingInline(EventId.random(), taskId, Optional.of(turn.id()), update.source(), update.payload(), now),
                                 () -> turnStore.update(turn.withSubagents(after)));
                         return;
@@ -221,7 +221,7 @@ final class AgentTurnEventRouter
         Usage usage = update.usage();
         ProviderUsageSample sample = new ProviderUsageSample(Optional.empty(), ProviderUsageSample.Semantics.CUMULATIVE_FOR_INVOCATION, usage.inputTokens(),
                 usage.cachedInputTokens(), usage.outputTokens(), usage.cost());
-        eventCommitter.commitIfAbsent(
+        eventCommitter.commit(
                 pendingInline(EventId.random(), taskId, Optional.of(turn.id()), event.source(), event.payload(), Instant.now(clock)),
                 () -> metricsService.record(taskId, turn.id(), sample));
     }
