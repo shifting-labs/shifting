@@ -105,7 +105,7 @@ class TestCompanionResultEvidence
         assertThat(evidence.of(task)).isEqualTo(new Evidence(Optional.empty(), Optional.of(new Lines(412, 198)), Optional.empty(), Optional.of(REFERENCE), Optional.empty()));
 
         when(ownership.linkedPullRequest(task)).thenReturn(Optional.empty());
-        assertThat(evidence.of(task)).isEqualTo(Evidence.NONE);
+        assertThat(evidence.of(task)).isEqualTo(new Evidence(Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()));
     }
 
     @Test

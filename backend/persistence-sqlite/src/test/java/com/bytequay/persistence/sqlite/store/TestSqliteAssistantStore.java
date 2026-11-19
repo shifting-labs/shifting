@@ -44,6 +44,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.IntStream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -73,8 +74,11 @@ class TestSqliteAssistantStore
             throws Exception
     {
         AssistantItem before = AssistantItem.user(CONVERSATION, AT, "Keep this history", ImmutableList.of(), Optional.empty(), "earlier-message");
-        AssistantItem report = AssistantItem.report(CONVERSATION, AT, "The original recorded result",
-                new AssistantReport(AssistantReport.State.RESULT_READY, "finished:turn-1", AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", "task-1")));
+        AssistantItem report = new AssistantItem(UUID.randomUUID().toString(), CONVERSATION, AT, AssistantItem.Kind.REPORT, "The original recorded result", ImmutableList.of(),
+                Optional.empty(), Optional.empty(), ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.of(new AssistantReport(AssistantReport.State.RESULT_READY, "finished:turn-1", AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", "task-1"),
+                        Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of(), Optional.empty())),
+                Optional.empty());
         store.add(before);
         store.add(report);
         entities.flush();
@@ -349,8 +353,11 @@ class TestSqliteAssistantStore
     {
         AssistantFollow follow = new AssistantFollow(CONVERSATION, "task-1", AT, 321, "Explain the retained result");
         follows.save(follow);
-        AssistantItem item = AssistantItem.report(CONVERSATION, AT, "Result ready",
-                new AssistantReport(AssistantReport.State.RESULT_READY, "finished:turn-1", AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", "task-1")));
+        AssistantItem item = new AssistantItem(UUID.randomUUID().toString(), CONVERSATION, AT, AssistantItem.Kind.REPORT, "Result ready", ImmutableList.of(), Optional.empty(),
+                Optional.empty(), ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.of(new AssistantReport(AssistantReport.State.RESULT_READY, "finished:turn-1", AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", "task-1"),
+                        Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of(), Optional.empty())),
+                Optional.empty());
         AssistantAssessment job = new AssistantAssessment(item.id(), CONVERSATION, "task-1", "source-version", item, "Explain the result", true, false,
                 AssistantAssessment.State.QUEUED);
         follows.save(job);
@@ -374,8 +381,11 @@ class TestSqliteAssistantStore
     void readsRetainedChatFollowsAndJobsWithoutLosingTheirPublicationIdentity()
     {
         AssistantFollow follow = new AssistantFollow(CONVERSATION, "task-1", AT, 321, "Follow this work");
-        AssistantItem item = AssistantItem.report(CONVERSATION, AT, "Result ready",
-                new AssistantReport(AssistantReport.State.RESULT_READY, "finished:turn-1", AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", "task-1")));
+        AssistantItem item = new AssistantItem(UUID.randomUUID().toString(), CONVERSATION, AT, AssistantItem.Kind.REPORT, "Result ready", ImmutableList.of(), Optional.empty(),
+                Optional.empty(), ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.of(new AssistantReport(AssistantReport.State.RESULT_READY, "finished:turn-1", AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", "task-1"),
+                        Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of(), Optional.empty())),
+                Optional.empty());
         AssistantAssessment job = new AssistantAssessment(item.id(), CONVERSATION, "task-1", "source-version", item, "Follow this work", true, false,
                 AssistantAssessment.State.QUEUED);
         follows.save(follow);
@@ -408,8 +418,8 @@ class TestSqliteAssistantStore
     {
         AssistantFollow follow = AssistantFollow.ruleReview("task-1", AT, "Tell me about meaningful review findings", reviewRun("head-1", AT)).readThrough(321);
         follows.save(follow);
-        AssistantReport report = new AssistantReport(AssistantReport.State.RESULT_READY, "review-result:run-1",
-                AgendaTarget.of(AgendaTarget.Kind.REVIEW, "workspace", "review-1"));
+        AssistantReport report = new AssistantReport(AssistantReport.State.RESULT_READY, "review-result:run-1", AgendaTarget.of(AgendaTarget.Kind.REVIEW, "workspace", "review-1"),
+                Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of(), Optional.empty());
         AssistantAssessment job = new AssistantAssessment("result-1", Optional.empty(), "task-1", "run-1", AT, "Review ready", report, follow.context(), true, false,
                 AssistantAssessment.State.QUEUED);
         follows.save(job);
@@ -474,7 +484,8 @@ class TestSqliteAssistantStore
     @Test
     void aReportsOfferSurvivesReload()
     {
-        AssistantReport report = new AssistantReport(AssistantReport.State.RESULT_READY, "turn:1", AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", "task-1"))
+        AssistantReport report = new AssistantReport(AssistantReport.State.RESULT_READY, "turn:1", AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", "task-1"), Optional.empty(),
+                Optional.empty(), ImmutableList.of(), ImmutableList.of(), Optional.empty())
                 .offering(AssistantReport.Offer.PUSH);
         store.save(AssistantConversation.start(CONVERSATION, "Push the fix", AT));
         follows.save(new AssistantAssessment("result-2", Optional.of(CONVERSATION), "task-1", "turn-1", AT, "Result ready", report, "", true, false,

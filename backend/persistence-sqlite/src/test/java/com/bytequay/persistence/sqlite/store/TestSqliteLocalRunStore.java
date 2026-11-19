@@ -80,8 +80,10 @@ class TestSqliteLocalRunStore
 
     private static LocalRun started(String id, String taskId, int ordinal, Optional<String> method)
     {
-        return LocalRun.started(id, taskId, "workspace-1", ordinal, "core/src/test/java/demo/TestCode.java", "demo.TestCode", method, Optional.of("core"),
-                "./mvnw -B -pl core -Dtest=demo.TestCode -Dsurefire.failIfNoSpecifiedTests=false test", HEAD, ImmutableList.of("core/src/test/java/demo/TestNew.java"),
-                "fingerprint", "launch-" + id, NOW);
+        return new LocalRun(id, taskId, "workspace-1", ordinal, LocalRun.Initiator.USER, method.isPresent() ? LocalRun.Scope.METHOD : LocalRun.Scope.CLASS,
+                Optional.of("core/src/test/java/demo/TestCode.java"), Optional.of("demo.TestCode"), method, Optional.of("core"),
+                "./mvnw -B -pl core -Dtest=demo.TestCode -Dsurefire.failIfNoSpecifiedTests=false test", Optional.of(HEAD), ImmutableList.of("core/src/test/java/demo/TestNew.java"),
+                Optional.of("fingerprint"), LocalRun.Status.RUNNING, NOW, Optional.empty(), OptionalInt.empty(), Optional.empty(), false, OptionalLong.empty(), ImmutableList.of(),
+                Optional.empty(), Optional.of("launch-" + id), false, 0);
     }
 }

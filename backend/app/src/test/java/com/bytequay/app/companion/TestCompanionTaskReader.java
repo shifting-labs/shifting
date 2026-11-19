@@ -120,7 +120,8 @@ class TestCompanionTaskReader
     private final AppNoticeService notices = mock(AppNoticeService.class);
     private final RelatedPullRequests related = mock(RelatedPullRequests.class);
     private final CompanionResultEvidence evidence = mock(CompanionResultEvidence.class,
-            call -> call.getMethod().getReturnType() == Optional.class ? Optional.empty() : CompanionResultEvidence.Evidence.NONE);
+            call -> call.getMethod().getReturnType() == Optional.class ? Optional.empty()
+                    : new CompanionResultEvidence.Evidence(Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()));
     private final CompanionTaskReader reader = new CompanionTaskReader(
             catalog, evidence, tasks, reviews, turns, approvals, queues, outbox, deliveries, logs, notices, related, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
     private final TaskId id = TaskId.random();
@@ -203,7 +204,8 @@ class TestCompanionTaskReader
         when(turns.findLatestDevelopmentResults(ImmutableSet.of(id))).thenReturn(ImmutableMap.of(id, delivered));
         when(turns.find(delivered.id())).thenReturn(Optional.of(delivered));
         AssistantReport read = new AssistantReport(AssistantReport.State.RESULT_READY, "finished:" + delivered.id(), AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace",
-                id.toString())).assessed("It opened a draft pull request for the parser. Checks are running.")
+                id.toString()), Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of(), Optional.empty())
+                .assessed("It opened a draft pull request for the parser. Checks are running.")
                 .suggesting(ImmutableList.of("Add a test for empty input", "Mark it ready"));
         when(notices.taskAlerts(ImmutableList.of(id))).thenReturn(ImmutableList.of(new AppNotice("finished:" + delivered.id(), AppNotice.Kind.TURN_FINISHED, id.toString(),
                 "workspace", Optional.of(delivered.id().toString()), Optional.empty(), "Investigate the change", Optional.empty(), Optional.empty(), Optional.empty(),

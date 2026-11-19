@@ -242,8 +242,10 @@ class TestSqliteWorkspaceStore
         Workspace removed = create(direct("runs-removed", 100, 0));
         Workspace retained = create(direct("runs-retained", 101, 1));
         for (Workspace workspace : ImmutableList.of(removed, retained)) {
-            LocalRun run = localRuns.insert(LocalRun.started("run-" + workspace.id(), "task-" + workspace.id(), workspace.id(), 1, "src/test/java/TestCode.java", "TestCode",
-                    Optional.empty(), Optional.empty(), "./mvnw -B -Dtest=TestCode test", "a".repeat(40), ImmutableList.of(), "fingerprint", "launch", NOW));
+            LocalRun run = localRuns.insert(new LocalRun("run-" + workspace.id(), "task-" + workspace.id(), workspace.id(), 1, LocalRun.Initiator.USER, LocalRun.Scope.CLASS,
+                    Optional.of("src/test/java/TestCode.java"), Optional.of("TestCode"), Optional.empty(), Optional.empty(), "./mvnw -B -Dtest=TestCode test",
+                    Optional.of("a".repeat(40)), ImmutableList.of(), Optional.of("fingerprint"), LocalRun.Status.RUNNING, NOW, Optional.empty(), OptionalInt.empty(),
+                    Optional.empty(), false, OptionalLong.empty(), ImmutableList.of(), Optional.empty(), Optional.of("launch"), false, 0));
             localRuns.update(run.finished(LocalRun.Status.STOPPED, NOW, OptionalInt.empty(), Optional.empty(), ImmutableList.of(), false, OptionalLong.empty()), "output");
         }
 

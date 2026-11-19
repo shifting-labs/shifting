@@ -97,11 +97,6 @@ public record Memory(
         requireNonNull(updatedAt, "updatedAt is null");
     }
 
-    public long number()
-    {
-        return Long.parseLong(id.substring(1));
-    }
-
     public boolean repositoryWide()
     {
         return scope.isEmpty();

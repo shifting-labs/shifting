@@ -55,10 +55,4 @@ public record ReviewCommentAnchor(String repo, int number, String key, String sn
     {
         return new DiscussionAnchor(TURN, key, 1, hash(key));
     }
-
-    /** The key's prefix: review, review_comment or issue_comment. */
-    public String kind()
-    {
-        return key.substring(0, key.indexOf(':'));
-    }
 }

@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.IntStream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -75,8 +76,10 @@ class TestCompanionAssistantPresentation
         verify(references).resolve(TARGET);
         var open = presentation.read(AssistantItem.receipt("chat", NOW, "Opened", AssistantReceipt.done(AssistantReceipt.Operation.OPEN, Optional.of(TARGET))));
         assertThat(open.references()).isEmpty();
-        AssistantReport source = new AssistantReport(AssistantReport.State.PROPOSAL, "notice", TARGET).assessed("Stored assessment").offering(AssistantReport.Offer.PUSH);
-        var report = presentation.read(AssistantItem.report("chat", NOW, "Optional next step", source));
+        AssistantReport source = new AssistantReport(AssistantReport.State.PROPOSAL, "notice", TARGET, Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of(),
+                Optional.empty()).assessed("Stored assessment").offering(AssistantReport.Offer.PUSH);
+        var report = presentation.read(new AssistantItem(UUID.randomUUID().toString(), "chat", NOW, AssistantItem.Kind.REPORT, "Optional next step", ImmutableList.of(),
+                Optional.empty(), Optional.empty(), ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(source), Optional.empty()));
         assertThat(report.report()).isPresent().get().satisfies(value -> {
             assertThat(value.state()).isEqualTo("PROPOSAL");
             assertThat(value.assessment()).contains("Stored assessment");

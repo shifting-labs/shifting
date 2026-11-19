@@ -46,7 +46,7 @@ class TestTaskToolCatalogDevelopment
     @Test
     void aDevelopmentTurnGetsItsToolsAndTheBridgesInstruction()
     {
-        DevelopmentResultBridge bridge = new DevelopmentResultBridge("turn-1", DevelopmentResultBridge.INSTRUCTION, false, Optional.empty());
+        DevelopmentResultBridge bridge = new DevelopmentResultBridge("turn-1", DevelopmentResultBridge.INSTRUCTION, false, false, Optional.empty());
         TaskToolCatalog catalog = TaskToolCatalog.builder().developments(taskId -> taskId.equals("task-1") ? Optional.of(bridge) : Optional.empty()).build();
         TaskToolCatalog.SessionTools offered = catalog.forSession("task-1", FULL, NO_APPROVALS);
 
@@ -68,7 +68,7 @@ class TestTaskToolCatalogDevelopment
             throws Exception
     {
         AtomicReference<Optional<DevelopmentResultBridge>> active = new AtomicReference<>(Optional.of(
-                new DevelopmentResultBridge("turn-1", DevelopmentResultBridge.INSTRUCTION, false, Optional.empty())));
+                new DevelopmentResultBridge("turn-1", DevelopmentResultBridge.INSTRUCTION, false, false, Optional.empty())));
         Tool report = tools(TaskToolCatalog.builder().developments(taskId -> active.get()).build()).get(DevelopmentResultBridge.TOOL_NAME);
 
         JsonNode schema = json.readTree(report.inputSchema());
@@ -85,7 +85,7 @@ class TestTaskToolCatalogDevelopment
                 "{\"readyForDelivery\":true,\"message\":\"" + "a".repeat(4001) + "\"}")) {
             assertThatThrownBy(() -> report.call(input)).as(input).isInstanceOf(IllegalArgumentException.class).hasMessage("Invalid report_development_result arguments");
         }
-        active.set(Optional.of(new DevelopmentResultBridge("turn-2", DevelopmentResultBridge.INSTRUCTION, false, Optional.empty())));
+        active.set(Optional.of(new DevelopmentResultBridge("turn-2", DevelopmentResultBridge.INSTRUCTION, false, false, Optional.empty())));
         assertThatThrownBy(() -> report.call("{\"readyForDelivery\":true}")).hasMessage("Development reporting is unavailable for this turn");
     }
 
@@ -94,7 +94,7 @@ class TestTaskToolCatalogDevelopment
             throws Exception
     {
         for (boolean allowed : ImmutableList.of(false, true)) {
-            DevelopmentResultBridge bridge = new DevelopmentResultBridge("turn-1", DevelopmentResultBridge.INSTRUCTION, allowed, Optional.empty());
+            DevelopmentResultBridge bridge = new DevelopmentResultBridge("turn-1", DevelopmentResultBridge.INSTRUCTION, allowed, false, Optional.empty());
             Tool report = tools(TaskToolCatalog.builder().developments(taskId -> Optional.of(bridge)).build()).get(DevelopmentResultBridge.TOOL_NAME);
             JsonNode properties = json.readTree(report.inputSchema()).path("properties");
 
@@ -118,7 +118,7 @@ class TestTaskToolCatalogDevelopment
         AtomicReference<String> proposed = new AtomicReference<>();
         AtomicReference<String> activeTurn = new AtomicReference<>("turn-1");
         TaskToolCatalog catalog = TaskToolCatalog.builder()
-                .developments(taskId -> Optional.of(new DevelopmentResultBridge(activeTurn.get(), DevelopmentResultBridge.NAMING_INSTRUCTION, false,
+                .developments(taskId -> Optional.of(new DevelopmentResultBridge(activeTurn.get(), DevelopmentResultBridge.NAMING_INSTRUCTION, false, false,
                         Optional.of((title, branch) -> {
                             proposed.set(title + " " + branch.orElse("unchanged"));
                             return "Renamed the task: " + title + ". " + branch.map(value -> "Proposed branch: user/bytequay/" + value + ".").orElse("Kept the current branch.");
@@ -151,7 +151,7 @@ class TestTaskToolCatalogDevelopment
     {
         List<String> published = new ArrayList<>();
         TaskToolCatalog catalog = TaskToolCatalog.builder()
-                .developments(taskId -> Optional.of(new DevelopmentResultBridge("turn-1", DevelopmentResultBridge.INSTRUCTION, false, Optional.empty())))
+                .developments(taskId -> Optional.of(new DevelopmentResultBridge("turn-1", DevelopmentResultBridge.INSTRUCTION, false, false, Optional.empty())))
                 .draftPullRequests((taskId, title, body) -> {
                     if (title.equals("Closed window")) {
                         throw new IllegalStateException("ByteQuay is not requesting a draft pull request for this task right now");

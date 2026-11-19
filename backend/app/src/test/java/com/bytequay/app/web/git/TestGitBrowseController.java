@@ -154,7 +154,7 @@ class TestGitBrowseController
                         "2026-08-22T00:00:00Z",
                         Optional.of(42),
                         Optional.of("Example pull request"))),
-                CommitRefreshStatus.idle("workspace-a")));
+                new CommitRefreshStatus("workspace-a", CommitRefreshStatus.State.IDLE, Optional.empty(), Optional.empty(), Optional.empty())));
 
         mvc.perform(get("/api/workspaces/workspace-a/git/commits")
                         .param("source", "UPSTREAM")

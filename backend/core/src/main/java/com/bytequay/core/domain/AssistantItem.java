@@ -133,10 +133,4 @@ public record AssistantItem(
         return new AssistantItem(UUID.randomUUID().toString(), conversationId, at, Kind.FAILURE, reason, ImmutableList.of(), Optional.empty(), Optional.empty(), ImmutableMap.of(),
                 notReady, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
-
-    public static AssistantItem report(String conversationId, Instant at, String line, AssistantReport report)
-    {
-        return new AssistantItem(UUID.randomUUID().toString(), conversationId, at, Kind.REPORT, line, ImmutableList.of(), Optional.empty(), Optional.empty(), ImmutableMap.of(),
-                false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(report), Optional.empty());
-    }
 }

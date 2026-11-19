@@ -32,11 +32,6 @@ public record CommitRefreshStatus(String workspaceId, State state, Optional<Inst
         checkOptionalText(error, "error");
     }
 
-    public static CommitRefreshStatus idle(String workspaceId)
-    {
-        return new CommitRefreshStatus(workspaceId, State.IDLE, Optional.empty(), Optional.empty(), Optional.empty());
-    }
-
     public enum State
     {
         IDLE,

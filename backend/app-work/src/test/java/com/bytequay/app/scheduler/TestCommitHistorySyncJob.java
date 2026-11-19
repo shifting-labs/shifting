@@ -63,12 +63,14 @@ class TestCommitHistorySyncJob
         WorkspaceSummary recentFailure = workspace("recent-failure", true, false, 500);
         WorkspaceSummary unsynced = workspace("unsynced", false, false, 600);
         when(workspaces.listWorkspaces()).thenReturn(ImmutableList.of(linked, direct, fresh, recentFailure, unsynced));
-        when(commits.getRefreshStatus("linked")).thenReturn(CommitRefreshStatus.idle("linked"));
+        when(commits.getRefreshStatus("linked")).thenReturn(new CommitRefreshStatus("linked", CommitRefreshStatus.State.IDLE, Optional.empty(), Optional.empty(),
+                Optional.empty()));
         when(commits.getRefreshStatus("direct")).thenReturn(failedAttempt("direct", NOW.minusSeconds(901)));
         when(commits.getRefreshStatus("fresh")).thenReturn(success("fresh", NOW.minusSeconds(60)));
         when(commits.getRefreshStatus("recent-failure"))
                 .thenReturn(failedAttempt("recent-failure", NOW.minusSeconds(60)));
-        when(commits.getRefreshStatus("unsynced")).thenReturn(CommitRefreshStatus.idle("unsynced"));
+        when(commits.getRefreshStatus("unsynced")).thenReturn(new CommitRefreshStatus("unsynced", CommitRefreshStatus.State.IDLE, Optional.empty(), Optional.empty(),
+                Optional.empty()));
 
         job.tick();
 
@@ -88,7 +90,7 @@ class TestCommitHistorySyncJob
         WorkspaceSummary due = workspace("due", true, false, 700);
         WorkspaceSummary recentFailure = workspace("recent-failure", true, false, 800);
         when(workspaces.listWorkspaces()).thenReturn(ImmutableList.of(due, recentFailure));
-        when(commits.getRefreshStatus("due")).thenReturn(CommitRefreshStatus.idle("due"));
+        when(commits.getRefreshStatus("due")).thenReturn(new CommitRefreshStatus("due", CommitRefreshStatus.State.IDLE, Optional.empty(), Optional.empty(), Optional.empty()));
         when(commits.getRefreshStatus("recent-failure"))
                 .thenReturn(failedAttempt("recent-failure", NOW.minusSeconds(60)));
 
@@ -106,7 +108,7 @@ class TestCommitHistorySyncJob
         WorkspaceSummary due = workspace("due", true, false, 901);
         when(workspaces.listWorkspaces()).thenReturn(ImmutableList.of(removed, due));
         when(commits.getRefreshStatus("removed")).thenThrow(new IllegalArgumentException("workspace removed"));
-        when(commits.getRefreshStatus("due")).thenReturn(CommitRefreshStatus.idle("due"));
+        when(commits.getRefreshStatus("due")).thenReturn(new CommitRefreshStatus("due", CommitRefreshStatus.State.IDLE, Optional.empty(), Optional.empty(), Optional.empty()));
 
         job.refreshDue();
 

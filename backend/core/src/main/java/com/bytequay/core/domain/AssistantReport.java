@@ -69,11 +69,6 @@ public record AssistantReport(State state, String noticeId, AgendaTarget target,
         this(state, noticeId, target, sourceTurnId, assessment, evidence, ruleActions, outcome, deliveryFor(state), reasonFor(state), Optional.empty(), ImmutableList.of());
     }
 
-    public AssistantReport(State state, String noticeId, AgendaTarget target)
-    {
-        this(state, noticeId, target, Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of(), Optional.empty());
-    }
-
     public AssistantReport assessed(String text)
     {
         return new AssistantReport(state, noticeId, target, sourceTurnId, Optional.of(text), evidence, ruleActions, outcome, delivery, deliveryReason, offer, options);

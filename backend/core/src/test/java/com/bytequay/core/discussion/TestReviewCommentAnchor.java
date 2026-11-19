@@ -30,9 +30,9 @@ class TestReviewCommentAnchor
     @Test
     void keysNameTheCommentKindBecauseGitHubIdsAreUniqueOnlyWithinOne()
     {
-        assertThat(new ReviewCommentAnchor("owner/repo", 12, "review:1", SNAPSHOT).kind()).isEqualTo("review");
-        assertThat(new ReviewCommentAnchor("owner/repo", 12, "review_comment:2", SNAPSHOT).kind()).isEqualTo("review_comment");
-        assertThat(new ReviewCommentAnchor("owner/repo", 12, "issue_comment:3", SNAPSHOT).kind()).isEqualTo("issue_comment");
+        assertThat(new ReviewCommentAnchor("owner/repo", 12, "review:1", SNAPSHOT).key()).isEqualTo("review:1");
+        assertThat(new ReviewCommentAnchor("owner/repo", 12, "review_comment:2", SNAPSHOT).key()).isEqualTo("review_comment:2");
+        assertThat(new ReviewCommentAnchor("owner/repo", 12, "issue_comment:3", SNAPSHOT).key()).isEqualTo("issue_comment:3");
         assertThatThrownBy(() -> new ReviewCommentAnchor("owner/repo", 12, "comment:1", SNAPSHOT))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Invalid comment key");

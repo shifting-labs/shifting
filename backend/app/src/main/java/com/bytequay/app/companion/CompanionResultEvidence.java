@@ -78,10 +78,7 @@ public class CompanionResultEvidence
      * @param pullRequest the pull request the task opened, or the one a review task reviewed, from stored data
      * @param findings a review task's standing findings
      */
-    public record Evidence(Optional<Checks> checks, Optional<Lines> lines, Optional<Integer> commits, Optional<PullRequestRef> pullRequest, Optional<Findings> findings)
-    {
-        public static final Evidence NONE = new Evidence(Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
-    }
+    public record Evidence(Optional<Checks> checks, Optional<Lines> lines, Optional<Integer> commits, Optional<PullRequestRef> pullRequest, Optional<Findings> findings) {}
 
     private static final Pattern CONFLICT_FIX = Pattern.compile(
             "^# Merge conflict fix request\n\nPull request: (\\S+#\\d+)\nBase branch: ([^\n]+)\nConflicting files:\n((?:- [^\n]*\n)+)\n");

@@ -257,16 +257,19 @@ class TestReviewCodeController
 
     private static LocalRun runningRun()
     {
-        return LocalRun.started("run-1", "task-1", "workspace-1", 1, "core/src/test/java/demo/TestCode.java", "demo.TestCode", Optional.empty(), Optional.empty(),
-                "./mvnw -B -Dtest=demo.TestCode -Dsurefire.failIfNoSpecifiedTests=false test", HEAD, ImmutableList.of(), "fingerprint", "launch-1",
-                Instant.parse("2026-09-15T10:00:00.123Z"));
+        return new LocalRun("run-1", "task-1", "workspace-1", 1, LocalRun.Initiator.USER, LocalRun.Scope.CLASS, Optional.of("core/src/test/java/demo/TestCode.java"),
+                Optional.of("demo.TestCode"), Optional.empty(), Optional.empty(), "./mvnw -B -Dtest=demo.TestCode -Dsurefire.failIfNoSpecifiedTests=false test", Optional.of(HEAD),
+                ImmutableList.of(), Optional.of("fingerprint"), LocalRun.Status.RUNNING, Instant.parse("2026-09-15T10:00:00.123Z"), Optional.empty(), OptionalInt.empty(),
+                Optional.empty(), false, OptionalLong.empty(), ImmutableList.of(), Optional.empty(), Optional.of("launch-1"), false, 0);
     }
 
     private static LocalRun finishedRun()
     {
-        LocalRun started = LocalRun.started("run-2", "task-1", "workspace-1", 2, "core/src/test/java/demo/TestCode.java", "demo.TestCode", Optional.of("fails"),
-                Optional.of("core"), "./mvnw -B -pl core -Dtest=demo.TestCode#fails -Dsurefire.failIfNoSpecifiedTests=false test", HEAD,
-                ImmutableList.of("core/src/test/java/demo/TestNew.java"), "fingerprint", "launch-2", Instant.parse("2026-09-15T10:00:00.123Z"));
+        LocalRun started = new LocalRun("run-2", "task-1", "workspace-1", 2, LocalRun.Initiator.USER, LocalRun.Scope.METHOD, Optional.of("core/src/test/java/demo/TestCode.java"),
+                Optional.of("demo.TestCode"), Optional.of("fails"), Optional.of("core"),
+                "./mvnw -B -pl core -Dtest=demo.TestCode#fails -Dsurefire.failIfNoSpecifiedTests=false test", Optional.of(HEAD),
+                ImmutableList.of("core/src/test/java/demo/TestNew.java"), Optional.of("fingerprint"), LocalRun.Status.RUNNING, Instant.parse("2026-09-15T10:00:00.123Z"),
+                Optional.empty(), OptionalInt.empty(), Optional.empty(), false, OptionalLong.empty(), ImmutableList.of(), Optional.empty(), Optional.of("launch-2"), false, 0);
         return started.finished(LocalRun.Status.FAILED_ASSERTION, Instant.parse("2026-09-15T10:00:42.500Z"), OptionalInt.of(1), Optional.of(new LocalRun.Counts(2, 1, 0, 0)),
                 ImmutableList.of(new LocalRun.TestClass("demo.TestCode", OptionalLong.of(14), ImmutableList.of(
                         new LocalRun.TestMethod("passes", LocalRun.MethodStatus.PASSED, OptionalLong.of(2), Optional.empty(), Optional.empty()),

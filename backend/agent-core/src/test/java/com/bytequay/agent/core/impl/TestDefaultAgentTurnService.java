@@ -196,7 +196,7 @@ class TestDefaultAgentTurnService
     private Optional<Consumer<DevelopmentTurnCompletion>> developmentListener = Optional.empty();
     private Consumer<TaskId> stopChildren = ignored -> {};
     private BiConsumer<AgentTask, AgentTurn> developmentAccepted = (acceptedTask, turn) -> {};
-    private ReviewTurnInputResolver reviewTurnInput = ReviewTurnInputResolver.NONE;
+    private ReviewTurnInputResolver reviewTurnInput = (task, turn, message) -> message;
     private UnaryOperator<AgentTask> idleWorktreePreparation = task -> task;
 
     @BeforeEach

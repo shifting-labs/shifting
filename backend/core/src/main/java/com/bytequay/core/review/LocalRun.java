@@ -100,29 +100,6 @@ public record LocalRun(
         checkArgument(version >= 0, "version is negative");
     }
 
-    /** A new user run of one test class or method, running from {@code startedAt}. */
-    public static LocalRun started(
-            String id,
-            String taskId,
-            String workspaceId,
-            int ordinal,
-            String path,
-            String testClass,
-            Optional<String> testMethod,
-            Optional<String> module,
-            String command,
-            String sourceHeadSha,
-            List<String> localPaths,
-            String sourceFingerprint,
-            String launchId,
-            Instant startedAt)
-    {
-        return new LocalRun(id, taskId, workspaceId, ordinal, Initiator.USER, testMethod.isPresent() ? Scope.METHOD : Scope.CLASS,
-                Optional.of(path), Optional.of(testClass), testMethod, module, command, Optional.of(sourceHeadSha), localPaths, Optional.of(sourceFingerprint),
-                Status.RUNNING, startedAt, Optional.empty(), OptionalInt.empty(), Optional.empty(), false, OptionalLong.empty(), ImmutableList.of(),
-                Optional.empty(), Optional.of(launchId), false, 0);
-    }
-
     /** A Maven command the review agent has started; a single class or method selector gives it that scope. */
     public static LocalRun mirroring(
             String id,

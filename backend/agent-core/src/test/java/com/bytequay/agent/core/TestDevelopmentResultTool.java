@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class TestDevelopmentResultTool
 {
     private final ObjectMapper json = new ObjectMapper();
-    private final DevelopmentResultBridge bridge = new DevelopmentResultBridge("turn-1", DevelopmentResultBridge.INSTRUCTION, false, Optional.empty());
+    private final DevelopmentResultBridge bridge = new DevelopmentResultBridge("turn-1", DevelopmentResultBridge.INSTRUCTION, false, false, Optional.empty());
 
     @Test
     void reportsRoundTripWithoutChangingReadiness()
@@ -104,7 +104,7 @@ class TestDevelopmentResultTool
     void refinementSummaryIsBoundedAndScoped()
             throws Exception
     {
-        DevelopmentResultBridge refinement = new DevelopmentResultBridge("turn-1", bridge.instruction(), true, Optional.empty());
+        DevelopmentResultBridge refinement = new DevelopmentResultBridge("turn-1", bridge.instruction(), true, false, Optional.empty());
         var input = json.readTree("""
                 {"readyForDelivery":true,"message":"done","learningSummary":{
                   "purpose":"purpose","commits":[{"sha":"%s","title":"title","summary":"commit"}]}}

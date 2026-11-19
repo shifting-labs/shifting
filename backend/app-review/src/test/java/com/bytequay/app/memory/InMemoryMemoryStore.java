@@ -34,7 +34,7 @@ public final class InMemoryMemoryStore
     public synchronized List<Memory> list(String workspaceId)
     {
         return memories.values().stream().filter(memory -> memory.workspaceId().equals(workspaceId))
-                .sorted(Comparator.comparing(Memory::createdAt).thenComparing(Memory::number).reversed())
+                .sorted(Comparator.comparing(Memory::createdAt).thenComparing(Memory::id).reversed())
                 .collect(toImmutableList());
     }
 

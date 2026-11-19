@@ -201,10 +201,14 @@ class TestLocalRunService
     @Test
     void startupPreservesHistoricalOutputAndMarksInterruptedRuns()
     {
-        LocalRun left = runs.insert(LocalRun.started("left", worktree.taskId().toString(), WORKSPACE_ID, 1, TEST_PATH, "demo.TestCode", Optional.empty(),
-                Optional.of("core"), "./mvnw test", head, ImmutableList.of(), "fingerprint", "old-launch", STARTED_AT));
-        LocalRun unverified = runs.update(runs.insert(LocalRun.started("unverified", worktree.taskId().toString(), WORKSPACE_ID, 2, TEST_PATH, "demo.TestCode", Optional.empty(),
-                        Optional.of("core"), "./mvnw test", head, ImmutableList.of(), "fingerprint", "older-launch", STARTED_AT))
+        LocalRun left = runs.insert(new LocalRun("left", worktree.taskId().toString(), WORKSPACE_ID, 1, LocalRun.Initiator.USER, LocalRun.Scope.CLASS, Optional.of(TEST_PATH),
+                Optional.of("demo.TestCode"), Optional.empty(), Optional.of("core"), "./mvnw test", Optional.of(head), ImmutableList.of(), Optional.of("fingerprint"),
+                LocalRun.Status.RUNNING, STARTED_AT, Optional.empty(), OptionalInt.empty(), Optional.empty(), false, OptionalLong.empty(), ImmutableList.of(), Optional.empty(),
+                Optional.of("old-launch"), false, 0));
+        LocalRun unverified = runs.update(runs.insert(new LocalRun("unverified", worktree.taskId().toString(), WORKSPACE_ID, 2, LocalRun.Initiator.USER, LocalRun.Scope.CLASS,
+                        Optional.of(TEST_PATH), Optional.of("demo.TestCode"), Optional.empty(), Optional.of("core"), "./mvnw test", Optional.of(head), ImmutableList.of(),
+                        Optional.of("fingerprint"), LocalRun.Status.RUNNING, STARTED_AT, Optional.empty(), OptionalInt.empty(), Optional.empty(), false, OptionalLong.empty(),
+                        ImmutableList.of(), Optional.empty(), Optional.of("older-launch"), false, 0))
                 .finished(Status.PASSED, NOW, OptionalInt.of(0), Optional.empty(), ImmutableList.of(), false, OptionalLong.of(0))
                 .withTreeUnverified(true), "done");
 
@@ -368,8 +372,10 @@ class TestLocalRunService
     @Test
     void historyReadsAndStopsStayBoundToTheOwningTask()
     {
-        LocalRun run = runs.insert(LocalRun.started("live", worktree.taskId().toString(), WORKSPACE_ID, 1, TEST_PATH, "demo.TestCode", Optional.empty(),
-                Optional.of("core"), "retained run", head, ImmutableList.of(), "fingerprint", "launch", STARTED_AT));
+        LocalRun run = runs.insert(new LocalRun("live", worktree.taskId().toString(), WORKSPACE_ID, 1, LocalRun.Initiator.USER, LocalRun.Scope.CLASS, Optional.of(TEST_PATH),
+                Optional.of("demo.TestCode"), Optional.empty(), Optional.of("core"), "retained run", Optional.of(head), ImmutableList.of(), Optional.of("fingerprint"),
+                LocalRun.Status.RUNNING, STARTED_AT, Optional.empty(), OptionalInt.empty(), Optional.empty(), false, OptionalLong.empty(), ImmutableList.of(), Optional.empty(),
+                Optional.of("launch"), false, 0));
         LocalRunService.OutputChunk chunk = new LocalRunService.OutputChunk("live output", 11, 0, false);
         when(executions.output(run, 0)).thenReturn(Optional.of(chunk));
         when(executions.stop(run)).thenReturn(run);

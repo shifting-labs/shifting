@@ -39,6 +39,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -105,9 +107,10 @@ class TestTaskCodeController
     void listsAndStopsTaskRunsAndReadsOutput()
             throws Exception
     {
-        LocalRun run = LocalRun.started("run-1", "task-1", "workspace-1", 1, "src/test/java/TestCode.java", "TestCode", Optional.empty(), Optional.empty(),
-                "./mvnw -B -Dtest=TestCode -Dsurefire.failIfNoSpecifiedTests=false test", HEAD, ImmutableList.of(), "fingerprint", "launch-1",
-                Instant.parse("2026-09-15T10:00:00.123Z"));
+        LocalRun run = new LocalRun("run-1", "task-1", "workspace-1", 1, LocalRun.Initiator.USER, LocalRun.Scope.CLASS, Optional.of("src/test/java/TestCode.java"),
+                Optional.of("TestCode"), Optional.empty(), Optional.empty(), "./mvnw -B -Dtest=TestCode -Dsurefire.failIfNoSpecifiedTests=false test", Optional.of(HEAD),
+                ImmutableList.of(), Optional.of("fingerprint"), LocalRun.Status.RUNNING, Instant.parse("2026-09-15T10:00:00.123Z"), Optional.empty(), OptionalInt.empty(),
+                Optional.empty(), false, OptionalLong.empty(), ImmutableList.of(), Optional.empty(), Optional.of("launch-1"), false, 0);
         when(localRuns.list(HOST)).thenReturn(ImmutableList.of(run));
         when(localRuns.stop(HOST, "run-1")).thenReturn(run);
         when(localRuns.output(HOST, "run-1", 5)).thenReturn(new LocalRunService.OutputChunk("tail", 9, 0, false));

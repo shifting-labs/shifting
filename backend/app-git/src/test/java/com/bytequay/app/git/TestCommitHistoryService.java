@@ -112,7 +112,7 @@ class TestCommitHistoryService
                 "2026-08-22T01:00:00Z",
                 Optional.of(42),
                 Optional.of("Example pull request")));
-        assertThat(snapshot.refresh()).isEqualTo(CommitRefreshStatus.idle(WORKSPACE_ID));
+        assertThat(snapshot.refresh()).isEqualTo(new CommitRefreshStatus(WORKSPACE_ID, CommitRefreshStatus.State.IDLE, Optional.empty(), Optional.empty(), Optional.empty()));
         InOrder readOrder = inOrder(store, git);
         readOrder.verify(store).findRefreshMetadata(WORKSPACE_ID);
         readOrder.verify(git).log(REPOSITORY, "origin/feature", 300);

@@ -62,12 +62,6 @@ public record AssistantAssessment(String id, Optional<String> conversationId, St
         return assessed(report, result);
     }
 
-    public AssistantAssessment published(AssistantItem item)
-    {
-        checkArgument(item.id().equals(id) && conversationId.equals(Optional.of(item.conversationId())), "assessment item does not match");
-        return assessed(item.report().orElseThrow(), State.PUBLISHED);
-    }
-
     public AssistantAssessment assessed(AssistantReport result, State resultState)
     {
         return new AssistantAssessment(id, conversationId, taskId, fingerprint, at, sourceLine, result, context, interpret, requested, resultState);

@@ -343,8 +343,8 @@ class TestAppNoticeService
         assertThat(service.alerts()).singleElement().satisfies(alert ->
                 assertThat(alert.delivery()).isEqualTo(AssistantReport.Delivery.PASSIVE));
         String source = notice.summaryLine();
-        AssistantReport report = new AssistantReport(AssistantReport.State.RESULT_READY, notice.id(),
-                AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", task.id().toString())).assessed("The fix passed its observed checks.");
+        AssistantReport report = new AssistantReport(AssistantReport.State.RESULT_READY, notice.id(), AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", task.id().toString()),
+                Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of(), Optional.empty()).assessed("The fix passed its observed checks.");
         AssistantItem item = new AssistantItem("assessment", "conversation", NOW, AssistantItem.Kind.REPORT, source, ImmutableList.of(), Optional.empty(),
                 Optional.empty(), ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(report), Optional.empty());
         AssistantAssessment job = new AssistantAssessment(item.id(), item.conversationId(), task.id().toString(), "fingerprint", item, "Fix recovery", true, false,
@@ -355,7 +355,7 @@ class TestAppNoticeService
         when(follows.result(task.id().toString(), notice.id(), source)).thenReturn(Optional.of(job.ended(AssistantAssessment.State.QUIET)));
         assertThat(service.alerts()).singleElement().satisfies(alert ->
                 assertThat(alert.delivery()).isEqualTo(AssistantReport.Delivery.PASSIVE));
-        when(follows.result(task.id().toString(), notice.id(), source)).thenReturn(Optional.of(job.published(item)));
+        when(follows.result(task.id().toString(), notice.id(), source)).thenReturn(Optional.of(job.assessed(report, AssistantAssessment.State.PUBLISHED)));
         assertThat(service.alerts()).singleElement().satisfies(alert -> {
             assertThat(alert.id()).isEqualTo(notice.id());
             assertThat(alert.message()).isEqualTo("The fix passed its observed checks.");
@@ -378,7 +378,8 @@ class TestAppNoticeService
         assertThat(service.alerts()).singleElement().satisfies(alert ->
                 assertThat(alert.delivery()).isEqualTo(AssistantReport.Delivery.PASSIVE));
 
-        AssistantReport report = new AssistantReport(AssistantReport.State.RESULT_READY, notice.id(), AgendaTarget.of(AgendaTarget.Kind.REVIEW, "workspace", review.id()));
+        AssistantReport report = new AssistantReport(AssistantReport.State.RESULT_READY, notice.id(), AgendaTarget.of(AgendaTarget.Kind.REVIEW, "workspace", review.id()),
+                Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of(), Optional.empty());
         AssistantAssessment job = new AssistantAssessment("review-assessment", Optional.empty(), task.id().toString(), "fingerprint", NOW,
                 notice.summaryLine(), report, "Review changes to my lines", true, false, AssistantAssessment.State.QUEUED);
         when(follows.result(task.id().toString(), notice.id(), notice.summaryLine())).thenReturn(Optional.of(job));
@@ -440,7 +441,8 @@ class TestAppNoticeService
                 ImmutableList.of(), ReviewFinding.Origin.AUTOMATIC, Optional.empty());
         when(reviews.listFindings(review.id())).thenReturn(ImmutableList.of(finding));
         AppNotice original = service.current(ImmutableList.of(task.id())).getFirst();
-        AssistantReport warning = new AssistantReport(AssistantReport.State.RESULT_READY, original.id(), AgendaTarget.of(AgendaTarget.Kind.REVIEW, "workspace", review.id()))
+        AssistantReport warning = new AssistantReport(AssistantReport.State.RESULT_READY, original.id(), AgendaTarget.of(AgendaTarget.Kind.REVIEW, "workspace", review.id()),
+                Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of(), Optional.empty())
                 .assessed("Review the stale recovery state before approving.");
         AssistantAssessment published = new AssistantAssessment("warning", Optional.empty(), task.id().toString(), "fingerprint", NOW,
                 original.summaryLine(), warning, "Review changes to my lines", true, false, AssistantAssessment.State.PUBLISHED);
@@ -452,7 +454,8 @@ class TestAppNoticeService
         assertThat(resolved.id()).isNotEqualTo(original.id());
         assertThat(service.alerts()).singleElement().satisfies(alert ->
                 assertThat(alert.delivery()).isEqualTo(AssistantReport.Delivery.PASSIVE));
-        AssistantReport noAction = new AssistantReport(AssistantReport.State.RESULT_READY, resolved.id(), warning.target()).assessed("The finding has already been resolved.");
+        AssistantReport noAction = new AssistantReport(AssistantReport.State.RESULT_READY, resolved.id(), warning.target(), Optional.empty(), Optional.empty(), ImmutableList.of(),
+                ImmutableList.of(), Optional.empty()).assessed("The finding has already been resolved.");
         AssistantAssessment quiet = new AssistantAssessment("resolved", Optional.empty(), task.id().toString(), "resolved-fingerprint", NOW.plusSeconds(20),
                 resolved.summaryLine(), noAction, "Review changes to my lines", true, false, AssistantAssessment.State.QUIET);
         when(follows.result(task.id().toString(), resolved.id(), resolved.summaryLine())).thenReturn(Optional.of(quiet));
@@ -487,7 +490,8 @@ class TestAppNoticeService
         AppNotice carried = service.current(ImmutableList.of(task.id())).getFirst();
         assertThat(carried.id()).startsWith("review-result:run:0:");
         assertThat(carried.turnId()).isEmpty();
-        AssistantReport report = new AssistantReport(AssistantReport.State.RESULT_READY, carried.id(), AgendaTarget.of(AgendaTarget.Kind.REVIEW, "workspace", review.id()));
+        AssistantReport report = new AssistantReport(AssistantReport.State.RESULT_READY, carried.id(), AgendaTarget.of(AgendaTarget.Kind.REVIEW, "workspace", review.id()),
+                Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of(), Optional.empty());
         AssistantAssessment quiet = new AssistantAssessment("carried-assessment", Optional.empty(), task.id().toString(), "fingerprint", NOW,
                 carried.summaryLine(), report, "Review changes to my lines", true, false, AssistantAssessment.State.QUIET);
         when(follows.result(task.id().toString(), carried.id(), carried.summaryLine())).thenReturn(Optional.of(quiet));
@@ -647,8 +651,8 @@ class TestAppNoticeService
             assertThat(alert.message()).isEqualTo("Opened draft PR #58.");
         });
         AppNotice notice = service.current().getFirst();
-        AssistantReport report = new AssistantReport(AssistantReport.State.RESULT_READY, notice.id(),
-                AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", task.id().toString())).assessed("It opened draft PR #58 for the parser.");
+        AssistantReport report = new AssistantReport(AssistantReport.State.RESULT_READY, notice.id(), AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", task.id().toString()),
+                Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of(), Optional.empty()).assessed("It opened draft PR #58 for the parser.");
         AssistantAssessment read = new AssistantAssessment("read", Optional.empty(), task.id().toString(), "fingerprint", NOW, notice.summaryLine(), report, "", true, false,
                 AssistantAssessment.State.QUIET);
         when(follows.result(task.id().toString(), notice.id(), notice.summaryLine())).thenReturn(Optional.of(read));
@@ -665,7 +669,8 @@ class TestAppNoticeService
                 .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(10));
         show(task, stopped);
         AppNotice notice = service.current().getFirst();
-        AssistantReport read = new AssistantReport(AssistantReport.State.RESULT_READY, notice.id(), AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", task.id().toString()))
+        AssistantReport read = new AssistantReport(AssistantReport.State.RESULT_READY, notice.id(), AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", task.id().toString()),
+                Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of(), Optional.empty())
                 .assessed("The description still shows the first benchmark numbers.").suggesting(ImmutableList.of("Update the description", "Leave it"))
                 .delivered(AssistantReport.Delivery.INTERRUPT, "It stopped for the user's choice.");
         AssistantAssessment needs = new AssistantAssessment("read", Optional.empty(), task.id().toString(), "fingerprint", NOW, notice.summaryLine(), read, "", true, false,

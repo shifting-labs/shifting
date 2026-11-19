@@ -793,8 +793,10 @@ class TestAssistantConversation
         results.add(slow);
         assistant.send(C1, "first", ImmutableList.of(), Optional.empty(), "key-1");
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(prompts).hasSize(1));
-        store.add(AssistantItem.report(C1, now.get(), "New result during inference",
-                new AssistantReport(AssistantReport.State.RESULT_READY, "finished:t1", STARTED)));
+        store.add(new AssistantItem(UUID.randomUUID().toString(), C1, now.get(), AssistantItem.Kind.REPORT, "New result during inference", ImmutableList.of(), Optional.empty(),
+                Optional.empty(), ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.of(new AssistantReport(AssistantReport.State.RESULT_READY, "finished:t1", STARTED, Optional.empty(), Optional.empty(), ImmutableList.of(),
+                        ImmutableList.of(), Optional.empty())), Optional.empty()));
         slow.complete(completed("First reply"));
         waitForReply();
 
@@ -821,8 +823,10 @@ class TestAssistantConversation
         Instant asked = now.get();
         store.save(AssistantConversation.start(C1, "fix the flaky test", asked));
         store.add(AssistantItem.user(C1, asked, "fix the flaky test", ImmutableList.of(), Optional.empty(), "key-1"));
-        AssistantItem ready = AssistantItem.report(C1, asked.plusSeconds(300), "“Fix the flaky test” is ready",
-                new AssistantReport(AssistantReport.State.RESULT_READY, "finished:t1", STARTED));
+        AssistantItem ready = new AssistantItem(UUID.randomUUID().toString(), C1, asked.plusSeconds(300), AssistantItem.Kind.REPORT, "“Fix the flaky test” is ready",
+                ImmutableList.of(), Optional.empty(), Optional.empty(), ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.of(new AssistantReport(AssistantReport.State.RESULT_READY, "finished:t1", STARTED, Optional.empty(), Optional.empty(), ImmutableList.of(),
+                        ImmutableList.of(), Optional.empty())), Optional.empty());
         store.add(ready);
         now.set(asked.plusSeconds(400));
         when(actions.reply(C1, new TaskId(UUID.fromString(STARTED_ID)), "also update the README", "reply-1")).thenAnswer(call -> AssistantItem.receipt(C1, now.get(),
@@ -927,8 +931,10 @@ class TestAssistantConversation
         assertThat(agent.opened()).isEmpty();
 
         now.set(now.get().plusSeconds(120));
-        AssistantItem result = AssistantItem.report(C1, now.get(), "The task result is ready",
-                new AssistantReport(AssistantReport.State.RESULT_READY, "finished:t1", STARTED));
+        AssistantItem result = new AssistantItem(UUID.randomUUID().toString(), C1, now.get(), AssistantItem.Kind.REPORT, "The task result is ready", ImmutableList.of(),
+                Optional.empty(), Optional.empty(), ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.of(new AssistantReport(AssistantReport.State.RESULT_READY, "finished:t1", STARTED, Optional.empty(), Optional.empty(), ImmutableList.of(),
+                        ImmutableList.of(), Optional.empty())), Optional.empty());
         doAnswer(call -> {
             call.<Consumer<AssistantItem>>getArgument(0).accept(result);
             return null;

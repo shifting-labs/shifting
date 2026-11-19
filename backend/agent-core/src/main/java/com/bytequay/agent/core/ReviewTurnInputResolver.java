@@ -26,8 +26,6 @@ import static java.util.Objects.requireNonNull;
 @FunctionalInterface
 public interface ReviewTurnInputResolver
 {
-    ReviewTurnInputResolver NONE = (task, turn, message) -> message;
-
     /**
      * Composes the provider input after turn acceptance, including when queued input starts or resumes.
      *
