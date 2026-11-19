@@ -75,7 +75,7 @@ public record CiHeadSnapshot(
 
     public boolean pending()
     {
-        return runs.stream().anyMatch(run -> !"completed".equals(run.status()))
+        return runs.stream().anyMatch(run -> !run.completed())
                 || jobs().stream().anyMatch(CiJob::pending);
     }
 
@@ -83,7 +83,7 @@ public record CiHeadSnapshot(
     {
         // A successful run vouches for its own jobs, so a provider may leave them unread.
         return !runs.isEmpty()
-                && runs.stream().allMatch(run -> "completed".equals(run.status()) && isPassingConclusion(run.conclusion())
+                && runs.stream().allMatch(run -> run.completed() && isPassingConclusion(run.conclusion())
                         && (!run.jobs().isEmpty() || run.conclusion().equals(Optional.of("success"))))
                 && jobs().stream().allMatch(CiJob::passing);
     }

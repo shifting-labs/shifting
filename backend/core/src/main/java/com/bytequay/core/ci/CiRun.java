@@ -45,4 +45,9 @@ public record CiRun(long id, long definitionId, String name, int attempt, String
         checkArgument(jobs.size() <= 1000, "jobs exceeds 1000 values");
         checkArgument(jobs.stream().allMatch(job -> job.runId() == id && job.attempt() <= attempt), "job does not belong to this run attempt");
     }
+
+    public boolean completed()
+    {
+        return "completed".equals(status);
+    }
 }

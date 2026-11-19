@@ -182,7 +182,7 @@ public final class GitLabPullRequestCi
             return new CiRerunResult(OBSOLETE, "Pipeline no longer matches the journaled failed attempt");
         }
         CiRun run = run(target, request.sha(), pipeline, OptionalInt.of(number));
-        if (run.attempt() != command.previousAttempt() || !"completed".equals(run.status()) || !failed(run.conclusion())) {
+        if (run.attempt() != command.previousAttempt() || !run.completed() || !failed(run.conclusion())) {
             return new CiRerunResult(OBSOLETE, "Pipeline no longer matches the journaled failed attempt");
         }
         try {
