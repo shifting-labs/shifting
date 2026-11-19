@@ -24,6 +24,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -55,6 +57,7 @@ import static java.util.Objects.requireNonNull;
 @Service
 public class CompanionRequestService
 {
+    private static final Logger log = LoggerFactory.getLogger(CompanionRequestService.class);
     private static final byte[] DOMAIN = "ByteQuay.remoteRequest.v1\n".getBytes(StandardCharsets.UTF_8);
     private final CompanionPairingService pairing;
     private final CompanionRequestStore store;
@@ -161,6 +164,7 @@ public class CompanionRequestService
                 });
             }
             catch (IllegalArgumentException | IllegalStateException | ResponseStatusException refused) {
+                log.warn("Rejected companion request {} before dispatch", id, refused);
                 ledger.settle(id, CompanionRequest.State.REJECTED,
                         "The request expired or this phone is no longer paired. Send a new request after checking the Mac.", Optional.empty());
                 return;
@@ -170,9 +174,14 @@ public class CompanionRequestService
                 ledger.settle(id, outcome.uncertain() ? CompanionRequest.State.UNCERTAIN : CompanionRequest.State.COMPLETED, outcome.message(), Optional.of(outcome.result()));
             }
             catch (CompanionCommandExecutor.Refused refused) {
+                // A refusal with a cause puts a user-facing message over an unexpected failure.
+                if (refused.getCause() != null) {
+                    log.warn("Refused companion request {}", id, refused);
+                }
                 ledger.settle(id, CompanionRequest.State.REJECTED, refused.getMessage(), Optional.empty());
             }
             catch (RuntimeException unknown) {
+                log.warn("Companion request {} has an unconfirmed outcome", id, unknown);
                 ledger.settle(id, CompanionRequest.State.UNCERTAIN,
                         "The outcome was not confirmed. Check the task or pull request before sending another request.", Optional.empty());
             }

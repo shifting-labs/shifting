@@ -149,6 +149,11 @@ public class CompanionCommandExecutor
         {
             super(message);
         }
+
+        Refused(String message, Throwable cause)
+        {
+            super(message, cause);
+        }
     }
 
     public Outcome execute(Request request, CompanionRequest accepted)
@@ -209,7 +214,7 @@ public class CompanionCommandExecutor
         }
         catch (RuntimeException failure) {
             if (!effectStarted.get()) {
-                throw new Refused("The task could not start; check pairing and model readiness on the Mac");
+                throw new Refused("The task could not start; check pairing and model readiness on the Mac", failure);
             }
             throw new IllegalStateException("Task start needs checking on the Mac; it will not be repeated", failure);
         }
@@ -237,7 +242,7 @@ public class CompanionCommandExecutor
         }
         catch (RuntimeException failure) {
             if (!effectStarted.get()) {
-                throw new Refused("The work item could not start; refresh its source and model readiness on the Mac");
+                throw new Refused("The work item could not start; refresh its source and model readiness on the Mac", failure);
             }
             // Jira may already have transitioned, or task/source admission may have committed. Never classify that as a safe refusal.
             throw new IllegalStateException("Work item start needs checking on the Mac; it will not be repeated", failure);
@@ -488,7 +493,7 @@ public class CompanionCommandExecutor
             return operation.get();
         }
         catch (RuntimeException unavailable) {
-            throw new Refused(reason);
+            throw new Refused(reason, unavailable);
         }
     }
 }

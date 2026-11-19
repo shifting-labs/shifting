@@ -899,8 +899,9 @@ public final class DefaultAgentTurnService
             try {
                 reviewTurnInput.delivered(task, turnStore.require(accepted.id()));
             }
-            catch (RuntimeException ignored) {
+            catch (RuntimeException failure) {
                 // Provider delivery is already durable; usage projection may be retried from the saved offer.
+                log.warn("Delivery of turn {} was not reported to the reference resolver", accepted.id(), failure);
             }
             return new Launch(accepted, started, Optional.empty());
         }

@@ -30,6 +30,8 @@ import com.bytequay.core.store.AssistantDelivery;
 import com.bytequay.core.store.AssistantStore;
 import com.bytequay.core.store.CompanionRequestStore;
 import com.bytequay.core.store.WorkItemStore;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -48,6 +50,8 @@ import static java.util.Objects.requireNonNull;
 @Service
 public class CompanionRequestReconciler
 {
+    private static final Logger log = LoggerFactory.getLogger(CompanionRequestReconciler.class);
+
     private final CompanionRequestStore requests;
     private final CompanionRequestLedger ledger;
     private final AssistantStore assistant;
@@ -83,6 +87,7 @@ public class CompanionRequestReconciler
             }
             catch (RuntimeException unavailable) {
                 // A local read or persistence failure preserves the protected receipt for a later check.
+                log.warn("Could not check companion request {}", request.id(), unavailable);
             }
             cursor = request.id();
         }

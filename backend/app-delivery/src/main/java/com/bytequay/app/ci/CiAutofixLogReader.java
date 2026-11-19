@@ -29,6 +29,8 @@ import com.bytequay.core.ci.CiStep;
 import com.bytequay.core.hosting.HostingTarget;
 import com.bytequay.core.hosting.PullRequestCi;
 import com.google.common.hash.Hashing;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
@@ -49,6 +51,7 @@ import static java.util.Objects.requireNonNull;
 @Component
 final class CiAutofixLogReader
 {
+    private static final Logger log = LoggerFactory.getLogger(CiAutofixLogReader.class);
     private static final int MAXIMUM_FAILURES = 50;
     private static final int LOG_DOWNLOAD_CONCURRENCY = 4;
     private static final int MAXIMUM_LOG_BYTES = 1024 * 1024;
@@ -68,30 +71,25 @@ final class CiAutofixLogReader
     {
         requireNonNull(taskId, "taskId is null");
         requireNonNull(turnId, "turnId is null");
-        String result = null;
         // Newest first: the turn just ended, so its answer sits at the end of a log that can be far longer than the bound.
         OptionalLong before = OptionalLong.empty();
         try {
-            for (int pageNumber = 0; pageNumber < MAXIMUM_EVENT_PAGES && result == null; pageNumber++) {
+            for (int pageNumber = 0; pageNumber < MAXIMUM_EVENT_PAGES; pageNumber++) {
                 AgentHistoryPage page = eventService.readHistory(taskId, before, OptionalLong.empty());
-                result = page.events().reversed().stream()
+                Optional<String> answer = page.events().reversed().stream()
                         .filter(envelope -> envelope.turnId().filter(turnId::equals).isPresent())
                         .flatMap(envelope -> envelope.rootAnswer().stream())
-                        .findFirst()
-                        .orElse(null);
-                if (page.beforeCursor().isEmpty()) {
-                    break;
+                        .findFirst();
+                if (answer.isPresent() || page.beforeCursor().isEmpty()) {
+                    return answer.map(String::strip).filter(text -> !text.isEmpty()).map(text -> truncate(text, MAXIMUM_NOTE_CHARACTERS, "…"));
                 }
                 before = page.beforeCursor();
             }
         }
-        catch (RuntimeException ignored) {
-            return Optional.empty();
+        catch (RuntimeException failure) {
+            log.warn("Could not read the final message of turn {}", turnId, failure);
         }
-        if (result == null || result.isBlank()) {
-            return Optional.empty();
-        }
-        return Optional.of(truncate(result.strip(), MAXIMUM_NOTE_CHARACTERS, "…"));
+        return Optional.empty();
     }
 
     List<FailureEvidence> readFailures(TaskId taskId, HostingTarget target, PullRequestCi ci, CiHeadSnapshot snapshot)
