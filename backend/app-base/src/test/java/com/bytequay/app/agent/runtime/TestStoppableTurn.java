@@ -17,6 +17,7 @@ import io.github.shiftinglabs.codej.Turn;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -37,6 +38,24 @@ class TestStoppableTurn
         verify(turn, times(1)).interrupt();
         assertThat(stoppable.began()).isTrue();
         assertThat(stoppable.stopped()).isTrue();
+    }
+
+    @Test
+    void stopRunsItsStepAfterStoppedTurnsTrueAndBeforeTheInterrupt()
+    {
+        StoppableTurn stoppable = new StoppableTurn();
+        Turn turn = mock(Turn.class);
+        Runnable beforeInterrupt = mock(Runnable.class);
+        stoppable.started(turn);
+
+        stoppable.stop(() -> {
+            assertThat(stoppable.stopped()).isTrue();
+            beforeInterrupt.run();
+        });
+
+        var order = inOrder(beforeInterrupt, turn);
+        order.verify(beforeInterrupt).run();
+        order.verify(turn).interrupt();
     }
 
     @Test
