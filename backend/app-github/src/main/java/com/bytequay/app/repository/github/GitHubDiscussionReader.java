@@ -41,8 +41,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -104,14 +104,16 @@ final class GitHubDiscussionReader
 
     List<PrReaction> fetchPrDescriptionReactions(String pat, PullRequestRef pr)
     {
-        GitHubIssueReactionsResponse response = translating(() -> get(gitHubRestClient, pat, "/repos/{owner}/{repo}/issues/{number}", pr.owner(), pr.repo(), pr.number())
+        Optional<GitHubIssueReactionsResponse> response = Optional.ofNullable(translating(() -> get(gitHubRestClient, pat, "/repos/{owner}/{repo}/issues/{number}",
+                        pr.owner(), pr.repo(), pr.number())
                 .retrieve()
-                .body(GitHubIssueReactionsResponse.class));
-        if (response == null || toReactions(response.reactions(), null).isEmpty()) {
+                .body(GitHubIssueReactionsResponse.class)));
+        if (response.isEmpty() || toReactions(response.orElseThrow().reactions(), Optional.empty()).isEmpty()) {
             return ImmutableList.of();
         }
-        Map<String, Set<String>> viewerReactions = fetchViewerReactions(pat, Optional.ofNullable(response.nodeId()).stream().toList());
-        return toReactions(response.reactions(), viewerReactions.get(response.nodeId()));
+        Optional<String> nodeId = response.orElseThrow().nodeId();
+        Map<String, Set<String>> viewerReactions = fetchViewerReactions(pat, nodeId.stream().toList());
+        return toReactions(response.orElseThrow().reactions(), nodeId.map(viewerReactions::get));
     }
 
     List<PrReviewState> fetchPrReviews(String pat, PullRequestRef pr) {
@@ -122,7 +124,7 @@ final class GitHubDiscussionReader
                         pr.owner(),
                         pr.repo(),
                         pr.number()).stream()
-                .filter(r -> r.user() != null)
+                .filter(review -> review.user().isPresent())
                 .map(GitHubReview::toReviewState)
                 .collect(toImmutableList());
     }
@@ -138,16 +140,16 @@ final class GitHubDiscussionReader
                 .paginate(pat, "/repos/{owner}/{repo}/issues/{number}/timeline",
                         new ParameterizedTypeReference<List<GitHubTimelineEvent>>() {}, pr.owner(), pr.repo(), pr.number());
         Map<String, PrMergeQueueRemoval> removals = new GitHubMergeQueueTimeline(graphQlRestClient).read(pat, events.stream()
-                .filter(event -> "removed_from_merge_queue".equals(event.event()))
-                .map(GitHubTimelineEvent::nodeId).filter(Objects::nonNull).distinct().toList());
+                .filter(GitHubTimelineEvent::removedFromMergeQueue)
+                .flatMap(event -> event.nodeId().stream()).distinct().toList());
         List<PrTimelineEvent> timeline = events.stream()
                 .map(event -> {
                     PrTimelineEvent mapped = toTimelineEvent(event, pr.owner());
-                    if (!"removed_from_merge_queue".equals(event.event())) {
+                    if (!event.removedFromMergeQueue()) {
                         return mapped;
                     }
                     return new PrTimelineEvent(mapped.remoteId(), mapped.event(), mapped.actor(), mapped.timestamp(), mapped.body(),
-                            PrTimelinePayload.builder(mapped.payload()).mergeQueueRemoval(removals.get(event.nodeId())).build(), mapped.localEventKey());
+                            PrTimelinePayload.builder(mapped.payload()).mergeQueueRemoval(event.nodeId().map(removals::get).orElse(null)).build(), mapped.localEventKey());
                 })
                 .collect(toImmutableList());
         if (timeline.stream().noneMatch(event -> "reviewed".equals(event.event()))) {
@@ -182,15 +184,11 @@ final class GitHubDiscussionReader
                 }
                 """;
         Map<Long, GitHubReviewsResponse.Review> out = new LinkedHashMap<>();
-        forEachGraphQlPage(pat, pr, query, GitHubReviewsResponse.class, data -> Optional.ofNullable(data.repository())
-                .map(GitHubReviewsResponse.Repository::pullRequest)
-                .map(GitHubReviewsResponse.PullRequest::reviews)
-                .map(reviews -> {
-                    for (GitHubReviewsResponse.Review review : Optional.ofNullable(reviews.nodes()).orElse(ImmutableList.of())) {
-                        if (review.databaseId() != null) {
-                            out.put(review.databaseId(), review);
-                        }
-                    }
+        forEachGraphQlPage(pat, pr, query, GitHubReviewsResponse.class, data -> data.repository()
+                .flatMap(GitHubReviewsResponse.Repository::pullRequest)
+                .flatMap(GitHubReviewsResponse.PullRequest::reviews)
+                .flatMap(reviews -> {
+                    reviews.nodes().forEach(review -> review.databaseId().ifPresent(id -> out.put(id, review)));
                     return reviews.pageInfo();
                 }));
         return ImmutableMap.copyOf(out);
@@ -214,13 +212,14 @@ final class GitHubDiscussionReader
             variables.put("owner", pr.owner());
             variables.put("repo", pr.repo());
             variables.put("number", pr.number());
+            // The first page asks with an explicit null cursor.
             variables.put("after", cursor.orElse(null));
             GraphQlResponse<D> response = graphqlData(graphql(graphQlRestClient, pat, query, variables), dataType);
             if (!response.errors().isEmpty()) {
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub could not read pull request #" + pr.number() + ": "
                         + response.errors().getFirst().message().orElse(""));
             }
-            cursor = response.data().flatMap(page).filter(GitHubReviewThreadsResponse.PageInfo::hasNextPage).map(GitHubReviewThreadsResponse.PageInfo::endCursor);
+            cursor = response.data().flatMap(page).filter(GitHubReviewThreadsResponse.PageInfo::hasNextPage).flatMap(GitHubReviewThreadsResponse.PageInfo::endCursor);
             if (cursor.isEmpty()) {
                 break;
             }
@@ -230,7 +229,6 @@ final class GitHubDiscussionReader
     private Map<String, Set<String>> fetchViewerReactions(String pat, List<String> nodeIds)
     {
         List<String> ids = nodeIds.stream()
-                .filter(Objects::nonNull)
                 .filter(id -> !id.isBlank())
                 .distinct()
                 .collect(toImmutableList());
@@ -256,30 +254,23 @@ final class GitHubDiscussionReader
             catch (RestClientException ignored) {
                 continue;
             }
-            List<ViewerReactionNode> nodes = response.data()
-                    .map(ViewerReactionsData::nodes)
-                    .orElse(ImmutableList.of());
-            for (ViewerReactionNode node : nodes) {
-                if (node == null || node.id() == null || node.reactionGroups() == null
-                        || node.reactionGroups().stream().anyMatch(group -> group == null || group.viewerHasReacted() == null)) {
-                    continue;
-                }
-                Set<String> selected = node.reactionGroups().stream()
-                        .filter(group -> Boolean.TRUE.equals(group.viewerHasReacted()))
-                        .map(group -> reactionContent(group.content()))
-                        .filter(content -> !content.isBlank())
-                        .collect(ImmutableSet.toImmutableSet());
-                out.put(node.id(), selected);
-            }
+            // GitHub answers null for an id it cannot resolve, and a reaction state it cannot read leaves the node's selection unknown.
+            response.data().map(ViewerReactionsData::nodes).orElse(ImmutableList.of()).stream().flatMap(Optional::stream)
+                    .filter(node -> node.id().isPresent() && node.reactionGroups().filter(groups -> groups.stream().allMatch(ViewerReactionGroup::known)).isPresent())
+                    .forEach(node -> out.put(node.id().orElseThrow(), node.reactionGroups().orElseThrow().stream().flatMap(Optional::stream)
+                            .filter(group -> group.viewerHasReacted().orElseThrow())
+                            .map(group -> reactionContent(group.content()))
+                            .filter(content -> !content.isBlank())
+                            .collect(ImmutableSet.toImmutableSet())));
         }
         return ImmutableMap.copyOf(out);
     }
 
     private static PrTimelineEvent withReview(PrTimelineEvent event, GitHubReviewsResponse.Review review)
     {
-        List<PrReaction> reactions = Optional.ofNullable(review.reactionGroups()).orElse(ImmutableList.of()).stream()
-                .filter(group -> group.users() != null && group.users().totalCount() > 0)
-                .map(group -> new PrReaction(reactionContent(group.content()), group.users().totalCount(), group.viewerHasReacted()))
+        List<PrReaction> reactions = review.reactionGroups().stream()
+                .filter(group -> group.users().filter(users -> users.totalCount() > 0).isPresent())
+                .map(group -> new PrReaction(reactionContent(group.content()), group.users().orElseThrow().totalCount(), group.viewerHasReacted()))
                 .collect(toImmutableList());
         PrTimelinePayload.Builder payload = PrTimelinePayload.builder(event.payload()).authorCanPush(review.authorCanPushToRepository());
         if (!reactions.isEmpty()) {
@@ -295,12 +286,12 @@ final class GitHubDiscussionReader
                 event.localEventKey());
     }
 
-    private static String reactionContent(String content)
+    private static String reactionContent(Optional<String> content)
     {
-        return switch (Optional.ofNullable(content).orElse("")) {
+        return switch (content.orElse("")) {
             case "THUMBS_UP" -> "+1";
             case "THUMBS_DOWN" -> "-1";
-            default -> content == null ? "" : content.toLowerCase(java.util.Locale.ROOT);
+            default -> content.orElse("").toLowerCase(Locale.ROOT);
         };
     }
 
@@ -314,28 +305,28 @@ final class GitHubDiscussionReader
                 pr.number());
         Map<String, Set<String>> viewerReactions = fetchViewerReactions(
                 pat,
-                comments.stream().filter(comment -> !toReactions(comment.reactions(), null).isEmpty()).map(GitHubIssueComment::nodeId).toList());
+                comments.stream().filter(comment -> !toReactions(comment.reactions(), Optional.empty()).isEmpty()).flatMap(comment -> comment.nodeId().stream()).toList());
         return comments.stream()
-                .map(comment -> toCommentedTimelineEvent(comment, viewerReactions.get(comment.nodeId())))
+                .map(comment -> toCommentedTimelineEvent(comment, comment.nodeId().map(viewerReactions::get)))
                 .collect(toImmutableList());
     }
 
     static PrTimelineEvent toCommentedTimelineEvent(GitHubIssueComment c) {
-        return toCommentedTimelineEvent(c, null);
+        return toCommentedTimelineEvent(c, Optional.empty());
     }
 
-    private static PrTimelineEvent toCommentedTimelineEvent(GitHubIssueComment c, Set<String> viewerReactions)
+    private static PrTimelineEvent toCommentedTimelineEvent(GitHubIssueComment c, Optional<Set<String>> viewerReactions)
     {
-        GitHubUser user = c.user();
+        Optional<GitHubUser> user = c.user();
         return new PrTimelineEvent(
                 c.id(),
                 "commented",
-                Optional.ofNullable(user).map(GitHubUser::login).orElse(null),
+                user.map(GitHubUser::login).orElse(null),
                 c.createdAt(),
                 c.body(),
                 PrTimelinePayload.builder()
-                        .actorAvatarUrl(Optional.ofNullable(user).map(GitHubUser::avatarUrl).orElse(null))
-                        .actorBot(user != null && "Bot".equalsIgnoreCase(user.type()))
+                        .actorAvatarUrl(user.map(GitHubUser::avatarUrl).orElse(null))
+                        .actorBot(user.filter(GitHubUser::bot).isPresent())
                         .htmlUrl(c.htmlUrl())
                         .reactions(toReactions(c.reactions(), viewerReactions))
                         .build(),
@@ -344,68 +335,50 @@ final class GitHubDiscussionReader
 
     private static PrTimelineEvent toTimelineEvent(GitHubTimelineEvent event, String owner)
     {
-        String type = Optional.ofNullable(event.event()).orElse("");
-        String actor = switch (type) {
-            case "committed" -> Optional.ofNullable(event.author())
-                    .map(GitHubTimelineEvent.Author::name)
-                    .orElse(null);
-            case "reviewed" -> Optional.ofNullable(event.user())
-                    .map(GitHubUser::login)
-                    .orElse(null);
-            default -> Optional.ofNullable(event.actor())
-                    .map(GitHubUser::login)
-                    .orElseGet(() -> Optional.ofNullable(event.user())
-                            .map(GitHubUser::login)
-                            .orElse(null));
+        String type = event.event().orElse("");
+        Optional<String> actor = switch (type) {
+            case "committed" -> event.author().map(GitHubTimelineEvent.Author::name);
+            case "reviewed" -> event.user().map(GitHubUser::login);
+            default -> event.actor().map(GitHubUser::login).or(() -> event.user().map(GitHubUser::login));
         };
         // GitHub's committed timeline row has no created_at; committer time keeps rewritten commits near their push.
         Instant timestamp = switch (type) {
-            case "committed" -> Optional.ofNullable(event.committer())
-                    .map(GitHubTimelineEvent.Author::date)
-                    .or(() -> Optional.ofNullable(event.author()).map(GitHubTimelineEvent.Author::date))
+            case "committed" -> event.committer().map(GitHubTimelineEvent.Author::date)
+                    .or(() -> event.author().map(GitHubTimelineEvent.Author::date))
                     .orElse(null);
             case "reviewed" -> event.submittedAt();
             default -> event.createdAt();
         };
-        String actorAvatarUrl = Optional.ofNullable(event.actor())
-                .map(GitHubUser::avatarUrl)
-                .orElseGet(() -> Optional.ofNullable(event.user())
-                        .map(GitHubUser::avatarUrl)
-                        .orElse(null));
-        boolean actorBot = Optional.ofNullable(event.actor())
-                .map(GitHubUser::type)
-                .or(() -> Optional.ofNullable(event.user()).map(GitHubUser::type))
+        boolean actorBot = event.actor().map(GitHubUser::type)
+                .or(() -> event.user().map(GitHubUser::type))
                 .map("Bot"::equalsIgnoreCase)
                 .orElse(false);
-        GitHubTimelineEvent.Issue source = Optional.ofNullable(event.source())
-                .map(GitHubTimelineEvent.Source::issue)
-                .orElse(null);
+        Optional<String> requestedTeam = event.requestedTeam().map(GitHubTimelineEvent.Team::slug).filter(slug -> !slug.isBlank()).map(slug -> owner + "/" + slug);
+        Optional<GitHubTimelineEvent.Issue> source = event.source().map(GitHubTimelineEvent.Source::issue);
         return new PrTimelineEvent(
                 event.id(),
-                event.event(),
-                actor,
+                event.event().orElse(null),
+                actor.orElse(null),
                 timestamp,
                 event.body(),
                 PrTimelinePayload.builder()
-                        .actorAvatarUrl(actorAvatarUrl)
+                        .actorAvatarUrl(event.actor().map(GitHubUser::avatarUrl).or(() -> event.user().map(GitHubUser::avatarUrl)).orElse(null))
                         .actorBot(actorBot)
                         .state(event.state())
                         .htmlUrl(event.htmlUrl())
-                        .requestedReviewer(Optional.ofNullable(event.requestedReviewer()).map(GitHubUser::login)
-                                .or(() -> Optional.ofNullable(event.requestedTeam()).map(GitHubTimelineEvent.Team::slug).filter(slug -> !slug.isBlank()).map(slug -> owner + "/" + slug))
-                                .orElse(null))
-                        .assignee(Optional.ofNullable(event.assignee()).map(GitHubUser::login).orElse(null))
-                        .label(Optional.ofNullable(event.label()).map(GitHubTimelineEvent.Label::name).orElse(null))
-                        .labelColor(Optional.ofNullable(event.label()).map(GitHubTimelineEvent.Label::color).orElse(null))
-                        .renameFrom(Optional.ofNullable(event.rename()).map(GitHubTimelineEvent.Rename::from).orElse(null))
-                        .renameTo(Optional.ofNullable(event.rename()).map(GitHubTimelineEvent.Rename::to).orElse(null))
+                        .requestedReviewer(event.requestedReviewer().map(GitHubUser::login).or(() -> requestedTeam).orElse(null))
+                        .assignee(event.assignee().map(GitHubUser::login).orElse(null))
+                        .label(event.label().map(GitHubLabel::name).orElse(null))
+                        .labelColor(event.label().map(GitHubLabel::color).orElse(null))
+                        .renameFrom(event.rename().map(GitHubTimelineEvent.Rename::from).orElse(null))
+                        .renameTo(event.rename().map(GitHubTimelineEvent.Rename::to).orElse(null))
                         .commitSha(event.sha())
                         .commitMessage(event.message())
-                        .sourceTitle(source == null ? null : source.title())
-                        .sourceUrl(source == null ? null : source.htmlUrl())
-                        .sourceNumber(source == null ? null : source.number())
-                        .milestoneTitle(Optional.ofNullable(event.milestone()).map(GitHubTimelineEvent.Milestone::title).orElse(null))
-                        .reactions(toReactions(event.reactions(), null))
+                        .sourceTitle(source.map(GitHubTimelineEvent.Issue::title).orElse(null))
+                        .sourceUrl(source.map(GitHubTimelineEvent.Issue::htmlUrl).orElse(null))
+                        .sourceNumber(source.map(GitHubTimelineEvent.Issue::number).orElse(null))
+                        .milestoneTitle(event.milestone().map(GitHubMilestone::title).orElse(null))
+                        .reactions(toReactions(event.reactions(), Optional.empty()))
                         .build(),
                 Optional.empty());
     }
@@ -425,28 +398,26 @@ final class GitHubDiscussionReader
 
     private static PrTimelineEvent toCommittedTimelineEvent(GitHubPullRequestCommit commit)
     {
-        GitHubUser user = commit.author();
-        GitHubPullRequestCommit.Commit details = commit.commit();
-        GitHubPullRequestCommit.Author author = Optional.ofNullable(details)
-                .map(GitHubPullRequestCommit.Commit::author)
-                .orElse(null);
-        String actor = user == null ? Optional.ofNullable(author).map(GitHubPullRequestCommit.Author::name).orElse(null) : user.login();
+        Optional<GitHubUser> user = commit.author();
+        Optional<GitHubPullRequestCommit.Commit> details = commit.commit();
+        Optional<GitHubPullRequestCommit.Author> author = details.flatMap(GitHubPullRequestCommit.Commit::author);
+        // A linked account names the actor even when its login is missing; only an unlinked commit falls back to the git author.
+        String actor = user.isPresent() ? user.orElseThrow().login() : author.flatMap(GitHubPullRequestCommit.Author::name).orElse(null);
         return new PrTimelineEvent(
                 null,
                 "committed",
                 actor,
-                Optional.ofNullable(details)
-                        .map(GitHubPullRequestCommit.Commit::committer)
-                        .map(GitHubPullRequestCommit.Author::date)
-                        .or(() -> Optional.ofNullable(author).map(GitHubPullRequestCommit.Author::date))
+                details.flatMap(GitHubPullRequestCommit.Commit::committer)
+                        .flatMap(GitHubPullRequestCommit.Author::date)
+                        .or(() -> author.flatMap(GitHubPullRequestCommit.Author::date))
                         .orElse(null),
                 null,
                 PrTimelinePayload.builder()
-                        .actorAvatarUrl(user == null ? null : user.avatarUrl())
-                        .actorBot(user != null && "Bot".equalsIgnoreCase(user.type()))
+                        .actorAvatarUrl(user.map(GitHubUser::avatarUrl).orElse(null))
+                        .actorBot(user.filter(GitHubUser::bot).isPresent())
                         .htmlUrl(commit.htmlUrl())
                         .commitSha(commit.sha())
-                        .commitMessage(Optional.ofNullable(details).map(GitHubPullRequestCommit.Commit::message).orElse(null))
+                        .commitMessage(details.map(GitHubPullRequestCommit.Commit::message).orElse(null))
                         .build(),
                 Optional.empty());
     }
@@ -465,7 +436,7 @@ final class GitHubDiscussionReader
         }
         Map<String, Set<String>> viewerReactions = fetchViewerReactions(
                 pat,
-                comments.stream().filter(comment -> !toReactions(comment.reactions(), null).isEmpty()).map(GitHubReviewComment::nodeId).toList());
+                comments.stream().filter(comment -> !toReactions(comment.reactions(), Optional.empty()).isEmpty()).flatMap(comment -> comment.nodeId().stream()).toList());
         return toReviewThreadEvents(comments, fetchReviewThreadsByRoot(pat, pr), viewerReactions);
     }
 
@@ -501,14 +472,14 @@ final class GitHubDiscussionReader
         Map<Long, Long> roots = new LinkedHashMap<>();
         Map<Long, List<GitHubReviewComment>> grouped = new LinkedHashMap<>();
         comments.stream()
-                .sorted(Comparator.comparing(comment -> Optional.ofNullable(comment.createdAt()).orElse(Instant.EPOCH)))
+                .sorted(Comparator.comparing(comment -> comment.createdAt().orElse(Instant.EPOCH)))
                 .forEach(comment -> {
-                    long rootId = comment.inReplyToId() == null ? comment.id() : roots.getOrDefault(comment.inReplyToId(), comment.inReplyToId());
+                    long rootId = comment.inReplyToId().map(parent -> roots.getOrDefault(parent, parent)).orElse(comment.id());
                     roots.put(comment.id(), rootId);
                     grouped.computeIfAbsent(rootId, ignored -> new ArrayList<>()).add(comment);
                 });
         return grouped.values().stream()
-                .map(thread -> toReviewThreadEvent(thread, threadsByRoot.get(thread.getFirst().id()), viewerReactions))
+                .map(thread -> toReviewThreadEvent(thread, Optional.ofNullable(threadsByRoot.get(thread.getFirst().id())), viewerReactions))
                 .sorted(Comparator.comparing(event -> Optional.ofNullable(event.timestamp()).orElse(Instant.EPOCH)))
                 .collect(toImmutableList());
     }
@@ -532,18 +503,12 @@ final class GitHubDiscussionReader
                 """;
         return translating(() -> {
             Map<Long, GitHubReviewThreadsResponse.Thread> threadsByRoot = new LinkedHashMap<>();
-            forEachGraphQlPage(pat, pr, query, GitHubReviewThreadsResponse.class, data -> reviewThreads(data).map(threads -> {
-                for (GitHubReviewThreadsResponse.Thread thread : Optional.ofNullable(threads.nodes()).orElse(ImmutableList.of())) {
-                    Long rootId = Optional.ofNullable(thread.comments())
-                            .map(GitHubReviewThreadsResponse.Comments::nodes)
-                            .orElse(ImmutableList.of()).stream()
-                            .map(GitHubReviewThreadsResponse.Comment::databaseId)
-                            .filter(Objects::nonNull)
+            forEachGraphQlPage(pat, pr, query, GitHubReviewThreadsResponse.class, data -> data.reviewThreads().flatMap(threads -> {
+                for (GitHubReviewThreadsResponse.Thread thread : threads.nodes()) {
+                    thread.comments().stream().flatMap(comments -> comments.nodes().stream())
+                            .flatMap(comment -> comment.databaseId().stream())
                             .findFirst()
-                            .orElse(null);
-                    if (rootId != null) {
-                        threadsByRoot.put(rootId, thread);
-                    }
+                            .ifPresent(rootId -> threadsByRoot.put(rootId, thread));
                 }
                 return threads.pageInfo();
             }));
@@ -569,22 +534,15 @@ final class GitHubDiscussionReader
                 """;
         return translating(() -> {
             ImmutableSet.Builder<Long> latest = ImmutableSet.builder();
-            forEachGraphQlPage(pat, pr, query, GitHubReviewThreadsResponse.class, data -> reviewThreads(data).map(threads -> {
-                Optional.ofNullable(threads.nodes()).orElse(ImmutableList.of()).stream()
-                        .flatMap(thread -> Optional.ofNullable(thread.comments()).map(GitHubReviewThreadsResponse.Comments::nodes).orElse(ImmutableList.of()).stream())
-                        .filter(comment -> comment.databaseId() != null && comment.pullRequestReview() != null && comment.pullRequestReview().authorCanPushToRepository())
-                        .forEach(comment -> latest.add(comment.databaseId()));
+            forEachGraphQlPage(pat, pr, query, GitHubReviewThreadsResponse.class, data -> data.reviewThreads().flatMap(threads -> {
+                threads.nodes().stream()
+                        .flatMap(thread -> thread.comments().stream().flatMap(comments -> comments.nodes().stream()))
+                        .filter(comment -> comment.pullRequestReview().filter(GitHubReviewThreadsResponse.Review::authorCanPushToRepository).isPresent())
+                        .forEach(comment -> comment.databaseId().ifPresent(latest::add));
                 return threads.pageInfo();
             }));
             return latest.build();
         });
-    }
-
-    private static Optional<GitHubReviewThreadsResponse.ReviewThreads> reviewThreads(GitHubReviewThreadsResponse data)
-    {
-        return Optional.ofNullable(data.repository())
-                .map(GitHubReviewThreadsResponse.Repository::pullRequest)
-                .map(GitHubReviewThreadsResponse.PullRequest::reviewThreads);
     }
 
     String findReviewThreadId(String pat, PullRequestRef pr, long rootCommentId)
@@ -598,42 +556,40 @@ final class GitHubDiscussionReader
         Map<Long, GitHubReviewThreadsResponse.Thread> threads = fetchReviewThreadsByRoot(pat, pr);
         Map<Long, String> found = new LinkedHashMap<>();
         for (long rootCommentId : rootCommentIds) {
-            GitHubReviewThreadsResponse.Thread thread = threads.get(rootCommentId);
-            if (thread == null || thread.id() == null) {
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "GitHub review thread was not found");
-            }
-            found.put(rootCommentId, thread.id());
+            found.put(rootCommentId, Optional.ofNullable(threads.get(rootCommentId)).flatMap(GitHubReviewThreadsResponse.Thread::id)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "GitHub review thread was not found")));
         }
         return found;
     }
 
-    private static PrTimelineEvent toReviewThreadEvent(List<GitHubReviewComment> thread, GitHubReviewThreadsResponse.Thread details, Map<String, Set<String>> viewerReactions)
+    private static PrTimelineEvent toReviewThreadEvent(List<GitHubReviewComment> thread, Optional<GitHubReviewThreadsResponse.Thread> details,
+            Map<String, Set<String>> viewerReactions)
     {
         GitHubReviewComment root = thread.getFirst();
-        GitHubUser user = root.user();
+        Optional<GitHubUser> user = root.user();
         List<PrTimelineComment> replies = thread.stream()
-                .map(comment -> toTimelineComment(comment, viewerReactions.get(comment.nodeId())))
+                .map(comment -> toTimelineComment(comment, comment.nodeId().map(viewerReactions::get)))
                 .collect(toImmutableList());
         // A returned GraphQL thread owns all location fields, including explicit nulls.
         return new PrTimelineEvent(
                 root.id(),
                 "review_thread",
-                user == null ? null : user.login(),
-                root.createdAt(),
+                user.map(GitHubUser::login).orElse(null),
+                root.createdAt().orElse(null),
                 null,
                 PrTimelinePayload.builder()
-                        .actorAvatarUrl(user == null ? null : user.avatarUrl())
-                        .actorBot(user != null && "Bot".equalsIgnoreCase(user.type()))
+                        .actorAvatarUrl(user.map(GitHubUser::avatarUrl).orElse(null))
+                        .actorBot(user.filter(GitHubUser::bot).isPresent())
                         .htmlUrl(root.htmlUrl())
-                        .path(details == null ? root.path() : details.path())
+                        .path(details.map(GitHubReviewThreadsResponse.Thread::path).orElse(root.path()).orElse(null))
                         .diffHunk(root.diffHunk())
-                        .line(details == null ? root.line() : details.line())
-                        .originalLine(details == null ? root.originalLine() : details.originalLine())
-                        .startLine(details == null ? root.startLine() : details.startLine())
-                        .originalStartLine(details == null ? root.originalStartLine() : details.originalStartLine())
-                        .side(details == null ? root.side() : details.diffSide())
-                        .resolved(details != null && details.isResolved())
-                        .outdated(details == null ? root.line() == null : details.isOutdated())
+                        .line(details.map(GitHubReviewThreadsResponse.Thread::line).orElse(root.line()).orElse(null))
+                        .originalLine(details.map(GitHubReviewThreadsResponse.Thread::originalLine).orElse(root.originalLine()).orElse(null))
+                        .startLine(details.map(GitHubReviewThreadsResponse.Thread::startLine).orElse(root.startLine()).orElse(null))
+                        .originalStartLine(details.map(GitHubReviewThreadsResponse.Thread::originalStartLine).orElse(root.originalStartLine()).orElse(null))
+                        .side(details.map(GitHubReviewThreadsResponse.Thread::diffSide).orElse(root.side()).orElse(null))
+                        .resolved(details.map(GitHubReviewThreadsResponse.Thread::isResolved).orElse(false))
+                        .outdated(details.map(GitHubReviewThreadsResponse.Thread::isOutdated).orElse(root.line().isEmpty()))
                         .comments(replies)
                         .build(),
                 Optional.empty());
@@ -641,72 +597,99 @@ final class GitHubDiscussionReader
 
     static PrTimelineEvent toReviewThreadEvent(GitHubReviewComment comment)
     {
-        return toReviewThreadEvent(ImmutableList.of(comment), null, ImmutableMap.of());
+        return toReviewThreadEvent(ImmutableList.of(comment), Optional.empty(), ImmutableMap.of());
     }
 
     /** A posted reply as one comment of its thread. */
     static PrTimelineComment toReplyComment(GitHubReviewComment comment)
     {
-        return toTimelineComment(comment, null);
+        return toTimelineComment(comment, Optional.empty());
     }
 
-    private static PrTimelineComment toTimelineComment(GitHubReviewComment comment, Set<String> viewerReactions)
+    private static PrTimelineComment toTimelineComment(GitHubReviewComment comment, Optional<Set<String>> viewerReactions)
     {
-        GitHubUser user = comment.user();
+        Optional<GitHubUser> user = comment.user();
         return new PrTimelineComment(
                 comment.id(),
-                user == null ? null : user.login(),
-                user == null ? null : user.avatarUrl(),
-                user != null && "Bot".equalsIgnoreCase(user.type()),
-                comment.createdAt(),
+                user.map(GitHubUser::login).orElse(null),
+                user.map(GitHubUser::avatarUrl).orElse(null),
+                user.filter(GitHubUser::bot).isPresent(),
+                comment.createdAt().orElse(null),
                 comment.body(),
                 comment.htmlUrl(),
                 comment.reviewId(),
-                comment.inReplyToId(),
+                comment.inReplyToId().orElse(null),
                 toReactions(comment.reactions(), viewerReactions));
     }
 
-    private static List<PrReaction> toReactions(GitHubReactions reactions, Set<String> viewerReactions)
+    /** Counts above zero; the viewer's own reaction is known only when {@code viewerReactions} was read. */
+    private static List<PrReaction> toReactions(Optional<GitHubReactions> reactions, Optional<Set<String>> viewerReactions)
     {
-        if (reactions == null) {
+        if (reactions.isEmpty()) {
             return ImmutableList.of();
         }
-        Map<String, Integer> counts = new LinkedHashMap<>();
-        counts.put("+1", reactions.plusOne());
-        counts.put("-1", reactions.minusOne());
-        counts.put("laugh", reactions.laugh());
-        counts.put("hooray", reactions.hooray());
-        counts.put("confused", reactions.confused());
-        counts.put("heart", reactions.heart());
-        counts.put("rocket", reactions.rocket());
-        counts.put("eyes", reactions.eyes());
-        return counts.entrySet().stream()
+        GitHubReactions counts = reactions.orElseThrow();
+        Map<String, Integer> byContent = new LinkedHashMap<>();
+        byContent.put("+1", counts.plusOne());
+        byContent.put("-1", counts.minusOne());
+        byContent.put("laugh", counts.laugh());
+        byContent.put("hooray", counts.hooray());
+        byContent.put("confused", counts.confused());
+        byContent.put("heart", counts.heart());
+        byContent.put("rocket", counts.rocket());
+        byContent.put("eyes", counts.eyes());
+        return byContent.entrySet().stream()
                 .filter(entry -> entry.getValue() > 0)
-                .map(entry -> new PrReaction(entry.getKey(), entry.getValue(), viewerReactions == null ? null : viewerReactions.contains(entry.getKey())))
+                .map(entry -> new PrReaction(entry.getKey(), entry.getValue(), viewerReactions.map(selected -> selected.contains(entry.getKey())).orElse(null)))
                 .collect(toImmutableList());
     }
 
-    private record ViewerReactionsData(List<ViewerReactionNode> nodes) {}
+    private record ViewerReactionsData(List<Optional<ViewerReactionNode>> nodes)
+    {
+        private ViewerReactionsData
+        {
+            nodes = Optional.ofNullable(nodes).map(ImmutableList::copyOf).orElse(ImmutableList.of());
+        }
+    }
 
-    private record ViewerReactionNode(String id, List<ViewerReactionGroup> reactionGroups) {}
+    /** Groups are absent when the node cannot take reactions, which is not the same as having none. */
+    private record ViewerReactionNode(Optional<String> id, Optional<List<Optional<ViewerReactionGroup>>> reactionGroups) {}
 
-    private record ViewerReactionGroup(String content, Boolean viewerHasReacted) {}
+    private record ViewerReactionGroup(Optional<String> content, Optional<Boolean> viewerHasReacted)
+    {
+        static boolean known(Optional<ViewerReactionGroup> group)
+        {
+            return group.flatMap(ViewerReactionGroup::viewerHasReacted).isPresent();
+        }
+    }
 
     private record GitHubIssueReactionsResponse(
-            @JsonProperty("node_id") String nodeId,
-            GitHubReactions reactions) {}
+            @JsonProperty("node_id") Optional<String> nodeId,
+            Optional<GitHubReactions> reactions) {}
 
-    private record GitHubReviewsResponse(Repository repository)
+    private record GitHubReviewsResponse(Optional<Repository> repository)
     {
-        public record Repository(PullRequest pullRequest) {}
+        public record Repository(Optional<PullRequest> pullRequest) {}
 
-        public record PullRequest(Reviews reviews) {}
+        public record PullRequest(Optional<Reviews> reviews) {}
 
-        public record Reviews(List<Review> nodes, GitHubReviewThreadsResponse.PageInfo pageInfo) {}
+        public record Reviews(List<Review> nodes, Optional<GitHubReviewThreadsResponse.PageInfo> pageInfo)
+        {
+            public Reviews
+            {
+                nodes = Optional.ofNullable(nodes).map(ImmutableList::copyOf).orElse(ImmutableList.of());
+            }
+        }
 
-        public record Review(Long databaseId, Boolean authorCanPushToRepository, List<ReactionGroup> reactionGroups) {}
+        public record Review(Optional<Long> databaseId, Boolean authorCanPushToRepository, List<ReactionGroup> reactionGroups)
+        {
+            public Review
+            {
+                reactionGroups = Optional.ofNullable(reactionGroups).map(ImmutableList::copyOf).orElse(ImmutableList.of());
+            }
+        }
 
-        public record ReactionGroup(String content, Users users, Boolean viewerHasReacted) {}
+        public record ReactionGroup(Optional<String> content, Optional<Users> users, Boolean viewerHasReacted) {}
 
         public record Users(int totalCount) {}
     }
@@ -714,37 +697,38 @@ final class GitHubDiscussionReader
     /** GitHub timeline fields consumed by ByteQuay. */
     private record GitHubTimelineEvent(
             Long id,
-            @JsonProperty("node_id") String nodeId,
-            String event,
+            @JsonProperty("node_id") Optional<String> nodeId,
+            Optional<String> event,
             @JsonProperty("created_at") Instant createdAt,
             @JsonProperty("submitted_at") Instant submittedAt,
-            GitHubUser actor,
-            GitHubUser user,
-            @JsonProperty("requested_reviewer") GitHubUser requestedReviewer,
-            @JsonProperty("requested_team") Team requestedTeam,
-            GitHubUser assignee,
+            Optional<GitHubUser> actor,
+            Optional<GitHubUser> user,
+            @JsonProperty("requested_reviewer") Optional<GitHubUser> requestedReviewer,
+            @JsonProperty("requested_team") Optional<Team> requestedTeam,
+            Optional<GitHubUser> assignee,
             String body,
             String state,
             @JsonProperty("html_url") String htmlUrl,
-            Author author,
-            Author committer,
-            Label label,
-            Rename rename,
-            Milestone milestone,
-            Source source,
+            Optional<Author> author,
+            Optional<Author> committer,
+            Optional<GitHubLabel> label,
+            Optional<Rename> rename,
+            Optional<GitHubMilestone> milestone,
+            Optional<Source> source,
             String sha,
             String message,
-            GitHubReactions reactions)
+            Optional<GitHubReactions> reactions)
     {
+        boolean removedFromMergeQueue()
+        {
+            return event.filter("removed_from_merge_queue"::equals).isPresent();
+        }
+
         public record Team(String slug) {}
 
         public record Author(String name, Instant date) {}
 
-        public record Label(String name, String color) {}
-
         public record Rename(String from, String to) {}
-
-        public record Milestone(String title) {}
 
         public record Source(Issue issue) {}
 
@@ -752,4 +736,5 @@ final class GitHubDiscussionReader
                 int number,
                 String title,
                 @JsonProperty("html_url") String htmlUrl) {}
-    }}
+    }
+}

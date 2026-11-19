@@ -204,12 +204,10 @@ final class GitHubApiSupport
         }
     }
 
-    static String issueTypeName(JsonNode type)
+    /** GitHub names an issue type with a string or an object, depending on the endpoint; the field is absent where types are off. */
+    static Optional<String> issueTypeName(JsonNode type)
     {
-        if (type == null || type.isNull()) {
-            return null;
-        }
-        return type.isTextual() ? type.asText() : type.path("name").textValue();
+        return Optional.ofNullable(type).filter(value -> !value.isNull()).map(value -> value.isTextual() ? value.asText() : value.path("name").textValue());
     }
 
     /** Runs one GitHub call, translating API failures into readable exceptions. */
@@ -245,10 +243,9 @@ final class GitHubApiSupport
         else {
             log.warn("GitHub API {} failed: {}", e.getStatusCode().value(), summarizeErrorBody(responseBody));
         }
-        String githubMessage = extractGitHubErrorMessage(responseBody);
-        String message = githubMessage != null ? githubMessage : fallback;
-        if (e.getStatusCode().value() == 403
-                && "Resource not accessible by personal access token".equals(githubMessage)) {
+        Optional<String> githubMessage = extractGitHubErrorMessage(responseBody);
+        String message = githubMessage.orElse(fallback);
+        if (e.getStatusCode().value() == 403 && githubMessage.filter("Resource not accessible by personal access token"::equals).isPresent()) {
             message = "The configured GitHub token cannot perform this action. "
                     + "Grant it access to this repository and the required write permissions, "
                     + "then update it in Settings → Credentials.";
@@ -282,31 +279,22 @@ final class GitHubApiSupport
      * we surface {@code message} and the first entry of {@code errors} when
      * present, whether that entry is a string or an object with a message.
      */
-    static String extractGitHubErrorMessage(String body)
+    static Optional<String> extractGitHubErrorMessage(String body)
     {
         if (body == null || body.isBlank()) {
-            return null;
+            return Optional.empty();
         }
         try {
             JsonNode root = ERROR_MAPPER.readTree(body);
-            String top = root.path("message").asText(null);
-            if (top == null || top.isBlank()) {
-                return null;
-            }
-            JsonNode errors = root.path("errors");
-            if (errors.isArray() && !errors.isEmpty()) {
-                JsonNode first = errors.get(0);
-                // Review validation answers with plain strings ("Path could not be resolved"); most
-                // other endpoints answer with objects carrying a message.
-                String detail = first.isTextual() ? first.textValue() : first.path("message").asText(null);
-                if (detail != null && !detail.isBlank()) {
-                    return top + ": " + detail;
-                }
-            }
-            return top;
+            Optional<String> top = Optional.ofNullable(root.path("message").asText(null)).filter(value -> !value.isBlank());
+            JsonNode first = root.path("errors").path(0);
+            // Review validation answers with plain strings ("Path could not be resolved"); most
+            // other endpoints answer with objects carrying a message.
+            Optional<String> detail = Optional.ofNullable(first.isTextual() ? first.textValue() : first.path("message").asText(null)).filter(value -> !value.isBlank());
+            return top.map(message -> detail.map(value -> message + ": " + value).orElse(message));
         }
         catch (IOException | RuntimeException ignored) {
-            return null;
+            return Optional.empty();
         }
     }
 }

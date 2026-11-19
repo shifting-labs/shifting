@@ -30,9 +30,9 @@ public record GitHubPullRequestDetailResponse(
         @JsonProperty("updated_at") Instant updatedAt,
         @JsonProperty("merged_at") Instant mergedAt,
         String body,
-        List<Label> labels,
+        List<GitHubLabel> labels,
         List<GitHubUser> assignees,
-        Milestone milestone,
+        GitHubMilestone milestone,
         boolean draft,
         int additions,
         int deletions,
@@ -44,10 +44,6 @@ public record GitHubPullRequestDetailResponse(
         Boolean mergeable,
         @JsonProperty("mergeable_state") String mergeableState)
 {
-    public record Label(String name, String color) {}
-
-    public record Milestone(String title) {}
-
     public record Team(String slug) {}
 
     public record Head(String sha, String ref) {}

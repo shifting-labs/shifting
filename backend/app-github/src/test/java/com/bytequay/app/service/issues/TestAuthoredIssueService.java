@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.service.issues;
 
+import com.bytequay.app.repository.github.GitHubLabel;
 import com.bytequay.app.repository.github.GitHubRepoClient;
 import com.bytequay.app.repository.github.GitHubSearchResponse;
 import com.bytequay.app.repository.github.GitHubUser;
@@ -82,7 +83,7 @@ class TestAuthoredIssueService
     private static GitHubSearchResponse.Item item(int number, String repositoryUrl, GitHubSearchResponse.PullRequestLink pullRequest)
     {
         return new GitHubSearchResponse.Item(number, number, "Document a limit", "https://github.com/owner/repo/issues/" + number, NOW, NOW, null, "open",
-                repositoryUrl, null, ImmutableList.of(new GitHubSearchResponse.Label("docs", "ffffff")), false, pullRequest, null, null,
+                repositoryUrl, null, ImmutableList.of(new GitHubLabel("docs", "ffffff")), false, pullRequest, null, null,
                 ImmutableList.of(new GitHubUser("maintainer", null, "User")), 3);
     }
 

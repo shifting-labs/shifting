@@ -174,7 +174,7 @@ public class GitHubPullRequestWriteClient
     {
         Map<String, Object> request = new LinkedHashMap<>();
         request.put("type", type);
-        return issueTypeName(updateIssue(pat, issue, request).type());
+        return issueTypeName(updateIssue(pat, issue, request).type()).orElse(null);
     }
 
     public IssueMetadata updateIssueMetadata(String pat, PullRequestRef issue, Optional<List<String>> assignees, Optional<List<String>> labels)

@@ -14,15 +14,22 @@
 package com.bytequay.app.repository.github;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.google.common.collect.ImmutableList;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
-record GitHubPullRequestCommit(String sha, @JsonProperty("html_url") String htmlUrl, GitHubUser author, Commit commit, List<Parent> parents)
+record GitHubPullRequestCommit(String sha, @JsonProperty("html_url") String htmlUrl, Optional<GitHubUser> author, Optional<Commit> commit, List<Parent> parents)
 {
-    public record Commit(String message, Author author, Author committer) {}
+    GitHubPullRequestCommit
+    {
+        parents = Optional.ofNullable(parents).map(ImmutableList::copyOf).orElse(ImmutableList.of());
+    }
 
-    public record Author(String name, Instant date) {}
+    public record Commit(String message, Optional<Author> author, Optional<Author> committer) {}
+
+    public record Author(Optional<String> name, Optional<Instant> date) {}
 
     public record Parent(String sha) {}
 }

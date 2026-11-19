@@ -389,7 +389,7 @@ public class GitHubRepoClient
                     .headers(headers -> headers.set("X-GitHub-Api-Version", ISSUE_TYPES_API_VERSION))
                     .retrieve()
                     .body(IssueResponse.class), "Empty issue response from GitHub");
-            return issueTypeName(issue.type());
+            return issueTypeName(issue.type()).orElse(null);
         });
     }
 

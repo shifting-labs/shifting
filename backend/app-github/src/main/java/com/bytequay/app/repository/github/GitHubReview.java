@@ -17,10 +17,11 @@ import com.bytequay.core.domain.PrReviewState;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.time.Instant;
+import java.util.Optional;
 
 public record GitHubReview(
         Long id,
-        GitHubUser user,
+        Optional<GitHubUser> user,
         String state,
         String body,
         @JsonProperty("submitted_at") Instant submittedAt,
@@ -31,9 +32,9 @@ public record GitHubReview(
     {
         return new PrReviewState(
                 id,
-                user == null ? null : user.login(),
-                user == null ? null : user.avatarUrl(),
-                user != null && "Bot".equalsIgnoreCase(user.type()),
+                user.map(GitHubUser::login).orElse(null),
+                user.map(GitHubUser::avatarUrl).orElse(null),
+                user.filter(GitHubUser::bot).isPresent(),
                 state,
                 submittedAt,
                 body,

@@ -430,21 +430,18 @@ public class GitHubPullRequestReadClient
     {
         return commits.stream()
                 .map(commit -> {
-                    GitHubPullRequestCommit.Author author = Optional.ofNullable(commit.commit())
-                            .map(GitHubPullRequestCommit.Commit::author)
-                            .orElse(null);
+                    Optional<GitHubPullRequestCommit.Author> author = commit.commit().flatMap(GitHubPullRequestCommit.Commit::author);
                     return new DiffCommit(
                             commit.sha(),
-                            Optional.ofNullable(commit.parents()).orElse(ImmutableList.of()).stream()
+                            commit.parents().stream()
                                     .findFirst()
                                     .map(GitHubPullRequestCommit.Parent::sha)
                                     .orElse(null),
-                            Optional.ofNullable(commit.commit()).map(GitHubPullRequestCommit.Commit::message).orElse(null),
-                            Optional.ofNullable(commit.author()).map(GitHubUser::login)
-                                    .orElseGet(() -> Optional.ofNullable(author)
-                                            .map(GitHubPullRequestCommit.Author::name)
-                                            .orElse(null)),
-                            Optional.ofNullable(author).map(GitHubPullRequestCommit.Author::date).orElse(null));
+                            commit.commit().map(GitHubPullRequestCommit.Commit::message).orElse(null),
+                            commit.author().map(GitHubUser::login)
+                                    .or(() -> author.flatMap(GitHubPullRequestCommit.Author::name))
+                                    .orElse(null),
+                            author.flatMap(GitHubPullRequestCommit.Author::date).orElse(null));
                 })
                 .collect(toImmutableList());
     }
@@ -550,12 +547,12 @@ public class GitHubPullRequestReadClient
 
     // ── Helpers ───────────────────────────────────────────────────────────────
     static FetchedPullRequest toPullRequest(GitHubSearchResponse.Item item, PullRequest.Origin origin) {
-        List<GitHubSearchResponse.Label> rawLabels = Optional.ofNullable(item.labels()).orElse(ImmutableList.of());
-        List<String> labels = rawLabels.stream().map(GitHubSearchResponse.Label::name).collect(toImmutableList());
+        List<GitHubLabel> rawLabels = Optional.ofNullable(item.labels()).orElse(ImmutableList.of());
+        List<String> labels = rawLabels.stream().map(GitHubLabel::name).collect(toImmutableList());
         Map<String, String> labelColors =
                 rawLabels.stream()
                         .filter(l -> l.name() != null && l.color() != null)
-                        .collect(toImmutableMap(GitHubSearchResponse.Label::name, GitHubSearchResponse.Label::color, (a, b) -> a));
+                        .collect(toImmutableMap(GitHubLabel::name, GitHubLabel::color, (a, b) -> a));
         String author = Optional.ofNullable(item.user()).map(GitHubUser::login).orElse(null);
         return new FetchedPullRequest(
                 item.id(),

@@ -44,12 +44,12 @@ class TestGitHubApiSupport
     {
         ObjectMapper mapper = new ObjectMapper();
 
-        assertThat(GitHubApiSupport.issueTypeName(null)).isNull();
-        assertThat(GitHubApiSupport.issueTypeName(mapper.readTree("null"))).isNull();
-        assertThat(GitHubApiSupport.issueTypeName(mapper.readTree("\"Task\""))).isEqualTo("Task");
-        assertThat(GitHubApiSupport.issueTypeName(mapper.readTree("{\"name\":\"Bug\"}"))).isEqualTo("Bug");
-        assertThat(GitHubApiSupport.issueTypeName(mapper.readTree("{}"))).isNull();
-        assertThat(GitHubApiSupport.issueTypeName(mapper.readTree("{\"name\":42}"))).isNull();
+        assertThat(GitHubApiSupport.issueTypeName(null)).isEmpty();
+        assertThat(GitHubApiSupport.issueTypeName(mapper.readTree("null"))).isEmpty();
+        assertThat(GitHubApiSupport.issueTypeName(mapper.readTree("\"Task\""))).contains("Task");
+        assertThat(GitHubApiSupport.issueTypeName(mapper.readTree("{\"name\":\"Bug\"}"))).contains("Bug");
+        assertThat(GitHubApiSupport.issueTypeName(mapper.readTree("{}"))).isEmpty();
+        assertThat(GitHubApiSupport.issueTypeName(mapper.readTree("{\"name\":42}"))).isEmpty();
     }
 
     @Test

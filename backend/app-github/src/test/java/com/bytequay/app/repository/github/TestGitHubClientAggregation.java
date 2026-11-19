@@ -47,37 +47,39 @@ class TestGitHubClientAggregation
     // ── GitHub error messages ─────────────────────────────────────────────────
 
     @Test
-    void testExtractGitHubErrorMessageNullReturnsNull()
+    void testExtractGitHubErrorMessageNullReturnsEmpty()
     {
-        assertThat(GitHubApiSupport.extractGitHubErrorMessage(null)).isNull();
+        assertThat(GitHubApiSupport.extractGitHubErrorMessage(null)).isEmpty();
+        assertThat(GitHubApiSupport.extractGitHubErrorMessage("{\"message\":\" \",\"errors\":[\"detail\"]}")).isEmpty();
     }
 
     @Test
     void testExtractGitHubErrorMessageUsesTopLevelMessage()
     {
         assertThat(GitHubApiSupport.extractGitHubErrorMessage("{\"message\":\"Validation Failed\"}"))
-                .isEqualTo("Validation Failed");
+                .contains("Validation Failed");
     }
 
     @Test
     void testExtractGitHubErrorMessageIncludesFirstDetailedError()
     {
         assertThat(GitHubApiSupport.extractGitHubErrorMessage("{\"message\":\"Validation Failed\",\"errors\":[{\"message\":\"Can not approve your own pull request\"}]}"))
-                .isEqualTo("Validation Failed: Can not approve your own pull request");
+                .contains("Validation Failed: Can not approve your own pull request");
     }
 
     @Test
     void testExtractGitHubErrorMessageIncludesFirstTextualError()
     {
         assertThat(GitHubApiSupport.extractGitHubErrorMessage("{\"message\":\"Unprocessable Entity\",\"errors\":[\"Path could not be resolved\"]}"))
-                .isEqualTo("Unprocessable Entity: Path could not be resolved");
+                .contains("Unprocessable Entity: Path could not be resolved");
     }
 
     @Test
-    void testExtractGitHubErrorMessageInvalidJsonReturnsNull()
+    void testExtractGitHubErrorMessageInvalidJsonReturnsEmpty()
     {
         assertThat(GitHubApiSupport.extractGitHubErrorMessage("not-json"))
-                .isNull();
+                .isEmpty();
+        assertThat(GitHubApiSupport.extractGitHubErrorMessage("{\"message\":\"Not Found\",\"errors\":{\"message\":\"ignored\"}}")).contains("Not Found");
     }
 
     // ── search items → PullRequest: merged vs plainly closed ───────────────────

@@ -28,6 +28,7 @@ import com.bytequay.app.context.ContextSpecCheck.Duplicate;
 import com.bytequay.app.context.ContextSpecCheck.Status;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.memory.MemoryService;
+import com.bytequay.app.repository.github.GitHubLabel;
 import com.bytequay.app.repository.github.GitHubRepoClient;
 import com.bytequay.app.repository.github.GitHubSearchResponse;
 import com.bytequay.app.review.MavenCommands;
@@ -300,7 +301,7 @@ public class ContextSpecCheckService
         return Optional.ofNullable(found.items()).orElse(ImmutableList.of()).stream().limit(10).map(item -> new Report(item.number(),
                 ContextText.excerpt(Optional.ofNullable(item.title()).orElse("#" + item.number()), 500), state(item),
                 item.pullRequest() == null ? "issue" : "pull request", Optional.ofNullable(item.htmlUrl()).orElse(""),
-                Optional.ofNullable(item.labels()).orElse(ImmutableList.of()).stream().map(GitHubSearchResponse.Label::name).limit(10).toList(),
+                Optional.ofNullable(item.labels()).orElse(ImmutableList.of()).stream().map(GitHubLabel::name).limit(10).toList(),
                 ContextText.excerpt(Optional.ofNullable(item.body()).orElse(""), 800))).toList();
     }
 

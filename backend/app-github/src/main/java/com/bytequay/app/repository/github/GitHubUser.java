@@ -16,4 +16,11 @@ package com.bytequay.app.repository.github;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /** An account embedded in a GitHub response; a response that omits a field leaves it null. */
-public record GitHubUser(String login, @JsonProperty("avatar_url") String avatarUrl, String type) {}
+public record GitHubUser(String login, @JsonProperty("avatar_url") String avatarUrl, String type)
+{
+    /** GitHub gives apps and integrations the {@code Bot} account type. */
+    public boolean bot()
+    {
+        return "Bot".equalsIgnoreCase(type);
+    }
+}

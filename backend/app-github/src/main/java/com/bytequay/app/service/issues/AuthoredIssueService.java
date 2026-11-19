@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.service.issues;
 
+import com.bytequay.app.repository.github.GitHubLabel;
 import com.bytequay.app.repository.github.GitHubRepoClient;
 import com.bytequay.app.repository.github.GitHubSearchResponse;
 import com.bytequay.app.repository.github.GitHubUser;
@@ -80,7 +81,7 @@ public class AuthoredIssueService
                 item.number(),
                 item.title(),
                 item.htmlUrl(),
-                Optional.ofNullable(item.labels()).orElse(ImmutableList.of()).stream().map(GitHubSearchResponse.Label::name).filter(Objects::nonNull).collect(toImmutableList()),
+                Optional.ofNullable(item.labels()).orElse(ImmutableList.of()).stream().map(GitHubLabel::name).filter(Objects::nonNull).collect(toImmutableList()),
                 Optional.ofNullable(item.assignees()).orElse(ImmutableList.of()).stream().map(GitHubUser::login).filter(Objects::nonNull).collect(toImmutableList()),
                 Optional.ofNullable(item.comments()).orElse(0),
                 item.createdAt(),

@@ -698,7 +698,7 @@ public class GitHubActionsClient
 
     private static String boundedReason(RestClientResponseException failure, String fallback)
     {
-        String reason = Optional.ofNullable(extractGitHubErrorMessage(failure.getResponseBodyAsString()))
+        String reason = extractGitHubErrorMessage(failure.getResponseBodyAsString())
                 .filter(value -> !value.isBlank())
                 .orElse(fallback);
         return Ascii.truncate(reason, 500, "");

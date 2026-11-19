@@ -13,34 +13,54 @@
  */
 package com.bytequay.app.repository.github;
 
+import com.google.common.collect.ImmutableList;
+
 import java.util.List;
+import java.util.Optional;
 
 /** The data of a pull request's review-thread GraphQL query. */
-public record GitHubReviewThreadsResponse(Repository repository)
+public record GitHubReviewThreadsResponse(Optional<Repository> repository)
 {
-    public record Repository(PullRequest pullRequest) {}
+    public Optional<ReviewThreads> reviewThreads()
+    {
+        return repository.flatMap(Repository::pullRequest).flatMap(PullRequest::reviewThreads);
+    }
 
-    public record PullRequest(ReviewThreads reviewThreads) {}
+    public record Repository(Optional<PullRequest> pullRequest) {}
 
-    public record ReviewThreads(List<Thread> nodes, PageInfo pageInfo) {}
+    public record PullRequest(Optional<ReviewThreads> reviewThreads) {}
+
+    public record ReviewThreads(List<Thread> nodes, Optional<PageInfo> pageInfo)
+    {
+        public ReviewThreads
+        {
+            nodes = Optional.ofNullable(nodes).map(ImmutableList::copyOf).orElse(ImmutableList.of());
+        }
+    }
 
     public record Thread(
-            String id,
+            Optional<String> id,
             boolean isResolved,
             boolean isOutdated,
-            String path,
-            Integer line,
-            Integer originalLine,
-            Integer startLine,
-            Integer originalStartLine,
-            String diffSide,
-            Comments comments) {}
+            Optional<String> path,
+            Optional<Integer> line,
+            Optional<Integer> originalLine,
+            Optional<Integer> startLine,
+            Optional<Integer> originalStartLine,
+            Optional<String> diffSide,
+            Optional<Comments> comments) {}
 
-    public record Comments(List<Comment> nodes) {}
+    public record Comments(List<Comment> nodes)
+    {
+        public Comments
+        {
+            nodes = Optional.ofNullable(nodes).map(ImmutableList::copyOf).orElse(ImmutableList.of());
+        }
+    }
 
-    public record Comment(Long databaseId, Review pullRequestReview) {}
+    public record Comment(Optional<Long> databaseId, Optional<Review> pullRequestReview) {}
 
     public record Review(boolean authorCanPushToRepository) {}
 
-    public record PageInfo(boolean hasNextPage, String endCursor) {}
+    public record PageInfo(boolean hasNextPage, Optional<String> endCursor) {}
 }

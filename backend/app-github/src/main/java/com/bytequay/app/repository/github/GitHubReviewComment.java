@@ -16,21 +16,22 @@ package com.bytequay.app.repository.github;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.time.Instant;
+import java.util.Optional;
 
 public record GitHubReviewComment(
         Long id,
-        @JsonProperty("node_id") String nodeId,
-        GitHubUser user,
+        @JsonProperty("node_id") Optional<String> nodeId,
+        Optional<GitHubUser> user,
         String body,
-        @JsonProperty("created_at") Instant createdAt,
+        @JsonProperty("created_at") Optional<Instant> createdAt,
         @JsonProperty("html_url") String htmlUrl,
         @JsonProperty("pull_request_review_id") Long reviewId,
-        @JsonProperty("in_reply_to_id") Long inReplyToId,
-        String path,
+        @JsonProperty("in_reply_to_id") Optional<Long> inReplyToId,
+        Optional<String> path,
         @JsonProperty("diff_hunk") String diffHunk,
-        Integer line,
-        @JsonProperty("original_line") Integer originalLine,
-        @JsonProperty("start_line") Integer startLine,
-        @JsonProperty("original_start_line") Integer originalStartLine,
-        String side,
-        GitHubReactions reactions) {}
+        Optional<Integer> line,
+        @JsonProperty("original_line") Optional<Integer> originalLine,
+        @JsonProperty("start_line") Optional<Integer> startLine,
+        @JsonProperty("original_start_line") Optional<Integer> originalStartLine,
+        Optional<String> side,
+        Optional<GitHubReactions> reactions) {}
