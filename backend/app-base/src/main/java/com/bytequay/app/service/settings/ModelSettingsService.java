@@ -89,14 +89,14 @@ public class ModelSettingsService
             "seed-2",
             "opus",
             ImmutableList.of(
-                    new ModelOption("fable", "Fable", "For your toughest challenges", CLAUDE_EFFORTS, "High"),
-                    new ModelOption("opus", "Opus", "For complex tasks", CLAUDE_EFFORTS, "High"),
-                    new ModelOption("sonnet", "Sonnet", "Most efficient for everyday tasks", CLAUDE_EFFORTS, "High"),
-                    new ModelOption("haiku", "Haiku", "Fastest for quick answers", CLAUDE_EFFORTS, "High")));
+                    new ModelOption("fable", "Fable", "For your toughest challenges", CLAUDE_EFFORTS, Optional.of("High")),
+                    new ModelOption("opus", "Opus", "For complex tasks", CLAUDE_EFFORTS, Optional.of("High")),
+                    new ModelOption("sonnet", "Sonnet", "Most efficient for everyday tasks", CLAUDE_EFFORTS, Optional.of("High")),
+                    new ModelOption("haiku", "Haiku", "Fastest for quick answers", CLAUDE_EFFORTS, Optional.of("High"))));
     private static final String CLAUDE_LANE = "claude";
     private static final List<ModelOption> DEEPSEEK_MODELS = ImmutableList.of(
-            new ModelOption("deepseek-flash", "DeepSeek Flash", "Fast coding model", ImmutableList.of("low", "high"), "high"),
-            new ModelOption("deepseek-v4-pro", "DeepSeek V4 Pro", "Complex coding model", ImmutableList.of("low", "high"), "high"));
+            new ModelOption("deepseek-flash", "DeepSeek Flash", "Fast coding model", ImmutableList.of("low", "high"), Optional.of("high")),
+            new ModelOption("deepseek-v4-pro", "DeepSeek V4 Pro", "Complex coding model", ImmutableList.of("low", "high"), Optional.of("high")));
 
     private static final Map<String, List<String>> KEY_PROVIDER_MODELS = ImmutableMap.of(
             "DeepSeek", ImmutableList.of("deepseek-flash", "deepseek-v4-pro"),
@@ -235,7 +235,7 @@ public class ModelSettingsService
                             model.name(),
                             model.description(),
                             model.efforts(),
-                            model.defaultEffort().orElse(null),
+                            model.defaultEffort(),
                             model.acceptsImages() ? ImmutableList.of("text", "image") : ImmutableList.of("text"),
                             model.serviceTiers()))
                     .collect(toImmutableList());
@@ -370,7 +370,7 @@ public class ModelSettingsService
         requireNonNull(type, "type is null");
         validateWorkspaceAccess(configId, Optional.empty());
         requireAgentSelection(configId, model, effort);
-        writeJson(AGENT_MODEL_PREFIX + type.name(), new StoredOverride(configId, model, effort.orElse(null)));
+        writeJson(AGENT_MODEL_PREFIX + type.name(), new StoredOverride(configId, model, effort));
         return agentModel(type);
     }
 
@@ -414,7 +414,7 @@ public class ModelSettingsService
         requireNonNull(type, "type is null");
         validateWorkspaceAccess(configId, Optional.of(workspaceId));
         requireAgentSelection(configId, model, effort);
-        writeJson(workspaceKey(workspaceId, type), new StoredOverride(configId, model, effort.orElse(null)));
+        writeJson(workspaceKey(workspaceId, type), new StoredOverride(configId, model, effort));
         return agentModel(type, Optional.of(workspaceId));
     }
 
@@ -495,7 +495,7 @@ public class ModelSettingsService
         for (AgentModelType type : AgentModelType.values()) {
             AgentModelSetting current = agentModel(type, Optional.of(workspaceId));
             ModelOption model = catalog.model(current.model()).orElseGet(() -> catalog.model(catalog.defaultModelId()).orElseThrow());
-            Optional<String> effort = current.effort().filter(model.efforts()::contains).or(() -> Optional.ofNullable(model.defaultEffort()));
+            Optional<String> effort = current.effort().filter(model.efforts()::contains).or(model::defaultEffort);
             setWorkspaceOverride(workspaceId, type, laneId, model.id(), effort);
         }
     }
@@ -530,7 +530,7 @@ public class ModelSettingsService
         String laneId = defaultLaneId();
         Catalog catalog = cliCatalog(laneId).orElseGet(() -> new Catalog(laneLabel(laneId), ImmutableList.of(), ""));
         Selection selection = defaultSelection(catalog);
-        return new AgentModelSetting(type, false, laneId, catalog.label(), selection.model(), catalog.modelLabel(selection.model()), Optional.ofNullable(selection.effort()));
+        return new AgentModelSetting(type, false, laneId, catalog.label(), selection.model(), catalog.modelLabel(selection.model()), selection.effort());
     }
 
     /**
@@ -567,7 +567,7 @@ public class ModelSettingsService
                         ? "Claude account unavailable" : stored.configId()),
                 stored.model(),
                 catalog.map(value -> value.modelLabel(stored.model())).orElse(stored.model()),
-                Optional.ofNullable(stored.effort()));
+                stored.effort());
     }
 
     private Optional<StoredOverride> readAgentModel(String key)
@@ -603,7 +603,7 @@ public class ModelSettingsService
                 status.capabilities(),
                 catalog.models(),
                 selection.model(),
-                selection.effort() == null ? "" : selection.effort());
+                selection.effort().orElse(""));
     }
 
     private ApiKey apiKey(ModelApiKey key)
@@ -616,7 +616,7 @@ public class ModelSettingsService
 
     private static Selection defaultSelection(Catalog catalog)
     {
-        return new Selection(catalog.defaultModelId(), catalog.model(catalog.defaultModelId()).map(ModelOption::defaultEffort).orElse(null));
+        return new Selection(catalog.defaultModelId(), catalog.model(catalog.defaultModelId()).flatMap(ModelOption::defaultEffort));
     }
 
     private Catalog requireCatalog(String configId)
@@ -652,7 +652,7 @@ public class ModelSettingsService
                 .map(key -> {
                     List<ModelOption> models = KEY_PROVIDER_MODELS
                             .getOrDefault(key.provider(), ImmutableList.<String>of()).stream()
-                            .map(name -> new ModelOption(name, name, "", ImmutableList.of(), null))
+                            .map(name -> new ModelOption(name, name, "", ImmutableList.of(), Optional.empty()))
                             .collect(toImmutableList());
                     return new Catalog(key.provider() + " · " + key.alias(), models, models.isEmpty() ? "" : models.getFirst().id());
                 });
@@ -756,7 +756,7 @@ public class ModelSettingsService
             String name,
             String description,
             List<String> efforts,
-            String defaultEffort,
+            Optional<String> defaultEffort,
             List<String> inputModalities,
             List<Model.ServiceTier> serviceTiers)
     {
@@ -765,13 +765,13 @@ public class ModelSettingsService
             serviceTiers = serviceTiers == null ? ImmutableList.of() : ImmutableList.copyOf(serviceTiers);
         }
 
-        public ModelOption(String id, String name, String description, List<String> efforts, String defaultEffort, List<String> inputModalities)
+        public ModelOption(String id, String name, String description, List<String> efforts, Optional<String> defaultEffort, List<String> inputModalities)
         {
             this(id, name, description, efforts, defaultEffort, inputModalities, ImmutableList.of());
         }
 
         /** A text-only model. */
-        public ModelOption(String id, String name, String description, List<String> efforts, String defaultEffort)
+        public ModelOption(String id, String name, String description, List<String> efforts, Optional<String> defaultEffort)
         {
             this(id, name, description, efforts, defaultEffort, ImmutableList.of("text"));
         }
@@ -797,7 +797,7 @@ public class ModelSettingsService
         }
     }
 
-    private record Selection(String model, String effort) {}
+    private record Selection(String model, Optional<String> effort) {}
 
-    private record StoredOverride(String configId, String model, String effort) {}
+    private record StoredOverride(String configId, String model, Optional<String> effort) {}
 }

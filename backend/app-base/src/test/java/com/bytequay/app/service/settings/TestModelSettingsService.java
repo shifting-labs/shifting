@@ -26,6 +26,7 @@ import com.bytequay.app.service.settings.ModelSettingsService.ModelSettings;
 import com.bytequay.core.domain.ModelApiKey;
 import com.bytequay.core.store.ModelApiKeyStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.codej.Agent;
@@ -55,6 +56,8 @@ import static org.mockito.Mockito.when;
 class TestModelSettingsService
 {
     private static final AgentLaneId CODEX = new AgentLaneId("codex");
+    // Spring registers Jdk8Module, which the stored efforts need.
+    private static final ObjectMapper MAPPER = new ObjectMapper().registerModule(new Jdk8Module());
 
     private LaneAgents lanes;
     private Agent codexAgent;
@@ -93,7 +96,7 @@ class TestModelSettingsService
         when(clock.instant()).thenReturn(Instant.parse("2026-08-23T10:00:00Z"));
         service = new ModelSettingsService(
                 lanes, apiKeys, new ClaudeAccounts(settingsStore, new ObjectMapper()), new CodexAccounts(settingsStore, new ObjectMapper()),
-                settingsStore, new ObjectMapper(), clock);
+                settingsStore, MAPPER, clock);
         service.seedCatalogs();
         service.refreshCatalogs();
     }
@@ -176,7 +179,7 @@ class TestModelSettingsService
         assertThat(service.agentModel(AgentModelType.REVIEW, Optional.of("repo-a")).label()).isEqualTo("Claude · Work");
         ModelSettingsService restarted = new ModelSettingsService(
                 lanes, apiKeys, new ClaudeAccounts(settingsStore, new ObjectMapper()), new CodexAccounts(settingsStore, new ObjectMapper()),
-                settingsStore, new ObjectMapper(), clock);
+                settingsStore, MAPPER, clock);
         assertThat(restarted.agentModel(AgentModelType.DEVELOPMENT, Optional.of("repo-a")).configId()).isEqualTo(work.laneId().value());
         service.clearWorkspaceOverride("repo-a", AgentModelType.DEVELOPMENT);
         assertThat(service.agentModel(AgentModelType.DEVELOPMENT, Optional.of("repo-b")).configId()).isEqualTo(personal.laneId().value());
@@ -392,6 +395,21 @@ class TestModelSettingsService
     }
 
     @Test
+    void storedOverridesKeepTheirShapeAndReadAnAbsentEffortAsNone()
+    {
+        service.setAgentModel(AgentModelType.DEVELOPMENT, "codex", "gpt-5.6-sol", Optional.empty());
+        assertThat(settingsStore.get("model.agent.DEVELOPMENT")).contains("{\"configId\":\"codex\",\"model\":\"gpt-5.6-sol\",\"effort\":null}");
+        assertThat(service.agentModel(AgentModelType.DEVELOPMENT).effort()).isEmpty();
+
+        settingsStore.put("model.agent.DEVELOPMENT", "{\"configId\":\"codex\",\"model\":\"gpt-5.6-sol\"}");
+        assertThat(service.agentModel(AgentModelType.DEVELOPMENT).effort()).isEmpty();
+
+        service.setAgentModel(AgentModelType.DEVELOPMENT, "codex", "gpt-5.6-sol", Optional.of("high"));
+        assertThat(settingsStore.get("model.agent.DEVELOPMENT")).contains("{\"configId\":\"codex\",\"model\":\"gpt-5.6-sol\",\"effort\":\"high\"}");
+        assertThat(service.agentModel(AgentModelType.DEVELOPMENT).effort()).contains("high");
+    }
+
+    @Test
     void aWorkspaceOverrideAppliesToOneTypeInOneWorkspace()
     {
         assertThat(service.agentModel(AgentModelType.DEVELOPMENT, Optional.of("ws-1")).explicit()).isFalse();
@@ -439,7 +457,7 @@ class TestModelSettingsService
                 new InMemoryModelApiKeyStore(),
                 new ClaudeAccounts(settingsStore, new ObjectMapper()), new CodexAccounts(settingsStore, new ObjectMapper()),
                 new InMemoryAppSettingsStore(),
-                new ObjectMapper(),
+                MAPPER,
                 Clock.fixed(Instant.parse("2026-08-23T10:00:00Z"), ZoneOffset.UTC));
 
         AgentModelSetting development = fresh.agentModel(AgentModelType.DEVELOPMENT);
@@ -530,7 +548,7 @@ class TestModelSettingsService
                 new InMemoryModelApiKeyStore(),
                 new ClaudeAccounts(settingsStore, new ObjectMapper()), new CodexAccounts(settingsStore, new ObjectMapper()),
                 new InMemoryAppSettingsStore(),
-                new ObjectMapper(),
+                MAPPER,
                 Clock.fixed(Instant.parse("2026-08-23T10:00:00Z"), ZoneOffset.UTC));
         when(codexAgent.models()).thenReturn(ImmutableList.of(
                 new Model(
@@ -572,7 +590,7 @@ class TestModelSettingsService
                 new InMemoryModelApiKeyStore(),
                 new ClaudeAccounts(settingsStore, new ObjectMapper()), new CodexAccounts(settingsStore, new ObjectMapper()),
                 store,
-                new ObjectMapper(),
+                MAPPER,
                 Clock.fixed(Instant.parse("2026-08-23T10:00:00Z"), ZoneOffset.UTC));
         upgraded.seedCatalogs();
         upgraded.refreshCatalogs();
@@ -590,7 +608,7 @@ class TestModelSettingsService
                 new InMemoryModelApiKeyStore(),
                 new ClaudeAccounts(settingsStore, new ObjectMapper()), new CodexAccounts(settingsStore, new ObjectMapper()),
                 new InMemoryAppSettingsStore(),
-                new ObjectMapper(),
+                MAPPER,
                 Clock.fixed(Instant.parse("2026-08-23T10:00:00Z"), ZoneOffset.UTC));
         unseeded.refreshCatalogs();
         var claude = unseeded.get().providers().getFirst();
