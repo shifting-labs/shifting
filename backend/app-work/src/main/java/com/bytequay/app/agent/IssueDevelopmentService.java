@@ -45,6 +45,8 @@ import com.google.common.util.concurrent.Striped;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.locks.Lock;
 import java.util.function.BooleanSupplier;
@@ -53,7 +55,9 @@ import java.util.function.Supplier;
 
 import static com.bytequay.app.utils.Locks.withLock;
 import static com.google.common.base.Preconditions.checkArgument;
+import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static java.util.Objects.requireNonNull;
+import static java.util.function.Function.identity;
 
 /** Source-local admission for ordinary interactive tasks; execution stays in the existing task service. */
 @Service
@@ -94,8 +98,23 @@ public class IssueDevelopmentService
     public Metadata metadata(String workspaceId, long issueId)
     {
         String host = workspace(workspaceId).issueHost();
-        return new Metadata(WorkItemLink.issueIdentity(host, issueId), sources.findEpic(host, issueId).map(IssueEpic::isEpic).orElse(false),
-                sources.findTask(host, issueId).map(link -> new TaskLink(link.taskId(), link.workspaceId())));
+        return metadata(host, issueId, sources.findEpic(host, issueId), sources.findTask(host, issueId));
+    }
+
+    /** {@link #metadata(String, long)} for a page of issues, with one read of each store. */
+    public Map<Long, Metadata> metadata(String workspaceId, List<Long> issueIds)
+    {
+        String host = workspace(workspaceId).issueHost();
+        Map<Long, IssueEpic> epics = sources.findEpics(host, issueIds);
+        Map<Long, IssueTask> tasks = sources.findTasks(host, issueIds);
+        return issueIds.stream().distinct().collect(toImmutableMap(identity(),
+                issueId -> metadata(host, issueId, Optional.ofNullable(epics.get(issueId)), Optional.ofNullable(tasks.get(issueId)))));
+    }
+
+    private static Metadata metadata(String host, long issueId, Optional<IssueEpic> epic, Optional<IssueTask> task)
+    {
+        return new Metadata(WorkItemLink.issueIdentity(host, issueId), epic.map(IssueEpic::isEpic).orElse(false),
+                task.map(link -> new TaskLink(link.taskId(), link.workspaceId())));
     }
 
     public Metadata setEpic(String workspaceId, int number, boolean epic)

@@ -16,16 +16,24 @@ package com.bytequay.core.store;
 import com.bytequay.core.domain.IssueEpic;
 import com.bytequay.core.domain.IssueTask;
 
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
 
 public interface IssueDevelopmentStore
 {
     Optional<IssueEpic> findEpic(String host, long issueId);
 
+    /** {@link #findEpic} for several issues of one host, keyed by issue id. */
+    Map<Long, IssueEpic> findEpics(String host, Collection<Long> issueIds);
+
     void saveEpic(IssueEpic epic);
 
     /** The issue's current attempt; an attempt another one replaced is found only by its task. */
     Optional<IssueTask> findTask(String host, long issueId);
+
+    /** {@link #findTask} for several issues of one host, keyed by issue id. */
+    Map<Long, IssueTask> findTasks(String host, Collection<Long> issueIds);
 
     Optional<IssueTask> findByTaskId(String taskId);
 

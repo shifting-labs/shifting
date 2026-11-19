@@ -20,13 +20,19 @@ import com.bytequay.persistence.sqlite.entity.IssueEpicEntity;
 import com.bytequay.persistence.sqlite.entity.IssueTaskEntity;
 import com.bytequay.persistence.sqlite.repository.IssueEpicJpaRepository;
 import com.bytequay.persistence.sqlite.repository.IssueTaskJpaRepository;
+import com.google.common.collect.ImmutableMap;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 
+import static com.google.common.collect.ImmutableMap.toImmutableMap;
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
+import static java.util.function.Function.identity;
 
 @Repository
 @Transactional(readOnly = true)
@@ -49,6 +55,17 @@ public class SqliteIssueDevelopmentStore
     }
 
     @Override
+    public Map<Long, IssueEpic> findEpics(String host, Collection<Long> issueIds)
+    {
+        if (issueIds.isEmpty()) {
+            return ImmutableMap.of();
+        }
+        return epics.findByHostAndIssueIdIn(host.toLowerCase(Locale.ROOT), issueIds).stream()
+                .map(IssueEpicEntity::toDomain)
+                .collect(toImmutableMap(IssueEpic::issueId, identity()));
+    }
+
+    @Override
     @Transactional
     public void saveEpic(IssueEpic epic)
     {
@@ -61,6 +78,18 @@ public class SqliteIssueDevelopmentStore
     public Optional<IssueTask> findTask(String host, long issueId)
     {
         return tasks.findBySourceSlot(IssueTaskEntity.slot(host.toLowerCase(Locale.ROOT), issueId)).map(IssueTaskEntity::toDomain);
+    }
+
+    @Override
+    public Map<Long, IssueTask> findTasks(String host, Collection<Long> issueIds)
+    {
+        if (issueIds.isEmpty()) {
+            return ImmutableMap.of();
+        }
+        String lowerHost = host.toLowerCase(Locale.ROOT);
+        return tasks.findBySourceSlotIn(issueIds.stream().map(issueId -> IssueTaskEntity.slot(lowerHost, issueId)).collect(toImmutableSet())).stream()
+                .map(IssueTaskEntity::toDomain)
+                .collect(toImmutableMap(task -> task.source().issueId(), identity()));
     }
 
     @Override

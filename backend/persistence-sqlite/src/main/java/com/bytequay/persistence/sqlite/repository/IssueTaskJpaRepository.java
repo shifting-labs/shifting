@@ -16,10 +16,14 @@ package com.bytequay.persistence.sqlite.repository;
 import com.bytequay.persistence.sqlite.entity.IssueTaskEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 public interface IssueTaskJpaRepository
         extends JpaRepository<IssueTaskEntity, String>
 {
     Optional<IssueTaskEntity> findBySourceSlot(String sourceSlot);
+
+    List<IssueTaskEntity> findBySourceSlotIn(Collection<String> sourceSlots);
 }

@@ -24,6 +24,7 @@ import com.bytequay.core.domain.IssueTask;
 import com.bytequay.core.domain.RepoRef;
 import com.bytequay.core.domain.RepositoryIssue;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
@@ -87,6 +88,7 @@ class TestSqliteIssueDevelopmentStore
 
         assertThat(issues.find(REPOSITORY_ID, issue.number())).isEmpty();
         assertThat(store.findEpic("GITHUB.COM", issue.id())).contains(epic);
+        assertThat(store.findEpics("GITHUB.COM", ImmutableList.of(issue.id(), 999L))).isEqualTo(ImmutableMap.of(issue.id(), epic));
         assertThat(store.findTask("GITHUB.COM", issue.id())).contains(task);
         assertThat(store.findByTaskId(task.taskId())).contains(task);
         assertThat(task.source().host()).isEqualTo("github.com");
@@ -151,6 +153,7 @@ class TestSqliteIssueDevelopmentStore
         entityManager.clear();
 
         assertThat(store.findTask("github.com", source.issueId())).contains(second);
+        assertThat(store.findTasks("GitHub.COM", ImmutableList.of(source.issueId(), 999L))).isEqualTo(ImmutableMap.of(source.issueId(), second));
         assertThat(store.findByTaskId("task-1")).as("the earlier attempt keeps its source").contains(first);
         assertThatThrownBy(() -> store.insertTask(new IssueTask("task-3", "workspace-1", source, Optional.empty(), NOW)))
                 .as("the issue still has one current attempt")

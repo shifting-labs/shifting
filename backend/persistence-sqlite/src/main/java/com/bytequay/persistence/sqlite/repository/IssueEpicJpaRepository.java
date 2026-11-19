@@ -16,10 +16,14 @@ package com.bytequay.persistence.sqlite.repository;
 import com.bytequay.persistence.sqlite.entity.IssueEpicEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 public interface IssueEpicJpaRepository
         extends JpaRepository<IssueEpicEntity, String>
 {
     Optional<IssueEpicEntity> findByHostAndIssueId(String host, long issueId);
+
+    List<IssueEpicEntity> findByHostAndIssueIdIn(String host, Collection<Long> issueIds);
 }

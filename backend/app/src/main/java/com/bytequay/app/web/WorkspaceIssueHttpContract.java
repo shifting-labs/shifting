@@ -21,6 +21,7 @@ import com.fasterxml.jackson.annotation.JsonUnwrapped;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -32,14 +33,19 @@ final class WorkspaceIssueHttpContract
 
     static Issue issue(String workspaceId, RepositoryIssue issue, IssueDevelopmentService development)
     {
-        IssueDevelopmentService.Metadata metadata = development.metadata(workspaceId, issue.id());
-        return new Issue(issue, metadata.epicId(), metadata.isEpic(), metadata.developmentTask());
+        return issue(issue, development.metadata(workspaceId, issue.id()));
     }
 
     static Page page(String workspaceId, RepositoryIssuePage page, IssueDevelopmentService development)
     {
-        return new Page(page.repositoryId(), page.repository(), page.issues().stream().map(issue -> issue(workspaceId, issue, development)).collect(toImmutableList()),
+        Map<Long, IssueDevelopmentService.Metadata> metadata = development.metadata(workspaceId, page.issues().stream().map(RepositoryIssue::id).collect(toImmutableList()));
+        return new Page(page.repositoryId(), page.repository(), page.issues().stream().map(issue -> issue(issue, metadata.get(issue.id()))).collect(toImmutableList()),
                 page.page(), page.pageSize(), page.totalIssues(), page.hasMore(), page.syncedAt());
+    }
+
+    private static Issue issue(RepositoryIssue issue, IssueDevelopmentService.Metadata metadata)
+    {
+        return new Issue(issue, metadata.epicId(), metadata.isEpic(), metadata.developmentTask());
     }
 
     record Issue(@JsonUnwrapped RepositoryIssue issue, String epicId, boolean isEpic, Optional<IssueDevelopmentService.TaskLink> developmentTask) {}
