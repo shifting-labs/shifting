@@ -26,6 +26,7 @@ import com.bytequay.core.store.AppSettingsStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
@@ -81,6 +82,20 @@ class TestCompanionPairingService
         assertThat(test.service.approve(new Approval(invitation.invitationId(), claim.claimId())).grants()).hasSize(1);
         when(test.snapshots.current()).thenReturn(new Snapshot(1, ImmutableList.of(), false, ImmutableList.of(), false));
         assertThat(test.service.snapshot().tasks()).isEmpty();
+    }
+
+    @Test
+    void readsRequireEnabledAccessAndAnActivePhone()
+            throws Exception
+    {
+        Harness test = new Harness();
+        assertThatThrownBy(test.service::requirePaired).hasFieldOrPropertyWithValue("statusCode", HttpStatus.CONFLICT);
+        test.enable();
+        assertThatThrownBy(test.service::requirePaired).hasFieldOrPropertyWithValue("statusCode", HttpStatus.CONFLICT);
+        Grant grant = test.pair(PHONE_ID, PHONE);
+        test.service.requirePaired();
+        test.service.revoke(new Revocation(grant.grantId()));
+        assertThatThrownBy(test.service::requirePaired).hasFieldOrPropertyWithValue("statusCode", HttpStatus.CONFLICT);
     }
 
     @Test

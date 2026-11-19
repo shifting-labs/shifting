@@ -13,12 +13,10 @@
  */
 package com.bytequay.app.companion;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 import static java.util.Objects.requireNonNull;
 
@@ -38,10 +36,7 @@ public class CompanionWorkItemController
     @GetMapping("/{workItemID}")
     public CompanionWorkItemContract.Detail detail(@PathVariable("workspaceID") String workspaceId, @PathVariable("workItemID") String workItemId)
     {
-        var state = pairing.state();
-        if (!state.enabled() || state.grants().stream().noneMatch(grant -> grant.status().equals("active"))) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Enable remote access and pair an iPhone before reading companion data");
-        }
+        pairing.requirePaired();
         return tasks.detail(workspaceId, workItemId);
     }
 }

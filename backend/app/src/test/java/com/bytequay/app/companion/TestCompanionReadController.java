@@ -13,18 +13,16 @@
  */
 package com.bytequay.app.companion;
 
-import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.List;
-import java.util.Optional;
-
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
 
 class TestCompanionReadController
 {
@@ -37,30 +35,19 @@ class TestCompanionReadController
     private final CompanionReadController controller = new CompanionReadController(pairing, catalog, conversations, work, reviews, refresh);
 
     @Test
-    void everyReadRequiresEnabledAccessAndAnActivePhoneGrant()
+    void everyReadRequiresAPairedPhone()
     {
-        when(pairing.state()).thenReturn(CompanionHttpContract.State.empty());
+        doThrow(new ResponseStatusException(HttpStatus.CONFLICT)).when(pairing).requirePaired();
         assertThatThrownBy(controller::catalog).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(controller::conversations).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> controller.messages("conversation", 10)).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> controller.workItems("workspace")).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> controller.taskResults("workspace")).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> controller.review(7, "workspace", "a".repeat(40), 1, 20)).isInstanceOf(ResponseStatusException.class);
-        when(pairing.state()).thenReturn(enabled(ImmutableList.of()));
-        assertThatThrownBy(controller::catalog).isInstanceOf(ResponseStatusException.class);
         verifyNoInteractions(catalog, conversations, work, reviews, refresh);
 
-        String id = "11111111-1111-4111-8111-111111111111";
-        CompanionHttpContract.Grant grant = new CompanionHttpContract.Grant(1, id, id, id, "a".repeat(64), "Mac", "YQ==", id, "iPhone", "YQ==", 1, 1000, 1, "active");
-        when(pairing.state()).thenReturn(enabled(ImmutableList.of(grant.revoke(2, 2))));
-        assertThatThrownBy(controller::catalog).isInstanceOf(ResponseStatusException.class);
-        when(pairing.state()).thenReturn(enabled(ImmutableList.of(grant)));
+        doNothing().when(pairing).requirePaired();
         controller.catalog();
         verify(catalog).catalog();
-    }
-    private static CompanionHttpContract.State enabled(List<CompanionHttpContract.Grant> grants)
-    {
-        return new CompanionHttpContract.State(1, true, Optional.of("11111111-1111-4111-8111-111111111111"), Optional.of("a".repeat(64)),
-                Optional.of("Mac"), Optional.of("YQ=="), 1, Optional.empty(), Optional.empty(), grants);
     }
 }

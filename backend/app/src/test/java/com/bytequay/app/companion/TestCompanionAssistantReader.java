@@ -25,6 +25,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
@@ -37,6 +38,7 @@ import java.util.stream.IntStream;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -117,7 +119,7 @@ class TestCompanionAssistantReader
     {
         CompanionPairingService pairing = mock(CompanionPairingService.class);
         CompanionAssistantReader source = mock(CompanionAssistantReader.class);
-        when(pairing.state()).thenReturn(CompanionHttpContract.State.empty());
+        doThrow(new ResponseStatusException(HttpStatus.CONFLICT)).when(pairing).requirePaired();
         assertThatThrownBy(new CompanionAssistantController(pairing, source)::today).isInstanceOf(ResponseStatusException.class);
         verifyNoInteractions(source);
     }

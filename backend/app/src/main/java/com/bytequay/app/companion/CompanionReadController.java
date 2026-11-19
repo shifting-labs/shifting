@@ -17,13 +17,11 @@ import com.bytequay.app.companion.CompanionReadContract.Catalog;
 import com.bytequay.app.companion.CompanionReadContract.Conversations;
 import com.bytequay.app.companion.CompanionReadContract.Messages;
 import com.bytequay.app.companion.CompanionReadContract.Review;
-import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 import static java.util.Objects.requireNonNull;
 
@@ -53,7 +51,7 @@ public class CompanionReadController
     @GetMapping("/catalog")
     public Catalog catalog()
     {
-        requirePaired();
+        pairing.requirePaired();
         return catalog.catalog();
     }
 
@@ -62,45 +60,37 @@ public class CompanionReadController
     public Review review(@PathVariable int number, @RequestParam("workspaceID") String workspaceId, @RequestParam String expectedHead,
             @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int pageSize)
     {
-        requirePaired();
+        pairing.requirePaired();
         refresh.ensure(workspaceId, number, expectedHead);
-        requirePaired();
+        pairing.requirePaired();
         return reviews.review(workspaceId, number, expectedHead, page, pageSize);
     }
 
     @GetMapping("/conversations")
     public Conversations conversations()
     {
-        requirePaired();
+        pairing.requirePaired();
         return conversations.conversations();
     }
 
     @GetMapping("/conversations/{id}")
     public Messages messages(@PathVariable String id, @RequestParam(defaultValue = "30") int limit)
     {
-        requirePaired();
+        pairing.requirePaired();
         return conversations.messages(id, limit);
     }
 
     @GetMapping("/work-items")
     public CompanionReadContract.WorkItems workItems(@RequestParam("workspaceID") String workspaceId)
     {
-        requirePaired();
+        pairing.requirePaired();
         return work.workItems(workspaceId);
     }
 
     @GetMapping("/task-results")
     public CompanionReadContract.TaskResults taskResults(@RequestParam("workspaceID") String workspaceId)
     {
-        requirePaired();
+        pairing.requirePaired();
         return work.taskResults(workspaceId);
-    }
-
-    private void requirePaired()
-    {
-        var state = pairing.state();
-        if (!state.enabled() || state.grants().stream().noneMatch(grant -> grant.status().equals("active"))) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Enable remote access and pair an iPhone before reading companion data");
-        }
     }
 }

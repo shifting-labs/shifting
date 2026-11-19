@@ -13,11 +13,9 @@
  */
 package com.bytequay.app.companion;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 import static java.util.Objects.requireNonNull;
 
@@ -37,10 +35,7 @@ public class CompanionAssistantController
     @GetMapping("/today")
     public CompanionAssistantContract.Today today()
     {
-        var state = pairing.state();
-        if (!state.enabled() || state.grants().stream().noneMatch(grant -> grant.status().equals("active"))) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Enable remote access and pair an iPhone before reading companion data");
-        }
+        pairing.requirePaired();
         return assistant.today();
     }
 }

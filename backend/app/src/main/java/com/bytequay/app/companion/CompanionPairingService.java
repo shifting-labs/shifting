@@ -95,11 +95,16 @@ public class CompanionPairingService
 
     synchronized <T> T publishing(Function<State, T> action)
     {
-        State current = enabled();
-        if (current.grants().stream().noneMatch(grant -> grant.status().equals("active"))) {
-            throw conflict("Pair a phone before publishing companion data");
+        return action.apply(paired("Pair a phone before publishing companion data"));
+    }
+
+    /** Refuses a companion read unless iPhone access is on and a phone is paired. */
+    public synchronized void requirePaired()
+    {
+        State current = read();
+        if (!current.enabled() || current.grants().stream().noneMatch(grant -> grant.status().equals("active"))) {
+            throw conflict("Enable remote access and pair an iPhone before reading companion data");
         }
-        return action.apply(current);
     }
 
     public synchronized State state()
@@ -204,10 +209,7 @@ public class CompanionPairingService
 
     public synchronized Snapshot snapshot()
     {
-        State current = enabled();
-        if (current.grants().stream().noneMatch(grant -> grant.status().equals("active"))) {
-            throw conflict("Pair a phone before publishing task status");
-        }
+        paired("Pair a phone before publishing task status");
         return snapshots.current();
     }
 
@@ -274,6 +276,15 @@ public class CompanionPairingService
             throw conflict("iPhone access is disabled on this Mac");
         }
         return state;
+    }
+
+    private State paired(String unpaired)
+    {
+        State current = enabled();
+        if (current.grants().stream().noneMatch(grant -> grant.status().equals("active"))) {
+            throw conflict(unpaired);
+        }
+        return current;
     }
 
     private State read()
