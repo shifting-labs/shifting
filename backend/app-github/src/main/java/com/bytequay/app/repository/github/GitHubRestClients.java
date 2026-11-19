@@ -11,9 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.bytequay.app.web;
+package com.bytequay.app.repository.github;
 
-import com.bytequay.app.repository.github.GitHubRateLimitInterceptor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.ClientHttpRequestFactory;
@@ -24,7 +23,7 @@ import java.net.http.HttpClient;
 import java.time.Duration;
 
 @Configuration
-public class WebConfig
+public class GitHubRestClients
 {
     private static final String GITHUB_API_BASE_URL = "https://api.github.com";
     private static final String GITHUB_ACCEPT = "application/vnd.github+json";
