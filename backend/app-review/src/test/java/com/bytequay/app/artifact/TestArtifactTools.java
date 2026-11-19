@@ -31,11 +31,11 @@ class TestArtifactTools
     private final ObjectMapper mapper = new ObjectMapper();
     private final List<ArtifactTools.Page> saved = new ArrayList<>();
     private final List<ArtifactTools.Offer> offered = new ArrayList<>();
-    private final Tool save = ArtifactTools.save(mapper, page -> {
+    private final Tool save = ArtifactTools.save(page -> {
         saved.add(page);
         return "Saved";
     });
-    private final Tool offer = ArtifactTools.offer(mapper, value -> {
+    private final Tool offer = ArtifactTools.offer(value -> {
         offered.add(value);
         return "Offered";
     });

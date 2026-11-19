@@ -31,27 +31,30 @@ final class ReviewToolArguments
     static <E extends Enum<E>> E choice(JsonNode node, String field, Class<E> type, String allowed)
     {
         try {
-            return Enum.valueOf(type, text(node, field, 30, true));
+            return Enum.valueOf(type, text(node, field, 30));
         }
         catch (IllegalArgumentException e) {
             throw new ReviewInvalidRequestException(field + ": use " + allowed);
         }
     }
 
-    static String text(JsonNode node, String field, int maximum, boolean required)
+    static String text(JsonNode node, String field, int maximum)
+    {
+        return optionalText(node, field, maximum).orElseThrow(() -> new ReviewInvalidRequestException(field + ": required non-empty text"));
+    }
+
+    /** The stripped text; empty when the field is missing, null, not text or blank. */
+    static Optional<String> optionalText(JsonNode node, String field, int maximum)
     {
         JsonNode value = node.get(field);
-        if (value == null || value.isNull() || !value.isTextual() || value.asText().isBlank()) {
-            if (required) {
-                throw new ReviewInvalidRequestException(field + ": required non-empty text");
-            }
-            return "";
+        if (value == null || !value.isTextual() || value.asText().isBlank()) {
+            return Optional.empty();
         }
         String text = value.asText().strip();
         if (text.length() > maximum) {
             throw new ReviewInvalidRequestException(field + ": longer than " + maximum + " characters");
         }
-        return text;
+        return Optional.of(text);
     }
 
     static Optional<Integer> integer(JsonNode node, String field)

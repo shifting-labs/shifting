@@ -14,8 +14,7 @@
 package com.bytequay.app.artifact;
 
 import com.bytequay.agent.spi.ReviewTool;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.bytequay.agent.spi.ToolArguments;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.codej.Tool;
@@ -55,7 +54,7 @@ final class ArtifactTools
      *
      * @param offer keeps an accepted offer and returns what the agent is told
      */
-    static Tool offer(ObjectMapper mapper, Function<Offer, String> offer)
+    static Tool offer(Function<Offer, String> offer)
     {
         ImmutableMap<String, Object> schema = ImmutableMap.of("type", "object", "additionalProperties", false, "required", ImmutableList.of("title", "covers"),
                 "properties", ImmutableMap.of(
@@ -63,14 +62,11 @@ final class ArtifactTools
                         "covers", ImmutableMap.of("type", "string", "maxLength", MAXIMUM_COVERS, "description", "One sentence on what the page would cover")));
         return ReviewTool.of("artifact_offer", "Offer to turn the conversation into a page once its scope is settled. The user answers with a button.", schema,
                 arguments -> {
-                    JsonNode node;
-                    try {
-                        node = mapper.readTree(arguments);
-                    }
-                    catch (Exception malformed) {
+                    Optional<Offer> read = ToolArguments.object(arguments).map(node -> new Offer(node.path("title").asText("").strip(), node.path("covers").asText("").strip()));
+                    if (read.isEmpty()) {
                         return "Not offered: the arguments must be an object with a title and covers.";
                     }
-                    Offer parsed = new Offer(node.path("title").asText("").strip(), node.path("covers").asText("").strip());
+                    Offer parsed = read.orElseThrow();
                     if (!line(parsed.title(), MAXIMUM_TITLE) || parsed.covers().isEmpty() || parsed.covers().length() > MAXIMUM_COVERS) {
                         return "Not offered: give a one-line title of 1 to " + MAXIMUM_TITLE + " characters and covers of 1 to " + MAXIMUM_COVERS + ".";
                     }
@@ -83,7 +79,7 @@ final class ArtifactTools
      *
      * @param save keeps an accepted page and returns what the agent is told
      */
-    static Tool save(ObjectMapper mapper, Function<Page, String> save)
+    static Tool save(Function<Page, String> save)
     {
         ImmutableMap<String, Object> schema = ImmutableMap.of("type", "object", "additionalProperties", false, "required", ImmutableList.of("title", "html"),
                 "properties", ImmutableMap.of(
@@ -92,15 +88,12 @@ final class ArtifactTools
                         "page", ImmutableMap.of("type", "string", "description", "The key of a page you saved before, such as p1, to save its next version; "
                                 + "leave it out for a new page")));
         return ReviewTool.of("artifact_save", "Save a page for the user. Each save is a new version the user can step back from.", schema, arguments -> {
-            Page page;
-            try {
-                JsonNode node = mapper.readTree(arguments);
-                page = new Page(node.path("title").asText("").strip(), node.path("html").asText(""),
-                        Optional.of(node.path("page").asText("").strip()).filter(key -> !key.isEmpty()));
-            }
-            catch (Exception malformed) {
+            Optional<Page> read = ToolArguments.object(arguments).map(node -> new Page(node.path("title").asText("").strip(), node.path("html").asText(""),
+                    Optional.of(node.path("page").asText("").strip()).filter(key -> !key.isEmpty())));
+            if (read.isEmpty()) {
                 return "Not saved: the arguments must be an object with a title, the html, and optionally the page key.";
             }
+            Page page = read.orElseThrow();
             return problem(page).map(reason -> "Not saved: " + reason).orElseGet(() -> save.apply(page));
         });
     }

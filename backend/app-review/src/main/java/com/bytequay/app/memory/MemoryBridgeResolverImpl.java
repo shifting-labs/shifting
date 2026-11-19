@@ -20,13 +20,13 @@ import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.spi.BridgeResolver;
 import com.bytequay.agent.spi.MemoryBridge;
+import com.bytequay.agent.spi.ToolArguments;
 import com.bytequay.app.review.ReviewToolAssignment;
 import com.bytequay.app.workspace.WorkspaceRelationships;
 import com.bytequay.core.memory.Memory;
 import com.bytequay.core.memory.MemorySource;
 import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -102,14 +102,7 @@ public class MemoryBridgeResolverImpl
 
     private String call(String workspaceId, AgentTask task, boolean review, Optional<TurnId> turn, Optional<AgentReview.Replay> replay, String json)
     {
-        JsonNode arguments;
-        try {
-            arguments = mapper.readTree(json);
-        }
-        catch (JsonProcessingException failure) {
-            throw new IllegalArgumentException("Arguments are not a JSON object", failure);
-        }
-        checkArgument(arguments.isObject(), "Arguments are not a JSON object");
+        JsonNode arguments = ToolArguments.object(json).orElseThrow(() -> new IllegalArgumentException("Arguments are not a JSON object"));
         task = tasks.find(task.id()).orElseThrow(() -> new IllegalArgumentException("Task is unavailable"));
         checkArgument(task.state() == TaskState.OPEN && task.workspaceId().filter(workspaceId::equals).isPresent(), "Task is unavailable");
         Optional<AgentReview> currentReview = reviews.findReviewByTask(task.id().toString());

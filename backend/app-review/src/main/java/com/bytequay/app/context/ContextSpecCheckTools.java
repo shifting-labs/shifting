@@ -22,6 +22,7 @@ import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentUnitOfWork;
 import com.bytequay.agent.spi.ReviewBridge;
 import com.bytequay.agent.spi.ReviewTool;
+import com.bytequay.agent.spi.ToolArguments;
 import com.bytequay.app.context.ContextSpecCheck.Duplicate;
 import com.bytequay.app.utils.ContextText;
 import com.bytequay.app.workspace.WorkspaceOperationLocks;
@@ -281,12 +282,11 @@ public class ContextSpecCheckTools
     {
         try {
             checkArgument(ContextLimits.bytes(raw) <= 256 * 1024, "Tool arguments exceed 256 KiB");
-            JsonNode args = mapper.readTree(raw);
-            checkArgument(args != null && args.isObject(), "Tool arguments must be an object");
+            JsonNode args = ToolArguments.object(raw).orElseThrow(() -> new IllegalArgumentException("Tool arguments must be an object"));
             ContextBuild build = service.authorize(taskId, turn);
             return encode(handler.handle(build, turn.orElseThrow(), args));
         }
-        catch (JsonProcessingException | RuntimeException failure) {
+        catch (RuntimeException failure) {
             ObjectNode error = mapper.createObjectNode();
             error.putObject("error").put("message", ContextText.excerpt(Optional.ofNullable(failure.getMessage()).orElse("The spec check operation failed"), 1000));
             return error.toString();

@@ -78,6 +78,7 @@ import java.util.function.Supplier;
 
 import static com.bytequay.app.review.ReviewToolArguments.array;
 import static com.bytequay.app.review.ReviewToolArguments.integer;
+import static com.bytequay.app.review.ReviewToolArguments.optionalText;
 import static com.bytequay.app.review.ReviewToolArguments.page;
 import static com.bytequay.app.review.ReviewToolArguments.text;
 import static com.bytequay.app.review.ReviewToolDefinitions.CANDIDATE_PAGE;
@@ -279,7 +280,7 @@ final class ReviewContextReader
     JsonNode getContext(ReviewToolCall call)
     {
         ObjectNode arguments = call.arguments();
-        String kind = text(arguments, "kind", 30, true).toLowerCase(Locale.ROOT);
+        String kind = text(arguments, "kind", 30).toLowerCase(Locale.ROOT);
         if (call.review().replay().isPresent() && REPLAY_HIDDEN_KINDS.contains(kind)) {
             throw new ReviewInvalidRequestException("kind: a replay reviews past code, so it cannot read " + kind + ", which shows today's GitHub data");
         }
@@ -294,15 +295,15 @@ final class ReviewContextReader
             case "commit_prs" -> commitPullRequests(call);
             case "diff" -> diff(call);
             case "history" -> history(call);
-            case "source" -> source(call, text(arguments, "path", 1000, true), integer(arguments, "startLine").orElse(1), integer(arguments, "endLine"));
+            case "source" -> source(call, text(arguments, "path", 1000), integer(arguments, "startLine").orElse(1), integer(arguments, "endLine"));
             case "command_output" -> commandOutput(call);
             case "investigation" -> investigation(call, page(arguments));
             case "assignment" -> assignment(call);
             case "origin" -> origin(call);
             case "findings" -> findings(call);
             case "summary" -> summary(call);
-            case "discussion" -> discussion(call, text(arguments, "target", 200, true));
-            case "evidence" -> evidence(call, text(arguments, "ref", MAX_EVIDENCE_REF, true));
+            case "discussion" -> discussion(call, text(arguments, "target", 200));
+            case "evidence" -> evidence(call, text(arguments, "ref", MAX_EVIDENCE_REF));
             default -> throw new ReviewInvalidRequestException("kind: unknown context kind " + kind);
         };
     }
@@ -320,7 +321,7 @@ final class ReviewContextReader
                 throw new ReviewInvalidRequestException(field + ": not a history selector; use sourceKind and number");
             }
         });
-        String sourceKind = text(call.arguments(), "sourceKind", 10, true);
+        String sourceKind = text(call.arguments(), "sourceKind", 10);
         if (!ImmutableList.of("PR", "ISSUE").contains(sourceKind)) {
             throw new ReviewInvalidRequestException("sourceKind: select PR or ISSUE");
         }
@@ -514,8 +515,8 @@ final class ReviewContextReader
 
     private JsonNode thread(ReviewToolCall call, int number, int page)
     {
-        String id = text(call.arguments(), "threadId", 30, true);
-        String expectedVersion = text(call.arguments(), "threadVersion", 64, false);
+        String id = text(call.arguments(), "threadId", 30);
+        Optional<String> expectedVersion = optionalText(call.arguments(), "threadVersion", 64);
         if (page > 1 && expectedVersion.isEmpty()) {
             throw new ReviewInvalidRequestException("threadVersion: read the first thread page and use its version on subsequent pages");
         }
@@ -532,7 +533,7 @@ final class ReviewContextReader
                 .append("\n").append(Optional.ofNullable(comment.body()).orElse("")).append("\n\n"));
         String content = text.toString();
         String version = Hashing.sha256().hashString(objectMapper.valueToTree(thread).toString(), StandardCharsets.UTF_8).toString();
-        if (!expectedVersion.isEmpty() && !expectedVersion.equals(version)) {
+        if (expectedVersion.filter(expected -> !expected.equals(version)).isPresent()) {
             throw new ReviewConflictException("threadVersion: this discussion changed; read its first page again before combining replies");
         }
         int length = content.codePointCount(0, content.length());
@@ -900,11 +901,11 @@ final class ReviewContextReader
 
     private JsonNode source(ReviewToolCall call, String path, int startLine, Optional<Integer> endLine)
     {
-        String revision = text(call.arguments(), "revision", 20, false);
+        String revision = optionalText(call.arguments(), "revision", 20).orElse("head");
         ReviewCodeContext.Source source = codeContext.source(call.review().workspaceId(), call.run(), path, revision, startLine, endLine);
         String ref = registerEvidence(
                 call,
-                path + " L" + startLine + "–L" + source.endLine() + " (frozen " + (revision.isEmpty() ? "head" : revision) + " " + abbreviate(source.commit()) + ")",
+                path + " L" + startLine + "–L" + source.endLine() + " (frozen " + revision + " " + abbreviate(source.commit()) + ")",
                 FROZEN_SOURCE_PROVENANCE + source.commit() + ", not the working files",
                 source.excerpt());
         return objectMapper.createObjectNode()
@@ -919,7 +920,7 @@ final class ReviewContextReader
 
     private JsonNode commandOutput(ReviewToolCall call)
     {
-        String commandId = text(call.arguments(), "commandId", 100, false);
+        Optional<String> commandId = optionalText(call.arguments(), "commandId", 100);
         TaskId taskId = TaskId.valueOf(call.review().taskId());
         List<AgentEventEnvelope> recent;
         if (commandId.isEmpty()) {
@@ -928,7 +929,7 @@ final class ReviewContextReader
         else {
             long sequence;
             try {
-                sequence = Long.parseLong(commandId);
+                sequence = Long.parseLong(commandId.orElseThrow());
             }
             catch (NumberFormatException failure) {
                 throw new ReviewInvalidRequestException("commandId: expected a positive event sequence");
@@ -943,7 +944,7 @@ final class ReviewContextReader
             boolean sameRun = envelope.turnId().filter(turn -> call.run().turnIds().contains(turn.toString()) || call.turnId().equals(Optional.of(turn))).isPresent();
             if (!sameRun || !(envelope.payload() instanceof AgentEventPayload.CommandActivity command) || command.background()
                     || (command.state() != ActivityState.COMPLETED && command.state() != ActivityState.FAILED)
-                    || (!commandId.isEmpty() && !commandId.equals(Long.toString(envelope.sequence())))) {
+                    || commandId.filter(id -> !id.equals(Long.toString(envelope.sequence()))).isPresent()) {
                 continue;
             }
             String commandLine = String.join(" ", command.argv());
@@ -962,7 +963,7 @@ final class ReviewContextReader
                     "commandId", Long.toString(envelope.sequence()), "evidenceRef", ref, "command", commandLine,
                     "exitCode", command.exitCode().map(String::valueOf).orElse(""), "output", excerpt)));
         }
-        if (!commandId.isEmpty()) {
+        if (commandId.isPresent()) {
             throw new ReviewInvalidRequestException("commandId: no completed command with this identity in the current run");
         }
         return objectMapper.createObjectNode().putPOJO("commands", ImmutableList.of());
@@ -970,9 +971,9 @@ final class ReviewContextReader
 
     private JsonNode findings(ReviewToolCall call)
     {
-        String target = text(call.arguments(), "target", 200, false);
-        if (!target.isEmpty()) {
-            ReviewFinding finding = store.findFinding(target).filter(value -> value.reviewId().equals(call.review().id()))
+        Optional<String> target = optionalText(call.arguments(), "target", 200);
+        if (target.isPresent()) {
+            ReviewFinding finding = store.findFinding(target.orElseThrow()).filter(value -> value.reviewId().equals(call.review().id()))
                     .orElseThrow(() -> new ReviewInvalidRequestException("target: unknown finding in this review"));
             return objectMapper.createObjectNode().put("findingId", finding.id()).put("sourceRunId", finding.runId())
                     .put("revision", finding.revision()).put("title", finding.title()).put("body", finding.body()).put("walkthrough", finding.walkthrough().orElse(""))
@@ -999,8 +1000,9 @@ final class ReviewContextReader
 
     private JsonNode summary(ReviewToolCall call)
     {
-        String target = text(call.arguments(), "target", 200, false);
-        if (!target.isBlank() && !target.equalsIgnoreCase("summary")) {
+        Optional<String> card = optionalText(call.arguments(), "target", 200).filter(value -> !value.equalsIgnoreCase("summary"));
+        if (card.isPresent()) {
+            String target = card.orElseThrow();
             ReviewRun run = ReviewCards.requireRun(store, call.review().id(), target);
             return objectMapper.createObjectNode().put("cardId", target).put("runId", run.id()).put("headSha", run.headSha())
                     .put("revision", run.summary().map(ReviewSummary::revision).orElse(1)).put("body", ReviewCards.content(run, target));

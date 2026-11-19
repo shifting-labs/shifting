@@ -36,6 +36,7 @@ import com.bytequay.agent.spi.ReviewBridge;
 import com.bytequay.agent.spi.TaskPublicationBridge;
 import com.bytequay.agent.spi.TaskPullRequestEditBridge;
 import com.bytequay.agent.spi.TaskPullRequestReplacementBridge;
+import com.bytequay.agent.spi.ToolArguments;
 import com.bytequay.agent.spi.ToolSchemas;
 import com.bytequay.agent.spi.WorkItemBridge;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -683,7 +684,7 @@ public final class TaskToolCatalog
             DevelopmentResultBridge bridge = currentDevelopment(taskId, bound, "Development reporting is unavailable for this turn");
             DevelopmentResultReport report;
             try {
-                report = DevelopmentResultTool.parse(parse(arguments).orElse(null), bridge);
+                report = DevelopmentResultTool.parse(object(arguments), bridge);
             }
             catch (IllegalArgumentException failure) {
                 throw new IllegalArgumentException("Invalid report_development_result arguments", failure);
@@ -700,7 +701,7 @@ public final class TaskToolCatalog
             String title;
             Optional<String> branch;
             try {
-                JsonNode input = parse(arguments).filter(value -> value.isObject() && value.size() == (value.has("branch") ? 2 : 1))
+                JsonNode input = ToolArguments.object(arguments).filter(value -> value.size() == (value.has("branch") ? 2 : 1))
                         .orElseThrow(() -> new IllegalArgumentException("Expected only title and branch"));
                 title = requireText(input, "title", TaskTitles.MAX_LENGTH);
                 branch = input.has("branch") ? Optional.of(requireText(input, "branch", 64)) : Optional.empty();
@@ -973,22 +974,19 @@ public final class TaskToolCatalog
 
     private static JsonNode input(String arguments, String invalid)
     {
-        return parse(arguments).filter(JsonNode::isObject).orElseThrow(() -> new IllegalArgumentException(invalid));
+        return ToolArguments.object(arguments).orElseThrow(() -> new IllegalArgumentException(invalid));
     }
 
     private static JsonNode object(String arguments)
     {
-        Optional<JsonNode> input = parse(arguments);
-        checkArgument(input.filter(JsonNode::isObject).isPresent(), "arguments must be an object");
-        return input.orElseThrow();
+        return input(arguments, "arguments must be an object");
     }
 
     private static PullRequestContextBridge.Query pullRequestQuery(String arguments)
     {
         try {
-            Optional<JsonNode> input = parse(arguments);
-            checkArgument(input.filter(value -> value.isObject() && value.path("section").isTextual()).isPresent(), "section is required");
-            JsonNode query = input.orElseThrow();
+            JsonNode query = input(arguments, "section is required");
+            checkArgument(query.path("section").isTextual(), "section is required");
             checkArgument(query.size() == (query.has("offset") ? 2 : 1), "Unexpected arguments");
             checkArgument(!query.has("offset") || query.get("offset").isIntegralNumber() && query.get("offset").canConvertToInt(), "offset must be an integer");
             return new PullRequestContextBridge.Query(query.get("section").textValue(), query.path("offset").asInt(0));
@@ -1000,17 +998,7 @@ public final class TaskToolCatalog
 
     private static boolean noArguments(String arguments)
     {
-        return parse(arguments).filter(input -> input.isObject() && input.isEmpty()).isPresent();
-    }
-
-    private static Optional<JsonNode> parse(String arguments)
-    {
-        try {
-            return Optional.ofNullable(MAPPER.readTree(arguments));
-        }
-        catch (JsonProcessingException failure) {
-            return Optional.empty();
-        }
+        return ToolArguments.object(arguments).filter(JsonNode::isEmpty).isPresent();
     }
 
     private static String json(Object schema)

@@ -92,7 +92,7 @@ final class ReviewCodeContext
         }
         end = Math.min(end, maximumEnd);
         String sha = switch (revision) {
-            case "", "head" -> run.sourceRevision();
+            case "head" -> run.sourceRevision();
             case "base" -> run.mergeBaseSha();
             case "previous" -> run.priorHeadSha().orElseThrow(() -> new ReviewInvalidRequestException("revision: no previously reviewed head"));
             default -> throw new ReviewInvalidRequestException("revision: use head, base (merge base), or previous");

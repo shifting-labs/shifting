@@ -22,6 +22,7 @@ import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentUnitOfWork;
 import com.bytequay.agent.spi.ReviewBridge;
 import com.bytequay.agent.spi.ReviewTool;
+import com.bytequay.agent.spi.ToolArguments;
 import com.bytequay.app.context.ContextBuild;
 import com.bytequay.app.context.ContextBuild.HarvestNote;
 import com.bytequay.app.context.ContextBuild.HarvestPull;
@@ -33,7 +34,6 @@ import com.bytequay.app.workspace.WorkspaceOperationLocks;
 import com.bytequay.core.context.ContextLimits;
 import com.bytequay.core.memory.Memory;
 import com.bytequay.core.memory.MemorySource;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -208,13 +208,12 @@ public class MemoryHarvestTools
     {
         try {
             checkArgument(ContextLimits.bytes(raw) <= 64 * 1024, "Tool arguments exceed 64 KiB");
-            JsonNode args = mapper.readTree(raw);
-            checkArgument(args != null && args.isObject(), "Tool arguments must be an object");
+            JsonNode args = ToolArguments.object(raw).orElseThrow(() -> new IllegalArgumentException("Tool arguments must be an object"));
             ContextBuild build = service.authorize(taskId, turn);
             checkArgument(build.work() instanceof ContextBuild.Harvest, "This run is not a harvest");
             return handler.handle(build, turn.orElseThrow(), args).toString();
         }
-        catch (JsonProcessingException | RuntimeException failure) {
+        catch (RuntimeException failure) {
             ObjectNode error = mapper.createObjectNode();
             error.putObject("error").put("message", ContextText.excerpt(Optional.ofNullable(failure.getMessage()).orElse("The harvest operation failed"), 1000));
             return error.toString();

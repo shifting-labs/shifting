@@ -16,6 +16,7 @@ package com.bytequay.app.review;
 import com.bytequay.agent.core.AgentEventService;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.spi.ReviewBridge;
+import com.bytequay.agent.spi.ToolArguments;
 import com.bytequay.app.context.ContextHistoryReader;
 import com.bytequay.app.context.SelectedCommitPullRequestReader;
 import com.bytequay.app.git.command.GitCommandRunner;
@@ -95,6 +96,7 @@ import static com.bytequay.app.review.ReviewContextReader.lastValidation;
 import static com.bytequay.app.review.ReviewToolArguments.array;
 import static com.bytequay.app.review.ReviewToolArguments.choice;
 import static com.bytequay.app.review.ReviewToolArguments.integer;
+import static com.bytequay.app.review.ReviewToolArguments.optionalText;
 import static com.bytequay.app.review.ReviewToolArguments.strings;
 import static com.bytequay.app.review.ReviewToolArguments.text;
 import static com.bytequay.app.review.ReviewToolDefinitions.MAX_CANDIDATES;
@@ -232,16 +234,11 @@ public class ReviewTools
 
     private String call(String tool, String reviewId, String arguments, BiFunction<AgentReview, ObjectNode, ReviewToolCall> bind, Function<ReviewToolCall, JsonNode> handler)
     {
-        JsonNode parsed;
-        try {
-            parsed = objectMapper.readTree(arguments);
-        }
-        catch (JsonProcessingException e) {
+        Optional<ObjectNode> input = ToolArguments.object(arguments);
+        if (input.isEmpty()) {
             return error("arguments", "arguments must be a JSON object");
         }
-        if (parsed == null || !parsed.isObject()) {
-            return error("arguments", "arguments must be a JSON object");
-        }
+        ObjectNode parsed = input.orElseThrow();
         Lock lock = locks.lock(reviewId);
         return withLock(lock, () -> {
             try {
@@ -249,7 +246,7 @@ public class ReviewTools
                 if (review.state() != AgentReview.State.OPEN) {
                     return error("review", "this review has ended; nothing can be recorded");
                 }
-                ReviewToolCall bound = bind.apply(review, (ObjectNode) parsed);
+                ReviewToolCall bound = bind.apply(review, parsed);
                 JsonNode result = handler.apply(new ReviewToolCall(tool, review, bound.run(), bound.step(), bound.discussion(), bound.turnId(), bound.arguments(),
                         bound.checker()));
                 if (!(result instanceof ObjectNode object) || object.has("error")) {
@@ -292,12 +289,12 @@ public class ReviewTools
         List<String> commitShas = call.run().commits().stream().map(commit -> commit.sha()).collect(toImmutableList());
         List<ReviewSummary.CommitExplanation> commits = new ArrayList<>();
         for (JsonNode commit : array(arguments, "commits", 200)) {
-            String sha = text(commit, "sha", 64, true);
+            String sha = text(commit, "sha", 64);
             List<String> matches = commitShas.stream().filter(candidate -> candidate.startsWith(sha)).collect(toImmutableList());
             if (sha.length() < 7 || matches.size() != 1) {
                 throw new ReviewInvalidRequestException("commits: " + sha + " is not a commit in this run's scope");
             }
-            commits.add(new ReviewSummary.CommitExplanation(matches.getFirst(), text(commit, "explanation", 1000, true)));
+            commits.add(new ReviewSummary.CommitExplanation(matches.getFirst(), text(commit, "explanation", 1000)));
         }
         if (commits.size() != commitShas.size() || commits.stream().map(ReviewSummary.CommitExplanation::sha).distinct().count() != commitShas.size()) {
             throw new ReviewInvalidRequestException("commits: include each actual commit exactly once");
@@ -306,7 +303,7 @@ public class ReviewTools
         int revision = previous.map(ReviewSummary::revision).orElse(0) + 1;
         ReviewSummary summary = new ReviewSummary(
                 revision,
-                text(arguments, "purpose", 2000, true),
+                text(arguments, "purpose", 2000),
                 commits,
                 previous.map(ReviewSummary::combinedResult).orElse(""),
                 previous.flatMap(ReviewSummary::evidence),
@@ -331,7 +328,7 @@ public class ReviewTools
         if (updateMap != call.arguments().has("contextEvidenceRefs")) {
             throw new ReviewInvalidRequestException("changeMap: supply changeMap and contextEvidenceRefs together, or omit both to retain the saved map");
         }
-        String changeMap = updateMap ? text(call.arguments(), "changeMap", MAX_TEXT, true) : draft.changeMap();
+        String changeMap = updateMap ? text(call.arguments(), "changeMap", MAX_TEXT) : draft.changeMap();
         List<String> contextRefs = updateMap ? evidenceRefs(call, call.arguments(), "contextEvidenceRefs", 80) : draft.contextEvidenceRefs();
         requireChangeMap(call, changeMap, contextRefs);
         List<ReviewCandidate> added = candidates(call, "candidates", draft.candidates());
@@ -349,8 +346,8 @@ public class ReviewTools
             if (responsibilities.isEmpty() || (status != ReviewPerspectiveAssessment.Status.BLOCKED && refs.isEmpty())) {
                 throw new ReviewInvalidRequestException("perspectives: name assessed responsibilities and cite evidence, or explain a BLOCKED assessment");
             }
-            ReviewPerspectiveAssessment assessment = new ReviewPerspectiveAssessment(perspective, text(item, "question", 2000, true), responsibilities,
-                    paths, refs, status, text(item, "explanation", 2000, true));
+            ReviewPerspectiveAssessment assessment = new ReviewPerspectiveAssessment(perspective, text(item, "question", 2000), responsibilities,
+                    paths, refs, status, text(item, "explanation", 2000));
             perspectives.removeIf(value -> value.perspective() == perspective);
             perspectives.add(assessment);
         }
@@ -380,16 +377,16 @@ public class ReviewTools
             if (refs.isEmpty()) {
                 throw new ReviewInvalidRequestException("evidenceRefs: cite the concrete observation motivating this hypothesis");
             }
-            Optional<String> carried = Optional.of(text(item, "carriedFindingId", 100, false)).filter(value -> !value.isEmpty());
+            Optional<String> carried = optionalText(item, "carriedFindingId", 100);
             carried.ifPresent(id -> store.findFinding(id).filter(value -> value.reviewId().equals(call.review().id()) && !value.runId().equals(call.run().id())
                             && value.state() != ReviewFinding.State.WITHDRAWN)
                     .orElseThrow(() -> new ReviewInvalidRequestException("carriedFindingId: must identify an earlier finding in this review")));
             if (carried.isEmpty() && ++newClaims > MAX_CANDIDATES) {
                 throw new ReviewInvalidRequestException(field + ": at most " + MAX_CANDIDATES + " new hypotheses, apart from carried findings");
             }
-            candidates.add(new ReviewCandidate(previousCount + candidates.size() + 1, perspective(item), text(item, "responsibility", 1000, true),
-                    text(item, "hypothesis", 2000, true), refs, text(item, "nextCheck", 2000, true), carried, call.step().orElseThrow().number(),
-                    call.turnId().orElseThrow().toString(), Optional.of(text(item, "attributedSource", 200, false)).filter(value -> !value.isEmpty())));
+            candidates.add(new ReviewCandidate(previousCount + candidates.size() + 1, perspective(item), text(item, "responsibility", 1000),
+                    text(item, "hypothesis", 2000), refs, text(item, "nextCheck", 2000), carried, call.step().orElseThrow().number(),
+                    call.turnId().orElseThrow().toString(), optionalText(item, "attributedSource", 200)));
         }
         return ImmutableList.copyOf(candidates);
     }
@@ -448,11 +445,11 @@ public class ReviewTools
                 throw new ReviewInvalidRequestException("answers: answer each requested candidate once; use the numbers from assignment context");
             }
             List<String> answerRefs = evidenceRefs(call, item, "evidenceRefs", MAX_EVIDENCE);
-            Optional<String> limitation = Optional.of(text(item, "limitation", 2000, false)).filter(value -> !value.isEmpty());
+            Optional<String> limitation = optionalText(item, "limitation", 2000);
             if (answerRefs.isEmpty() && limitation.isEmpty()) {
                 throw new ReviewInvalidRequestException("answers: cite the result of the check or explain why evidence is unavailable in limitation");
             }
-            answers.add(new ReviewEvidenceAnswer(candidate, text(item, "attempted", 2000, true), answerRefs, limitation));
+            answers.add(new ReviewEvidenceAnswer(candidate, text(item, "attempted", 2000), answerRefs, limitation));
         }
         if (!answered.equals(requested)) {
             throw new ReviewInvalidRequestException("answers: account for every requested check, including unavailable evidence");
@@ -467,7 +464,7 @@ public class ReviewTools
             if (commandRefs.isEmpty() || commandRefs.stream().anyMatch(ref -> !call.run().evidence().get(ref).source().startsWith(COMMAND_EVIDENCE_SOURCE))) {
                 throw new ReviewInvalidRequestException("commandEvidenceRefs: cite commands actually executed in this run");
             }
-            verification = Optional.of(new ReviewVerification(text(value, "recipe", 4000, true), commandRefs));
+            verification = Optional.of(new ReviewVerification(text(value, "recipe", 4000), commandRefs));
         }
         Optional<ReviewTestCheck> testCheck = call.arguments().has("testCheck") ? Optional.of(testCheck(call, candidates)) : draft.testCheck();
         if (testCheck.isEmpty() && context.testCheckRequired(call)) {
@@ -508,12 +505,12 @@ public class ReviewTools
         if (outcome.ran()) {
             requireTestCheckRuns(call, head.orElseThrow(), undone.orElseThrow());
         }
-        return new ReviewTestCheck(outcome, text(value, "explanation", 2000, true), head, undone, candidate);
+        return new ReviewTestCheck(outcome, text(value, "explanation", 2000), head, undone, candidate);
     }
 
     private static Optional<String> commandRef(ReviewToolCall call, JsonNode value, String field)
     {
-        Optional<String> ref = Optional.of(text(value, field, MAX_EVIDENCE_REF, false)).filter(text -> !text.isEmpty());
+        Optional<String> ref = optionalText(value, field, MAX_EVIDENCE_REF);
         if (ref.isPresent()) {
             ReviewEvidence evidence = call.run().evidence().get(ref.orElseThrow());
             if (evidence == null || !evidence.source().startsWith(COMMAND_EVIDENCE_SOURCE)) {
@@ -567,11 +564,11 @@ public class ReviewTools
         if (call.run().active() && !call.checker()) {
             assigned(call, VALIDATE);
         }
-        String validation = text(arguments, "validation", 2000, true);
-        String title = text(arguments, "title", MAX_TITLE, true);
-        String body = text(arguments, "body", MAX_TEXT, true);
+        String validation = text(arguments, "validation", 2000);
+        String title = text(arguments, "title", MAX_TITLE);
+        String body = text(arguments, "body", MAX_TEXT);
         ReviewCommentForm.check(title, body);
-        Optional<String> walkthrough = Optional.of(text(arguments, "walkthrough", MAX_WALKTHROUGH, false)).filter(value -> !value.isEmpty());
+        Optional<String> walkthrough = optionalText(arguments, "walkthrough", MAX_WALKTHROUGH);
         Optional<String> severity = Optional.ofNullable(arguments.get("severity")).filter(JsonNode::isTextual).map(JsonNode::asText)
                 .map(value -> SEVERITIES.stream().filter(candidate -> candidate.equalsIgnoreCase(value)).findFirst()
                         .orElseThrow(() -> new ReviewInvalidRequestException("severity: use critical, high, medium or low")));
@@ -582,12 +579,12 @@ public class ReviewTools
         });
         List<ReviewEvidence> evidence = new ArrayList<>();
         for (JsonNode item : array(arguments, "evidence", MAX_EVIDENCE)) {
-            String ref = text(item, "ref", MAX_EVIDENCE_REF, true);
+            String ref = text(item, "ref", MAX_EVIDENCE_REF);
             ReviewEvidence stored = call.run().evidence().get(ref);
             if (stored == null) {
                 throw new ReviewInvalidRequestException("evidence: " + ref + " is not an evidence reference returned in this run; read the source or command output first");
             }
-            String explanation = text(item, "explanation", 800, true) + (evidence.isEmpty() ? "\n\nValidation: " + validation : "");
+            String explanation = text(item, "explanation", 800) + (evidence.isEmpty() ? "\n\nValidation: " + validation : "");
             evidence.add(new ReviewEvidence(ref, stored.source(), stored.provenance(), stored.excerpt(), explanation));
         }
         if (evidence.isEmpty()) {
@@ -623,8 +620,8 @@ public class ReviewTools
                 if (existing.anchor().isEmpty()) {
                     throw new ReviewInvalidRequestException("startAnchor: a revision keeps the finding's whole-pull-request scope");
                 }
-                updatedAnchor = Optional.of(anchors.range(text(arguments, "startAnchor", 20, true),
-                        Optional.of(text(arguments, "endAnchor", 20, false)).filter(value -> !value.isEmpty())));
+                updatedAnchor = Optional.of(anchors.range(text(arguments, "startAnchor", 20),
+                        optionalText(arguments, "endAnchor", 20)));
             }
             else {
                 if (arguments.hasNonNull("endAnchor")) {
@@ -649,7 +646,7 @@ public class ReviewTools
             }
             else {
                 anchor = Optional.of(ReviewDiffAnchors.of(call.run().diff()).range(
-                        text(arguments, "startAnchor", 20, true),
+                        text(arguments, "startAnchor", 20),
                         Optional.ofNullable(arguments.get("endAnchor")).filter(JsonNode::isTextual).map(JsonNode::asText)));
             }
             Optional<ReviewFinding> duplicate = findings.stream()
@@ -750,7 +747,7 @@ public class ReviewTools
     /** The checker's own assignment, or one of the few context kinds that read the frozen change and the review's findings. */
     private JsonNode checkerContext(ReviewToolCall call, JsonNode assignment)
     {
-        String kind = text(call.arguments(), "kind", 30, true).toLowerCase(Locale.ROOT);
+        String kind = text(call.arguments(), "kind", 30).toLowerCase(Locale.ROOT);
         if (kind.equals("assignment")) {
             return assignment.deepCopy();
         }
@@ -767,7 +764,7 @@ public class ReviewTools
             return replay.result().orElseThrow();
         }
         ObjectNode arguments = call.arguments();
-        String candidate = text(arguments, "candidate", 10, true);
+        String candidate = text(arguments, "candidate", 10);
         if (!batch.contains(candidate)) {
             throw new ReviewInvalidRequestException("candidate: check only the candidates of your assignment, " + String.join(", ", batch));
         }
@@ -776,7 +773,7 @@ public class ReviewTools
         if (outcome != ReviewCandidateCheck.Outcome.LEFT && refs.isEmpty()) {
             throw new ReviewInvalidRequestException("evidenceRefs: cite the frozen source you read for this verdict");
         }
-        Optional<String> findingId = Optional.of(text(arguments, "findingId", 100, false)).filter(value -> !value.isEmpty());
+        Optional<String> findingId = optionalText(arguments, "findingId", 100);
         Optional<Integer> findingRevision = integer(arguments, "findingRevision");
         boolean supported = outcome == ReviewCandidateCheck.Outcome.SUPPORTED;
         if (supported != findingId.isPresent() || supported != findingRevision.isPresent()) {
@@ -790,7 +787,7 @@ public class ReviewTools
                 case MISSING_EVIDENCE -> new ReviewInvalidRequestException("evidenceRefs: cite every evidence ref the finding cites");
             };
         }));
-        ReviewCandidateCheck check = new ReviewCandidateCheck(candidate, outcome, text(arguments, "conclusion", 2000, true), refs, findingId, findingRevision);
+        ReviewCandidateCheck check = new ReviewCandidateCheck(candidate, outcome, text(arguments, "conclusion", 2000), refs, findingId, findingRevision);
         ObjectNode result = objectMapper.createObjectNode().put("candidate", candidate).put("status", "accepted");
         store.updateRun(replay.recordedOn(call.run().withCheck(check, now()), result, now()));
         return result;
@@ -799,13 +796,13 @@ public class ReviewTools
     private JsonNode reply(ReviewToolCall call)
     {
         ObjectNode arguments = call.arguments();
-        String target = text(arguments, "target", 200, true);
+        String target = text(arguments, "target", 200);
         discussionTarget(call, target);
         Replay replay = replay(call);
         if (replay.result().isPresent()) {
             return replay.result().orElseThrow();
         }
-        String body = text(arguments, "body", MAX_TEXT, true);
+        String body = text(arguments, "body", MAX_TEXT);
         Optional<String> findingId = Optional.empty();
         Optional<String> cardId = Optional.empty();
         ReviewRun targetRun = call.run();
@@ -850,7 +847,7 @@ public class ReviewTools
         }
         writable(call);
         ObjectNode arguments = call.arguments();
-        String findingId = text(arguments, "findingId", 100, true);
+        String findingId = text(arguments, "findingId", 100);
         discussionTarget(call, findingId);
         if (call.run().active()) {
             assigned(call, VALIDATE);
@@ -861,7 +858,7 @@ public class ReviewTools
         if (expected != finding.revision()) {
             throw new ReviewConflictException("expectedRevision: the finding is at revision " + finding.revision());
         }
-        String explanation = text(arguments, "explanation", 2000, true);
+        String explanation = text(arguments, "explanation", 2000);
         List<String> refs = call.run().active() || arguments.has("evidenceRefs") ? evidenceRefs(call, arguments, "evidenceRefs", MAX_EVIDENCE) : ImmutableList.of();
         if (call.run().active() && refs.isEmpty()) {
             throw new ReviewInvalidRequestException("evidenceRefs: cite current evidence for withdrawing the finding");
@@ -937,7 +934,7 @@ public class ReviewTools
             if (outcome != UNRESOLVED && refs.isEmpty()) {
                 throw new ReviewInvalidRequestException("evidenceRefs: cite the evidence supporting the verdict or identifying the remaining gap");
             }
-            Optional<String> findingId = Optional.of(text(item, "findingId", 100, false)).filter(value -> !value.isEmpty());
+            Optional<String> findingId = optionalText(item, "findingId", 100);
             Optional<Integer> findingRevision = integer(item, "findingRevision");
             if ((outcome == SUPPORTED) != findingId.isPresent() || (outcome == SUPPORTED) != findingRevision.isPresent()) {
                 throw new ReviewInvalidRequestException("findingId: only SUPPORTED requires both findingId and findingRevision");
@@ -960,7 +957,7 @@ public class ReviewTools
             Optional<ReviewEvidenceRequest> request = Optional.empty();
             if (outcome == NEEDS_EVIDENCE) {
                 JsonNode value = item.path("request");
-                request = Optional.of(new ReviewEvidenceRequest(text(value, "question", 2000, true), text(value, "check", 2000, true), text(value, "resolvesWhen", 2000, true)));
+                request = Optional.of(new ReviewEvidenceRequest(text(value, "question", 2000), text(value, "check", 2000), text(value, "resolvesWhen", 2000)));
             }
             else if (item.hasNonNull("request")) {
                 throw new ReviewInvalidRequestException("request: only NEEDS_EVIDENCE may request another check");
@@ -968,8 +965,8 @@ public class ReviewTools
             if (complete.asBoolean() && (outcome == NEEDS_EVIDENCE || outcome == UNRESOLVED)) {
                 throw new ReviewInvalidRequestException("complete: unsettled candidates require complete=false and explicit omissions");
             }
-            validations.add(new ReviewCandidateValidation(candidate, outcome, text(item, "conclusion", 2000, true), refs,
-                    text(item, "counterevidence", 2000, true), findingId, findingRevision, request));
+            validations.add(new ReviewCandidateValidation(candidate, outcome, text(item, "conclusion", 2000), refs,
+                    text(item, "counterevidence", 2000), findingId, findingRevision, request));
         }
         if (validations.size() != candidateCount) {
             throw new ReviewInvalidRequestException("validations: assess every candidate, including rejected and unresolved hypotheses; this report holds "
@@ -994,7 +991,7 @@ public class ReviewTools
                     + " are. Revise a question that shows a consequence into a defect or a suggestion that says what should change, "
                     + "or leave it unselected; it stays supported");
         }
-        String selectionExplanation = text(arguments, "selectionExplanation", 2000, true);
+        String selectionExplanation = text(arguments, "selectionExplanation", 2000);
         List<ReviewThreadVerdict> threadVerdicts = threadVerdicts(call, complete.asBoolean());
         if (complete.asBoolean()) {
             List<ReviewFinding> findings = store.listFindings(call.review().id());
@@ -1045,7 +1042,7 @@ public class ReviewTools
         }
         Map<String, ReviewThreadVerdict> verdicts = new LinkedHashMap<>();
         for (JsonNode item : items) {
-            String id = text(item, "threadId", 30, true);
+            String id = text(item, "threadId", 30);
             ReviewOwnThreads.Thread thread = threads.stream().filter(value -> value.id().equals(id)).findFirst()
                     .orElseThrow(() -> new ReviewInvalidRequestException("threadVerdicts: " + id
                             + " is not a thread the user started; use the ids from review_get_context kind own_threads"));
@@ -1055,7 +1052,7 @@ public class ReviewTools
                 throw new ReviewInvalidRequestException("threadVerdicts: cite what was read for thread " + id
                         + ", such as its review_get_context kind thread ref and the current source");
             }
-            if (verdicts.put(id, new ReviewThreadVerdict(id, verdict, text(item, "explanation", MAX_VERDICT_EXPLANATION, true), refs,
+            if (verdicts.put(id, new ReviewThreadVerdict(id, verdict, text(item, "explanation", MAX_VERDICT_EXPLANATION), refs,
                     thread.path(), thread.line(), thread.opening(), thread.resolved())) != null) {
                 throw new ReviewInvalidRequestException("threadVerdicts: give thread " + id + " one verdict");
             }
@@ -1086,7 +1083,7 @@ public class ReviewTools
             if (!item.isObject() || !item.path("evidenceRefs").isArray()) {
                 throw new ReviewInvalidRequestException("warnings: each warning is an object with text and evidenceRefs");
             }
-            String text = text(item, "text", 500, true);
+            String text = text(item, "text", 500);
             List<String> refs = evidenceRefs(call, item, "evidenceRefs", MAX_EVIDENCE);
             if (refs.stream().noneMatch(ref -> call.run().evidence().get(ref).source().startsWith(COMMAND_EVIDENCE_SOURCE))) {
                 throw new ReviewInvalidRequestException("warnings: cite the captured output of the command that was run and stopped; "
@@ -1171,7 +1168,7 @@ public class ReviewTools
 
     private Replay replay(ReviewToolCall call)
     {
-        String operationKey = text(call.arguments(), "operationKey", MAX_KEY, true);
+        String operationKey = text(call.arguments(), "operationKey", MAX_KEY);
         String scope = call.checker() ? "review-check:" + call.run().id() + ":" : call.step().map(step -> "review-step:" + call.run().id() + ":" + step.number() + ":").orElse("");
         String key = scope + call.tool() + ":" + operationKey;
         String digest = Hashing.sha256().hashString(canonical(call.arguments()), StandardCharsets.UTF_8).toString();

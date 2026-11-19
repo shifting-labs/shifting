@@ -511,8 +511,8 @@ public class ArtifactService
         SessionOptions.Builder options = SessionOptions.in(checkout.folder())
                 .model(model.model())
                 .instructions(INSTRUCTIONS)
-                .tool(ArtifactTools.offer(mapper, offer -> offer(run, artifact, offer)))
-                .tool(ArtifactTools.save(mapper, page -> save(run, artifact, checkout.commit(), page)))
+                .tool(ArtifactTools.offer(offer -> offer(run, artifact, offer)))
+                .tool(ArtifactTools.save(page -> save(run, artifact, checkout.commit(), page)))
                 .approvalTimeout(QUESTION_WAIT)
                 .questions(question -> ask(run, artifact, lane, question));
         model.effort().ifPresent(options::effort);
