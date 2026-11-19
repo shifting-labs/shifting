@@ -74,6 +74,7 @@ import static com.bytequay.core.domain.RuleRun.Outcome.WAITING;
 import static com.bytequay.core.domain.RuleRun.Verdict.AGREED;
 import static com.bytequay.core.domain.RuleRun.Verdict.DISAGREED;
 import static com.bytequay.core.domain.RuleRun.Verdict.EDITED;
+import static com.google.common.base.Preconditions.checkState;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
@@ -292,9 +293,7 @@ public class RuleWork
     {
         PullRequest pr = pullRequests.findById(pullRequestId(run)).orElseThrow();
         Workspace workspace = watched(pr).orElseThrow(() -> new IllegalStateException("Not in a watched repository"));
-        if (run.authorization().isEmpty()) {
-            throw new IllegalStateException("Activate the merge rule first");
-        }
+        checkState(run.authorization().isPresent(), "Activate the merge rule first");
         var route = reads.prepareRead(workspace.id(), pr.repo(), pr.number());
         String head = run.key().substring(run.key().lastIndexOf(':') + 1);
         AutoMerge result = merges.mergeAuthorized(route, pr, head, run.ruleId() + ":" + run.key(),
