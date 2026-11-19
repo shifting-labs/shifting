@@ -19,6 +19,7 @@ import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.core.domain.DiffCommit;
 import com.bytequay.core.domain.DiffFile;
 import com.bytequay.core.domain.DiffFileContent;
+import com.bytequay.core.domain.EventRead;
 import com.bytequay.core.domain.MergeResult;
 import com.bytequay.core.domain.PrActivitySummary;
 import com.bytequay.core.domain.PrCommitLine;
@@ -91,10 +92,11 @@ public class PullRequestController
         Map<Long, List<PrCommitLine>> commits = pullRequests.findCachedCommitsSinceReview(candidates);
         Map<Long, List<String>> failingChecks = pullRequests.findCachedFailingChecks(candidates);
         Set<Long> mentioned = pullRequests.findMentioned(candidates);
+        Map<Long, EventRead> mentionReads = pullRequests.findReads(candidates.stream().filter(pr -> mentioned.contains(pr.id())).toList());
         return candidates.stream()
                 .map(pullRequest -> new AttentionPullRequest(pullRequest, heads.get(pullRequest.id()), avatars.get(pullRequest.id()), activities.get(pullRequest.id()),
                         attentionActivities.get(pullRequest.id()), commits.getOrDefault(pullRequest.id(), ImmutableList.of()),
-                        failingChecks.getOrDefault(pullRequest.id(), ImmutableList.of()), mentioned.contains(pullRequest.id()),
+                        failingChecks.getOrDefault(pullRequest.id(), ImmutableList.of()), mentioned.contains(pullRequest.id()), mentionReads.get(pullRequest.id()),
                         routes.getOrDefault(pullRequest.id(), none).workspaceId().orElse(null),
                         routes.getOrDefault(pullRequest.id(), none).accountId().stream().boxed().findFirst().orElse(null)))
                 .collect(toImmutableList());
@@ -113,6 +115,8 @@ public class PullRequestController
             List<PrCommitLine> commitsSinceReview,
             List<String> failingChecks,
             boolean mentioned,
+            // What the mention's newest activity says, once read: an alert waits for it, and none is sent when it asks nothing.
+            EventRead mentionRead,
             String workspaceId,
             Long accountId) {}
 

@@ -16,6 +16,7 @@ package com.bytequay.app.agenda;
 import com.google.common.collect.ImmutableList;
 
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
@@ -26,10 +27,12 @@ import static java.util.Objects.requireNonNull;
  * at all, and the items marked "less like this", each of which lowers its area for 14 days.
  *
  * @param forgetBefore feedback older than this is forgotten: a reset sets it, so ignored explore picks no longer rest their areas
+ * @param seen the items the user cleared with Got it, each until something newer happens on it
  */
-public record PickSettings(List<String> pinned, List<String> muted, boolean personalized, List<Less> less, Optional<Instant> forgetBefore)
+public record PickSettings(List<String> pinned, List<String> muted, boolean personalized, List<Less> less, Optional<Instant> forgetBefore, List<Seen> seen)
 {
-    public static final PickSettings DEFAULT = new PickSettings(ImmutableList.of(), ImmutableList.of(), true, ImmutableList.of(), Optional.empty());
+    public static final PickSettings DEFAULT = new PickSettings(ImmutableList.of(), ImmutableList.of(), true, ImmutableList.of(), Optional.empty(),
+            ImmutableList.of());
 
     public PickSettings
     {
@@ -37,6 +40,24 @@ public record PickSettings(List<String> pinned, List<String> muted, boolean pers
         muted = muted == null ? ImmutableList.of() : ImmutableList.copyOf(muted);
         less = less == null ? ImmutableList.of() : ImmutableList.copyOf(less);
         forgetBefore = forgetBefore == null ? Optional.empty() : forgetBefore;
+        // Settings saved before Got it existed have none.
+        seen = seen == null ? ImmutableList.of() : ImmutableList.copyOf(seen);
+    }
+
+    /** When the user last cleared the item with Got it. */
+    public Optional<Instant> seen(String ref)
+    {
+        return seen.stream().filter(entry -> entry.ref().equals(ref)).map(Seen::at).max(Comparator.naturalOrder());
+    }
+
+    /** One item cleared with Got it: no reward and no penalty, only quiet until something newer happens on it. */
+    public record Seen(String ref, Instant at)
+    {
+        public Seen
+        {
+            requireNonNull(ref, "ref is null");
+            requireNonNull(at, "at is null");
+        }
     }
 
     /** One item marked "less like this", kept so the sheet can show it with an Undo. */

@@ -239,7 +239,8 @@
   border-radius: 2px;
 }
 
-.assistant-door__squares > .is-done { background: var(--heatmap-4); }
+.assistant-door__squares > .is-done,
+.assistant-door__squares > .is-seen { background: var(--heatmap-4); }
 .assistant-door__squares > .is-open { border: 1.2px solid var(--fg-muted); }
 .assistant-door__squares > .is-tomorrow,
 .assistant-door__squares > .is-less { border: 1.2px dashed var(--fg-dim); }

@@ -41,7 +41,7 @@ import { BrowserTabs, limitBrowserPermissions, registerBrowserTabIpc } from './b
 import { registerFocusBreakBackground } from './focusBreakBackground';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { notificationTitle, notificationVersion, parsePrNotificationState, pendingPrNotifications, type PrNotificationState } from './prNotifications';
+import { notificationBody, notificationTitle, notificationVersion, parsePrNotificationState, pendingPrNotifications, type PrNotificationState } from './prNotifications';
 import { attentionUpdate, type SentAttention } from './attentionUpdates';
 import {
   parseAgentApproval,
@@ -237,7 +237,7 @@ async function pollPrNotifications(): Promise<void> {
       try {
         notification = new Notification({
           title: notificationTitle(item),
-          body: item.title,
+          body: notificationBody(item),
         });
       }
       catch (error) {
@@ -1762,6 +1762,7 @@ function registerIpc(): void {
     backendJson(`${backendBase()}/api/agenda/today/marks`, jsonInit('PUT', { ref, mark: mark === 'DONE' || mark === 'TOMORROW' || mark === 'LESS' ? mark : null }, agentHeaders())));
   ipcMain.handle('agenda:start', (_event, ref: unknown) => backendJson(`${backendBase()}/api/agenda/today/start`, jsonInit('POST', { ref }, agentHeaders())));
   ipcMain.handle('agenda:opened', (_event, ref: unknown) => backendJson(`${backendBase()}/api/agenda/today/opened`, jsonInit('POST', { ref }, agentHeaders())));
+  ipcMain.handle('agenda:got-it', (_event, ref: unknown) => backendJson(`${backendBase()}/api/agenda/today/got-it`, jsonInit('POST', { ref }, agentHeaders())));
   ipcMain.handle('agenda:picks', () => backendJson(`${backendBase()}/api/agenda/picks`, { headers: agentHeaders() }));
   ipcMain.handle('assistant:lately', sharedRead(() => backendJson(`${backendBase()}/api/assistant/lately`, { headers: agentHeaders() })));
   ipcMain.handle('agenda:recap', sharedRead(() => backendJson(`${backendBase()}/api/agenda/recap`, { headers: agentHeaders() })));

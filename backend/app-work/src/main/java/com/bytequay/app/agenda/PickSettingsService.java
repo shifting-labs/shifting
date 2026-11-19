@@ -23,6 +23,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -37,6 +38,8 @@ public class PickSettingsService
 {
     private static final Logger log = LoggerFactory.getLogger(PickSettingsService.class);
     private static final String KEY = "picks.settings";
+    /** A Got it older than this no longer matters: anything still asked by then has newer activity, or is gone. */
+    private static final Duration SEEN_KEPT = Duration.ofDays(30);
 
     private final AppSettingsStore settings;
     private final ObjectMapper mapper;
@@ -65,7 +68,7 @@ public class PickSettingsService
     public synchronized PickSettings save(List<String> pinned, List<String> muted, boolean personalized)
     {
         PickSettings current = get();
-        return put(new PickSettings(pinned, muted, personalized, current.less(), current.forgetBefore()));
+        return put(new PickSettings(pinned, muted, personalized, current.less(), current.forgetBefore(), current.seen()));
     }
 
     synchronized void less(AgendaItem item)
@@ -73,27 +76,39 @@ public class PickSettingsService
         PickSettings current = get();
         List<PickSettings.Less> less = Stream.concat(current.less().stream().filter(entry -> !entry.ref().equals(item.ref())),
                 Stream.of(new PickSettings.Less(item.ref(), item.title(), item.area(), clock.instant()))).collect(toImmutableList());
-        put(new PickSettings(current.pinned(), current.muted(), current.personalized(), less, current.forgetBefore()));
+        put(new PickSettings(current.pinned(), current.muted(), current.personalized(), less, current.forgetBefore(), current.seen()));
+    }
+
+    /** Clears an item with Got it until something newer happens on it. */
+    synchronized void seen(String ref)
+    {
+        PickSettings current = get();
+        List<PickSettings.Seen> seen = Stream.concat(current.seen().stream().filter(entry -> !entry.ref().equals(ref)),
+                Stream.of(new PickSettings.Seen(ref, clock.instant()))).collect(toImmutableList());
+        put(new PickSettings(current.pinned(), current.muted(), current.personalized(), current.less(), current.forgetBefore(), seen));
     }
 
     public synchronized PickSettings undoLess(String ref)
     {
         PickSettings current = get();
         return put(new PickSettings(current.pinned(), current.muted(), current.personalized(),
-                current.less().stream().filter(entry -> !entry.ref().equals(ref)).collect(toImmutableList()), current.forgetBefore()));
+                current.less().stream().filter(entry -> !entry.ref().equals(ref)).collect(toImmutableList()), current.forgetBefore(), current.seen()));
     }
 
-    /** Forgets pins, mutes, every "less like this" and every ignored explore pick; only the switch stays. */
+    /** Forgets pins, mutes, every "less like this" and every ignored explore pick; the switch and Got it stay, since neither is learned. */
     public synchronized PickSettings reset()
     {
-        return put(new PickSettings(ImmutableList.of(), ImmutableList.of(), get().personalized(), ImmutableList.of(), Optional.of(clock.instant())));
+        PickSettings current = get();
+        return put(new PickSettings(ImmutableList.of(), ImmutableList.of(), current.personalized(), ImmutableList.of(), Optional.of(clock.instant()), current.seen()));
     }
 
     private PickSettings put(PickSettings next)
     {
         Instant after = clock.instant().minus(Picks.FEEDBACK);
+        Instant seenAfter = clock.instant().minus(SEEN_KEPT);
         PickSettings kept = new PickSettings(next.pinned(), next.muted(), next.personalized(),
-                next.less().stream().filter(entry -> entry.at().isAfter(after)).collect(toImmutableList()), next.forgetBefore());
+                next.less().stream().filter(entry -> entry.at().isAfter(after)).collect(toImmutableList()), next.forgetBefore(),
+                next.seen().stream().filter(entry -> entry.at().isAfter(seenAfter)).collect(toImmutableList()));
         try {
             settings.put(KEY, mapper.writeValueAsString(kept));
         }

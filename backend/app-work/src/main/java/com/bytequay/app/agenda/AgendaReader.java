@@ -230,7 +230,7 @@ public class AgendaReader
 
         List<Mine> mine = mine(involved, viewer, latest, failing, taskByPull);
         List<Ask> asks = new ArrayList<>();
-        asks.addAll(pullRequestAsks(involved, viewer, mentioned, afterReview, circles));
+        asks.addAll(pullRequestAsks(involved, viewer, mentioned, latest, afterReview, circles));
         List<Other> issues = new ArrayList<>();
         for (Workspace workspace : watched) {
             Optional<String> login = read("viewer of " + workspace.id(), () -> hosting.viewerLogin(workspace.id()), Optional.<String>empty());
@@ -469,8 +469,8 @@ public class AgendaReader
         return Optional.of(new Findings(open.size(), (int) unanswered, highest));
     }
 
-    private static List<Ask> pullRequestAsks(List<PullRequest> involved, Optional<String> viewer, Set<Long> mentioned, Map<Long, List<PrCommitLine>> afterReview,
-            List<TeamCircle> circles)
+    private static List<Ask> pullRequestAsks(List<PullRequest> involved, Optional<String> viewer, Set<Long> mentioned, Map<Long, PrActivitySummary> latest,
+            Map<Long, List<PrCommitLine>> afterReview, List<TeamCircle> circles)
     {
         ImmutableList.Builder<Ask> asks = ImmutableList.builder();
         for (PullRequest pr : involved) {
@@ -489,7 +489,8 @@ public class AgendaReader
                 since = Optional.ofNullable(pr.headPushedAt());
                 commits = Optional.of(afterReview.get(pr.id()).size());
             }
-            else if (mentioned.contains(pr.id())) {
+            // A mention the user answered is no ask until someone writes after them.
+            else if (mentioned.contains(pr.id()) && Optional.ofNullable(latest.get(pr.id())).flatMap(PrActivitySummary::actor).filter(actor -> self(actor, viewer)).isEmpty()) {
                 why = Optional.of("mentioned");
                 since = Optional.ofNullable(pr.activityAt()).or(() -> Optional.ofNullable(pr.updatedAt()));
             }

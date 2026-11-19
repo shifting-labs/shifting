@@ -220,7 +220,12 @@ list uses no model. It never writes to GitHub or starts work on its own.
 - Up to five picks, fewer on a busy calendar day, and only asks on a day off.
 - A pick's button opens the item; **Start** starts suggested work with your
   saved automation. **Tomorrow** sets a pick aside; **Less like this** shows
-  fewer like it.
+  fewer like it. **Got it** clears an ask with no reward and no penalty, until
+  something newer happens on it.
+- ByteQuay reads the newest comments on an ask and says what is happening and
+  why it needs you, instead of only who mentioned you. One that asks nothing,
+  such as a thank-you or a mention that only refers to your earlier work, is an
+  **FYI** line after the picks, and its alert is not sent.
 - A pick never moves. When one finishes, **Up next** suggests what fits after it.
   Finishing a pick counts toward its area, and opening one counts a little.
 - **How picks are chosen** explains the rules, and **Points** lists what each

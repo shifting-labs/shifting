@@ -28,9 +28,12 @@ export type PrNotificationState = {
   asksSince?: number;
 };
 
-/** A review request for the viewer or a mention of them, which alerts on any pull request, with or without a bell. */
+/**
+ * A review request for the viewer, or a mention of them that the app read as needing them, which alerts on any pull request, with or
+ * without a bell. A mention not read yet waits; one that asks nothing, such as thanks, never alerts.
+ */
 function asksViewer(item: AttentionItem): boolean {
-  return item.kind === 'review' || item.pr?.mentioned === true;
+  return item.kind === 'review' || (item.pr?.mentioned === true && item.pr.mentionRead?.needsYou === true);
 }
 
 export function notificationVersion(item: AttentionItem, handled?: Handled[string]): string {
@@ -40,6 +43,12 @@ export function notificationVersion(item: AttentionItem, handled?: Handled[strin
   // per mentioned pull request; a second mention on the same one stays quiet until the inbox reports when each mention happened.
   return JSON.stringify(pr?.monitoredAt != null ? [pr.monitoredAt, attentionActivityVersion(item), snoozed]
     : ['ask', item.kind === 'review' ? `review:${pr?.reviewedAt ?? ''}` : null, pr?.mentioned === true, snoozed]);
+}
+
+/** What the alert says under its title: what a read mention is about, or the pull request's title. */
+export function notificationBody(item: AttentionItem): string {
+  const read = item.pr?.monitoredAt == null && item.kind !== 'review' ? item.pr?.mentionRead : null;
+  return read?.needsYou === true ? read.happening : item.title;
 }
 
 /** What the alert says happened: a bell pull request's update, or the ask that alerts on any other one. */

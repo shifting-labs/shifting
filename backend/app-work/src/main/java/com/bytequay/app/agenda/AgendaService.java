@@ -27,8 +27,10 @@ import com.bytequay.core.domain.AgendaCalendar;
 import com.bytequay.core.domain.AgendaDay;
 import com.bytequay.core.domain.AgendaItem;
 import com.bytequay.core.domain.AgendaTarget;
+import com.bytequay.core.domain.EventRead;
 import com.bytequay.core.store.ActivityStore;
 import com.bytequay.core.store.AgendaStore;
+import com.bytequay.core.store.EventReadStore;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
@@ -74,6 +76,7 @@ public class AgendaService
     public static final int EARLIER_DAYS = 14;
     private static final Duration REFILL = Duration.ofMinutes(10);
     private static final int RETAINED_DAYS = 30;
+    private static final int FYI_LINES = 10;
 
     private final AgendaStore store;
     private final AgendaReader reader;
@@ -88,10 +91,12 @@ public class AgendaService
     private final Lessons lessons;
     private final ActivityStore activities;
     private final StoryLinks stories;
+    private final EventReadStore reads;
     private final Clock clock;
 
     public AgendaService(AgendaStore store, AgendaReader reader, AgendaCalendarReader calendars, AgendaDone done, AgendaSettings settings, PickSettingsService picks,
-            AreaProfiles areas, Growth growth, Finishes finishes, ItemTaskStarter starts, Lessons lessons, ActivityStore activities, StoryLinks stories, Clock clock)
+            AreaProfiles areas, Growth growth, Finishes finishes, ItemTaskStarter starts, Lessons lessons, ActivityStore activities, StoryLinks stories,
+            EventReadStore reads, Clock clock)
     {
         this.store = requireNonNull(store, "store is null");
         this.reader = requireNonNull(reader, "reader is null");
@@ -106,6 +111,7 @@ public class AgendaService
         this.lessons = requireNonNull(lessons, "lessons is null");
         this.activities = requireNonNull(activities, "activities is null");
         this.stories = requireNonNull(stories, "stories is null");
+        this.reads = requireNonNull(reads, "reads is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -137,8 +143,10 @@ public class AgendaService
         Optional<AgendaView.Item> stepUp = day.stepUp().filter(ignored -> workspaceId.isEmpty()).map(item -> item(item, done.status(day, item)));
         List<AgendaView.Item> shown = Stream.concat(items.stream(), stepUp.stream()).toList();
         List<AgendaView.Item> open = shown.stream().filter(item -> item.status().equals("open")).toList();
+        Map<String, EventRead> asked = reads.find(open.stream().filter(item -> item.reason().equals("asked")).map(AgendaView.Item::ref).collect(toImmutableSet()))
+                .entrySet().stream().filter(entry -> entry.getValue().needsYou()).collect(toImmutableMap(Map.Entry::getKey, Map.Entry::getValue));
         return new AgendaView(day.day().toString(), day.generatedAt(), items, day.calendar(), stepUp, lessons.today(), lessons.kept(open),
-                stories.of(shown.stream().map(AgendaView::subject).toList()));
+                stories.of(shown.stream().map(AgendaView::subject).toList()), asked);
     }
 
     /** Marks a pick done, sets it aside until tomorrow or as "less like this"; an empty mark lets stored facts decide again. */
@@ -173,6 +181,18 @@ public class AgendaService
         AgendaItem item = Stream.concat(day.items().stream(), day.stepUp().stream()).filter(each -> each.ref().equals(ref)).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("That item is not on today's list"));
         activities.saveAll(ImmutableList.of(ActivityCollector.pick(Activity.Verb.PICK_OPENED, item, clock.instant(), ZoneId.systemDefault())));
+    }
+
+    /** Clears a pick with Got it: no reward and no penalty, only quiet until something newer happens on it. Seeing it is a weak signal. */
+    public AgendaView gotIt(String ref)
+    {
+        requireNonNull(ref, "ref is null");
+        AgendaDay day = store.find(today()).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Today's list is not made yet"));
+        AgendaItem item = Stream.concat(day.items().stream(), day.stepUp().stream()).filter(each -> each.ref().equals(ref)).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("That item is not on today's list"));
+        picks.seen(ref);
+        activities.saveAll(ImmutableList.of(ActivityCollector.pick(Activity.Verb.READ, item, clock.instant(), ZoneId.systemDefault())));
+        return today(Optional.empty());
     }
 
     /** The user's optional answer to the recap's "Worth it?"; an empty answer takes it back. */
@@ -320,7 +340,16 @@ public class AgendaService
         Picks.Context context = new Picks.Context(profile, placed, grown, growth.reviewed(now), picks.get(), day.since(), now, Picks.freeHours(day.calendar()), earlier);
         Picks.Slots slots = Picks.slots(day.calendar(), settings.schedule().workingDay(day.day().getDayOfWeek()), profile.known());
         Set<String> closed = statuses.entrySet().stream().filter(entry -> !entry.getValue().open()).map(Map.Entry::getKey).collect(toImmutableSet());
-        List<AgendaItem> items = Picks.fill(day.items(), closed, Sets.difference(finished, day.finished()), Picks.candidates(snapshot, context), slots, now);
+        List<Picks.Candidate> candidates = Picks.candidates(snapshot, context);
+        Set<String> fyi = reads.find(candidates.stream().filter(candidate -> candidate.item().reason() == AgendaItem.Reason.ASKED).map(candidate -> candidate.item().ref())
+                .collect(toImmutableSet())).values().stream().filter(read -> !read.needsYou()).map(EventRead::subject).collect(toImmutableSet());
+        List<AgendaItem> picked = Picks.fill(day.items(), closed, Sets.difference(finished, day.finished()),
+                candidates.stream().filter(candidate -> !fyi.contains(candidate.item().ref())).toList(), slots, now);
+        // An ask whose newest activity asks nothing joins the list without a slot, and shows as an FYI line.
+        // ponytail: FYI_LINES new lines a fill, no daily cap; add one if a busy day floods the group
+        Set<String> listed = picked.stream().map(AgendaItem::ref).collect(toImmutableSet());
+        List<AgendaItem> items = Stream.concat(picked.stream(), candidates.stream().map(Picks.Candidate::item)
+                .filter(item -> fyi.contains(item.ref()) && !listed.contains(item.ref())).limit(FYI_LINES)).collect(toImmutableList());
         return day.filled(now, finished, items, day.stepUp().or(() -> Picks.stepUp(snapshot, context, items)));
     }
 

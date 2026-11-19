@@ -13,16 +13,16 @@
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import {
-  AlarmClock, ArrowUpRight, CircleCheck, CircleHelp, CircleMinus, Compass, CornerDownRight, Eye, GitMerge, GitPullRequestArrow, Hourglass, Info, Lightbulb, LoaderCircle,
-  MessageSquareReply, Play, RefreshCw, TriangleAlert, Undo2, UserRoundCheck, type LucideIcon,
+  AlarmClock, ArrowUpRight, Check, CircleCheck, CircleHelp, CircleMinus, Compass, CornerDownRight, Eye, GitMerge, GitPullRequestArrow, Hourglass, Info, Lightbulb,
+  LoaderCircle, MessageSquareReply, Play, RefreshCw, TriangleAlert, Undo2, UserRoundCheck, type LucideIcon,
 } from 'lucide-react';
 import { StoryButton, storyOf } from '../artifacts/StoryButton';
 import { IconButton } from '../cards/Card';
 import { zoomReference } from '../githubReference';
 import { errorMessage } from '../errorMessage';
-import type { AgendaAction, AgendaDto, AgendaItemDto, AgendaTargetDto, KeptLessonDto, PickReason, StoryLinkDto } from '../types';
+import type { AgendaAction, AgendaDto, AgendaItemDto, AgendaTargetDto, EventReadDto, KeptLessonDto, PickReason, StoryLinkDto } from '../types';
 import { workspaceAgentTaskRoute, workspaceReviewTaskRoute } from '../workspaces/model';
-import { areaFolder, calendarFact, dayText, doneText, pickKey, showsToday, waitedText, type TodayScope } from './today';
+import { areaFolder, calendarFact, dayText, doneText, handled, pickKey, showsToday, waitedText, type TodayScope } from './today';
 import type { TodayAgenda } from './useTodayAgenda';
 import { DoneCard, EffortTicks, StretchMarker, effortTip, showsAsCard, stretchOf, subjectOf } from './DoneCard';
 import { REASONS, ReasonTile, SizeMark } from './PickParts';
@@ -96,7 +96,7 @@ export default function TodayList({ today, scope, onOpen = openTarget, variant =
   onOpen?: (target: AgendaTargetDto) => void;
   variant?: 'section' | 'card';
 }): React.JSX.Element | null {
-  const { agenda, error, mark, start, reload } = today;
+  const { agenda, error, mark, gotIt, start, reload } = today;
   const [key, setKey] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [focused, setFocused] = useState<string | null>(null);
@@ -109,10 +109,12 @@ export default function TodayList({ today, scope, onOpen = openTarget, variant =
   }, [focused]);
   if (!showsToday(agenda, scope)) return null;
 
-  const items = agenda.items;
+  // An item whose newest activity asks nothing is an FYI line at the end, not a pick.
+  const items = agenda.items.filter(item => item.status !== 'fyi');
+  const fyi = agenda.items.filter(item => item.status === 'fyi');
   const byRef = new Map(items.map(item => [item.ref, item]));
   const open = items.filter(item => item.status === 'open').length;
-  const done = items.filter(item => item.status === 'done').length;
+  const done = items.filter(handled).length;
   const aside = items.length - open - done;
   const calendar = calendarFact(agenda.calendar);
   const now = Date.now();
@@ -148,7 +150,7 @@ export default function TodayList({ today, scope, onOpen = openTarget, variant =
             <div key={item.ref} role="listitem" className="today-picks__item">
               {item.status === 'open'
                 ? <PickCard item={item} scope={scope} now={now} after={after} focused={focused === item.ref} onOpen={onOpen} onMark={mark} onStart={start}
-                  lesson={keptIn(agenda, item)} />
+                  onGotIt={gotIt} read={agenda.reads[item.ref]} lesson={keptIn(agenda, item)} />
                 : showsAsCard(item, now) && item.finish !== null
                   ? <DoneCard item={item} finish={item.finish} keyText={pickKey(item.target, scope, item.where)} onLesson={reload}
                     lesson={agenda.lesson !== null && agenda.lesson.subject === subjectOf(item) ? agenda.lesson : undefined}
@@ -159,6 +161,14 @@ export default function TodayList({ today, scope, onOpen = openTarget, variant =
         })}
         {open === 0 && <CaughtUp done={done} aside={aside} empty={items.length === 0} />}
       </div>
+      {fyi.length > 0 && (
+        <div className="today-fyi" role="list" aria-label="FYI">
+          <span className="today-fyi__head" title="Activity that asks nothing of you">FYI</span>
+          {fyi.map(item => (
+            <div key={item.ref} role="listitem"><FyiLine item={item} scope={scope} onOpen={onOpen} onGotIt={gotIt} /></div>
+          ))}
+        </div>
+      )}
       {sheet && <PicksSheet onClose={() => setSheet(false)} onChanged={reload} />}
     </section>
   );
@@ -171,7 +181,7 @@ export function keptIn(agenda: AgendaDto, item: AgendaItemDto): KeptLessonDto | 
   return item.area === null ? undefined : agenda.lessons[item.area];
 }
 
-export function PickCard({ item, scope, now, after, label, lesson, focused, onOpen, onMark, onStart }: {
+export function PickCard({ item, scope, now, after, label, lesson, read, focused, onOpen, onMark, onStart, onGotIt }: {
   item: AgendaItemDto;
   scope: TodayScope;
   now: number;
@@ -181,11 +191,15 @@ export function PickCard({ item, scope, now, after, label, lesson, focused, onOp
   label?: { name: string; note: string; tip: string; icon?: LucideIcon };
   /** The newest lesson the user kept in the pick's area, recalled before starting. */
   lesson?: KeptLessonDto;
+  /** What the newest activity on it says, once read: shown in place of the stored why line. */
+  read?: EventReadDto;
   /** Pointed at from the stretch marker's Next: outlined for a moment so the eye finds it. */
   focused: boolean;
   onOpen: (target: AgendaTargetDto) => void;
   onMark: TodayAgenda['mark'];
   onStart: TodayAgenda['start'];
+  /** Clears the pick as seen; asks only. */
+  onGotIt?: TodayAgenda['gotIt'];
 }) {
   const [starting, setStarting] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -236,7 +250,14 @@ export function PickCard({ item, scope, now, after, label, lesson, focused, onOp
           </span>
         </div>
         <div className="assistant-card__body pick-body">
-          {item.why !== '' && <div className="pick-why">{item.why}</div>}
+          {read !== undefined
+            ? (
+              <>
+                <div className="pick-why">{read.happening}</div>
+                <div className="pick-why is-reason">{read.why}</div>
+              </>
+            )
+            : item.why !== '' && <div className="pick-why">{item.why}</div>}
           {lesson !== undefined && (
             <div className="pick-lesson" title={`${lesson.text}\nkept${lesson.from === null ? '' : ` from ${lesson.from}`} · ${keptDay(lesson.at)}`}>
               <Lightbulb size={12} className="pick-lesson__icon" aria-hidden="true" />
@@ -250,6 +271,12 @@ export function PickCard({ item, scope, now, after, label, lesson, focused, onOp
             {label === undefined && (
               <button type="button" className="assistant-button" title="Set aside until tomorrow; it keeps its place" onClick={() => onMark(item.ref, 'TOMORROW')}>
                 <AlarmClock size={13} aria-hidden="true" />Tomorrow
+              </button>
+            )}
+            {onGotIt !== undefined && item.reason === 'asked' && (
+              <button type="button" className="assistant-button" title="Got it: clear it with no reward and no penalty, until something newer happens"
+                onClick={() => onGotIt(item.ref)}>
+                <Check size={13} aria-hidden="true" />Got it
               </button>
             )}
             <span className="assistant-spacer" />
@@ -276,7 +303,7 @@ function PickLine({ item, scope, onMark, onOpen, story }: {
   const key = pickKey(item.target, scope, item.where).replace(/^.*(?=#\d+$)/, '');
   const merged = item.status === 'done' && (item.doneText ?? '').startsWith('Merged');
   const finish = item.status === 'done' ? item.finish : null;
-  const Icon = item.status === 'tomorrow' ? AlarmClock : item.status === 'less' ? CircleMinus : merged ? GitMerge : CircleCheck;
+  const Icon = item.status === 'tomorrow' ? AlarmClock : item.status === 'less' ? CircleMinus : item.status === 'seen' ? Check : merged ? GitMerge : CircleCheck;
   const lead = item.status === 'tomorrow' ? 'Tomorrow' : item.status === 'less' ? 'Less like this'
     : finish !== null ? (finish.kind === 'review' ? 'Review merged' : 'Merged') : doneText(item);
   const tip = item.status === 'tomorrow' ? `Set aside until tomorrow: ${item.title}. It keeps its place.`
@@ -290,11 +317,32 @@ function PickLine({ item, scope, onMark, onOpen, story }: {
       {finish?.unblocked != null && <UserRoundCheck size={13} className="pick-line__gain" aria-label={`Unblocked ${finish.unblocked}`} />}
       {finish !== null && <EffortTicks effort={finish.effort} title={effortTip(finish)} />}
       {story !== undefined && <StoryButton story={story} iconOnly />}
-      {item.status !== 'done' && (
+      {(item.status === 'tomorrow' || item.status === 'less') && (
         <button type="button" className="assistant-text-button" title="Put it back where it was" onClick={() => onMark(item.ref, null)}>
           <Undo2 size={12} aria-hidden="true" />Undo
         </button>
       )}
+    </div>
+  );
+}
+
+/** Activity that asks nothing of the user, as one line: what happened, and Got it to clear it. */
+function FyiLine({ item, scope, onOpen, onGotIt }: {
+  item: AgendaItemDto;
+  scope: TodayScope;
+  onOpen: (target: AgendaTargetDto) => void;
+  onGotIt: TodayAgenda['gotIt'];
+}) {
+  const key = pickKey(item.target, scope, item.where).replace(/^.*(?=#\d+$)/, '');
+  const happening = item.doneText ?? item.title;
+  return (
+    <div className="assistant-receipt pick-line is-fyi" title={`${happening}\n${item.title}`}>
+      <Info size={14} className="assistant-receipt__icon" aria-hidden="true" />
+      <button type="button" className="pick-line__title" onClick={() => onOpen(item.target)}>{happening}</button>
+      <span className="pick-line__key">{key}</span>
+      <button type="button" className="assistant-text-button" title="Clear it until something newer happens" onClick={() => onGotIt(item.ref)}>
+        <Check size={12} aria-hidden="true" />Got it
+      </button>
     </div>
   );
 }

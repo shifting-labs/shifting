@@ -17,6 +17,7 @@ import com.bytequay.app.activity.Finishes;
 import com.bytequay.app.story.StoryLink;
 import com.bytequay.core.domain.AgendaCalendar;
 import com.bytequay.core.domain.AgendaTarget;
+import com.bytequay.core.domain.EventRead;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 
@@ -35,9 +36,10 @@ import static java.util.Objects.requireNonNull;
  * @param lesson the day's drafted lesson, until the user discards it
  * @param lessons the newest lesson the user kept in each open pick's area, by area key
  * @param stories the story each pick's change is told in, by its subject in lower case, such as "owner/repo#12"
+ * @param reads what the newest activity on each open ask says, by its ref, once read and when it needs the user
  */
 public record AgendaView(String day, Instant generatedAt, List<Item> items, Optional<AgendaCalendar> calendar, Optional<Item> stepUp,
-        Optional<Lessons.Draft> lesson, Map<String, Lessons.Kept> lessons, Map<String, StoryLink> stories)
+        Optional<Lessons.Draft> lesson, Map<String, Lessons.Kept> lessons, Map<String, StoryLink> stories, Map<String, EventRead> reads)
 {
     public AgendaView
     {
@@ -49,6 +51,7 @@ public record AgendaView(String day, Instant generatedAt, List<Item> items, Opti
         requireNonNull(lesson, "lesson is null");
         lessons = ImmutableMap.copyOf(lessons);
         stories = ImmutableMap.copyOf(stories);
+        reads = ImmutableMap.copyOf(reads);
     }
 
     /** The change a pick is about as the gain log names it, such as "owner/repo#12". */

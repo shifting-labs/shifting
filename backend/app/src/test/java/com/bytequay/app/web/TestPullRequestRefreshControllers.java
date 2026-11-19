@@ -29,6 +29,7 @@ import com.bytequay.app.workspace.WorkspaceMetadataService;
 import com.bytequay.app.workspace.WorkspaceRelationships;
 import com.bytequay.app.workspace.WorkspaceRepositoryService;
 import com.bytequay.app.workspace.WorkspaceSummary;
+import com.bytequay.core.domain.EventRead;
 import com.bytequay.core.domain.PrActivitySummary;
 import com.bytequay.core.domain.PrCommitLine;
 import com.bytequay.core.domain.PullRequest;
@@ -143,6 +144,9 @@ class TestPullRequestRefreshControllers
                 new PrCommitLine("4f1a2c9", "Map CommitFailedException", Optional.of("alice"), NOW))));
         when(pullRequests.findCachedFailingChecks(candidates)).thenReturn(ImmutableMap.of(13L, ImmutableList.of("ci / test")));
         when(pullRequests.findMentioned(candidates)).thenReturn(ImmutableSet.of(13L));
+        Instant read = Instant.parse("2026-11-19T09:00:00Z");
+        when(pullRequests.findReads(ImmutableList.of(candidates.get(1)))).thenReturn(ImmutableMap.of(13L, new EventRead("pr:owner/repo#13", read, read, false,
+                "riley thanked you for the review.", "Only thanks; nothing is asked of you.", ImmutableList.of())));
 
         standaloneSetup(new PullRequestController(pullRequests, refresh)).build()
                 .perform(get("/prs/attention"))
@@ -172,7 +176,9 @@ class TestPullRequestRefreshControllers
                 .andExpect(jsonPath("$[1].attentionActivityAt").value(nullValue()))
                 .andExpect(jsonPath("$[1].commitsSinceReview").isEmpty())
                 .andExpect(jsonPath("$[1].failingChecks[0]").value("ci / test"))
-                .andExpect(jsonPath("$[1].mentioned").value(true));
+                .andExpect(jsonPath("$[1].mentioned").value(true))
+                .andExpect(jsonPath("$[1].mentionRead.needsYou").value(false))
+                .andExpect(jsonPath("$[0].mentionRead").value(nullValue()));
 
         verify(pullRequests).listAttentionCandidates();
         verify(pullRequests).findCachedAuthorAvatarUrls(ImmutableSet.of(12L, 13L));
@@ -182,6 +188,7 @@ class TestPullRequestRefreshControllers
         verify(pullRequests).findCachedCommitsSinceReview(candidates);
         verify(pullRequests).findCachedFailingChecks(candidates);
         verify(pullRequests).findMentioned(candidates);
+        verify(pullRequests).findReads(ImmutableList.of(candidates.get(1)));
         verify(pullRequests).attentionVersion();
         verify(pullRequests).attentionRoutes(candidates);
         verifyNoMoreInteractions(ignoreStubs(pullRequests));

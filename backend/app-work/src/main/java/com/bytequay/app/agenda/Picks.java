@@ -268,6 +268,10 @@ final class Picks
             default -> "Assigned to you";
         };
         Optional<Instant> since = ask.since().or(info::at);
+        // An ask cleared with Got it stays out until something newer happens on it.
+        if (context.settings().seen(ask.ref()).filter(seen -> since.filter(at -> at.isAfter(seen)).isEmpty()).isPresent()) {
+            return Optional.empty();
+        }
         AgendaItem item = item(ask.ref(), Reason.ASKED, action.orElse(Action.OPEN), ask.title(), info, since, area(ask.ref(), info, context), ask.lines().map(Size::of),
                 ask.from());
         return action.map(ignored -> score(item, new Terms().add(50, why), context));

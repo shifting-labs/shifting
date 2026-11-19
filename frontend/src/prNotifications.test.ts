@@ -13,7 +13,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { attentionCandidates, handledEntry } from './home/attention';
-import { notificationTitle, notificationVersion, parsePrNotificationState, pendingPrNotifications, type PrNotificationState } from './prNotifications';
+import { notificationBody, notificationTitle, notificationVersion, parsePrNotificationState, pendingPrNotifications, type PrNotificationState } from './prNotifications';
 import { pr as pullRequest } from './pulls/fixtures/pullRequest';
 
 const baseline = '2026-09-06T10:00:00Z';
@@ -97,13 +97,27 @@ describe('review request and mention alerts', () => {
     expect(pendingPrNotifications([asked], empty(), now)).toEqual([]);
   });
 
+  const read = (needsYou: boolean) => ({
+    subject: 'pr:owner/repo#42', newest: activity, at: activity, needsYou, actions: [],
+    happening: needsYou ? 'riley asks whether deletes need the same retry limit.' : 'riley thanked you for the review.',
+    why: needsYou ? 'It asks you directly.' : 'Only thanks; nothing is asked of you.',
+  });
+
   it('alerts once when a pull request mentions the viewer, and keeps when these alerts began', () => {
-    const mention = { ...asked, origin: 'OTHER' as const, reviewRequestedAt: null, mentioned: true };
+    const mention = { ...asked, origin: 'OTHER' as const, reviewRequestedAt: null, mentioned: true, mentionRead: read(true) };
     const [item] = pendingPrNotifications([mention], asking(), now);
     expect(notificationTitle(item)).toBe('You were mentioned · owner/repo#42');
+    expect(notificationBody(item)).toBe('riley asks whether deletes need the same retry limit.');
     const delivered = { ...asking(), delivered: { [item.key]: notificationVersion(item) } };
     expect(pendingPrNotifications([{ ...mention, updatedAt: '2026-09-06T10:05:00Z' }], delivered, now)).toEqual([]);
     expect(pendingPrNotifications([{ ...mention, mentioned: false }], asking(), now)).toEqual([]);
     expect(parsePrNotificationState(JSON.parse(JSON.stringify(delivered))).asksSince).toBe(since);
+  });
+
+  it('waits for a mention to be read, and sends nothing for one that asks nothing', () => {
+    const mention = { ...asked, origin: 'OTHER' as const, reviewRequestedAt: null, mentioned: true };
+    expect(pendingPrNotifications([mention], asking(), now)).toEqual([]);
+    expect(pendingPrNotifications([{ ...mention, mentionRead: read(false) }], asking(), now)).toEqual([]);
+    expect(pendingPrNotifications([{ ...mention, mentionRead: read(true) }], asking(), now)).toHaveLength(1);
   });
 });

@@ -117,6 +117,8 @@ export type PullRequestDto = {
   headSha?: string | null;
   /** Needs attention only: the viewer's inbox files this PR as a direct @mention. */
   mentioned?: boolean;
+  /** Needs attention only: what the mention's newest activity says, once read; its alert waits for it, and none is sent for an FYI. */
+  mentionRead?: EventReadDto | null;
   /** Needs attention only: the watched workspace a hosted request opens through. */
   workspaceId?: string | null;
   /** Needs attention only: the connected account a discovered request opens through when no workspace lists it. */
@@ -1627,7 +1629,8 @@ export type AgendaItemDto = {
    * often review, or an area they left.
    */
   explore: 'proposed' | 'sibling' | 'author' | 'faded' | null;
-  status: 'open' | 'done' | 'tomorrow' | 'less';
+  /** fyi: its newest activity asks nothing of the user; seen: the user's Got it, until something newer happens. */
+  status: 'open' | 'done' | 'tomorrow' | 'less' | 'fyi' | 'seen';
   /** Whether the user marked it, rather than a stored fact closing it. */
   byYou: boolean;
   doneText: string | null;
@@ -1668,6 +1671,20 @@ export type AgendaDto = {
   lessons: Record<string, KeptLessonDto>;
   /** The story each finished pick is told in, by its subject in lower case. */
   stories: Record<string, StoryLinkDto>;
+  /** What the newest activity on each open pick says, by its ref, once the app has read it. */
+  reads: Record<string, EventReadDto>;
+};
+
+/** What the newest activity on an item says, read once: what is happening, why it needs the user, and the actions most likely to finish it. */
+export type EventReadDto = {
+  subject: string;
+  newest: string;
+  at: string;
+  needsYou: boolean;
+  happening: string;
+  why: string;
+  /** The recommended action first; only a reply carries its drafted text. */
+  actions: { kind: 'REPLY' | 'REVIEW' | 'START_TASK' | 'OPEN'; text: string | null }[];
 };
 
 /** Where a finished item's story is kept: an Artifacts conversation of its repository's workspace. */
@@ -2418,6 +2435,8 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   getAgendaToday: (workspaceId?: string) => Promise<AgendaDto>;
   /** An empty mark lets stored facts decide again. */
   markAgendaItem: (ref: string, mark: 'DONE' | 'TOMORROW' | 'LESS' | null) => Promise<AgendaDto>;
+  /** Closes a pick as seen, with no reward and no penalty, until something newer happens on it. */
+  gotItPick: (ref: string) => Promise<AgendaDto>;
   /** Starts the task a row suggests, as its item's own Start button does. */
   startAgendaItem: (ref: string) => Promise<AgendaDto>;
   getPicks: () => Promise<PicksDto>;

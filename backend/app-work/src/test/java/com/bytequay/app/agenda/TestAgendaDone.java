@@ -18,6 +18,7 @@ import com.bytequay.app.jira.JiraService;
 import com.bytequay.core.domain.AgendaDay;
 import com.bytequay.core.domain.AgendaItem;
 import com.bytequay.core.domain.AgendaTarget;
+import com.bytequay.core.domain.EventRead;
 import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.domain.RepoRef;
@@ -26,6 +27,7 @@ import com.bytequay.core.domain.WorkItem;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.hosting.HostingServer;
 import com.bytequay.core.store.EpicStore;
+import com.bytequay.core.store.EventReadStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.RecentStore;
 import com.bytequay.core.store.RepositoryIssueStore;
@@ -62,8 +64,49 @@ class TestAgendaDone
     private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
     private final RepositoryIssueStore issues = mock(RepositoryIssueStore.class);
     private final IssueDevelopmentService issueDevelopment = mock(IssueDevelopmentService.class);
+    private final PickSettingsService picks = mock(PickSettingsService.class);
+    private final EventReadStore reads = mock(EventReadStore.class);
     private final AgendaDone done = new AgendaDone(pullRequests, workItems, mock(EpicStore.class), mock(RecentStore.class), jira, workspaces, issues, issueDevelopment,
-            Clock.fixed(MADE.plusSeconds(3600), ZoneOffset.UTC));
+            picks, reads, Clock.fixed(MADE.plusSeconds(3600), ZoneOffset.UTC));
+
+    {
+        when(picks.get()).thenReturn(PickSettings.DEFAULT);
+    }
+
+    @Test
+    void anAskThatAsksNothingIsAnFyiAndGotItHoldsUntilANewerEventIsRead()
+    {
+        AgendaItem mention = new AgendaItem("pr:owner/repository#5", AgendaItem.Reason.ASKED, AgendaItem.Action.REPLY, "Cache snapshot reads", "riley mentioned you",
+                Optional.of(MADE), Optional.of("ws1"), AgendaTarget.pull(1, "owner/repository", 5, Optional.of("ws1")), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty());
+        AgendaDay day = day(mention, ImmutableMap.of());
+        when(reads.find(any())).thenReturn(Map.of(mention.ref(), read(mention.ref(), false, MADE.plusSeconds(60))));
+        assertThat(done.status(day, mention)).satisfies(status -> {
+            assertThat(status.state()).isEqualTo(AgendaDone.Status.State.FYI);
+            assertThat(status.text()).contains("riley thanked you for the review.");
+            assertThat(status.open()).isFalse();
+        });
+
+        when(reads.find(any())).thenReturn(Map.of(mention.ref(), read(mention.ref(), true, MADE.plusSeconds(60))));
+        assertThat(done.status(day, mention).state()).isEqualTo(AgendaDone.Status.State.OPEN);
+
+        when(picks.get()).thenReturn(new PickSettings(ImmutableList.of(), ImmutableList.of(), true, ImmutableList.of(), Optional.empty(),
+                ImmutableList.of(new PickSettings.Seen(mention.ref(), MADE.plusSeconds(120)))));
+        assertThat(done.statuses(day).get(mention.ref())).satisfies(status -> {
+            assertThat(status.state()).isEqualTo(AgendaDone.Status.State.SEEN);
+            assertThat(status.at()).contains(MADE.plusSeconds(120));
+        });
+
+        // Something newer, read after the Got it, opens it again.
+        when(reads.find(any())).thenReturn(Map.of(mention.ref(), read(mention.ref(), true, MADE.plusSeconds(300))));
+        assertThat(done.status(day, mention).state()).isEqualTo(AgendaDone.Status.State.OPEN);
+    }
+
+    private static EventRead read(String ref, boolean needsYou, Instant newest)
+    {
+        return new EventRead(ref, newest, newest.plusSeconds(30), needsYou, needsYou ? "riley asks whether deletes need the retry too." : "riley thanked you for the review.",
+                needsYou ? "It asks you directly." : "Only thanks; nothing is asked of you.", ImmutableList.of());
+    }
 
     @Test
     void theUsersOwnMarkWins()

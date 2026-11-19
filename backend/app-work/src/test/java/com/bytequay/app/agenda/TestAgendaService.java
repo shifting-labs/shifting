@@ -32,9 +32,11 @@ import com.bytequay.core.domain.AgendaCalendar;
 import com.bytequay.core.domain.AgendaDay;
 import com.bytequay.core.domain.AgendaItem;
 import com.bytequay.core.domain.AgendaTarget;
+import com.bytequay.core.domain.EventRead;
 import com.bytequay.core.store.ActivityStore;
 import com.bytequay.core.store.AgendaStore;
 import com.bytequay.core.store.EpicStore;
+import com.bytequay.core.store.EventReadStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.RecentStore;
 import com.bytequay.core.store.RepositoryIssueStore;
@@ -56,6 +58,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -91,6 +94,7 @@ class TestAgendaService
     private final ActivityStore activities = mock(ActivityStore.class);
     private final AtomicReference<Instant> now = new AtomicReference<>(MORNING);
     private final InMemoryAppSettingsStore settings = new InMemoryAppSettingsStore();
+    private final EventReadStore reads = mock(EventReadStore.class);
     private AgendaService agenda;
 
     @BeforeEach
@@ -126,11 +130,11 @@ class TestAgendaService
         Growth growth = mock(Growth.class);
         when(growth.areas()).thenReturn(ImmutableList.of());
         // Marks decide; no stored fact closes anything here.
+        PickSettingsService picks = new PickSettingsService(settings, AgendaFixtures.mapper(), clock);
         AgendaDone done = new AgendaDone(mock(PullRequestStore.class), mock(WorkItemStore.class), mock(EpicStore.class), mock(RecentStore.class),
-                mock(ObjectProvider.class), mock(WorkspaceStore.class), mock(RepositoryIssueStore.class), mock(IssueDevelopmentService.class), clock);
-        agenda = new AgendaService(store, reader, calendars, done, new AgendaSettings(settings, AgendaFixtures.mapper()),
-                new PickSettingsService(settings, AgendaFixtures.mapper(), clock), areas, growth, mock(Finishes.class), starts, mock(Lessons.class), activities,
-                mock(StoryLinks.class), clock);
+                mock(ObjectProvider.class), mock(WorkspaceStore.class), mock(RepositoryIssueStore.class), mock(IssueDevelopmentService.class), picks, reads, clock);
+        agenda = new AgendaService(store, reader, calendars, done, new AgendaSettings(settings, AgendaFixtures.mapper()), picks, areas, growth, mock(Finishes.class),
+                starts, mock(Lessons.class), activities, mock(StoryLinks.class), reads, clock);
     }
 
     @Test
@@ -173,6 +177,50 @@ class TestAgendaService
         agenda.today(Optional.empty());
         verify(activities, times(1)).saveAll(ImmutableList.of(new Activity("PICK_FINISHED:owner/repo#34@2026-11-13", MORNING, Activity.Verb.PICK_FINISHED,
                 Optional.of("owner/repo"), "owner/repo#34", "Evict stale snapshot entries")));
+    }
+
+    @Test
+    void anAskWhoseNewestActivityAsksNothingJoinsAfterThePicksWithoutASlot()
+    {
+        stored(new EventRead("pr:owner/repo#34", MORNING.minusSeconds(60), MORNING, false, "riley thanked you for the review.", "Only thanks; nothing is asked of you.",
+                ImmutableList.of()));
+
+        AgendaView view = agenda.today(Optional.empty());
+
+        // #103 takes the place #34 would have had in plugin/storage; #34 is an FYI line at the end.
+        assertThat(view.items()).extracting(AgendaView.Item::ref).contains("pr:owner/repo#103");
+        assertThat(view.items().getLast()).satisfies(item -> {
+            assertThat(item.ref()).isEqualTo("pr:owner/repo#34");
+            assertThat(item.status()).isEqualTo("fyi");
+            assertThat(item.doneText()).contains("riley thanked you for the review.");
+        });
+        assertThat(view.reads()).isEmpty();
+    }
+
+    @Test
+    void gotItClearsAPickWithoutAFinishUntilSomethingNewerIsRead()
+    {
+        stored(new EventRead("pr:owner/repo#34", MORNING.minusSeconds(60), MORNING, true, "riley pushed 3 commits that address your comments.",
+                "It waits on your re-review.", ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REVIEW, Optional.empty()))));
+        assertThat(agenda.today(Optional.empty()).reads()).containsOnlyKeys("pr:owner/repo#34");
+
+        AgendaView view = agenda.gotIt("pr:owner/repo#34");
+
+        assertThat(view.items()).filteredOn(item -> item.ref().equals("pr:owner/repo#34")).singleElement().satisfies(item -> {
+            assertThat(item.status()).isEqualTo("seen");
+            assertThat(item.doneText()).contains("Got it");
+        });
+        assertThat(view.reads()).isEmpty();
+        verify(activities).saveAll(ImmutableList.of(new Activity("READ:owner/repo#34@2026-11-13", MORNING, Activity.Verb.READ, Optional.of("owner/repo"),
+                "owner/repo#34", "Evict stale snapshot entries")));
+        assertThatThrownBy(() -> agenda.gotIt("pr:owner/repo#999")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /** The store answers only for the refs asked about, as the real one does. */
+    private void stored(EventRead read)
+    {
+        when(reads.find(any())).thenAnswer(call -> call.<Collection<String>>getArgument(0).contains(read.subject()) ? ImmutableMap.of(read.subject(), read)
+                : ImmutableMap.of());
     }
 
     @Test

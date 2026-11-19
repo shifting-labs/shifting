@@ -241,7 +241,7 @@ class TestPicks
         // A muted area makes no focus pick; a "less like this" sinks another area's under the bar.
         PickSettings settings = new PickSettings(ImmutableList.of(), ImmutableList.of(STORAGE), true,
                 ImmutableList.of(new PickSettings.Less("pr:owner/repo#90", "Bump client dependencies", Optional.of(CATALOG), NOW.minus(Duration.ofDays(2)))),
-                Optional.empty());
+                Optional.empty(), ImmutableList.of());
         List<Picks.Candidate> candidates = Picks.candidates(day(), context(settings, ImmutableList.of()));
         assertThat(candidates).extracting(candidate -> candidate.item().ref()).doesNotContain("pr:owner/repo#101", "pr:owner/repo#103");
         assertThat(candidates).filteredOn(candidate -> candidate.item().ref().equals("pr:owner/repo#107")).singleElement()
@@ -252,7 +252,7 @@ class TestPicks
         // Two ignored explore picks rest their area for 14 days, and personalization off makes neither kind.
         List<AgendaDay> earlier = ImmutableList.of(shownExplore(NOW.minus(Duration.ofDays(1))), shownExplore(NOW.minus(Duration.ofDays(2))));
         assertThat(Picks.candidates(day(), context(PickSettings.DEFAULT, earlier))).extracting(candidate -> candidate.item().reason()).doesNotContain(Reason.EXPLORE);
-        PickSettings off = new PickSettings(ImmutableList.of(), ImmutableList.of(), false, ImmutableList.of(), Optional.empty());
+        PickSettings off = new PickSettings(ImmutableList.of(), ImmutableList.of(), false, ImmutableList.of(), Optional.empty(), ImmutableList.of());
         assertThat(Picks.candidates(day(), context(off, ImmutableList.of()))).extracting(candidate -> candidate.item().reason())
                 .doesNotContain(Reason.FOCUS, Reason.EXPLORE);
     }

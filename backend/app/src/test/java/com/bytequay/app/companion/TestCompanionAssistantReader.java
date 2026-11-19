@@ -124,7 +124,8 @@ class TestCompanionAssistantReader
 
     private static AgendaView day(List<AgendaView.Item> items)
     {
-        return new AgendaView("2026-11-10", NOW.minusSeconds(60), items, Optional.empty(), Optional.empty(), Optional.empty(), ImmutableMap.of(), ImmutableMap.of());
+        return new AgendaView("2026-11-10", NOW.minusSeconds(60), items,
+                Optional.empty(), Optional.empty(), Optional.empty(), ImmutableMap.of(), ImmutableMap.of(), ImmutableMap.of());
     }
 
     private static AgendaView.Item item(int index, String why, String status)

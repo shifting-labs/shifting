@@ -15,6 +15,8 @@ package com.bytequay.app.event;
 
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.app.agenda.AgendaRefs;
+import com.bytequay.app.agenda.PickSettings;
+import com.bytequay.app.agenda.PickSettingsService;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.agent.runtime.WorkflowAgentTasks;
 import com.bytequay.app.service.ai.TextOnlyHelper;
@@ -114,6 +116,7 @@ public class EventReader
     private final PullRequestService pullRequests;
     private final PrDetailStore details;
     private final EventReadStore reads;
+    private final PickSettingsService picks;
     private final AppSettingsStore settings;
     private final CredentialService credentials;
     private final ModelSettingsService models;
@@ -126,13 +129,15 @@ public class EventReader
     // A read that failed is not tried again for the same newest event until a restart, so a failing model costs one call per event.
     private final Set<String> tried = ConcurrentHashMap.newKeySet();
 
-    public EventReader(PullRequestStore pullRequestRows, PullRequestService pullRequests, PrDetailStore details, EventReadStore reads, AppSettingsStore settings,
-            CredentialService credentials, ModelSettingsService models, LaneAgents agents, TextOnlyHelper textOnly, ObjectMapper mapper, Clock clock)
+    public EventReader(PullRequestStore pullRequestRows, PullRequestService pullRequests, PrDetailStore details, EventReadStore reads, PickSettingsService picks,
+            AppSettingsStore settings, CredentialService credentials, ModelSettingsService models, LaneAgents agents, TextOnlyHelper textOnly, ObjectMapper mapper,
+            Clock clock)
     {
         this.pullRequestRows = requireNonNull(pullRequestRows, "pullRequestRows is null");
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
         this.details = requireNonNull(details, "details is null");
         this.reads = requireNonNull(reads, "reads is null");
+        this.picks = requireNonNull(picks, "picks is null");
         this.settings = requireNonNull(settings, "settings is null");
         this.credentials = requireNonNull(credentials, "credentials is null");
         this.models = requireNonNull(models, "models is null");
@@ -223,6 +228,7 @@ public class EventReader
                 .collect(toImmutableList());
         Map<Long, PrDetailFreshness> freshness = details.findFreshness(involved.stream().map(PullRequest::id).collect(toImmutableSet()));
         Map<String, EventRead> known = reads.find(involved.stream().map(pr -> AgendaRefs.pull(pr.repo(), pr.number())).collect(toImmutableList()));
+        PickSettings seen = picks.get();
         int refreshes = 0;
         List<Due> due = new ArrayList<>();
         for (PullRequest pr : involved) {
@@ -233,18 +239,23 @@ public class EventReader
             Role role = pr.mine(login) ? Role.AUTHOR : mentioned.contains(pr.id()) ? Role.MENTIONED : Role.REVIEWER;
             String subject = AgendaRefs.pull(pr.repo(), pr.number());
             details.find(pr.id())
-                    .flatMap(detail -> due(pr, role, subject, detail, viewer))
+                    .flatMap(detail -> due(pr, role, subject, detail, viewer, seen.seen(subject)))
                     .filter(found -> unread(found, known.get(subject)))
                     .ifPresent(due::add);
         }
         return due;
     }
 
-    /** What happened after the user's last action there; on a pull request the user only reviewed, only what is addressed to them. */
-    static Optional<Due> due(PullRequest pr, Role role, String subject, StoredPrDetail detail, String viewer)
+    /**
+     * What happened after the user's last action there, a Got it included; on a pull request the user only reviewed, only what is addressed
+     * to them.
+     */
+    static Optional<Due> due(PullRequest pr, Role role, String subject, StoredPrDetail detail, String viewer, Optional<Instant> seen)
     {
         List<Entry> entries = entries(detail.timeline(), viewer);
-        Optional<Instant> lastAction = entries.stream().filter(entry -> entry.actor().equalsIgnoreCase(viewer)).map(Entry::at).max(Comparator.naturalOrder());
+        Optional<Instant> lastAction = entries.stream().filter(entry -> entry.actor().equalsIgnoreCase(viewer)).map(Entry::at).max(Comparator.naturalOrder())
+                .map(at -> seen.filter(value -> value.isAfter(at)).orElse(at))
+                .or(() -> seen);
         List<Entry> after = entries.stream().filter(entry -> lastAction.map(entry.at()::isAfter).orElse(true)).collect(toImmutableList());
         boolean codeChanged = after.stream().anyMatch(entry -> entry.kind().equals("committed"));
         String handle = "@" + viewer.toLowerCase(Locale.ROOT);

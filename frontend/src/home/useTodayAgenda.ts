@@ -31,6 +31,8 @@ export type TodayAgenda = {
   error: string | null;
   /** Marks a pick, or takes the user's own mark back with null. */
   mark: (ref: string, mark: PickMark | null) => void;
+  /** Closes a pick as seen, with no reward and no penalty, until something newer happens on it. */
+  gotIt: (ref: string) => void;
   /** Starts the task a pick suggests; rejects with why it could not, which the pick says. */
   start: (ref: string) => Promise<void>;
   /** Reads the list again, as after a change in "How picks are chosen". */
@@ -84,6 +86,14 @@ export function useTodayAgenda(workspaceId?: string): TodayAgenda {
       setError(errorMessage(failure));
     });
   }, [load]);
+  const gotIt = useCallback((ref: string) => {
+    setError(null);
+    const ticket = ++request.current;
+    window.bridge.gotItPick(ref).then(() => load()).catch((failure: unknown) => {
+      if (ticket !== request.current) return;
+      setError(errorMessage(failure));
+    });
+  }, [load]);
   const start = useCallback(async (ref: string) => {
     await window.bridge.startAgendaItem(ref);
     await load();
@@ -99,5 +109,5 @@ export function useTodayAgenda(workspaceId?: string): TodayAgenda {
   }, []);
   const shown = useMemo(() => agenda === null ? null : withoutSnoozed(agenda, handled, Date.now()), [agenda, handled]);
 
-  return { agenda: shown, error, mark, start, reload };
+  return { agenda: shown, error, mark, gotIt, start, reload };
 }

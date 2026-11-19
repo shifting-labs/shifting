@@ -21,9 +21,15 @@ export function todayRows(items: AgendaItemDto[]): AgendaItemDto[] {
   return items;
 }
 
-/** Done over every pick of the day, set aside ones too, as the Today pill counts. */
+/** Done over every pick of the day, set aside ones too, as the Today pill counts; a Got it counts as done, and FYI lines don't count. */
 export function doneRatio(items: AgendaItemDto[]): { done: number; total: number } {
-  return { done: items.filter(item => item.status === 'done').length, total: items.length };
+  const counted = items.filter(item => item.status !== 'fyi');
+  return { done: counted.filter(handled).length, total: counted.length };
+}
+
+/** A pick the user finished or cleared with Got it. */
+export function handled(item: AgendaItemDto): boolean {
+  return item.status === 'done' || item.status === 'seen';
 }
 
 /** Whether a Home draws the section at all: a workspace Home only once it has picks of its own. */

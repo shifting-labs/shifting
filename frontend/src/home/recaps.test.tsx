@@ -24,7 +24,7 @@ const pick = (number: number, status: AgendaItemDto['status'], action: AgendaIte
 });
 
 const today = (items: AgendaItemDto[]): TodayAgenda => ({
-  agenda: { day: '2026-11-13', generatedAt: '2026-11-13T09:00:00Z', items, calendar: null, stepUp: null, lesson: null, lessons: {}, stories: {} }, error: null, mark: () => {}, start: async () => {}, reload: () => {},
+  agenda: { day: '2026-11-13', generatedAt: '2026-11-13T09:00:00Z', items, calendar: null, stepUp: null, lesson: null, lessons: {}, stories: {}, reads: {} }, error: null, mark: () => {}, gotIt: () => {}, start: async () => {}, reload: () => {},
 });
 
 const line = (kind: RecapLineDto['kind'], subject: string, effort: number, facts: RecapLineDto['facts'] = null): RecapLineDto => ({

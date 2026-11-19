@@ -274,6 +274,8 @@
   text-wrap: pretty;
 }
 
+.pick-why.is-reason { color: var(--fg-dim); }
+
 /* The newest lesson kept in the pick's area: one line, the rest and where it came from on hover. */
 .pick-lesson {
   display: flex;
@@ -326,6 +328,23 @@
 .pick-line.is-done:not(.is-merged) .assistant-receipt__icon { color: var(--fg-success); }
 .pick-line.is-tomorrow .assistant-receipt__icon,
 .pick-line.is-less .assistant-receipt__icon { color: var(--fg-dim); }
+.pick-line.is-seen .assistant-receipt__icon,
+.pick-line.is-fyi .assistant-receipt__icon { color: var(--fg-dim); }
+
+/* Activity that asks nothing of the user, after the picks: no points, no count, cleared with Got it. */
+.today-fyi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+}
+
+.today-fyi__head {
+  font-size: 11.5px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: light-dark(#656d76, var(--dark-muted));
+}
 .pick-line__lead { flex: none; color: var(--fg-default); }
 
 .pick-line__title {

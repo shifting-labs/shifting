@@ -29,6 +29,7 @@ import com.bytequay.app.workspace.WorkspaceMetadataService;
 import com.bytequay.core.domain.DiffCommit;
 import com.bytequay.core.domain.DiffFile;
 import com.bytequay.core.domain.DiffFileContent;
+import com.bytequay.core.domain.EventRead;
 import com.bytequay.core.domain.FetchedPullRequest;
 import com.bytequay.core.domain.HandledAction;
 import com.bytequay.core.domain.InlineReviewComment;
@@ -62,6 +63,7 @@ import com.bytequay.core.hosting.HostingTarget;
 import com.bytequay.core.hosting.PullRequestDiscovery;
 import com.bytequay.core.hosting.WriteAuthorization;
 import com.bytequay.core.store.AppSettingsStore;
+import com.bytequay.core.store.EventReadStore;
 import com.bytequay.core.store.PrDetailStore;
 import com.bytequay.core.store.PrViewStateStore;
 import com.bytequay.core.store.PullRequestStore;
@@ -143,6 +145,7 @@ public class PullRequestService
     private final WorkspaceMetadataService metadata;
     private final ApplicationContext applicationContext;
     private final WriteVersion writes;
+    private final EventReadStore reads;
     private final Clock clock;
     @Autowired
     public PullRequestService(
@@ -165,6 +168,7 @@ public class PullRequestService
             AppSettingsStore syncSettings,
             WorkspaceIssueService issues,
             WriteVersion writes,
+            EventReadStore reads,
             Clock clock)
     {
         this.gitHub = requireNonNull(gitHub, "gitHub is null");
@@ -184,6 +188,7 @@ public class PullRequestService
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.applicationContext = requireNonNull(applicationContext, "applicationContext is null");
         this.writes = requireNonNull(writes, "writes is null");
+        this.reads = requireNonNull(reads, "reads is null");
         this.clock = requireNonNull(clock, "clock is null");
         this.attention = new PullRequestAttention(viewStateStore);
         this.discovery = new PullRequestDiscoverySync(integrations, store, rows, viewStateStore, credentialService, connections, requests,
@@ -360,6 +365,15 @@ public class PullRequestService
     }
 
     /** Reads the last polled activity feed, never the provider itself. */
+    /** What the newest activity on each pull request says, once the app has read it, by pull request id. */
+    public Map<Long, EventRead> findReads(List<PullRequest> pullRequests)
+    {
+        // The pick ref the event reader saves each read under.
+        Map<String, Long> ids = pullRequests.stream()
+                .collect(toImmutableMap(pr -> "pr:" + pr.repo().toLowerCase(Locale.ROOT) + "#" + pr.number(), PullRequest::id, (kept, ignored) -> kept));
+        return reads.find(ids.keySet()).entrySet().stream().collect(toImmutableMap(entry -> ids.get(entry.getKey()), Map.Entry::getValue));
+    }
+
     public Set<Long> findMentioned(List<PullRequest> pullRequests)
     {
         Set<PullRequestRef> mentions = discovery.polled(PullRequestDiscovery::mentions);

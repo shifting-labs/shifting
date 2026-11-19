@@ -99,6 +99,7 @@ import com.bytequay.core.hosting.PullRequestWriter;
 import com.bytequay.core.hosting.ReviewVerdict;
 import com.bytequay.core.hosting.SubmittedReview;
 import com.bytequay.core.store.AppSettingsStore;
+import com.bytequay.core.store.EventReadStore;
 import com.bytequay.core.store.PrDetailStore;
 import com.bytequay.core.store.PrDiffStore;
 import com.bytequay.core.store.PrViewStateStore;
@@ -4272,7 +4273,7 @@ class TestPullRequestService
         return new PullRequestService(gitHub, integrations, repositories, store, snapshots, detailStore, new PullRequestDetailFetcher(
                 integrations,
                 Runnable::run), viewStateStore, recent, credentialService, connections, requests, workspaceHosting, metadata, workspaces, applicationContext,
-                syncSettings, issues, writeVersion, clock);
+                syncSettings, issues, writeVersion, mock(EventReadStore.class), clock);
     }
 
     private PullRequestService serviceAt(AtomicReference<Instant> now)

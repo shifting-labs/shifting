@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.event;
 
+import com.bytequay.app.agenda.PickSettingsService;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.service.ai.TextOnlyHelper;
 import com.bytequay.app.service.credentials.CredentialService;
@@ -70,7 +71,8 @@ class TestEventReader
     private final EventReadStore reads = mock(EventReadStore.class);
     private final AppSettingsStore settings = mock(AppSettingsStore.class);
     private final CredentialService credentials = mock(CredentialService.class);
-    private final EventReader reader = spy(new EventReader(rows, pullRequests, details, reads, settings, credentials, mock(ModelSettingsService.class),
+    private final EventReader reader = spy(new EventReader(rows, pullRequests, details, reads,
+            new PickSettingsService(settings, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC)), settings, credentials, mock(ModelSettingsService.class),
             mock(LaneAgents.class), mock(TextOnlyHelper.class), new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC)));
 
     @Test
@@ -81,7 +83,7 @@ class TestEventReader
                 thread("plugin/storage/Cache.java", 88, comment("me", T1, "Should this also retry deletes?"), comment("riley", T2, "Yes, done in the next commit.")),
                 event("commented", "sam", T3, "@alex can you check the docs?"),
                 event("committed", "riley", T3.plusSeconds(60), "Retry deletes too"));
-        Optional<EventReader.Due> due = EventReader.due(pr(), EventReader.Role.REVIEWER, "pr:owner/repo#12", reviewed, "me");
+        Optional<EventReader.Due> due = EventReader.due(pr(), EventReader.Role.REVIEWER, "pr:owner/repo#12", reviewed, "me", Optional.empty());
 
         assertThat(due).isPresent();
         assertThat(due.orElseThrow().fresh()).extracting(EventReader.Entry::actor).containsExactly("riley");
@@ -93,9 +95,11 @@ class TestEventReader
 
         // A mention that refers to the user counts even though they never acted there; their own later reply settles it.
         StoredPrDetail mentioned = detail(event("commented", "riley", T2, "I did it the way @Me did in owner/repo#3."));
-        assertThat(EventReader.due(pr(), EventReader.Role.MENTIONED, "pr:owner/repo#12", mentioned, "me")).isPresent();
+        assertThat(EventReader.due(pr(), EventReader.Role.MENTIONED, "pr:owner/repo#12", mentioned, "me", Optional.empty())).isPresent();
+        // So does a Got it after it.
+        assertThat(EventReader.due(pr(), EventReader.Role.MENTIONED, "pr:owner/repo#12", mentioned, "me", Optional.of(T3))).isEmpty();
         StoredPrDetail answered = detail(event("commented", "riley", T2, "I did it the way @me did in owner/repo#3."), event("commented", "me", T3, "Thanks!"));
-        assertThat(EventReader.due(pr(), EventReader.Role.MENTIONED, "pr:owner/repo#12", answered, "me")).isEmpty();
+        assertThat(EventReader.due(pr(), EventReader.Role.MENTIONED, "pr:owner/repo#12", answered, "me", Optional.empty())).isEmpty();
     }
 
     @Test

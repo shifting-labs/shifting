@@ -14,6 +14,7 @@
 import { CircleCheck, GitPullRequestArrow } from 'lucide-react';
 import { openAssistant } from '../assistant/model';
 import type { AgendaDto, LatelyDto, RecapDto } from '../types';
+import { handled } from './today';
 import { WORK_LANES, type WorkItem } from './work';
 import '../css/lately.css';
 
@@ -44,8 +45,8 @@ export default function AssistantDoors({ lately, agenda, work, recap }: { lately
   // On a week's first look the door is last week's; any other day, this week's so far.
   const week = recap?.week ?? recap?.thisWeek ?? null;
   const weekName = recap?.week != null ? 'Last week' : 'This week';
-  const picks = agenda?.items ?? [];
-  const done = picks.filter(item => item.status === 'done').length;
+  const picks = (agenda?.items ?? []).filter(item => item.status !== 'fyi');
+  const done = picks.filter(handled).length;
   const lanes = WORK_LANES.filter(lane => work.some(item => item.lane === lane.id));
   return (
     <div className="assistant-doors" role="group" aria-label="Assistant views">

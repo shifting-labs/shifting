@@ -18,17 +18,20 @@ import com.bytequay.app.jira.JiraService;
 import com.bytequay.core.domain.AgendaDay;
 import com.bytequay.core.domain.AgendaItem;
 import com.bytequay.core.domain.Epic;
+import com.bytequay.core.domain.EventRead;
 import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.domain.RecentReason;
 import com.bytequay.core.domain.WorkItem;
 import com.bytequay.core.store.EpicStore;
+import com.bytequay.core.store.EventReadStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.RecentStore;
 import com.bytequay.core.store.RepositoryIssueStore;
 import com.bytequay.core.store.WorkItemStore;
 import com.bytequay.core.store.WorkspaceStore;
 import com.bytequay.integration.jira.JiraIssue;
+import com.google.common.collect.ImmutableList;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
@@ -40,6 +43,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -57,10 +61,13 @@ class AgendaDone
     private final WorkspaceStore workspaces;
     private final RepositoryIssueStore issues;
     private final IssueDevelopmentService issueDevelopment;
+    private final PickSettingsService picks;
+    private final EventReadStore reads;
     private final Clock clock;
 
     AgendaDone(PullRequestStore pullRequests, WorkItemStore workItems, EpicStore epics, RecentStore recent, ObjectProvider<JiraService> jira,
-            WorkspaceStore workspaces, RepositoryIssueStore issues, IssueDevelopmentService issueDevelopment, Clock clock)
+            WorkspaceStore workspaces, RepositoryIssueStore issues, IssueDevelopmentService issueDevelopment, PickSettingsService picks, EventReadStore reads,
+            Clock clock)
     {
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
         this.workItems = requireNonNull(workItems, "workItems is null");
@@ -70,17 +77,20 @@ class AgendaDone
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.issues = requireNonNull(issues, "issues is null");
         this.issueDevelopment = requireNonNull(issueDevelopment, "issueDevelopment is null");
+        this.picks = requireNonNull(picks, "picks is null");
+        this.reads = requireNonNull(reads, "reads is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
     /**
-     * @param text what closed it, such as "Merged"; the page adds the time
+     * @param text what closed it, such as "Merged"; the page adds the time. An FYI's text is what its newest activity says.
      */
     record Status(State state, boolean byYou, Optional<String> text, Optional<Instant> at)
     {
+        /** FYI: the newest activity asks nothing of the user. SEEN: the user's Got it, until a newer event is read. Neither is a finish. */
         enum State
         {
-            OPEN, DONE, TOMORROW, LESS
+            OPEN, DONE, TOMORROW, LESS, FYI, SEEN
         }
 
         static final Status OPEN = new Status(State.OPEN, false, Optional.empty(), Optional.empty());
@@ -98,10 +108,17 @@ class AgendaDone
 
     Map<String, Status> statuses(AgendaDay day)
     {
-        return day.items().stream().collect(toImmutableMap(AgendaItem::ref, item -> status(day, item), (first, second) -> first));
+        PickSettings settings = picks.get();
+        Map<String, EventRead> read = reads.find(day.items().stream().map(AgendaItem::ref).collect(toImmutableSet()));
+        return day.items().stream().collect(toImmutableMap(AgendaItem::ref, item -> status(day, item, settings, read), (first, second) -> first));
     }
 
     Status status(AgendaDay day, AgendaItem item)
+    {
+        return status(day, item, picks.get(), reads.find(ImmutableList.of(item.ref())));
+    }
+
+    private Status status(AgendaDay day, AgendaItem item, PickSettings settings, Map<String, EventRead> read)
     {
         AgendaDay.Mark mark = day.marks().get(item.ref());
         if (mark != null) {
@@ -112,12 +129,23 @@ class AgendaDone
             };
         }
         try {
-            return automatic(item, day.generatedAt()).orElse(Status.OPEN);
+            return automatic(item, day.generatedAt()).or(() -> quiet(item, settings, Optional.ofNullable(read.get(item.ref())))).orElse(Status.OPEN);
         }
         catch (RuntimeException unreadable) {
             // A row whose facts cannot be read stays open; the user can still mark it.
             return Status.OPEN;
         }
+    }
+
+    /** A Got it holds until a newer event is read; an ask whose newest activity asks nothing is an FYI. */
+    private static Optional<Status> quiet(AgendaItem item, PickSettings settings, Optional<EventRead> read)
+    {
+        Optional<Instant> seen = settings.seen(item.ref()).filter(at -> read.filter(value -> value.newest().isAfter(at)).isEmpty());
+        if (seen.isPresent()) {
+            return Optional.of(new Status(Status.State.SEEN, true, Optional.of("Got it"), seen));
+        }
+        return read.filter(value -> !value.needsYou() && item.reason() == AgendaItem.Reason.ASKED)
+                .map(value -> new Status(Status.State.FYI, false, Optional.of(value.happening()), Optional.of(value.newest())));
     }
 
     private Optional<Status> automatic(AgendaItem item, Instant after)

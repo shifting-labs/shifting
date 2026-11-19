@@ -33,11 +33,11 @@ function item(ref: string, status: AgendaItemDto['status'], extra: Partial<Agend
 }
 
 function agenda(extra: Partial<AgendaDto> = {}): AgendaDto {
-  return { day: '2026-10-16', generatedAt: '2026-10-16T09:02:00Z', items: [], calendar: null, stepUp: null, lesson: null, lessons: {}, stories: {}, ...extra };
+  return { day: '2026-10-16', generatedAt: '2026-10-16T09:02:00Z', items: [], calendar: null, stepUp: null, lesson: null, lessons: {}, stories: {}, reads: {}, ...extra };
 }
 
 function render(value: AgendaDto, scope: 'global' | 'workspace' = 'global', error: string | null = null): string {
-  const today: TodayAgenda = { agenda: value, error, mark: () => {}, start: async () => {}, reload: () => {} };
+  const today: TodayAgenda = { agenda: value, error, mark: () => {}, gotIt: () => {}, start: async () => {}, reload: () => {} };
   return renderToStaticMarkup(<TodayList today={today} scope={scope} />);
 }
 
@@ -46,6 +46,10 @@ describe('the Today model', () => {
 
   it('counts done over every pick of the day, set aside ones too', () => {
     expect(doneRatio(items)).toEqual({ done: 1, total: 4 });
+  });
+
+  it('counts a Got it as done and leaves FYI lines out', () => {
+    expect(doneRatio([...items, item('e', 'seen'), item('f', 'fyi')])).toEqual({ done: 2, total: 5 });
   });
 
   it('names where an item lives, dropping the repository on its own workspace Home', () => {
@@ -140,6 +144,30 @@ describe('the Today section', () => {
     expect(html).not.toContain('All caught up');
   });
 
+  it('tells an ask by what its newest activity says, and offers Got it beside Tomorrow', () => {
+    const read = {
+      subject: 'pr:owner/repository#31377', newest: '2026-10-16T08:00:00Z', at: '2026-10-16T08:01:00Z', needsYou: true,
+      happening: 'riley asks whether deletes need the same retry limit.', why: 'It replies to your review comment.', actions: [],
+    };
+    const html = render(agenda({ items: [item('pr:owner/repository#31377', 'open')], reads: { 'pr:owner/repository#31377': read } }));
+    expect(html).toContain('riley asks whether deletes need the same retry limit.');
+    expect(html).toContain('It replies to your review comment.');
+    expect(html).not.toContain('riley asked for your review');
+    expect(html).toContain('Got it');
+  });
+
+  it('puts activity that asks nothing in an FYI group after the picks, and a Got it as one line', () => {
+    const html = render(agenda({ items: [
+      item('a', 'open'),
+      item('b', 'fyi', { doneText: 'sam thanked you for the review.', doneAt: '2026-10-16T08:00:00Z' }),
+      item('c', 'seen', { doneText: 'Got it', doneAt: '2026-10-16T08:05:00Z' }),
+    ] }));
+    expect(html).toContain('aria-label="FYI"');
+    expect(html.indexOf('sam thanked you for the review.')).toBeGreaterThan(html.indexOf('Review a'));
+    expect(html).toContain('pick-line is-seen');
+    expect(html).toContain('Got it');
+  });
+
   it('ends with All caught up and what got done once nothing is open', () => {
     const html = render(agenda({ items: [item('a', 'done', { doneText: 'Review submitted' }), item('b', 'tomorrow')] }));
     expect(html).toContain('All caught up');
@@ -174,7 +202,7 @@ describe('the workspace composer', () => {
       item('work:w22', 'open', { action: 'start', reason: 'unfinished', title: 'Expose snapshot id', why: 'Next in Snapshot metadata' }),
       item('pr:owner/repository#31390', 'done', { title: 'Fix the checks' }),
     ] });
-    const today: TodayAgenda = { agenda: value, error: null, mark: () => {}, start: async () => {}, reload: () => {} };
+    const today: TodayAgenda = { agenda: value, error: null, mark: () => {}, gotIt: () => {}, start: async () => {}, reload: () => {} };
     const html = renderToStaticMarkup(
       <AgentHomeView repository="owner/repository" workspaceId="ws1" laneId="codex" providers={[]} tasks={[]} models={[]} selection={null} draft=""
         blocker={null} onDraftChange={() => {}} onSelectProvider={() => {}} onSelectModel={() => {}} onCreate={() => {}} onOpenTask={() => {}}

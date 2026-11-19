@@ -50,7 +50,7 @@ const ITEMS: AgendaItemDto[] = [
 ];
 
 const AGENDA: AgendaDto = {
-  day: '2026-10-16', generatedAt: '2026-10-16T09:02:00Z', items: ITEMS, stepUp: null, lesson: null, lessons: {}, stories: {},
+  day: '2026-10-16', generatedAt: '2026-10-16T09:02:00Z', items: ITEMS, stepUp: null, lesson: null, lessons: {}, stories: {}, reads: {},
   calendar: { state: 'used', busyHours: 5.5, allDay: false, busy: [{ from: '10:00', to: '12:30' }, { from: '15:00', to: '18:00' }],
     free: [{ from: '09:00', to: '10:00' }, { from: '12:30', to: '15:00' }] },
 };
@@ -91,7 +91,7 @@ function mount(scope: TodayScope, agenda: AgendaDto = AGENDA, start: (ref: strin
   const render = (value: AgendaDto) => {
     const today: TodayAgenda = {
       agenda: scope === 'workspace' ? { ...value, items: value.items.filter(item => item.workspaceId === 'ws1') } : value, error: null,
-      mark: (ref, mark) => { marks.push([ref, mark]); }, start: ref => { starts.push(ref); return start(ref); }, reload: () => {},
+      mark: (ref, mark) => { marks.push([ref, mark]); }, gotIt: () => {}, start: ref => { starts.push(ref); return start(ref); }, reload: () => {},
     };
     flushSync(() => root.render(<>
       <TodayList today={today} scope={scope} />

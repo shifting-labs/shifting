@@ -87,6 +87,14 @@ public class AgendaController
         agenda.opened(request.ref());
     }
 
+    /** Clears a pick with Got it, until something newer happens on it. */
+    @PostMapping("/agenda/today/got-it")
+    public AgendaView gotIt(@RequestBody PickRequest request)
+    {
+        checkArgument(request.ref() != null && !request.ref().isBlank(), "ref is required");
+        return agenda.gotIt(request.ref());
+    }
+
     @GetMapping("/agenda/recap")
     public AgendaRecaps.Recap recap()
     {
