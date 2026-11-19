@@ -30,4 +30,15 @@ public final class Locks
             lock.unlock();
         }
     }
+
+    public static void withLock(Lock lock, Runnable action)
+    {
+        lock.lock();
+        try {
+            action.run();
+        }
+        finally {
+            lock.unlock();
+        }
+    }
 }

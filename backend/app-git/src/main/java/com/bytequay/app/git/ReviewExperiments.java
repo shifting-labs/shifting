@@ -58,7 +58,6 @@ public class ReviewExperiments
             checkState(ownedStashes(worktree).isEmpty(), "Saved private experiments are waiting; update the review explicitly");
             moveHead.run();
             requireCleanHead(worktree, targetHead);
-            return null;
         });
     }
 
@@ -124,7 +123,6 @@ public class ReviewExperiments
                 drop(worktree, stash);
             }
             requireCleanHead(worktree, expectedHead);
-            return null;
         });
     }
 

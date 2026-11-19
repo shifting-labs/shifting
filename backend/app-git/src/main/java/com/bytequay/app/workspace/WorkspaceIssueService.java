@@ -264,7 +264,6 @@ public class WorkspaceIssueService
                                 issues.delete(route.repository().id(), issueNumber);
                             }
                         });
-                        return null;
                     });
                 });
     }
@@ -300,7 +299,7 @@ public class WorkspaceIssueService
             Optional<Instant> checkpoint = settings.get(checkpointKey).flatMap(WorkspaceIssueService::parseInstant)
                     .filter(at -> !at.isAfter(startedAt));
             if (checkpoint.filter(at -> at.plus(Duration.ofMinutes(2)).isAfter(startedAt)).isPresent()) {
-                return null;
+                return;
             }
             Instant since = checkpoint.map(at -> at.minus(Duration.ofMinutes(5))).orElse(startedAt.minus(Duration.ofHours(1)));
             for (int page = 1; ; page++) {
@@ -315,7 +314,6 @@ public class WorkspaceIssueService
                 checkState(page != MAX_SYNC_PAGES, "Recent issue refresh exceeded 5000 rows");
             }
             settings.put(checkpointKey, startedAt.toString());
-            return null;
         });
     }
 

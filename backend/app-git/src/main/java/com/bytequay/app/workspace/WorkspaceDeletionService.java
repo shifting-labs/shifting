@@ -95,7 +95,6 @@ public class WorkspaceDeletionService
             catch (IOException failure) {
                 throw deletionFailed();
             }
-            return null;
         });
 
         // Task deletion acquires its task lock before the workspace lock; never invert that order here.
@@ -121,7 +120,6 @@ public class WorkspaceDeletionService
             catch (IOException failure) {
                 throw deletionFailed();
             }
-            return null;
         });
     }
 

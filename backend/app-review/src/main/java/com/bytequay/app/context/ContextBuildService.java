@@ -282,7 +282,7 @@ public class ContextBuildService
                 Optional<ContextBuild> found = builds.find(workspaceId).filter(build -> build.taskId().equals(taskId));
                 Optional<AgentTask> task = taskStore.find(TaskId.valueOf(taskId));
                 if (found.isEmpty()) {
-                    return null;
+                    return;
                 }
                 if (task.isEmpty()) {
                     WorkspaceOperationLocks.withLock(workspaceId, () -> {
@@ -292,20 +292,20 @@ public class ContextBuildService
                                 .withGap("The task allocation did not finish. No model run was retained.")));
                         return null;
                     });
-                    return null;
+                    return;
                 }
                 if (task.orElseThrow().worktreeMutationClaim().isPresent()) {
-                    return null;
+                    return;
                 }
                 ContextBuild build = found.orElseThrow();
                 Optional<AgentTurn> turn = turns.findTurnByIdempotencyKey(task.orElseThrow().id(), build.turnKey());
                 if (turn.filter(value -> !value.state().terminal()).isPresent() || continuesCheck(workspaceId, build, task.orElseThrow(), turn)) {
-                    return null;
+                    return;
                 }
                 // Mark-failed can discard an unverified recovery claim. A later read must not turn that choice into automatic worktree removal.
                 if (task.orElseThrow().state() == TaskState.FAILED) {
                     coordinator.getObject().unwatch(taskId);
-                    return null;
+                    return;
                 }
                 Optional<String> kept = Optional.empty();
                 if (task.orElseThrow().worktreeRemovedAt().isEmpty()) {
@@ -347,7 +347,6 @@ public class ContextBuildService
                 recordGap(workspaceId, taskId, "The check task or its worktree cleanup needs attention: " + failure.getClass().getSimpleName());
                 log.debug("Spec check task {} remains available for recovery: {}", taskId, failure.toString());
             }
-            return null;
         });
     }
 

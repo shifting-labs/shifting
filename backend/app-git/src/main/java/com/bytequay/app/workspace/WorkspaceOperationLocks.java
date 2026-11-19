@@ -44,9 +44,6 @@ public final class WorkspaceOperationLocks
     public static void withLock(String workspaceId, Runnable action)
     {
         requireNonNull(action, "action is null");
-        withLock(workspaceId, () -> {
-            action.run();
-            return null;
-        });
+        Locks.withLock(get(workspaceId), action);
     }
 }

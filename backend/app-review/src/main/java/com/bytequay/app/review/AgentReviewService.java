@@ -1040,7 +1040,7 @@ public class AgentReviewService
         withLock(locks.lock(reviewId), () -> {
             Optional<AgentReview> stored = store.findReview(reviewId);
             if (stored.isEmpty() || stored.orElseThrow().state() == AgentReview.State.CLOSED) {
-                return null;
+                return;
             }
             AgentReview review = stored.orElseThrow();
             AgentTask task = tasks.get(TaskId.valueOf(review.taskId()));
@@ -1054,7 +1054,6 @@ public class AgentReviewService
                     store.updateReview(review.withFollowUpPaused(true, Instant.now(clock)));
                 }
             }
-            return null;
         });
         worktreeSync.catchUpWorkingCopy(reviewId);
         endFinishedReplay(reviewId);
@@ -1074,7 +1073,7 @@ public class AgentReviewService
         withLock(locks.lock(reviewId), () -> {
             Optional<AgentReview> stored = store.findReview(reviewId).filter(this::waitingForDeveloper);
             if (stored.isEmpty() || developerBusy(sourceTask(stored.orElseThrow()))) {
-                return null;
+                return;
             }
             try {
                 followHead(stored.orElseThrow(), true, ImmutableList.of());
@@ -1087,7 +1086,6 @@ public class AgentReviewService
                 }
                 log.warn("Review {} could not start after its developer: {}", reviewId, failure.toString());
             }
-            return null;
         });
     }
 
@@ -1128,7 +1126,6 @@ public class AgentReviewService
                         withLock(locks.lock(review.id()), () -> {
                             store.findReview(review.id()).filter(current -> current.state() == AgentReview.State.OPEN)
                                     .ifPresent(current -> store.updateReview(current.withObservedHead(headSha, Instant.now(clock))));
-                            return null;
                         });
                     }
                     worktreeSync.catchUpWorkingCopy(review.id());

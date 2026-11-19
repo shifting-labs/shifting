@@ -223,10 +223,7 @@ public class PullRequestRefreshService
 
     private void refresh(Runnable action)
     {
-        withLock(refreshLock, () -> {
-            action.run();
-            return null;
-        });
+        withLock(refreshLock, action);
     }
 
     private void refreshAndPublish(Runnable action)

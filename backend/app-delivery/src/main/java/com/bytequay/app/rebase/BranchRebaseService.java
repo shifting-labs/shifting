@@ -243,7 +243,7 @@ public class BranchRebaseService
                 throw new BranchRebaseException("Only delivery-owned rebases use lost-parent stopping");
             }
             if (rebase.status() == Status.FINISHED) {
-                return null;
+                return;
             }
             SequenceState state = sequencer.observe(rebase.worktree());
             if (state.kind() != SequenceState.Kind.COMPLETED) {
@@ -255,7 +255,6 @@ public class BranchRebaseService
             }
             BranchRebase stopped = rebase.currentTurnId().isPresent() ? rebase.withoutTurn(clock.instant()) : rebase;
             store.save(stopped.finish(FinishReason.CANCELLED, "Development work took the branch back; the CI rebase ended", Optional.empty(), clock.instant()));
-            return null;
         });
     }
 

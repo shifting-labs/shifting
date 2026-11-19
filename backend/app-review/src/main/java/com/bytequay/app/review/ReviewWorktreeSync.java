@@ -144,7 +144,7 @@ final class ReviewWorktreeSync
                 AgentReview current = store.requireReview(reviewId);
                 AgentTask currentTask = tasks.get(TaskId.valueOf(current.taskId()));
                 if (!remoteReview(current) || !current.observedHeadSha().equals(Optional.of(target)) || syncBusy(currentTask, store.listRuns(reviewId))) {
-                    return null;
+                    return;
                 }
                 turns.synchronizeWorktree(currentTask.id(), currentTask.version(), claimed -> {
                     AgentReview latest = store.requireReview(reviewId);
@@ -162,7 +162,6 @@ final class ReviewWorktreeSync
                     store.updateReview(store.requireReview(reviewId).withWorktreeHead(target, Instant.now(clock)));
                 });
                 syncFailures.remove(reviewId);
-                return null;
             });
         }
         catch (RuntimeException failure) {
