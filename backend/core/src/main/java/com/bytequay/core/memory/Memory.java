@@ -15,6 +15,8 @@ package com.bytequay.core.memory;
 
 import com.bytequay.core.context.ContextLimits;
 import com.google.common.collect.ImmutableList;
+import lombok.AccessLevel;
+import lombok.Builder;
 
 import java.nio.file.FileSystems;
 import java.nio.file.Path;
@@ -22,6 +24,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -43,6 +46,7 @@ import static java.util.Objects.requireNonNull;
  * @param delivered how many agent turns received it
  * @param cited how many findings or answers cited it
  */
+@Builder(builderClassName = "Draft", builderMethodName = "", toBuilder = true, access = AccessLevel.PRIVATE)
 public record Memory(
         String id,
         String workspaceId,
@@ -130,8 +134,10 @@ public record Memory(
     /** The user's edit makes the memory theirs and settles its reports: they read it before changing it. */
     public Memory edited(String newTitle, String newText, Instant at)
     {
-        return new Memory(id, workspaceId, kind, newTitle, newText, scope, sources, Origin.USER_EDIT, version + 1, Optional.of(new Previous(title, text, scope)),
-                delivered, cited, ImmutableList.of(), createdAt, at);
+        return changed(newTitle, newText, scope, at, memory -> {
+            memory.origin = Origin.USER_EDIT;
+            memory.reports = ImmutableList.of();
+        });
     }
 
     /** Swaps the title, text and scope with the ones the last change replaced, so a second restore undoes the first. */
@@ -139,8 +145,7 @@ public record Memory(
     {
         Previous replaced = previous.orElseThrow(() -> new IllegalStateException("Memory " + id + " has no previous version"));
         Origin restorer = origin.user() ? origin : Origin.USER_EDIT;
-        return new Memory(id, workspaceId, kind, replaced.title(), replaced.text(), replaced.scope(), sources, restorer, version + 1,
-                Optional.of(new Previous(title, text, scope)), delivered, cited, reports, createdAt, at);
+        return changed(replaced.title(), replaced.text(), replaced.scope(), at, memory -> memory.origin = restorer);
     }
 
     /** An agent saw the rule again: the new sources are added, oldest kept first, up to {@link #MAX_SOURCES}; the text stays. */
@@ -149,23 +154,20 @@ public record Memory(
         checkState(!origin.user(), "Memory %s is the user's; agents never change it", id);
         List<MemorySource> merged = Stream.concat(sources.stream(), added.stream().filter(source -> sources.stream().noneMatch(kept -> kept.key().equals(source.key()))))
                 .limit(MAX_SOURCES).collect(ImmutableList.toImmutableList());
-        return new Memory(id, workspaceId, kind, title, text, scope, merged, origin, version, previous, delivered, cited, reports, createdAt, at);
+        return edit(at, memory -> memory.sources = merged);
     }
 
     /** A newer source overrides the rule: the title, text and scope are replaced, the old ones kept as the previous version, and both sources stay. */
     public Memory replaced(String newTitle, String newText, List<String> newScope, List<MemorySource> added, Instant at)
     {
-        Memory sourced = withSources(added, at);
-        return new Memory(id, workspaceId, kind, newTitle, newText, newScope, sourced.sources(), origin, version + 1, Optional.of(new Previous(title, text, scope)),
-                delivered, cited, ImmutableList.of(), createdAt, at);
+        return withSources(added, at).changed(newTitle, newText, newScope, at, memory -> memory.reports = ImmutableList.of());
     }
 
     /** An agent changes where a memory it saved applies; the scope it replaces is kept as the previous version. */
     public Memory rescoped(List<String> newScope, Instant at)
     {
         checkState(!origin.user(), "Memory %s is the user's; agents never change it", id);
-        return new Memory(id, workspaceId, kind, title, text, newScope, sources, origin, version + 1, Optional.of(new Previous(title, text, scope)),
-                delivered, cited, reports, createdAt, at);
+        return changed(title, text, newScope, at, memory -> {});
     }
 
     /** Keeps the newest reports: the memory stays flagged until the user keeps, edits or deletes it. */
@@ -173,13 +175,34 @@ public record Memory(
     {
         List<MemoryReport> kept = ImmutableList.<MemoryReport>builder().addAll(reports.size() < MAX_REPORTS ? reports : reports.subList(1, reports.size()))
                 .add(report).build();
-        return new Memory(id, workspaceId, kind, title, text, scope, sources, origin, version, previous, delivered, cited, kept, createdAt, at);
+        return edit(at, memory -> memory.reports = kept);
     }
 
     /** The user read the reports and keeps the memory as it is. */
     public Memory kept(Instant at)
     {
-        return new Memory(id, workspaceId, kind, title, text, scope, sources, origin, version, previous, delivered, cited, ImmutableList.of(), createdAt, at);
+        return edit(at, memory -> memory.reports = ImmutableList.of());
+    }
+
+    /** A new version with this title, text and scope, the current ones kept as the previous version. */
+    private Memory changed(String newTitle, String newText, List<String> newScope, Instant at, Consumer<Draft> edits)
+    {
+        return edit(at, memory -> {
+            memory.title = newTitle;
+            memory.text = newText;
+            memory.scope = newScope;
+            memory.version = version + 1;
+            memory.previous = Optional.of(new Previous(title, text, scope));
+            edits.accept(memory);
+        });
+    }
+
+    private Memory edit(Instant at, Consumer<Draft> edits)
+    {
+        Draft draft = toBuilder();
+        draft.updatedAt = at;
+        edits.accept(draft);
+        return draft.build();
     }
 
     public static void checkTitle(String title)
