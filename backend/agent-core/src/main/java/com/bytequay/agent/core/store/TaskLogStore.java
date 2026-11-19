@@ -15,14 +15,18 @@ package com.bytequay.agent.core.store;
 
 import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentHistoryPage;
+import com.bytequay.agent.core.AgentStorageException;
 import com.bytequay.agent.core.BlobRef;
 import com.bytequay.agent.core.TaskId;
 
 import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.function.Predicate;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
 
 /**
  * Persistence port for append-only task event history and external payloads.
@@ -126,4 +130,25 @@ public interface TaskLogStore
      * @throws com.bytequay.agent.core.AgentStorageException when the reference is unsafe, missing, or exceeds its bound
      */
     ByteBuffer readBlob(TaskId taskId, BlobRef blobRef);
+
+    /** Stores text as a UTF-8 payload outside JSONL. */
+    default BlobRef writeText(TaskId taskId, String text)
+    {
+        return writeBlob(taskId, ByteBuffer.wrap(text.getBytes(UTF_8)), "text/plain; charset=utf-8");
+    }
+
+    /**
+     * Reads text that {@link #writeText} stored.
+     *
+     * @throws AgentStorageException when the payload cannot be read or is not valid UTF-8
+     */
+    default String readText(TaskId taskId, BlobRef blobRef)
+    {
+        try {
+            return UTF_8.newDecoder().decode(readBlob(taskId, blobRef)).toString();
+        }
+        catch (CharacterCodingException e) {
+            throw new AgentStorageException("Text blob is not valid UTF-8", e);
+        }
+    }
 }

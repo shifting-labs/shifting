@@ -44,4 +44,18 @@ class TestInMemoryTaskLogStore
         assertThatThrownBy(() -> store.readBlob(TaskId.random(), blob)).isInstanceOf(AgentStorageException.class);
         assertThatThrownBy(() -> store.readBlob(taskId, new BlobRef(blob.relativePath(), blob.mediaType(), 3))).isInstanceOf(AgentStorageException.class);
     }
+
+    @Test
+    void readsBackStoredTextAndRefusesBytesThatAreNotUtf8()
+    {
+        InMemoryTaskLogStore store = new InMemoryTaskLogStore();
+        TaskId taskId = TaskId.random();
+
+        BlobRef text = store.writeText(taskId, "naïve ✓");
+        BlobRef invalid = store.writeBlob(taskId, ByteBuffer.wrap(new byte[] {(byte) 0xC3}), "text/plain; charset=utf-8");
+
+        assertThat(text.mediaType()).isEqualTo("text/plain; charset=utf-8");
+        assertThat(store.readText(taskId, text)).isEqualTo("naïve ✓");
+        assertThatThrownBy(() -> store.readText(taskId, invalid)).isInstanceOf(AgentStorageException.class).hasMessage("Text blob is not valid UTF-8");
+    }
 }

@@ -87,8 +87,6 @@ import com.google.common.collect.ImmutableSet;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.nio.ByteBuffer;
-import java.nio.charset.CharacterCodingException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -125,7 +123,6 @@ import static com.bytequay.agent.core.impl.SteerSettlement.recordSteer;
 import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
-import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
 
 public final class DefaultAgentTurnService
@@ -984,7 +981,7 @@ public final class DefaultAgentTurnService
                 throw new AgentConflictException("Queued input is no longer waiting for its first delivery: " + input.id());
             }
             List<AgentAttachment> attachments = readAttachments(taskId, input.settings().attachments());
-            return acceptSteerLocked(task, turn, new SteerAgentTurnCommand(turnId, readUtf8(taskId, input.textBlob()), attachments, idempotencyKey), Optional.of(input));
+            return acceptSteerLocked(task, turn, new SteerAgentTurnCommand(turnId, logStore.readText(taskId, input.textBlob()), attachments, idempotencyKey), Optional.of(input));
         });
     }
 
@@ -1082,7 +1079,7 @@ public final class DefaultAgentTurnService
         List<AgentAttachmentReference> attachments = references(command.attachments());
         requireUserMessageFits(task.id(), command.message(), attachments);
         Instant acceptedAt = Instant.now(clock);
-        BlobRef messageBlob = logStore.writeBlob(task.id(), ByteBuffer.wrap(command.message().getBytes(UTF_8)), "text/plain; charset=utf-8");
+        BlobRef messageBlob = logStore.writeText(task.id(), command.message());
         InputDeliveryId deliveryId = InputDeliveryId.random();
         EventId messageEventId = EventId.steerMessage(deliveryId);
         AgentInputDelivery delivery = AgentInputDelivery.accepted(deliveryId, task.id(), turn.id(), command.idempotencyKey(), acceptedAt);
@@ -1109,7 +1106,7 @@ public final class DefaultAgentTurnService
             throw new AgentStorageException("Steer message event has an invalid payload: " + delivery.id());
         }
         List<AgentAttachment> attachments = readAttachments(delivery.taskId(), message.attachments());
-        return new AgentTurnInput(readUtf8(delivery.taskId(), message.textBlob()), attachments);
+        return new AgentTurnInput(logStore.readText(delivery.taskId(), message.textBlob()), attachments);
     }
 
     /**
@@ -1171,7 +1168,7 @@ public final class DefaultAgentTurnService
             List<AgentAttachmentReference> attachments = references(command.attachments());
             requireUserMessageFits(task.id(), command.message(), attachments);
             Instant queuedAt = Instant.now(clock);
-            BlobRef textBlob = logStore.writeBlob(task.id(), ByteBuffer.wrap(command.message().getBytes(UTF_8)), "text/plain; charset=utf-8");
+            BlobRef textBlob = logStore.writeText(task.id(), command.message());
             long position = queueStore.listQueued(task.id()).stream().mapToLong(QueuedAgentInput::position).max().orElse(0) + 1;
             QueuedAgentInput input = QueuedAgentInput.queued(
                     QueuedInputId.random(),
@@ -1278,7 +1275,7 @@ public final class DefaultAgentTurnService
                 throw new AgentConflictException("Queued input can no longer be edited: " + input.state());
             }
             // Read every resource before removing the row, so an unreadable draft stays queued.
-            AgentQueuedInputDraft draft = new AgentQueuedInputDraft(readUtf8(taskId, input.textBlob()), input.settings(),
+            AgentQueuedInputDraft draft = new AgentQueuedInputDraft(logStore.readText(taskId, input.textBlob()), input.settings(),
                     input.settings().attachments().stream()
                             .map(reference -> resourceService.readAttachment(taskId, reference.id()))
                             .collect(toImmutableList()));
@@ -1412,7 +1409,7 @@ public final class DefaultAgentTurnService
      */
     private TurnAcceptance acceptQueuedLocked(AgentTask task, QueuedAgentInput head)
     {
-        String text = readUtf8(task.id(), head.textBlob());
+        String text = logStore.readText(task.id(), head.textBlob());
         if (head.messageEventId().isEmpty()) {
             requireUserMessageFits(task.id(), text, head.settings().attachments());
         }
@@ -1433,19 +1430,9 @@ public final class DefaultAgentTurnService
         return new TurnAcceptance(turn, deliveryEventId, text, attachments);
     }
 
-    private String readUtf8(TaskId taskId, BlobRef blobRef)
-    {
-        try {
-            return UTF_8.newDecoder().decode(logStore.readBlob(taskId, blobRef)).toString();
-        }
-        catch (CharacterCodingException e) {
-            throw new InvalidAgentRequestException("Queued text is not valid UTF-8");
-        }
-    }
-
     private QueuedAgentInput displayInput(QueuedAgentInput input)
     {
-        return input.withPreview(readUtf8(input.taskId(), input.textBlob()));
+        return input.withPreview(logStore.readText(input.taskId(), input.textBlob()));
     }
 
     private static List<AgentAttachmentReference> references(List<AgentAttachment> attachments)
@@ -1613,7 +1600,7 @@ public final class DefaultAgentTurnService
         AgentTurn accepted = AgentTurn.accepted(turnId, task.id(), idempotencyKey, settings, acceptedAt);
         AgentTurn turn = origin.map(accepted::withDevelopmentOrigin).orElse(accepted);
         timing("turn.persist.begin", task.id(), turnId);
-        BlobRef messageBlob = logStore.writeBlob(task.id(), ByteBuffer.wrap(message.getBytes(UTF_8)), "text/plain; charset=utf-8");
+        BlobRef messageBlob = logStore.writeText(task.id(), message);
         EventId messageEventId = EventId.random();
         AgentTask executionTask = selectProvider(task, settings, acceptedAt);
         persistAcceptance(executionTask, turn,

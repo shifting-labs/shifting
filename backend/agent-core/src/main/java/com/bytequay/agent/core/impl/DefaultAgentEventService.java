@@ -25,7 +25,6 @@ import com.bytequay.agent.core.AgentEventSource;
 import com.bytequay.agent.core.AgentHistoryPage;
 import com.bytequay.agent.core.AgentStorageException;
 import com.bytequay.agent.core.AgentTask;
-import com.bytequay.agent.core.BlobRef;
 import com.bytequay.agent.core.EventId;
 import com.bytequay.agent.core.InvalidAgentRequestException;
 import com.bytequay.agent.core.TaskId;
@@ -39,8 +38,6 @@ import com.google.common.math.LongMath;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.nio.ByteBuffer;
-import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -310,7 +307,7 @@ public final class DefaultAgentEventService
         AgentEventPayload payload = switch (entry.payload()) {
             case AgentEventOutboxPayload.Inline inline -> inline.payload();
             case AgentEventOutboxPayload.UserMessageBlob blob -> new AgentEventPayload.UserMessage(
-                    readUtf8(entry.taskId(), blob.textBlob()),
+                    logStore.readText(entry.taskId(), blob.textBlob()),
                     blob.attachments(),
                     blob.deliveryKind());
         };
@@ -323,17 +320,6 @@ public final class DefaultAgentEventService
                 entry.source(),
                 entry.occurredAt(),
                 payload);
-    }
-
-    private String readUtf8(TaskId taskId, BlobRef blobRef)
-    {
-        ByteBuffer content = logStore.readBlob(taskId, blobRef);
-        try {
-            return StandardCharsets.UTF_8.newDecoder().decode(content).toString();
-        }
-        catch (CharacterCodingException e) {
-            throw new AgentStorageException("User-message blob is not valid UTF-8", e);
-        }
     }
 
     private AgentEventEnvelope requirePersistedEnvelope(AgentEventOutboxEntry entry, long sequence)
