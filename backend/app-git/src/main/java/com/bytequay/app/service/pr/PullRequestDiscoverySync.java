@@ -767,7 +767,7 @@ final class PullRequestDiscoverySync
             }
             if (newHead && (pushedAt == null || !pushedAt.isAfter(state.reviewedAt()))) {
                 // A force-push can introduce a commit older than the review; use when the changed head was observed.
-                pushedAt = row.headPushedAt() != null && row.headPushedAt().isAfter(state.reviewedAt()) ? row.headPushedAt() : Instant.now();
+                pushedAt = row.headPushedAt() != null && row.headPushedAt().isAfter(state.reviewedAt()) ? row.headPushedAt() : clock.instant();
             }
         }
         // The version hashes mergeability, so this read's would change and change back on the next one. The read's other values wait
