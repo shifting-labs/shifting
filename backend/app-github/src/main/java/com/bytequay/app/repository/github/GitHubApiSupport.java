@@ -57,7 +57,7 @@ final class GitHubApiSupport
     private static final Logger log = LoggerFactory.getLogger(GitHubApiSupport.class);
     private static final ObjectMapper ERROR_MAPPER = new ObjectMapper();
     // Matches the RestClient's own decoding: GitHub adds fields to its answers at any time.
-    private static final ObjectMapper GRAPHQL_MAPPER = JsonMapper.builder().addModule(new Jdk8Module()).addModule(new JavaTimeModule())
+    static final ObjectMapper LENIENT_JSON = JsonMapper.builder().addModule(new Jdk8Module()).addModule(new JavaTimeModule())
             .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
     /** Max chars of an error body we log. GitHub's JSON errors are tiny; its
      *  transient 5xx "unicorn" pages are large HTML blobs (inline base64
@@ -179,7 +179,7 @@ final class GitHubApiSupport
         }
         try {
             if (!body.orElseThrow().path("errors").isNull()) {
-                return GRAPHQL_MAPPER.treeToValue(body.orElseThrow(), GRAPHQL_MAPPER.getTypeFactory().constructParametricType(GraphQlResponse.class, dataType));
+                return LENIENT_JSON.treeToValue(body.orElseThrow(), LENIENT_JSON.getTypeFactory().constructParametricType(GraphQlResponse.class, dataType));
             }
         }
         catch (JsonProcessingException | IllegalArgumentException ignored) {

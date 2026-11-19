@@ -23,10 +23,8 @@ import com.bytequay.core.hosting.HostingPerson;
 import com.bytequay.core.hosting.TeamActivityReader;
 import com.bytequay.core.hosting.TeamIdentity;
 import com.bytequay.core.hosting.TeamObservation;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.JsonNodeFactory;
-import com.fasterxml.jackson.databind.node.MissingNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.ImmutableList;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.ResponseEntity;
@@ -47,6 +45,7 @@ import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static com.bytequay.app.repository.github.GitHubApiSupport.LENIENT_JSON;
 import static com.bytequay.app.repository.github.GitHubApiSupport.get;
 import static com.bytequay.app.repository.github.GitHubApiSupport.requireBody;
 import static com.bytequay.app.repository.github.GitHubApiSupport.requirePat;
@@ -92,7 +91,7 @@ public class GitHubTeamActivityClient
         GitHubPaginator.forEachPage(3, page -> collector.rateLimited ? ImmutableList.of()
                 : collector.read("public events for " + login, () -> array(token, "/users/" + login + "/events/public", page, ""))
                         .map(ImmutableList::copyOf).orElse(ImmutableList.of()),
-                rows -> rows.forEach(row -> collector.accept(() -> collector.publicEvent(row))));
+                rows -> rows.forEach(row -> collector.accept(() -> collector.publicEvent(decode(row, PublicEvent.class)))));
         return collector.result();
     }
 
@@ -104,39 +103,39 @@ public class GitHubTeamActivityClient
         checkArgument(REPOSITORY.matcher(repository).matches() && !repository.endsWith("/.") && !repository.endsWith("/.."), "Invalid GitHub repository");
         Collector collector = new Collector(identity);
         String prefix = "/repos/" + repository;
-        Map<Integer, JsonNode> subjects = new LinkedHashMap<>();
+        Map<Integer, Subject> subjects = new LinkedHashMap<>();
         collector.read(repository + " issues/PRs", () -> array(token, prefix + "/issues", 1, "issues"))
-                .ifPresent(rows -> collector.each(rows, item -> {
-                    subjects.put(item.path("number").asInt(), item);
+                .ifPresent(rows -> collector.each(rows, Subject.class, item -> {
+                    subjects.put(item.number().orElse(0), item);
                     collector.subject(repository, item, "REPOSITORY");
                 }));
         collector.read(repository + " comments", () -> array(token, prefix + "/issues/comments", 1, "comments"))
-                .ifPresent(rows -> collector.each(rows, comment -> {
-                    int number = urlNumber(comment.path("issue_url").asText());
-                    JsonNode subject = subjects.get(number);
-                    boolean pull = subject != null ? subject.has("pull_request") : comment.path("html_url").asText().contains("/pull/");
-                    collector.comment(repository, number, comment, Optional.ofNullable(subject), pull ? "PR_COMMENT" : "ISSUE_COMMENT", "REPOSITORY");
+                .ifPresent(rows -> collector.each(rows, Comment.class, comment -> {
+                    int number = urlNumber(comment.issueUrl().orElse(""));
+                    Optional<Subject> subject = Optional.ofNullable(subjects.get(number));
+                    boolean pull = subject.map(Subject::pull).orElseGet(() -> comment.htmlUrl().orElse("").contains("/pull/"));
+                    collector.comment(repository, number, comment, subject, pull ? "PR_COMMENT" : "ISSUE_COMMENT", "REPOSITORY");
                 }));
         collector.read(repository + " review comments", () -> array(token, prefix + "/pulls/comments", 1, "comments"))
-                .ifPresent(rows -> collector.each(rows, comment -> {
-                    int number = urlNumber(comment.path("pull_request_url").asText());
+                .ifPresent(rows -> collector.each(rows, Comment.class, comment -> {
+                    int number = urlNumber(comment.pullRequestUrl().orElse(""));
                     collector.comment(repository, number, comment, Optional.ofNullable(subjects.get(number)), "PR_REVIEW_COMMENT", "REPOSITORY");
                 }));
-        List<JsonNode> pulls = subjects.values().stream().filter(subject -> subject.has("pull_request")).toList();
+        List<Subject> pulls = subjects.values().stream().filter(Subject::pull).toList();
         // ponytail: five PR detail/review/timeline groups per repository pass; rotate through the newest page rather than unbounded fan-out.
         for (int index = 0; index < Math.min(5, pulls.size()) && !collector.rateLimited; index++) {
-            JsonNode summary = pulls.get(Math.floorMod(offset + index, pulls.size()));
-            int number = summary.path("number").asInt();
-            Optional<StoredPrDetail> cached = summary.path("updated_at").isTextual()
-                    ? collector.read(repository + " cached PR #" + number, () -> Instant.parse(summary.path("updated_at").asText()))
-                            .flatMap(updatedAt -> cachedDetails.apply(number, updatedAt)) : Optional.empty();
+            Subject summary = pulls.get(Math.floorMod(offset + index, pulls.size()));
+            int number = summary.number().orElse(0);
+            Optional<StoredPrDetail> cached = summary.updatedAt()
+                    .flatMap(updated -> collector.read(repository + " cached PR #" + number, () -> Instant.parse(updated)))
+                    .flatMap(updatedAt -> cachedDetails.apply(number, updatedAt));
             if (cached.isEmpty() || !cachedPull(collector, repository, summary, cached.orElseThrow(), identity)) {
                 collector.read(repository + " PR #" + number, () -> object(token, prefix + "/pulls/" + number))
-                        .ifPresent(detail -> collector.accept(() -> collector.pull(repository, detail, "REPOSITORY")));
+                        .ifPresent(detail -> collector.accept(() -> collector.pull(repository, decode(detail, Subject.class), "REPOSITORY")));
             }
             if (cached.isEmpty() || !cachedReviews(collector, repository, number, summary, cached.orElseThrow(), identity)) {
                 collector.read(repository + " reviews #" + number, () -> array(token, prefix + "/pulls/" + number + "/reviews", 1, ""))
-                        .ifPresent(reviews -> collector.each(reviews, review -> collector.review(repository, number, review, summary, "REPOSITORY")));
+                        .ifPresent(reviews -> collector.each(reviews, Review.class, review -> collector.review(repository, number, review, Optional.of(summary), "REPOSITORY")));
             }
             if (cached.isEmpty() || !cachedTimeline(collector, repository, number, summary, cached.orElseThrow(), identity)) {
                 timeline(token, prefix + "/issues/" + number + "/timeline", repository, number, summary, collector);
@@ -145,67 +144,61 @@ public class GitHubTeamActivityClient
         return collector.result();
     }
 
-    private static boolean cachedPull(Collector collector, String repository, JsonNode subject, StoredPrDetail cached, TeamIdentity identity)
+    private static boolean cachedPull(Collector collector, String repository, Subject subject, StoredPrDetail cached, TeamIdentity identity)
     {
-        if (cached.raw().mergedAt() == null) {
+        Optional<Instant> mergedAt = Optional.ofNullable(cached.raw().mergedAt());
+        if (mergedAt.isEmpty()) {
             return true; // The repository issue page already supplied the open/closed subject.
         }
-        Optional<PrTimelineEvent> merged = cached.timeline().stream().filter(event -> event.event().equals("merged") && event.localEventKey().isEmpty()).findFirst();
-        JsonNode actor = merged.map(event -> cachedActor(identity, subject, event.actor())).orElse(MissingNode.getInstance());
-        if (actor.isMissingNode()) {
-            return false;
-        }
-        ObjectNode pull = subject.deepCopy();
-        pull.put("merged_at", cached.raw().mergedAt().toString()).set("merged_by", actor);
-        collector.pull(repository, pull, "CACHED_DETAIL");
-        return true;
+        Optional<Account> actor = cached.timeline().stream().filter(event -> event.event().equals("merged") && event.localEventKey().isEmpty()).findFirst()
+                .flatMap(event -> cachedActor(identity, subject, event.actor()));
+        actor.ifPresent(mergedBy -> collector.pull(repository, subject.mergedBy(mergedAt.orElseThrow().toString(), mergedBy), "CACHED_DETAIL"));
+        return actor.isPresent();
     }
 
-    private static boolean cachedReviews(Collector collector, String repository, int number, JsonNode subject, StoredPrDetail cached, TeamIdentity identity)
+    private static boolean cachedReviews(Collector collector, String repository, int number, Subject subject, StoredPrDetail cached, TeamIdentity identity)
     {
         List<PrReviewState> reviews = cached.reviews().stream().filter(review -> !review.state().equalsIgnoreCase("pending")).collect(toImmutableList());
-        if (reviews.stream().anyMatch(review -> review.remoteId() == null || review.submittedAt() == null || cachedActor(identity, subject, review.login()).isMissingNode())) {
+        if (reviews.stream().anyMatch(review -> review.remoteId() == null || review.submittedAt() == null || cachedActor(identity, subject, review.login()).isEmpty())) {
             return false;
         }
         for (PrReviewState review : reviews) {
-            ObjectNode value = JsonNodeFactory.instance.objectNode().put("id", review.remoteId()).put("state", review.state())
-                    .put("submitted_at", review.submittedAt().toString()).put("body", review.body());
-            value.set("user", cachedActor(identity, subject, review.login()));
-            collector.review(repository, number, value, subject, "CACHED_DETAIL");
+            collector.review(repository, number, new Review(review.remoteId(), Optional.of(review.state()), cachedActor(identity, subject, review.login()),
+                    Optional.of(review.submittedAt().toString()), Optional.ofNullable(review.body())), Optional.of(subject), "CACHED_DETAIL");
         }
         return true;
     }
 
-    private static boolean cachedTimeline(Collector collector, String repository, int number, JsonNode subject, StoredPrDetail cached, TeamIdentity identity)
+    private static boolean cachedTimeline(Collector collector, String repository, int number, Subject subject, StoredPrDetail cached, TeamIdentity identity)
     {
         List<PrTimelineEvent> requests = cached.timeline().stream()
                 .filter(event -> event.event().equals("review_requested") && event.localEventKey().isEmpty()).collect(toImmutableList());
-        if (requests.stream().anyMatch(event -> event.timestamp() == null || cachedActor(identity, subject, event.actor()).isMissingNode()
-                || cachedActor(identity, subject, event.payload().requestedReviewer()).isMissingNode())) {
+        if (requests.stream().anyMatch(event -> event.timestamp() == null || cachedActor(identity, subject, event.actor()).isEmpty()
+                || cachedActor(identity, subject, event.payload().requestedReviewer()).isEmpty())) {
             return false;
         }
         for (PrTimelineEvent event : requests) {
-            collector.reviewRequest(repository, number, cachedActor(identity, subject, event.actor()), subject,
-                    cachedActor(identity, subject, event.payload().requestedReviewer()), JsonNodeFactory.instance.textNode(event.timestamp().toString()), "CACHED_DETAIL");
+            collector.reviewRequest(repository, number, cachedActor(identity, subject, event.actor()), Optional.of(subject),
+                    cachedActor(identity, subject, event.payload().requestedReviewer()), Optional.of(event.timestamp().toString()), "CACHED_DETAIL");
         }
         return true;
     }
 
-    private static JsonNode cachedActor(TeamIdentity identity, JsonNode subject, String login)
+    /** The subject's author when the login names them, else the viewer or a member, who are the only other accounts whose ids are known. */
+    private static Optional<Account> cachedActor(TeamIdentity identity, Subject subject, String login)
     {
-        if (login == null) {
-            return MissingNode.getInstance();
-        }
-        if (subject.path("user").path("login").asText().equalsIgnoreCase(login) && subject.path("user").path("id").asLong() > 0) {
-            return subject.path("user");
-        }
-        Optional<Long> id = login.equalsIgnoreCase(identity.viewerLogin()) ? Optional.of(identity.viewerId())
+        return Optional.ofNullable(login).flatMap(name -> subject.user().filter(user -> user.login().orElse("").equalsIgnoreCase(name) && user.id() > 0)
+                .or(() -> knownId(identity, name).map(id -> new Account(id, Optional.of(name)))));
+    }
+
+    private static Optional<Long> knownId(TeamIdentity identity, String login)
+    {
+        return login.equalsIgnoreCase(identity.viewerLogin()) ? Optional.of(identity.viewerId())
                 : identity.members().entrySet().stream().filter(entry -> entry.getValue().equalsIgnoreCase(login)).map(Map.Entry::getKey).findFirst();
-        return id.<JsonNode>map(value -> JsonNodeFactory.instance.objectNode().put("id", value).put("login", login)).orElse(MissingNode.getInstance());
     }
 
     /** Timeline pages are oldest-first; retain the first and last page without walking an unbounded history. */
-    private void timeline(String token, String path, String repository, int number, JsonNode subject, Collector collector)
+    private void timeline(String token, String path, String repository, int number, Subject subject, Collector collector)
     {
         collector.read(repository + " timeline #" + number, () -> {
             ResponseEntity<JsonNode> response = translating(() -> get(client, token, uri -> uri.path(path).queryParam("per_page", 100).queryParam("page", 1).build())
@@ -213,11 +206,11 @@ public class GitHubTeamActivityClient
             checkArgument(requireBody(response.getBody(), "Missing GitHub timeline").isArray(), "Invalid GitHub timeline");
             return response;
         }).ifPresent(response -> {
-            collector.each(response.getBody(), event -> collector.timelineEvent(repository, number, subject, event));
+            collector.each(response.getBody(), TimelineEvent.class, event -> collector.timelineEvent(repository, number, subject, event));
             int last = lastPage(Optional.ofNullable(response.getHeaders().getFirst("Link")).orElse(""));
             if (last > 1) {
                 collector.read(repository + " latest timeline #" + number, () -> array(token, path, last, ""))
-                        .ifPresent(rows -> collector.each(rows, event -> collector.timelineEvent(repository, number, subject, event)));
+                        .ifPresent(rows -> collector.each(rows, TimelineEvent.class, event -> collector.timelineEvent(repository, number, subject, event)));
             }
         });
     }
@@ -305,9 +298,9 @@ public class GitHubTeamActivityClient
             }
         }
 
-        void each(JsonNode rows, Consumer<JsonNode> mapping)
+        <T> void each(JsonNode rows, Class<T> type, Consumer<T> mapping)
         {
-            rows.forEach(row -> accept(() -> mapping.accept(row)));
+            rows.forEach(row -> accept(() -> mapping.accept(decode(row, type))));
         }
 
         void accept(Runnable mapping)
@@ -323,21 +316,22 @@ public class GitHubTeamActivityClient
             }
         }
 
-        void timelineEvent(String repository, int number, JsonNode subject, JsonNode event)
+        void timelineEvent(String repository, int number, Subject subject, TimelineEvent event)
         {
-            if (event.path("event").asText().equals("review_requested")) {
-                reviewRequest(repository, number, event.path("actor"), subject, event.path("requested_reviewer"), event.path("created_at"), "REPOSITORY");
+            if (event.event().equals(Optional.of("review_requested"))) {
+                reviewRequest(repository, number, event.actor(), Optional.of(subject), event.requestedReviewer(), event.createdAt(), "REPOSITORY");
             }
         }
 
-        private void reviewRequest(String repository, int number, JsonNode actor, JsonNode subject, JsonNode reviewer, JsonNode time, String source)
+        private void reviewRequest(String repository, int number, Optional<Account> actor, Optional<Subject> subject, Optional<Account> reviewer, Optional<String> time,
+                String source)
         {
-            long actorId = actor.path("id").asLong();
-            long reviewerId = reviewer.path("id").asLong();
-            if (actorId <= 0 || reviewerId <= 0 || number <= 0 || time.asText().isBlank()) {
+            long actorId = id(actor);
+            long reviewerId = id(reviewer);
+            if (actorId <= 0 || reviewerId <= 0 || number <= 0 || time.orElse("").isBlank()) {
                 return;
             }
-            Instant requestedAt = Instant.parse(time.asText());
+            Instant requestedAt = Instant.parse(time.orElseThrow());
             String key = "review-request:" + repository.toLowerCase(Locale.ROOT) + "#" + number + ":" + actorId + ":" + reviewerId + ":" + requestedAt;
             List<Long> direct = new ArrayList<>();
             if (actorId != reviewerId) {
@@ -351,98 +345,97 @@ public class GitHubTeamActivityClient
             add(key, "REVIEW_REQUESTED", repository, number, actor, subject, time, "", source, direct);
         }
 
-        void publicEvent(JsonNode event)
+        void publicEvent(PublicEvent event)
         {
-            String repository = event.path("repo").path("name").asText();
+            String repository = event.repo().flatMap(Repository::name).orElse("");
             if (!REPOSITORY.matcher(repository).matches() || repository.endsWith("/.") || repository.endsWith("/..")) {
                 return;
             }
-            JsonNode payload = event.path("payload");
-            JsonNode actor = event.path("actor");
-            String action = payload.path("action").asText();
-            JsonNode subject = payload.has("pull_request") ? payload.path("pull_request") : payload.path("issue");
-            int number = subject.path("number").asInt(payload.path("number").asInt());
-            String type = event.path("type").asText();
+            Optional<Payload> payload = event.payload();
+            String action = payload.flatMap(Payload::action).orElse("");
+            Optional<Subject> subject = payload.flatMap(Payload::pullRequest).or(() -> payload.flatMap(Payload::issue));
+            int number = subject.flatMap(Subject::number).or(() -> payload.flatMap(Payload::number)).orElse(0);
+            String type = event.type().orElse("");
             if (type.equals("IssueCommentEvent") && action.equals("created")) {
-                comment(repository, number, payload.path("comment"), Optional.of(subject), subject.has("pull_request") ? "PR_COMMENT" : "ISSUE_COMMENT", "PUBLIC_EVENTS");
+                String kind = subject.map(Subject::pull).orElse(false) ? "PR_COMMENT" : "ISSUE_COMMENT";
+                payload.flatMap(Payload::comment).ifPresent(comment -> comment(repository, number, comment, subject, kind, "PUBLIC_EVENTS"));
             }
             else if (type.equals("PullRequestReviewCommentEvent") && action.equals("created")) {
-                comment(repository, number, payload.path("comment"), Optional.of(subject), "PR_REVIEW_COMMENT", "PUBLIC_EVENTS");
+                payload.flatMap(Payload::comment).ifPresent(comment -> comment(repository, number, comment, subject, "PR_REVIEW_COMMENT", "PUBLIC_EVENTS"));
             }
             else if (type.equals("PullRequestReviewEvent")) {
-                review(repository, number, payload.path("review"), subject, "PUBLIC_EVENTS");
+                payload.flatMap(Payload::review).ifPresent(review -> review(repository, number, review, subject, "PUBLIC_EVENTS"));
             }
             else if (type.equals("PullRequestEvent")) {
-                String kind = action.equals("opened") ? "PR_OPENED" : action.equals("closed") && subject.path("merged").asBoolean() ? "PR_MERGED"
+                String kind = action.equals("opened") ? "PR_OPENED" : action.equals("closed") && subject.map(Subject::merged).orElse(false) ? "PR_MERGED"
                         : action.equals("review_requested") ? "REVIEW_REQUESTED" : "";
                 if (kind.equals("REVIEW_REQUESTED")) {
-                    reviewRequest(repository, number, actor, subject, payload.path("requested_reviewer"), event.path("created_at"), "PUBLIC_EVENTS");
+                    reviewRequest(repository, number, event.actor(), subject, payload.flatMap(Payload::requestedReviewer), event.createdAt(), "PUBLIC_EVENTS");
                 }
                 else if (!kind.isEmpty()) {
-                    add(subjectKey(repository, number, kind), kind, repository, number, actor, subject, event.path("created_at"), "", "PUBLIC_EVENTS");
+                    add(subjectKey(repository, number, kind), kind, repository, number, event.actor(), subject, event.createdAt(), "", "PUBLIC_EVENTS");
                 }
             }
             else if (type.equals("IssuesEvent") && (action.equals("opened") || action.equals("closed"))) {
                 String kind = action.equals("opened") ? "ISSUE_OPENED" : "ISSUE_CLOSED";
-                String key = subjectKey(repository, number, kind) + (action.equals("closed") ? ":" + event.path("created_at").asText() : "");
-                add(key, kind, repository, number, actor, subject, event.path("created_at"), "", "PUBLIC_EVENTS");
+                String key = subjectKey(repository, number, kind) + (action.equals("closed") ? ":" + event.createdAt().orElse("") : "");
+                add(key, kind, repository, number, event.actor(), subject, event.createdAt(), "", "PUBLIC_EVENTS");
             }
         }
 
-        void subject(String repository, JsonNode subject, String source)
+        void subject(String repository, Subject subject, String source)
         {
-            int number = subject.path("number").asInt();
-            String kind = subject.has("pull_request") ? "PR_OPENED" : "ISSUE_OPENED";
-            add(subjectKey(repository, number, kind), kind, repository, number, subject.path("user"), subject, subject.path("created_at"), "", source);
-            if (subject.has("pull_request")) {
-                add(subjectKey(repository, number, "PR_MERGED"), "PR_MERGED", repository, number, subject.path("merged_by"), subject,
-                        subject.path("pull_request").path("merged_at"), "", source);
+            int number = subject.number().orElse(0);
+            String kind = subject.pull() ? "PR_OPENED" : "ISSUE_OPENED";
+            add(subjectKey(repository, number, kind), kind, repository, number, subject.user(), Optional.of(subject), subject.createdAt(), "", source);
+            if (subject.pull()) {
+                add(subjectKey(repository, number, "PR_MERGED"), "PR_MERGED", repository, number, subject.mergedBy(), Optional.of(subject),
+                        subject.pullRequest().flatMap(PullRequestLink::mergedAt), "", source);
             }
-            else if (subject.path("closed_by").path("id").asLong() > 0) {
-                add(subjectKey(repository, number, "ISSUE_CLOSED") + ":" + subject.path("closed_at").asText(), "ISSUE_CLOSED", repository, number,
-                        subject.path("closed_by"), subject, subject.path("closed_at"), "", source);
+            else if (id(subject.closedBy()) > 0) {
+                add(subjectKey(repository, number, "ISSUE_CLOSED") + ":" + subject.closedAt().orElse(""), "ISSUE_CLOSED", repository, number,
+                        subject.closedBy(), Optional.of(subject), subject.closedAt(), "", source);
             }
         }
 
-        void pull(String repository, JsonNode subject, String source)
+        void pull(String repository, Subject pull, String source)
         {
-            int number = subject.path("number").asInt();
-            add(subjectKey(repository, number, "PR_OPENED"), "PR_OPENED", repository, number, subject.path("user"), subject, subject.path("created_at"), "", source);
-            add(subjectKey(repository, number, "PR_MERGED"), "PR_MERGED", repository, number, subject.path("merged_by"), subject, subject.path("merged_at"), "", source);
+            int number = pull.number().orElse(0);
+            add(subjectKey(repository, number, "PR_OPENED"), "PR_OPENED", repository, number, pull.user(), Optional.of(pull), pull.createdAt(), "", source);
+            add(subjectKey(repository, number, "PR_MERGED"), "PR_MERGED", repository, number, pull.mergedBy(), Optional.of(pull), pull.mergedAt(), "", source);
         }
 
-        void comment(String repository, int number, JsonNode comment, Optional<JsonNode> subject, String kind, String source)
+        void comment(String repository, int number, Comment comment, Optional<Subject> subject, String kind, String source)
         {
-            long id = comment.path("id").asLong();
-            if (id <= 0) {
+            if (comment.id() <= 0) {
                 return;
             }
-            String key = (kind.equals("PR_REVIEW_COMMENT") ? "review-comment:" : "issue-comment:") + id;
-            add(key, kind, repository, number, comment.path("user"), subject.orElse(MissingNode.getInstance()), comment.path("created_at"), comment.path("body").asText(), source);
+            String key = (kind.equals("PR_REVIEW_COMMENT") ? "review-comment:" : "issue-comment:") + comment.id();
+            add(key, kind, repository, number, comment.user(), subject, comment.createdAt(), comment.body().orElse(""), source);
         }
 
-        void review(String repository, int number, JsonNode review, JsonNode subject, String source)
+        void review(String repository, int number, Review review, Optional<Subject> subject, String source)
         {
-            if (review.path("id").asLong() > 0 && !review.path("state").asText().equalsIgnoreCase("pending")) {
-                add("review:" + review.path("id").asLong(), "PR_REVIEWED", repository, number, review.path("user"), subject,
-                        review.path("submitted_at"), review.path("body").asText(), source);
+            if (review.id() > 0 && !review.state().orElse("").equalsIgnoreCase("pending")) {
+                add("review:" + review.id(), "PR_REVIEWED", repository, number, review.user(), subject, review.submittedAt(), review.body().orElse(""), source);
             }
         }
 
-        private void add(String key, String kind, String repository, int number, JsonNode actor, JsonNode subject, JsonNode time, String body, String source)
+        private void add(String key, String kind, String repository, int number, Optional<Account> actor, Optional<Subject> subject, Optional<String> time, String body,
+                String source)
         {
             add(key, kind, repository, number, actor, subject, time, body, source, ImmutableList.of());
         }
 
-        private void add(String key, String kind, String repository, int number, JsonNode actor, JsonNode subject, JsonNode time, String body, String source,
-                List<Long> explicitInteractions)
+        private void add(String key, String kind, String repository, int number, Optional<Account> actor, Optional<Subject> subject, Optional<String> time, String body,
+                String source, List<Long> explicitInteractions)
         {
-            if (number <= 0 || time.asText().isBlank()) {
+            if (number <= 0 || time.orElse("").isBlank()) {
                 return;
             }
             Instant occurredAt;
             try {
-                occurredAt = Instant.parse(time.asText());
+                occurredAt = Instant.parse(time.orElseThrow());
             }
             catch (DateTimeParseException ignored) {
                 return;
@@ -450,8 +443,9 @@ public class GitHubTeamActivityClient
             if (occurredAt.isBefore(Instant.now().minusSeconds(90L * 86400)) || occurredAt.isAfter(Instant.now().plusSeconds(300))) {
                 return;
             }
-            long actorId = actor.path("id").asLong();
-            long authorId = subject.path("user").path("id").asLong();
+            long actorId = id(actor);
+            Optional<Account> author = subject.flatMap(Subject::user);
+            long authorId = id(author);
             if (actorId <= 0 && (!kind.equals("PR_MERGED") || authorId <= 0)) {
                 return;
             }
@@ -460,13 +454,12 @@ public class GitHubTeamActivityClient
             if (!identity.members().containsKey(actorId) && !identity.members().containsKey(authorId) && direct.isEmpty() && actorId != identity.viewerId()) {
                 return;
             }
-            String fallback = repository + "#" + number;
-            String title = subject.path("title").asText(fallback);
+            String title = subject.flatMap(Subject::title).orElse(repository + "#" + number);
             String url = "https://github.com/" + repository + (kind.startsWith("ISSUE_") ? "/issues/" : "/pull/") + number;
-            TeamActivityEvent fact = new TeamActivityEvent(key, TeamActivityEvent.Kind.valueOf(kind), actorId, actor.path("login").asText("unknown"),
+            TeamActivityEvent fact = new TeamActivityEvent(key, TeamActivityEvent.Kind.valueOf(kind), actorId, actor.flatMap(Account::login).orElse("unknown"),
                     repository.toLowerCase(Locale.ROOT), number, title.length() > 500 ? title.substring(0, 500) : title, url, occurredAt,
                     authorId > 0 ? Optional.of(authorId) : Optional.empty(),
-                    Optional.of(subject.path("user").path("login").asText()).filter(value -> !value.isBlank()), TeamActivityEvent.Source.valueOf(source), direct);
+                    author.flatMap(Account::login).filter(value -> !value.isBlank()), TeamActivityEvent.Source.valueOf(source), direct);
             events.merge(key, fact, TeamActivityEvent::merge);
         }
 
@@ -480,4 +473,81 @@ public class GitHubTeamActivityClient
     {
         return repository.toLowerCase(Locale.ROOT) + "#" + number + ":" + kind;
     }
+
+    private static long id(Optional<Account> account)
+    {
+        return account.map(Account::id).orElse(0L);
+    }
+
+    /** A row GitHub sent in a shape these records cannot hold is skipped as malformed, like any other unreadable record. */
+    static <T> T decode(JsonNode row, Class<T> type)
+    {
+        return LENIENT_JSON.convertValue(row, type);
+    }
+
+    /** An account as an activity row names it; the id is 0 when GitHub omits the account, as it does for deleted users. */
+    record Account(long id, Optional<String> login) {}
+
+    /** An issue or pull request from the issues page, a pull request read or a public event's payload. */
+    record Subject(
+            Optional<Integer> number,
+            Optional<String> title,
+            Optional<Account> user,
+            @JsonProperty("created_at") Optional<String> createdAt,
+            @JsonProperty("updated_at") Optional<String> updatedAt,
+            @JsonProperty("pull_request") Optional<PullRequestLink> pullRequest,
+            boolean merged,
+            @JsonProperty("merged_at") Optional<String> mergedAt,
+            @JsonProperty("merged_by") Optional<Account> mergedBy,
+            @JsonProperty("closed_at") Optional<String> closedAt,
+            @JsonProperty("closed_by") Optional<Account> closedBy)
+    {
+        /** An issues-page row is a pull request when GitHub links one. */
+        boolean pull()
+        {
+            return pullRequest.isPresent();
+        }
+
+        Subject mergedBy(String at, Account by)
+        {
+            return new Subject(number, title, user, createdAt, updatedAt, pullRequest, merged, Optional.of(at), Optional.of(by), closedAt, closedBy);
+        }
+    }
+
+    record PullRequestLink(@JsonProperty("merged_at") Optional<String> mergedAt) {}
+
+    record Comment(
+            long id,
+            @JsonProperty("issue_url") Optional<String> issueUrl,
+            @JsonProperty("pull_request_url") Optional<String> pullRequestUrl,
+            @JsonProperty("html_url") Optional<String> htmlUrl,
+            Optional<Account> user,
+            @JsonProperty("created_at") Optional<String> createdAt,
+            Optional<String> body) {}
+
+    record Review(long id, Optional<String> state, Optional<Account> user, @JsonProperty("submitted_at") Optional<String> submittedAt, Optional<String> body) {}
+
+    record TimelineEvent(
+            Optional<String> event,
+            Optional<Account> actor,
+            @JsonProperty("requested_reviewer") Optional<Account> requestedReviewer,
+            @JsonProperty("created_at") Optional<String> createdAt) {}
+
+    record PublicEvent(
+            Optional<String> type,
+            Optional<Repository> repo,
+            Optional<Account> actor,
+            Optional<Payload> payload,
+            @JsonProperty("created_at") Optional<String> createdAt) {}
+
+    record Repository(Optional<String> name) {}
+
+    record Payload(
+            Optional<String> action,
+            @JsonProperty("pull_request") Optional<Subject> pullRequest,
+            Optional<Subject> issue,
+            Optional<Integer> number,
+            Optional<Comment> comment,
+            Optional<Review> review,
+            @JsonProperty("requested_reviewer") Optional<Account> requestedReviewer) {}
 }
