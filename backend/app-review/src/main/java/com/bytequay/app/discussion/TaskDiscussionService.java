@@ -272,14 +272,8 @@ public class TaskDiscussionService
             if (last == null || !last.id().equals(messageId) || last.author() != DiscussionMessage.Author.USER) {
                 throw new AgentConflictException("That question is not waiting to be retried");
             }
-            return dispatch(task, discussion.update(
-                    discussion.resolved(),
-                    ImmutableList.<DiscussionMessage>builder()
-                            .addAll(messages.subList(0, messages.size() - 1))
-                            .add(new DiscussionMessage(last.id(), last.author(), last.body(), last.createdAt(), Optional.empty()))
-                            .build(),
-                    discussion.sessionReference(),
-                    clock.instant()), slot, Optional.empty());
+            return dispatch(task, discussion.withLastMessage(new DiscussionMessage(last.id(), last.author(), last.body(), last.createdAt(), Optional.empty()),
+                    discussion.sessionReference(), clock.instant()), slot, Optional.empty());
         });
     }
 
@@ -676,14 +670,8 @@ public class TaskDiscussionService
     private TaskDiscussionView submit(AgentTask task, TaskDiscussion discussion, String question, Set<String> slot, Optional<String> history)
     {
         Instant now = clock.instant();
-        return dispatch(task, discussion.update(
-                discussion.resolved(),
-                ImmutableList.<DiscussionMessage>builder()
-                        .addAll(discussion.messages())
-                        .add(new DiscussionMessage(UUID.randomUUID().toString(), DiscussionMessage.Author.USER, question, now, Optional.empty()))
-                        .build(),
-                discussion.sessionReference(),
-                now).withReplyDraft(Optional.empty(), Optional.empty(), now), slot, history);
+        return dispatch(task, discussion.appended(new DiscussionMessage(UUID.randomUUID().toString(), DiscussionMessage.Author.USER, question, now, Optional.empty()),
+                discussion.sessionReference(), now).withReplyDraft(Optional.empty(), Optional.empty(), now), slot, history);
     }
 
     /**
@@ -798,14 +786,8 @@ public class TaskDiscussionService
                     return;
                 }
             }
-            store.update(discussion.update(
-                    discussion.resolved(),
-                    ImmutableList.<DiscussionMessage>builder()
-                            .addAll(discussion.messages())
-                            .add(new DiscussionMessage(UUID.randomUUID().toString(), DiscussionMessage.Author.AGENT, body, clock.instant(), Optional.empty()))
-                            .build(),
-                    reference.map(saved -> new DiscussionSession(saved.contractVersion(), saved.providerValue())),
-                    clock.instant()));
+            store.update(discussion.appended(new DiscussionMessage(UUID.randomUUID().toString(), DiscussionMessage.Author.AGENT, body, clock.instant(), Optional.empty()),
+                    reference.map(saved -> new DiscussionSession(saved.contractVersion(), saved.providerValue())), clock.instant()));
         });
     }
 
@@ -817,14 +799,7 @@ public class TaskDiscussionService
             if (messages.isEmpty() || messages.getLast().author() != DiscussionMessage.Author.USER) {
                 return;
             }
-            store.update(discussion.update(
-                    discussion.resolved(),
-                    ImmutableList.<DiscussionMessage>builder()
-                            .addAll(messages.subList(0, messages.size() - 1))
-                            .add(messages.getLast().failed(reason))
-                            .build(),
-                    Optional.empty(),
-                    clock.instant()));
+            store.update(discussion.withLastMessage(messages.getLast().failed(reason), Optional.empty(), clock.instant()));
         });
     }
 

@@ -273,8 +273,7 @@ public class LocalReviewService
                         return current;
                     }
                     checkArgument(current.messages().stream().noneMatch(message -> message.id().equals(request.messageId())), "Message id already exists");
-                    return store.update(current.update(current.resolved(), ImmutableList.<LocalReviewMessage>builder().addAll(current.messages())
-                            .add(userMessage(current.id(), request.messageId(), request.body(), Instant.now(clock))).build(),
+                    return store.update(current.appended(userMessage(current.id(), request.messageId(), request.body(), Instant.now(clock)),
                             operation(current.operations(), operationKey, signature), Instant.now(clock)));
                 }
             }
@@ -302,8 +301,8 @@ public class LocalReviewService
                 return current;
             }
             checkArgument(current.messages().stream().noneMatch(message -> message.id().equals(messageId)), "Message id already exists");
-            return store.update(current.update(current.resolved(), ImmutableList.<LocalReviewMessage>builder().addAll(current.messages())
-                    .add(userMessage(id, messageId, body, Instant.now(clock))).build(), operation(current.operations(), operationKey, signature), Instant.now(clock)));
+            return store.update(current.appended(userMessage(id, messageId, body, Instant.now(clock)), operation(current.operations(), operationKey, signature),
+                    Instant.now(clock)));
         });
         return dispatch(thread, messageId, expectedTaskVersion);
     }
@@ -333,8 +332,7 @@ public class LocalReviewService
             Optional<String> turnId = turnStore.findActive(TaskId.valueOf(taskId)).map(turn -> turn.id().toString());
             LocalReviewMessage message = new LocalReviewMessage(UUID.randomUUID().toString(), Author.AGENT, normalizedBody(body), Instant.now(clock),
                     Optional.empty(), turnId, Optional.empty());
-            return view(store.update(thread.update(thread.resolved(), ImmutableList.<LocalReviewMessage>builder().addAll(thread.messages()).add(message).build(),
-                    operation(thread.operations(), operationKey, signature), Instant.now(clock))));
+            return view(store.update(thread.appended(message, operation(thread.operations(), operationKey, signature), Instant.now(clock))));
         });
     }
 

@@ -121,4 +121,16 @@ public record TaskDiscussion(
         return new TaskDiscussion(id, taskId, anchor, comment, seed, providerLane, providerModel, nextSession, nextMessages, nextResolved,
                 createdAt, now, version, replyDraft, replyDraftError);
     }
+
+    /** Adds a message at the end, keeping the resolution as it is. */
+    public TaskDiscussion appended(DiscussionMessage message, Optional<DiscussionSession> nextSession, Instant now)
+    {
+        return update(resolved, ImmutableList.<DiscussionMessage>builder().addAll(messages).add(message).build(), nextSession, now);
+    }
+
+    /** Replaces the last message, keeping the resolution as it is. */
+    public TaskDiscussion withLastMessage(DiscussionMessage message, Optional<DiscussionSession> nextSession, Instant now)
+    {
+        return update(resolved, ImmutableList.<DiscussionMessage>builder().addAll(messages.subList(0, messages.size() - 1)).add(message).build(), nextSession, now);
+    }
 }

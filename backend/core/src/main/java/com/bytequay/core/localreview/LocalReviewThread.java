@@ -84,6 +84,12 @@ public record LocalReviewThread(String id, String taskId, String workspaceId, St
                 nextResolved, version, createdAt, now, nextMessages, nextOperations, learningAnchor, nextResolved == resolved && resolvedByAgent);
     }
 
+    /** Adds a message at the end, keeping the resolution as it is. */
+    public LocalReviewThread appended(LocalReviewMessage message, Map<String, String> nextOperations, Instant now)
+    {
+        return update(resolved, ImmutableList.<LocalReviewMessage>builder().addAll(messages).add(message).build(), nextOperations, now);
+    }
+
     /** The task's agent resolved or reopened the thread. */
     public LocalReviewThread updateByAgent(boolean nextResolved, Map<String, String> nextOperations, Instant now)
     {
