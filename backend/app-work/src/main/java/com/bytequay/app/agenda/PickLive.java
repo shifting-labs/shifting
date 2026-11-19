@@ -78,7 +78,7 @@ class PickLive
     /** The open pull request picks that have something running or holding them, by ref. */
     Map<String, Live> of(List<AgendaItem> open)
     {
-        List<AgendaItem> pulls = open.stream().filter(item -> AgendaRefs.kind(item.ref()).equals("pr")).toList();
+        List<AgendaItem> pulls = open.stream().filter(item -> AgendaRefs.kind(item.ref()) == AgendaRefs.Kind.PR).toList();
         if (pulls.isEmpty()) {
             return ImmutableMap.of();
         }

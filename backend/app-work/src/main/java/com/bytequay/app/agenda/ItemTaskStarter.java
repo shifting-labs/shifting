@@ -20,6 +20,7 @@ import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentProviderStatus;
+import com.bytequay.app.agenda.AgendaRefs.Kind;
 import com.bytequay.app.agent.InteractiveAgentTaskStarter;
 import com.bytequay.app.agent.InteractiveTaskStart;
 import com.bytequay.app.agent.IssueSourceInput;
@@ -61,7 +62,7 @@ import static java.util.Objects.requireNonNull;
 public class ItemTaskStarter
 {
     /** The kinds of ref a task starts from. */
-    public static final Set<String> SOURCES = ImmutableSet.of("work", "issue", "jira");
+    public static final Set<Kind> SOURCES = ImmutableSet.of(Kind.WORK, Kind.ISSUE, Kind.JIRA);
     // Twins of the composer's own first messages, in WorkItemsScreen.tsx and AgentTasksView.tsx; change them together.
     private static final String WORK_ITEM_START = "Develop this work item: %s\n\nCall read_issue_context before starting to read this item's full context, "
             + "linked work items, and its parent Epic, if any. Deliver only this work item.";
@@ -136,11 +137,11 @@ public class ItemTaskStarter
     public Start item(String ref)
     {
         return switch (AgendaRefs.kind(ref)) {
-            case "work" -> {
+            case WORK -> {
                 WorkItem item = workItems.find(AgendaRefs.id(ref)).orElseThrow(() -> new IllegalArgumentException("That work item is gone"));
                 yield new Start(item.workspaceId(), WORK_ITEM_START.formatted(item.title()), Optional.empty(), Optional.empty(), Optional.of(item.id()));
             }
-            case "issue" -> {
+            case ISSUE -> {
                 AgendaRefs.Numbered numbered = AgendaRefs.numbered(ref).orElseThrow(() -> new IllegalArgumentException("That issue ref is not valid"));
                 Workspace workspace = AgendaRefs.issueWorkspace(numbered, workspaces).orElseThrow(() -> new IllegalArgumentException("That issue's repository is not watched"));
                 RepositoryIssue issue = issues.find(workspaces, workspace, numbered.number())
@@ -148,7 +149,7 @@ public class ItemTaskStarter
                 yield new Start(workspace.id(), ISSUE_START.formatted(issue.title()), Optional.of(new IssueSourceInput(issue.id(), issue.number(), issue.updatedAt(),
                         Optional.empty())), Optional.empty(), Optional.empty());
             }
-            case "jira" -> {
+            case JIRA -> {
                 String[] parts = AgendaRefs.id(ref).split(":", 2);
                 checkArgument(parts.length == 2, "That Jira ref is not valid");
                 JiraIssue ticket = jira.cachedIssue(parts[0], parts[1]).orElseThrow(() -> new IllegalArgumentException("That ticket is not cached; open it in Jira first"));

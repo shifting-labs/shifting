@@ -83,7 +83,7 @@ class AssistantDiscussion
     /** One page of what was said, newest first; an empty page for a pull request ByteQuay does not hold. */
     AssistantReader.Page read(String ref, int page)
     {
-        checkArgument(AgendaRefs.kind(ref).equals("pr"), "discussion reads a pr: ref");
+        checkArgument(AgendaRefs.kind(ref) == AgendaRefs.Kind.PR, "discussion reads a pr: ref");
         Optional<PullRequest> found = AgendaRefs.numbered(ref).flatMap(numbered -> pullRequests.findIdByRepoAndNumber(numbered.repo(), numbered.number()))
                 .flatMap(pullRequests::findById);
         if (found.isEmpty()) {

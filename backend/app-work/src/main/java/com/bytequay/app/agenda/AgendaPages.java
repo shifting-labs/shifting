@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.agenda;
 
+import com.bytequay.app.agenda.AgendaRefs.Kind;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -37,7 +38,7 @@ import static java.util.Objects.requireNonNull;
 public final class AgendaPages
 {
     public static final List<String> KINDS = ImmutableList.of("overview", "changes", "mine", "tasks", "asks", "epics", "history");
-    private static final Set<String> REF_KINDS = ImmutableSet.of("pr", "issue", "jira", "task", "review", "work", "epic");
+    private static final Set<Kind> REF_KINDS = ImmutableSet.of(Kind.PR, Kind.ISSUE, Kind.JIRA, Kind.TASK, Kind.REVIEW, Kind.WORK, Kind.EPIC);
     public static final int PAGE = 20;
     private static final int MAXIMUM_ARGUMENTS = 4096;
 

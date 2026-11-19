@@ -152,11 +152,11 @@ class AgendaDone
     {
         String id = AgendaRefs.id(item.ref());
         return switch (AgendaRefs.kind(item.ref())) {
-            case "pr" -> AgendaRefs.numbered(item.ref()).flatMap(ref -> pullRequest(ref.repo(), ref.number())).flatMap(pr -> pullRequest(item, pr, after));
-            case "issue" -> AgendaRefs.numbered(item.ref()).flatMap(this::issue);
-            case "work" -> workItems.find(id).flatMap(AgendaDone::work);
-            case "epic" -> epics.find(id).flatMap(AgendaDone::epic);
-            case "jira" -> jira(id);
+            case PR -> AgendaRefs.numbered(item.ref()).flatMap(ref -> pullRequest(ref.repo(), ref.number())).flatMap(pr -> pullRequest(item, pr, after));
+            case ISSUE -> AgendaRefs.numbered(item.ref()).flatMap(this::issue);
+            case WORK -> workItems.find(id).flatMap(AgendaDone::work);
+            case EPIC -> epics.find(id).flatMap(AgendaDone::epic);
+            case JIRA -> jira(id);
             default -> Optional.empty();
         };
     }

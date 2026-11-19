@@ -16,6 +16,7 @@ package com.bytequay.app.agenda;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.store.WorkspaceStore;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -67,11 +68,34 @@ public final class AgendaRefs
         return "epic:" + epicId;
     }
 
-    /** What kind of thing a ref names: its prefix. */
-    public static String kind(String ref)
+    /** What kind of thing a ref names, by its exact prefix. */
+    public static Kind kind(String ref)
     {
         int colon = ref.indexOf(':');
-        return colon < 0 ? "" : ref.substring(0, colon);
+        String prefix = colon < 0 ? "" : ref.substring(0, colon);
+        return Arrays.stream(Kind.values()).filter(kind -> kind.prefix.equals(prefix)).findFirst().orElse(Kind.OTHER);
+    }
+
+    public enum Kind
+    {
+        PR("pr"),
+        ISSUE("issue"),
+        JIRA("jira"),
+        TASK("task"),
+        REVIEW("review"),
+        WORK("work"),
+        EPIC("epic"),
+        /** A watched repository, {@code ws:} and its workspace id. */
+        WORKSPACE("ws"),
+        /** Any other prefix, or none. */
+        OTHER("");
+
+        private final String prefix;
+
+        Kind(String prefix)
+        {
+            this.prefix = prefix;
+        }
     }
 
     /** The task, review, work item or Epic id after the prefix. */

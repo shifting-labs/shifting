@@ -15,6 +15,7 @@ package com.bytequay.app.assistant;
 
 import com.bytequay.agent.spi.ReviewTool;
 import com.bytequay.app.agenda.AgendaRefs;
+import com.bytequay.app.agenda.AgendaRefs.Kind;
 import com.bytequay.core.domain.AssistantDraft;
 import com.bytequay.core.domain.AssistantItem;
 import com.bytequay.core.domain.AssistantList;
@@ -63,7 +64,7 @@ class AssistantShow
     private static final int DRAFT_TITLE = 200;
     private static final int DRAFT_BODY = 8000;
     /** What a list can draw: the items ByteQuay keeps, not the cards and repositories a message may also name. */
-    private static final Set<String> LISTED = ImmutableSet.of("pr", "issue", "jira", "task", "review", "work", "epic");
+    private static final Set<Kind> LISTED = ImmutableSet.of(Kind.PR, Kind.ISSUE, Kind.JIRA, Kind.TASK, Kind.REVIEW, Kind.WORK, Kind.EPIC);
     private static final Map<String, AssistantList.Style> STYLES = ImmutableMap.of(
             "rows", AssistantList.Style.ROWS,
             "cards", AssistantList.Style.CARDS,
@@ -204,7 +205,7 @@ class AssistantShow
         Optional<String> ref = text(body, "ref");
         Optional<String> page = text(body, "page");
         Optional<String> tab = text(body, "tab");
-        boolean repository = ref.map(named -> AgendaRefs.kind(named).equals("ws")).orElse(false);
+        boolean repository = ref.map(named -> AgendaRefs.kind(named) == Kind.WORKSPACE).orElse(false);
         checkArgument(ref.isPresent() != page.isPresent(), "open takes a ref or a page");
         checkArgument(page.map(PAGES::containsKey).orElse(true), "page must be one of %s", String.join(", ", PAGES.keySet()));
         checkArgument(repository || ref.map(named -> LISTED.contains(AgendaRefs.kind(named))).orElse(true), "open takes an item's or a repository's ref, or a page");

@@ -32,6 +32,7 @@ import com.bytequay.app.activity.Growth;
 import com.bytequay.app.agenda.AgendaPages;
 import com.bytequay.app.agenda.AgendaReader;
 import com.bytequay.app.agenda.AgendaRefs;
+import com.bytequay.app.agenda.AgendaRefs.Kind;
 import com.bytequay.app.agenda.AgendaService;
 import com.bytequay.app.agenda.AgendaSnapshot;
 import com.bytequay.app.agenda.AgendaView;
@@ -100,8 +101,8 @@ class AssistantReader
     private static final int TITLE = 80;
     private static final int LINE = 160;
     private static final int DETAIL = 400;
-    private static final Set<String> LOOKUP_REFS = ImmutableSet.of("pr", "task", "review", "work");
-    private static final Set<String> RESULT_REFS = ImmutableSet.of("task", "review");
+    private static final Set<Kind> LOOKUP_REFS = ImmutableSet.of(Kind.PR, Kind.TASK, Kind.REVIEW, Kind.WORK);
+    private static final Set<Kind> RESULT_REFS = ImmutableSet.of(Kind.TASK, Kind.REVIEW);
     private static final int RECENT_AREAS = 3;
     private static final Duration GAINS_WINDOW = Duration.ofDays(7);
     private static final int GROWTH_AREAS = 10;
@@ -358,9 +359,9 @@ class AssistantReader
     private Optional<Page> facts(String kind, String ref)
     {
         return switch (AgendaRefs.kind(ref)) {
-            case "pr" -> pullRequest(kind, ref);
-            case "task", "review" -> named(ref).map(named -> task(kind, named));
-            case "work" -> workItems.find(AgendaRefs.id(ref)).map(item -> work(kind, item));
+            case PR -> pullRequest(kind, ref);
+            case TASK, REVIEW -> named(ref).map(named -> task(kind, named));
+            case WORK -> workItems.find(AgendaRefs.id(ref)).map(item -> work(kind, item));
             default -> Optional.empty();
         };
     }
@@ -369,9 +370,9 @@ class AssistantReader
     private Optional<Named> named(String ref)
     {
         return switch (AgendaRefs.kind(ref)) {
-            case "task" -> AssistantRows.taskId(AgendaRefs.id(ref)).flatMap(tasks::find).map(task -> new Named(AgendaRefs.task(task.id().toString()), task,
+            case TASK -> AssistantRows.taskId(AgendaRefs.id(ref)).flatMap(tasks::find).map(task -> new Named(AgendaRefs.task(task.id().toString()), task,
                     task.workspaceId().map(workspace -> AgendaTarget.of(AgendaTarget.Kind.TASK, workspace, task.id().toString()))));
-            case "review" -> reviews.findReview(AgendaRefs.id(ref)).flatMap(review -> AssistantRows.taskId(review.taskId()).flatMap(tasks::find)
+            case REVIEW -> reviews.findReview(AgendaRefs.id(ref)).flatMap(review -> AssistantRows.taskId(review.taskId()).flatMap(tasks::find)
                     .map(task -> new Named(AgendaRefs.review(review.id()), task, Optional.of(AgendaTarget.of(AgendaTarget.Kind.REVIEW, review.workspaceId(), review.id())))));
             default -> Optional.empty();
         };
@@ -395,7 +396,7 @@ class AssistantReader
     {
         String id = named.task().id().toString();
         Optional<String> waitingFor = notices.current().stream().filter(notice -> notice.taskId().equals(id)).findFirst().flatMap(AgendaReader::waitingFor);
-        List<Finding> findings = AgendaRefs.kind(named.ref()).equals("review") ? findings(AgendaRefs.id(named.ref())) : ImmutableList.of();
+        List<Finding> findings = AgendaRefs.kind(named.ref()) == Kind.REVIEW ? findings(AgendaRefs.id(named.ref())) : ImmutableList.of();
         TaskFacts facts = new TaskFacts(named.ref(), clip(named.task().title(), TITLE), lower(named.task().state()), waitingFor, findings);
         return new Page(new Entries(kind, ImmutableList.of(facts)), ImmutableMap.of(named.ref(), named.target()));
     }

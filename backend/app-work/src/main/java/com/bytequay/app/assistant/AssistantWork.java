@@ -112,16 +112,16 @@ class AssistantWork
     Done markEpic(String item)
     {
         switch (AgendaRefs.kind(item)) {
-            case "issue" -> {
+            case ISSUE -> {
                 AgendaRefs.Numbered numbered = AgendaRefs.numbered(item).orElseThrow(() -> new IllegalArgumentException("That issue ref is not valid"));
                 Workspace workspace = AgendaRefs.issueWorkspace(numbered, workspaces).orElseThrow(() -> new IllegalArgumentException("That repository is not watched"));
                 issues.setEpic(workspace.id(), numbered.number(), true);
             }
-            case "jira" -> {
+            case JIRA -> {
                 JiraIssue ticket = ticket(item);
                 jira.epic(ticket.connectionId(), ticket.cloudId(), ticket.id(), true);
             }
-            case "work" -> {
+            case WORK -> {
                 WorkItem marked = items.find(AgendaRefs.id(item)).orElseThrow(() -> new IllegalArgumentException("That work item is gone"));
                 epics.setLocalEpic(marked.workspaceId(), marked.id(), true);
             }
@@ -137,11 +137,11 @@ class AssistantWork
         String epicId = AgendaRefs.id(epic);
         Workspace workspace = rows.epicWorkspace(epicId).orElseThrow(() -> new IllegalArgumentException("That Epic is gone"));
         WorkItemService.EpicJoin join = switch (AgendaRefs.kind(item)) {
-            case "work" -> work.joinLocalEpic(workspace.id(), epicId, AgendaRefs.id(item));
-            case "issue" -> work.joinEpic(workspace.id(), epicId, GoalItemKind.ISSUE, numberedKey(item));
-            case "pr" -> work.joinEpic(workspace.id(), epicId, GoalItemKind.PULL_REQUEST, numberedKey(item));
-            case "task" -> work.joinEpic(workspace.id(), epicId, GoalItemKind.TASK, AgendaRefs.id(item));
-            case "jira" -> {
+            case WORK -> work.joinLocalEpic(workspace.id(), epicId, AgendaRefs.id(item));
+            case ISSUE -> work.joinEpic(workspace.id(), epicId, GoalItemKind.ISSUE, numberedKey(item));
+            case PR -> work.joinEpic(workspace.id(), epicId, GoalItemKind.PULL_REQUEST, numberedKey(item));
+            case TASK -> work.joinEpic(workspace.id(), epicId, GoalItemKind.TASK, AgendaRefs.id(item));
+            case JIRA -> {
                 JiraIssue ticket = ticket(item);
                 yield work.joinEpic(workspace.id(), epicId, GoalItemKind.JIRA, ticket.connectionId() + ":" + ticket.cloudId() + ":" + ticket.id());
             }

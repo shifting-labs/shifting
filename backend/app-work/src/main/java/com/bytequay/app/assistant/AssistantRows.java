@@ -203,16 +203,16 @@ class AssistantRows
     private Optional<AssistantRow> row(String ref, Shared shared)
     {
         return switch (AgendaRefs.kind(ref)) {
-            case "pr" -> AgendaRefs.numbered(ref).flatMap(number -> pullRequests.findIdByRepoAndNumber(number.repo(), number.number())).flatMap(pullRequests::findById)
+            case PR -> AgendaRefs.numbered(ref).flatMap(number -> pullRequests.findIdByRepoAndNumber(number.repo(), number.number())).flatMap(pullRequests::findById)
                     .map(this::pullRequest);
-            case "issue" -> AgendaRefs.numbered(ref).flatMap(number -> AgendaRefs.issueWorkspace(number, workspaces)
+            case ISSUE -> AgendaRefs.numbered(ref).flatMap(number -> AgendaRefs.issueWorkspace(number, workspaces)
                     .flatMap(workspace -> issues.find(workspaces, workspace, number.number()).map(issue -> issue(workspace, issue))));
-            case "jira" -> Optional.of(Splitter.on(':').limit(2).splitToList(AgendaRefs.id(ref))).filter(parts -> parts.size() == 2)
+            case JIRA -> Optional.of(Splitter.on(':').limit(2).splitToList(AgendaRefs.id(ref))).filter(parts -> parts.size() == 2)
                     .flatMap(parts -> jira.cachedIssue(parts.get(0), parts.get(1))).map(this::ticket);
-            case "task" -> taskId(AgendaRefs.id(ref)).flatMap(tasks::find).flatMap(task -> task(task, shared));
-            case "review" -> reviews.findReview(AgendaRefs.id(ref)).flatMap(review -> taskId(review.taskId()).flatMap(tasks::find).map(task -> review(review, task, shared)));
-            case "work" -> workItems.find(AgendaRefs.id(ref)).map(this::work);
-            case "epic" -> epic(AgendaRefs.id(ref), shared);
+            case TASK -> taskId(AgendaRefs.id(ref)).flatMap(tasks::find).flatMap(task -> task(task, shared));
+            case REVIEW -> reviews.findReview(AgendaRefs.id(ref)).flatMap(review -> taskId(review.taskId()).flatMap(tasks::find).map(task -> review(review, task, shared)));
+            case WORK -> workItems.find(AgendaRefs.id(ref)).map(this::work);
+            case EPIC -> epic(AgendaRefs.id(ref), shared);
             default -> Optional.empty();
         };
     }
@@ -346,9 +346,9 @@ class AssistantRows
     Optional<String> attentionKey(String ref)
     {
         return switch (AgendaRefs.kind(ref)) {
-            case "pr" -> AgendaRefs.numbered(ref).flatMap(number -> pullRequests.findIdByRepoAndNumber(number.repo(), number.number())).map(id -> "pr:" + id);
-            case "issue" -> AgendaRefs.numbered(ref).flatMap(number -> AgendaRefs.issueWorkspace(number, workspaces).map(workspace -> workspace.issueKey(number.number())));
-            case "jira", "task" -> Optional.of(ref);
+            case PR -> AgendaRefs.numbered(ref).flatMap(number -> pullRequests.findIdByRepoAndNumber(number.repo(), number.number())).map(id -> "pr:" + id);
+            case ISSUE -> AgendaRefs.numbered(ref).flatMap(number -> AgendaRefs.issueWorkspace(number, workspaces).map(workspace -> workspace.issueKey(number.number())));
+            case JIRA, TASK -> Optional.of(ref);
             default -> Optional.empty();
         };
     }

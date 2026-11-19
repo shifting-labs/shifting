@@ -49,6 +49,22 @@ class TestAgendaRefs
     }
 
     @Test
+    void readsARefsKindFromItsExactPrefix()
+    {
+        assertThat(AgendaRefs.kind(AgendaRefs.pull("Owner/Repo", 12))).isEqualTo(AgendaRefs.Kind.PR);
+        assertThat(AgendaRefs.kind(AgendaRefs.issue(GITHUB_WORKSPACE, 3))).isEqualTo(AgendaRefs.Kind.ISSUE);
+        assertThat(AgendaRefs.kind(AgendaRefs.jira("cloud", "10001"))).isEqualTo(AgendaRefs.Kind.JIRA);
+        assertThat(AgendaRefs.kind(AgendaRefs.task("t1"))).isEqualTo(AgendaRefs.Kind.TASK);
+        assertThat(AgendaRefs.kind(AgendaRefs.review("r1"))).isEqualTo(AgendaRefs.Kind.REVIEW);
+        assertThat(AgendaRefs.kind(AgendaRefs.work("w1"))).isEqualTo(AgendaRefs.Kind.WORK);
+        assertThat(AgendaRefs.kind(AgendaRefs.epic("e1"))).isEqualTo(AgendaRefs.Kind.EPIC);
+        assertThat(AgendaRefs.kind("ws:ws1")).isEqualTo(AgendaRefs.Kind.WORKSPACE);
+        for (String other : ImmutableList.of("PR:owner/repo#12", "pull:owner/repo#12", "task", ":t1", "")) {
+            assertThat(AgendaRefs.kind(other)).as(other).isEqualTo(AgendaRefs.Kind.OTHER);
+        }
+    }
+
+    @Test
     void findsTheWorkspaceARefNames()
     {
         when(workspaces.findById("ws2")).thenReturn(Optional.of(GITLAB_WORKSPACE));

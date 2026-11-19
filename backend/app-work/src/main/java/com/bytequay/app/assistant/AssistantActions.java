@@ -27,6 +27,7 @@ import com.bytequay.agent.core.store.AgentApprovalStore;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.spi.ReviewTool;
 import com.bytequay.app.agenda.AgendaRefs;
+import com.bytequay.app.agenda.AgendaRefs.Kind;
 import com.bytequay.app.agenda.ItemTaskStarter;
 import com.bytequay.app.agent.PullRequestTaskService;
 import com.bytequay.app.agent.runtime.TaskInput;
@@ -128,12 +129,12 @@ class AssistantActions
     private static final Map<String, Operation> OPERATIONS = Maps.uniqueIndex(FIELDS.keySet(), operation -> operation.name().toLowerCase(Locale.ROOT));
     /** The operations the "change Epics and work items" switch allows; each stays local. */
     private static final Set<Operation> WORK = Sets.immutableEnumSet(Operation.MARK_EPIC, Operation.ADD_TO_EPIC, Operation.CREATE_WORK_ITEM);
-    private static final Set<String> START_FROM = ImmutableSet.of("work", "issue", "jira", "pr");
-    private static final Set<String> MARKABLE = ImmutableSet.of("issue", "jira", "work");
-    private static final Set<String> JOINABLE = ImmutableSet.of("work", "issue", "jira", "pr", "task");
+    private static final Set<Kind> START_FROM = ImmutableSet.of(Kind.WORK, Kind.ISSUE, Kind.JIRA, Kind.PR);
+    private static final Set<Kind> MARKABLE = ImmutableSet.of(Kind.ISSUE, Kind.JIRA, Kind.WORK);
+    private static final Set<Kind> JOINABLE = ImmutableSet.of(Kind.WORK, Kind.ISSUE, Kind.JIRA, Kind.PR, Kind.TASK);
     /** The operations the "acknowledge and snooze" switch allows, on what Needs attention lists. */
     private static final Set<Operation> MARKS = Sets.immutableEnumSet(Operation.ACKNOWLEDGE, Operation.SNOOZE);
-    private static final Set<String> ATTENTION = ImmutableSet.of("pr", "issue", "jira", "task");
+    private static final Set<Kind> ATTENTION = ImmutableSet.of(Kind.PR, Kind.ISSUE, Kind.JIRA, Kind.TASK);
     /** The operations the "change pull requests" switch allows, each on a pr: ref the user could see. */
     private static final Set<Operation> PULL_REQUEST = Sets.immutableEnumSet(Operation.CLOSE_PULL_REQUEST, Operation.REOPEN_PULL_REQUEST, Operation.MARK_READY,
             Operation.MARK_DRAFT, Operation.RERUN_CHECKS, Operation.REQUEST_REVIEW, Operation.SET_LABELS, Operation.COMMENT, Operation.APPROVE,
@@ -417,7 +418,7 @@ class AssistantActions
 
     private static boolean pullRequest(Request request)
     {
-        return AgendaRefs.kind(request.text("from")).equals("pr");
+        return AgendaRefs.kind(request.text("from")) == Kind.PR;
     }
 
     /** What one call asked for, once its shape is valid. */
@@ -541,10 +542,10 @@ class AssistantActions
                 case REPLY_TO_TASK -> checkArgument(request.optional("task").isPresent(), "reply_to_task needs a task: ref");
                 case MARK_EPIC -> checkArgument(MARKABLE.contains(AgendaRefs.kind(request.text("item"))), "mark_epic takes an issue:, jira: or work: ref");
                 case ADD_TO_EPIC -> {
-                    checkArgument(AgendaRefs.kind(request.text("epic")).equals("epic"), "add_to_epic needs an epic: ref");
+                    checkArgument(AgendaRefs.kind(request.text("epic")) == Kind.EPIC, "add_to_epic needs an epic: ref");
                     checkArgument(JOINABLE.contains(AgendaRefs.kind(request.text("item"))), "add_to_epic adds a work:, issue:, jira:, pr: or task: ref");
                 }
-                case CREATE_WORK_ITEM -> checkArgument(request.optional("epic").map(epic -> AgendaRefs.kind(epic).equals("epic"))
+                case CREATE_WORK_ITEM -> checkArgument(request.optional("epic").map(epic -> AgendaRefs.kind(epic) == Kind.EPIC)
                         .orElseGet(() -> request.text("workspace").startsWith("ws:")), "create_work_item needs a ws: or epic: ref");
                 case ACKNOWLEDGE -> checkArgument(ATTENTION.contains(AgendaRefs.kind(request.text("item"))), "acknowledge takes a pr:, issue:, jira: or task: ref");
                 case SNOOZE -> {
@@ -558,12 +559,12 @@ class AssistantActions
                 case EDIT_PULL_REQUEST -> checkArgument(request.optional("title").isPresent() || request.optional("body").isPresent(), "edit_pull_request needs a title or a body");
                 case RENAME_BRANCH -> checkArgument(request.optional("branch").isPresent(), "rename_branch needs the new branch name the user wrote");
                 case POST_FINDINGS, FIX_FINDINGS, DISMISS_FINDINGS -> {
-                    checkArgument(AgendaRefs.kind(request.text("review")).equals("review"), "%s needs a review: ref", body.path("op").asText());
+                    checkArgument(AgendaRefs.kind(request.text("review")) == Kind.REVIEW, "%s needs a review: ref", body.path("op").asText());
                     checkArgument(!names(body, "findings").isEmpty(), "%s needs the labels of the findings", body.path("op").asText());
                 }
             }
             if (PULL_REQUEST.contains(operation)) {
-                checkArgument(AgendaRefs.kind(request.text("pr")).equals("pr"), "%s needs a pr: ref", body.path("op").asText());
+                checkArgument(AgendaRefs.kind(request.text("pr")) == Kind.PR, "%s needs a pr: ref", body.path("op").asText());
             }
             checkArgument(!request.target().isEmpty(), "%s needs a ref", body.path("op").asText());
             return request;
@@ -641,7 +642,8 @@ class AssistantActions
                 return START_FROM.contains(AgendaRefs.kind(request.text("from"))) && shown.contains(request.text("from"));
             }
             String ref = request.target();
-            return (request.operation() == Operation.START_TASK ? ref.startsWith("ws:") : ImmutableSet.of("task", "review").contains(AgendaRefs.kind(ref))) && shown.contains(ref);
+            Kind kind = AgendaRefs.kind(ref);
+            return (request.operation() == Operation.START_TASK ? kind == Kind.WORKSPACE : kind == Kind.TASK || kind == Kind.REVIEW) && shown.contains(ref);
         }
 
         private Optional<Result> approvalState(Request request)
@@ -713,7 +715,7 @@ class AssistantActions
         /** A reply goes to an open development task; one at work takes it after its current turn, as its own page's send does. */
         private Optional<Result> taskState(Request request)
         {
-            if (AgendaRefs.kind(request.target()).equals("review")) {
+            if (AgendaRefs.kind(request.target()) == Kind.REVIEW) {
                 return Optional.of(Result.refused(request.operation(), "Reply to a review from its page"));
             }
             Optional<AgentTask> found = AssistantRows.taskId(AgendaRefs.id(request.target())).flatMap(tasks::find);
