@@ -1760,7 +1760,7 @@ export type GrowthDto = {
   weeks: string[];
   areas: GrowthAreaDto[];
   /** Each kind earned, the most recently earned first. */
-  medals: { kind: MedalKind; earned: { area: string; at: string; subject: string }[] }[];
+  medals: { kind: MedalKind; earned: MedalEarnedDto[] }[];
   seen: string;
 };
 
@@ -1775,6 +1775,9 @@ export type GrowthAreaDto = {
 };
 
 export type MedalKind = 'first' | 'merge' | 'asked' | 'r10' | 'r50' | 'contrib' | 'regular' | 'goto' | 'story';
+
+/** One medal earned: where and when, the item that earned it, its title when still known, and where it opens. */
+export type MedalEarnedDto = { area: string; at: string; subject: string; title: string | null; target: AgendaTargetDto | null };
 
 /** What "How picks are chosen" shows: the areas to pin or mute, the "less like this" marks to undo, and the switch. */
 export type PicksDto = {

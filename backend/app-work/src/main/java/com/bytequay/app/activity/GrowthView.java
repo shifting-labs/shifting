@@ -13,9 +13,15 @@
  */
 package com.bytequay.app.activity;
 
+import com.bytequay.core.domain.AgendaTarget;
+import com.bytequay.core.domain.Gain;
 import com.bytequay.core.domain.GainRecord;
+import com.bytequay.core.domain.Workspace;
+import com.bytequay.core.store.ActivityStore;
 import com.bytequay.core.store.AppSettingsStore;
 import com.bytequay.core.store.GainStore;
+import com.bytequay.core.store.PullRequestStore;
+import com.bytequay.core.store.WorkspaceStore;
 import com.google.common.collect.ImmutableMap;
 import org.springframework.stereotype.Service;
 
@@ -27,11 +33,15 @@ import java.time.ZoneId;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -60,16 +70,27 @@ public class GrowthView
             .put("story", "story")
             .buildOrThrow();
 
+    private static final Pattern NUMBERED = Pattern.compile("(.+/.+)#(\\d+)");
+
     private final GainStore gains;
     private final AreaProfiles profiles;
     private final AppSettingsStore settings;
+    private final ActivityStore activities;
+    private final PullRequestStore pullRequests;
+    private final WorkspaceStore workspaces;
     private final Clock clock;
+    // A pull request's row id never changes once stored, so a found one is read once per process; a miss is asked again.
+    private final Map<String, Long> pullRequestIds = new ConcurrentHashMap<>();
 
-    public GrowthView(GainStore gains, AreaProfiles profiles, AppSettingsStore settings, Clock clock)
+    public GrowthView(GainStore gains, AreaProfiles profiles, AppSettingsStore settings, ActivityStore activities, PullRequestStore pullRequests, WorkspaceStore workspaces,
+            Clock clock)
     {
         this.gains = requireNonNull(gains, "gains is null");
         this.profiles = requireNonNull(profiles, "profiles is null");
         this.settings = requireNonNull(settings, "settings is null");
+        this.activities = requireNonNull(activities, "activities is null");
+        this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
+        this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -102,8 +123,10 @@ public class GrowthView
 
     /**
      * @param subject the item that earned it, such as "owner/repo#12"
+     * @param title that item's title, when a gain or the ledger still names it
+     * @param target where that item opens in the app: a pull request, issue, task or work item of a watched repository
      */
-    public record Earned(String area, Instant at, String subject) {}
+    public record Earned(String area, Instant at, String subject, Optional<String> title, Optional<AgendaTarget> target) {}
 
     public View view()
     {
@@ -130,14 +153,69 @@ public class GrowthView
                 .map(area -> new Area(area.area(), lower(area.level().name()), area.mastery(), Optional.ofNullable(trends.get(area.area())),
                         ends.stream().map(end -> end.getOrDefault(area.area(), 0)).collect(toImmutableList()), area.milestones()))
                 .collect(toImmutableList());
+        Map<String, String> titles = titles(records, grown);
+        Map<String, Optional<String>> repositories = new HashMap<>();
+        records.forEach(record -> repositories.putIfAbsent(record.gain().subject(), record.gain().repository()));
+        Map<String, String> watched = workspaces.findAll().stream()
+                .collect(toImmutableMap(workspace -> workspace.monitoredRepository().fullName().toLowerCase(Locale.ROOT), Workspace::id, (kept, ignored) -> kept));
         Map<String, List<Earned>> medals = new LinkedHashMap<>();
         grown.forEach(area -> area.milestones().forEach(milestone -> Optional.ofNullable(MEDALS.get(milestone.kind()))
-                .ifPresent(kind -> medals.computeIfAbsent(kind, ignored -> new ArrayList<>()).add(new Earned(area.area(), milestone.at(), milestone.subject())))));
+                .ifPresent(kind -> medals.computeIfAbsent(kind, ignored -> new ArrayList<>()).add(new Earned(area.area(), milestone.at(), milestone.subject(),
+                        Optional.ofNullable(titles.get(milestone.subject())), target(milestone.subject(), repositories.getOrDefault(milestone.subject(), Optional.empty()),
+                        watched))))));
         List<Medal> earned = medals.entrySet().stream()
                 .map(entry -> new Medal(entry.getKey(), entry.getValue().stream().sorted(Comparator.comparing(Earned::at)).collect(toImmutableList())))
                 .sorted(Comparator.comparing((Medal medal) -> medal.earned().getLast().at()).reversed())
                 .collect(toImmutableList());
         return new View(weeks.stream().map(LocalDate::toString).collect(toImmutableList()), areas, earned, seen());
+    }
+
+    /**
+     * The title of each item that earned a milestone. A first step's own gain names the area instead, so the item's other gains name it,
+     * else the ledger, which keeps 90 days.
+     */
+    private Map<String, String> titles(List<GainRecord> records, List<AreaGrowth> grown)
+    {
+        Map<String, String> titles = new HashMap<>();
+        records.stream().map(GainRecord::gain).filter(gain -> !firstStep(gain)).forEach(gain -> titles.put(gain.subject(), gain.title()));
+        boolean missing = grown.stream().flatMap(area -> area.milestones().stream()).anyMatch(milestone -> !titles.containsKey(milestone.subject()));
+        if (missing) {
+            activities.since(clock.instant().minus(ActivityCollector.KEPT)).forEach(activity -> titles.putIfAbsent(activity.subject(), activity.title()));
+        }
+        return titles;
+    }
+
+    private static boolean firstStep(Gain gain)
+    {
+        return gain.kind() == Gain.Kind.LEARNED && !gain.subject().startsWith("memory:");
+    }
+
+    /** Where an item opens: a stored pull request, else an issue of a watched repository; a task or work item in its repository's workspace. */
+    private Optional<AgendaTarget> target(String subject, Optional<String> repository, Map<String, String> watched)
+    {
+        Matcher numbered = NUMBERED.matcher(subject);
+        if (numbered.matches()) {
+            String repo = numbered.group(1);
+            int number;
+            try {
+                number = Integer.parseInt(numbered.group(2));
+            }
+            catch (NumberFormatException tooLong) {
+                return Optional.empty();
+            }
+            Optional<String> workspace = Optional.ofNullable(watched.get(repo.toLowerCase(Locale.ROOT)));
+            Optional<Long> pull = Optional.ofNullable(pullRequestIds.get(subject)).or(() -> pullRequests.findIdByRepoAndNumber(repo, number));
+            pull.ifPresent(id -> pullRequestIds.put(subject, id));
+            return pull.map(id -> AgendaTarget.pull(id, repo, number, workspace)).or(() -> workspace.map(id -> AgendaTarget.issue(repo, number, id)));
+        }
+        Optional<String> workspace = repository.map(repo -> watched.get(repo.toLowerCase(Locale.ROOT)));
+        if (subject.startsWith("task:")) {
+            return workspace.map(id -> AgendaTarget.of(AgendaTarget.Kind.TASK, id, subject.substring("task:".length())));
+        }
+        if (subject.startsWith("work:")) {
+            return workspace.map(id -> AgendaTarget.of(AgendaTarget.Kind.WORK, id, subject.substring("work:".length())));
+        }
+        return Optional.empty();
     }
 
     /** Marks every medal so far as seen, so the next new one is the only one shown as new. */

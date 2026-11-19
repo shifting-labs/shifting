@@ -26,9 +26,10 @@ const growth: GrowthDto = {
     { key: 'owner/repo:plugin/catalog', level: 'new', mastery: 4, trend: null, effort: [0, 0, 4, 4], milestones: [] },
   ],
   medals: [
-    { kind: 'regular', earned: [{ area: 'owner/repo:plugin/storage', at: '2026-11-17T10:00:00Z', subject: 'owner/repo#12' }] },
-    { kind: 'first', earned: [{ area: 'owner/repo:plugin/storage', at: '2026-11-03T10:00:00Z', subject: 'owner/repo#5' },
-      { area: 'owner/repo:plugin/catalog', at: '2026-11-10T10:00:00Z', subject: 'owner/repo#34' }] },
+    { kind: 'regular', earned: [{ area: 'owner/repo:plugin/storage', at: '2026-11-17T10:00:00Z', subject: 'owner/repo#12', title: null, target: null }] },
+    { kind: 'first', earned: [{ area: 'owner/repo:plugin/storage', at: '2026-11-03T10:00:00Z', subject: 'owner/repo#5', title: 'Evict stale snapshots',
+      target: { kind: 'PULL', workspaceId: 'ws1', repo: 'owner/repo', number: 5, id: '5', connectionId: null, cloudId: null } },
+    { area: 'owner/repo:plugin/catalog', at: '2026-11-10T10:00:00Z', subject: 'owner/repo#34', title: null, target: null }] },
   ],
   seen: '2026-11-16T00:00:00Z',
 };
@@ -61,7 +62,11 @@ describe('Growth', () => {
   it('opens a medal on where and when it was earned, the newest first', () => {
     const html = renderToStaticMarkup(<GrowthBlock growth={growth} opened="first" onOpenMedal={() => {}} onBack={() => {}} next={null} />);
     expect(html).toContain('Your first finished work in an area.');
-    expect(html.indexOf('plugin/catalog</span><span class="medal-open__key">#34')).toBeLessThan(html.indexOf('plugin/storage</span><span class="medal-open__key">#5'));
+    expect(html.indexOf('plugin/catalog</span><span class="medal-open__key">#34')).toBeLessThan(
+      html.indexOf('plugin/storage</span><span class="medal-open__title">Evict stale snapshots</span><span class="medal-open__key">#5'));
+    // A row whose item opens in the app is a button that says what it opens; one that does not stays a plain row.
+    expect(html).toContain('class="medal-open__row is-link" title="Open #5 Evict stale snapshots"');
+    expect(html.match(/medal-open__row is-link/g)).toHaveLength(1);
   });
 
   it('puts each medal on Home in a slot it can fly to, hiding one still in flight', () => {

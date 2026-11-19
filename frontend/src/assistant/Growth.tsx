@@ -16,7 +16,8 @@ import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowUpRight, Compass, Info, MoveRight, Plus, TrendingDown, TrendingUp, X, type LucideIcon } from 'lucide-react';
 import { IconButton } from '../cards/Card';
 import { areaFolder, areaNames } from '../home/today';
-import type { AgendaItemDto, GrowthAreaDto, GrowthDto, LatelyAreaDto, MedalKind } from '../types';
+import { openTarget } from '../home/TodayList';
+import type { AgendaItemDto, GrowthAreaDto, GrowthDto, LatelyAreaDto, MedalEarnedDto, MedalKind } from '../types';
 import { LevelRings } from './Lately';
 import { MEDALS, Medal, medalHue } from './Medal';
 import { newMedals } from './useGrowth';
@@ -122,14 +123,22 @@ function Medals({ growth, opened, onOpen }: { growth: GrowthDto; opened: MedalKi
             </div>
             <IconButton label="Close" onClick={() => onOpen(null)}><X size={14} aria-hidden="true" /></IconButton>
           </div>
-          {[...open.earned].reverse().map(each => (
-            <div key={`${each.area}:${each.at}`} className="medal-open__row" title={`${MEDALS[open.kind].name} · ${areaFolder(each.area)} · ${shortDay(each.at)}${keyOf(each.subject) === '' ? '' : ` · ${keyOf(each.subject)}`}`}>
+          {[...open.earned].reverse().map(each => {
+            const tip = `${MEDALS[open.kind].name} · ${areaFolder(each.area)} · ${shortDay(each.at)}${earnedBy(each) === '' ? '' : ` · ${earnedBy(each)}`}`;
+            const row = <>
               <LevelRings level={levels.get(each.area) ?? 'new'} />
               <span className="medal-open__path">{areaFolder(each.area)}</span>
+              {each.title !== null && <span className="medal-open__title">{each.title}</span>}
               <span className="medal-open__key">{keyOf(each.subject)}</span>
               <span className="medal-open__date">{shortDay(each.at)}</span>
-            </div>
-          ))}
+            </>;
+            const target = each.target;
+            return target === null
+              ? <div key={`${each.area}:${each.at}`} className="medal-open__row" title={tip}>{row}</div>
+              : <button key={`${each.area}:${each.at}`} type="button" className="medal-open__row is-link" title={`Open ${earnedBy(each)}`} onClick={() => openTarget(target)}>
+                {row}
+              </button>;
+          })}
         </div>
       )}
     </div>
@@ -327,9 +336,19 @@ export function HomeGrowth({ growth, next, pending, popped, onOpen }: {
 
 type Flyer = { kind: MedalKind; size: number; left: number; top: number; dx: number; dy: number; scale: number; delay: number };
 
-/** What a new medal says in the pop-up's title: the newest level first, else the newest medal. */
+/** The item that earned a medal, as its key and title, such as "#41 Push down LIKE predicates"; empty when neither is known. */
+function earnedBy(earned: MedalEarnedDto): string {
+  return [keyOf(earned.subject), earned.title ?? ''].filter(part => part !== '').join(' ');
+}
+
+/** The medal the pop-up's title is about: the newest level first, else the newest medal. */
+function lead(fresh: ReturnType<typeof newMedals>): ReturnType<typeof newMedals>[number] {
+  return fresh.find(medal => LEVEL_MEDALS[medal.kind] !== undefined) ?? fresh[0];
+}
+
+/** What a new medal says in the pop-up's title. */
 function headline(fresh: ReturnType<typeof newMedals>): string {
-  const level = fresh.find(medal => LEVEL_MEDALS[medal.kind] !== undefined) ?? fresh[0];
+  const level = lead(fresh);
   const where = areaFolder(level.area);
   switch (level.kind) {
     case 'contrib': case 'regular': case 'goto': return `${where} reached ${MEDALS[level.kind].name}`;
@@ -339,6 +358,16 @@ function headline(fresh: ReturnType<typeof newMedals>): string {
     case 'asked': return `Asked to review in ${where}`;
     default: return `${MEDALS[level.kind].name} in ${where}`;
   }
+}
+
+/** What earned the pop-up's medal, opening it when it opens in the app. */
+function Why({ earned, onOpen }: { earned: MedalEarnedDto; onOpen: (target: NonNullable<MedalEarnedDto['target']>) => void }) {
+  const by = earnedBy(earned);
+  if (by === '') return null;
+  const target = earned.target;
+  return target === null
+    ? <span className="medal-moment__why">Earned by {by}</span>
+    : <button type="button" className="medal-moment__why is-link" title={`Open ${by}`} onClick={() => onOpen(target)}>Earned by {by}</button>;
 }
 
 /**
@@ -426,6 +455,7 @@ export function useMedalMoment(growth: GrowthDto | null, see: () => Promise<void
           </div>
           <div className="medal-moment__text">
             <span id="medal-moment-title" className="medal-moment__title">{headline(fresh)}</span>
+            <Why earned={lead(fresh)} onOpen={target => { ack(); openTarget(target); }} />
             <div className="medal-moment__chips">
               {kinds.map(kind => {
                 const latest = fresh.find(medal => medal.kind === kind);

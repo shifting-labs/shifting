@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { GrowthDto, MedalKind } from '../types';
+import type { GrowthDto, MedalEarnedDto, MedalKind } from '../types';
 
 export type Growth = {
   growth: GrowthDto | null;
@@ -48,7 +48,7 @@ export function useGrowth(): Growth {
 }
 
 /** The medals earned after the last acknowledgment, the newest first: each kind with the areas it was earned in since then. */
-export function newMedals(growth: GrowthDto | null): { kind: MedalKind; area: string; subject: string; at: string }[] {
+export function newMedals(growth: GrowthDto | null): ({ kind: MedalKind } & MedalEarnedDto)[] {
   if (growth === null) return [];
   const seen = Date.parse(growth.seen);
   return growth.medals.flatMap(medal => medal.earned.filter(earned => Date.parse(earned.at) > seen).map(earned => ({ kind: medal.kind, ...earned })))

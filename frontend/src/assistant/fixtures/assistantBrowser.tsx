@@ -1798,6 +1798,10 @@ const WEEK_RECAP: RecapWeekDto = {
   lesson: { text: 'Read snapshot ids from committed metadata, not the staged copy', at: '2026-10-09T10:00:00Z', ref: 'pr:owner/repository#31377' },
 };
 
+/** The pull request that earned the Regular level and the story, as the backend names it and says where it opens. */
+const EARNED_BY = { title: 'Evict stale snapshot entries', target: { kind: 'PULL' as const, workspaceId: 'ws1', repo: 'owner/repository', number: 31377, id: '31377',
+  connectionId: null, cloudId: null } };
+
 const GROWTH: GrowthDto = {
   weeks: Array.from({ length: 22 }, (_, index) => new Date(Date.UTC(2026, 5, 15 + 7 * index)).toISOString().slice(0, 10)),
   areas: [
@@ -1810,10 +1814,11 @@ const GROWTH: GrowthDto = {
       effort: [2, 3, 5, 6, 8, 10, 11, 12, 13, 14, 15, 16, 16, 17, 17, 18, 18, 18, 18, 18, 18, 18], milestones: [] },
   ],
   medals: [
-    { kind: 'regular', earned: [{ area: 'owner/repository:plugin/storage-and-manifests', at: '2026-11-13T10:00:00Z', subject: 'owner/repository#31377' }] },
-    { kind: 'story', earned: [{ area: 'owner/repository:plugin/storage-and-manifests', at: '2026-11-13T10:00:00Z', subject: 'owner/repository#31377' }] },
-    { kind: 'first', earned: [{ area: 'owner/repository:core/planner', at: '2026-06-15T10:00:00Z', subject: 'owner/repository#1' },
-      { area: 'owner/repository:plugin/storage-and-manifests', at: '2026-07-06T10:00:00Z', subject: 'owner/repository#3' }] },
+    { kind: 'regular', earned: [{ area: 'owner/repository:plugin/storage-and-manifests', at: '2026-11-13T10:00:00Z', subject: 'owner/repository#31377', ...EARNED_BY }] },
+    { kind: 'story', earned: [{ area: 'owner/repository:plugin/storage-and-manifests', at: '2026-11-13T10:00:00Z', subject: 'owner/repository#31377', ...EARNED_BY }] },
+    { kind: 'first', earned: [{ area: 'owner/repository:core/planner', at: '2026-06-15T10:00:00Z', subject: 'owner/repository#1', title: null, target: null },
+      { area: 'owner/repository:plugin/storage-and-manifests', at: '2026-07-06T10:00:00Z', subject: 'owner/repository#3', title: 'Read manifests in parallel',
+        target: { kind: 'ISSUE', workspaceId: 'ws1', repo: 'owner/repository', number: 3, id: null, connectionId: null, cloudId: null } }] },
   ],
   seen: '2026-11-12T00:00:00Z',
 };
@@ -1853,6 +1858,16 @@ async function showsGrowthAndLandsNewMedals(): Promise<void> {
     block.querySelector<HTMLButtonElement>('.medal-card')?.click();
     await settle();
     assert(block.querySelector('.medal-open__name')?.textContent === 'Regular', 'A medal opens on where it was earned');
+    const row = element<HTMLButtonElement>('button.medal-open__row', block, 'The medal names what earned it, as a row that opens it');
+    assert(row.querySelector('.medal-open__title')?.textContent === 'Evict stale snapshot entries' && row.title === 'Open #31377 Evict stale snapshot entries',
+      `The row says which change earned it: ${row.title}`);
+    const opened: unknown[] = [];
+    const listener = (event: Event) => { opened.push((event as CustomEvent).detail); };
+    window.addEventListener('bytequay:zoom-reference', listener);
+    try { row.click(); }
+    finally { window.removeEventListener('bytequay:zoom-reference', listener); }
+    assert(JSON.stringify(opened) === JSON.stringify([{ kind: 'pull', repo: 'owner/repository', number: 31377, workspaceId: 'ws1' }]),
+      `The row opens the pull request that earned it: ${JSON.stringify(opened)}`);
   }
   finally { view.dispose(); }
 
@@ -1863,6 +1878,8 @@ async function showsGrowthAndLandsNewMedals(): Promise<void> {
     await settle();
     assert(document.querySelector('.medal-moment') !== null, 'New medals open the moment');
     assert(document.querySelector('[data-medal-slot="regular"]')?.classList.contains('is-pending') === true, 'Their slots wait for them');
+    const why = document.querySelector<HTMLButtonElement>('button.medal-moment__why');
+    assert(why?.textContent === 'Earned by #31377 Evict stale snapshot entries', `The moment says what earned the medal: ${why?.textContent}`);
     buttonIn(document.querySelector('.medal-moment'), 'Ack')?.click();
     await new Promise(resolve => setTimeout(resolve, 1200));
     assert(document.querySelector('.medal-moment') === null && acknowledged === 1, `Ack acknowledges once and closes the moment: ${acknowledged}`);
