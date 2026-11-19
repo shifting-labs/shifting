@@ -34,7 +34,6 @@ import com.bytequay.core.memory.MemoryStore;
 import com.bytequay.core.store.GainStore;
 import com.bytequay.core.store.LessonDraftStore;
 import com.bytequay.core.store.WorkspaceStore;
-import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -50,9 +49,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 
 import static com.bytequay.app.utils.ContextText.unfence;
@@ -93,8 +89,6 @@ public class LessonDrafter
     private final LaneAgents agents;
     private final TextOnlyHelper textOnly;
     private final Clock clock;
-    private final ExecutorService executor = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("lesson-drafter-", 0).factory());
-    private final AtomicBoolean drafting = new AtomicBoolean();
     private volatile Instant tried = Instant.MIN;
     private volatile LocalDate answered = LocalDate.MIN;
 
@@ -113,29 +107,15 @@ public class LessonDrafter
         this.clock = requireNonNull(clock, "clock is null");
     }
 
-    @Scheduled(initialDelayString = "PT4M", fixedDelayString = "PT1M", scheduler = "workflowScheduler")
+    @Scheduled(initialDelayString = "PT4M", fixedDelayString = "PT1M", scheduler = "backgroundJobScheduler")
     public void check()
     {
-        if (!drafting.compareAndSet(false, true)) {
-            return;
+        try {
+            draftIfDue();
         }
-        executor.execute(() -> {
-            try {
-                draftIfDue();
-            }
-            catch (RuntimeException failure) {
-                log.info("The day's lesson could not be drafted: {}", failure.getMessage());
-            }
-            finally {
-                drafting.set(false);
-            }
-        });
-    }
-
-    @PreDestroy
-    public void close()
-    {
-        executor.shutdownNow();
+        catch (RuntimeException failure) {
+            log.info("The day's lesson could not be drafted: {}", failure.getMessage());
+        }
     }
 
     void draftIfDue()

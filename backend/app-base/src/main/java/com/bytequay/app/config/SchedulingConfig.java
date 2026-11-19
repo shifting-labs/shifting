@@ -58,6 +58,19 @@ class SchedulingConfig
         return scheduler;
     }
 
+    /**
+     * Daily ledger passes and model calls can take minutes. A thread for each keeps them off the workflow monitors and from waiting on one
+     * another, and a fixed-delay job never runs twice at once.
+     */
+    @Bean
+    ThreadPoolTaskScheduler backgroundJobScheduler()
+    {
+        ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
+        scheduler.setPoolSize(4);
+        scheduler.setThreadNamePrefix("background-job-");
+        return scheduler;
+    }
+
     /** CI checks download logs and push independently of other workflow monitoring. */
     @Bean
     ThreadPoolTaskScheduler ciAutofixScheduler()

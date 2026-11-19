@@ -32,7 +32,6 @@ import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.RecentStore;
 import com.bytequay.core.store.WorkspaceStore;
 import com.google.common.collect.ImmutableList;
-import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -47,9 +46,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static java.util.Objects.requireNonNull;
@@ -77,8 +73,6 @@ public class ActivityCollector
     private final ActivityStore activities;
     private final WriteVersion writes;
     private final Clock clock;
-    private final ExecutorService executor = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("activity-collector-", 0).factory());
-    private final AtomicBoolean collecting = new AtomicBoolean();
     // The local sources' write version and the local day the last pass saw; those sources are read again only when either moved.
     private volatile String seen = "";
     private volatile boolean filled;
@@ -101,29 +95,15 @@ public class ActivityCollector
         this.clock = requireNonNull(clock, "clock is null");
     }
 
-    @Scheduled(initialDelayString = "PT1M", fixedDelayString = "PT1M", scheduler = "workflowScheduler")
+    @Scheduled(initialDelayString = "PT1M", fixedDelayString = "PT1M", scheduler = "backgroundJobScheduler")
     public void check()
     {
-        if (!collecting.compareAndSet(false, true)) {
-            return;
+        try {
+            collect();
         }
-        executor.execute(() -> {
-            try {
-                collect();
-            }
-            catch (RuntimeException failure) {
-                log.warn("The activity ledger could not be collected", failure);
-            }
-            finally {
-                collecting.set(false);
-            }
-        });
-    }
-
-    @PreDestroy
-    public void close()
-    {
-        executor.shutdownNow();
+        catch (RuntimeException failure) {
+            log.warn("The activity ledger could not be collected", failure);
+        }
     }
 
     void collect()

@@ -24,7 +24,6 @@ import com.bytequay.core.store.GainStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Sets;
-import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -43,9 +42,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -74,8 +70,6 @@ public class GainLog
     private final GainStore store;
     private final WriteVersion writes;
     private final Clock clock;
-    private final ExecutorService executor = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("gain-log-", 0).factory());
-    private final AtomicBoolean keeping = new AtomicBoolean();
     // The ledger's write version and the local day the last pass saw; a review counts once its change merges, so a new day looks again.
     private volatile String seen = "";
 
@@ -92,29 +86,15 @@ public class GainLog
         this.clock = requireNonNull(clock, "clock is null");
     }
 
-    @Scheduled(initialDelayString = "PT3M", fixedDelayString = "PT1M", scheduler = "workflowScheduler")
+    @Scheduled(initialDelayString = "PT3M", fixedDelayString = "PT1M", scheduler = "backgroundJobScheduler")
     public void check()
     {
-        if (!keeping.compareAndSet(false, true)) {
-            return;
+        try {
+            keep();
         }
-        executor.execute(() -> {
-            try {
-                keep();
-            }
-            catch (RuntimeException failure) {
-                log.warn("The gains could not be kept", failure);
-            }
-            finally {
-                keeping.set(false);
-            }
-        });
-    }
-
-    @PreDestroy
-    public void close()
-    {
-        executor.shutdownNow();
+        catch (RuntimeException failure) {
+            log.warn("The gains could not be kept", failure);
+        }
     }
 
     void keep()

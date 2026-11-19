@@ -31,7 +31,6 @@ import com.google.common.base.CharMatcher;
 import com.google.common.base.Splitter;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
-import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -50,9 +49,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import static com.bytequay.app.utils.ContextText.unfence;
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -103,8 +99,6 @@ public class AreaNamer
     private final TextOnlyHelper textOnly;
     private final ObjectMapper mapper;
     private final Clock clock;
-    private final ExecutorService executor = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("area-namer-", 0).factory());
-    private final AtomicBoolean naming = new AtomicBoolean();
     private volatile Instant tried = Instant.MIN;
 
     public AreaNamer(AreaProfiles profiles, AreaNamingStore namings, PullRequestStore pullRequests, CredentialService credentials, ModelSettingsService models,
@@ -133,29 +127,15 @@ public class AreaNamer
     /** An area outside the user's own where others have open changes: how many, and the newest titles. */
     record OtherArea(String key, int open, List<String> titles) {}
 
-    @Scheduled(initialDelayString = "PT2M", fixedDelayString = "PT1M", scheduler = "workflowScheduler")
+    @Scheduled(initialDelayString = "PT2M", fixedDelayString = "PT1M", scheduler = "backgroundJobScheduler")
     public void check()
     {
-        if (!naming.compareAndSet(false, true)) {
-            return;
+        try {
+            nameIfDue();
         }
-        executor.execute(() -> {
-            try {
-                nameIfDue();
-            }
-            catch (RuntimeException failure) {
-                log.info("The areas could not be named: {}", failure.getMessage());
-            }
-            finally {
-                naming.set(false);
-            }
-        });
-    }
-
-    @PreDestroy
-    public void close()
-    {
-        executor.shutdownNow();
+        catch (RuntimeException failure) {
+            log.info("The areas could not be named: {}", failure.getMessage());
+        }
     }
 
     void nameIfDue()
