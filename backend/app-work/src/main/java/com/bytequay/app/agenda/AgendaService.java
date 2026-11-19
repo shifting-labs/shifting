@@ -92,11 +92,12 @@ public class AgendaService
     private final ActivityStore activities;
     private final StoryLinks stories;
     private final EventReadStore reads;
+    private final PickLive live;
     private final Clock clock;
 
     public AgendaService(AgendaStore store, AgendaReader reader, AgendaCalendarReader calendars, AgendaDone done, AgendaSettings settings, PickSettingsService picks,
             AreaProfiles areas, Growth growth, Finishes finishes, ItemTaskStarter starts, Lessons lessons, ActivityStore activities, StoryLinks stories,
-            EventReadStore reads, Clock clock)
+            EventReadStore reads, PickLive live, Clock clock)
     {
         this.store = requireNonNull(store, "store is null");
         this.reader = requireNonNull(reader, "reader is null");
@@ -112,6 +113,7 @@ public class AgendaService
         this.activities = requireNonNull(activities, "activities is null");
         this.stories = requireNonNull(stories, "stories is null");
         this.reads = requireNonNull(reads, "reads is null");
+        this.live = requireNonNull(live, "live is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -135,12 +137,13 @@ public class AgendaService
         requireNonNull(workspaceId, "workspaceId is null");
         AgendaDay day = current();
         Map<String, AgendaDone.Status> statuses = done.statuses(day);
-        List<AgendaView.Item> items = day.items().stream()
-                .filter(item -> workspaceId.isEmpty() || item.workspaceId().equals(workspaceId))
-                .map(item -> item(item, statuses.getOrDefault(item.ref(), AgendaDone.Status.OPEN)))
+        List<AgendaItem> shownItems = day.items().stream().filter(item -> workspaceId.isEmpty() || item.workspaceId().equals(workspaceId)).toList();
+        Map<String, PickLive.Live> running = live.of(shownItems.stream().filter(item -> statuses.getOrDefault(item.ref(), AgendaDone.Status.OPEN).open()).toList());
+        List<AgendaView.Item> items = shownItems.stream()
+                .map(item -> item(item, statuses.getOrDefault(item.ref(), AgendaDone.Status.OPEN), running.getOrDefault(item.ref(), PickLive.Live.NONE)))
                 .collect(toImmutableList());
         // The step up goes only to the global list, under the week's look-back.
-        Optional<AgendaView.Item> stepUp = day.stepUp().filter(ignored -> workspaceId.isEmpty()).map(item -> item(item, done.status(day, item)));
+        Optional<AgendaView.Item> stepUp = day.stepUp().filter(ignored -> workspaceId.isEmpty()).map(item -> item(item, done.status(day, item), PickLive.Live.NONE));
         List<AgendaView.Item> shown = Stream.concat(items.stream(), stepUp.stream()).toList();
         List<AgendaView.Item> open = shown.stream().filter(item -> item.status().equals("open")).toList();
         // Any open pick, an ask or the user's own pull request, shows what its unanswered activity says; the reader drops a read once answered.
@@ -375,15 +378,17 @@ public class AgendaService
         return LocalDate.ofInstant(clock.instant(), ZoneId.systemDefault());
     }
 
-    private AgendaView.Item item(AgendaItem item, AgendaDone.Status status)
+    private AgendaView.Item item(AgendaItem item, AgendaDone.Status status, PickLive.Live live)
     {
         // Only a merged change has a finish to show; a review counts once the change it reviewed merges.
         Optional<Finishes.Finish> finish = status.text().filter("Merged"::equals).isPresent() && item.target().kind() == AgendaTarget.Kind.PULL
                 ? item.target().repo().flatMap(repo -> item.target().number().flatMap(number -> finishes.of(repo, number, item.area())))
                 : Optional.empty();
-        return new AgendaView.Item(item.ref(), lower(item.reason().name()), lower(item.action().name()), item.title(), item.why(), item.at(), item.workspaceId(),
+        // A button that could only open the pick says Open rather than a step it cannot take.
+        AgendaItem.Action action = live.openOnly() ? AgendaItem.Action.OPEN : item.action();
+        return new AgendaView.Item(item.ref(), lower(item.reason().name()), lower(action.name()), item.title(), item.why(), item.at(), item.workspaceId(),
                 item.target(), item.where(), item.area(), item.size().map(Enum::name), item.upNextOf(), lower(status.state().name()), status.byYou(), status.text(),
-                status.at(), finish, item.explore().map(kind -> lower(kind.name())));
+                status.at(), finish, item.explore().map(kind -> lower(kind.name())), live.running(), live.note());
     }
 
     private static String lower(String value)

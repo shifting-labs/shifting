@@ -132,7 +132,7 @@ class TestCompanionAssistantReader
     {
         return new AgendaView.Item("work:" + index, "unfinished", "start", "Work title", why, Optional.of(NOW), Optional.of("workspace"), TARGET, Optional.empty(),
                 Optional.empty(), Optional.empty(), Optional.empty(), status, false, Optional.of("Completed on the Mac"), Optional.of(NOW),
-                Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     private static AppNotice notice(String id, AppNotice.Kind kind, Optional<Instant> expiry)

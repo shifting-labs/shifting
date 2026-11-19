@@ -95,6 +95,7 @@ class TestAgendaService
     private final AtomicReference<Instant> now = new AtomicReference<>(MORNING);
     private final InMemoryAppSettingsStore settings = new InMemoryAppSettingsStore();
     private final EventReadStore reads = mock(EventReadStore.class);
+    private final PickLive live = mock(PickLive.class);
     private AgendaService agenda;
 
     @BeforeEach
@@ -134,7 +135,7 @@ class TestAgendaService
         AgendaDone done = new AgendaDone(mock(PullRequestStore.class), mock(WorkItemStore.class), mock(EpicStore.class), mock(RecentStore.class),
                 mock(ObjectProvider.class), mock(WorkspaceStore.class), mock(RepositoryIssueStore.class), mock(IssueDevelopmentService.class), picks, reads, clock);
         agenda = new AgendaService(store, reader, calendars, done, new AgendaSettings(settings, AgendaFixtures.mapper()), picks, areas, growth, mock(Finishes.class),
-                starts, mock(Lessons.class), activities, mock(StoryLinks.class), reads, clock);
+                starts, mock(Lessons.class), activities, mock(StoryLinks.class), reads, live, clock);
     }
 
     @Test
@@ -204,6 +205,19 @@ class TestAgendaService
                 "It asks you for a change on your pull request.", ImmutableList.of()));
 
         assertThat(agenda.today(Optional.empty()).reads()).containsOnlyKeys("pr:owner/gateway#612");
+    }
+
+    @Test
+    void anOpenPickShowsWhatRunsOnItAndAButtonThatCanOnlyOpenSaysOpen()
+    {
+        when(live.of(any())).thenReturn(ImmutableMap.of("pr:owner/gateway#612", new PickLive.Live(Optional.of("Its checks are running."),
+                Optional.of("CI Autofix is paused. Ask someone with write access to rerun the failed job."), true)));
+
+        assertThat(agenda.today(Optional.empty()).items()).filteredOn(item -> item.ref().equals("pr:owner/gateway#612")).singleElement().satisfies(item -> {
+            assertThat(item.running()).contains("Its checks are running.");
+            assertThat(item.note()).contains("CI Autofix is paused. Ask someone with write access to rerun the failed job.");
+            assertThat(item.action()).isEqualTo("open");
+        });
     }
 
     @Test

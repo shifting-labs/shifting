@@ -212,6 +212,27 @@
   -webkit-line-clamp: 2;
 }
 
+/* A pick's title and its number open it, as its button does when that only opens. */
+.pick-open,
+.pick-key {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.pick-open { display: block; width: 100%; min-width: 0; text-align: left; }
+.pick-open:hover .pick-title,
+.pick-key:hover { text-decoration: underline; }
+
+.pick-open:focus-visible,
+.pick-key:focus-visible {
+  outline: 2px solid var(--control-strong);
+  outline-offset: 2px;
+}
+
 /* The reason's tile: a tinted square and its icon, which say why without a side line. */
 .pick-tile {
   display: flex;
@@ -275,6 +296,20 @@
 }
 
 .pick-why.is-reason { color: var(--fg-dim); }
+
+/* What holds a pick, such as a paused CI Autofix. */
+.pick-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--fg-muted);
+  font-size: 12.5px;
+  line-height: 17px;
+  overflow-wrap: anywhere;
+}
+
+.pick-note > svg { flex: none; margin-top: 2px; color: var(--fg-warning); }
 
 /* The newest lesson kept in the pick's area: one line, the rest and where it came from on hover. */
 .pick-lesson {

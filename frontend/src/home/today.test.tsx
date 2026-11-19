@@ -119,7 +119,9 @@ describe('the Today section', () => {
   it('draws an open pick as a card with its reason tile, why line and one primary step', () => {
     const html = render(agenda({ items: [item('pr:owner/repository#31377', 'open', { action: 're_review', why: 'riley pushed 3 commits since your review' })] }));
     expect(html).toContain('class="pick-tile is-asked"');
-    expect(html).toContain('Asked · owner/repository#31377');
+    // The title and the number open the pick, as its button does.
+    expect(html).toContain('class="pick-open" title="Review pr:owner/repository#31377"');
+    expect(html).toContain('Asked · <button type="button" class="pick-key">owner/repository#31377</button>');
     expect(html).toContain('riley pushed 3 commits since your review');
     expect(html).toContain('Re-review</button>');
     expect(html).toContain('Tomorrow</button>');
@@ -127,6 +129,23 @@ describe('the Today section', () => {
     // No side line marks the reason, and nothing inside a card is bold.
     expect(html).not.toContain('__strip');
     expect(html).not.toContain('<b>');
+  });
+
+  it('names its button after what it does, says what holds it, and spins while something works on it', () => {
+    const html = render(agenda({ items: [
+      item('pr:owner/repository#612', 'open', { reason: 'unfinished', action: 'merge', target: pull('owner/repository', 612) }),
+      item('pr:owner/repository#618', 'open', { reason: 'unfinished', action: 'rerun', why: '3 checks failed on your last push', target: pull('owner/repository', 618),
+        note: 'CI Autofix is paused. Ask someone with write access to rerun the failed job.' }),
+      item('pr:owner/repository#620', 'open', { reason: 'unfinished', action: 'mark_ready', target: pull('owner/repository', 620), running: 'Its checks are running.' }),
+    ] }));
+    // Merge and Mark ready only open the pull request, so their button says Open; Rerun checks reruns them.
+    expect(html.match(/>Open<\/button>/g)).toHaveLength(2);
+    expect(html).toContain('Rerun checks</button>');
+    expect(html).toContain('CI Autofix is paused. Ask someone with write access to rerun the failed job.');
+    // The unfinished tile is a flag; a running pick's tile spins and says what runs.
+    expect(html).toContain('lucide-flag');
+    expect(html).toContain('title="Its checks are running."');
+    expect(html.match(/pick-spin/g)).toHaveLength(1);
   });
 
   it('keeps a pick done or set aside as one line where it stood, with Up next under the pick it followed', () => {
@@ -177,7 +196,7 @@ describe('the Today section', () => {
   });
 
   it('names the key on a workspace Home without its repository', () => {
-    expect(render(agenda({ items: [item('pr:owner/repository#31377', 'open')] }), 'workspace')).toContain('Asked · #31377');
+    expect(render(agenda({ items: [item('pr:owner/repository#31377', 'open')] }), 'workspace')).toContain('Asked · <button type="button" class="pick-key">#31377</button>');
   });
 });
 

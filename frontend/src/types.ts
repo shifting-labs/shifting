@@ -1637,6 +1637,10 @@ export type AgendaItemDto = {
   doneAt: string | null;
   /** What a merged change the user shipped or reviewed gave; null for anything else. */
   finish: FinishDto | null;
+  /** What works on an open pick right now, such as its checks; read when Today is. */
+  running?: string | null;
+  /** What holds an open pick, such as a paused CI Autofix. */
+  note?: string | null;
 };
 
 /** The finish of a merged change: its effort and what it gave. */

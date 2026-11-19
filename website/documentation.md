@@ -218,8 +218,11 @@ list uses no model. It never writes to GitHub or starts work on its own.
   whose changes you often review, in an area you left, or in an area the day's
   summary suggests. Two ignored ones rest that area for 14 days.
 - Up to five picks, fewer on a busy calendar day, and only asks on a day off.
-- A pick's button opens the item; **Start** starts suggested work with your
-  saved automation. **Tomorrow** sets a pick aside; **Less like this** shows
+- A pick's title, its number and its button open the item; **Start** starts
+  suggested work with your saved automation, and **Rerun checks** reruns failed
+  checks when you have write access. A pick's tile spins while its checks,
+  CI Autofix or a task work on it, and a paused CI Autofix says what it waits
+  for. **Tomorrow** sets a pick aside; **Less like this** shows
   fewer like it. **Got it** clears an ask with no reward and no penalty, until
   something newer happens on it.
 - ByteQuay reads what is new on a pick and says what is happening and why it

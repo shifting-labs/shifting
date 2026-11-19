@@ -11,24 +11,25 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { AtSign, CircleDashed, Compass, Focus, type LucideIcon } from 'lucide-react';
+import { AtSign, Compass, Flag, Focus, LoaderCircle, type LucideIcon } from 'lucide-react';
 import type { AgendaItemDto, PickReason } from '../types';
 
 /** Each reason's tile: a tinted square with its icon, never a side line; the word beside the key repeats it without color. */
 export const REASONS: Record<PickReason, { label: string; icon: LucideIcon; phrase: string; tip: string }> = {
   asked: { label: 'Asked', icon: AtSign, phrase: 'Someone waits on you', tip: 'Asked of you: someone waits on your review or answer.' },
-  unfinished: { label: 'Unfinished', icon: CircleDashed, phrase: 'Yours, close to done', tip: 'Unfinished: your own work, a step or two from done.' },
+  unfinished: { label: 'Unfinished', icon: Flag, phrase: 'Yours, close to done', tip: 'Unfinished: your own work, a step or two from done.' },
   focus: { label: 'Focus', icon: Focus, phrase: 'Your busiest area', tip: 'Your focus: the next piece of work in the area you are busiest in.' },
   explore: { label: 'Explore', icon: Compass, phrase: 'Small, next door, once a day',
     tip: 'Explore: a small item in a neighboring area. At most one a day, always beside familiar work.' },
 };
 
 /** The tile that says why a pick is here: a tinted square with the reason's icon; an explore pick's is dashed instead. */
-export function ReasonTile({ reason, size = 26 }: { reason: PickReason; size?: 24 | 26 }) {
-  const Icon = REASONS[reason].icon;
+export function ReasonTile({ reason, size = 26, running }: { reason: PickReason; size?: 24 | 26; running?: string | null }) {
+  // While something works on the pick, such as its checks, the tile spins and says what.
+  const Icon = running != null ? LoaderCircle : REASONS[reason].icon;
   return (
-    <span className={`pick-tile is-${reason}${size === 24 ? ' is-small' : ''}`} title={REASONS[reason].tip}>
-      <Icon size={size === 24 ? 14 : 15} aria-hidden="true" />
+    <span className={`pick-tile is-${reason}${size === 24 ? ' is-small' : ''}`} title={running ?? REASONS[reason].tip}>
+      <Icon size={size === 24 ? 14 : 15} className={running != null ? 'pick-spin' : undefined} aria-hidden="true" />
     </span>
   );
 }

@@ -146,7 +146,7 @@ class TestLessons
     {
         return new AgendaView.Item("pr:owner/repository#" + number, "asked", "review", "Change " + number, "", Optional.empty(), Optional.of("ws1"),
                 AgendaTarget.pull(number, "owner/repository", number, Optional.of("ws1")), Optional.empty(), area, Optional.of("M"), Optional.empty(), "open",
-                false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+                false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     private static final class Drafts

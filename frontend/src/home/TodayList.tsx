@@ -13,7 +13,7 @@
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import {
-  AlarmClock, ArrowUpRight, Check, CircleCheck, CircleHelp, CircleMinus, Compass, CornerDownRight, Eye, GitMerge, GitPullRequestArrow, Hourglass, Info, Lightbulb,
+  AlarmClock, ArrowUpRight, Check, CircleCheck, CircleHelp, CircleMinus, CirclePause, Compass, CornerDownRight, Eye, GitMerge, GitPullRequestArrow, Hourglass, Info, Lightbulb,
   LoaderCircle, MessageSquareReply, Play, RefreshCw, TriangleAlert, Undo2, UserRoundCheck, type LucideIcon,
 } from 'lucide-react';
 import { StoryButton, storyOf } from '../artifacts/StoryButton';
@@ -203,23 +203,36 @@ export function PickCard({ item, scope, now, after, label, lesson, read, focused
 }) {
   const [starting, setStarting] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
+  const [rerunning, setRerunning] = useState(false);
   const reason = REASONS[item.reason];
   const key = pickKey(item.target, scope, item.where);
   const waited = item.reason === 'asked' && item.at !== null ? waitedText(item.at, now) : null;
   const starts = item.action === 'start' && STARTS.includes(item.target.kind);
-  const Primary = ACTION_ICONS[item.action];
+  const { repo, number } = item.target;
+  const reruns = item.action === 'rerun' && repo !== null && number !== null;
+  // The button opens a change to merge or a draft to mark ready, so it says Open rather than a step it does not take.
+  const action: AgendaAction = item.action === 'merge' || item.action === 'mark_ready' ? 'open' : item.action;
+  const Primary = ACTION_ICONS[action];
   const sameArea = after !== undefined && after.area !== null && after.area === item.area;
   const afterKey = after === undefined ? '' : pickKey(after.target, scope, after.where).replace(/^.*(?=#\d+$)/, '');
-  const primary = () => {
-    if (!starts) {
-      // Opening a pick is a weak sign it was worth showing; the open never waits on it.
-      void window.bridge.openedPick(item.ref).catch(() => undefined);
-      onOpen(item.target);
-      return;
-    }
+  const open = () => {
+    // Opening a pick is a weak sign it was worth showing; the open never waits on it.
+    void window.bridge.openedPick(item.ref).catch(() => undefined);
+    onOpen(item.target);
+  };
+  const run = (step: () => Promise<unknown>, done?: () => void) => {
     setStarting(true);
     setRefusal(null);
-    void onStart(item.ref).catch((cause: unknown) => setRefusal(errorMessage(cause))).finally(() => setStarting(false));
+    void step().then(done).catch((cause: unknown) => setRefusal(errorMessage(cause))).finally(() => setStarting(false));
+  };
+  const primary = () => {
+    if (reruns) {
+      const route = item.target.accountId != null ? { accountId: item.target.accountId } : item.target.workspaceId ?? undefined;
+      run(() => window.bridge.rerunFailedPrChecks(repo, number, route), () => setRerunning(true));
+      return;
+    }
+    if (starts) run(() => onStart(item.ref));
+    else open();
   };
   return (
     <div className={`today-pick${after === undefined && label === undefined ? '' : ' is-up-next'}`}>
@@ -238,10 +251,12 @@ export function PickCard({ item, scope, now, after, label, lesson, read, focused
         </div>
       )}
       <div className={`assistant-card is-pick${item.reason === 'explore' ? ' is-explore' : ''}${focused ? ' is-opened' : ''}`} data-pick={item.ref}>
-        <ReasonTile reason={item.reason} />
+        <ReasonTile reason={item.reason} running={rerunning ? 'Its checks are rerunning.' : item.running} />
         <div className="assistant-card__main">
-          <div className="assistant-card__verdict pick-title" title={item.title}>{item.title}</div>
-          <div className="assistant-card__source" title={`${reason.label} · ${key}${item.area === null ? '' : ` · ${areaFolder(item.area)}`}`}>{reason.label} · {key}</div>
+          <button type="button" className="pick-open" title={item.title} onClick={open}><span className="assistant-card__verdict pick-title">{item.title}</span></button>
+          <div className="assistant-card__source" title={`${reason.label} · ${key}${item.area === null ? '' : ` · ${areaFolder(item.area)}`}`}>
+            {reason.label} · <button type="button" className="pick-key" onClick={open}>{key}</button>
+          </div>
         </div>
         <div className="assistant-card__side">
           <span className="assistant-card__right">
@@ -258,6 +273,7 @@ export function PickCard({ item, scope, now, after, label, lesson, read, focused
               </>
             )
             : item.why !== '' && <div className="pick-why">{item.why}</div>}
+          {item.note != null && <div className="pick-note"><CirclePause size={12} aria-hidden="true" /><span>{item.note}</span></div>}
           {lesson !== undefined && (
             <div className="pick-lesson" title={`${lesson.text}\nkept${lesson.from === null ? '' : ` from ${lesson.from}`} · ${keptDay(lesson.at)}`}>
               <Lightbulb size={12} className="pick-lesson__icon" aria-hidden="true" />
@@ -265,8 +281,8 @@ export function PickCard({ item, scope, now, after, label, lesson, read, focused
             </div>
           )}
           <div className="pick-actions">
-            <button type="button" className="assistant-button is-primary" disabled={starting} title={`${ACTION_LABELS[item.action]} ${key}`} onClick={primary}>
-              {starting ? <LoaderCircle size={13} className="pick-spin" aria-hidden="true" /> : <Primary size={13} aria-hidden="true" />}{ACTION_LABELS[item.action]}
+            <button type="button" className="assistant-button is-primary" disabled={starting || rerunning} title={`${ACTION_LABELS[action]} ${key}`} onClick={primary}>
+              {starting ? <LoaderCircle size={13} className="pick-spin" aria-hidden="true" /> : <Primary size={13} aria-hidden="true" />}{ACTION_LABELS[action]}
             </button>
             {label === undefined && (
               <button type="button" className="assistant-button" title="Set aside until tomorrow; it keeps its place" onClick={() => onMark(item.ref, 'TOMORROW')}>

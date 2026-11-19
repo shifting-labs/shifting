@@ -306,10 +306,35 @@ async function keepsEditsAndDiscardsTheDraftedLesson(): Promise<void> {
   finally { view.dispose(); }
 }
 
+async function rerunsChecksAndOpensFromItsTitle(): Promise<void> {
+  const failing = pick('pr:owner/repo#70', { reason: 'unfinished', action: 'rerun', title: 'Retry deletes with the write limit', why: '3 checks failed on your last push',
+    target: target('PULL', { repo: 'owner/repo', number: 70, id: '70' }) });
+  const view = mount('global', { ...AGENDA, items: [failing] });
+  const reruns: unknown[][] = [];
+  const bridge = window as unknown as { bridge: Record<string, unknown> };
+  bridge.bridge = { ...bridge.bridge, rerunFailedPrChecks: async (...args: unknown[]) => { reruns.push(args); } };
+  try {
+    const card = cards(view.host)[0];
+    const opened = zoomed(() => {
+      element<HTMLElement>('.pick-open', card, 'The title is a button').click();
+      element<HTMLElement>('.pick-key', card, 'The number is a button').click();
+    });
+    assert(opened.length === 2 && JSON.stringify(opened[1]) === JSON.stringify({ kind: 'pull', repo: 'owner/repo', number: 70, workspaceId: 'ws1' }),
+      `The title and the number open the pull request: ${JSON.stringify(opened)}`);
+    const rerun = button(card, 'Rerun checks');
+    const none = zoomed(() => rerun.click());
+    await settle();
+    assert(none.length === 0 && JSON.stringify(reruns) === JSON.stringify([['owner/repo', 70, 'ws1']]), `Rerun checks reruns them without opening: ${JSON.stringify(reruns)}`);
+    const tile = element<HTMLElement>('.pick-tile', card, 'The tile shows');
+    assert(tile.title === 'Its checks are rerunning.' && tile.querySelector('.pick-spin') !== null && rerun.disabled, 'The tile spins while its checks rerun');
+  }
+  finally { view.dispose(); }
+}
+
 export async function run(): Promise<{ name: string; error?: string }[]> {
   return runScenarios([['picks are cards that fit', picksAreCardsThatFit], ['marks without opening', marksWithoutOpening],
     ['starts work from its pick', startsWorkFromItsPick], ['Up next and All caught up', upNextAndCaughtUp], ['the sheet changes the picks', sheetChangesThePicks],
-    ['keeps, edits and discards the drafted lesson', keepsEditsAndDiscardsTheDraftedLesson]]);
+    ['keeps, edits and discards the drafted lesson', keepsEditsAndDiscardsTheDraftedLesson], ['reruns checks and opens from its title', rerunsChecksAndOpensFromItsTitle]]);
 }
 
 let preview: Mounted | null = null;
