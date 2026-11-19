@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.repository.github;
 
+import com.bytequay.app.repository.github.GitHubApiSupport.GraphQlResponse;
 import com.bytequay.core.domain.PrMergeQueueRemoval;
 import com.bytequay.core.domain.PrReaction;
 import com.bytequay.core.domain.PrReviewState;
@@ -48,6 +49,7 @@ import java.util.function.Function;
 
 import static com.bytequay.app.repository.github.GitHubApiSupport.get;
 import static com.bytequay.app.repository.github.GitHubApiSupport.graphql;
+import static com.bytequay.app.repository.github.GitHubApiSupport.graphqlData;
 import static com.bytequay.app.repository.github.GitHubApiSupport.translating;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
@@ -180,56 +182,48 @@ final class GitHubDiscussionReader
                 }
                 """;
         Map<Long, GitHubReviewsResponse.Review> out = new LinkedHashMap<>();
-        forEachGraphQlPage(pat, pr, query, GitHubReviewsResponse.class, response -> {
-            GitHubReviewsResponse.Reviews reviews = Optional.ofNullable(response)
-                    .map(GitHubReviewsResponse::data)
-                    .map(GitHubReviewsResponse.Data::repository)
-                    .map(GitHubReviewsResponse.Repository::pullRequest)
-                    .map(GitHubReviewsResponse.PullRequest::reviews)
-                    .orElse(null);
-            if (reviews == null) {
-                return null;
-            }
-            for (GitHubReviewsResponse.Review review : Optional.ofNullable(reviews.nodes()).orElse(ImmutableList.of())) {
-                if (review.databaseId() != null) {
-                    out.put(review.databaseId(), review);
-                }
-            }
-            return reviews.pageInfo();
-        });
+        forEachGraphQlPage(pat, pr, query, GitHubReviewsResponse.class, data -> Optional.ofNullable(data.repository())
+                .map(GitHubReviewsResponse.Repository::pullRequest)
+                .map(GitHubReviewsResponse.PullRequest::reviews)
+                .map(reviews -> {
+                    for (GitHubReviewsResponse.Review review : Optional.ofNullable(reviews.nodes()).orElse(ImmutableList.of())) {
+                        if (review.databaseId() != null) {
+                            out.put(review.databaseId(), review);
+                        }
+                    }
+                    return reviews.pageInfo();
+                }));
         return ImmutableMap.copyOf(out);
     }
 
     /**
      * Walks a cursor-paginated GraphQL connection for one pull request:
      * posts {@code query} with {owner, repo, number, after} variables, hands
-     * each response to {@code page}, and follows {@code endCursor} until the
+     * each answer's data to {@code page}, and follows {@code endCursor} until the
      * last page or a 50-page safety cap. {@code page} returns the
-     * connection's page info, or null to stop. An answer carrying GraphQL
+     * connection's page info, or empty to stop. An answer carrying GraphQL
      * errors fails with 502, since its data may be partial; other GitHub
      * errors propagate raw so each caller keeps its own translation or
      * fallback policy.
      */
-    private <R extends GitHubApiSupport.GraphQlReply> void forEachGraphQlPage(String pat, PullRequestRef pr, String query, Class<R> responseType, Function<R, GitHubReviewThreadsResponse.PageInfo> page)
+    private <D> void forEachGraphQlPage(String pat, PullRequestRef pr, String query, Class<D> dataType, Function<D, Optional<GitHubReviewThreadsResponse.PageInfo>> page)
     {
-        String cursor = null;
+        Optional<String> cursor = Optional.empty();
         for (int i = 0; i < 50; i++) {
             Map<String, Object> variables = new LinkedHashMap<>();
             variables.put("owner", pr.owner());
             variables.put("repo", pr.repo());
             variables.put("number", pr.number());
-            variables.put("after", cursor);
-            R response = graphql(graphQlRestClient, pat, query, variables)
-                    .body(responseType);
-            if (response != null && response.errors() != null && !response.errors().isEmpty()) {
+            variables.put("after", cursor.orElse(null));
+            GraphQlResponse<D> response = graphqlData(graphql(graphQlRestClient, pat, query, variables), dataType);
+            if (!response.errors().isEmpty()) {
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub could not read pull request #" + pr.number() + ": "
-                        + response.errors().getFirst().path("message").asText());
+                        + response.errors().getFirst().message().orElse(""));
             }
-            GitHubReviewThreadsResponse.PageInfo pageInfo = page.apply(response);
-            if (pageInfo == null || !pageInfo.hasNextPage() || pageInfo.endCursor() == null) {
+            cursor = response.data().flatMap(page).filter(GitHubReviewThreadsResponse.PageInfo::hasNextPage).map(GitHubReviewThreadsResponse.PageInfo::endCursor);
+            if (cursor.isEmpty()) {
                 break;
             }
-            cursor = pageInfo.endCursor();
         }
     }
 
@@ -255,16 +249,14 @@ final class GitHubDiscussionReader
         Map<String, Set<String>> out = new LinkedHashMap<>();
         for (int offset = 0; offset < ids.size(); offset += 100) {
             List<String> batch = ImmutableList.copyOf(ids.subList(offset, Math.min(offset + 100, ids.size())));
-            ViewerReactionsResponse response;
+            GraphQlResponse<ViewerReactionsData> response;
             try {
-                response = graphql(graphQlRestClient, pat, query, ImmutableMap.of("ids", batch))
-                        .body(ViewerReactionsResponse.class);
+                response = graphqlData(graphql(graphQlRestClient, pat, query, ImmutableMap.of("ids", batch)), ViewerReactionsData.class);
             }
             catch (RestClientException ignored) {
                 continue;
             }
-            List<ViewerReactionNode> nodes = Optional.ofNullable(response)
-                    .map(ViewerReactionsResponse::data)
+            List<ViewerReactionNode> nodes = response.data()
                     .map(ViewerReactionsData::nodes)
                     .orElse(ImmutableList.of());
             for (ViewerReactionNode node : nodes) {
@@ -540,16 +532,7 @@ final class GitHubDiscussionReader
                 """;
         return translating(() -> {
             Map<Long, GitHubReviewThreadsResponse.Thread> threadsByRoot = new LinkedHashMap<>();
-            forEachGraphQlPage(pat, pr, query, GitHubReviewThreadsResponse.class, response -> {
-                GitHubReviewThreadsResponse.ReviewThreads threads = Optional.ofNullable(response)
-                        .map(GitHubReviewThreadsResponse::data)
-                        .map(GitHubReviewThreadsResponse.Data::repository)
-                        .map(GitHubReviewThreadsResponse.Repository::pullRequest)
-                        .map(GitHubReviewThreadsResponse.PullRequest::reviewThreads)
-                        .orElse(null);
-                if (threads == null) {
-                    return null;
-                }
+            forEachGraphQlPage(pat, pr, query, GitHubReviewThreadsResponse.class, data -> reviewThreads(data).map(threads -> {
                 for (GitHubReviewThreadsResponse.Thread thread : Optional.ofNullable(threads.nodes()).orElse(ImmutableList.of())) {
                     Long rootId = Optional.ofNullable(thread.comments())
                             .map(GitHubReviewThreadsResponse.Comments::nodes)
@@ -563,7 +546,7 @@ final class GitHubDiscussionReader
                     }
                 }
                 return threads.pageInfo();
-            });
+            }));
             return ImmutableMap.copyOf(threadsByRoot);
         });
     }
@@ -586,24 +569,22 @@ final class GitHubDiscussionReader
                 """;
         return translating(() -> {
             ImmutableSet.Builder<Long> latest = ImmutableSet.builder();
-            forEachGraphQlPage(pat, pr, query, GitHubReviewThreadsResponse.class, response -> {
-                GitHubReviewThreadsResponse.ReviewThreads threads = Optional.ofNullable(response)
-                        .map(GitHubReviewThreadsResponse::data)
-                        .map(GitHubReviewThreadsResponse.Data::repository)
-                        .map(GitHubReviewThreadsResponse.Repository::pullRequest)
-                        .map(GitHubReviewThreadsResponse.PullRequest::reviewThreads)
-                        .orElse(null);
-                if (threads == null) {
-                    return null;
-                }
+            forEachGraphQlPage(pat, pr, query, GitHubReviewThreadsResponse.class, data -> reviewThreads(data).map(threads -> {
                 Optional.ofNullable(threads.nodes()).orElse(ImmutableList.of()).stream()
                         .flatMap(thread -> Optional.ofNullable(thread.comments()).map(GitHubReviewThreadsResponse.Comments::nodes).orElse(ImmutableList.of()).stream())
                         .filter(comment -> comment.databaseId() != null && comment.pullRequestReview() != null && comment.pullRequestReview().authorCanPushToRepository())
                         .forEach(comment -> latest.add(comment.databaseId()));
                 return threads.pageInfo();
-            });
+            }));
             return latest.build();
         });
+    }
+
+    private static Optional<GitHubReviewThreadsResponse.ReviewThreads> reviewThreads(GitHubReviewThreadsResponse data)
+    {
+        return Optional.ofNullable(data.repository())
+                .map(GitHubReviewThreadsResponse.Repository::pullRequest)
+                .map(GitHubReviewThreadsResponse.PullRequest::reviewThreads);
     }
 
     String findReviewThreadId(String pat, PullRequestRef pr, long rootCommentId)
@@ -705,8 +686,6 @@ final class GitHubDiscussionReader
                 .collect(toImmutableList());
     }
 
-    private record ViewerReactionsResponse(ViewerReactionsData data) {}
-
     private record ViewerReactionsData(List<ViewerReactionNode> nodes) {}
 
     private record ViewerReactionNode(String id, List<ViewerReactionGroup> reactionGroups) {}
@@ -717,11 +696,8 @@ final class GitHubDiscussionReader
             @JsonProperty("node_id") String nodeId,
             GitHubReactions reactions) {}
 
-    private record GitHubReviewsResponse(Data data, List<JsonNode> errors)
-            implements GitHubApiSupport.GraphQlReply
+    private record GitHubReviewsResponse(Repository repository)
     {
-        public record Data(Repository repository) {}
-
         public record Repository(PullRequest pullRequest) {}
 
         public record PullRequest(Reviews reviews) {}

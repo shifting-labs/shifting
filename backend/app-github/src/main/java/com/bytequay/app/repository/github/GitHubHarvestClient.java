@@ -13,8 +13,10 @@
  */
 package com.bytequay.app.repository.github;
 
+import com.bytequay.app.repository.github.GitHubApiSupport.GraphQlResponse;
 import com.bytequay.core.domain.RepoRef;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -38,6 +40,7 @@ import java.util.stream.StreamSupport;
 
 import static com.bytequay.app.repository.github.GitHubApiSupport.get;
 import static com.bytequay.app.repository.github.GitHubApiSupport.graphql;
+import static com.bytequay.app.repository.github.GitHubApiSupport.graphqlData;
 import static com.bytequay.app.repository.github.GitHubApiSupport.requireBody;
 import static com.bytequay.app.repository.github.GitHubApiSupport.requirePat;
 import static com.bytequay.app.repository.github.GitHubApiSupport.translating;
@@ -216,14 +219,12 @@ public class GitHubHarvestClient
     {
         requirePat(pat);
         checkArgument(number > 0, "Invalid pull request number");
-        JsonNode response = requireBody(translating(() -> graphql(graphQlRestClient, pat, query,
-                ImmutableMap.of("owner", repository.owner(), "repo", repository.repo(), "number", number)).body(JsonNode.class)), "GitHub returned no pull request");
-        for (JsonNode error : response.path("errors")) {
-            if (!"NOT_FOUND".equals(error.path("type").asText())) {
-                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub could not read pull request #" + number);
-            }
+        GraphQlResponse<ObjectNode> response = translating(() -> graphqlData(graphql(graphQlRestClient, pat, query,
+                ImmutableMap.of("owner", repository.owner(), "repo", repository.repo(), "number", number)), ObjectNode.class));
+        if (response.errors().stream().anyMatch(error -> !error.type().equals(Optional.of("NOT_FOUND")))) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub could not read pull request #" + number);
         }
-        return response.path("data").path("repository").path("pullRequest");
+        return response.data().orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub returned no pull request")).path("repository").path("pullRequest");
     }
 
     private static Optional<Integer> line(JsonNode thread, String field)

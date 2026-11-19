@@ -13,6 +13,8 @@
  */
 package com.bytequay.app.repository.github;
 
+import com.bytequay.app.repository.github.GitHubApiSupport.GraphQlError;
+import com.bytequay.app.repository.github.GitHubApiSupport.GraphQlResponse;
 import com.bytequay.core.domain.FetchedPullRequest;
 import com.bytequay.core.domain.PrActivitySummary;
 import com.bytequay.core.domain.PrReviewState;
@@ -29,6 +31,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.cfg.CoercionAction;
 import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.type.LogicalType;
 import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
@@ -59,7 +62,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 
 import static com.bytequay.app.repository.github.GitHubApiSupport.graphql;
-import static com.bytequay.app.repository.github.GitHubApiSupport.requireBody;
+import static com.bytequay.app.repository.github.GitHubApiSupport.graphqlData;
 import static com.bytequay.app.repository.github.GitHubApiSupport.requirePat;
 import static com.bytequay.app.repository.github.GitHubApiSupport.translating;
 import static com.bytequay.core.domain.PullRequest.Origin.OTHER;
@@ -154,10 +157,9 @@ public class GitHubPullRequestSummaryClient
                         .append("){ pullRequest(number:$number").append(index).append("){ ...Summary } } ");
             }
             query.append("} fragment Summary on PullRequest { ").append(FIELDS).append(" }");
-            JsonNode response = requireBody(translating(() -> graphql(graphQlRestClient, pat, query.toString(), variables).body(JsonNode.class)),
-                    "GitHub returned no pull request summaries");
-            Set<String> failed = failedAliases(response);
-            JsonNode data = required(response, "data");
+            GraphQlResponse<ObjectNode> response = translating(() -> graphqlData(graphql(graphQlRestClient, pat, query.toString(), variables), ObjectNode.class));
+            Set<String> failed = failedAliases(response.errors());
+            JsonNode data = response.data().orElseThrow(() -> incomplete("Missing data"));
             for (int index = 0; index < batch.size(); index++) {
                 String alias = "r" + index;
                 if (failed.contains(alias) || data.path(alias).isNull()) {
@@ -268,22 +270,18 @@ public class GitHubPullRequestSummaryClient
 
     private JsonNode strictGraphQl(String pat, String query, Map<String, Object> variables)
     {
-        JsonNode response = requireBody(translating(() -> graphql(graphQlRestClient, pat, query, variables).body(JsonNode.class)), "GitHub returned no review reply metadata");
-        if (response.path("errors").size() > 0) {
+        GraphQlResponse<ObjectNode> response = translating(() -> graphqlData(graphql(graphQlRestClient, pat, query, variables), ObjectNode.class));
+        if (!response.errors().isEmpty()) {
             throw incomplete("Review reply metadata is unavailable");
         }
-        return required(response, "data");
+        return response.data().orElseThrow(() -> incomplete("Missing data"));
     }
 
-    private static Set<String> failedAliases(JsonNode response)
+    private static Set<String> failedAliases(List<GraphQlError> errors)
     {
         Set<String> failed = new HashSet<>();
-        for (JsonNode error : response.path("errors")) {
-            String alias = error.path("path").path(0).textValue();
-            if (alias == null) {
-                throw incomplete("GraphQL request failed");
-            }
-            failed.add(alias);
+        for (GraphQlError error : errors) {
+            failed.add(error.field().orElseThrow(() -> incomplete("GraphQL request failed")));
         }
         return failed;
     }

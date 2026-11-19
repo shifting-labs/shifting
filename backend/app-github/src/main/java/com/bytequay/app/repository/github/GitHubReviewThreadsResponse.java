@@ -13,15 +13,11 @@
  */
 package com.bytequay.app.repository.github;
 
-import com.fasterxml.jackson.databind.JsonNode;
-
 import java.util.List;
 
-public record GitHubReviewThreadsResponse(Data data, List<JsonNode> errors)
-        implements GitHubApiSupport.GraphQlReply
+/** The data of a pull request's review-thread GraphQL query. */
+public record GitHubReviewThreadsResponse(Repository repository)
 {
-    public record Data(Repository repository) {}
-
     public record Repository(PullRequest pullRequest) {}
 
     public record PullRequest(ReviewThreads reviewThreads) {}

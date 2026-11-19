@@ -14,11 +14,13 @@
 package com.bytequay.app.repository.github;
 
 import com.bytequay.agent.core.RepositoryIdentity;
+import com.bytequay.app.repository.github.GitHubApiSupport.GraphQlResponse;
 import com.bytequay.core.ci.CiDeliveryChecks;
 import com.bytequay.core.domain.PullRequestIdentity;
 import com.bytequay.core.domain.PullRequestRef;
 import com.bytequay.core.domain.RepoRef;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
@@ -34,6 +36,7 @@ import java.util.Optional;
 
 import static com.bytequay.app.repository.github.GitHubApiSupport.get;
 import static com.bytequay.app.repository.github.GitHubApiSupport.graphql;
+import static com.bytequay.app.repository.github.GitHubApiSupport.graphqlData;
 import static com.bytequay.app.repository.github.GitHubApiSupport.requirePat;
 import static com.bytequay.app.repository.github.GitHubApiSupport.translating;
 import static com.bytequay.core.domain.Checks.isSha;
@@ -128,12 +131,11 @@ final class GitHubDeliveryChecks
         Map<String, Object> variables = new LinkedHashMap<>(ImmutableMap.of("owner", pullRequest.owner(), "name", pullRequest.repo(), "number", pullRequest.number()));
         cursor.ifPresent(value -> variables.put("cursor", value));
         // Missing fields, explicit nulls and scalar types are distinct evidence; decoding defaults must not imply success.
-        JsonNode response = translating(() -> graphql(graphQlRestClient, pat, query, variables)
-                .body(JsonNode.class));
-        if (response == null || (response.has("errors") && (!response.path("errors").isArray() || !response.path("errors").isEmpty()))) {
+        GraphQlResponse<ObjectNode> response = translating(() -> graphqlData(graphql(graphQlRestClient, pat, query, variables), ObjectNode.class));
+        if (!response.errors().isEmpty() || response.data().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub could not verify current PR checks and branch protection");
         }
-        return response.path("data").path("repository").path("pullRequest");
+        return response.data().orElseThrow().path("repository").path("pullRequest");
     }
 
     private static PullRequestIdentity deliveryIdentity(JsonNode row, PullRequestRef pullRequest)

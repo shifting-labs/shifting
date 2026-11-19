@@ -14,8 +14,14 @@
 package com.bytequay.app.repository.github;
 
 import com.bytequay.core.hosting.WriteAuthorization;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,8 +37,11 @@ import org.springframework.web.util.UriBuilder;
 import java.io.IOException;
 import java.net.URI;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
+
+import static java.util.Objects.requireNonNull;
 
 /**
  * Shared GitHub client mechanics: authenticated requests, PAT guards,
@@ -42,6 +51,9 @@ final class GitHubApiSupport
 {
     private static final Logger log = LoggerFactory.getLogger(GitHubApiSupport.class);
     private static final ObjectMapper ERROR_MAPPER = new ObjectMapper();
+    // Matches the RestClient's own decoding: GitHub adds fields to its answers at any time.
+    private static final ObjectMapper GRAPHQL_MAPPER = JsonMapper.builder().addModule(new Jdk8Module()).addModule(new JavaTimeModule())
+            .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
     /** Max chars of an error body we log. GitHub's JSON errors are tiny; its
      *  transient 5xx "unicorn" pages are large HTML blobs (inline base64
      *  images and all) that carry nothing actionable, so we collapse those. */
@@ -101,16 +113,57 @@ final class GitHubApiSupport
         return client.method(method).uri(uri, uriVariables).header("Authorization", authorization(pat)).contentType(MediaType.APPLICATION_JSON).body(body).retrieve();
     }
 
-    /** A decoded GraphQL answer. GitHub can answer 200 with errors beside partial or null data. */
-    interface GraphQlReply
+    /** A decoded GraphQL answer. GitHub can answer 200 with errors beside partial or null data; an empty body carries neither. */
+    record GraphQlResponse<T>(Optional<T> data, List<GraphQlError> errors)
     {
-        List<JsonNode> errors();
+        GraphQlResponse
+        {
+            requireNonNull(data, "data is null");
+            errors = Optional.ofNullable(errors).map(ImmutableList::copyOf).orElse(ImmutableList.of());
+        }
+    }
+
+    record GraphQlError(Optional<String> type, Optional<String> message, List<Object> path)
+    {
+        GraphQlError
+        {
+            requireNonNull(type, "type is null");
+            requireNonNull(message, "message is null");
+            path = Optional.ofNullable(path).map(ImmutableList::copyOf).orElse(ImmutableList.of());
+        }
+
+        /** The top-level field that failed, such as one aliased repository of a batched query. */
+        Optional<String> field()
+        {
+            return path.stream().findFirst().filter(String.class::isInstance).map(String.class::cast);
+        }
     }
 
     /** Posts one GraphQL document with its variables; the caller decodes the response. */
     static RestClient.ResponseSpec graphql(RestClient client, String pat, String query, Object variables)
     {
         return client.post().header("Authorization", authorization(pat)).body(ImmutableMap.of("query", query, "variables", variables)).retrieve();
+    }
+
+    /**
+     * Decodes a GraphQL answer whose {@code data} has the given shape; each caller keeps its own policy for errors and missing data.
+     * An answer that cannot be read has no data and one empty error, so no caller mistakes it for a complete one.
+     */
+    static <T> GraphQlResponse<T> graphqlData(RestClient.ResponseSpec response, Class<T> dataType)
+    {
+        Optional<JsonNode> body = Optional.ofNullable(response.body(JsonNode.class));
+        if (body.isEmpty()) {
+            return new GraphQlResponse<>(Optional.empty(), ImmutableList.of());
+        }
+        try {
+            if (!body.orElseThrow().path("errors").isNull()) {
+                return GRAPHQL_MAPPER.treeToValue(body.orElseThrow(), GRAPHQL_MAPPER.getTypeFactory().constructParametricType(GraphQlResponse.class, dataType));
+            }
+        }
+        catch (JsonProcessingException | IllegalArgumentException ignored) {
+            // Falls through to the unreadable answer.
+        }
+        return new GraphQlResponse<>(Optional.empty(), ImmutableList.of(new GraphQlError(Optional.empty(), Optional.empty(), ImmutableList.of())));
     }
 
     /** GitHub answered with no body where one was required. */

@@ -17,6 +17,7 @@ import com.bytequay.core.domain.PrMergeQueueRemoval;
 import com.bytequay.core.domain.PrMergeQueueRemoval.FailedCheck;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.MissingNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
@@ -32,6 +33,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import static com.bytequay.app.repository.github.GitHubApiSupport.graphql;
+import static com.bytequay.app.repository.github.GitHubApiSupport.graphqlData;
 import static java.util.Objects.requireNonNull;
 
 /** Optional enrichment: REST timeline events remain usable when GraphQL details are unavailable. */
@@ -107,8 +109,7 @@ final class GitHubMergeQueueTimeline
         variables.put("ids", ids);
         cursor.ifPresent(value -> variables.put("after", value));
         try {
-            JsonNode response = graphql(client, pat, QUERY, variables).body(JsonNode.class);
-            return response == null ? MissingNode.getInstance() : response.path("data").path("nodes");
+            return graphqlData(graphql(client, pat, QUERY, variables), ObjectNode.class).data().<JsonNode>map(data -> data.path("nodes")).orElse(MissingNode.getInstance());
         }
         catch (RestClientException ignored) {
             return MissingNode.getInstance();

@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.repository.github;
 
+import com.bytequay.app.repository.github.GitHubApiSupport.GraphQlResponse;
 import com.bytequay.core.domain.ContributionCalendar;
 import com.bytequay.core.domain.DoneActivity;
 import com.bytequay.core.domain.DoneItem;
@@ -51,6 +52,7 @@ import java.util.stream.Collectors;
 import static com.bytequay.app.repository.github.GitHubApiSupport.authorization;
 import static com.bytequay.app.repository.github.GitHubApiSupport.get;
 import static com.bytequay.app.repository.github.GitHubApiSupport.graphql;
+import static com.bytequay.app.repository.github.GitHubApiSupport.graphqlData;
 import static com.bytequay.app.repository.github.GitHubApiSupport.requireBody;
 import static com.bytequay.app.repository.github.GitHubApiSupport.requirePat;
 import static com.bytequay.app.repository.github.GitHubApiSupport.toReadableException;
@@ -175,14 +177,12 @@ public class GitHubAccountClient
                         + "  }"
                         + "}";
         try {
-            ContributionGqlResponse response = graphql(graphqlRestClient, pat, query, ImmutableMap.of("login", login))
-                    .body(ContributionGqlResponse.class);
-            if (response == null
-                    || response.data() == null
-                    || response.data().user() == null
-                    || response.data().user().contributionsCollection() == null
-                    || response.data().user().contributionsCollection().contributionCalendar()
-                            == null) {
+            GraphQlResponse<ContributionGqlData> response = graphqlData(graphql(graphqlRestClient, pat, query, ImmutableMap.of("login", login)), ContributionGqlData.class);
+            Optional<ContributionGqlCalendar> calendar = response.data()
+                    .map(ContributionGqlData::user)
+                    .map(ContributionGqlUser::contributionsCollection)
+                    .map(ContributionGqlCollection::contributionCalendar);
+            if (calendar.isEmpty()) {
                 // GitHub's GraphQL hop signals failure with HTTP 200 +
                 // {data:null, errors:[...]}, so RestClientResponseException
                 // never fires here. The two we see in practice are
@@ -190,13 +190,10 @@ public class GitHubAccountClient
                 // fine-grained PAT — contributionsCollection isn't
                 // exposed to fine-grained tokens at all) and
                 // NOT_FOUND for renamed/deleted logins.
-                List<ContributionGqlError> errors = response == null ? null : response.errors();
-                if (errors != null && !errors.isEmpty()) {
-                    throw new IllegalStateException("GitHub contribution calendar returned errors: " + errors);
-                }
+                checkState(response.errors().isEmpty(), "GitHub contribution calendar returned errors: %s", response.errors());
                 throw new IllegalStateException("GitHub contribution calendar returned no data");
             }
-            ContributionGqlCalendar cal = response.data().user().contributionsCollection().contributionCalendar();
+            ContributionGqlCalendar cal = calendar.orElseThrow();
             List<ContributionGqlWeek> rawWeeks = cal.weeks() != null ? cal.weeks() : ImmutableList.of();
             checkState(!rawWeeks.isEmpty(), "GitHub contribution calendar returned no weeks");
             List<ContributionCalendar.Week> weeks =
@@ -234,10 +231,6 @@ public class GitHubAccountClient
         }
     }
 
-    record ContributionGqlResponse(ContributionGqlData data, List<ContributionGqlError> errors) {}
-
-    record ContributionGqlError(String type, String message) {}
-
     record ContributionGqlData(ContributionGqlUser user) {}
 
     record ContributionGqlUser(ContributionGqlCollection contributionsCollection) {}
@@ -265,11 +258,8 @@ public class GitHubAccountClient
                 "issues", "is:issue is:closed reason:completed assignee:" + login + " closed:" + range,
                 "from", from.toInstant().toString(),
                 "to", to.toInstant().toString());
-        DoneGqlResponse response = translating(() -> graphql(graphqlRestClient, pat, DONE_QUERY, variables).body(DoneGqlResponse.class));
-        if (response == null || response.data() == null) {
-            throw new IllegalStateException("GitHub returned no finished work: " + (response == null ? "empty response" : response.errors()));
-        }
-        DoneGqlData data = response.data();
+        GraphQlResponse<DoneGqlData> response = translating(() -> graphqlData(graphql(graphqlRestClient, pat, DONE_QUERY, variables), DoneGqlData.class));
+        DoneGqlData data = response.data().orElseThrow(() -> new IllegalStateException("GitHub returned no finished work: " + response.errors()));
         Map<String, DoneItem> merges = new LinkedHashMap<>();
         for (DoneGqlNode pull : Iterables.concat(nodes(data.authored()), nodes(data.reviewed()))) {
             if (!pull.complete() || pull.mergedAt() == null) {
@@ -297,15 +287,13 @@ public class GitHubAccountClient
                 .map(DoneGqlReview::item)
                 .forEach(items::add);
         items.sort(comparing(DoneItem::at).reversed());
-        return new DoneActivity(items, response.errors() == null || response.errors().isEmpty());
+        return new DoneActivity(items, response.errors().isEmpty());
     }
 
     private static List<DoneGqlNode> nodes(DoneGqlSearch search)
     {
         return search == null || search.nodes() == null ? ImmutableList.of() : search.nodes().stream().filter(Objects::nonNull).collect(toImmutableList());
     }
-
-    record DoneGqlResponse(DoneGqlData data, List<ContributionGqlError> errors) {}
 
     record DoneGqlData(DoneGqlSearch authored, DoneGqlSearch reviewed, DoneGqlSearch issues, DoneGqlUser user) {}
 

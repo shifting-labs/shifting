@@ -13,15 +13,28 @@
  */
 package com.bytequay.app.repository.github;
 
+import com.bytequay.app.repository.github.GitHubApiSupport.GraphQlError;
+import com.bytequay.app.repository.github.GitHubApiSupport.GraphQlResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.RestClient;
 
 import java.io.IOException;
+import java.util.Optional;
 
+import static com.bytequay.app.repository.github.GitHubApiSupport.graphql;
+import static com.bytequay.app.repository.github.GitHubApiSupport.graphqlData;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 class TestGitHubApiSupport
 {
@@ -37,6 +50,51 @@ class TestGitHubApiSupport
         assertThat(GitHubApiSupport.issueTypeName(mapper.readTree("{\"name\":\"Bug\"}"))).isEqualTo("Bug");
         assertThat(GitHubApiSupport.issueTypeName(mapper.readTree("{}"))).isNull();
         assertThat(GitHubApiSupport.issueTypeName(mapper.readTree("{\"name\":42}"))).isNull();
+    }
+
+    @Test
+    void decodesGraphQlAnswersWithPartialMissingOrNoData()
+    {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.github.test/graphql");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        RestClient client = builder.build();
+        server.expect(requestTo("https://api.github.test/graphql")).andRespond(withSuccess("""
+                {"data":{"r0":null,"r1":{"pullRequest":{}}},"errors":[
+                  {"type":"NOT_FOUND","message":"Could not resolve","path":["r0","pullRequest"],"locations":[{"line":1,"column":2}]},
+                  {"message":"Index failed","path":[3]}]}
+                """, MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://api.github.test/graphql")).andRespond(withSuccess("""
+                {"data":null,"errors":[{"message":"Something went wrong"}]}
+                """, MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://api.github.test/graphql")).andRespond(withSuccess("{\"data\":{\"viewer\":{\"login\":\"alice\",\"id\":7}}}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://api.github.test/graphql")).andRespond(withSuccess());
+        for (String unreadable : ImmutableList.of("[]", "{\"errors\":{}}", "{\"errors\":null,\"data\":{}}", "{\"errors\":[\"boom\"],\"data\":{}}", "{\"data\":12}")) {
+            server.expect(requestTo("https://api.github.test/graphql")).andRespond(withSuccess(unreadable, MediaType.APPLICATION_JSON));
+        }
+
+        GraphQlResponse<ObjectNode> partial = graphqlData(graphql(client, "pat", "query", ImmutableMap.of()), ObjectNode.class);
+        assertThat(partial.data().orElseThrow().path("r0").isNull()).isTrue();
+        assertThat(partial.errors()).extracting(GraphQlError::field).containsExactly(Optional.of("r0"), Optional.empty());
+        assertThat(partial.errors()).extracting(GraphQlError::type).containsExactly(Optional.of("NOT_FOUND"), Optional.empty());
+
+        GraphQlResponse<ObjectNode> failed = graphqlData(graphql(client, "pat", "query", ImmutableMap.of()), ObjectNode.class);
+        assertThat(failed.data()).isEmpty();
+        assertThat(failed.errors()).singleElement().satisfies(error -> assertThat(error.message()).contains("Something went wrong"));
+
+        GraphQlResponse<ViewerData> typed = graphqlData(graphql(client, "pat", "query", ImmutableMap.of()), ViewerData.class);
+        assertThat(typed.data()).contains(new ViewerData(new Viewer(Optional.of("alice"))));
+        assertThat(typed.errors()).isEmpty();
+
+        GraphQlResponse<ObjectNode> empty = graphqlData(graphql(client, "pat", "query", ImmutableMap.of()), ObjectNode.class);
+        assertThat(empty.data()).isEmpty();
+        assertThat(empty.errors()).isEmpty();
+
+        for (int index = 0; index < 5; index++) {
+            GraphQlResponse<ObjectNode> unreadable = graphqlData(graphql(client, "pat", "query", ImmutableMap.of()), ObjectNode.class);
+            assertThat(unreadable.data()).isEmpty();
+            assertThat(unreadable.errors()).containsExactly(new GraphQlError(Optional.empty(), Optional.empty(), ImmutableList.of()));
+        }
+        server.verify();
     }
 
     @Test
@@ -91,4 +149,8 @@ class TestGitHubApiSupport
                 .contains("Grant it access to this repository")
                 .contains("Settings → Credentials");
     }
+
+    private record ViewerData(Viewer viewer) {}
+
+    private record Viewer(Optional<String> login) {}
 }

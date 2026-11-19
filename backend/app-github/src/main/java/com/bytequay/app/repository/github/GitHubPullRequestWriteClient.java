@@ -13,6 +13,8 @@
  */
 package com.bytequay.app.repository.github;
 
+import com.bytequay.app.repository.github.GitHubApiSupport.GraphQlError;
+import com.bytequay.app.repository.github.GitHubApiSupport.GraphQlResponse;
 import com.bytequay.core.domain.CreatedPullRequest;
 import com.bytequay.core.domain.InlineReviewComment;
 import com.bytequay.core.domain.MergePullRequestCommand;
@@ -25,6 +27,8 @@ import com.bytequay.core.domain.RepoRef;
 import com.bytequay.core.hosting.WriteAuthorization;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.MissingNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -607,18 +611,14 @@ public class GitHubPullRequestWriteClient
     private JsonNode graphqlData(String pat, String query, Map<String, Object> variables, HttpStatus errorStatus, String failureMessage,
             Optional<WriteAuthorization> authorization)
     {
-        JsonNode response = requireBody(translating(() -> authorization.map(value -> graphql(graphQlRestClient, pat, query, variables, value))
-                .orElseGet(() -> graphql(graphQlRestClient, pat, query, variables)).body(JsonNode.class)), failureMessage);
-        if (!response.isObject()) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, failureMessage);
+        GraphQlResponse<ObjectNode> response = translating(() -> GitHubApiSupport.graphqlData(authorization.map(value -> graphql(graphQlRestClient, pat, query, variables, value))
+                .orElseGet(() -> graphql(graphQlRestClient, pat, query, variables)), ObjectNode.class));
+        if (!response.errors().isEmpty()) {
+            GraphQlError error = response.errors().getFirst();
+            String type = error.type().map(value -> value + ": ").orElse("");
+            throw new ResponseStatusException(errorStatus, failureMessage + ": " + type + error.message().orElse("Invalid GraphQL errors"));
         }
-        JsonNode errors = response.path("errors");
-        if (!errors.isMissingNode() && (!errors.isArray() || !errors.isEmpty())) {
-            JsonNode error = errors.path(0);
-            String type = error.path("type").isTextual() ? error.path("type").textValue() + ": " : "";
-            throw new ResponseStatusException(errorStatus, failureMessage + ": " + type + error.path("message").asText("Invalid GraphQL errors"));
-        }
-        return response.path("data");
+        return response.data().<JsonNode>map(data -> data).orElse(MissingNode.getInstance());
     }
 
     private static MergeResult queueResult(JsonNode entry, String failureMessage)
