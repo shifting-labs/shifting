@@ -33,18 +33,21 @@ struct PairingMac: Identifiable, Sendable {
 struct PairingDiscovery: Sendable {
   var macs: [UUID: PairingMac] = [:]
   var cursor: Data?
-  var incomplete = false
 
+  /// Reads the change list to its end, since a new code is the latest change and a long history lies before it. Later calls go on
+  /// from the cursor and read only what changed since.
   mutating func refresh(via cloud: any CompanionCloud, accountScope: String) async throws {
     macs = macs.filter { $0.value.expiresAt > .now }
-    for _ in 0 ..< 100 {
+    while true {
       try Task.checkCancellation()
       guard let page = try await cloud.documentChanges(since: cursor, limit: 100, accountScope: accountScope) else {
+        // An expired cursor reads the list again from its start.
+        guard cursor != nil else { throw CloudKitConnectionError.invalidCloudData }
         cursor = nil
         macs = [:]
-        incomplete = true
-        return
+        continue
       }
+      guard !page.moreComing || page.cursor != cursor else { throw CloudKitConnectionError.invalidCloudData }
       for key in page.deletedKeys {
         macs = macs.filter { CloudDocument.key(.pairingOffer, id: $0.key) != key }
       }
@@ -61,7 +64,6 @@ struct PairingDiscovery: Sendable {
         }
       }
       cursor = page.cursor
-      incomplete = page.moreComing
       if !page.moreComing {
         return
       }
