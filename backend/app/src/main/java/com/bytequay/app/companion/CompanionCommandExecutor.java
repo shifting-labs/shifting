@@ -33,6 +33,7 @@ import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.QueuedInputStore;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
+import com.bytequay.agent.spi.QuestionToolInput;
 import com.bytequay.app.agenda.AgendaService;
 import com.bytequay.app.agenda.ItemTaskStarter;
 import com.bytequay.app.assistant.AssistantService;
@@ -66,16 +67,14 @@ import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.store.CompanionSourceStore;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import org.springframework.stereotype.Component;
 
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -107,7 +106,6 @@ public class CompanionCommandExecutor
     private final WorkspaceHostingService hosting;
     private final PullRequestService pulls;
     private final CompanionPairingService pairing;
-    private final ObjectMapper mapper;
     private final Clock clock;
     private final CompanionSourceStore sources;
     private final CompanionSignIns signIns;
@@ -115,7 +113,7 @@ public class CompanionCommandExecutor
     public CompanionCommandExecutor(AssistantService assistant, AgendaService agenda, SetupSettingsService setup, ItemTaskStarter starts, AgentReviewService reviews,
             AgentReviewStore reviewStore, AgentTurnService turns, AgentTaskStore tasks, AgentTurnStore turnStore, QueuedInputStore queues, CompanionCatalogService catalog,
             CompanionWorkItemReader workItems, AgentApprovalStore approvals, AgentApprovalService decisions, WorkspaceHostingService hosting, PullRequestService pulls,
-            CompanionPairingService pairing, ObjectMapper mapper, Clock clock, CompanionSourceStore sources, CompanionSignIns signIns)
+            CompanionPairingService pairing, Clock clock, CompanionSourceStore sources, CompanionSignIns signIns)
     {
         this.assistant = requireNonNull(assistant, "assistant is null");
         this.agenda = requireNonNull(agenda, "agenda is null");
@@ -134,7 +132,6 @@ public class CompanionCommandExecutor
         this.hosting = requireNonNull(hosting, "hosting is null");
         this.pulls = requireNonNull(pulls, "pulls is null");
         this.pairing = requireNonNull(pairing, "pairing is null");
-        this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
         this.sources = requireNonNull(sources, "sources is null");
         this.signIns = requireNonNull(signIns, "signIns is null");
@@ -383,26 +380,20 @@ public class CompanionCommandExecutor
         return done("Decision answered", "decision", reply.decisionId(), Optional.empty());
     }
 
-    private Map<String, String> questionAnswers(String detail, Map<String, String> provided)
+    private static Map<String, String> questionAnswers(String detail, Map<String, String> provided)
     {
-        try {
-            JsonNode questions = mapper.readTree(detail).path("questions");
-            require(questions.isArray() && !questions.isEmpty() && questions.size() <= 16, "This question card cannot be answered from the phone");
-            Map<String, String> answers = new LinkedHashMap<>();
-            for (JsonNode question : questions) {
-                String text = question.path("question").asText("");
-                String id = UUID.nameUUIDFromBytes(text.getBytes(StandardCharsets.UTF_8)).toString();
-                String value = provided.get(id);
-                // The desktop card offers typed Other answers for every question; each question still requires a nonblank answer.
-                require(!text.isBlank() && value != null && !value.isBlank(), "Answer every question on the current card");
-                require(answers.put(text, value) == null, "This question card has duplicate questions");
-            }
-            require(answers.size() == provided.size(), "An answer names a question that is not on the card");
-            return ImmutableMap.copyOf(answers);
+        List<QuestionToolInput.Question> questions = QuestionToolInput.parse(detail).questions();
+        require(!questions.isEmpty() && questions.size() <= 16, "This question card cannot be answered from the phone");
+        Map<String, String> answers = new LinkedHashMap<>();
+        for (QuestionToolInput.Question question : questions) {
+            String text = question.question();
+            String value = provided.get(question.id());
+            // The desktop card offers typed Other answers for every question; each question still requires a nonblank answer.
+            require(!text.isBlank() && value != null && !value.isBlank(), "Answer every question on the current card");
+            require(answers.put(text, value) == null, "This question card has duplicate questions");
         }
-        catch (IOException invalid) {
-            throw new Refused("This question card cannot be answered from the phone");
-        }
+        require(answers.size() == provided.size(), "An answer names a question that is not on the card");
+        return ImmutableMap.copyOf(answers);
     }
 
     private PullRequestRead route(PullRequestTarget target)

@@ -28,6 +28,7 @@ import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.TaskLogStore;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
+import com.bytequay.agent.spi.QuestionToolInput;
 import com.bytequay.app.agent.PullRequestTaskService;
 import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.core.discussion.DiscussionMessage;
@@ -57,8 +58,6 @@ import com.bytequay.core.store.PrDetailStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.WorkItemStore;
 import com.bytequay.core.store.WorkspaceStore;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
@@ -114,7 +113,6 @@ public class StoryFactsReader
     // Turns ByteQuay sends on its own, whose words are not the user's.
     private static final List<String> MACHINE_TURNS = ImmutableList.of("review-fix:", "assistant-continuation:", "related-work:", "ci-restart:", "ci-autofix:");
     private static final Set<Activity.Verb> REVIEWS = ImmutableSet.of(Activity.Verb.APPROVED, Activity.Verb.CHANGES_REQUESTED, Activity.Verb.REVIEWED);
-    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final PullRequestStore pullRequests;
     private final PrDetailStore details;
@@ -484,15 +482,7 @@ public class StoryFactsReader
     /** The questions of an AskUserQuestion request, from its documented detail. */
     static List<String> questions(String detail)
     {
-        try {
-            JsonNode root = JSON.readTree(detail);
-            List<String> found = new ArrayList<>();
-            root.path("questions").forEach(question -> Optional.ofNullable(question.path("question").textValue()).filter(text -> !text.isBlank()).ifPresent(found::add));
-            return ImmutableList.copyOf(found);
-        }
-        catch (IOException notJson) {
-            return ImmutableList.of();
-        }
+        return QuestionToolInput.parse(detail).questions().stream().map(QuestionToolInput.Question::question).filter(text -> !text.isBlank()).collect(toImmutableList());
     }
 
     private static boolean numbered(String subject, int number, Optional<String> url)

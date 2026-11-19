@@ -31,7 +31,6 @@ import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import org.springframework.stereotype.Service;
 
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -121,7 +120,7 @@ public class CompanionAttentionReader
     private Optional<Question> question(String detail)
     {
         try {
-            List<CompanionTaskContract.Question> questions = CompanionTaskReader.questions(mapper, detail);
+            List<CompanionTaskContract.Question> questions = CompanionTaskReader.questions(detail);
             if (questions.size() != 1) {
                 return Optional.empty();
             }
@@ -131,7 +130,7 @@ public class CompanionAttentionReader
                     && labels.stream().allMatch(label -> label.getBytes(StandardCharsets.UTF_8).length <= 256);
             return fits ? Optional.of(new Question(only.id(), only.text(), labels)) : Optional.empty();
         }
-        catch (IOException | IllegalArgumentException invalid) {
+        catch (IllegalArgumentException invalid) {
             return Optional.empty();
         }
     }

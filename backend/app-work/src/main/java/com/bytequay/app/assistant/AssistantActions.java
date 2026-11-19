@@ -206,7 +206,7 @@ class AssistantActions
         this.pulls = requireNonNull(pulls, "pulls is null");
         this.findings = requireNonNull(findings, "findings is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
-        this.approvalAnswers = new AssistantApprovals(approvals, approvalService, mapper);
+        this.approvalAnswers = new AssistantApprovals(approvals, approvalService);
         this.clock = requireNonNull(clock, "clock is null");
         this.guard = requireNonNull(guard, "guard is null");
     }

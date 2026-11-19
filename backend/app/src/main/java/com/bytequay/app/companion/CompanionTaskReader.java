@@ -42,6 +42,7 @@ import com.bytequay.agent.core.store.TaskLogStore;
 import com.bytequay.agent.spi.DevelopmentQuestion;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
+import com.bytequay.agent.spi.QuestionToolInput;
 import com.bytequay.app.agent.RelatedPullRequests;
 import com.bytequay.app.agent.RelatedWorkspaceWork.LinkedPullRequest;
 import com.bytequay.app.agent.RunningTask;
@@ -67,7 +68,6 @@ import com.bytequay.core.domain.AssistantReport;
 import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.review.ReviewSummary;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
@@ -89,7 +89,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
-import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -521,7 +520,7 @@ public class CompanionTaskReader
                     || card.scope().filter(scope -> scope.hosts().size() > 32).isPresent()) {
                 return Optional.empty();
             }
-            List<Question> questions = card.requestedPermissions().contains(ProviderApprovalRequest.QUESTION_TOOL) ? questions(mapper, card.detail()) : ImmutableList.of();
+            List<Question> questions = card.requestedPermissions().contains(ProviderApprovalRequest.QUESTION_TOOL) ? questions(card.detail()) : ImmutableList.of();
             List<String> choices = card.availableDecisions().stream().filter(value -> value != ProviderApprovalRequest.Decision.ALLOW_FOR_TASK)
                     .map(value -> value == ProviderApprovalRequest.Decision.ALLOW_ONCE ? "allowOnce" : "deny").collect(toImmutableList());
             Optional<Scope> scope = card.scope().map(value -> new Scope(value.operation().key(), value.hosts(), value.repository()));
@@ -535,39 +534,20 @@ public class CompanionTaskReader
     }
 
     /** The card's questions as the phone shows and answers them; each id is the one the executor checks an answer against. */
-    static List<Question> questions(ObjectMapper mapper, String detail)
-            throws IOException
+    static List<Question> questions(String detail)
     {
-        JsonNode source = mapper.readTree(detail).path("questions");
-        checkArgument(source.isArray() && !source.isEmpty() && source.size() <= 16, "Question card is not displayable");
+        List<QuestionToolInput.Question> source = QuestionToolInput.parse(detail).questions();
+        checkArgument(!source.isEmpty() && source.size() <= 16, "Question card is not displayable");
         List<Question> result = new ArrayList<>();
         Set<String> ids = new HashSet<>();
-        for (JsonNode value : source) {
-            String question = requiredText(value, "question");
-            String id = UUID.nameUUIDFromBytes(question.getBytes(StandardCharsets.UTF_8)).toString();
-            checkArgument(ids.add(id), "Duplicate question");
-            JsonNode options = value.path("options");
-            checkArgument(options.isArray() && options.size() <= 32, "Question options are not displayable");
-            List<Option> offered = new ArrayList<>();
-            for (JsonNode option : options) {
-                offered.add(new Option(requiredText(option, "label"), optionalText(option, "description")));
-            }
-            checkArgument(!value.has("multiSelect") || value.get("multiSelect").isBoolean(), "Question selection type is invalid");
-            result.add(new Question(id, question, optionalText(value, "header"), value.path("multiSelect").asBoolean(false), true, offered));
+        for (QuestionToolInput.Question value : source) {
+            checkArgument(!value.question().isBlank(), "Question text is missing");
+            checkArgument(ids.add(value.id()), "Duplicate question");
+            checkArgument(value.options().size() <= 32, "Question options are not displayable");
+            checkArgument(value.options().stream().noneMatch(option -> option.label().isBlank()), "Question text is missing");
+            List<Option> offered = value.options().stream().map(option -> new Option(option.label(), option.description())).collect(toImmutableList());
+            result.add(new Question(value.id(), value.question(), value.header(), value.multiSelect(), true, offered));
         }
         return result;
-    }
-
-    private static String requiredText(JsonNode value, String field)
-    {
-        String text = optionalText(value, field);
-        checkArgument(!text.isBlank(), "Question text is missing");
-        return text;
-    }
-
-    private static String optionalText(JsonNode value, String field)
-    {
-        checkArgument(!value.has(field) || value.get(field).isTextual(), "Question text has an invalid type");
-        return value.path(field).asText("");
     }
 }

@@ -613,7 +613,7 @@ class TestCompanionCommandExecutor
         return new CompanionCommandExecutor(assistant, agenda, setup, starts, reviews, reviewStore, turns, tasks, turnStore, queues, catalog, workItems,
                 approvals, decisions,
                 mock(WorkspaceHostingService.class), mock(PullRequestService.class), test.pairing,
-                CompanionRequestsFixture.MAPPER, clock, sources, signIns);
+                clock, sources, signIns);
     }
 
     private static Request request(Operation operation)

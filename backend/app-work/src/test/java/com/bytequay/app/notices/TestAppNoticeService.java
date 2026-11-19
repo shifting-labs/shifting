@@ -139,7 +139,7 @@ class TestAppNoticeService
     private final RuleWork ruleWork = mock(RuleWork.class);
     private final ReviewFixService reviewFixes = mock(ReviewFixService.class);
     private final AppNoticeService service = new AppNoticeService(tasks, turns, approvals, queues, reviews, pullRequests, ownership, ciRuns, next, artifacts, workspaces,
-            watchdog, rules, ruleWork, new ObjectMapper(), follows, reviewFixes);
+            watchdog, rules, ruleWork, follows, reviewFixes);
     private final AgentTask task = created(TaskId.random(), Optional.of("workspace"), true, "Fix recovery", new AgentLaneId("codex"),
             new RepositoryIdentity("owner", "repo"), Path.of("/tmp/notice-worktree"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
 
@@ -262,7 +262,7 @@ class TestAppNoticeService
         when(retainedRules.recentRuns()).thenReturn(ImmutableList.of());
         when(retainedRules.pendingRuns()).thenReturn(ImmutableList.of(pending));
         AppNoticeService retained = new AppNoticeService(tasks, turns, approvals, queues, reviews, pullRequests, ownership, ciRuns, next, artifacts, workspaces,
-                watchdog, retainedRules, ruleWork, new ObjectMapper(), follows, reviewFixes);
+                watchdog, retainedRules, ruleWork, follows, reviewFixes);
 
         assertThat(retained.alerts()).singleElement().satisfies(notice -> {
             assertThat(notice.kind()).isEqualTo(AppNotice.Kind.FAILURE);

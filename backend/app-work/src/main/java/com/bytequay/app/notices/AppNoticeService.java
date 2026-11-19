@@ -31,6 +31,7 @@ import com.bytequay.agent.core.store.QueuedInputStore;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.DevelopmentQuestion;
 import com.bytequay.agent.spi.DevelopmentResultReport;
+import com.bytequay.agent.spi.QuestionToolInput;
 import com.bytequay.app.discussion.ReviewFixService;
 import com.bytequay.app.rules.RuleWork;
 import com.bytequay.app.service.epic.EpicNextWork;
@@ -58,8 +59,6 @@ import com.bytequay.core.store.ArtifactStore;
 import com.bytequay.core.store.AssistantFollowStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.WorkspaceStore;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Multimaps;
 import com.google.common.collect.Sets;
@@ -117,7 +116,6 @@ public class AppNoticeService
     private final TaskWatchdog watchdog;
     private final AgentRuleService rules;
     private final RuleWork ruleWork;
-    private final ObjectMapper mapper;
     private final AssistantFollowStore follows;
     private final ReviewFixService reviewFixes;
 
@@ -136,7 +134,6 @@ public class AppNoticeService
             TaskWatchdog watchdog,
             AgentRuleService rules,
             RuleWork ruleWork,
-            ObjectMapper mapper,
             AssistantFollowStore follows,
             ReviewFixService reviewFixes)
     {
@@ -154,7 +151,6 @@ public class AppNoticeService
         this.watchdog = requireNonNull(watchdog, "watchdog is null");
         this.rules = requireNonNull(rules, "rules is null");
         this.ruleWork = requireNonNull(ruleWork, "ruleWork is null");
-        this.mapper = requireNonNull(mapper, "mapper is null");
         this.follows = requireNonNull(follows, "follows is null");
         this.reviewFixes = requireNonNull(reviewFixes, "reviewFixes is null");
     }
@@ -645,18 +641,11 @@ public class AppNoticeService
         });
     }
 
-    private String question(String detail)
+    /** The card's first question; provider input can be incomplete, and answering still takes place in the full task view. */
+    private static String question(String detail)
     {
-        try {
-            String text = Optional.ofNullable(mapper.readTree(detail)).map(node -> node.path("questions").path(0).path("question").asText()).orElse("");
-            if (!text.isBlank()) {
-                return text;
-            }
-        }
-        catch (JsonProcessingException ignored) {
-            // Provider input can be incomplete; answering still takes place in the full task view.
-        }
-        return "The agent has a question for you.";
+        return QuestionToolInput.parse(detail).questions().stream().findFirst().map(QuestionToolInput.Question::question).filter(text -> !text.isBlank())
+                .orElse("The agent has a question for you.");
     }
 
     private AppNotice notice(AgentTask task, Optional<AgentReview> review, Optional<ReviewRunOverview> overview, Optional<AgentTurn> turn,

@@ -167,7 +167,7 @@ class TestAssistantContext
     private final Gains gains = mock(Gains.class);
     private final Growth growth = mock(Growth.class);
     private final AssistantReader reader = new AssistantReader(agenda, agendas, agendaService, running, notices, approvals, tasks, activities, reviews, digests, discussions,
-            pullRequests, workItems, workspaces, rows, credentials, models, settings, areas, gains, growth, ledger, mapper, Clock.fixed(NOW, ZoneOffset.UTC));
+            pullRequests, workItems, workspaces, rows, credentials, models, settings, areas, gains, growth, ledger, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void storesHoldOneDay()

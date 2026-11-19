@@ -23,6 +23,7 @@ import com.bytequay.agent.core.store.AgentApprovalStore;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
+import com.bytequay.agent.spi.QuestionToolInput;
 import com.bytequay.app.activity.AreaGrowth;
 import com.bytequay.app.activity.AreaProfile;
 import com.bytequay.app.activity.AreaProfiles;
@@ -62,14 +63,10 @@ import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.WorkItemStore;
 import com.bytequay.core.store.WorkspaceStore;
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Lists;
-import com.google.common.collect.Streams;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
@@ -132,7 +129,6 @@ class AssistantReader
     private final Gains gains;
     private final Growth growth;
     private final ActivityStore ledger;
-    private final ObjectMapper mapper;
     private final Clock clock;
 
     AssistantReader(
@@ -158,7 +154,6 @@ class AssistantReader
             Gains gains,
             Growth growth,
             ActivityStore ledger,
-            ObjectMapper mapper,
             Clock clock)
     {
         this.agenda = requireNonNull(agenda, "agenda is null");
@@ -183,7 +178,6 @@ class AssistantReader
         this.gains = requireNonNull(gains, "gains is null");
         this.growth = requireNonNull(growth, "growth is null");
         this.ledger = requireNonNull(ledger, "ledger is null");
-        this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -439,20 +433,12 @@ class AssistantReader
     }
 
     /** The questions and option labels the card's input holds; none when that input was cut short or has another shape. */
-    private List<Question> questions(String detail)
+    private static List<Question> questions(String detail)
     {
-        try {
-            ImmutableList.Builder<Question> questions = ImmutableList.builder();
-            for (JsonNode question : Optional.ofNullable(mapper.readTree(detail)).map(input -> input.path("questions")).orElse(mapper.missingNode())) {
-                questions.add(new Question(clip(question.path("question").asText(""), DETAIL),
-                        Streams.stream(question.path("options")).map(option -> clip(option.path("label").asText(""), TITLE)).collect(toImmutableList()),
-                        question.path("multiSelect").asBoolean(false)));
-            }
-            return questions.build();
-        }
-        catch (JsonProcessingException unreadable) {
-            return ImmutableList.of();
-        }
+        return QuestionToolInput.parse(detail).questions().stream()
+                .map(question -> new Question(clip(question.question(), DETAIL), question.options().stream().map(option -> clip(option.label(), TITLE)).collect(toImmutableList()),
+                        question.multiSelect()))
+                .collect(toImmutableList());
     }
 
     private static String ref(AgendaTarget target)

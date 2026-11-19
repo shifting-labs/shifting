@@ -21,17 +21,15 @@ import com.bytequay.agent.core.ResolveApprovalCommand;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.store.AgentApprovalStore;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
+import com.bytequay.agent.spi.QuestionToolInput;
 import com.bytequay.core.domain.AssistantItem;
 import com.bytequay.core.domain.AssistantReceipt.Fix;
 import com.bytequay.core.domain.AssistantReceipt.Operation;
 import com.bytequay.core.domain.UserWords;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.base.Splitter;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
-import com.google.common.collect.Streams;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -56,13 +54,11 @@ final class AssistantApprovals
 
     private final AgentApprovalStore approvals;
     private final AgentApprovalService approvalService;
-    private final ObjectMapper mapper;
 
-    AssistantApprovals(AgentApprovalStore approvals, AgentApprovalService approvalService, ObjectMapper mapper)
+    AssistantApprovals(AgentApprovalStore approvals, AgentApprovalService approvalService)
     {
         this.approvals = requireNonNull(approvals, "approvals is null");
         this.approvalService = requireNonNull(approvalService, "approvalService is null");
-        this.mapper = requireNonNull(mapper, "mapper is null");
     }
 
     /** A card is answered by words only while it waits, and only when it was asked before the message, which saw it. */
@@ -169,19 +165,13 @@ final class AssistantApprovals
     private record Offered(List<String> options, boolean multiSelect) {}
 
     /** The card's questions; none when its input has another shape. */
-    private Map<String, Offered> questions(String detail)
+    private static Map<String, Offered> questions(String detail)
     {
-        try {
-            Map<String, Offered> questions = new LinkedHashMap<>();
-            for (JsonNode question : Optional.ofNullable(mapper.readTree(detail)).map(input -> input.path("questions")).orElse(mapper.missingNode())) {
-                List<String> options = Streams.stream(question.path("options")).map(option -> option.path("label").asText("")).toList();
-                questions.put(question.path("question").asText(""), new Offered(options, question.path("multiSelect").asBoolean(false)));
-            }
-            return questions;
+        Map<String, Offered> questions = new LinkedHashMap<>();
+        for (QuestionToolInput.Question question : QuestionToolInput.parse(detail).questions()) {
+            questions.put(question.question(), new Offered(question.options().stream().map(QuestionToolInput.Option::label).toList(), question.multiSelect()));
         }
-        catch (JsonProcessingException unreadable) {
-            return ImmutableMap.of();
-        }
+        return questions;
     }
 
     /** The card's question a call names, by its whole text or by the clipped text the read tool showed. */
