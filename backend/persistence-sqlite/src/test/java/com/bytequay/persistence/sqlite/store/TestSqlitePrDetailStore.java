@@ -132,21 +132,6 @@ class TestSqlitePrDetailStore
     }
 
     @Test
-    void discussionPagesAreNewestFirstAndKeepStableIdentities()
-    {
-        for (int index = 0; index < 5; index++) {
-            store.recordLocalTimelineEvent(hostingRepositoryId, PULL_REQUEST.number(), new PrTimelineEvent(null, "commented", "alice", NOW.plusSeconds(index), "Comment " + index,
-                    Optional.of("companion-test-" + index)));
-        }
-        var first = store.timelinePage(prId, 0, 2);
-        var second = store.timelinePage(prId, 1, 2);
-        assertThat(first).extracting(entry -> entry.event().body()).containsExactly("Comment 4", "Comment 3");
-        assertThat(second).extracting(entry -> entry.event().body()).containsExactly("Comment 2", "Comment 1");
-        assertThat(store.timelinePage(prId, 0, 2)).extracting(entry -> entry.id()).containsExactlyElementsOf(first.stream().map(entry -> entry.id()).toList());
-        assertThat(store.timelinePage(prId, 3, 2)).isEmpty();
-    }
-
-    @Test
     void recordsSuccessfulGroupValidationsIndependentlyAndDoesNotValidateLocalPatches()
     {
         StoredPrDetail original = detail(ImmutableList.of(remote(1, NOW)));

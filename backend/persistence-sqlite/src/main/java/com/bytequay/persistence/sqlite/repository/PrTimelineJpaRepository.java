@@ -15,8 +15,6 @@ package com.bytequay.persistence.sqlite.repository;
 
 import com.bytequay.core.domain.PrTimelinePayload;
 import com.bytequay.persistence.sqlite.entity.PrTimelineEntity;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -31,8 +29,6 @@ public interface PrTimelineJpaRepository
         extends JpaRepository<PrTimelineEntity, Long>
 {
     List<PrTimelineEntity> findByPrIdOrderByTimestampAscIdAsc(Long prId);
-
-    Slice<PrTimelineEntity> findByPrIdOrderByTimestampDescIdDesc(Long prId, Pageable page);
 
     @Query("""
             SELECT e.prId AS prId, e.event AS event, e.actor AS actor, e.timestamp AS timestamp
