@@ -17,6 +17,7 @@ import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.TaskState;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.WorktreeService;
 import com.bytequay.agent.core.store.AgentTaskStore;
@@ -231,10 +232,10 @@ public class ContextSpecCheckService
             return;
         }
         Optional<ContextBuildService.TaskView> task = ended.task();
-        boolean kept = task.filter(value -> value.state().equals("OPEN") && value.mutationClaim().isEmpty()).isPresent();
+        boolean kept = task.filter(value -> value.state() == TaskState.OPEN && value.mutationClaim().isEmpty()).isPresent();
         if (!kept && !view.canStart()) {
             // An ended task whose worktree could not be removed holds the workspace until the user cleans it up.
-            if (task.filter(value -> !value.state().equals("OPEN") && value.worktreeRemovedAt().isEmpty()).isPresent()) {
+            if (task.filter(value -> value.state() != TaskState.OPEN && value.worktreeRemovedAt().isEmpty()).isPresent()) {
                 end(workspaceId, current, ContextSpecCheck.State.FAILED, Optional.of("The check's task ended with its worktree kept; clean it up in Tasks"));
             }
             return;

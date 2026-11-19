@@ -20,6 +20,7 @@ import com.bytequay.agent.core.AgentTaskDefaults;
 import com.bytequay.agent.core.EventId;
 import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.TaskState;
 import com.bytequay.agent.core.TaskWorktree;
 import com.bytequay.agent.core.TitleSource;
 import com.bytequay.agent.core.TurnId;
@@ -513,7 +514,7 @@ class TestContextSpecCheckService
     {
         when(buildStore.find(WORKSPACE)).thenReturn(Optional.of(build));
         when(builds.get(WORKSPACE)).thenReturn(new ContextBuildService.View(build.sequence(), false, Optional.of(new ContextBuildService.BuildView("CHECK", build.requestKey(),
-                TASK.toString(), "check-1", Optional.of(new ContextBuildService.TaskView(TASK.toString(), WORKSPACE, "OPEN", Optional.empty(), Optional.empty())),
+                TASK.toString(), "check-1", Optional.of(new ContextBuildService.TaskView(TASK.toString(), WORKSPACE, TaskState.OPEN, Optional.empty(), Optional.empty())),
                 Optional.empty(), 0, outcome, Optional.empty(), ImmutableList.of()))));
     }
 

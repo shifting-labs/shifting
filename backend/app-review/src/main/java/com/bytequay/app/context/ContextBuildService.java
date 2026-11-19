@@ -574,11 +574,11 @@ public class ContextBuildService
         RUNNING, SAVED, STOPPED, FAILED
     }
 
-    public record TaskView(String id, String workspaceId, String state, Optional<String> mutationClaim, Optional<Instant> worktreeRemovedAt)
+    public record TaskView(String id, String workspaceId, TaskState state, Optional<String> mutationClaim, Optional<Instant> worktreeRemovedAt)
     {
         static TaskView of(AgentTask task)
         {
-            return new TaskView(task.id().toString(), task.workspaceId().orElseThrow(), task.state().name(),
+            return new TaskView(task.id().toString(), task.workspaceId().orElseThrow(), task.state(),
                     task.worktreeMutationClaim().map(claim -> claim.kind().name()), task.worktreeRemovedAt());
         }
     }

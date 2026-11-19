@@ -293,7 +293,7 @@ class TestContextBuildService
         ContextBuildService.View settled = service.get(WORKSPACE);
 
         assertThat(settled.build().orElseThrow().outcome()).isEqualTo(ContextBuildService.Outcome.STOPPED);
-        assertThat(settled.build().orElseThrow().task().orElseThrow().state()).isEqualTo("FAILED");
+        assertThat(settled.build().orElseThrow().task().orElseThrow().state()).isEqualTo(TaskState.FAILED);
         assertThat(settled.canStart()).isTrue();
         verify(completions).abandon(any(TaskId.class), anyString());
         verify(completions, never()).complete(any());
