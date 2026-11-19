@@ -13,16 +13,14 @@
  */
 package com.bytequay.app.web;
 
+import com.bytequay.app.service.pr.AttentionPullRequest;
 import com.bytequay.app.service.pr.PullRequestRefreshService;
 import com.bytequay.app.service.pr.PullRequestRoute;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.core.domain.DiffCommit;
 import com.bytequay.core.domain.DiffFile;
 import com.bytequay.core.domain.DiffFileContent;
-import com.bytequay.core.domain.EventRead;
 import com.bytequay.core.domain.MergeResult;
-import com.bytequay.core.domain.PrActivitySummary;
-import com.bytequay.core.domain.PrCommitLine;
 import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.PullRequestCheckLog;
 import com.bytequay.core.domain.PullRequestDetail;
@@ -30,8 +28,6 @@ import com.bytequay.core.domain.PullRequestDetailRefresh;
 import com.bytequay.core.domain.PullRequestPage;
 import com.bytequay.core.domain.RepoUser;
 import com.bytequay.core.domain.RepositoryLabel;
-import com.fasterxml.jackson.annotation.JsonUnwrapped;
-import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -45,15 +41,11 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.request.WebRequest;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 import static com.google.common.base.Preconditions.checkArgument;
-import static com.google.common.collect.ImmutableList.toImmutableList;
-import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
 
 @RestController
@@ -81,44 +73,8 @@ public class PullRequestController
         if (workspaceId == null && request.checkNotModified(pullRequests.attentionVersion())) {
             return null;
         }
-        List<PullRequest> candidates = workspaceId == null ? pullRequests.listAttentionCandidates() : pullRequests.listWorkspaceAttentionCandidates(workspaceId);
-        // A workspace's own list opens through that workspace; the shared list names each row's route.
-        Map<Long, PullRequestRoute> routes = workspaceId == null ? pullRequests.attentionRoutes(candidates) : ImmutableMap.of();
-        PullRequestRoute none = PullRequestRoute.of(null, null);
-        Map<Long, String> avatars = pullRequests.findCachedAuthorAvatarUrls(candidates.stream().map(PullRequest::id).collect(toImmutableSet()));
-        Map<Long, String> heads = pullRequests.findCachedHeadShas(candidates.stream().map(PullRequest::id).collect(toImmutableSet()));
-        Map<Long, PrActivitySummary> activities = pullRequests.findCachedLatestActivities(candidates);
-        Map<Long, Instant> attentionActivities = pullRequests.findCachedAttentionActivities(candidates);
-        Map<Long, List<PrCommitLine>> commits = pullRequests.findCachedCommitsSinceReview(candidates);
-        Map<Long, List<String>> failingChecks = pullRequests.findCachedFailingChecks(candidates);
-        Set<Long> mentioned = pullRequests.findMentioned(candidates);
-        Map<Long, EventRead> mentionReads = pullRequests.findReads(candidates.stream().filter(pr -> mentioned.contains(pr.id())).toList());
-        return candidates.stream()
-                .map(pullRequest -> new AttentionPullRequest(pullRequest, heads.get(pullRequest.id()), avatars.get(pullRequest.id()), activities.get(pullRequest.id()),
-                        attentionActivities.get(pullRequest.id()), commits.getOrDefault(pullRequest.id(), ImmutableList.of()),
-                        failingChecks.getOrDefault(pullRequest.id(), ImmutableList.of()), mentioned.contains(pullRequest.id()), mentionReads.get(pullRequest.id()),
-                        routes.getOrDefault(pullRequest.id(), none).workspaceId().orElse(null),
-                        routes.getOrDefault(pullRequest.id(), none).accountId().stream().boxed().findFirst().orElse(null)))
-                .collect(toImmutableList());
+        return pullRequests.attention(Optional.ofNullable(workspaceId));
     }
-
-    /**
-     * A pull request as Needs attention draws it, with the cached facts its card details: nothing here reads the provider. Its attention
-     * activity is the latest that ends an acknowledgment. A hosted request names the watched workspace or the account it opens through.
-     */
-    public record AttentionPullRequest(
-            @JsonUnwrapped PullRequest pullRequest,
-            String headSha,
-            String authorAvatarUrl,
-            PrActivitySummary latestActivity,
-            Instant attentionActivityAt,
-            List<PrCommitLine> commitsSinceReview,
-            List<String> failingChecks,
-            boolean mentioned,
-            // What the mention's newest activity says, once read: an alert waits for it, and none is sent when it asks nothing.
-            EventRead mentionRead,
-            String workspaceId,
-            Long accountId) {}
 
     @GetMapping("/prs/stored")
     public Optional<PullRequest> stored(@RequestParam("repo") String repo, @RequestParam("number") int number, PullRequestRoute route)

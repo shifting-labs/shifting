@@ -705,6 +705,8 @@ class TestPullRequestRefreshControllers
     {
         PullRequestService service = mock(PullRequestService.class);
         when(service.prepareRead(any(PullRequestRoute.class), anyString(), anyInt())).thenAnswer(call -> read(call.getArgument(1), call.getArgument(2)));
+        // The rows are built from the cached reads stubbed in each test.
+        when(service.attention(any())).thenCallRealMethod();
         return service;
     }
 

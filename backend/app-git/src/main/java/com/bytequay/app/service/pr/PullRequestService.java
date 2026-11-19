@@ -215,6 +215,30 @@ public class PullRequestService
         return writes.current(ATTENTION_TABLES) + "-" + Objects.hash(login, mentions, stamped);
     }
 
+    /** The Needs attention rows, each with the cached facts its card shows; nothing here reads the provider. */
+    public List<AttentionPullRequest> attention(Optional<String> workspaceId)
+    {
+        List<PullRequest> candidates = workspaceId.map(this::listWorkspaceAttentionCandidates).orElseGet(this::listAttentionCandidates);
+        // A workspace's own list opens through that workspace; the shared list names each row's route.
+        Map<Long, PullRequestRoute> routes = workspaceId.isEmpty() ? attentionRoutes(candidates) : ImmutableMap.of();
+        PullRequestRoute none = PullRequestRoute.of(null, null);
+        Map<Long, String> avatars = findCachedAuthorAvatarUrls(candidates.stream().map(PullRequest::id).collect(toImmutableSet()));
+        Map<Long, String> heads = findCachedHeadShas(candidates.stream().map(PullRequest::id).collect(toImmutableSet()));
+        Map<Long, PrActivitySummary> activities = findCachedLatestActivities(candidates);
+        Map<Long, Instant> attentionActivities = findCachedAttentionActivities(candidates);
+        Map<Long, List<PrCommitLine>> commits = findCachedCommitsSinceReview(candidates);
+        Map<Long, List<String>> failingChecks = findCachedFailingChecks(candidates);
+        Set<Long> mentioned = findMentioned(candidates);
+        Map<Long, EventRead> mentionReads = findReads(candidates.stream().filter(pr -> mentioned.contains(pr.id())).toList());
+        return candidates.stream()
+                .map(pullRequest -> new AttentionPullRequest(pullRequest, heads.get(pullRequest.id()), avatars.get(pullRequest.id()), activities.get(pullRequest.id()),
+                        attentionActivities.get(pullRequest.id()), commits.getOrDefault(pullRequest.id(), ImmutableList.of()),
+                        failingChecks.getOrDefault(pullRequest.id(), ImmutableList.of()), mentioned.contains(pullRequest.id()), mentionReads.get(pullRequest.id()),
+                        routes.getOrDefault(pullRequest.id(), none).workspaceId().orElse(null),
+                        routes.getOrDefault(pullRequest.id(), none).accountId().stream().boxed().findFirst().orElse(null)))
+                .collect(toImmutableList());
+    }
+
     public List<PullRequest> listAttentionCandidates()
     {
         List<PullRequest> candidates = store.findAttentionCandidates();
