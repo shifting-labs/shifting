@@ -53,7 +53,6 @@ import static com.bytequay.app.repository.github.GitHubApiSupport.requirePat;
 import static com.bytequay.app.repository.github.GitHubApiSupport.translating;
 import static com.bytequay.app.repository.github.GitHubRateLimitException.isRateLimit;
 import static com.bytequay.core.hosting.HostingServer.GITHUB_COM;
-import static com.bytequay.core.hosting.TeamIdentity.mentions;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
@@ -457,13 +456,7 @@ public class GitHubTeamActivityClient
                 return;
             }
             List<Long> direct = new ArrayList<>(explicitInteractions);
-            boolean review = kind.equals("PR_REVIEWED");
-            identity.members().forEach((memberId, login) -> {
-                if (memberId != identity.viewerId() && ((actorId == memberId && (mentions(body, identity.viewerLogin()) || review && authorId == identity.viewerId()))
-                        || actorId == identity.viewerId() && (mentions(body, login) || review && authorId == memberId))) {
-                    direct.add(memberId);
-                }
-            });
+            direct.addAll(identity.directInteractions(actorId, body, kind.equals("PR_REVIEWED") ? Optional.of(authorId) : Optional.empty()));
             if (!identity.members().containsKey(actorId) && !identity.members().containsKey(authorId) && direct.isEmpty() && actorId != identity.viewerId()) {
                 return;
             }

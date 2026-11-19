@@ -41,7 +41,6 @@ import java.util.function.Supplier;
 import static com.bytequay.core.hosting.HostingFailure.Kind.MISSING_OR_INACCESSIBLE;
 import static com.bytequay.core.hosting.HostingFailure.Kind.RATE_LIMITED;
 import static com.bytequay.core.hosting.HostingProvider.GITLAB;
-import static com.bytequay.core.hosting.TeamIdentity.mentions;
 import static com.bytequay.integration.gitlab.impl.GitLabHttpClient.encode;
 import static java.util.Objects.requireNonNull;
 
@@ -130,15 +129,8 @@ public final class GitLabTeamActivityReader
         Optional<User> author = authors.getOrDefault(subject.orElseThrow(), Optional.empty());
         long actorId = event.author().id();
         String body = Optional.ofNullable(event.note()).map(Note::body).orElse("");
-        boolean review = kind.orElseThrow().equals("PR_REVIEWED");
         long authorId = author.map(User::id).orElse(0L);
-        List<Long> direct = new ArrayList<>();
-        identity.members().forEach((memberId, login) -> {
-            if (memberId != identity.viewerId() && (actorId == memberId && (mentions(body, identity.viewerLogin()) || review && authorId == identity.viewerId())
-                    || actorId == identity.viewerId() && (mentions(body, login) || review && authorId == memberId))) {
-                direct.add(memberId);
-            }
-        });
+        List<Long> direct = identity.directInteractions(actorId, body, kind.orElseThrow().equals("PR_REVIEWED") ? Optional.of(authorId) : Optional.empty());
         String url = (request ? GITLAB.pullRequestUrl(access.server().webBaseUrl(), repository, number) : GITLAB.issueUrl(access.server().webBaseUrl(), repository, number))
                 .toString();
         return Optional.of(new TeamActivityEvent("gitlab-event:" + event.id(), kind.orElseThrow(), actorId, event.author().username(), repository, number,

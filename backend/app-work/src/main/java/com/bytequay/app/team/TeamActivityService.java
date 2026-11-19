@@ -60,7 +60,6 @@ import java.util.function.Predicate;
 import java.util.stream.IntStream;
 
 import static com.bytequay.core.hosting.TeamActivityReader.LOOK_BACK;
-import static com.bytequay.core.hosting.TeamIdentity.mentions;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Comparator.naturalOrder;
 import static java.util.Objects.requireNonNull;
@@ -269,15 +268,7 @@ public class TeamActivityService
                         if (actorId == null || review.remoteId() == null || review.submittedAt() == null || review.state().equalsIgnoreCase("pending")) {
                             continue;
                         }
-                        List<Long> direct = new ArrayList<>();
-                        String body = Optional.ofNullable(review.body()).orElse("");
-                        identity.members().forEach((memberId, login) -> {
-                            if (memberId != identity.viewerId() && (actorId.equals(memberId)
-                                    && (mentions(body, identity.viewerLogin()) || subject.subjectAuthorId().filter(id -> id == identity.viewerId()).isPresent())
-                                    || actorId == identity.viewerId() && (mentions(body, login) || subject.subjectAuthorId().filter(id -> id.equals(memberId)).isPresent()))) {
-                                direct.add(memberId);
-                            }
-                        });
+                        List<Long> direct = identity.directInteractions(actorId, Optional.ofNullable(review.body()).orElse(""), subject.subjectAuthorId());
                         cached.add(new TeamActivityEvent("review:" + review.remoteId(), "PR_REVIEWED", actorId, review.login(), subject.repository(), subject.number(),
                                 subject.title(), subject.url(), review.submittedAt(), subject.subjectAuthorId(), subject.subjectAuthorLogin(), "CACHED_DETAIL", direct));
                     }

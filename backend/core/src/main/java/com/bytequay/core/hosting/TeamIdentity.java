@@ -15,8 +15,12 @@ package com.bytequay.core.hosting;
 
 import com.google.common.collect.ImmutableMap;
 
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Pattern;
+
+import static com.google.common.collect.ImmutableList.toImmutableList;
 
 /**
  * The viewer and the people they follow, by the provider's user ids, so observations can name who interacted with whom.
@@ -28,6 +32,22 @@ public record TeamIdentity(long viewerId, String viewerLogin, Map<Long, String> 
     public TeamIdentity
     {
         members = ImmutableMap.copyOf(members);
+    }
+
+    /**
+     * The members, other than the viewer, whom one event connects directly with the viewer: the member mentions the viewer or
+     * reviews the viewer's pull request, or the viewer mentions the member or reviews the member's pull request.
+     *
+     * @param reviewedAuthorId for a review, the author of the reviewed pull request; empty for any other event
+     */
+    public List<Long> directInteractions(long actorId, String body, Optional<Long> reviewedAuthorId)
+    {
+        return members.entrySet().stream()
+                .filter(member -> member.getKey() != viewerId
+                        && (actorId == member.getKey() && (mentions(body, viewerLogin) || reviewedAuthorId.filter(id -> id == viewerId).isPresent())
+                        || actorId == viewerId && (mentions(body, member.getValue()) || reviewedAuthorId.filter(member.getKey()::equals).isPresent())))
+                .map(Map.Entry::getKey)
+                .collect(toImmutableList());
     }
 
     /** Whether {@code body} mentions {@code login} as {@code @login}. */
