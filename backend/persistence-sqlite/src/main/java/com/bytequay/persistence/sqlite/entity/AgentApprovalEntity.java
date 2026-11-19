@@ -18,6 +18,7 @@ import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.ApprovalDecision;
 import com.bytequay.agent.core.ApprovalRequest;
 import com.bytequay.core.domain.RuleAuthorization;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.google.common.collect.ImmutableMap;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -27,6 +28,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 
 import static com.bytequay.persistence.sqlite.entity.JsonGuard.AGENT;
@@ -36,6 +38,8 @@ import static com.bytequay.persistence.sqlite.entity.JsonGuard.AGENT;
 public class AgentApprovalEntity
         extends AssignedIdEntity<String>
 {
+    private static final TypeReference<Map<String, String>> ANSWERS = new TypeReference<>() {};
+
     @Id
     private String id;
 
@@ -65,6 +69,10 @@ public class AgentApprovalEntity
     @Column(columnDefinition = "TEXT")
     private String authorizationJson;
 
+    // What the user picked when the request was a question, keyed by each question's text; a row from before it was kept has none.
+    @Column(columnDefinition = "TEXT")
+    private String answersJson;
+
     @Enumerated(EnumType.STRING)
     private AgentEventPayload.ApprovalOutcome outcome;
 
@@ -86,6 +94,7 @@ public class AgentApprovalEntity
             entity.resolvedAt = value.resolvedAt();
             entity.timedOut = value.timedOut();
             entity.authorizationJson = authorizationJson(value);
+            entity.answersJson = answersJson(value);
         });
         entity.outcome = approval.outcome().orElse(null);
         return entity;
@@ -96,12 +105,17 @@ public class AgentApprovalEntity
         return decision.authorization().map(authorization -> AGENT.write(authorization, "rule authorization")).orElse(null);
     }
 
+    public static String answersJson(ApprovalDecision decision)
+    {
+        return decision.answers().isEmpty() ? null : AGENT.write(decision.answers(), "question answers");
+    }
+
     public AgentApproval toDomain()
     {
         ApprovalRequest request = AGENT.read(requestJson, ApprovalRequest.class, "approval request");
         Optional<ApprovalDecision> approvalDecision = Optional.ofNullable(decision)
                 .map(value -> new ApprovalDecision(request.id(), value, Optional.ofNullable(scopedPermission), Boolean.TRUE.equals(forTask),
-                        ImmutableMap.of(), resolvedAt, timedOut,
+                        answersJson == null ? ImmutableMap.of() : AGENT.read(answersJson, ANSWERS, "question answers"), resolvedAt, timedOut,
                         Optional.ofNullable(authorizationJson).map(json -> AGENT.read(json, RuleAuthorization.class, "rule authorization"))));
         return new AgentApproval(request, approvalDecision, Optional.ofNullable(outcome));
     }

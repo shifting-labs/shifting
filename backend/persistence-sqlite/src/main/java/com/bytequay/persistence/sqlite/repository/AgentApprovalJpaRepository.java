@@ -37,6 +37,7 @@ public interface AgentApprovalJpaRepository
                 approval.resolvedAt = :resolvedAt,
                 approval.timedOut = :timedOut,
                 approval.authorizationJson = :authorizationJson,
+                approval.answersJson = :answersJson,
                 approval.outcome = :outcome
             WHERE approval.id = :id
                 AND approval.decision IS NULL
@@ -49,6 +50,7 @@ public interface AgentApprovalJpaRepository
             Instant resolvedAt,
             boolean timedOut,
             String authorizationJson,
+            String answersJson,
             AgentEventPayload.ApprovalOutcome outcome);
 
     List<AgentApprovalEntity> findByTurnIdAndDecisionIsNullOrderByRequestedAtAscIdAsc(String turnId);

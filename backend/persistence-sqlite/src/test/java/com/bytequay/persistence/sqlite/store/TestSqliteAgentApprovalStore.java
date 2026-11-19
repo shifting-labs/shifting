@@ -107,6 +107,20 @@ class TestSqliteAgentApprovalStore
     }
 
     @Test
+    void keepsWhatTheUserAnsweredAQuestionWith()
+    {
+        AgentApproval pending = approval(TurnId.random(), NOW, ApprovalId.random());
+        approvals.insert(pending);
+        ApprovalDecision answered = new ApprovalDecision(pending.request().id(), ApprovalDecision.Decision.ALLOW, Optional.empty(), false,
+                ImmutableMap.of("Keep the old API?", "Keep it, and mark it deprecated"), NOW.plusSeconds(1), false);
+
+        assertThat(approvals.resolve(pending.request().id(), answered, AgentEventPayload.ApprovalOutcome.ALLOWED)).isTrue();
+
+        assertThat(approvals.find(pending.request().id()).flatMap(AgentApproval::decision).map(ApprovalDecision::answers))
+                .contains(ImmutableMap.of("Keep the old API?", "Keep it, and mark it deprecated"));
+    }
+
+    @Test
     void retainsTheExactRuleRevisionOnInsertedAndResolvedAllowances()
     {
         for (boolean alreadyResolved : ImmutableList.of(false, true)) {

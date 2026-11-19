@@ -204,7 +204,7 @@ public final class DefaultAgentApprovalService
             if (approval.pending()) {
                 requireTurnAcceptsDecision(approval);
             }
-            // ponytail: answers ride the waiting future only; the store keeps the outcome, which is all a reload shows.
+            // The answers ride the waiting future to the agent and are kept with the outcome, so a story can say what the user decided.
             ApprovalDecision decision = new ApprovalDecision(
                     command.approvalId(),
                     command.decision(),

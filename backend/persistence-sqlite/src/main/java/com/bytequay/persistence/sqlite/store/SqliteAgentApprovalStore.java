@@ -81,6 +81,7 @@ public class SqliteAgentApprovalStore
                     decision.resolvedAt(),
                     decision.timedOut(),
                     AgentApprovalEntity.authorizationJson(decision),
+                    AgentApprovalEntity.answersJson(decision),
                     outcome) == 1;
         }
         catch (DataAccessException e) {
