@@ -16,7 +16,6 @@ package com.bytequay.app.cherrypick;
 import com.bytequay.agent.core.AgentCompletionService;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskDefaults;
-import com.bytequay.agent.core.AgentTaskNotFoundException;
 import com.bytequay.agent.core.AgentTaskService;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnService;
@@ -890,14 +889,9 @@ public class CherryPickExecutionService
         RepositoryIdentity selectedRepository = repositoryIdentity(workspaceRepositories.requireReadyRepository(workspaceId).selectedRepository());
         RepositoryIdentity repository = repositoryIdentity(execution.workspace().physicalRepository());
         requireSelectedRepository(selectedRepository, repository, CherryPickConflictException::new);
-        AgentTask task;
-        try {
-            task = tasks.get(taskId);
-        }
-        catch (AgentTaskNotFoundException ignored) {
-            task = createOrGet(tasks, taskId, () -> tasks.create(new CreateAgentTaskCommand(taskId, workspaceId, new AgentLaneId(execution.workspace().laneId()),
-                    repository, execution.range().initialTargetSha(), execution.workspace().workBranch(), "Cherry-pick task " + taskId, defaults)));
-        }
+        AgentTask task = tasks.find(taskId).orElseGet(() -> createOrGet(tasks, taskId, () -> tasks.create(new CreateAgentTaskCommand(taskId, workspaceId,
+                new AgentLaneId(execution.workspace().laneId()), repository, execution.range().initialTargetSha(), execution.workspace().workBranch(),
+                "Cherry-pick task " + taskId, defaults))));
         return requireAgentTask(execution, task, repository);
     }
 

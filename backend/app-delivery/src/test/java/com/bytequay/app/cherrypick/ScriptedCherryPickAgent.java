@@ -95,6 +95,7 @@ final class ScriptedCherryPickAgent
         doAnswer(call -> prepare(call.getArgument(0))).when(tasks).create(any(CreateAgentTaskCommand.class));
         doAnswer(call -> prepare(call.getArgument(0))).when(tasks).prepare(any(CreateAgentTaskCommand.class));
         doAnswer(call -> get(call.<TaskId>getArgument(0))).when(tasks).get(any(TaskId.class));
+        doAnswer(call -> find(call.<TaskId>getArgument(0))).when(tasks).find(any(TaskId.class));
         doAnswer(call -> getInteractive(call.getArgument(0), call.getArgument(1))).when(tasks).getInteractive(anyString(), any(TaskId.class));
         doAnswer(call -> updateDefaults(call.getArgument(0))).when(tasks).updateDefaults(any(UpdateAgentTaskDefaultsCommand.class));
         doAnswer(call -> rename(call.getArgument(0))).when(tasks).rename(any(RenameAgentTaskCommand.class));
@@ -187,10 +188,12 @@ final class ScriptedCherryPickAgent
 
     AgentTask get(TaskId taskId)
     {
-        if (task == null || !task.id().equals(taskId)) {
-            throw new AgentTaskNotFoundException(taskId);
-        }
-        return task;
+        return find(taskId).orElseThrow(() -> new AgentTaskNotFoundException(taskId));
+    }
+
+    private Optional<AgentTask> find(TaskId taskId)
+    {
+        return Optional.ofNullable(task).filter(value -> value.id().equals(taskId));
     }
 
     private AgentTask getInteractive(String workspaceId, TaskId taskId)

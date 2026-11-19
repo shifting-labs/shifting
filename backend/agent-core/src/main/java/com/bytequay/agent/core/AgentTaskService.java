@@ -14,6 +14,7 @@
 package com.bytequay.agent.core;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
@@ -72,6 +73,9 @@ public interface AgentTaskService
      * @throws AgentTaskNotFoundException when the task does not exist
      */
     AgentTask get(TaskId taskId);
+
+    /** As {@link #get}, empty when the task does not exist. */
+    Optional<AgentTask> find(TaskId taskId);
 
     /**
      * Returns an interactive task only when it belongs to the expected workspace.

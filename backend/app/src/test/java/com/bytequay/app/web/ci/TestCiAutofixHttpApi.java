@@ -14,7 +14,6 @@
 package com.bytequay.app.web.ci;
 
 import com.bytequay.agent.core.AgentMetricsService;
-import com.bytequay.agent.core.AgentTaskNotFoundException;
 import com.bytequay.agent.core.AgentTaskService;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
@@ -219,7 +218,7 @@ class TestCiAutofixHttpApi
         TaskId taskId = TaskId.random();
         CiAutofixRun preparing = run().assignAgentTask(taskId.toString(), NOW.plusSeconds(1));
         when(service.get(preparing.id())).thenReturn(preparing);
-        when(tasks.get(taskId)).thenThrow(new AgentTaskNotFoundException(taskId));
+        when(tasks.find(taskId)).thenReturn(Optional.empty());
 
         mvc.perform(get("/api/ci-autofix/runs/{runId}", preparing.id())
                         .header(AgentController.SESSION_HEADER, SESSION))

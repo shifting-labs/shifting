@@ -176,6 +176,13 @@ public final class DefaultAgentTaskService
     }
 
     @Override
+    public Optional<AgentTask> find(TaskId taskId)
+    {
+        requireNonNull(taskId, "taskId is null");
+        return taskStore.find(taskId);
+    }
+
+    @Override
     public AgentTask getInteractive(String workspaceId, TaskId taskId)
     {
         checkWorkspaceId(workspaceId);

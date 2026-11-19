@@ -15,7 +15,6 @@ package com.bytequay.app.web.ci;
 
 import com.bytequay.agent.core.AgentMetricsService;
 import com.bytequay.agent.core.AgentTask;
-import com.bytequay.agent.core.AgentTaskNotFoundException;
 import com.bytequay.agent.core.AgentTaskService;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
@@ -94,22 +93,12 @@ public class CiAutofixController
     {
         Optional<AgentTask> task = run.agentTaskId()
                 .map(TaskId::valueOf)
-                .flatMap(this::findTask);
+                .flatMap(taskService::find);
         return CiAutofixHttpModels.run(
                 run,
                 task.map(value -> metricsService.taskTotals(value.id())),
                 task.flatMap(value -> value.taskWorktree().map(worktree -> worktree.generatedBranch())),
                 service.canMessage(run));
-    }
-
-    private Optional<AgentTask> findTask(TaskId taskId)
-    {
-        try {
-            return Optional.of(taskService.get(taskId));
-        }
-        catch (AgentTaskNotFoundException ignored) {
-            return Optional.empty();
-        }
     }
 
     public record MessageRequest(String message, Optional<String> expectedTurnId) {}
