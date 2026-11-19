@@ -140,10 +140,7 @@ public class WorkItemService
             }
             requireRevision(item, expectedRevision);
             Instant now = clock.instant();
-            WorkItem next = new WorkItem(item.id(), item.workspaceId(), item.title(), item.kind(), item.acceptanceCriteria(), item.completionRule(),
-                    item.state(), item.revision() + 1, item.links(), ImmutableList.<WorkItemEvent>builder().addAll(item.history())
-                            .add(new WorkItemEvent(UUID.randomUUID().toString(), "", "CONTEXT_UPDATED", summary, now)).build(), item.createdAt(), now,
-                    item.priority(), item.blockedBy(), item.epicId(), item.epicRank(), contextLinks);
+            WorkItem next = item.withContextLinks(contextLinks).revised(now, new WorkItemEvent(UUID.randomUUID().toString(), "", "CONTEXT_UPDATED", summary, now));
             update(next, item.revision());
             return view(next);
         });
@@ -276,10 +273,7 @@ public class WorkItemService
             items.findByIdentity(source.identity()).ifPresent(owner -> checkArgument(owner.id().equals(id), "Source belongs to another work item"));
             if (item.links().stream().noneMatch(link -> link.identity().equals(source.identity()))) {
                 Instant now = clock.instant();
-                WorkItem updated = new WorkItem(id, workspaceId, item.title(), item.kind(), item.acceptanceCriteria(), item.completionRule(), item.state(),
-                        item.revision() + 1, ImmutableList.<WorkItemLink>builder().addAll(item.links()).add(source).build(), item.history(), item.createdAt(), now,
-                        item.priority(), item.blockedBy(), item.epicId(), item.epicRank(), item.contextLinks());
-                update(updated, item.revision());
+                update(item.withLinks(ImmutableList.<WorkItemLink>builder().addAll(item.links()).add(source).build()).revised(now), item.revision());
             }
             record(workspaceId, id, operationId + ":settled", "PUBLISHED", "Linked " + source.reference().label());
             return view(requireItem(workspaceId, id));
@@ -310,10 +304,8 @@ public class WorkItemService
                 return null;
             }
             Instant now = clock.instant();
-            update(new WorkItem(id, workspaceId, item.title(), item.kind(), item.acceptanceCriteria(), item.completionRule(), WorkItem.State.DONE,
-                    item.revision() + 1, item.links(), ImmutableList.<WorkItemEvent>builder().addAll(item.history())
-                            .add(new WorkItemEvent("delivered:" + item.revision(), "", "DELIVERED", deliveryText(pulls), now)).build(), item.createdAt(), now,
-                    item.priority(), item.blockedBy(), item.epicId(), item.epicRank(), item.contextLinks()), item.revision());
+            update(item.withState(WorkItem.State.DONE).revised(now, new WorkItemEvent("delivered:" + item.revision(), "", "DELIVERED", deliveryText(pulls), now)),
+                    item.revision());
             return null;
         });
     }
@@ -326,11 +318,7 @@ public class WorkItemService
                 return null;
             }
             Instant now = clock.instant();
-            WorkItem updated = new WorkItem(id, workspaceId, item.title(), item.kind(), item.acceptanceCriteria(), item.completionRule(), item.state(),
-                    item.revision() + 1, item.links(), ImmutableList.<WorkItemEvent>builder().addAll(item.history())
-                            .add(new WorkItemEvent(operationId, "", action, detail, now)).build(), item.createdAt(), now, item.priority(), item.blockedBy(),
-                    item.epicId(), item.epicRank(), item.contextLinks());
-            update(updated, item.revision());
+            update(item.revised(now, new WorkItemEvent(operationId, "", action, detail, now)), item.revision());
             return null;
         });
     }
@@ -425,18 +413,13 @@ public class WorkItemService
                 }
             }
             Instant now = clock.instant();
-            WorkItem updated = new WorkItem(id, workspaceId, title, item.kind(), criteria, rule, state, item.revision() + 1, item.links(),
-                    ImmutableList.<WorkItemEvent>builder().addAll(item.history())
-                            .add(new WorkItemEvent(command.operationId(), command.toString(), command.action().name(), detail, now)).build(), item.createdAt(), now,
-                    priority, blockedBy, item.epicId(), item.epicRank(), item.contextLinks());
+            WorkItem updated = item.withScope(title, criteria, rule).withState(state).withPriority(priority).withBlockedBy(blockedBy)
+                    .revised(now, new WorkItemEvent(command.operationId(), command.toString(), command.action().name(), detail, now));
             update(updated, item.revision());
             for (WorkItem dependent : released) {
-                update(new WorkItem(dependent.id(), workspaceId, dependent.title(), dependent.kind(), dependent.acceptanceCriteria(),
-                        dependent.completionRule(), dependent.state(), dependent.revision() + 1, dependent.links(), ImmutableList.<WorkItemEvent>builder()
-                                .addAll(dependent.history()).add(new WorkItemEvent(command.operationId() + ":" + dependent.id(), "", "UNBLOCK",
-                                        "No longer waits on " + title + ", which was dropped: " + detail, now)).build(),
-                        dependent.createdAt(), now, dependent.priority(), dependent.blockedBy().stream().filter(value -> !value.equals(id))
-                        .collect(toImmutableList()), dependent.epicId(), dependent.epicRank(), dependent.contextLinks()), dependent.revision());
+                update(dependent.withBlockedBy(dependent.blockedBy().stream().filter(value -> !value.equals(id)).collect(toImmutableList()))
+                        .revised(now, new WorkItemEvent(command.operationId() + ":" + dependent.id(), "", "UNBLOCK",
+                                "No longer waits on " + title + ", which was dropped: " + detail, now)), dependent.revision());
             }
             return view(updated);
         });
@@ -455,9 +438,7 @@ public class WorkItemService
             for (int rank = 0; rank < ids.size(); rank++) {
                 WorkItem item = work.get(ids.get(rank));
                 if (item.epicRank() != rank) {
-                    WorkItem moved = new WorkItem(item.id(), workspaceId, item.title(), item.kind(), item.acceptanceCriteria(), item.completionRule(),
-                            item.state(), item.revision() + 1, item.links(), item.history(), item.createdAt(), now, item.priority(), item.blockedBy(),
-                            item.epicId(), rank, item.contextLinks());
+                    WorkItem moved = item.withEpic(item.epicId(), rank).revised(now);
                     update(moved, item.revision());
                     item = moved;
                 }
@@ -525,10 +506,8 @@ public class WorkItemService
             epicRank = nextEpicRank(item.workspaceId(), epicId);
         }
         Instant now = clock.instant();
-        WorkItem next = new WorkItem(item.id(), item.workspaceId(), item.title(), item.kind(), item.acceptanceCriteria(), item.completionRule(), state,
-                item.revision() + 1, linked, ImmutableList.<WorkItemEvent>builder().addAll(item.history())
-                        .add(new WorkItemEvent(UUID.randomUUID().toString(), "", "LINKED", reason, now)).build(), item.createdAt(), now,
-                item.priority(), item.blockedBy(), epicId, epicRank, item.contextLinks());
+        WorkItem next = item.withState(state).withLinks(linked).withEpic(epicId, epicRank)
+                .revised(now, new WorkItemEvent(UUID.randomUUID().toString(), "", "LINKED", reason, now));
         update(next, item.revision());
         return next;
     }
@@ -639,10 +618,8 @@ public class WorkItemService
             List<String> stopped = item.blockedBy().stream().filter(blocker -> !blockedBy.contains(blocker))
                     .map(blocker -> Optional.ofNullable(all.get(blocker)).map(WorkItem::title).orElse("removed work")).collect(toImmutableList());
             String detail = (left ? reason : "") + (stopped.isEmpty() ? "" : (left ? "\n" : "") + "No longer waits on " + String.join(", ", stopped) + ", which left the Epic");
-            WorkItem next = new WorkItem(item.id(), workspaceId, item.title(), item.kind(), item.acceptanceCriteria(), item.completionRule(), item.state(),
-                    item.revision() + 1, item.links(), ImmutableList.<WorkItemEvent>builder().addAll(item.history())
-                            .add(new WorkItemEvent(UUID.randomUUID().toString(), "", left ? "LEFT_EPIC" : "UNBLOCK", detail, now)).build(), item.createdAt(), now,
-                    item.priority(), blockedBy, epicId, left ? 0 : item.epicRank(), item.contextLinks());
+            WorkItem next = item.withBlockedBy(blockedBy).withEpic(epicId, left ? 0 : item.epicRank())
+                    .revised(now, new WorkItemEvent(UUID.randomUUID().toString(), "", left ? "LEFT_EPIC" : "UNBLOCK", detail, now));
             update(next, item.revision());
             if (left) {
                 kept.add(next);

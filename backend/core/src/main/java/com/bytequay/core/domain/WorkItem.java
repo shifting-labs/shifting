@@ -14,6 +14,8 @@
 package com.bytequay.core.domain;
 
 import com.google.common.collect.ImmutableList;
+import lombok.AccessLevel;
+import lombok.Builder;
 
 import java.time.Instant;
 import java.util.List;
@@ -32,6 +34,7 @@ import static java.util.Objects.requireNonNullElse;
  * @param epicId the canonical identity of the issue or ticket marked as the Epic the work belongs to
  * @param epicRank its place in its Epic's order, lowest first; equal places keep creation order
  */
+@Builder(builderClassName = "Draft", builderMethodName = "", toBuilder = true, access = AccessLevel.PRIVATE)
 public record WorkItem(
         String id,
         String workspaceId,
@@ -78,6 +81,53 @@ public record WorkItem(
         contextLinks = contextLinks == null ? ImmutableList.of() : ImmutableList.copyOf(contextLinks);
         checkArgument(contextLinks.stream().map(WorkItemContextLink::targetId).distinct().count() == contextLinks.size(), "duplicate contextual work item link");
         checkArgument(contextLinks.stream().noneMatch(link -> link.targetId().equals(id)), "work cannot link to itself");
+    }
+
+    /** The next revision, changed at {@code at}. */
+    public WorkItem revised(Instant at)
+    {
+        return toBuilder().revision(revision + 1).updatedAt(at).build();
+    }
+
+    /** The next revision, changed at {@code at}, with {@code event} recording the change. */
+    public WorkItem revised(Instant at, WorkItemEvent event)
+    {
+        return toBuilder().revision(revision + 1).updatedAt(at).history(ImmutableList.<WorkItemEvent>builder().addAll(history).add(event).build()).build();
+    }
+
+    public WorkItem withScope(String newTitle, String newAcceptanceCriteria, CompletionRule newCompletionRule)
+    {
+        return toBuilder().title(newTitle).acceptanceCriteria(newAcceptanceCriteria).completionRule(newCompletionRule).build();
+    }
+
+    public WorkItem withState(State newState)
+    {
+        return toBuilder().state(newState).build();
+    }
+
+    public WorkItem withPriority(Priority newPriority)
+    {
+        return toBuilder().priority(newPriority).build();
+    }
+
+    public WorkItem withLinks(List<WorkItemLink> newLinks)
+    {
+        return toBuilder().links(newLinks).build();
+    }
+
+    public WorkItem withBlockedBy(List<String> newBlockedBy)
+    {
+        return toBuilder().blockedBy(newBlockedBy).build();
+    }
+
+    public WorkItem withEpic(Optional<String> newEpicId, long newEpicRank)
+    {
+        return toBuilder().epicId(newEpicId).epicRank(newEpicRank).build();
+    }
+
+    public WorkItem withContextLinks(List<WorkItemContextLink> newContextLinks)
+    {
+        return toBuilder().contextLinks(newContextLinks).build();
     }
 
     public enum Kind { LEARN, INVESTIGATE, DEVELOP }
