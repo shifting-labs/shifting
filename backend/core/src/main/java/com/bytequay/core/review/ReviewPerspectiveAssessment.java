@@ -17,7 +17,7 @@ import com.google.common.collect.ImmutableList;
 
 import java.util.List;
 
-import static com.google.common.base.Preconditions.checkArgument;
+import static com.bytequay.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
 /** A concrete discovery question and the scope and evidence used to assess one required perspective. */
@@ -33,12 +33,12 @@ public record ReviewPerspectiveAssessment(
     public ReviewPerspectiveAssessment
     {
         requireNonNull(perspective, "perspective is null");
-        checkArgument(!requireNonNull(question, "question is null").isBlank(), "question is blank");
+        checkText(question, "question");
         responsibilities = ImmutableList.copyOf(responsibilities);
         paths = ImmutableList.copyOf(paths);
         evidenceRefs = ImmutableList.copyOf(evidenceRefs);
         requireNonNull(status, "status is null");
-        checkArgument(!requireNonNull(explanation, "explanation is null").isBlank(), "explanation is blank");
+        checkText(explanation, "explanation");
     }
 
     public enum Perspective

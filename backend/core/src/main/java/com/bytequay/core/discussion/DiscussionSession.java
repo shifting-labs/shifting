@@ -13,8 +13,8 @@
  */
 package com.bytequay.core.discussion;
 
+import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
-import static java.util.Objects.requireNonNull;
 
 /**
  * The provider conversation a discussion resumes, as the driver reported it. Its lane is the
@@ -24,8 +24,7 @@ public record DiscussionSession(int contractVersion, String providerValue)
 {
     public DiscussionSession
     {
-        requireNonNull(providerValue, "providerValue is null");
         checkArgument(contractVersion > 0, "contractVersion must be positive");
-        checkArgument(!providerValue.isBlank() && providerValue.length() <= 200, "Invalid provider session value");
+        checkText(providerValue, "providerValue", 200);
     }
 }

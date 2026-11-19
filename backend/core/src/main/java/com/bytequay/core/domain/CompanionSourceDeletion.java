@@ -16,6 +16,7 @@ package com.bytequay.core.domain;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.bytequay.core.domain.Checks.checkOptionalText;
 import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
@@ -37,7 +38,7 @@ public record CompanionSourceDeletion(UUID id, CompanionSourceRevision source, K
         requireNonNull(source, "source is null");
         requireNonNull(kind, "kind is null");
         checkText(sourceId, "sourceId", 256);
-        requireNonNull(workspaceId, "workspaceId is null").ifPresent(value -> checkText(value, "workspaceId", 256));
+        checkOptionalText(workspaceId, "workspaceId", 256);
         checkArgument(source.revision() > 0 && deletedAt >= 0, "Invalid deletion lifecycle");
         checkArgument(issuedAt == 0 && expiresAt == 0 || issuedAt >= deletedAt && expiresAt - issuedAt == RETENTION_MILLIS, "Invalid deletion lease");
         checkArgument(kind != Kind.WORKSPACE || workspaceId.filter(sourceId::equals).isPresent(), "Workspace identity differs");

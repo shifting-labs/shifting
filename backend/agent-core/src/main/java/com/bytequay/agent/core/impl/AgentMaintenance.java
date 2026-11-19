@@ -49,6 +49,8 @@ import static com.bytequay.agent.core.AgentEventOutboxEntry.pendingLifecycle;
 import static com.bytequay.agent.core.impl.SteerSettlement.queueSteerKey;
 import static com.bytequay.agent.core.impl.SteerSettlement.recordSteer;
 import static com.bytequay.agent.core.impl.SteerSettlement.restoreRefusedSteer;
+import static com.bytequay.core.domain.Checks.checkOptionalText;
+import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
@@ -234,10 +236,8 @@ public final class AgentMaintenance
     {
         requireNonNull(taskId, "taskId is null");
         checkArgument(expectedVersion >= 0, "expectedVersion is negative");
-        requireNonNull(expectedClaimLaunch, "expectedClaimLaunch is null");
-        checkArgument(!expectedClaimLaunch.isBlank(), "expectedClaimLaunch is blank");
-        requireNonNull(remainingUnverifiableLaunch, "remainingUnverifiableLaunch is null");
-        remainingUnverifiableLaunch.ifPresent(launchId -> checkArgument(!launchId.isBlank(), "remainingUnverifiableLaunch is blank"));
+        checkText(expectedClaimLaunch, "expectedClaimLaunch");
+        checkOptionalText(remainingUnverifiableLaunch, "remainingUnverifiableLaunch");
         synchronized (runtimeRegistry.taskLock(taskId)) {
             AgentTask task = taskStore.require(taskId);
             if (task.state().terminal()) {

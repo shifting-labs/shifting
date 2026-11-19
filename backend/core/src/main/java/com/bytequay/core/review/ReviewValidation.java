@@ -17,6 +17,7 @@ import com.google.common.collect.ImmutableList;
 
 import java.util.List;
 
+import static com.bytequay.core.domain.Checks.checkText;
 import static com.bytequay.core.review.ReviewCandidateValidation.Outcome.NEEDS_EVIDENCE;
 import static com.bytequay.core.review.ReviewCandidateValidation.Outcome.UNRESOLVED;
 import static com.google.common.base.Preconditions.checkArgument;
@@ -49,7 +50,7 @@ public record ReviewValidation(
         selectedFindingIds = ImmutableList.copyOf(selectedFindingIds);
         checkArgument(selectedFindingIds.size() <= MAX_SELECTED && selectedFindingIds.stream().distinct().count() == selectedFindingIds.size(),
                 "selectedFindingIds must contain at most %s unique findings", MAX_SELECTED);
-        checkArgument(!requireNonNull(selectionExplanation, "selectionExplanation is null").isBlank(), "selectionExplanation is blank");
+        checkText(selectionExplanation, "selectionExplanation");
         // Absent from validations stored before thread verdicts existed.
         threadVerdicts = threadVerdicts == null ? ImmutableList.of() : ImmutableList.copyOf(threadVerdicts);
         checkArgument(threadVerdicts.stream().map(ReviewThreadVerdict::threadId).distinct().count() == threadVerdicts.size(), "thread verdicts are duplicated");

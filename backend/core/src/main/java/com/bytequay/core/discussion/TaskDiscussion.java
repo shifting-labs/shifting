@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
@@ -78,11 +79,9 @@ public record TaskDiscussion(
     public TaskDiscussion
     {
         requireNonNull(id, "id is null");
-        requireNonNull(taskId, "taskId is null");
         requireNonNull(anchor, "anchor is null");
         requireNonNull(comment, "comment is null");
         requireNonNull(seed, "seed is null");
-        requireNonNull(providerLane, "providerLane is null");
         requireNonNull(providerModel, "providerModel is null");
         requireNonNull(sessionReference, "sessionReference is null");
         requireNonNull(createdAt, "createdAt is null");
@@ -92,8 +91,8 @@ public record TaskDiscussion(
         checkArgument(comment.isPresent() || (replyDraft.isEmpty() && replyDraftError.isEmpty()), "Only comment threads have reply drafts");
         checkArgument(replyDraft.isEmpty() || replyDraftError.isEmpty(), "A reply draft cannot also have an error");
         checkArgument(id.matches("[A-Za-z0-9._:-]{1,100}"), "Invalid discussion id");
-        checkArgument(!taskId.isBlank() && taskId.length() <= 100, "Invalid discussion task id");
-        checkArgument(!providerLane.isBlank() && providerLane.length() <= 50, "Invalid discussion lane");
+        checkText(taskId, "taskId", 100);
+        checkText(providerLane, "providerLane", 50);
         checkArgument(seed.isPresent() != comment.isPresent(), "A passage discussion stores its seed; a comment thread renders it per run");
         checkArgument(comment.map(value -> value.anchor().equals(anchor)).orElse(true), "Comment anchor mismatch");
         checkArgument(seed.map(text -> !text.isBlank() && text.length() <= MAX_SEED_CHARACTERS).orElse(true), "Seed exceeds the context budget");

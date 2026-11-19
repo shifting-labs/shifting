@@ -527,10 +527,9 @@ public record CherryPickExecution(
             checkText(head, "delivery head", 255);
             checkSha(sha, "delivery sha");
             requireNonNull(pullRequestNumber, "pullRequestNumber is null");
-            requireNonNull(pullRequestUrl, "pullRequestUrl is null");
             checkArgument(pullRequestNumber.isPresent() == pullRequestUrl.isPresent(), "pull-request delivery facts are incomplete");
             pullRequestNumber.ifPresent(value -> checkArgument(value > 0, "pullRequestNumber is not positive"));
-            pullRequestUrl.ifPresent(value -> checkText(value, "pullRequestUrl", 2048));
+            checkOptionalText(pullRequestUrl, "pullRequestUrl", 2048);
         }
 
         private static Delivery pushed(String remote, String head, String sha)

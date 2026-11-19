@@ -47,6 +47,7 @@ import java.util.stream.Stream;
 
 import static com.bytequay.app.utils.ContextText.excerpt;
 import static com.bytequay.app.utils.ContextText.unfence;
+import static com.bytequay.core.domain.Checks.checkOptionalText;
 import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
@@ -173,7 +174,7 @@ public class EpicDrafts
         {
             search = requireNonNullElse(search, Optional.<String>empty()).map(String::strip).filter(words -> !words.isEmpty());
             message = requireNonNullElse(message, Optional.empty());
-            message.ifPresent(text -> checkText(text, "message", MAX_TEXT));
+            checkOptionalText(message, "message", MAX_TEXT);
             draft = requireNonNullElse(draft, Optional.empty());
             create = requireNonNullElse(create, Optional.empty());
         }

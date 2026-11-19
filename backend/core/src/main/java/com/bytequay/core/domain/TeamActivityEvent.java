@@ -22,6 +22,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 
+import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
@@ -47,7 +48,6 @@ public record TeamActivityEvent(
 
     public TeamActivityEvent
     {
-        requireNonNull(id, "id is null");
         requireNonNull(kind, "kind is null");
         requireNonNull(actorLogin, "actorLogin is null");
         requireNonNull(repository, "repository is null");
@@ -57,7 +57,7 @@ public record TeamActivityEvent(
         requireNonNull(subjectAuthorId, "subjectAuthorId is null");
         requireNonNull(subjectAuthorLogin, "subjectAuthorLogin is null");
         requireNonNull(source, "source is null");
-        checkArgument(!id.isBlank() && id.length() <= 300, "event id must be present and bounded");
+        checkText(id, "id", 300);
         checkArgument(KINDS.contains(kind), "Unknown Team activity kind");
         checkArgument(SOURCES.contains(source), "Unknown Team activity source");
         checkArgument(actorId > 0 || actorId == 0 && kind.equals("PR_MERGED") && subjectAuthorId.isPresent(), "event actor must be identified");

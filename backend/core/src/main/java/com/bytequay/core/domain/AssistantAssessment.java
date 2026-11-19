@@ -19,6 +19,7 @@ import com.google.common.collect.ImmutableMap;
 import java.time.Instant;
 import java.util.Optional;
 
+import static com.bytequay.core.domain.Checks.checkOptionalText;
 import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
@@ -32,8 +33,7 @@ public record AssistantAssessment(String id, Optional<String> conversationId, St
     public AssistantAssessment
     {
         checkText(id, "id");
-        requireNonNull(conversationId, "conversationId is null");
-        conversationId.ifPresent(value -> checkText(value, "conversationId"));
+        checkOptionalText(conversationId, "conversationId");
         checkText(taskId, "taskId");
         checkText(fingerprint, "fingerprint");
         requireNonNull(at, "at is null");

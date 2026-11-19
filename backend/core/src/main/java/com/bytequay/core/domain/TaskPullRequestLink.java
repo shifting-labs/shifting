@@ -16,6 +16,7 @@ package com.bytequay.core.domain;
 import java.time.Instant;
 import java.util.Locale;
 
+import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
@@ -24,10 +25,9 @@ public record TaskPullRequestLink(String taskId, String repo, int number, Instan
 {
     public TaskPullRequestLink
     {
-        requireNonNull(taskId, "taskId is null");
         requireNonNull(repo, "repo is null");
         requireNonNull(linkedAt, "linkedAt is null");
-        checkArgument(!taskId.isBlank(), "taskId is blank");
+        checkText(taskId, "taskId");
         checkArgument(repo.matches("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+") && number > 0, "invalid pull request");
         repo = repo.toLowerCase(Locale.ROOT);
     }

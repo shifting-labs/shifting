@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+import static com.bytequay.core.domain.Checks.checkOptionalText;
 import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
@@ -73,7 +74,7 @@ public record WorkItem(
         checkArgument(blockedBy.stream().distinct().count() == blockedBy.size(), "duplicate blocker");
         // Work saved before Epics held work belongs to none.
         epicId = requireNonNullElse(epicId, Optional.empty());
-        epicId.ifPresent(value -> checkText(value, "epicId"));
+        checkOptionalText(epicId, "epicId");
         contextLinks = contextLinks == null ? ImmutableList.of() : ImmutableList.copyOf(contextLinks);
         checkArgument(contextLinks.stream().map(WorkItemContextLink::targetId).distinct().count() == contextLinks.size(), "duplicate contextual work item link");
         checkArgument(contextLinks.stream().noneMatch(link -> link.targetId().equals(id)), "work cannot link to itself");

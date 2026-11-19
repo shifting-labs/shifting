@@ -20,7 +20,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
-import static com.bytequay.core.domain.Checks.checkText;
+import static com.bytequay.core.domain.Checks.checkOptionalText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
@@ -48,8 +48,8 @@ public record AgentSessionContext(
         requireNonNull(scope, "scope is null");
         SessionAccess access = scope.access();
         requireNonNull(approvals, "approvals is null");
-        requireNonNull(model, "model is null").ifPresent(value -> checkText(value, "model"));
-        requireNonNull(effort, "effort is null").ifPresent(value -> checkText(value, "effort"));
+        checkOptionalText(model, "model");
+        checkOptionalText(effort, "effort");
         requireNonNull(codeQueries, "codeQueries is null");
         requireNonNull(managedInstructions, "managedInstructions is null");
         sessionTools = ImmutableList.copyOf(sessionTools);

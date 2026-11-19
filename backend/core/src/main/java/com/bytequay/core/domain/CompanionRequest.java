@@ -18,6 +18,7 @@ import com.google.common.collect.ImmutableMap;
 import java.util.Map;
 import java.util.Optional;
 
+import static com.bytequay.core.domain.Checks.checkOptionalText;
 import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
@@ -44,7 +45,7 @@ public record CompanionRequest(String id, String grantId, String phoneId, String
             checkText(kind, "kind", 64);
             checkText(id, "id", 256);
             requireNonNull(workspaceId, "workspaceId is null");
-            sealed.ifPresent(value -> checkText(value, "sealed", 8192));
+            checkOptionalText(sealed, "sealed", 8192);
         }
 
         public Result(String kind, String id, Optional<String> workspaceId)

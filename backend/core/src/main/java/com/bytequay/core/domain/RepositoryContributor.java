@@ -13,6 +13,7 @@
  */
 package com.bytequay.core.domain;
 
+import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
@@ -22,8 +23,7 @@ public record RepositoryContributor(long id, String login, String avatarUrl, boo
     public RepositoryContributor
     {
         checkArgument(id > 0, "id must be positive");
-        requireNonNull(login, "login is null");
         requireNonNull(avatarUrl, "avatarUrl is null");
-        checkArgument(!login.isBlank(), "login is blank");
+        checkText(login, "login");
     }
 }

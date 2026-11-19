@@ -18,6 +18,7 @@ import com.google.common.collect.ImmutableList;
 import java.util.List;
 import java.util.Optional;
 
+import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
@@ -38,13 +39,13 @@ public record ReviewCandidate(
     {
         checkArgument(number > 0, "number is not positive");
         requireNonNull(perspective, "perspective is null");
-        checkArgument(!requireNonNull(responsibility, "responsibility is null").isBlank(), "responsibility is blank");
-        checkArgument(!requireNonNull(hypothesis, "hypothesis is null").isBlank(), "hypothesis is blank");
+        checkText(responsibility, "responsibility");
+        checkText(hypothesis, "hypothesis");
         evidenceRefs = ImmutableList.copyOf(evidenceRefs);
-        checkArgument(!requireNonNull(nextCheck, "nextCheck is null").isBlank(), "nextCheck is blank");
+        checkText(nextCheck, "nextCheck");
         requireNonNull(carriedFindingId, "carriedFindingId is null");
         checkArgument(originStep > 0, "originStep is not positive");
-        checkArgument(!requireNonNull(originTurnId, "originTurnId is null").isBlank(), "originTurnId is blank");
+        checkText(originTurnId, "originTurnId");
         requireNonNull(attributedSource, "attributedSource is null");
     }
 }

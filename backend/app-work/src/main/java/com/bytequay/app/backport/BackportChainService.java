@@ -78,6 +78,7 @@ import java.util.stream.IntStream;
 
 import static com.bytequay.app.utils.ContextText.cut;
 import static com.bytequay.app.utils.Locks.withLock;
+import static com.bytequay.core.domain.Checks.checkOptionalText;
 import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
@@ -164,13 +165,11 @@ public class BackportChainService
         public Request
         {
             checkText(operationKey, "operationKey", 100);
-            requireNonNull(sourceTaskId, "sourceTaskId is null");
-            sourceTaskId.ifPresent(value -> checkText(value, "sourceTaskId", 100));
+            checkOptionalText(sourceTaskId, "sourceTaskId", 100);
             requireNonNull(sourcePullRequest, "sourcePullRequest is null");
             checkArgument(sourceTaskId.isPresent() != sourcePullRequest.isPresent(), "Choose a source conversation or an existing PR");
             sourceHops = requireNonNull(sourceHops, "sourceHops is null").map(ImmutableList::copyOf);
-            requireNonNull(chainId, "chainId is null");
-            chainId.ifPresent(value -> checkText(value, "chainId", 100));
+            checkOptionalText(chainId, "chainId", 100);
             destinations = ImmutableList.copyOf(destinations);
             checkArgument(!destinations.isEmpty() && destinations.size() <= 20, "Choose 1 to 20 destinations");
             destinations.forEach(value -> checkText(value, "destination", 100));

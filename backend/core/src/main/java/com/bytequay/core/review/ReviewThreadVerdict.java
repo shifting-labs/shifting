@@ -18,7 +18,7 @@ import com.google.common.collect.ImmutableList;
 import java.util.List;
 import java.util.Optional;
 
-import static com.google.common.base.Preconditions.checkArgument;
+import static com.bytequay.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -41,9 +41,9 @@ public record ReviewThreadVerdict(
 {
     public ReviewThreadVerdict
     {
-        checkArgument(!requireNonNull(threadId, "threadId is null").isBlank(), "threadId is blank");
+        checkText(threadId, "threadId");
         requireNonNull(verdict, "verdict is null");
-        checkArgument(!requireNonNull(explanation, "explanation is null").isBlank(), "explanation is blank");
+        checkText(explanation, "explanation");
         evidenceRefs = ImmutableList.copyOf(evidenceRefs);
         requireNonNull(path, "path is null");
         requireNonNull(line, "line is null");

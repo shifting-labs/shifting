@@ -13,17 +13,15 @@
  */
 package com.bytequay.core.review;
 
-import static com.google.common.base.Preconditions.checkArgument;
-import static java.util.Objects.requireNonNull;
+import static com.bytequay.core.domain.Checks.checkText;
 
 /** A concrete unanswered question and the observation that would settle it. */
 public record ReviewEvidenceRequest(String question, String check, String resolvesWhen)
 {
     public ReviewEvidenceRequest
     {
-        requireNonNull(question, "question is null");
-        requireNonNull(check, "check is null");
-        requireNonNull(resolvesWhen, "resolvesWhen is null");
-        checkArgument(!question.isBlank() && !check.isBlank() && !resolvesWhen.isBlank(), "evidence request fields must not be blank");
+        checkText(question, "question");
+        checkText(check, "check");
+        checkText(resolvesWhen, "resolvesWhen");
     }
 }

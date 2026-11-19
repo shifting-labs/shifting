@@ -16,6 +16,7 @@ package com.bytequay.core.domain;
 import java.time.Instant;
 import java.util.Locale;
 
+import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
@@ -32,11 +33,10 @@ public record GoalItem(GoalItemKind kind, String key, String label, String title
     public GoalItem
     {
         requireNonNull(kind, "kind is null");
-        requireNonNull(key, "key is null");
         requireNonNull(label, "label is null");
         requireNonNull(title, "title is null");
         requireNonNull(addedAt, "addedAt is null");
-        checkArgument(!key.isBlank(), "key is blank");
+        checkText(key, "key");
     }
 
     /** The key of a pull request or issue: the repository in lower case, then its number. */

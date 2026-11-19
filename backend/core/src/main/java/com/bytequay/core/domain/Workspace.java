@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
 
+import static com.bytequay.core.domain.Checks.checkOptionalText;
 import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
@@ -67,8 +68,6 @@ public record Workspace(
         requireNonNull(topology, "topology is null");
         checkText(defaultBranch, "defaultBranch");
         checkText(originCloneUrl, "originCloneUrl");
-        requireNonNull(upstreamDefaultBranch, "upstreamDefaultBranch is null");
-        requireNonNull(upstreamCloneUrl, "upstreamCloneUrl is null");
         checkText(localRepositoryPath, "localRepositoryPath");
         requireNonNull(lastCodeSyncAt, "lastCodeSyncAt is null");
         requireNonNull(lastMetadataSyncAt, "lastMetadataSyncAt is null");
@@ -76,8 +75,8 @@ public record Workspace(
         requireNonNull(createdAt, "createdAt is null");
         requireNonNull(updatedAt, "updatedAt is null");
         checkArgument(!updatedAt.isBefore(createdAt), "updatedAt is before createdAt");
-        upstreamDefaultBranch.ifPresent(value -> checkText(value, "upstreamDefaultBranch"));
-        upstreamCloneUrl.ifPresent(value -> checkText(value, "upstreamCloneUrl"));
+        checkOptionalText(upstreamDefaultBranch, "upstreamDefaultBranch");
+        checkOptionalText(upstreamCloneUrl, "upstreamCloneUrl");
 
         if (upstreamRepositoryId.isEmpty()) {
             checkArgument(upstreamRepository.isEmpty(), "unlinked workspace has an upstream repository");

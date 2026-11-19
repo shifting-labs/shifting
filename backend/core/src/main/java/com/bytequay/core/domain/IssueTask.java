@@ -16,6 +16,7 @@ package com.bytequay.core.domain;
 import java.time.Instant;
 import java.util.Optional;
 
+import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
@@ -24,12 +25,11 @@ public record IssueTask(String taskId, String workspaceId, HostedIssueSource sou
 {
     public IssueTask
     {
-        requireNonNull(taskId, "taskId is null");
-        requireNonNull(workspaceId, "workspaceId is null");
         requireNonNull(source, "source is null");
         requireNonNull(instructions, "instructions is null");
         requireNonNull(createdAt, "createdAt is null");
         checkArgument(instructions.stream().noneMatch(String::isBlank), "instructions must not be blank");
-        checkArgument(!taskId.isBlank() && !workspaceId.isBlank(), "task context must not be blank");
+        checkText(taskId, "taskId");
+        checkText(workspaceId, "workspaceId");
     }
 }

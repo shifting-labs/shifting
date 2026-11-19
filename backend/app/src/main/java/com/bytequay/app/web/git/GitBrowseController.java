@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
@@ -142,9 +143,8 @@ public class GitBrowseController
 
     private static String revision(String value)
     {
-        checkArgument(value != null && !value.isBlank(), "revision is blank");
+        checkText(value, "revision", 512);
         checkArgument(!value.startsWith("-"), "revision must not be a Git option");
-        checkArgument(value.length() <= 512, "revision is too long");
         return value;
     }
 

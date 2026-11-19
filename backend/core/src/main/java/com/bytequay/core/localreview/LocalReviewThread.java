@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
@@ -37,8 +38,6 @@ public record LocalReviewThread(String id, String taskId, String workspaceId, St
     public LocalReviewThread
     {
         requireNonNull(id, "id is null");
-        requireNonNull(taskId, "taskId is null");
-        requireNonNull(workspaceId, "workspaceId is null");
         requireNonNull(repo, "repo is null");
         requireNonNull(path, "path is null");
         requireNonNull(side, "side is null");
@@ -49,7 +48,8 @@ public record LocalReviewThread(String id, String taskId, String workspaceId, St
         requireNonNull(updatedAt, "updatedAt is null");
         requireNonNull(learningAnchor, "learningAnchor is null");
         checkArgument(id.matches("[A-Za-z0-9._:-]{1,100}"), "Invalid comment id");
-        checkArgument(!taskId.isBlank() && !workspaceId.isBlank(), "Task and workspace are required");
+        checkText(taskId, "taskId");
+        checkText(workspaceId, "workspaceId");
         checkArgument(repo.matches("[^/\\s]+/[^/\\s]+") && repo.length() <= 300, "Invalid repository");
         if (learningAnchor.isPresent()) {
             checkArgument(number == 0 && path.isEmpty() && code.isEmpty() && startLine == 0 && line == 0

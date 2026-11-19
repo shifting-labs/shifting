@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 
+import static com.bytequay.core.domain.Checks.checkOptionalText;
 import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
@@ -43,10 +44,8 @@ public record BackportChain(
     {
         checkText(id, "id", 100);
         checkText(workspaceId, "workspaceId", 100);
-        requireNonNull(requestingTaskId, "requestingTaskId is null");
-        requestingTaskId.ifPresent(value -> checkText(value, "requestingTaskId", 100));
-        requireNonNull(sourceTaskId, "sourceTaskId is null");
-        sourceTaskId.ifPresent(value -> checkText(value, "sourceTaskId", 100));
+        checkOptionalText(requestingTaskId, "requestingTaskId", 100);
+        checkOptionalText(sourceTaskId, "sourceTaskId", 100);
         checkText(sourceBranch, "sourceBranch");
         requireNonNull(source, "source is null");
         requireNonNull(sourcePullRequest, "sourcePullRequest is null");
@@ -98,8 +97,7 @@ public record BackportChain(
         public Acceptance
         {
             checkText(operationKey, "operationKey", 100);
-            requireNonNull(turnId, "turnId is null");
-            turnId.ifPresent(value -> checkText(value, "turnId", 100));
+            checkOptionalText(turnId, "turnId", 100);
             destinations = ImmutableList.copyOf(destinations);
             sourceHops = ImmutableList.copyOf(sourceHops);
             checkArgument(!destinations.isEmpty() && destinations.size() == sourceHops.size(), "Choose destinations and their sources");

@@ -13,6 +13,7 @@
  */
 package com.bytequay.core.discussion;
 
+import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
@@ -37,10 +38,9 @@ public record DiscussionAnchor(String turnId, String quote, int occurrence, Stri
 {
     public DiscussionAnchor
     {
-        requireNonNull(turnId, "turnId is null");
         requireNonNull(quote, "quote is null");
         requireNonNull(quoteHash, "quoteHash is null");
-        checkArgument(!turnId.isBlank() && turnId.length() <= 100, "Invalid anchor turn id");
+        checkText(turnId, "turnId", 100);
         checkArgument(!quote.isBlank() && quote.length() <= 16_000, "Quote must contain 1-16000 characters");
         checkArgument(occurrence >= 1, "Invalid quote occurrence");
         checkArgument(quoteHash.matches("[0-9a-f]{64}"), "Invalid quote hash");

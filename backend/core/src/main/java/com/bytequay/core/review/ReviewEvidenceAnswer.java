@@ -18,8 +18,9 @@ import com.google.common.collect.ImmutableList;
 import java.util.List;
 import java.util.Optional;
 
+import static com.bytequay.core.domain.Checks.checkOptionalText;
+import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
-import static java.util.Objects.requireNonNull;
 
 /** The result or concrete limitation of an assigned evidence check. */
 public record ReviewEvidenceAnswer(int candidate, String attempted, List<String> evidenceRefs, Optional<String> limitation)
@@ -27,11 +28,9 @@ public record ReviewEvidenceAnswer(int candidate, String attempted, List<String>
     public ReviewEvidenceAnswer
     {
         checkArgument(candidate > 0, "candidate is not positive");
-        requireNonNull(attempted, "attempted is null");
-        checkArgument(!attempted.isBlank(), "attempted is blank");
+        checkText(attempted, "attempted");
         evidenceRefs = ImmutableList.copyOf(evidenceRefs);
-        requireNonNull(limitation, "limitation is null");
-        checkArgument(limitation.map(value -> !value.isBlank()).orElse(true), "limitation is blank");
+        checkOptionalText(limitation, "limitation");
         checkArgument(!evidenceRefs.isEmpty() || limitation.isPresent(), "an answer requires evidence or a limitation");
     }
 }

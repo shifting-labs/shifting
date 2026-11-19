@@ -19,9 +19,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+import static com.bytequay.core.domain.Checks.checkOptionalText;
 import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
-import static java.util.Objects.requireNonNull;
 
 /** Native Jira HTTP projections, containing no authentication secrets. */
 public final class JiraDtos
@@ -63,10 +63,8 @@ public final class JiraDtos
             checkArgument(id > 0, "sprint id must be positive");
             checkText(name, "name");
             checkText(state, "state");
-            requireNonNull(startDate, "startDate is null");
-            requireNonNull(endDate, "endDate is null");
-            startDate.ifPresent(value -> checkText(value, "startDate"));
-            endDate.ifPresent(value -> checkText(value, "endDate"));
+            checkOptionalText(startDate, "startDate");
+            checkOptionalText(endDate, "endDate");
         }
     }
 

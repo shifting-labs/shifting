@@ -15,7 +15,7 @@ package com.bytequay.core.domain;
 
 import java.time.Instant;
 
-import static com.google.common.base.Preconditions.checkArgument;
+import static com.bytequay.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -43,8 +43,7 @@ public record RecentText(
         requireNonNull(type, "type is null");
         requireNonNull(itemKey, "itemKey is null");
         requireNonNull(kind, "kind is null");
-        requireNonNull(body, "body is null");
         requireNonNull(writtenAt, "writtenAt is null");
-        checkArgument(!body.isBlank(), "body is blank");
+        checkText(body, "body");
     }
 }

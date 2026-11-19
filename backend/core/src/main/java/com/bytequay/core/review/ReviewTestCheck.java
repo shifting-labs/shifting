@@ -15,6 +15,7 @@ package com.bytequay.core.review;
 
 import java.util.Optional;
 
+import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
@@ -30,7 +31,7 @@ public record ReviewTestCheck(Outcome outcome, String explanation, Optional<Stri
     public ReviewTestCheck
     {
         requireNonNull(outcome, "outcome is null");
-        checkArgument(!requireNonNull(explanation, "explanation is null").isBlank(), "explanation is blank");
+        checkText(explanation, "explanation");
         requireNonNull(headEvidenceRef, "headEvidenceRef is null");
         requireNonNull(undoneEvidenceRef, "undoneEvidenceRef is null");
         requireNonNull(candidate, "candidate is null");

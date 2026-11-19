@@ -17,6 +17,7 @@ import java.net.URI;
 import java.time.Instant;
 import java.util.Locale;
 
+import static com.bytequay.core.domain.Checks.checkText;
 import static com.bytequay.core.hosting.HostingUrls.canonicalBaseUrl;
 import static com.bytequay.core.hosting.HostingUrls.checkRepositoryPath;
 import static com.bytequay.core.hosting.HostingUrls.requireWithinBase;
@@ -31,7 +32,6 @@ public record HostedIssueSource(String host, long issueId, String repo, int numb
         requireNonNull(host, "host is null");
         requireNonNull(repo, "repo is null");
         requireNonNull(url, "url is null");
-        requireNonNull(title, "title is null");
         requireNonNull(body, "body is null");
         requireNonNull(updatedAt, "updatedAt is null");
         host = host.contains("://") ? canonicalBaseUrl(URI.create(host)).toASCIIString() : host.toLowerCase(Locale.ROOT);
@@ -44,6 +44,6 @@ public record HostedIssueSource(String host, long issueId, String repo, int numb
         checkArgument(checked.equalsIgnoreCase(prefix + "/issues/" + number) || checked.equalsIgnoreCase(prefix + "/-/issues/" + number) ||
                         checked.equalsIgnoreCase(prefix + "/-/work_items/" + number),
                 "issue URL does not match its identity");
-        checkArgument(!title.isBlank(), "title must not be blank");
+        checkText(title, "title");
     }
 }

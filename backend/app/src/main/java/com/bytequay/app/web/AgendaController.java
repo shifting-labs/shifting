@@ -34,6 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.Optional;
 
+import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
@@ -63,7 +64,7 @@ public class AgendaController
     @PutMapping("/agenda/today/marks")
     public AgendaView mark(@RequestBody MarkRequest request)
     {
-        checkArgument(request.ref() != null && !request.ref().isBlank(), "ref is required");
+        checkText(request.ref(), "ref");
         return agenda.mark(request.ref(), request.mark());
     }
 
@@ -73,7 +74,7 @@ public class AgendaController
     @PostMapping("/agenda/today/start")
     public AgendaView start(@RequestBody PickRequest request)
     {
-        checkArgument(request.ref() != null && !request.ref().isBlank(), "ref is required");
+        checkText(request.ref(), "ref");
         return agenda.start(request.ref());
     }
 
@@ -83,7 +84,7 @@ public class AgendaController
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void opened(@RequestBody PickRequest request)
     {
-        checkArgument(request.ref() != null && !request.ref().isBlank(), "ref is required");
+        checkText(request.ref(), "ref");
         agenda.opened(request.ref());
     }
 
@@ -91,7 +92,7 @@ public class AgendaController
     @PostMapping("/agenda/today/got-it")
     public AgendaView gotIt(@RequestBody PickRequest request)
     {
-        checkArgument(request.ref() != null && !request.ref().isBlank(), "ref is required");
+        checkText(request.ref(), "ref");
         return agenda.gotIt(request.ref());
     }
 
@@ -138,7 +139,7 @@ public class AgendaController
     @DeleteMapping("/agenda/picks/less")
     public AgendaService.PicksView undoLess(@RequestParam String ref)
     {
-        checkArgument(!ref.isBlank(), "ref is required");
+        checkText(ref, "ref");
         return agenda.undoLess(ref);
     }
 

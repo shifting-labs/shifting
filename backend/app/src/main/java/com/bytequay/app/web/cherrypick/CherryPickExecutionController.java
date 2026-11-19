@@ -33,7 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.Optional;
 
-import static com.google.common.base.Preconditions.checkArgument;
+import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
@@ -57,16 +57,16 @@ public class CherryPickExecutionController
         WorkspaceRepositoryContext context = workspaces.requireReadyRepository(workspaceId);
         return CherryPickExecutionResponse.of(executions.start(
                 new StartCherryPickExecutionCommand(
-                        text(request.previewId(), "previewId"),
-                        text(request.expectedSourceBaseSha(), "expectedSourceBaseSha"),
-                        text(request.expectedSourceTipSha(), "expectedSourceTipSha"),
-                        text(request.expectedTargetSha(), "expectedTargetSha"),
+                        checkText(request.previewId(), "previewId"),
+                        checkText(request.expectedSourceBaseSha(), "expectedSourceBaseSha"),
+                        checkText(request.expectedSourceTipSha(), "expectedSourceTipSha"),
+                        checkText(request.expectedTargetSha(), "expectedTargetSha"),
                         ImmutableList.copyOf(request.userSkippedSourceShas()),
-                        text(request.laneId(), "laneId"),
+                        checkText(request.laneId(), "laneId"),
                         optionalText(request.model()),
                         optionalText(request.effort()),
-                        text(request.idempotencyKey(), "idempotencyKey"),
-                        new PullRequestDraft(text(request.pullRequestTitle(), "pullRequestTitle"), request.pullRequestBody()),
+                        checkText(request.idempotencyKey(), "idempotencyKey"),
+                        new PullRequestDraft(checkText(request.pullRequestTitle(), "pullRequestTitle"), request.pullRequestBody()),
                         true),
                 workspaceId,
                 context.repository(),
@@ -90,7 +90,7 @@ public class CherryPickExecutionController
     @PostMapping("/api/cherry-pick-ranges/executions/{executionId}/messages")
     public CherryPickExecutionResponse sendMessage(@PathVariable String executionId, @RequestBody CherryPickMessageRequest request)
     {
-        return CherryPickExecutionResponse.of(executions.sendMessage(executionId(executionId), text(request.message(), "message")));
+        return CherryPickExecutionResponse.of(executions.sendMessage(executionId(executionId), checkText(request.message(), "message")));
     }
 
     @PostMapping("/api/cherry-pick-ranges/executions/{executionId}/pause")
@@ -108,7 +108,7 @@ public class CherryPickExecutionController
     @PostMapping("/api/cherry-pick-ranges/executions/{executionId}/squash")
     public CherryPickExecutionResponse approveSquash(@PathVariable String executionId, @RequestBody CherryPickSquashRequest request)
     {
-        return CherryPickExecutionResponse.of(executions.approveSquash(executionId(executionId), text(request.expectedHead(), "expectedHead")));
+        return CherryPickExecutionResponse.of(executions.approveSquash(executionId(executionId), checkText(request.expectedHead(), "expectedHead")));
     }
 
     @PostMapping("/api/workspaces/{workspaceId}/cherry-pick/executions/{executionId}/cancel")
@@ -125,12 +125,6 @@ public class CherryPickExecutionController
         catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("executionId is not a valid identifier");
         }
-    }
-
-    private static String text(String value, String name)
-    {
-        checkArgument(!(value == null || value.isBlank()), name + " is blank");
-        return value;
     }
 
     /** An omitted or blank choice leaves the lane's own default in place. */
