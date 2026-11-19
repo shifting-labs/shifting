@@ -18,7 +18,6 @@ import com.bytequay.core.ci.CiAutofixAttempt;
 import com.bytequay.core.ci.CiAutofixAttempt.FailureEvidence;
 import com.bytequay.core.ci.CiAutofixRun;
 import com.bytequay.core.ci.CiAutofixStore;
-import com.google.common.base.Ascii;
 import com.google.common.base.Utf8;
 import com.google.common.collect.ImmutableList;
 import org.springframework.stereotype.Service;
@@ -75,7 +74,7 @@ public class CiMemoryService
         // A development task's repair task serves each of its pushes, so its memory covers every run of that task.
         List<CiAutofixRun> runs = run.orElseThrow().scope().parentTaskId().map(store::listByParentTaskId).orElseGet(() -> ImmutableList.of(run.orElseThrow()));
         List<String> sections = sections(render(runs));
-        String query = Ascii.truncate(command.query().orElse("").trim(), MAX_QUERY_CHARACTERS, "");
+        String query = ContextText.cut(command.query().orElse("").trim(), MAX_QUERY_CHARACTERS);
         List<String> matches = sections.stream()
                 .filter(section -> query.isEmpty()
                         || section.toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT)))

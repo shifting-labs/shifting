@@ -41,7 +41,7 @@ import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.function.Function;
 
-import static com.bytequay.app.agenda.AgendaReader.clip;
+import static com.bytequay.app.utils.ContextText.clip;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;

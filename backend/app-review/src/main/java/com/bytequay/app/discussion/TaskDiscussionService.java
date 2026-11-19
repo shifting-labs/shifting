@@ -73,6 +73,7 @@ import java.util.function.Supplier;
 
 import static com.bytequay.app.discussion.DiscussionPrompt.SUMMARY_REQUEST;
 import static com.bytequay.app.discussion.DiscussionPrompt.isSummaryRequest;
+import static com.bytequay.app.utils.ContextText.cut;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
@@ -216,7 +217,7 @@ public class TaskDiscussionService
             Seeded seeded = seed(task.id(), Optional.of(turnId));
             String answer = DiscussionQuotes.normalize(seeded.answer());
             checkArgument(answer.length() >= DiscussionQuotes.MINIMUM_QUOTE_CHARACTERS, "That result has no passage to discuss");
-            String quote = answer.substring(0, Math.min(answer.length(), 600));
+            String quote = cut(answer, 600);
             OpenDiscussionCommand command = new OpenDiscussionCommand(target.workspaceId().orElseThrow(), task.id().toString(), sourceTurnId, quote, 1, question);
             String hash = DiscussionQuotes.hash(quote, 1);
             TaskDiscussion discussion = store.findByAnchor(task.id().toString(), sourceTurnId, hash).orElseGet(() -> create(task, command, hash, () -> seeded));

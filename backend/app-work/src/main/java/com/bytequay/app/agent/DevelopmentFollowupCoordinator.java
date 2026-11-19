@@ -54,6 +54,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.Executor;
 
+import static com.bytequay.app.utils.ContextText.cut;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
 import static java.util.Objects.requireNonNull;
@@ -378,7 +379,7 @@ public class DevelopmentFollowupCoordinator
 
     private void progress(DevelopmentTurnCompletion source, String message)
     {
-        turns.reportDevelopmentProgress(source.task().id(), source.turn().id(), message.substring(0, Math.min(message.length(), 8 * 1024)));
+        turns.reportDevelopmentProgress(source.task().id(), source.turn().id(), cut(message, 8 * 1024));
     }
 
     private DevelopmentLocalFacts inspectLocal(DevelopmentBaseline baseline)

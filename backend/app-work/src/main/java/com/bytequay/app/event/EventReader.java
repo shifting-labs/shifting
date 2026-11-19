@@ -71,6 +71,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import static com.bytequay.app.utils.ContextText.clip;
 import static com.bytequay.app.utils.ContextText.unfence;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
@@ -432,7 +433,7 @@ public class EventReader
     {
         List<String> bots = due.fresh().stream().map(Entry::actor).distinct().collect(toImmutableList());
         String happening = bots.size() == 1 ? bots.getFirst() + " posted an automated update." : String.join(", ", bots) + " posted automated updates.";
-        return new EventRead(due.subject(), newest, now, false, clip(happening), "Only automated comments; nothing is asked of you.", ImmutableList.of());
+        return new EventRead(due.subject(), newest, now, false, clip(happening, EventRead.TEXT_CHARACTERS), "Only automated comments; nothing is asked of you.", ImmutableList.of());
     }
 
     /** The open issues assigned to the user in the watched workspaces that have no read yet. */
@@ -574,16 +575,5 @@ public class EventReader
         return Optional.ofNullable(text).map(String::strip)
                 .filter(value -> !value.isEmpty() && value.length() <= EventRead.TEXT_CHARACTERS)
                 .filter(value -> Splitter.on(CharMatcher.whitespace()).omitEmptyStrings().splitToList(value).size() <= words);
-    }
-
-    private static String clip(String text)
-    {
-        return clip(text, EventRead.TEXT_CHARACTERS);
-    }
-
-    private static String clip(String text, int characters)
-    {
-        String flat = text.replaceAll("\\s+", " ").strip();
-        return flat.length() <= characters ? flat : flat.substring(0, characters - 1) + "…";
     }
 }

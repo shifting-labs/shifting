@@ -89,6 +89,7 @@ import static com.bytequay.app.agent.runtime.WorkflowAgentTasks.createOrGet;
 import static com.bytequay.app.agent.runtime.WorkflowAgentTasks.repositoryIdentity;
 import static com.bytequay.app.agent.runtime.WorkflowAgentTasks.requireReady;
 import static com.bytequay.app.agent.runtime.WorkflowAgentTasks.requireSelectedRepository;
+import static com.bytequay.app.utils.ContextText.cut;
 import static com.bytequay.app.utils.Locks.withLock;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -271,7 +272,7 @@ public class CherryPickExecutionService
             });
             List<String> problems = execution.lifecycle().delivers() ? delivery.withdraw(execution) : ImmutableList.of();
             String aborted = problems.isEmpty() ? "Aborted" : "Aborted. " + String.join(". ", problems);
-            CherryPickExecution finished = store.save(execution.finish(FinishReason.CANCELLED, aborted.substring(0, Math.min(aborted.length(), 8 * 1024)), clock.instant()));
+            CherryPickExecution finished = store.save(execution.finish(FinishReason.CANCELLED, cut(aborted, 8 * 1024), clock.instant()));
             finishAgentTask(finished);
             return finished;
         });

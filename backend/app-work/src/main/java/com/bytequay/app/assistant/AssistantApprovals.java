@@ -41,7 +41,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static com.bytequay.agent.spi.ProviderApprovalRequest.QUESTION_TOOL;
-import static com.bytequay.app.agenda.AgendaReader.clip;
+import static com.bytequay.app.utils.ContextText.clip;
 import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.joining;
 

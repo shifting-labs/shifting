@@ -58,6 +58,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.IntStream;
 
+import static com.bytequay.app.utils.ContextText.cut;
 import static com.fasterxml.jackson.annotation.JsonInclude.Include.NON_ABSENT;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
@@ -251,7 +252,7 @@ public class IssueContextBridgeResolverImpl
         timeline.put("truncated", cached.map(JiraIssue::commentsTruncated).orElse(false) || comments.size() > MAXIMUM_EVENTS);
         timeline.set("events", objectMapper.valueToTree(comments.stream().skip(Math.max(0, comments.size() - MAXIMUM_EVENTS))
                 .map(comment -> new JiraCommentContext(comment.id(), "commented", comment.author().displayName(), comment.created(), comment.updated(),
-                        comment.body().substring(0, Math.min(comment.body().length(), MAXIMUM_EVENT_BODY)), comment.body().length() > MAXIMUM_EVENT_BODY))
+                        cut(comment.body(), MAXIMUM_EVENT_BODY), comment.body().length() > MAXIMUM_EVENT_BODY))
                 .collect(toImmutableList())));
         taskWork(taskId).ifPresent(item -> addWorkContext(result, item));
         return result.toString();
@@ -320,7 +321,7 @@ public class IssueContextBridgeResolverImpl
     {
         String body = Optional.ofNullable(event.body()).orElse("");
         return new TimelineEventContext(event.event(), event.actor(), Optional.ofNullable(event.timestamp()).map(Instant::toString),
-                body.substring(0, Math.min(body.length(), MAXIMUM_EVENT_BODY)), body.length() > MAXIMUM_EVENT_BODY,
+                cut(body, MAXIMUM_EVENT_BODY), body.length() > MAXIMUM_EVENT_BODY,
                 event.payload().label(), event.payload().state(), event.payload().sourceTitle(), event.payload().sourceUrl(), event.payload().milestoneTitle());
     }
 

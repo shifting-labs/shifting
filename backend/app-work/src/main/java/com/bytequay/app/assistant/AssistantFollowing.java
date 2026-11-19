@@ -79,8 +79,8 @@ import java.util.concurrent.Semaphore;
 import java.util.function.Consumer;
 
 import static com.bytequay.agent.spi.ProviderApprovalRequest.QUESTION_TOOL;
-import static com.bytequay.app.agenda.AgendaReader.clip;
 import static com.bytequay.app.config.AsyncConfig.IO_EXECUTOR;
+import static com.bytequay.app.utils.ContextText.clip;
 import static com.bytequay.app.utils.ContextText.unfence;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;

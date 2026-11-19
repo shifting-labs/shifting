@@ -17,7 +17,11 @@ import com.bytequay.core.context.ContextLimits;
 
 import static com.google.common.base.Preconditions.checkArgument;
 
-/** UTF-8 excerpts for context metadata and source previews; complete note bodies are deferred instead. */
+/**
+ * Text cut to a budget without splitting a code point: UTF-8 excerpts for context metadata and source previews, and
+ * {@link String#length()} cuts for labels, stored messages and prompt lines, whose validators count the same units.
+ * Complete note bodies are deferred instead.
+ */
 public final class ContextText
 {
     private ContextText() {}
@@ -29,6 +33,34 @@ public final class ContextText
             return text;
         }
         return prefix(text, maximumBytes - 3) + "…";
+    }
+
+    /** {@link #excerpt} of the text as one line, its whitespace runs collapsed to single spaces. */
+    public static String lineExcerpt(String text, int maximumBytes)
+    {
+        return excerpt(oneLine(text), maximumBytes);
+    }
+
+    /** {@link #ellipsize} of the text as one line, its whitespace runs collapsed to single spaces. */
+    public static String clip(String text, int maximumLength)
+    {
+        return ellipsize(oneLine(text), maximumLength);
+    }
+
+    /** The text, or its cut ending in an ellipsis that counts toward the length; whitespace before the ellipsis is dropped. */
+    public static String ellipsize(String text, int maximumLength)
+    {
+        return text.length() <= maximumLength ? text : cut(text, maximumLength - 1).stripTrailing() + "…";
+    }
+
+    /** The text, or its first {@code maximumLength} chars, one fewer where the cut would split a surrogate pair. */
+    public static String cut(String text, int maximumLength)
+    {
+        if (text.length() <= maximumLength) {
+            return text;
+        }
+        boolean splitsPair = maximumLength > 0 && Character.isSurrogatePair(text.charAt(maximumLength - 1), text.charAt(maximumLength));
+        return text.substring(0, splitsPair ? maximumLength - 1 : maximumLength);
     }
 
     /** Models may wrap an otherwise complete JSON response in a Markdown code fence. */
@@ -59,5 +91,10 @@ public final class ContextText
             end += Character.charCount(codePoint);
         }
         return text.substring(0, end);
+    }
+
+    private static String oneLine(String text)
+    {
+        return text.strip().replaceAll("\\s+", " ");
     }
 }

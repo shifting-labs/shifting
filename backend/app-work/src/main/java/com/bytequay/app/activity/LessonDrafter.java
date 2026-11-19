@@ -51,6 +51,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
+import static com.bytequay.app.utils.ContextText.clip;
 import static com.bytequay.app.utils.ContextText.unfence;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static java.util.Objects.requireNonNull;
@@ -190,11 +191,11 @@ public class LessonDrafter
 
     private static Optional<String> note(String where, Note note)
     {
-        String body = note.body().strip().replaceAll("\\s+", " ");
+        String body = clip(note.body(), NOTE_CHARACTERS + 1);
         if (note.bot() || body.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of("- " + where + (body.length() > NOTE_CHARACTERS ? body.substring(0, NOTE_CHARACTERS) + "…" : body));
+        return Optional.of("- " + where + body);
     }
 
     /** One sentence within the limit, on one line, without quotes around it; NONE or anything else gives no draft. */

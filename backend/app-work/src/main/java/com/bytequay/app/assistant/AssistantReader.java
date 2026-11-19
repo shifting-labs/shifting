@@ -84,6 +84,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import static com.bytequay.agent.spi.ProviderApprovalRequest.QUESTION_TOOL;
+import static com.bytequay.app.utils.ContextText.clip;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
@@ -238,7 +239,7 @@ class AssistantReader
             Optional<String> ref = target.map(AssistantReader::ref);
             ref.ifPresent(value -> refs.put(value, target));
             String agent = tasks.find(TaskId.valueOf(task.id())).map(found -> found.laneId().value()).map(lane -> agents.getOrDefault(lane, lane)).orElse("");
-            entries.add(new Running(ref, AgendaReader.clip(task.title(), TITLE), task.repository(), agent, lower(task.status()), task.startedAt()));
+            entries.add(new Running(ref, clip(task.title(), TITLE), task.repository(), agent, lower(task.status()), task.startedAt()));
         }
         return new Page(new Entries("running", entries.build()), refs);
     }
@@ -267,7 +268,7 @@ class AssistantReader
                 if (!findings.isEmpty()) {
                     String reviewRef = AgendaRefs.review(review.orElseThrow());
                     refs.put(reviewRef, Optional.of(AgendaTarget.of(AgendaTarget.Kind.REVIEW, notice.workspaceId(), review.orElseThrow())));
-                    entries.add(new ReviewResult(ref, reviewRef, AgendaReader.clip(notice.pullRequestTitle().orElse(notice.title()), TITLE), findings));
+                    entries.add(new ReviewResult(ref, reviewRef, clip(notice.pullRequestTitle().orElse(notice.title()), TITLE), findings));
                 }
                 continue;
             }
@@ -275,7 +276,7 @@ class AssistantReader
                     .orElseGet(() -> AgendaTarget.of(AgendaTarget.Kind.TASK, notice.workspaceId(), notice.taskId()));
             String task = ref(target);
             refs.put(task, Optional.of(target));
-            entries.add(pending.containsKey(ref) ? approval(ref, task, pending.get(ref)) : new Asked(ref, task, AgendaReader.clip(notice.message(), LINE)));
+            entries.add(pending.containsKey(ref) ? approval(ref, task, pending.get(ref)) : new Asked(ref, task, clip(notice.message(), LINE)));
         }
         return new Page(new Entries("waiting", entries.build()), refs);
     }
@@ -284,7 +285,7 @@ class AssistantReader
     List<String> cards(List<String> visible)
     {
         return notices.current().stream().filter(notice -> visible.contains(notice.id()))
-                .map(notice -> notice.id() + ": " + AgendaReader.clip(notice.title(), TITLE) + " · " + AgendaReader.clip(notice.message(), TITLE))
+                .map(notice -> notice.id() + ": " + clip(notice.title(), TITLE) + " · " + clip(notice.message(), TITLE))
                 .collect(toImmutableList());
     }
 
@@ -321,9 +322,9 @@ class AssistantReader
             TaskActivity activity = activities.read(ImmutableList.of(named.task())).get(named.task().id());
             Optional<AgentTurn> latest = activity.latestTurn();
             Optional<Said> said = activity.lastMessage()
-                    .map(message -> new Said(message.author() == TaskMessage.Author.AGENT ? "agent" : "user", AgendaReader.clip(message.text(), DETAIL), message.at()));
-            Result entry = new Result(named.ref(), AgendaReader.clip(named.task().title(), TITLE), lower(named.task().state()), latest.map(turn -> lower(turn.state())),
-                    latest.flatMap(AgentTurn::terminalReason).map(reason -> AgendaReader.clip(reason, LINE)), said);
+                    .map(message -> new Said(message.author() == TaskMessage.Author.AGENT ? "agent" : "user", clip(message.text(), DETAIL), message.at()));
+            Result entry = new Result(named.ref(), clip(named.task().title(), TITLE), lower(named.task().state()), latest.map(turn -> lower(turn.state())),
+                    latest.flatMap(AgentTurn::terminalReason).map(reason -> clip(reason, LINE)), said);
             return new Page(new Entries("result", ImmutableList.of(entry)), ImmutableMap.of(named.ref(), named.target()));
         }).orElseGet(() -> nothing("result"));
     }
@@ -339,7 +340,7 @@ class AssistantReader
         ImmutableList.Builder<Match> entries = ImmutableList.builder();
         for (AssistantRows.Found item : found.subList(from, to)) {
             refs.put(item.ref(), Optional.of(item.target()));
-            entries.add(new Match(item.ref(), AgendaReader.clip(item.title(), TITLE), item.state(), item.at()));
+            entries.add(new Match(item.ref(), clip(item.title(), TITLE), item.state(), item.at()));
         }
         return new Page(new Searched("search", query.strip(), page, entries.build(), to < found.size() ? Optional.of(page + 1) : Optional.empty()), refs);
     }
@@ -388,7 +389,7 @@ class AssistantReader
             String canonical = AgendaRefs.pull(pr.repo(), pr.number());
             Optional<String> workspace = pullRequests.findHostingIdentity(pr.id())
                     .flatMap(identity -> workspaces.findByHostingRepositoryId(identity.repositoryId())).map(Workspace::id);
-            PullRequestFacts facts = new PullRequestFacts(canonical, AgendaReader.clip(pr.title(), TITLE), pr.author(), pr.mine(credentials.cachedLogin()),
+            PullRequestFacts facts = new PullRequestFacts(canonical, clip(pr.title(), TITLE), pr.author(), pr.mine(credentials.cachedLogin()),
                     AssistantRows.state(pr), Optional.ofNullable(pr.ciStatus()).map(AssistantReader::lower),
                     Optional.ofNullable(pr.reviewDecision()).map(decision -> decision.toLowerCase(Locale.ROOT)), pr.mergeBlocked(), pr.requestedReviewers(),
                     Optional.ofNullable(pr.activityAt()).or(() -> Optional.ofNullable(pr.updatedAt())));
@@ -401,7 +402,7 @@ class AssistantReader
         String id = named.task().id().toString();
         Optional<String> waitingFor = notices.current().stream().filter(notice -> notice.taskId().equals(id)).findFirst().flatMap(AgendaReader::waitingFor);
         List<Finding> findings = AgendaRefs.kind(named.ref()).equals("review") ? findings(AgendaRefs.id(named.ref())) : ImmutableList.of();
-        TaskFacts facts = new TaskFacts(named.ref(), AgendaReader.clip(named.task().title(), TITLE), lower(named.task().state()), waitingFor, findings);
+        TaskFacts facts = new TaskFacts(named.ref(), clip(named.task().title(), TITLE), lower(named.task().state()), waitingFor, findings);
         return new Page(new Entries(kind, ImmutableList.of(facts)), ImmutableMap.of(named.ref(), named.target()));
     }
 
@@ -410,7 +411,7 @@ class AssistantReader
     {
         return digests.review(reviewId).flatMap(ResultDigest::review).stream().flatMap(review -> review.findings().stream())
                 .filter(finding -> !finding.outdated())
-                .map(finding -> new Finding(finding.label(), finding.severity(), AgendaReader.clip(finding.title(), TITLE),
+                .map(finding -> new Finding(finding.label(), finding.severity(), clip(finding.title(), TITLE),
                         finding.path().map(path -> path + finding.line().map(line -> ":" + line).orElse("")).orElse("whole change")))
                 .collect(toImmutableList());
     }
@@ -418,7 +419,7 @@ class AssistantReader
     private static Page work(String kind, WorkItem item)
     {
         String ref = AgendaRefs.work(item.id());
-        WorkFacts facts = new WorkFacts(ref, AgendaReader.clip(item.title(), TITLE), lower(item.state()), lower(item.priority()), !item.blockedBy().isEmpty());
+        WorkFacts facts = new WorkFacts(ref, clip(item.title(), TITLE), lower(item.state()), lower(item.priority()), !item.blockedBy().isEmpty());
         return new Page(new Entries(kind, ImmutableList.of(facts)), ImmutableMap.of(ref, Optional.of(AgendaTarget.of(AgendaTarget.Kind.WORK, item.workspaceId(), item.id()))));
     }
 
@@ -432,8 +433,8 @@ class AssistantReader
         boolean question = request.requestedPermissions().contains(QUESTION_TOOL);
         // What the user may answer in words: Allow once or Deny on a shell command that stays in the sandbox, or a question's choice.
         boolean byWords = question || request.kind() == ProviderApprovalRequest.Kind.COMMAND && request.sandboxed();
-        return new Approval(ref, task, question ? "question" : lower(request.kind()), AgendaReader.clip(request.title(), TITLE),
-                question ? Optional.empty() : Optional.of(AgendaReader.clip(request.detail(), DETAIL)), question ? questions(request.detail()) : ImmutableList.of(),
+        return new Approval(ref, task, question ? "question" : lower(request.kind()), clip(request.title(), TITLE),
+                question ? Optional.empty() : Optional.of(clip(request.detail(), DETAIL)), question ? questions(request.detail()) : ImmutableList.of(),
                 request.sandboxed(), request.availableDecisions().stream().map(AssistantReader::lower).collect(toImmutableList()), byWords);
     }
 
@@ -443,8 +444,8 @@ class AssistantReader
         try {
             ImmutableList.Builder<Question> questions = ImmutableList.builder();
             for (JsonNode question : Optional.ofNullable(mapper.readTree(detail)).map(input -> input.path("questions")).orElse(mapper.missingNode())) {
-                questions.add(new Question(AgendaReader.clip(question.path("question").asText(""), DETAIL),
-                        Streams.stream(question.path("options")).map(option -> AgendaReader.clip(option.path("label").asText(""), TITLE)).collect(toImmutableList()),
+                questions.add(new Question(clip(question.path("question").asText(""), DETAIL),
+                        Streams.stream(question.path("options")).map(option -> clip(option.path("label").asText(""), TITLE)).collect(toImmutableList()),
                         question.path("multiSelect").asBoolean(false)));
             }
             return questions.build();

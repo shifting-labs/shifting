@@ -52,7 +52,7 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.function.Supplier;
 
 import static com.bytequay.agent.core.AgentEventSource.root;
-import static com.google.common.base.Ascii.truncate;
+import static com.bytequay.app.utils.ContextText.ellipsize;
 import static com.google.common.base.Preconditions.checkState;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
@@ -348,7 +348,7 @@ public final class DevelopmentCiOwnership
                     inputCharacters += input.length() - before;
                     checkState(inputCharacters <= MAXIMUM_SCOPE_CHARACTERS, "Development user scope exceeds the prompt limit; CI cannot continue without the full text");
                 }
-                event.rootAnswer().ifPresent(answer -> answers.put(turnId, truncate(answer.strip(), MAXIMUM_ANSWER_CHARACTERS, "…")));
+                event.rootAnswer().ifPresent(answer -> answers.put(turnId, ellipsize(answer.strip(), MAXIMUM_ANSWER_CHARACTERS)));
             }
             if (page.afterCursor().isEmpty()) {
                 break;

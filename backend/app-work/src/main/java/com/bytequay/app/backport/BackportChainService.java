@@ -76,6 +76,7 @@ import java.util.concurrent.locks.Lock;
 import java.util.function.BiFunction;
 import java.util.stream.IntStream;
 
+import static com.bytequay.app.utils.ContextText.cut;
 import static com.bytequay.app.utils.Locks.withLock;
 import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
@@ -484,7 +485,7 @@ public class BackportChainService
                 if (current.state() == State.ACTIVE) {
                     String message = Optional.ofNullable(failure.getMessage()).orElse("Backport needs attention");
                     try {
-                        chains.save(current.withState(State.BLOCKED, Optional.of(message.substring(0, Math.min(2000, message.length()))), clock.instant()));
+                        chains.save(current.withState(State.BLOCKED, Optional.of(cut(message, 2000)), clock.instant()));
                     }
                     catch (RuntimeException conflict) {
                         if (require(id).state() == State.ACTIVE) {

@@ -75,6 +75,7 @@ import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static com.bytequay.app.utils.ContextText.ellipsize;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static java.util.Objects.requireNonNull;
@@ -245,8 +246,7 @@ class AssistantRows
     /** What a card quotes, its lines kept so the panel can fold its Markdown and HTML into one plain line. */
     private static String quote(String text)
     {
-        String kept = text.strip();
-        return kept.length() <= QUOTE ? kept : kept.substring(0, QUOTE - 1).stripTrailing() + "…";
+        return ellipsize(text.strip(), QUOTE);
     }
 
     /** What a pull request's latest event did, in the words Home's Needs attention uses; a review's verdict says more than that someone reviewed. */

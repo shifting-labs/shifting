@@ -38,6 +38,7 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static com.bytequay.app.utils.ContextText.ellipsize;
 import static com.bytequay.app.utils.ContextText.unfence;
 import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.joining;
@@ -195,7 +196,6 @@ public class StoryWriter
 
     private static String clip(String title)
     {
-        String line = title.strip().lines().findFirst().orElse("Story").strip();
-        return line.length() <= TITLE ? line : line.substring(0, TITLE - 1).strip() + "…";
+        return ellipsize(title.strip().lines().findFirst().orElse("Story").strip(), TITLE);
     }
 }

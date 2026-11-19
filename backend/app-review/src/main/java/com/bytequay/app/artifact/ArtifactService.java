@@ -94,6 +94,7 @@ import java.util.function.Consumer;
 
 import static com.bytequay.agent.spi.ProviderApprovalRequest.QUESTION_TOOL;
 import static com.bytequay.app.config.AsyncConfig.IO_EXECUTOR;
+import static com.bytequay.app.utils.ContextText.ellipsize;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -476,8 +477,8 @@ public class ArtifactService
             write(artifact, turn, lifecycle(AgentEventPayload.LifecyclePhase.INTERRUPTED, "Stopped"));
         }
         else {
-            failure.ifPresent(reason -> write(artifact, turn, new AgentEventPayload.Error("TURN_FAILED", clip(reason, REASON), false)));
-            write(artifact, turn, lifecycle(AgentEventPayload.LifecyclePhase.TURN_COMPLETED, failure.map(reason -> "Turn failed: " + clip(reason, REASON)).orElse("Turn completed")));
+            failure.ifPresent(reason -> write(artifact, turn, new AgentEventPayload.Error("TURN_FAILED", ellipsize(reason, REASON), false)));
+            write(artifact, turn, lifecycle(AgentEventPayload.LifecyclePhase.TURN_COMPLETED, failure.map(reason -> "Turn failed: " + ellipsize(reason, REASON)).orElse("Turn completed")));
         }
         Artifact ended = current.orElseThrow().working(false, clock.instant());
         store.save(conversation.map(value -> ended.continuing(value, clock.instant())).orElse(ended));
@@ -703,8 +704,8 @@ public class ArtifactService
                 continue;
             }
             switch (event.payload()) {
-                case AgentEventPayload.UserMessage message -> lines.add("[user] " + clip(message.text(), SEED_TEXT));
-                case AgentEventPayload.AssistantMessage message when message.messageKind() == AgentEventPayload.MessageKind.ANSWER -> lines.add("[you] " + clip(message.text(), SEED_TEXT));
+                case AgentEventPayload.UserMessage message -> lines.add("[user] " + ellipsize(message.text(), SEED_TEXT));
+                case AgentEventPayload.AssistantMessage message when message.messageKind() == AgentEventPayload.MessageKind.ANSWER -> lines.add("[you] " + ellipsize(message.text(), SEED_TEXT));
                 case AgentEventPayload.Error error -> lines.add("[no answer] " + error.message());
                 case AgentEventPayload.Lifecycle lifecycle when lifecycle.phase() == AgentEventPayload.LifecyclePhase.INTERRUPTED -> lines.add("[no answer] " + lifecycle.message());
                 default -> {
@@ -781,7 +782,7 @@ public class ArtifactService
     {
         GitCommandRunner.Result result = git.run(directory, arguments);
         if (!result.successful()) {
-            throw new AgentUnavailableException("Could not prepare the artifact checkout: " + clip(result.output().strip(), REASON));
+            throw new AgentUnavailableException("Could not prepare the artifact checkout: " + ellipsize(result.output().strip(), REASON));
         }
     }
 
@@ -796,11 +797,6 @@ public class ArtifactService
         catch (IOException failure) {
             log.warn("Could not remove the artifact checkout of workspace {}", workspaceId, failure);
         }
-    }
-
-    private static String clip(String text, int maximum)
-    {
-        return text.length() <= maximum ? text : text.substring(0, maximum - 1) + "…";
     }
 
     /** One turn being answered. Stop cancels it, or cancels it as soon as it starts. */

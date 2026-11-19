@@ -34,6 +34,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
+import static com.bytequay.app.utils.ContextText.cut;
 import static com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS;
 import static com.fasterxml.jackson.annotation.JsonInclude.Include.NON_ABSENT;
 import static com.google.common.base.Preconditions.checkArgument;
@@ -207,7 +208,7 @@ public class LocalReviewBridgeResolverImpl
                 .put("reviewId", item.review().id())
                 .put("reviewOf", item.review().sourceTaskId().map(source -> source.equals(taskId) ? "THIS_TASK" : "ANOTHER_TASK").orElse("PULL_REQUEST"))
                 .put("repo", item.review().repo())
-                .put("title", clip(finding.title(), 300))
+                .put("title", cut(finding.title(), 300))
                 .put("state", finding.state().name())
                 .put("outdated", finding.outdated())
                 .put("revision", finding.revision())
@@ -216,7 +217,7 @@ public class LocalReviewBridgeResolverImpl
         item.review().number().ifPresent(number -> result.put("number", number));
         finding.severity().ifPresent(severity -> result.put("severity", severity));
         resolvedBy(taskId, finding).ifPresent(resolver -> result.put("resolvedBy", resolver));
-        finding.anchor().ifPresent(anchor -> result.put("path", clip(anchor.path(), 500)).put("side", anchor.side())
+        finding.anchor().ifPresent(anchor -> result.put("path", cut(anchor.path(), 500)).put("side", anchor.side())
                 .put("startLine", anchor.startLine()).put("line", anchor.endLine()));
         return result;
     }
@@ -233,7 +234,7 @@ public class LocalReviewBridgeResolverImpl
         return objectMapper.valueToTree(new MessageContext(message.id(),
                 message.developerTaskId().isPresent() ? "DEVELOPER" : message.author() == ReviewMessage.Author.USER ? "USER" : "REVIEWER",
                 message.createdAt().toString(), message.developerTaskId().map(developer -> developer.equals(taskId) ? "THIS_TASK" : "ANOTHER_TASK"),
-                clip(message.body(), limit), message.body().length() > limit));
+                cut(message.body(), limit), message.body().length() > limit));
     }
 
     private String findingReply(ReviewMessage reply)
@@ -265,18 +266,13 @@ public class LocalReviewBridgeResolverImpl
     private ObjectNode message(LocalReviewView.Message message, int limit)
     {
         return objectMapper.valueToTree(new MessageContext(message.id(), message.author().name(), message.createdAt().toString(), Optional.empty(),
-                clip(message.body(), limit), message.body().length() > limit));
+                cut(message.body(), limit), message.body().length() > limit));
     }
 
     private static void excerpt(ObjectNode result, String field, String value, int limit)
     {
-        result.put(field, clip(value, limit));
+        result.put(field, cut(value, limit));
         result.put(field + "Truncated", value.length() > limit);
-    }
-
-    private static String clip(String value, int limit)
-    {
-        return value.substring(0, Math.min(limit, value.length()));
     }
 
     private String mutation(LocalReviewView thread)

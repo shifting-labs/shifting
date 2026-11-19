@@ -51,6 +51,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
+import static com.bytequay.app.utils.ContextText.cut;
 import static com.bytequay.app.utils.ContextText.unfence;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -122,7 +123,7 @@ public class BackportDrafts
         Optional<PrRawDetail> root = source(chain, source);
         String sourceTitle = root.map(PrRawDetail::title).filter(value -> !value.isBlank())
                 .orElseGet(() -> preview.commits().isEmpty() ? "Selected changes" : preview.commits().getLast().title());
-        String fallbackTitle = clip("Backport: " + sourceTitle.replaceAll("[\\r\\n]+", " ").strip(), 240);
+        String fallbackTitle = cut("Backport: " + sourceTitle.replaceAll("[\\r\\n]+", " ").strip(), 240);
         String template = template(target.session().access().server().provider().pullRequestTemplates(), repository, preview.targetSha()).orElse("");
         HostingServer sourceServer = server(chain.sourceRoute(index));
         String sourceReference = chain.sourcePr(index).map(pr -> url(sourceServer, pr))
@@ -131,13 +132,13 @@ public class BackportDrafts
         String provenance = "Backport of " + sourceReference + "."
                 + (rootReference.equals(sourceReference) ? "" : "\n\nOriginal change: " + rootReference + ".")
                 + "\n\nLanded source: `" + hop.sourceTipSha() + "`.";
-        String summary = "Backports the source change: " + clip(sourceTitle.replaceAll("[\\r\\n]+", " ").strip(), 1024) + ".";
+        String summary = "Backports the source change: " + cut(sourceTitle.replaceAll("[\\r\\n]+", " ").strip(), 1024) + ".";
         PullRequestDraft fallback = new PullRequestDraft(fallbackTitle, summary + "\n\n" + (template.isBlank() ? "" : template.strip() + "\n\n") + provenance);
         List<String> titles = recentTitles(hop.route(), target);
         try {
             String context = MAPPER.writeValueAsString(ImmutableMap.<String, Object>builder()
-                    .put("rootSourceTitle", clip(sourceTitle, 1024))
-                    .put("rootSourceBody", root.map(PrRawDetail::body).map(value -> clip(value, 12000)).orElse(""))
+                    .put("rootSourceTitle", cut(sourceTitle, 1024))
+                    .put("rootSourceBody", root.map(PrRawDetail::body).map(value -> cut(value, 12000)).orElse(""))
                     .put("rootSourceReference", rootReference)
                     .put("sourceReference", sourceReference)
                     .put("sourceRepository", chain.sourceRoute(index).repository().fullName())
@@ -148,7 +149,7 @@ public class BackportDrafts
                     .put("targetTemplate", template)
                     .put("fallbackTitle", fallbackTitle)
                     .put("commits", preview.commits().stream().limit(250)
-                            .map(commit -> ImmutableMap.of("title", clip(commit.title(), 1024), "paths", commit.changedPaths().stream().limit(100).collect(toImmutableList())))
+                            .map(commit -> ImmutableMap.of("title", cut(commit.title(), 1024), "paths", commit.changedPaths().stream().limit(100).collect(toImmutableList())))
                             .collect(toImmutableList()))
                     .buildOrThrow());
             String answer = helper.answer(new AgentLaneId(hop.laneId()), hop.model(), hop.effort(), INSTRUCTIONS + context,
@@ -196,7 +197,7 @@ public class BackportDrafts
     {
         try {
             return integrations.of(selected.target()).contents().recentMergedTitles(selected.target(), route.branch(), clock.instant().minus(Duration.ofDays(90)), 20).stream()
-                    .map(title -> clip(title, 1024)).filter(title -> !title.isBlank()).collect(toImmutableList());
+                    .map(title -> cut(title, 1024)).filter(title -> !title.isBlank()).collect(toImmutableList());
         }
         catch (RuntimeException failure) {
             log.debug("Backport title examples are unavailable for {}", route.repository().fullName(), failure);
@@ -247,10 +248,5 @@ public class BackportDrafts
     private static String url(HostingServer server, PullRequestRef pr)
     {
         return server.provider().pullRequestUrl(server.webBaseUrl(), pr.repoFullName(), pr.number()).toString();
-    }
-
-    private static String clip(String text, int maximum)
-    {
-        return text.length() <= maximum ? text : text.substring(0, maximum);
     }
 }

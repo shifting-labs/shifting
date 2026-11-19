@@ -58,6 +58,7 @@ import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.concurrent.locks.Lock;
 
+import static com.bytequay.app.utils.ContextText.cut;
 import static com.bytequay.app.utils.Locks.withLock;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -408,7 +409,7 @@ public class LocalReviewService
         }
         catch (RuntimeException error) {
             String diagnostic = Optional.ofNullable(error.getMessage()).orElse("Could not send local review feedback");
-            failure = Optional.of(diagnostic.substring(0, Math.min(2000, diagnostic.length())));
+            failure = Optional.of(cut(diagnostic, 2000));
         }
         Optional<String> error = failure;
         LocalReviewThread current = requireThread(thread.taskId(), thread.id());

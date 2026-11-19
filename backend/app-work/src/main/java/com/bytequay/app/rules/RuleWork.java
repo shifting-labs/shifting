@@ -217,7 +217,8 @@ public class RuleWork
             if (rule.rule().action() == RuleDefinition.Action.REVIEW && saved.outcome().filter("STARTING"::equals).isPresent()) {
                 return reviewStartResult(saved);
             }
-            return run.skip(clip("Could not start: " + Optional.ofNullable(failure.getMessage()).orElse(failure.getClass().getSimpleName()))).finished("FAILED");
+            String reason = Optional.ofNullable(failure.getMessage()).orElse(failure.getClass().getSimpleName());
+            return run.skip(ContextText.lineExcerpt("Could not start: " + reason, 200)).finished("FAILED");
         }
     }
 
@@ -478,10 +479,5 @@ public class RuleWork
         String first = "rule:" + run.ruleId() + ":" + run.key();
         boolean steered = turns.list(taskId).stream().anyMatch(turn -> turn.developmentOrigin().isEmpty() && !turn.idempotencyKey().equals(first));
         return judge(run, new TaskSeen(false, steered, task.orElseThrow().state() == TaskState.COMPLETED || ownership.linkedPullRequest(task.orElseThrow()).isPresent()));
-    }
-
-    private static String clip(String text)
-    {
-        return ContextText.excerpt(text.strip().replaceAll("\\s+", " "), 200);
     }
 }

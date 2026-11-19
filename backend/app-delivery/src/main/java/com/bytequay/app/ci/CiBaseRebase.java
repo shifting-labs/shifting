@@ -35,7 +35,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
 
-import static com.google.common.base.Ascii.truncate;
+import static com.bytequay.app.utils.ContextText.ellipsize;
 import static java.util.Objects.requireNonNull;
 
 /** Prepares and reconciles the program-owned target rebase before a CI repair. */
@@ -225,7 +225,7 @@ final class CiBaseRebase
 
     private static String message(String prefix, String detail)
     {
-        return detail.isBlank() ? prefix : truncate(prefix + ": " + detail, 8 * 1024, "…");
+        return detail.isBlank() ? prefix : ellipsize(prefix + ": " + detail, 8 * 1024);
     }
 
     record Result(CiAutofixRun run, boolean ready)

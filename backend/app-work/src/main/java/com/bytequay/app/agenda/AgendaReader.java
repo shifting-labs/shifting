@@ -95,6 +95,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
+import static com.bytequay.app.utils.ContextText.clip;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
@@ -681,12 +682,6 @@ public class AgendaReader
     private static String lower(String value)
     {
         return value.toLowerCase(Locale.ROOT);
-    }
-
-    public static String clip(String text, int length)
-    {
-        String flat = text.strip().replaceAll("\\s+", " ");
-        return flat.length() <= length ? flat : flat.substring(0, length - 1).stripTrailing() + "…";
     }
 
     /** One source's facts, or nothing when they cannot be read: a missing source narrows the agenda instead of failing it. */

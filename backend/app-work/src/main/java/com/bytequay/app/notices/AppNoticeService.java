@@ -78,6 +78,7 @@ import java.util.UUID;
 import static com.bytequay.agent.core.DevelopmentTurnOrigin.Kind.CREATE_DRAFT_PR;
 import static com.bytequay.agent.core.DevelopmentTurnOrigin.Kind.REFINE_SUMMARY;
 import static com.bytequay.agent.spi.ProviderApprovalRequest.QUESTION_TOOL;
+import static com.bytequay.app.utils.ContextText.lineExcerpt;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -176,7 +177,7 @@ public class AppNoticeService
         automaticResults().forEach(alerts::add);
         for (AgentRuleView rule : rules.movable()) {
             alerts.add(new AppNotice(RULE_NOTICE + rule.id() + ":" + rule.keptObserving().orElse(rule.recordSince()).toEpochMilli(), AppNotice.Kind.QUESTION,
-                    RULE_NOTICE + rule.id(), RULES, Optional.empty(), Optional.empty(), clip(rule.rule().name(), 160), Optional.empty(), Optional.empty(), Optional.empty(),
+                    RULE_NOTICE + rule.id(), RULES, Optional.empty(), Optional.empty(), lineExcerpt(rule.rule().name(), 160), Optional.empty(), Optional.empty(), Optional.empty(),
                     Optional.empty(), "Agreed " + rule.agreed() + " of " + rule.answered() + " times. Move it to Suggest?", "Rules", RULES, Optional.empty(),
                     rules.record(rule.id()).stream().findFirst().map(RuleRun::occurredAt).orElse(rule.recordSince()), Optional.empty())
                     .delivered(AssistantReport.Delivery.PASSIVE, "Rule suggestions are optional; work is not blocked."));
@@ -184,8 +185,8 @@ public class AppNoticeService
         for (Artifact artifact : artifacts.missed()) {
             Artifact.MissedQuestion missed = artifact.missed().orElseThrow();
             workspaces.findById(artifact.workspaceId()).ifPresent(workspace -> alerts.add(new AppNotice(ARTIFACT_NOTICE + missed.approvalId(), AppNotice.Kind.QUESTION,
-                    artifact.id(), artifact.workspaceId(), Optional.empty(), Optional.empty(), clip(artifact.title(), 160), Optional.empty(), Optional.empty(),
-                    Optional.empty(), Optional.empty(), clip("Timed out: " + question(missed.detail()), 280), workspace.monitoredRepository().fullName(),
+                    artifact.id(), artifact.workspaceId(), Optional.empty(), Optional.empty(), lineExcerpt(artifact.title(), 160), Optional.empty(), Optional.empty(),
+                    Optional.empty(), Optional.empty(), lineExcerpt("Timed out: " + question(missed.detail()), 280), workspace.monitoredRepository().fullName(),
                     missed.laneId(), Optional.empty(), missed.at(), Optional.empty())));
         }
         return alerts.build().stream().map(AppNoticeService::reported).collect(ImmutableList.toImmutableList());
@@ -359,7 +360,7 @@ public class AppNoticeService
                 : "committed on this Mac; nothing is pushed until you do";
         return new AppNotice(RULE_RESULT_NOTICE + suggestion.rule().id() + ":" + suggestion.run().key(), AppNotice.Kind.QUESTION, result.taskId(), result.workspaceId(),
                 result.turnId(), result.reviewId(), result.title(), result.pullRequest(), result.pullRequestTitle(), result.branch(), result.changes(),
-                clip(suggestion.rule().rule().name() + " · " + done, 280), result.repository(), result.laneId(), Optional.empty(), result.occurredAt(), Optional.empty());
+                lineExcerpt(suggestion.rule().rule().name() + " · " + done, 280), result.repository(), result.laneId(), Optional.empty(), result.occurredAt(), Optional.empty());
     }
 
     /** The task notices, which the Assistant and the agenda read as tasks. */
@@ -461,8 +462,8 @@ public class AppNoticeService
         if (pick.isPresent()) {
             EpicNextWork.Pick work = pick.orElseThrow();
             return Optional.of(new AppNotice("next:" + task.id() + ":" + work.itemId(), AppNotice.Kind.NEXT_WORK, task.id().toString(), task.workspaceId().orElseThrow(),
-                    Optional.empty(), Optional.empty(), clip(work.title(), 160), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), clip(work.message(), 280),
-                    repository(task), task.laneId().value(), Optional.of(work.itemId()), work.at(), Optional.empty()));
+                    Optional.empty(), Optional.empty(), lineExcerpt(work.title(), 160), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                    lineExcerpt(work.message(), 280), repository(task), task.laneId().value(), Optional.of(work.itemId()), work.at(), Optional.empty()));
         }
         // A turn that holds delivery asks the user only with a question; otherwise it is a result, such as nothing to deliver.
         Optional<AgentTurn> held = task.state() == TaskState.OPEN && latest.filter(turn -> turn.state() == TurnState.COMPLETED).isPresent()
@@ -580,7 +581,7 @@ public class AppNoticeService
     /** The pull request's standing, then the agent's own account of the outcome from its readiness report. */
     private static Optional<String> reported(Optional<String> standing, AgentTurn turn)
     {
-        Optional<String> said = turn.developmentResult().flatMap(DevelopmentResultReport::message).filter(text -> !text.isBlank()).map(text -> clip(text, REPORTED));
+        Optional<String> said = turn.developmentResult().flatMap(DevelopmentResultReport::message).filter(text -> !text.isBlank()).map(text -> lineExcerpt(text, REPORTED));
         if (standing.isPresent() && said.isPresent()) {
             return Optional.of(standing.orElseThrow() + ". " + said.orElseThrow());
         }
@@ -608,7 +609,7 @@ public class AppNoticeService
                 + " " + severity).filter(count -> !count.startsWith("0 ")).collect(joining(", "));
         ReviewFinding top = open.getFirst();
         return open.size() + (open.size() == 1 ? " open finding" : " open findings") + (severities.isEmpty() ? "" : " (" + severities + ")") + ". "
-                + clip(top.title(), 160) + top.anchor().map(anchor -> " · " + anchor.path() + ":" + anchor.startLine()).orElse("") + "." + partial;
+                + lineExcerpt(top.title(), 160) + top.anchor().map(anchor -> " · " + anchor.path() + ":" + anchor.startLine()).orElse("") + "." + partial;
     }
 
     private static int rank(ReviewFinding finding)
@@ -683,13 +684,13 @@ public class AppNoticeService
         Optional<PullRequest> stored = numbered
                 .flatMap(value -> pullRequests.findIdByRepoAndNumber(value.repo(), value.number().getAsInt()))
                 .flatMap(pullRequests::findById);
-        Optional<String> pullRequestTitle = stored.map(PullRequest::title).filter(title -> !title.isBlank()).map(title -> clip(title, 240));
+        Optional<String> pullRequestTitle = stored.map(PullRequest::title).filter(title -> !title.isBlank()).map(title -> lineExcerpt(title, 240));
         Optional<String> branch = (review.isPresent() ? stored.map(PullRequest::headRef) : task.taskWorktree().map(TaskWorktree::generatedBranch))
                 .filter(value -> !value.isBlank());
         Optional<AppNotice.Changes> changes = overview.map(run -> new AppNotice.Changes(
                 run.scope() == ReviewRun.Scope.INCREMENTAL, run.commits(), run.files(), run.additions(), run.deletions()));
         return new AppNotice(id, kind, task.id().toString(), task.workspaceId().orElseThrow(), turn.map(value -> value.id().toString()), review.map(AgentReview::id),
-                clip(task.title(), 160), pullRequest, pullRequestTitle, branch, changes, clip(message, 280), repository(task), task.laneId().value(),
+                lineExcerpt(task.title(), 160), pullRequest, pullRequestTitle, branch, changes, lineExcerpt(message, 280), repository(task), task.laneId().value(),
                 Optional.empty(), occurredAt, expiresAt);
     }
 
@@ -697,10 +698,5 @@ public class AppNoticeService
     private String repository(AgentTask task)
     {
         return task.workspaceId().flatMap(workspaces::findById).map(workspace -> workspace.monitoredRepository().fullName()).orElse(task.repository().toString());
-    }
-
-    private static String clip(String text, int limit)
-    {
-        return ContextText.excerpt(text.strip().replaceAll("\\s+", " "), limit);
     }
 }

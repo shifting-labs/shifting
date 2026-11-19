@@ -41,7 +41,7 @@ import java.util.OptionalLong;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 
-import static com.google.common.base.Ascii.truncate;
+import static com.bytequay.app.utils.ContextText.ellipsize;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.util.concurrent.Futures.getUnchecked;
@@ -81,7 +81,7 @@ final class CiAutofixLogReader
                         .flatMap(envelope -> envelope.rootAnswer().stream())
                         .findFirst();
                 if (answer.isPresent() || page.beforeCursor().isEmpty()) {
-                    return answer.map(String::strip).filter(text -> !text.isEmpty()).map(text -> truncate(text, MAXIMUM_NOTE_CHARACTERS, "…"));
+                    return answer.map(String::strip).filter(text -> !text.isEmpty()).map(text -> ellipsize(text, MAXIMUM_NOTE_CHARACTERS));
                 }
                 before = page.beforeCursor();
             }

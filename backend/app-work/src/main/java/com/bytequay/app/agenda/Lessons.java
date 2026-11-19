@@ -115,7 +115,7 @@ public class Lessons
                 .map(Workspace::id)
                 .findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The lesson's repository has no workspace to keep it in"));
-        String item = draft.title().length() > 200 ? draft.title().substring(0, 199) + "…" : draft.title();
+        String item = ContextText.ellipsize(draft.title(), 200);
         MemorySource source = MemorySource.user(ContextText.excerpt(words, MemorySource.MAX_QUOTE_BYTES), clock.instant(),
                 new MemorySource.UserPart(MemorySource.Where.LESSON, draft.subject(), item));
         Memory memory = memoryService.create(workspaceId, Memory.Kind.RULE, Memory.titleFrom(draft.title()), words,

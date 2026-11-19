@@ -75,7 +75,7 @@ import java.util.stream.Stream;
 
 import static com.bytequay.agent.spi.ProviderApprovalRequest.QUESTION_TOOL;
 import static com.bytequay.agent.spi.ToolSchemas.object;
-import static com.bytequay.app.agenda.AgendaReader.clip;
+import static com.bytequay.app.utils.ContextText.clip;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 

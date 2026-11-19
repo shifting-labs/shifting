@@ -85,6 +85,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
+import static com.bytequay.app.utils.ContextText.clip;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -529,12 +530,6 @@ public class StoryFactsReader
     private static String count(int count, String noun)
     {
         return count == 1 ? "1 " + noun : count + " " + noun + "s";
-    }
-
-    static String clip(String text, int length)
-    {
-        String flat = text.replaceAll("\\s+", " ").strip();
-        return flat.length() <= length ? flat : flat.substring(0, length - 1).strip() + "…";
     }
 
     private static String lower(String value)

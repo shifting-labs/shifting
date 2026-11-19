@@ -27,6 +27,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 
+import static com.bytequay.app.utils.ContextText.cut;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
@@ -70,6 +71,6 @@ class TaskMcpTools
         String label = offer.name().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_]", "_");
         String identity = offer.serverId() + "\n" + offer.revision() + "\n" + offer.name();
         String suffix = Hashing.sha256().hashString(identity, StandardCharsets.UTF_8).toString().substring(0, 16);
-        return "mcp_" + label.substring(0, Math.min(43, label.length())) + "_" + suffix;
+        return "mcp_" + cut(label, 43) + "_" + suffix;
     }
 }

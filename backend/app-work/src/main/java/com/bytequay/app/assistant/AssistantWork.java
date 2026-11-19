@@ -39,7 +39,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
-import static com.bytequay.app.agenda.AgendaReader.clip;
+import static com.bytequay.app.utils.ContextText.clip;
 import static java.util.Objects.requireNonNull;
 
 /**

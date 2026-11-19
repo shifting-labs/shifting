@@ -68,7 +68,7 @@ public record AppNotice(
 
     public String summaryLine()
     {
-        return "“" + ContextText.excerpt(title.strip().replaceAll("\\s+", " "), 80) + "”: " + message;
+        return "“" + ContextText.lineExcerpt(title, 80) + "”: " + message;
     }
 
     public AppNotice withRuleRun(RuleRun run)

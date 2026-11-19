@@ -40,6 +40,7 @@ import java.util.concurrent.locks.Lock;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
+import static com.bytequay.app.utils.ContextText.ellipsize;
 import static com.bytequay.app.utils.Locks.withLock;
 import static com.google.common.base.Preconditions.checkState;
 import static java.util.Objects.requireNonNull;
@@ -129,7 +130,7 @@ public class TaskPublicationService
         PullRequest linked = ownership.linkedPullRequest(task).orElseThrow(() -> new IllegalStateException("This task has no linked pull request to close"));
         String workspaceId = task.workspaceId().orElseThrow(() -> new IllegalStateException("This task has no workspace"));
         requireOwnOpen(hosting.captureRead(workspaceId), linked.number());
-        String preview = "Close " + linked.repo() + "#" + linked.number() + " “" + clip(linked.title()) + "”. Its branch is kept.";
+        String preview = "Close " + linked.repo() + "#" + linked.number() + " “" + ellipsize(linked.title(), TITLE) + "”. Its branch is kept.";
         return new Prepared(preview, () -> withLock(operations.get(id), () -> closeNow(id, turnId, workspaceId, linked)), authorization(id, turnId, said, "close"));
     }
 
@@ -292,10 +293,5 @@ public class TaskPublicationService
     private static String abbreviate(String sha)
     {
         return sha.substring(0, Math.min(12, sha.length()));
-    }
-
-    private static String clip(String text)
-    {
-        return text.length() <= TITLE ? text : text.substring(0, TITLE - 1) + "…";
     }
 }

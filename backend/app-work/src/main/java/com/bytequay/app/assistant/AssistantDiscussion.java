@@ -14,7 +14,6 @@
 package com.bytequay.app.assistant;
 
 import com.bytequay.app.agenda.AgendaPages;
-import com.bytequay.app.agenda.AgendaReader;
 import com.bytequay.app.agenda.AgendaRefs;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.core.domain.AgendaTarget;
@@ -46,6 +45,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 
 import static com.bytequay.app.config.AsyncConfig.IO_EXECUTOR;
+import static com.bytequay.app.utils.ContextText.clip;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
@@ -140,7 +140,7 @@ class AssistantDiscussion
         ImmutableList.Builder<Entry> entries = ImmutableList.builder();
         for (PrTimelineEvent event : detail.timeline()) {
             PrTimelinePayload payload = event.payload();
-            Optional<String> text = Optional.ofNullable(event.body()).filter(body -> !body.isBlank()).map(body -> AgendaReader.clip(body, TEXT));
+            Optional<String> text = Optional.ofNullable(event.body()).filter(body -> !body.isBlank()).map(body -> clip(body, TEXT));
             switch (Optional.ofNullable(event.event()).orElse("")) {
                 // A review that only carries inline comments says nothing of its own; those comments are in their threads.
                 case "reviewed" -> {
@@ -171,7 +171,7 @@ class AssistantDiscussion
     private static Comment comment(PrTimelineComment comment)
     {
         return new Comment(Optional.ofNullable(comment.actor()).orElse("someone"), bot(comment.actorBot()), Optional.ofNullable(comment.timestamp()),
-                AgendaReader.clip(Optional.ofNullable(comment.body()).orElse(""), TEXT));
+                clip(Optional.ofNullable(comment.body()).orElse(""), TEXT));
     }
 
     private static Optional<String> by(String actor)

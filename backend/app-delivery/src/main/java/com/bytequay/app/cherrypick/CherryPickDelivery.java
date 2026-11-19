@@ -53,6 +53,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import static com.bytequay.app.agent.runtime.WorkflowAgentTasks.repositoryIdentity;
+import static com.bytequay.app.utils.ContextText.cut;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -470,7 +471,6 @@ public class CherryPickDelivery
 
     private static String bounded(String summary)
     {
-        String text = summary.isBlank() ? "Stopped" : summary;
-        return text.length() <= MAX_SUMMARY_CHARACTERS ? text : text.substring(0, MAX_SUMMARY_CHARACTERS);
+        return cut(summary.isBlank() ? "Stopped" : summary, MAX_SUMMARY_CHARACTERS);
     }
 }

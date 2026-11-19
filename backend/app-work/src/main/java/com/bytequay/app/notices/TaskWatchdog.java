@@ -50,6 +50,7 @@ import static com.bytequay.agent.core.AgentEventPayload.ActivityState.COMPLETED;
 import static com.bytequay.agent.core.AgentEventPayload.ActivityState.FAILED;
 import static com.bytequay.agent.core.AgentEventPayload.ActivityState.PROGRESS;
 import static com.bytequay.agent.core.AgentEventPayload.ActivityState.STARTED;
+import static com.bytequay.app.utils.ContextText.clip;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
@@ -188,7 +189,7 @@ public class TaskWatchdog
         switch (event.payload()) {
             case AgentEventPayload.CommandActivity command when !command.background() && !item.isEmpty() -> {
                 if (command.state() == STARTED && own) {
-                    watch.started(item, new Running(program(command.argv()), clip(command(command.argv())), event.occurredAt()));
+                    watch.started(item, new Running(program(command.argv()), clip(command(command.argv()), LABEL), event.occurredAt()));
                 }
                 else if (command.state() == COMPLETED || command.state() == FAILED) {
                     Optional<Running> ran = watch.ended(item);
@@ -266,12 +267,6 @@ public class TaskWatchdog
     private static String unquote(String text)
     {
         return text.length() >= 2 && (text.startsWith("'") && text.endsWith("'") || text.startsWith("\"") && text.endsWith("\"")) ? text.substring(1, text.length() - 1) : text;
-    }
-
-    private static String clip(String text)
-    {
-        String line = text.strip().replaceAll("\\s+", " ");
-        return line.length() <= LABEL ? line : line.substring(0, LABEL - 1) + "…";
     }
 
     private static String minutes(Duration duration)
