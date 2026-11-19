@@ -17,6 +17,8 @@ import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.workspace.WorkspaceRepositoryContext;
 import com.bytequay.core.context.ContextLimits;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 
 import java.time.Duration;
 import java.util.Comparator;
@@ -99,12 +101,12 @@ public record ContextSpecModule(String directory, Optional<String> page, int sec
         }
         return modules.stream()
                 .map(directory -> {
-                    Map<String, Integer> cited = links.getOrDefault(directory, Map.of());
-                    Map<String, Set<String>> named = sections.getOrDefault(directory, Map.of());
+                    Map<String, Integer> cited = links.getOrDefault(directory, ImmutableMap.of());
+                    Map<String, Set<String>> named = sections.getOrDefault(directory, ImmutableMap.of());
                     return cited.keySet().stream()
-                            .max(Comparator.comparingInt((String address) -> named.getOrDefault(address, Set.of()).size()).thenComparingInt(cited::get)
+                            .max(Comparator.comparingInt((String address) -> named.getOrDefault(address, ImmutableSet.of()).size()).thenComparingInt(cited::get)
                                     .thenComparing(Comparator.<String>reverseOrder()))
-                            .map(top -> new ContextSpecModule(directory, Optional.of(top), named.getOrDefault(top, Set.of()).size(), cited.get(top)))
+                            .map(top -> new ContextSpecModule(directory, Optional.of(top), named.getOrDefault(top, ImmutableSet.of()).size(), cited.get(top)))
                             .orElseGet(() -> new ContextSpecModule(directory, Optional.empty(), 0, 0));
                 })
                 .sorted(Comparator.comparing((ContextSpecModule module) -> module.page().isEmpty())

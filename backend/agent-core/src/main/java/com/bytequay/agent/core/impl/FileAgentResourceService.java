@@ -22,6 +22,7 @@ import com.bytequay.agent.core.StoredAgentAttachment;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskResources;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.io.MoreFiles;
 import com.google.common.io.RecursiveDeleteOption;
 
@@ -58,7 +59,7 @@ public final class FileAgentResourceService
     private static final int MAX_ATTACHMENT_NAME_LENGTH = 200;
     private static final Pattern ATTACHMENT_ID = Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
     /** The image formats the JDK can read the dimensions of without decoding the pixels. */
-    private static final Map<String, String> IMAGE_MEDIA_TYPES = Map.of("png", "image/png", "jpeg", "image/jpeg", "gif", "image/gif");
+    private static final Map<String, String> IMAGE_MEDIA_TYPES = ImmutableMap.of("png", "image/png", "jpeg", "image/jpeg", "gif", "image/gif");
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private final Path runtimeRoot;

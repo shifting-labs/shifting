@@ -32,6 +32,7 @@ import com.bytequay.core.store.AppSettingsStore;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -178,7 +179,7 @@ public class MemoryHarvestService
     /** The maintainer threads worth a model's reading, under short note keys; bots, unexplained closes and threads read before are left out. */
     static Harvested harvest(List<PullDiscussion> discussions, List<String> seen)
     {
-        Set<String> read = Set.copyOf(seen);
+        Set<String> read = ImmutableSet.copyOf(seen);
         List<HarvestPull> pulls = new ArrayList<>();
         List<HarvestThread> threads = new ArrayList<>();
         int key = 0;

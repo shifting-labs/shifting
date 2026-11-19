@@ -738,7 +738,7 @@ public class WorkItemService
     private boolean waitsOn(String workspaceId, String from, String target)
     {
         Map<String, List<String>> blockers = items.list(workspaceId).stream().collect(toImmutableMap(WorkItem::id, WorkItem::blockedBy));
-        Deque<String> pending = new ArrayDeque<>(List.of(from));
+        Deque<String> pending = new ArrayDeque<>(ImmutableList.of(from));
         Set<String> seen = new HashSet<>();
         while (!pending.isEmpty()) {
             String next = pending.pop();

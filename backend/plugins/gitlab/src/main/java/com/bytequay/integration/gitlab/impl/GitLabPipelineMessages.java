@@ -17,6 +17,7 @@ import com.bytequay.core.hosting.HostingFailure;
 import com.bytequay.core.hosting.HostingTarget;
 import com.bytequay.integration.gitlab.impl.GitLabMergeRequestResponse.Pipeline;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 
 import java.util.List;
@@ -63,7 +64,7 @@ final class GitLabPipelineMessages
     {
         return failure(target, mergeRequest, pipeline.id(), Optional.ofNullable(pipeline.iid()))
                 .filter(failed -> CONFIGURATION_ERROR.equals(failed.failureReason()))
-                .map(failed -> Optional.ofNullable(failed.errorMessages()).map(Messages::nodes).orElse(List.of()).stream()
+                .map(failed -> Optional.ofNullable(failed.errorMessages()).map(Messages::nodes).orElse(ImmutableList.of()).stream()
                         .map(Message::content)
                         .filter(content -> content != null && !content.isBlank())
                         .collect(joining("\n")))
