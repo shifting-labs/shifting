@@ -32,6 +32,17 @@ class TestAreaKeys
     }
 
     @Test
+    void aLabelPlacesAnItemOnlyWhenItNamesExactlyOneFolderThePathsShow()
+    {
+        ImmutableList<String> folders = ImmutableList.of("plugin/connector-orc", "plugin/connector-parquet", "lib/connector-parquet", "docs");
+
+        // Labels for a review state or a signed agreement name no folder; "parquet" could be either of two.
+        assertThat(AreaKeys.labelled(ImmutableList.of("stale", "ORC", "cla-signed", "parquet", "docs"), folders)).containsExactly("plugin/connector-orc", "docs");
+        assertThat(AreaKeys.labelled(ImmutableList.of("delta lake"), ImmutableList.of("plugin/connector-delta-lake"))).containsExactly("plugin/connector-delta-lake");
+        assertThat(AreaKeys.labelled(ImmutableList.of("orc"), ImmutableList.of())).isEmpty();
+    }
+
+    @Test
     void readsOnlyATitlesLeadingTag()
     {
         assertThat(AreaKeys.tag(" [Core] Fix the planner")).contains("core");

@@ -16,13 +16,16 @@ package com.bytequay.app.activity;
 import com.bytequay.app.config.WriteVersion;
 import com.bytequay.core.domain.Activity;
 import com.bytequay.core.domain.DiffFile;
+import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.StoredPrDiff;
 import com.bytequay.core.store.ActivityStore;
 import com.bytequay.core.store.AreaNamingStore;
 import com.bytequay.core.store.PrDiffStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockMakers;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -44,6 +47,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 class TestAreaProfiles
 {
@@ -78,6 +82,40 @@ class TestAreaProfiles
         assertThat(profile.areas().get(0).counts()).containsExactly(entry(SHIPPED, 1));
         assertThat(profile.areas().get(0).titles()).containsExactly("Evict stale snapshots");
         assertThat(profile.summary()).isEmpty();
+    }
+
+    @Test
+    void placesAnItemWithoutPathsByALabelThatNamesAFolderThePathsShow()
+    {
+        PullRequestStore pullRequests = mock(PullRequestStore.class);
+        PrDiffStore diffs = mock(PrDiffStore.class);
+        changes(pullRequests, diffs, 9, "plugin/storage/src/Cache.java");
+        changes(pullRequests, diffs, 12, "plugin/catalog/src/Views.java");
+        changes(pullRequests, diffs, 21, "plugin/metastore/Client.java");
+        changes(pullRequests, diffs, 22, "plugin/hive/Reader.java");
+        changes(pullRequests, diffs, 23, "plugin/kafka/Topic.java");
+        // #30's changes were never opened, so it has no paths; one of its labels names plugin/catalog.
+        when(pullRequests.findIdByRepoAndNumber("owner/repo", 30)).thenReturn(Optional.of(30L));
+        PullRequest unopened = mock(PullRequest.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(unopened.labels()).thenReturn(ImmutableList.of("stale", "catalog"));
+        when(pullRequests.findById(30L)).thenReturn(Optional.of(unopened));
+        AreaProfiles profiles = new AreaProfiles(mock(ActivityStore.class), mock(AreaNamingStore.class), pullRequests, diffs, new WriteVersion(), Clock.fixed(NOW, ZoneOffset.UTC));
+
+        assertThat(profiles.mainAreas(ImmutableList.of(
+                activity(SHIPPED, "owner/repo#9", "Evict stale snapshots", 1),
+                activity(APPROVED, "owner/repo#12", "Cache views by their keys", 2),
+                activity(READ, "owner/repo#21", "Retry metastore reads", 3),
+                activity(READ, "owner/repo#22", "Read hive views", 3),
+                activity(READ, "owner/repo#23", "Batch topic reads", 3),
+                activity(APPROVED, "owner/repo#30", "Speed up view reads", 1)))).containsEntry("owner/repo#30", "owner/repo:plugin/catalog");
+
+        // A pick's item uses the user's own folders there: a pull request's stored labels, an issue's own, then a title's tag.
+        AreaProfile profile = new AreaProfile(Optional.empty(), ImmutableList.of(new AreaProfile.Area("owner/repo", Optional.of("plugin/catalog"), Optional.empty(), 1,
+                NEW, ImmutableMap.of(), ImmutableList.of())), ImmutableMap.of());
+        assertThat(profiles.areaOf("owner/repo", 30, "Speed up view reads", profile)).isEqualTo("owner/repo:plugin/catalog");
+        assertThat(profiles.areaOf("owner/repo", ImmutableList.of("catalog"), "Views go stale", profile)).isEqualTo("owner/repo:plugin/catalog");
+        assertThat(profiles.areaOf("owner/repo", ImmutableList.of("stale"), "[core] Plans go stale", profile)).isEqualTo("owner/repo:core");
+        assertThat(profiles.areaOf("owner/repo", ImmutableList.of("stale"), "Plans go stale", profile)).isEqualTo("owner/repo");
     }
 
     private static void changes(PullRequestStore pullRequests, PrDiffStore diffs, int number, String... paths)

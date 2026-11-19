@@ -27,6 +27,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
@@ -89,6 +90,30 @@ final class AreaKeys
         }
         String top = parts.get(0);
         return Optional.of(containers.contains(top) && parts.size() > 2 ? top + "/" + parts.get(1) : top);
+    }
+
+    /**
+     * The folders an item's labels name, in the labels' order, for an item whose changed paths are unknown. A label names a folder when it
+     * is the folder's own name or that name's last part, as "orc" names plugin/connector-orc. Most labels name none, such as a review
+     * state or a signed agreement, and a label two folders could share places nothing.
+     */
+    static List<String> labelled(Collection<String> labels, Collection<String> folders)
+    {
+        return labels.stream()
+                .map(label -> label.strip().toLowerCase(Locale.ROOT).replace(' ', '-'))
+                .filter(label -> !label.isEmpty())
+                .flatMap(label -> {
+                    List<String> named = folders.stream().filter(folder -> names(folder, label)).distinct().limit(2).collect(toImmutableList());
+                    return named.size() == 1 ? named.stream() : Stream.empty();
+                })
+                .distinct()
+                .collect(toImmutableList());
+    }
+
+    private static boolean names(String folder, String label)
+    {
+        String name = folder.substring(folder.lastIndexOf('/') + 1).toLowerCase(Locale.ROOT);
+        return name.equals(label) || name.endsWith("-" + label);
     }
 
     /** A title's leading tag, such as "core" in "[core] Fix the planner", for an item whose changed paths are unknown. */

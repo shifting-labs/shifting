@@ -17,12 +17,14 @@ import com.bytequay.app.config.WriteVersion;
 import com.bytequay.core.domain.Activity;
 import com.bytequay.core.domain.AreaNaming;
 import com.bytequay.core.domain.DiffFile;
+import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.store.ActivityStore;
 import com.bytequay.core.store.AreaNamingStore;
 import com.bytequay.core.store.PrDiffStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Lists;
 import org.springframework.stereotype.Service;
 
@@ -34,6 +36,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -52,8 +55,9 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * The areas the user worked in lately, scored in code from the activity ledger: each action weighs by what it was and fades with a
- * five-day half-life, over 14 days. A pull request's areas come from its changed paths, an item without them from its title's tag, and
- * work that cannot be placed counts for its repository as a whole. Names and the summary come from the day's naming, when there is one.
+ * five-day half-life, over 14 days. A pull request's areas come from its changed paths, one without them from labels that name a folder
+ * the paths show, an item without either from its title's tag, and work that cannot be placed counts for its repository as a whole. Names
+ * and the summary come from the day's naming, when there is one.
  */
 @Service
 public class AreaProfiles
@@ -76,6 +80,8 @@ public class AreaProfiles
     private final Clock clock;
     // ponytail: a pull request's changed paths are read once per process, which loads its patches too; a paths-only read if this shows up.
     private final Map<Long, List<String>> changedPaths = new ConcurrentHashMap<>();
+    // ponytail: labels are read once per process too; one added later places its pull request after a restart.
+    private final Map<Long, List<String>> labels = new ConcurrentHashMap<>();
     private volatile Optional<Cached> cached = Optional.empty();
 
     public AreaProfiles(ActivityStore activities, AreaNamingStore namings, PullRequestStore pullRequests, PrDiffStore diffs, WriteVersion writes, Clock clock)
@@ -147,20 +153,31 @@ public class AreaProfiles
 
     /**
      * The area a pull request falls in, as an area key: by its changed paths when they were ever read, using the containers the user's own
-     * areas in that repository show, else by its title's tag, else the repository itself.
+     * areas in that repository show, else as an item without them.
      */
     public String areaOf(String repository, long pullRequestId, String title, AreaProfile profile)
     {
-        Set<String> containers = profile.areas().stream()
-                .filter(area -> area.repository().equals(repository))
-                .flatMap(area -> area.folder().stream())
+        Set<String> containers = folders(repository, profile).stream()
                 .filter(folder -> folder.contains("/"))
                 .map(folder -> folder.substring(0, folder.indexOf('/')))
                 .collect(toImmutableSet());
         return AreaKeys.withContainers(containers).areas(paths(pullRequestId)).stream().findFirst()
+                .map(folder -> repository + ":" + folder)
+                .orElseGet(() -> areaOf(repository, labels(pullRequestId), title, profile));
+    }
+
+    /** The area an item without changed paths falls in: a label naming one of the user's folders there, else its title's tag, else the repository. */
+    public String areaOf(String repository, List<String> labels, String title, AreaProfile profile)
+    {
+        return AreaKeys.labelled(labels, folders(repository, profile)).stream().findFirst()
                 .or(() -> AreaKeys.tag(title))
                 .map(folder -> repository + ":" + folder)
                 .orElse(repository);
+    }
+
+    private static Set<String> folders(String repository, AreaProfile profile)
+    {
+        return profile.areas().stream().filter(area -> area.repository().equals(repository)).flatMap(area -> area.folder().stream()).collect(toImmutableSet());
     }
 
     /** Each item's main area as an area key, the one it changed most; an item that cannot be placed belongs to its repository. */
@@ -174,24 +191,45 @@ public class AreaProfiles
         return main;
     }
 
-    /** Each item's areas, the most-changed first, by repository so a container is found from all of that repository's paths. */
+    /**
+     * Each item's areas, the most-changed first, by repository so a container is found from all of that repository's paths; an item
+     * without paths goes where its labels name a folder those paths show, else by its title's tag.
+     */
     private Map<String, List<String>> place(List<Activity> recent)
     {
+        Map<String, Long> ids = new HashMap<>();
         Map<String, List<String>> pathsBySubject = new HashMap<>();
         Map<String, List<String>> pathsByRepository = new HashMap<>();
         Map<String, Activity> items = new LinkedHashMap<>();
         recent.stream().filter(activity -> activity.repository().isPresent()).forEach(activity -> items.putIfAbsent(activity.subject(), activity));
-        items.forEach((subject, activity) -> pullRequest(subject).map(this::paths).filter(paths -> !paths.isEmpty()).ifPresent(paths -> {
-            pathsBySubject.put(subject, paths);
-            pathsByRepository.computeIfAbsent(activity.repository().get(), ignored -> new ArrayList<>()).addAll(paths);
+        items.forEach((subject, activity) -> pullRequest(subject).ifPresent(id -> {
+            ids.put(subject, id);
+            List<String> paths = paths(id);
+            if (!paths.isEmpty()) {
+                pathsBySubject.put(subject, paths);
+                pathsByRepository.computeIfAbsent(activity.repository().get(), ignored -> new ArrayList<>()).addAll(paths);
+            }
         }));
         Map<String, AreaKeys> keys = new HashMap<>();
         pathsByRepository.forEach((repository, paths) -> keys.put(repository, AreaKeys.of(paths)));
         Map<String, List<String>> placed = new HashMap<>();
-        items.forEach((subject, activity) -> Optional.ofNullable(pathsBySubject.get(subject))
-                .map(paths -> keys.get(activity.repository().get()).areas(paths).stream().limit(AREAS_PER_ITEM).collect(toImmutableList()))
-                .or(() -> AreaKeys.tag(activity.title()).map(ImmutableList::of))
-                .ifPresent(areas -> placed.put(subject, areas)));
+        Map<String, Set<String>> folders = new HashMap<>();
+        pathsBySubject.forEach((subject, paths) -> {
+            String repository = items.get(subject).repository().get();
+            List<String> areas = keys.get(repository).areas(paths);
+            placed.put(subject, areas.stream().limit(AREAS_PER_ITEM).collect(toImmutableList()));
+            folders.computeIfAbsent(repository, ignored -> new HashSet<>()).addAll(areas);
+        });
+        items.forEach((subject, activity) -> {
+            if (placed.containsKey(subject)) {
+                return;
+            }
+            Set<String> known = folders.getOrDefault(activity.repository().get(), ImmutableSet.of());
+            Optional.ofNullable(ids.get(subject)).map(id -> AreaKeys.labelled(labels(id), known)).filter(found -> !found.isEmpty())
+                    .map(found -> found.stream().limit(AREAS_PER_ITEM).collect(toImmutableList()))
+                    .or(() -> AreaKeys.tag(activity.title()).map(ImmutableList::of))
+                    .ifPresent(areas -> placed.put(subject, areas));
+        });
         return placed;
     }
 
@@ -213,6 +251,11 @@ public class AreaProfiles
         catch (NumberFormatException tooLong) {
             return Optional.empty();
         }
+    }
+
+    private List<String> labels(long pullRequestId)
+    {
+        return labels.computeIfAbsent(pullRequestId, id -> pullRequests.findById(id).map(PullRequest::labels).orElse(ImmutableList.of()));
     }
 
     private List<String> paths(long pullRequestId)

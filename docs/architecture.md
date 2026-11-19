@@ -717,7 +717,9 @@ reviewed, merged, commented on, were asked to review, answered an agent, or
 finished, and which picks they opened or finished. Collectors read stored rows,
 in-app actions and the daily summary of finished work, so the ledger adds no
 provider request. Area keys place each item in the folder of its repository
-that it changed most.
+that it changed most. An item without stored paths goes by a label naming
+exactly one folder the paths show, since most labels name a review state
+instead, then by a title tag.
 
 The focus profile is computed on read from the ledger's last 14 days: each
 area's share, trend and counts by action. Once a day one model call names the

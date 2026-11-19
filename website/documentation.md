@@ -226,6 +226,9 @@ list uses no model. It never writes to GitHub or starts work on its own.
 - **How picks are chosen** explains the rules, and **Points** lists what each
   fact adds; a pick shows from 30 points. Pin or mute an area there, take back
   a "less like this", or turn off picks that follow your areas.
+- An area is a folder your changes touch. A pull request whose changes you
+  never opened goes by a label that names one of those folders, or by a title
+  tag such as `[core]`.
 - With little history yet, under two areas or 20 actions, there is no Explore
   pick. Focus picks come from the busiest areas of your repositories, and the
   sheet offers those areas for pinning.
