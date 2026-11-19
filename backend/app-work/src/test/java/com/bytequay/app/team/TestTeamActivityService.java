@@ -90,11 +90,11 @@ class TestTeamActivityService
         when(fixture.teams().directory(ACCOUNT)).thenReturn(new TeamDirectory(1, "viewer", GITHUB_COM, ImmutableList.of(
                 new TeamCircle("all", "All", "", Avatar.DEFAULT, ImmutableList.of(), ImmutableList.of(ALICE, BOB)))));
         when(fixture.store().findSince(anyLong(), any())).thenReturn(ImmutableList.of(
-                event("opened", "PR_OPENED", 2, 2, 7, "owner/repo", ImmutableList.of()),
-                event("merged", "PR_MERGED", 3, 2, 7, "owner/repo", ImmutableList.of()),
-                event("review1", "PR_REVIEWED", 2, 1, 8, "owner/repo", ImmutableList.of(2L)),
-                event("review2", "PR_REVIEWED", 2, 1, 8, "owner/repo", ImmutableList.of(2L)),
-                event("comment", "PR_COMMENT", 1, 2, 7, "owner/repo", ImmutableList.of())));
+                event("opened", TeamActivityEvent.Kind.PR_OPENED, 2, 2, 7, "owner/repo", ImmutableList.of()),
+                event("merged", TeamActivityEvent.Kind.PR_MERGED, 3, 2, 7, "owner/repo", ImmutableList.of()),
+                event("review1", TeamActivityEvent.Kind.PR_REVIEWED, 2, 1, 8, "owner/repo", ImmutableList.of(2L)),
+                event("review2", TeamActivityEvent.Kind.PR_REVIEWED, 2, 1, 8, "owner/repo", ImmutableList.of(2L)),
+                event("comment", TeamActivityEvent.Kind.PR_COMMENT, 1, 2, 7, "owner/repo", ImmutableList.of())));
         TeamActivitySnapshot snapshot = fixture.service().snapshot(1, Optional.empty(), Optional.empty(), 7, 100, "all");
         assertThat(snapshot.people().getFirst().statistics()).satisfies(person -> {
             assertThat(person.prsOpened()).isEqualTo(1);
@@ -120,10 +120,10 @@ class TestTeamActivityService
                 new TeamCircle("alice", "Alice scope", "", Avatar.DEFAULT, ImmutableList.of("owner/repo"), ImmutableList.of(ALICE)),
                 new TeamCircle("bob", "Bob everywhere", "", Avatar.DEFAULT, ImmutableList.of(), ImmutableList.of(BOB)))));
         when(fixture.store().findSince(anyLong(), any())).thenReturn(ImmutableList.of(
-                event("one", "PR_OPENED", 2, 2, 7, "owner/repo", ImmutableList.of()),
-                event("two", "PR_OPENED", 2, 2, 8, "owner/repo", ImmutableList.of()),
-                event("wrong-scope", "PR_OPENED", 2, 2, 9, "other/repo", ImmutableList.of()),
-                event("other-circle-merger", "PR_MERGED", 3, 2, 9, "other/repo", ImmutableList.of())));
+                event("one", TeamActivityEvent.Kind.PR_OPENED, 2, 2, 7, "owner/repo", ImmutableList.of()),
+                event("two", TeamActivityEvent.Kind.PR_OPENED, 2, 2, 8, "owner/repo", ImmutableList.of()),
+                event("wrong-scope", TeamActivityEvent.Kind.PR_OPENED, 2, 2, 9, "other/repo", ImmutableList.of()),
+                event("other-circle-merger", TeamActivityEvent.Kind.PR_MERGED, 3, 2, 9, "other/repo", ImmutableList.of())));
         TeamActivitySnapshot snapshot = fixture.service().snapshot(1, Optional.empty(), Optional.empty(), 7, 1, "all");
         assertThat(snapshot.events()).hasSize(1);
         // Bob's merge in his wider scope is his update; alice's own PR there is outside hers.
@@ -160,19 +160,20 @@ class TestTeamActivityService
         Fixture fixture = fixture();
         when(fixture.teams().directory(ACCOUNT)).thenReturn(new TeamDirectory(1, "viewer", GITHUB_COM, ImmutableList.of(
                 new TeamCircle("all", "All", "", Avatar.DEFAULT, ImmutableList.of(), ImmutableList.of(ALICE, BOB)))));
-        TeamActivityEvent authoredMerge = new TeamActivityEvent("authored", "PR_MERGED", 3, "bob", "owner/repo", 7, "Title",
-                "https://github.com/owner/repo/pull/7", Instant.now().minusSeconds(3600), Optional.of(2L), Optional.of("alice"), "REPOSITORY", ImmutableList.of());
+        TeamActivityEvent authoredMerge = new TeamActivityEvent("authored", TeamActivityEvent.Kind.PR_MERGED, 3, "bob", "owner/repo", 7, "Title",
+                "https://github.com/owner/repo/pull/7", Instant.now().minusSeconds(3600), Optional.of(2L), Optional.of("alice"), TeamActivityEvent.Source.REPOSITORY,
+                ImmutableList.of());
         when(fixture.store().findSince(anyLong(), any())).thenReturn(ImmutableList.of(
                 authoredMerge,
-                event("opened-pr", "PR_OPENED", 2, 2, 12, "owner/repo", ImmutableList.of()),
-                event("performed-merge", "PR_MERGED", 2, 3, 8, "owner/repo", ImmutableList.of()),
-                event("performed-review", "PR_REVIEWED", 2, 1, 9, "owner/repo", ImmutableList.of()),
-                event("received-review", "PR_REVIEWED", 3, 2, 7, "owner/repo", ImmutableList.of()),
-                event("opened-issue", "ISSUE_OPENED", 2, 2, 10, "owner/repo", ImmutableList.of()),
-                event("closed-issue", "ISSUE_CLOSED", 2, 2, 11, "owner/repo", ImmutableList.of()),
-                event("own-comment", "ISSUE_COMMENT", 2, 3, 13, "owner/repo", ImmutableList.of()),
-                event("other-interaction", "PR_COMMENT", 1, 2, 7, "owner/repo", ImmutableList.of(3L)),
-                event("direct-interaction", "PR_COMMENT", 1, 3, 8, "owner/repo", ImmutableList.of(2L))));
+                event("opened-pr", TeamActivityEvent.Kind.PR_OPENED, 2, 2, 12, "owner/repo", ImmutableList.of()),
+                event("performed-merge", TeamActivityEvent.Kind.PR_MERGED, 2, 3, 8, "owner/repo", ImmutableList.of()),
+                event("performed-review", TeamActivityEvent.Kind.PR_REVIEWED, 2, 1, 9, "owner/repo", ImmutableList.of()),
+                event("received-review", TeamActivityEvent.Kind.PR_REVIEWED, 3, 2, 7, "owner/repo", ImmutableList.of()),
+                event("opened-issue", TeamActivityEvent.Kind.ISSUE_OPENED, 2, 2, 10, "owner/repo", ImmutableList.of()),
+                event("closed-issue", TeamActivityEvent.Kind.ISSUE_CLOSED, 2, 2, 11, "owner/repo", ImmutableList.of()),
+                event("own-comment", TeamActivityEvent.Kind.ISSUE_COMMENT, 2, 3, 13, "owner/repo", ImmutableList.of()),
+                event("other-interaction", TeamActivityEvent.Kind.PR_COMMENT, 1, 2, 7, "owner/repo", ImmutableList.of(3L)),
+                event("direct-interaction", TeamActivityEvent.Kind.PR_COMMENT, 1, 3, 8, "owner/repo", ImmutableList.of(2L))));
 
         TeamActivitySnapshot all = fixture.service().snapshot(1, Optional.empty(), Optional.of(2L), 7, 1, "all");
         assertThat(all.events()).doesNotContain(authoredMerge);
@@ -206,7 +207,7 @@ class TestTeamActivityService
         Fixture fixture = fixture();
         when(fixture.teams().directory(ACCOUNT)).thenReturn(new TeamDirectory(1, "viewer", GITHUB_COM, ImmutableList.of(
                 new TeamCircle("all", "All", "", Avatar.DEFAULT, ImmutableList.of(), ImmutableList.of(ALICE)))));
-        when(fixture.store().findSince(anyLong(), any())).thenReturn(ImmutableList.of(event("today", "PR_OPENED", 2, 2, 7, "owner/repo", ImmutableList.of())));
+        when(fixture.store().findSince(anyLong(), any())).thenReturn(ImmutableList.of(event("today", TeamActivityEvent.Kind.PR_OPENED, 2, 2, 7, "owner/repo", ImmutableList.of())));
         assertThat(fixture.service().snapshot(1, Optional.empty(), Optional.empty(), 7, 100, "all").days())
                 .hasSize(7).allSatisfy(day -> assertThat(day.collected()).isFalse());
 
@@ -248,8 +249,8 @@ class TestTeamActivityService
                 new TeamCircle("all", "All", "", Avatar.DEFAULT, ImmutableList.of(), ImmutableList.of(ALICE)))));
         when(fixture.teams().directory(other)).thenReturn(new TeamDirectory(9, "other", GITHUB_COM, ImmutableList.of(
                 new TeamCircle("all", "All", "", Avatar.DEFAULT, ImmutableList.of(), ImmutableList.of(BOB)))));
-        TeamActivityEvent alice = event("alice", "PR_OPENED", 2, 2, 7, "owner/repo", ImmutableList.of());
-        TeamActivityEvent bob = event("bob", "PR_OPENED", 3, 3, 8, "owner/repo", ImmutableList.of());
+        TeamActivityEvent alice = event("alice", TeamActivityEvent.Kind.PR_OPENED, 2, 2, 7, "owner/repo", ImmutableList.of());
+        TeamActivityEvent bob = event("bob", TeamActivityEvent.Kind.PR_OPENED, 3, 3, 8, "owner/repo", ImmutableList.of());
         when(fixture.reader().personActivity(any(), eq("alice"), any())).thenReturn(new TeamObservation(ImmutableList.of(alice), ImmutableList.of(), false));
         when(fixture.reader().personActivity(any(), eq("bob"), any())).thenReturn(new TeamObservation(ImmutableList.of(bob), ImmutableList.of(), false));
 
@@ -369,10 +370,10 @@ class TestTeamActivityService
         return new TeamAccount(new HostingReadSession(id, "github-global", access), new HostingAccount(id, 1, Long.toString(id), login));
     }
 
-    private static TeamActivityEvent event(String id, String kind, long actor, long author, int number, String repository, List<Long> direct)
+    private static TeamActivityEvent event(String id, TeamActivityEvent.Kind kind, long actor, long author, int number, String repository, List<Long> direct)
     {
         return new TeamActivityEvent(id, kind, actor, "actor", repository, number, "Title", "https://github.com/" + repository + "/pull/" + number,
-                Instant.now(), Optional.of(author), Optional.of("author"), "REPOSITORY", direct);
+                Instant.now(), Optional.of(author), Optional.of("author"), TeamActivityEvent.Source.REPOSITORY, direct);
     }
 
     private record Fixture(TeamService teams, TeamActivityStore store, TeamActivityService service, TeamActivityReader reader, HostingIntegrations integrations,

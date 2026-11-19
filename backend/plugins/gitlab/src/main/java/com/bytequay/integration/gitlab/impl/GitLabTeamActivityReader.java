@@ -15,6 +15,7 @@ package com.bytequay.integration.gitlab.impl;
 
 import com.bytequay.core.domain.StoredPrDetail;
 import com.bytequay.core.domain.TeamActivityEvent;
+import com.bytequay.core.domain.TeamActivityEvent.Kind;
 import com.bytequay.core.hosting.HostingAccess;
 import com.bytequay.core.hosting.HostingFailure;
 import com.bytequay.core.hosting.HostingPerson;
@@ -120,7 +121,7 @@ public final class GitLabTeamActivityReader
     private static Optional<TeamActivityEvent> event(HostingAccess access, String repository, TeamIdentity identity, Event event, Map<String, Optional<User>> authors)
     {
         Optional<String> subject = subject(event);
-        Optional<String> kind = kind(event);
+        Optional<Kind> kind = kind(event);
         if (subject.isEmpty() || kind.isEmpty() || event.author() == null || event.createdAt() == null) {
             return Optional.empty();
         }
@@ -130,12 +131,12 @@ public final class GitLabTeamActivityReader
         long actorId = event.author().id();
         String body = Optional.ofNullable(event.note()).map(Note::body).orElse("");
         long authorId = author.map(User::id).orElse(0L);
-        List<Long> direct = identity.directInteractions(actorId, body, kind.orElseThrow().equals("PR_REVIEWED") ? Optional.of(authorId) : Optional.empty());
+        List<Long> direct = identity.directInteractions(actorId, body, kind.orElseThrow() == Kind.PR_REVIEWED ? Optional.of(authorId) : Optional.empty());
         String url = (request ? GITLAB.pullRequestUrl(access.server().webBaseUrl(), repository, number) : GITLAB.issueUrl(access.server().webBaseUrl(), repository, number))
                 .toString();
         return Optional.of(new TeamActivityEvent("gitlab-event:" + event.id(), kind.orElseThrow(), actorId, event.author().username(), repository, number,
-                Optional.ofNullable(event.targetTitle()).orElse(""), url, Instant.parse(event.createdAt()), author.map(User::id), author.map(User::username), "REPOSITORY",
-                direct));
+                Optional.ofNullable(event.targetTitle()).orElse(""), url, Instant.parse(event.createdAt()), author.map(User::id), author.map(User::username),
+                TeamActivityEvent.Source.REPOSITORY, direct));
     }
 
     /** The request or issue an event is about, as {@code MergeRequest#7} or {@code Issue#7}. */
@@ -149,7 +150,7 @@ public final class GitLabTeamActivityReader
                 .flatMap(type -> Optional.ofNullable(event.targetIid()).map(iid -> type + "#" + iid));
     }
 
-    private static Optional<String> kind(Event event)
+    private static Optional<Kind> kind(Event event)
     {
         String action = Optional.ofNullable(event.actionName()).orElse("");
         if (event.note() != null) {
@@ -157,14 +158,14 @@ public final class GitLabTeamActivityReader
                 return Optional.empty();
             }
             boolean request = "MergeRequest".equals(event.note().noteableType());
-            return Optional.of(!request ? "ISSUE_COMMENT" : "DiffNote".equals(event.targetType()) ? "PR_REVIEW_COMMENT" : "PR_COMMENT");
+            return Optional.of(!request ? Kind.ISSUE_COMMENT : "DiffNote".equals(event.targetType()) ? Kind.PR_REVIEW_COMMENT : Kind.PR_COMMENT);
         }
         boolean request = "MergeRequest".equals(event.targetType());
         return Optional.ofNullable(switch (action) {
-            case "opened" -> request ? "PR_OPENED" : "ISSUE_OPENED";
-            case "accepted" -> request ? "PR_MERGED" : null;
-            case "approved" -> request ? "PR_REVIEWED" : null;
-            case "closed" -> request ? null : "ISSUE_CLOSED";
+            case "opened" -> request ? Kind.PR_OPENED : Kind.ISSUE_OPENED;
+            case "accepted" -> request ? Kind.PR_MERGED : null;
+            case "approved" -> request ? Kind.PR_REVIEWED : null;
+            case "closed" -> request ? null : Kind.ISSUE_CLOSED;
             default -> null;
         });
     }

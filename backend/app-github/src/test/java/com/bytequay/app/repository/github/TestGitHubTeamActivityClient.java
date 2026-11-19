@@ -89,7 +89,7 @@ class TestGitHubTeamActivityClient
                 {"number":7,"title":"PR","user":{"id":2,"login":"alice"},"created_at":"%s","merged_at":"%s",
                  "merged_by":{"id":3,"login":"maintainer"}}
                 """.formatted(time, time)), "REPOSITORY");
-        TeamActivityEvent merged = collector.result().events().stream().filter(event -> event.kind().equals("PR_MERGED")).findFirst().orElseThrow();
+        TeamActivityEvent merged = collector.result().events().stream().filter(event -> event.kind() == TeamActivityEvent.Kind.PR_MERGED).findFirst().orElseThrow();
         assertThat(merged.actorId()).isEqualTo(3);
         assertThat(merged.subjectAuthorId()).contains(2L);
         assertThat(merged.viewerInteractionMemberIds()).isEmpty();
@@ -116,7 +116,7 @@ class TestGitHubTeamActivityClient
                  "requested_reviewer":{"id":1,"login":"viewer"}}
                 """.formatted(time.replace("Z", ".000Z"))));
         assertThat(collector.result().events()).singleElement().satisfies(event -> {
-            assertThat(event.kind()).isEqualTo("REVIEW_REQUESTED");
+            assertThat(event.kind()).isEqualTo(TeamActivityEvent.Kind.REVIEW_REQUESTED);
             assertThat(event.viewerInteractionMemberIds()).containsExactly(2L);
             assertThat(event.id()).isEqualTo("review-request:owner/repo#7:2:1:" + time);
         });
@@ -151,8 +151,8 @@ class TestGitHubTeamActivityClient
                         """.formatted(time), MediaType.APPLICATION_JSON));
 
         TeamObservation result = client.repositoryActivity(ACCESS, "owner/repo", IDENTITY, 0, (number, updatedAt) -> Optional.empty());
-        assertThat(result.events()).filteredOn(event -> event.kind().equals("REVIEW_REQUESTED")).singleElement().satisfies(event -> {
-            assertThat(event.source()).isEqualTo("REPOSITORY");
+        assertThat(result.events()).filteredOn(event -> event.kind() == TeamActivityEvent.Kind.REVIEW_REQUESTED).singleElement().satisfies(event -> {
+            assertThat(event.source()).isEqualTo(TeamActivityEvent.Source.REPOSITORY);
             assertThat(event.actorId()).isEqualTo(1);
             assertThat(event.viewerInteractionMemberIds()).containsExactly(2L);
         });
@@ -190,9 +190,10 @@ class TestGitHubTeamActivityClient
         });
 
         assertThat(result.errors()).isEmpty();
-        assertThat(result.events()).filteredOn(event -> event.source().equals("CACHED_DETAIL"))
-                .extracting(TeamActivityEvent::kind).contains("PR_MERGED", "PR_REVIEWED", "REVIEW_REQUESTED");
-        assertThat(result.events()).filteredOn(event -> event.kind().equals("PR_MERGED")).singleElement().satisfies(event -> {
+        assertThat(result.events()).filteredOn(event -> event.source() == TeamActivityEvent.Source.CACHED_DETAIL)
+                .extracting(TeamActivityEvent::kind)
+                .contains(TeamActivityEvent.Kind.PR_MERGED, TeamActivityEvent.Kind.PR_REVIEWED, TeamActivityEvent.Kind.REVIEW_REQUESTED);
+        assertThat(result.events()).filteredOn(event -> event.kind() == TeamActivityEvent.Kind.PR_MERGED).singleElement().satisfies(event -> {
             assertThat(event.actorId()).isEqualTo(1);
             assertThat(event.subjectAuthorId()).contains(2L);
         });

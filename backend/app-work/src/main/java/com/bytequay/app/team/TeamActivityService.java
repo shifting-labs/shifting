@@ -269,8 +269,9 @@ public class TeamActivityService
                             continue;
                         }
                         List<Long> direct = identity.directInteractions(actorId, Optional.ofNullable(review.body()).orElse(""), subject.subjectAuthorId());
-                        cached.add(new TeamActivityEvent("review:" + review.remoteId(), "PR_REVIEWED", actorId, review.login(), subject.repository(), subject.number(),
-                                subject.title(), subject.url(), review.submittedAt(), subject.subjectAuthorId(), subject.subjectAuthorLogin(), "CACHED_DETAIL", direct));
+                        cached.add(new TeamActivityEvent("review:" + review.remoteId(), TeamActivityEvent.Kind.PR_REVIEWED, actorId, review.login(), subject.repository(),
+                                subject.number(), subject.title(), subject.url(), review.submittedAt(), subject.subjectAuthorId(), subject.subjectAuthorLogin(),
+                                TeamActivityEvent.Source.CACHED_DETAIL, direct));
                     }
                 }));
         return ImmutableList.copyOf(cached);
@@ -313,13 +314,13 @@ public class TeamActivityService
     {
         boolean performed = event.actorId() == id;
         return switch (filter) {
-            case "prs-opened" -> performed && event.kind().equals("PR_OPENED");
-            case "authored-merges" -> event.kind().equals("PR_MERGED") && event.subjectAuthorId().filter(author -> author == id).isPresent();
-            case "merges-performed" -> performed && event.kind().equals("PR_MERGED");
-            case "reviews-performed" -> performed && event.kind().equals("PR_REVIEWED");
-            case "issues-opened" -> performed && event.kind().equals("ISSUE_OPENED");
-            case "issues-closed" -> performed && event.kind().equals("ISSUE_CLOSED");
-            case "comments" -> performed && event.kind().endsWith("COMMENT");
+            case "prs-opened" -> performed && event.kind() == TeamActivityEvent.Kind.PR_OPENED;
+            case "authored-merges" -> event.kind() == TeamActivityEvent.Kind.PR_MERGED && event.subjectAuthorId().filter(author -> author == id).isPresent();
+            case "merges-performed" -> performed && event.kind() == TeamActivityEvent.Kind.PR_MERGED;
+            case "reviews-performed" -> performed && event.kind() == TeamActivityEvent.Kind.PR_REVIEWED;
+            case "issues-opened" -> performed && event.kind() == TeamActivityEvent.Kind.ISSUE_OPENED;
+            case "issues-closed" -> performed && event.kind() == TeamActivityEvent.Kind.ISSUE_CLOSED;
+            case "comments" -> performed && event.kind().comment();
             case "interactions" -> event.viewerInteractionMemberIds().contains(id);
             case "shared" -> involves(event, id) && viewerWork.contains(workKey(event));
             default -> throw new IllegalArgumentException("Not a statistic filter: " + filter);
@@ -336,9 +337,9 @@ public class TeamActivityService
     {
         return switch (filter) {
             case "all" -> true;
-            case "merged" -> event.kind().equals("PR_MERGED");
-            case "reviews" -> event.kind().equals("PR_REVIEWED") || event.kind().equals("PR_REVIEW_COMMENT");
-            case "issues" -> event.kind().startsWith("ISSUE_");
+            case "merged" -> event.kind() == TeamActivityEvent.Kind.PR_MERGED;
+            case "reviews" -> event.kind() == TeamActivityEvent.Kind.PR_REVIEWED || event.kind() == TeamActivityEvent.Kind.PR_REVIEW_COMMENT;
+            case "issues" -> event.kind().issue();
             default -> memberIds.stream().anyMatch(id -> counts(filter, event, id, viewerWork));
         };
     }

@@ -14,12 +14,10 @@
 package com.bytequay.core.domain;
 
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.ImmutableSet;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Stream;
 
 import static com.bytequay.core.domain.Checks.checkText;
@@ -29,7 +27,7 @@ import static java.util.Objects.requireNonNull;
 /** One deduplicated hosting fact, scoped to its collecting account by the storage port. */
 public record TeamActivityEvent(
         String id,
-        String kind,
+        Kind kind,
         long actorId,
         String actorLogin,
         String repository,
@@ -39,12 +37,40 @@ public record TeamActivityEvent(
         Instant occurredAt,
         Optional<Long> subjectAuthorId,
         Optional<String> subjectAuthorLogin,
-        String source,
+        Source source,
         List<Long> viewerInteractionMemberIds)
 {
-    private static final Set<String> KINDS = ImmutableSet.of("PR_OPENED", "PR_MERGED", "PR_REVIEWED", "PR_COMMENT", "PR_REVIEW_COMMENT",
-            "REVIEW_REQUESTED", "ISSUE_OPENED", "ISSUE_CLOSED", "ISSUE_COMMENT");
-    private static final Set<String> SOURCES = ImmutableSet.of("PUBLIC_EVENTS", "REPOSITORY", "CACHED_DETAIL");
+    /** Stored and sent to the app by name. */
+    public enum Kind
+    {
+        PR_OPENED,
+        PR_MERGED,
+        PR_REVIEWED,
+        PR_COMMENT,
+        PR_REVIEW_COMMENT,
+        REVIEW_REQUESTED,
+        ISSUE_OPENED,
+        ISSUE_CLOSED,
+        ISSUE_COMMENT;
+
+        public boolean issue()
+        {
+            return this == ISSUE_OPENED || this == ISSUE_CLOSED || this == ISSUE_COMMENT;
+        }
+
+        public boolean comment()
+        {
+            return this == PR_COMMENT || this == PR_REVIEW_COMMENT || this == ISSUE_COMMENT;
+        }
+    }
+
+    /** Where the fact was read; stored and sent to the app by name. */
+    public enum Source
+    {
+        PUBLIC_EVENTS,
+        REPOSITORY,
+        CACHED_DETAIL
+    }
 
     public TeamActivityEvent
     {
@@ -58,9 +84,7 @@ public record TeamActivityEvent(
         requireNonNull(subjectAuthorLogin, "subjectAuthorLogin is null");
         requireNonNull(source, "source is null");
         checkText(id, "id", 300);
-        checkArgument(KINDS.contains(kind), "Unknown Team activity kind");
-        checkArgument(SOURCES.contains(source), "Unknown Team activity source");
-        checkArgument(actorId > 0 || actorId == 0 && kind.equals("PR_MERGED") && subjectAuthorId.isPresent(), "event actor must be identified");
+        checkArgument(actorId > 0 || actorId == 0 && kind == Kind.PR_MERGED && subjectAuthorId.isPresent(), "event actor must be identified");
         checkArgument(subjectAuthorId.isEmpty() || subjectAuthorId.orElseThrow() > 0, "subject author ID must be positive");
         checkArgument(viewerInteractionMemberIds.stream().allMatch(idValue -> idValue > 0), "interaction member IDs must be positive");
         checkArgument(number > 0, "number must be positive");
@@ -69,7 +93,7 @@ public record TeamActivityEvent(
 
     public boolean pullRequest()
     {
-        return kind.startsWith("PR_") || kind.equals("REVIEW_REQUESTED");
+        return !kind.issue();
     }
 
     /** Sources may enrich one fact, but never turn it into a second interaction. */

@@ -33,10 +33,10 @@ class TestSqliteTeamActivityStore
     void sourceDeduplicationAccountIsolationAndRetentionSurviveDatabaseRoundTrip()
     {
         Instant time = Instant.now().minusSeconds(10);
-        TeamActivityEvent publicEvent = new TeamActivityEvent("review:10", "PR_REVIEWED", 2, "alice", "owner/repo", 7, "Title",
-                "https://github.com/owner/repo/pull/7", time, Optional.empty(), Optional.empty(), "PUBLIC_EVENTS", ImmutableList.of());
-        TeamActivityEvent repositoryEvent = new TeamActivityEvent("review:10", "PR_REVIEWED", 2, "alice", "owner/repo", 7, "Title",
-                "https://github.com/owner/repo/pull/7", time, Optional.of(1L), Optional.of("viewer"), "REPOSITORY", ImmutableList.of(2L));
+        TeamActivityEvent publicEvent = new TeamActivityEvent("review:10", TeamActivityEvent.Kind.PR_REVIEWED, 2, "alice", "owner/repo", 7, "Title",
+                "https://github.com/owner/repo/pull/7", time, Optional.empty(), Optional.empty(), TeamActivityEvent.Source.PUBLIC_EVENTS, ImmutableList.of());
+        TeamActivityEvent repositoryEvent = new TeamActivityEvent("review:10", TeamActivityEvent.Kind.PR_REVIEWED, 2, "alice", "owner/repo", 7, "Title",
+                "https://github.com/owner/repo/pull/7", time, Optional.of(1L), Optional.of("viewer"), TeamActivityEvent.Source.REPOSITORY, ImmutableList.of(2L));
         store.save(1, ImmutableList.of(publicEvent, repositoryEvent));
         store.save(2, ImmutableList.of(publicEvent));
         assertThat(store.findSince(1, time.minusSeconds(1))).singleElement().satisfies(event -> {

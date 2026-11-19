@@ -463,10 +463,10 @@ public class GitHubTeamActivityClient
             String fallback = repository + "#" + number;
             String title = subject.path("title").asText(fallback);
             String url = "https://github.com/" + repository + (kind.startsWith("ISSUE_") ? "/issues/" : "/pull/") + number;
-            TeamActivityEvent fact = new TeamActivityEvent(key, kind, actorId, actor.path("login").asText("unknown"), repository.toLowerCase(Locale.ROOT), number,
-                    title.length() > 500 ? title.substring(0, 500) : title, url, occurredAt,
+            TeamActivityEvent fact = new TeamActivityEvent(key, TeamActivityEvent.Kind.valueOf(kind), actorId, actor.path("login").asText("unknown"),
+                    repository.toLowerCase(Locale.ROOT), number, title.length() > 500 ? title.substring(0, 500) : title, url, occurredAt,
                     authorId > 0 ? Optional.of(authorId) : Optional.empty(),
-                    Optional.of(subject.path("user").path("login").asText()).filter(value -> !value.isBlank()), source, direct);
+                    Optional.of(subject.path("user").path("login").asText()).filter(value -> !value.isBlank()), TeamActivityEvent.Source.valueOf(source), direct);
             events.merge(key, fact, TeamActivityEvent::merge);
         }
 
