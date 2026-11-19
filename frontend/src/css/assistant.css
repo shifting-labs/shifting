@@ -462,23 +462,16 @@
   -webkit-line-clamp: 2;
 }
 
-.assistant-card.is-nowrap .assistant-card__verdict { display: block; }
-
-.assistant-card.is-nowrap .assistant-card__verdict,
 .assistant-card__source {
   overflow: hidden;
+  color: var(--fg-muted);
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.assistant-card__source {
-  color: var(--fg-muted);
-  font-size: 12px;
-}
-
 .assistant-card__side,
-.assistant-card__right,
-.assistant-card__hover {
+.assistant-card__right {
   display: flex;
   min-height: 19px;
   align-items: center;
@@ -496,11 +489,6 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-
-/* Under the pointer, a running task's actions take its step's place. */
-.assistant-card__hover { display: none; }
-.assistant-card.has-hover:is(:hover, :focus-within) .assistant-card__hover { display: flex; }
-.assistant-card.has-hover:is(:hover, :focus-within) .assistant-card__right { display: none; }
 
 .assistant-card__body {
   display: flex;
@@ -1063,25 +1051,6 @@
 
 .assistant-finding-done > svg { color: var(--fg-success); }
 
-/* An approval: what runs, the agent's own words for why, and what it needs, one line each. */
-.assistant-facts {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.assistant-fact-line {
-  display: grid;
-  align-items: baseline;
-  grid-template-columns: 50px minmax(0, 1fr);
-  gap: 8px;
-  font-size: 12.5px;
-  line-height: 18px;
-}
-
-.assistant-fact-line > span { color: var(--fg-dim); }
-.assistant-fact-line > div { min-width: 0; }
-
 .assistant-command {
   display: block;
   margin: 0;
@@ -1094,17 +1063,6 @@
 }
 
 .assistant-command.is-block { white-space: pre-wrap; }
-
-.assistant-needs {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-
-.assistant-needs > span { display: inline-flex; min-width: 0; align-items: center; gap: 4px; overflow-wrap: anywhere; }
-.assistant-needs svg { flex: none; color: var(--fg-warning); }
 
 /* The agent's own options, or questions to ask, each one click. */
 .assistant-options {
@@ -1979,19 +1937,13 @@
 .assistant-card__state {
   display: block;
   margin-bottom: 3px;
-  color: var(--fg-muted);
+  color: var(--fg-link);
   font-size: 11px;
   font-weight: 600;
   line-height: 15px;
   letter-spacing: 0.01em;
 }
 
-.assistant-card__state[data-state="APPROVAL_REQUIRED"],
-.assistant-card__state[data-state="ANSWER_REQUIRED"],
-.assistant-card__state[data-state="ATTENTION"] { color: var(--fg-warning); }
-.assistant-card__state[data-state="RESULT_READY"],
-.assistant-card__state[data-state="PROPOSAL"] { color: var(--fg-link); }
-.assistant-card__state[data-state="COMPLETED"] { color: var(--fg-success); }
 .assistant-card__assessment { font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .assistant-report-resolved { display: flex; flex-direction: column; gap: 6px; }
 .assistant-rule-receipt { color: var(--fg-muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }

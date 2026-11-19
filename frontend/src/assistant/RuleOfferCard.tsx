@@ -13,7 +13,7 @@
  */
 import { useState } from 'react';
 import { Eye, LoaderCircle, ScrollText, TriangleAlert } from 'lucide-react';
-import { CardState } from './Cards';
+import { ProposalLabel } from './Cards';
 import type { AssistantItemDto } from '../types';
 import { useAsyncAction } from '../useAsyncAction';
 
@@ -38,7 +38,7 @@ export default function RuleOfferCard({ item, answered, onAnswered }: {
   });
   return (
     <form className="assistant-draft assistant-rule" aria-label="Offered rule" onSubmit={event => { event.preventDefault(); void answer(text); }}>
-      <CardState state="PROPOSAL" />
+      <ProposalLabel />
       <div className="assistant-draft__head">
         <ScrollText size={14} aria-hidden="true" />
         <span className="assistant-rule__name">{NAME.exec(text)?.[1].trim() ?? 'New rule'}</span>

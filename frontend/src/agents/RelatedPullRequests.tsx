@@ -45,12 +45,10 @@ export function sameRelated(item: RelatedPullRequestDto, key: RelatedKey | null)
 /** The pull requests around a task, read again every few seconds while the panel shows them. */
 export function useRelatedPullRequests(workspaceId?: string, taskId?: string): {
   items: RelatedPullRequestDto[];
-  reload: () => void;
   link?: (repo: string, number: number) => Promise<void>;
   unlink?: (item: RelatedPullRequestDto) => void;
 } {
   const [items, setItems] = useState<RelatedPullRequestDto[]>([]);
-  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     setItems([]);
     if (workspaceId === undefined || taskId === undefined) return;
@@ -65,11 +63,10 @@ export function useRelatedPullRequests(workspaceId?: string, taskId?: string): {
     const poll = () => { if (!document.hidden) void read(); else timer = setTimeout(poll, 15_000); };
     void read();
     return () => { active = false; clearTimeout(timer); };
-  }, [workspaceId, taskId, attempt]);
-  const reload = useCallback(() => setAttempt(value => value + 1), []);
-  if (workspaceId === undefined || taskId === undefined) return { items, reload };
+  }, [workspaceId, taskId]);
+  if (workspaceId === undefined || taskId === undefined) return { items };
   return {
-    items, reload,
+    items,
     link: async (repo, number) => setItems(await window.bridge.linkTaskPullRequest(workspaceId, taskId, repo, number)),
     unlink: item => {
       if (item.pullRequest === null) return;

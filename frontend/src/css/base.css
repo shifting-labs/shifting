@@ -397,35 +397,6 @@ textarea {
   padding-inline: 14px;
 }
 
-.bq-button-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 8px;
-  background: var(--control-hover);
-}
-
-.bq-button-group > .bq-button {
-  height: 26px;
-  padding-inline: 9px;
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
-}
-
-.bq-button-group > .bq-button:hover:not(:disabled) {
-  border-color: transparent;
-  background: var(--control-bg);
-}
-
-.bq-button-group > .bq-button[aria-pressed="true"],
-.bq-button-group > .bq-button[aria-pressed="true"]:hover:not(:disabled) {
-  border-color: var(--control-strong);
-  background: var(--control-strong);
-  color: var(--control-on-strong);
-}
-
 /* ── Page chrome ─────────────────────────────────────────────
    A page's one-row header, its view tabs with the page's tools beside them, and a view's filter bar, in that order under
    the window's drag area. */

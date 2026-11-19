@@ -24,14 +24,6 @@ export function countLevel(count: number): number {
   return count === 0 ? 0 : count < 3 ? 1 : count < 6 ? 2 : count < 10 ? 3 : 4;
 }
 
-/** Levels 1-4 by quartile of the non-zero values, so one heavy week doesn't wash out the rest of the year. */
-export function quartileLevel(values: number[]): (value: number) => number {
-  const sorted = values.filter(value => value > 0).sort((a, b) => a - b);
-  const at = (fraction: number) => sorted[Math.floor((sorted.length - 1) * fraction)] ?? 0;
-  const cuts = [at(0.25), at(0.5), at(0.75)];
-  return value => value <= 0 ? 0 : 1 + cuts.filter(cut => value > cut).length;
-}
-
 /** The last year as Sunday-first week columns ending today, the shape GitHub's calendar uses. */
 export function yearWeeks(values: Record<string, number>, level: (count: number) => number, today = new Date()): HeatmapDay[][] {
   const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 364);

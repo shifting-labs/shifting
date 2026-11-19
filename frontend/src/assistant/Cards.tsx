@@ -30,7 +30,7 @@ import { APPROVAL_NOTICE, ARTIFACT_NOTICE, NOTICE_ACTIONS, REPLIES_NOTICE, RULE_
 import { errorMessage } from '../errorMessage';
 import { laneLabel } from '../settings/model';
 import type { AgentEventEnvelope } from '../agents/events';
-import type { AgentPendingApprovalDto, AssistantReportState, AssistantRuleActionDto, HeldReviewReplyDto } from '../types';
+import type { AgentPendingApprovalDto, AssistantRuleActionDto, HeldReviewReplyDto } from '../types';
 import { useAsyncAction } from '../useAsyncAction';
 import { useNow, useTimeLeft } from '../useNow';
 import { firstSentence, type ResultDigest } from './results';
@@ -59,11 +59,9 @@ const STRIP_TONES: Record<Strip, Tone> = { decide: 'warn', next: 'accent', fyi: 
 
 /**
  * One card of the Assistant: a tinted icon tile carries its state, then the verdict over where it comes from, and its age or deadline on
- * the right; under them its evidence as chips, anything the card adds, and its actions. Buttons that only matter under the pointer replace
- * the right side there.
+ * the right; under them its evidence as chips, anything the card adds, and its actions.
  */
-export function CardRow({ strip, icon, tone, tip, verdict, source, side, hover, evidence, children, actions, nowrap = false, spinning = false, urgent = false,
-  focused = false, id }: {
+export function CardRow({ strip, icon, tone, tip, verdict, source, side, evidence, children, actions, spinning = false, urgent = false, focused = false, id }: {
   strip?: Strip;
   icon: LucideIcon;
   tone?: Tone;
@@ -71,12 +69,9 @@ export function CardRow({ strip, icon, tone, tip, verdict, source, side, hover, 
   verdict: string;
   source: string;
   side?: ReactNode;
-  hover?: ReactNode;
   evidence?: ReactNode;
   children?: ReactNode;
   actions?: ReactNode;
-  /** One line, as a running task's title keeps. */
-  nowrap?: boolean;
   spinning?: boolean;
   urgent?: boolean;
   /** Opened from its alert: outlined for a moment so the eye finds it. */
@@ -87,7 +82,7 @@ export function CardRow({ strip, icon, tone, tip, verdict, source, side, hover, 
   const shade = tone ?? (strip === undefined ? undefined : STRIP_TONES[strip]);
   const body = evidence !== undefined || children !== undefined || actions !== undefined;
   return (
-    <div className={`assistant-card${nowrap ? ' is-nowrap' : ''}${urgent ? ' is-urgent' : ''}${focused ? ' is-opened' : ''}${hover === undefined ? '' : ' has-hover'}`}
+    <div className={`assistant-card${urgent ? ' is-urgent' : ''}${focused ? ' is-opened' : ''}`}
       data-card={id} data-strip={strip} tabIndex={id === undefined ? undefined : -1}>
       <span className={`assistant-card__icon${spinning ? ' is-spinning' : ''}${shade === undefined ? '' : ` is-${shade}`}`}
         title={tip ?? (strip === undefined ? undefined : STRIP_TITLES[strip])}><Icon size={15} aria-hidden="true" /></span>
@@ -97,7 +92,6 @@ export function CardRow({ strip, icon, tone, tip, verdict, source, side, hover, 
       </div>
       <div className="assistant-card__side">
         {side !== undefined && <span className="assistant-card__right">{side}</span>}
-        {hover !== undefined && <span className="assistant-card__hover">{hover}</span>}
       </div>
       {body && <div className="assistant-card__body">
         {evidence !== undefined && <div className="assistant-evidence">{evidence}</div>}
@@ -111,14 +105,9 @@ export function CardRow({ strip, icon, tone, tip, verdict, source, side, hover, 
 /** How long ago a card's news came, as its right side shows it. */
 export const Age = ({ at }: { at: string }) => <time className="assistant-age" dateTime={at} title={new Date(at).toLocaleString()}>{relativeTime(at, { suffix: false })}</time>;
 
-const CARD_STATES: Record<AssistantReportState, string> = {
-  APPROVAL_REQUIRED: 'Approval required', ANSWER_REQUIRED: 'Answer needed', PROPOSAL: 'Proposal', RESULT_READY: 'Result ready', COMPLETED: 'Completed',
-  ATTENTION: 'Needs attention', PROGRESS: 'Progress',
-};
-
-/** A label for the cards that are not news, such as a drafted issue or an offered rule. */
-export function CardState({ state }: { state: AssistantReportState }) {
-  return <span className="assistant-card__state" data-state={state}>{CARD_STATES[state]}</span>;
+/** The label on the cards that are not news, such as a drafted issue or an offered rule. */
+export function ProposalLabel() {
+  return <span className="assistant-card__state">Proposal</span>;
 }
 
 /** The app's individual authorization receipts kept with a report: what each rule allowed. */
@@ -152,7 +141,7 @@ export function EvidenceLine({ icon: Icon, children }: { icon: LucideIcon; child
 }
 
 /** One click a card offers; a confirm string makes the click ask in place first. */
-export type CardAction = { id: string; label: string; icon?: LucideIcon; run: () => Promise<void>; confirm?: string; confirmLabel?: string };
+export type CardAction = { id: string; label: string; icon?: LucideIcon; run: () => Promise<void>; confirm?: string };
 
 /**
  * A card's actions: the one recommended primary, at most two secondary ones, then Ask and Clear on the right. An action that asks first
@@ -175,7 +164,7 @@ export function ActionBar({ primary, secondary = [], onAsk, asking = false, onCl
       <TriangleAlert size={13} className="assistant-actions__warn" aria-hidden="true" />
       <span className="assistant-actions__ask">{confirming.confirm}</span>
       <button type="button" className="assistant-button is-primary" disabled={busy} onClick={() => void run(confirming.run).then(() => setConfirming(null))}>
-        {confirming.confirmLabel ?? confirming.label}
+        {confirming.label}
       </button>
       <button type="button" className="assistant-button" disabled={busy} onClick={() => setConfirming(null)}>Cancel</button>
       {error !== null && <div className="assistant-card__fail" role="alert">{error}</div>}
@@ -202,14 +191,14 @@ export function ActionBar({ primary, secondary = [], onAsk, asking = false, onCl
  * What an action did, on one line, with one link to where it happened; a private change also offers Undo. `extra` buttons go before the
  * link, and `children`, such as a reply box, on a line of their own under the text.
  */
-export function ReceiptRow({ receipt, onUndone, extra, children }: { receipt: Receipt; onUndone?: () => void; extra?: ReactNode; children?: ReactNode }) {
+export function ReceiptRow({ receipt, extra, children }: { receipt: Receipt; extra?: ReactNode; children?: ReactNode }) {
   const { busy, error, run } = useAsyncAction();
   const Icon = receipt.icon;
   const { link, undo } = receipt;
   return <div className={`assistant-receipt${receipt.tone === undefined ? '' : ` is-${receipt.tone}`}`} data-card={receipt.noticeId}>
     <Icon className="assistant-receipt__icon" size={14} aria-hidden="true" />
     <span className="assistant-receipt__text" title={`${receipt.lead} · ${receipt.rest}`}><span className="assistant-receipt__lead">{receipt.lead}</span> · {receipt.rest}</span>
-    {undo !== undefined && <button type="button" className="assistant-button" disabled={busy} onClick={() => void run(async () => { await undo(); onUndone?.(); })}>
+    {undo !== undefined && <button type="button" className="assistant-button" disabled={busy} onClick={() => void run(undo)}>
       <Undo2 size={12} aria-hidden="true" />Undo
     </button>}
     {extra}
@@ -268,7 +257,7 @@ export function DeadlineTimer({ expiresAt }: { expiresAt: string }) {
 }
 
 /** Stop, asked first, since it ends the turn's work. */
-export function StopButton({ turnId, label = 'Stop work…' }: { turnId: string; label?: string }) {
+export function StopButton({ turnId }: { turnId: string }) {
   const [asking, setAsking] = useState(false);
   const [state, setState] = useState<'idle' | 'stopping' | 'stopped'>('idle');
   const [error, setError] = useState<string | null>(null);
@@ -280,7 +269,7 @@ export function StopButton({ turnId, label = 'Stop work…' }: { turnId: string;
       .catch((cause: unknown) => { setState('idle'); setError(errorMessage(cause)); }).finally(() => setAsking(false));
   };
   return <>
-    <button type="button" className="assistant-button" disabled={state === 'stopping'} title={error ?? undefined} onClick={() => setAsking(true)}>{label}</button>
+    <button type="button" className="assistant-button" disabled={state === 'stopping'} title={error ?? undefined} onClick={() => setAsking(true)}>Stop work…</button>
     {asking && (
       <ConfirmDialog title="Stop this work?" confirmLabel="Stop work" destructive busy={state === 'stopping'} onConfirm={stop} onCancel={() => setAsking(false)}>
         The current turn in this task stops. Its saved changes stay, and other work continues.
@@ -292,20 +281,14 @@ export function StopButton({ turnId, label = 'Stop work…' }: { turnId: string;
 /** Words to the task itself, from a card's button or reply box: one key per send, so a send repeated after its answer was lost arrives once. */
 export const sendToTask = (taskId: string, text: string, key: string): Promise<{ queued: boolean }> => window.bridge.sendWordsToTask(taskId, text, key);
 
-/** A reply box that goes to the task: Enter sends, Escape puts it away when it can fold. */
-export function ReplyBox({ placeholder, label, onSend, onCancel }: {
-  placeholder: string;
-  label: string;
-  onSend: (text: string, key: string) => Promise<void>;
-  onCancel?: () => void;
-}) {
+/** A reply box that goes to the task: Enter sends, Escape puts it away. */
+export function ReplyBox({ onSend, onCancel }: { onSend: (text: string, key: string) => Promise<void>; onCancel: () => void }) {
   const [text, setText] = useState('');
   const [key, setKey] = useState(() => crypto.randomUUID());
   const { busy, error, run } = useAsyncAction();
   const input = useRef<HTMLTextAreaElement>(null);
   // Once, as it opens: a card drawn again, such as on every keystroke in the Assistant's composer, must not take the focus back.
-  const folds = onCancel !== undefined;
-  useEffect(() => { if (folds) input.current?.focus(); }, [folds]);
+  useEffect(() => { input.current?.focus(); }, []);
   const send = () => {
     const words = text.trim();
     if (words === '' || busy) return;
@@ -316,10 +299,10 @@ export function ReplyBox({ placeholder, label, onSend, onCancel }: {
     });
   };
   return <div className="assistant-reply-to">
-    <textarea ref={input} className="assistant-reply-to__text" aria-label={label} placeholder={placeholder} rows={1} maxLength={16 * 1024} value={text} disabled={busy}
+    <textarea ref={input} className="assistant-reply-to__text" aria-label="Continue this work" placeholder="Describe the next change" rows={1} maxLength={16 * 1024} value={text} disabled={busy}
       onChange={event => setText(event.target.value)}
       onKeyDown={event => {
-        if (event.key === 'Escape' && onCancel !== undefined) {
+        if (event.key === 'Escape') {
           event.preventDefault();
           onCancel();
         }
@@ -669,7 +652,6 @@ function useLive(taskId: string): Live {
   return live;
 }
 
-/** A task at work: its current step and how long that has run; under the pointer, Open and Stop take their place. */
 /** A task at work: how long it has run, its current step as a chip, then Open and, for a task's own turn, Stop. */
 export function RunningCard({ task, onOpen }: { task: RunningTask; onOpen: () => void }) {
   const { step, turnId } = useLive(task.id);

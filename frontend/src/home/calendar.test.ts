@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { describe, expect, it } from 'vitest';
-import { countLevel, quartileLevel, yearWeeks } from './calendar';
+import { countLevel, yearWeeks } from './calendar';
 
 describe('yearWeeks', () => {
   it('lays out a year of Sunday-first weeks ending today', () => {
@@ -25,13 +25,5 @@ describe('yearWeeks', () => {
     expect(weeks.at(-2)?.at(-1)).toEqual({ date: '2026-11-14', count: 4, level: 2 });
     expect(weeks[0][0].date <= '2025-11-16').toBe(true);
     expect(weeks.length).toBe(53);
-  });
-});
-
-describe('quartileLevel', () => {
-  it('spreads non-zero values over levels 1 to 4 so one outlier leaves the rest visible', () => {
-    const level = quartileLevel([0, 10, 20, 30, 40, 1_000_000]);
-
-    expect([0, 10, 20, 30, 40, 1_000_000].map(value => level(value))).toEqual([0, 1, 1, 2, 3, 4]);
   });
 });

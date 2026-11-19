@@ -587,7 +587,7 @@ function TaskResultCard({ notice, lane, digest, host, children }: CardProps) {
           {full ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}{full ? 'Less' : 'Full report'}
         </button>
       </>}
-      {replying && <ReplyBox label="Continue this work" placeholder="Describe the next change" onCancel={() => setReplying(false)}
+      {replying && <ReplyBox onCancel={() => setReplying(false)}
         onSend={async (text, key) => {
           const { queued } = await sendToTask(notice.taskId, text, key);
           settleCard({ noticeId: notice.id, icon: MessageSquareReply, lead: queued ? 'Queued your words' : 'Sent your words', rest: notice.title,
@@ -790,7 +790,7 @@ export function DurableReportCard({ report, text, onOpen, onReply, onOffer }: {
   const [replying, setReplying] = useState(false);
   const [asking, setAsking] = useState(false);
   const [offered, setOffered] = useState(false);
-  const reply = replying && onReply !== undefined && <ReplyBox label="Continue this work" placeholder="Describe the next change" onCancel={() => setReplying(false)}
+  const reply = replying && onReply !== undefined && <ReplyBox onCancel={() => setReplying(false)}
     onSend={async (words, key) => { await onReply(words, key); setReplying(false); }} />;
   const outcomes: Record<string, string> = { ANSWERED: 'Answered', ALLOWED: 'Allowed', DENIED: 'Denied', EXPIRED: 'Expired', CANCELLED: 'Cancelled' };
   const Receipt = report.outcome === 'DENIED' || report.outcome === 'EXPIRED' || report.outcome === 'CANCELLED' ? ShieldX : ShieldCheck;

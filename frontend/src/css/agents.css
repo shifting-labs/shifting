@@ -1405,26 +1405,6 @@
  * Transcript, as the design draws it: the user's message in a bubble on the right, each turn's
  * log under a collapsible header, and the agent's text flush left without boxes.
  */
-/* The title is a control: clicking it renames the task in place. */
-.agt-title {
-  display: block;
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: 0;
-  padding: 0;
-  cursor: text;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-}
-
-/* Named after the first message until the agent proposes a name; reads as not yet settled. */
-.agt-title.is-provisional {
-  color: var(--fg-muted);
-}
-
 .agt-title-edit {
   font: inherit;
   width: 100%;

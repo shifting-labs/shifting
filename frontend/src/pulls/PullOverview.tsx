@@ -191,7 +191,7 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
 
       <section className="pr-timeline" aria-label="Pull request activity">
         {epic !== null && <PullRequestEpicCard value={epic} />}
-        <DescriptionCard pr={pr} detail={detail} fallbackAuthor={pr.author} fallbackUrl={pr.htmlUrl}
+        <DescriptionCard pr={pr} detail={detail}
           onDetailUpdate={onDetailUpdate}
           onQuote={body => setQuotedReply(current => ({ id: (current?.id ?? 0) + 1, body }))} />
         {timeline.map(item => item.kind === 'local' && localReview !== undefined ? (
@@ -334,16 +334,14 @@ function PullTitle({ pr, detail, onDetailUpdate }: {
   </div>;
 }
 
-function DescriptionCard({ pr, detail, fallbackAuthor, fallbackUrl, onDetailUpdate, onQuote }: {
+function DescriptionCard({ pr, detail, onDetailUpdate, onQuote }: {
   pr: PullRequestDto;
   detail: PullRequestDetailDto;
-  fallbackAuthor: string | null;
-  fallbackUrl: string;
   onDetailUpdate: PullDetailUpdater;
   onQuote: (body: string) => void;
 }) {
   const bridge = usePullRequestBridge();
-  const actor = detail.author ?? fallbackAuthor ?? 'Unknown author';
+  const actor = detail.author ?? pr.author ?? 'Unknown author';
   const key = `${detail.repo.toLowerCase()}#${detail.number}`;
   const serverBody = detail.body ?? '';
   const [localBody, setLocalBody] = useState<{ key: string; value: string } | null>(null);
@@ -427,7 +425,7 @@ function DescriptionCard({ pr, detail, fallbackAuthor, fallbackUrl, onDetailUpda
       <CardHeader actor={actor} avatarUrl={detail.authorAvatarUrl} timestamp={detail.createdAt}
         reaction={reaction}
         actions={{
-          link: detail.htmlUrl ?? fallbackUrl,
+          link: detail.htmlUrl ?? pr.htmlUrl,
           markdown: body,
           onQuote: () => onQuote(body),
           editLabel: 'Edit description',

@@ -44,15 +44,8 @@ function contributions(count: number): string {
   return `contribution${count === 1 ? '' : 's'}`;
 }
 
-/**
- * GitHub's contribution calendar as a heatmap. Clicking a day unfolds the commits that produced it; onSelectDay hears every
- * clicked day, so Home's Done can open it even when no commit was made. onTotal hears the year's total for the deck's edge.
- */
-export default function YearInCodeHeatmap({ login, onSelectDay, onTotal }: {
-  login: string;
-  onSelectDay?: (date: string) => void;
-  onTotal?: (total: number) => void;
-}) {
+/** GitHub's contribution calendar as a heatmap. Clicking a day unfolds the commits that produced it. */
+export default function YearInCodeHeatmap({ login }: { login: string }) {
   const [data, setData] = useState<ContributionCalendarDto | null>(
     () => getCached<ContributionCalendarDto>(cacheKey(login)) ?? readStored<ContributionCalendarDto>(cacheKey(login))?.value ?? null,
   );
@@ -108,11 +101,6 @@ export default function YearInCodeHeatmap({ login, onSelectDay, onTotal }: {
     return () => { cancelled = true; };
   }, [login, refreshCount]);
 
-  const total = data?.totalContributions;
-  useEffect(() => {
-    if (total !== undefined) onTotal?.(total);
-  }, [total, onTotal]);
-
   const retry = () => setRefreshCount(count => count + 1);
 
   if (!data) {
@@ -146,7 +134,6 @@ export default function YearInCodeHeatmap({ login, onSelectDay, onTotal }: {
           </div>
         )}
         onCellClick={(day, e) => {
-          onSelectDay?.(day.date);
           // Empty days have nothing to unfold.
           if (day.count === 0) return;
           setSelected({ day, clientX: e.clientX, clientY: e.clientY });

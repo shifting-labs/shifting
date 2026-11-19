@@ -16,11 +16,6 @@ import { issueAttentionKey, pullRequestAttentionKey, type Handled } from './atte
 
 export type TodayScope = 'global' | 'workspace';
 
-/** Every pick in the order it was first shown, which never changes: open picks as cards, the rest as lines. */
-export function todayRows(items: AgendaItemDto[]): AgendaItemDto[] {
-  return items;
-}
-
 /** Done over every pick of the day, set aside ones too, as the Today pill counts; a Got it counts as done, and FYI lines don't count. */
 export function doneRatio(items: AgendaItemDto[]): { done: number; total: number } {
   const counted = items.filter(item => item.status !== 'fyi');
@@ -54,11 +49,6 @@ export function whereText(target: AgendaTargetDto, scope: TodayScope, where: str
     case 'WORK':
       return 'Work item';
   }
-}
-
-/** A row's reference in the compact form of a key: "repository#42" on Home, "#42" on a workspace Home, else what whereText says. */
-export function todayRef(target: AgendaTargetDto, scope: TodayScope, where: string | null = null): string {
-  return whereText(target, scope, where).replace(/^[\w.-]+\/([\w.-]+) #(\d+)$/, '$1#$2');
 }
 
 /** A pick's key as its card names it: "owner/repo#34" on Home, "#34" on a workspace Home, else what whereText says. */

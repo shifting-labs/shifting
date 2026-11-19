@@ -45,13 +45,13 @@ export const MEDALS: Record<MedalKind, { name: string; about: string; chip: stri
 export const medalHue = (kind: MedalKind) => LOOKS[kind].colors[0];
 
 /** One medal's art at any size; 80 is the drawn size, and every part scales with it. */
-export function Medal({ kind, size = 80, title }: { kind: MedalKind; size?: number; title?: string }) {
+export function Medal({ kind, size = 80 }: { kind: MedalKind; size?: number }) {
   const look = LOOKS[kind];
   const [base, rim, ink] = look.colors;
   const px = (value: number) => Math.round(value * size / 80 * 10) / 10;
   const Icon = look.icon;
   return (
-    <span className={`medal is-${look.shape}`} title={title ?? MEDALS[kind].name} style={{ width: px(84), height: px(84) }}>
+    <span className={`medal is-${look.shape}`} title={MEDALS[kind].name} style={{ width: px(84), height: px(84) }}>
       {look.shape === 'coin' && <>
         <span style={{ width: px(76), height: px(76), background: rim }} />
         <span style={{ width: px(66), height: px(66), background: base }} />

@@ -35,9 +35,9 @@ export function ReasonTile({ reason, size = 26, running }: { reason: PickReason;
 }
 
 /** A size square in a 12px box: its area grows with the change, S to XL. */
-export function SizeMark({ size, title }: { size: NonNullable<AgendaItemDto['size']>; title?: string }) {
+export function SizeMark({ size }: { size: NonNullable<AgendaItemDto['size']> }) {
   return (
-    <span className="pick-size" title={title ?? `Size ${size}`}>
+    <span className="pick-size" title={`Size ${size}`}>
       <span className="pick-size__box"><span className={`pick-size__square is-${size.toLowerCase()}`} /></span>{size}
     </span>
   );
