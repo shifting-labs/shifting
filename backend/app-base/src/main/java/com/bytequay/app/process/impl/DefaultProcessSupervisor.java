@@ -14,6 +14,7 @@
 package com.bytequay.app.process.impl;
 
 import com.bytequay.agent.spi.AgentUnavailableException;
+import com.bytequay.app.process.Executables;
 import com.bytequay.app.process.LaunchIntentRecorder;
 import com.bytequay.app.process.LaunchPhase;
 import com.bytequay.app.process.ManagedProcess;
@@ -41,7 +42,6 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -462,25 +462,13 @@ public final class DefaultProcessSupervisor
     private static String resolveExecutable(ProcessSpec spec)
     {
         String command = spec.argv().getFirst();
-        Optional<Path> resolved = command.contains("/") ? Optional.of(Path.of(command)) : searchPath(command, spec.environment().get("PATH"));
+        Optional<Path> resolved = command.contains("/") ? Optional.of(Path.of(command)) : Executables.onPath(command, spec.environment().getOrDefault("PATH", ""));
         return resolved
                 .map(path -> path.toAbsolutePath().normalize())
                 .filter(Files::isExecutable)
                 .filter(Files::isRegularFile)
                 .map(Path::toString)
                 .orElseThrow(() -> new AgentUnavailableException("Unable to start process: " + command, new NoSuchFileException(command)));
-    }
-
-    private static Optional<Path> searchPath(String command, String path)
-    {
-        if (path == null) {
-            return Optional.empty();
-        }
-        return Arrays.stream(path.split(":"))
-                .filter(entry -> !entry.isBlank())
-                .map(entry -> Path.of(entry).resolve(command))
-                .filter(Files::isExecutable)
-                .findFirst();
     }
 
     private static String argvDigest(List<String> argv)

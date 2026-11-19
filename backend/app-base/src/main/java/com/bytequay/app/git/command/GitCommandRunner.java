@@ -15,14 +15,13 @@ package com.bytequay.app.git.command;
 
 import com.bytequay.app.git.command.SequenceState.ConflictedPath;
 import com.bytequay.app.git.command.SequenceState.ConflictedPath.IndexStage;
-import com.google.common.base.Splitter;
+import com.bytequay.app.process.Executables;
 import com.google.common.base.Suppliers;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import org.springframework.stereotype.Component;
 
 import java.io.ByteArrayOutputStream;
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -111,10 +110,7 @@ public class GitCommandRunner
     /** The Git that {@code path} finds first, or the developer tools' own Git when that is the macOS launcher. */
     static String defaultExecutable(String path)
     {
-        Optional<Path> first = Splitter.on(File.pathSeparatorChar).omitEmptyStrings().splitToStream(path)
-                .map(directory -> Path.of(directory, "git"))
-                .filter(Files::isExecutable)
-                .findFirst();
+        Optional<Path> first = Executables.onPath("git", path);
         if (!first.equals(Optional.of(Path.of("/usr/bin/git")))) {
             return "git";
         }

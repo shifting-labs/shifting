@@ -15,6 +15,7 @@ package com.bytequay.app.service.gitlab;
 
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.json.JsonContracts;
+import com.bytequay.app.process.Executables;
 import com.bytequay.app.service.hosting.HostingCli;
 import com.bytequay.core.hosting.HostingProvider;
 import com.bytequay.core.hosting.HostingServer;
@@ -30,7 +31,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.net.URI;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -38,7 +38,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
@@ -188,10 +187,7 @@ public class GlabCliService
 
     Optional<String> findBinary(String name)
     {
-        Stream<Path> fromPath = Stream.of(System.getenv().getOrDefault("PATH", "").split(":"))
-                .filter(directory -> !directory.isBlank()).map(directory -> Path.of(directory).resolve(name));
-        return Stream.concat(Stream.of(Path.of("/opt/homebrew/bin", name), Path.of("/usr/local/bin", name)), fromPath)
-                .filter(Files::isExecutable).map(Path::toString).findFirst();
+        return Executables.onPath(name, "/opt/homebrew/bin:/usr/local/bin:" + System.getenv().getOrDefault("PATH", "")).map(Path::toString);
     }
 
     private static boolean supportedVersion(String version)

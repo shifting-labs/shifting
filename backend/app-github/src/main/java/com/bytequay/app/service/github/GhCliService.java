@@ -14,6 +14,7 @@
 package com.bytequay.app.service.github;
 
 import com.bytequay.app.git.command.GitCommandRunner;
+import com.bytequay.app.process.Executables;
 import com.bytequay.app.service.hosting.HostingCli;
 import com.bytequay.app.service.hosting.HostingConnectionService;
 import com.bytequay.core.hosting.HostingProvider;
@@ -25,14 +26,12 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.stream.Stream;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
@@ -66,7 +65,7 @@ public class GhCliService
     /** A packaged Electron app inherits the GUI's minimal PATH
      *  (/usr/bin:/bin:/usr/sbin:/sbin), so the usual install locations are
      *  probed explicitly before falling back to PATH. */
-    private static final List<Path> PREFERRED_PATHS = ImmutableList.of(Path.of("/opt/homebrew/bin/gh"), Path.of("/usr/local/bin/gh"));
+    private static final String PREFERRED_DIRECTORIES = "/opt/homebrew/bin:/usr/local/bin:";
 
     private final GitCommandRunner processRunner;
     private final AtomicReference<CachedToken> cached = new AtomicReference<>();
@@ -99,14 +98,7 @@ public class GhCliService
     /** Absolute path to the {@code gh} binary, or empty when it isn't installed. */
     public Optional<String> findBinary()
     {
-        String path = System.getenv("PATH");
-        Stream<Path> fromPath = path == null ? Stream.empty() : Stream.of(path.split(":"))
-                .filter(directory -> !directory.isBlank())
-                .map(directory -> Path.of(directory).resolve("gh"));
-        return Stream.concat(PREFERRED_PATHS.stream(), fromPath)
-                .filter(Files::isExecutable)
-                .findFirst()
-                .map(Path::toString);
+        return Executables.onPath("gh", PREFERRED_DIRECTORIES + System.getenv().getOrDefault("PATH", "")).map(Path::toString);
     }
 
     /**
