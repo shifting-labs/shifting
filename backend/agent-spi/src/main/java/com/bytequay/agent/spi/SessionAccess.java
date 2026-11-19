@@ -32,10 +32,7 @@ public enum SessionAccess
     READ_ONLY,
     /** Reads a shared checkout without edits, while retaining the owning reviewer's report tools. */
     REVIEW_READ_ONLY,
-    /**
-     * No tools at all. Such a session has nothing to read a repository with, so
-     * {@link AgentSessionContext} confines its worktree to the runtime directory.
-     */
+    /** No tools at all. Such a session has nothing to read a repository with. */
     TEXT_ONLY,
     /**
      * No file, shell or web tools: only the ByteQuay tools the session was given.

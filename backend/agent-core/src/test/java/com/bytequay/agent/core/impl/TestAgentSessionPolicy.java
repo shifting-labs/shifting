@@ -21,7 +21,6 @@ import com.bytequay.agent.core.CodeQueryService;
 import com.bytequay.agent.core.DevelopmentTurnOrigin;
 import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.TaskId;
-import com.bytequay.agent.core.TaskResources;
 import com.bytequay.agent.core.TaskToolCatalog;
 import com.bytequay.agent.core.TaskWorktree;
 import com.bytequay.agent.core.TitleSource;
@@ -55,7 +54,6 @@ class TestAgentSessionPolicy
         Tool search = Tool.withSchema("mcp_search", "Search the selected server", "{\"type\":\"object\"}", _ -> "ok");
         TaskToolCatalog tools = TaskToolCatalog.builder().mcpTools((task, approvals) -> ImmutableList.of(search)).build();
         AgentSessionPolicy policy = new AgentSessionPolicy(mock(CodeQueryService.class), _ -> "Instructions", tools, ImmutableMap.of());
-        TaskResources resources = new TaskResources(root, root.resolve("events"), root.resolve("blobs"), root.resolve("provider"));
         AgentApprovalHandler approvals = mock(AgentApprovalHandler.class);
 
         TaskId id = TaskId.random();
@@ -66,19 +64,19 @@ class TestAgentSessionPolicy
         AgentTurnSettings settings = new AgentTurnSettings(Optional.empty(), Optional.empty(), AUTO, Duration.ZERO, ImmutableList.of(), Optional.empty(), Optional.empty());
         AgentTurn user = AgentTurn.accepted(TurnId.random(), id, "user", settings, Instant.EPOCH);
 
-        AgentSessionContext beforeSelection = policy.context(task, user, resources, approvals);
+        AgentSessionContext beforeSelection = policy.context(task, user, approvals);
         assertThat(beforeSelection.sessionTools()).doesNotContain(search);
         assertThat(beforeSelection.scope().noSubagents()).isFalse();
 
         AgentTask selected = task.withDefaults(defaults.withMcpServerIds(ImmutableList.of("docs")), Instant.EPOCH);
-        AgentSessionContext composer = policy.context(selected, user, resources, approvals);
+        AgentSessionContext composer = policy.context(selected, user, approvals);
         assertThat(composer.sessionTools()).contains(search);
         assertThat(composer.scope().noSubagents()).isEqualTo(contractVersion == 1);
 
         for (DevelopmentTurnOrigin.Kind kind : DevelopmentTurnOrigin.Kind.values()) {
             AgentTurn generated = AgentTurn.accepted(TurnId.random(), id, "generated", settings, Instant.EPOCH)
                     .withDevelopmentOrigin(new DevelopmentTurnOrigin(kind, user.id()));
-            AgentSessionContext context = policy.context(selected, generated, resources, approvals);
+            AgentSessionContext context = policy.context(selected, generated, approvals);
             assertThat(context.sessionTools()).as("tools for %s", kind).doesNotContain(search);
             assertThat(context.scope().noSubagents()).as("legacy MCP isolation for %s", kind).isFalse();
         }

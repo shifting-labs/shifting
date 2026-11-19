@@ -1961,9 +1961,10 @@ public final class DefaultAgentTurnService
         TurnId turnId = turn.id();
         timing("turn.session_context.begin", task.id(), turnId);
         lanes.checkWorkspaceAccess(task.laneId(), task.workspaceId());
+        // Fails before the provider starts when the task's runtime folder is missing or a symbolic link.
+        resourceService.require(task.id());
         // Retained sessions route approvals to whichever turn is running when the request arrives.
-        AgentSessionContext context = sessionPolicy.context(task, turn, resourceService.require(task.id()),
-                (request, timeout) -> requestApproval(task.id(), request, timeout));
+        AgentSessionContext context = sessionPolicy.context(task, turn, (request, timeout) -> requestApproval(task.id(), request, timeout));
         timing("turn.session_context.end", task.id(), turnId);
         return context;
     }

@@ -19,7 +19,6 @@ import com.bytequay.agent.core.AgentTurnSettings;
 import com.bytequay.agent.core.BuildCacheRoots;
 import com.bytequay.agent.core.CherryPickCommands;
 import com.bytequay.agent.core.CodeQueryService;
-import com.bytequay.agent.core.TaskResources;
 import com.bytequay.agent.core.TaskToolCatalog;
 import com.bytequay.agent.core.TaskWorktree;
 import com.bytequay.agent.core.TemporaryRoots;
@@ -84,7 +83,7 @@ final class AgentSessionPolicy
         this.environment = ImmutableMap.copyOf(environment);
     }
 
-    AgentSessionContext context(AgentTask task, AgentTurn turn, TaskResources resources, AgentApprovalHandler approvals)
+    AgentSessionContext context(AgentTask task, AgentTurn turn, AgentApprovalHandler approvals)
     {
         AgentTurnSettings settings = turn.settings().orElseThrow();
         boolean composerTurn = task.interactive() && turn.developmentOrigin().isEmpty();
@@ -138,23 +137,17 @@ final class AgentSessionPolicy
         List<Tool> tools = rootTools ? offered.tools() : offered.tools().stream().filter(Tool::subagents).collect(toImmutableList());
         String instructions = managedInstructions.apply(task) + developmentInstructions(settings);
         return new AgentSessionContext(
-                taskId,
                 task.worktree(),
-                resources.runtimeDirectory(),
-                resources.providerDirectory(),
-                settings.permissionPolicy(),
-                task.sessionReference(),
+                scope,
                 // A cherry-pick runs unattended: its rule answers the agent's requests, and none becomes a card.
                 cherryPick ? CherryPickCommands::decide : review ? reviewApprovals(approvals) : approvals,
                 settings.model(),
                 settings.effort(),
-                access,
                 codeQueriesBridge(task),
                 offered.instructions().isEmpty() ? instructions : instructions + "\n\n" + offered.instructions(),
-                Optional.empty(),
-                tools)
+                tools,
                 // A review or an unattended turn has nobody to answer a question.
-                .withTaskScope(scope, access == SessionAccess.FULL && !scope.review() && !scope.unattended());
+                access == SessionAccess.FULL && !scope.review() && !scope.unattended());
     }
 
     /** A review's remote and history writes are refused before any card: review authority is never extended by an approval. */
