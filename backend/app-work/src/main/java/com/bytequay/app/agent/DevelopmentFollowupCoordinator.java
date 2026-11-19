@@ -184,7 +184,24 @@ public class DevelopmentFollowupCoordinator
             accepted.computeIfPresent(completion.task().id(), (id, value) -> value.turnId().equals(completion.turn().id()) ? null : value);
             return;
         }
-        String action = "Check development result";
+        enum Step
+        {
+            CHECK_RESULT("Check development result"),
+            AUTO_COMMIT("Auto commit"),
+            CHECK_PUBLICATION("Check publication"),
+            COMMENT_ON_JIRA("Comment on Jira"),
+            CREATE_DRAFT_PR("Create draft PR"),
+            CI_AUTOFIX("CI Autofix");
+
+            private final String label;
+
+            Step(String label)
+            {
+                this.label = label;
+            }
+        }
+
+        Step action = Step.CHECK_RESULT;
         try {
             requireSuccessful(completion);
             Optional<PullRequestReplacement> replacement = replacements.find(completion.task().id().toString()).filter(operation -> !operation.completed());
@@ -228,7 +245,7 @@ public class DevelopmentFollowupCoordinator
                     finish(completion);
                     return;
                 }
-                action = "Auto commit";
+                action = Step.AUTO_COMMIT;
                 DevelopmentLocalFacts beforeCommit = local;
                 DevelopmentTurnCompletion committed = followup(completion, DevelopmentTurnOrigin.Kind.AUTO_COMMIT, commitPrompt(baseline, local));
                 if (!requireResult(committed).readyForDelivery()) {
@@ -244,7 +261,7 @@ public class DevelopmentFollowupCoordinator
                 finish(completion);
                 return;
             }
-            action = "Check publication";
+            action = Step.CHECK_PUBLICATION;
             RemoteBaseline remote = source.remote().join();
             checkState(remote.failure().isEmpty(), "Remote baseline unavailable: %s", remote.failure().orElse(""));
             DevelopmentPublicationFacts original = remote.publication().orElseThrow(() -> new IllegalStateException("The accepted remote baseline is unavailable"));
@@ -262,7 +279,7 @@ public class DevelopmentFollowupCoordinator
             boolean alreadyPushed = publication.remoteHeadSha().filter(local.headSha()::equals).isPresent();
             if (!pendingWork && !newlyPublished(baseline, original, publication)) {
                 if (alreadyPushed && currentPr.map(PullRequestIdentity::headSha).filter(local.headSha()::equals).isPresent()) {
-                    action = "Comment on Jira";
+                    action = Step.COMMENT_ON_JIRA;
                     commentOnJira(completion, baseline, currentPr.orElseThrow());
                 }
                 publishReviewReplies(completion, baseline, automation);
@@ -283,7 +300,7 @@ public class DevelopmentFollowupCoordinator
                             "The PR branch has commits this task never had; ask the agent to rebase onto it first");
                 }
                 boolean publicPublication = publicPublication(baseline);
-                action = "Create draft PR";
+                action = Step.CREATE_DRAFT_PR;
                 PendingPublication window = new PendingPublication(completion.task(), completion.turn().id(), baseline, local.headSha(), publication.remoteHeadSha(), currentPr,
                         publicPublication);
                 publications.put(completion.task().id(), window);
@@ -318,10 +335,10 @@ public class DevelopmentFollowupCoordinator
                 }
                 currentPr = verifiedPr;
             }
-            action = "Comment on Jira";
+            action = Step.COMMENT_ON_JIRA;
             commentOnJira(completion, baseline, currentPr.orElseThrow());
             if (automation.autoCiFix()) {
-                action = "CI Autofix";
+                action = Step.CI_AUTOFIX;
                 checkState(owns(completion), "Development automation was stopped");
                 PullRequestIdentity publishedPr = currentPr.orElseThrow();
                 // CI Autofix watches the pull request beside the task, which takes messages again once this finishes.
@@ -337,8 +354,8 @@ public class DevelopmentFollowupCoordinator
         }
         catch (RuntimeException failure) {
             String detail = message(failure);
-            fail(completion, detail.startsWith("Refine summary:") ? detail : action + ": " + detail
-                    + (action.equals("Create draft PR") ? ". Remote result may have changed; inspect the branch and PR before another publication attempt." : ""));
+            fail(completion, detail.startsWith("Refine summary:") ? detail : action.label + ": " + detail
+                    + (action == Step.CREATE_DRAFT_PR ? ". Remote result may have changed; inspect the branch and PR before another publication attempt." : ""));
         }
         finally {
             accepted.computeIfPresent(completion.task().id(), (id, value) -> value.turnId().equals(completion.turn().id()) ? null : value);
