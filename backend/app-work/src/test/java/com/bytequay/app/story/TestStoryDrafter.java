@@ -84,6 +84,23 @@ class TestStoryDrafter
     }
 
     @Test
+    void aFirstMergeInItsAreaCountsTheBonusAsItsStoryMedalDoes()
+    {
+        watch();
+        when(gains.all()).thenReturn(ImmutableList.of(
+                shipped("owner/repo#44", 7, NOW.minus(Duration.ofHours(3))),
+                shipped("owner/repo#45", 7, NOW.minus(Duration.ofHours(2)))));
+        when(facts.read(any(), any(), any())).thenReturn(Optional.of(read()));
+
+        drafter.draftChange();
+        drafter.draftChange();
+
+        // #44 is the area's first merge, 7 + 2 = 9, so it earned the story medal and gets its story; #45 stays at 7.
+        verify(facts).read(Story.Kind.CHANGE, Optional.empty(), ImmutableList.of("owner/repo#44"));
+        verify(facts).read(any(), any(), any());
+    }
+
+    @Test
     void anEpicsStoryTellsItsWorkAndIsDraftedOnce()
     {
         WorkItem done = item("w1", Optional.of("LOCAL:e1"), WorkItem.State.DONE, "Cache snapshot reads");

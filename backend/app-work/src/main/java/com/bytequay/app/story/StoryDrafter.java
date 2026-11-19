@@ -13,7 +13,8 @@
  */
 package com.bytequay.app.story;
 
-import com.bytequay.app.activity.Finishes;
+import com.bytequay.app.activity.AreaGrowth;
+import com.bytequay.app.activity.Growth;
 import com.bytequay.app.artifact.ArtifactService;
 import com.bytequay.app.artifact.ArtifactView;
 import com.bytequay.app.service.epic.EpicSources;
@@ -52,6 +53,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -121,9 +123,16 @@ public class StoryDrafter
         Map<String, String> watched = workspaces.findAll().stream()
                 .collect(toImmutableMap(workspace -> lower(workspace.monitoredRepository().fullName()), Workspace::id, (kept, ignored) -> kept));
         Instant since = clock.instant().minus(RECENT);
-        gains.all().stream()
+        List<GainRecord> records = gains.all();
+        // Story size is the story medal's rule, first-merge bonus included, so every story medal can open its story.
+        Set<String> storySized = Growth.grow(records, clock.instant()).stream()
+                .flatMap(area -> area.milestones().stream())
+                .filter(milestone -> milestone.kind().equals("story"))
+                .map(AreaGrowth.Milestone::subject)
+                .collect(toImmutableSet());
+        records.stream()
                 .map(GainRecord::gain)
-                .filter(gain -> gain.kind() == Gain.Kind.SHIPPED && gain.effort() >= Finishes.STORY && gain.at().isAfter(since))
+                .filter(gain -> gain.kind() == Gain.Kind.SHIPPED && storySized.contains(gain.subject()) && gain.at().isAfter(since))
                 .filter(gain -> gain.repository().map(StoryDrafter::lower).filter(watched::containsKey).isPresent())
                 .sorted(Comparator.comparing(Gain::at).reversed())
                 .filter(gain -> !tried.contains(changeKey(gain.subject())))
