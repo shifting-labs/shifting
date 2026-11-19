@@ -166,11 +166,6 @@ public class IssueDevelopmentService
     }
 
     /** Holds the same canonical issue lock as Epic changes through task creation and initial-turn admission. */
-    public AgentTask start(String workspaceId, TaskId taskId, IssueSourceInput input, String instructions, Function<HostedIssueSource, AgentTask> create)
-    {
-        return start(workspaceId, taskId, input, instructions, create, false);
-    }
-
     public AgentTask start(String workspaceId, TaskId taskId, IssueSourceInput input, String instructions,
             Function<HostedIssueSource, AgentTask> create, boolean requireObservedVersion)
     {
@@ -228,11 +223,6 @@ public class IssueDevelopmentService
             sources.insertTask(new IssueTask(task.id().toString(), task.workspaceId().orElseThrow(), source, Optional.of(instructions), clock.instant()));
             return null;
         });
-    }
-
-    public AgentTask start(String workspaceId, TaskId taskId, JiraSourceInput input, String instructions, Function<JiraIssueSource, AgentTask> create)
-    {
-        return start(workspaceId, taskId, input, instructions, create, () -> {}, false);
     }
 
     public AgentTask start(String workspaceId, TaskId taskId, JiraSourceInput input, String instructions,

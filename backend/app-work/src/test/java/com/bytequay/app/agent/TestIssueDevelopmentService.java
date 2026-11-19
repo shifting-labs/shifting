@@ -163,7 +163,7 @@ class TestIssueDevelopmentService
     void issueCreationCannotReuseAnUnrelatedTaskOrDropItsSourceOnRetry()
     {
         when(taskStore.find(taskId)).thenReturn(Optional.of(task));
-        assertThatThrownBy(() -> service.start("workspace", taskId, INPUT, "Implement", ignored -> task))
+        assertThatThrownBy(() -> service.start("workspace", taskId, INPUT, "Implement", ignored -> task, false))
                 .isInstanceOf(AgentConflictException.class).hasMessageContaining("without this issue source");
         service.persistTask(task, SOURCE, "Implement");
         assertThatThrownBy(() -> service.requireAttachedSources(taskId, Optional.empty(), Optional.empty())).isInstanceOf(AgentConflictException.class);
@@ -175,7 +175,7 @@ class TestIssueDevelopmentService
         service.setEpic("other-workspace", 7, true);
         assertThatThrownBy(() -> service.start("workspace", taskId, INPUT, "Implement", ignored -> {
             throw new AssertionError("must not create");
-        })).isInstanceOf(AgentConflictException.class).hasMessageContaining("Epic");
+        }, false)).isInstanceOf(AgentConflictException.class).hasMessageContaining("Epic");
         verifyNoInteractions(remote, taskStore, tasks);
         verify(remote, never()).source(anyString(), anyInt(), anyBoolean());
     }
@@ -187,7 +187,7 @@ class TestIssueDevelopmentService
         when(remote.source("workspace", 7, true)).thenReturn(changed);
         assertThatThrownBy(() -> service.start("workspace", taskId, INPUT, "Implement", ignored -> {
             throw new AssertionError("must not create");
-        })).isInstanceOf(AgentConflictException.class).hasMessageStartingWith("Issue changed.");
+        }, false)).isInstanceOf(AgentConflictException.class).hasMessageStartingWith("Issue changed.");
         verify(issues).updateContent(2, 7, changed.title(), changed.body(), changed.updatedAt());
         verifyNoInteractions(taskStore);
     }
@@ -200,7 +200,7 @@ class TestIssueDevelopmentService
         assertThat(service.start("workspace", taskId, INPUT, "Please add regression coverage", source -> {
             service.persistTask(task, source, "Please add regression coverage");
             return task;
-        })).isSameAs(task);
+        }, false)).isSameAs(task);
         assertThat(linked.get().source()).isEqualTo(comment);
         assertThat(linked.get().instructions()).contains("Please add regression coverage");
         verify(taskStore).insert(task);
@@ -213,9 +213,9 @@ class TestIssueDevelopmentService
         when(remote.source("workspace", 7, true)).thenReturn(comment);
         assertThatThrownBy(() -> service.start("workspace", taskId, INPUT, "Implement", ignored -> {
             throw new IllegalStateException("provider not ready");
-        })).hasMessage("provider not ready");
+        }, false)).hasMessage("provider not ready");
         verify(issues, never()).updateContent(anyLong(), anyInt(), anyString(), anyString(), any());
-        assertThat(service.start("workspace", taskId, INPUT, "Implement", ignored -> task)).isSameAs(task);
+        assertThat(service.start("workspace", taskId, INPUT, "Implement", ignored -> task, false)).isSameAs(task);
     }
 
     @Test
@@ -237,7 +237,7 @@ class TestIssueDevelopmentService
         service.persistTask(task, SOURCE, "Implement");
         assertThat(service.start("another-workspace", TaskId.random(), INPUT, "Different draft", ignored -> {
             throw new AssertionError("must reuse existing task");
-        })).isSameAs(task);
+        }, false)).isSameAs(task);
         verifyNoInteractions(remote);
         verify(tasks).getInteractive("workspace", taskId);
     }
@@ -248,23 +248,23 @@ class TestIssueDevelopmentService
         service.persistTask(task, SOURCE, "Implement");
         TaskId next = TaskId.random();
         IssueSourceInput another = new IssueSourceInput(70, 7, NOW, Optional.of(taskId.toString()));
-        assertThatThrownBy(() -> service.start("workspace", next, another, "Try again", ignored -> task))
+        assertThatThrownBy(() -> service.start("workspace", next, another, "Try again", ignored -> task, false))
                 .isInstanceOf(AgentConflictException.class).hasMessageContaining("task is gone");
         when(taskStore.find(taskId)).thenReturn(Optional.of(task));
         when(task.state()).thenReturn(TaskState.OPEN);
         assertThatThrownBy(() -> service.start("workspace", next, another, "Try again", ignored -> {
             throw new AssertionError("an open task is still the attempt");
-        })).isInstanceOf(AgentConflictException.class).hasMessageContaining("has not ended");
+        }, false)).isInstanceOf(AgentConflictException.class).hasMessageContaining("has not ended");
         assertThat(service.start("workspace", next, INPUT, "Try again", ignored -> {
             throw new AssertionError("without Start another attempt the issue's task opens");
-        })).isSameAs(task);
+        }, false)).isSameAs(task);
 
         when(task.state()).thenReturn(TaskState.FAILED);
         when(task.developmentContinuationUnfinished()).thenReturn(true);
-        assertThatThrownBy(() -> service.start("workspace", next, another, "Try again", ignored -> task))
+        assertThatThrownBy(() -> service.start("workspace", next, another, "Try again", ignored -> task, false))
                 .isInstanceOf(AgentConflictException.class).hasMessageContaining("has not ended");
         when(task.developmentContinuationUnfinished()).thenReturn(false);
-        assertThatThrownBy(() -> service.start("another-workspace", next, another, "Try again", ignored -> task))
+        assertThatThrownBy(() -> service.start("another-workspace", next, another, "Try again", ignored -> task, false))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("Task belongs to another workspace");
         AgentTask attempt = mock(AgentTask.class, withSettings().mockMaker(MockMakers.INLINE));
         when(attempt.id()).thenReturn(next);
@@ -272,7 +272,7 @@ class TestIssueDevelopmentService
         assertThat(service.start("workspace", next, another, "Try again", accepted -> {
             service.persistTask(attempt, accepted, "Try again");
             return attempt;
-        })).isSameAs(attempt);
+        }, false)).isSameAs(attempt);
         verify(sources).retireTask(taskId.toString());
         assertThat(linked.get().taskId()).as("the new attempt is the issue's task").isEqualTo(next.toString());
     }
@@ -285,8 +285,8 @@ class TestIssueDevelopmentService
         assertThat(service.start("workspace", taskId, INPUT, "Implement", accepted -> {
             assertThat(accepted).isEqualTo(SOURCE);
             return task;
-        })).isSameAs(task);
-        assertThatThrownBy(() -> service.start("workspace", taskId, INPUT, "Changed", ignored -> task))
+        }, false)).isSameAs(task);
+        assertThatThrownBy(() -> service.start("workspace", taskId, INPUT, "Changed", ignored -> task, false))
                 .isInstanceOf(AgentConflictException.class).hasMessageContaining("request changed");
         verifyNoInteractions(remote);
         verify(issues, never()).find(anyLong(), anyInt());
@@ -316,12 +316,12 @@ class TestIssueDevelopmentService
                 await(finish);
                 service.persistTask(task, source, "Implement");
                 return task;
-            }));
+            }, false));
             assertThat(creating.await(5, TimeUnit.SECONDS)).isTrue();
             var second = executor.submit(() -> service.start("another-workspace", TaskId.random(), INPUT, "Implement", ignored -> {
                 creations.incrementAndGet();
                 return task;
-            }));
+            }, false));
             finish.countDown();
             assertThat(first.get(5, TimeUnit.SECONDS)).isSameAs(task);
             assertThat(second.get(5, TimeUnit.SECONDS)).isSameAs(task);
@@ -343,7 +343,7 @@ class TestIssueDevelopmentService
                 assertThat(epic.get()).isNull();
                 service.persistTask(task, source, "Implement");
                 return task;
-            }));
+            }, false));
             assertThat(creating.await(5, TimeUnit.SECONDS)).isTrue();
             var mark = executor.submit(() -> service.setEpic("another-workspace", 7, true));
             finish.countDown();
@@ -352,7 +352,7 @@ class TestIssueDevelopmentService
         }
         assertThat(service.start("workspace", taskId, INPUT, "Implement", ignored -> {
             throw new AssertionError("Epic must not admit a new turn");
-        })).isSameAs(task);
+        }, false)).isSameAs(task);
     }
 
     private static void await(CountDownLatch latch)

@@ -28,16 +28,13 @@ import com.google.common.base.Splitter;
 import com.google.common.collect.ImmutableList;
 import org.springframework.stereotype.Component;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 import static com.bytequay.core.discussion.ReviewCommentAnchor.MAX_SNAPSHOT_CHARACTERS;
 import static com.google.common.base.Preconditions.checkArgument;
-import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
-import static java.util.Comparator.comparing;
 import static java.util.Objects.requireNonNull;
 import static java.util.Objects.requireNonNullElse;
 
@@ -66,22 +63,8 @@ public final class ReviewCommentReader
     }
 
     /**
-     * Every keyable comment in the cached detail, oldest first: reviewed events with a non-blank body,
-     * review-thread comments and issue comments, each with a remote id. A comment whose snapshot is over
-     * its budget is left out. Empty when the pull request or its detail is not cached.
-     */
-    List<ReviewCommentItem> read(String repo, int number)
-    {
-        return comments(pullRequests.findIdByRepoAndNumber(repo, number)).stream()
-                .filter(comment -> comment.snapshot().length() <= MAX_SNAPSHOT_CHARACTERS)
-                .map(comment -> new ReviewCommentItem(new ReviewCommentAnchor(repo, number, comment.key(), comment.snapshot()),
-                        comment.author(), comment.bot(), comment.createdAt()))
-                .sorted(comparing(item -> item.createdAt().orElse(Instant.MAX)))
-                .collect(toImmutableList());
-    }
-
-    /**
-     * The one comment {@code key} names in that pull request's cached detail.
+     * The one comment {@code key} names in that pull request's cached detail: a reviewed event with a non-blank body,
+     * a review-thread comment or an issue comment, each with a remote id.
      *
      * @throws IllegalArgumentException when its snapshot is over its budget
      */
@@ -94,7 +77,7 @@ public final class ReviewCommentReader
 
     /**
      * The unresolved, current review threads in the cached detail, each with its latest comment captured like
-     * {@link #read}'s. A thread whose latest comment has no id or is over its budget is left out.
+     * {@link #find}'s. A thread whose latest comment has no id or is over its budget is left out.
      */
     List<ReviewThreadItem> openThreads(String repo, int number)
     {
@@ -142,18 +125,17 @@ public final class ReviewCommentReader
                 ObjectNode snapshot = snapshot("review", event.actor());
                 put(snapshot, "state", payload.state());
                 put(snapshot, "commit", commits.get(event.remoteId()));
-                comments.add(comment("review:" + event.remoteId(), event.actor(), payload.actorBot(), event.timestamp(), withBody(snapshot, payload.htmlUrl(), event.body())));
+                comments.add(new Comment("review:" + event.remoteId(), withBody(snapshot, payload.htmlUrl(), event.body())));
             }
             else if (kind.equals("commented") && event.remoteId() != null) {
-                comments.add(comment("issue_comment:" + event.remoteId(), event.actor(), payload.actorBot(), event.timestamp(),
-                        withBody(snapshot("issue_comment", event.actor()), payload.htmlUrl(), event.body())));
+                comments.add(new Comment("issue_comment:" + event.remoteId(), withBody(snapshot("issue_comment", event.actor()), payload.htmlUrl(), event.body())));
             }
             else if (kind.equals("review_thread")) {
                 List<PrTimelineComment> thread = payload.comments();
                 for (int index = 0; index < thread.size(); index++) {
                     PrTimelineComment comment = thread.get(index);
                     if (comment.remoteId() != null) {
-                        comments.add(comment("review_comment:" + comment.remoteId(), comment.actor(), comment.actorBot(), comment.timestamp(),
+                        comments.add(new Comment("review_comment:" + comment.remoteId(),
                                 reviewComment(payload, thread.subList(Math.max(0, index - THREAD_CONTEXT), index), comment, commits)));
                     }
                 }
@@ -231,10 +213,5 @@ public final class ReviewCommentReader
         return tail.substring(Character.isLowSurrogate(tail.charAt(start)) ? start + 1 : start);
     }
 
-    private static Comment comment(String key, String author, boolean bot, Instant createdAt, String snapshot)
-    {
-        return new Comment(key, requireNonNullElse(author, ""), bot, Optional.ofNullable(createdAt), snapshot);
-    }
-
-    private record Comment(String key, String author, boolean bot, Optional<Instant> createdAt, String snapshot) {}
+    private record Comment(String key, String snapshot) {}
 }

@@ -281,23 +281,12 @@ public class AgentReviewService
         return store.listReviews(workspaceId).stream().filter(review -> review.replay().isEmpty()).map(review -> projection(review, false)).collect(toImmutableList());
     }
 
-    /** Starts a review of the whole pull request, or returns the open one: one review per workspace and pull request. */
-    public AgentReviewProjection start(String workspaceId, String repo, int number)
-    {
-        return start(workspaceId, repo, number, ImmutableList.of());
-    }
-
     /**
-     * Starts a review, or returns the open one.
+     * Starts a review, or returns the open one: one review per workspace and pull request.
      *
      * @param commits consecutive pull request commits, oldest first, that the first run covers; empty for the whole pull request
+     * @param configuration applies to this review only; absence retains the workspace's Review defaults
      */
-    public AgentReviewProjection start(String workspaceId, String repo, int number, List<String> commits)
-    {
-        return start(workspaceId, repo, number, commits, Optional.empty());
-    }
-
-    /** An explicit configuration applies to this review only; absence retains the workspace's Review defaults. */
     public AgentReviewProjection start(String workspaceId, String repo, int number, List<String> commits, Optional<ReviewConfiguration> configuration)
     {
         return prepare(workspaceId, repo, number, true, commits, configuration, Optional.empty(), Optional.empty(), () -> {});

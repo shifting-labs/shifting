@@ -136,7 +136,7 @@ class TestJiraDevelopment
             service.persistTask(task, accepted, "Implement selection");
             assertThat(linked.get().taskId()).isEqualTo(taskId.toString());
             return task;
-        })).isSameAs(task);
+        }, () -> {}, false)).isSameAs(task);
         assertThat(linked.get().instructions()).isEqualTo("Implement selection");
         verify(taskStore).insert(task);
     }
@@ -152,7 +152,7 @@ class TestJiraDevelopment
             verify(jira).startDevelopment(todo);
             assertThat(accepted.updatedAt()).isEqualTo(working.updatedAt());
             return task;
-        })).isSameAs(task);
+        }, () -> {}, false)).isSameAs(task);
     }
 
     @Test
@@ -161,7 +161,7 @@ class TestJiraDevelopment
         JiraIssue todo = issue(SOURCE.title(), false, "new", NOW);
         when(jira.refreshIssue("connection", "cloud", "10001")).thenReturn(todo);
         when(jira.startDevelopment(todo)).thenThrow(new IllegalStateException("Transition unavailable"));
-        assertThatThrownBy(() -> service.start("workspace", taskId, INPUT, "Implement", accepted -> { throw new AssertionError("must not create"); }))
+        assertThatThrownBy(() -> service.start("workspace", taskId, INPUT, "Implement", accepted -> { throw new AssertionError("must not create"); }, () -> {}, false))
                 .hasMessageContaining("Transition unavailable");
         verify(taskStore, never()).insert(any());
     }
@@ -177,9 +177,9 @@ class TestJiraDevelopment
         assertThat(service.start("workspace", taskId, INPUT, "Implement selection", accepted -> {
             assertThat(accepted).isEqualTo(SOURCE);
             return task;
-        })).isSameAs(task);
+        }, () -> {}, false)).isSameAs(task);
         assertThat(service.jiraSource(taskId.toString()).orElseThrow().initialTurnId()).contains(initial.toString());
-        assertThatThrownBy(() -> service.start("workspace", taskId, INPUT, "Different instructions", ignored -> task))
+        assertThatThrownBy(() -> service.start("workspace", taskId, INPUT, "Different instructions", ignored -> task, () -> {}, false))
                 .isInstanceOf(AgentConflictException.class).hasMessageContaining("request changed");
         assertThatThrownBy(() -> service.requireAttachedSources(taskId, Optional.empty(), Optional.empty())).isInstanceOf(AgentConflictException.class);
         verifyNoInteractions(jira);
@@ -191,23 +191,23 @@ class TestJiraDevelopment
         service.persistTask(task, SOURCE, "Implement");
         TaskId next = TaskId.random();
         JiraSourceInput another = new JiraSourceInput("connection", "cloud", "10001", "APP-7", SOURCE.title(), SOURCE.body(), NOW, Optional.of(taskId.toString()));
-        assertThatThrownBy(() -> service.start("workspace", next, another, "Try again", ignored -> task))
+        assertThatThrownBy(() -> service.start("workspace", next, another, "Try again", ignored -> task, () -> {}, false))
                 .isInstanceOf(AgentConflictException.class).hasMessageContaining("task is gone");
         when(taskStore.find(taskId)).thenReturn(Optional.of(task));
         when(task.state()).thenReturn(TaskState.OPEN);
         assertThatThrownBy(() -> service.start("workspace", next, another, "Try again", ignored -> {
             throw new AssertionError("an open task is still the attempt");
-        })).isInstanceOf(AgentConflictException.class).hasMessageContaining("has not ended");
+        }, () -> {}, false)).isInstanceOf(AgentConflictException.class).hasMessageContaining("has not ended");
         assertThat(service.start("workspace", next, INPUT, "Try again", ignored -> {
             throw new AssertionError("without Start another attempt the ticket's task opens");
-        })).isSameAs(task);
+        }, () -> {}, false)).isSameAs(task);
 
         when(task.state()).thenReturn(TaskState.FAILED);
         when(task.developmentContinuationUnfinished()).thenReturn(true);
-        assertThatThrownBy(() -> service.start("workspace", next, another, "Try again", ignored -> task))
+        assertThatThrownBy(() -> service.start("workspace", next, another, "Try again", ignored -> task, () -> {}, false))
                 .isInstanceOf(AgentConflictException.class).hasMessageContaining("has not ended");
         when(task.developmentContinuationUnfinished()).thenReturn(false);
-        assertThatThrownBy(() -> service.start("another-workspace", next, another, "Try again", ignored -> task))
+        assertThatThrownBy(() -> service.start("another-workspace", next, another, "Try again", ignored -> task, () -> {}, false))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("Task belongs to another workspace");
         AgentTask attempt = mock(AgentTask.class, withSettings().mockMaker(MockMakers.INLINE));
         when(attempt.id()).thenReturn(next);
@@ -215,7 +215,7 @@ class TestJiraDevelopment
         assertThat(service.start("workspace", next, another, "Try again", accepted -> {
             service.persistTask(attempt, accepted, "Try again");
             return attempt;
-        })).isSameAs(attempt);
+        }, () -> {}, false)).isSameAs(attempt);
         verify(sources).retire(taskId.toString());
         assertThat(linked.get().taskId()).as("the new attempt is the ticket's task").isEqualTo(next.toString());
     }
@@ -224,7 +224,7 @@ class TestJiraDevelopment
     void rejectsChangedDescriptionBeforeProvisioning()
     {
         when(jira.refreshIssue("connection", "cloud", "10001")).thenReturn(issue("Changed scope", false, "indeterminate", NOW.plusSeconds(1)));
-        assertThatThrownBy(() -> service.start("workspace", taskId, INPUT, "Implement", ignored -> { throw new AssertionError("must not create"); }))
+        assertThatThrownBy(() -> service.start("workspace", taskId, INPUT, "Implement", ignored -> { throw new AssertionError("must not create"); }, () -> {}, false))
                 .isInstanceOf(AgentConflictException.class).hasMessageContaining("Refresh");
         verifyNoInteractions(taskStore);
     }
@@ -233,12 +233,12 @@ class TestJiraDevelopment
     void rejectsEpicParentAndDoneBeforeAnyFreshReadOrProvisioning()
     {
         when(jira.isEpic("cloud", "10001")).thenReturn(true);
-        assertThatThrownBy(() -> service.start("workspace", taskId, INPUT, "Implement", ignored -> task)).hasMessageContaining("Epic");
+        assertThatThrownBy(() -> service.start("workspace", taskId, INPUT, "Implement", ignored -> task, () -> {}, false)).hasMessageContaining("Epic");
         when(jira.isEpic("cloud", "10001")).thenReturn(false);
         when(jira.issue("connection", "cloud", "10001")).thenReturn(issue(SOURCE.title(), true, "indeterminate", NOW));
-        assertThatThrownBy(() -> service.start("workspace", taskId, INPUT, "Implement", ignored -> task)).hasMessageContaining("children");
+        assertThatThrownBy(() -> service.start("workspace", taskId, INPUT, "Implement", ignored -> task, () -> {}, false)).hasMessageContaining("children");
         when(jira.issue("connection", "cloud", "10001")).thenReturn(issue(SOURCE.title(), false, "done", NOW));
-        assertThatThrownBy(() -> service.start("workspace", taskId, INPUT, "Implement", ignored -> task)).hasMessageContaining("done");
+        assertThatThrownBy(() -> service.start("workspace", taskId, INPUT, "Implement", ignored -> task, () -> {}, false)).hasMessageContaining("done");
         verify(jira, never()).refreshIssue(anyString(), anyString(), anyString());
         verifyNoInteractions(taskStore);
     }
@@ -246,11 +246,11 @@ class TestJiraDevelopment
     @Test
     void requiresTheAssignedWorkspaceBeforeRefreshingOrCreating()
     {
-        assertThatThrownBy(() -> service.start("other-workspace", taskId, INPUT, "Implement", ignored -> task))
+        assertThatThrownBy(() -> service.start("other-workspace", taskId, INPUT, "Implement", ignored -> task, () -> {}, false))
                 .isInstanceOf(AgentConflictException.class).hasMessageContaining("another workspace");
         JiraIssue unassigned = issue(SOURCE.title(), false, "indeterminate", NOW).withMetadata(false, Optional.empty(), Optional.empty());
         when(jira.issue("connection", "cloud", "10001")).thenReturn(unassigned);
-        assertThatThrownBy(() -> service.start("workspace", taskId, INPUT, "Implement", ignored -> task))
+        assertThatThrownBy(() -> service.start("workspace", taskId, INPUT, "Implement", ignored -> task, () -> {}, false))
                 .isInstanceOf(AgentConflictException.class).hasMessageContaining("Assign a ByteQuay workspace");
         verify(jira, never()).refreshIssue(anyString(), anyString(), anyString());
         verifyNoInteractions(taskStore);
@@ -276,9 +276,10 @@ class TestJiraDevelopment
                 }
                 service.persistTask(task, accepted, "Implement");
                 return task;
-            }));
+            }, () -> {}, false));
             assertThat(admitted.await(5, TimeUnit.SECONDS)).isTrue();
-            var second = executor.submit(() -> service.start("other-workspace", TaskId.random(), INPUT, "Implement", ignored -> { throw new AssertionError("duplicate task"); }));
+            var second = executor.submit(() -> service.start("other-workspace", TaskId.random(), INPUT, "Implement", ignored -> { throw new AssertionError("duplicate task"); },
+                    () -> {}, false));
             var epic = executor.submit(() -> JiraIssueLocks.withLock("cloud", "10001", () -> {
                 epicChanged.set(true);
                 return true;
