@@ -15,6 +15,7 @@ package com.bytequay.app.review;
 
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.app.agent.runtime.LaneAgents;
+import com.bytequay.app.agent.runtime.StoppableTurn;
 import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.review.ReviewCandidate;
@@ -46,7 +47,6 @@ import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
@@ -164,7 +164,7 @@ public class ReviewChecker
         try {
             if (active(review.id(), batch)) {
                 List<Tool> sessionTools = tools.checkerTools(review.id(), batch.runId, assignment(batch), batch.candidates.keySet(), () -> active(review.id(), batch));
-                checker.check(task, ReviewPrompts.CHECK_REQUEST, sessionTools, batch::started);
+                checker.check(task, ReviewPrompts.CHECK_REQUEST, sessionTools, batch.turn::started);
             }
         }
         catch (RuntimeException failure) {
@@ -174,7 +174,7 @@ public class ReviewChecker
             boolean next;
             synchronized (this) {
                 batch.ended = true;
-                next = !batch.cancelled && !closing;
+                next = !batch.cancelled() && !closing;
             }
             if (next) {
                 store.findRun(batch.runId).ifPresent(run -> nudge(review, run, task));
@@ -184,7 +184,7 @@ public class ReviewChecker
 
     private synchronized boolean active(String reviewId, Batch batch)
     {
-        return !closing && !batch.cancelled && !batch.ended && batches.get(reviewId) == batch;
+        return !closing && !batch.cancelled() && !batch.ended && batches.get(reviewId) == batch;
     }
 
     /** The oldest unchecked candidates, up to a batch: the investigation's own first, then the second reader's leads once its read has ended. */
@@ -240,8 +240,7 @@ public class ReviewChecker
     {
         private final String runId;
         private final Map<String, ReviewCandidate> candidates;
-        private final AtomicReference<Turn> turn = new AtomicReference<>();
-        private volatile boolean cancelled;
+        private final StoppableTurn turn = new StoppableTurn();
         private volatile boolean ended;
 
         private Batch(String runId, Map<String, ReviewCandidate> candidates)
@@ -250,18 +249,14 @@ public class ReviewChecker
             this.candidates = new LinkedHashMap<>(candidates);
         }
 
-        private void started(Turn running)
+        private boolean cancelled()
         {
-            turn.set(running);
-            if (cancelled) {
-                running.interrupt();
-            }
+            return turn.stopped();
         }
 
         private void cancel()
         {
-            cancelled = true;
-            Optional.ofNullable(turn.get()).ifPresent(Turn::interrupt);
+            turn.stop();
         }
     }
 

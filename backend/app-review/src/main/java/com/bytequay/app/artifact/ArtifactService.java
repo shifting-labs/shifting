@@ -34,6 +34,7 @@ import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.app.agent.runtime.AgentProperties;
 import com.bytequay.app.agent.runtime.LaneAgents;
+import com.bytequay.app.agent.runtime.StoppableTurn;
 import com.bytequay.app.agent.runtime.WorkflowAgentTasks;
 import com.bytequay.app.context.ContextBuildService;
 import com.bytequay.app.git.command.GitCommandRunner;
@@ -61,7 +62,6 @@ import com.google.common.io.RecursiveDeleteOption;
 import io.github.shiftinglabs.codej.AgentEvent;
 import io.github.shiftinglabs.codej.Question;
 import io.github.shiftinglabs.codej.SessionOptions;
-import io.github.shiftinglabs.codej.Turn;
 import io.github.shiftinglabs.codej.TurnResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -442,7 +442,7 @@ public class ArtifactService
                 record(run, artifact, AgentEventSource.root(),
                         new AgentEventPayload.AssistantMessage(AgentEventPayload.MessageKind.ANSWER, AgentEventPayload.MessagePhase.FINAL, completed.finalText().strip()));
             }
-            failure = run.stopped ? Optional.of("Stopped") : switch (answer.result()) {
+            failure = run.stopped() ? Optional.of("Stopped") : switch (answer.result()) {
                 case TurnResult.Completed ignored -> Optional.empty();
                 case TurnResult.Failed failed -> Optional.of(failed.message());
                 case TurnResult.Interrupted ignored -> Optional.of("The agent stopped before it finished");
@@ -450,7 +450,7 @@ public class ArtifactService
         }
         catch (RuntimeException thrown) {
             log.warn("Could not answer in artifact conversation {}", artifact.id(), thrown);
-            failure = Optional.of(run.stopped ? "Stopped" : Optional.ofNullable(thrown.getMessage()).filter(text -> !text.isBlank()).orElse("The agent could not answer"));
+            failure = Optional.of(run.stopped() ? "Stopped" : Optional.ofNullable(thrown.getMessage()).filter(text -> !text.isBlank()).orElse("The agent could not answer"));
         }
         end(run, artifact, conversation, failure);
     }
@@ -472,7 +472,7 @@ public class ArtifactService
             write(artifact, turn, question.source(), new AgentEventPayload.ApprovalResolved(id, AgentEventPayload.ApprovalOutcome.CANCELLED, false));
         });
         run.questions.clear();
-        if (run.stopped) {
+        if (run.stopped()) {
             write(artifact, turn, lifecycle(AgentEventPayload.LifecyclePhase.INTERRUPTED, "Stopped"));
         }
         else {
@@ -491,11 +491,11 @@ public class ArtifactService
     {
         try {
             LaneAgents.Answer answer = converse(run, artifact, model, checkout, Optional.of(session.conversation()), prompt);
-            boolean lost = answer.result() instanceof TurnResult.Failed && !run.replied && !run.wrote && !run.stopped;
+            boolean lost = answer.result() instanceof TurnResult.Failed && !run.replied && !run.wrote && !run.stopped();
             return lost ? Optional.empty() : Optional.of(answer);
         }
         catch (RuntimeException failure) {
-            if (run.began()) {
+            if (run.turn.began()) {
                 // The turn ran and failed on its own, which is this message's failure rather than a lost conversation.
                 throw failure;
             }
@@ -516,7 +516,7 @@ public class ArtifactService
                 .questions(question -> ask(run, artifact, lane, question));
         model.effort().ifPresent(options::effort);
         return agents.answer(lane, options.build(), resume.map(value -> SessionRefs.api(new AgentSessionRef(lane, value.contractVersion(), value.providerValue()))), prompt,
-                MAXIMUM_RUNTIME, run::started, events(run, artifact));
+                MAXIMUM_RUNTIME, run.turn::started, events(run, artifact));
     }
 
     /** Records the session's events as a task records its turn's, so the conversation renders as a task's transcript does. */
@@ -546,7 +546,7 @@ public class ArtifactService
                 clock.instant());
         Asked question = new Asked(new ApprovalRequest(approvalId, TaskId.valueOf(artifact.id()), run.turnId, request, clock.instant()), new CompletableFuture<>());
         synchronized (this) {
-            if (run.ended || run.stopped) {
+            if (run.ended || run.stopped()) {
                 return CompletableFuture.completedFuture(ImmutableMap.of());
             }
             // Recorded before it opens, so a card that can be answered always has its question in the log.
@@ -579,7 +579,7 @@ public class ArtifactService
     /** Closes a question nobody answered in time and keeps it on the conversation, which alerts the user until they write again. */
     private synchronized void expire(Run run, Artifact artifact, AgentLaneId lane, String approvalId)
     {
-        if (run.ended || run.stopped) {
+        if (run.ended || run.stopped()) {
             return;
         }
         Asked question = run.questions.remove(approvalId);
@@ -659,7 +659,7 @@ public class ArtifactService
 
     private synchronized String offer(Run run, Artifact artifact, ArtifactTools.Offer offer)
     {
-        if (run.stopped || run.ended) {
+        if (run.stopped() || run.ended) {
             return "Not offered: the user stopped this answer.";
         }
         store.saveOffer(artifact.workspaceId(), ArtifactOffer.offered(artifact.id(), run.turnId.toString(), offer.title(), offer.covers(), clock.instant()));
@@ -669,7 +669,7 @@ public class ArtifactService
     /** Keeps an accepted page version while its turn is still current; a stopped or finished turn saves nothing. */
     private synchronized String save(Run run, Artifact artifact, String commit, ArtifactTools.Page page)
     {
-        if (run.stopped || run.ended) {
+        if (run.stopped() || run.ended) {
             return "Not saved: the user stopped this answer.";
         }
         Optional<Artifact> current = store.find(artifact.workspaceId(), artifact.id());
@@ -807,8 +807,7 @@ public class ArtifactService
     private static final class Run
     {
         private final String artifactId;
-        private volatile Optional<Turn> turn = Optional.empty();
-        private volatile boolean stopped;
+        private final StoppableTurn turn = new StoppableTurn();
         private volatile boolean ended;
         private volatile boolean replied;
         private volatile boolean wrote;
@@ -821,34 +820,15 @@ public class ArtifactService
             this.artifactId = artifactId;
         }
 
-        void started(Turn started)
+        boolean stopped()
         {
-            boolean stop;
-            // One of this and stop() interrupts the turn, never both.
-            synchronized (this) {
-                turn = Optional.of(started);
-                stop = stopped;
-            }
-            if (stop) {
-                started.interrupt();
-            }
-        }
-
-        boolean began()
-        {
-            return turn.isPresent();
+            return turn.stopped();
         }
 
         void stop()
         {
-            Optional<Turn> started;
-            synchronized (this) {
-                stopped = true;
-                started = turn;
-            }
-            // An open question stops waiting at once; the turn's end records it as cancelled.
-            questions.values().forEach(question -> question.answer().complete(ImmutableMap.of()));
-            started.ifPresent(Turn::interrupt);
+            // An open question stops waiting before the interrupt; the turn's end records it as cancelled.
+            turn.stop(() -> questions.values().forEach(question -> question.answer().complete(ImmutableMap.of())));
         }
     }
 }

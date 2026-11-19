@@ -15,6 +15,7 @@ package com.bytequay.app.review;
 
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.app.agent.runtime.LaneAgents;
+import com.bytequay.app.agent.runtime.StoppableTurn;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.memory.MemoryDelivery;
 import com.bytequay.app.service.pr.PullRequestService;
@@ -49,7 +50,6 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
@@ -131,9 +131,9 @@ public class ReviewSweep
     private void read(AgentReview review, ReviewRun run, AgentTask task, Flight flight, Runnable settled)
     {
         try {
-            if (!flight.cancelled && !closing) {
+            if (!flight.cancelled() && !closing) {
                 List<ReviewLead> leads = read(review, run, task, flight);
-                if (!flight.cancelled && !closing) {
+                if (!flight.cancelled() && !closing) {
                     flight.leads.complete(leads);
                 }
             }
@@ -239,11 +239,11 @@ public class ReviewSweep
                         + "{\"leads\":[]} is valid."
                         + "\nUse head-side line numbers. For commits or descriptions, leave path empty and omit line.",
                 "scope", scope, "pr", description, "facts", String.join("\n", facts), "rules", rules),
-                () -> flights.get(review.id()) == flight && !flight.cancelled && !flight.leads.isDone());
-        if (flight.cancelled || closing) {
+                () -> flights.get(review.id()) == flight && !flight.cancelled() && !flight.leads.isDone());
+        if (flight.cancelled() || closing) {
             return ImmutableList.of();
         }
-        return reader.read(task, ReviewPrompts.sweepRequest(review, run), context, flight::started).map(ReviewLead::parse).orElse(ImmutableList.of());
+        return reader.read(task, ReviewPrompts.sweepRequest(review, run), context, flight.turn::started).map(ReviewLead::parse).orElse(ImmutableList.of());
     }
 
     private Optional<PullRequestDetail> detail(AgentReview review)
@@ -332,26 +332,21 @@ public class ReviewSweep
     {
         private final String runId;
         private final CompletableFuture<List<ReviewLead>> leads = new CompletableFuture<>();
-        private final AtomicReference<Turn> turn = new AtomicReference<>();
-        private volatile boolean cancelled;
+        private final StoppableTurn turn = new StoppableTurn();
 
         private Flight(String runId)
         {
             this.runId = requireNonNull(runId, "runId is null");
         }
 
-        private void started(Turn running)
+        private boolean cancelled()
         {
-            turn.set(running);
-            if (cancelled) {
-                running.interrupt();
-            }
+            return turn.stopped();
         }
 
         private void cancel()
         {
-            cancelled = true;
-            Optional.ofNullable(turn.get()).ifPresent(Turn::interrupt);
+            turn.stop();
         }
     }
 }

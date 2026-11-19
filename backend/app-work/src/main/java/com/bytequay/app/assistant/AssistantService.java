@@ -22,6 +22,7 @@ import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.app.agent.runtime.AgentProperties;
 import com.bytequay.app.agent.runtime.LaneAgents;
+import com.bytequay.app.agent.runtime.StoppableTurn;
 import com.bytequay.app.service.rules.AgentRule;
 import com.bytequay.app.service.rules.AgentRuleService;
 import com.bytequay.app.service.rules.RuleText;
@@ -299,7 +300,7 @@ public class AssistantService
             List<AssistantItem> cancelled = store.queued().stream().filter(message -> message.conversationId().equals(conversationId)).toList();
             store.cancelQueued(conversationId);
             cancelled.forEach(actions::finished);
-            Optional.ofNullable(running.get(conversationId)).ifPresent(Run::stop);
+            Optional.ofNullable(running.get(conversationId)).ifPresent(run -> run.turn.stop());
         }
     }
 
@@ -315,7 +316,7 @@ public class AssistantService
     public void stopReply(String conversationId, String messageId)
     {
         synchronized (slot) {
-            requireReply(conversationId, messageId).stop();
+            requireReply(conversationId, messageId).turn.stop();
         }
     }
 
@@ -324,7 +325,7 @@ public class AssistantService
     {
         Turn observed;
         synchronized (slot) {
-            observed = requireReply(conversationId, messageId).turn.orElseThrow(() -> new AgentConflictException("The reply has not started yet"));
+            observed = requireReply(conversationId, messageId).turn.turn().orElseThrow(() -> new AgentConflictException("The reply has not started yet"));
         }
         // This immutable turn reference cannot become a later reply while provider delivery waits.
         observed.steer(Input.text(text));
@@ -333,7 +334,7 @@ public class AssistantService
     private Run requireReply(String conversationId, String messageId)
     {
         Run run = running.get(conversationId);
-        if (run == null || !run.messageId.equals(messageId) || run.stopped) {
+        if (run == null || !run.messageId.equals(messageId) || run.turn.stopped()) {
             throw new AgentConflictException("That reply is no longer running");
         }
         return run;
@@ -712,7 +713,7 @@ public class AssistantService
             return missingSession ? Optional.empty() : Optional.of(answer);
         }
         catch (RuntimeException failure) {
-            if (run.began() || !Optional.ofNullable(failure.getMessage()).filter(reason -> reason.startsWith("Codex App Server thread/resume failed: no rollout found"))
+            if (run.turn.began() || !Optional.ofNullable(failure.getMessage()).filter(reason -> reason.startsWith("Codex App Server thread/resume failed: no rollout found"))
                     .isPresent()) {
                 // A failed start can have sent the turn before losing its acknowledgement. Retry only a known missing conversation.
                 throw failure;
@@ -723,7 +724,7 @@ public class AssistantService
 
     private LaneAgents.Answer converse(Run run, AssistantItem message, AgentModelSetting model, AssistantContext context, Optional<DiscussionSession> resume, String prompt)
     {
-        if (run.stopped) {
+        if (run.turn.stopped()) {
             throw new AgentConflictException("The assistant reply was stopped");
         }
         AgentLaneId lane = new AgentLaneId(model.configId());
@@ -736,7 +737,7 @@ public class AssistantService
         model.effort().ifPresent(options::effort);
         tools.build().forEach(options::tool);
         return agents.answer(lane, options.build(), resume.map(value -> SessionRefs.api(new AgentSessionRef(lane, value.contractVersion(), value.providerValue()))), prompt,
-                MAXIMUM_RUNTIME, run::started, _ -> {});
+                MAXIMUM_RUNTIME, run.turn::started, _ -> {});
     }
 
     /**
@@ -869,31 +870,11 @@ public class AssistantService
     private static final class Run
     {
         private final String messageId;
-        private volatile Optional<Turn> turn = Optional.empty();
-        private volatile boolean stopped;
+        private final StoppableTurn turn = new StoppableTurn();
 
         Run(String messageId)
         {
             this.messageId = requireNonNull(messageId, "messageId is null");
-        }
-
-        void started(Turn started)
-        {
-            turn = Optional.of(started);
-            if (stopped) {
-                started.interrupt();
-            }
-        }
-
-        boolean began()
-        {
-            return turn.isPresent();
-        }
-
-        void stop()
-        {
-            stopped = true;
-            turn.ifPresent(Turn::interrupt);
         }
     }
 }
