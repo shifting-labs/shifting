@@ -46,6 +46,12 @@ public record WorkspaceRepositoryContext(
         return selectedRepository.equals(monitoredRepository) ? selectedRepositoryId : upstreamRepositoryId.orElseThrow();
     }
 
+    /** The remote the monitored repository's pull requests are fetched from: origin, or the source remote when the workspace selected a fork. */
+    public String pullRequestRemote()
+    {
+        return selectedRepository.equals(monitoredRepository) ? "origin" : sourceRemote;
+    }
+
     public boolean knownRemote(String remote)
     {
         return sourceRemote.equals(remote)

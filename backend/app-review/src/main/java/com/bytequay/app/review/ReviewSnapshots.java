@@ -78,7 +78,7 @@ final class ReviewSnapshots
         String headSha = pullRequests.findHeadSha(route)
                 .orElseThrow(() -> new ReviewConflictException("The pull request head is unknown; refresh the pull request"));
         String baseRef = Optional.ofNullable(detail.baseRef()).orElseThrow(() -> new ReviewConflictException("The pull request base branch is unknown"));
-        String remote = workspace.selectedRepository().equals(workspace.monitoredRepository()) ? "origin" : workspace.sourceRemote();
+        String remote = workspace.pullRequestRemote();
         Path repositoryPath = workspace.repository();
         String headRef = "refs/bytequay/review/" + number;
         GitCommandRunner.Result fetched = git.run(repositoryPath, Duration.ofMinutes(2),
@@ -147,7 +147,7 @@ final class ReviewSnapshots
         if (associated.isPresent()) {
             PullRequestDetail detail = associated.orElseThrow();
             baseRef = Optional.ofNullable(detail.baseRef()).orElseThrow(() -> new ReviewConflictException("The pull request base branch is unknown"));
-            String remote = workspace.selectedRepository().equals(workspace.monitoredRepository()) ? "origin" : workspace.sourceRemote();
+            String remote = workspace.pullRequestRemote();
             base = browse.require(checkout, "rev-parse", "--verify", "refs/remotes/" + remote + "/" + baseRef + "^{commit}").strip();
             pullRequestId = OptionalLong.of(detail.id());
         }

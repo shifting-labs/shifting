@@ -132,7 +132,7 @@ public class ReviewReplayService
         }
         SubmittedReview first = reviewed.getFirst();
         Path repository = workspace.repository();
-        String remote = workspace.selectedRepository().equals(workspace.monitoredRepository()) ? "origin" : workspace.sourceRemote();
+        String remote = workspace.pullRequestRemote();
         Head head = head(repository, remote, number, reviewed);
         String base = landedOn(repository, remote, pull);
         String mergeBase = run(repository, "merge-base", head.sha(), base);

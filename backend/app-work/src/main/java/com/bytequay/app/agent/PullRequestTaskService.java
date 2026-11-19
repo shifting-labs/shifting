@@ -164,7 +164,7 @@ public class PullRequestTaskService
             boolean authored = login.equalsIgnoreCase(detail.author());
             checkArgument(authored || confirmedOtherAuthor, "Pull request author changed; reload before assigning an agent");
             String baseRef = Optional.ofNullable(detail.baseRef()).orElseThrow(() -> new AgentConflictException("Pull request base is unavailable"));
-            String remote = workspace.selectedRepository().equals(workspace.monitoredRepository()) ? "origin" : workspace.sourceRemote();
+            String remote = workspace.pullRequestRemote();
             String ref = "refs/bytequay/assigned-pr/" + number;
             requireGit(git.run(workspace.repository(), Duration.ofMinutes(2),
                     credentials.gitAuthenticationEnvironment(workspaceId, ImmutableList.of(selected.repository().httpCloneUrl().toString())),
