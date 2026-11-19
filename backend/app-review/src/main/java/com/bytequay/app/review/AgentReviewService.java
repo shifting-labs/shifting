@@ -116,6 +116,7 @@ import static com.bytequay.app.review.AgentReviewService.CompletionAction.REPAIR
 import static com.bytequay.app.review.AgentReviewService.CompletionAction.VALIDATE;
 import static com.bytequay.app.review.ReviewWorktreeSync.remoteReview;
 import static com.bytequay.app.utils.Locks.withLock;
+import static com.bytequay.core.domain.Checks.abbreviate;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
@@ -1532,7 +1533,7 @@ public class AgentReviewService
                 reviewed.investigation(), reviewed.steps(), false, ImmutableMap.of(), reviewed.evidence(), ImmutableList.of(), Optional.empty(), 0, now, now, Optional.empty());
         // One transaction: a run left RUNNING with the copied, already sealed steps would start a turn for nothing.
         store.carryRun(review.withLatestCompletedRun(run.id(), now), run.ended(ReviewRun.State.ACCEPTED, Optional.of("The change and its commit messages are identical to "
-                + "the reviewed head `" + ReviewPrompts.shortSha(reviewed.headSha()) + "`, so that review was carried to this head without another pass."), now), findings);
+                + "the reviewed head `" + abbreviate(reviewed.headSha()) + "`, so that review was carried to this head without another pass."), now), findings);
     }
 
     /**

@@ -29,6 +29,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 
+import static com.bytequay.core.domain.Checks.abbreviate;
 import static com.bytequay.core.domain.Checks.isSha;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
@@ -85,7 +86,7 @@ final class CherryPickBranch
             if (subject.startsWith(FIXUP_PREFIX)) {
                 Optional<BranchCommit> target = last.filter(value -> value.sourceSha().isPresent());
                 if (target.isEmpty() || !subject.equals(FIXUP_PREFIX + target.orElseThrow().subject()) || !fixed.add(target.orElseThrow().sha())) {
-                    return Inspection.broken("Fixup " + sha.substring(0, 7) + " is not the only fixup directly after the commit it belongs to");
+                    return Inspection.broken("Fixup " + abbreviate(sha) + " is not the only fixup directly after the commit it belongs to");
                 }
                 String source = target.orElseThrow().sourceSha().orElseThrow();
                 Origin kept = previous.stream()
@@ -98,7 +99,7 @@ final class CherryPickBranch
             else {
                 Optional<String> source = read.sourceSha();
                 if (source.isEmpty()) {
-                    return Inspection.broken("Commit " + sha.substring(0, 7) + " carries no cherry-pick origin line");
+                    return Inspection.broken("Commit " + abbreviate(sha) + " carries no cherry-pick origin line");
                 }
                 sources.add(source.orElseThrow());
                 commit = new BranchCommit(sha, bounded(subject), source, Optional.empty(), Optional.empty());
@@ -203,13 +204,13 @@ final class CherryPickBranch
             return Optional.of("The worktree changed before ByteQuay could follow the pull request");
         }
         if (!git.run(worktree, "cat-file", "-e", revision + "^{commit}").successful()) {
-            return Optional.of("The pull request head " + revision.substring(0, 7) + " is not in the workspace clone");
+            return Optional.of("The pull request head " + abbreviate(revision) + " is not in the workspace clone");
         }
         // Unlike reset --keep, this preserves ignored build output and refuses ignored-path collisions.
         GitCommandRunner.Result moved = git.run(worktree, "-c", "core.hooksPath=/dev/null", "checkout",
                 "--no-overwrite-ignore", "--no-recurse-submodules", "-B", currentBranch(worktree), revision);
         if (!moved.successful() || !revision(worktree, "HEAD").filter(revision::equals).isPresent()) {
-            return Optional.of("Could not move the worktree to " + revision.substring(0, 7));
+            return Optional.of("Could not move the worktree to " + abbreviate(revision));
         }
         return Optional.empty();
     }

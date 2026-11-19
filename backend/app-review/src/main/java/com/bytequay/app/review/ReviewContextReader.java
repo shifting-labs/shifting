@@ -83,6 +83,7 @@ import static com.bytequay.app.review.ReviewToolArguments.text;
 import static com.bytequay.app.review.ReviewToolDefinitions.CANDIDATE_PAGE;
 import static com.bytequay.app.review.ReviewToolDefinitions.MAX_EVIDENCE_REF;
 import static com.bytequay.app.review.ReviewToolDefinitions.MAX_TITLE;
+import static com.bytequay.core.domain.Checks.abbreviate;
 import static com.bytequay.core.review.ReviewStep.Kind.COLLECT_EVIDENCE;
 import static com.bytequay.core.review.ReviewStep.Kind.EXPLAIN;
 import static com.bytequay.core.review.ReviewStep.Kind.INVESTIGATE;
@@ -903,7 +904,7 @@ final class ReviewContextReader
         ReviewCodeContext.Source source = codeContext.source(call.review().workspaceId(), call.run(), path, revision, startLine, endLine);
         String ref = registerEvidence(
                 call,
-                path + " L" + startLine + "–L" + source.endLine() + " (frozen " + (revision.isEmpty() ? "head" : revision) + " " + ReviewPrompts.shortSha(source.commit()) + ")",
+                path + " L" + startLine + "–L" + source.endLine() + " (frozen " + (revision.isEmpty() ? "head" : revision) + " " + abbreviate(source.commit()) + ")",
                 FROZEN_SOURCE_PROVENANCE + source.commit() + ", not the working files",
                 source.excerpt());
         return objectMapper.createObjectNode()

@@ -74,6 +74,12 @@ public final class Checks
         return value;
     }
 
+    /** Git's default seven-character short form, for messages and prompts that name a commit. */
+    public static String abbreviate(String sha)
+    {
+        return sha.substring(0, Math.min(7, sha.length()));
+    }
+
     public static Optional<String> checkOptionalSha(Optional<String> value, String name)
     {
         requireNonNull(value, name + " is null");

@@ -144,6 +144,7 @@ import static com.bytequay.app.review.ReviewTestData.discoveryCandidate;
 import static com.bytequay.app.review.ReviewTestData.perspectives;
 import static com.bytequay.app.review.ReviewTestData.pullRequestReview;
 import static com.bytequay.app.review.ReviewTestData.withSource;
+import static com.bytequay.core.domain.Checks.abbreviate;
 import static com.bytequay.core.hosting.HostingProvider.GITHUB;
 import static com.bytequay.core.hosting.HostingProvider.GITLAB;
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -3685,7 +3686,7 @@ class TestAgentReviewService
         assertThat(carried.steps()).isEqualTo(accepted.steps());
         assertThat(carried.coverage()).isEqualTo(accepted.coverage());
         assertThat(carried.evidence()).isEqualTo(accepted.evidence());
-        assertThat(carried.outcome().orElseThrow()).contains("identical", "`" + ReviewPrompts.shortSha(HEAD) + "`");
+        assertThat(carried.outcome().orElseThrow()).contains("identical", "`" + abbreviate(HEAD) + "`");
         assertThat(fixture.store.findReview(reviewId).orElseThrow().latestCompletedRunId()).contains(carried.id());
         ReviewFinding moved = fixture.store.findFinding(finding.id()).orElseThrow();
         assertThat(moved.validatedHeadSha()).isEqualTo(NEW_HEAD);

@@ -53,6 +53,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import static com.bytequay.app.review.ReviewSnapshots.GIT_OPERATION_PATHS;
 import static com.bytequay.app.utils.Locks.withLock;
+import static com.bytequay.core.domain.Checks.abbreviate;
 import static com.bytequay.core.domain.Checks.isSha;
 import static com.google.common.base.Preconditions.checkState;
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -345,7 +346,7 @@ final class ReviewWorktreeSync
                 : ImmutableList.of("-c", "core.hooksPath=/dev/null", "checkout", "--no-overwrite-ignore", "--no-recurse-submodules", "-B", worktree.generatedBranch(), headSha);
         GitCommandRunner.Result moved = git.run(worktree.canonicalWorktree(), move);
         checkState(moved.successful() && !moved.truncated() && worktrees.inspect(worktree).head().equals(headSha),
-                "The review worktree could not be moved to %s: %s", ReviewPrompts.shortSha(headSha), moved.output().strip());
+                "The review worktree could not be moved to %s: %s", abbreviate(headSha), moved.output().strip());
     }
 
     void clearFailure(String reviewId)

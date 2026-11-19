@@ -20,6 +20,7 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.util.Optional;
 
+import static com.bytequay.core.domain.Checks.abbreviate;
 import static com.bytequay.core.domain.Checks.checkSha;
 import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
@@ -50,7 +51,7 @@ public class PullRequestTimelineService
         requireNonNull(timestamp, "timestamp is null");
         checkSha(expectedRemoteSha, "expectedRemoteSha");
         checkSha(pushedSha, "pushedSha");
-        String body = "CI Autofix pushed " + pushedSha.substring(0, 7) + " over " + expectedRemoteSha.substring(0, 7);
+        String body = "CI Autofix pushed " + abbreviate(pushedSha) + " over " + abbreviate(expectedRemoteSha);
         store.recordLocalTimelineEvent(hostingRepositoryId, number, new PrTimelineEvent(null, "ci_autofix", actor, timestamp, body, Optional.of(eventKey)));
     }
 }
