@@ -429,8 +429,7 @@ public class ModelSettingsService
     @Transactional
     public ClaudeAccount addClaudeGateway(String label, String gatewayUrl, String token, Optional<String> workspaceId)
     {
-        ClaudeAccount account = claudeAccounts.addGateway(label, gatewayUrl, workspaceId);
-        apiKeys.save(new ModelApiKey(account.id(), account.id(), ClaudeAccounts.GATEWAY_TOKEN_PROVIDER, SecretMasker.mask(token), clock.instant()), token);
+        ClaudeAccount account = addGateway(claudeAccounts, ClaudeAccounts.GATEWAY_TOKEN_PROVIDER, label, gatewayUrl, token, workspaceId);
         workspaceId.ifPresent(id -> useAccount(id, account.laneId().value()));
         return account;
     }
@@ -458,8 +457,13 @@ public class ModelSettingsService
     @Transactional
     public CodexAccount addCodexGateway(String label, String gatewayUrl, String token, Optional<String> workspaceId)
     {
-        CodexAccount account = codexAccounts.addGateway(label, gatewayUrl, workspaceId);
-        apiKeys.save(new ModelApiKey(account.id(), account.id(), CodexAccounts.GATEWAY_TOKEN_PROVIDER, SecretMasker.mask(token), clock.instant()), token);
+        return addGateway(codexAccounts, CodexAccounts.GATEWAY_TOKEN_PROVIDER, label, gatewayUrl, token, workspaceId);
+    }
+
+    private <A extends CliAccount> A addGateway(CliAccounts<A> accounts, String tokenProvider, String label, String gatewayUrl, String token, Optional<String> workspaceId)
+    {
+        A account = accounts.addGateway(label, gatewayUrl, workspaceId);
+        apiKeys.save(new ModelApiKey(account.id(), account.id(), tokenProvider, SecretMasker.mask(token), clock.instant()), token);
         return account;
     }
 

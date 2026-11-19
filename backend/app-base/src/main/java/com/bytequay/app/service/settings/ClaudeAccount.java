@@ -28,6 +28,7 @@ import static java.util.Objects.requireNonNull;
  * Claude Code owns a sign-in's credentials; a gateway's token is stored encrypted under the account ID.
  */
 public record ClaudeAccount(String id, String label, Optional<String> email, Optional<String> gatewayUrl, Optional<String> workspaceId)
+        implements CliAccount
 {
     public ClaudeAccount
     {

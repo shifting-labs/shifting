@@ -16,7 +16,7 @@ package com.bytequay.app.web;
 import com.bytequay.app.service.settings.AgentModelType;
 import com.bytequay.app.service.settings.AppPreferences;
 import com.bytequay.app.service.settings.AppSettingsService;
-import com.bytequay.app.service.settings.ClaudeAccount;
+import com.bytequay.app.service.settings.CliAccount;
 import com.bytequay.app.service.settings.CodexAccount;
 import com.bytequay.app.service.settings.ModelSettingsService;
 import com.bytequay.app.service.settings.ModelSettingsService.ModelSettings;
@@ -94,54 +94,62 @@ public class SettingsController
     }
 
     @PostMapping("/claude-accounts")
-    public ModelSettings addClaudeAccount(@RequestBody ClaudeAccountRequest request)
+    public ModelSettings addClaudeAccount(@RequestBody AccountRequest request)
     {
-        checkText(request.label(), "account name");
-        checkText(request.email(), "account email");
-        Optional<String> workspaceId = Optional.ofNullable(request.workspaceId());
-        workspaceId.ifPresent(this::requireWorkspace);
-        ClaudeAccount account = models.addClaudeAccount(request.label(), request.email(), workspaceId);
-        // After the account's transaction commits, so the check never holds the database connection.
-        models.checkNewLane(account.laneId());
-        return models.get(workspaceId);
+        Optional<String> workspaceId = checkAccount(request);
+        return added(models.addClaudeAccount(request.label(), request.email(), workspaceId), workspaceId);
     }
 
     @PostMapping("/claude-accounts/gateway")
-    public ModelSettings addClaudeGateway(@RequestBody ClaudeGatewayRequest request)
+    public ModelSettings addClaudeGateway(@RequestBody GatewayRequest request)
     {
-        checkText(request.label(), "account name");
-        checkText(request.gatewayUrl(), "gateway URL");
-        checkText(request.token(), "gateway token");
-        Optional<String> workspaceId = Optional.ofNullable(request.workspaceId());
-        workspaceId.ifPresent(this::requireWorkspace);
-        ClaudeAccount account = models.addClaudeGateway(request.label(), request.gatewayUrl(), request.token(), workspaceId);
-        models.checkNewLane(account.laneId());
-        return models.get(workspaceId);
+        Optional<String> workspaceId = checkGateway(request);
+        return added(models.addClaudeGateway(request.label(), request.gatewayUrl(), request.token(), workspaceId), workspaceId);
     }
 
     @PostMapping("/codex-accounts")
-    public ModelSettings addCodexAccount(@RequestBody CodexAccountRequest request)
+    public ModelSettings addCodexAccount(@RequestBody AccountRequest request)
     {
-        checkText(request.label(), "account name");
-        checkText(request.email(), "account email");
-        Optional<String> workspaceId = Optional.ofNullable(request.workspaceId());
-        workspaceId.ifPresent(this::requireWorkspace);
-        CodexAccount account = models.addCodexAccount(request.label(), request.email(), workspaceId);
-        models.checkNewLane(account.laneId());
-        return models.get(workspaceId);
+        Optional<String> workspaceId = checkAccount(request);
+        return added(models.addCodexAccount(request.label(), request.email(), workspaceId), workspaceId);
     }
 
     @PostMapping("/codex-accounts/gateway")
-    public ModelSettings addCodexGateway(@RequestBody CodexGatewayRequest request)
+    public ModelSettings addCodexGateway(@RequestBody GatewayRequest request)
+    {
+        Optional<String> workspaceId = checkGateway(request);
+        CodexAccount account = models.addCodexGateway(request.label(), request.gatewayUrl(), request.token(), workspaceId);
+        models.checkNewLane(account.laneId());
+        models.selectCodexAccount(account);
+        return models.get(workspaceId);
+    }
+
+    private Optional<String> checkAccount(AccountRequest request)
+    {
+        checkText(request.label(), "account name");
+        checkText(request.email(), "account email");
+        return requestedWorkspace(request.workspaceId());
+    }
+
+    private Optional<String> checkGateway(GatewayRequest request)
     {
         checkText(request.label(), "account name");
         checkText(request.gatewayUrl(), "gateway URL");
         checkText(request.token(), "gateway token");
-        Optional<String> workspaceId = Optional.ofNullable(request.workspaceId());
-        workspaceId.ifPresent(this::requireWorkspace);
-        CodexAccount account = models.addCodexGateway(request.label(), request.gatewayUrl(), request.token(), workspaceId);
+        return requestedWorkspace(request.workspaceId());
+    }
+
+    private Optional<String> requestedWorkspace(String workspaceId)
+    {
+        Optional<String> requested = Optional.ofNullable(workspaceId);
+        requested.ifPresent(this::requireWorkspace);
+        return requested;
+    }
+
+    private ModelSettings added(CliAccount account, Optional<String> workspaceId)
+    {
+        // After the account's transaction commits, so the check never holds the database connection.
         models.checkNewLane(account.laneId());
-        models.selectCodexAccount(account);
         return models.get(workspaceId);
     }
 
@@ -228,13 +236,9 @@ public class SettingsController
 
     public record ApiKeyRequest(String provider, String alias, String key) {}
 
-    public record ClaudeAccountRequest(String label, String email, String workspaceId) {}
+    public record AccountRequest(String label, String email, String workspaceId) {}
 
-    public record CodexAccountRequest(String label, String email, String workspaceId) {}
-
-    public record CodexGatewayRequest(String label, String gatewayUrl, String token, String workspaceId) {}
-
-    public record ClaudeGatewayRequest(String label, String gatewayUrl, String token, String workspaceId) {}
+    public record GatewayRequest(String label, String gatewayUrl, String token, String workspaceId) {}
 
     public record AccountWorkspaceRequest(String workspaceId) {}
 }
