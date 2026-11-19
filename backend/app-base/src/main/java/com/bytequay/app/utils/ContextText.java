@@ -76,21 +76,11 @@ public final class ContextText
     public static String prefix(String text, int maximumBytes)
     {
         checkArgument(maximumBytes >= 0, "Prefix budget must not be negative");
+        // Measuring first keeps the fast path and rejects an unpaired surrogate instead of cutting before it.
         if (ContextLimits.bytes(text) <= maximumBytes) {
             return text;
         }
-        int end = 0;
-        int bytes = 0;
-        while (end < text.length()) {
-            int codePoint = text.codePointAt(end);
-            int width = codePoint <= 0x7F ? 1 : codePoint <= 0x7FF ? 2 : codePoint <= 0xFFFF ? 3 : 4;
-            if (bytes + width > maximumBytes) {
-                break;
-            }
-            bytes += width;
-            end += Character.charCount(codePoint);
-        }
-        return text.substring(0, end);
+        return ContextLimits.utf8Prefix(text, maximumBytes);
     }
 
     private static String oneLine(String text)

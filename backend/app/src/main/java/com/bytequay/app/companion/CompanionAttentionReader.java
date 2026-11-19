@@ -138,7 +138,7 @@ public class CompanionAttentionReader
 
     private static Entry entry(AgentAttention row, Instant now, Map<String, Optional<Question>> questions)
     {
-        String title = CompanionSnapshotService.bounded(row.title(), 256);
+        String title = CompanionReadBounds.text(row.title(), 256);
         if (row.kind() == AgentAttention.Kind.RESULT) {
             // A daily lease avoids rewriting an unchanged active-result index on every heartbeat.
             Instant expires = row.terminalAt().map(value -> value.plus(RETENTION)).orElseGet(() -> now.truncatedTo(ChronoUnit.DAYS).plus(30, ChronoUnit.DAYS));

@@ -108,7 +108,7 @@ public class CompanionResultEvidence
 
     private static String topic(AgentReview review)
     {
-        String repo = CompanionSnapshotService.bounded(review.repo(), 256);
+        String repo = CompanionReadBounds.text(review.repo(), 256);
         return review.number().isPresent() ? repo + "#" + review.number().getAsInt() : repo + (review.replay().isPresent() ? " · Past change" : " · Local changes");
     }
 
@@ -120,7 +120,7 @@ public class CompanionResultEvidence
         }
         long files = header.group(3).equals("- Not listed\n") ? 0 : header.group(3).lines().count();
         String count = files == 0 ? "" : files == 1 ? " · 1 file" : " · " + files + " files";
-        return Optional.of(new RequestLabel("Fix conflicts", CompanionSnapshotService.bounded(header.group(1) + " · onto " + header.group(2) + count, 512)));
+        return Optional.of(new RequestLabel("Fix conflicts", CompanionReadBounds.text(header.group(1) + " · onto " + header.group(2) + count, 512)));
     }
 
     public Evidence of(AgentTask task)
@@ -129,7 +129,7 @@ public class CompanionResultEvidence
         Optional<PullRequest> pull = task.interactive() ? ownership.linkedPullRequest(task) : Optional.empty();
         Optional<PullRequest> subject = review.isPresent() ? review.flatMap(this::reviewed) : pull;
         Optional<PullRequestRef> reference = subject.map(found ->
-                new PullRequestRef(CompanionSnapshotService.bounded(found.repo(), 256), found.number(), CompanionSnapshotService.bounded(found.title(), 512)));
+                new PullRequestRef(CompanionReadBounds.text(found.repo(), 256), found.number(), CompanionReadBounds.text(found.title(), 512)));
         Optional<Findings> findings = review.map(found -> findings(reviews.listFindings(found.id())));
         Optional<Checks> checks = pull.flatMap(found -> pullRequests.findPullRequestDetail(found.repo(), found.number())).flatMap(CompanionResultEvidence::checks);
         Optional<Path> checkout = task.worktreeRemovedAt().isPresent() ? Optional.empty() : task.taskWorktree().flatMap(this::checkout);

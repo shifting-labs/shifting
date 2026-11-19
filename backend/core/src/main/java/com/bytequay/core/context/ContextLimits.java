@@ -40,6 +40,23 @@ public final class ContextLimits
         return Utf8.encodedLength(requireNonNull(value, "value is null"));
     }
 
+    /** The longest prefix within {@code maximumBytes} UTF-8 bytes; it also ends before an unpaired surrogate, which has no UTF-8 form. */
+    public static String utf8Prefix(String text, int maximumBytes)
+    {
+        int bytes = 0;
+        int end = 0;
+        while (end < text.length()) {
+            int point = text.codePointAt(end);
+            int width = point <= 0x7F ? 1 : point <= 0x7FF ? 2 : point <= 0xFFFF ? 3 : 4;
+            if (bytes + width > maximumBytes || point >= Character.MIN_SURROGATE && point <= Character.MAX_SURROGATE) {
+                break;
+            }
+            bytes += width;
+            end += Character.charCount(point);
+        }
+        return text.substring(0, end);
+    }
+
     public static void unique(Collection<?> values, String name, int maximum)
     {
         checkArgument(values.size() <= maximum, "%s exceeds %s items", name, maximum);

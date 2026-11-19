@@ -63,8 +63,8 @@ public class CompanionSnapshotService
                 truncated = true;
                 continue;
             }
-            String title = bounded(task.title(), 2000);
-            String repository = bounded(task.repository(), 1600);
+            String title = CompanionReadBounds.text(task.title(), 2000);
+            String repository = CompanionReadBounds.text(task.repository(), 1600);
             truncated |= !title.equals(task.title()) || !repository.equals(task.repository());
             selected.add(new Task(task.id(), task.workspaceId(), title, repository, task.kind().name(), task.targetId(), task.status().name(),
                     task.startedAt().toEpochMilli(), task.expiresAt().map(value -> value.toEpochMilli()),
@@ -101,21 +101,5 @@ public class CompanionSnapshotService
     {
         return value != null && !value.isBlank() && StandardCharsets.UTF_8.newEncoder().canEncode(value)
                 && value.getBytes(StandardCharsets.UTF_8).length <= 256 && value.codePoints().noneMatch(Character::isISOControl);
-    }
-
-    static String bounded(String value, int maximumBytes)
-    {
-        int bytes = 0;
-        int end = 0;
-        while (end < value.length()) {
-            int point = value.codePointAt(end);
-            int count = point <= 0x7F ? 1 : point <= 0x7FF ? 2 : point <= 0xFFFF ? 3 : 4;
-            if (bytes + count > maximumBytes || point >= Character.MIN_SURROGATE && point <= Character.MAX_SURROGATE) {
-                break;
-            }
-            bytes += count;
-            end += Character.charCount(point);
-        }
-        return value.substring(0, end);
     }
 }

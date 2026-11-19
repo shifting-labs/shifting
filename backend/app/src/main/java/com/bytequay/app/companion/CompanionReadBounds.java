@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.companion;
 
+import com.bytequay.core.context.ContextLimits;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -48,17 +49,6 @@ final class CompanionReadBounds
 
     static String text(String value, int maximumBytes)
     {
-        int bytes = 0;
-        int end = 0;
-        while (end < value.length()) {
-            int point = value.codePointAt(end);
-            int count = point <= 0x7F ? 1 : point <= 0x7FF ? 2 : point <= 0xFFFF ? 3 : 4;
-            if (bytes + count > maximumBytes || point >= Character.MIN_SURROGATE && point <= Character.MAX_SURROGATE) {
-                break;
-            }
-            bytes += count;
-            end += Character.charCount(point);
-        }
-        return value.substring(0, end);
+        return ContextLimits.utf8Prefix(value, maximumBytes);
     }
 }
