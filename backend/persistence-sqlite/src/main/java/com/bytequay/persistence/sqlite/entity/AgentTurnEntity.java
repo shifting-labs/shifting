@@ -144,9 +144,6 @@ public class AgentTurnEntity
     @Embedded
     private AgentMetricsColumns metrics;
 
-    @Column(name = "setup_fingerprint")
-    private String setupFingerprint;
-
     public AgentTurnEntity() {}
 
     public static AgentTurnEntity fromDomain(AgentTurn turn)
@@ -188,7 +185,6 @@ public class AgentTurnEntity
                 .map(DevelopmentTurnOrigin::parentUserTurnId).map(TurnId::toString).orElse(null);
         failureKind = turn.failureKind().orElse(null);
         metrics = new AgentMetricsColumns(turn.metrics());
-        setupFingerprint = turn.setup().orElse(null);
     }
 
     public AgentTurn toDomain()
@@ -215,8 +211,7 @@ public class AgentTurnEntity
                 Optional.ofNullable(planJson).map(json -> AGENT.read(json, PLAN, "turn plan")),
                 Optional.ofNullable(subagentsJson).map(json -> AGENT.read(json, TurnSubagents.class, "turn subagents")),
                 Optional.ofNullable(guidelinesJson).map(json -> AGENT.read(json, GUIDELINES, "turn guidelines")).orElse(ImmutableList.of()),
-                Optional.ofNullable(memoriesJson).map(json -> AGENT.read(json, MEMORIES, "turn memories")).orElse(ImmutableList.of()),
-                Optional.ofNullable(setupFingerprint));
+                Optional.ofNullable(memoriesJson).map(json -> AGENT.read(json, MEMORIES, "turn memories")).orElse(ImmutableList.of()));
     }
 
     private Optional<DevelopmentTurnOrigin> developmentOrigin()

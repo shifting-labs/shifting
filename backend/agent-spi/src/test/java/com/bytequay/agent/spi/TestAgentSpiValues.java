@@ -18,7 +18,6 @@ import com.google.common.collect.Sets;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
-import java.time.Duration;
 import java.util.Optional;
 import java.util.Set;
 
@@ -71,7 +70,7 @@ class TestAgentSpiValues
     @Test
     void failedProviderResultsRequireAReason()
     {
-        assertThatThrownBy(() -> new AgentTurnResult(AgentTurnResult.State.FAILED, Optional.empty(), Optional.empty(), Duration.ZERO, true))
+        assertThatThrownBy(() -> new AgentTurnResult(AgentTurnResult.State.FAILED, Optional.empty(), true))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("requires");
     }

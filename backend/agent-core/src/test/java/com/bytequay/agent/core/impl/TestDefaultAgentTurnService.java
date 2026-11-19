@@ -1877,7 +1877,7 @@ class TestDefaultAgentTurnService
         worktrees.dirty = true;
         AgentTurn source = service.start(command("Change the code", "failed-development"));
         runtimeRegistry.running(source.id()).orElseThrow().completion().toCompletableFuture().complete(new AgentTurnResult(
-                outcome, Optional.empty(), Optional.of("Request could not finish"), Duration.ZERO, true));
+                outcome, Optional.of("Request could not finish"), true));
 
         AgentTask retained = service.failDevelopmentContinuation(task.id(), source.id(), "Request could not finish");
 

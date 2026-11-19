@@ -1675,7 +1675,7 @@ public final class DefaultAgentTurnService
                 .findFirst();
         Optional<EventId> queueEventId = queuedInput.map(input -> EventId.random());
         AgentTurn running = unitOfWork.execute(() -> {
-            AgentTurn updated = turnStore.update(turnStore.require(accepted.id()).running(providerTurnReference, Optional.empty()).withSetup(runningTurn.setup()));
+            AgentTurn updated = turnStore.update(turnStore.require(accepted.id()).running(providerTurnReference, Optional.empty()));
             // The thread reference is persisted only now that a turn has run on it. A thread that
             // was opened but never turned has no rollout, so resuming it after a restart fails
             // forever; forgetting it means the next turn starts a fresh thread instead. A provider that has not
@@ -2384,7 +2384,7 @@ public final class DefaultAgentTurnService
                 RunningTurn next = TaskSessions.start(session, new AgentTurnCommand(
                         turnId.toString(), RETRY_INPUT, ImmutableList.of(), remaining, settings.model(), settings.effort(), settings.serviceTier()),
                         eventRouter.retryListener(previous));
-                turnStore.update(turnStore.require(turnId).restarted(next.reference()).withSetup(next.setup()));
+                turnStore.update(turnStore.require(turnId).restarted(next.reference()));
                 return next;
             }
             catch (RuntimeException failure) {
@@ -2404,10 +2404,10 @@ public final class DefaultAgentTurnService
     private static AgentTurnResult stillFailing(AgentTurnResult result)
     {
         String reason = result.terminalReason().orElseThrow();
-        return new AgentTurnResult(result.state(), result.finalResponse(),
+        return new AgentTurnResult(result.state(),
                 Optional.of(reason + (reason.endsWith(".") ? " " : ". ") + "Still failing after " + RETRY_DELAYS.size() + " retries. "
                         + "Send a message to try again, or pick another model."),
-                result.elapsed(), result.providerQuiescent());
+                result.providerQuiescent());
     }
 
     /**
@@ -2522,12 +2522,6 @@ public final class DefaultAgentTurnService
         }
 
         @Override
-        public Optional<String> setup()
-        {
-            return attempt.setup();
-        }
-
-        @Override
         public CompletionStage<AgentTurnResult> completion()
         {
             return completion;
@@ -2629,8 +2623,8 @@ public final class DefaultAgentTurnService
                 synchronized (this) {
                     stopped = cancelled;
                 }
-                completion.complete(stopped ? stoppedWhileWaiting(quiescent) : new AgentTurnResult(AgentTurnResult.State.FAILED, failed.finalResponse(),
-                        Optional.of(failed.terminalReason().orElseThrow() + "; the retry could not start: " + failureMessage(failure)), failed.elapsed(), quiescent));
+                completion.complete(stopped ? stoppedWhileWaiting(quiescent) : new AgentTurnResult(AgentTurnResult.State.FAILED,
+                        Optional.of(failed.terminalReason().orElseThrow() + "; the retry could not start: " + failureMessage(failure)), quiescent));
                 return;
             }
             boolean stop;
@@ -2648,7 +2642,7 @@ public final class DefaultAgentTurnService
 
         private static AgentTurnResult stoppedWhileWaiting(boolean providerQuiescent)
         {
-            return new AgentTurnResult(AgentTurnResult.State.CANCELLED, Optional.empty(), Optional.of("Stopped while waiting to retry"), Duration.ZERO, providerQuiescent);
+            return new AgentTurnResult(AgentTurnResult.State.CANCELLED, Optional.of("Stopped while waiting to retry"), providerQuiescent);
         }
     }
 

@@ -249,15 +249,12 @@ public final class TaskSessions
     static AgentTurnResult result(TurnResult result, boolean cancelled, boolean quiescent)
     {
         return switch (result) {
-            case TurnResult.Completed completed -> new AgentTurnResult(AgentTurnResult.State.COMPLETED, Optional.of(completed.finalText()).filter(text -> !text.isBlank()),
-                    Optional.empty(), completed.elapsed(), quiescent);
-            case TurnResult.Interrupted interrupted -> new AgentTurnResult(cancelled ? AgentTurnResult.State.CANCELLED : AgentTurnResult.State.INTERRUPTED,
-                    Optional.empty(), Optional.of("Stopped"), interrupted.elapsed(), quiescent);
+            case TurnResult.Completed _ -> new AgentTurnResult(AgentTurnResult.State.COMPLETED, Optional.empty(), quiescent);
+            case TurnResult.Interrupted _ -> new AgentTurnResult(cancelled ? AgentTurnResult.State.CANCELLED : AgentTurnResult.State.INTERRUPTED,
+                    Optional.of("Stopped"), quiescent);
             case TurnResult.Failed failed -> new AgentTurnResult(
                     failed.failure() == TurnResult.Failure.DELIVERY_UNCERTAIN ? AgentTurnResult.State.INTERRUPTED : AgentTurnResult.State.FAILED,
-                    Optional.empty(),
                     Optional.of(failed.message()).filter(text -> !text.isBlank()).or(() -> Optional.of("The turn failed")),
-                    failed.elapsed(),
                     quiescent,
                     failed.failure() == TurnResult.Failure.SIGN_IN_REQUIRED ? Optional.of(AgentTurnFailureKind.AUTHENTICATION_REQUIRED) : Optional.empty(),
                     failed.retryable() && failed.failure() != TurnResult.Failure.DELIVERY_UNCERTAIN);

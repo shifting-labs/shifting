@@ -13,7 +13,6 @@
  */
 package com.bytequay.agent.spi;
 
-import java.time.Duration;
 import java.util.Optional;
 
 import static com.bytequay.core.domain.Checks.checkOptionalText;
@@ -26,32 +25,26 @@ import static java.util.Objects.requireNonNull;
  */
 public record AgentTurnResult(
         State state,
-        Optional<String> finalResponse,
         Optional<String> terminalReason,
-        Duration elapsed,
         boolean providerQuiescent,
         Optional<AgentTurnFailureKind> failureKind,
         boolean transientFailure)
 {
-    public AgentTurnResult(State state, Optional<String> finalResponse, Optional<String> terminalReason, Duration elapsed, boolean providerQuiescent)
+    public AgentTurnResult(State state, Optional<String> terminalReason, boolean providerQuiescent)
     {
-        this(state, finalResponse, terminalReason, elapsed, providerQuiescent, Optional.empty());
+        this(state, terminalReason, providerQuiescent, Optional.empty());
     }
 
-    public AgentTurnResult(State state, Optional<String> finalResponse, Optional<String> terminalReason, Duration elapsed, boolean providerQuiescent,
-            Optional<AgentTurnFailureKind> failureKind)
+    public AgentTurnResult(State state, Optional<String> terminalReason, boolean providerQuiescent, Optional<AgentTurnFailureKind> failureKind)
     {
-        this(state, finalResponse, terminalReason, elapsed, providerQuiescent, failureKind, false);
+        this(state, terminalReason, providerQuiescent, failureKind, false);
     }
 
     public AgentTurnResult
     {
         requireNonNull(state, "state is null");
-        checkOptionalText(finalResponse, "finalResponse");
         checkOptionalText(terminalReason, "terminalReason");
-        requireNonNull(elapsed, "elapsed is null");
         requireNonNull(failureKind, "failureKind is null");
-        checkArgument(!elapsed.isNegative(), "elapsed is negative");
         checkArgument(state != State.COMPLETED || terminalReason.isEmpty(), "a completed turn cannot have a terminal reason");
         checkArgument(state == State.COMPLETED || terminalReason.isPresent(), "a non-completed turn requires a terminal reason");
         checkArgument(failureKind.isEmpty() || state == State.FAILED, "a typed failure requires a failed turn");

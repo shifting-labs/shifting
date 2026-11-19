@@ -54,8 +54,7 @@ public record AgentTurn(
         Optional<List<PlanItem>> plan,
         Optional<TurnSubagents> subagents,
         List<String> guidelines,
-        List<TurnMemory> memories,
-        Optional<String> setup)
+        List<TurnMemory> memories)
 {
     /** Startup recovery ends every turn it finds still active with a reason starting with this, whatever it then learns about the provider. */
     public static final String RESTART_REASON = "Backend restarted while the turn was active";
@@ -82,7 +81,7 @@ public record AgentTurn(
     {
         this(id, taskId, idempotencyKey, state, version, createdAt, startedAt, endedAt, cancellationRequestedAt,
                 providerTurnReference, knownUnsent, model, settings, terminalReason, failureKind, metrics, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                ImmutableList.of(), ImmutableList.of(), Optional.empty());
+                ImmutableList.of(), ImmutableList.of());
     }
 
     public AgentTurn
@@ -108,7 +107,6 @@ public record AgentTurn(
         checkOptionalText(terminalReason, "terminalReason");
         requireNonNull(failureKind, "failureKind is null");
         requireNonNull(metrics, "metrics is null");
-        checkOptionalText(setup, "setup");
         checkArgument(version >= 0, "version is negative");
         checkArgument(providerTurnReference.isEmpty() || startedAt.isPresent(), "a provider reference requires delivery start time");
         checkArgument(state != TurnState.RUNNING || providerTurnReference.isPresent(), "a running turn requires a provider reference");
@@ -168,13 +166,6 @@ public record AgentTurn(
         requireState(TurnState.RUNNING);
         requireNonNull(reference, "reference is null");
         return toBuilder().providerTurnReference(Optional.of(reference)).build();
-    }
-
-    /** What the provider session that runs this turn was set up with, recorded when the turn starts running. */
-    public AgentTurn withSetup(Optional<String> runningSetup)
-    {
-        requireState(TurnState.RUNNING);
-        return toBuilder().setup(runningSetup).build();
     }
 
     public AgentTurn markDeliveryStarted(Instant now)

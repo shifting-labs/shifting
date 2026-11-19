@@ -34,17 +34,6 @@ public record AgentTurnCommand(
         Optional<String> effort,
         Optional<String> serviceTier)
 {
-    public AgentTurnCommand(String turnId, String message, List<AgentAttachment> attachments, Duration maximumRuntime, Optional<String> model, Optional<String> effort)
-    {
-        this(turnId, message, attachments, maximumRuntime, model, effort, Optional.empty());
-    }
-
-    /** Uses the session defaults, for callers that keep no per-turn settings of their own. */
-    public AgentTurnCommand(String turnId, String message, List<AgentAttachment> attachments, Duration maximumRuntime)
-    {
-        this(turnId, message, attachments, maximumRuntime, Optional.empty(), Optional.empty());
-    }
-
     public AgentTurnCommand
     {
         checkText(turnId, "turnId");
