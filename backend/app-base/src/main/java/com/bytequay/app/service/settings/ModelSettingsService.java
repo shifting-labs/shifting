@@ -42,6 +42,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
+import static com.bytequay.app.agent.runtime.WorkflowAgentTasks.DEEPSEEK_LANE_PREFIX;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
@@ -73,7 +74,6 @@ public class ModelSettingsService
     private static final String AGENT_MODEL_PREFIX = "model.agent.";
     private static final String CATALOG_PREFIX = "model.catalog.";
     private static final String API_KEY_ID_PREFIX = "key:";
-    private static final String DEEPSEEK_LANE_PREFIX = "deepseek-key-";
     private static final Duration REFRESH_INTERVAL = Duration.ofMinutes(5);
     private static final Pattern ALIAS = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,63}");
 
