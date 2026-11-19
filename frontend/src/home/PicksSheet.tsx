@@ -13,15 +13,36 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, CircleHelp, CircleMinus, EyeOff, Pin, RotateCcw, Sparkles, TriangleAlert, Undo2, X } from 'lucide-react';
+import { Check, ChevronRight, CircleHelp, CircleMinus, EyeOff, Pin, RotateCcw, Sparkles, TriangleAlert, Undo2, X } from 'lucide-react';
 import { IconButton } from '../cards/Card';
 import { errorMessage } from '../errorMessage';
 import type { PickReason, PicksDto } from '../types';
 import { REASONS, ReasonTile } from './PickParts';
 
+/** The points a pick earns from facts, as the backend's rules give them; the largest one is its why line. */
+const POINTS: [fact: string, points: string][] = [
+  ['Your change is approved and checks pass', '60'],
+  ['Someone asked: a review, re-review, mention or assignment', '50'],
+  ['Changes requested on your change', '50'],
+  ['Your change needs you: a failed check, a draft whose checks pass', '40'],
+  ['The next ready item of an Epic', '30'],
+  ['A small change linked to your work', '30'],
+  ['In one of your areas, more for the busiest', '20–40'],
+  ['You kept it for today', '+40'],
+  ['Each day someone has waited, up to four', '+10'],
+  ['Finishing it unblocks more of its Epic', '+10'],
+  ['New since you last looked', '+10'],
+  ['In an area you pinned', '+10'],
+  ['Your area is growing', '+5'],
+  ['Small, on a day with under two free hours', '+5'],
+  ['Shown before, with nothing new', '−15 a day'],
+  ['Less like this in its area, in the last 14 days', '−20'],
+];
+
 /**
- * "How picks are chosen": the four reasons in plain words, then what the user can change: pin or mute an area, take back a "less like
- * this", turn personal picks off, or forget all of it. A sheet over the Assistant panel; elsewhere over the window.
+ * "How picks are chosen": the four reasons in plain words and the points behind them, then what the user can change: pin or mute an
+ * area, take back a "less like this", turn personal picks off, or forget all of it. A sheet over the Assistant panel; elsewhere over the
+ * window.
  */
 export default function PicksSheet({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
   const anchor = useRef<HTMLSpanElement>(null);
@@ -83,6 +104,15 @@ export default function PicksSheet({ onClose, onChanged }: { onClose: () => void
             );
           })}
         </div>
+        <details className="picks-sheet__group picks-sheet__points">
+          <summary className="picks-sheet__name"><ChevronRight size={12} aria-hidden="true" />Points · a pick shows from 30</summary>
+          {POINTS.map(([fact, points]) => (
+            <div key={fact} className="picks-sheet__point">
+              <span className="picks-sheet__point-fact">{fact}</span>
+              <span className="picks-sheet__point-value">{points}</span>
+            </div>
+          ))}
+        </details>
         {picks !== null && picks.areas.length > 0 && (
           <div className="picks-sheet__group">
             <span className="picks-sheet__name">Areas</span>

@@ -453,6 +453,7 @@
 @media (prefers-reduced-motion: reduce) {
   .picks-sheet__backdrop,
   .picks-sheet__panel { animation: none; }
+  .picks-sheet__points > summary > svg { transition: none; }
 }
 
 .picks-sheet__head {
@@ -501,6 +502,30 @@
   gap: 10px;
   font-size: 12.5px;
 }
+
+.picks-sheet__points > summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.picks-sheet__points > summary::-webkit-details-marker { display: none; }
+.picks-sheet__points > summary > svg { flex: none; transition: transform 120ms ease; }
+.picks-sheet__points[open] > summary > svg { transform: rotate(90deg); }
+
+.picks-sheet__point {
+  display: flex;
+  min-width: 0;
+  min-height: 22px;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.picks-sheet__point-fact { flex: 1; min-width: 0; color: var(--fg-muted); }
+.picks-sheet__point-value { flex: none; font-variant-numeric: tabular-nums; }
 
 .picks-sheet__reason-label { flex: none; width: 76px; }
 .picks-sheet__reason.is-off .picks-sheet__reason-label { color: var(--fg-muted); }

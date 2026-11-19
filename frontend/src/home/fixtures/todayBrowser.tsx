@@ -231,6 +231,13 @@ async function sheetChangesThePicks(): Promise<void> {
     await settle();
     const sheet = element<HTMLElement>('[role="dialog"][aria-label="How picks are chosen"]', view.host, 'Why these opens the sheet over the panel');
     assert(sheet.textContent?.includes('Someone waits on you') === true, 'The sheet says the four reasons in plain words');
+    const points = element<HTMLDetailsElement>('.picks-sheet__points', sheet, 'The sheet has the points behind the reasons');
+    assert(!points.open, 'The points start folded, so the controls stay near the top');
+    flushSync(() => element<HTMLElement>('summary', points, 'The points open from their name').click());
+    await settle();
+    assert(points.open && points.querySelectorAll('.picks-sheet__point').length === 16, 'Opened, the points list every fact');
+    assert(points.querySelector('.picks-sheet__point')?.textContent === 'Your change is approved and checks pass60', 'Each fact says its points');
+    assert(sheet.scrollWidth <= sheet.clientWidth, 'The points fit the panel without a sideways scroll');
     flushSync(() => [...sheet.querySelectorAll<HTMLButtonElement>('.picks-sheet__chip')][0].click());
     await settle();
     flushSync(() => button(sheet, 'Undo').click());
