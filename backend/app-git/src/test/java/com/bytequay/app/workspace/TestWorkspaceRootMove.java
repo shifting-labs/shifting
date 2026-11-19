@@ -32,9 +32,9 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.util.List;
 import java.util.Map;
 
+import static com.bytequay.app.git.GitTestSupport.git;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class TestWorkspaceRootMove
@@ -59,10 +59,10 @@ class TestWorkspaceRootMove
         url = "jdbc:sqlite:" + data.resolve("bytequay.db");
 
         Path repository = Files.createDirectories(legacy.resolve("ws/repository"));
-        run(repository, "init", "-q", "-b", "main");
-        run(repository, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--allow-empty", "-q", "-m", "Initial");
-        run(repository, "worktree", "add", "-q", "-b", "t1", legacy.resolve("ws/worktrees/t1").toString());
-        run(repository, "worktree", "add", "-q", "-b", "t2", legacy.resolve("ws/worktrees/t2").toString());
+        git(repository, "init", "-q", "-b", "main");
+        git(repository, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--allow-empty", "-q", "-m", "Initial");
+        git(repository, "worktree", "add", "-q", "-b", "t1", legacy.resolve("ws/worktrees/t1").toString());
+        git(repository, "worktree", "add", "-q", "-b", "t2", legacy.resolve("ws/worktrees/t2").toString());
         Files.createDirectories(legacy.resolve("ws/worktrees/leftover"));
         Files.createDirectories(ideProfiles.resolve("t1/commit"));
         Files.writeString(ideProfiles.resolve("t1/commit/java-home"), "/jdk");
@@ -171,11 +171,5 @@ class TestWorkspaceRootMove
             }
         }
         return values.buildOrThrow();
-    }
-
-    private void run(Path directory, String... arguments)
-    {
-        List<String> command = ImmutableList.copyOf(arguments);
-        assertThat(git.run(directory, command).successful()).as("git %s", command).isTrue();
     }
 }

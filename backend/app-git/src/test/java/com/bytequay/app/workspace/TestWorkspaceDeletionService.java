@@ -52,6 +52,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static com.bytequay.agent.core.AgentTaskFixtures.created;
+import static com.bytequay.app.git.GitTestSupport.git;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -101,9 +102,9 @@ class TestWorkspaceDeletionService
                 Optional.of(NOW), Optional.empty(), 0, NOW, NOW, HostingServer.GITHUB_COM);
         Files.createDirectories(repository);
         Files.writeString(paths.workspace(WORKSPACE_ID).resolve(ManagedWorkspaceGit.OWNERSHIP_FILE), ManagedWorkspaceGit.ownership(workspace));
-        run(repository, "init", "-q", "-b", "main");
-        run(repository, "remote", "add", "origin", workspace.originCloneUrl());
-        run(repository, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--allow-empty", "-q", "-m", "Initial");
+        git(repository, "init", "-q", "-b", "main");
+        git(repository, "remote", "add", "origin", workspace.originCloneUrl());
+        git(repository, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--allow-empty", "-q", "-m", "Initial");
         when(workspaces.findById(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
         when(tasks.listByWorkspace(WORKSPACE_ID)).thenAnswer(ignored -> ImmutableList.copyOf(ownedTasks));
         doAnswer(invocation -> {
@@ -194,7 +195,7 @@ class TestWorkspaceDeletionService
         assertThatThrownBy(this::delete).isInstanceOf(WorkspaceException.class);
         Files.writeString(marker, ManagedWorkspaceGit.ownership(workspace));
         Path externalWorktree = temporary.resolve("external-worktree");
-        run(paths.repository(workspace), "worktree", "add", "-q", "-b", "external", externalWorktree.toString());
+        git(paths.repository(workspace), "worktree", "add", "-q", "-b", "external", externalWorktree.toString());
 
         assertThatThrownBy(this::delete).isInstanceOf(WorkspaceException.class);
 
@@ -225,14 +226,14 @@ class TestWorkspaceDeletionService
         TaskId taskId = TaskId.random();
         Path worktree = paths.worktrees(WORKSPACE_ID).resolve(taskId.toString());
         String branch = "bytequay/task/" + taskId;
-        String head = run(paths.repository(workspace), "rev-parse", "HEAD");
-        run(paths.repository(workspace), "worktree", "add", "-q", "-b", branch, worktree.toString());
+        String head = git(paths.repository(workspace), "rev-parse", "HEAD");
+        git(paths.repository(workspace), "worktree", "add", "-q", "-b", branch, worktree.toString());
         TaskWorktree owned = new TaskWorktree(taskId, WORKSPACE_ID, PHYSICAL_REPOSITORY, worktree.toRealPath(), branch, head);
         AgentTask task = created(taskId, true, "Task", TitleSource.USER, AgentLaneId.CODEX_CLI, owned, DEFAULTS, NOW);
         ownedTasks.add(task);
         doAnswer(invocation -> {
-            run(paths.repository(workspace), "worktree", "remove", "--force", worktree.toString());
-            run(paths.repository(workspace), "branch", "-D", branch);
+            git(paths.repository(workspace), "worktree", "remove", "--force", worktree.toString());
+            git(paths.repository(workspace), "branch", "-D", branch);
             ownedTasks.clear();
             return null;
         }).when(completion).delete(taskId);
@@ -302,12 +303,5 @@ class TestWorkspaceDeletionService
     private void delete()
     {
         service.delete(WORKSPACE_ID, true, REPOSITORY.fullName());
-    }
-
-    private String run(Path directory, String... arguments)
-    {
-        GitCommandRunner.Result result = git.run(directory, arguments);
-        assertThat(result.successful()).describedAs(result.output()).isTrue();
-        return result.output().strip();
     }
 }

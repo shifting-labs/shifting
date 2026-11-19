@@ -42,6 +42,7 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.bytequay.app.git.GitTestSupport.configureUser;
+import static com.bytequay.app.git.GitTestSupport.git;
 import static com.google.common.base.Preconditions.checkState;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -78,20 +79,20 @@ class TestReviewExperiments
         repository = paths.repository(WORKSPACE_ID);
         Files.createDirectories(repository);
         Files.writeString(paths.workspace(WORKSPACE_ID).resolve(".bytequay-workspace"), WORKSPACE_ID + "\n1\n");
-        run(repository, "init", "--initial-branch=main");
+        git(repository, "init", "--initial-branch=main");
         configureUser(repository, "ByteQuay Test", "test@example.invalid");
-        run(repository, "config", "core.hooksPath", "/dev/null");
-        run(repository, "remote", "add", "origin", ORIGIN);
+        git(repository, "config", "core.hooksPath", "/dev/null");
+        git(repository, "remote", "add", "origin", ORIGIN);
         Files.writeString(repository.resolve("Code.java"), "original source\n");
         Files.writeString(repository.resolve("Other.java"), "other source\n");
         Files.writeString(repository.resolve(".gitignore"), "build/\n");
-        run(repository, "add", ".");
-        run(repository, "commit", "-m", "Reviewed revision");
-        base = run(repository, "rev-parse", "HEAD");
+        git(repository, "add", ".");
+        git(repository, "commit", "-m", "Reviewed revision");
+        base = git(repository, "rev-parse", "HEAD");
         Files.writeString(repository.resolve("Remote.java"), "remote improvement\n");
-        run(repository, "add", ".");
-        run(repository, "commit", "-m", "Updated PR revision");
-        target = run(repository, "rev-parse", "HEAD");
+        git(repository, "add", ".");
+        git(repository, "commit", "-m", "Updated PR revision");
+        target = git(repository, "rev-parse", "HEAD");
         Workspace workspace = new Workspace(WORKSPACE_ID, "Review experiments", 1, REPOSITORY, Optional.empty(), Optional.empty(),
                 1, REPOSITORY, Workspace.Topology.DIRECT, "main", ORIGIN, Optional.empty(), Optional.empty(), repository.toString(),
                 Optional.of(NOW), Optional.of(NOW), 0, NOW, NOW, HostingServer.GITHUB_COM);
@@ -108,18 +109,18 @@ class TestReviewExperiments
             throws IOException
     {
         Files.writeString(repository.resolve("Code.java"), "unrelated user edit\n");
-        run(repository, "stash", "push", "--message", "User work in another checkout");
-        String unrelated = run(repository, "rev-parse", "stash@{0}");
+        git(repository, "stash", "push", "--message", "User work in another checkout");
+        String unrelated = git(repository, "rev-parse", "stash@{0}");
         Files.createDirectories(worktree.canonicalWorktree().resolve("build"));
         Files.writeString(worktree.canonicalWorktree().resolve("build/output"), "ignored result\n");
 
-        experiments.synchronizeClean(worktree, base, target, () -> run(worktree.canonicalWorktree(), "merge", "--ff-only", "--no-overwrite-ignore", target));
+        experiments.synchronizeClean(worktree, base, target, () -> git(worktree.canonicalWorktree(), "merge", "--ff-only", "--no-overwrite-ignore", target));
 
         assertThat(head()).isEqualTo(target);
         assertThat(worktrees.inspect(worktree).uncommitted()).isFalse();
         assertThat(worktree.canonicalWorktree().resolve("Remote.java")).hasContent("remote improvement\n");
         assertThat(worktree.canonicalWorktree().resolve("build/output")).hasContent("ignored result\n");
-        assertThat(run(repository, "stash", "list", "--format=%H")).isEqualTo(unrelated);
+        assertThat(git(repository, "stash", "list", "--format=%H")).isEqualTo(unrelated);
     }
 
     @ParameterizedTest
@@ -129,11 +130,11 @@ class TestReviewExperiments
     {
         Path checkout = worktree.canonicalWorktree();
         Files.writeString(checkout.resolve("Local.java"), "local commit\n");
-        run(checkout, "add", "Local.java");
-        run(checkout, "commit", "-m", "Local experiment");
+        git(checkout, "add", "Local.java");
+        git(checkout, "commit", "-m", "Local experiment");
         String localHead = head();
         Files.writeString(checkout.resolve("Code.java"), "staged experiment\n");
-        run(checkout, "add", "Code.java");
+        git(checkout, "add", "Code.java");
         Files.writeString(checkout.resolve("Other.java"), "unstaged experiment\n");
         Files.writeString(checkout.resolve("Private.java"), "untracked experiment\n");
         Files.createDirectories(checkout.resolve("build"));
@@ -142,9 +143,9 @@ class TestReviewExperiments
         if (collision) {
             Files.createDirectories(repository.resolve("build"));
             Files.writeString(repository.resolve("build/output"), "new remote source\n");
-            run(repository, "add", "-f", "build/output");
-            run(repository, "commit", "-m", "Track a build path");
-            target = run(repository, "rev-parse", "HEAD");
+            git(repository, "add", "-f", "build/output");
+            git(repository, "commit", "-m", "Track a build path");
+            target = git(repository, "rev-parse", "HEAD");
         }
         Runnable move = () -> {
             Result result = git.run(checkout, "-c", "core.hooksPath=/dev/null", "checkout", "--no-overwrite-ignore",
@@ -181,16 +182,16 @@ class TestReviewExperiments
     {
         moveToTarget();
         String previous = target;
-        run(repository, "reset", "--hard", base);
+        git(repository, "reset", "--hard", base);
         Files.writeString(repository.resolve("Code.java"), "rewritten remote source\n");
         if (collision) {
             Files.createDirectories(repository.resolve("build"));
             Files.writeString(repository.resolve("build/output"), "new tracked remote file\n");
-            run(repository, "add", "-f", "build/output");
+            git(repository, "add", "-f", "build/output");
         }
-        run(repository, "add", "Code.java");
-        run(repository, "commit", "-m", "Rewritten PR");
-        target = run(repository, "rev-parse", "HEAD");
+        git(repository, "add", "Code.java");
+        git(repository, "commit", "-m", "Rewritten PR");
+        target = git(repository, "rev-parse", "HEAD");
         Files.createDirectories(worktree.canonicalWorktree().resolve("build"));
         Files.writeString(worktree.canonicalWorktree().resolve("build/output"), "private ignored output\n");
         assertThat(git.run(repository, "merge-base", "--is-ancestor", previous, target).exitCode()).isEqualTo(1);
@@ -212,7 +213,7 @@ class TestReviewExperiments
         }
         assertThat(worktree.canonicalWorktree().resolve("build/output")).hasContent("private ignored output\n");
         assertThat(worktrees.inspect(worktree).uncommitted()).isFalse();
-        assertThat(run(repository, "stash", "list")).isEmpty();
+        assertThat(git(repository, "stash", "list")).isEmpty();
     }
 
     @ParameterizedTest
@@ -223,9 +224,9 @@ class TestReviewExperiments
         Path file = worktree.canonicalWorktree().resolve(change.equals("untracked") ? "TestPrivate.java" : "Code.java");
         Files.writeString(file, "private experiment\n");
         if (change.equals("staged")) {
-            run(worktree.canonicalWorktree(), "add", "Code.java");
+            git(worktree.canonicalWorktree(), "add", "Code.java");
         }
-        String status = run(worktree.canonicalWorktree(), "status", "--porcelain=v1");
+        String status = git(worktree.canonicalWorktree(), "status", "--porcelain=v1");
         AtomicInteger moves = new AtomicInteger();
 
         assertThatThrownBy(() -> experiments.synchronizeClean(worktree, base, target, moves::incrementAndGet))
@@ -234,8 +235,8 @@ class TestReviewExperiments
         assertThat(moves).hasValue(0);
         assertThat(head()).isEqualTo(base);
         assertThat(file).hasContent("private experiment\n");
-        assertThat(run(worktree.canonicalWorktree(), "status", "--porcelain=v1")).isEqualTo(status);
-        assertThat(run(repository, "stash", "list")).isEmpty();
+        assertThat(git(worktree.canonicalWorktree(), "status", "--porcelain=v1")).isEqualTo(status);
+        assertThat(git(repository, "stash", "list")).isEmpty();
     }
 
     @Test
@@ -244,7 +245,7 @@ class TestReviewExperiments
     {
         Files.writeString(worktree.canonicalWorktree().resolve("TestPrivate.java"), "saved experiment\n");
         saveInterruptedExperiment();
-        String saved = run(repository, "rev-parse", "stash@{0}");
+        String saved = git(repository, "rev-parse", "stash@{0}");
         AtomicInteger moves = new AtomicInteger();
         assertThat(worktrees.inspect(worktree).uncommitted()).isFalse();
 
@@ -254,8 +255,8 @@ class TestReviewExperiments
         assertThat(moves).hasValue(0);
         assertThat(head()).isEqualTo(base);
         assertThat(worktree.canonicalWorktree().resolve("TestPrivate.java")).doesNotExist();
-        assertThat(run(repository, "stash", "list", "--format=%H")).isEqualTo(saved);
-        assertThat(run(repository, "stash", "show", "--include-untracked", "-p", "stash@{0}")).contains("saved experiment");
+        assertThat(git(repository, "stash", "list", "--format=%H")).isEqualTo(saved);
+        assertThat(git(repository, "stash", "show", "--include-untracked", "-p", "stash@{0}")).contains("saved experiment");
     }
 
     @Test
@@ -264,8 +265,8 @@ class TestReviewExperiments
         assertThat(experiments.synchronize(worktree, base, target, this::moveToTarget)).isEmpty();
         assertThat(head()).isEqualTo(target);
         assertThat(worktree.canonicalWorktree().resolve("Remote.java")).hasContent("remote improvement\n");
-        assertThat(run(repository, "stash", "list")).isEmpty();
-        assertThat(run(worktree.canonicalWorktree(), "rev-list", "--count", base + "..HEAD")).isEqualTo("1");
+        assertThat(git(repository, "stash", "list")).isEmpty();
+        assertThat(git(worktree.canonicalWorktree(), "rev-list", "--count", base + "..HEAD")).isEqualTo("1");
     }
 
     @Test
@@ -273,10 +274,10 @@ class TestReviewExperiments
             throws IOException
     {
         Files.writeString(repository.resolve("Code.java"), "unrelated user's changes");
-        run(repository, "stash", "push", "--message", "User stash from another worktree");
-        String unrelated = run(repository, "rev-parse", "stash@{0}");
+        git(repository, "stash", "push", "--message", "User stash from another worktree");
+        String unrelated = git(repository, "rev-parse", "stash@{0}");
         Files.writeString(worktree.canonicalWorktree().resolve("Code.java"), "staged experiment");
-        run(worktree.canonicalWorktree(), "add", "Code.java");
+        git(worktree.canonicalWorktree(), "add", "Code.java");
         Files.writeString(worktree.canonicalWorktree().resolve("Other.java"), "unstaged experiment");
         Files.writeString(worktree.canonicalWorktree().resolve("TestExperiment.java"), "private test");
         Files.createDirectories(worktree.canonicalWorktree().resolve("build"));
@@ -289,10 +290,10 @@ class TestReviewExperiments
         assertThat(worktree.canonicalWorktree().resolve("Other.java")).hasContent("unstaged experiment");
         assertThat(worktree.canonicalWorktree().resolve("TestExperiment.java")).hasContent("private test");
         assertThat(worktree.canonicalWorktree().resolve("build/output")).hasContent("ignored build output");
-        assertThat(run(worktree.canonicalWorktree(), "diff", "--cached", "--name-only")).isEqualTo("Code.java");
-        assertThat(run(worktree.canonicalWorktree(), "diff", "--name-only")).isEqualTo("Other.java");
-        assertThat(run(repository, "stash", "list", "--format=%H")).isEqualTo(unrelated);
-        assertThat(run(repository, "stash", "show", "-p", "stash@{0}")).contains("unrelated user's changes");
+        assertThat(git(worktree.canonicalWorktree(), "diff", "--cached", "--name-only")).isEqualTo("Code.java");
+        assertThat(git(worktree.canonicalWorktree(), "diff", "--name-only")).isEqualTo("Other.java");
+        assertThat(git(repository, "stash", "list", "--format=%H")).isEqualTo(unrelated);
+        assertThat(git(repository, "stash", "show", "-p", "stash@{0}")).contains("unrelated user's changes");
     }
 
     @Test
@@ -307,7 +308,7 @@ class TestReviewExperiments
 
         assertThat(moves).hasValue(0);
         assertThat(worktree.canonicalWorktree().resolve("TestExperiment.java")).hasContent("ongoing test");
-        assertThat(run(repository, "stash", "list")).isEmpty();
+        assertThat(git(repository, "stash", "list")).isEmpty();
     }
 
     @Test
@@ -320,26 +321,26 @@ class TestReviewExperiments
         Files.writeString(worktree.canonicalWorktree().resolve("build/output"), "ignored result");
 
         assertThat(experiments.synchronize(worktree, base, target, () -> {
-            assertThat(run(repository, "stash", "list", "--format=%H").lines().count()).isEqualTo(1);
+            assertThat(git(repository, "stash", "list", "--format=%H").lines().count()).isEqualTo(1);
             moveToTarget();
         })).hasValueSatisfying(message -> assertThat(message).contains("discarded"));
 
         assertThat(head()).isEqualTo(target);
         assertThat(worktrees.inspect(worktree).uncommitted()).isFalse();
-        assertThat(run(worktree.canonicalWorktree(), "ls-files", "--unmerged")).isEmpty();
+        assertThat(git(worktree.canonicalWorktree(), "ls-files", "--unmerged")).isEmpty();
         assertThat(worktree.canonicalWorktree().resolve("Code.java")).hasContent("remote code\n");
         assertThat(worktree.canonicalWorktree().resolve("TestExperiment.java")).doesNotExist();
         assertThat(worktree.canonicalWorktree().resolve("build/output")).hasContent("ignored result");
-        assertThat(run(repository, "stash", "list")).isEmpty();
+        assertThat(git(repository, "stash", "list")).isEmpty();
         String previous = target;
         Files.writeString(repository.resolve("Later.java"), "another remote improvement");
-        run(repository, "add", ".");
-        run(repository, "commit", "-m", "Another PR update");
-        target = run(repository, "rev-parse", "HEAD");
+        git(repository, "add", ".");
+        git(repository, "commit", "-m", "Another PR update");
+        target = git(repository, "rev-parse", "HEAD");
 
         assertThat(experiments.synchronize(worktree, previous, target, this::moveToTarget)).isEmpty();
         assertThat(head()).isEqualTo(target);
-        assertThat(run(repository, "stash", "list")).isEmpty();
+        assertThat(git(repository, "stash", "list")).isEmpty();
     }
 
     @Test
@@ -347,20 +348,20 @@ class TestReviewExperiments
             throws IOException
     {
         Files.writeString(worktree.canonicalWorktree().resolve("Code.java"), "staged experiment");
-        run(worktree.canonicalWorktree(), "add", "Code.java");
+        git(worktree.canonicalWorktree(), "add", "Code.java");
         Files.writeString(worktree.canonicalWorktree().resolve("TestExperiment.java"), "private test");
         saveInterruptedExperiment();
 
         assertThat(experiments.synchronize(worktree, base, target, () -> {
-            assertThat(run(repository, "stash", "list", "--format=%H").lines().count()).isEqualTo(1);
+            assertThat(git(repository, "stash", "list", "--format=%H").lines().count()).isEqualTo(1);
             moveToTarget();
         })).isEmpty();
 
         assertThat(head()).isEqualTo(target);
         assertThat(worktree.canonicalWorktree().resolve("Code.java")).hasContent("staged experiment");
         assertThat(worktree.canonicalWorktree().resolve("TestExperiment.java")).hasContent("private test");
-        assertThat(run(worktree.canonicalWorktree(), "diff", "--cached", "--name-only")).isEqualTo("Code.java");
-        assertThat(run(repository, "stash", "list")).isEmpty();
+        assertThat(git(worktree.canonicalWorktree(), "diff", "--cached", "--name-only")).isEqualTo("Code.java");
+        assertThat(git(repository, "stash", "list")).isEmpty();
     }
 
     @Test
@@ -371,8 +372,8 @@ class TestReviewExperiments
         saveInterruptedExperiment();
         moveToTarget();
         assertThat(git.run(worktree.canonicalWorktree(), "stash", "apply", "--index", "stash@{0}").successful()).isFalse();
-        run(repository, "stash", "drop", "stash@{0}");
-        assertThat(run(worktree.canonicalWorktree(), "ls-files", "--unmerged")).isNotEmpty();
+        git(repository, "stash", "drop", "stash@{0}");
+        assertThat(git(worktree.canonicalWorktree(), "ls-files", "--unmerged")).isNotEmpty();
         AtomicInteger moves = new AtomicInteger();
 
         assertThat(experiments.synchronize(worktree, base, target, moves::incrementAndGet)).hasValueSatisfying(message -> assertThat(message).contains("discarded"));
@@ -381,7 +382,7 @@ class TestReviewExperiments
         assertThat(head()).isEqualTo(target);
         assertThat(worktrees.inspect(worktree).uncommitted()).isFalse();
         assertThat(worktree.canonicalWorktree().resolve("Code.java")).hasContent("remote code\n");
-        assertThat(run(repository, "stash", "list")).isEmpty();
+        assertThat(git(repository, "stash", "list")).isEmpty();
     }
 
     @Test
@@ -391,11 +392,11 @@ class TestReviewExperiments
         Files.writeString(worktree.canonicalWorktree().resolve("TestExperiment.java"), "private test");
         AtomicInteger moves = new AtomicInteger();
         assertThatThrownBy(() -> experiments.synchronize(worktree, "a".repeat(40), target, moves::incrementAndGet)).hasMessageContaining("HEAD changed");
-        Path marker = Path.of(run(worktree.canonicalWorktree(), "rev-parse", "--path-format=absolute", "--git-path", "MERGE_HEAD"));
+        Path marker = Path.of(git(worktree.canonicalWorktree(), "rev-parse", "--path-format=absolute", "--git-path", "MERGE_HEAD"));
         Files.writeString(marker, target);
         assertThatThrownBy(() -> experiments.synchronize(worktree, base, target, moves::incrementAndGet)).hasMessageContaining("open Git operation");
         assertThat(moves).hasValue(0);
-        assertThat(run(repository, "stash", "list")).isEmpty();
+        assertThat(git(repository, "stash", "list")).isEmpty();
         assertThat(worktree.canonicalWorktree().resolve("TestExperiment.java")).hasContent("private test");
     }
 
@@ -404,7 +405,7 @@ class TestReviewExperiments
             throws IOException
     {
         Files.writeString(worktree.canonicalWorktree().resolve("Code.java"), "staged experiment");
-        run(worktree.canonicalWorktree(), "add", "Code.java");
+        git(worktree.canonicalWorktree(), "add", "Code.java");
         Files.writeString(worktree.canonicalWorktree().resolve("TestExperiment.java"), "private test");
 
         assertThatThrownBy(() -> experiments.synchronize(worktree, base, target, () -> {
@@ -415,8 +416,8 @@ class TestReviewExperiments
         assertThat(head()).isEqualTo(base);
         assertThat(worktree.canonicalWorktree().resolve("Code.java")).hasContent("staged experiment");
         assertThat(worktree.canonicalWorktree().resolve("TestExperiment.java")).hasContent("private test");
-        assertThat(run(worktree.canonicalWorktree(), "diff", "--cached", "--name-only")).isEqualTo("Code.java");
-        assertThat(run(repository, "stash", "list")).isEmpty();
+        assertThat(git(worktree.canonicalWorktree(), "diff", "--cached", "--name-only")).isEqualTo("Code.java");
+        assertThat(git(repository, "stash", "list")).isEmpty();
     }
 
     @Test
@@ -424,19 +425,19 @@ class TestReviewExperiments
             throws IOException
     {
         Files.writeString(repository.resolve("Later.java"), "later remote revision");
-        run(repository, "add", ".");
-        run(repository, "commit", "-m", "Unexpected revision");
-        String unexpected = run(repository, "rev-parse", "HEAD");
+        git(repository, "add", ".");
+        git(repository, "commit", "-m", "Unexpected revision");
+        String unexpected = git(repository, "rev-parse", "HEAD");
         Files.writeString(worktree.canonicalWorktree().resolve("TestExperiment.java"), "private test");
 
         assertThatThrownBy(() -> experiments.synchronize(worktree, base, target, () -> {
-            run(worktree.canonicalWorktree(), "reset", "--hard", unexpected);
+            git(worktree.canonicalWorktree(), "reset", "--hard", unexpected);
             throw new IllegalStateException("Move outcome uncertain");
         })).hasMessageContaining("experiments remain saved");
 
         assertThat(head()).isEqualTo(unexpected);
         assertThat(worktree.canonicalWorktree().resolve("TestExperiment.java")).doesNotExist();
-        assertThat(run(repository, "stash", "show", "--include-untracked", "-p", "stash@{0}")).contains("private test");
+        assertThat(git(repository, "stash", "show", "--include-untracked", "-p", "stash@{0}")).contains("private test");
     }
 
     @Test
@@ -444,13 +445,13 @@ class TestReviewExperiments
             throws IOException
     {
         Files.writeString(repository.resolve("Other.java"), "unrelated experiment");
-        run(repository, "stash", "push", "--message", "User work");
-        String unrelated = run(repository, "rev-parse", "stash@{0}");
+        git(repository, "stash", "push", "--message", "User work");
+        String unrelated = git(repository, "rev-parse", "stash@{0}");
         makeConflictingTarget();
         saveInterruptedExperiment();
         moveToTarget();
         assertThat(git.run(worktree.canonicalWorktree(), "stash", "apply", "--index", "stash@{0}").successful()).isFalse();
-        assertThat(run(worktree.canonicalWorktree(), "ls-files", "--unmerged")).isNotEmpty();
+        assertThat(git(worktree.canonicalWorktree(), "ls-files", "--unmerged")).isNotEmpty();
         Files.writeString(worktree.canonicalWorktree().resolve("AnotherTest.java"), "another private test");
         Files.createDirectories(worktree.canonicalWorktree().resolve("build"));
         Files.writeString(worktree.canonicalWorktree().resolve("build/output"), "ignored result");
@@ -462,7 +463,7 @@ class TestReviewExperiments
         assertThat(worktree.canonicalWorktree().resolve("Code.java")).hasContent("remote code\n");
         assertThat(worktree.canonicalWorktree().resolve("AnotherTest.java")).doesNotExist();
         assertThat(worktree.canonicalWorktree().resolve("build/output")).hasContent("ignored result");
-        assertThat(run(repository, "stash", "list", "--format=%H")).isEqualTo(unrelated);
+        assertThat(git(repository, "stash", "list", "--format=%H")).isEqualTo(unrelated);
     }
 
     @Test
@@ -476,7 +477,7 @@ class TestReviewExperiments
 
         assertThat(head()).isEqualTo(target);
         assertThat(worktree.canonicalWorktree().resolve("TestExperiment.java")).hasContent("private test");
-        assertThat(run(repository, "stash", "list", "--format=%H").lines().count()).isEqualTo(1);
+        assertThat(git(repository, "stash", "list", "--format=%H").lines().count()).isEqualTo(1);
         doCallRealMethod().when(git).run(worktree.canonicalWorktree(), "stash", "drop", "stash@{0}");
         AtomicInteger moves = new AtomicInteger();
 
@@ -485,7 +486,7 @@ class TestReviewExperiments
         assertThat(moves).hasValue(0);
         assertThat(head()).isEqualTo(target);
         assertThat(worktrees.inspect(worktree).uncommitted()).isFalse();
-        assertThat(run(repository, "stash", "list")).isEmpty();
+        assertThat(git(repository, "stash", "list")).isEmpty();
         assertThat(worktree.canonicalWorktree().resolve("TestExperiment.java")).doesNotExist();
     }
 
@@ -495,7 +496,7 @@ class TestReviewExperiments
     {
         Files.writeString(worktree.canonicalWorktree().resolve("TestExperiment.java"), "saved test");
         saveInterruptedExperiment();
-        String saved = run(repository, "rev-parse", "stash@{0}");
+        String saved = git(repository, "rev-parse", "stash@{0}");
         Files.writeString(worktree.canonicalWorktree().resolve("AnotherTest.java"), "current test");
         doReturn(Result.failed("simulated clean failure")).when(git).run(worktree.canonicalWorktree(), "clean", "-fd");
 
@@ -503,38 +504,31 @@ class TestReviewExperiments
 
         assertThat(head()).isEqualTo(base);
         assertThat(worktree.canonicalWorktree().resolve("AnotherTest.java")).hasContent("current test");
-        assertThat(run(repository, "stash", "list", "--format=%H")).isEqualTo(saved);
+        assertThat(git(repository, "stash", "list", "--format=%H")).isEqualTo(saved);
     }
 
     private void saveInterruptedExperiment()
     {
-        run(worktree.canonicalWorktree(), "stash", "push", "--include-untracked", "--message", "bytequay-review-experiment:" + worktree.taskId() + ":sync:interrupted");
+        git(worktree.canonicalWorktree(), "stash", "push", "--include-untracked", "--message", "bytequay-review-experiment:" + worktree.taskId() + ":sync:interrupted");
     }
 
     private void makeConflictingTarget()
             throws IOException
     {
         Files.writeString(repository.resolve("Code.java"), "remote code\n");
-        run(repository, "add", ".");
-        run(repository, "commit", "-m", "Change reviewed code");
-        target = run(repository, "rev-parse", "HEAD");
+        git(repository, "add", ".");
+        git(repository, "commit", "-m", "Change reviewed code");
+        target = git(repository, "rev-parse", "HEAD");
         Files.writeString(worktree.canonicalWorktree().resolve("Code.java"), "experiment code\n");
     }
 
     private String head()
     {
-        return run(worktree.canonicalWorktree(), "rev-parse", "HEAD");
+        return git(worktree.canonicalWorktree(), "rev-parse", "HEAD");
     }
 
     private void moveToTarget()
     {
-        run(worktree.canonicalWorktree(), "reset", "--hard", target);
-    }
-
-    private String run(Path path, String... arguments)
-    {
-        Result result = git.run(path, arguments);
-        assertThat(result.successful()).as("git %s: %s", String.join(" ", arguments), result.output()).isTrue();
-        return result.output().strip();
+        git(worktree.canonicalWorktree(), "reset", "--hard", target);
     }
 }

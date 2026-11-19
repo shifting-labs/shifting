@@ -32,6 +32,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static com.bytequay.app.git.GitTestSupport.configureUser;
+import static com.bytequay.app.git.GitTestSupport.git;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -278,13 +279,5 @@ class TestGitCommandRunner
                 });
             }
         }
-    }
-
-    private static void git(Path directory, String... arguments)
-    {
-        GitCommandRunner.Result result = GIT.run(directory, arguments);
-        assertThat(result.exitCode())
-                .as("git %s: %s", String.join(" ", arguments), result.output())
-                .isZero();
     }
 }
