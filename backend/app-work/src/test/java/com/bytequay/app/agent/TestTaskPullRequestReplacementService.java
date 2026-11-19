@@ -33,7 +33,7 @@ import com.bytequay.agent.core.store.QueuedInputStore;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.ProviderTurnRef;
-import com.bytequay.agent.spi.TaskPullRequestReplacementBridge.Prepared;
+import com.bytequay.agent.spi.TaskPublicationBridge.Prepared;
 import com.bytequay.app.ci.CiAutofixService;
 import com.bytequay.app.discussion.ReviewFixService;
 import com.bytequay.app.merge.AutoMergeService;

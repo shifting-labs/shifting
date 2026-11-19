@@ -15,16 +15,15 @@ package com.bytequay.agent.spi;
 
 import java.util.Optional;
 import java.util.function.BiFunction;
-import java.util.function.Supplier;
 
-import static com.bytequay.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
 /**
  * Prepares one task-owned replacement before any remote write: it runs at once when the user's own words in the current turn ask for it,
- * and otherwise waits for an exact, one-time user approval.
+ * and otherwise waits for an exact, one-time user approval. The application captures the target and revision as it prepares and rechecks
+ * them when the approved action executes.
  */
-public record TaskPullRequestReplacementBridge(BiFunction<String, Optional<String>, Prepared> prepare)
+public record TaskPullRequestReplacementBridge(BiFunction<String, Optional<String>, TaskPublicationBridge.Prepared> prepare)
 {
     public static final String TOOL_NAME = "replace_task_pull_request";
     public static final String INSTRUCTION = """
@@ -43,20 +42,5 @@ public record TaskPullRequestReplacementBridge(BiFunction<String, Optional<Strin
     public TaskPullRequestReplacementBridge
     {
         requireNonNull(prepare, "prepare is null");
-    }
-
-    /**
-     * The application captures the target and revision here and rechecks them when the approved action executes.
-     *
-     * @param authorization why it may run without a card, such as the user's words in this turn; empty when the user must allow it
-     */
-    public record Prepared(String description, Supplier<String> execute, Optional<String> authorization)
-    {
-        public Prepared
-        {
-            checkText(description, "description");
-            requireNonNull(execute, "execute is null");
-            requireNonNull(authorization, "authorization is null");
-        }
     }
 }

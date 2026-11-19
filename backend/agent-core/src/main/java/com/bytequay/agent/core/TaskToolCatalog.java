@@ -780,16 +780,9 @@ public final class TaskToolCatalog
             JsonNode branch = input.path("branch");
             checkArgument(branch.isTextual() && !branch.asText().isBlank() && branch.asText().length() <= 255, REPLACEMENT_ARGUMENTS);
             try {
-                TaskPullRequestReplacementBridge.Prepared prepared = bridge.prepare().apply(branch.asText(), words);
-                if (prepared.authorization().isEmpty()) {
-                    ProviderApprovalDecision decision = ask(approvals, "Replace task pull request", prepared.description(), TaskPullRequestReplacementBridge.TOOL_NAME,
-                            "The replacement preview is too long to approve");
-                    if (decision.decision() != ProviderApprovalDecision.Decision.ALLOW) {
-                        return (decision.timedOut() ? "Replacement approval expired." : "Replacement was not approved.")
-                                + " No replacement was performed. Do not retry without a new user request.";
-                    }
-                }
-                return prepared.execute().get();
+                return authorized(bridge.prepare().apply(branch.asText(), words), approvals, "Replace task pull request", TaskPullRequestReplacementBridge.TOOL_NAME,
+                        "The replacement preview is too long to approve", MAX_PREVIEW_CHARACTERS, "Replacement approval expired. No replacement was performed.",
+                        "Replacement was not approved. No replacement was performed.");
             }
             catch (RuntimeException failure) {
                 throw new IllegalStateException("Pull request replacement stopped: " + reason(failure), failure);
@@ -803,17 +796,10 @@ public final class TaskToolCatalog
         String invalid = name + " takes only the user's words, at most " + MAX_WORDS_CHARACTERS + " characters";
         return Tool.withSchema(name, description, WORDS_SCHEMA, arguments -> {
             Optional<String> words = words(input(arguments, invalid), invalid);
+            String nothingDone = " Nothing was " + (push ? "pushed" : "closed") + ".";
             try {
-                TaskPublicationBridge.Prepared prepared = prepare.apply(words);
-                if (prepared.authorization().isEmpty()) {
-                    ProviderApprovalDecision decision = ask(approvals, push ? "Push task branch" : "Close task pull request", prepared.description(), name,
-                            "The preview is too long to approve");
-                    if (decision.decision() != ProviderApprovalDecision.Decision.ALLOW) {
-                        return (decision.timedOut() ? "Approval expired." : "Not approved.") + " Nothing was " + (push ? "pushed" : "closed")
-                                + ". Do not retry without a new user request.";
-                    }
-                }
-                return prepared.execute().get();
+                return authorized(prepare.apply(words), approvals, push ? "Push task branch" : "Close task pull request", name, "The preview is too long to approve",
+                        MAX_PREVIEW_CHARACTERS, "Approval expired." + nothingDone, "Not approved." + nothingDone);
             }
             catch (RuntimeException failure) {
                 throw new IllegalStateException((push ? "Push" : "Close") + " stopped: " + reason(failure), failure);
@@ -832,20 +818,26 @@ public final class TaskToolCatalog
             try {
                 TaskPublicationBridge.Prepared prepared = pullRequestEdits.resolve(taskId)
                         .orElseThrow(() -> new IllegalStateException("PR description editing is no longer available")).prepare().apply(edit);
-                if (prepared.authorization().isEmpty()) {
-                    ProviderApprovalDecision decision = ask(approvals, "Update task PR description", prepared.description(), TaskPullRequestEditBridge.TOOL_NAME,
-                            "The description preview is too long to approve", 64 * 1024);
-                    if (decision.decision() != ProviderApprovalDecision.Decision.ALLOW) {
-                        return (decision.timedOut() ? "Approval expired." : "Not approved.")
-                                + " The description was not changed. Do not retry without a new user request.";
-                    }
-                }
-                return prepared.execute().get();
+                return authorized(prepared, approvals, "Update task PR description", TaskPullRequestEditBridge.TOOL_NAME, "The description preview is too long to approve",
+                        64 * 1024, "Approval expired. The description was not changed.", "Not approved. The description was not changed.");
             }
             catch (RuntimeException failure) {
                 throw new IllegalStateException("PR description update stopped: " + reason(failure), failure);
             }
         });
+    }
+
+    /** Runs a prepared write at once when the user's own words asked for it, and otherwise only once they allow it on a card. */
+    private static String authorized(TaskPublicationBridge.Prepared prepared, AgentApprovalHandler approvals, String title, String tool, String tooLong,
+            int maximumPreviewCharacters, String expired, String denied)
+    {
+        if (prepared.authorization().isEmpty()) {
+            ProviderApprovalDecision decision = ask(approvals, title, prepared.description(), tool, tooLong, maximumPreviewCharacters);
+            if (decision.decision() != ProviderApprovalDecision.Decision.ALLOW) {
+                return (decision.timedOut() ? expired : denied) + " Do not retry without a new user request.";
+            }
+        }
+        return prepared.execute().get();
     }
 
     /** The user's words when the agent quotes them; any other argument besides {@code fields} is refused. */

@@ -24,7 +24,7 @@ import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.AgentUnitOfWork;
 import com.bytequay.agent.core.store.QueuedInputStore;
-import com.bytequay.agent.spi.TaskPullRequestReplacementBridge.Prepared;
+import com.bytequay.agent.spi.TaskPublicationBridge.Prepared;
 import com.bytequay.app.ci.CiAutofixService;
 import com.bytequay.app.ci.StartCiAutofixCommand;
 import com.bytequay.app.discussion.ReviewFixService;

@@ -58,7 +58,7 @@ class TestTaskToolCatalogPublication
     private final TaskPullRequestReplacementBridge replacement = new TaskPullRequestReplacementBridge((branch, said) -> {
         prepared.incrementAndGet();
         quoted.add(said);
-        return new TaskPullRequestReplacementBridge.Prepared("Replace PR #7 at revision abc with branch " + branch, () -> {
+        return new TaskPublicationBridge.Prepared("Replace PR #7 at revision abc with branch " + branch, () -> {
             writes.incrementAndGet();
             return "Replaced PR #7 with PR #8";
         }, said.filter("replace it as fix-value"::equals));
