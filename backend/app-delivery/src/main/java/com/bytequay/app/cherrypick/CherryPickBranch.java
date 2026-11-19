@@ -216,7 +216,7 @@ final class CherryPickBranch
 
     boolean isAncestor(Path worktree, String ancestor, String descendant)
     {
-        return git.run(worktree, "merge-base", "--is-ancestor", ancestor, descendant).exitCode() == 0;
+        return git.isAncestor(worktree, ancestor, descendant);
     }
 
     Optional<String> mergeBase(Path worktree, String left, String right)
@@ -233,8 +233,7 @@ final class CherryPickBranch
 
     Optional<String> revision(Path worktree, String name)
     {
-        GitCommandRunner.Result resolved = git.run(worktree, "rev-parse", "--verify", "--quiet", name);
-        return resolved.successful() ? Optional.of(resolved.output().strip()) : Optional.empty();
+        return git.resolve(worktree, name);
     }
 
     boolean clean(Path worktree)

@@ -98,6 +98,22 @@ class TestGitCommandRunner
     }
 
     @Test
+    void resolvesRevisionsAndAnswersAncestryWithoutThrowing()
+            throws IOException
+    {
+        configureUser(repository, "ByteQuay Test", "bytequay@example.com");
+        String base = GitTestSupport.commitFile(repository, "file.txt", "one\n", "Base");
+        String tip = GitTestSupport.commitFile(repository, "file.txt", "two\n", "Tip");
+
+        assertThat(GIT.resolve(repository, "HEAD")).contains(tip);
+        assertThat(GIT.resolve(repository, "HEAD^")).contains(base);
+        assertThat(GIT.resolve(repository, "refs/heads/missing")).isEmpty();
+        assertThat(GIT.isAncestor(repository, base, tip)).isTrue();
+        assertThat(GIT.isAncestor(repository, tip, base)).isFalse();
+        assertThat(GIT.isAncestor(repository, "0".repeat(40), tip)).isFalse();
+    }
+
+    @Test
     void defaultExecutableKeepsThePathGitUnlessItIsTheMacosLauncher()
             throws IOException
     {

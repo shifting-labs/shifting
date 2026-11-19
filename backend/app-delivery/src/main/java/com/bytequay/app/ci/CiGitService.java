@@ -103,8 +103,7 @@ public class CiGitService
         try {
             Path worktree = validateWorktree(command.worktree(), command.physicalRepository(), command.webBaseUrl(), command.localBranch());
             requireValidBranch(worktree, command.localBaseBranch());
-            Result current = runner.run(worktree, "rev-parse", "--verify", "--quiet", "refs/heads/" + command.localBaseBranch());
-            if (!current.successful()) {
+            if (runner.resolve(worktree, "refs/heads/" + command.localBaseBranch()).isEmpty()) {
                 return true;
             }
             return runner.run(worktree, "update-ref", "-d", "refs/heads/" + command.localBaseBranch()).successful();

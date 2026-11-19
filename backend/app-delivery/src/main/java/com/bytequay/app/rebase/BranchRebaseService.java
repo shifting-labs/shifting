@@ -146,7 +146,7 @@ public class BranchRebaseService
                 originalTip,
                 baseSha,
                 clock.instant());
-        if (isAncestor(worktree, baseSha, originalTip)) {
+        if (git.isAncestor(worktree, baseSha, originalTip)) {
             return store.createOrGet(proposed.finish(FinishReason.COMPLETED, "Work branch already contains the base", Optional.of(originalTip), clock.instant()));
         }
         ActionJournal start = journal(proposed, ActionType.START, Optional.empty(), originalTip, 0);
@@ -416,7 +416,7 @@ public class BranchRebaseService
         if (!ownsBranch(rebase)
                 || state.kind() != SequenceState.Kind.COMPLETED
                 || !originalHeadMatches(rebase)
-                || !isAncestor(rebase.worktree(), rebase.baseSha(), state.head())
+                || !git.isAncestor(rebase.worktree(), rebase.baseSha(), state.head())
                 || !git.withoutConflictMarkers(rebase.worktree(), rebase.baseSha(), state.head())) {
             return pause(rebase, PauseReason.RECONCILIATION_MISMATCH, "Final work branch is not a clean descendant of the frozen base");
         }
@@ -481,11 +481,6 @@ public class BranchRebaseService
             }
         }
         return false;
-    }
-
-    private boolean isAncestor(Path worktree, String ancestor, String descendant)
-    {
-        return git.run(worktree, "merge-base", "--is-ancestor", ancestor, descendant).successful();
     }
 
     private static boolean sameRequest(BranchRebase rebase, StartBranchRebaseCommand command)

@@ -238,8 +238,7 @@ public class GitBrowseService
             throw new IllegalArgumentException("Branch " + branch + " is not checked out; " + currentBranch + " is");
         }
         checkArgument(require(repository, "status", "--porcelain").isBlank(), "The working tree has uncommitted changes; commit or stash them first");
-        if (!git.run(repository, "merge-base", "--is-ancestor", baseSha, tipSha).successful()
-                || !git.run(repository, "merge-base", "--is-ancestor", tipSha, "HEAD").successful()) {
+        if (!git.isAncestor(repository, baseSha, tipSha) || !git.isAncestor(repository, tipSha, "HEAD")) {
             throw new IllegalArgumentException("The commits are not an in-order span of " + branch);
         }
         checkArgument(git.run(repository, "rev-parse", "--verify", "--quiet", baseSha + "^^{commit}").successful(), "The repository's first commit cannot be rewritten");

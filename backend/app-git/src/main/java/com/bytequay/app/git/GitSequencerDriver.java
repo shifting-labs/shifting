@@ -147,7 +147,7 @@ public final class GitSequencerDriver
         }
         String head = headResult.output().strip();
 
-        Optional<String> cherryPickHead = git.markerCommit(worktree, "CHERRY_PICK_HEAD");
+        Optional<String> cherryPickHead = git.resolve(worktree, "CHERRY_PICK_HEAD");
         // The sequencer directory can outlive a completed operation until the next
         // command clears it, so it is not a marker of open work.
         Optional<Set<String>> markers = git.openMarkers(worktree, GitCommandRunner.OPERATION_MARKERS);

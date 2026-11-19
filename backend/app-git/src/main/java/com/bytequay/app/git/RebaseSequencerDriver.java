@@ -161,7 +161,7 @@ public final class RebaseSequencerDriver
         }
         boolean oneRebaseMarker = openMarkers.equals(ImmutableSet.of("rebase-merge"))
                 || openMarkers.equals(ImmutableSet.of("rebase-apply"));
-        Optional<String> rebaseHead = git.markerCommit(worktree, "REBASE_HEAD");
+        Optional<String> rebaseHead = git.resolve(worktree, "REBASE_HEAD");
         if (!oneRebaseMarker || rebaseHead.isEmpty()) {
             return unsafe(head, "Unexpected Git operation in progress: " + String.join(", ", openMarkers));
         }

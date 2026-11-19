@@ -143,7 +143,7 @@ public class CherryPickPreviewService
         String baseSha = resolve(repository, command.sourceBaseRef());
         String tipSha = resolve(repository, command.sourceTipRef());
         checkArgument(!baseSha.equals(tipSha), "Source range is empty: base and tip are the same commit");
-        checkArgument(isAncestor(repository, baseSha, tipSha), "Source base " + shortSha(baseSha) + " is not an ancestor of tip " + shortSha(tipSha));
+        checkArgument(git.isAncestor(repository, baseSha, tipSha), "Source base " + shortSha(baseSha) + " is not an ancestor of tip " + shortSha(tipSha));
 
         List<RangeCommit> range = readRange(repository, baseSha, tipSha);
         Set<String> targetAncestors = readTargetAncestors(repository, targetSha, range);
@@ -524,11 +524,6 @@ public class CherryPickPreviewService
         return result.output().strip();
     }
 
-    private boolean isAncestor(Path repository, String ancestor, String descendant)
-    {
-        return git.run(repository, "merge-base", "--is-ancestor", ancestor, descendant).successful();
-    }
-
     private String resolve(Path repository, String ref)
     {
         return tryResolve(repository, ref)
@@ -537,11 +532,7 @@ public class CherryPickPreviewService
 
     private Optional<String> tryResolve(Path repository, String ref)
     {
-        Result result = git.run(repository, "rev-parse", "--verify", "--quiet", ref + "^{commit}");
-        if (!result.successful() || result.output().isBlank()) {
-            return Optional.empty();
-        }
-        return Optional.of(result.output().strip());
+        return git.resolve(repository, ref + "^{commit}");
     }
 
     private String required(Path repository, String... arguments)

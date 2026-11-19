@@ -291,10 +291,17 @@ public class GitCommandRunner
                 .successful();
     }
 
-    public Optional<String> markerCommit(Path worktree, String marker)
+    /** The object {@code revision} names, or empty when it names none or Git fails. */
+    public Optional<String> resolve(Path worktree, String revision)
     {
-        Result result = run(worktree, "rev-parse", "--verify", "--quiet", marker);
+        Result result = run(worktree, "rev-parse", "--verify", "--quiet", revision);
         return result.successful() && !result.output().isBlank() ? Optional.of(result.output().strip()) : Optional.empty();
+    }
+
+    /** False both when {@code ancestor} is not an ancestor and when Git cannot tell. */
+    public boolean isAncestor(Path worktree, String ancestor, String descendant)
+    {
+        return run(worktree, "merge-base", "--is-ancestor", ancestor, descendant).successful();
     }
 
     public List<ConflictedPath> conflicts(Path worktree)

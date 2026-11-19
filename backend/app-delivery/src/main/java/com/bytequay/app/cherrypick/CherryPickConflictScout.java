@@ -121,8 +121,7 @@ class CherryPickConflictScout
     /** True when Git stopped on exactly this commit, which is what makes a skip safe. */
     private boolean stoppedOn(Path worktree, String sourceSha)
     {
-        Result head = git.run(worktree, "rev-parse", "--verify", "--quiet", "CHERRY_PICK_HEAD");
-        return head.successful() && head.output().strip().equals(sourceSha);
+        return git.resolve(worktree, "CHERRY_PICK_HEAD").filter(sourceSha::equals).isPresent();
     }
 
     private void cleanUp(Path repository, Path worktree)
