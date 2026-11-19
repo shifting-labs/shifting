@@ -35,6 +35,7 @@ import com.bytequay.core.domain.Artifact;
 import com.bytequay.core.domain.ArtifactOffer;
 import com.bytequay.core.domain.ArtifactPage;
 import com.bytequay.core.domain.RepoRef;
+import com.bytequay.core.domain.Story;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
@@ -505,6 +506,31 @@ class TestArtifactService
         assertThat(dismissed.offers()).extracting(ArtifactOffer::state).containsExactly(ArtifactOffer.State.DISMISSED);
         assertThatThrownBy(() -> artifacts.answerOffer(WORKSPACE, id, offer.id(), true)).isInstanceOf(IllegalArgumentException.class);
         assertThat(dismissed.artifact().working()).isFalse();
+    }
+
+    @Test
+    void savesAStoryDraftedWithoutATurnAndHidesOneDiscarded()
+    {
+        Story story = new Story("change:owner/repo#41", Story.Kind.CHANGE, ImmutableList.of(new Story.Item("owner/repo#41", "Push down LIKE predicates")),
+                Story.State.DRAFT);
+        String html = "<!doctype html><html><head><link rel=\"stylesheet\" href=\"theme.css\"></head><body><main><h1>Pushdown</h1></main></body></html>";
+
+        ArtifactView saved = artifacts.saveStory(WORKSPACE, "Pushdown", html, "0".repeat(40), story);
+
+        String id = saved.artifact().id();
+        assertThat(saved.artifact().story()).contains(story);
+        assertThat(saved.pages()).singleElement().satisfies(page -> {
+            assertThat(page.key()).isEqualTo("p1");
+            assertThat(page.title()).isEqualTo("Pushdown");
+            assertThat(page.turnId()).isEmpty();
+        });
+        assertThat(artifacts.pageHtml(WORKSPACE, id, saved.pages().getFirst().id())).contains(html);
+        // A page that breaks the rules an agent's page follows is refused too.
+        assertThatThrownBy(() -> artifacts.saveStory(WORKSPACE, "Pushdown", "<p>no theme</p>", "0".repeat(40), story)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(artifacts.decideStory(WORKSPACE, id, true).artifact().story().map(Story::state)).contains(Story.State.KEPT);
+        assertThat(artifacts.list(WORKSPACE)).extracting(row -> row.artifact().id()).contains(id);
+        artifacts.decideStory(WORKSPACE, id, false);
+        assertThat(artifacts.list(WORKSPACE)).extracting(row -> row.artifact().id()).doesNotContain(id);
     }
 
     @Test

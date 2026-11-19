@@ -194,6 +194,7 @@ const bridge: Bridge = {
   sendArtifact: invoke('artifacts:send'),
   artifactEvents: invoke('artifacts:events'),
   answerArtifactOffer: invoke('artifacts:offer'),
+  decideArtifactStory: invoke('artifacts:story'),
   answerArtifactQuestion: invoke('artifacts:question'),
   stopArtifact: invoke('artifacts:stop'),
   showArtifact: invoke('artifacts:show'),

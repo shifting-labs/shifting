@@ -58,7 +58,7 @@ async function boundedHistory(): Promise<void> {
   const sends: string[] = [];
   const initialRead = Promise.withResolvers<void>();
   let olderRead: PromiseWithResolvers<void> | null = null;
-  const view: ArtifactViewDto = { artifact: { id: 'artifact', title: 'Long conversation', updatedAt: occurredAt, working: false },
+  const view: ArtifactViewDto = { artifact: { id: 'artifact', title: 'Long conversation', updatedAt: occurredAt, working: false, story: null },
     offers: [], pages: [], questions: [], pendingApprovals: [] };
   const bridge = {
     listArtifacts: async () => [{ artifact: view.artifact, pages: 0 }],
@@ -156,7 +156,7 @@ async function approvalAuthority(): Promise<void> {
   all[4998] = requested(4999, current);
   // The latest turn is waiting for its answer, so it has not completed yet.
   all[4999] = { ...all[4999], type: 'lifecycle', payload: { phase: 'TURN_STARTED', message: 'Waiting for the answer' } };
-  let view: ArtifactViewDto = { artifact: { id: 'artifact', title: 'Paged approvals', updatedAt: occurredAt, working: true },
+  let view: ArtifactViewDto = { artifact: { id: 'artifact', title: 'Paged approvals', updatedAt: occurredAt, working: true, story: null },
     offers: [], pages: [], questions: [current.approvalId], pendingApprovals: [current] };
   const reads: { first: number; last: number }[] = [];
   const answers: { approvalId: string; allow: boolean; answers: Record<string, string> }[] = [];
@@ -213,7 +213,7 @@ async function approvalAuthority(): Promise<void> {
 }
 
 async function openFromNotice(): Promise<void> {
-  const view = (id: string, title: string): ArtifactViewDto => ({ artifact: { id, title, updatedAt: occurredAt, working: false },
+  const view = (id: string, title: string): ArtifactViewDto => ({ artifact: { id, title, updatedAt: occurredAt, working: false, story: null },
     offers: [], pages: [], questions: [], pendingApprovals: [] });
   const views = [view('first', 'First conversation'), view('missed', 'Missed question')];
   window.bridge = {
@@ -237,9 +237,50 @@ async function openFromNotice(): Promise<void> {
   finally { dispose(); }
 }
 
+async function keepsOrDiscardsAStoryDraft(): Promise<void> {
+  const story = (state: 'DRAFT' | 'KEPT' | 'DISCARDED') => ({ key: 'change:owner/repo#41', kind: 'CHANGE' as const,
+    items: [{ subject: 'owner/repo#41', title: 'Push down LIKE predicates' }], state });
+  const views: ArtifactViewDto[] = ['kept', 'tossed'].map(id => ({
+    artifact: { id, title: id === 'kept' ? 'Pushdown for the connector' : 'Retry snapshot commits', updatedAt: occurredAt, working: false, story: story('DRAFT') },
+    offers: [], pages: [], questions: [], pendingApprovals: [] }));
+  const decided: [string, boolean][] = [];
+  window.bridge = {
+    listArtifacts: async () => views.filter(each => each.artifact.story?.state !== 'DISCARDED').map(each => ({ artifact: each.artifact, pages: 1 })),
+    onArtifactReading: () => () => undefined,
+    viewArtifact: async (_workspace, artifact) => views.find(each => each.artifact.id === artifact) ?? views[0],
+    artifactEvents: async () => ({ events: [], firstSequence: null, lastSequence: null, beforeCursor: null, afterCursor: null, latestSequence: 0 }),
+    decideArtifactStory: async (_workspace, artifact, keep) => {
+      decided.push([artifact, keep]);
+      const index = views.findIndex(each => each.artifact.id === artifact);
+      views[index] = { ...views[index], artifact: { ...views[index].artifact, story: story(keep ? 'KEPT' : 'DISCARDED') } };
+      return views[index];
+    },
+  } satisfies Partial<Bridge> as unknown as Bridge;
+  const { root, host, dispose } = createFixtureRoot();
+  host.style.cssText = 'height:650px;width:950px';
+  try {
+    flushSync(() => root.render(<ArtifactsPage workspaceId="workspace" />));
+    await until(() => host.querySelectorAll('.artifacts-row__draft').length === 2, 'A drafted story is listed as a draft');
+    assert(host.querySelector('.artifacts-row [aria-label="Story"]') !== null, 'A story wears its own icon in the list');
+    host.querySelectorAll<HTMLButtonElement>('.artifacts-row')[0].click();
+    await until(() => host.querySelector('.artifacts-story') !== null, 'An opened draft offers Keep and Discard');
+    [...host.querySelectorAll<HTMLButtonElement>('.artifacts-story button')].find(button => button.textContent === 'Keep')?.click();
+    await until(() => host.querySelector('.artifacts-story') === null, 'A kept story is a draft no longer');
+    host.querySelector<HTMLButtonElement>('[aria-label="Back to Artifacts"]')?.click();
+    await until(() => host.querySelectorAll('.artifacts-row').length === 2 && host.querySelectorAll('.artifacts-row__draft').length === 1,
+      'The kept story stays listed, without the draft mark');
+    host.querySelectorAll<HTMLButtonElement>('.artifacts-row')[1].click();
+    await until(() => host.querySelector('.artifacts-story') !== null, 'The other draft opens');
+    [...host.querySelectorAll<HTMLButtonElement>('.artifacts-story button')].find(button => button.textContent === 'Discard')?.click();
+    await until(() => host.querySelectorAll('.artifacts-row').length === 1, 'A discarded story closes and leaves the list');
+    assert(JSON.stringify(decided) === JSON.stringify([['kept', true], ['tossed', false]]), `Each answer reaches the backend once: ${JSON.stringify(decided)}`);
+  }
+  finally { dispose(); }
+}
+
 async function resumeFollowing(): Promise<void> {
   const all = [...Array.from({ length: 50 }, (_, index) => turn(index + 1)).flat(), ...turn(51).slice(0, 2)];
-  let view: ArtifactViewDto = { artifact: { id: 'artifact', title: 'Answer while reading', updatedAt: occurredAt, working: true },
+  let view: ArtifactViewDto = { artifact: { id: 'artifact', title: 'Answer while reading', updatedAt: occurredAt, working: true, story: null },
     offers: [], pages: [], questions: [], pendingApprovals: [] };
   let viewReads = 0;
   const reads: { before?: string; after?: string }[] = [];
@@ -295,7 +336,7 @@ async function answerDuringRead(): Promise<void> {
       sandboxed: false, actionable: true, availableDecisions: ['ALLOW_ONCE', 'DENY'],
     },
   }];
-  let view: ArtifactViewDto = { artifact: { id: 'artifact', title: 'Answer during a read', updatedAt: occurredAt, working: true },
+  let view: ArtifactViewDto = { artifact: { id: 'artifact', title: 'Answer during a read', updatedAt: occurredAt, working: true, story: null },
     offers: [], pages: [], questions: [approval.approvalId], pendingApprovals: [approval] };
   const reads: (string | undefined)[] = [];
   let pendingRead: PromiseWithResolvers<void> | null = null;
@@ -352,5 +393,6 @@ export async function run(): Promise<boolean> {
   await resumeFollowing();
   await answerDuringRead();
   await openFromNotice();
+  await keepsOrDiscardsAStoryDraft();
   return true;
 }

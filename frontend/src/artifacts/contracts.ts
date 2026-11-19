@@ -15,8 +15,16 @@ import type { AgentHistoryPageDto, AgentPendingApprovalDto } from '../types';
 import { parseAgentPendingApprovals } from '../agents/events';
 import { count, flag, list, object, oneOf, optionalText, text } from '../pulls/wireParse';
 
-/** A conversation; its title becomes its first page's title once there is one. */
-export type ArtifactDto = { id: string; title: string; working: boolean; updatedAt: string };
+/** A conversation; its title becomes its first page's title once there is one. `story` marks a story ByteQuay drafted from finished work. */
+export type ArtifactDto = { id: string; title: string; working: boolean; updatedAt: string; story: ArtifactStoryDto | null };
+
+/** The finished work a story page tells: its items, the first leading, and whether the user kept the draft. */
+export type ArtifactStoryDto = {
+  key: string;
+  kind: 'CHANGE' | 'EPIC' | 'PICKED';
+  items: { subject: string; title: string }[];
+  state: 'DRAFT' | 'KEPT' | 'DISCARDED';
+};
 
 /** A conversation in the list, with how many pages it made (versions not counted). */
 export type ArtifactRowDto = { artifact: ArtifactDto; pages: number };
@@ -49,6 +57,8 @@ export type ArtifactBridge = {
   /** Answers a question the agent asked with choices; `answers` is keyed by each question's text. */
   answerArtifactQuestion: (workspaceId: string, artifactId: string, approvalId: string, allow: boolean, answers: Record<string, string>) => Promise<ArtifactViewDto>;
   stopArtifact: (workspaceId: string, artifactId: string) => Promise<void>;
+  /** Keeps a drafted story, or discards it, which takes it off the list. */
+  decideArtifactStory: (workspaceId: string, artifactId: string, keep: boolean) => Promise<ArtifactViewDto>;
   /** Null bounds cover a live page; a null target releases it. A new DOM focus choice cancels restoration. */
   showArtifact: (target: ArtifactReaderTarget | null, bounds: ArtifactBounds | null, allowFocusRestore?: boolean) => Promise<void>;
   onArtifactReading: (listener: (target: ArtifactTarget) => void) => () => void;
@@ -57,7 +67,20 @@ export type ArtifactBridge = {
 function parseArtifact(value: unknown): ArtifactDto {
   const item = object(value, 'artifact');
   return { id: text(item.id, 'artifact id'), title: text(item.title, 'artifact title'), working: flag(item.working, 'artifact working'),
-    updatedAt: text(item.updatedAt, 'artifact time') };
+    updatedAt: text(item.updatedAt, 'artifact time'), story: item.story === undefined || item.story === null ? null : parseStory(item.story) };
+}
+
+function parseStory(value: unknown): ArtifactStoryDto {
+  const story = object(value, 'story');
+  return {
+    key: text(story.key, 'story key'),
+    kind: oneOf(story.kind, ['CHANGE', 'EPIC', 'PICKED'] as const, 'story kind'),
+    items: list(story.items, 'story items').map(entry => {
+      const item = object(entry, 'story item');
+      return { subject: text(item.subject, 'story item subject'), title: text(item.title, 'story item title') };
+    }),
+    state: oneOf(story.state, ['DRAFT', 'KEPT', 'DISCARDED'] as const, 'story state'),
+  };
 }
 
 export function parseArtifactRows(value: unknown): ArtifactRowDto[] {

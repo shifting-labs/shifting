@@ -135,6 +135,29 @@
   font-size: 12px;
 }
 
+.artifacts-row__draft {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 9px;
+  background: var(--surface-inset);
+  color: var(--fg-muted);
+  font-size: 11.5px;
+}
+
+.artifacts-story {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line-subtle);
+  color: var(--fg-muted);
+  font-size: 12.5px;
+}
+
+.artifacts-story__icon { flex: none; }
+.artifacts-story__text { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .artifacts-row__age {
   width: 78px;
   flex: none;

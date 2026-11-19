@@ -2142,6 +2142,8 @@ function registerIpc(): void {
       .then(parseArtifactView));
   ipcMain.handle('artifacts:stop', (_event, workspaceId: string, artifactId: string) =>
     backendJson(artifactUrl(workspaceId, artifactId, '/stop'), { method: 'POST' }).then((): void => undefined));
+  ipcMain.handle('artifacts:story', (_event, workspaceId: string, artifactId: string, keep: boolean) =>
+    backendJson(artifactUrl(workspaceId, artifactId, '/story'), jsonInit('PUT', { keep: keep === true })).then(parseArtifactView));
   const epicsUrl = (workspaceId: string, suffix = '') => workspaceUrl(workspaceId, `/epics${suffix}`);
   ipcMain.handle('work-items:mark-epic', (_event, workspaceId: string, itemId: string, isEpic: boolean) =>
     backendJson(epicsUrl(workspaceId, `/local/${encodeURIComponent(itemId)}`), jsonInit('PUT', { isEpic })).then((): void => undefined));

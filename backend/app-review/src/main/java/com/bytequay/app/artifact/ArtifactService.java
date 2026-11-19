@@ -47,6 +47,7 @@ import com.bytequay.core.domain.Artifact;
 import com.bytequay.core.domain.ArtifactOffer;
 import com.bytequay.core.domain.ArtifactPage;
 import com.bytequay.core.domain.ArtifactSession;
+import com.bytequay.core.domain.Story;
 import com.bytequay.core.store.ArtifactStore;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -189,6 +190,7 @@ public class ArtifactService
     {
         // ponytail: one page query per conversation; count in the store if the list grows past a few hundred.
         return store.list(workspaceId).stream()
+                .filter(artifact -> artifact.story().filter(story -> story.state() == Story.State.DISCARDED).isEmpty())
                 .map(artifact -> new ArtifactRow(artifact, (int) store.pages(workspaceId, artifact.id()).stream().map(ArtifactPage::key).distinct().count()))
                 .collect(toImmutableList());
     }
@@ -200,6 +202,33 @@ public class ArtifactService
         List<ApprovalRequest> questions = Optional.ofNullable(running.get(workspaceId)).filter(run -> run.artifactId.equals(artifactId))
                 .map(run -> run.questions.values().stream().map(Asked::request).collect(toImmutableList())).orElse(ImmutableList.of());
         return new ArtifactView(artifact, store.offers(workspaceId, artifactId), store.pages(workspaceId, artifactId), questions);
+    }
+
+    /**
+     * Saves a story ByteQuay drafted from the user's finished work as the first page of a new conversation, with no turn behind it.
+     * The page follows the same rules as one the agent saves; asking for changes later goes to the workspace's agent as usual.
+     *
+     * @param commit the commit the work ended at, which the reader shows under the page
+     */
+    public synchronized ArtifactView saveStory(String workspaceId, String title, String html, String commit, Story story)
+    {
+        ArtifactTools.problem(new ArtifactTools.Page(title, html, Optional.empty())).ifPresent(problem -> {
+            throw new IllegalArgumentException("The story page is not valid: " + problem);
+        });
+        Instant now = clock.instant();
+        Artifact artifact = Artifact.story(UUID.randomUUID().toString(), workspaceId, title, story, now);
+        store.save(artifact);
+        store.savePage(workspaceId, new ArtifactPage(UUID.randomUUID().toString(), artifact.id(), "p1", 1, title, commit, now, Optional.empty()), html);
+        return view(workspaceId, artifact.id());
+    }
+
+    /** Keeps a drafted story, or discards it, which takes it off the conversations; nothing is deleted. */
+    public ArtifactView decideStory(String workspaceId, String artifactId, boolean keep)
+    {
+        Artifact artifact = require(workspaceId, artifactId);
+        checkArgument(artifact.story().isPresent(), "This conversation is not a story");
+        store.save(artifact.decided(keep, clock.instant()));
+        return view(workspaceId, artifactId);
     }
 
     /** Opens at the latest events; older and newer pages are read only when requested. */

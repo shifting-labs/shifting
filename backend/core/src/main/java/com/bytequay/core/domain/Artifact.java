@@ -25,9 +25,10 @@ import static java.util.Objects.requireNonNull;
  * @param working whether the agent is answering a message now
  * @param session the agent conversation the next message continues
  * @param missed the agent's last question, when it timed out unanswered and the user has not written since
+ * @param story the finished work this conversation's first page tells, when ByteQuay drafted it as a story
  */
 public record Artifact(String id, String workspaceId, String title, boolean working, Optional<ArtifactSession> session, Optional<MissedQuestion> missed,
-        Instant createdAt, Instant updatedAt)
+        Optional<Story> story, Instant createdAt, Instant updatedAt)
 {
     private static final int WORKING_TITLE = 60;
 
@@ -38,6 +39,7 @@ public record Artifact(String id, String workspaceId, String title, boolean work
         checkText(title, "title");
         requireNonNull(session, "session is null");
         requireNonNull(missed, "missed is null");
+        requireNonNull(story, "story is null");
         requireNonNull(createdAt, "createdAt is null");
         requireNonNull(updatedAt, "updatedAt is null");
     }
@@ -64,26 +66,37 @@ public record Artifact(String id, String workspaceId, String title, boolean work
     {
         String line = firstMessage.strip().lines().findFirst().orElse(firstMessage).strip();
         String title = line.length() <= WORKING_TITLE ? line : line.substring(0, WORKING_TITLE - 1).strip() + "…";
-        return new Artifact(id, workspaceId, title, false, Optional.empty(), Optional.empty(), now, now);
+        return new Artifact(id, workspaceId, title, false, Optional.empty(), Optional.empty(), Optional.empty(), now, now);
     }
 
     public Artifact working(boolean answering, Instant now)
     {
-        return new Artifact(id, workspaceId, title, answering, session, missed, createdAt, now);
+        return new Artifact(id, workspaceId, title, answering, session, missed, story, createdAt, now);
     }
 
     public Artifact continuing(ArtifactSession conversation, Instant now)
     {
-        return new Artifact(id, workspaceId, title, working, Optional.of(conversation), missed, createdAt, now);
+        return new Artifact(id, workspaceId, title, working, Optional.of(conversation), missed, story, createdAt, now);
     }
 
     public Artifact named(String newTitle, Instant now)
     {
-        return new Artifact(id, workspaceId, newTitle, working, session, missed, createdAt, now);
+        return new Artifact(id, workspaceId, newTitle, working, session, missed, story, createdAt, now);
     }
 
     public Artifact missing(Optional<MissedQuestion> question, Instant now)
     {
-        return new Artifact(id, workspaceId, title, working, session, question, createdAt, now);
+        return new Artifact(id, workspaceId, title, working, session, question, story, createdAt, now);
+    }
+
+    /** A story drafted as a conversation's first page; nobody has written in it yet. */
+    public static Artifact story(String id, String workspaceId, String title, Story story, Instant now)
+    {
+        return new Artifact(id, workspaceId, title, false, Optional.empty(), Optional.empty(), Optional.of(story), now, now);
+    }
+
+    public Artifact decided(boolean keep, Instant now)
+    {
+        return new Artifact(id, workspaceId, title, working, session, missed, Optional.of(story.orElseThrow().decided(keep)), createdAt, now);
     }
 }

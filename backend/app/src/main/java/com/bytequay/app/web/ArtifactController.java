@@ -25,6 +25,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -101,6 +102,15 @@ public class ArtifactController
     }
 
     public record OfferAnswer(boolean accept) {}
+
+    /** Keeps a drafted story, or discards it, which takes it off the conversations. */
+    @PutMapping("/{artifactId}/story")
+    public View decideStory(@PathVariable String workspaceId, @PathVariable String artifactId, @RequestBody StoryDecision request)
+    {
+        return response(artifacts.decideStory(workspaceId, artifactId, request.keep()));
+    }
+
+    public record StoryDecision(boolean keep) {}
 
     /** Answers a question the agent asked with choices, as a task's question card does. */
     @PostMapping("/{artifactId}/questions/{approvalId}")

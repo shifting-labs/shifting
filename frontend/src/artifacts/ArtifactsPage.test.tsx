@@ -22,7 +22,7 @@ describe('a conversation started from Home', () => {
     const location = { hash: '' };
     vi.stubGlobal('window', { location, innerWidth: 1280, dispatchEvent: () => true });
     openArtifact('w1', 'a1', {
-      artifact: { id: 'a1', title: 'What is a checkpoint?', working: true, updatedAt: '2026-01-01T00:00:00Z' },
+      artifact: { id: 'a1', title: 'What is a checkpoint?', working: true, updatedAt: '2026-01-01T00:00:00Z', story: null },
       offers: [], pages: [], questions: [], pendingApprovals: [],
     });
     expect(location.hash).toBe('#/workspaces/w1/artifacts');

@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { ArrowLeft, ArrowUp, Clock, FileText, Files, LoaderCircle, Lock, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, ArrowUp, BookOpen, Clock, FileText, Files, LoaderCircle, Lock, TriangleAlert } from 'lucide-react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useFocusBreakSurface } from '../focus/background';
 import Composer from '../Composer';
@@ -98,8 +98,12 @@ function ConversationList({ workspaceId, onOpen }: { workspaceId: string; onOpen
           : rows?.length === 0 ? <p className="artifacts-hint">Ask about this repository; the agent can turn the conversation into a page.</p>
             : rows !== null && <div className="artifacts-rows">
               {rows.map(({ artifact, pages }) => <button key={artifact.id} type="button" className="artifacts-row" onClick={() => onOpen(artifact.id, null)}>
-                <FileText size={15} className="artifacts-row__icon" aria-hidden="true" />
+                {artifact.story === null ? <FileText size={15} className="artifacts-row__icon" aria-hidden="true" />
+                  : <BookOpen size={15} className="artifacts-row__icon" aria-label="Story" />}
                 <span className="artifacts-row__title">{artifact.title}</span>
+                {artifact.story?.state === 'DRAFT' && <span className="artifacts-row__draft" title="A story ByteQuay drafted from your finished work; open it to keep or discard it">
+                  Draft
+                </span>}
                 {artifact.working && <span className="artifacts-row__working" title="Answering"><span className="bq-spinner is-spinning"><LoaderCircle size={13} className="artifacts-spin" aria-label="Answering" /></span></span>}
                 {pages > 0 && <span className="artifacts-row__pages" title={pages === 1 ? '1 page' : `${pages} pages`}><Files size={13} aria-hidden="true" />{pages}</span>}
                 <span className="artifacts-row__age">{ago(artifact.updatedAt)}</span>
@@ -249,6 +253,8 @@ function Conversation({ workspaceId, artifactId, initial, onBack }: {
     act(window.bridge.answerArtifactQuestion(workspaceId, artifactId, approvalId, decision !== 'DENY', answers ?? {})).catch(() => {});
   };
   const stop = () => { window.bridge.stopArtifact(workspaceId, artifactId).catch(failure => { if (live.current) setNotice(errorMessage(failure)); }); };
+  // A discarded story leaves the list, so the conversation closes behind it.
+  const decideStory = (keep: boolean) => { act(window.bridge.decideArtifactStory(workspaceId, artifactId, keep)).then(() => { if (!keep) onBack(); }, () => {}); };
 
   const container = useRef<HTMLElement>(null);
   const { width, startResize } = useResizablePane(window.innerWidth < 1100 ? 340 : 420, 300, () => (container.current?.clientWidth ?? 1000) - 360);
@@ -265,6 +271,16 @@ function Conversation({ workspaceId, artifactId, initial, onBack }: {
         </button>
         <span className="artifacts-bar__title">{view?.artifact.title}</span>
       </header>
+      {view?.artifact.story?.state === 'DRAFT' && (
+        <div className="artifacts-story" role="group" aria-label="Story draft">
+          <BookOpen size={14} className="artifacts-story__icon" aria-hidden="true" />
+          <span className="artifacts-story__text" title="ByteQuay drafted this story from your finished work. Keep it, discard it, or ask below for a change.">
+            Story draft from your finished work
+          </span>
+          <button type="button" className="artifacts-button is-accent" onClick={() => decideStory(true)}>Keep</button>
+          <button type="button" className="artifacts-button" onClick={() => decideStory(false)}>Discard</button>
+        </div>
+      )}
       <AgentConversation label="Conversation" turns={turns} durableTurns={{}} models={[]} now={now} scroll={scroll} connection="open"
         running={working} activeTurn={activeTurn} waiting={(view?.questions.length ?? 0) > 0} pendingMessage={pending} pendingApprovals={view?.pendingApprovals ?? []}
         activityChoice={activityChoice} turnChoice={turnChoice}
