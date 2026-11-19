@@ -23,6 +23,7 @@ import { RULE_RESULT_NOTICE, type AppNotice } from '../notices/contracts';
 import { routedPullRequestBridge } from '../pulls/PullRequestWorkspace';
 import type { AgentReviewDto, ReviewFindingDto } from '../pulls/agent-review/contracts';
 import { findingReviewText } from '../pulls/agent-review/model';
+import ReviewComposer from '../pulls/agent-review/ReviewComposer';
 import { recordReviewAttentionAction, useFindingActions } from '../pulls/agent-review/useFindingActions';
 import { findingFixPrompt } from '../pulls/local-review/conversation';
 import { relativeTime } from '@bytequay/ui/relativeTime';
@@ -398,7 +399,10 @@ function FindingList({ notice, findings, own, host, onAsk, review, actions }: Fi
     } };
     const main = own && actions.onRequestFix !== undefined
       ? { id: 'fix', label: 'Request fix', icon: Wrench, run: async () => { await actions.onRequestFix?.(dto, FIX_WORDS); handle(finding.id, { lead: `Fix requested · ${finding.label}` }); } }
-      : { id: 'post', label: 'Post as comment', icon: MessageSquare, run: async () => { await actions.onPostNow(dto, findingReviewText(dto)); handle(finding.id, { lead: `Posted ${finding.label}` }); } };
+      : { id: 'post', label: 'Post as comment', icon: MessageSquare, edit: findingReviewText(dto), run: async (text: string) => {
+        await actions.onPostNow(dto, text);
+        handle(finding.id, { lead: `Posted ${finding.label}` });
+      } };
     return [main, ...ask, dismiss];
   };
   // Three at most until asked, the most severe first; the one the user opened stays in view.
@@ -414,7 +418,8 @@ function FindingList({ notice, findings, own, host, onAsk, review, actions }: Fi
         </div>;
       }
       return finding.id === opened
-        ? <FindingBox key={finding.id} finding={finding} full={full(finding.id)} acts={act(finding)} onOpenAt={() => host.openNotice(notice.id)} repository={notice.repository} />
+        ? <FindingBox key={finding.id} finding={finding} full={full(finding.id)} acts={act(finding)} onOpenAt={() => host.openNotice(notice.id)} repository={notice.repository}
+          workspaceId={notice.workspaceId} />
         : <button key={finding.id} type="button" className="assistant-finding-row" onClick={() => setOpened(finding.id)}>
           <ChevronRight size={12} aria-hidden="true" /><SeverityPill severity={finding.severity} /><span className="assistant-mono is-dim">{finding.label}</span>
           <span className="assistant-finding-row__title" title={finding.title}>{finding.title}</span>
@@ -431,19 +436,28 @@ function FindingList({ notice, findings, own, host, onAsk, review, actions }: Fi
 /** As many findings as a card shows before the user asks for the rest. */
 const SHOWN_FINDINGS = 3;
 
-type FindingAct = { id: string; label: string; icon: LucideIcon; run: () => Promise<void> };
+/** With `edit`, the act first opens a box holding that text, and runs with what the user leaves there. */
+type FindingAct = { id: string; label: string; icon: LucideIcon; edit?: string; run: (text: string) => Promise<void> };
 
 /** One finding: severity, id, title and where it is, its explanation, the walkthrough folded away, and what to do with it. */
-function FindingBox({ finding, full, acts, onOpenAt, repository }: {
-  finding: DigestFinding; full: ReviewFindingDto | undefined; acts: FindingAct[]; onOpenAt: () => void; repository: string;
+function FindingBox({ finding, full, acts, onOpenAt, repository, workspaceId }: {
+  finding: DigestFinding; full: ReviewFindingDto | undefined; acts: FindingAct[]; onOpenAt: () => void; repository: string; workspaceId: string;
 }) {
   const [walkthrough, setWalkthrough] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ act: FindingAct; text: string } | null>(null);
   const run = (act: FindingAct) => {
+    if (act.edit !== undefined) { setError(null); setEditing({ act, text: act.edit }); return; }
     setBusy(true);
     setError(null);
-    act.run().catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))).finally(() => setBusy(false));
+    act.run('').catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))).finally(() => setBusy(false));
+  };
+  // The box stays open with the user's words when sending fails.
+  const send = async (act: FindingAct, text: string) => {
+    setError(null);
+    try { await act.run(text.trim()); setEditing(null); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
   };
   const where = findingPlace(finding);
   // Two sentences at most; the whole explanation stays in the review, and in the tooltip.
@@ -467,9 +481,14 @@ function FindingBox({ finding, full, acts, onOpenAt, repository }: {
         </div>
       </>}
     </>}
-    {acts.length > 0 && <div className="assistant-finding__actions">
-      {acts.map(act => <button key={act.id} type="button" className="assistant-button is-small" disabled={busy} onClick={() => run(act)}><act.icon size={12} aria-hidden="true" />{act.label}</button>)}
-    </div>}
+    {editing !== null
+      ? <ReviewComposer repository={repository} workspaceId={workspaceId} value={editing.text} autoFocus primaryLabel="Post now"
+        placeholder="Comment text (edits here never change the finding)" ariaLabel="Outgoing comment text"
+        outgoing={where === null ? 'Posts a comment on the pull request' : `Posts a review comment on ${where.short}`}
+        onChange={text => setEditing({ ...editing, text })} onSubmit={() => send(editing.act, editing.text)} onCancel={() => setEditing(null)} />
+      : acts.length > 0 && <div className="assistant-finding__actions">
+        {acts.map(act => <button key={act.id} type="button" className="assistant-button is-small" disabled={busy} onClick={() => run(act)}><act.icon size={12} aria-hidden="true" />{act.label}</button>)}
+      </div>}
     {error !== null && <div className="assistant-card__fail" role="alert">{error}</div>}
   </div>;
 }

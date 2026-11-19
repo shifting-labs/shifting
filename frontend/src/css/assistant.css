@@ -880,6 +880,10 @@
   padding: 2px 0 4px;
 }
 
+/* The review page's comment box, opened by Post as comment: the card's gap spaces it, and card text stays regular. */
+.assistant-finding > .agr-composer { margin: 0 0 4px; }
+.assistant-finding .agr-composer__outgoing { font-weight: 400; }
+
 /* The rest of the findings, until the user asks for them. */
 .assistant-more {
   display: flex;

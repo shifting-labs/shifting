@@ -808,6 +808,54 @@ async function asksOnlyWhereTheResultCanAnswer(): Promise<void> {
   finally { view.dispose(); }
 }
 
+async function editsAFindingBeforePostingIt(): Promise<void> {
+  const edited: unknown[] = [];
+  const published: unknown[] = [];
+  let draft: ReviewDraftDto = { repo: 'acme/warehouse', number: 42, body: '', event: 'COMMENT', reviewPublication: null, items: [], postedSummaryFindingIds: [], version: 1,
+    updatedAt: '2026-10-16T07:09:00Z' };
+  const reviewed = previewed(FINISHED_REVIEW, 'finished:edit');
+  const view = mount(VIEW, 0, [reviewed], [], undefined, undefined, {
+    readNoticeDigests: digests({ [reviewed.id]: { ...RESULT_DIGESTS[FINISHED_REVIEW.id], noticeId: reviewed.id } }),
+    getAgentReview: async () => FULL_REVIEW,
+    addReviewDraftFinding: async (...args: unknown[]) => {
+      draft = { ...draft, version: draft.version + 1, items: [{ id: 'item-f1', source: 'AGENT_FINDING', findingId: String(args[4]), findingRevision: 1, commitId: null,
+        path: 'src/stats/cache.ts', side: 'RIGHT', line: 142, startLine: null, body: '', included: true, published: false, publication: null }] };
+      return draft;
+    },
+    editReviewDraftComment: async (...args: unknown[]) => { edited.push(args[4]); return draft; },
+    publishReviewDraftComment: async (...args: unknown[]) => { published.push(args[3]); },
+  });
+  try {
+    await settle();
+    pill(view.host, 'finished')?.click();
+    await settle();
+    await settle();
+    const box = element<HTMLElement>('.assistant-finding', cards(view.host)[0], 'The most severe finding shows in full');
+    const text = () => box.querySelector<HTMLTextAreaElement>('textarea[aria-label="Outgoing comment text"]');
+    buttonIn(box, 'Post as comment')?.click();
+    await settle();
+    assert(text()?.value.startsWith('Statistics go stale after a write\n\nA write does not drop the cached statistics') === true && box.querySelector('.assistant-finding__actions') === null
+      && box.querySelector('.agr-composer__outgoing')?.textContent === 'Posts a review comment on cache.ts:142' && edited.length + published.length === 0,
+      `Post as comment opens the comment to edit, says where it goes, and sends nothing yet: ${box.textContent}`);
+    buttonIn(box, 'Cancel')?.click();
+    await settle();
+    assert(text() === null && buttonIn(box, 'Post as comment') !== undefined && published.length === 0, 'Cancel puts the box away without posting');
+    buttonIn(box, 'Post as comment')?.click();
+    await settle();
+    const area = text();
+    assert(area !== null, 'The box opens again');
+    changeInput(area, 'Drop the cached statistics after `commit()`.');
+    await settle();
+    buttonIn(box, 'Post now')?.click();
+    await settle();
+    await settle();
+    assert(JSON.stringify(edited) === JSON.stringify(['Drop the cached statistics after `commit()`.']) && JSON.stringify(published) === '["item-f1"]',
+      `The edited words are what goes out, once: ${JSON.stringify(edited)} ${JSON.stringify(published)}`);
+    assert(cards(view.host)[0].querySelector('.assistant-finding-done')?.textContent === 'Posted F-1', 'The finding says it was posted');
+  }
+  finally { view.dispose(); }
+}
+
 async function opensAtACardFromItsAlert(): Promise<void> {
   const rows = Array.from({ length: 4 }, (_, index) => ({ ...notice(`finished:turn-${index + 3}`, 'TURN_FINISHED', `task-${index + 3}`, `Results task ${index + 3}`),
     occurredAt: '2026-10-16T07:30:00Z' }));
@@ -2109,7 +2157,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
   return runScenarios([['floats over the page', floatsOverThePage], ['lands on what needs the user', landsOnWhatNeedsYou], ['shows the day once the user talks', showsTheDayOnceTheUserTalks],
     ['opens one view at a time', opensOneViewAtATime], ['answers with the task’s buttons', answersWithTheTasksButtons], ['sends with what is shown', sendsWithWhatIsShown],
     ['starts a task command in a repository', startsATaskCommandInARepository], ['shows running tasks and All', showsRunningTasksAndAll], ['draws results with their evidence', drawsResultsWithTheirEvidence],
-    ['asks only where the result can answer', asksOnlyWhereTheResultCanAnswer],
+    ['asks only where the result can answer', asksOnlyWhereTheResultCanAnswer], ['edits a finding before posting it', editsAFindingBeforePostingIt],
     ['opens at a card from its alert', opensAtACardFromItsAlert], ['waits in line while it answers', waitsInLineWhileItAnswers], ['opens My work', opensMyWork], ['takes the list Home shows', takesTheListHomeShows],
     ['stops a running reply', stopsARunningReply], ['shows a list as rows, cards or a timeline', showsAListAsRowsCardsOrATimeline],
     ['follows an open once when it arrives', followsAnOpenOnceWhenItArrives], ['completes a task from its card', completesATaskFromItsCard],
