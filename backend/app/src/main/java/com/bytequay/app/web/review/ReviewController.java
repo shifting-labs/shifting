@@ -218,7 +218,7 @@ public class ReviewController
         checkText(request.laneId(), "laneId");
         checkText(request.model(), "model");
         return ReviewHttpModels.review(reviews.configure(reviewId, required(request.expectedVersion(), "expectedVersion"),
-                new AgentLaneId(request.laneId()), request.model(), Optional.ofNullable(request.effort()), Optional.ofNullable(request.serviceTier())));
+                new AgentLaneId(request.laneId()), request.model(), request.effort(), request.serviceTier()));
     }
 
     @PostMapping("/{reviewId}/update")
@@ -256,8 +256,8 @@ public class ReviewController
         checkText(request.message(), "message");
         reviews.ask(
                 reviewId,
-                Optional.ofNullable(request.findingId()).filter(id -> !id.isBlank()),
-                Optional.ofNullable(request.cardId()).filter(id -> !id.isBlank()),
+                request.findingId().filter(id -> !id.isBlank()),
+                request.cardId().filter(id -> !id.isBlank()),
                 required(request.targetRevision(), "targetRevision"),
                 request.message(),
                 idempotencyKey);
@@ -317,9 +317,9 @@ public class ReviewController
             @PathVariable String findingId,
             @RequestBody ReviewHttpModels.ResolveFindingRequest request)
     {
-        String reason = Optional.ofNullable(request.reason()).orElse("");
+        String reason = request.reason().orElse("");
         // Checked before resolving, so a reason that cannot be remembered leaves the finding open.
-        Optional<ReviewFinding> remembered = Boolean.TRUE.equals(request.remember()) ? Optional.of(rememberedFinding(reviewId, findingId, reason)) : Optional.empty();
+        Optional<ReviewFinding> remembered = request.remember().orElse(false) ? Optional.of(rememberedFinding(reviewId, findingId, reason)) : Optional.empty();
         reviews.resolveFinding(reviewId, findingId, required(request.expectedVersion(), "expectedVersion"), reason);
         AgentReviewProjection resolved = reviews.get(reviewId);
         remembered.ifPresent(finding -> memories.rememberReason(resolved.review().workspaceId(), finding.title(), reason, finding.anchor().orElseThrow().path(),
@@ -451,7 +451,7 @@ public class ReviewController
                 required(request.expectedVersion(), "expectedVersion"),
                 itemId,
                 request.body(),
-                request.included() == null || request.included()));
+                request.included().orElse(true)));
     }
 
     @DeleteMapping("/drafts/items/{itemId}")
@@ -509,7 +509,7 @@ public class ReviewController
                 pullRequests.prepareRead(route, repo, number),
                 required(request.expectedVersion(), "expectedVersion"),
                 request.body(),
-                Optional.ofNullable(request.event()).orElse("COMMENT")));
+                request.event().orElse("COMMENT")));
     }
 
     @PostMapping("/drafts/items/{itemId}/publish")
@@ -549,7 +549,7 @@ public class ReviewController
                 pullRequests.prepareRead(route, repo, number),
                 required(request.expectedVersion(), "expectedVersion"),
                 request.body(),
-                Optional.ofNullable(request.event()).orElse("COMMENT"),
+                request.event().orElse("COMMENT"),
                 request.headSha()));
     }
 
@@ -578,16 +578,17 @@ public class ReviewController
                 request.path(),
                 side(request.side()),
                 required(request.line(), "line"),
-                request.startLine() == null ? OptionalInt.empty() : OptionalInt.of(request.startLine()),
+                request.startLine(),
                 request.body(),
                 true,
                 Optional.empty(),
-                Optional.ofNullable(request.commitId()), request.replyToCommentId() == null ? OptionalLong.empty() : OptionalLong.of(request.replyToCommentId()));
+                request.commitId(),
+                request.replyToCommentId());
     }
 
-    private static String side(String side)
+    private static String side(Optional<String> side)
     {
-        String value = Optional.ofNullable(side).orElse("RIGHT").toUpperCase(Locale.ROOT);
+        String value = side.orElse("RIGHT").toUpperCase(Locale.ROOT);
         if (!value.equals("LEFT") && !value.equals("RIGHT")) {
             throw new ReviewInvalidRequestException("side must be LEFT or RIGHT");
         }

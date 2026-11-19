@@ -291,7 +291,7 @@ final class ReviewHttpModels
             Instant createdAt,
             Optional<String> developerTaskId) {}
 
-    record ConfigureRequest(Long expectedVersion, String laneId, String model, String effort, String serviceTier) {}
+    record ConfigureRequest(Long expectedVersion, String laneId, String model, Optional<String> effort, Optional<String> serviceTier) {}
 
     record PullRequestResponse(String title, String state, boolean draft, String htmlUrl) {}
 
@@ -347,7 +347,7 @@ final class ReviewHttpModels
     record RefreshExplanationRequest(String runId, Integer expectedRevision) {}
 
     /** A private question on the summary or one finding, with the revision the user was looking at. */
-    record AskRequest(String findingId, String cardId, Integer targetRevision, String message) {}
+    record AskRequest(Optional<String> findingId, Optional<String> cardId, Integer targetRevision, String message) {}
 
     /** A free-form message to the review agent: TURN starts one, STEER joins the running one, QUEUE runs next. */
     /**
@@ -358,22 +358,22 @@ final class ReviewHttpModels
     /**
      * @param remember also save the reason as the user's rule for the finding's file
      */
-    record ResolveFindingRequest(Long expectedVersion, String reason, Boolean remember) {}
+    record ResolveFindingRequest(Long expectedVersion, Optional<String> reason, Optional<Boolean> remember) {}
 
     record DraftItemRequest(
             Long expectedVersion,
             String path,
-            String side,
+            Optional<String> side,
             Integer line,
-            Integer startLine,
+            OptionalInt startLine,
             String body,
-            Boolean included,
-            String commitId,
-            Long replyToCommentId) {}
+            Optional<Boolean> included,
+            Optional<String> commitId,
+            OptionalLong replyToCommentId) {}
 
     record PromoteFindingRequest(Long expectedVersion, String reviewId, String findingId) {}
 
-    record DraftReviewRequest(Long expectedVersion, String body, String event) {}
+    record DraftReviewRequest(Long expectedVersion, String body, Optional<String> event) {}
 
-    record DraftSubmitRequest(Long expectedVersion, String body, String event, String headSha) {}
+    record DraftSubmitRequest(Long expectedVersion, String body, Optional<String> event, String headSha) {}
 }

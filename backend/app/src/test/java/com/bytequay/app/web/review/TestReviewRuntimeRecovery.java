@@ -157,6 +157,28 @@ class TestReviewRuntimeRecovery
     }
 
     @Test
+    void optionalRequestFieldsAcceptAbsentAndNullAlike()
+            throws Exception
+    {
+        when(reviews.get(REVIEW_ID)).thenReturn(projection());
+        when(reviews.configure(REVIEW_ID, 1, new AgentLaneId("codex"), "gpt-5-codex", Optional.empty(), Optional.empty())).thenReturn(projection());
+        MockMvc mvc = standaloneSetup(controller).build();
+
+        mvc.perform(post("/api/agent-review/{reviewId}/settings", REVIEW_ID).contentType("application/json")
+                        .content("{\"expectedVersion\":1,\"laneId\":\"codex\",\"model\":\"gpt-5-codex\",\"effort\":null}"))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/agent-review/{reviewId}/questions", REVIEW_ID).header("Idempotency-Key", "ask-1").contentType("application/json")
+                        .content("{\"findingId\":null,\"cardId\":\" \",\"targetRevision\":2,\"message\":\"Why?\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/agent-review/{reviewId}/questions", REVIEW_ID).header("Idempotency-Key", "ask-2").contentType("application/json")
+                        .content("{\"findingId\":\"finding-1\",\"targetRevision\":2,\"message\":\"Why?\"}"))
+                .andExpect(status().isOk());
+
+        verify(reviews).ask(REVIEW_ID, Optional.empty(), Optional.empty(), 2, "Why?", "ask-1");
+        verify(reviews).ask(REVIEW_ID, Optional.of("finding-1"), Optional.empty(), 2, "Why?", "ask-2");
+    }
+
+    @Test
     void reviewValuesKeepTheirExactJsonFieldsWithoutExposingStoredRunInternals()
             throws Exception
     {
