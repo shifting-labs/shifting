@@ -15,21 +15,25 @@ package com.bytequay.agent.spi;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TestAgentCommandPolicy
 {
-    private static final String DEVELOPMENT_POLICY = AgentCommandPolicy.instructions(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false));
+    private static final AgentPermissionScope DEVELOPMENT = new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false);
+    private static final String DEVELOPMENT_POLICY = AgentCommandPolicy.instructions(DEVELOPMENT);
+    private static final List<String> RESTRICTIONS = AgentCommandPolicy.apply(DEVELOPMENT).reviewerRules();
 
     @Test
     void modelAndReviewerInstructionsShareEveryRestriction()
     {
-        assertThat(AgentCommandPolicy.restrictions()).isNotEmpty().allSatisfy(restriction -> {
+        assertThat(RESTRICTIONS).isNotEmpty().allSatisfy(restriction -> {
             assertThat(restriction).startsWith("Block ");
             assertThat(DEVELOPMENT_POLICY).contains(restriction);
         });
-        assertThatThrownBy(() -> AgentCommandPolicy.restrictions().clear()).isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(RESTRICTIONS::clear).isInstanceOf(UnsupportedOperationException.class);
         assertThat(DEVELOPMENT_POLICY).contains(
                 "Git and gh are available for attended development",
                 "subscription or API key",
@@ -48,7 +52,8 @@ class TestAgentCommandPolicy
                 "ByteQuay checks",
                 "requests it receives");
         assertThat(DEVELOPMENT_POLICY).startsWith("## ByteQuay Development Scope").doesNotContain("Automatic Approval Scope", "sandbox weakening");
-        assertThat(AgentCommandPolicy.reviewInstructions()).startsWith("## ByteQuay Private Review Scope").doesNotContain("Automatic Approval Scope")
+        assertThat(AgentCommandPolicy.instructions(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true)))
+                .startsWith("## ByteQuay Private Review Scope").doesNotContain("Automatic Approval Scope")
                 .contains("Never ask the user to run a command by hand");
     }
 

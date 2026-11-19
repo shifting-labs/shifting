@@ -14,7 +14,6 @@
 package com.bytequay.agent.spi;
 
 import java.nio.file.Path;
-import java.util.UUID;
 
 import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
@@ -22,12 +21,6 @@ import static java.util.Objects.requireNonNull;
 
 public record AgentAttachment(String id, String name, String mediaType, Path path)
 {
-    /** An attachment with no durable identity of its own, such as a log staged for one turn. */
-    public AgentAttachment(String name, String mediaType, Path path)
-    {
-        this(UUID.randomUUID().toString(), name, mediaType, path);
-    }
-
     public AgentAttachment
     {
         checkText(id, "id");

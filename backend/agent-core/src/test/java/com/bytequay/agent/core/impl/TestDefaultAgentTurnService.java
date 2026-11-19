@@ -135,6 +135,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
@@ -266,7 +267,6 @@ class TestDefaultAgentTurnService
                         .withReadOnlySubagents(true).withNoSubagents(true).withApproveEveryEdit(true)));
         // Claude's own reviewer checks every command of a review, against the review's rules.
         assertThat(planned(reviewerId).scope().reviewSandboxedCommands()).isTrue();
-        assertThat(planned(reviewerId).scope().reviewerRules()).isEqualTo(AgentCommandPolicy.reviewRestrictions());
         // A reviewer in a borrowed checkout keeps its review tools and the code query, which only reads, and nothing else.
         assertThat(driver.openedContexts().getLast().options().tools()).extracting(Tool::name).containsExactly("review_get_context", CodeQueryBridge.TOOL_NAME);
         assertThat(driver.openedContexts().getLast().options().instructions().orElse("")).contains("Review privately");
@@ -3811,7 +3811,8 @@ class TestDefaultAgentTurnService
     void preservesEachTurnsEffectiveSettingsAndOpaqueAttachmentReferences()
     {
         Path attachmentPath = temporaryDirectory.resolve("image.png").toAbsolutePath();
-        AgentTurn first = service.start(new StartAgentTurnCommand(task.id(), "first", ImmutableList.of(new AgentAttachment("image.png", "image/png", attachmentPath)), "key-1"));
+        AgentAttachment attachment = new AgentAttachment(UUID.randomUUID().toString(), "image.png", "image/png", attachmentPath);
+        AgentTurn first = service.start(new StartAgentTurnCommand(task.id(), "first", ImmutableList.of(attachment), "key-1"));
         AgentTurnSettings firstSettings = first.settings().orElseThrow();
         assertThat(firstSettings.model()).contains("model-a");
         assertThat(firstSettings.effort()).contains("low");
@@ -4078,7 +4079,7 @@ class TestDefaultAgentTurnService
         AgentInputDelivery retried = service.steer(new SteerAgentTurnCommand(
                 first.id(),
                 "different text",
-                ImmutableList.of(new AgentAttachment("different.png", "image/png", temporaryDirectory.resolve("different.png").toAbsolutePath())),
+                ImmutableList.of(new AgentAttachment(UUID.randomUUID().toString(), "different.png", "image/png", temporaryDirectory.resolve("different.png").toAbsolutePath())),
                 "steer-1"));
 
         assertThat(retried.state()).isEqualTo(AgentInputDelivery.State.DELIVERED);

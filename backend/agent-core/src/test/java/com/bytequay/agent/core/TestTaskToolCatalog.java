@@ -125,7 +125,7 @@ class TestTaskToolCatalog
         pullRequest.set(Optional.empty());
         assertThatThrownBy(() -> context.call("{\"section\":\"snapshot\"}")).isInstanceOf(IllegalStateException.class).hasMessage("PR context is no longer available");
         assertThat(catalog.forSession("assigned", new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false), NO_APPROVALS))
-                .isEqualTo(TaskToolCatalog.SessionTools.NONE);
+                .isEqualTo(new TaskToolCatalog.SessionTools(ImmutableList.of(), ""));
     }
 
     @Test
@@ -158,7 +158,7 @@ class TestTaskToolCatalog
         }
         assertThatThrownBy(() -> items.call("{\"action\":\"BROKEN\"}")).hasMessage("Work item call failed: store is closed");
         assertThat(work.forSession("task-1", new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.TEXT_ONLY, false, false), NO_APPROVALS))
-                .isEqualTo(TaskToolCatalog.SessionTools.NONE);
+                .isEqualTo(new TaskToolCatalog.SessionTools(ImmutableList.of(), ""));
     }
 
     @Test
@@ -180,7 +180,7 @@ class TestTaskToolCatalog
         assertThatThrownBy(() -> workspace.call("{\"action\":\"LIST\",\"source\":\"CALENDAR\"}"))
                 .hasMessage("Google data could not be read. Check access in Settings or list saved items again.");
         assertThat(google.forSession("task-1", new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false), NO_APPROVALS))
-                .isEqualTo(TaskToolCatalog.SessionTools.NONE);
+                .isEqualTo(new TaskToolCatalog.SessionTools(ImmutableList.of(), ""));
     }
 
     @Test
@@ -202,7 +202,7 @@ class TestTaskToolCatalog
         assertThat(work.call("{\"action\":\"READ\"}")).isEqualTo("linked {\"action\":\"READ\"}");
         assertThatThrownBy(() -> work.call("{\"action\":\"START\"}")).hasMessage("Related work failed: Request rejected");
         assertThat(related.forSession("task-1", new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false), NO_APPROVALS))
-                .isEqualTo(TaskToolCatalog.SessionTools.NONE);
+                .isEqualTo(new TaskToolCatalog.SessionTools(ImmutableList.of(), ""));
     }
 
     @Test
@@ -271,10 +271,10 @@ class TestTaskToolCatalog
     @Test
     void unboundAndRestrictedSessionsGetNothing()
     {
-        assertThat(catalog.forSession("task-2", FULL, NO_APPROVALS)).isEqualTo(TaskToolCatalog.SessionTools.NONE);
+        assertThat(catalog.forSession("task-2", FULL, NO_APPROVALS)).isEqualTo(new TaskToolCatalog.SessionTools(ImmutableList.of(), ""));
         for (SessionAccess access : ImmutableList.of(SessionAccess.READ_ONLY, SessionAccess.REVIEW_READ_ONLY, SessionAccess.TEXT_ONLY, SessionAccess.TOOLS_ONLY)) {
             assertThat(catalog.forSession("task-1", new AgentPermissionScope(AgentPermissionPolicy.AUTO, access, false, false), NO_APPROVALS))
-                    .isEqualTo(TaskToolCatalog.SessionTools.NONE);
+                    .isEqualTo(new TaskToolCatalog.SessionTools(ImmutableList.of(), ""));
         }
     }
 }

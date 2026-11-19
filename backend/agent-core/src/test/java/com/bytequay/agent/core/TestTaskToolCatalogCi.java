@@ -64,7 +64,7 @@ class TestTaskToolCatalogCi
         assertThat(ci.call("{}")).isEqualTo("Current head changed");
         current.set(Optional.empty());
         assertThatThrownBy(() -> ci.call("{}")).hasMessage("Unable to read pull-request CI: Pull-request CI is unavailable for this task");
-        assertThat(catalog.forSession("task-2", ATTENDED, NO_APPROVALS)).isEqualTo(TaskToolCatalog.SessionTools.NONE);
+        assertThat(catalog.forSession("task-2", ATTENDED, NO_APPROVALS)).isEqualTo(new TaskToolCatalog.SessionTools(ImmutableList.of(), ""));
     }
 
     @Test
@@ -113,7 +113,7 @@ class TestTaskToolCatalogCi
         for (AgentPermissionScope scope : ImmutableList.of(scope(AgentPermissionPolicy.CHERRY_PICK, SessionAccess.FULL, false),
                 scope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true), scope(AgentPermissionPolicy.AUTO, SessionAccess.TEXT_ONLY, false),
                 scope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false), scope(AgentPermissionPolicy.AUTO, SessionAccess.REVIEW_READ_ONLY, false))) {
-            assertThat(catalog.forSession("task-1", scope, NO_APPROVALS)).as(scope.toString()).isEqualTo(TaskToolCatalog.SessionTools.NONE);
+            assertThat(catalog.forSession("task-1", scope, NO_APPROVALS)).as(scope.toString()).isEqualTo(new TaskToolCatalog.SessionTools(ImmutableList.of(), ""));
         }
     }
 
@@ -184,7 +184,7 @@ class TestTaskToolCatalogCi
             return "history";
         }).build();
 
-        assertThat(catalog.forSession("task-1", ATTENDED, NO_APPROVALS)).isEqualTo(TaskToolCatalog.SessionTools.NONE);
+        assertThat(catalog.forSession("task-1", ATTENDED, NO_APPROVALS)).isEqualTo(new TaskToolCatalog.SessionTools(ImmutableList.of(), ""));
         Tool memory = tool(catalog.forSession("task-1", CI_REPAIR, NO_APPROVALS), "read_ci_memory");
         assertThat(memory.call("{}")).isEqualTo("history");
         assertThat(memory.call("{\"query\":\"  flaky  \"}")).isEqualTo("history");

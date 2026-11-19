@@ -75,9 +75,9 @@ class TestTaskToolCatalogLocalReview
                 .containsExactly(true, false, false);
         assertThat(offered.instructions()).isEqualTo(bridge.instruction());
         assertThat(new ObjectMapper().readTree(offered.tools().get(1).inputSchema()).path("required").toString()).isEqualTo("[\"commentId\",\"body\",\"operationKey\"]");
-        assertThat(catalog.forSession("task-2", FULL, NO_APPROVALS)).isEqualTo(TaskToolCatalog.SessionTools.NONE);
+        assertThat(catalog.forSession("task-2", FULL, NO_APPROVALS)).isEqualTo(new TaskToolCatalog.SessionTools(ImmutableList.of(), ""));
         assertThat(catalog.forSession("task-1", new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.TEXT_ONLY, false, false), NO_APPROVALS))
-                .isEqualTo(TaskToolCatalog.SessionTools.NONE);
+                .isEqualTo(new TaskToolCatalog.SessionTools(ImmutableList.of(), ""));
     }
 
     @Test

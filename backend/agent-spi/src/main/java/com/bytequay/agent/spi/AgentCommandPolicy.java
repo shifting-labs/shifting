@@ -150,16 +150,6 @@ public final class AgentCommandPolicy
         return scope.githubCommands() ? INSTRUCTIONS : "";
     }
 
-    public static String reviewInstructions()
-    {
-        return REVIEW_INSTRUCTIONS;
-    }
-
-    public static List<String> reviewRestrictions()
-    {
-        return REVIEW_RESTRICTIONS;
-    }
-
     /**
      * Gives a session ByteQuay's command rules: the agent's standing instructions, and Claude's reviewer context, rules and reach.
      * An issue-bound task is checked against its publication rule but runs sandboxed commands unchecked; attended development
@@ -178,11 +168,5 @@ public final class AgentCommandPolicy
             return instructed.withReviewer(ImmutableList.of(REVIEW_INSTRUCTIONS), REVIEW_RESTRICTIONS, true);
         }
         return instructed;
-    }
-
-    /** Returns standalone restrictions for native reviewers, alongside their own default rules. */
-    public static List<String> restrictions()
-    {
-        return RESTRICTIONS;
     }
 }

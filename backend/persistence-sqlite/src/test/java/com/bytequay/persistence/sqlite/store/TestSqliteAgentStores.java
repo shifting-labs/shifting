@@ -1158,7 +1158,7 @@ class TestSqliteAgentStores
                 runtimeRegistry,
                 (worktree, query) -> "IDE unavailable in this storage test",
                 task -> "",
-                TaskToolCatalog.NONE,
+                TaskToolCatalog.builder().build(),
                 (task, turn, message) -> message,
                 clock,
                 Duration.ofMinutes(5),

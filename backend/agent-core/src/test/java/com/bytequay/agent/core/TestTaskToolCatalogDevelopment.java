@@ -55,12 +55,12 @@ class TestTaskToolCatalogDevelopment
         assertThat(offered.tools()).allMatch(Tool::subagents);
         assertThat(offered.instructions()).isEqualTo(bridge.instruction())
                 .contains("readyForDelivery=false", "automation settings control delivery", "explicit user restriction").doesNotContain("stopAfter");
-        assertThat(catalog.forSession("task-2", FULL, NO_APPROVALS)).isEqualTo(TaskToolCatalog.SessionTools.NONE);
+        assertThat(catalog.forSession("task-2", FULL, NO_APPROVALS)).isEqualTo(new TaskToolCatalog.SessionTools(ImmutableList.of(), ""));
         // A review reports nothing for delivery, and a one-shot helper gets no task tools.
         assertThat(catalog.forSession("task-1", new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false), NO_APPROVALS))
-                .isEqualTo(TaskToolCatalog.SessionTools.NONE);
+                .isEqualTo(new TaskToolCatalog.SessionTools(ImmutableList.of(), ""));
         assertThat(catalog.forSession("task-1", new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.TEXT_ONLY, false, false), NO_APPROVALS))
-                .isEqualTo(TaskToolCatalog.SessionTools.NONE);
+                .isEqualTo(new TaskToolCatalog.SessionTools(ImmutableList.of(), ""));
     }
 
     @Test

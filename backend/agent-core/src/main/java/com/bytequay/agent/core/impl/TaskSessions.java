@@ -184,7 +184,7 @@ public final class TaskSessions
         Agent agent = lanes.require(lane, plan.setup());
         try {
             Session session = resume.isPresent() ? agent.resumeSession(SessionRefs.api(resume.orElseThrow()), plan.options()) : agent.startSession(plan.options());
-            return new TaskSession(session, agent, lane, lanes, plan.key(), reusable);
+            return new TaskSession(session, agent, lane, plan.key(), reusable);
         }
         catch (AgentException failure) {
             throw new AgentUnavailableException(failure.getMessage(), failure);
@@ -276,16 +276,14 @@ public final class TaskSessions
         private final Session session;
         private final Agent agent;
         private final AgentLaneId lane;
-        private final AgentLanes lanes;
         private final Key key;
         private volatile boolean reusable;
 
-        TaskSession(Session session, Agent agent, AgentLaneId lane, AgentLanes lanes, Key key, boolean reusable)
+        TaskSession(Session session, Agent agent, AgentLaneId lane, Key key, boolean reusable)
         {
             this.session = requireNonNull(session, "session is null");
             this.agent = requireNonNull(agent, "agent is null");
             this.lane = requireNonNull(lane, "lane is null");
-            this.lanes = requireNonNull(lanes, "lanes is null");
             this.key = requireNonNull(key, "key is null");
             this.reusable = reusable;
         }

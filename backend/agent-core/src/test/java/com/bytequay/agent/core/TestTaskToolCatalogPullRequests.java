@@ -105,11 +105,11 @@ class TestTaskToolCatalogPullRequests
         for (SessionAccess access : SessionAccess.values()) {
             if (access.restricted()) {
                 assertThat(unavailable.forSession("task", new AgentPermissionScope(AgentPermissionPolicy.AUTO, access, false), failing()))
-                        .isEqualTo(TaskToolCatalog.SessionTools.NONE);
+                        .isEqualTo(new TaskToolCatalog.SessionTools(ImmutableList.of(), ""));
             }
         }
         assertThat(unavailable.forSession("task", new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true), failing()))
-                .isEqualTo(TaskToolCatalog.SessionTools.NONE);
+                .isEqualTo(new TaskToolCatalog.SessionTools(ImmutableList.of(), ""));
     }
 
     @Test

@@ -14,7 +14,6 @@
 package com.bytequay.agent.core.impl;
 
 import com.bytequay.agent.core.AgentConflictException;
-import com.bytequay.agent.core.AgentLanes;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.DevelopmentTurnOrigin;
 import com.bytequay.agent.core.TaskId;
@@ -337,7 +336,7 @@ class TestAgentRuntimeRegistry
 
         StubSession(String taskId, List<String> closed)
         {
-            super(mock(Session.class), mock(Agent.class), new AgentLaneId("codex"), mock(AgentLanes.class), KEY, false);
+            super(mock(Session.class), mock(Agent.class), new AgentLaneId("codex"), KEY, false);
             this.taskId = taskId;
             this.closed = closed;
         }

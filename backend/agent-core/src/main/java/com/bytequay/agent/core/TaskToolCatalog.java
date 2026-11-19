@@ -76,8 +76,6 @@ import static java.util.Objects.requireNonNull;
  */
 public final class TaskToolCatalog
 {
-    public static final TaskToolCatalog NONE = builder().build();
-
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final String NO_ARGUMENTS = json(ToolSchemas.object(ImmutableMap.of()));
     private static final String ISSUE_CONTEXT_DESCRIPTION = "Read this task's local source context: its accepted issue or ticket snapshot with cached observations, "
@@ -1048,8 +1046,6 @@ public final class TaskToolCatalog
      */
     public record SessionTools(List<Tool> tools, String instructions)
     {
-        public static final SessionTools NONE = new SessionTools(ImmutableList.of(), "");
-
         public SessionTools
         {
             tools = ImmutableList.copyOf(tools);

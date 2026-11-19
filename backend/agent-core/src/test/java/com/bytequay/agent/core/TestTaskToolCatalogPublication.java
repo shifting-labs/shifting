@@ -202,7 +202,7 @@ class TestTaskToolCatalogPublication
         for (SessionAccess access : SessionAccess.values()) {
             if (access != SessionAccess.FULL) {
                 assertThat(unresolvable.forSession("task", new AgentPermissionScope(AgentPermissionPolicy.AUTO, access, false, false), failing()))
-                        .isEqualTo(TaskToolCatalog.SessionTools.NONE);
+                        .isEqualTo(new TaskToolCatalog.SessionTools(ImmutableList.of(), ""));
             }
         }
         for (AgentPermissionPolicy policy : ImmutableList.of(AgentPermissionPolicy.CI_AUTOFIX, AgentPermissionPolicy.CHERRY_PICK)) {
@@ -210,7 +210,7 @@ class TestTaskToolCatalogPublication
                     .extracting(Tool::name).doesNotContain(TOOL_NAME, PUSH_TOOL_NAME, CLOSE_TOOL_NAME);
         }
         assertThat(unresolvable.forSession("review", new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false), failing()))
-                .isEqualTo(TaskToolCatalog.SessionTools.NONE);
+                .isEqualTo(new TaskToolCatalog.SessionTools(ImmutableList.of(), ""));
     }
 
     private TaskPublicationBridge.Prepared prepared(String description, String result, Optional<String> said, String authorizing)
