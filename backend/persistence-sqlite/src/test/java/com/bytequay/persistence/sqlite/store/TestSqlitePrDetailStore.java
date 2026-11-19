@@ -135,7 +135,7 @@ class TestSqlitePrDetailStore
     void recordsSuccessfulGroupValidationsIndependentlyAndDoesNotValidateLocalPatches()
     {
         StoredPrDetail original = detail(ImmutableList.of(remote(1, NOW)));
-        store.save(prId, original);
+        store.saveMetadata(prId, original);
         var originalTimes = store.findFreshness(prId);
 
         store.saveStatus(prId, original);
@@ -165,7 +165,7 @@ class TestSqlitePrDetailStore
     void readsCachedMetadataWithItsExactCredentialScopeAndPermission()
     {
         StoredPrDetail original = detail(ImmutableList.of(remote(1, NOW)));
-        store.save(prId, original);
+        store.saveCached(prId, original);
         store.setCredentialScope(prId, "7:hosting-account:70");
         var metadata = store.findMetadata(prId).orElseThrow();
         assertThat(metadata.raw()).isEqualTo(store.find(prId).orElseThrow().raw());
@@ -179,24 +179,24 @@ class TestSqlitePrDetailStore
     void readsOnlyRequestedCachedAuthorAvatars()
     {
         String avatar = "https://avatars.githubusercontent.com/u/123?v=4";
-        store.save(prId, avatarDetail(avatar));
-        store.save(prId + 100, avatarDetail("https://avatars.githubusercontent.com/u/456?v=4"));
+        store.saveCached(prId, avatarDetail(avatar));
+        store.saveCached(prId + 100, avatarDetail("https://avatars.githubusercontent.com/u/456?v=4"));
 
         assertThat(store.findAuthorAvatarUrls(ImmutableSet.of(prId, prId + 200)))
                 .containsExactlyEntriesOf(ImmutableMap.of(prId, avatar));
         assertThat(store.findAuthorAvatarUrls(ImmutableSet.of())).isEmpty();
 
-        store.save(prId, avatarDetail(null));
+        store.saveCached(prId, avatarDetail(null));
         assertThat(store.findAuthorAvatarUrls(ImmutableSet.of(prId))).isEmpty();
-        store.save(prId, avatarDetail(" "));
+        store.saveCached(prId, avatarDetail(" "));
         assertThat(store.findAuthorAvatarUrls(ImmutableSet.of(prId))).isEmpty();
     }
 
     @Test
     void readsOnlyRequestedCachedHeadCommits()
     {
-        store.save(prId, avatarDetail(null));
-        store.save(prId + 100, avatarDetail(null));
+        store.saveCached(prId, avatarDetail(null));
+        store.saveCached(prId + 100, avatarDetail(null));
 
         assertThat(store.findHeadShas(ImmutableSet.of(prId, prId + 200))).containsExactlyEntriesOf(ImmutableMap.of(prId, "a".repeat(40)));
         assertThat(store.findHeadShas(ImmutableSet.of())).isEmpty();
@@ -213,8 +213,8 @@ class TestSqlitePrDetailStore
     @Test
     void batchesCurrentPrStatesWithoutHydratingDiscussionOrChecks()
     {
-        store.save(prId, withTimeline(avatarDetail(null), new PrTimelineEvent(1L, "added_to_merge_queue", "me", NOW, null, Optional.empty())));
-        store.save(prId + 1, withTimeline(avatarDetail(null), new PrTimelineEvent(2L, "removed_from_merge_queue", "me", NOW, null, Optional.empty())));
+        store.saveCached(prId, withTimeline(avatarDetail(null), new PrTimelineEvent(1L, "added_to_merge_queue", "me", NOW, null, Optional.empty())));
+        store.saveCached(prId + 1, withTimeline(avatarDetail(null), new PrTimelineEvent(2L, "removed_from_merge_queue", "me", NOW, null, Optional.empty())));
         details.flush();
         RecordingStatementInspector.STATEMENTS.clear();
 
@@ -225,9 +225,9 @@ class TestSqlitePrDetailStore
         assertThat(RecordingStatementInspector.STATEMENTS).hasSize(2);
 
         StoredPrDetail first = store.find(prId).orElseThrow();
-        store.save(prId, withTimeline(first, new PrTimelineEvent(3L, "removed_from_merge_queue", "me", NOW, null, Optional.empty())));
+        store.saveCached(prId, withTimeline(first, new PrTimelineEvent(3L, "removed_from_merge_queue", "me", NOW, null, Optional.empty())));
         assertThat(store.findStates(ImmutableSet.of(prId)).get(prId).queued()).isFalse();
-        store.save(prId, withTimeline(store.find(prId).orElseThrow(), new PrTimelineEvent(4L, "added_to_merge_queue", "me", NOW.plusSeconds(1), null, Optional.empty())));
+        store.saveCached(prId, withTimeline(store.find(prId).orElseThrow(), new PrTimelineEvent(4L, "added_to_merge_queue", "me", NOW.plusSeconds(1), null, Optional.empty())));
         assertThat(store.findStates(ImmutableSet.of(prId)).get(prId).queued()).isTrue();
     }
 
@@ -235,7 +235,7 @@ class TestSqlitePrDetailStore
     @CsvSource({"open,false,false,open", "open,true,false,open", "closed,false,false,closed", "closed,false,true,merged", "merged,false,false,merged"})
     void readsCurrentPrStateAndDoesNotQueueCompletedPullRequests(String state, boolean draft, boolean merged, String expectedState)
     {
-        store.save(prId, withTimeline(avatarDetail(null), new PrTimelineEvent(1L, "added_to_merge_queue", "me", NOW, null, Optional.empty())));
+        store.saveCached(prId, withTimeline(avatarDetail(null), new PrTimelineEvent(1L, "added_to_merge_queue", "me", NOW, null, Optional.empty())));
         var header = details.findById(prId).orElseThrow();
         header.setState(state);
         header.setDraft(draft);
@@ -249,8 +249,8 @@ class TestSqlitePrDetailStore
     void batchesOnlyTheInputsNeededForChangedSinceRead()
     {
         StoredPrDetail value = withTimeline(avatarDetail(null), remote(1, NOW));
-        store.save(prId, value);
-        store.save(prId + 1, withTimeline(value, new PrTimelineEvent(2L, "committed", "me", NOW.plusSeconds(1), "Commit body", Optional.empty())));
+        store.saveCached(prId, value);
+        store.saveCached(prId + 1, withTimeline(value, new PrTimelineEvent(2L, "committed", "me", NOW.plusSeconds(1), "Commit body", Optional.empty())));
         var header = details.findById(prId).orElseThrow();
         header.setRequestedReviewers(ImmutableList.of("viewer"));
         details.saveAndFlush(header);
@@ -276,7 +276,7 @@ class TestSqlitePrDetailStore
     {
         PrActivitySummary expected = new PrActivitySummary("labeled", Optional.of("maintainer"), NOW.plusSeconds(1),
                 Optional.empty(), Optional.of("stale-ignore"), Optional.empty(), Optional.empty(), Optional.empty(), OptionalInt.empty());
-        store.save(prId, detail(ImmutableList.of(
+        store.saveCached(prId, detail(ImmutableList.of(
                 remote(1, NOW),
                 new PrTimelineEvent(2L, "labeled", "maintainer", NOW.plusSeconds(1), null, PrTimelinePayload.builder().label("stale-ignore").build(), Optional.empty()),
                 new PrTimelineEvent(3L, "mentioned", "viewer", NOW.plusSeconds(2), null, Optional.empty()),
@@ -285,7 +285,7 @@ class TestSqlitePrDetailStore
                 remote(6, null))));
         store.recordLocalTimelineEvent(hostingRepositoryId, PULL_REQUEST.number(),
                 new PrTimelineEvent(null, "ci_autofix", "viewer", NOW.plusSeconds(5), "local work", Optional.of("local:activity")));
-        store.save(prId + 100, detail(remote(7, NOW.plusSeconds(6))));
+        store.saveCached(prId + 100, detail(remote(7, NOW.plusSeconds(6))));
 
         assertThat(store.findLatestActivities(ImmutableSet.of(prId, prId + 200)))
                 .containsExactlyEntriesOf(ImmutableMap.of(prId, expected));
@@ -297,7 +297,7 @@ class TestSqlitePrDetailStore
     void usesTheLatestInlineReplyActorTimeTextAndLine()
     {
         PrTimelineComment reply = new PrTimelineComment(11L, "replier", null, false, NOW.plusSeconds(3), "  reply body\n", null, null, 10L, ImmutableList.of());
-        store.save(prId, detail(ImmutableList.of(
+        store.saveCached(prId, detail(ImmutableList.of(
                 new PrTimelineEvent(10L, "review_thread", "root-author", NOW, null,
                         PrTimelinePayload.builder().path("src/Writer.java").originalLine(214).comments(ImmutableList.of(reply)).build(), Optional.empty()),
                 remote(12, NOW.plusSeconds(2)))));
@@ -311,7 +311,7 @@ class TestSqlitePrDetailStore
     void quotesTheStartOfALongComment()
     {
         String body = "x".repeat(1000);
-        store.save(prId, detail(new PrTimelineEvent(1L, "commented", "reviewer", NOW, body, Optional.empty())));
+        store.saveCached(prId, detail(new PrTimelineEvent(1L, "commented", "reviewer", NOW, body, Optional.empty())));
 
         assertThat(store.findLatestActivities(ImmutableSet.of(prId)).get(prId).excerpt()).contains("x".repeat(800) + "…");
         assertThat(PrActivitySummary.excerpt(" \n ")).isEmpty();
@@ -321,12 +321,12 @@ class TestSqlitePrDetailStore
     @Test
     void readsCommitsAfterEachPullRequestsOwnInstantNewestFirst()
     {
-        store.save(prId, detail(ImmutableList.of(
+        store.saveCached(prId, detail(ImmutableList.of(
                 commit(1, "aaa", "Old work", NOW),
                 commit(2, "bbb", "Map CommitFailedException\n\nLonger explanation", NOW.plusSeconds(10)),
                 commit(3, "ccc", "Add a conflict test", NOW.plusSeconds(20)),
                 remote(4, NOW.plusSeconds(30)))));
-        store.save(prId + 100, detail(commit(5, "ddd", "Elsewhere", NOW.plusSeconds(20))));
+        store.saveCached(prId + 100, detail(commit(5, "ddd", "Elsewhere", NOW.plusSeconds(20))));
 
         assertThat(store.findCommitsAfter(ImmutableMap.of(prId, NOW.plusSeconds(5), prId + 100, NOW.plusSeconds(25)))).containsExactlyEntriesOf(ImmutableMap.of(prId,
                 ImmutableList.of(
@@ -338,7 +338,7 @@ class TestSqlitePrDetailStore
     @Test
     void readsCheckRunsForEveryRequestedPullRequest()
     {
-        store.save(prId, detail(ImmutableList.of(), ImmutableList.of(
+        store.saveCached(prId, detail(ImmutableList.of(), ImmutableList.of(
                 new PrCheckRunState(1L, "ci / test", "completed", "failure", null, "check_run", NOW, NOW),
                 new PrCheckRunState(2L, "ci / lint", "completed", "success", null, "check_run", NOW, NOW))));
 
@@ -352,8 +352,8 @@ class TestSqlitePrDetailStore
     @Test
     void keepsReviewVerdictsAndRequestRecipientsWithTheirOwnEvents()
     {
-        store.save(prId, detail(new PrTimelineEvent(1L, "reviewed", "reviewer", NOW, null, PrTimelinePayload.builder().state("APPROVED").build(), Optional.empty())));
-        store.save(prId + 1, detail(new PrTimelineEvent(2L, "review_requested", "maintainer", NOW, null,
+        store.saveCached(prId, detail(new PrTimelineEvent(1L, "reviewed", "reviewer", NOW, null, PrTimelinePayload.builder().state("APPROVED").build(), Optional.empty())));
+        store.saveCached(prId + 1, detail(new PrTimelineEvent(2L, "review_requested", "maintainer", NOW, null,
                 PrTimelinePayload.builder().requestedReviewer("viewer").build(), Optional.empty())));
 
         assertThat(store.findLatestActivities(ImmutableSet.of(prId, prId + 1))).containsExactlyInAnyOrderEntriesOf(ImmutableMap.of(
@@ -366,7 +366,7 @@ class TestSqlitePrDetailStore
     @Test
     void latestActivitiesSeekEachPullRequestInsteadOfScanningLocalEventKeys()
     {
-        store.save(prId, detail(remote(1, NOW)));
+        store.saveCached(prId, detail(remote(1, NOW)));
         timeline.flush();
         RecordingStatementInspector.STATEMENTS.clear();
 
@@ -384,14 +384,14 @@ class TestSqlitePrDetailStore
     @Test
     void recordsOneLocalEventAndPreservesItAcrossFullRefreshes()
     {
-        store.save(prId, detail(remote(1, NOW.plusSeconds(2))));
+        store.saveCached(prId, detail(remote(1, NOW.plusSeconds(2))));
         PrTimelineEvent local = new PrTimelineEvent(null, "ci_autofix", "author", NOW.plusSeconds(1), "verified push facts", Optional.of("ci-autofix:run:attempt:sha"));
 
         assertThat(store.recordLocalTimelineEvent(hostingRepositoryId, PULL_REQUEST.number(), local)).isEqualTo(local);
         assertThat(store.recordLocalTimelineEvent(hostingRepositoryId, PULL_REQUEST.number(), local)).isEqualTo(local);
         assertThat(timeline.count()).isEqualTo(2);
 
-        store.save(prId, detail(remote(2, NOW.plusSeconds(3))));
+        store.saveCached(prId, detail(remote(2, NOW.plusSeconds(3))));
 
         assertThat(store.find(prId).orElseThrow().timeline())
                 .extracting(PrTimelineEvent::localEventKey)
@@ -415,7 +415,7 @@ class TestSqlitePrDetailStore
     {
         PrTimelineEvent remoteNanos = remote(1, NOW.plusNanos(1));
         PrTimelineEvent remoteMicros = remote(2, NOW.plusNanos(123_001_000));
-        store.save(prId, detail(ImmutableList.of(remoteMicros, remoteNanos)));
+        store.saveCached(prId, detail(ImmutableList.of(remoteMicros, remoteNanos)));
         PrTimelineEvent localSecond = new PrTimelineEvent(null, "ci_autofix", "author", NOW, "started", Optional.of("ci-autofix:precision:second"));
         PrTimelineEvent localMillis = new PrTimelineEvent(
                 null, "ci_autofix", "author", NOW.plusMillis(123), "finished", Optional.of("ci-autofix:precision:millis"));
@@ -429,16 +429,16 @@ class TestSqlitePrDetailStore
     void savesPatchedCachedTimelineWithoutReinsertingLocalEvents()
     {
         PrTimelineEvent first = remote(1, NOW);
-        store.save(prId, detail(first));
+        store.saveCached(prId, detail(first));
         PrTimelineEvent local = new PrTimelineEvent(null, "ci_autofix", "author", NOW.plusSeconds(1), "verified push facts", Optional.of("ci-autofix:patch:sha"));
         store.recordLocalTimelineEvent(hostingRepositoryId, PULL_REQUEST.number(), local);
 
         StoredPrDetail cached = store.find(prId).orElseThrow();
         PrTimelineEvent second = remote(2, NOW.plusSeconds(2));
-        store.save(prId, withTimeline(cached, second));
+        store.saveCached(prId, withTimeline(cached, second));
         StoredPrDetail patched = store.find(prId).orElseThrow();
         PrTimelineEvent third = remote(3, NOW.plusSeconds(3));
-        store.save(prId, withTimeline(patched, third));
+        store.saveCached(prId, withTimeline(patched, third));
 
         assertThat(store.find(prId).orElseThrow().timeline())
                 .extracting(PrTimelineEvent::remoteId)
@@ -451,7 +451,7 @@ class TestSqlitePrDetailStore
     @Test
     void storesTheGitHubStatusEtags()
     {
-        store.save(prId, detail(remote(1, NOW)));
+        store.saveCached(prId, detail(remote(1, NOW)));
         store.updateStatusEtags(prId, Optional.of("\"checks-1\""), Optional.of("\"statuses-1\""));
 
         assertThat(store.findCheckRunsEtag(prId)).contains("\"checks-1\"");
@@ -461,7 +461,7 @@ class TestSqlitePrDetailStore
     @Test
     void forgetsDiscussionEtagsWithAnInvalidatedDetailEtag()
     {
-        store.save(prId, detail(remote(1, NOW)));
+        store.saveCached(prId, detail(remote(1, NOW)));
         store.updateDiscussionEtags(prId, ImmutableMap.of("timeline", "\"timeline-1\""));
 
         assertThat(store.findDiscussionEtags(prId)).containsExactly(Map.entry("timeline", "\"timeline-1\""));
@@ -483,7 +483,7 @@ class TestSqlitePrDetailStore
                 ImmutableList.of(),
                 ImmutableList.of(), false);
 
-        store.save(prId, detail);
+        store.saveCached(prId, detail);
 
         assertThat(store.find(prId).orElseThrow().raw().requestedReviewerCount()).isEqualTo(2);
         assertThat(jdbc.queryForList("SELECT name FROM pragma_table_info('pr_detail')", String.class))
@@ -501,7 +501,7 @@ class TestSqlitePrDetailStore
                 ImmutableList.of(comment),
                 ImmutableList.of(new PrCheckRunState(1L, "build", "completed", "success", null, "check_run", null, null)),
                 ImmutableList.of(), false);
-        store.save(prId, original);
+        store.saveCached(prId, original);
         PrCheckRunState completedCheck = new PrCheckRunState(2L, "test", "completed", "failure", null, "check_run", NOW.plusSeconds(10), NOW.plusSeconds(30));
         StoredPrDetail status = new StoredPrDetail(
                 new PrRawDetail(null, null, null, null, null, null, null, null, "body", ImmutableList.of(), null, ImmutableList.of(), null, false, false, "dirty", 1, 1, 1, 0,
@@ -544,7 +544,7 @@ class TestSqlitePrDetailStore
                 ImmutableList.of("checks"),
                 true);
 
-        store.save(prId, detail);
+        store.saveCached(prId, detail);
 
         StoredPrDetail restored = store.find(prId).orElseThrow();
         assertThat(restored.raw().baseRef()).isEqualTo("main");
@@ -565,7 +565,7 @@ class TestSqlitePrDetailStore
     @Test
     void refreshKeepsRowIdentityAndSweepsWhatGitHubDropped()
     {
-        store.save(prId, detail(
+        store.saveCached(prId, detail(
                 ImmutableList.of(review(11L, "alice", "lgtm"), review(12L, "bob", "nit")),
                 ImmutableList.of(new PrCheckRunState(21L, "build", "completed", "success", null, "check_run", null, null),
                         new PrCheckRunState(22L, "test", "completed", "failure", null, "check_run", null, null))));
@@ -576,7 +576,7 @@ class TestSqlitePrDetailStore
                 .getId();
 
         // GitHub now reports only alice's review, with an edited body, and only the build check.
-        store.save(prId, detail(
+        store.saveCached(prId, detail(
                 ImmutableList.of(review(11L, "alice", "still lgtm")),
                 ImmutableList.of(new PrCheckRunState(21L, "build", "completed", "success", null, "check_run", null, null))));
 
@@ -592,7 +592,7 @@ class TestSqlitePrDetailStore
     @Test
     void refreshKeepsRowsWhoseSourceSectionWasUnavailable()
     {
-        store.save(prId, partial(
+        store.saveCached(prId, partial(
                 ImmutableList.of(review(11L, "alice", "lgtm")),
                 ImmutableList.of(new PrCheckRunState(21L, "build", "completed", "success", null, "check_run", null, null)),
                 ImmutableList.of(remote(31, NOW)),
@@ -600,7 +600,7 @@ class TestSqlitePrDetailStore
 
         // Each failed source arrives as an empty list, which is indistinguishable
         // from "GitHub reports none" — sweeping on it would erase real rows.
-        store.save(prId, partial(
+        store.saveCached(prId, partial(
                 ImmutableList.of(),
                 ImmutableList.of(),
                 ImmutableList.of(),
@@ -620,7 +620,7 @@ class TestSqlitePrDetailStore
         var job = new PrCheckRunState(21L, "build", "completed", "success", null, "job", null, null);
         var failedPipeline = new PrCheckRunState(null, "Pipeline #9", "completed", "failure", null, "status", null, null);
         var passedPipeline = new PrCheckRunState(null, "Pipeline #10", "completed", "success", null, "status", null, null);
-        store.save(prId, detail(ImmutableList.of(), ImmutableList.of(job)));
+        store.saveCached(prId, detail(ImmutableList.of(), ImmutableList.of(job)));
         var freshness = store.findFreshness(prId);
         store.saveStatus(prId, partial(ImmutableList.of(), ImmutableList.of(job, failedPipeline), ImmutableList.of(), ImmutableList.of(StoredPrDetail.CHECKS)));
 
@@ -644,12 +644,12 @@ class TestSqlitePrDetailStore
                         null, null, null, null, null, null, false, false,
                         ImmutableList.of(), ImmutableList.of()),
                 Optional.empty());
-        store.save(prId, detail(ImmutableList.of(comment, commit)));
+        store.saveCached(prId, detail(ImmutableList.of(comment, commit)));
         Map<String, Long> rowIds = timeline.findByPrIdOrderByTimestampAscIdAsc(prId).stream()
                 .collect(toImmutableMap(row -> row.getEvent(), row -> row.getId()));
 
         // A second refresh returns the same two events; neither row should be recreated.
-        store.save(prId, detail(ImmutableList.of(comment, commit)));
+        store.saveCached(prId, detail(ImmutableList.of(comment, commit)));
 
         assertThat(timeline.findByPrIdOrderByTimestampAscIdAsc(prId))
                 .hasSize(2)

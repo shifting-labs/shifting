@@ -410,13 +410,16 @@ final class CiAutofixE2eHarness
         entity.setSyncedAt(clock.instant());
         entity.setHeadRef(E2eGitRepository.HEAD_REF);
         long prId = pullRequests.saveAndFlush(entity).getId();
-        details.save(prId, new StoredPrDetail(
+        StoredPrDetail detail = new StoredPrDetail(
                 new PrRawDetail(null, null, null, null, null, null, null, null, "body", ImmutableList.of(), null, ImmutableList.of(), null, false, true, "clean", 1, 1, 1, 0,
                         ImmutableList.of(), repository.initialHeadSha(), E2eGitRepository.HEAD_REF, null),
                 ImmutableList.of(),
                 ImmutableList.of(),
                 ImmutableList.of(),
-                ImmutableList.of(), false));
+                ImmutableList.of(), false);
+        details.saveMetadata(prId, detail);
+        details.saveDiscussion(prId, detail, detail.raw().updatedAt());
+        details.saveStatus(prId, detail);
         return prId;
     }
 

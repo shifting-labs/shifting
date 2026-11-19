@@ -90,7 +90,6 @@ class TestSqlitePrDetailCredentialScope
         store.saveDiscussion(prId, detail(), NOW);
         store.saveStatus(prId, detail());
         store.saveCached(prId, detail());
-        store.save(prId, detail());
         entities.flush();
         entities.clear();
 
@@ -102,7 +101,7 @@ class TestSqlitePrDetailCredentialScope
     void clearingRemoteDataKeepsLocalTimelineDraftAndViewState()
     {
         long prId = request();
-        store.save(prId, detail());
+        store.saveCached(prId, detail());
         store.setCredentialScope(prId, "github-global:old-revision");
         PrTimelineEvent local = new PrTimelineEvent(null, "commented", "alice", NOW, "local action", Optional.of("local-action"));
         timeline.saveAndFlush(new PrTimelineEntity().updateFrom(prId, local));

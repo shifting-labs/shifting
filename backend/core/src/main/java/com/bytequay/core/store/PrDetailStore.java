@@ -87,8 +87,6 @@ public interface PrDetailStore
     /** The ETag each REST discussion source last answered with, keyed by the source name the GitHub client chose. */
     Map<String, String> findDiscussionEtags(long prId);
 
-    void save(long prId, StoredPrDetail detail);
-
     /** Applies locally known changes without claiming any remote group was validated. */
     void saveCached(long prId, StoredPrDetail detail);
 

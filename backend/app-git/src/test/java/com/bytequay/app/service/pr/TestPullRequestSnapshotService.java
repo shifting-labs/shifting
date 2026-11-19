@@ -163,7 +163,6 @@ class TestPullRequestSnapshotService
 
         verify(details).saveDiscussion(1L, fetched, sourceAt);
         verify(details).setCredentialScope(1L, route.scope());
-        verify(details, never()).save(anyLong(), any());
         verify(details, never()).saveStatus(anyLong(), any());
     }
 

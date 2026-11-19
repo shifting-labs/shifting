@@ -115,8 +115,6 @@ public class PrDetailEntity
 
     private String credentialScope;
 
-    private String etag;
-
     @Column(name = "check_runs_etag")
     private String checkRunsEtag;
 

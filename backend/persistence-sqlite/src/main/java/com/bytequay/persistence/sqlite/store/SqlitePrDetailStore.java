@@ -359,19 +359,6 @@ public class SqlitePrDetailStore
 
     @Override
     @Transactional
-    public void save(long prId, StoredPrDetail detail)
-    {
-        saveCached(prId, detail);
-        PrDetailEntity entity = detailRepo.findById(prId).orElseThrow();
-        entity.setMetadataValidatedAt(Instant.now());
-        markDiscussionValidated(entity, detail, detail.raw().updatedAt());
-        if (detail.checkRunsComplete()) {
-            entity.setChecksValidatedAt(Instant.now());
-        }
-    }
-
-    @Override
-    @Transactional
     public void saveMetadata(long prId, StoredPrDetail detail)
     {
         boolean headChanged = detailRepo.findById(prId).filter(entity -> !Objects.equals(entity.getHeadSha(), detail.raw().headSha())).isPresent();
@@ -433,7 +420,6 @@ public class SqlitePrDetailStore
     {
         requireNonNull(etag, "etag is null");
         detailRepo.findById(prId).ifPresent(detail -> {
-            detail.setEtag(etag.orElse(null));
             if (etag.isEmpty()) {
                 detail.setMetadataValidatedAt(null);
                 detail.setDiscussionValidatedAt(null);
