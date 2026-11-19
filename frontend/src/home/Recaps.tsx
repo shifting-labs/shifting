@@ -36,7 +36,7 @@ const MAX_EFFORT = 14;
 const KINDS: Record<RecapLineDto['kind'], { icon: LucideIcon; name: string; label: string; tip: string }> = {
   shipped: { icon: GitMerge, name: 'Shipped', label: 'shipped', tip: 'Your change merged' },
   unblocked: { icon: UserRoundCheck, name: 'Unblocked', label: 'unblocked', tip: 'Someone could go on: their pull request merged after your review, or an agent after your answer' },
-  learned: { icon: Lightbulb, name: 'Learned', label: 'learned', tip: 'A lesson kept' },
+  learned: { icon: Lightbulb, name: 'Learned', label: 'learned', tip: 'A lesson kept, or a first step in an area' },
   closed: { icon: CheckCheck, name: 'Closed', label: 'closed', tip: 'A task, work item or issue finished' },
 };
 

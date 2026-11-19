@@ -33,6 +33,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -64,6 +65,39 @@ class TestGainLog
 
         // A gain placed in no area counts for its repository; one that belongs to no repository has nothing to strengthen.
         verify(store, times(1)).saveAll(ImmutableList.of(new GainRecord("owner/repo:plugin/storage", shipped), new GainRecord("owner/repo", learned)));
+    }
+
+    @Test
+    void makesTheFirstStepIntoAnAreaNoKeptGainReachedALearnedGain()
+    {
+        ImmutableList<Activity> window = ImmutableList.of(
+                activity(Activity.Verb.READ, "owner/repo#1", 1),
+                activity(Activity.Verb.COMMENTED, "owner/repo#2", 2),
+                activity(Activity.Verb.APPROVED, "owner/repo#3", 3),
+                activity(Activity.Verb.COMMENTED, "owner/repo#4", 4),
+                activity(Activity.Verb.LESSON_KEPT, "memory:m1", 5),
+                activity(Activity.Verb.COMMENTED, "owner/repo#6", 6),
+                activity(Activity.Verb.COMMENTED, "owner/repo#7", 7));
+        ImmutableMap<String, String> areas = ImmutableMap.<String, String>builder()
+                .put("owner/repo#1", "owner/repo:plugin/storage").put("owner/repo#2", "owner/repo:plugin/storage").put("owner/repo#3", "owner/repo:plugin/storage")
+                .put("owner/repo#4", "owner/repo:plugin/catalog").put("memory:m1", "owner/repo:docs").put("owner/repo#6", "owner/repo:docs")
+                .put("owner/repo#7", "owner/repo")
+                .buildOrThrow();
+        // The catalog has an older merge and docs a kept lesson, so neither is new; being asked about the whole repository leaves it new.
+        ImmutableList<GainRecord> kept = ImmutableList.of(
+                new GainRecord("owner/repo:plugin/catalog", gain(Gain.Kind.SHIPPED, "owner/repo#9", 0)),
+                new GainRecord("owner/repo:docs", gain(Gain.Kind.LEARNED, "memory:m1", 5)),
+                new GainRecord("owner/repo", gain(Gain.Kind.ASKED, "owner/repo#8", 0)));
+
+        ImmutableList<GainRecord> firsts = ImmutableList.copyOf(GainLog.firsts(window, areas, kept));
+
+        assertThat(firsts).containsExactly(
+                new GainRecord("owner/repo:plugin/storage", new Gain(Gain.Kind.LEARNED, NOW.plusSeconds(2), "owner/repo#2", "First step in plugin/storage",
+                        Optional.of("owner/repo"), 1, Optional.empty(), Optional.empty())),
+                new GainRecord("owner/repo", new Gain(Gain.Kind.LEARNED, NOW.plusSeconds(7), "owner/repo#7", "First step in owner/repo", Optional.of("owner/repo"), 1,
+                        Optional.empty(), Optional.empty())));
+        // Once kept, each is found again as it was.
+        assertThat(GainLog.firsts(window, areas, ImmutableList.<GainRecord>builder().addAll(kept).addAll(firsts).build())).isEqualTo(firsts);
     }
 
     @Test
@@ -101,5 +135,15 @@ class TestGainLog
         verify(store, times(2)).saveAll(ImmutableList.of(new GainRecord("owner/repo:plugin/catalog",
                 new Gain(Gain.Kind.ASKED, NOW, "owner/repo#48", "Bound the catalog cache", Optional.of("owner/repo"), 1, Optional.empty(), Optional.of("riley")))));
         verify(store, times(1)).saveAll(ImmutableList.of(new GainRecord("owner/repo:plugin/storage", old)));
+    }
+
+    private static Activity activity(Activity.Verb verb, String subject, int second)
+    {
+        return new Activity(verb + ":" + subject, NOW.plusSeconds(second), verb, Optional.of("owner/repo"), subject, "Change " + subject);
+    }
+
+    private static Gain gain(Gain.Kind kind, String subject, int second)
+    {
+        return new Gain(kind, NOW.plusSeconds(second), subject, "Change " + subject, Optional.of("owner/repo"), 1, Optional.empty(), Optional.empty());
     }
 }

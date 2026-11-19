@@ -106,6 +106,8 @@ class TestAgendaRecaps
                 record("owner/repo", Gain.Kind.CLOSED, "work:w8", "2026-11-10T10:00", 1),
                 record(CATALOG, Gain.Kind.UNBLOCKED, "owner/repo#34", "2026-11-11T10:00", 5),
                 record("owner/repo", Gain.Kind.LEARNED, "memory:1", "2026-11-12T10:00", 1),
+                // A first step is learned too, but it has no lesson to show.
+                record("owner/repo", Gain.Kind.LEARNED, "owner/repo#40", "2026-11-12T11:00", 1),
                 record(STORAGE, Gain.Kind.SHIPPED, "owner/repo#12", "2026-11-13T10:00", 9),
                 record(STORAGE, Gain.Kind.SHIPPED, "owner/repo#13", "2026-11-16T10:00", 3)));
 
@@ -119,6 +121,7 @@ class TestAgendaRecaps
         assertThat(week.milestones()).extracting(AgendaRecaps.Milestone::kind, AgendaRecaps.Milestone::area).containsExactly(
                 tuple("regular", STORAGE), tuple("story", STORAGE), tuple("first-gain", CATALOG), tuple("first-gain", "owner/repo"));
         assertThat(week.lesson()).map(AgendaRecaps.Lesson::ref).contains("pr:owner/repo#41");
+        assertThat(week.lesson()).map(AgendaRecaps.Lesson::text).contains("Title of memory:1");
 
         // A later day of the same week has looked back already; the week so far holds what it finished up to now.
         today("2026-11-17", pick(41, "open", Optional.empty()));

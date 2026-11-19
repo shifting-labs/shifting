@@ -46,7 +46,7 @@ public record Gain(Kind kind, Instant at, String subject, String title, Optional
         SHIPPED,
         /** Someone else's change merged after the user's review, or the user merged it; or an agent went on after the user's answer. */
         UNBLOCKED,
-        /** A lesson kept for agents. */
+        /** A lesson kept for agents, or the user's first action in an area. */
         LEARNED,
         /** A task, work item or issue finished. */
         CLOSED,

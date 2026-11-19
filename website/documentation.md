@@ -240,7 +240,8 @@ list uses no model. It never writes to GitHub or starts work on its own.
   once its pull request merges. Small finishes show as a line; larger ones as a
   card, the largest with their story.
 - Letting a waiting agent go on, by allowing what it asked or answering its
-  question, counts as **Unblocked**, at effort 1.
+  question, counts as **Unblocked**. Your first step in an area new to you
+  counts as **Learned**. Each is effort 1.
 - **Growth**, from Lately's header, shows each area's effort week by week. An
   area is Contributor at 10, Regular at 40, and Go-to at 120 once three or more
   people asked you for reviews there in 90 days. Medals mark firsts and levels.

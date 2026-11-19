@@ -737,7 +737,8 @@ failure that a detail refresh saw while the pull request was open, so it is
 kept with the pull request; no provider keeps that history. A permanent gain log
 keeps one record per finished item with its main area, so mastery, levels and
 milestones outlive the ledger. An answer that let an agent go on is an
-unblocked gain that earns 1. Growth is recomputed from that log on every
+unblocked gain, and the first action in an area no kept gain reached before is
+a learned one; both earn 1. Growth is recomputed from that log on every
 read. Go-to also needs review requests from three people in 90 days, and each
 kept ask records whose change asked.
 

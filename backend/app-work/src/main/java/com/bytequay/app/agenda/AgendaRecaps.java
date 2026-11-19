@@ -237,7 +237,8 @@ public class AgendaRecaps
         Map<String, String> open = new HashMap<>();
         today.items().stream().filter(item -> item.status().equals("open")).forEach(item -> item.target().repo().ifPresent(repo -> open.putIfAbsent(repo, item.ref())));
         return Lists.reverse(records).stream()
-                .filter(record -> record.gain().kind() == Gain.Kind.LEARNED)
+                // A first step in an area is learned too, but only a kept lesson has words to show.
+                .filter(record -> record.gain().kind() == Gain.Kind.LEARNED && record.gain().subject().startsWith("memory:"))
                 .flatMap(record -> record.gain().repository().map(open::get).map(ref -> new Lesson(record.gain().title(), record.gain().at(), ref)).stream())
                 .findFirst();
     }
