@@ -14,6 +14,7 @@
 package com.bytequay.persistence.sqlite.store;
 
 import com.bytequay.agent.core.AgentAttention;
+import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.store.AgentAttentionStore;
@@ -74,6 +75,16 @@ public class SqliteAgentAttentionStore
                         .filter(row -> !listed.contains(row.getTaskId())))
                 .sorted(comparing(AgentAttentionHead::getOccurredAt, reverseOrder()).thenComparing(AgentAttentionHead::getTaskId))
                 .limit(limit).map(row -> head(row, AgentAttention.Kind.RESULT)).collect(toImmutableList());
+    }
+
+    @Override
+    public List<AgentAttention> answered(Set<String> workspaceIds, Instant since)
+    {
+        if (workspaceIds.isEmpty()) {
+            return ImmutableList.of();
+        }
+        return repository.answered(workspaceIds, AgentEventPayload.ApprovalOutcome.ALLOWED, since).stream()
+                .map(row -> head(row, AgentAttention.Kind.DECISION)).collect(toImmutableList());
     }
 
     private static AgentAttention head(AgentAttentionHead row, AgentAttention.Kind kind)

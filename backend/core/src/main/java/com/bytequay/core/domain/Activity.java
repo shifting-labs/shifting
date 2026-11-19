@@ -63,6 +63,8 @@ public record Activity(String key, Instant at, Verb verb, Optional<String> repos
         LESSON_KEPT,
         /** Someone else asked the user to review their pull request. */
         ASKED,
+        /** Allowed or answered what one of the user's agents asked, so it could go on. */
+        ANSWERED,
         /** One of the day's picks finished, by the user's mark or by what happened to it. */
         PICK_FINISHED,
         /** Opened one of the day's picks: a weak signal of interest. */

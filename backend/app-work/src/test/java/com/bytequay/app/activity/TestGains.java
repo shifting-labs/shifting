@@ -55,6 +55,8 @@ class TestGains
         when(pullRequests.findCheckRepairs(12)).thenReturn(ImmutableList.of(NOW.minus(Duration.ofDays(2))));
         ActivityStore activities = mock(ActivityStore.class);
         when(activities.since(any())).thenReturn(ImmutableList.of(
+                activity(Activity.Verb.ANSWERED, "task:7f3c", "Add a cache", 5),
+                activity(Activity.Verb.ANSWERED, "task:7f3c", "Add a cache", 4),
                 activity(Activity.Verb.APPROVED, "owner/repo#34", "Route reads by client tags", 3),
                 activity(Activity.Verb.REVIEWED, "owner/repo#35", "Fix the cache key for views", 2),
                 activity(Activity.Verb.LESSON_KEPT, "memory:m1", "Read snapshot ids from committed metadata", 2),
@@ -75,7 +77,9 @@ class TestGains
                 new Gain(Gain.Kind.SHIPPED, NOW.minus(Duration.ofDays(1)), "owner/repo#12", "Expose snapshot id in table metadata", Optional.of("owner/repo"), 3 + 2 + 2 + 1,
                         Optional.of(new Gain.Facts(640, 11, 2, 1)), Optional.empty()),
                 new Gain(Gain.Kind.LEARNED, NOW.minus(Duration.ofDays(2)), "memory:m1", "Read snapshot ids from committed metadata", Optional.of("owner/repo"), 1,
-                        Optional.empty(), Optional.empty()));
+                        Optional.empty(), Optional.empty()),
+                // An agent the user let go on is unblocked once, from the latest answer; a pick's feedback is no gain.
+                new Gain(Gain.Kind.UNBLOCKED, NOW.minus(Duration.ofDays(4)), "task:7f3c", "Add a cache", Optional.of("owner/repo"), 1, Optional.empty(), Optional.empty()));
     }
 
     @Test

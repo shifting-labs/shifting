@@ -41,7 +41,8 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * What the user's finished work gave, read from the activity ledger and sized by the effort behind it. Only finished facts count: a
- * merged change, a review whose change merged, a kept lesson, a finished task, work item or issue. Opening and reading never do.
+ * merged change, a review whose change merged, an answer an agent went on with, a kept lesson, a finished task, work item or issue.
+ * Opening and reading never do.
  */
 @Service
 public class Gains
@@ -66,6 +67,7 @@ public class Gains
     {
         Optional<String> viewer = credentials.cachedLogin();
         Set<String> reviewed = new HashSet<>();
+        Set<String> answered = new HashSet<>();
         List<Gain> gains = new ArrayList<>();
         for (Activity activity : Lists.reverse(activities.since(clock.instant().minus(window)))) {
             Optional<Gain> gain = switch (activity.verb()) {
@@ -73,6 +75,8 @@ public class Gains
                 // A pull request reviewed several times is one gain, from its latest review.
                 case APPROVED, CHANGES_REQUESTED, REVIEWED -> reviewed.add(activity.subject()) ? review(activity, viewer) : Optional.empty();
                 case MERGED -> merged(activity, viewer);
+                // An agent the user let go on is unblocked, once per task, from the latest answer.
+                case ANSWERED -> answered.add(activity.subject()) ? Optional.of(plain(activity, Gain.Kind.UNBLOCKED)) : Optional.empty();
                 case LESSON_KEPT -> Optional.of(plain(activity, Gain.Kind.LEARNED));
                 case TASK_DONE, WORK_DONE, CLOSED -> Optional.of(plain(activity, Gain.Kind.CLOSED));
                 case READ, OPENED, EDITED, PROMPTED, PUSHED, COMMENTED, ASKED, PICK_FINISHED, PICK_OPENED -> Optional.empty();

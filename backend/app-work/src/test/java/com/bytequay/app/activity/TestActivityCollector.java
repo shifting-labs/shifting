@@ -13,6 +13,10 @@
  */
 package com.bytequay.app.activity;
 
+import com.bytequay.agent.core.AgentAttention;
+import com.bytequay.agent.core.AgentEventPayload;
+import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.store.AgentAttentionStore;
 import com.bytequay.app.config.WriteVersion;
 import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.done.DoneService;
@@ -34,6 +38,7 @@ import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.RecentStore;
 import com.bytequay.core.store.WorkspaceStore;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockMakers;
 
@@ -48,6 +53,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -90,10 +96,15 @@ class TestActivityCollector
         when(pullRequests.findDashboardVisible()).thenReturn(dashboard);
         CredentialService credentials = mock(CredentialService.class);
         when(credentials.cachedLogin()).thenReturn(Optional.of("you"));
+        // The user allowed what one of their agents asked; a rule's allow never reaches the collector.
+        TaskId task = new TaskId(UUID.fromString("7f3c0000-0000-4000-8000-000000000001"));
+        AgentAttentionStore agents = mock(AgentAttentionStore.class);
+        when(agents.answered(any(), any())).thenReturn(ImmutableList.of(new AgentAttention("a1", AgentAttention.Kind.DECISION, "ws-1", task, Optional.empty(),
+                "Add a cache", NOW.minusSeconds(60), Optional.empty(), Optional.of(NOW), Optional.of(AgentEventPayload.ApprovalOutcome.ALLOWED))));
         MemoryActivities activities = new MemoryActivities();
         activities.saveAll(ImmutableList.of(new Activity("READ:pr:9@2026-08-01", NOW.minus(ActivityCollector.KEPT).minusSeconds(1), Activity.Verb.READ, Optional.empty(),
                 "pr:9", "Old")));
-        ActivityCollector collector = new ActivityCollector(recent, memories, pullRequests, workspaces, done, credentials, activities, new WriteVersion(),
+        ActivityCollector collector = new ActivityCollector(recent, memories, pullRequests, workspaces, done, agents, credentials, activities, new WriteVersion(),
                 Clock.fixed(NOW, ZoneOffset.UTC));
 
         collector.collect();
@@ -105,6 +116,7 @@ class TestActivityCollector
                 new Activity("PROMPTED:task:7f3c@" + today, NOW, Activity.Verb.PROMPTED, Optional.empty(), "task:7f3c", "Add a cache"),
                 new Activity("SHIPPED:owner/repo#9@" + today, NOW, Activity.Verb.SHIPPED, repository, "owner/repo#9", "Expose snapshot id in table metadata"),
                 new Activity("TASK_DONE:task:7f3c@" + today, NOW, Activity.Verb.TASK_DONE, repository, "task:7f3c", "Add a cache"),
+                new Activity("ANSWERED:task:" + task + "@" + today, NOW, Activity.Verb.ANSWERED, repository, "task:" + task, "Add a cache"),
                 new Activity("LESSON_KEPT:memory:m1@" + today, NOW, Activity.Verb.LESSON_KEPT, repository, "memory:m1", "Read snapshot ids from committed metadata"),
                 // Only the user's own pull requests count as opened, and only inside the window.
                 new Activity("OPENED:owner/repo#31@" + LocalDate.ofInstant(NOW.minus(Duration.ofDays(1)), ZoneId.systemDefault()), NOW.minus(Duration.ofDays(1)),
@@ -112,6 +124,7 @@ class TestActivityCollector
                 new Activity("ASKED:owner/repo#32@" + LocalDate.ofInstant(NOW.minus(Duration.ofDays(1)), ZoneId.systemDefault()), NOW.minus(Duration.ofDays(1)),
                         Activity.Verb.ASKED, repository, "owner/repo#32", "Change 32"));
         verify(recent, times(1)).findTouches(LocalDate.ofInstant(NOW.minus(ActivityCollector.KEPT), ZoneId.systemDefault()), today);
+        verify(agents, times(1)).answered(ImmutableSet.of("ws-1"), NOW.minus(ActivityCollector.KEPT));
         // Ninety days take three reads of at most 31 days, and the next pass the same day asks nothing.
         verify(done, times(3)).done(any(), any());
     }

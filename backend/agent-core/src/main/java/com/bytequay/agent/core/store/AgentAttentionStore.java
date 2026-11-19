@@ -25,4 +25,7 @@ public interface AgentAttentionStore
     List<AgentAttention> decisions(Set<String> workspaceIds, Instant pendingSince, Instant retainedSince, int limit);
 
     List<AgentAttention> results(Set<String> workspaceIds, Instant retainedSince, int limit);
+
+    /** The requests the user allowed or answered at or after {@code since}, oldest first; one a rule allowed is not their answer. */
+    List<AgentAttention> answered(Set<String> workspaceIds, Instant since);
 }

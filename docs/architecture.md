@@ -713,10 +713,11 @@ and other reviewers' requests, so those stay in the timeline only.
 ### Working context
 
 An activity ledger keeps the user's own actions for 90 days: what they opened,
-reviewed, merged, commented on, were asked to review, or finished, and which
-picks they opened or finished. Collectors read stored rows, in-app actions and
-the daily summary of finished work, so the ledger adds no provider request. Area
-keys place each item in the folder of its repository that it changed most.
+reviewed, merged, commented on, were asked to review, answered an agent, or
+finished, and which picks they opened or finished. Collectors read stored rows,
+in-app actions and the daily summary of finished work, so the ledger adds no
+provider request. Area keys place each item in the folder of its repository
+that it changed most.
 
 The focus profile is computed on read from the ledger's last 14 days: each
 area's share, trend and counts by action. Once a day one model call names the
@@ -735,7 +736,8 @@ failed checks fixed, and a first merge in an area. A fix is a pass after a
 failure that a detail refresh saw while the pull request was open, so it is
 kept with the pull request; no provider keeps that history. A permanent gain log
 keeps one record per finished item with its main area, so mastery, levels and
-milestones outlive the ledger. Growth is recomputed from that log on every
+milestones outlive the ledger. An answer that let an agent go on is an
+unblocked gain that earns 1. Growth is recomputed from that log on every
 read. Go-to also needs review requests from three people in 90 days, and each
 kept ask records whose change asked.
 

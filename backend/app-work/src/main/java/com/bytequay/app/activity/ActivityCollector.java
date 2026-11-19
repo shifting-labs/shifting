@@ -13,6 +13,8 @@
  */
 package com.bytequay.app.activity;
 
+import com.bytequay.agent.core.AgentAttention;
+import com.bytequay.agent.core.store.AgentAttentionStore;
 import com.bytequay.app.config.WriteVersion;
 import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.done.DoneService;
@@ -62,7 +64,7 @@ public class ActivityCollector
     static final Duration KEPT = Duration.ofDays(90);
 
     private static final Logger log = LoggerFactory.getLogger(ActivityCollector.class);
-    private static final List<String> SOURCES = ImmutableList.of("recent_touch", "repository_memory", "pull_requests");
+    private static final List<String> SOURCES = ImmutableList.of("recent_touch", "repository_memory", "pull_requests", "agent_approval");
     private static final Duration RETRY = Duration.ofHours(1);
 
     private final RecentStore recent;
@@ -70,6 +72,7 @@ public class ActivityCollector
     private final PullRequestStore pullRequests;
     private final WorkspaceStore workspaces;
     private final DoneService done;
+    private final AgentAttentionStore agents;
     private final CredentialService credentials;
     private final ActivityStore activities;
     private final WriteVersion writes;
@@ -84,13 +87,14 @@ public class ActivityCollector
     private volatile Instant finishedTried = Instant.MIN;
 
     public ActivityCollector(RecentStore recent, MemoryStore memories, PullRequestStore pullRequests, WorkspaceStore workspaces, DoneService done,
-            CredentialService credentials, ActivityStore activities, WriteVersion writes, Clock clock)
+            AgentAttentionStore agents, CredentialService credentials, ActivityStore activities, WriteVersion writes, Clock clock)
     {
         this.recent = requireNonNull(recent, "recent is null");
         this.memories = requireNonNull(memories, "memories is null");
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.done = requireNonNull(done, "done is null");
+        this.agents = requireNonNull(agents, "agents is null");
         this.credentials = requireNonNull(credentials, "credentials is null");
         this.activities = requireNonNull(activities, "activities is null");
         this.writes = requireNonNull(writes, "writes is null");
@@ -149,6 +153,8 @@ public class ActivityCollector
                     .filter(pr -> pr.reviewRequestedAt() != null && !pr.reviewRequestedAt().isBefore(now.minus(KEPT)) && !pr.mine(viewer))
                     .filter(pr -> viewer.filter(login -> pr.requestedReviewers().stream().anyMatch(login::equalsIgnoreCase)).isPresent())
                     .forEach(pr -> found.add(asked(pr, zone)));
+            agents.answered(repositories.keySet(), filled ? today.minusDays(1).atStartOfDay(zone).toInstant() : now.minus(KEPT))
+                    .forEach(answer -> found.add(answered(answer, repositories, zone)));
         }
         if (!finishedThrough.equals(Optional.of(today)) && now.isAfter(finishedTried.plus(RETRY))) {
             finishedTried = now;
@@ -201,6 +207,14 @@ public class ActivityCollector
         Optional<String> repository = item.target().repo();
         String subject = repository.flatMap(repo -> item.target().number().map(number -> repo + "#" + number)).orElse(item.ref());
         return activity(verb, at, LocalDate.ofInstant(at, zone), repository, subject, item.title());
+    }
+
+    /** The user let one of their agents go on: allowed what it asked to do, or answered its question. */
+    static Activity answered(AgentAttention answer, Map<String, String> repositories, ZoneId zone)
+    {
+        Instant at = answer.resolvedAt().orElseThrow();
+        return activity(Activity.Verb.ANSWERED, at, LocalDate.ofInstant(at, zone), Optional.ofNullable(repositories.get(answer.workspaceId())), "task:" + answer.taskId(),
+                answer.title());
     }
 
     /** An in-app action: the day's strongest reason for one item, so a weaker action on the same item and day is not kept. */

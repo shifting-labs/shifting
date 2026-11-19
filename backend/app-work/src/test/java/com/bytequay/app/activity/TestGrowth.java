@@ -45,9 +45,12 @@ class TestGrowth
     @Test
     void masteryNeverFadesAndMilestonesMarkFirstsAndRoundNumbers()
     {
-        List<GainRecord> unblocked = IntStream.rangeClosed(1, 10)
-                .mapToObj(day -> record("owner/repo:plugin/catalog", Gain.Kind.UNBLOCKED, "owner/repo#" + (100 + day), 2, day))
-                .collect(toImmutableList());
+        // An agent let go on is unblocked too, but the 10th counts people's changes only.
+        List<GainRecord> unblocked = ImmutableList.<GainRecord>builder()
+                .addAll(IntStream.rangeClosed(1, 9).mapToObj(day -> record("owner/repo:plugin/catalog", Gain.Kind.UNBLOCKED, "owner/repo#" + (100 + day), 2, day)).iterator())
+                .add(record("owner/repo:plugin/catalog", Gain.Kind.UNBLOCKED, "task:7f3c", 1, 10))
+                .add(record("owner/repo:plugin/catalog", Gain.Kind.UNBLOCKED, "owner/repo#110", 1, 11))
+                .build();
         List<GainRecord> records = ImmutableList.<GainRecord>builder()
                 .add(record("owner/repo:plugin/storage", Gain.Kind.LEARNED, "memory:m1", 1, 0))
                 .add(record("owner/repo:plugin/storage", Gain.Kind.SHIPPED, "owner/repo#12", 7, 40))
@@ -61,7 +64,7 @@ class TestGrowth
         assertThat(catalog.area()).isEqualTo("owner/repo:plugin/catalog");
         assertThat(catalog.mastery()).isEqualTo(20);
         assertThat(catalog.level()).isEqualTo(AreaGrowth.Level.CONTRIBUTOR);
-        assertThat(catalog.counts()).containsExactly(entry(Gain.Kind.UNBLOCKED, 10));
+        assertThat(catalog.counts()).containsExactly(entry(Gain.Kind.UNBLOCKED, 11));
         assertThat(catalog.milestones()).extracting(AreaGrowth.Milestone::kind, AreaGrowth.Milestone::subject)
                 .containsExactly(tuple("first-gain", "owner/repo#101"), tuple("contributor", "owner/repo#105"),
                         tuple("unblocked-10", "owner/repo#110"));

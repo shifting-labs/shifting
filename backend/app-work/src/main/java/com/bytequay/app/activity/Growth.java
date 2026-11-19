@@ -111,6 +111,7 @@ public class Growth
         private int mastery;
         private Optional<Instant> first = Optional.empty();
         private boolean finished;
+        private int unblockedPeople;
         private Instant last = Instant.EPOCH;
 
         Tally(String area)
@@ -149,9 +150,10 @@ public class Growth
             if (gain.kind() == Gain.Kind.SHIPPED && effort >= Finishes.STORY) {
                 milestones.add(new AreaGrowth.Milestone("story", gain.at(), gain.subject()));
             }
-            int count = counts.merge(gain.kind(), 1, Integer::sum);
-            if (gain.kind() == Gain.Kind.UNBLOCKED && UNBLOCKED_MARKS.contains(count)) {
-                milestones.add(new AreaGrowth.Milestone("unblocked-" + count, gain.at(), gain.subject()));
+            counts.merge(gain.kind(), 1, Integer::sum);
+            // The 10th and 50th count people the user's reviews let merge; an agent let go on is no review.
+            if (gain.kind() == Gain.Kind.UNBLOCKED && !gain.subject().startsWith("task:") && UNBLOCKED_MARKS.contains(++unblockedPeople)) {
+                milestones.add(new AreaGrowth.Milestone("unblocked-" + unblockedPeople, gain.at(), gain.subject()));
             }
             months.merge(YearMonth.from(gain.at().atZone(ZoneId.systemDefault())).toString(), effort, Integer::sum);
         }

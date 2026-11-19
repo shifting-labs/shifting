@@ -39,6 +39,7 @@ import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.ProviderTurnRef;
+import com.bytequay.core.domain.RuleAuthorization;
 import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.review.ReviewRun;
@@ -100,6 +101,34 @@ class TestSqliteAgentAttentionStore
                 .extracting(AgentAttention::outcome).containsExactly(Optional.empty(), Optional.of(ApprovalOutcome.ALLOWED));
         assertThat(attention.decisions(ImmutableSet.of(), NOW, NOW, 1)).isEmpty();
         assertThatThrownBy(() -> attention.decisions(ImmutableSet.of("watched"), NOW, NOW, 202)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void listsTheRequestsAPersonAllowedButNotARulesAllow()
+    {
+        AgentTask watched = task("watched");
+        AgentApproval allowed = approval(watched, NOW.minusSeconds(60));
+        AgentApproval denied = approval(watched, NOW.minusSeconds(50));
+        AgentApproval earlier = approval(watched, NOW.minus(Duration.ofDays(2)));
+        AgentApproval elsewhere = approval(task("other"), NOW.minusSeconds(40));
+        AgentApproval pending = approval(watched, NOW.minusSeconds(30));
+        ImmutableList.of(allowed, denied, earlier, elsewhere, pending).forEach(approvals::insert);
+        resolve(allowed, ApprovalDecision.Decision.ALLOW, NOW.minusSeconds(20), ApprovalOutcome.ALLOWED);
+        resolve(denied, ApprovalDecision.Decision.DENY, NOW.minusSeconds(20), ApprovalOutcome.DENIED);
+        resolve(earlier, ApprovalDecision.Decision.ALLOW, NOW.minus(Duration.ofDays(2)), ApprovalOutcome.ALLOWED);
+        resolve(elsewhere, ApprovalDecision.Decision.ALLOW, NOW.minusSeconds(20), ApprovalOutcome.ALLOWED);
+        AgentApproval byRule = approval(watched, NOW.minusSeconds(10));
+        approvals.insert(new AgentApproval(byRule.request(), Optional.of(new ApprovalDecision(byRule.request().id(), ApprovalDecision.Decision.ALLOW, Optional.empty(), false,
+                ImmutableMap.of(), NOW.minusSeconds(10), false, Optional.of(new RuleAuthorization("rule-1", "Reads", 1)))), Optional.of(ApprovalOutcome.ALLOWED)));
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(attention.answered(ImmutableSet.of("watched"), NOW.minus(Duration.ofDays(1)))).singleElement().satisfies(row -> {
+            assertThat(row.id()).isEqualTo(allowed.request().id().toString());
+            assertThat(row.taskId()).isEqualTo(watched.id());
+            assertThat(row.title()).isEqualTo("Fixture task");
+            assertThat(row.resolvedAt()).contains(NOW.minusSeconds(20));
+        });
+        assertThat(attention.answered(ImmutableSet.of(), NOW.minus(Duration.ofDays(1)))).isEmpty();
     }
 
     @Test
@@ -167,6 +196,11 @@ class TestSqliteAgentAttentionStore
                 ImmutableList.of(), ImmutableList.of(ProviderApprovalRequest.Decision.ALLOW_ONCE, ProviderApprovalRequest.Decision.DENY), false,
                 new ProviderAgentEventSource(Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()), requested);
         return AgentApproval.pending(new ApprovalRequest(ApprovalId.random(), task.id(), TurnId.random(), request, requested));
+    }
+
+    private void resolve(AgentApproval approval, ApprovalDecision.Decision decision, Instant at, ApprovalOutcome outcome)
+    {
+        approvals.resolve(approval.request().id(), new ApprovalDecision(approval.request().id(), decision, Optional.empty(), false, at, false), outcome);
     }
 
     private AgentTurn result(AgentTask task, Instant at, Optional<DevelopmentTurnOrigin> origin)

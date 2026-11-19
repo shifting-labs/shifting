@@ -13,6 +13,7 @@
  */
 package com.bytequay.persistence.sqlite.repository;
 
+import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.persistence.sqlite.entity.AgentTaskEntity;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
@@ -36,6 +37,16 @@ public interface AgentAttentionJpaRepository
                 COALESCE(approval.resolvedAt, approval.requestedAt) DESC, approval.id
             """)
     List<AgentAttentionHead> decisions(Set<String> workspaceIds, Instant pendingSince, Instant retainedSince, Pageable page);
+
+    @Query("""
+            SELECT approval.id AS id, task.workspaceId AS workspaceId, task.id AS taskId, approval.turnId AS turnId,
+                task.title AS title, approval.requestedAt AS occurredAt, task.terminalAt AS terminalAt,
+                approval.resolvedAt AS resolvedAt, approval.outcome AS outcome
+            FROM AgentApprovalEntity approval JOIN AgentTaskEntity task ON task.id = approval.taskId
+            WHERE task.workspaceId IN :workspaceIds AND approval.outcome = :allowed AND approval.authorizationJson IS NULL AND approval.resolvedAt >= :since
+            ORDER BY approval.resolvedAt, approval.id
+            """)
+    List<AgentAttentionHead> answered(Set<String> workspaceIds, AgentEventPayload.ApprovalOutcome allowed, Instant since);
 
     @Query("""
             SELECT COALESCE(turn.id, task.id) AS id, task.workspaceId AS workspaceId, task.id AS taskId, turn.id AS turnId,

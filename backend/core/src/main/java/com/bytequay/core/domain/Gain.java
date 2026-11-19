@@ -44,7 +44,7 @@ public record Gain(Kind kind, Instant at, String subject, String title, Optional
     {
         /** The user's own change merged. */
         SHIPPED,
-        /** Someone else's change merged after the user's review, or the user merged it. */
+        /** Someone else's change merged after the user's review, or the user merged it; or an agent went on after the user's answer. */
         UNBLOCKED,
         /** A lesson kept for agents. */
         LEARNED,
