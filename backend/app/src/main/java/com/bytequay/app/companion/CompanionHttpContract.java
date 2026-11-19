@@ -14,6 +14,7 @@
 package com.bytequay.app.companion;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonValue;
 import com.google.common.collect.ImmutableList;
 
 import java.nio.charset.StandardCharsets;
@@ -85,8 +86,28 @@ public final class CompanionHttpContract
 
     public record Grant(int version, @JsonProperty("grantID") String grantId, @JsonProperty("claimID") String claimId,
             @JsonProperty("macID") String macId, String accountScope, String macName, String macPublicKey,
-            @JsonProperty("phoneID") String phoneId, String phoneName, String phonePublicKey, long issuedAt, long expiresAt, long revision, String status)
+            @JsonProperty("phoneID") String phoneId, String phoneName, String phonePublicKey, long issuedAt, long expiresAt, long revision, Status status)
     {
+        /** Whether the grant still lets the phone act; the Mac helper and the phone read these exact words. */
+        public enum Status
+        {
+            ACTIVE("active"),
+            REVOKED("revoked");
+
+            private final String value;
+
+            Status(String value)
+            {
+                this.value = value;
+            }
+
+            @JsonValue
+            public String value()
+            {
+                return value;
+            }
+        }
+
         public Grant
         {
             checkArgument(version == 1, "Unsupported pairing grant version");
@@ -101,7 +122,7 @@ public final class CompanionHttpContract
             base64(phonePublicKey, 256);
             lifetime(issuedAt, expiresAt, GRANT_LIFETIME);
             checkArgument(revision > 0, "Invalid pairing grant revision");
-            checkArgument("active".equals(status) || "revoked".equals(status), "Invalid pairing grant status");
+            requireNonNull(status, "status is null");
         }
 
         Grant lease(long issued, long expires)
@@ -113,7 +134,7 @@ public final class CompanionHttpContract
         Grant revoke(long now, long nextRevision)
         {
             return new Grant(version, grantId, claimId, macId, accountScope, macName, macPublicKey, phoneId, phoneName, phonePublicKey,
-                    now, Math.addExact(now, GRANT_LIFETIME), nextRevision, "revoked");
+                    now, Math.addExact(now, GRANT_LIFETIME), nextRevision, Status.REVOKED);
         }
     }
 
@@ -136,7 +157,7 @@ public final class CompanionHttpContract
                     && macId.isPresent() == macPublicKey.isPresent(), "Incomplete companion identity");
             checkArgument(!enabled || macId.isPresent(), "Enabled companion has no identity");
             checkArgument(pendingClaim.isEmpty() || invitation.isPresent(), "Pairing claim has no invitation");
-            checkArgument(enabled || invitation.isEmpty() && pendingClaim.isEmpty() && grants.stream().noneMatch(grant -> grant.status().equals("active")),
+            checkArgument(enabled || invitation.isEmpty() && pendingClaim.isEmpty() && grants.stream().noneMatch(grant -> grant.status() == Grant.Status.ACTIVE),
                     "Disabled companion retains authority");
             macId.ifPresent(value -> new Identity(value, accountScope.orElseThrow(), macName.orElseThrow(), macPublicKey.orElseThrow()));
             Optional<String> identityId = macId;

@@ -197,7 +197,8 @@ public class CompanionRequestService
         if (!state.enabled()) {
             return new Receipts(1, ImmutableList.of(), false);
         }
-        List<String> grants = state.grants().stream().filter(grant -> grant.status().equals("active")).map(CompanionHttpContract.Grant::grantId).collect(toImmutableList());
+        List<String> grants = state.grants().stream().filter(grant -> grant.status() == CompanionHttpContract.Grant.Status.ACTIVE).map(CompanionHttpContract.Grant::grantId)
+                .collect(toImmutableList());
         List<CompanionRequest> found = store.awaitingPublication(grants, Math.floorDiv(clock.millis(), DAY) * DAY + RECEIPT_LIFETIME, clock.millis() - DAY, 33);
         List<Receipt> kept = new ArrayList<>();
         boolean truncated = found.size() > 32;

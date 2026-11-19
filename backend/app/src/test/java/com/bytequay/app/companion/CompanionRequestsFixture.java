@@ -76,7 +76,7 @@ final class CompanionRequestsFixture
         CompanionHttpContract.ClaimEnvelope envelope = MAPPER.readValue(fixture("pairing-claim.json"), CompanionHttpContract.ClaimEnvelope.class);
         CompanionHttpContract.Claim claim = MAPPER.readValue(Base64.getDecoder().decode(envelope.payload()), CompanionHttpContract.Claim.class);
         grant = new Grant(1, INVITE, claim.claimId(), MAC, ACCOUNT, "Fixture Mac", claim.phonePublicKey(), PHONE, "Fixture phone", claim.phonePublicKey(),
-                NOW, NOW + CompanionHttpContract.GRANT_LIFETIME, 1, "active");
+                NOW, NOW + CompanionHttpContract.GRANT_LIFETIME, 1, Grant.Status.ACTIVE);
         when(pairing.authorized(anyString(), ArgumentMatchers.<Function<Grant, Object>>any())).thenAnswer(call -> {
             if (!call.<String>getArgument(0).equals(INVITE)) {
                 throw new IllegalStateException("Revoked pairing");

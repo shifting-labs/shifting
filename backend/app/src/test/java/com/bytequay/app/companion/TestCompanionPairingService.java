@@ -257,12 +257,26 @@ class TestCompanionPairingService
         Grant second = test.pair(UUID.randomUUID().toString(), PHONE);
         test.service.revoke(new Revocation(first.grantId()));
         assertThatThrownBy(() -> test.service.approve(new Approval(first.grantId(), first.claimId()))).isInstanceOf(IllegalArgumentException.class);
-        assertThat(test.service.disable().grants()).allMatch(grant -> grant.status().equals("revoked"));
+        assertThat(test.service.disable().grants()).allMatch(grant -> grant.status() == Grant.Status.REVOKED);
         assertThatThrownBy(test.service::snapshot).isInstanceOf(ResponseStatusException.class);
         State enabled = test.enable();
-        assertThat(enabled.grants()).allMatch(grant -> grant.status().equals("revoked"));
+        assertThat(enabled.grants()).allMatch(grant -> grant.status() == Grant.Status.REVOKED);
         assertThatThrownBy(() -> test.service.approve(new Approval(second.grantId(), second.claimId()))).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(test.service::snapshot).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void grantStatusKeepsTheWordsTheMacHelperAndPhoneRead()
+            throws Exception
+    {
+        Harness test = new Harness();
+        test.enable();
+        Grant grant = test.pair(PHONE_ID, PHONE);
+        String active = MAPPER.writeValueAsString(grant);
+        assertThat(active).contains("\"status\":\"active\"");
+        String revoked = active.replace("\"status\":\"active\"", "\"status\":\"revoked\"");
+        assertThat(MAPPER.readValue(revoked, Grant.class).status()).isEqualTo(Grant.Status.REVOKED);
+        assertThatThrownBy(() -> MAPPER.readValue(active.replace("\"status\":\"active\"", "\"status\":\"ACTIVE\""), Grant.class)).isInstanceOf(Exception.class);
     }
 
     @Test

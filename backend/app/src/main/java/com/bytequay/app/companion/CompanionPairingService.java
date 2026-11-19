@@ -88,7 +88,7 @@ public class CompanionPairingService
     synchronized <T> T authorized(String grantId, Function<Grant, T> action)
     {
         State current = enabled();
-        Grant grant = current.grants().stream().filter(value -> value.grantId().equals(grantId) && value.status().equals("active"))
+        Grant grant = current.grants().stream().filter(value -> value.grantId().equals(grantId) && value.status() == Grant.Status.ACTIVE)
                 .findFirst().orElseThrow(() -> conflict("This phone is no longer paired"));
         return action.apply(grant);
     }
@@ -102,7 +102,7 @@ public class CompanionPairingService
     public synchronized void requirePaired()
     {
         State current = read();
-        if (!current.enabled() || current.grants().stream().noneMatch(grant -> grant.status().equals("active"))) {
+        if (!current.enabled() || current.grants().stream().noneMatch(grant -> grant.status() == Grant.Status.ACTIVE)) {
             throw conflict("Enable remote access and pair an iPhone before reading companion data");
         }
     }
@@ -133,7 +133,7 @@ public class CompanionPairingService
             return leased(old);
         }
         long revision = next(old);
-        List<Grant> grants = retained(old).stream().map(grant -> grant.status().equals("active") ? grant.revoke(clock.millis(), revision) : grant).collect(toImmutableList());
+        List<Grant> grants = retained(old).stream().map(grant -> grant.status() == Grant.Status.ACTIVE ? grant.revoke(clock.millis(), revision) : grant).collect(toImmutableList());
         return save(copy(old, false, revision, Optional.empty(), Optional.empty(), grants));
     }
 
@@ -173,7 +173,7 @@ public class CompanionPairingService
         Optional<Grant> accepted = old.grants().stream()
                 .filter(grant -> grant.grantId().equals(approval.invitationId()) && grant.claimId().equals(approval.claimId())).findFirst();
         if (accepted.isPresent()) {
-            checkArgument(accepted.orElseThrow().status().equals("active"), "This pairing was revoked");
+            checkArgument(accepted.orElseThrow().status() == Grant.Status.ACTIVE, "This pairing was revoked");
             return leased(old);
         }
         Claim claim = verified(old.pendingClaim().orElseThrow(() -> conflict("No phone is waiting for approval")));
@@ -185,10 +185,10 @@ public class CompanionPairingService
         long now = clock.millis();
         long revision = next(old);
         ImmutableList.Builder<Grant> grants = ImmutableList.builder();
-        kept.forEach(grant -> grants.add(grant.phoneId().equals(claim.phoneId()) && grant.status().equals("active") ? grant.revoke(now, revision) : grant));
+        kept.forEach(grant -> grants.add(grant.phoneId().equals(claim.phoneId()) && grant.status() == Grant.Status.ACTIVE ? grant.revoke(now, revision) : grant));
         grants.add(new Grant(1, claim.invitationId(), claim.claimId(), old.macId().orElseThrow(), old.accountScope().orElseThrow(),
                 old.macName().orElseThrow(), old.macPublicKey().orElseThrow(), claim.phoneId(), claim.phoneName(), claim.phonePublicKey(),
-                now, Math.addExact(now, GRANT_LIFETIME), revision, "active"));
+                now, Math.addExact(now, GRANT_LIFETIME), revision, Grant.Status.ACTIVE));
         return save(copy(old, true, revision, Optional.empty(), Optional.empty(), grants.build()));
     }
 
@@ -198,7 +198,7 @@ public class CompanionPairingService
         State old = read();
         Optional<Grant> found = old.grants().stream().filter(grant -> grant.grantId().equals(revocation.grantId())).findFirst();
         checkArgument(found.isPresent(), "Pairing was not found");
-        if (found.orElseThrow().status().equals("revoked")) {
+        if (found.orElseThrow().status() == Grant.Status.REVOKED) {
             return leased(old);
         }
         long revision = next(old);
@@ -281,7 +281,7 @@ public class CompanionPairingService
     private State paired(String unpaired)
     {
         State current = enabled();
-        if (current.grants().stream().noneMatch(grant -> grant.status().equals("active"))) {
+        if (current.grants().stream().noneMatch(grant -> grant.status() == Grant.Status.ACTIVE)) {
             throw conflict(unpaired);
         }
         return current;
@@ -317,14 +317,14 @@ public class CompanionPairingService
 
     private List<Grant> retained(State state)
     {
-        return state.grants().stream().filter(grant -> grant.status().equals("active") || grant.expiresAt() > clock.millis()).collect(toImmutableList());
+        return state.grants().stream().filter(grant -> grant.status() == Grant.Status.ACTIVE || grant.expiresAt() > clock.millis()).collect(toImmutableList());
     }
 
     private State leased(State state)
     {
         long issuedAt = Math.floorDiv(clock.millis(), DAY) * DAY;
         List<Grant> grants = state.grants().stream()
-                .map(grant -> grant.status().equals("active") ? grant.lease(issuedAt, Math.addExact(issuedAt, GRANT_LIFETIME)) : grant).collect(toImmutableList());
+                .map(grant -> grant.status() == Grant.Status.ACTIVE ? grant.lease(issuedAt, Math.addExact(issuedAt, GRANT_LIFETIME)) : grant).collect(toImmutableList());
         return copy(state, state.enabled(), state.revision(), state.invitation(), state.pendingClaim(), grants);
     }
 
