@@ -89,7 +89,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -530,7 +529,8 @@ class TestSqliteAgentStores
         DevelopmentTurnOrigin origin = new DevelopmentTurnOrigin(kind, TurnId.random());
         AgentTurn turn = AgentTurn.accepted(TurnId.random(), task.id(), "generated-turn",
                         new AgentTurnSettings(
-                                Optional.of("model"), Optional.empty(), AgentPermissionPolicy.AUTO, Duration.ofMinutes(5), ImmutableList.of(), Optional.empty(), Optional.empty()), now)
+                                Optional.of("model"), Optional.empty(), AgentPermissionPolicy.AUTO, Duration.ofMinutes(5), ImmutableList.of(), Optional.empty(),
+                                Optional.empty()), now)
                 .withDevelopmentOrigin(origin);
         turnStore.insert(turn);
         entityManager.clear();
@@ -1097,7 +1097,7 @@ class TestSqliteAgentStores
                 restartedRuntime,
                 clock);
         maintenance.recover();
-        maintenance.settleAfterProcessRecovery(Map.of(), Set.of(), true);
+        maintenance.settleAfterProcessRecovery(ImmutableMap.of(), ImmutableSet.of(), true);
         entityManager.flush();
         entityManager.clear();
 

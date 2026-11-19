@@ -41,7 +41,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
-import java.util.Set;
 
 import static com.bytequay.core.hosting.HostingProvider.GITHUB;
 import static com.bytequay.core.hosting.HostingPullRequestSnapshot.CONNECTED_ACCOUNT;
@@ -85,8 +84,8 @@ class TestSqlitePullRequestWorkspaceScope
         store.observeActivity(row.id(), Optional.empty(), fetched.updatedAt());
 
         assertThat(store.findDiscussionActivityAt(row.id())).contains(replyAt);
-        assertThat(store.findDiscussionActivities(Set.of(row.id(), row.id() + 1))).containsExactly(Map.entry(row.id(), replyAt));
-        assertThat(store.findActivities(Set.of(row.id()))).containsEntry(row.id(), reply);
+        assertThat(store.findDiscussionActivities(ImmutableSet.of(row.id(), row.id() + 1))).containsExactly(Map.entry(row.id(), replyAt));
+        assertThat(store.findActivities(ImmutableSet.of(row.id()))).containsEntry(row.id(), reply);
         assertThat(store.findById(row.id()).orElseThrow().activityAt()).isEqualTo(replyAt);
     }
 

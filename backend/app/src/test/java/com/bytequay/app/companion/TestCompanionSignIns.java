@@ -24,6 +24,7 @@ import com.bytequay.core.hosting.HostingAccount;
 import com.bytequay.core.hosting.HostingServer;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
 
 import javax.crypto.AEADBadTagException;
@@ -102,8 +103,8 @@ class TestCompanionSignIns
     void handsOverEachWatchedAccountOnceAndSkipsSignedOutOnes()
             throws Exception
     {
-        when(catalog.catalog()).thenReturn(new Catalog(1, 0, List.of(workspace(Optional.of(7L)), workspace(Optional.of(7L)), workspace(Optional.empty())),
-                List.of(new Circle("circle", 9, "GITHUB", "github.com", "Team", List.of(), List.of(), Optional.empty())), false));
+        when(catalog.catalog()).thenReturn(new Catalog(1, 0, ImmutableList.of(workspace(Optional.of(7L)), workspace(Optional.of(7L)), workspace(Optional.empty())),
+                ImmutableList.of(new Circle("circle", 9, "GITHUB", "github.com", "Team", ImmutableList.of(), ImmutableList.of(), Optional.empty())), false));
         HostingReadSession session = new HostingReadSession(7, "connected", new HostingAccess(HostingServer.GITHUB_COM, "gho_sample"));
         when(connections.readSession(7)).thenReturn(session);
         when(connections.account(session)).thenReturn(new HostingAccount(7, 1, "1", "sample-user"));

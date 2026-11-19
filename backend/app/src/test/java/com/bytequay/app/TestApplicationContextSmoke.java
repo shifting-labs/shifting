@@ -15,6 +15,7 @@ package com.bytequay.app;
 
 import com.bytequay.app.agent.runtime.AgentServingGate;
 import com.bytequay.app.config.WriteVersion;
+import com.google.common.collect.ImmutableList;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,8 +24,6 @@ import org.springframework.test.context.TestExecutionListeners;
 import org.springframework.test.context.support.DependencyInjectionTestExecutionListener;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-
-import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -87,8 +86,8 @@ class TestApplicationContextSmoke
         assertThat(writeVersion.current("pull_requests")).isNotEqualTo(pullRequests);
         assertThat(writeVersion.current("pr_timeline")).isEqualTo(timeline);
         // A write that names no table moves every set of tables.
-        String tables = writeVersion.current(List.of("pull_requests", "pr_timeline"));
+        String tables = writeVersion.current(ImmutableList.of("pull_requests", "pr_timeline"));
         transaction.executeWithoutResult(ignored -> entityManager.createNativeQuery("CREATE TEMP TABLE IF NOT EXISTS write_probe (id INTEGER)").executeUpdate());
-        assertThat(writeVersion.current(List.of("pull_requests", "pr_timeline"))).isNotEqualTo(tables);
+        assertThat(writeVersion.current(ImmutableList.of("pull_requests", "pr_timeline"))).isNotEqualTo(tables);
     }
 }

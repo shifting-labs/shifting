@@ -37,7 +37,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Collection;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -188,7 +187,7 @@ class TestAgendaRecaps
     private static AgendaDay day(String day)
     {
         Instant at = instant(day + "T08:00");
-        return new AgendaDay(LocalDate.parse(day), at, at, at, ImmutableSet.of(), List.of(), ImmutableMap.of(), Optional.empty(), Optional.empty(), Optional.empty());
+        return new AgendaDay(LocalDate.parse(day), at, at, at, ImmutableSet.of(), ImmutableList.of(), ImmutableMap.of(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     private static Instant instant(String at)

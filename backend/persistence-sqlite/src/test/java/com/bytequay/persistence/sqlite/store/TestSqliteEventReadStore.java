@@ -15,11 +15,11 @@ package com.bytequay.persistence.sqlite.store;
 
 import com.bytequay.core.domain.EventRead;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.time.Instant;
-import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -44,7 +44,7 @@ class TestSqliteEventReadStore
         store.save(other);
 
         assertThat(store.find(ImmutableList.of("pr:owner/repo#12", "pr:owner/repo#34", "pr:owner/repo#56")))
-                .containsExactlyInAnyOrderEntriesOf(Map.of("pr:owner/repo#12", newer, "pr:owner/repo#34", other));
+                .containsExactlyInAnyOrderEntriesOf(ImmutableMap.of("pr:owner/repo#12", newer, "pr:owner/repo#34", other));
         assertThat(store.countAfter(MONDAY.plusSeconds(1800))).isEqualTo(2);
         store.deleteBefore(MONDAY.plusSeconds(5400));
         assertThat(store.find(ImmutableList.of("pr:owner/repo#12", "pr:owner/repo#34"))).containsOnlyKeys("pr:owner/repo#34");

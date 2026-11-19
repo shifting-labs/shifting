@@ -34,7 +34,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -71,8 +70,8 @@ class TestGrowthView
         assertThat(view.weeks()).containsExactly("2026-11-02", "2026-11-09", "2026-11-16");
         // Storage: 8 and the first merge's 2, then 9 more this week; effort over all time never falls.
         assertThat(view.areas()).extracting(GrowthView.Area::key, GrowthView.Area::level, GrowthView.Area::trend, GrowthView.Area::effort).containsExactly(
-                tuple(STORAGE, "contributor", Optional.of("rising"), List.of(10, 10, 19)),
-                tuple(CATALOG, "new", Optional.empty(), List.of(0, 3, 3)));
+                tuple(STORAGE, "contributor", Optional.of("rising"), ImmutableList.of(10, 10, 19)),
+                tuple(CATALOG, "new", Optional.empty(), ImmutableList.of(0, 3, 3)));
         // The most recently earned first; First step counts both areas.
         assertThat(view.medals()).extracting(GrowthView.Medal::kind).containsExactly("story", "first", "merge", "contrib");
         assertThat(view.medals().get(1).earned()).extracting(GrowthView.Earned::area).containsExactly(STORAGE, CATALOG);

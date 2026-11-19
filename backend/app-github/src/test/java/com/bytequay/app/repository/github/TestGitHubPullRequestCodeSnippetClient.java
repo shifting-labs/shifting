@@ -14,6 +14,7 @@
 package com.bytequay.app.repository.github;
 
 import com.bytequay.core.domain.RepoRef;
+import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -41,7 +42,7 @@ class TestGitHubPullRequestCodeSnippetClient
                 .andRespond(withSuccess("first\r\nsecond\nthird\nfourth\n", MediaType.TEXT_PLAIN));
 
         assertThat(client.fetchRepositoryFileLines("pat", RepoRef.of("owner", "repository"), "src/{generated}.ts", COMMIT, 2, 3))
-                .hasValue(java.util.List.of("second", "third"));
+                .hasValue(ImmutableList.of("second", "third"));
     }
 
     @Test
@@ -50,7 +51,7 @@ class TestGitHubPullRequestCodeSnippetClient
         expectSource("first\n" + "x".repeat(1024 * 1024 + 1));
 
         assertThat(client.fetchRepositoryFileLines("pat", RepoRef.of("owner", "repository"), "src/Main.java", COMMIT, 1, 1))
-                .hasValue(java.util.List.of("first"));
+                .hasValue(ImmutableList.of("first"));
     }
 
     @Test

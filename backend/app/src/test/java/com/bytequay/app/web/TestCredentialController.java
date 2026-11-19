@@ -20,6 +20,7 @@ import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.credentials.CredentialService.GitHubCredential;
 import com.bytequay.core.domain.UserProfile;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -33,7 +34,6 @@ import org.springframework.web.client.RestClient;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -75,7 +75,7 @@ class TestCredentialController
                         .header("X-RateLimit-Reset", Long.toString(retryAt.plusSeconds(3600).getEpochSecond()))
                         .header(HttpHeaders.RETRY_AFTER, "60"));
         assertThatThrownBy(() -> builder.build().post().uri("/graphql").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                .body(Map.of("query", "fragment Summary on PullRequest { id }")).retrieve().body(String.class)).isInstanceOf(GitHubRateLimitException.class);
+                .body(ImmutableMap.of("query", "fragment Summary on PullRequest { id }")).retrieve().body(String.class)).isInstanceOf(GitHubRateLimitException.class);
 
         String body = mvc().perform(get("/api/auth/github/sync-status"))
                 .andExpect(status().isOk())

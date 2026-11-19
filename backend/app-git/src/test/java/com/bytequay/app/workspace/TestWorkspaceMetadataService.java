@@ -212,7 +212,7 @@ class TestWorkspaceMetadataService
         when(avatarCache.key("https://avatars.example/alice")).thenReturn("avatar-key");
         List<Boolean> lockedWhileDownloading = new ArrayList<>();
         doAnswer(invocation -> lockedWhileDownloading.add(((ReentrantLock) WorkspaceOperationLocks.get("direct")).isHeldByCurrentThread()))
-                .when(avatarCache).cacheAll(List.of("https://avatars.example/alice"));
+                .when(avatarCache).cacheAll(ImmutableList.of("https://avatars.example/alice"));
 
         service.synchronize("direct");
 
@@ -226,7 +226,7 @@ class TestWorkspaceMetadataService
         verify(gitHub).fetchLabels("token", DIRECT);
         verify(gitHub).fetchOverview("token", DIRECT);
         verify(pullRequests).fetchAssignableRepositoryUsers("token", DIRECT);
-        verify(avatarCache).cacheAll(List.of("https://avatars.example/alice"));
+        verify(avatarCache).cacheAll(ImmutableList.of("https://avatars.example/alice"));
     }
 
     @Test
@@ -397,7 +397,7 @@ class TestWorkspaceMetadataService
 
         assertThat(service.getSnapshot("direct").pickerUsers())
                 .containsExactly(new RepositoryPickerUser(3, "alice", Optional.of("new-key"), false));
-        verify(avatarCache).cacheAll(List.of("https://avatars.example/alice"));
+        verify(avatarCache).cacheAll(ImmutableList.of("https://avatars.example/alice"));
         verify(pullRequests).fetchAssignableRepositoryUsers("token", DIRECT);
         verify(gitHub, never()).fetchContributors("token", DIRECT);
         verify(gitHub, never()).fetchLabels("token", DIRECT);

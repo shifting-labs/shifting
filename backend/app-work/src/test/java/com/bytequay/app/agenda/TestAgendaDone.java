@@ -80,14 +80,14 @@ class TestAgendaDone
                 Optional.of(MADE), Optional.of("ws1"), AgendaTarget.pull(1, "owner/repository", 5, Optional.of("ws1")), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), Optional.empty());
         AgendaDay day = day(mention, ImmutableMap.of());
-        when(reads.find(any())).thenReturn(Map.of(mention.ref(), read(mention.ref(), false, MADE.plusSeconds(60))));
+        when(reads.find(any())).thenReturn(ImmutableMap.of(mention.ref(), read(mention.ref(), false, MADE.plusSeconds(60))));
         assertThat(done.status(day, mention)).satisfies(status -> {
             assertThat(status.state()).isEqualTo(AgendaDone.Status.State.FYI);
             assertThat(status.text()).contains("riley thanked you for the review.");
             assertThat(status.open()).isFalse();
         });
 
-        when(reads.find(any())).thenReturn(Map.of(mention.ref(), read(mention.ref(), true, MADE.plusSeconds(60))));
+        when(reads.find(any())).thenReturn(ImmutableMap.of(mention.ref(), read(mention.ref(), true, MADE.plusSeconds(60))));
         assertThat(done.status(day, mention).state()).isEqualTo(AgendaDone.Status.State.OPEN);
 
         when(picks.get()).thenReturn(new PickSettings(ImmutableList.of(), ImmutableList.of(), true, ImmutableList.of(), Optional.empty(),
@@ -98,7 +98,7 @@ class TestAgendaDone
         });
 
         // Something newer, read after the Got it, opens it again.
-        when(reads.find(any())).thenReturn(Map.of(mention.ref(), read(mention.ref(), true, MADE.plusSeconds(300))));
+        when(reads.find(any())).thenReturn(ImmutableMap.of(mention.ref(), read(mention.ref(), true, MADE.plusSeconds(300))));
         assertThat(done.status(day, mention).state()).isEqualTo(AgendaDone.Status.State.OPEN);
     }
 

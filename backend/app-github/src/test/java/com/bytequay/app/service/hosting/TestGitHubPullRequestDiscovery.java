@@ -26,6 +26,7 @@ import com.bytequay.core.hosting.DiscoveryQuery.State;
 import com.bytequay.core.hosting.HostingAccess;
 import com.bytequay.core.hosting.HostingInstance;
 import com.bytequay.core.hosting.HostingProvider;
+import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
 
 import java.net.URI;
@@ -67,7 +68,7 @@ class TestGitHubPullRequestDiscovery
     void namesEachNotificationReasonAndReadsTheCommentOnlyWhenAsked()
     {
         GitHubNotificationClient notifications = mock(GitHubNotificationClient.class);
-        List<GitHubNotificationRef> threads = List.of(thread("review_requested"), thread("subscribed"), thread("ci_activity"), thread("mention"), thread("author"));
+        List<GitHubNotificationRef> threads = ImmutableList.of(thread("review_requested"), thread("subscribed"), thread("ci_activity"), thread("mention"), thread("author"));
         doAnswer(invocation -> {
             threads.forEach(invocation.<Consumer<GitHubNotificationRef>>getArgument(2));
             return null;

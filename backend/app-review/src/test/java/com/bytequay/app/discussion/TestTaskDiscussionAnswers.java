@@ -268,7 +268,7 @@ class TestTaskDiscussionAnswers
     @Test
     void sendsThePassageFirstAndOnlyTheQuestionOnResumeWithSavedContextAvailable()
     {
-        store(discussion(Optional.empty(), List.of()));
+        store(discussion(Optional.empty(), ImmutableList.of()));
         service.ask(new AskDiscussionCommand("w1", TASK.toString(), "d1", "why per thread?"));
 
         assertThat(opened).containsExactly(Optional.empty());
@@ -293,7 +293,7 @@ class TestTaskDiscussionAnswers
     @Test
     void restoresEveryPriorMessageThroughTheToolWhenTheRecordedSessionIsGone()
     {
-        store(discussion(Optional.of(new DiscussionSession(1, "lost-session")), List.of(
+        store(discussion(Optional.of(new DiscussionSession(1, "lost-session")), ImmutableList.of(
                 new DiscussionMessage("m1", DiscussionMessage.Author.USER, "why per thread?", NOW, Optional.empty()),
                 new DiscussionMessage("m2", DiscussionMessage.Author.AGENT, "The pool is sized from CPU count.", NOW, Optional.empty()))));
         driver.failResume = true;
@@ -340,7 +340,7 @@ class TestTaskDiscussionAnswers
     @Test
     void marksTheQuestionThatFailedAndForgetsTheSessionThatMayBeWhy()
     {
-        store(discussion(Optional.of(new DiscussionSession(1, "session-1")), List.of()));
+        store(discussion(Optional.of(new DiscussionSession(1, "session-1")), ImmutableList.of()));
         driver.result = new TurnResult.Failed(TurnResult.Failure.PROVIDER_ERROR, "The provider stopped", false, Duration.ZERO);
 
         service.ask(new AskDiscussionCommand("w1", TASK.toString(), "d1", "why per thread?"));
@@ -357,7 +357,8 @@ class TestTaskDiscussionAnswers
     @Test
     void retryRerunsTheRecordedQuestionRatherThanAppendingAnother()
     {
-        store(discussion(Optional.empty(), List.of(new DiscussionMessage("m1", DiscussionMessage.Author.USER, "why per thread?", NOW, Optional.of("The provider stopped")))));
+        store(discussion(Optional.empty(),
+                ImmutableList.of(new DiscussionMessage("m1", DiscussionMessage.Author.USER, "why per thread?", NOW, Optional.of("The provider stopped")))));
 
         service.retry("w1", TASK.toString(), "d1", "m1");
 
@@ -372,7 +373,7 @@ class TestTaskDiscussionAnswers
     @Test
     void opensEveryAnswerReadOnlyAtTheTaskWorktreeUnderTheTaskIdentity()
     {
-        store(discussion(Optional.empty(), List.of()));
+        store(discussion(Optional.empty(), ImmutableList.of()));
         service.ask(new AskDiscussionCommand("w1", TASK.toString(), "d1", "why per thread?"));
 
         SessionOptions options = driver.lastOptions();
@@ -383,7 +384,7 @@ class TestTaskDiscussionAnswers
     @Test
     void refusesASecondQuestionOnTheTaskWhileOneIsAnsweringAndStoresNothingForIt()
     {
-        store(discussion(Optional.empty(), List.of()));
+        store(discussion(Optional.empty(), ImmutableList.of()));
         answered(TurnId.random(), "It throws INVALID_TABLE_PROPERTY.");
         hold = true;
 
@@ -407,7 +408,7 @@ class TestTaskDiscussionAnswers
     @Test
     void retryAnswersAQuestionARestartOrphaned()
     {
-        store(discussion(Optional.empty(), List.of(new DiscussionMessage("m1", DiscussionMessage.Author.USER, "why per thread?", NOW, Optional.empty()))));
+        store(discussion(Optional.empty(), ImmutableList.of(new DiscussionMessage("m1", DiscussionMessage.Author.USER, "why per thread?", NOW, Optional.empty()))));
 
         service.retry("w1", TASK.toString(), "d1", "m1");
 

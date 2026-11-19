@@ -47,6 +47,7 @@ import com.bytequay.core.review.ReviewRun;
 import com.bytequay.core.review.ReviewStep;
 import com.bytequay.core.review.ReviewValidation;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -370,7 +371,7 @@ class TestReviewPublicationService
         reviews.put(carried);
         ReviewRun failed = new ReviewRun("failed-run", REVIEW_ID, 1, ReviewRun.Scope.FULL, "main", CURRENT_HEAD, CURRENT_HEAD, REVIEWED_HEAD, Optional.empty(),
                 Optional.empty(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ReviewRun.State.FAILED, Optional.empty(), Optional.empty(), Optional.empty(),
-                ImmutableList.of(), false, Map.of(), Map.of(), ImmutableList.of(), Optional.empty(), 0, NOW, NOW, Optional.of(NOW));
+                ImmutableList.of(), false, ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), Optional.empty(), 0, NOW, NOW, Optional.of(NOW));
         reviews.setRun(acceptedReport(carried, true, false));
         reviews.runs.addFirst(failed);
 
@@ -1417,7 +1418,7 @@ class TestReviewPublicationService
     {
         return new ReviewRun(RUN_ID, REVIEW_ID, 1, ReviewRun.Scope.FULL, "main", CURRENT_HEAD, CURRENT_HEAD, REVIEWED_HEAD, Optional.empty(),
                 Optional.empty(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), state, Optional.empty(), Optional.empty(), Optional.empty(),
-                ImmutableList.of(), false, Map.of(), Map.of(), ImmutableList.of(), Optional.empty(), 0, NOW, NOW,
+                ImmutableList.of(), false, ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), Optional.empty(), 0, NOW, NOW,
                 state.terminal() ? Optional.of(NOW) : Optional.empty());
     }
 

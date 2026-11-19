@@ -117,7 +117,7 @@ class TestTaskDiscussionService
         when(tasks.getInteractive("w1", TASK)).thenReturn(task());
         when(store.findByAnchor(any(), any(), any())).thenReturn(Optional.empty());
         List<TaskDiscussion> full = IntStream.range(0, TaskDiscussionService.MAXIMUM_DISCUSSIONS_PER_TASK)
-                .mapToObj(index -> discussion("d" + index, List.of()))
+                .mapToObj(index -> discussion("d" + index, ImmutableList.of()))
                 .collect(ImmutableList.toImmutableList());
         when(store.listByTask(TASK.toString())).thenReturn(full);
 
@@ -130,7 +130,7 @@ class TestTaskDiscussionService
     void refusesResolvingAgainstAVersionTheReaderDidNotSee()
     {
         when(tasks.getInteractive("w1", TASK)).thenReturn(task());
-        when(store.find("d1")).thenReturn(Optional.of(discussion("d1", List.of())));
+        when(store.find("d1")).thenReturn(Optional.of(discussion("d1", ImmutableList.of())));
 
         assertThatThrownBy(() -> service.resolve("w1", TASK.toString(), "d1", true, 7))
                 .isInstanceOf(AgentConflictException.class)
@@ -161,7 +161,7 @@ class TestTaskDiscussionService
     {
         when(tasks.getInteractive("w1", TASK)).thenReturn(task());
         when(store.listByTask(TASK.toString())).thenReturn(ImmutableList.of(discussion("d1",
-                List.of(new DiscussionMessage("m1", DiscussionMessage.Author.USER, "why?", NOW, Optional.empty())))));
+                ImmutableList.of(new DiscussionMessage("m1", DiscussionMessage.Author.USER, "why?", NOW, Optional.empty())))));
 
         List<TaskDiscussionView> views = service.list("w1", TASK.toString());
 

@@ -236,10 +236,10 @@ class TestManagedWorktreeService
         assertThat(run(repository, "rev-parse", "refs/heads/" + worktree.generatedBranch()).output().strip())
                 .isEqualTo(startCommit);
         assertThat(repository).isDirectory();
-        assertThat(git.arguments()).contains(List.of("worktree", "remove", worktree.canonicalWorktree().toString()));
+        assertThat(git.arguments()).contains(ImmutableList.of("worktree", "remove", worktree.canonicalWorktree().toString()));
         assertThat(git.arguments()).noneMatch(arguments -> arguments.contains("--force")
-                || arguments.equals(List.of("worktree", "prune"))
-                || arguments.equals(List.of("branch", "-D", worktree.generatedBranch())));
+                || arguments.equals(ImmutableList.of("worktree", "prune"))
+                || arguments.equals(ImmutableList.of("branch", "-D", worktree.generatedBranch())));
         // The second cleanup finds the worktree already gone and still forgets its editor state.
         verify(ide, times(2)).forgetWorktree(worktree);
     }
@@ -619,13 +619,13 @@ class TestManagedWorktreeService
         @Override
         public Result run(Path worktree, List<String> arguments)
         {
-            this.arguments.add(List.copyOf(arguments));
+            this.arguments.add(ImmutableList.copyOf(arguments));
             return super.run(worktree, arguments);
         }
 
         public List<List<String>> arguments()
         {
-            return List.copyOf(arguments);
+            return ImmutableList.copyOf(arguments);
         }
 
         public void clear()

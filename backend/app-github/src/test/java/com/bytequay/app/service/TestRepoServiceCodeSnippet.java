@@ -18,6 +18,7 @@ import com.bytequay.app.repository.github.GitHubPullRequestReadClient;
 import com.bytequay.app.repository.github.GitHubRepoClient;
 import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.core.domain.RepoRef;
+import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -53,7 +54,7 @@ class TestRepoServiceCodeSnippet
     {
         when(credentials.resolveGitHubToken()).thenReturn("pat");
         when(pullRequests.fetchRepositoryFileLines("pat", RepoRef.of("owner", "repository"), "src/Main.java", COMMIT, 2, 3))
-                .thenReturn(Optional.of(java.util.List.of("second", "third")));
+                .thenReturn(Optional.of(ImmutableList.of("second", "third")));
 
         assertThat(service.getCodeSnippet("owner", "repository", COMMIT, "src/Main.java", 2, 3))
                 .containsExactly("second", "third");
@@ -84,7 +85,7 @@ class TestRepoServiceCodeSnippet
     {
         when(credentials.resolveGitHubToken()).thenReturn("pat");
         when(pullRequests.fetchRepositoryFileLines("pat", RepoRef.of("owner", "repository"), "src/Main.java", COMMIT, 2, 2))
-                .thenReturn(Optional.of(java.util.List.of()));
+                .thenReturn(Optional.of(ImmutableList.of()));
 
         assertThatThrownBy(() -> service.getCodeSnippet("owner", "repository", COMMIT, "src/Main.java", 2, 2))
                 .isInstanceOfSatisfying(ResponseStatusException.class, exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));

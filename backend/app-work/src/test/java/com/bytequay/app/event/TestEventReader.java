@@ -295,7 +295,7 @@ class TestEventReader
     private static StoredPrDetail detail(PrTimelineEvent... timeline)
     {
         StoredPrDetail detail = mock(StoredPrDetail.class, withSettings().mockMaker(MockMakers.INLINE));
-        when(detail.timeline()).thenReturn(List.of(timeline));
+        when(detail.timeline()).thenReturn(ImmutableList.copyOf(timeline));
         return detail;
     }
 
@@ -307,7 +307,7 @@ class TestEventReader
     private static PrTimelineEvent thread(String path, int line, boolean resolved, PrTimelineComment... comments)
     {
         return new PrTimelineEvent(2L, "review_thread", comments[0].actor(), comments[0].timestamp(), comments[0].body(),
-                PrTimelinePayload.empty().toBuilder().path(path).line(line).resolved(resolved).comments(List.of(comments)).build(), Optional.empty());
+                PrTimelinePayload.empty().toBuilder().path(path).line(line).resolved(resolved).comments(ImmutableList.copyOf(comments)).build(), Optional.empty());
     }
 
     private static RepositoryIssue issue(int number, List<String> assignees)
