@@ -19,13 +19,13 @@ import com.google.common.collect.ImmutableList;
 import java.nio.file.FileSystems;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
+import static com.bytequay.core.domain.Checks.checkRelativePath;
 import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
@@ -212,10 +212,7 @@ public record Memory(
         List<String> paths = ImmutableList.copyOf(scope);
         ContextLimits.unique(paths, "scope", MAX_SCOPE);
         for (String path : paths) {
-            checkArgument(!path.isBlank() && path.length() <= MAX_SCOPE_PATH, "scope path must have 1 to %s characters", MAX_SCOPE_PATH);
-            checkArgument(!path.startsWith("/") && !path.startsWith("-") && !path.contains("\\") && path.chars().noneMatch(Character::isISOControl),
-                    "scope path %s must be relative to the repository root", path);
-            checkArgument(Arrays.stream(path.split("/")).noneMatch(part -> part.equals(".") || part.equals("..")), "scope path %s must not contain . or ..", path);
+            checkRelativePath(path, "scope path", MAX_SCOPE_PATH);
         }
         return paths;
     }

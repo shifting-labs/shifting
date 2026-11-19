@@ -16,10 +16,10 @@ package com.bytequay.core.context;
 import com.google.common.base.Utf8;
 
 import java.net.URI;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Locale;
 
+import static com.bytequay.core.domain.Checks.checkRelativePath;
 import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
@@ -67,10 +67,8 @@ public final class ContextLimits
     public static void pathPrefix(String path)
     {
         text(path, "path prefix", 1000);
-        checkArgument(!path.startsWith("/") && !path.startsWith("-") && !path.contains("\\") && path.endsWith("/"), "Invalid relative directory prefix");
-        checkArgument(Arrays.stream(path.substring(0, path.length() - 1).split("/", -1))
-                .noneMatch(part -> part.isEmpty() || part.equals(".") || part.equals("..")), "Invalid relative directory prefix");
-        checkArgument(path.chars().noneMatch(Character::isISOControl), "Invalid directory character");
+        checkRelativePath(path, "path prefix", 1000);
+        checkArgument(path.endsWith("/"), "Invalid relative directory prefix");
     }
 
     /** Checks source configuration only; DNS and redirect checks belong to actual source reads. */

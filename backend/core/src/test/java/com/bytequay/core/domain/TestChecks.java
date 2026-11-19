@@ -15,11 +15,24 @@ package com.bytequay.core.domain;
 
 import org.junit.jupiter.api.Test;
 
+import static com.bytequay.core.domain.Checks.checkRelativePath;
 import static com.bytequay.core.domain.Checks.isSha;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TestChecks
 {
+    @Test
+    void relativePathsStayInsideTheRepository()
+    {
+        assertThat(checkRelativePath("src/main/", "path", 20)).isEqualTo("src/main/");
+        assertThat(checkRelativePath("docs/-flag.md", "path", 20)).isEqualTo("docs/-flag.md");
+        assertThat(checkRelativePath("src/**/*.java", "path", 20)).isEqualTo("src/**/*.java");
+        for (String path : new String[] {" ", "/etc", "-n", "a\\b", "a\tb", "a/../b", "./a", "a/.", "a//b", "a//", "a".repeat(21)}) {
+            assertThatThrownBy(() -> checkRelativePath(path, "path", 20)).as(path).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
     @Test
     void acceptsOnlyFullLowercaseObjectIds()
     {

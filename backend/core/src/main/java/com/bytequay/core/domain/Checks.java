@@ -13,6 +13,7 @@
  */
 package com.bytequay.core.domain;
 
+import com.google.common.base.Splitter;
 import com.google.common.collect.ImmutableList;
 
 import java.util.List;
@@ -59,6 +60,21 @@ public final class Checks
         requireNonNull(value, name + " is null");
         value.ifPresent(text -> checkText(text, name, maximumLength));
         return value;
+    }
+
+    /**
+     * A path inside the repository, also safe as a Git argument: not absolute or option-like, without backslashes or control
+     * characters, and without empty, {@code .} or {@code ..} segments. A trailing {@code /} marks a directory.
+     */
+    public static String checkRelativePath(String path, String name, int maximumLength)
+    {
+        checkText(path, name, maximumLength);
+        checkArgument(!path.startsWith("/") && !path.startsWith("-") && !path.contains("\\") && path.chars().noneMatch(Character::isISOControl),
+                "%s %s must be relative to the repository root", name, path);
+        List<String> segments = Splitter.on('/').splitToList(path.endsWith("/") ? path.substring(0, path.length() - 1) : path);
+        checkArgument(segments.stream().noneMatch(segment -> segment.equals(".") || segment.equals("..")), "%s %s must not contain . or ..", name, path);
+        checkArgument(segments.stream().noneMatch(String::isEmpty), "%s %s must not contain empty segments", name, path);
+        return path;
     }
 
     /** Whether the value is a full SHA-1 or SHA-256 Git object ID in lowercase hex. */
