@@ -14,11 +14,16 @@
 package com.bytequay.app.repository.github;
 
 import com.bytequay.core.hosting.WriteAuthorization;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.cfg.CoercionAction;
+import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.databind.type.LogicalType;
 import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.google.common.collect.ImmutableList;
@@ -84,6 +89,23 @@ final class GitHubApiSupport
     {
         return client.post().header("Authorization", authorization(pat)).attribute(WRITE_AUTHORIZATION, authorization)
                 .body(ImmutableMap.of("query", query, "variables", variables)).retrieve();
+    }
+
+    /**
+     * Decodes evidence that must be complete: a missing or null value fails unless its record component is an {@code Optional}, and so
+     * does a scalar of the wrong JSON type. Fields GitHub adds are still ignored.
+     */
+    static JsonMapper.Builder strictJson()
+    {
+        return JsonMapper.builder().addModule(new Jdk8Module()).addModule(new JavaTimeModule())
+                .defaultSetterInfo(JsonSetter.Value.forContentNulls(Nulls.FAIL))
+                .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, DeserializationFeature.ACCEPT_FLOAT_AS_INT)
+                .enable(DeserializationFeature.FAIL_ON_NULL_CREATOR_PROPERTIES, DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+                .withCoercionConfig(LogicalType.Boolean, config -> config.setCoercion(CoercionInputShape.String, CoercionAction.Fail)
+                        .setCoercion(CoercionInputShape.Integer, CoercionAction.Fail))
+                .withCoercionConfig(LogicalType.Textual, config -> config.setCoercion(CoercionInputShape.Integer, CoercionAction.Fail)
+                        .setCoercion(CoercionInputShape.Float, CoercionAction.Fail).setCoercion(CoercionInputShape.Boolean, CoercionAction.Fail))
+                .withCoercionConfig(Integer.TYPE, config -> config.setCoercion(CoercionInputShape.String, CoercionAction.Fail));
     }
 
     static String authorization(String pat)

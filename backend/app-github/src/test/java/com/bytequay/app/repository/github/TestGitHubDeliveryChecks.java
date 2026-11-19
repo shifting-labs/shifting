@@ -211,6 +211,67 @@ class TestGitHubDeliveryChecks
     }
 
     @Test
+    void wrongTypesAndMissingIdentitiesNeverBecomeGreen()
+    {
+        record Change(Consumer<ObjectNode> response, String rules, boolean readsRules) {}
+        String rules = "[]";
+        for (Change change : ImmutableList.of(
+                new Change(value -> protection(value).put("requiresStatusChecks", true).set("requiredStatusChecks", json("[{\"context\":\"build\"}]")), rules, false),
+                new Change(value -> protection(value).put("requiresStatusChecks", true)
+                        .set("requiredStatusChecks", json("[{\"context\":\"build\",\"app\":{\"databaseId\":\"123\"}}]")), rules, false),
+                new Change(value -> protection(value).put("requiresStatusChecks", true)
+                        .set("requiredStatusChecks", json("[{\"context\":\"build\",\"app\":{\"databaseId\":0}}]")), rules, false),
+                new Change(value -> protection(value).put("requiresStatusChecks", "true"), rules, false),
+                new Change(value -> ((ObjectNode) contexts(value).path("nodes").get(0)).put("__typename", "FutureCheck"), rules, true),
+                new Change(value -> ((ObjectNode) contexts(value).path("nodes").get(0)).put("isRequired", "false"), rules, true),
+                new Change(value -> ((ObjectNode) contexts(value).path("nodes").get(0)).put("name", " "), rules, true),
+                new Change(value -> pr(value).remove("potentialMergeCommit"), rules, true),
+                new Change(value -> {}, requiredRule("build", "\"123\""), true),
+                new Change(value -> {}, requiredRule("build", "0"), true),
+                new Change(value -> {}, "[{\"type\":\"required_status_checks\",\"parameters\":{}}]", true),
+                new Change(value -> {}, "[{\"parameters\":{}}]", true))) {
+            Fixture fixture = fixture();
+            ObjectNode response = response(checkRun("build", "COMPLETED", "SUCCESS", 123, true), 1, false);
+            change.response().accept(response);
+            fixture.graph().expect(requestTo("https://api.github.test/graphql")).andRespond(withSuccess(response.toString(), MediaType.APPLICATION_JSON));
+            if (change.readsRules()) {
+                fixture.api().expect(requestTo(RULES)).andRespond(withSuccess(change.rules(), MediaType.APPLICATION_JSON));
+            }
+            CiDeliveryChecks result = fixture.client().fetchDeliveryChecks("token", PR);
+            assertThat(result.green()).isFalse();
+            assertThat(result.waiting()).isNotEmpty();
+            fixture.verify();
+        }
+
+        for (String draft : ImmutableList.of("\"true\"", "null")) {
+            Fixture fixture = fixture();
+            ObjectNode response = response(checkRun("build", "COMPLETED", "SUCCESS", 123, true), 1, false);
+            pr(response).set("isDraft", json(draft));
+            fixture.graph().expect(requestTo("https://api.github.test/graphql")).andRespond(withSuccess(response.toString(), MediaType.APPLICATION_JSON));
+            assertThatThrownBy(() -> fixture.client().fetchDeliveryChecks("token", PR)).isInstanceOf(IllegalStateException.class);
+            fixture.verify();
+        }
+    }
+
+    @Test
+    void absentProtectionAndAnyRequiredSourceStayGreen()
+    {
+        Fixture unprotected = fixture();
+        ObjectNode response = response(checkRun("build", "COMPLETED", "SUCCESS", 123, true), 1, false);
+        ((ObjectNode) pr(response).path("baseRef")).putNull("branchProtectionRule");
+        unprotected.expect(response, "[]");
+        assertThat(unprotected.client().fetchDeliveryChecks("token", PR).green()).isTrue();
+        unprotected.verify();
+
+        Fixture anySource = fixture();
+        ObjectNode protectedResponse = response(checkRun("build", "COMPLETED", "SUCCESS", 456, true), 1, false);
+        protection(protectedResponse).put("requiresStatusChecks", true).set("requiredStatusChecks", json("[{\"context\":\"build\",\"app\":null}]"));
+        anySource.expect(protectedResponse, requiredRule("build", "null"));
+        assertThat(anySource.client().fetchDeliveryChecks("token", PR).green()).isTrue();
+        anySource.verify();
+    }
+
+    @Test
     void emptyResultsRemainWaiting()
     {
         Fixture fixture = fixture();
