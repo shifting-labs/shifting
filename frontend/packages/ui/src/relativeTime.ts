@@ -16,11 +16,6 @@ const formatters = {
   narrow: new Intl.RelativeTimeFormat('en', { numeric: 'auto', style: 'narrow' }),
   long: new Intl.RelativeTimeFormat('en', { numeric: 'auto', style: 'long' }),
 };
-// Months and years always read as a count: "1mo ago", never "last mo.".
-const counted = {
-  narrow: new Intl.RelativeTimeFormat('en', { numeric: 'always', style: 'narrow' }),
-  long: new Intl.RelativeTimeFormat('en', { numeric: 'always', style: 'long' }),
-};
 
 export function relativeTime(
   value: string | number | null | undefined,
@@ -42,10 +37,14 @@ export function relativeTime(
         : elapsed < 30 * 86_400_000
           ? [Math.floor(elapsed / 86_400_000), 'day', 'd'] as const
           : elapsed < 365 * 86_400_000
-            ? [Math.floor(elapsed / (30 * 86_400_000)), 'month', 'mo'] as const
-            : [Math.floor(elapsed / (365 * 86_400_000)), 'year', 'y'] as const;
-  const formatter = (unit === 'month' || unit === 'year' ? counted : formatters)[style];
-  return suffix ? formatter.format(-amount, unit) : amount === 0 ? short : `${amount}${short}`;
+            ? [Math.floor(elapsed / (30 * 86_400_000)), 'month', ''] as const
+            : [Math.floor(elapsed / (365 * 86_400_000)), 'year', ''] as const;
+  // Spelled out in every style: "4mo" reads as four minutes beside "4m", and a count never becomes "last month".
+  if (unit === 'month' || unit === 'year') {
+    const counted = `${amount} ${unit}${amount === 1 ? '' : 's'}`;
+    return suffix ? `${counted} ago` : counted;
+  }
+  return suffix ? formatters[style].format(-amount, unit) : amount === 0 ? short : `${amount}${short}`;
 }
 
 /** The same elapsed time as a phrase: "3d ago", "just now", or "" when there is no timestamp. */

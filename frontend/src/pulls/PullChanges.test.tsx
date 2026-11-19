@@ -467,7 +467,7 @@ describe('DiffViewer', () => {
     expect(html).toContain('aria-pressed="false"');
     expect(html).toContain('<span>3 commits</span>');
     expect(html).toContain('role="group" aria-label="Select a consecutive commit range; commits between selected endpoints are included"');
-    expect(html).toContain('<code>2222222</code><span>Second</span><time dateTime="2026-06-20T10:00:00Z">2mo ago</time>');
+    expect(html).toContain('<code>2222222</code><span>Second</span><time dateTime="2026-06-20T10:00:00Z">2 months ago</time>');
     expect(html.match(/type="checkbox"/g)).toHaveLength(3);
     expect(html.match(/checked=""/g)).toHaveLength(2);
     expect(html).not.toContain('<select');

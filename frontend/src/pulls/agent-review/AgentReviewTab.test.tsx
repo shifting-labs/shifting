@@ -556,7 +556,7 @@ describe('the summary card', () => {
     expect(html.match(/aria-current="false" title="[^"]+"><span>\d<\/span>/g)).toHaveLength(5);
     expect(html.match(/<div hidden=""><div class="agr-summary-card"/g)).toHaveLength(5);
     expect(html).not.toContain('Design &amp; implementation');
-    expect(html).toContain('updated 1mo ago · 5 commits through <code>d9a0c41</code>');
+    expect(html).toContain('updated 1 month ago · 5 commits through <code>d9a0c41</code>');
     expect(html).not.toContain('Commit implementation');
     expect(html).not.toContain('Combined result');
     expect(html).not.toContain('Critical issues');

@@ -1213,6 +1213,9 @@ describe('PullOverview', () => {
 
   it('formats compact relative timestamps', () => {
     expect(relativeTime('2026-08-20T09:58:00Z', { now: Date.parse('2026-08-20T10:00:00Z') })).toBe('2m ago');
+    expect(relativeTime('2026-04-20T10:00:00Z', { now: Date.parse('2026-08-20T10:00:00Z') })).toBe('4 months ago');
+    expect(relativeTime('2026-07-20T10:00:00Z', { now: Date.parse('2026-08-20T10:00:00Z'), suffix: false })).toBe('1 month');
+    expect(relativeTime('2024-08-20T10:00:00Z', { now: Date.parse('2026-08-20T10:00:00Z'), suffix: false })).toBe('2 years');
   });
 
   it('suggests unique pull-request participants and replaces the active mention', () => {
