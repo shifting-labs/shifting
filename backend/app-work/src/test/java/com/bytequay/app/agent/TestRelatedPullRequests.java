@@ -48,6 +48,7 @@ import static com.bytequay.agent.core.AgentTaskFixtures.created;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -130,7 +131,7 @@ class TestRelatedPullRequests
     }
 
     @Test
-    void readsBareMentionsInTheWorkspaceRepositoryNotTheForkTheTaskChecksOut()
+    void readsTheUsersBareMentionsInTheWorkspaceRepositoryNotTheForkOrTheAgentsAnswers()
     {
         AgentTaskService tasks = mock(AgentTaskService.class);
         RelatedWorkspaceWork work = mock(RelatedWorkspaceWork.class);
@@ -144,14 +145,22 @@ class TestRelatedPullRequests
         when(ownership.repository("internal")).thenReturn(RepoRef.of("upstream", "engine"));
         when(work.list("internal")).thenReturn(ImmutableList.of());
         when(work.incoming("internal", taskId.toString())).thenReturn(Optional.empty());
-        when(logs.lastSequence(taskId)).thenReturn(1L);
-        when(logs.readAfter(taskId, 0, 500)).thenReturn(ImmutableList.of(new AgentEventEnvelope(AgentEventEnvelope.CURRENT_SCHEMA_VERSION, EventId.random(), 1, taskId,
-                Optional.empty(), AgentEventSource.root(), Instant.EPOCH, new AgentEventPayload.AssistantMessage(MessageKind.ANSWER, MessagePhase.FINAL, "Opened #77"))));
+        when(logs.lastSequence(taskId)).thenReturn(2L);
+        when(logs.readAfter(taskId, 0, 500)).thenReturn(ImmutableList.of(
+                event(taskId, 1, new AgentEventPayload.UserMessage("Build on #77", ImmutableList.of(), AgentEventPayload.DeliveryKind.TURN)),
+                event(taskId, 2, new AgentEventPayload.AssistantMessage(MessageKind.ANSWER, MessagePhase.FINAL, "Skipped the issue that has open PR #78"))));
 
         new RelatedPullRequests(tasks, work, ownership, store, mock(PullRequestService.class), logs, mock(TaskPullRequestLinkStore.class), Clock.systemUTC())
                 .list("internal", taskId.toString());
 
         verify(store).findIdByRepoAndNumber("upstream/engine", 77);
+        verify(store, never()).findIdByRepoAndNumber("upstream/engine", 78);
+    }
+
+    private static AgentEventEnvelope event(TaskId taskId, long sequence, AgentEventPayload payload)
+    {
+        return new AgentEventEnvelope(AgentEventEnvelope.CURRENT_SCHEMA_VERSION, EventId.random(), sequence, taskId, Optional.empty(), AgentEventSource.root(),
+                Instant.EPOCH, payload);
     }
 
     private static RelatedWorkspaceWork.View view(String sourceTaskId, String repository, String targetTaskId, String direction,

@@ -44,7 +44,7 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * The pull requests around one task, in the order the related-PR list shows them: the task's own, those of the tasks it
- * started in related repositories, the one of the task that started it, the stored pull requests its messages name, and
+ * started in related repositories, the one of the task that started it, the stored pull requests the user's messages name, and
  * those the user linked by hand. Links live only in ByteQuay.
  */
 @Service
@@ -189,14 +189,10 @@ public class RelatedPullRequests
         return next.refs();
     }
 
+    // Only the user's messages: the agent's answers also name pull requests it looked at and set aside.
     private static Optional<String> text(AgentEventEnvelope event)
     {
-        if (event.payload() instanceof AgentEventPayload.UserMessage message) {
-            return Optional.of(message.text());
-        }
-        return event.payload() instanceof AgentEventPayload.AssistantMessage message && message.phase() == AgentEventPayload.MessagePhase.FINAL
-                ? Optional.of(message.text())
-                : Optional.empty();
+        return event.payload() instanceof AgentEventPayload.UserMessage message ? Optional.of(message.text()) : Optional.empty();
     }
 
     /** Pull request references in one message: GitHub URLs, owner/repo#n, and #n in the task workspace's repository. */
