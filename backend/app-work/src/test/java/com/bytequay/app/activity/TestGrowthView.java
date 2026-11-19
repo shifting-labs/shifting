@@ -14,6 +14,7 @@
 package com.bytequay.app.activity;
 
 import com.bytequay.app.service.InMemoryAppSettingsStore;
+import com.bytequay.app.story.StoryLinks;
 import com.bytequay.core.domain.Activity;
 import com.bytequay.core.domain.AgendaTarget;
 import com.bytequay.core.domain.Gain;
@@ -63,7 +64,7 @@ class TestGrowthView
         InMemoryAppSettingsStore settings = new InMemoryAppSettingsStore();
         Instant now = instant("2026-11-18T09:00");
         GrowthView growth = new GrowthView(gains, profiles, settings, mock(ActivityStore.class), mock(PullRequestStore.class), mock(WorkspaceStore.class),
-                Clock.fixed(now, ZONE));
+                mock(StoryLinks.class), Clock.fixed(now, ZONE));
 
         GrowthView.View view = growth.view();
 
@@ -103,7 +104,7 @@ class TestGrowthView
         AreaProfiles profiles = mock(AreaProfiles.class);
         when(profiles.current()).thenReturn(new AreaProfile(Optional.empty(), ImmutableList.of(), ImmutableMap.of()));
         GrowthView growth = new GrowthView(gains, profiles, new InMemoryAppSettingsStore(), activities, pullRequests, workspaces,
-                Clock.fixed(instant("2026-11-18T09:00"), ZONE));
+                mock(StoryLinks.class), Clock.fixed(instant("2026-11-18T09:00"), ZONE));
 
         GrowthView.Medal first = growth.view().medals().stream().filter(medal -> medal.kind().equals("first")).findFirst().orElseThrow();
 

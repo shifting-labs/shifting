@@ -18,8 +18,9 @@ import {
 } from 'lucide-react';
 import CopyLinkButton from '@bytequay/ui/CopyLinkButton';
 import { LevelRings } from '../assistant/Lately';
+import { StoryButton, storyOf } from '../artifacts/StoryButton';
 import { IconButton } from '../cards/Card';
-import type { AgendaItemDto, AgendaTargetDto, RecapDayDto, RecapLineDto, RecapWeekDto } from '../types';
+import type { AgendaItemDto, AgendaTargetDto, RecapDayDto, RecapLineDto, RecapWeekDto, StoryLinkDto } from '../types';
 import { AreaBar, EffortTicks, LEVEL_NAMES, LessonRow, areaGrowthTip, effortTip, showsAsCard, subjectOf } from './DoneCard';
 import { ACTION_ICONS, ACTION_LABELS } from './TodayList';
 import { standupText } from './done';
@@ -106,13 +107,15 @@ function RecapHead({ label, date, on, onToggle }: { label: string; date: string;
  * The day's recap: what finished, the hardest first, what it gained and which areas grew, then each pick still open with one click to
  * carry them all to tomorrow, and the day as stand-up notes. "Worth it?" is optional and stays on this Mac.
  */
-export function DayRecap({ day, today, work, onRate, onOpen }: {
+export function DayRecap({ day, today, work, onRate, onOpen, stories = {} }: {
   day: RecapDayDto;
   today: TodayAgenda;
   /** My work, for the stand-up notes' work in progress. */
   work: WorkItem[];
   onRate: (worth: boolean | null) => void;
   onOpen: (target: AgendaTargetDto) => void;
+  /** The story each finished item is told in, by its subject in lower case. */
+  stories?: Record<string, StoryLinkDto>;
 }) {
   const [key, setKey] = useState(false);
   const [kept, setKept] = useState<string[]>([]);
@@ -164,6 +167,7 @@ export function DayRecap({ day, today, work, onRate, onOpen }: {
             <span className="recap-label">Finished · hardest first</span>
             {day.finished.slice(0, LINES).map(line => {
               const Icon = KINDS[line.kind].icon;
+              const story = storyOf(stories, line.subject);
               return (
                 <div key={`${line.kind}:${line.subject}`} className="recap-finished" title={lineTip(line)}>
                   <Icon size={14} className={`recap-kind is-${line.kind}`} aria-hidden="true" />
@@ -173,6 +177,7 @@ export function DayRecap({ day, today, work, onRate, onOpen }: {
                     <span className="recap-finished__track"><span style={{ width: `${Math.min(100, line.effort / MAX_EFFORT * 100)}%` }} /></span>
                     <span className="recap-finished__number">{line.effort}</span>
                   </span>
+                  {story !== undefined && <StoryButton story={story} iconOnly />}
                 </div>
               );
             })}
@@ -240,12 +245,14 @@ function rangeText(from: string, to: string): string {
  * The week's look-back on its first day with a list: last week's finished and closed work by area, each item a block as wide as its
  * effort, the levels and firsts reached, and one kept lesson that touches work still open.
  */
-export function WeekRecap({ week, items, onOpen, soFar = false }: {
+export function WeekRecap({ week, items, onOpen, soFar = false, stories = {} }: {
   week: RecapWeekDto;
   items: AgendaItemDto[];
   onOpen: (target: AgendaTargetDto) => void;
   /** This week so far, rather than last week looked back on. */
   soFar?: boolean;
+  /** The story each finished item is told in, by its subject in lower case. */
+  stories?: Record<string, StoryLinkDto>;
 }) {
   const [key, setKey] = useState(false);
   const total = (area: RecapWeekDto['areas'][number]) => area.finished.reduce((sum, line) => sum + line.effort, 0);
@@ -296,12 +303,14 @@ export function WeekRecap({ week, items, onOpen, soFar = false }: {
               {week.milestones.map(milestone => {
                 const level = LEVEL_MILESTONES[milestone.kind];
                 const name = MILESTONES[milestone.kind] ?? milestone.kind;
+                const story = storyOf(stories, milestone.subject);
                 return (
                   <div key={`${milestone.kind}:${milestone.area}`} className="recap-milestone" title={`${named(milestone.area)}: ${name} on ${shortDay(milestone.at)}`}>
                     <span className="recap-milestone__mark">{level === undefined ? <span className="recap-diamond" /> : <LevelRings level={level} />}</span>
                     <span className="recap-milestone__name">{name}</span>
                     <span className="recap-milestone__area">{named(milestone.area)}</span>
                     <span className="recap-milestone__date">{shortDay(milestone.at)}</span>
+                    {story !== undefined && <StoryButton story={story} iconOnly />}
                   </div>
                 );
               })}

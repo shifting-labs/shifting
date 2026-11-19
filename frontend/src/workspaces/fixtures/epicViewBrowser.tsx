@@ -205,7 +205,7 @@ export async function run(): Promise<boolean> {
     let record: EpicRecordDto = {
       id: EPIC_ID, children: [child(24931, 'Invalidate on DDL', 'Open'), child(24960, 'Document the cache', 'Closed'), child(24961, 'Expose metrics', 'Open')],
       synced: ['ISSUE:github.com:24931', 'ISSUE:github.com:24970'], former: [child(24970, 'Old parent link', 'Open')], childrenReadAt: NOW, childrenTruncated: false,
-      offered: true, concludedAt: null, outcome: '', proposals: [], breakingDown: false, breakdownError: null,
+      offered: true, concludedAt: null, outcome: '', proposals: [], breakingDown: false, breakdownError: null, story: null,
     };
     items = [
       work('p', 'Invalidate on DDL', 'WORKING', 0, { links: [link('ISSUE', 'owner/repository#24931', '#24931', 'WORKING', 'Open')] }),
@@ -366,6 +366,10 @@ export async function run(): Promise<boolean> {
       'The view shows the conclusion in place of Conclude');
     button('Close #24918 on GitHub').click(); await settle();
     assert(calls.at(-1) === 'close 24918', `Closing the issue is its own action: ${calls.at(-1)}`);
+    assert(concluded.querySelector('.story-button') === null, 'No story shows before one is drafted');
+    record = { ...record, story: { workspaceId: 'ws1', artifactId: 'story-1' } };
+    await reopen();
+    assert(element('.epic-view__concluded-head .story-button').textContent === 'Story', 'A drafted story opens from the concluded Epic');
 
     // Unmarking an Epic with work asks first, naming what leaves and what goes.
     let unmarks = 0;

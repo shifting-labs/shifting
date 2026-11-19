@@ -24,6 +24,7 @@ import com.bytequay.app.service.epic.EpicSources;
 import com.bytequay.app.service.epic.InMemoryEpicStore;
 import com.bytequay.app.service.hosting.HostingIntegrations;
 import com.bytequay.app.story.StoryDrafter;
+import com.bytequay.app.story.StoryLinks;
 import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.core.domain.Epic;
 import com.bytequay.core.domain.GoalItem;
@@ -554,7 +555,8 @@ class TestWorkItemService
         EpicSources sources = new EpicSources(markers, workspaces, jira, store, epicRecords);
         WorkItemService localWork = new WorkItemService(store, workspaces, references, sources, epicRecords, tasks, transactions, Clock.fixed(NOW, ZoneOffset.UTC));
         EpicService localEpics = new EpicService(epicRecords, sources, localWork, markers, mock(WorkspaceHostingService.class), mock(HostingIntegrations.class), jira,
-                transactions, mock(RepositoryIssueStore.class), workspaces, mock(EpicBreakdowns.class), stories, Clock.fixed(NOW, ZoneOffset.UTC));
+                transactions, mock(RepositoryIssueStore.class), workspaces, mock(EpicBreakdowns.class), stories, mock(StoryLinks.class),
+                Clock.fixed(NOW, ZoneOffset.UTC));
         WorkItemView parent = localWork.create("workspace", UUID.randomUUID().toString(), "Hive field names", WorkItem.Kind.DEVELOP,
                 "Support slash characters across connectors", WorkItem.CompletionRule.MERGED_DELIVERY);
         String epicId = EpicSources.localEpicId(parent.id());

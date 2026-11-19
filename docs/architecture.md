@@ -765,6 +765,9 @@ built from the facts is kept instead. It is saved as a new Artifacts
 conversation with no turn behind it, in the workspace of the repository with
 most of the items, and shown in the same sandbox as any page; the story record
 on that conversation keeps its items and whether the user kept the draft.
+Today, the recaps, the medals and a concluded Epic link each finished item to
+the newest story that tells it, worked out from the workspaces' stories and
+read again only after a conversation or workspace changes.
 
 The Assistant reads this context through its context tool: areas, gains,
 growth, and the ledger's activity a page at a time.

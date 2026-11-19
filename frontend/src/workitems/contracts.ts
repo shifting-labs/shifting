@@ -13,6 +13,7 @@
  */
 
 import { object, oneOf, optionalText, text } from '../pulls/wireParse';
+import type { StoryLinkDto } from '../types';
 
 
 export type WorkSource = 'LOCAL' | 'ISSUE' | 'JIRA';
@@ -193,6 +194,8 @@ export type EpicRecordDto = {
   breakdownError: string | null;
   /** What the last ask said when it found no more work worth suggesting, until the next one starts. */
   breakdownNote?: string | null;
+  /** Where a concluded Epic's story is kept, once it is drafted. */
+  story: StoryLinkDto | null;
 };
 export type WorkItemDecision = {
   operationId: string;
@@ -276,6 +279,10 @@ export function parseEpicRecord(value: unknown): EpicRecordDto {
     breakingDown: record.breakingDown === true,
     breakdownError: optionalText(record.breakdownError),
     breakdownNote: optionalText(record.breakdownNote),
+    story: record.story === undefined || record.story === null ? null : (() => {
+      const story = object(record.story, 'Epic story');
+      return { workspaceId: text(story.workspaceId, 'story workspace'), artifactId: text(story.artifactId, 'story conversation') };
+    })(),
   };
 }
 

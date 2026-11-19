@@ -267,7 +267,9 @@ list uses no model. It never writes to GitHub or starts work on its own.
   reviews and fixes, and the merges, with what was done, achieved and learned.
   A story is drafted when a change of effort 9 or more merges, when you
   conclude an Epic, and when you choose **Make a story**. **Keep** or
-  **Discard** the draft, or ask in its conversation for a change.
+  **Discard** the draft, or ask in its conversation for a change. A finished
+  item told in a story shows **Story** on its done card or line, in the
+  recaps, on the medal it earned, and on its concluded Epic.
 
 **Recent → Done** lists what you finished: pull requests merged or reviewed,
 issues closed, and tasks and work items done, over a day or a week. **Copy

@@ -11,9 +11,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowUpRight, Compass, Info, MoveRight, Plus, TrendingDown, TrendingUp, X, type LucideIcon } from 'lucide-react';
+import { StoryButton, storyOf } from '../artifacts/StoryButton';
 import { IconButton } from '../cards/Card';
 import { areaFolder, areaNames } from '../home/today';
 import { openTarget } from '../home/TodayList';
@@ -133,11 +134,16 @@ function Medals({ growth, opened, onOpen }: { growth: GrowthDto; opened: MedalKi
               <span className="medal-open__date">{shortDay(each.at)}</span>
             </>;
             const target = each.target;
-            return target === null
-              ? <div key={`${each.area}:${each.at}`} className="medal-open__row" title={tip}>{row}</div>
-              : <button key={`${each.area}:${each.at}`} type="button" className="medal-open__row is-link" title={`Open ${earnedBy(each)}`} onClick={() => openTarget(target)}>
+            const line = target === null
+              ? <div className="medal-open__row" title={tip}>{row}</div>
+              : <button type="button" className="medal-open__row is-link" title={`Open ${earnedBy(each)}`} onClick={() => openTarget(target)}>
                 {row}
               </button>;
+            const story = storyOf(growth.stories, each.subject);
+            // The story is a button of its own beside the row, which may be a button too.
+            return story === undefined
+              ? <Fragment key={`${each.area}:${each.at}`}>{line}</Fragment>
+              : <div key={`${each.area}:${each.at}`} className="medal-open__line">{line}<StoryButton story={story} iconOnly /></div>;
           })}
         </div>
       )}

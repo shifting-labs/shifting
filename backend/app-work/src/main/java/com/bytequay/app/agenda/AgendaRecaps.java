@@ -16,6 +16,8 @@ package com.bytequay.app.agenda;
 import com.bytequay.app.activity.AreaGrowth;
 import com.bytequay.app.activity.Finishes;
 import com.bytequay.app.activity.Growth;
+import com.bytequay.app.story.StoryLink;
+import com.bytequay.app.story.StoryLinks;
 import com.bytequay.core.domain.Activity;
 import com.bytequay.core.domain.AgendaDay;
 import com.bytequay.core.domain.Gain;
@@ -72,16 +74,18 @@ public class AgendaRecaps
     private final AgendaSettings settings;
     private final GainStore gains;
     private final ActivityStore activities;
+    private final StoryLinks stories;
     private final Clock clock;
     private volatile UsualEnd usualEnd = new UsualEnd(LocalDate.MIN, Optional.empty());
 
-    public AgendaRecaps(AgendaService agenda, AgendaStore days, AgendaSettings settings, GainStore gains, ActivityStore activities, Clock clock)
+    public AgendaRecaps(AgendaService agenda, AgendaStore days, AgendaSettings settings, GainStore gains, ActivityStore activities, StoryLinks stories, Clock clock)
     {
         this.agenda = requireNonNull(agenda, "agenda is null");
         this.days = requireNonNull(days, "days is null");
         this.settings = requireNonNull(settings, "settings is null");
         this.gains = requireNonNull(gains, "gains is null");
         this.activities = requireNonNull(activities, "activities is null");
+        this.stories = requireNonNull(stories, "stories is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -89,8 +93,9 @@ public class AgendaRecaps
      * What is due now: the day's recap, the week's look-back, both or neither; and the week so far, for a door to it.
      *
      * @param thisWeek this week's finished work so far, when there is any
+     * @param stories the story each finished item is told in, by its subject in lower case
      */
-    public record Recap(Optional<Day> day, Optional<Week> week, Optional<Week> thisWeek) {}
+    public record Recap(Optional<Day> day, Optional<Week> week, Optional<Week> thisWeek, Map<String, StoryLink> stories) {}
 
     /**
      * The day's recap.
@@ -158,7 +163,13 @@ public class AgendaRecaps
         // The look-back is due on the first day of a week with a list; the week so far shows any day.
         boolean lookBack = days.recent(7).stream().noneMatch(day -> day.day().isBefore(date) && !day.day().isBefore(monday));
         Optional<Week> week = lookBack ? week(today, monday.minusWeeks(1), monday.atStartOfDay(zone).toInstant(), records, zone) : Optional.empty();
-        return new Recap(day(today, date, records, zone), week, week(today, monday, clock.instant(), records, zone));
+        Optional<Day> day = day(today, date, records, zone);
+        Optional<Week> thisWeek = week(today, monday, clock.instant(), records, zone);
+        List<Week> weeks = Stream.concat(week.stream(), thisWeek.stream()).toList();
+        Stream<String> finished = Stream.concat(day.stream().flatMap(shown -> shown.finished().stream()),
+                weeks.stream().flatMap(shown -> shown.areas().stream()).flatMap(area -> area.finished().stream())).map(Line::subject);
+        Stream<String> reached = weeks.stream().flatMap(shown -> shown.milestones().stream()).map(Milestone::subject);
+        return new Recap(day, week, thisWeek, stories.of(Stream.concat(finished, reached).toList()));
     }
 
     private Optional<Day> day(AgendaView today, LocalDate date, List<GainRecord> records, ZoneId zone)
@@ -277,12 +288,7 @@ public class AgendaRecaps
     /** The gain log's key for a finished pick, such as "SHIPPED:owner/repo#12". */
     private static String key(AgendaView.Item item)
     {
-        return (item.finish().orElseThrow().kind().equals("shipped") ? Gain.Kind.SHIPPED : Gain.Kind.UNBLOCKED) + ":" + subject(item);
-    }
-
-    private static String subject(AgendaView.Item item)
-    {
-        return item.target().repo().orElse("") + "#" + item.target().number().orElse(0);
+        return (item.finish().orElseThrow().kind().equals("shipped") ? Gain.Kind.SHIPPED : Gain.Kind.UNBLOCKED) + ":" + AgendaView.subject(item);
     }
 
     private static Line line(Gain gain)
@@ -293,7 +299,7 @@ public class AgendaRecaps
     private static Line line(AgendaView.Item item)
     {
         Finishes.Finish finish = item.finish().orElseThrow();
-        return new Line(finish.kind().equals("shipped") ? "shipped" : "unblocked", item.title(), subject(item), finish.effort(),
+        return new Line(finish.kind().equals("shipped") ? "shipped" : "unblocked", item.title(), AgendaView.subject(item), finish.effort(),
                 Optional.of(new Gain.Facts(finish.lines(), finish.daysOpen(), finish.rounds(), finish.repairs())));
     }
 

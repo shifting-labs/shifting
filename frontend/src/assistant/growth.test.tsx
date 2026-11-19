@@ -32,6 +32,7 @@ const growth: GrowthDto = {
     { area: 'owner/repo:plugin/catalog', at: '2026-11-10T10:00:00Z', subject: 'owner/repo#34', title: null, target: null }] },
   ],
   seen: '2026-11-16T00:00:00Z',
+  stories: { 'owner/repo#34': { workspaceId: 'ws1', artifactId: 'a1' } },
 };
 
 describe('Growth', () => {
@@ -67,6 +68,9 @@ describe('Growth', () => {
     // A row whose item opens in the app is a button that says what it opens; one that does not stays a plain row.
     expect(html).toContain('class="medal-open__row is-link" title="Open #5 Evict stale snapshots"');
     expect(html.match(/medal-open__row is-link/g)).toHaveLength(1);
+    // A row whose item has a story gets the story's own button beside it.
+    expect(html.match(/class="medal-open__line"/g)).toHaveLength(1);
+    expect(html).toMatch(/class="medal-open__line"><div class="medal-open__row" title="[^"]*#34[^"]*">.*?<\/div><button type="button" class="assistant-text-button story-button"/);
   });
 
   it('puts each medal on Home in a slot it can fly to, hiding one still in flight', () => {

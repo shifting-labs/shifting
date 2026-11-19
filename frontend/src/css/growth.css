@@ -175,6 +175,16 @@
 }
 
 .medal-open__row.is-link:hover { background: var(--assistant-selected); }
+
+/* A row with a story keeps the line above it, and the story's button sits at its end. */
+.medal-open__line {
+  display: flex;
+  align-items: center;
+  padding-right: 8px;
+  border-top: 1px solid var(--assistant-line-subtle);
+}
+
+.medal-open__line > .medal-open__row { min-width: 0; flex: 1 1 auto; border-top-width: 0; }
 .medal-open__row.is-link:hover .medal-open__title { color: var(--fg-default); }
 .medal-open__date { width: 48px; flex: none; color: var(--fg-muted); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
 

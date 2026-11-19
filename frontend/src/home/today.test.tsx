@@ -33,7 +33,7 @@ function item(ref: string, status: AgendaItemDto['status'], extra: Partial<Agend
 }
 
 function agenda(extra: Partial<AgendaDto> = {}): AgendaDto {
-  return { day: '2026-10-16', generatedAt: '2026-10-16T09:02:00Z', items: [], calendar: null, stepUp: null, lesson: null, lessons: {}, ...extra };
+  return { day: '2026-10-16', generatedAt: '2026-10-16T09:02:00Z', items: [], calendar: null, stepUp: null, lesson: null, lessons: {}, stories: {}, ...extra };
 }
 
 function render(value: AgendaDto, scope: 'global' | 'workspace' = 'global', error: string | null = null): string {
@@ -237,6 +237,14 @@ describe('finishes', () => {
     expect(html).toContain('Review merged</span>');
     expect(html).toContain('aria-label="Unblocked riley"');
     expect(html.match(/class="effort-ticks"/g)).toHaveLength(2);
+  });
+
+  it('opens the story a finish is told in from its card and from its line', () => {
+    const stories = { 'owner/repository#31377': { workspaceId: 'ws1', artifactId: 'a1' } };
+    const done = (minutes: number) => item('a', 'done', { doneText: 'Merged', doneAt: at(minutes), finish: finish(9) });
+    expect(render(agenda({ items: [done(5)], stories }))).toContain('class="assistant-text-button story-button" title="Read the story of this work">');
+    expect(render(agenda({ items: [done(120)], stories }))).toContain('title="Read the story of this work" aria-label="Read the story of this work"');
+    expect(render(agenda({ items: [done(120)] }))).not.toContain('story-button');
   });
 
   it('marks a run of three finishes once a 30-minute pause ends it', () => {

@@ -14,10 +14,11 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, Check, GitMerge, GitPullRequest, Lightbulb, Mountain, Pencil, Sprout, TriangleAlert, UserRoundCheck, Wrench, X } from 'lucide-react';
 import { LevelRings } from '../assistant/Lately';
+import { StoryButton } from '../artifacts/StoryButton';
 import Avatar from '../Avatar';
 import { IconButton } from '../cards/Card';
 import { errorMessage } from '../errorMessage';
-import type { AgendaItemDto, FinishDto, LatelyAreaDto, LessonDraftDto } from '../types';
+import type { AgendaItemDto, FinishDto, LatelyAreaDto, LessonDraftDto, StoryLinkDto } from '../types';
 import { areaFolder } from './today';
 
 /** A finish this recent shows as a card; later it is a line where it stood. */
@@ -66,12 +67,14 @@ export function subjectOf(item: AgendaItemDto): string {
   return `${item.target.repo ?? ''}#${item.target.number ?? 0}`;
 }
 
-export function DoneCard({ item, finish, keyText, lesson, onLesson }: {
+export function DoneCard({ item, finish, keyText, lesson, story, onLesson }: {
   item: AgendaItemDto;
   finish: FinishDto;
   keyText: string;
   /** The day's drafted lesson, when it is for this change. */
   lesson?: LessonDraftDto;
+  /** The story this change is told in, once one is drafted. */
+  story?: StoryLinkDto;
   onLesson?: () => void;
 }) {
   const size = finish.lines < 50 ? 'S' : finish.lines < 300 ? 'M' : finish.lines < 1000 ? 'L' : 'XL';
@@ -87,6 +90,7 @@ export function DoneCard({ item, finish, keyText, lesson, onLesson }: {
       <span className="done-effort" title={effortTip(finish)}><EffortTicks effort={finish.effort} title={effortTip(finish)} />{finish.effort}</span>
       <div className="assistant-card__body done-body">
         {finish.story.length > 0 && <Story story={finish.story} />}
+        {story !== undefined && <StoryButton story={story} />}
         <div className="done-gains">
           {finish.unblocked !== null && (
             <div className="done-gain" title={`Unblocked ${finish.unblocked}: ${short} merged after your review.`}>

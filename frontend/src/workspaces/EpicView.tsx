@@ -16,6 +16,7 @@ import { useAgentAvailability } from '../agents/availability';
 import React, { useCallback, useState } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpRight, Check, ChevronRight, Circle, CircleCheck, CircleDotDashed, CircleSlash, ListTree, LoaderCircle, LockKeyhole, Play, Plus,
   RotateCcw, Search, Sparkles, SquareTerminal, X } from 'lucide-react';
+import { StoryButton } from '../artifacts/StoryButton';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { CardActions, CardAge, IconButton, ItemRow, LinkKey, LocalBadge, Pill, SourceIcon } from '../cards/Card';
 import type { EpicChildDto, EpicProposalDto, EpicRecordDto, WorkItemDecision, WorkItemDto, GoalItemDto, GoalItemKind } from '../workitems/contracts';
@@ -238,6 +239,7 @@ export default function EpicView({ epic, workspaceId, repository, work, needsYou
             <CircleCheck size={14} aria-hidden="true" />
             <span>Concluded</span>
             <CardAge at={concludedAt} />
+            {record.story !== null && <StoryButton story={record.story} className="epic-view__link" />}
             {source !== null && (source.jira
               ? <button type="button" className="epic-view__link" onClick={onShowSource}>Close {source.jira.key} from its ticket</button>
               : <button type="button" className="epic-view__link" disabled={busy} onClick={() => {

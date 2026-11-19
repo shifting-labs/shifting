@@ -796,12 +796,12 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
       body = recap?.day != null ? <>
         {decisionGroup}
         {runningGroup}
-        <DayRecap day={recap.day} today={waiting.today} work={work} onRate={rate} onOpen={onShow} />
+        <DayRecap day={recap.day} today={waiting.today} work={work} onRate={rate} onOpen={onShow} stories={recap.stories} />
         <AllResults cards={cards} host={host} section={section} running={null} />
       </> : <>
         {decisionGroup}
         {runningGroup}
-        {recap?.week != null && <WeekRecap week={recap.week} items={waiting.today.agenda?.items ?? []} onOpen={onShow} />}
+        {recap?.week != null && <WeekRecap week={recap.week} items={waiting.today.agenda?.items ?? []} onOpen={onShow} stories={recap.stories} />}
         {recap?.week != null && <StepUp today={waiting.today} onShow={onShow} />}
         {today}
         <AllResults cards={cards} host={host} section={section} running={null} />
@@ -824,7 +824,8 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
       // Home's week door: last week on its first look, else this week so far; then today's picks.
       const week = recap?.week ?? recap?.thisWeek ?? null;
       body = <>
-        {week !== null && <WeekRecap week={week} soFar={recap?.week == null} items={waiting.today.agenda?.items ?? []} onOpen={onShow} />}
+        {week !== null && <WeekRecap week={week} soFar={recap?.week == null} items={waiting.today.agenda?.items ?? []} onOpen={onShow}
+          stories={recap?.stories ?? {}} />}
         {recap?.week != null && <StepUp today={waiting.today} onShow={onShow} />}
         {today}
       </>;

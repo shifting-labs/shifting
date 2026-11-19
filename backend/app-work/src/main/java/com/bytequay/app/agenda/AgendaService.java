@@ -21,6 +21,7 @@ import com.bytequay.app.activity.AreaProfiles;
 import com.bytequay.app.activity.Finishes;
 import com.bytequay.app.activity.Growth;
 import com.bytequay.app.agenda.AgendaSnapshot.RefInfo;
+import com.bytequay.app.story.StoryLinks;
 import com.bytequay.core.domain.Activity;
 import com.bytequay.core.domain.AgendaCalendar;
 import com.bytequay.core.domain.AgendaDay;
@@ -86,10 +87,11 @@ public class AgendaService
     private final ItemTaskStarter starts;
     private final Lessons lessons;
     private final ActivityStore activities;
+    private final StoryLinks stories;
     private final Clock clock;
 
     public AgendaService(AgendaStore store, AgendaReader reader, AgendaCalendarReader calendars, AgendaDone done, AgendaSettings settings, PickSettingsService picks,
-            AreaProfiles areas, Growth growth, Finishes finishes, ItemTaskStarter starts, Lessons lessons, ActivityStore activities, Clock clock)
+            AreaProfiles areas, Growth growth, Finishes finishes, ItemTaskStarter starts, Lessons lessons, ActivityStore activities, StoryLinks stories, Clock clock)
     {
         this.store = requireNonNull(store, "store is null");
         this.reader = requireNonNull(reader, "reader is null");
@@ -103,6 +105,7 @@ public class AgendaService
         this.starts = requireNonNull(starts, "starts is null");
         this.lessons = requireNonNull(lessons, "lessons is null");
         this.activities = requireNonNull(activities, "activities is null");
+        this.stories = requireNonNull(stories, "stories is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -132,8 +135,10 @@ public class AgendaService
                 .collect(toImmutableList());
         // The step up goes only to the global list, under the week's look-back.
         Optional<AgendaView.Item> stepUp = day.stepUp().filter(ignored -> workspaceId.isEmpty()).map(item -> item(item, done.status(day, item)));
-        List<AgendaView.Item> open = Stream.concat(items.stream(), stepUp.stream()).filter(item -> item.status().equals("open")).toList();
-        return new AgendaView(day.day().toString(), day.generatedAt(), items, day.calendar(), stepUp, lessons.today(), lessons.kept(open));
+        List<AgendaView.Item> shown = Stream.concat(items.stream(), stepUp.stream()).toList();
+        List<AgendaView.Item> open = shown.stream().filter(item -> item.status().equals("open")).toList();
+        return new AgendaView(day.day().toString(), day.generatedAt(), items, day.calendar(), stepUp, lessons.today(), lessons.kept(open),
+                stories.of(shown.stream().map(AgendaView::subject).toList()));
     }
 
     /** Marks a pick done, sets it aside until tomorrow or as "less like this"; an empty mark lets stored facts decide again. */

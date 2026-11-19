@@ -17,6 +17,7 @@ import com.bytequay.agent.core.store.AgentUnitOfWork;
 import com.bytequay.app.jira.JiraService;
 import com.bytequay.app.service.hosting.HostingIntegrations;
 import com.bytequay.app.story.StoryDrafter;
+import com.bytequay.app.story.StoryLinks;
 import com.bytequay.app.workitem.WorkItemService;
 import com.bytequay.app.workspace.WorkspaceHostingRead;
 import com.bytequay.app.workspace.WorkspaceHostingService;
@@ -75,11 +76,12 @@ public class EpicService
     private final WorkspaceStore workspaces;
     private final EpicBreakdowns breakdowns;
     private final ObjectProvider<StoryDrafter> stories;
+    private final StoryLinks links;
     private final Clock clock;
 
     public EpicService(EpicStore epics, EpicSources sources, WorkItemService work, IssueDevelopmentStore markers, WorkspaceHostingService hosting, HostingIntegrations integrations,
             ObjectProvider<JiraService> jira, AgentUnitOfWork unitOfWork, RepositoryIssueStore issues, WorkspaceStore workspaces, EpicBreakdowns breakdowns,
-            ObjectProvider<StoryDrafter> stories, Clock clock)
+            ObjectProvider<StoryDrafter> stories, StoryLinks links, Clock clock)
     {
         this.epics = requireNonNull(epics, "epics is null");
         this.sources = requireNonNull(sources, "sources is null");
@@ -93,6 +95,7 @@ public class EpicService
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.breakdowns = requireNonNull(breakdowns, "breakdowns is null");
         this.stories = requireNonNull(stories, "stories is null");
+        this.links = requireNonNull(links, "links is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -251,7 +254,7 @@ public class EpicService
     {
         return new EpicView(epic.id(), epic.children(), epic.synced().stream().map(EpicChild::identity).collect(toImmutableList()), epic.former(),
                 epic.childrenReadAt(), epic.childrenTruncated(), epic.offered(), epic.concludedAt(), epic.outcome(), epic.proposals(), breakdowns.running(epic.id()),
-                breakdowns.failure(epic.id()), breakdowns.note(epic.id()));
+                breakdowns.failure(epic.id()), breakdowns.note(epic.id()), links.epic(epic.id()));
     }
 
     /** The Epic's context, read from local work or a cached remote source. */

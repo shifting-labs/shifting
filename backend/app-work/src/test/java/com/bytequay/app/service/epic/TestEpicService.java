@@ -17,6 +17,7 @@ import com.bytequay.agent.core.store.AgentUnitOfWork;
 import com.bytequay.app.jira.JiraService;
 import com.bytequay.app.service.hosting.HostingReadSession;
 import com.bytequay.app.story.StoryDrafter;
+import com.bytequay.app.story.StoryLinks;
 import com.bytequay.app.workitem.WorkItemService;
 import com.bytequay.app.workspace.WorkspaceHostingRead;
 import com.bytequay.app.workspace.WorkspaceHostingService;
@@ -107,7 +108,7 @@ class TestEpicService
     private final EpicBreakdowns breakdowns = mock(EpicBreakdowns.class);
     private final EpicService service = new EpicService(records, sources, work, markers, hosting,
             integrations(issues(HostingProvider.GITHUB, children), issues(HostingProvider.GITLAB, children)), tickets, transactions, issues, workspaces, breakdowns,
-            stories, Clock.fixed(NOW, ZoneOffset.UTC));
+            stories, mock(StoryLinks.class), Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     @SuppressWarnings("unchecked")

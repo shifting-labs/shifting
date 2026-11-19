@@ -26,7 +26,7 @@ const pick = (ref: string, status: AgendaItemDto['status'], action: AgendaItemDt
   doneText: null, doneAt: null, finish: null, target: { kind: 'PULL', workspaceId: null, repo: 'owner/repo', number: 1, id: null, connectionId: null, cloudId: null },
 });
 
-const agenda = (items: AgendaItemDto[]): AgendaDto => ({ day: '2026-11-13', generatedAt: '2026-11-13T09:00:00Z', items, calendar: null, stepUp: null, lesson: null, lessons: {} });
+const agenda = (items: AgendaItemDto[]): AgendaDto => ({ day: '2026-11-13', generatedAt: '2026-11-13T09:00:00Z', items, calendar: null, stepUp: null, lesson: null, lessons: {}, stories: {} });
 
 describe('the doors on Home', () => {
   it('draws the three largest areas in shades of blue and the rest grey', () => {
@@ -54,10 +54,10 @@ describe('the doors on Home', () => {
     const week: RecapWeekDto = { from: '2026-11-16', to: '2026-11-20', shipped: 3, unblocked: 0, closed: 0, milestones: [], lesson: null,
       areas: [{ area: 'owner/repo:plugin/storage', level: 'regular', finished: [line(2), line(12)] }, { area: 'owner/repo:plugin/catalog', level: 'new', finished: [line(5)] }] };
     const doors = (recap: Parameters<typeof AssistantDoors>[0]['recap']) => renderToStaticMarkup(<AssistantDoors lately={null} agenda={null} work={[]} recap={recap} />);
-    const html = doors({ day: null, week: null, thisWeek: week });
+    const html = doors({ day: null, week: null, thisWeek: week, stories: {} });
     expect(html).toContain('<span class="assistant-door__bars" aria-hidden="true"><span style="height:12px"></span><span style="height:9px"></span><span style="height:6px"></span></span>This week');
-    expect(doors({ day: null, week, thisWeek: week })).toContain('Last week');
-    expect(doors({ day: null, week: null, thisWeek: null })).not.toContain('assistant-door__bars');
+    expect(doors({ day: null, week, thisWeek: week, stories: {} })).toContain('Last week');
+    expect(doors({ day: null, week: null, thisWeek: null, stories: {} })).not.toContain('assistant-door__bars');
   });
 });
 

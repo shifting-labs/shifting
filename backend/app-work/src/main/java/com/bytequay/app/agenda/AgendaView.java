@@ -14,6 +14,7 @@
 package com.bytequay.app.agenda;
 
 import com.bytequay.app.activity.Finishes;
+import com.bytequay.app.story.StoryLink;
 import com.bytequay.core.domain.AgendaCalendar;
 import com.bytequay.core.domain.AgendaTarget;
 import com.google.common.collect.ImmutableList;
@@ -33,9 +34,10 @@ import static java.util.Objects.requireNonNull;
  * @param stepUp one change a size above the user's usual in an area they are strong in, which the week's look-back offers
  * @param lesson the day's drafted lesson, until the user discards it
  * @param lessons the newest lesson the user kept in each open pick's area, by area key
+ * @param stories the story each pick's change is told in, by its subject in lower case, such as "owner/repo#12"
  */
 public record AgendaView(String day, Instant generatedAt, List<Item> items, Optional<AgendaCalendar> calendar, Optional<Item> stepUp,
-        Optional<Lessons.Draft> lesson, Map<String, Lessons.Kept> lessons)
+        Optional<Lessons.Draft> lesson, Map<String, Lessons.Kept> lessons, Map<String, StoryLink> stories)
 {
     public AgendaView
     {
@@ -46,6 +48,13 @@ public record AgendaView(String day, Instant generatedAt, List<Item> items, Opti
         requireNonNull(stepUp, "stepUp is null");
         requireNonNull(lesson, "lesson is null");
         lessons = ImmutableMap.copyOf(lessons);
+        stories = ImmutableMap.copyOf(stories);
+    }
+
+    /** The change a pick is about as the gain log names it, such as "owner/repo#12". */
+    static String subject(Item item)
+    {
+        return item.target().repo().orElse("") + "#" + item.target().number().orElse(0);
     }
 
     /**

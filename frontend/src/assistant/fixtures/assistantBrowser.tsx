@@ -48,7 +48,7 @@ const target = (kind: AgendaTargetDto['kind'], extra: Partial<AgendaTargetDto>):
 const PULL = target('PULL', { repo: 'owner/repository', number: 31377 });
 
 const AGENDA: AgendaDto = {
-  day: '2026-10-16', generatedAt: '2026-10-16T07:02:00Z', calendar: null, lesson: null, lessons: {},
+  day: '2026-10-16', generatedAt: '2026-10-16T07:02:00Z', calendar: null, lesson: null, lessons: {}, stories: {},
   stepUp: { ref: 'pr:owner/repository#31390', reason: 'focus', action: 'review', title: 'Split the manifest cache per snapshot', at: null, workspaceId: 'ws1',
     why: 'One size above your usual plugin/storage work', target: target('PULL', { repo: 'owner/repository', number: 31390 }), where: null,
     area: 'owner/repository:plugin/storage', size: 'L', upNextOf: null, explore: null, status: 'open', byYou: false, doneText: null, doneAt: null, finish: null },
@@ -1869,6 +1869,7 @@ const GROWTH: GrowthDto = {
         target: { kind: 'ISSUE', workspaceId: 'ws1', repo: 'owner/repository', number: 3, id: null, connectionId: null, cloudId: null } }] },
   ],
   seen: '2026-11-12T00:00:00Z',
+  stories: {},
 };
 
 /** Home's Growth card with the moment new medals arrive, as HomePage puts them together. */
@@ -2088,8 +2089,8 @@ async function recapsTheDayAndTheWeek(): Promise<void> {
   const rated: unknown[] = [];
   const marked: unknown[] = [];
   const day = mount(VIEW, 0, [], [], undefined, undefined, {
-    getRecap: async () => ({ day: DAY_RECAP, week: null, thisWeek: null }),
-    rateDay: async (worth: boolean | null) => { rated.push(worth); return { day: { ...DAY_RECAP, worth }, week: null, thisWeek: null }; },
+    getRecap: async () => ({ day: DAY_RECAP, week: null, thisWeek: null, stories: {} }),
+    rateDay: async (worth: boolean | null) => { rated.push(worth); return { day: { ...DAY_RECAP, worth }, week: null, thisWeek: null, stories: {} }; },
     markAgendaItem: async (...args: unknown[]) => { marked.push(args); return AGENDA; },
   });
   try {
@@ -2112,7 +2113,7 @@ async function recapsTheDayAndTheWeek(): Promise<void> {
   }
   finally { day.dispose(); }
 
-  const week = mount(VIEW, 0, [], [], undefined, undefined, { getRecap: async () => ({ day: null, week: WEEK_RECAP, thisWeek: null }) });
+  const week = mount(VIEW, 0, [], [], undefined, undefined, { getRecap: async () => ({ day: null, week: WEEK_RECAP, thisWeek: null, stories: {} }) });
   try {
     await settle();
     pill(week.host, 'all')?.click();
@@ -2136,7 +2137,7 @@ async function recapsTheDayAndTheWeek(): Promise<void> {
   finally { week.dispose(); }
 
   // Any other day, Home's week door opens this week so far, with today's picks under it.
-  const soFar = mount(VIEW, 0, [], [], undefined, undefined, { getRecap: async () => ({ day: null, week: null, thisWeek: WEEK_RECAP }) });
+  const soFar = mount(VIEW, 0, [], [], undefined, undefined, { getRecap: async () => ({ day: null, week: null, thisWeek: WEEK_RECAP, stories: {} }) });
   try {
     await settle();
     soFar.render(true, { view: 'week' });
@@ -2303,7 +2304,7 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
   const mounted = name === 'clear' ? mount(VIEW, 0, [], [], undefined, undefined,
     { listAssistantConversations: async () => [{ id: 'c-last', title: 'What needs my attention first?', updatedAt: new Date().toISOString(), running: false }] })
     : recap ? mount(VIEW, 0, [], [], undefined, undefined,
-      { getRecap: async () => ({ day: name === 'recap' ? DAY_RECAP : null, week: name === 'week' ? WEEK_RECAP : null, thisWeek: null }) })
+      { getRecap: async () => ({ day: name === 'recap' ? DAY_RECAP : null, week: name === 'week' ? WEEK_RECAP : null, thisWeek: null, stories: {} }) })
       : name === 'growth' || name === 'medal' ? mount(VIEW, 0, [], [], undefined, undefined, { getGrowth: async () => GROWTH, seeMedals: async () => GROWTH })
       : mount(VIEW, 0, [...approvals, ...results], [RUNNING], undefined, undefined, work);
   preview = mounted;
@@ -2322,7 +2323,7 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
       { key: 'owner/repo:plugin/storage', folder: 'plugin/storage', name: null, share: 42, trend: 'rising', opened: 3, reviewed: 6, merged: 2, level: 'regular' },
       { key: 'owner/repo:plugin/catalog', folder: 'plugin/catalog', name: null, share: 21, trend: 'steady', opened: 1, reviewed: 3, merged: 1, level: 'contributor' }] };
     flushSync(() => root.render(<main className="home-main" style={{ padding: 28, maxWidth: 760 }}><div className="mw-home">
-      <AssistantDoors lately={lately} agenda={AGENDA} work={items} recap={{ day: null, week: null, thisWeek: WEEK_RECAP }} /><HomeComposer /></div></main>));
+      <AssistantDoors lately={lately} agenda={AGENDA} work={items} recap={{ day: null, week: null, thisWeek: WEEK_RECAP, stories: {} }} /><HomeComposer /></div></main>));
     preview = { dispose };
   }
   else mounted.render(true, name === 'landing' || name === 'clear' ? undefined : { view: recap ? 'all' : name });

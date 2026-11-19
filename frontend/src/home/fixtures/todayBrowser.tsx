@@ -50,7 +50,7 @@ const ITEMS: AgendaItemDto[] = [
 ];
 
 const AGENDA: AgendaDto = {
-  day: '2026-10-16', generatedAt: '2026-10-16T09:02:00Z', items: ITEMS, stepUp: null, lesson: null, lessons: {},
+  day: '2026-10-16', generatedAt: '2026-10-16T09:02:00Z', items: ITEMS, stepUp: null, lesson: null, lessons: {}, stories: {},
   calendar: { state: 'used', busyHours: 5.5, allDay: false, busy: [{ from: '10:00', to: '12:30' }, { from: '15:00', to: '18:00' }],
     free: [{ from: '09:00', to: '10:00' }, { from: '12:30', to: '15:00' }] },
 };

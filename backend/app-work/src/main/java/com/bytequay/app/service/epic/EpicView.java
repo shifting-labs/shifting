@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.service.epic;
 
+import com.bytequay.app.story.StoryLink;
 import com.bytequay.core.domain.EpicChild;
 import com.bytequay.core.domain.EpicProposal;
 import com.google.common.collect.ImmutableList;
@@ -35,10 +36,11 @@ import static java.util.Objects.requireNonNull;
  * @param breakingDown whether the development model is proposing work now
  * @param breakdownError why the last breakdown failed, until the next one starts
  * @param breakdownNote what the last breakdown said when it found no more work worth proposing, until the next one starts
+ * @param story the story of the Epic's work, once a concluded Epic's is drafted
  */
 public record EpicView(String id, List<EpicChild> children, List<String> synced, List<EpicChild> former, Optional<Instant> childrenReadAt, boolean childrenTruncated,
         boolean offered, Optional<Instant> concludedAt, String outcome, List<EpicProposal> proposals, boolean breakingDown, Optional<String> breakdownError,
-        Optional<String> breakdownNote)
+        Optional<String> breakdownNote, Optional<StoryLink> story)
 {
     public EpicView
     {
@@ -52,5 +54,6 @@ public record EpicView(String id, List<EpicChild> children, List<String> synced,
         proposals = ImmutableList.copyOf(proposals);
         requireNonNull(breakdownError, "breakdownError is null");
         requireNonNull(breakdownNote, "breakdownNote is null");
+        requireNonNull(story, "story is null");
     }
 }

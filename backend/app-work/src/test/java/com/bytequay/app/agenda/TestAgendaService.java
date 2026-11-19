@@ -26,6 +26,7 @@ import com.bytequay.app.agenda.AgendaSnapshot.Other;
 import com.bytequay.app.agenda.AgendaSnapshot.RefInfo;
 import com.bytequay.app.agent.IssueDevelopmentService;
 import com.bytequay.app.service.InMemoryAppSettingsStore;
+import com.bytequay.app.story.StoryLinks;
 import com.bytequay.core.domain.Activity;
 import com.bytequay.core.domain.AgendaCalendar;
 import com.bytequay.core.domain.AgendaDay;
@@ -128,7 +129,8 @@ class TestAgendaService
         AgendaDone done = new AgendaDone(mock(PullRequestStore.class), mock(WorkItemStore.class), mock(EpicStore.class), mock(RecentStore.class),
                 mock(ObjectProvider.class), mock(WorkspaceStore.class), mock(RepositoryIssueStore.class), mock(IssueDevelopmentService.class), clock);
         agenda = new AgendaService(store, reader, calendars, done, new AgendaSettings(settings, AgendaFixtures.mapper()),
-                new PickSettingsService(settings, AgendaFixtures.mapper(), clock), areas, growth, mock(Finishes.class), starts, mock(Lessons.class), activities, clock);
+                new PickSettingsService(settings, AgendaFixtures.mapper(), clock), areas, growth, mock(Finishes.class), starts, mock(Lessons.class), activities,
+                mock(StoryLinks.class), clock);
     }
 
     @Test

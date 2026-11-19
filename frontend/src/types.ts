@@ -1666,7 +1666,12 @@ export type AgendaDto = {
   lesson: LessonDraftDto | null;
   /** The newest lesson the user kept in each open pick's area, by area key. */
   lessons: Record<string, KeptLessonDto>;
+  /** The story each finished pick is told in, by its subject in lower case. */
+  stories: Record<string, StoryLinkDto>;
 };
+
+/** Where a finished item's story is kept: an Artifacts conversation of its repository's workspace. */
+export type StoryLinkDto = { workspaceId: string; artifactId: string };
 
 /** The day's one drafted lesson, for its hardest finished change; nothing is kept without the user. */
 export type LessonDraftDto = {
@@ -1715,6 +1720,8 @@ export type RecapDto = {
   week: RecapWeekDto | null;
   /** This week's finished work so far, for Home's This week door. */
   thisWeek: RecapWeekDto | null;
+  /** The story each finished item is told in, by its subject in lower case. */
+  stories: Record<string, StoryLinkDto>;
 };
 
 export type RecapDayDto = {
@@ -1762,6 +1769,8 @@ export type GrowthDto = {
   /** Each kind earned, the most recently earned first. */
   medals: { kind: MedalKind; earned: MedalEarnedDto[] }[];
   seen: string;
+  /** The story each item that earned a medal is told in, by its subject in lower case. */
+  stories: Record<string, StoryLinkDto>;
 };
 
 export type GrowthAreaDto = {

@@ -405,7 +405,7 @@ export async function finishLocalWork() {
 export async function localEpicScrolling() {
   const parent = { ...local('parent', 'Private connector cleanup', 'Coordinate connector fixes.'), isEpic: true };
   const record: EpicRecordDto = { id: 'LOCAL:parent', children: [], synced: [], former: [], childrenReadAt: null, childrenTruncated: false, offered: false,
-    concludedAt: null, outcome: '', breakingDown: false, breakdownError: null, breakdownNote: null, proposals: [{
+    concludedAt: null, outcome: '', breakingDown: false, breakdownError: null, breakdownNote: null, story: null, proposals: [{
       id: 'proposal', title: 'Update connector behavior', description: Array.from({ length: 24 }, (_, index) =>
         `### Step ${index + 1}\n\nRead the existing behavior, update the connector, and verify the result.`).join('\n\n'),
       doneWhen: 'Every proposed change has been verified.', background: null, evidence: null, reproduceSteps: null,
@@ -462,7 +462,7 @@ export async function localEpic() {
   let items = [projected(parent), projected({ ...local('existing', 'Fix the Hive parser', 'Retain slash field names.'), epicId: 'LOCAL:other' }),
     projected({ ...local('other', 'Earlier local Epic', ''), isEpic: true })];
   let record: EpicRecordDto = { id: epicId, children: [], synced: [], former: [], childrenReadAt: null, childrenTruncated: false, offered: false,
-    concludedAt: null, outcome: '', proposals: [], breakingDown: false, breakdownError: null, breakdownNote: null };
+    concludedAt: null, outcome: '', proposals: [], breakingDown: false, breakdownError: null, breakdownNote: null, story: null };
   const calls: string[] = [];
   const workItems = () => items.flatMap(item => item.work === null ? [] : [item.work]);
   const bridge: Partial<Bridge> = {

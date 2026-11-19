@@ -15,6 +15,8 @@ package com.bytequay.app.agenda;
 
 import com.bytequay.app.activity.Finishes;
 import com.bytequay.app.service.InMemoryAppSettingsStore;
+import com.bytequay.app.story.StoryLink;
+import com.bytequay.app.story.StoryLinks;
 import com.bytequay.core.domain.Activity;
 import com.bytequay.core.domain.AgendaDay;
 import com.bytequay.core.domain.AgendaTarget;
@@ -27,19 +29,23 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class TestAgendaRecaps
@@ -52,6 +58,7 @@ class TestAgendaRecaps
     private final AgendaStore days = mock(AgendaStore.class);
     private final GainStore gains = mock(GainStore.class);
     private final ActivityStore activities = mock(ActivityStore.class);
+    private final StoryLinks stories = mock(StoryLinks.class);
 
     @Test
     void theDayIsRecappedAtAllCaughtUpTheHardestFirstWithWhatTheLogHasNotSeen()
@@ -65,7 +72,11 @@ class TestAgendaRecaps
                 record("owner/repo", Gain.Kind.LEARNED, "memory:1", "2026-11-13T11:00", 1)));
         when(days.find(LocalDate.parse("2026-11-13"))).thenReturn(Optional.of(day("2026-11-13").withWorth(Optional.of(true))));
 
-        AgendaRecaps.Day recap = recaps("2026-11-13T15:00").recap().day().orElseThrow();
+        StoryLink story = new StoryLink("ws1", "a1");
+        when(stories.of(any())).thenReturn(ImmutableMap.of("owner/repo#12", story));
+
+        AgendaRecaps.Recap recaps = recaps("2026-11-13T15:00").recap();
+        AgendaRecaps.Day recap = recaps.day().orElseThrow();
 
         assertThat(recap.worth()).contains(true);
         // #12 is logged already, so its pick adds nothing; the review of #34 is not, so its pick fills in.
@@ -78,6 +89,11 @@ class TestAgendaRecaps
                 AgendaRecaps.Grew::levelChanged).containsExactly(
                 tuple(STORAGE, 8, 21, "contributor", true),
                 tuple("owner/repo", 0, 1, "new", false));
+        // The stories are looked up for the day's lines and the week's, its milestones too.
+        ArgumentCaptor<Collection<String>> subjects = ArgumentCaptor.captor();
+        verify(stories).of(subjects.capture());
+        assertThat(subjects.getValue()).contains("owner/repo#12", "owner/repo#34", "owner/repo#5");
+        assertThat(recaps.stories()).containsExactly(Map.entry("owner/repo#12", story));
     }
 
     @Test
@@ -137,14 +153,14 @@ class TestAgendaRecaps
 
     private AgendaRecaps recaps(String at)
     {
-        return new AgendaRecaps(agenda, days, new AgendaSettings(new InMemoryAppSettingsStore(), AgendaFixtures.mapper()), gains, activities,
+        return new AgendaRecaps(agenda, days, new AgendaSettings(new InMemoryAppSettingsStore(), AgendaFixtures.mapper()), gains, activities, stories,
                 Clock.fixed(instant(at), ZONE));
     }
 
     private void today(String day, AgendaView.Item... items)
     {
         when(agenda.today(Optional.empty())).thenReturn(new AgendaView(day, instant(day + "T08:00"), ImmutableList.copyOf(items), Optional.empty(), Optional.empty(),
-                Optional.empty(), ImmutableMap.of()));
+                Optional.empty(), ImmutableMap.of(), ImmutableMap.of()));
     }
 
     private static AgendaView.Item pick(int number, String status, Optional<Finishes.Finish> finish)

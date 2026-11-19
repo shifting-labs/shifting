@@ -13,6 +13,8 @@
  */
 package com.bytequay.app.activity;
 
+import com.bytequay.app.story.StoryLink;
+import com.bytequay.app.story.StoryLinks;
 import com.bytequay.core.domain.AgendaTarget;
 import com.bytequay.core.domain.Gain;
 import com.bytequay.core.domain.GainRecord;
@@ -78,12 +80,13 @@ public class GrowthView
     private final ActivityStore activities;
     private final PullRequestStore pullRequests;
     private final WorkspaceStore workspaces;
+    private final StoryLinks stories;
     private final Clock clock;
     // A pull request's row id never changes once stored, so a found one is read once per process; a miss is asked again.
     private final Map<String, Long> pullRequestIds = new ConcurrentHashMap<>();
 
     public GrowthView(GainStore gains, AreaProfiles profiles, AppSettingsStore settings, ActivityStore activities, PullRequestStore pullRequests, WorkspaceStore workspaces,
-            Clock clock)
+            StoryLinks stories, Clock clock)
     {
         this.gains = requireNonNull(gains, "gains is null");
         this.profiles = requireNonNull(profiles, "profiles is null");
@@ -91,6 +94,7 @@ public class GrowthView
         this.activities = requireNonNull(activities, "activities is null");
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
+        this.stories = requireNonNull(stories, "stories is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -101,8 +105,9 @@ public class GrowthView
      * @param areas the areas with the most effort, the most first
      * @param medals each kind earned, the most recently earned first
      * @param seen when the user last acknowledged new medals
+     * @param stories the story each item that earned a medal is told in, by its subject in lower case
      */
-    public record View(List<String> weeks, List<Area> areas, List<Medal> medals, Instant seen) {}
+    public record View(List<String> weeks, List<Area> areas, List<Medal> medals, Instant seen, Map<String, StoryLink> stories) {}
 
     /**
      * One area over time.
@@ -167,7 +172,8 @@ public class GrowthView
                 .map(entry -> new Medal(entry.getKey(), entry.getValue().stream().sorted(Comparator.comparing(Earned::at)).collect(toImmutableList())))
                 .sorted(Comparator.comparing((Medal medal) -> medal.earned().getLast().at()).reversed())
                 .collect(toImmutableList());
-        return new View(weeks.stream().map(LocalDate::toString).collect(toImmutableList()), areas, earned, seen());
+        return new View(weeks.stream().map(LocalDate::toString).collect(toImmutableList()), areas, earned, seen(),
+                stories.of(earned.stream().flatMap(medal -> medal.earned().stream()).map(Earned::subject).toList()));
     }
 
     /**

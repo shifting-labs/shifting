@@ -16,10 +16,11 @@ import {
   AlarmClock, ArrowUpRight, CircleCheck, CircleHelp, CircleMinus, Compass, CornerDownRight, Eye, GitMerge, GitPullRequestArrow, Hourglass, Info, Lightbulb, LoaderCircle,
   MessageSquareReply, Play, RefreshCw, TriangleAlert, Undo2, UserRoundCheck, type LucideIcon,
 } from 'lucide-react';
+import { StoryButton, storyOf } from '../artifacts/StoryButton';
 import { IconButton } from '../cards/Card';
 import { zoomReference } from '../githubReference';
 import { errorMessage } from '../errorMessage';
-import type { AgendaAction, AgendaDto, AgendaItemDto, AgendaTargetDto, KeptLessonDto, PickReason } from '../types';
+import type { AgendaAction, AgendaDto, AgendaItemDto, AgendaTargetDto, KeptLessonDto, PickReason, StoryLinkDto } from '../types';
 import { workspaceAgentTaskRoute, workspaceReviewTaskRoute } from '../workspaces/model';
 import { areaFolder, calendarFact, dayText, doneText, pickKey, showsToday, waitedText, type TodayScope } from './today';
 import type { TodayAgenda } from './useTodayAgenda';
@@ -150,8 +151,9 @@ export default function TodayList({ today, scope, onOpen = openTarget, variant =
                   lesson={keptIn(agenda, item)} />
                 : showsAsCard(item, now) && item.finish !== null
                   ? <DoneCard item={item} finish={item.finish} keyText={pickKey(item.target, scope, item.where)} onLesson={reload}
-                    lesson={agenda.lesson !== null && agenda.lesson.subject === subjectOf(item) ? agenda.lesson : undefined} />
-                  : <PickLine item={item} scope={scope} onMark={mark} onOpen={onOpen} />}
+                    lesson={agenda.lesson !== null && agenda.lesson.subject === subjectOf(item) ? agenda.lesson : undefined}
+                    story={storyOf(agenda.stories, subjectOf(item))} />
+                  : <PickLine item={item} scope={scope} onMark={mark} onOpen={onOpen} story={storyOf(agenda.stories, subjectOf(item))} />}
             </div>
           );
         })}
@@ -263,11 +265,13 @@ export function PickCard({ item, scope, now, after, label, lesson, focused, onOp
 }
 
 /** A pick no longer open, as one line where it stood: what closed it, or set aside with an Undo. */
-function PickLine({ item, scope, onMark, onOpen }: {
+function PickLine({ item, scope, onMark, onOpen, story }: {
   item: AgendaItemDto;
   scope: TodayScope;
   onMark: TodayAgenda['mark'];
   onOpen: (target: AgendaTargetDto) => void;
+  /** The story a finished pick is told in. */
+  story?: StoryLinkDto;
 }) {
   const key = pickKey(item.target, scope, item.where).replace(/^.*(?=#\d+$)/, '');
   const merged = item.status === 'done' && (item.doneText ?? '').startsWith('Merged');
@@ -285,6 +289,7 @@ function PickLine({ item, scope, onMark, onOpen }: {
       <span className="pick-line__key">{key}</span>
       {finish?.unblocked != null && <UserRoundCheck size={13} className="pick-line__gain" aria-label={`Unblocked ${finish.unblocked}`} />}
       {finish !== null && <EffortTicks effort={finish.effort} title={effortTip(finish)} />}
+      {story !== undefined && <StoryButton story={story} iconOnly />}
       {item.status !== 'done' && (
         <button type="button" className="assistant-text-button" title="Put it back where it was" onClick={() => onMark(item.ref, null)}>
           <Undo2 size={12} aria-hidden="true" />Undo
