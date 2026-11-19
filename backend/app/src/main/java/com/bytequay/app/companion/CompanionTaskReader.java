@@ -159,11 +159,9 @@ public class CompanionTaskReader
         Optional<CurrentTurn> current = active.map(turn -> currentTurn(turn, now));
         long resultExpiresAt = CompanionResultRetention.expiresAt(task, Instant.ofEpochMilli(now));
         Optional<Result> result = resultExpiresAt <= now ? Optional.empty() : Optional.ofNullable(turns.findLatestDevelopmentResults(ImmutableSet.of(id)).get(id))
-                .filter(turn -> turn.taskId().equals(id)).flatMap(turn -> result(turn, resultExpiresAt)).or(() -> task.summary().map(summary -> {
-                    String displayed = text(summary.finalResponse(), 16 * 1024);
-                    return new Result(Optional.empty(), displayed, Optional.empty(), task.updatedAt().toEpochMilli(), resultExpiresAt, !displayed.equals(summary.finalResponse()),
-                            Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 0, Optional.empty(), Optional.empty(), ImmutableList.of());
-                })).or(() -> verdict(task, resultExpiresAt)).map(found -> withNext(withEvidence(found, evidence.of(task), turns.countRequested(id)), id));
+                .filter(turn -> turn.taskId().equals(id)).flatMap(turn -> result(turn, resultExpiresAt))
+                .or(() -> task.summary().map(summary -> resultOf(Optional.empty(), summary.finalResponse(), Optional.empty(), task.updatedAt().toEpochMilli(), resultExpiresAt)))
+                .or(() -> verdict(task, resultExpiresAt)).map(found -> finished(found, evidence.of(task), turns.countRequested(id), id));
         List<QueuedAgentInput> queued = queues.pending(id, 33);
         List<QueuedInput> inputs = new ArrayList<>(queued.stream().limit(32).filter(input -> input.taskId().equals(id) && !input.state().historical())
                 .map(input -> new QueuedInput(input.id().toString(), input.state().name(), input.createdAt().toEpochMilli(), input.updatedAt().toEpochMilli())).toList());
@@ -215,29 +213,23 @@ public class CompanionTaskReader
             }
             else if (current.flatMap(CurrentTurn::request).isPresent()) {
                 CurrentTurn turn = current.orElseThrow();
-                current = Optional.of(new CurrentTurn(turn.turnId(), turn.state(), turn.createdAt(), turn.startedAt(), turn.elapsedMilliseconds(),
-                        turn.cancellationRequested(), Optional.empty(), turn.plan(), turn.planTruncated(), turn.subagents(), turn.subagentsTruncated(),
-                        turn.activity(), turn.activityCount()));
+                current = Optional.of(trimmed(turn, Optional.empty(), turn.plan(), turn.planTruncated(), turn.subagents(), turn.subagentsTruncated(), turn.activity()));
             }
             else if (current.filter(turn -> !turn.activity().isEmpty()).isPresent()) {
                 CurrentTurn turn = current.orElseThrow();
-                current = Optional.of(new CurrentTurn(turn.turnId(), turn.state(), turn.createdAt(), turn.startedAt(), turn.elapsedMilliseconds(),
-                        turn.cancellationRequested(), turn.request(), turn.plan(), turn.planTruncated(), turn.subagents(), turn.subagentsTruncated(),
-                        turn.activity().subList(0, turn.activity().size() - 1), turn.activityCount()));
+                current = Optional.of(trimmed(turn, turn.request(), turn.plan(), turn.planTruncated(), turn.subagents(), turn.subagentsTruncated(),
+                        turn.activity().subList(0, turn.activity().size() - 1)));
             }
             else if (current.flatMap(CurrentTurn::plan).filter(plan -> !plan.isEmpty()).isPresent()) {
                 CurrentTurn turn = current.orElseThrow();
                 List<PlanStep> plan = turn.plan().orElseThrow();
-                current = Optional.of(new CurrentTurn(turn.turnId(), turn.state(), turn.createdAt(), turn.startedAt(), turn.elapsedMilliseconds(),
-                        turn.cancellationRequested(), turn.request(), Optional.of(plan.subList(0, plan.size() - 1)), true, turn.subagents(), turn.subagentsTruncated(),
-                        turn.activity(), turn.activityCount()));
+                current = Optional.of(trimmed(turn, turn.request(), Optional.of(plan.subList(0, plan.size() - 1)), true, turn.subagents(), turn.subagentsTruncated(),
+                        turn.activity()));
             }
             else if (current.flatMap(CurrentTurn::subagents).filter(items -> !items.isEmpty()).isPresent()) {
                 CurrentTurn turn = current.orElseThrow();
                 List<CurrentSubagent> items = turn.subagents().orElseThrow();
-                current = Optional.of(new CurrentTurn(turn.turnId(), turn.state(), turn.createdAt(), turn.startedAt(), turn.elapsedMilliseconds(),
-                        turn.cancellationRequested(), turn.request(), turn.plan(), turn.planTruncated(), Optional.of(items.subList(0, items.size() - 1)), true,
-                        turn.activity(), turn.activityCount()));
+                current = Optional.of(trimmed(turn, turn.request(), turn.plan(), turn.planTruncated(), Optional.of(items.subList(0, items.size() - 1)), true, turn.activity()));
             }
             else if (!subagents.isEmpty()) {
                 subagents.removeLast();
@@ -296,6 +288,14 @@ public class CompanionTaskReader
         return new CurrentTurn(turn.id().toString(), turn.state().name(), turn.createdAt().toEpochMilli(), turn.startedAt().map(Instant::toEpochMilli),
                 Math.max(0, now - turn.startedAt().orElse(turn.createdAt()).toEpochMilli()), turn.cancellationRequestedAt().isPresent(), currentRequest(turn), plan, truncated,
                 children, turn.subagents().map(snapshot -> snapshot.truncated()).orElse(false), steps.newest(), steps.count());
+    }
+
+    /** The turn with what the display budget leaves of its request, plan, subagents and activity. */
+    private static CurrentTurn trimmed(CurrentTurn turn, Optional<CurrentRequest> request, Optional<List<PlanStep>> plan, boolean planTruncated,
+            Optional<List<CurrentSubagent>> subagents, boolean subagentsTruncated, List<ActivityStep> activity)
+    {
+        return new CurrentTurn(turn.turnId(), turn.state(), turn.createdAt(), turn.startedAt(), turn.elapsedMilliseconds(), turn.cancellationRequested(), request, plan,
+                planTruncated, subagents, subagentsTruncated, activity, turn.activityCount());
     }
 
     private record Steps(List<ActivityStep> newest, int count) {}
@@ -462,39 +462,35 @@ public class CompanionTaskReader
 
     private Optional<Result> result(AgentTurn turn, long expiresAt)
     {
-        return turn.developmentResult().map(report -> {
-            String source = report.message().orElse(report.readyForDelivery() ? "The latest turn is ready for delivery." : "The latest turn needs more work.");
-            String displayed = text(source, 16 * 1024);
-            return new Result(Optional.of(turn.id().toString()), displayed, Optional.of(report.readyForDelivery()),
-                    turn.endedAt().orElse(turn.createdAt()).toEpochMilli(), expiresAt, !displayed.equals(source), Optional.empty(), Optional.empty(), Optional.empty(),
-                    Optional.empty(), 0, Optional.empty(), Optional.empty(), ImmutableList.of());
-        });
+        return turn.developmentResult().map(report -> resultOf(Optional.of(turn.id().toString()),
+                report.message().orElse(report.readyForDelivery() ? "The latest turn is ready for delivery." : "The latest turn needs more work."),
+                Optional.of(report.readyForDelivery()), turn.endedAt().orElse(turn.createdAt()).toEpochMilli(), expiresAt));
     }
 
     /** A review's latest verdict, in its own combined words; the findings it stands by come with the evidence. */
     private Optional<Result> verdict(AgentTask task, long expiresAt)
     {
         return reviews.findReviewByTask(task.id().toString()).flatMap(AgentReview::latestCompletedRunId).flatMap(reviews::findRun)
-                .filter(run -> run.endedAt().isPresent()).map(run -> {
-                    String source = run.summary().map(ReviewSummary::combinedResult).filter(text -> !text.isBlank()).orElse("The review reached its verdict.");
-                    String displayed = text(source, 16 * 1024);
-                    return new Result(Optional.ofNullable(run.turnIds().isEmpty() ? null : run.turnIds().getLast()), displayed, Optional.empty(),
-                            run.endedAt().orElseThrow().toEpochMilli(), expiresAt, !displayed.equals(source), Optional.empty(), Optional.empty(), Optional.empty(),
-                            Optional.empty(), 0, Optional.empty(), Optional.empty(), ImmutableList.of());
-                });
+                .filter(run -> run.endedAt().isPresent())
+                .map(run -> resultOf(run.turnIds().stream().reduce((first, last) -> last),
+                        run.summary().map(ReviewSummary::combinedResult).filter(text -> !text.isBlank()).orElse("The review reached its verdict."), Optional.empty(),
+                        run.endedAt().orElseThrow().toEpochMilli(), expiresAt));
     }
 
-    private static Result withEvidence(Result result, CompanionResultEvidence.Evidence evidence, int turns)
+    /** A result shown in at most 16 KiB of its source words, before its evidence and next steps are added. */
+    private static Result resultOf(Optional<String> turnId, String source, Optional<Boolean> readyForDelivery, long updatedAt, long expiresAt)
     {
-        return new Result(result.turnId(), result.text(), result.readyForDelivery(), result.updatedAt(), result.expiresAt(), result.truncated(),
-                evidence.checks(), evidence.lines(), evidence.commits(), evidence.pullRequest(), turns, evidence.findings(), result.summary(), result.suggestions());
+        String displayed = text(source, 16 * 1024);
+        return new Result(turnId, displayed, readyForDelivery, updatedAt, expiresAt, !displayed.equals(source), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), 0, Optional.empty(), Optional.empty(), ImmutableList.of());
     }
 
     /**
-     * What Continue offers on the phone: the question the turn ended on and its answers, or else the Assistant's read of the finish, in
-     * one sentence, and the next steps it suggests. Both stay empty while the Assistant is still reading the result.
+     * The result with its evidence and what Continue offers on the phone: the question the turn ended on and its answers, or else the
+     * Assistant's read of the finish, in one sentence, and the next steps it suggests. Both stay empty while the Assistant is still reading
+     * the result.
      */
-    private Result withNext(Result result, TaskId id)
+    private Result finished(Result result, CompanionResultEvidence.Evidence evidence, int requested, TaskId id)
     {
         Optional<DevelopmentQuestion> asked = result.turnId().map(TurnId::valueOf).flatMap(turns::find).flatMap(AgentTurn::developmentResult)
                 .filter(DevelopmentResultReport::asks).flatMap(DevelopmentResultReport::question);
@@ -506,8 +502,8 @@ public class CompanionTaskReader
         // The phone takes at most three distinct answers of at most 256 bytes each, and refuses the whole read otherwise.
         List<String> suggestions = asked.map(DevelopmentQuestion::options).or(() -> read.map(AssistantReport::options)).orElse(ImmutableList.of()).stream()
                 .filter(option -> !option.isBlank() && option.getBytes(StandardCharsets.UTF_8).length <= 256).distinct().limit(3).collect(toImmutableList());
-        return new Result(result.turnId(), result.text(), result.readyForDelivery(), result.updatedAt(), result.expiresAt(), result.truncated(), result.checks(),
-                result.lines(), result.commits(), result.pullRequest(), result.turns(), result.findings(), summary, suggestions);
+        return new Result(result.turnId(), result.text(), result.readyForDelivery(), result.updatedAt(), result.expiresAt(), result.truncated(),
+                evidence.checks(), evidence.lines(), evidence.commits(), evidence.pullRequest(), requested, evidence.findings(), summary, suggestions);
     }
 
     private static String firstSentence(String text)
