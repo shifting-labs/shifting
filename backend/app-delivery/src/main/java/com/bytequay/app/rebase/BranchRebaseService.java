@@ -46,6 +46,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.Optional;
@@ -469,13 +471,13 @@ public class BranchRebaseService
                 rebase.worktree(),
                 ImmutableList.of("rebase-merge/head-name", "rebase-apply/head-name"))) {
             try {
-                if (java.nio.file.Files.isRegularFile(headName)
-                        && java.nio.file.Files.readString(headName).strip()
+                if (Files.isRegularFile(headName)
+                        && Files.readString(headName).strip()
                                 .equals("refs/heads/" + rebase.workBranch())) {
                     return true;
                 }
             }
-            catch (java.io.IOException ignored) {
+            catch (IOException ignored) {
                 return false;
             }
         }

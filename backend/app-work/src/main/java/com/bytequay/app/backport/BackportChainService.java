@@ -17,10 +17,12 @@ import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
+import com.bytequay.agent.core.TurnState;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.app.agent.RelatedWorkspaceWork;
 import com.bytequay.app.agent.runtime.ReviewFixTurns;
+import com.bytequay.app.cherrypick.CherryPickCommitPreview;
 import com.bytequay.app.cherrypick.CherryPickExecutionService;
 import com.bytequay.app.cherrypick.CherryPickPreviewService;
 import com.bytequay.app.cherrypick.MergedPullRequestResolver;
@@ -79,6 +81,7 @@ import java.util.stream.IntStream;
 import static com.bytequay.app.utils.ContextText.cut;
 import static com.bytequay.app.utils.Locks.withLock;
 import static com.bytequay.core.domain.Checks.checkOptionalText;
+import static com.bytequay.core.domain.Checks.checkSha;
 import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
@@ -375,8 +378,8 @@ public class BackportChainService
         public SelectSource
         {
             checkArgument(version >= 0, "Invalid chain version");
-            com.bytequay.core.domain.Checks.checkSha(oldest, "oldest");
-            com.bytequay.core.domain.Checks.checkSha(newest, "newest");
+            checkSha(oldest, "oldest");
+            checkSha(newest, "newest");
         }
     }
 
@@ -409,7 +412,7 @@ public class BackportChainService
             var ancestry = git.run(local.repository(), "merge-base", "--is-ancestor", preview.sourceTipSha(), "refs/remotes/" + remote + "/" + source.branch());
             checkState(ancestry.successful() && !ancestry.truncated(), "Selected commits are not landed on the source branch; synchronize it first");
             var selected = new BackportChain.Selection(preview.sourceBaseSha(), preview.sourceTipSha(),
-                    preview.commits().stream().map(com.bytequay.app.cherrypick.CherryPickCommitPreview::sourceSha).collect(toImmutableList()), clock.instant());
+                    preview.commits().stream().map(CherryPickCommitPreview::sourceSha).collect(toImmutableList()), clock.instant());
             return chains.save(chain.withHop(index, hop.withSelection(selected), clock.instant()).withState(State.BLOCKED,
                     Optional.of("Selected " + selected.commits().size() + " landed commits. Resume to continue the saved route."), clock.instant()));
         });
@@ -512,8 +515,8 @@ public class BackportChainService
                 var sourceTurns = turns.list(TaskId.valueOf(chain.sourceTaskId().orElseThrow()));
                 if (!sourceTurns.isEmpty()) {
                     var latest = sourceTurns.getLast();
-                    checkState(latest.state() == com.bytequay.agent.core.TurnState.ACCEPTED || latest.state() == com.bytequay.agent.core.TurnState.RUNNING
-                                    || latest.state() == com.bytequay.agent.core.TurnState.COMPLETED,
+                    checkState(latest.state() == TurnState.ACCEPTED || latest.state() == TurnState.RUNNING
+                                    || latest.state() == TurnState.COMPLETED,
                             "The source conversation stopped before publishing. Continue there, then resume this chain.");
                 }
                 return;
@@ -572,7 +575,7 @@ public class BackportChainService
                 var command = new PreviewCherryPickRangeCommand(local.repository(), local.workspaceId(), OptionalLong.of(source.repositoryId()),
                         remote, hop.sourceBaseSha(), hop.sourceTipSha(), hop.route().remote(), hop.route().branch());
                 var preview = hop.selection().isPresent() ? previews.preview(command) : previews.preview(command, hop.landedSource().orElseThrow());
-                checkState(preview.commits().stream().map(com.bytequay.app.cherrypick.CherryPickCommitPreview::sourceSha).collect(toImmutableList())
+                checkState(preview.commits().stream().map(CherryPickCommitPreview::sourceSha).collect(toImmutableList())
                         .equals(hop.sourceCommits()), "The selected source changed");
                 var plan = new BackportChain.Plan(preview.targetSha(), drafts.create(chain, index, local.repository(), preview));
                 chain = chains.save(chain.withHop(index, hop.withPlan(plan), clock.instant()));

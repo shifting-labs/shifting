@@ -29,6 +29,7 @@ import java.util.Optional;
 import java.util.function.Consumer;
 
 import static com.bytequay.core.domain.Checks.checkOptionalText;
+import static com.bytequay.core.domain.Checks.checkSha;
 import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
@@ -184,7 +185,7 @@ public record BackportChain(
     {
         public Plan
         {
-            com.bytequay.core.domain.Checks.checkSha(targetSha, "targetSha");
+            checkSha(targetSha, "targetSha");
             requireNonNull(draft, "draft is null");
         }
     }
@@ -194,11 +195,11 @@ public record BackportChain(
     {
         public Selection
         {
-            com.bytequay.core.domain.Checks.checkSha(baseSha, "baseSha");
-            com.bytequay.core.domain.Checks.checkSha(tipSha, "tipSha");
+            checkSha(baseSha, "baseSha");
+            checkSha(tipSha, "tipSha");
             commits = ImmutableList.copyOf(commits);
             checkArgument(!commits.isEmpty() && commits.getLast().equals(tipSha), "Selection must end at its tip");
-            commits.forEach(sha -> com.bytequay.core.domain.Checks.checkSha(sha, "commit"));
+            commits.forEach(sha -> checkSha(sha, "commit"));
             checkArgument(commits.stream().distinct().count() == commits.size(), "Selection repeats a commit");
             requireNonNull(acceptedAt, "acceptedAt is null");
         }

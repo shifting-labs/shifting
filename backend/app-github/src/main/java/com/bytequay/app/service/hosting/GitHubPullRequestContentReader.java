@@ -379,7 +379,7 @@ public class GitHubPullRequestContentReader
                     null,
                     null,
                     PrTimelinePayload.builder().reactions(descriptionReactions).build(),
-                    java.util.Optional.empty())));
+                    Optional.empty())));
         }
         return events
                 .collect(toImmutableList());

@@ -18,6 +18,7 @@ import com.bytequay.agent.core.AgentEventService;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnService;
+import com.bytequay.agent.core.ApprovalId;
 import com.bytequay.agent.core.QueuedInputId;
 import com.bytequay.agent.core.ResolveApprovalCommand;
 import com.bytequay.agent.core.SendTiming;
@@ -397,7 +398,7 @@ public class ReviewController
             throw new ReviewNotFoundException("Approval not found for this review: " + approvalId);
         }
         return AgentHttpModels.approval(approvals.resolve(new ResolveApprovalCommand(
-                com.bytequay.agent.core.ApprovalId.valueOf(approvalId),
+                ApprovalId.valueOf(approvalId),
                 request.decision(),
                 Optional.ofNullable(request.scopedPermission()),
                 Boolean.TRUE.equals(request.forTask()),

@@ -30,8 +30,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -375,7 +378,7 @@ public class DefaultJiraClient
             pending.forEach(reads::execute);
             PageItems<JiraDtos.Comment> commentPage = join(commentRead);
             List<JiraDtos.Comment> comments = commentPage.items().stream()
-                    .sorted(java.util.Comparator.comparing(JiraDtos.Comment::created)).collect(toImmutableList());
+                    .sorted(Comparator.comparing(JiraDtos.Comment::created)).collect(toImmutableList());
             List<JiraDtos.Transition> transitions = JiraMapping.transitions(join(transitionRead));
             List<JiraDtos.Field> fields = ImmutableList.of();
             List<JiraDtos.Person> assignees = ImmutableList.of();
@@ -646,7 +649,7 @@ public class DefaultJiraClient
     public void refreshWatched()
     {
         List<String> connected = connections.list().stream().filter(connection -> connection.state().equals("connected")).map(JiraDtos.Connection::id).collect(toImmutableList());
-        java.util.Set<String> refreshedBoards = new java.util.HashSet<>();
+        Set<String> refreshedBoards = new HashSet<>();
         for (Scope scope : scopes()) {
             if (scope.completed() || !connected.contains(scope.connectionId())) {
                 continue;
@@ -750,7 +753,7 @@ public class DefaultJiraClient
                 value = ImmutableMap.of("id", id);
             }
             if (field.schemaType().equals("number") && value instanceof String number) {
-                value = new java.math.BigDecimal(number);
+                value = new BigDecimal(number);
             }
             result.put(entry.getKey(), value);
         }

@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static java.util.Objects.requireNonNull;
@@ -48,7 +49,7 @@ public class SqlitePrViewStateStore
         return toDomain(jpaRepository.findAllById(prIds).stream());
     }
 
-    private static Map<Long, PrViewState> toDomain(java.util.stream.Stream<PrViewStateEntity> entities)
+    private static Map<Long, PrViewState> toDomain(Stream<PrViewStateEntity> entities)
     {
         return entities.collect(toImmutableMap(PrViewStateEntity::getPrId, PrViewStateEntity::toDomain));
     }

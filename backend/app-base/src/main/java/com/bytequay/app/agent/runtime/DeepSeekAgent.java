@@ -43,6 +43,7 @@ import java.util.function.Supplier;
 import java.util.stream.StreamSupport;
 
 import static com.google.common.base.Preconditions.checkArgument;
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
 
 /** A DeepSeek key's lane: Codex over the key, with the key's own check that it works and lists the model, its two models, and its balance. */
@@ -131,7 +132,7 @@ final class DeepSeekAgent
             Set<String> listed = StreamSupport.stream(data.spliterator(), false)
                     .map(entry -> entry.path("id").asText(""))
                     .filter(SUPPORTED_MODELS::contains)
-                    .collect(java.util.stream.Collectors.toSet());
+                    .collect(toImmutableSet());
             if (listed.isEmpty()) {
                 return status(local, AgentProviderStatus.Readiness.UNSUPPORTED, "This DeepSeek key lists none of ByteQuay's supported models.");
             }

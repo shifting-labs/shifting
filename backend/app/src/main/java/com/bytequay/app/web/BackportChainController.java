@@ -24,6 +24,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
+import static com.google.common.collect.ImmutableList.toImmutableList;
+
 @RestController
 @RequestMapping("/api/workspaces/{workspaceId}/backport-chains")
 public class BackportChainController
@@ -38,7 +40,7 @@ public class BackportChainController
     @GetMapping
     public List<View> list(@PathVariable String workspaceId)
     {
-        return service.list(workspaceId).stream().map(service::view).collect(com.google.common.collect.ImmutableList.toImmutableList());
+        return service.list(workspaceId).stream().map(service::view).collect(toImmutableList());
     }
 
     @PostMapping

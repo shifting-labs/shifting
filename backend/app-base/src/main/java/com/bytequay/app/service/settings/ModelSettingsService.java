@@ -745,7 +745,7 @@ public class ModelSettingsService
             String alias,
             String provider,
             String maskedKey,
-            java.time.Instant createdAt,
+            Instant createdAt,
             List<String> models,
             String selectedModel) {}
 

@@ -69,7 +69,7 @@ public class PrTimelineEntity
     public PrTimelineEvent toDomain()
     {
         return new PrTimelineEvent(
-                getRemoteId(), getEvent(), getActor(), getTimestamp(), getBody(), getPayload() == null ? com.bytequay.core.domain.PrTimelinePayload.empty() : getPayload(),
+                getRemoteId(), getEvent(), getActor(), getTimestamp(), getBody(), getPayload() == null ? PrTimelinePayload.empty() : getPayload(),
                 Optional.ofNullable(getLocalEventKey()));
     }
 

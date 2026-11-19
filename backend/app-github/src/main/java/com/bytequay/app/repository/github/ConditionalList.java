@@ -17,6 +17,7 @@ import com.google.common.collect.ImmutableList;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 
 import static java.util.Objects.requireNonNull;
 
@@ -44,7 +45,7 @@ public record ConditionalList<T>(Optional<List<T>> values, Optional<String> etag
         return values.orElse(stored);
     }
 
-    public <R> ConditionalList<R> map(java.util.function.Function<List<T>, List<R>> mapper)
+    public <R> ConditionalList<R> map(Function<List<T>, List<R>> mapper)
     {
         return new ConditionalList<>(values.map(mapper), etag);
     }

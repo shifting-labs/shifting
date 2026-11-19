@@ -60,7 +60,7 @@ public class SqliteRepositoryIssueStore
         var rows = issueRows.findByRepositoryId(repositoryId, PageRequest.of(page, pageSize, Sort.by(Sort.Order.desc("updatedAt"), Sort.Order.desc("number"))));
         return new RepositoryIssuePage(
                 repositoryId, repositoryRef, rows.stream().map(RepositoryIssueEntity::toDomain).collect(ImmutableList.toImmutableList()), page, pageSize, rows.getTotalElements(),
-                rows.hasNext(), java.util.Optional.ofNullable(sync).map(RepositoryIssueSyncEntity::getSyncedAt));
+                rows.hasNext(), Optional.ofNullable(sync).map(RepositoryIssueSyncEntity::getSyncedAt));
     }
 
     @Override

@@ -32,6 +32,7 @@ import java.net.URLEncoder;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -346,7 +347,7 @@ final class JiraMapping
         try {
             return Instant.parse(value);
         }
-        catch (java.time.format.DateTimeParseException ignored) {
+        catch (DateTimeParseException ignored) {
             return OffsetDateTime.parse(value, DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSZ")).toInstant();
         }
     }
