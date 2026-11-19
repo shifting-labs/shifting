@@ -1015,7 +1015,7 @@ public class PullRequestService
         return actions.commentOnPullRequest(route, body);
     }
 
-    public boolean toggleReaction(PullRequestRead route, String target, Long commentId, String content, Boolean viewerHasReacted)
+    public boolean toggleReaction(PullRequestRead route, String target, Optional<Long> commentId, String content, Optional<Boolean> viewerHasReacted)
     {
         return actions.toggleReaction(route, target, commentId, content, viewerHasReacted);
     }

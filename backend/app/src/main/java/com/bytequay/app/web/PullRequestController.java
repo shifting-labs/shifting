@@ -267,9 +267,9 @@ public class PullRequestController
 
     public record ReactionRequest(
             String target,
-            Long commentId,
+            Optional<Long> commentId,
             String content,
-            Boolean viewerHasReacted) {}
+            Optional<Boolean> viewerHasReacted) {}
 
     public record ReactionResponse(boolean viewerHasReacted) {}
 

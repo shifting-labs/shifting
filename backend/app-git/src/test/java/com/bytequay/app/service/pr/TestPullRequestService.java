@@ -2935,9 +2935,9 @@ class TestPullRequestService
     {
         PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
 
-        service.toggleReaction(service.prepareRead("owner/repo", 7), " pull_request ", null, " HEART ", viewerHasReacted);
-        service.toggleReaction(service.prepareRead("owner/repo", 7), "issue_comment", 41L, "+1", viewerHasReacted);
-        service.toggleReaction(service.prepareRead("owner/repo", 7), "review_comment", 42L, "eyes", viewerHasReacted);
+        service.toggleReaction(service.prepareRead("owner/repo", 7), " pull_request ", Optional.empty(), " HEART ", Optional.ofNullable(viewerHasReacted));
+        service.toggleReaction(service.prepareRead("owner/repo", 7), "issue_comment", Optional.of(41L), "+1", Optional.ofNullable(viewerHasReacted));
+        service.toggleReaction(service.prepareRead("owner/repo", 7), "review_comment", Optional.of(42L), "eyes", Optional.ofNullable(viewerHasReacted));
 
         verify(writes).togglePullRequestReaction("pat", ref, "heart", viewerHasReacted);
         verify(writes).toggleIssueCommentReaction("pat", ref, 41, "+1", viewerHasReacted);
@@ -2951,7 +2951,7 @@ class TestPullRequestService
         when(writes.toggleIssueCommentReaction("pat", ref, 41, "heart", false)).thenReturn(false);
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
 
-        assertThat(service.toggleReaction(service.prepareRead("owner/repo", 7), "issue_comment", 41L, "heart", false)).isFalse();
+        assertThat(service.toggleReaction(service.prepareRead("owner/repo", 7), "issue_comment", Optional.of(41L), "heart", Optional.of(false))).isFalse();
 
         verify(writes).toggleIssueCommentReaction("pat", ref, 41, "heart", false);
         verify(detailStore).updateEtag(12L, Optional.empty());
@@ -2966,7 +2966,7 @@ class TestPullRequestService
                 .thenThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY));
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
 
-        assertThatThrownBy(() -> service.toggleReaction(service.prepareRead("owner/repo", 7), "issue_comment", 41L, "heart", false))
+        assertThatThrownBy(() -> service.toggleReaction(service.prepareRead("owner/repo", 7), "issue_comment", Optional.of(41L), "heart", Optional.of(false)))
                 .isInstanceOf(ResponseStatusException.class);
 
         verify(detailStore).updateEtag(12L, Optional.empty());
@@ -2982,7 +2982,7 @@ class TestPullRequestService
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
         doThrow(new IllegalStateException("database is locked")).when(detailStore).updateEtag(12L, Optional.empty());
 
-        assertThat(service.toggleReaction(service.prepareRead("owner/repo", 7), "issue_comment", 41L, "heart", false)).isEqualTo(reacted);
+        assertThat(service.toggleReaction(service.prepareRead("owner/repo", 7), "issue_comment", Optional.of(41L), "heart", Optional.of(false))).isEqualTo(reacted);
 
         verify(writes).toggleIssueCommentReaction("pat", ref, 41, "heart", false);
         verify(detailStore).updateEtag(12L, Optional.empty());
@@ -2997,7 +2997,7 @@ class TestPullRequestService
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
         doThrow(new IllegalStateException("database is locked")).when(detailStore).updateEtag(12L, Optional.empty());
 
-        assertThatThrownBy(() -> service.toggleReaction(service.prepareRead("owner/repo", 7), "issue_comment", 41L, "heart", false)).isSameAs(failure);
+        assertThatThrownBy(() -> service.toggleReaction(service.prepareRead("owner/repo", 7), "issue_comment", Optional.of(41L), "heart", Optional.of(false))).isSameAs(failure);
 
         verify(detailStore).updateEtag(12L, Optional.empty());
     }
@@ -3065,15 +3065,15 @@ class TestPullRequestService
     @Test
     void rejectsInvalidReactionTargetsAndContentBeforeWriting()
     {
-        assertThatThrownBy(() -> service.toggleReaction(service.prepareRead("owner/repo", 7), "pull_request", null, "smile", null))
+        assertThatThrownBy(() -> service.toggleReaction(service.prepareRead("owner/repo", 7), "pull_request", Optional.empty(), "smile", Optional.empty()))
                 .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> service.toggleReaction(service.prepareRead("owner/repo", 7), "pull_request", 41L, "heart", null))
+        assertThatThrownBy(() -> service.toggleReaction(service.prepareRead("owner/repo", 7), "pull_request", Optional.of(41L), "heart", Optional.empty()))
                 .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> service.toggleReaction(service.prepareRead("owner/repo", 7), "issue_comment", null, "heart", null))
+        assertThatThrownBy(() -> service.toggleReaction(service.prepareRead("owner/repo", 7), "issue_comment", Optional.empty(), "heart", Optional.empty()))
                 .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> service.toggleReaction(service.prepareRead("owner/repo", 7), "review_comment", 0L, "heart", null))
+        assertThatThrownBy(() -> service.toggleReaction(service.prepareRead("owner/repo", 7), "review_comment", Optional.of(0L), "heart", Optional.empty()))
                 .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> service.toggleReaction(service.prepareRead("owner/repo", 7), "commit", 41L, "heart", null))
+        assertThatThrownBy(() -> service.toggleReaction(service.prepareRead("owner/repo", 7), "commit", Optional.of(41L), "heart", Optional.empty()))
                 .isInstanceOf(ResponseStatusException.class);
         verifyNoInteractions(writes);
     }

@@ -162,7 +162,7 @@ final class PullRequestActions
         }, false);
     }
 
-    boolean toggleReaction(PullRequestRead route, String target, Long commentId, String content, Boolean viewerHasReacted)
+    boolean toggleReaction(PullRequestRead route, String target, Optional<Long> commentId, String content, Optional<Boolean> viewerHasReacted)
     {
         checkText(target, "reaction target");
         checkText(content, "reaction content");
@@ -170,12 +170,12 @@ final class PullRequestActions
         CommentTarget comment = CommentTarget.parse(target).orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "unsupported reaction target"));
         switch (comment) {
             case PULL_REQUEST -> {
-                if (commentId != null) {
+                if (commentId.isPresent()) {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "pull request reaction must not include a comment id");
                 }
             }
             case ISSUE_COMMENT, REVIEW_COMMENT -> {
-                if (commentId == null || commentId <= 0) {
+                if (commentId.filter(id -> id > 0).isEmpty()) {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "comment reaction requires a positive comment id");
                 }
             }
@@ -184,7 +184,7 @@ final class PullRequestActions
 
         try {
             return integrations.of(route.target()).writer().toggleReaction(route.target(), route.number(),
-                    comment, commentId, reaction, viewerHasReacted);
+                    comment, commentId.orElse(null), reaction, viewerHasReacted.orElse(null));
         }
         finally {
             afterWrite(route, () -> invalidatePullRequestDetail(route));
@@ -453,7 +453,7 @@ final class PullRequestActions
         checkText(commitId, "review commit");
         checkText(event, "review event");
         ReviewVerdict verdict = ReviewVerdict.parse(event).orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "unsupported review event"));
-        List<InlineReviewComment> reviewComments = comments == null ? ImmutableList.of() : comments;
+        List<InlineReviewComment> reviewComments = ImmutableList.copyOf(comments);
         reviewComments.forEach(comment -> validateReviewComment(comment, false));
         // GitHub anchors a whole review at one commit and resolves every comment's path and line
         // against it, so a mixed batch would land on the wrong lines — or, for a file that commit
@@ -465,7 +465,7 @@ final class PullRequestActions
                 .anyMatch(comment -> !commitId.equals(comment.commitId()))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "review comments must match the review commit");
         }
-        String reviewBody = body == null ? "" : body.trim();
+        String reviewBody = body.trim();
         if (verdict != ReviewVerdict.APPROVE && reviewBody.isBlank() && reviewComments.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "review body or inline comment must not be blank");
         }

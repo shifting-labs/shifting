@@ -452,7 +452,7 @@ class TestPullRequestRefreshControllers
     {
         PullRequestService pullRequests = pullRequests();
         PullRequestController controller = new PullRequestController(pullRequests, mock(PullRequestRefreshService.class));
-        when(pullRequests.toggleReaction(read("owner/repo", 7), "issue_comment", 41L, "heart", null)).thenReturn(true);
+        when(pullRequests.toggleReaction(read("owner/repo", 7), "issue_comment", Optional.of(41L), "heart", Optional.empty())).thenReturn(true);
 
         routed(controller).build().perform(post("/prs/reactions")
                         .queryParam("repo", "owner/repo")
@@ -464,7 +464,7 @@ class TestPullRequestRefreshControllers
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.viewerHasReacted").value(true));
 
-        verify(pullRequests).toggleReaction(read("owner/repo", 7), "issue_comment", 41L, "heart", null);
+        verify(pullRequests).toggleReaction(read("owner/repo", 7), "issue_comment", Optional.of(41L), "heart", Optional.empty());
     }
 
     @Test
@@ -484,7 +484,7 @@ class TestPullRequestRefreshControllers
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.viewerHasReacted").value(false));
 
-        verify(pullRequests).toggleReaction(read("owner/repo", 7), "pull_request", null, "heart", false);
+        verify(pullRequests).toggleReaction(read("owner/repo", 7), "pull_request", Optional.empty(), "heart", Optional.of(false));
     }
 
     @Test
