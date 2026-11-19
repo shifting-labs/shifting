@@ -96,6 +96,7 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import static com.bytequay.app.utils.ContextText.clip;
+import static com.bytequay.core.review.ReviewFinding.SEVERITIES;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
@@ -117,7 +118,6 @@ public class AgendaReader
     private static final int NEWLY_WATCHED = 5;
     private static final int OTHERS = 100;
     private static final Set<String> REPLY_EVENTS = ImmutableSet.of("commented", "reviewed", "review_commented");
-    private static final List<String> SEVERITIES = ImmutableList.of("critical", "high", "medium", "low", "nit");
 
     private final PullRequestService pullRequests;
     private final PrDetailStore details;

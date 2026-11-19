@@ -70,7 +70,6 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -79,6 +78,7 @@ import static com.bytequay.agent.core.DevelopmentTurnOrigin.Kind.CREATE_DRAFT_PR
 import static com.bytequay.agent.core.DevelopmentTurnOrigin.Kind.REFINE_SUMMARY;
 import static com.bytequay.agent.spi.ProviderApprovalRequest.QUESTION_TOOL;
 import static com.bytequay.app.utils.ContextText.lineExcerpt;
+import static com.bytequay.core.review.ReviewFinding.SEVERITIES;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -100,7 +100,6 @@ public class AppNoticeService
     // Replies Auto-Review fix holds for the user to check; the app reads the same prefix and answers the card in place.
     private static final String REPLIES_NOTICE = "replies:";
     /** The review tools' severities, most severe first. */
-    private static final List<String> SEVERITIES = ImmutableList.of("critical", "high", "medium", "low");
     /** How much of an agent's own outcome report a finished card carries; the task holds all of it. */
     private static final int REPORTED = 400;
 
@@ -600,7 +599,7 @@ public class AppNoticeService
     {
         List<ReviewFinding> open = reviews.listFindings(review.id()).stream()
                 .filter(finding -> finding.state() == ReviewFinding.State.OPEN && !finding.outdated() && finding.validatedHeadSha().equals(run.sourceRevision()))
-                .sorted(comparing(AppNoticeService::rank).thenComparingInt(ReviewFinding::ordinal)).toList();
+                .sorted(comparing(ReviewFinding::severityRank).thenComparingInt(ReviewFinding::ordinal)).toList();
         String partial = run.coverage().filter(coverage -> !coverage.complete()).map(_ -> " Coverage is incomplete.").orElse("");
         if (open.isEmpty()) {
             return "No open findings." + partial;
@@ -610,11 +609,6 @@ public class AppNoticeService
         ReviewFinding top = open.getFirst();
         return open.size() + (open.size() == 1 ? " open finding" : " open findings") + (severities.isEmpty() ? "" : " (" + severities + ")") + ". "
                 + lineExcerpt(top.title(), 160) + top.anchor().map(anchor -> " · " + anchor.path() + ":" + anchor.startLine()).orElse("") + "." + partial;
-    }
-
-    private static int rank(ReviewFinding finding)
-    {
-        return finding.severity().map(severity -> SEVERITIES.indexOf(severity.toLowerCase(Locale.ROOT))).filter(index -> index >= 0).orElse(SEVERITIES.size());
     }
 
     private static String standing(PullRequest pullRequest)

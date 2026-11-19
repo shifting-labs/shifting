@@ -59,7 +59,6 @@ import static java.util.Objects.requireNonNull;
 public class ResultDigestService
 {
     /** The review tools' severities, most severe first. */
-    private static final List<String> SEVERITIES = ImmutableList.of("critical", "high", "medium", "low");
     // The review tools record a command's output under this source, followed by the command line, and its exit code in the provenance.
     private static final String COMMAND_SOURCE = "command output: ";
     private static final Pattern EXIT_CODE = Pattern.compile("exitCode=(-?\\d+)");
@@ -160,7 +159,7 @@ public class ResultDigestService
         List<ReviewFinding> all = reviews.listFindings(review.id());
         List<ResultDigest.Finding> open = all.stream()
                 .filter(finding -> finding.state() == ReviewFinding.State.OPEN && finding.validatedHeadSha().equals(run.sourceRevision()))
-                .sorted(comparing(ResultDigestService::rank).thenComparingInt(ReviewFinding::ordinal))
+                .sorted(comparing(ReviewFinding::severityRank).thenComparingInt(ReviewFinding::ordinal))
                 .limit(FINDINGS)
                 .map(ResultDigestService::finding)
                 .collect(toImmutableList());
@@ -205,10 +204,5 @@ public class ResultDigestService
     {
         Matcher matcher = EXIT_CODE.matcher(evidence.provenance());
         return matcher.find() ? Optional.of(Integer.parseInt(matcher.group(1))) : Optional.empty();
-    }
-
-    private static int rank(ReviewFinding finding)
-    {
-        return finding.severity().map(severity -> SEVERITIES.indexOf(severity.toLowerCase(Locale.ROOT))).filter(index -> index >= 0).orElse(SEVERITIES.size());
     }
 }

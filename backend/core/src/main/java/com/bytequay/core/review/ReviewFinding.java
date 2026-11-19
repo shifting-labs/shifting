@@ -19,6 +19,7 @@ import lombok.Builder;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 import static com.google.common.base.Preconditions.checkArgument;
@@ -64,6 +65,8 @@ public record ReviewFinding(
 {
     /** Why a finding is resolved once its text was posted as the user's own review comment. */
     public static final String POSTED = "Accepted and posted to the remote";
+    /** Most severe first: the only severities the review tools save, in any letter case. */
+    public static final List<String> SEVERITIES = ImmutableList.of("critical", "high", "medium", "low");
 
     public ReviewFinding
     {
@@ -94,6 +97,12 @@ public record ReviewFinding(
     public String label()
     {
         return "F-" + ordinal;
+    }
+
+    /** The severity's place in {@link #SEVERITIES}; a finding without one ranks after them all. */
+    public int severityRank()
+    {
+        return severity.map(value -> SEVERITIES.indexOf(value.toLowerCase(Locale.ROOT))).filter(index -> index >= 0).orElse(SEVERITIES.size());
     }
 
     /** The memories the reviewer cited when it saved this revision. */
