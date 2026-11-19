@@ -26,6 +26,7 @@ import com.bytequay.agent.core.CompleteAgentTaskCommand;
 import com.bytequay.agent.core.CreateAgentTaskCommand;
 import com.bytequay.agent.core.QueuedAgentInput;
 import com.bytequay.agent.core.QueuedInputId;
+import com.bytequay.agent.core.SendTiming;
 import com.bytequay.agent.core.StartAgentTurnCommand;
 import com.bytequay.agent.core.TaskBranches;
 import com.bytequay.agent.core.TaskId;
@@ -130,7 +131,6 @@ import static java.util.Objects.requireNonNull;
 public class AgentReviewService
 {
     private static final Logger log = LoggerFactory.getLogger(AgentReviewService.class);
-    private static final Logger sendTiming = LoggerFactory.getLogger("com.bytequay.agent.SendTiming");
     // The states the pull-request store keeps for one the provider no longer shows as open.
     private static final Set<String> ENDED_PULL_REQUEST_STATES = ImmutableSet.of("merged", "closed");
 
@@ -898,13 +898,12 @@ public class AgentReviewService
     /** Admits a discussion input under the same lock as review head updates and closure. */
     public void sendMessage(String reviewId, long expectedTaskVersion, String message, String idempotencyKey, boolean queued)
     {
-        sendTiming.debug("send-timing phase=review.lock.wait epochMs={} taskId=- turnId=- reviewId={}", System.currentTimeMillis(), reviewId);
+        SendTiming.mark("review.lock.wait", "-", "-", reviewId);
         withLock(locks.lock(reviewId), () -> {
             TaskId taskId = TaskId.valueOf(requireOpen(reviewId).taskId());
-            sendTiming.debug("send-timing phase=review.lock.acquired epochMs={} taskId={} turnId=- reviewId={}", System.currentTimeMillis(), taskId, reviewId);
+            SendTiming.mark("review.lock.acquired", taskId, "-", reviewId);
             TaskInput.Accepted accepted = TaskInput.send(turns, taskId, expectedTaskVersion, message, idempotencyKey, queued, Optional.empty());
-            sendTiming.debug("send-timing phase=review.admission.end epochMs={} taskId={} turnId={} reviewId={}",
-                    System.currentTimeMillis(), taskId, accepted.turnId().map(TurnId::toString).orElse("-"), reviewId);
+            SendTiming.mark("review.admission.end", taskId, accepted.turnId().map(TurnId::toString).orElse("-"), reviewId);
             return null;
         });
     }

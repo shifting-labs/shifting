@@ -18,6 +18,7 @@ import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskNotFoundException;
 import com.bytequay.agent.core.AgentTaskService;
 import com.bytequay.agent.core.AgentTurnService;
+import com.bytequay.agent.core.SendTiming;
 import com.bytequay.agent.core.StartAgentTurnCommand;
 import com.bytequay.agent.core.StoreAgentAttachmentCommand;
 import com.bytequay.agent.core.StoredAgentAttachment;
@@ -32,8 +33,6 @@ import com.bytequay.core.domain.JiraIssueSource;
 import com.google.common.collect.ImmutableList;
 import com.google.common.hash.Hasher;
 import com.google.common.hash.Hashing;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
@@ -49,8 +48,6 @@ import static java.util.Objects.requireNonNull;
 @Component
 public class InteractiveAgentTaskStarter
 {
-    private static final Logger sendTiming = LoggerFactory.getLogger("com.bytequay.agent.SendTiming");
-
     private final InteractiveAgentTaskCreator taskCreator;
     private final IssueDevelopmentService issueDevelopment;
     private final WorkItemService workItems;
@@ -151,12 +148,12 @@ public class InteractiveAgentTaskStarter
             if (!replay && !uploads.isEmpty()) {
                 startupProgress.record(taskId, AgentTaskStartupProgress.Phase.ATTACHMENTS);
             }
-            sendTiming.debug("send-timing phase=task.attachments.begin epochMs={} taskId={} turnId=-", System.currentTimeMillis(), taskId);
+            SendTiming.mark("task.attachments.begin", taskId, "-");
             List<AgentAttachment> attachments = replay ? ImmutableList.of() : uploads.stream()
                     .map(resourceService::storeAttachment)
                     .map(StoredAgentAttachment::input)
                     .collect(toImmutableList());
-            sendTiming.debug("send-timing phase=task.attachments.end epochMs={} taskId={} turnId=-", System.currentTimeMillis(), taskId);
+            SendTiming.mark("task.attachments.end", taskId, "-");
             startupProgress.record(taskId, AgentTaskStartupProgress.Phase.SESSION);
             StartAgentTurnCommand command = StartAgentTurnCommand.trustedInitialInteractiveTurn(
                     taskId,

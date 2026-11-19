@@ -24,6 +24,7 @@ import com.bytequay.agent.core.CreateInteractiveAgentTaskCommand;
 import com.bytequay.agent.core.DevelopmentAutomation;
 import com.bytequay.agent.core.ProvisionWorktreeCommand;
 import com.bytequay.agent.core.RepositoryIdentity;
+import com.bytequay.agent.core.SendTiming;
 import com.bytequay.agent.core.TaskBranches;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.spi.AgentLaneId;
@@ -48,8 +49,6 @@ import com.google.common.hash.Hasher;
 import com.google.common.hash.Hashing;
 import com.google.common.primitives.Ints;
 import com.google.common.util.concurrent.Striped;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
@@ -69,8 +68,6 @@ import static java.util.Objects.requireNonNull;
 @Component
 public final class InteractiveAgentTaskCreator
 {
-    private static final Logger sendTiming = LoggerFactory.getLogger("com.bytequay.agent.SendTiming");
-
     private final AgentTaskService tasks;
     private final AgentTurnService turns;
     private final LaneAgents lanes;
@@ -157,9 +154,9 @@ public final class InteractiveAgentTaskCreator
         requireNonNull(initialAutomation, "initialAutomation is null");
         requireNonNull(attachmentDigest, "attachmentDigest is null");
         Lock lock = creationLocks.get(taskId);
-        sendTiming.debug("send-timing phase=task.creation_lock.wait epochMs={} taskId={} turnId=-", System.currentTimeMillis(), taskId);
+        SendTiming.mark("task.creation_lock.wait", taskId, "-");
         return withLock(lock, () -> {
-            sendTiming.debug("send-timing phase=task.creation_lock.acquired epochMs={} taskId={} turnId=-", System.currentTimeMillis(), taskId);
+            SendTiming.mark("task.creation_lock.acquired", taskId, "-");
             checkText(workspaceId, "workspaceId");
             lanes.checkWorkspaceAccess(laneId, Optional.of(workspaceId));
             checkText(message, "message");
@@ -183,16 +180,16 @@ public final class InteractiveAgentTaskCreator
             settings.validateDevelopmentAutomation(automation);
             initialAutomation.ifPresent(settings::validateDevelopmentAutomation);
             progress.record(taskId, Phase.PROVIDER);
-            sendTiming.debug("send-timing phase=task.readiness.begin epochMs={} taskId={} turnId=-", System.currentTimeMillis(), taskId);
+            SendTiming.mark("task.readiness.begin", taskId, "-");
             requireReady(lanes, laneId, defaults.model());
             models.validateSelection(
                     laneId.value(),
                     defaults.model().orElseThrow(() -> new IllegalArgumentException("model must not be blank")),
                     defaults.effort(),
                     defaults.serviceTier());
-            sendTiming.debug("send-timing phase=task.readiness.end epochMs={} taskId={} turnId=-", System.currentTimeMillis(), taskId);
+            SendTiming.mark("task.readiness.end", taskId, "-");
             progress.record(taskId, Phase.REPOSITORY);
-            sendTiming.debug("send-timing phase=task.repository.begin epochMs={} taskId={} turnId=-", System.currentTimeMillis(), taskId);
+            SendTiming.mark("task.repository.begin", taskId, "-");
             if (!provisioning.synchronizeCode(workspaceId).successful()) {
                 throw new AgentUnavailableException("Cannot start task: workspace repository synchronization failed. Check repository access and connectivity, then retry.");
             }
@@ -202,12 +199,12 @@ public final class InteractiveAgentTaskCreator
             if (!head.successful() || head.truncated() || head.output().isBlank() || startCommit.filter(commit -> !commit.equals(head.output().strip())).isPresent()) {
                 throw new AgentStorageException("Cannot resolve the workspace start commit");
             }
-            sendTiming.debug("send-timing phase=task.repository.end epochMs={} taskId={} turnId=-", System.currentTimeMillis(), taskId);
+            SendTiming.mark("task.repository.end", taskId, "-");
             progress.record(taskId, Phase.WORKTREE);
             Lock workspaceLock = WorkspaceOperationLocks.get(workspaceId);
-            sendTiming.debug("send-timing phase=task.workspace_lock.wait epochMs={} taskId={} turnId=-", System.currentTimeMillis(), taskId);
+            SendTiming.mark("task.workspace_lock.wait", taskId, "-");
             return withLock(workspaceLock, () -> {
-                sendTiming.debug("send-timing phase=task.workspace_lock.acquired epochMs={} taskId={} turnId=-", System.currentTimeMillis(), taskId);
+                SendTiming.mark("task.workspace_lock.acquired", taskId, "-");
                 String login = hosting.viewerLogin(workspaceId).orElseThrow(() -> new AgentUnavailableException("Select a hosting account for this workspace"));
                 RepositoryIdentity repository = repositoryIdentity(workspace.selectedRepository());
                 String commit = head.output().strip();

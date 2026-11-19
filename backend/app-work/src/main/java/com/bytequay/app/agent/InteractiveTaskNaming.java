@@ -20,6 +20,7 @@ import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskDefaults;
 import com.bytequay.agent.core.AgentTaskTitleService;
 import com.bytequay.agent.core.EventId;
+import com.bytequay.agent.core.SendTiming;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskState;
 import com.bytequay.agent.core.TaskTitles;
@@ -52,7 +53,6 @@ import static java.util.Objects.requireNonNull;
 public class InteractiveTaskNaming
 {
     private static final Logger log = LoggerFactory.getLogger(InteractiveTaskNaming.class);
-    private static final Logger timing = LoggerFactory.getLogger("com.bytequay.agent.SendTiming");
 
     private final AgentTaskTitleService names;
     private final AgentTaskStore tasks;
@@ -119,7 +119,7 @@ public class InteractiveTaskNaming
             if (tasks.find(taskId).filter(task -> task.state() == TaskState.OPEN && task.titleSource() == TitleSource.PROVISIONAL).isEmpty()) {
                 return;
             }
-            timing.debug("send-timing phase=task.naming.background.begin epochMs={} taskId={} turnId=-", System.currentTimeMillis(), taskId);
+            SendTiming.mark("task.naming.background.begin", taskId, "-");
             names.generate(laneId, defaults, context).ifPresent(generated -> {
                 synchronized (runtime.taskLock(taskId)) {
                     tasks.find(taskId).filter(task -> task.state() == TaskState.OPEN && task.titleSource() == TitleSource.PROVISIONAL).ifPresent(task -> {
@@ -133,7 +133,7 @@ public class InteractiveTaskNaming
             log.debug("Keeping the current name for task {}", taskId, failure);
         }
         finally {
-            timing.debug("send-timing phase=task.naming.background.end epochMs={} taskId={} turnId=-", System.currentTimeMillis(), taskId);
+            SendTiming.mark("task.naming.background.end", taskId, "-");
             running.remove(taskId);
         }
     }

@@ -20,6 +20,7 @@ import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnService;
 import com.bytequay.agent.core.QueuedInputId;
 import com.bytequay.agent.core.ResolveApprovalCommand;
+import com.bytequay.agent.core.SendTiming;
 import com.bytequay.agent.core.SteerAgentTurnCommand;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.WorktreeMutationClaim;
@@ -43,8 +44,6 @@ import com.bytequay.core.review.ReviewInvalidRequestException;
 import com.bytequay.core.review.ReviewNotFoundException;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -81,8 +80,6 @@ import static java.util.Objects.requireNonNull;
 @RequestMapping("/api/agent-review")
 public class ReviewController
 {
-    private static final Logger sendTiming = LoggerFactory.getLogger("com.bytequay.agent.SendTiming");
-
     private final AgentReviewService reviews;
     private final ReviewPublicationService publications;
     private final PullRequestService pullRequests;
@@ -280,7 +277,7 @@ public class ReviewController
         checkText(idempotencyKey, "Idempotency-Key");
         checkText(request.message(), "message");
         AgentTask task = reviews.task(reviewId);
-        sendTiming.debug("send-timing phase=review.request.begin epochMs={} taskId={} turnId=- reviewId={}", System.currentTimeMillis(), task.id(), reviewId);
+        SendTiming.mark("review.request.begin", task.id(), "-", reviewId);
         String delivery = Optional.ofNullable(request.delivery()).orElse("TURN").toUpperCase(Locale.ROOT);
         switch (delivery) {
             case "TURN" -> reviews.sendMessage(reviewId, task.version(), request.message(), idempotencyKey, false);
@@ -289,7 +286,7 @@ public class ReviewController
             default -> throw new ReviewInvalidRequestException("delivery must be TURN, STEER or QUEUE");
         }
         ReviewHttpModels.ReviewResponse response = ReviewHttpModels.review(reviews.get(reviewId));
-        sendTiming.debug("send-timing phase=review.request.end epochMs={} taskId={} turnId=- reviewId={}", System.currentTimeMillis(), task.id(), reviewId);
+        SendTiming.mark("review.request.end", task.id(), "-", reviewId);
         return response;
     }
 
