@@ -76,6 +76,25 @@ struct CompanionSyncServiceTests {
     #expect(service.message != nil)
   }
 
+  @Test func anExpiredICloudSignInShowsEvenWhileMacDataDoes() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    let connection = CloudConnectionService(isEnabled: true, probeID: UUID())
+    let claim = try await fixture.pair(service, store: store)
+    try await fixture.publish(claim: claim)
+    await service.refresh(store: store)
+    #expect(CloudStatus.label(sync: service, connection: connection, preview: false) == "Connected")
+    await fixture.cloud.failAccountScope(with: .signInNeeded)
+    #expect(await service.refresh(store: store) == .failed)
+    #expect(store.tasks.map(\.title) == ["Sample task"] && CloudKitConnectionError.isFixedInSettings(service.message))
+    #expect(CloudStatus.label(sync: service, connection: connection, preview: false) == "Sign in needed")
+    await fixture.cloud.failAccountScope(with: nil)
+    await service.refresh(store: store)
+    #expect(service.message == nil && CloudStatus.label(sync: service, connection: connection, preview: false) == "Connected")
+  }
+
   @Test func aMacOnAnotherProtocolAsksForAnUpdateAndHoldsRequests() async throws {
     let fixture = try SyncFixture()
     defer { fixture.clean() }
@@ -882,7 +901,7 @@ private actor TestCompanionCloud: CompanionCloud {
   private var pairingHosts: [UUID: PairingCodeHost] = [:]
   private var deletedKeys: [String] = []
   private var failing = false
-  private var failingAccountScope = false
+  private var accountScopeFailure: CloudKitConnectionError?
   private var pause = false
   private var pausedKey: String?
   private var failingKey: String?
@@ -911,14 +930,14 @@ private actor TestCompanionCloud: CompanionCloud {
   }
 
   func accountScope() throws -> String {
-    if failingAccountScope {
-      throw CloudKitConnectionError.connectionFailed
+    if let accountScopeFailure {
+      throw accountScopeFailure
     }
     return scope
   }
 
-  func failAccountScope() {
-    failingAccountScope = true
+  func failAccountScope(with error: CloudKitConnectionError? = .connectionFailed) {
+    accountScopeFailure = error
   }
 
   func setScope(_ value: String) {

@@ -577,6 +577,9 @@ enum CloudStatus {
     if sync.isOffline {
       return String(localized: "Offline")
     }
+    if CloudKitConnectionError.isFixedInSettings(sync.message) {
+      return String(localized: "Sign in needed")
+    }
     switch connection.state {
     case .unchecked: return sync.accountVerified ? String(localized: "Connected") : String(localized: "Not checked")
     case .checking: return String(localized: "Checking…")

@@ -305,7 +305,7 @@ final class CompanionSyncService {
   }
 
   /// `asked` marks a refresh the user asked for. A background one that fails stays silent while Mac data is on screen and the next
-  /// one tries again; one the user asked for, or a failure with nothing to show, reports it.
+  /// one tries again; one the user asked for, a failure with nothing to show, or an expired iCloud sign-in reports it.
   /// A push's refresh: now, or once the one running ends, since that one may have read the Mac before the change.
   @discardableResult
   func refreshAfterCurrent(store: AppStore) async -> CompanionRefreshResult {
@@ -475,7 +475,8 @@ final class CompanionSyncService {
         if let savedScope, accountVerified {
           store.activateRecent(scope: savedScope)
         }
-        if asked || snapshots.isEmpty {
+        // An expired sign-in renews only in Settings, so retrying never clears it.
+        if asked || snapshots.isEmpty || error as? CloudKitConnectionError == .signInNeeded {
           message = Self.safeMessage(error)
         }
       }
