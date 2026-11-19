@@ -97,7 +97,7 @@ public record CiAutofixRun(
         checkArgument(warnings.size() <= MAX_WARNINGS, "warnings exceeds " + MAX_WARNINGS + " values");
         requireNonNull(attempts, "attempts is null");
         attempts = ImmutableList.copyOf(attempts);
-        validateAttempts(id, authorization, attemptsUsed, attempts);
+        validateAttempts(id, attemptsUsed, attempts);
         if (pushJournal.isPresent()) {
             requireAttempt(attempts, pushJournal.orElseThrow().attemptId());
         }
@@ -464,7 +464,7 @@ public record CiAutofixRun(
         checkState(status == Status.ACTIVE, "run is not active");
     }
 
-    private static void validateAttempts(CiAutofixRunId runId, Authorization authorization, int attemptsUsed, List<CiAutofixAttempt> attempts)
+    private static void validateAttempts(CiAutofixRunId runId, int attemptsUsed, List<CiAutofixAttempt> attempts)
     {
         checkArgument(attempts.size() <= MAX_FIX_ATTEMPTS, "attempts exceeds authorization");
         Set<CiAutofixAttemptId> ids = new HashSet<>();

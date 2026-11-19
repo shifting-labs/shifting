@@ -88,7 +88,6 @@ import com.bytequay.core.review.ReviewCommit;
 import com.bytequay.core.review.ReviewConflictException;
 import com.bytequay.core.review.ReviewCoverage;
 import com.bytequay.core.review.ReviewDraft;
-import com.bytequay.core.review.ReviewDraftStore;
 import com.bytequay.core.review.ReviewEvidence;
 import com.bytequay.core.review.ReviewEvidenceAnswer;
 import com.bytequay.core.review.ReviewEvidenceRequest;
@@ -4074,7 +4073,6 @@ class TestAgentReviewService
     private static final class Fixture
     {
         private final AgentReviewStore store = spy(new InMemoryReviewStore());
-        private final ReviewDraftStore drafts = mock(ReviewDraftStore.class);
         private final ReviewPublicationService publications = mock(ReviewPublicationService.class);
         private final AgentTaskService tasks = mock(AgentTaskService.class);
         private final AgentEventService events = mock(AgentEventService.class);
@@ -4119,7 +4117,6 @@ class TestAgentReviewService
             route = new PullRequestRead(new HostingReadSession(1, "token", new HostingAccess(instance, "token")), repository, NUMBER, gitLab ? "gitlab-user" : "octocat");
             service = new AgentReviewService(
                     store,
-                    drafts,
                     publications,
                     tasks,
                     turns,

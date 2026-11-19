@@ -55,11 +55,6 @@ public record LessonDraft(LocalDate day, Instant at, String subject, String titl
         checkArgument(memoryId.isPresent() == (state == State.KEPT), "only a kept lesson has a memory");
     }
 
-    public int number()
-    {
-        return Integer.parseInt(subject.substring(subject.lastIndexOf('#') + 1));
-    }
-
     public LessonDraft kept(String keptText, String memory)
     {
         return new LessonDraft(day, at, subject, title, repository, area, keptText, State.KEPT, Optional.of(memory));

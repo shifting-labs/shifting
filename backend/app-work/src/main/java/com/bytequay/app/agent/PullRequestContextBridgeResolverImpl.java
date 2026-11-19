@@ -45,7 +45,6 @@ public class PullRequestContextBridgeResolverImpl
     private final AgentTaskStore tasks;
     private final PullRequestTaskStore assignments;
     private final WorkspaceStore workspaces;
-    private final PullRequestStore rows;
     private final PullRequestRows requestRows;
     private final PrDetailStore details;
     private final ObjectMapper mapper;
@@ -56,7 +55,6 @@ public class PullRequestContextBridgeResolverImpl
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.assignments = requireNonNull(assignments, "assignments is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
-        this.rows = requireNonNull(rows, "rows is null");
         this.requestRows = new PullRequestRows(rows, workspaces);
         this.details = requireNonNull(details, "details is null");
         this.mapper = requireNonNull(mapper, "mapper is null");

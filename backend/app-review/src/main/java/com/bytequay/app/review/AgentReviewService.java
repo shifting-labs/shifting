@@ -70,7 +70,6 @@ import com.bytequay.core.review.ReviewCandidateCheck;
 import com.bytequay.core.review.ReviewCandidateValidation;
 import com.bytequay.core.review.ReviewCommit;
 import com.bytequay.core.review.ReviewConflictException;
-import com.bytequay.core.review.ReviewDraftStore;
 import com.bytequay.core.review.ReviewFinding;
 import com.bytequay.core.review.ReviewInvalidRequestException;
 import com.bytequay.core.review.ReviewInvestigation;
@@ -138,7 +137,6 @@ public class AgentReviewService
     private final ReviewWorktreeSync worktreeSync;
 
     private final AgentReviewStore store;
-    private final ReviewDraftStore drafts;
     private final ReviewPublicationService publications;
     private final AgentTaskService tasks;
     private final AgentTurnService turns;
@@ -154,7 +152,6 @@ public class AgentReviewService
     private final WorktreeDiffReader browse;
     private final PullRequestTaskStore assignments;
     private final PullRequestStore pullRequestStore;
-    private final ReviewExperiments experiments;
     private final PullRequestService pullRequests;
     private final PullRequestRefreshService refresh;
     private final WorkspaceHostingService hosting;
@@ -169,7 +166,6 @@ public class AgentReviewService
 
     public AgentReviewService(
             AgentReviewStore store,
-            ReviewDraftStore drafts,
             ReviewPublicationService publications,
             AgentTaskService tasks,
             AgentTurnService turns,
@@ -198,7 +194,6 @@ public class AgentReviewService
             Clock clock)
     {
         this.store = requireNonNull(store, "store is null");
-        this.drafts = requireNonNull(drafts, "drafts is null");
         this.publications = requireNonNull(publications, "publications is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.turns = requireNonNull(turns, "turns is null");
@@ -214,7 +209,6 @@ public class AgentReviewService
         this.browse = requireNonNull(browse, "browse is null");
         this.assignments = requireNonNull(assignments, "assignments is null");
         this.pullRequestStore = requireNonNull(pullRequestStore, "pullRequestStore is null");
-        this.experiments = requireNonNull(experiments, "experiments is null");
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
         this.refresh = requireNonNull(refresh, "refresh is null");
         this.hosting = requireNonNull(hosting, "hosting is null");
