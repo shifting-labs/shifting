@@ -98,7 +98,6 @@ public class AssistantController
     @ResponseStatus(HttpStatus.ACCEPTED)
     public Accepted send(@RequestBody MessageRequest request)
     {
-        checkArgument(request != null, "message is required");
         checkConversation(request.conversationId());
         checkText(request.text(), "text", AssistantService.MAXIMUM_TEXT);
         checkText(request.key(), "key", REF);
@@ -113,7 +112,6 @@ public class AssistantController
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void stop(@RequestBody RetryRequest request)
     {
-        checkArgument(request != null, "conversationId is required");
         checkConversation(request.conversationId());
         assistant.stop(request.conversationId());
     }
@@ -122,7 +120,6 @@ public class AssistantController
     @ResponseStatus(HttpStatus.ACCEPTED)
     public Accepted retry(@RequestBody RetryRequest request)
     {
-        checkArgument(request != null, "conversationId is required");
         checkConversation(request.conversationId());
         return new Accepted(assistant.retry(request.conversationId()));
     }
@@ -132,7 +129,6 @@ public class AssistantController
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void answered(@RequestBody AnsweredRequest request)
     {
-        checkArgument(request != null, "approvalId is required");
         checkConversation(request.conversationId());
         checkText(request.approvalId(), "approvalId", REF);
         assistant.answered(request.conversationId(), request.approvalId());
@@ -143,7 +139,6 @@ public class AssistantController
     @ResponseStatus(HttpStatus.ACCEPTED)
     public Accepted reply(@RequestBody ReplyRequest request)
     {
-        checkArgument(request != null, "reply is required");
         checkConversation(request.conversationId());
         checkText(request.itemId(), "itemId", REF);
         checkText(request.text(), "text", AssistantService.MAXIMUM_TEXT);
@@ -155,7 +150,6 @@ public class AssistantController
     @PostMapping("/assistant/task-words")
     public TaskWordsSent sendToTask(@RequestBody TaskWordsRequest request)
     {
-        checkArgument(request != null, "words are required");
         checkText(request.taskId(), "taskId", REF);
         checkText(request.text(), "text", AssistantService.MAXIMUM_TEXT);
         checkText(request.key(), "key", REF);
@@ -167,7 +161,6 @@ public class AssistantController
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void drafted(@RequestBody DraftedRequest request)
     {
-        checkArgument(request != null, "itemId is required");
         checkConversation(request.conversationId());
         checkText(request.itemId(), "itemId", REF);
         assistant.drafted(request.conversationId(), request.itemId());
@@ -178,7 +171,6 @@ public class AssistantController
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void pullActed(@RequestBody PullActedRequest request)
     {
-        checkArgument(request != null, "ref is required");
         checkConversation(request.conversationId());
         checkText(request.ref(), "ref", REF);
         checkText(request.action(), "action", REF);
@@ -190,7 +182,6 @@ public class AssistantController
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void ruled(@RequestBody RuledRequest request)
     {
-        checkArgument(request != null, "itemId is required");
         checkConversation(request.conversationId());
         checkText(request.itemId(), "itemId", REF);
         assistant.ruled(request.conversationId(), request.itemId(), request.text());
@@ -205,7 +196,6 @@ public class AssistantController
     @PutMapping("/settings/assistant")
     public AssistantPermissions savePermissions(@RequestBody AssistantPermissions permissions)
     {
-        checkArgument(permissions != null, "permissions are required");
         return settings.save(permissions);
     }
 

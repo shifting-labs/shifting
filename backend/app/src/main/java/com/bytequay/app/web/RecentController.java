@@ -102,7 +102,7 @@ public class RecentController
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void touch(@RequestBody ViewerTouch touch)
     {
-        if (touch == null || touch.type() == null || touch.signal() == null) {
+        if (touch.type() == null || touch.signal() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "touch requires a type and a signal");
         }
         recent.recordViewerTouch(touch);
@@ -113,7 +113,7 @@ public class RecentController
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void draft(@RequestBody RecentDraft draft)
     {
-        if (draft == null || draft.type() == null) {
+        if (draft.type() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "draft requires a type");
         }
         recent.recordDraft(draft);

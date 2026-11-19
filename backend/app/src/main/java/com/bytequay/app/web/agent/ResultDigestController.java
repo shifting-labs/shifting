@@ -42,7 +42,7 @@ public class ResultDigestController
     @PostMapping("/agent/notices/digests")
     public List<ResultDigest> digests(@RequestBody List<ResultDigestService.Request> notices)
     {
-        checkArgument(notices != null && notices.size() <= MAXIMUM_NOTICES, "Ask for at most %s notices", MAXIMUM_NOTICES);
+        checkArgument(notices.size() <= MAXIMUM_NOTICES, "Ask for at most %s notices", MAXIMUM_NOTICES);
         return notices.stream().map(digests::digest).collect(toImmutableList());
     }
 }

@@ -158,7 +158,6 @@ public class AgendaController
     @PutMapping("/settings/agenda")
     public AgendaSchedule saveSchedule(@RequestBody AgendaSchedule schedule)
     {
-        checkArgument(schedule != null, "schedule is required");
         return settings.save(schedule);
     }
 }

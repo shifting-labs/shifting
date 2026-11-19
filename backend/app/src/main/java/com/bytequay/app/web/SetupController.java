@@ -21,7 +21,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
 @RestController
@@ -44,7 +43,6 @@ public class SetupController
     @PutMapping
     public SetupPreferences save(@RequestBody SetupPreferences preferences)
     {
-        checkArgument(preferences != null, "preferences are required");
         return settings.save(preferences);
     }
 }
