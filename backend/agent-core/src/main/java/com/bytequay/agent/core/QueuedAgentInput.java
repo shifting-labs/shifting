@@ -103,7 +103,10 @@ public record QueuedAgentInput(
     public static String preview(String text)
     {
         String flat = text.strip().replaceAll("\\s+", " ");
-        return flat.length() <= PREVIEW_LENGTH ? flat : flat.substring(0, PREVIEW_LENGTH - 1) + "…";
+        if (flat.codePointCount(0, flat.length()) <= PREVIEW_LENGTH) {
+            return flat;
+        }
+        return flat.substring(0, flat.offsetByCodePoints(0, PREVIEW_LENGTH - 1)) + "…";
     }
 
     /** Claims this input for a turn. The message event is emitted once, on the first claim. */
