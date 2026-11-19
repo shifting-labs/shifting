@@ -732,6 +732,18 @@
 }
 
 .assistant-button.is-primary:hover:not(:disabled) { background: var(--primary-hover); }
+
+/* An answer is the agent's own words and can run long, so it wraps inside the card instead of running past its edge. */
+.assistant-button.is-answer {
+  height: auto;
+  min-height: 26px;
+  max-width: 100%;
+  padding-block: 4px;
+  line-height: 16px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
 .assistant-button.is-primary:active:not(:disabled) { background: var(--primary-active); }
 
 .assistant-button.is-primary:disabled {

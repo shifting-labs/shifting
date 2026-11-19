@@ -674,8 +674,12 @@ public class AppNoticeService
             String id, AppNotice.Kind kind, String message, Instant occurredAt, Optional<Instant> expiresAt, Optional<PullRequest> delivered)
     {
         Optional<AgentReview> numbered = review.filter(value -> value.number().isPresent());
+        // A decision names the pull request it is about, a development task's own, so the user knows what they answer for. Results name
+        // only delivered work, since the panel shows one result per pull request.
+        Optional<PullRequest> about = review.isPresent() || delivered.isPresent() || kind == AppNotice.Kind.TURN_FINISHED || kind == AppNotice.Kind.FAILURE
+                ? delivered : ownership.linkedPullRequest(task);
         Optional<String> pullRequest = numbered.map(value -> value.repo() + "#" + value.number().getAsInt())
-                .or(() -> delivered.map(value -> value.repo() + "#" + value.number()));
+                .or(() -> about.map(value -> value.repo() + "#" + value.number()));
         Optional<PullRequest> stored = numbered
                 .flatMap(value -> pullRequests.findIdByRepoAndNumber(value.repo(), value.number().getAsInt()))
                 .flatMap(pullRequests::findById);

@@ -44,6 +44,10 @@ const heading = (notice: AppNotice): string => notice.pullRequestTitle ?? notice
 export const taskSource = (notice: AppNotice, ...extra: (string | null)[]): string =>
   [notice.title, notice.repository, ...extra, laneLabel(notice.laneId)].filter(part => part !== null && part !== '').join(' · ');
 
+/** Where a decision comes from: the pull request it is about first, or else the task, so the user knows what they answer for. */
+export const decisionSource = (notice: AppNotice): string =>
+  notice.pullRequest === null ? `Task · ${taskSource(notice)}` : [notice.pullRequest, notice.title, laneLabel(notice.laneId)].join(' · ');
+
 /** The state a card's icon tile carries, in place of a label line. */
 export type Strip = 'decide' | 'next' | 'fyi' | 'failed';
 const STRIP_TITLES: Record<Strip, string> = { decide: 'Decide', next: 'Next step', fyi: 'FYI', failed: 'Failed' };
@@ -442,7 +446,7 @@ export function ApprovalCard({ notice, focused, conversation, onAnswered, onOpen
       .catch((cause: unknown) => setError(errorMessage(cause))).finally(() => setAnswering(false));
   };
   const agent = laneLabel(notice.laneId);
-  const source = taskSource(notice);
+  const source = decisionSource(notice);
   const questions = approval === undefined ? [] : approvalQuestions(approval);
   const urgent = left?.urgent === true;
   if (approval !== undefined && questions.length > 0) {
@@ -454,7 +458,7 @@ export function ApprovalCard({ notice, focused, conversation, onAnswered, onOpen
         verdict={single === null ? `${agent} has ${plural(questions.length, 'question')} before it goes on.` : single.question} source={source}
         side={<StatePill text="Question" expiresAt={expiresAt} />}
         actions={single !== null && allow !== undefined ? <div className="assistant-actions" role="radiogroup" aria-label={single.question}>
-          {single.options.map((option, index) => <button key={option.label} type="button" className={`assistant-button${index === 0 ? ' is-primary' : ''}`}
+          {single.options.map((option, index) => <button key={option.label} type="button" className={`assistant-button is-answer${index === 0 ? ' is-primary' : ''}`}
             title={option.description || undefined} disabled={answering} onClick={() => decide(approval.approvalId, allow, { [single.question]: option.label })}>
             {index === 0 && <Check size={13} aria-hidden="true" />}{option.label}
           </button>)}
@@ -526,7 +530,7 @@ function RepliesCard({ notice, focused, onOpen, onClear }: NoticeCardProps) {
   const postAt = replies?.[0]?.postAt;
   return (
     <CardRow strip="decide" id={notice.id} focused={focused} urgent={left?.urgent === true} icon={MessageSquareReply} tone="warn" verdict={notice.message}
-      source={taskSource(notice)} side={<StatePill text={noticeLabel(notice)} expiresAt={notice.expiresAt} />}
+      source={decisionSource(notice)} side={<StatePill text={noticeLabel(notice)} expiresAt={notice.expiresAt} />}
       actions={replies === null ? undefined : <ActionBar primary={{ id: 'post', label: 'Post now', icon: MessageSquareReply, run: answer(window.bridge.postHeldReviewReplies) }}
         secondary={[{ id: 'keep', label: 'Don’t post', run: answer(window.bridge.keepHeldReviewReplies) }, { id: 'open', label: 'Open task', run: async () => onOpen() }]} />}>
       {postAt !== undefined && notice.expiresAt === undefined && <EvidenceLine icon={Clock}>Posting at {clock(postAt)}.</EvidenceLine>}
@@ -593,10 +597,10 @@ function TaskNoticeCard({ notice, focused, digest, onOpen, onClear }: NoticeCard
     };
     // The answers in the action row, the first as the primary; View opens the task, where it can also be answered in words.
     return (
-      <CardRow strip="decide" id={notice.id} focused={focused} urgent={left?.urgent === true} icon={MessageCircleQuestion} tone="warn" verdict={verdict} source={taskSource(notice)}
+      <CardRow strip="decide" id={notice.id} focused={focused} urgent={left?.urgent === true} icon={MessageCircleQuestion} tone="warn" verdict={verdict} source={decisionSource(notice)}
         tip={details.trim() === verdict ? undefined : details} side={<StatePill text="Question" expiresAt={notice.expiresAt} />}
         actions={<div className="assistant-actions" role="group" aria-label={verdict}>
-          {options.map((option, index) => <button key={option} type="button" className={`assistant-button${index === 0 ? ' is-primary' : ''}`} disabled={answering.busy}
+          {options.map((option, index) => <button key={option} type="button" className={`assistant-button is-answer${index === 0 ? ' is-primary' : ''}`} disabled={answering.busy}
             onClick={() => void answering.run(() => answer(option, `${answerKey}:${index}`))}>{index === 0 && <Check size={13} aria-hidden="true" />}{option}</button>)}
           <span className="assistant-spacer" />
           <button type="button" className="assistant-text-button" onClick={onOpen}><MessageSquare size={12} aria-hidden="true" />View</button>
@@ -612,7 +616,7 @@ function TaskNoticeCard({ notice, focused, digest, onOpen, onClear }: NoticeCard
   const line = stuck || notice.kind === 'QUEUE_PAUSED' || notice.kind === 'CI_ATTENTION' ? notice.message : notice.message.slice(verdict.length).trim();
   return (
     <CardRow strip="decide" id={notice.id} focused={focused} urgent={left?.urgent === true} icon={NOTICE_ICONS[notice.kind] ?? TriangleAlert} tone="warn" verdict={verdict}
-      source={taskSource(notice)} side={<StatePill text={noticeLabel(notice)} expiresAt={notice.expiresAt} urgent={stuck || notice.kind === 'RECOVERY'} />}
+      source={decisionSource(notice)} side={<StatePill text={noticeLabel(notice)} expiresAt={notice.expiresAt} urgent={stuck || notice.kind === 'RECOVERY'} />}
       actions={<ActionBar primary={notice.kind === 'QUEUE_PAUSED' || notice.kind === 'CI_ATTENTION' ? null : open}
         secondary={notice.kind === 'QUEUE_PAUSED' || notice.kind === 'CI_ATTENTION' ? [open, dismiss] : [dismiss]}
         extra={stuck && notice.turnId !== null ? <StopButton turnId={notice.turnId} /> : undefined} />}>

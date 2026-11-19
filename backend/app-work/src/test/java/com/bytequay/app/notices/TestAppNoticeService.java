@@ -800,11 +800,14 @@ class TestAppNoticeService
             assertThat(notice.occurredAt()).isEqualTo(NOW.plusSeconds(20));
         });
 
+        // The card names the pull request the task works on, so the user knows what CI it is.
         CiAutofixRun paused = run.pause(CiAutofixRun.PauseReason.ERROR, "Agent produced no repair", NOW.plusSeconds(30));
         when(ciRuns.listByParentTaskId(task.id().toString())).thenReturn(ImmutableList.of(paused));
+        when(ownership.linkedPullRequest(any())).thenReturn(Optional.of(linked(false, PullRequestDetail.CiStatus.FAILING, "open")));
         assertThat(service.current()).singleElement().satisfies(notice -> {
             assertThat(notice.kind()).isEqualTo(AppNotice.Kind.CI_ATTENTION);
             assertThat(notice.message()).isEqualTo("CI Autofix paused: Agent produced no repair");
+            assertThat(notice.pullRequest()).contains("owner/repo#58");
         });
 
         when(ciRuns.listByParentTaskId(task.id().toString())).thenReturn(ImmutableList.of(run.finish(CiAutofixRun.FinishReason.MAX_ATTEMPTS,

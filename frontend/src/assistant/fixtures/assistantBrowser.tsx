@@ -433,7 +433,7 @@ async function answersWithTheTasksButtons(): Promise<void> {
     await settle();
     const card = element<HTMLElement>('.assistant-card[data-card="approval:a1"]', view.host, 'The approval shows');
     assert(card.querySelector('.assistant-card__verdict')?.textContent === 'Claude asks to run a command.'
-      && card.querySelector('.assistant-card__source')?.textContent === 'Metadata cache · owner/repository · Claude'
+      && card.querySelector('.assistant-card__source')?.textContent === 'Task · Metadata cache · owner/repository · Claude'
       && card.querySelector('.assistant-chip-e .assistant-mono')?.textContent === './mvnw -pl :catalog test -Dtest=TestIcebergSnapshotId'
       && card.querySelector('.assistant-state')?.textContent === 'Approval' && card.dataset.strip === 'decide',
       `It says who asks to run what, for which task, and what it waits for: ${card.textContent}`);
@@ -1675,11 +1675,14 @@ async function asksTheTurnsQuestionWithItsAnswers(): Promise<void> {
   // The facts come with the visible window's poll.
   const visibility = Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState');
   Object.defineProperty(Document.prototype, 'visibilityState', { configurable: true, get: () => 'visible' });
-  const asked = { ...notice('question:turn-q', 'QUESTION', 'task-q', 'Rename the retry setting'), message: 'Keep the old setting name working for one more release?' };
+  const asked = { ...notice('question:turn-q', 'QUESTION', 'task-q', 'Rename the retry setting'), pullRequest: 'owner/repository#58',
+    message: 'Keep the old setting name working for one more release?' };
   const report = 'No code changes; the branch is pushed. Two callers in other repositories still read the old name, max_retries.';
+  // An answer as long as agents write them, which must wrap inside the card rather than run past its edge.
+  const keep = 'Keep the old name working for one more release, log a warning whenever a caller still reads max_retries, and list both callers in the description';
   const words: unknown[][] = [];
   const view = mount(VIEW, 0, [asked], [], undefined, undefined, {
-    readNoticeDigests: digests({ [asked.id]: digestOf(asked.id, { report, options: ['Keep it', 'Remove it'] }) }),
+    readNoticeDigests: digests({ [asked.id]: digestOf(asked.id, { report, options: [keep, 'Remove it'] }) }),
     sendWordsToTask: async (...args: unknown[]) => { words.push(args); return { queued: false }; },
   });
   try {
@@ -1692,11 +1695,17 @@ async function asksTheTurnsQuestionWithItsAnswers(): Promise<void> {
       'The agent’s whole report is the tile’s tooltip, out of the way');
     assert(card.querySelector('.assistant-state')?.textContent === 'Question' && buttonIn(card, 'View') !== undefined && card.querySelector('button[aria-label="Clear"]') !== null,
       'It is a Question, with View for its task and Clear to put it away');
-    assert(buttonIn(card, 'Keep it')?.classList.contains('is-primary') === true && buttonIn(card, 'Remove it')?.classList.contains('is-primary') === false,
+    assert(card.querySelector('.assistant-card__source')?.textContent === 'owner/repository#58 · Rename the retry setting · Claude',
+      `The card names the pull request the decision is about: ${card.querySelector('.assistant-card__source')?.textContent}`);
+    const first = buttonIn(card, keep);
+    assert(first?.classList.contains('is-primary') === true && buttonIn(card, 'Remove it')?.classList.contains('is-primary') === false,
       'The first answer is the recommendation and looks like it');
-    buttonIn(card, 'Keep it')?.click();
+    const edge = card.getBoundingClientRect().right;
+    assert(first !== undefined && first.getBoundingClientRect().right <= edge && first.getBoundingClientRect().height > 30,
+      `A long answer wraps inside the card: ${first?.getBoundingClientRect().right} of ${edge}`);
+    first?.click();
     await settle();
-    assert(JSON.stringify(words.map(call => call.slice(0, 2))) === JSON.stringify([['task-q', 'Keep it']]), `One click answers the task: ${JSON.stringify(words)}`);
+    assert(JSON.stringify(words.map(call => call.slice(0, 2))) === JSON.stringify([['task-q', keep]]), `One click answers the task: ${JSON.stringify(words)}`);
     assert(view.host.querySelector(`.assistant-card[data-card="${asked.id}"]`) === null, 'The answered question leaves its card');
   }
   finally {
