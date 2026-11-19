@@ -148,7 +148,7 @@ export default function PicksSheet({ onClose, onChanged }: { onClose: () => void
           ))}
         </div>
         <div className="picks-sheet__group is-settings">
-          <div className="picks-sheet__setting" title="Off: picks come only from Asked and Unfinished. Nothing is learned while it is off.">
+          <div className="picks-sheet__setting" title="Off: picks come only from Asked and Unfinished, not from your areas. Your work is still recorded for Lately and Growth.">
             <Sparkles size={14} aria-hidden="true" />
             <span className="picks-sheet__setting-name">Personalized picks</span>
             <button type="button" role="switch" aria-checked={picks?.personalized ?? true} aria-label="Personalized picks" className="picks-sheet__switch"
@@ -160,7 +160,7 @@ export default function PicksSheet({ onClose, onChanged }: { onClose: () => void
             <div className="picks-sheet__setting">
               <RotateCcw size={14} aria-hidden="true" />
               <span className="picks-sheet__setting-name">What was learned</span>
-              <button type="button" className="assistant-button is-danger" title="Forget pins, mutes, marks and what picks learned from your work"
+              <button type="button" className="assistant-button is-danger" title="Forget pins, mutes, Less like this and skipped explore picks. Your recorded work stays."
                 onClick={() => setReset('asking')}>Reset</button>
             </div>
           )}
