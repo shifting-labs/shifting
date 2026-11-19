@@ -1244,7 +1244,6 @@ class TestReviewTools
         verify(pullRequests).findWorkspacePullRequestDetail(WORKSPACE_ID, original.repo(), 31188);
         verify(pullRequests, never()).findPullRequestDetail(anyString(), anyInt());
         assertThat(call("review_get_context", ImmutableMap.of("kind", "assignment")).path("replayRestriction").asText()).contains("Do not read PR discussion");
-        verify(pullRequests, never()).getPullRequestDetail(anyString(), anyInt());
 
         assertThat(call("review_get_context", ImmutableMap.of("kind", "scope")).has("number")).isFalse();
 

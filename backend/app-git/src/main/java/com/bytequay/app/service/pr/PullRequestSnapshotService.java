@@ -316,13 +316,6 @@ public class PullRequestSnapshotService
         }
     }
 
-    Optional<String> findHeadSha(long prId)
-    {
-        return details.find(prId)
-                .map(StoredPrDetail::raw)
-                .map(raw -> raw.headSha());
-    }
-
     Optional<StoredPrDetail> patchDetail(PullRequestRead route, long prId, UnaryOperator<StoredPrDetail> patcher)
     {
         requireNonNull(patcher, "patcher is null");

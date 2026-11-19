@@ -434,12 +434,6 @@ public class PullRequestService
         rows.observe(new PullRequestRead(route.session(), route.repository(), number, route.login()), pullRequest);
     }
 
-    /** Discovers repository updates independently of the full-detail warm set. */
-    public void syncRepository(RepoRef repository)
-    {
-        discovery.syncRepository(repository);
-    }
-
     public void syncWorkspace(String workspaceId)
     {
         discovery.syncWorkspace(workspaceId);
@@ -519,11 +513,6 @@ public class PullRequestService
         RepositoryMetadataSnapshot snapshot = metadata.getSnapshot(routing.workspaceId().orElseThrow());
         checkArgument(snapshot.repository().fullName().equalsIgnoreCase(repo), "Request belongs to another workspace repository");
         return snapshot.labels();
-    }
-
-    public boolean hasMergeQueue(String repo, String baseRef)
-    {
-        return actions.hasMergeQueue(prepareRead(repo, 1), baseRef);
     }
 
     public PullRequestCheckLog readCheckLog(PullRequestRead route, long jobId)
@@ -643,14 +632,6 @@ public class PullRequestService
         // Recent stream, which needs a stronger signal than a triage click.
         markViewed(detail.id());
         return detail;
-    }
-
-    /** Returns persisted detail, fetching and caching it on a local miss. */
-    public PullRequestDetail getPullRequestDetail(String repo, int number)
-    {
-        parseRef(repo, number);
-        return findPullRequestDetail(repo, number)
-                .orElseGet(() -> refreshPullRequestDetailFromRemote(repo, number).detail());
     }
 
     public PullRequestDetail getPullRequestDetail(PullRequestRead route)
@@ -786,11 +767,6 @@ public class PullRequestService
         catch (RuntimeException failure) {
             log.debug("Could not stamp viewed_at for {}: {}", prId, failure.toString());
         }
-    }
-
-    DetailRefresh refreshPullRequestDetailFromRemote(String repo, int number)
-    {
-        return refreshPullRequestDetailFromRemote(prepareRead(repo, number));
     }
 
     DetailRefresh refreshPullRequestDetailFromRemote(PullRequestRead route)
@@ -1154,21 +1130,9 @@ public class PullRequestService
         }
     }
 
-    /** The head SHA locally recorded for a pull request, without contacting the provider. */
-    public Optional<String> findHeadSha(String repo, int number)
-    {
-        return store.findIdByRepoAndNumber(parseRef(repo, number).repoFullName(), number).flatMap(snapshots::findHeadSha);
-    }
-
     public Optional<String> findHeadSha(PullRequestRead route)
     {
         return findStoredDetail(route).map(StoredPrDetail::raw).map(PrRawDetail::headSha);
-    }
-
-    /** Merges directly, falling back to GitHub's merge queue when required. */
-    public MergeResult mergePullRequest(String repo, int number, long prId, String strategy, String headSha)
-    {
-        return actions.mergePullRequest(prepareRead(repo, number), prId, strategy, headSha);
     }
 
     public MergeResult mergePullRequest(PullRequestRead route, long prId, String strategy, String headSha)

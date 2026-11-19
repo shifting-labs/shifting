@@ -225,8 +225,6 @@ class TestPullRequestRefreshService
         service(pullRequests, workspaces).refreshDashboardRows();
 
         verify(pullRequests).syncWorkspace("workspace");
-        verify(pullRequests, never()).syncRepository(previousRepository);
-        verify(pullRequests, never()).syncRepository(currentRepository);
     }
 
     @Test
@@ -239,6 +237,8 @@ class TestPullRequestRefreshService
             listed.countDown();
             return ImmutableList.of(workspace);
         });
+        when(workspaces.isWatched("other")).thenReturn(true);
+        when(workspaces.findById("other")).thenReturn(Optional.of(workspace("other", 2, RepoRef.of("other", "repo"), 1)));
         PullRequestRefreshService service = service(pullRequests, workspaces);
         Lock workspaceLock = WorkspaceOperationLocks.get(workspace.id());
 
@@ -247,14 +247,14 @@ class TestPullRequestRefreshService
             try {
                 var toolbar = executor.submit(service::refreshDashboardRows);
                 assertThat(listed.await(5, TimeUnit.SECONDS)).isTrue();
-                executor.submit(() -> service.refreshRepository(RepoRef.of("other", "repo"))).get(5, TimeUnit.SECONDS);
+                executor.submit(() -> service.refreshWorkspace("other")).get(5, TimeUnit.SECONDS);
                 assertThat(toolbar.isDone()).isFalse();
             }
             finally {
                 workspaceLock.unlock();
             }
         }
-        verify(pullRequests).syncRepository(RepoRef.of("other", "repo"));
+        verify(pullRequests).syncWorkspace("other");
     }
 
     @Test
@@ -397,19 +397,21 @@ class TestPullRequestRefreshService
     void recentDashboardRefreshDoesNotWaitBehindRepositoryRefresh()
             throws Exception
     {
-        RepoRef repository = RepoRef.of("owner", "repo");
+        Workspace workspace = workspace("workspace", 1, RepoRef.of("owner", "repo"), 0);
+        when(workspaces.isWatched(workspace.id())).thenReturn(true);
+        when(workspaces.findById(workspace.id())).thenReturn(Optional.of(workspace));
         CountDownLatch repositoryEntered = new CountDownLatch(1);
         CountDownLatch releaseRepository = new CountDownLatch(1);
         doAnswer(invocation -> {
             repositoryEntered.countDown();
             assertThat(releaseRepository.await(5, TimeUnit.SECONDS)).isTrue();
             return null;
-        }).when(pullRequests).syncRepository(repository);
+        }).when(pullRequests).syncWorkspace(workspace.id());
 
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            PullRequestRefreshService service = service(pullRequests);
+            PullRequestRefreshService service = service(pullRequests, workspaces);
             service.refreshDashboard();
-            var repositoryRefresh = executor.submit(() -> service.refreshRepository(repository));
+            var repositoryRefresh = executor.submit(() -> service.refreshWorkspace(workspace.id()));
             assertThat(repositoryEntered.await(5, TimeUnit.SECONDS)).isTrue();
             executor.submit(service::refreshDashboard).get(1, TimeUnit.SECONDS);
             releaseRepository.countDown();
@@ -417,18 +419,7 @@ class TestPullRequestRefreshService
         }
 
         verify(pullRequests).discoverAccountPullRequests();
-        verify(pullRequests).syncRepository(repository);
-    }
-
-    @Test
-    void refreshesOneRepositoryBeforeReturning()
-    {
-        PullRequestRefreshService service = service(pullRequests);
-        RepoRef repository = RepoRef.of("owner", "repo");
-
-        service.refreshRepository(repository);
-
-        verify(pullRequests).syncRepository(repository);
+        verify(pullRequests).syncWorkspace(workspace.id());
     }
 
     @Test
@@ -459,17 +450,19 @@ class TestPullRequestRefreshService
             assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
             return null;
         }).when(pullRequests).discoverAccountPullRequests();
-        RepoRef repository = RepoRef.of("owner", "repo");
+        Workspace workspace = workspace("workspace", 1, RepoRef.of("owner", "repo"), 0);
+        when(workspaces.isWatched(workspace.id())).thenReturn(true);
+        when(workspaces.findById(workspace.id())).thenReturn(Optional.of(workspace));
         doAnswer(invocation -> {
             repositoryRefreshed.countDown();
             return null;
-        }).when(pullRequests).syncRepository(repository);
+        }).when(pullRequests).syncWorkspace(workspace.id());
 
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            PullRequestRefreshService service = service(pullRequests);
+            PullRequestRefreshService service = service(pullRequests, workspaces);
             var dashboard = executor.submit(service::refreshDashboard);
             assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
-            var repositoryRefresh = executor.submit(() -> service.refreshRepository(repository));
+            var repositoryRefresh = executor.submit(() -> service.refreshWorkspace(workspace.id()));
             assertThat(repositoryRefreshed.await(100, TimeUnit.MILLISECONDS)).isFalse();
             release.countDown();
             dashboard.get(5, TimeUnit.SECONDS);
@@ -478,7 +471,7 @@ class TestPullRequestRefreshService
         }
 
         verify(pullRequests).discoverAccountPullRequests();
-        verify(pullRequests).syncRepository(repository);
+        verify(pullRequests).syncWorkspace(workspace.id());
     }
 
     @Test

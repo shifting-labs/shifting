@@ -29,7 +29,6 @@ import com.bytequay.core.domain.PrViewState;
 import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.domain.PullRequestRef;
-import com.bytequay.core.domain.RepoRef;
 import com.bytequay.core.hosting.ActivityNotice;
 import com.bytequay.core.hosting.DiscoveryQuery;
 import com.bytequay.core.hosting.DiscoveryQuery.Kind;
@@ -165,14 +164,6 @@ final class PullRequestDiscoverySync
      * read only what changed since: rereading every open and recent pull request was most of the scheduled refresh's search
      * time, and the attention job already reads each watched repository's updates every few minutes.
      */
-    void syncRepository(RepoRef repository)
-    {
-        requireNonNull(repository, "repository is null");
-        HostingReadSession session = credentialService.captureHostingRead();
-        String login = connections.account(session).login();
-        syncRepository(session, connections.resolveRepository(session, repository.fullName()), login);
-    }
-
     void syncWorkspace(String workspaceId)
     {
         WorkspaceHostingRead route = workspaceHosting.captureRead(workspaceId);

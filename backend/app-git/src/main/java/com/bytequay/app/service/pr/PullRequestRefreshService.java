@@ -20,7 +20,6 @@ import com.bytequay.core.domain.DiffFile;
 import com.bytequay.core.domain.DiffFileContent;
 import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.domain.PullRequestDetailRefresh;
-import com.bytequay.core.domain.RepoRef;
 import com.bytequay.core.store.WorkspaceStore;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -196,13 +195,6 @@ public class PullRequestRefreshService
         if (discoveryAccounts().sameAs(accounts)) {
             dashboardSnapshot = new DashboardSnapshot(accounts, Instant.now());
         }
-    }
-
-    /** Refreshes one repository before returning. */
-    public void refreshRepository(RepoRef repository)
-    {
-        requireNonNull(repository, "repository is null");
-        refresh(() -> pullRequests.syncRepository(repository));
     }
 
     /** Captures current routing locally; repository-scoped cache refreshes do not own workspace files or lifecycle. */

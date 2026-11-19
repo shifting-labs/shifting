@@ -492,7 +492,9 @@ class TestPullRequestService
                 fetched, PullRequestDetail.CiStatus.PASSING, 4, 2, 1, "head", Optional.of(REVIEWED_AT), Optional.empty(),
                 Optional.of(latest), dismissed ? Optional.empty() : Optional.of(REVIEWED_AT.plusSeconds(60)), "v2", fetched.updatedAt(), Optional.empty())));
 
-        service.syncRepository(RepoRef.of("owner", "repo"));
+        when(workspaceHosting.captureRead("workspace")).thenReturn(new WorkspaceHostingRead(session, hostingRepository("owner/repo"), "me"));
+
+        service.syncWorkspace("workspace");
 
         assertThat(service.listAttentionCandidates()).containsExactly(row);
         verify(viewStateStore).markNeedsReview(12L);
@@ -646,7 +648,6 @@ class TestPullRequestService
     @Test
     void cacheOnlyReadsDoNotRequireAnAccount()
     {
-        assertThat(service.findHeadSha("owner/repo", 7)).isEmpty();
         assertThat(service.findPullRequestDetail("owner/repo", 7)).isEmpty();
 
         verify(credentialService, never()).captureHostingRead();
@@ -861,7 +862,7 @@ class TestPullRequestService
         when(viewStateStore.findByPrIds(ImmutableSet.of(12L)))
                 .thenReturn(ImmutableMap.of(12L, previous), ImmutableMap.of(12L, updated));
 
-        service.refreshPullRequestDetailFromRemote("owner/repo", 7);
+        service.refreshPullRequestDetailFromRemote(service.prepareRead("owner/repo", 7));
 
         verify(viewStateStore).markReviewed(12L, HandledAction.APPROVED, "head", latestReviewAt);
         verify(viewStateStore, never()).markNeedsReview(12L);
@@ -917,9 +918,10 @@ class TestPullRequestService
             }
             return null;
         }).when(notifications).poll(eq("pat"), eq("me"), any());
+        when(workspaceHosting.captureRead("workspace")).thenReturn(new WorkspaceHostingRead(session, hostingRepository("owner/repo"), "me"));
         Thread repository = Thread.ofVirtual().start(() -> {
             try {
-                service.syncRepository(RepoRef.of("owner", "repo"));
+                service.syncWorkspace("workspace");
             }
             catch (Throwable error) {
                 failure.compareAndSet(null, error);
@@ -1934,13 +1936,6 @@ class TestPullRequestService
     }
 
     @Test
-    void rejectsMalformedRepositoryNames()
-    {
-        assertThatThrownBy(() -> service.getPullRequestDetail("repo", 1))
-                .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
     void updatesPullRequestAssigneesAndLabelsThenMarksDetailForRefresh()
     {
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
@@ -2492,7 +2487,7 @@ class TestPullRequestService
         HostingFailure denied = new HostingFailure(kind, "request inaccessible");
         when(requests.refresh(session, 20, 7, false)).thenThrow(denied);
 
-        assertThatThrownBy(() -> service.refreshPullRequestDetailFromRemote("owner/repo", 7)).isSameAs(denied);
+        assertThatThrownBy(() -> service.refreshPullRequestDetailFromRemote(service.prepareRead("owner/repo", 7))).isSameAs(denied);
 
         verify(detailStore).clearRemote(12L);
         verify(diffStore).deleteByPrIds(ImmutableSet.of(12L));
@@ -2507,7 +2502,7 @@ class TestPullRequestService
         when(store.findIdByRepoAndNumber("owner/repo", 7)).thenReturn(Optional.of(12L));
         when(detailStore.find(12L)).thenReturn(Optional.of(stored));
 
-        PullRequestDetail result = service.getPullRequestDetail("owner/repo", 7);
+        PullRequestDetail result = service.findPullRequestDetail("owner/repo", 7).orElseThrow();
 
         assertThat(result.body()).isEqualTo("body");
         assertThat(result.approvalCount()).isEqualTo(1);
@@ -2520,13 +2515,13 @@ class TestPullRequestService
     {
         when(store.findIdByRepoAndNumber("owner/repo", 7)).thenReturn(Optional.of(12L));
         when(detailStore.find(12L)).thenReturn(Optional.of(stored()));
+        hostedRows.put(hostedKey(20, 7), storedPullRequest());
+        PullRequestRead route = service.prepareRead("owner/repo", 7);
 
-        service.getPullRequestDetail("owner/repo", 7);
+        service.getPullRequestDetail(route);
         verify(viewStateStore, never()).markViewed(12L);
 
-        hostedRows.put(hostedKey(20, 7), storedPullRequest());
-
-        service.openPullRequestDetail(service.prepareRead("owner/repo", 7));
+        service.openPullRequestDetail(route);
         verify(viewStateStore).markViewed(12L);
     }
 
@@ -2544,7 +2539,7 @@ class TestPullRequestService
         when(store.findIdByRepoAndNumber("owner/repo", 7)).thenReturn(Optional.of(12L));
         when(detailStore.find(12L)).thenReturn(Optional.of(stored));
 
-        service.getPullRequestDetail("owner/repo", 7);
+        service.findPullRequestDetail("owner/repo", 7);
 
         verify(store, never()).updateDetails(anyLong(), any());
     }
@@ -2553,16 +2548,17 @@ class TestPullRequestService
     void missingDetailReturnsTheFreshResultWithoutRereadingTheCache()
     {
         PullRequestDetail refreshed = PullRequestDetailMapper.toPullRequestDetail(12L, "owner/repo", 7, stored(), true);
-        when(store.findIdByRepoAndNumber("owner/repo", 7)).thenReturn(Optional.of(12L));
+        PullRequestRead route = read(PullRequestRef.of("owner", "repo", 7));
+        hostedRows.put(hostedKey(20, 7), storedPullRequest());
         when(detailStore.find(12L)).thenReturn(Optional.empty());
         service = spy(service);
         doReturn(new PullRequestService.DetailRefresh(true, refreshed))
-                .when(service).refreshPullRequestDetailFromRemote("owner/repo", 7);
+                .when(service).refreshPullRequestDetailFromRemote(route);
 
-        PullRequestDetail result = service.getPullRequestDetail("owner/repo", 7);
+        PullRequestDetail result = service.getPullRequestDetail(route);
 
         assertThat(result.body()).isEqualTo("body");
-        verify(service).refreshPullRequestDetailFromRemote("owner/repo", 7);
+        verify(service).refreshPullRequestDetailFromRemote(route);
         verify(detailStore).find(12L);
     }
 
@@ -2570,10 +2566,11 @@ class TestPullRequestService
     void missingDetailReturnsGitHubNotFound()
     {
         ResponseStatusException notFound = new ResponseStatusException(HttpStatus.NOT_FOUND, "Pull request does not exist");
+        PullRequestRead route = read(PullRequestRef.of("owner", "repo", 7));
         service = spy(service);
-        doThrow(notFound).when(service).refreshPullRequestDetailFromRemote("owner/repo", 7);
+        doThrow(notFound).when(service).refreshPullRequestDetailFromRemote(route);
 
-        assertThatThrownBy(() -> service.getPullRequestDetail("owner/repo", 7))
+        assertThatThrownBy(() -> service.getPullRequestDetail(route))
                 .isSameAs(notFound);
     }
 
@@ -2612,7 +2609,7 @@ class TestPullRequestService
             service.warmRecentDetails(10);
         }
         else {
-            PullRequestService.DetailRefresh refreshed = service.refreshPullRequestDetailFromRemote("owner/repo", 7);
+            PullRequestService.DetailRefresh refreshed = service.refreshPullRequestDetailFromRemote(service.prepareRead("owner/repo", 7));
             assertThat(refreshed.full()).isTrue();
             assertThat(refreshed.detail().body()).isEqualTo("body");
         }
@@ -2653,7 +2650,7 @@ class TestPullRequestService
                 .thenReturn(new PrCheckRunsFetch(ImmutableList.of(), Optional.empty(), Optional.empty()));
         when(viewStateStore.findByPrIds(ImmutableSet.of(12L))).thenReturn(ImmutableMap.of());
 
-        service.refreshPullRequestDetailFromRemote("owner/repo", 7);
+        service.refreshPullRequestDetailFromRemote(service.prepareRead("owner/repo", 7));
 
         ArgumentCaptor<PullRequest.Origin> origin = ArgumentCaptor.forClass(PullRequest.Origin.class);
         verify(store).updateEnrichment(eq(12L), any(), any(), anyInt(), anyInt(), anyInt(), any(), any(), any(), any(), anyList(), origin.capture(), any(), any(), any());
@@ -2677,9 +2674,9 @@ class TestPullRequestService
                 .thenReturn(new ConditionalList<>(Optional.of(ImmutableList.of()), Optional.of("commits")));
         when(requests.refresh(session, 20, ref.number(), true)).thenReturn(snapshot(pullRequest()));
 
-        service.refreshPullRequestDetailFromRemote("owner/repo", 7);
+        service.refreshPullRequestDetailFromRemote(service.prepareRead("owner/repo", 7));
         verify(diffStore, never()).saveDefault(anyLong(), any(), any());
-        service.refreshPullRequestDetailFromRemote("owner/repo", 7);
+        service.refreshPullRequestDetailFromRemote(service.prepareRead("owner/repo", 7));
 
         verify(gitHub, times(2)).fetchPrDiffFiles("pat", ref, oldFiles, Optional.empty());
         verify(diffStore).saveDefault(eq(12L), any(), eq(new PrDiffEtags(Optional.of("new-files"), Optional.of("commits"))));
@@ -2708,7 +2705,7 @@ class TestPullRequestService
 
         PullRequestDetail refreshed = force
                 ? service.refreshAllPullRequestDetailFromRemote(service.prepareRead("owner/repo", 7))
-                : service.refreshPullRequestDetailFromRemote("owner/repo", 7).detail();
+                : service.refreshPullRequestDetailFromRemote(service.prepareRead("owner/repo", 7)).detail();
 
         assertThat(refreshed.viewerCanWrite()).isEqualTo(canWrite);
         assertThat(detailStore.find(12L).orElseThrow().viewerCanWrite()).isEqualTo(canWrite);
@@ -2726,7 +2723,7 @@ class TestPullRequestService
         when(actions.refreshPrCheckRuns(eq("pat"), eq("owner"), eq("repo"), eq("head"), anyList(), any(), any()))
                 .thenReturn(new PrCheckRunsFetch(ImmutableList.of(latest), Optional.of("checks"), Optional.of("statuses")));
 
-        PullRequestService.DetailRefresh refreshed = service.refreshPullRequestDetailFromRemote("owner/repo", 7);
+        PullRequestService.DetailRefresh refreshed = service.refreshPullRequestDetailFromRemote(service.prepareRead("owner/repo", 7));
 
         assertThat(refreshed.full()).isFalse();
         assertThat(refreshed.detail().body()).isEqualTo("body");
@@ -2788,7 +2785,7 @@ class TestPullRequestService
         cacheDetail(stored(), new PrDetailFreshness(Optional.of(Instant.EPOCH), Optional.of(Instant.now()), Optional.of(Instant.now()), Optional.of(conflicted.updatedAt())));
         when(requests.refresh(session, 20, ref.number(), false)).thenReturn(snapshot(conflicted, rawAt(pullRequest().updatedAt(), false, "dirty")));
 
-        PullRequestDetail refreshed = service.refreshPullRequestDetailFromRemote("owner/repo", 7).detail();
+        PullRequestDetail refreshed = service.refreshPullRequestDetailFromRemote(service.prepareRead("owner/repo", 7)).detail();
 
         assertThat(refreshed.mergeable()).isFalse();
         assertThat(refreshed.mergeableState()).isEqualTo("dirty");
@@ -3563,7 +3560,7 @@ class TestPullRequestService
         when(writes.mergePullRequest(eq("pat"), eq(ref), any(MergePullRequestCommand.class)))
                 .thenReturn(new MergeResult("sha", true, "merged"));
 
-        MergeResult result = service.mergePullRequest("owner/repo", 7, 12L, strategy, "displayed-head");
+        MergeResult result = service.mergePullRequest(service.prepareRead("owner/repo", 7), 12L, strategy, "displayed-head");
 
         assertThat(result.merged()).isTrue();
         verify(writes).mergePullRequest("pat", ref, new MergePullRequestCommand(method, Optional.empty(), Optional.empty(), Optional.of("displayed-head")));
@@ -3582,7 +3579,7 @@ class TestPullRequestService
                 .thenReturn(new MergeResult("sha", true, "merged"));
         doThrow(new IllegalStateException("database is locked")).when(viewStateStore).markReviewed(anyLong(), any(), any(), any());
 
-        MergeResult result = service.mergePullRequest("owner/repo", 7, 12L, "rebase", "displayed-head");
+        MergeResult result = service.mergePullRequest(service.prepareRead("owner/repo", 7), 12L, "rebase", "displayed-head");
 
         assertThat(result.merged()).isTrue();
         verify(writes).mergePullRequest(eq("pat"), eq(ref), any(MergePullRequestCommand.class));
@@ -3592,7 +3589,7 @@ class TestPullRequestService
     @ValueSource(strings = {"rebase", "queue", "when-ready"})
     void rejectsMissingMergeHeadBeforeWriting(String strategy)
     {
-        assertThatThrownBy(() -> service.mergePullRequest("owner/repo", 7, 12L, strategy, " "))
+        assertThatThrownBy(() -> service.mergePullRequest(service.prepareRead("owner/repo", 7), 12L, strategy, " "))
                 .isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(writes);
     }
@@ -3606,7 +3603,7 @@ class TestPullRequestService
             when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(other));
         }
 
-        assertThatThrownBy(() -> service.mergePullRequest("owner/repo", 7, 12L, strategy, "displayed-head"))
+        assertThatThrownBy(() -> service.mergePullRequest(service.prepareRead("owner/repo", 7), 12L, strategy, "displayed-head"))
                 .isInstanceOfSatisfying(ResponseStatusException.class, failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
 
         verifyNoInteractions(detailStore, writes, gitHub, actions, viewStateStore, recent, diffStore);
@@ -3620,7 +3617,7 @@ class TestPullRequestService
         when(writes.mergePullRequest(eq("pat"), eq(ref), any(MergePullRequestCommand.class)))
                 .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Head changed"));
 
-        assertThatThrownBy(() -> service.mergePullRequest("owner/repo", 7, 12L, "rebase", "displayed-head"))
+        assertThatThrownBy(() -> service.mergePullRequest(service.prepareRead("owner/repo", 7), 12L, "rebase", "displayed-head"))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("Head changed");
         verify(writes).mergePullRequest("pat", ref, new MergePullRequestCommand("rebase", Optional.empty(), Optional.empty(), Optional.of("displayed-head")));
@@ -3638,7 +3635,7 @@ class TestPullRequestService
         when(writes.pullRequestNodeId("pat", ref)).thenReturn(Optional.of("PR_1"));
         when(writes.enqueuePullRequest("pat", "PR_1", "displayed-head")).thenReturn(MergeResult.enqueued("queued"));
 
-        MergeResult result = service.mergePullRequest("owner/repo", 7, 12L, "squash", "displayed-head");
+        MergeResult result = service.mergePullRequest(service.prepareRead("owner/repo", 7), 12L, "squash", "displayed-head");
 
         assertThat(result.queued()).isTrue();
         verify(store, never()).setMonitored(anyLong(), anyBoolean());
@@ -3656,7 +3653,7 @@ class TestPullRequestService
         when(writes.pullRequestNodeId("pat", ref)).thenReturn(Optional.of("PR_1"));
         when(writes.enqueuePullRequest("pat", "PR_1", "displayed-head")).thenReturn(MergeResult.enqueued("queued"));
 
-        MergeResult result = service.mergePullRequest("owner/repo", 7, 12L, "queue", "displayed-head");
+        MergeResult result = service.mergePullRequest(service.prepareRead("owner/repo", 7), 12L, "queue", "displayed-head");
 
         assertThat(result.queued()).isTrue();
         verify(writes, never()).mergePullRequest(anyString(), any(), any());
@@ -3669,7 +3666,7 @@ class TestPullRequestService
     @Test
     void rejectsAnUnknownMergeStrategyInsteadOfRebasing()
     {
-        assertThatThrownBy(() -> service.mergePullRequest("owner/repo", 7, 12L, "fast-forward", "displayed-head"))
+        assertThatThrownBy(() -> service.mergePullRequest(service.prepareRead("owner/repo", 7), 12L, "fast-forward", "displayed-head"))
                 .isInstanceOfSatisfying(ResponseStatusException.class, failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST))
                 .hasMessageContaining("unsupported merge strategy");
 
@@ -3686,7 +3683,7 @@ class TestPullRequestService
         MergeResult accepted = queued ? MergeResult.enqueued("queued") : new MergeResult(null, false, "Waiting for required checks");
         when(writes.enablePullRequestAutoMerge("pat", "PR_1", "displayed-head")).thenReturn(accepted);
 
-        MergeResult result = service.mergePullRequest("owner/repo", 7, 12L, "when-ready", "displayed-head");
+        MergeResult result = service.mergePullRequest(service.prepareRead("owner/repo", 7), 12L, "when-ready", "displayed-head");
 
         assertThat(result).isEqualTo(accepted);
         verify(writes).enablePullRequestAutoMerge("pat", "PR_1", "displayed-head");
@@ -3706,7 +3703,7 @@ class TestPullRequestService
         when(writes.enablePullRequestAutoMerge("pat", "PR_1", "displayed-head"))
                 .thenThrow(new ResponseStatusException(HttpStatus.valueOf(status), reason));
 
-        assertThatThrownBy(() -> service.mergePullRequest("owner/repo", 7, 12L, "when-ready", "displayed-head"))
+        assertThatThrownBy(() -> service.mergePullRequest(service.prepareRead("owner/repo", 7), 12L, "when-ready", "displayed-head"))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining(reason);
 
         verify(writes, never()).mergePullRequest(anyString(), any(), any());
@@ -3872,7 +3869,7 @@ class TestPullRequestService
         PrTimelineEvent comment = new PrTimelineEvent(3L, "commented", "alice", sourceAt, "New reply", Optional.empty());
         when(gitHub.fetchPrIssueComments("pat", ref)).thenReturn(ImmutableList.of(comment));
 
-        PullRequestService.DetailRefresh result = service.refreshPullRequestDetailFromRemote("owner/repo", 7);
+        PullRequestService.DetailRefresh result = service.refreshPullRequestDetailFromRemote(service.prepareRead("owner/repo", 7));
 
         assertThat(result.full()).isTrue();
         verify(detailStore).saveDiscussion(eq(12L), any(), eq(sourceAt));
@@ -4043,7 +4040,7 @@ class TestPullRequestService
         });
         Runnable refresh = () -> {
             try {
-                service.refreshPullRequestDetailFromRemote("owner/repo", 7);
+                service.refreshPullRequestDetailFromRemote(service.prepareRead("owner/repo", 7));
             }
             catch (Throwable error) {
                 failure.compareAndSet(null, error);
@@ -4057,7 +4054,7 @@ class TestPullRequestService
                     service.refreshOpenedPullRequestDetailFromRemote(service.prepareRead("owner/repo", 7));
                 }
                 else {
-                    service.refreshPullRequestDetailFromRemote("Owner/Repo", 7);
+                    service.refreshPullRequestDetailFromRemote(service.prepareRead("Owner/Repo", 7));
                 }
             }
             catch (Throwable error) {

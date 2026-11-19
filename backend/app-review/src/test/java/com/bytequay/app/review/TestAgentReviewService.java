@@ -463,7 +463,6 @@ class TestAgentReviewService
         verify(fixture.tasks).createShared(argThat(command -> command.startCommit().equals(HEAD) && !command.taskId().equals(source.id())), eq(source.id()));
         assertThat(fixture.service.task(result.review().id()).worktree()).isEqualTo(source.worktree());
         verify(fixture.turns).start(argThat(command -> command.taskId().equals(TASK_ID) && command.message().contains("includes uncommitted and new files")));
-        verify(fixture.pullRequests, never()).getPullRequestDetail(anyString(), anyInt());
         verify(fixture.refresh, never()).refreshAllDetail(any(PullRequestRead.class));
         verify(fixture.turns, atLeastOnce()).synchronizeWorktree(eq(source.id()), anyLong(), any());
     }
@@ -542,7 +541,6 @@ class TestAgentReviewService
         assertThat(result.runs().getFirst().baseSha()).isEqualTo(BASE_SHA);
         assertThat(result.runs().getFirst().commits()).hasSize(1);
         verify(fixture.refresh, never()).refreshAllDetail(any(PullRequestRead.class));
-        verify(fixture.pullRequests, never()).getPullRequestDetail(anyString(), anyInt());
     }
 
     @Test
@@ -946,8 +944,6 @@ class TestAgentReviewService
         verify(fixture.refresh).refreshAllDetail(route);
         verify(fixture.pullRequests).getValidatedPullRequestDiffFiles(route, NEW_HEAD);
         verify(fixture.credentials, never()).resolveGitHubCredential();
-        verify(fixture.pullRequests, never()).getPullRequestDetail(anyString(), anyInt());
-        verify(fixture.pullRequests, never()).findHeadSha(anyString(), anyInt());
         verify(fixture.tasks, never()).create(any(CreateAgentTaskCommand.class));
         verify(fixture.turns, never()).start(any(StartAgentTurnCommand.class));
         verify(fixture.lanes, never()).status(any(), any());
