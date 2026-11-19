@@ -16,6 +16,7 @@ package com.bytequay.app.agent.runtime;
 import com.bytequay.agent.core.AgentLanes;
 import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.AgentSetup;
+import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskResources;
 import com.bytequay.agent.spi.AgentCapabilities;
@@ -44,6 +45,7 @@ import io.github.shiftinglabs.codej.Input;
 import io.github.shiftinglabs.codej.Session;
 import io.github.shiftinglabs.codej.SessionOptions;
 import io.github.shiftinglabs.codej.SessionRef;
+import io.github.shiftinglabs.codej.Tool;
 import io.github.shiftinglabs.codej.Turn;
 import io.github.shiftinglabs.codej.TurnOptions;
 import io.github.shiftinglabs.codej.TurnResult;
@@ -400,6 +402,20 @@ public class LaneAgents
         catch (AgentException failure) {
             throw new AgentUnavailableException(failure.getMessage(), failure);
         }
+    }
+
+    /**
+     * As {@link #answer}, for a disposable read-only session on the task's worktree, on its lane and with the workspace's access checked
+     * first; approvals are denied and events discarded.
+     */
+    public Answer answerInWorktree(AgentTask task, String instructions, List<Tool> tools, Optional<String> model, Optional<SessionRef> resume, String prompt,
+            Duration limit, Consumer<Turn> started)
+    {
+        checkWorkspaceAccess(task.laneId(), task.workspaceId());
+        SessionOptions.Builder options = SessionOptions.in(task.taskWorktree().orElseThrow().canonicalWorktree()).instructions(instructions);
+        tools.forEach(options::tool);
+        model.ifPresent(options::model);
+        return answer(task.laneId(), options.build(), resume, prompt, limit, started, _ -> {});
     }
 
     /**

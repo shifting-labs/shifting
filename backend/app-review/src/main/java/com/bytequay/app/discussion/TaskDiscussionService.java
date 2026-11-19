@@ -50,7 +50,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.util.RawValue;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
-import io.github.shiftinglabs.codej.SessionOptions;
 import io.github.shiftinglabs.codej.TurnResult;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
@@ -765,16 +764,10 @@ public class TaskDiscussionService
         record(discussion.id(), answered.result(), answered.reference());
     }
 
-    /** One question in a disposable read-only session on the task's worktree; approvals are denied and events discarded. */
     private Answered converse(AgentTask task, Optional<String> model, Optional<DiscussionSession> resume, String prompt, DiscussionContextBridge context, Duration limit)
     {
-        agents.checkWorkspaceAccess(task.laneId(), task.workspaceId());
-        SessionOptions.Builder options = SessionOptions.in(task.taskWorktree().orElseThrow().canonicalWorktree())
-                .instructions(DiscussionContextBridge.INSTRUCTION)
-                .tool(context.tool());
-        model.ifPresent(options::model);
-        LaneAgents.Answer answer = agents.answer(task.laneId(), options.build(),
-                resume.map(saved -> SessionRefs.api(new AgentSessionRef(task.laneId(), saved.contractVersion(), saved.providerValue()))), prompt, limit, _ -> {}, _ -> {});
+        LaneAgents.Answer answer = agents.answerInWorktree(task, DiscussionContextBridge.INSTRUCTION, ImmutableList.of(context.tool()), model,
+                resume.map(saved -> SessionRefs.api(new AgentSessionRef(task.laneId(), saved.contractVersion(), saved.providerValue()))), prompt, limit, _ -> {});
         return new Answered(answer.result(), answer.reference().map(ref -> SessionRefs.saved(task.laneId(), ref)));
     }
 
