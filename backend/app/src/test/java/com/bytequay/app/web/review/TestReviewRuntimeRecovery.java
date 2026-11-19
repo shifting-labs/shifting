@@ -310,8 +310,8 @@ class TestReviewRuntimeRecovery
         when(reviews.get(REVIEW_ID)).thenReturn(projection());
         controller.message(REVIEW_ID, "send", new ReviewHttpModels.MessageRequest("Explain the change", "TURN", null));
         controller.message(REVIEW_ID, "queue", new ReviewHttpModels.MessageRequest("Check the next line", "QUEUE", null));
-        verify(reviews).sendMessage(REVIEW_ID, task().version(), "Explain the change", "send", false);
-        verify(reviews).sendMessage(REVIEW_ID, task().version(), "Check the next line", "queue", true);
+        verify(reviews).sendMessage(REVIEW_ID, task().version(), "Explain the change", "send", AgentReviewService.Delivery.TURN);
+        verify(reviews).sendMessage(REVIEW_ID, task().version(), "Check the next line", "queue", AgentReviewService.Delivery.QUEUE);
         verifyNoInteractions(turns);
     }
 

@@ -441,10 +441,11 @@ class TestCompanionCommandExecutor
         CompanionRequest.Result result = executor(test).execute(request, test.rows.get(ID)).result();
         assertThat(result.kind()).isEqualTo("review");
         assertThat(result.id()).isEqualTo("review");
-        verify(reviews).sendMessage("review", task.version(), "Why does this race?", "companion:" + ID, false);
+        verify(reviews).sendMessage("review", task.version(), "Why does this race?", "companion:" + ID, AgentReviewService.Delivery.TURN);
         verifyNoInteractions(turns);
 
-        doThrow(new ReviewConflictException("The review has ended")).when(reviews).sendMessage(anyString(), anyLong(), anyString(), anyString(), eq(false));
+        doThrow(new ReviewConflictException("The review has ended")).when(reviews)
+                .sendMessage(anyString(), anyLong(), anyString(), anyString(), eq(AgentReviewService.Delivery.TURN));
         assertThatThrownBy(() -> executor(test).execute(request, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class);
         // A turn under the request's key means the review accepted it, so the failure is not a safe refusal.
         when(turnStore.findByIdempotencyKey(task.id(), "companion:" + ID)).thenReturn(Optional.of(mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE))));

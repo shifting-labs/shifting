@@ -280,9 +280,9 @@ public class ReviewController
         SendTiming.mark("review.request.begin", task.id(), "-", reviewId);
         String delivery = Optional.ofNullable(request.delivery()).orElse("TURN").toUpperCase(Locale.ROOT);
         switch (delivery) {
-            case "TURN" -> reviews.sendMessage(reviewId, task.version(), request.message(), idempotencyKey, false);
+            case "TURN" -> reviews.sendMessage(reviewId, task.version(), request.message(), idempotencyKey, AgentReviewService.Delivery.TURN);
             case "STEER" -> turns.steer(new SteerAgentTurnCommand(steeredTurn(task, request.turnId()), request.message(), ImmutableList.of(), idempotencyKey));
-            case "QUEUE" -> reviews.sendMessage(reviewId, task.version(), request.message(), idempotencyKey, true);
+            case "QUEUE" -> reviews.sendMessage(reviewId, task.version(), request.message(), idempotencyKey, AgentReviewService.Delivery.QUEUE);
             default -> throw new ReviewInvalidRequestException("delivery must be TURN, STEER or QUEUE");
         }
         ReviewHttpModels.ReviewResponse response = ReviewHttpModels.review(reviews.get(reviewId));

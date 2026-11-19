@@ -897,13 +897,13 @@ public class AgentReviewService
     }
 
     /** Admits a discussion input under the same lock as review head updates and closure. */
-    public void sendMessage(String reviewId, long expectedTaskVersion, String message, String idempotencyKey, boolean queued)
+    public void sendMessage(String reviewId, long expectedTaskVersion, String message, String idempotencyKey, Delivery delivery)
     {
         SendTiming.mark("review.lock.wait", "-", "-", reviewId);
         withLock(locks.lock(reviewId), () -> {
             TaskId taskId = TaskId.valueOf(requireOpen(reviewId).taskId());
             SendTiming.mark("review.lock.acquired", taskId, "-", reviewId);
-            TaskInput.Accepted accepted = TaskInput.send(turns, taskId, expectedTaskVersion, message, idempotencyKey, queued, Optional.empty());
+            TaskInput.Accepted accepted = TaskInput.send(turns, taskId, expectedTaskVersion, message, idempotencyKey, delivery == Delivery.QUEUE, Optional.empty());
             SendTiming.mark("review.admission.end", taskId, accepted.turnId().map(TurnId::toString).orElse("-"), reviewId);
             return null;
         });
@@ -1771,6 +1771,13 @@ public class AgentReviewService
             throw new ReviewConflictException("The chosen commits are not consecutive commits of this pull request; choose them again");
         }
         return snapshot.commits().subList(first, first + shas.size());
+    }
+
+    /** Whether a message starts the reviewer's next turn now or waits behind the running one. */
+    public enum Delivery
+    {
+        TURN,
+        QUEUE
     }
 
     enum CompletionAction

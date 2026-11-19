@@ -401,7 +401,7 @@ public class LocalReviewService
             boolean queue = turnStore.findActive(taskId).isPresent();
             if (!development) {
                 AgentReview review = reviews.findReviewByTask(thread.taskId()).orElseThrow();
-                reviewTasks.sendMessage(review.id(), expectedTaskVersion, prompt, key, queue);
+                reviewTasks.sendMessage(review.id(), expectedTaskVersion, prompt, key, queue ? AgentReviewService.Delivery.QUEUE : AgentReviewService.Delivery.TURN);
             }
             else {
                 TaskInput.send(turns, taskId, expectedTaskVersion, prompt, key, queue, automation);

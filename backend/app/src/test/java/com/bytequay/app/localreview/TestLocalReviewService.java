@@ -449,7 +449,7 @@ class TestLocalReviewService
             assertThat(prompt).contains("reply_local_review_comment", "Answer within this private review").doesNotContain("finish and commit the change");
             accepted.put(call.getArgument(3), turn);
             return null;
-        }).when(reviewTasks).sendMessage(eq("review"), eq(0L), anyString(), anyString(), eq(false));
+        }).when(reviewTasks).sendMessage(eq("review"), eq(0L), anyString(), anyString(), eq(AgentReviewService.Delivery.TURN));
 
         LocalReviewView comment = create(0);
         assertThat(comment.taskVersion()).isEqualTo(task.version());

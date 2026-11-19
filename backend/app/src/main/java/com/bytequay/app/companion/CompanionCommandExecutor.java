@@ -261,7 +261,7 @@ public class CompanionCommandExecutor
             String reviewId = review.orElseThrow().id();
             try {
                 // As the Reviewer composer sends it: under the review lock, only while the review is open.
-                reviews.sendMessage(reviewId, input.expectedTaskVersion(), input.text(), key, false);
+                reviews.sendMessage(reviewId, input.expectedTaskVersion(), input.text(), key, AgentReviewService.Delivery.TURN);
             }
             catch (RuntimeException failure) {
                 // sendMessage has no admission callback; a turn under this request's key is what proves the review accepted it.
