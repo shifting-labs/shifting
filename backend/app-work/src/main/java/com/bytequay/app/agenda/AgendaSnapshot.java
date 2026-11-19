@@ -135,8 +135,22 @@ public record AgendaSnapshot(
     record HistoryItem(String ref, String action, String outcome) {}
 
     /**
-     * An open pull request of a watched repository that nobody asked the user about, for a focus or explore pick when it falls in one
-     * of their areas. No page lists it: the Assistant reads what waits on the user, not the whole repository.
+     * An open pull request or issue of a watched repository that nobody asked the user about, for a focus or explore pick when it falls
+     * in one of their areas. No page lists it: the Assistant reads what waits on the user, not the whole repository.
+     *
+     * @param lines a pull request's changed lines; an issue has none
+     * @param labels an issue's labels, which may place it in an area; a pull request is placed by its stored row
      */
-    record Other(String ref, long id, String repo, int number, String title, Optional<String> author, int lines, Optional<Instant> at, Optional<String> workspaceId) {}
+    record Other(String ref, AgendaTarget target, String title, Optional<String> author, Optional<Integer> lines, Optional<Instant> at, List<String> labels)
+    {
+        Other
+        {
+            labels = ImmutableList.copyOf(labels);
+        }
+
+        String repo()
+        {
+            return target.repo().orElseThrow();
+        }
+    }
 }

@@ -89,13 +89,13 @@ final class Picks
     /**
      * What the rules read besides the day's snapshot.
      *
-     * @param areas each pull request's area key by its row id
+     * @param areas the area key of each pull request and open issue placed, by its ref
      * @param growth each area's long history by area key
      * @param reviewed how many of each person's changes the user's reviews unblocked lately, by lower-case login
      * @param since where "new" starts
      * @param earlier the lists of earlier days, newest first
      */
-    record Context(AreaProfile profile, Map<Long, String> areas, Map<String, AreaGrowth> growth, Map<String, Integer> reviewed, PickSettings settings, Instant since,
+    record Context(AreaProfile profile, Map<String, String> areas, Map<String, AreaGrowth> growth, Map<String, Integer> reviewed, PickSettings settings, Instant since,
             Instant now, double freeHours, List<AgendaDay> earlier)
     {
         Context
@@ -268,7 +268,8 @@ final class Picks
             default -> "Assigned to you";
         };
         Optional<Instant> since = ask.since().or(info::at);
-        AgendaItem item = item(ask.ref(), Reason.ASKED, action.orElse(Action.OPEN), ask.title(), info, since, area(info, context), ask.lines().map(Size::of), ask.from());
+        AgendaItem item = item(ask.ref(), Reason.ASKED, action.orElse(Action.OPEN), ask.title(), info, since, area(ask.ref(), info, context), ask.lines().map(Size::of),
+                ask.from());
         return action.map(ignored -> score(item, new Terms().add(50, why), context));
     }
 
@@ -277,7 +278,7 @@ final class Picks
     {
         boolean failing = mine.ci().filter("failing"::equals).isPresent();
         Optional<Size> size = Optional.of(Size.of(mine.lines()));
-        Optional<String> area = area(info, context);
+        Optional<String> area = area(mine.ref(), info, context);
         if (mine.review().decision().filter("changes_requested"::equals).isPresent()) {
             String why = mine.review().by().stream().findFirst().map(by -> by + " requested changes").orElse("Changes requested on your change");
             return Optional.of(score(item(mine.ref(), Reason.ASKED, Action.REPLY, mine.title(), info, info.at(), area, size, Optional.empty()), new Terms().add(50, why), context));
@@ -306,37 +307,42 @@ final class Picks
         if (ready.unblocks() > 0) {
             terms.add(10, ready.unblocks() == 1 ? "Unblocks one more item" : "Unblocks " + ready.unblocks() + " more items");
         }
-        return score(item(ready.ref(), Reason.UNFINISHED, Action.START, ready.title(), info, Optional.empty(), area(info, context), Optional.empty(), Optional.empty()),
-                terms, context);
+        return score(item(ready.ref(), Reason.UNFINISHED, Action.START, ready.title(), info, Optional.empty(), area(ready.ref(), info, context), Optional.empty(),
+                Optional.empty()), terms, context);
     }
 
     /**
-     * Someone else's pull request nobody asked the user about: a focus pick in one of their areas, or an explore pick when it is small and
-     * linked to their work.
+     * Someone else's pull request or an open issue nobody asked the user about: a focus pick in one of their areas, or, for a small change
+     * linked to their work, an explore pick.
      */
     private static Optional<Candidate> other(Other other, Context context, Set<String> resting, Map<String, Integer> busiest)
     {
-        String area = Optional.ofNullable(context.areas().get(other.id())).orElse(other.repo());
-        AgendaTarget target = AgendaTarget.pull(other.id(), other.repo(), other.number(), other.workspaceId());
-        RefInfo info = new RefInfo(other.at(), other.workspaceId(), target);
-        Size size = Size.of(other.lines());
+        String area = area(other, context);
+        RefInfo info = new RefInfo(other.at(), other.target().workspaceId(), other.target());
+        Optional<Size> size = other.lines().map(Size::of);
+        // A change is reviewed; an issue nobody took is looked at.
+        Action action = other.target().kind() == AgendaTarget.Kind.PULL ? Action.REVIEW : Action.OPEN;
         if (profileArea(area, context.profile()).isPresent()) {
             // The focus term itself is the base of a focus pick; score adds it.
-            return Optional.of(score(item(other.ref(), Reason.FOCUS, Action.REVIEW, other.title(), info, other.at(), Optional.of(area), Optional.of(size), other.author()),
-                    new Terms(), context));
+            return Optional.of(score(item(other.ref(), Reason.FOCUS, action, other.title(), info, other.at(), Optional.of(area), size, other.author()), new Terms(), context));
         }
         if (busiest.containsKey(area)) {
             // A cold start has no focus of its own yet: the watched repositories' busiest areas stand in, at half an area's points.
             int top = busiest.values().stream().mapToInt(Integer::intValue).max().orElse(1);
-            return Optional.of(score(item(other.ref(), Reason.FOCUS, Action.REVIEW, other.title(), info, other.at(), Optional.of(area), Optional.of(size), other.author()),
+            return Optional.of(score(item(other.ref(), Reason.FOCUS, action, other.title(), info, other.at(), Optional.of(area), size, other.author()),
                     new Terms().add((20 + Math.round(20f * busiest.get(area) / top)) / 2, busiest.get(area) + " open changes in " + folder(area)), context));
         }
-        if (size != Size.S || resting.contains(area)) {
+        if (size.filter(Size.S::equals).isEmpty() || resting.contains(area)) {
             return Optional.empty();
         }
         return link(other, area, context).map(found -> score(new AgendaItem(other.ref(), Reason.EXPLORE, Action.REVIEW, other.title(), "", other.at(), info.workspaceId(),
-                info.target(), info.where(), Optional.of(area), Optional.of(size), other.author(), Optional.empty(), Optional.of(found.kind())),
+                info.target(), info.where(), Optional.of(area), size, other.author(), Optional.empty(), Optional.of(found.kind())),
                 new Terms().add(30, found.why()), context));
+    }
+
+    private static String area(Other other, Context context)
+    {
+        return Optional.ofNullable(context.areas().get(other.ref())).orElse(other.repo());
     }
 
     private record Link(AgendaItem.Explore kind, String why) {}
@@ -345,7 +351,7 @@ final class Picks
     private static Map<String, Integer> busiest(AgendaSnapshot snapshot, Context context)
     {
         Map<String, Integer> open = new HashMap<>();
-        snapshot.others().forEach(other -> open.merge(Optional.ofNullable(context.areas().get(other.id())).orElse(other.repo()), 1, Integer::sum));
+        snapshot.others().stream().filter(other -> other.target().kind() == AgendaTarget.Kind.PULL).forEach(other -> open.merge(area(other, context), 1, Integer::sum));
         return open.entrySet().stream()
                 .filter(entry -> profileArea(entry.getKey(), context.profile()).isEmpty())
                 .sorted(Map.Entry.<String, Integer>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
@@ -353,14 +359,15 @@ final class Picks
                 .collect(toImmutableMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
-    /** What links a change outside the user's areas to their work: the day's proposal first, then a neighboring area, its author, an area they left. */
+    /** What links a small change outside the user's areas to their work: the day's proposal first, then a neighboring area, its author, an area they left. */
     private static Optional<Link> link(Other other, String area, Context context)
     {
+        int lines = other.lines().orElseThrow();
         return Optional.ofNullable(context.profile().explore().get(area)).map(why -> new Link(AgendaItem.Explore.PROPOSED, why))
                 .or(() -> sibling(area, context.profile())
-                        .map(next -> new Link(AgendaItem.Explore.SIBLING, other.lines() + " lines in " + folder(area) + ", next to your " + last(folder(next.key())) + " work")))
+                        .map(next -> new Link(AgendaItem.Explore.SIBLING, lines + " lines in " + folder(area) + ", next to your " + last(folder(next.key())) + " work")))
                 .or(() -> other.author().filter(login -> context.reviewed().getOrDefault(login.toLowerCase(Locale.ROOT), 0) >= OFTEN_REVIEWED)
-                        .map(login -> new Link(AgendaItem.Explore.AUTHOR, other.lines() + " lines by " + login + ", whose changes you often review")))
+                        .map(login -> new Link(AgendaItem.Explore.AUTHOR, lines + " lines by " + login + ", whose changes you often review")))
                 .or(() -> faded(area, context).map(weeks -> new Link(AgendaItem.Explore.FADED, folder(area) + " was your focus " + weeks + " weeks ago")));
     }
 
@@ -405,18 +412,18 @@ final class Picks
 
     private static Optional<Candidate> stepUp(Other other, Context context)
     {
-        String area = Optional.ofNullable(context.areas().get(other.id())).orElse(other.repo());
-        Size size = Size.of(other.lines());
-        if (profileArea(area, context.profile()).isEmpty() || context.settings().muted().contains(area)) {
+        String area = area(other, context);
+        Optional<Size> size = other.lines().map(Size::of);
+        if (size.isEmpty() || profileArea(area, context.profile()).isEmpty() || context.settings().muted().contains(area)) {
             return Optional.empty();
         }
         return Optional.ofNullable(context.growth().get(area))
                 .filter(grown -> grown.level().compareTo(AreaGrowth.Level.REGULAR) >= 0)
                 .flatMap(AreaGrowth::usualSize)
-                .filter(usual -> usual.ordinal() + 1 == size.ordinal())
+                .filter(usual -> usual.ordinal() + 1 == size.get().ordinal())
                 .map(usual -> {
-                    RefInfo info = new RefInfo(other.at(), other.workspaceId(), AgendaTarget.pull(other.id(), other.repo(), other.number(), other.workspaceId()));
-                    Candidate ranked = score(item(other.ref(), Reason.FOCUS, Action.REVIEW, other.title(), info, other.at(), Optional.of(area), Optional.of(size), other.author()),
+                    RefInfo info = new RefInfo(other.at(), other.target().workspaceId(), other.target());
+                    Candidate ranked = score(item(other.ref(), Reason.FOCUS, Action.REVIEW, other.title(), info, other.at(), Optional.of(area), size, other.author()),
                             new Terms(), context);
                     AgendaItem item = ranked.item();
                     // Ranked as a focus pick, it says what makes it a step.
@@ -514,13 +521,10 @@ final class Picks
         return profile.areas().stream().filter(each -> each.key().equals(area)).findFirst();
     }
 
-    /** A pull request's area by its row id; an issue's or ticket's repository; nothing for work without one. */
-    private static Optional<String> area(RefInfo info, Context context)
+    /** A placed pull request's area; else its repository, as for an issue or ticket; nothing for work without one. */
+    private static Optional<String> area(String ref, RefInfo info, Context context)
     {
-        AgendaTarget target = info.target();
-        return target.kind() == AgendaTarget.Kind.PULL
-                ? target.id().flatMap(id -> Optional.ofNullable(context.areas().get(Long.parseLong(id)))).or(target::repo)
-                : target.repo();
+        return Optional.ofNullable(context.areas().get(ref)).or(info.target()::repo);
     }
 
     private static AgendaItem item(String ref, Reason reason, Action action, String title, RefInfo info, Optional<Instant> at, Optional<String> area, Optional<Size> size,

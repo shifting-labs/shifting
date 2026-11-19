@@ -231,8 +231,12 @@ public class AgendaReader
         List<Mine> mine = mine(involved, viewer, latest, failing, taskByPull);
         List<Ask> asks = new ArrayList<>();
         asks.addAll(pullRequestAsks(involved, viewer, mentioned, afterReview, circles));
+        List<Other> issues = new ArrayList<>();
         for (Workspace workspace : watched) {
-            asks.addAll(read("issues of " + workspace.id(), () -> issueAsks(workspace, hosting.viewerLogin(workspace.id()), circles, refs, snoozed), ImmutableList.of()));
+            Optional<String> login = read("viewer of " + workspace.id(), () -> hosting.viewerLogin(workspace.id()), Optional.<String>empty());
+            List<RepositoryIssue> open = read("issues of " + workspace.id(), () -> issueDevelopment.attention(workspace.id()).issues(), ImmutableList.<RepositoryIssue>of());
+            asks.addAll(issueAsks(workspace, open, login, circles, refs, snoozed));
+            issues.addAll(untaken(workspace, open, login, snoozed));
         }
         asks.addAll(ticketAsks(tickets, refs));
         asks.sort(Comparator.comparing((Ask ask) -> !ask.circle()).thenComparing(ask -> ask.since().orElse(Instant.MAX)));
@@ -246,13 +250,14 @@ public class AgendaReader
         List<HistoryDay> history = history(days, refs);
         Set<Long> asked = involved.stream().map(PullRequest::id).collect(toImmutableSet());
         // ponytail: the newest hundred keep the reads small; a busy repository's older pull requests are rarely the next pick anyway.
-        List<Other> others = candidates.stream()
-                .filter(pr -> open(pr) && !pr.draft() && !pr.mine(viewer) && !asked.contains(pr.id()))
-                .limit(OTHERS)
-                .map(pr -> new Other(AgendaRefs.pull(pr.repo(), pr.number()), pr.id(), pr.repo(), pr.number(), clip(pr.title(), TITLE),
-                        Optional.ofNullable(pr.author()), pr.additions() + pr.deletions(),
-                        Optional.ofNullable(pr.activityAt()).or(() -> Optional.ofNullable(pr.updatedAt())),
-                        read("workspace of " + pr.id(), () -> pullRequests.findWorkspace(pr.id()).map(Workspace::id), Optional.<String>empty())))
+        List<Other> others = Stream.concat(candidates.stream()
+                        .filter(pr -> open(pr) && !pr.draft() && !pr.mine(viewer) && !asked.contains(pr.id()))
+                        .limit(OTHERS)
+                        .map(pr -> new Other(AgendaRefs.pull(pr.repo(), pr.number()), AgendaTarget.pull(pr.id(), pr.repo(), pr.number(),
+                                read("workspace of " + pr.id(), () -> pullRequests.findWorkspace(pr.id()).map(Workspace::id), Optional.<String>empty())),
+                                clip(pr.title(), TITLE), Optional.ofNullable(pr.author()), Optional.of(pr.additions() + pr.deletions()),
+                                Optional.ofNullable(pr.activityAt()).or(() -> Optional.ofNullable(pr.updatedAt())), ImmutableList.of())),
+                        issues.stream().sorted(Comparator.comparing((Other issue) -> issue.at().orElseThrow()).reversed()).limit(OTHERS))
                 .collect(toImmutableList());
 
         List<String> newlyWatched = watched.stream().filter(workspace -> workspace.createdAt().isAfter(since))
@@ -498,14 +503,15 @@ public class AgendaReader
         return asks.build();
     }
 
-    private List<Ask> issueAsks(Workspace workspace, Optional<String> viewer, List<TeamCircle> circles, Map<String, RefInfo> refs, Set<String> snoozed)
+    private static List<Ask> issueAsks(Workspace workspace, List<RepositoryIssue> open, Optional<String> viewer, List<TeamCircle> circles, Map<String, RefInfo> refs,
+            Set<String> snoozed)
     {
         if (viewer.isEmpty()) {
             return ImmutableList.of();
         }
         String repo = workspace.monitoredRepository().fullName();
         ImmutableList.Builder<Ask> asks = ImmutableList.builder();
-        for (RepositoryIssue issue : issueDevelopment.attention(workspace.id()).issues()) {
+        for (RepositoryIssue issue : open) {
             String ref = AgendaRefs.issue(workspace, issue.number());
             if (issue.assignees().stream().noneMatch(viewer.orElseThrow()::equalsIgnoreCase) || snoozed.contains(lower(ref))) {
                 continue;
@@ -515,6 +521,18 @@ public class AgendaReader
                     Optional.of(issue.updatedAt()), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()));
         }
         return asks.build();
+    }
+
+    /** Open issues nobody has taken and the user did not open, for a focus pick when one falls in an area of theirs. */
+    private static List<Other> untaken(Workspace workspace, List<RepositoryIssue> open, Optional<String> viewer, Set<String> snoozed)
+    {
+        String repo = workspace.monitoredRepository().fullName();
+        return open.stream()
+                .filter(issue -> issue.assignees().isEmpty() && viewer.filter(issue.author()::equalsIgnoreCase).isEmpty())
+                .filter(issue -> !snoozed.contains(lower(AgendaRefs.issue(workspace, issue.number()))))
+                .map(issue -> new Other(AgendaRefs.issue(workspace, issue.number()), AgendaTarget.issue(repo, issue.number(), workspace.id()), clip(issue.title(), TITLE),
+                        Optional.of(issue.author()), Optional.empty(), Optional.of(issue.updatedAt()), issue.labels()))
+                .collect(toImmutableList());
     }
 
     private static List<Ask> ticketAsks(List<JiraIssue> tickets, Map<String, RefInfo> refs)

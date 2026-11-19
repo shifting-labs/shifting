@@ -261,10 +261,10 @@ class TestAgendaService
                 new AgendaSnapshot.Review(Optional.of("approved"), ImmutableList.of("sam"), ImmutableList.of()), Optional.of("passing"), ImmutableList.of(),
                 Optional.of(true), false, Optional.empty(), Optional.empty(), 30));
         List<Other> others = ImmutableList.of(
-                new Other("pr:owner/repo#101", 101, "owner/repo", 101, "Parallelize manifest reads", Optional.of("riley"), 120, Optional.of(now.minus(Duration.ofDays(5))),
-                        Optional.of("ws1")),
-                new Other("pr:owner/repo#103", 103, "owner/repo", 103, "Bound the catalog cache by bytes", Optional.of("sam"), 60, Optional.of(now.minus(Duration.ofDays(5))),
-                        Optional.of("ws1")));
+                new Other("pr:owner/repo#101", AgendaTarget.pull(101, "owner/repo", 101, Optional.of("ws1")), "Parallelize manifest reads", Optional.of("riley"), Optional.of(120),
+                        Optional.of(now.minus(Duration.ofDays(5))), ImmutableList.of()),
+                new Other("pr:owner/repo#103", AgendaTarget.pull(103, "owner/repo", 103, Optional.of("ws1")), "Bound the catalog cache by bytes", Optional.of("sam"),
+                        Optional.of(60), Optional.of(now.minus(Duration.ofDays(5))), ImmutableList.of()));
         AgendaSnapshot.Overview overview = new AgendaSnapshot.Overview("2026-11-13", "FRIDAY", now.minus(Duration.ofDays(3)), new AgendaSnapshot.Counts(0, 1, 0, 1, 0),
                 ImmutableList.of(), Optional.empty());
         return new AgendaSnapshot(overview, ImmutableList.of(), mine, ImmutableList.of(), asks, ImmutableList.of(), ImmutableList.of(), others, refs);

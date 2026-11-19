@@ -58,7 +58,7 @@ class TestPicks
     private static final Picks.Slots FULL_DAY = new Picks.Slots(5, false, true);
 
     private final Map<String, RefInfo> refs = new LinkedHashMap<>();
-    private final Map<Long, String> areas = new LinkedHashMap<>();
+    private final Map<String, String> areas = new LinkedHashMap<>();
 
     @Test
     void asksComeFirstThenUnfinishedWorkThenFocusWithinTheCaps()
@@ -103,6 +103,25 @@ class TestPicks
         assertThat(Picks.stepUp(snapshot, context(PickSettings.DEFAULT, ImmutableList.of(),
                 ImmutableMap.of(STORAGE, grown(STORAGE, AreaGrowth.Level.CONTRIBUTOR, NOW, Optional.of(AgendaItem.Size.S))), ImmutableMap.of()), list)).isEmpty();
         assertThat(Picks.stepUp(snapshot, context(PickSettings.DEFAULT, ImmutableList.of()), list)).isEmpty();
+    }
+
+    @Test
+    void anOpenIssueNobodyTookInAnAreaOfTheUsersIsAFocusPickToOpen()
+    {
+        AgendaSnapshot day = day();
+        List<Other> others = ImmutableList.<Other>builder().addAll(day.others()).add(issue(77, "kai", STORAGE), issue(78, "kai", "owner/repo:docs/site")).build();
+        AgendaSnapshot snapshot = new AgendaSnapshot(day.overview(), day.changes(), day.mine(), day.tasks(), day.asks(), day.epics(), day.history(), others, refs);
+
+        List<Picks.Candidate> candidates = Picks.candidates(snapshot, context(PickSettings.DEFAULT, ImmutableList.of()));
+
+        assertThat(candidates).filteredOn(candidate -> candidate.item().ref().equals("issue:ws1:owner/repo#77")).singleElement().satisfies(candidate -> {
+            assertThat(candidate.item().reason()).isEqualTo(Reason.FOCUS);
+            assertThat(candidate.item().action()).isEqualTo(AgendaItem.Action.OPEN);
+            assertThat(candidate.item().target().kind()).isEqualTo(AgendaTarget.Kind.ISSUE);
+            assertThat(candidate.item().size()).isEmpty();
+        });
+        // An issue has no size, so it is never the day's small explore pick.
+        assertThat(candidates).extracting(candidate -> candidate.item().ref()).doesNotContain("issue:ws1:owner/repo#78");
     }
 
     @Test
@@ -302,14 +321,22 @@ class TestPicks
     private void pull(int number, String repository, String area, Instant at)
     {
         refs.put("pr:" + repository + "#" + number, new RefInfo(Optional.of(at), Optional.of("ws1"), AgendaTarget.pull(number, repository, number, Optional.of("ws1"))));
-        areas.put((long) number, area);
+        areas.put("pr:" + repository + "#" + number, area);
     }
 
     private Other other(int number, String author, int lines, String area)
     {
-        areas.put((long) number, area);
-        return new Other("pr:owner/repo#" + number, number, "owner/repo", number, "Change " + number, Optional.of(author), lines, Optional.of(NOW.minus(Duration.ofDays(5))),
-                Optional.of("ws1"));
+        areas.put("pr:owner/repo#" + number, area);
+        return new Other("pr:owner/repo#" + number, AgendaTarget.pull(number, "owner/repo", number, Optional.of("ws1")), "Change " + number, Optional.of(author),
+                Optional.of(lines), Optional.of(NOW.minus(Duration.ofDays(5))), ImmutableList.of());
+    }
+
+    private Other issue(int number, String author, String area)
+    {
+        String ref = "issue:ws1:owner/repo#" + number;
+        areas.put(ref, area);
+        return new Other(ref, AgendaTarget.issue("owner/repo", number, "ws1"), "Issue " + number, Optional.of(author), Optional.empty(),
+                Optional.of(NOW.minus(Duration.ofDays(1))), ImmutableList.of());
     }
 
     private Picks.Context context(PickSettings settings, List<AgendaDay> earlier)

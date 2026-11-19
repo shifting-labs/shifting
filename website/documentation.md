@@ -212,8 +212,8 @@ reason. Fixed rules pick them from what ByteQuay already stores, so making the
 list uses no model. It never writes to GitHub or starts work on its own.
 
 - **Asked** comes first: a review, a mention or a question waiting on you. Then
-  **Unfinished**: your own work one step from done. Then **Focus**: open work
-  in the areas you work in most.
+  **Unfinished**: your own work one step from done. Then **Focus**: open pull
+  requests, and open issues nobody has taken, in the areas you work in most.
 - At most one **Explore** pick a day: a small change near your work, by someone
   whose changes you often review, in an area you left, or in an area the day's
   summary suggests. Two ignored ones rest that area for 14 days.

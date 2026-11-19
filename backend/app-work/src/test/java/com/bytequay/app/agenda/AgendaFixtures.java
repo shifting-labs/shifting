@@ -73,8 +73,8 @@ public final class AgendaFixtures
                 ImmutableList.of(), ImmutableList.of(new AgendaSnapshot.Ready("work:w22", "Expose snapshot id in metadata", "NORMAL", 2))));
         List<AgendaSnapshot.HistoryDay> history = ImmutableList.of(new AgendaSnapshot.HistoryDay("2026-10-15",
                 ImmutableList.of(new AgendaSnapshot.HistoryItem("pr:owner/repository#31377", "review", "open"))));
-        List<AgendaSnapshot.Other> others = ImmutableList.of(new AgendaSnapshot.Other("pr:owner/repository#31500", 7, "owner/repository", 31500,
-                "Cache tag lookups per connection", Optional.of("sam"), 40, Optional.of(NOW), Optional.of("ws1")));
+        List<AgendaSnapshot.Other> others = ImmutableList.of(new AgendaSnapshot.Other("pr:owner/repository#31500", AgendaTarget.pull(7, "owner/repository", 31500,
+                Optional.of("ws1")), "Cache tag lookups per connection", Optional.of("sam"), Optional.of(40), Optional.of(NOW), ImmutableList.of()));
         AgendaSnapshot.Overview overview = new AgendaSnapshot.Overview("2026-10-16", "FRIDAY", SINCE,
                 new AgendaSnapshot.Counts(changes, mine.size(), tasks.size(), asks.size(), epics.size()), ImmutableList.of(),
                 Optional.of(AgendaSnapshot.Calendar.of(AgendaCalendar.of("off"))));

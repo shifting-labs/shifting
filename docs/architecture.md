@@ -730,8 +730,9 @@ without that call.
 
 Today's picks follow fixed rules over the agenda snapshot and the profile:
 reasons, points, slots by free calendar hours, caps per area and repository, at
-most one explore pick, and a list that never reorders. One row per day holds
-the list, the user's marks and the week's step up.
+most one explore pick, and a list that never reorders. Focus candidates are
+other people's open pull requests and the stored open issues nobody has taken.
+One row per day holds the list, the user's marks and the week's step up.
 
 Finished work earns effort from its own facts: size, review rounds, days open,
 failed checks fixed, and a first merge in an area. A fix is a pass after a

@@ -305,10 +305,12 @@ public class AgendaService
         List<AgendaDay> earlier = earlier(day.day());
         AgendaSnapshot snapshot = reader.read(day.day(), day.since(), earlier, day.calendar().orElse(AgendaCalendar.of("off")));
         AreaProfile profile = areas.current();
-        Map<Long, String> placed = new HashMap<>();
-        snapshot.asks().forEach(ask -> place(placed, snapshot.refs().get(ask.ref()), ask.title(), profile));
-        snapshot.mine().forEach(mine -> place(placed, snapshot.refs().get(mine.ref()), mine.title(), profile));
-        snapshot.others().forEach(other -> placed.put(other.id(), areas.areaOf(other.repo(), other.id(), other.title(), profile)));
+        Map<String, String> placed = new HashMap<>();
+        snapshot.asks().forEach(ask -> place(placed, ask.ref(), snapshot.refs().get(ask.ref()), ask.title(), profile));
+        snapshot.mine().forEach(mine -> place(placed, mine.ref(), snapshot.refs().get(mine.ref()), mine.title(), profile));
+        snapshot.others().forEach(other -> placed.put(other.ref(), other.target().kind() == AgendaTarget.Kind.PULL
+                ? areas.areaOf(other.repo(), Long.parseLong(other.target().id().orElseThrow()), other.title(), profile)
+                : areas.areaOf(other.repo(), other.labels(), other.title(), profile)));
         Map<String, AreaGrowth> grown = growth.areas().stream().collect(toImmutableMap(AreaGrowth::area, area -> area));
         Picks.Context context = new Picks.Context(profile, placed, grown, growth.reviewed(now), picks.get(), day.since(), now, Picks.freeHours(day.calendar()), earlier);
         Picks.Slots slots = Picks.slots(day.calendar(), settings.schedule().workingDay(day.day().getDayOfWeek()), profile.known());
@@ -317,13 +319,13 @@ public class AgendaService
         return day.filled(now, finished, items, day.stepUp().or(() -> Picks.stepUp(snapshot, context, items)));
     }
 
-    private void place(Map<Long, String> placed, RefInfo info, String title, AreaProfile profile)
+    private void place(Map<String, String> placed, String ref, RefInfo info, String title, AreaProfile profile)
     {
         if (info == null || info.target().kind() != AgendaTarget.Kind.PULL) {
             return;
         }
         AgendaTarget target = info.target();
-        target.id().map(Long::parseLong).ifPresent(id -> target.repo().ifPresent(repo -> placed.put(id, areas.areaOf(repo, id, title, profile))));
+        target.id().map(Long::parseLong).ifPresent(id -> target.repo().ifPresent(repo -> placed.put(ref, areas.areaOf(repo, id, title, profile))));
     }
 
     /** The lists of the days before, the newest first. */

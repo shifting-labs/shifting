@@ -37,9 +37,12 @@ import com.bytequay.core.domain.PrTimelineEvent;
 import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.domain.RepoRef;
+import com.bytequay.core.domain.RepositoryIssue;
+import com.bytequay.core.domain.RepositoryIssuePage;
 import com.bytequay.core.domain.StoredPrDetail;
 import com.bytequay.core.domain.WorkItem;
 import com.bytequay.core.domain.Workspace;
+import com.bytequay.core.hosting.HostingServer;
 import com.bytequay.core.store.EpicStore;
 import com.bytequay.core.store.IssueDevelopmentStore;
 import com.bytequay.core.store.PrDetailStore;
@@ -87,6 +90,8 @@ class TestAgendaReader
     private final AttentionMarkService marks = mock(AttentionMarkService.class);
     private final AppNoticeService notices = mock(AppNoticeService.class);
     private final LocalReviewService localReviews = mock(LocalReviewService.class);
+    private final WorkspaceHostingService hosting = mock(WorkspaceHostingService.class);
+    private final IssueDevelopmentService issueDevelopment = mock(IssueDevelopmentService.class);
     private final ObjectMapper mapper = AgendaFixtures.mapper();
 
     @Test
@@ -181,6 +186,32 @@ class TestAgendaReader
     }
 
     @Test
+    void anOpenIssueNobodyTookIsAFocusCandidateAndOneAssignedToTheUserIsAnAsk()
+    {
+        Workspace workspace = new Workspace("ws1", "owner/repository", 1L, RepoRef.of("owner", "repository"), Optional.empty(), Optional.empty(), 1L,
+                RepoRef.of("owner", "repository"), Workspace.Topology.DIRECT, "main", "https://github.com/owner/repository.git", Optional.empty(), Optional.empty(),
+                "/tmp/ws1", Optional.empty(), Optional.empty(), 0, NOW, NOW, HostingServer.GITHUB_COM);
+        when(workspaces.findAll()).thenReturn(ImmutableList.of(workspace));
+        when(hosting.viewerLogin("ws1")).thenReturn(Optional.of("me"));
+        when(issueDevelopment.attention("ws1")).thenReturn(new RepositoryIssuePage(1L, workspace.monitoredRepository(), ImmutableList.of(
+                issue(7, "riley", ImmutableList.of(), ImmutableList.of("storage")),
+                issue(8, "riley", ImmutableList.of("me"), ImmutableList.of()),
+                issue(9, "me", ImmutableList.of(), ImmutableList.of()),
+                issue(10, "riley", ImmutableList.of("sam"), ImmutableList.of())), 0, 100, 4, false, Optional.empty()));
+
+        AgendaSnapshot snapshot = reader().read(LocalDate.parse("2026-10-16"), SINCE, ImmutableList.of(), AgendaCalendar.of("off"));
+
+        assertThat(snapshot.asks()).extracting(AgendaSnapshot.Ask::ref).containsExactly("issue:ws1:owner/repository#8");
+        // The user's own issue and one someone else took are not theirs to pick up.
+        assertThat(snapshot.others()).singleElement().satisfies(other -> {
+            assertThat(other.ref()).isEqualTo("issue:ws1:owner/repository#7");
+            assertThat(other.target()).isEqualTo(AgendaTarget.issue("owner/repository", 7, "ws1"));
+            assertThat(other.labels()).containsExactly("storage");
+            assertThat(other.lines()).isEmpty();
+        });
+    }
+
+    @Test
     void localEpicsOpenTheirWorkItemAndDoNotHideRemoteEpics()
     {
         Workspace workspace = mock(Workspace.class, withSettings().mockMaker(MockMakers.INLINE));
@@ -209,10 +240,16 @@ class TestAgendaReader
     {
         @SuppressWarnings("unchecked")
         ObjectProvider<JiraService> jira = mock(ObjectProvider.class);
-        return new AgendaReader(pullRequests, details, credentials, mock(WorkspaceHostingService.class), workspaces, notices, mock(AgentTaskStore.class),
+        return new AgendaReader(pullRequests, details, credentials, hosting, workspaces, notices, mock(AgentTaskStore.class),
                 mock(TaskPullRequestOwnership.class), localReviews, items, work, epics,
-                markers, mock(RepositoryIssueStore.class), mock(IssueDevelopmentService.class), jira, mock(JiraActivityReader.class),
+                markers, mock(RepositoryIssueStore.class), issueDevelopment, jira, mock(JiraActivityReader.class),
                 mock(TeamService.class), marks, mock(AgendaDone.class));
+    }
+
+    private static RepositoryIssue issue(int number, String author, List<String> assignees, List<String> labels)
+    {
+        return new RepositoryIssue(number, number, "Issue " + number, "", author, "", "https://github.com/owner/repository/issues/" + number, labels, assignees, 0,
+                NOW.minusSeconds(86400), NOW.minusSeconds(3600L * number));
     }
 
     private static WorkItemView work(String id, String epicId)
