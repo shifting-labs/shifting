@@ -120,12 +120,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = {
-        "bytequay.agent.desktop-session-token=companion-integration-session",
-        "bytequay.agent.codex-enabled=false",
-        "bytequay.agent.claude-enabled=false",
-        "bytequay.scheduling.enabled=false"
-})
+@SpringBootTest(properties = "bytequay.agent.desktop-session-token=companion-integration-session")
 @AutoConfigureMockMvc
 @Import(TestCompanionCommandIntegration.Configuration.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
