@@ -184,13 +184,6 @@ public final class DevelopmentCiOwnership
         }
     }
 
-    void forgetFinished(CiAutofixRun run)
-    {
-        if (run.status() == CiAutofixRun.Status.FINISHED) {
-            monitors.remove(run.id());
-        }
-    }
-
     void insert(CiAutofixRun run)
     {
         if (run.scope().parentTaskId().isPresent()) {
@@ -309,6 +302,7 @@ public final class DevelopmentCiOwnership
 
     private Object monitor(CiAutofixRunId runId)
     {
+        // Never removed: dropping a finished run's monitor let drain take a new one while an admitted action still held the old.
         return monitors.computeIfAbsent(runId, ignored -> new Object());
     }
 

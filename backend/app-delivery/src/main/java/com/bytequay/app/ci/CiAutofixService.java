@@ -561,7 +561,6 @@ public class CiAutofixService
         // The stopped run releases the branch for good; the repair task and the task's checkout stay.
         CiAutofixRun finished = store.update(run.finish(reason, message, clock.instant()));
         inheritedFailures.remove(finished.id());
-        ownership.forgetFinished(finished);
         return finished;
     }
 
@@ -752,7 +751,6 @@ public class CiAutofixService
                 inheritedFailures.remove(result.id());
                 serverErrorsSince.remove(result.id());
             }
-            ownership.forgetFinished(result);
             return result;
         });
     }
