@@ -79,6 +79,7 @@ import io.github.shiftinglabs.codej.SessionRef;
 import io.github.shiftinglabs.codej.Tool;
 import io.github.shiftinglabs.codej.TurnResult;
 import io.github.shiftinglabs.codej.Usage;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockMakers;
@@ -160,6 +161,12 @@ class TestTaskDiscussionAnswers
     private boolean hold;
     private boolean answerDuringList;
     private final TaskDiscussionService service = service();
+
+    @BeforeEach
+    void readReviewsThroughTheirStub()
+    {
+        when(reviews.requireReview(any())).thenCallRealMethod();
+    }
 
     private String savedContext(String section)
     {

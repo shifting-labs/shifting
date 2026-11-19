@@ -28,6 +28,12 @@ public interface AgentReviewStore
 
     Optional<AgentReview> findReview(String reviewId);
 
+    /** The review, or a {@link ReviewNotFoundException} when no review has this id. */
+    default AgentReview requireReview(String reviewId)
+    {
+        return findReview(reviewId).orElseThrow(() -> new ReviewNotFoundException("Review not found: " + reviewId));
+    }
+
     Optional<AgentReview> findOpenReview(String workspaceId, String repo, int number);
 
     Optional<AgentReview> findReviewByTask(String taskId);

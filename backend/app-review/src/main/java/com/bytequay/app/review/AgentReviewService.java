@@ -925,7 +925,7 @@ public class AgentReviewService
             throw new ReviewInvalidRequestException("body must not be blank");
         }
         return withLock(locks.lock(reviewId), () -> {
-            ReviewFinding finding = requireFinding(requireReview(reviewId), findingId);
+            ReviewFinding finding = requireFinding(store.requireReview(reviewId), findingId);
             Optional<ReviewMessage> saved = store.findMessage(messageId);
             if (saved.isPresent()) {
                 ReviewMessage reply = saved.orElseThrow();
@@ -942,7 +942,7 @@ public class AgentReviewService
     public ReviewFinding resolveFinding(String reviewId, String findingId, long expectedVersion, String reason)
     {
         return withLock(locks.lock(reviewId), () -> {
-            ReviewFinding finding = requireFinding(requireReview(reviewId), findingId);
+            ReviewFinding finding = requireFinding(store.requireReview(reviewId), findingId);
             if (finding.version() != expectedVersion) {
                 throw new ReviewConflictException("The finding changed; reload before resolving");
             }
@@ -964,7 +964,7 @@ public class AgentReviewService
     {
         requireNonNull(developerTaskId, "developerTaskId is null");
         return withLock(locks.lock(reviewId), () -> {
-            ReviewFinding finding = requireFinding(requireReview(reviewId), findingId);
+            ReviewFinding finding = requireFinding(store.requireReview(reviewId), findingId);
             if (finding.state() == ReviewFinding.State.WITHDRAWN) {
                 throw new ReviewConflictException("The reviewer withdrew this finding");
             }
@@ -984,7 +984,7 @@ public class AgentReviewService
     public ReviewFinding reopenFinding(String reviewId, String findingId, long expectedVersion)
     {
         return withLock(locks.lock(reviewId), () -> {
-            ReviewFinding finding = requireFinding(requireReview(reviewId), findingId);
+            ReviewFinding finding = requireFinding(store.requireReview(reviewId), findingId);
             if (finding.version() != expectedVersion) {
                 throw new ReviewConflictException("The finding changed; reload before reopening");
             }
@@ -998,7 +998,7 @@ public class AgentReviewService
     /** The task a review owns, for the review-scoped activity routes. */
     public AgentTask task(String reviewId)
     {
-        return tasks.get(TaskId.valueOf(requireReview(reviewId).taskId()));
+        return tasks.get(TaskId.valueOf(store.requireReview(reviewId).taskId()));
     }
 
     /**
@@ -1081,7 +1081,7 @@ public class AgentReviewService
             }
             catch (RuntimeException failure) {
                 // The developer started again first; its next settling retries. Anything else waits for the user's Start review.
-                AgentReview current = requireReview(reviewId);
+                AgentReview current = store.requireReview(reviewId);
                 if (waitingForDeveloper(current) && !developerBusy(sourceTask(current))) {
                     store.updateReview(current.withFollowUpPaused(true, Instant.now(clock)));
                 }
@@ -1371,7 +1371,7 @@ public class AgentReviewService
                 if (failure instanceof AgentConflictException && turnStore.findActive(task.id()).isPresent()) {
                     return;
                 }
-                endRun(requireReview(run.reviewId()), store.findRun(run.id()).orElseThrow(), ReviewRun.State.FAILED,
+                endRun(store.requireReview(run.reviewId()), store.findRun(run.id()).orElseThrow(), ReviewRun.State.FAILED,
                         Optional.of("Cannot continue the review: " + failure.getMessage()), Instant.now(clock));
             }
             throw failure;
@@ -1400,7 +1400,7 @@ public class AgentReviewService
                     return accepted.orElseThrow();
                 }
                 // No accepted turn means no later lifecycle event will drive recovery. Retry this unsent launch once here.
-                if (attempt != 0 || requireReview(run.reviewId()).followUpPaused() || !idle(tasks.get(command.taskId()))
+                if (attempt != 0 || store.requireReview(run.reviewId()).followUpPaused() || !idle(tasks.get(command.taskId()))
                         || failure instanceof AgentConflictException
                         || (failure instanceof AgentProviderUnavailableException unavailable && unavailable.status().readiness() != TEMPORARILY_UNAVAILABLE)) {
                     throw failure;
@@ -1471,7 +1471,7 @@ public class AgentReviewService
         try {
             turns.synchronizeWorktree(taskId, task.version(),
                     claimed -> worktreeSync.moveWorktree(claimed, review.worktreeHeadSha().or(() -> latest.map(ReviewRun::headSha)), snapshot.headSha(), workspace));
-            store.updateReview(requireReview(review.id()).withWorktreeHead(snapshot.headSha(), Instant.now(clock)));
+            store.updateReview(store.requireReview(review.id()).withWorktreeHead(snapshot.headSha(), Instant.now(clock)));
             worktreeSync.clearFailure(review.id());
         }
         catch (ReviewConflictException | AgentConflictException refusal) {
@@ -1572,7 +1572,7 @@ public class AgentReviewService
         catch (RuntimeException failure) {
             ReviewRun current = store.findRun(run.id()).orElse(run);
             if (turns.findTurnByIdempotencyKey(TaskId.valueOf(review.taskId()), current.currentStep().orElseThrow().key(current.id())).isEmpty()) {
-                endRun(requireReview(review.id()), current, ReviewRun.State.FAILED, Optional.of("Cannot start the review turn: " + failure.getMessage()), Instant.now(clock));
+                endRun(store.requireReview(review.id()), current, ReviewRun.State.FAILED, Optional.of("Cannot start the review turn: " + failure.getMessage()), Instant.now(clock));
             }
             throw failure;
         }
@@ -1648,7 +1648,7 @@ public class AgentReviewService
 
     private AgentReviewProjection projection(String reviewId)
     {
-        return projection(requireReview(reviewId), true);
+        return projection(store.requireReview(reviewId), true);
     }
 
     private AgentReviewProjection projection(AgentReview review, boolean inspectWorktree)
@@ -1740,14 +1740,9 @@ public class AgentReviewService
         return runs.stream().filter(run -> !run.explanationOnly()).reduce((first, second) -> second);
     }
 
-    private AgentReview requireReview(String reviewId)
-    {
-        return store.findReview(reviewId).orElseThrow(() -> new ReviewNotFoundException("Review not found: " + reviewId));
-    }
-
     private AgentReview requireOpen(String reviewId)
     {
-        AgentReview review = requireReview(reviewId);
+        AgentReview review = store.requireReview(reviewId);
         if (review.state() != AgentReview.State.OPEN) {
             throw new ReviewConflictException("The review has ended");
         }

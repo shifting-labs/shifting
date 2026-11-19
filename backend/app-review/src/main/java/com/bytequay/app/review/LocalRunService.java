@@ -101,7 +101,7 @@ public class LocalRunService
 
     private String taskId(TaskCodeHost host)
     {
-        return host.reviewId().map(id -> requireReview(id).taskId()).orElseGet(() -> code.task(host).id().toString());
+        return host.reviewId().map(id -> reviewStore.requireReview(id).taskId()).orElseGet(() -> code.task(host).id().toString());
     }
 
     private LocalRun run(String taskId, String runId)
@@ -356,11 +356,6 @@ public class LocalRunService
     private int nextOrdinal(TaskId taskId)
     {
         return runs.listByTask(taskId.toString(), 1).stream().findFirst().map(LocalRun::ordinal).orElse(0) + 1;
-    }
-
-    private AgentReview requireReview(String reviewId)
-    {
-        return reviewStore.findReview(reviewId).orElseThrow(() -> new ReviewNotFoundException("Review not found: " + reviewId));
     }
 
     /**

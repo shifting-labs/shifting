@@ -90,7 +90,7 @@ public class IdeExecutions
             String reviewId = host.reviewId().orElseThrow();
             return withLock(locks.lock(reviewId), () -> {
                 TaskWorktree worktree = code.ideWorktree(host);
-                AgentReview review = reviewStore.findReview(reviewId).orElseThrow(() -> new ReviewNotFoundException("Review not found"));
+                AgentReview review = reviewStore.requireReview(reviewId);
                 LocalRunService.requireIdle(turns, reviewStore.listRuns(reviewId), review, reviews.task(reviewId));
                 return start(worktree, request);
             });

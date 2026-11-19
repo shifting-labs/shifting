@@ -42,7 +42,6 @@ import com.bytequay.core.discussion.TaskDiscussionStore;
 import com.bytequay.core.domain.AgendaTarget;
 import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
-import com.bytequay.core.review.ReviewNotFoundException;
 import com.bytequay.core.review.ReviewRun;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
@@ -469,8 +468,7 @@ public class TaskDiscussionService
 
     private AgentReview requireReview(String reviewId)
     {
-        return reviews.findReview(requireNonNull(reviewId, "reviewId is null"))
-                .orElseThrow(() -> new ReviewNotFoundException("Review not found: " + reviewId));
+        return reviews.requireReview(requireNonNull(reviewId, "reviewId is null"));
     }
 
     /** Not getInteractive: a review's task is workflow-owned, and only the review routes reach it. */

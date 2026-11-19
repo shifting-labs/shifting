@@ -128,6 +128,7 @@ class TestLocalRunService
     void setUp()
             throws IOException
     {
+        when(reviewStore.requireReview(any())).thenCallRealMethod();
         WorkspacePaths paths = new WorkspacePaths(directory.resolve("managed").toString());
         Path repository = paths.repository(WORKSPACE_ID);
         Files.createDirectories(repository);

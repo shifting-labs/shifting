@@ -45,7 +45,6 @@ import com.bytequay.core.review.ReviewFinding;
 import com.bytequay.core.review.ReviewInvalidRequestException;
 import com.bytequay.core.review.ReviewInvestigation;
 import com.bytequay.core.review.ReviewMessage;
-import com.bytequay.core.review.ReviewNotFoundException;
 import com.bytequay.core.review.ReviewOperation;
 import com.bytequay.core.review.ReviewPerspectiveAssessment;
 import com.bytequay.core.review.ReviewRun;
@@ -246,7 +245,7 @@ public class ReviewTools
         Lock lock = locks.lock(reviewId);
         return withLock(lock, () -> {
             try {
-                AgentReview review = store.findReview(reviewId).orElseThrow(() -> new ReviewNotFoundException("Review not found: " + reviewId));
+                AgentReview review = store.requireReview(reviewId);
                 if (review.state() != AgentReview.State.OPEN) {
                     return error("review", "this review has ended; nothing can be recorded");
                 }

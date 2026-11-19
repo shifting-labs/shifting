@@ -35,7 +35,6 @@ import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.review.ReviewConflictException;
-import com.bytequay.core.review.ReviewNotFoundException;
 import com.bytequay.core.review.ReviewRun;
 import com.google.common.collect.ImmutableList;
 import org.slf4j.Logger;
@@ -141,13 +140,13 @@ final class ReviewWorktreeSync
                 return;
             }
             withLock(locks.lock(reviewId), () -> {
-                AgentReview current = requireReview(reviewId);
+                AgentReview current = store.requireReview(reviewId);
                 AgentTask currentTask = tasks.get(TaskId.valueOf(current.taskId()));
                 if (!remoteReview(current) || !current.observedHeadSha().equals(Optional.of(target)) || syncBusy(currentTask, store.listRuns(reviewId))) {
                     return null;
                 }
                 turns.synchronizeWorktree(currentTask.id(), currentTask.version(), claimed -> {
-                    AgentReview latest = requireReview(reviewId);
+                    AgentReview latest = store.requireReview(reviewId);
                     checkState(remoteReview(latest) && latest.observedHeadSha().equals(Optional.of(target)), "The observed PR head changed during catch-up");
                     CheckoutState fresh = checkoutState(claimed);
                     Optional<String> blocker = syncBlocker(latest, claimed, store.listRuns(reviewId), fresh);
@@ -155,11 +154,11 @@ final class ReviewWorktreeSync
                     if (!fresh.head().equals(target)) {
                         TaskWorktree worktree = claimed.taskWorktree().orElseThrow();
                         experiments.synchronizeClean(worktree, fresh.head(), target, () -> {
-                            checkState(requireReview(reviewId).observedHeadSha().equals(Optional.of(target)), "The observed PR head changed during catch-up");
+                            checkState(store.requireReview(reviewId).observedHeadSha().equals(Optional.of(target)), "The observed PR head changed during catch-up");
                             moveCleanHead(worktree, fresh.head(), target, workspace);
                         });
                     }
-                    store.updateReview(requireReview(reviewId).withWorktreeHead(target, Instant.now(clock)));
+                    store.updateReview(store.requireReview(reviewId).withWorktreeHead(target, Instant.now(clock)));
                 });
                 syncFailures.remove(reviewId);
                 return null;
@@ -352,10 +351,5 @@ final class ReviewWorktreeSync
     void clearFailure(String reviewId)
     {
         syncFailures.remove(reviewId);
-    }
-
-    private AgentReview requireReview(String reviewId)
-    {
-        return store.findReview(reviewId).orElseThrow(() -> new ReviewNotFoundException("Review not found: " + reviewId));
     }
 }
