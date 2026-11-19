@@ -317,10 +317,14 @@ async function rerunsChecksAndOpensFromItsTitle(): Promise<void> {
     const card = cards(view.host)[0];
     const opened = zoomed(() => {
       element<HTMLElement>('.pick-open', card, 'The title is a button').click();
-      element<HTMLElement>('.pick-key', card, 'The number is a button').click();
+      element<HTMLElement>('.pick-number', card, 'The number is a button').click();
     });
     assert(opened.length === 2 && JSON.stringify(opened[1]) === JSON.stringify({ kind: 'pull', repo: 'owner/repo', number: 70, workspaceId: 'ws1' }),
       `The title and the number open the pull request: ${JSON.stringify(opened)}`);
+    const number = element<HTMLElement>('.pick-number', card, 'The number shows');
+    const source = element<HTMLElement>('.assistant-card__source', card, 'The source line shows');
+    assert(source.getBoundingClientRect().height <= 20 && getComputedStyle(number).borderTopWidth === '0px',
+      `The number reads as a link on the reason's line: ${source.getBoundingClientRect().height}px, border ${getComputedStyle(number).borderTopWidth}`);
     const rerun = button(card, 'Rerun checks');
     const none = zoomed(() => rerun.click());
     await settle();

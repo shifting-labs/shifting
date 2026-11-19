@@ -214,7 +214,7 @@
 
 /* A pick's title and its number open it, as its button does when that only opens. */
 .pick-open,
-.pick-key {
+.pick-number {
   padding: 0;
   border: 0;
   background: none;
@@ -225,10 +225,10 @@
 
 .pick-open { display: block; width: 100%; min-width: 0; text-align: left; }
 .pick-open:hover .pick-title,
-.pick-key:hover { text-decoration: underline; }
+.pick-number:hover { text-decoration: underline; }
 
 .pick-open:focus-visible,
-.pick-key:focus-visible {
+.pick-number:focus-visible {
   outline: 2px solid var(--control-strong);
   outline-offset: 2px;
 }

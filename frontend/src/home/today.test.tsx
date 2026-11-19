@@ -121,7 +121,7 @@ describe('the Today section', () => {
     expect(html).toContain('class="pick-tile is-asked"');
     // The title and the number open the pick, as its button does.
     expect(html).toContain('class="pick-open" title="Review pr:owner/repository#31377"');
-    expect(html).toContain('Asked · <button type="button" class="pick-key">owner/repository#31377</button>');
+    expect(html).toContain('Asked · <button type="button" class="pick-number">owner/repository#31377</button>');
     expect(html).toContain('riley pushed 3 commits since your review');
     expect(html).toContain('Re-review</button>');
     expect(html).toContain('Tomorrow</button>');
@@ -196,7 +196,7 @@ describe('the Today section', () => {
   });
 
   it('names the key on a workspace Home without its repository', () => {
-    expect(render(agenda({ items: [item('pr:owner/repository#31377', 'open')] }), 'workspace')).toContain('Asked · <button type="button" class="pick-key">#31377</button>');
+    expect(render(agenda({ items: [item('pr:owner/repository#31377', 'open')] }), 'workspace')).toContain('Asked · <button type="button" class="pick-number">#31377</button>');
   });
 });
 

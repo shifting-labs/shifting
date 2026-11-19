@@ -255,7 +255,7 @@ export function PickCard({ item, scope, now, after, label, lesson, read, focused
         <div className="assistant-card__main">
           <button type="button" className="pick-open" title={item.title} onClick={open}><span className="assistant-card__verdict pick-title">{item.title}</span></button>
           <div className="assistant-card__source" title={`${reason.label} · ${key}${item.area === null ? '' : ` · ${areaFolder(item.area)}`}`}>
-            {reason.label} · <button type="button" className="pick-key" onClick={open}>{key}</button>
+            {reason.label} · <button type="button" className="pick-number" onClick={open}>{key}</button>
           </div>
         </div>
         <div className="assistant-card__side">

@@ -583,6 +583,9 @@
 }
 
 .assistant-chip-e .assistant-mono { min-width: 0; overflow: hidden; font-size: 12px; text-overflow: ellipsis; }
+/* A chip's own minimum would be its whole unwrapped text, which outweighs max-width; its text shrinks instead, whole on hover. */
+.assistant-chip-e { min-width: 0; }
+.assistant-chip-e__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 .assistant-chip-e > svg { flex: none; }
 .assistant-chip-e.is-success > svg { color: var(--fg-success); }

@@ -143,7 +143,7 @@ export function ReportEvidence({ report }: { report: { ruleActions: AssistantRul
 
 /** Evidence as an icon and a short count or name; the sentence goes in the tooltip. */
 export function Chip({ icon, tone, title, mono = false, children }: { icon?: ReactNode; tone?: Tone; title: string; mono?: boolean; children: ReactNode }) {
-  return <span className={`assistant-chip-e${tone === undefined ? '' : ` is-${tone}`}`} title={title}>{icon}{mono ? <span className="assistant-mono">{children}</span> : children}</span>;
+  return <span className={`assistant-chip-e${tone === undefined ? '' : ` is-${tone}`}`} title={title}>{icon}{mono ? <span className="assistant-mono">{children}</span> : <span className="assistant-chip-e__text">{children}</span>}</span>;
 }
 
 /** A failure's own error line or the watchdog's, verbatim. */

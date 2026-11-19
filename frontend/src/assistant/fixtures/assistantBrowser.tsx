@@ -628,6 +628,12 @@ async function showsRunningTasksAndAll(): Promise<void> {
     await settle();
     assert(card?.querySelector('.assistant-chip-e')?.textContent?.startsWith('./mvnw -pl :catalog test') === true,
       `A new step replaces the last one: ${card?.querySelector('.assistant-chip-e')?.textContent}`);
+    history = [...history, step(3, '/bin/zsh -lc "./benchmarks/run --maps default,capacity-sized,entry-sized --split-sizes 1,8,64,512 --report allocations"', 'OTHER', null)];
+    document.dispatchEvent(new Event('visibilitychange'));
+    await settle();
+    const chip = card?.querySelector<HTMLElement>('.assistant-chip-e');
+    assert(card !== null && card !== undefined && chip !== null && chip !== undefined && chip.getBoundingClientRect().right <= card.getBoundingClientRect().right
+      && chip.title.startsWith('./benchmarks/run'), `A long step stays inside its card, whole on hover: ${chip?.getBoundingClientRect().right} of ${card?.getBoundingClientRect().right}`);
     assert(buttonIn(card, 'Stop work…') === undefined, 'A review has no Stop here');
     buttonIn(card, 'Open')?.click();
     assert(window.location.hash === workspaceReviewTaskRoute('ws1', 'r7') && Number(view.calls.closed) === 1, `Open goes to the running task: ${window.location.hash}`);
