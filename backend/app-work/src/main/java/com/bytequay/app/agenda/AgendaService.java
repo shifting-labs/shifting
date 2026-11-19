@@ -14,16 +14,19 @@
 package com.bytequay.app.agenda;
 
 import com.bytequay.agent.core.TaskId;
+import com.bytequay.app.activity.ActivityCollector;
 import com.bytequay.app.activity.AreaGrowth;
 import com.bytequay.app.activity.AreaProfile;
 import com.bytequay.app.activity.AreaProfiles;
 import com.bytequay.app.activity.Finishes;
 import com.bytequay.app.activity.Growth;
 import com.bytequay.app.agenda.AgendaSnapshot.RefInfo;
+import com.bytequay.core.domain.Activity;
 import com.bytequay.core.domain.AgendaCalendar;
 import com.bytequay.core.domain.AgendaDay;
 import com.bytequay.core.domain.AgendaItem;
 import com.bytequay.core.domain.AgendaTarget;
+import com.bytequay.core.store.ActivityStore;
 import com.bytequay.core.store.AgendaStore;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
@@ -82,10 +85,11 @@ public class AgendaService
     private final Finishes finishes;
     private final ItemTaskStarter starts;
     private final Lessons lessons;
+    private final ActivityStore activities;
     private final Clock clock;
 
     public AgendaService(AgendaStore store, AgendaReader reader, AgendaCalendarReader calendars, AgendaDone done, AgendaSettings settings, PickSettingsService picks,
-            AreaProfiles areas, Growth growth, Finishes finishes, ItemTaskStarter starts, Lessons lessons, Clock clock)
+            AreaProfiles areas, Growth growth, Finishes finishes, ItemTaskStarter starts, Lessons lessons, ActivityStore activities, Clock clock)
     {
         this.store = requireNonNull(store, "store is null");
         this.reader = requireNonNull(reader, "reader is null");
@@ -98,6 +102,7 @@ public class AgendaService
         this.finishes = requireNonNull(finishes, "finishes is null");
         this.starts = requireNonNull(starts, "starts is null");
         this.lessons = requireNonNull(lessons, "lessons is null");
+        this.activities = requireNonNull(activities, "activities is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -153,6 +158,16 @@ public class AgendaService
             }
         }
         return today(Optional.empty());
+    }
+
+    /** Notes that the user opened one of today's picks: a weak sign it was worth showing. */
+    public void opened(String ref)
+    {
+        requireNonNull(ref, "ref is null");
+        AgendaDay day = store.find(today()).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Today's list is not made yet"));
+        AgendaItem item = Stream.concat(day.items().stream(), day.stepUp().stream()).filter(each -> each.ref().equals(ref)).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("That item is not on today's list"));
+        activities.saveAll(ImmutableList.of(ActivityCollector.pick(Activity.Verb.PICK_OPENED, item, clock.instant(), ZoneId.systemDefault())));
     }
 
     /** The user's optional answer to the recap's "Worth it?"; an empty answer takes it back. */
@@ -254,6 +269,16 @@ public class AgendaService
             next = day.filled(now, day.finished(), day.items(), day.stepUp());
         }
         store.save(next);
+        // A pick that finished tells the picks it was worth showing, beside whatever finishing it did.
+        // ponytail: a finish taken back keeps its row; the ledger has no delete, and one row only nudges an area.
+        AgendaDay filled = next;
+        List<Activity> picked = Sets.difference(next.finished(), day.finished()).stream()
+                .flatMap(ref -> filled.items().stream().filter(item -> item.ref().equals(ref)).findFirst().stream())
+                .map(item -> ActivityCollector.pick(Activity.Verb.PICK_FINISHED, item, statuses.get(item.ref()).at().orElse(now), ZoneId.systemDefault()))
+                .collect(toImmutableList());
+        if (!picked.isEmpty()) {
+            activities.saveAll(picked);
+        }
         if (day.filledAt().equals(Instant.EPOCH) && day.items().isEmpty()) {
             store.deleteBefore(today.minusDays(RETAINED_DAYS));
         }

@@ -20,6 +20,7 @@ import com.bytequay.app.agenda.AgendaSettings;
 import com.bytequay.app.agenda.AgendaView;
 import com.bytequay.app.agenda.Lessons;
 import com.bytequay.core.domain.AgendaDay;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -27,6 +28,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -69,13 +71,21 @@ public class AgendaController
     public record MarkRequest(String ref, Optional<AgendaDay.Mark> mark) {}
 
     @PostMapping("/agenda/today/start")
-    public AgendaView start(@RequestBody StartRequest request)
+    public AgendaView start(@RequestBody PickRequest request)
     {
         checkArgument(request.ref() != null && !request.ref().isBlank(), "ref is required");
         return agenda.start(request.ref());
     }
 
-    public record StartRequest(String ref) {}
+    public record PickRequest(String ref) {}
+
+    @PostMapping("/agenda/today/opened")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void opened(@RequestBody PickRequest request)
+    {
+        checkArgument(request.ref() != null && !request.ref().isBlank(), "ref is required");
+        agenda.opened(request.ref());
+    }
 
     @GetMapping("/agenda/recap")
     public AgendaRecaps.Recap recap()

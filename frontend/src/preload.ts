@@ -409,6 +409,7 @@ const bridge: Bridge = {
   seeMedals: invoke('assistant:medals:seen'),
   rateDay: invoke('agenda:worth'),
   keepLesson: invoke('agenda:lesson'),
+  openedPick: invoke('agenda:opened'),
   savePicks: invoke('agenda:picks:save'),
   undoLess: invoke('agenda:picks:undo-less'),
   resetPicks: invoke('agenda:picks:reset'),

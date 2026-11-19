@@ -17,6 +17,7 @@ import com.bytequay.app.config.WriteVersion;
 import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.done.DoneService;
 import com.bytequay.core.domain.Activity;
+import com.bytequay.core.domain.AgendaItem;
 import com.bytequay.core.domain.DoneActivity;
 import com.bytequay.core.domain.DoneItem;
 import com.bytequay.core.domain.PullRequest;
@@ -192,6 +193,14 @@ public class ActivityCollector
     {
         return activity(Activity.Verb.ASKED, pr.reviewRequestedAt(), LocalDate.ofInstant(pr.reviewRequestedAt(), zone), Optional.of(pr.repo()), pr.repo() + "#" + pr.number(),
                 pr.title());
+    }
+
+    /** One of the day's picks, finished or opened, as an action on its item, so it counts where the item's other actions count. */
+    public static Activity pick(Activity.Verb verb, AgendaItem item, Instant at, ZoneId zone)
+    {
+        Optional<String> repository = item.target().repo();
+        String subject = repository.flatMap(repo -> item.target().number().map(number -> repo + "#" + number)).orElse(item.ref());
+        return activity(verb, at, LocalDate.ofInstant(at, zone), repository, subject, item.title());
     }
 
     /** An in-app action: the day's strongest reason for one item, so a weaker action on the same item and day is not kept. */

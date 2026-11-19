@@ -72,7 +72,7 @@ const ATTENTION: AttentionItem[] = [34, 48].map(number => pullRequestItem(pr({
   author: 'riley', createdAt: '2026-10-10T00:00:00Z', updatedAt: '2026-10-15T00:00:00Z',
 }), 'assigned', 'ws1'));
 
-type Mounted = { host: HTMLElement; marks: [string, string | null][]; starts: string[]; render: (agenda: AgendaDto) => void; dispose: () => void };
+type Mounted = { host: HTMLElement; marks: [string, string | null][]; starts: string[]; opened: string[]; render: (agenda: AgendaDto) => void; dispose: () => void };
 
 const settle = () => new Promise(resolve => setTimeout(resolve, 30));
 
@@ -85,6 +85,9 @@ function mount(scope: TodayScope, agenda: AgendaDto = AGENDA, start: (ref: strin
   const root = createRoot(host);
   const marks: [string, string | null][] = [];
   const starts: string[] = [];
+  const opened: string[] = [];
+  const bridge = window as unknown as { bridge: Record<string, unknown> };
+  bridge.bridge = { ...bridge.bridge, openedPick: async (ref: string) => { opened.push(ref); } };
   const render = (value: AgendaDto) => {
     const today: TodayAgenda = {
       agenda: scope === 'workspace' ? { ...value, items: value.items.filter(item => item.workspaceId === 'ws1') } : value, error: null,
@@ -96,7 +99,7 @@ function mount(scope: TodayScope, agenda: AgendaDto = AGENDA, start: (ref: strin
     </>));
   };
   render(agenda);
-  return { host, marks, starts, render, dispose: () => { flushSync(() => root.unmount()); host.remove(); } };
+  return { host, marks, starts, opened, render, dispose: () => { flushSync(() => root.unmount()); host.remove(); } };
 }
 
 const button = (host: HTMLElement, label: string) => findButton(label, host);
@@ -124,6 +127,7 @@ async function picksAreCardsThatFit(): Promise<void> {
     const opened = zoomed(() => button(shown[0], 'Re-review').click());
     assert(JSON.stringify(opened) === JSON.stringify([{ kind: 'pull', repo: 'owner/repo', number: 34, workspaceId: 'ws1' }]), `The primary step opens the pull request: ${JSON.stringify(opened)}`);
     assert(view.marks.length === 0 && view.starts.length === 0, 'Opening marks and starts nothing');
+    assert(JSON.stringify(view.opened) === JSON.stringify([ITEMS[0].ref]), `Opening tells the picks which one, once: ${JSON.stringify(view.opened)}`);
 
     const long = 'Migrate every connector to a shared context and keep the old settings readable '.repeat(3);
     view.render({ ...AGENDA, items: ITEMS.map((item, index) => index === 2 ? { ...item, title: long, where: `${long}· 0/8` } : item) });

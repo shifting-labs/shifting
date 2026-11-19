@@ -196,6 +196,8 @@ export function PickCard({ item, scope, now, after, label, lesson, focused, onOp
   const afterKey = after === undefined ? '' : pickKey(after.target, scope, after.where).replace(/^.*(?=#\d+$)/, '');
   const primary = () => {
     if (!starts) {
+      // Opening a pick is a weak sign it was worth showing; the open never waits on it.
+      void window.bridge.openedPick(item.ref).catch(() => undefined);
       onOpen(item.target);
       return;
     }

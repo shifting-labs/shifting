@@ -60,7 +60,9 @@ class TestGains
                 activity(Activity.Verb.LESSON_KEPT, "memory:m1", "Read snapshot ids from committed metadata", 2),
                 activity(Activity.Verb.SHIPPED, "owner/repo#12", "Expose snapshot id in table metadata", 1),
                 activity(Activity.Verb.MERGED, "owner/repo#12", "Expose snapshot id in table metadata", 1),
-                activity(Activity.Verb.READ, "owner/repo#41", "Parallelize manifest reads", 1)));
+                activity(Activity.Verb.READ, "owner/repo#41", "Parallelize manifest reads", 1),
+                activity(Activity.Verb.PICK_OPENED, "owner/repo#41", "Parallelize manifest reads", 1),
+                activity(Activity.Verb.PICK_FINISHED, "owner/repo#34", "Route reads by client tags", 1)));
         CredentialService credentials = mock(CredentialService.class);
         when(credentials.cachedLogin()).thenReturn(Optional.of("me"));
         Gains gains = new Gains(activities, pullRequests, details, credentials, Clock.fixed(NOW, ZoneOffset.UTC));

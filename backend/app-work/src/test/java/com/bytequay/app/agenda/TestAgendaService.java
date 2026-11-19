@@ -26,10 +26,12 @@ import com.bytequay.app.agenda.AgendaSnapshot.Other;
 import com.bytequay.app.agenda.AgendaSnapshot.RefInfo;
 import com.bytequay.app.agent.IssueDevelopmentService;
 import com.bytequay.app.service.InMemoryAppSettingsStore;
+import com.bytequay.core.domain.Activity;
 import com.bytequay.core.domain.AgendaCalendar;
 import com.bytequay.core.domain.AgendaDay;
 import com.bytequay.core.domain.AgendaItem;
 import com.bytequay.core.domain.AgendaTarget;
+import com.bytequay.core.store.ActivityStore;
 import com.bytequay.core.store.AgendaStore;
 import com.bytequay.core.store.EpicStore;
 import com.bytequay.core.store.PullRequestStore;
@@ -85,6 +87,7 @@ class TestAgendaService
     private final AgendaReader reader = mock(AgendaReader.class);
     private final AreaProfiles areas = mock(AreaProfiles.class);
     private final ItemTaskStarter starts = mock(ItemTaskStarter.class);
+    private final ActivityStore activities = mock(ActivityStore.class);
     private final AtomicReference<Instant> now = new AtomicReference<>(MORNING);
     private final InMemoryAppSettingsStore settings = new InMemoryAppSettingsStore();
     private AgendaService agenda;
@@ -125,7 +128,7 @@ class TestAgendaService
         AgendaDone done = new AgendaDone(mock(PullRequestStore.class), mock(WorkItemStore.class), mock(EpicStore.class), mock(RecentStore.class),
                 mock(ObjectProvider.class), mock(WorkspaceStore.class), mock(RepositoryIssueStore.class), mock(IssueDevelopmentService.class), clock);
         agenda = new AgendaService(store, reader, calendars, done, new AgendaSettings(settings, AgendaFixtures.mapper()),
-                new PickSettingsService(settings, AgendaFixtures.mapper(), clock), areas, growth, mock(Finishes.class), starts, mock(Lessons.class), clock);
+                new PickSettingsService(settings, AgendaFixtures.mapper(), clock), areas, growth, mock(Finishes.class), starts, mock(Lessons.class), activities, clock);
     }
 
     @Test
@@ -164,6 +167,22 @@ class TestAgendaService
                 tuple("pr:owner/gateway#612", "open"),
                 tuple("pr:owner/repo#101", "open"));
         assertThat(items.get(1).upNextOf()).contains("pr:owner/repo#34");
+        // The finish also tells the picks it was worth showing, once.
+        agenda.today(Optional.empty());
+        verify(activities, times(1)).saveAll(ImmutableList.of(new Activity("PICK_FINISHED:owner/repo#34@2026-11-13", MORNING, Activity.Verb.PICK_FINISHED,
+                Optional.of("owner/repo"), "owner/repo#34", "Evict stale snapshot entries")));
+    }
+
+    @Test
+    void openingAPickIsAWeakSignOfInterest()
+    {
+        agenda.today(Optional.empty());
+
+        agenda.opened("pr:owner/repo#101");
+
+        verify(activities).saveAll(ImmutableList.of(new Activity("PICK_OPENED:owner/repo#101@2026-11-13", MORNING, Activity.Verb.PICK_OPENED, Optional.of("owner/repo"),
+                "owner/repo#101", "Parallelize manifest reads")));
+        assertThatThrownBy(() -> agenda.opened("pr:owner/repo#999")).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

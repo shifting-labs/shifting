@@ -713,10 +713,10 @@ and other reviewers' requests, so those stay in the timeline only.
 ### Working context
 
 An activity ledger keeps the user's own actions for 90 days: what they opened,
-reviewed, merged, commented on, were asked to review, or finished. Collectors
-read stored rows, in-app actions and the daily summary of finished work, so the
-ledger adds no provider request. Area keys place each item in the folder of its
-repository that it changed most.
+reviewed, merged, commented on, were asked to review, or finished, and which
+picks they opened or finished. Collectors read stored rows, in-app actions and
+the daily summary of finished work, so the ledger adds no provider request. Area
+keys place each item in the folder of its repository that it changed most.
 
 The focus profile is computed on read from the ledger's last 14 days: each
 area's share, trend and counts by action. Once a day one model call names the

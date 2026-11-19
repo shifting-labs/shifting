@@ -186,6 +186,7 @@ function mount(view: AssistantViewDto = VIEW, failSends = 0, notices = NOTICES, 
     retryAssistant: async () => ({ itemId: 'u1' }),
     getAgendaToday: async () => AGENDA,
     markAgendaItem: async () => AGENDA,
+    openedPick: async () => {},
     listRunningTasks: async () => running,
     readAgentHistory: async (taskId: string): Promise<AgentHistoryPageDto> => {
       const events = taskId === RUNNING.id ? history : [];

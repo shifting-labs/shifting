@@ -222,6 +222,7 @@ list uses no model. It never writes to GitHub or starts work on its own.
   saved automation. **Tomorrow** sets a pick aside; **Less like this** shows
   fewer like it.
 - A pick never moves. When one finishes, **Up next** suggests what fits after it.
+  Finishing a pick counts toward its area, and opening one counts a little.
 - **How picks are chosen** explains the rules. Pin or mute an area there, take
   back a "less like this", or turn off picks that follow your areas.
 - With little history yet, under two areas or 20 actions, there is no Explore

@@ -2416,6 +2416,8 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   rateDay: (worth: boolean | null) => Promise<RecapDto>;
   /** Keeps today's drafted lesson in the words given, or discards it. */
   keepLesson: (keep: boolean, text: string | null) => Promise<LessonDraftDto>;
+  /** Notes that the user opened one of today's open picks. */
+  openedPick: (ref: string) => Promise<void>;
   savePicks: (pinned: string[], muted: string[], personalized: boolean) => Promise<PicksDto>;
   undoLess: (ref: string) => Promise<PicksDto>;
   resetPicks: () => Promise<PicksDto>;

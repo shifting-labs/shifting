@@ -62,6 +62,10 @@ public record Activity(String key, Instant at, Verb verb, Optional<String> repos
         /** Saved or edited a lesson for agents. */
         LESSON_KEPT,
         /** Someone else asked the user to review their pull request. */
-        ASKED
+        ASKED,
+        /** One of the day's picks finished, by the user's mark or by what happened to it. */
+        PICK_FINISHED,
+        /** Opened one of the day's picks: a weak signal of interest. */
+        PICK_OPENED
     }
 }
