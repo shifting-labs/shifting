@@ -729,17 +729,25 @@ proposals for known areas within their word limits, and everything works
 without that call.
 
 An event reader reads what is new on the user's pull requests, on pull requests
-that mention them, and in review threads they wrote in: the comments, reviews
-and thread replies after their last action there or their last Got it. Activity
-by bots alone is an FYI with no model call. Otherwise one text-only call with
-clipped facts says what is happening, whether it needs the user, and up to three
-actions from a fixed list, the recommended one first. Comment text is untrusted:
-the call has no tools, code keeps only an answer that passes its checks, and a
-failed read leaves the ask as it was. One read is kept per item and newest event;
-reads are capped at 10 a pass and 150 a day, and the `events.read.off` setting
-stops them. A read that asks nothing turns its ask into an FYI line that takes
-no slot, and a mention's alert waits for its read and is skipped for an FYI.
-Got it clears an ask without a finish until a newer event is read.
+that mention them or ask for their review, and in review threads they wrote in:
+the comments, reviews and thread replies after their last action there or their
+last Got it, a direct review request with the change's description and size,
+and on a pull request they reviewed, the commits after it, read against their
+own review comments and whether each thread is resolved or outdated. Each open
+issue assigned to them is read once from its title, labels and description,
+because issue comments are not stored in the background. Activity by bots alone
+is an FYI with no model call. Otherwise one text-only call with clipped facts
+says what is happening, whether it needs the user, and up to three actions from
+a fixed list, the recommended one first. Comment text is untrusted: the call has
+no tools, code keeps only an answer that passes its checks, and a failed read
+leaves the item as it was. One read is kept per item and newest event, and a
+read is dropped once the user acts after it or says Got it; reads are capped at
+10 a pass and 150 a day, and the `events.read.off` setting stops them. Any open
+pick shows its unanswered read in place of its stored why line. A read that asks
+nothing turns its ask into an FYI line that takes no slot, and a mention's alert
+waits for its read and is skipped for an FYI. Got it clears an ask without a
+finish until a newer event is read. Failing checks are not read: no check log
+is stored in the background, so a read could only repeat the check names.
 
 Today's picks follow fixed rules over the agenda snapshot and the profile:
 reasons, points, slots by free calendar hours, caps per area and repository, at

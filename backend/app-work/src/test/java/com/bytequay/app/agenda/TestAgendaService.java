@@ -198,6 +198,15 @@ class TestAgendaService
     }
 
     @Test
+    void theUsersOwnPullRequestShowsWhatItsUnansweredActivitySays()
+    {
+        stored(new EventRead("pr:owner/gateway#612", MORNING.minusSeconds(60), MORNING, true, "sam asks to keep the old route as a fallback.",
+                "It asks you for a change on your pull request.", ImmutableList.of()));
+
+        assertThat(agenda.today(Optional.empty()).reads()).containsOnlyKeys("pr:owner/gateway#612");
+    }
+
+    @Test
     void gotItClearsAPickWithoutAFinishUntilSomethingNewerIsRead()
     {
         stored(new EventRead("pr:owner/repo#34", MORNING.minusSeconds(60), MORNING, true, "riley pushed 3 commits that address your comments.",

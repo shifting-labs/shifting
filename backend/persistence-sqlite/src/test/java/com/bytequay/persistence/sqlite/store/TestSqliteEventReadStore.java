@@ -48,6 +48,8 @@ class TestSqliteEventReadStore
         assertThat(store.countAfter(MONDAY.plusSeconds(1800))).isEqualTo(2);
         store.deleteBefore(MONDAY.plusSeconds(5400));
         assertThat(store.find(ImmutableList.of("pr:owner/repo#12", "pr:owner/repo#34"))).containsOnlyKeys("pr:owner/repo#34");
+        store.delete(ImmutableList.of("pr:owner/repo#34", "pr:owner/repo#56"));
+        assertThat(store.find(ImmutableList.of("pr:owner/repo#34"))).isEmpty();
     }
 
     private static EventRead read(String subject, Instant at, boolean needsYou)

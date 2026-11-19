@@ -30,5 +30,7 @@ public interface EventReadStore
     /** How many reads were made after {@code since}, for the daily cap. */
     long countAfter(Instant since);
 
+    void delete(Collection<String> subjects);
+
     void deleteBefore(Instant cutoff);
 }

@@ -59,6 +59,13 @@ public class SqliteEventReadStore
 
     @Override
     @Transactional
+    public void delete(Collection<String> subjects)
+    {
+        reads.deleteAllById(subjects);
+    }
+
+    @Override
+    @Transactional
     public void deleteBefore(Instant cutoff)
     {
         reads.deleteBefore(cutoff);

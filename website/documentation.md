@@ -222,10 +222,13 @@ list uses no model. It never writes to GitHub or starts work on its own.
   saved automation. **Tomorrow** sets a pick aside; **Less like this** shows
   fewer like it. **Got it** clears an ask with no reward and no penalty, until
   something newer happens on it.
-- ByteQuay reads the newest comments on an ask and says what is happening and
-  why it needs you, instead of only who mentioned you. One that asks nothing,
-  such as a thank-you or a mention that only refers to your earlier work, is an
-  **FYI** line after the picks, and its alert is not sent.
+- ByteQuay reads what is new on a pick and says what is happening and why it
+  needs you, instead of only who mentioned you: the newest comments, a review
+  request (what the change does and how big it is), commits after your review
+  (which of your comments they address), and an assigned issue (what it asks
+  for). Your own pull requests show what their unanswered comments say. One that
+  asks nothing, such as a thank-you or a mention that only refers to your
+  earlier work, is an **FYI** line after the picks, and its alert is not sent.
 - A pick never moves. When one finishes, **Up next** suggests what fits after it.
   Finishing a pick counts toward its area, and opening one counts a little.
 - **How picks are chosen** explains the rules, and **Points** lists what each

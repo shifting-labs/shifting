@@ -14,22 +14,31 @@
 package com.bytequay.app.event;
 
 import com.bytequay.app.agenda.PickSettingsService;
+import com.bytequay.app.agent.IssueDevelopmentService;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.service.ai.TextOnlyHelper;
 import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.service.settings.ModelSettingsService;
+import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.core.domain.EventRead;
 import com.bytequay.core.domain.PrDetailFreshness;
+import com.bytequay.core.domain.PrRawDetail;
 import com.bytequay.core.domain.PrTimelineComment;
 import com.bytequay.core.domain.PrTimelineEvent;
 import com.bytequay.core.domain.PrTimelinePayload;
 import com.bytequay.core.domain.PullRequest;
+import com.bytequay.core.domain.RepoRef;
+import com.bytequay.core.domain.RepositoryIssue;
+import com.bytequay.core.domain.RepositoryIssuePage;
 import com.bytequay.core.domain.StoredPrDetail;
+import com.bytequay.core.domain.Workspace;
+import com.bytequay.core.hosting.HostingServer;
 import com.bytequay.core.store.AppSettingsStore;
 import com.bytequay.core.store.EventReadStore;
 import com.bytequay.core.store.PrDetailStore;
 import com.bytequay.core.store.PullRequestStore;
+import com.bytequay.core.store.WorkspaceStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
@@ -71,7 +80,10 @@ class TestEventReader
     private final EventReadStore reads = mock(EventReadStore.class);
     private final AppSettingsStore settings = mock(AppSettingsStore.class);
     private final CredentialService credentials = mock(CredentialService.class);
-    private final EventReader reader = spy(new EventReader(rows, pullRequests, details, reads,
+    private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
+    private final WorkspaceHostingService hosting = mock(WorkspaceHostingService.class);
+    private final IssueDevelopmentService issues = mock(IssueDevelopmentService.class);
+    private final EventReader reader = spy(new EventReader(rows, pullRequests, details, workspaces, hosting, issues, reads,
             new PickSettingsService(settings, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC)), settings, credentials, mock(ModelSettingsService.class),
             mock(LaneAgents.class), mock(TextOnlyHelper.class), new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC)));
 
@@ -80,18 +92,27 @@ class TestEventReader
     {
         // The user reviewed; riley answered in their thread, sam talked to someone else, then a commit landed.
         StoredPrDetail reviewed = detail(
-                thread("plugin/storage/Cache.java", 88, comment("me", T1, "Should this also retry deletes?"), comment("riley", T2, "Yes, done in the next commit.")),
+                thread("plugin/storage/Cache.java", 88, false, comment("me", T1, "Should this also retry deletes?"), comment("riley", T2, "Yes, done in the next commit.")),
+                thread("plugin/storage/Cache.java", 120, true, comment("me", T1, "Name this retryLimit.")),
                 event("commented", "sam", T3, "@alex can you check the docs?"),
                 event("committed", "riley", T3.plusSeconds(60), "Retry deletes too"));
         Optional<EventReader.Due> due = EventReader.due(pr(), EventReader.Role.REVIEWER, "pr:owner/repo#12", reviewed, "me", Optional.empty());
 
         assertThat(due).isPresent();
-        assertThat(due.orElseThrow().fresh()).extracting(EventReader.Entry::actor).containsExactly("riley");
+        assertThat(due.orElseThrow().fresh()).extracting(EventReader.Entry::kind).containsExactly("review comment", "committed");
         assertThat(due.orElseThrow().fresh().getFirst().yourComment()).contains("Should this also retry deletes?");
         assertThat(due.orElseThrow().codeChanged()).isTrue();
         assertThat(due.orElseThrow().lastAction()).contains(T1);
+        // The commits are read against the user's own points.
+        assertThat(due.orElseThrow().points())
+                .containsExactly("plugin/storage/Cache.java:88: \"Should this also retry deletes?\"", "plugin/storage/Cache.java:120: \"Name this retryLimit.\" (resolved)");
         assertThat(EventReader.facts(due.orElseThrow(), "me"))
-                .contains("You reviewed this pull request.", "Code changed since then: yes.", "in a thread you wrote in", "replying to your comment");
+                .contains("You reviewed this pull request.", "Code changed since then: yes.", "Your review comments here:", "in a thread you wrote in",
+                        "replying to your comment");
+        // Commits alone after the review are news too.
+        StoredPrDetail pushed = detail(thread("plugin/storage/Cache.java", 88, false, comment("me", T1, "Should this also retry deletes?")),
+                event("committed", "riley", T2, "Retry deletes too"));
+        assertThat(EventReader.due(pr(), EventReader.Role.REVIEWER, "pr:owner/repo#12", pushed, "me", Optional.empty())).isPresent();
 
         // A mention that refers to the user counts even though they never acted there; their own later reply settles it.
         StoredPrDetail mentioned = detail(event("commented", "riley", T2, "I did it the way @Me did in owner/repo#3."));
@@ -100,6 +121,64 @@ class TestEventReader
         assertThat(EventReader.due(pr(), EventReader.Role.MENTIONED, "pr:owner/repo#12", mentioned, "me", Optional.of(T3))).isEmpty();
         StoredPrDetail answered = detail(event("commented", "riley", T2, "I did it the way @me did in owner/repo#3."), event("commented", "me", T3, "Thanks!"));
         assertThat(EventReader.due(pr(), EventReader.Role.MENTIONED, "pr:owner/repo#12", answered, "me", Optional.empty())).isEmpty();
+    }
+
+    @Test
+    void aReviewRequestIsReadWithTheChangeBeforeAnyoneComments()
+    {
+        PullRequest asked = open(1, 12);
+        when(asked.author()).thenReturn("riley");
+        when(asked.additions()).thenReturn(120);
+        when(asked.deletions()).thenReturn(30);
+        when(asked.requestedReviewers()).thenReturn(ImmutableList.of("Me"));
+        when(asked.reviewRequestedAt()).thenReturn(T2);
+        StoredPrDetail detail = detail(event("commented", "sam", T1, "Looks fine to me."));
+        PrRawDetail raw = mock(PrRawDetail.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(raw.body()).thenReturn("Deletes retry the way writes do.");
+        when(detail.raw()).thenReturn(raw);
+        when(rows.findAttentionCandidates()).thenReturn(ImmutableList.of(asked));
+        when(details.find(1)).thenReturn(Optional.of(detail));
+
+        // Neither the user's pull request, nor a mention, nor reviewed: the request alone brings it in, and sam's earlier comment stays out.
+        assertThat(reader.due("me")).singleElement().satisfies(due -> {
+            assertThat(due.role()).isEqualTo(EventReader.Role.REQUESTED);
+            assertThat(due.fresh()).extracting(EventReader.Entry::kind).containsExactly(EventReader.REQUEST);
+            assertThat(EventReader.facts(due, "me"))
+                    .contains("+120 -30 lines", "Your review is requested on this pull request.", "riley asked for your review: \"Deletes retry the way writes do.\"");
+        });
+        // A Got it after the request settles it until something newer comes.
+        assertThat(EventReader.due(asked, EventReader.Role.REQUESTED, "pr:owner/repo#12", detail, "me", Optional.of(T3))).isEmpty();
+    }
+
+    @Test
+    void readsAnAssignedIssueOnceFromWhatItSays()
+    {
+        Workspace workspace = new Workspace("ws1", "owner/repo", 1L, RepoRef.of("owner", "repo"), Optional.empty(), Optional.empty(), 1L, RepoRef.of("owner", "repo"),
+                Workspace.Topology.DIRECT, "main", "https://github.com/owner/repo.git", Optional.empty(), Optional.empty(), "/tmp/ws1", Optional.empty(), Optional.empty(), 0,
+                NOW, NOW, HostingServer.GITHUB_COM);
+        when(credentials.cachedLogin()).thenReturn(Optional.of("me"));
+        when(settings.get(EventReader.OFF)).thenReturn(Optional.empty());
+        when(workspaces.findAll()).thenReturn(ImmutableList.of(workspace));
+        when(hosting.viewerLogin("ws1")).thenReturn(Optional.of("me"));
+        when(issues.attention("ws1")).thenReturn(new RepositoryIssuePage(1L, workspace.monitoredRepository(),
+                ImmutableList.of(issue(5, ImmutableList.of("Me")), issue(6, ImmutableList.of("sam"))), 0, 100, 2, false, Optional.empty()));
+        doReturn("{\"needsYou\": true, \"happening\": \"It asks for a retry limit on deletes in the storage plugin.\", \"why\": \"It is assigned to you.\", "
+                + "\"actions\": [{\"kind\": \"START_TASK\"}]}").when(reader).ask(anyString());
+
+        reader.readNew();
+
+        // Only the issue assigned to the user is read, from its title, labels and description.
+        ArgumentCaptor<String> facts = ArgumentCaptor.captor();
+        verify(reader).ask(facts.capture());
+        assertThat(facts.getValue()).contains("Issue owner/repo#5 \"Retry deletes\" by riley, labels storage.", "it is assigned to you", "Deletes give up after one try.");
+        ArgumentCaptor<EventRead> saved = ArgumentCaptor.captor();
+        verify(reads).save(saved.capture());
+        assertThat(saved.getValue().subject()).isEqualTo("issue:ws1:owner/repo#5");
+        assertThat(saved.getValue().newest()).isEqualTo(T1);
+        // Once read, it is not read again.
+        when(reads.find(any())).thenReturn(ImmutableMap.of("issue:ws1:owner/repo#5", saved.getValue()));
+        reader.readNew();
+        verify(reader, times(1)).ask(anyString());
     }
 
     @Test
@@ -148,6 +227,21 @@ class TestEventReader
         assertThat(saved.getValue().needsYou()).isFalse();
         // The failed read was asked once over both passes.
         verify(reader, times(1)).ask(anyString());
+    }
+
+    @Test
+    void dropsAReadOnceTheUserAnswers()
+    {
+        watch(open(1, 12));
+        StoredPrDetail answered = detail(event("commented", "riley", T1, "@me can you take a look?"), event("commented", "me", T2, "Looking now."));
+        when(details.find(1)).thenReturn(Optional.of(answered));
+        when(reads.find(any())).thenReturn(ImmutableMap.of("pr:owner/repo#12", new EventRead("pr:owner/repo#12", T1, T1, true, "riley asks you to look at the change.",
+                "You are asked directly.", ImmutableList.of())));
+
+        reader.readNew();
+
+        verify(reads).delete(ImmutableList.of("pr:owner/repo#12"));
+        verify(reads, never()).save(any());
     }
 
     @Test
@@ -210,10 +304,16 @@ class TestEventReader
         return new PrTimelineEvent(1L, kind, actor, at, body, Optional.empty());
     }
 
-    private static PrTimelineEvent thread(String path, int line, PrTimelineComment... comments)
+    private static PrTimelineEvent thread(String path, int line, boolean resolved, PrTimelineComment... comments)
     {
         return new PrTimelineEvent(2L, "review_thread", comments[0].actor(), comments[0].timestamp(), comments[0].body(),
-                PrTimelinePayload.empty().toBuilder().path(path).line(line).comments(List.of(comments)).build(), Optional.empty());
+                PrTimelinePayload.empty().toBuilder().path(path).line(line).resolved(resolved).comments(List.of(comments)).build(), Optional.empty());
+    }
+
+    private static RepositoryIssue issue(int number, List<String> assignees)
+    {
+        return new RepositoryIssue(number, number, "Retry deletes", "Deletes give up after one try.", "riley", "", "https://github.com/owner/repo/issues/" + number,
+                ImmutableList.of("storage"), assignees, 0, T1, T2);
     }
 
     private static PrTimelineComment comment(String actor, Instant at, String body)

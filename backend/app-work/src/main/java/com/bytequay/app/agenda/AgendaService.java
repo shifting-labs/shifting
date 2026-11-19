@@ -143,10 +143,11 @@ public class AgendaService
         Optional<AgendaView.Item> stepUp = day.stepUp().filter(ignored -> workspaceId.isEmpty()).map(item -> item(item, done.status(day, item)));
         List<AgendaView.Item> shown = Stream.concat(items.stream(), stepUp.stream()).toList();
         List<AgendaView.Item> open = shown.stream().filter(item -> item.status().equals("open")).toList();
-        Map<String, EventRead> asked = reads.find(open.stream().filter(item -> item.reason().equals("asked")).map(AgendaView.Item::ref).collect(toImmutableSet()))
+        // Any open pick, an ask or the user's own pull request, shows what its unanswered activity says; the reader drops a read once answered.
+        Map<String, EventRead> unanswered = reads.find(open.stream().map(AgendaView.Item::ref).collect(toImmutableSet()))
                 .entrySet().stream().filter(entry -> entry.getValue().needsYou()).collect(toImmutableMap(Map.Entry::getKey, Map.Entry::getValue));
         return new AgendaView(day.day().toString(), day.generatedAt(), items, day.calendar(), stepUp, lessons.today(), lessons.kept(open),
-                stories.of(shown.stream().map(AgendaView::subject).toList()), asked);
+                stories.of(shown.stream().map(AgendaView::subject).toList()), unanswered);
     }
 
     /** Marks a pick done, sets it aside until tomorrow or as "less like this"; an empty mark lets stored facts decide again. */
