@@ -37,13 +37,16 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
 
 /** Creates and removes deterministic task worktrees without owning workflow state. */
@@ -535,13 +538,18 @@ public final class ManagedWorktreeService
         throw new AgentStorageException("Cannot inspect generated task branch: " + diagnostic(result));
     }
 
-    private List<Path> registeredWorktreePaths(Path repository)
+    private Set<Path> registeredWorktreePaths(Path repository)
     {
-        String output = requireOutput(git.run(repository, "worktree", "list", "--porcelain"), "list registered worktrees");
-        return output.lines()
-                .filter(line -> line.startsWith("worktree "))
-                .map(line -> Path.of(line.substring("worktree ".length())).toAbsolutePath().normalize())
-                .toList();
+        return registeredWorktrees(requireOutput(git.run(repository, "worktree", "list", "--porcelain", "-z"), "list registered worktrees"));
+    }
+
+    /** The paths in {@code worktree list --porcelain -z} output, which stays parseable when a path holds a line break. */
+    static Set<Path> registeredWorktrees(String porcelain)
+    {
+        return Arrays.stream(porcelain.split("\0"))
+                .filter(value -> value.startsWith("worktree "))
+                .map(value -> Path.of(value.substring("worktree ".length())).toAbsolutePath().normalize())
+                .collect(toImmutableSet());
     }
 
     /** The real path of each {@code rev-parse} path option, in order, read by one Git process. */

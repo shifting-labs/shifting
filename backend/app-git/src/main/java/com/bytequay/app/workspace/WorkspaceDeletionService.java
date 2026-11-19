@@ -33,7 +33,6 @@ import org.springframework.stereotype.Service;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.locks.Lock;
@@ -198,10 +197,7 @@ public class WorkspaceDeletionService
                 || !output(repository, "config", "--get-all", "remote.origin.url").strip().equals(workspace.originCloneUrl())) {
             throw unsafeDirectory();
         }
-        Set<Path> registered = Arrays.stream(output(repository, "worktree", "list", "--porcelain", "-z").split("\0"))
-                .filter(value -> value.startsWith("worktree "))
-                .map(value -> Path.of(value.substring("worktree ".length())).toAbsolutePath().normalize())
-                .collect(toImmutableSet());
+        Set<Path> registered = ManagedWorktreeService.registeredWorktrees(output(repository, "worktree", "list", "--porcelain", "-z"));
         if (!registered.contains(canonicalRepository)
                 || registered.stream().anyMatch(path -> !path.equals(canonicalRepository) && !knownWorktrees.contains(path))) {
             throw unsafeDirectory();

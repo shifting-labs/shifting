@@ -101,6 +101,15 @@ class TestManagedWorktreeService
     }
 
     @Test
+    void readsRegisteredWorktreesWhoseNameHoldsALineBreak()
+    {
+        String porcelain = "worktree /repo\0HEAD abc\0branch refs/heads/main\0\0worktree /tasks/odd\nworktree /tasks/forged\0detached\0\0";
+
+        assertThat(ManagedWorktreeService.registeredWorktrees(porcelain))
+                .containsExactlyInAnyOrder(Path.of("/repo"), Path.of("/tasks/odd\nworktree /tasks/forged"));
+    }
+
+    @Test
     void unverifiedIdeStopPreventsWorktreeRemoval()
     {
         TaskWorktree worktree = service.provision(command(TaskId.random()));
