@@ -376,9 +376,7 @@ public class DefaultJiraClient
             PageItems<JiraDtos.Comment> commentPage = join(commentRead);
             List<JiraDtos.Comment> comments = commentPage.items().stream()
                     .sorted(java.util.Comparator.comparing(JiraDtos.Comment::created)).collect(toImmutableList());
-            List<JiraDtos.Transition> transitions = nodes(join(transitionRead).path("transitions")).stream()
-                    .map(item -> new JiraDtos.Transition(item.path("id").asText(), item.path("name").asText(), JiraMapping.status(item.path("to")),
-                            JiraMapping.fields(item.path("fields")))).collect(toImmutableList());
+            List<JiraDtos.Transition> transitions = JiraMapping.transitions(join(transitionRead));
             List<JiraDtos.Field> fields = ImmutableList.of();
             List<JiraDtos.Person> assignees = ImmutableList.of();
             Optional<String> error = Optional.empty();
@@ -436,9 +434,7 @@ public class DefaultJiraClient
     @Override
     public List<JiraDtos.LinkType> linkTypes(String connectionId, String cloudId)
     {
-        return nodes(get(connectionId, cloudId, "/rest/api/3/issueLinkType").path("issueLinkTypes")).stream()
-                .map(type -> new JiraDtos.LinkType(type.path("id").asText(), type.path("name").asText(), type.path("inward").asText(), type.path("outward").asText()))
-                .collect(toImmutableList());
+        return JiraMapping.linkTypes(get(connectionId, cloudId, "/rest/api/3/issueLinkType"));
     }
 
     /** {@code outward} reads this ticket with the type's outward description, as in "this ticket blocks ENG-7". */

@@ -16,9 +16,14 @@ package com.bytequay.integration.jira.impl;
 import com.bytequay.integration.jira.JiraDtos;
 import com.bytequay.integration.jira.JiraIdentifiers;
 import com.bytequay.integration.jira.JiraIssue;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.databind.node.MissingNode;
+import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 
@@ -34,8 +39,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -49,6 +56,11 @@ final class JiraMapping
     private static final Pattern URL = Pattern.compile("https?://[^\\s<>\"]+");
     private static final Pattern URL_TAIL = Pattern.compile("[.,;:!?'\")\\]]+$");
     private static final Pattern PADDED = Pattern.compile("([\\s\\p{Z}]*)(.*?)([\\s\\p{Z}]*)", Pattern.DOTALL);
+
+    // Fixed Jira shapes keep the lenient reads they replace: a missing field is empty, and a scalar of another JSON type is coerced.
+    private static final ObjectMapper ROWS = JsonMapper.builder().addModule(new Jdk8Module()).disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
+    private static final IssueFields NO_FIELDS = row(MissingNode.getInstance(), IssueFields.class);
+    private static final PersonRow NO_PERSON = row(MissingNode.getInstance(), PersonRow.class);
 
     private JiraMapping() {}
 
@@ -69,36 +81,40 @@ final class JiraMapping
 
     static JiraIssue issue(String connectionId, String cloudId, String siteUrl, JsonNode value, JsonNode description)
     {
-        JsonNode fields = value.path("fields");
-        JsonNode parent = fields.path("parent");
-        return new JiraIssue(connectionId, cloudId, value.path("id").asText(), value.path("key").asText(),
-                siteUrl + "/browse/" + JiraIdentifiers.segment(value.path("key").asText()), fields.path("summary").asText(),
-                markdown(siteUrl, description).strip(), fields.path("issuetype").path("name").asText(), status(fields.path("status")),
-                optional(fields.path("assignee")).map(JiraMapping::person), nodes(fields.path("labels")).stream().map(JsonNode::asText).collect(toImmutableList()),
-                optional(fields.path("priority")).map(JiraMapping::choice), optional(parent).map(item -> new JiraDtos.Parent(item.path("id").asText(),
-                        item.path("key").asText(), item.path("fields").path("summary").asText(), text(item.path("fields").path("issuetype"), "name"))),
-                !fields.path("subtasks").isEmpty() || fields.path("issuetype").path("hierarchyLevel").asInt() > 0,
-                false, instant(fields.path("updated").asText()), text(fields, "duedate"), Optional.empty(), ImmutableList.of(), false, completedAt(fields), Optional.empty());
+        IssueRow row = row(value, IssueRow.class);
+        IssueFields fields = row.fields();
+        String key = row.key().orElse("");
+        return new JiraIssue(connectionId, cloudId, row.id().orElse(""), key, siteUrl + "/browse/" + JiraIdentifiers.segment(key), fields.summary().orElse(""),
+                markdown(siteUrl, description).strip(), fields.typeName(), status(fields.status()), fields.assignee().map(JiraMapping::person), fields.labels(),
+                fields.priority().map(ChoiceRow::choice), fields.parent().map(parent -> new JiraDtos.Parent(parent.id().orElse(""), parent.key().orElse(""),
+                        parent.fields().summary().orElse(""), nonBlank(parent.fields().issuetype().flatMap(IssueType::name)))),
+                !fields.subtasks().isEmpty() || fields.issuetype().flatMap(IssueType::hierarchyLevel).orElse(0) > 0,
+                false, instant(fields.updated().orElse("")), nonBlank(fields.duedate()), Optional.empty(), ImmutableList.of(), false, completedAt(fields), Optional.empty());
     }
 
-    private static Optional<Instant> completedAt(JsonNode fields)
+    private static Optional<Instant> completedAt(IssueFields fields)
     {
-        if (!"done".equalsIgnoreCase(fields.path("status").path("statusCategory").path("key").asText())) {
+        if (!"done".equalsIgnoreCase(status(fields.status()).category())) {
             return Optional.empty();
         }
-        return text(fields, "statuscategorychangedate").or(() -> text(fields, "resolutiondate")).map(JiraMapping::instant);
+        return nonBlank(fields.statuscategorychangedate()).or(() -> nonBlank(fields.resolutiondate())).map(JiraMapping::instant);
     }
 
     static JiraDtos.Person person(JsonNode value)
     {
-        Optional<String> avatarUrl = ImmutableList.of("48x48", "32x32", "24x24", "16x16").stream()
-                .flatMap(size -> text(value.path("avatarUrls"), size).stream()).filter(JiraMapping::isAvatarUrl).findFirst();
-        return new JiraDtos.Person(value.path("accountId").asText(), value.path("displayName").asText("Unknown user"), avatarUrl);
+        return person(row(value, PersonRow.class));
+    }
+
+    private static JiraDtos.Person person(PersonRow value)
+    {
+        Optional<String> avatarUrl = value.avatarUrls().stream().flatMap(AvatarUrls::largestFirst).flatMap(size -> nonBlank(size).stream())
+                .filter(JiraMapping::isAvatarUrl).findFirst();
+        return new JiraDtos.Person(value.accountId().orElse(""), value.displayName().orElse("Unknown user"), avatarUrl);
     }
 
     static Optional<JiraDtos.Person> reporter(JsonNode issue)
     {
-        return optional(issue.path("fields").path("reporter")).map(JiraMapping::person);
+        return row(issue, IssueRow.class).fields().reporter().map(JiraMapping::person);
     }
 
     private static boolean isAvatarUrl(String value)
@@ -116,40 +132,66 @@ final class JiraMapping
         }
     }
 
-    static JiraDtos.Status status(JsonNode value)
+    private static JiraDtos.Status status(Optional<StatusRow> value)
     {
-        return new JiraDtos.Status(value.path("id").asText(), value.path("name").asText(), value.path("statusCategory").path("key").asText());
+        return new JiraDtos.Status(value.flatMap(StatusRow::id).orElse(""), value.flatMap(StatusRow::name).orElse(""),
+                value.flatMap(StatusRow::statusCategory).flatMap(StatusCategory::key).orElse(""));
     }
 
+    /** An allowed value or issue type; custom fields shape their allowed values freely, so any node reads as a choice. */
     static JiraDtos.Choice choice(JsonNode value)
     {
-        return new JiraDtos.Choice(value.path("id").asText(), value.path("name").asText(value.path("value").asText()));
+        return row(value, ChoiceRow.class).choice();
     }
 
     static JiraDtos.RelatedIssue related(JsonNode value)
     {
-        JsonNode fields = value.path("fields");
-        return new JiraDtos.RelatedIssue(value.path("id").asText(), value.path("key").asText(), fields.path("summary").asText(), fields.path("issuetype").path("name").asText(),
-                status(fields.path("status")), optional(fields.path("priority")).map(JiraMapping::choice), optional(fields.path("assignee")).map(JiraMapping::person));
+        return related(row(value, IssueRow.class));
+    }
+
+    private static JiraDtos.RelatedIssue related(IssueRow value)
+    {
+        IssueFields fields = value.fields();
+        return new JiraDtos.RelatedIssue(value.id().orElse(""), value.key().orElse(""), fields.summary().orElse(""), fields.typeName(), status(fields.status()),
+                fields.priority().map(ChoiceRow::choice), fields.assignee().map(JiraMapping::person));
     }
 
     static List<JiraDtos.IssueLink> links(JsonNode values)
     {
         // Each link names only the other ticket, on the side that says how this ticket reads it.
-        return nodes(values).stream().filter(link -> link.has("outwardIssue") || link.has("inwardIssue"))
-                .map(link -> link.has("outwardIssue")
-                        ? new JiraDtos.IssueLink(link.path("id").asText(), link.path("type").path("outward").asText(), related(link.path("outwardIssue")))
-                        : new JiraDtos.IssueLink(link.path("id").asText(), link.path("type").path("inward").asText(), related(link.path("inwardIssue"))))
+        return nodes(values).stream().map(link -> row(link, LinkRow.class))
+                .flatMap(link -> link.outwardIssue().map(issue -> new JiraDtos.IssueLink(link.id().orElse(""), link.relation(LinkTypeRow::outward), related(issue)))
+                        .or(() -> link.inwardIssue().map(issue -> new JiraDtos.IssueLink(link.id().orElse(""), link.relation(LinkTypeRow::inward), related(issue))))
+                        .stream())
                 .collect(toImmutableList());
     }
 
+    /** Field metadata, keyed by field id; the ids and allowed values of custom fields vary per site, so they stay JSON. */
     static List<JiraDtos.Field> fields(JsonNode value)
     {
         return value.properties().stream().map(entry -> {
-            JsonNode field = entry.getValue();
-            return new JiraDtos.Field(entry.getKey(), field.path("name").asText(entry.getKey()), field.path("required").asBoolean(),
-                    field.path("schema").path("type").asText(), nodes(field.path("allowedValues")).stream().map(JiraMapping::choice).collect(toImmutableList()));
+            FieldRow field = row(entry.getValue(), FieldRow.class);
+            return new JiraDtos.Field(entry.getKey(), field.name().orElse(entry.getKey()), field.required().orElse(false),
+                    field.schema().flatMap(SchemaRow::type).orElse(""), field.allowedValues().stream().map(JiraMapping::choice).collect(toImmutableList()));
         }).collect(toImmutableList());
+    }
+
+    static List<JiraDtos.Transition> transitions(JsonNode value)
+    {
+        return nodes(value.path("transitions")).stream()
+                .map(item -> {
+                    TransitionRow transition = row(item, TransitionRow.class);
+                    return new JiraDtos.Transition(transition.id().orElse(""), transition.name().orElse(""), status(transition.to()), fields(item.path("fields")));
+                })
+                .collect(toImmutableList());
+    }
+
+    static List<JiraDtos.LinkType> linkTypes(JsonNode value)
+    {
+        return nodes(value.path("issueLinkTypes")).stream()
+                .map(item -> row(item, LinkTypeRow.class))
+                .map(type -> new JiraDtos.LinkType(type.id().orElse(""), type.name().orElse(""), type.inward().orElse(""), type.outward().orElse("")))
+                .collect(toImmutableList());
     }
 
     /** Custom fields holding a non-empty Jira document, named from an {@code expand=names} read; single-line text is a plain string, not a document. */
@@ -198,15 +240,21 @@ final class JiraMapping
 
     static JiraDtos.Comment comment(String siteUrl, Optional<String> accountId, JsonNode value)
     {
-        boolean mine = mine(accountId, value);
-        // Jira returns parentId on replies, although its published comment schema omits the field.
-        return new JiraDtos.Comment(value.path("id").asText(), text(value, "parentId"), person(value.path("author")), markdown(siteUrl, value.path("body")).strip(),
-                value.path("created").asText(), value.path("updated").asText(), mine, mine ? editableText(value) : Optional.empty());
+        CommentRow comment = row(value, CommentRow.class);
+        boolean mine = mine(accountId, comment);
+        return new JiraDtos.Comment(comment.id().orElse(""), nonBlank(comment.parentId()), person(comment.author().orElse(NO_PERSON)),
+                markdown(siteUrl, value.path("body")).strip(), comment.created().orElse(""), comment.updated().orElse(""), mine,
+                mine ? editableText(value) : Optional.empty());
     }
 
     static boolean mine(Optional<String> accountId, JsonNode comment)
     {
-        return accountId.isPresent() && accountId.equals(text(comment.path("author"), "accountId"));
+        return mine(accountId, row(comment, CommentRow.class));
+    }
+
+    private static boolean mine(Optional<String> accountId, CommentRow comment)
+    {
+        return accountId.isPresent() && accountId.equals(comment.author().flatMap(PersonRow::accountId).filter(item -> !item.isBlank()));
     }
 
     /** The comment as composer text, only when saving that text back cannot drop formatting, links, a mention or a visibility restriction. */
@@ -265,6 +313,22 @@ final class JiraMapping
     static Optional<String> text(JsonNode value, String field)
     {
         return optional(value.path(field)).map(JsonNode::asText).filter(item -> !item.isBlank());
+    }
+
+    private static Optional<String> nonBlank(Optional<String> value)
+    {
+        return value.filter(item -> !item.isBlank());
+    }
+
+    /** A missing or non-object node reads as a row with nothing in it, as the field-by-field reads this replaced did. */
+    private static <T> T row(JsonNode value, Class<T> type)
+    {
+        try {
+            return ROWS.treeToValue(value.isObject() ? value : ROWS.createObjectNode(), type);
+        }
+        catch (JsonProcessingException failure) {
+            throw new IllegalArgumentException("Invalid Jira response", failure);
+        }
     }
 
     static List<JsonNode> nodes(JsonNode value)
@@ -487,4 +551,93 @@ final class JiraMapping
         return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
                 .replaceAll("([\\\\`*_\\[\\]#!+().~-])", "\\\\$1");
     }
+
+    private record IssueRow(Optional<String> id, Optional<String> key, @JsonProperty("fields") Optional<IssueFields> fieldValues)
+    {
+        IssueFields fields()
+        {
+            return fieldValues.orElse(NO_FIELDS);
+        }
+    }
+
+    /** The fields this projection reads; an issue, its parent and a related ticket each carry a subset. */
+    private record IssueFields(
+            Optional<String> summary,
+            Optional<IssueType> issuetype,
+            Optional<StatusRow> status,
+            Optional<PersonRow> assignee,
+            Optional<PersonRow> reporter,
+            List<String> labels,
+            Optional<ChoiceRow> priority,
+            Optional<IssueRow> parent,
+            List<IssueRow> subtasks,
+            Optional<String> updated,
+            Optional<String> duedate,
+            Optional<String> statuscategorychangedate,
+            Optional<String> resolutiondate)
+    {
+        private IssueFields
+        {
+            labels = Optional.ofNullable(labels).map(ImmutableList::copyOf).orElse(ImmutableList.of());
+            subtasks = Optional.ofNullable(subtasks).map(ImmutableList::copyOf).orElse(ImmutableList.of());
+        }
+
+        String typeName()
+        {
+            return issuetype.flatMap(IssueType::name).orElse("");
+        }
+    }
+
+    private record IssueType(Optional<String> name, Optional<Integer> hierarchyLevel) {}
+
+    private record StatusRow(Optional<String> id, Optional<String> name, Optional<StatusCategory> statusCategory) {}
+
+    private record StatusCategory(Optional<String> key) {}
+
+    private record PersonRow(Optional<String> accountId, Optional<String> displayName, Optional<AvatarUrls> avatarUrls) {}
+
+    private record AvatarUrls(
+            @JsonProperty("48x48") Optional<String> large,
+            @JsonProperty("32x32") Optional<String> medium,
+            @JsonProperty("24x24") Optional<String> small,
+            @JsonProperty("16x16") Optional<String> tiny)
+    {
+        Stream<Optional<String>> largestFirst()
+        {
+            return Stream.of(large, medium, small, tiny);
+        }
+    }
+
+    private record ChoiceRow(Optional<String> id, Optional<String> name, Optional<String> value)
+    {
+        JiraDtos.Choice choice()
+        {
+            return new JiraDtos.Choice(id.orElse(""), name.orElse(value.orElse("")));
+        }
+    }
+
+    private record LinkRow(Optional<String> id, Optional<LinkTypeRow> type, Optional<IssueRow> outwardIssue, Optional<IssueRow> inwardIssue)
+    {
+        String relation(Function<LinkTypeRow, Optional<String>> side)
+        {
+            return type.flatMap(side).orElse("");
+        }
+    }
+
+    private record LinkTypeRow(Optional<String> id, Optional<String> name, Optional<String> inward, Optional<String> outward) {}
+
+    private record FieldRow(Optional<String> name, Optional<Boolean> required, Optional<SchemaRow> schema, List<JsonNode> allowedValues)
+    {
+        private FieldRow
+        {
+            allowedValues = Optional.ofNullable(allowedValues).map(ImmutableList::copyOf).orElse(ImmutableList.of());
+        }
+    }
+
+    private record SchemaRow(Optional<String> type) {}
+
+    private record TransitionRow(Optional<String> id, Optional<String> name, Optional<StatusRow> to) {}
+
+    /** Jira returns parentId on replies, although its published comment schema omits the field. */
+    private record CommentRow(Optional<String> id, Optional<String> parentId, Optional<PersonRow> author, Optional<String> created, Optional<String> updated) {}
 }
