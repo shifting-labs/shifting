@@ -86,6 +86,7 @@ const bridge: Bridge = {
   findStoredPullRequest: invoke('prs:stored'),
   fetchAuthoredIssues: invoke('issues:authored'),
   fetchDone: invoke('done:list'),
+  makeStory: invoke('stories:make'),
   findStoredPullRequestDescription: invoke('prs:stored:description'),
   setPrMonitored: invoke('prs:monitor'),
   setPrAttentionHandled: invoke('prs:attention:handled'),

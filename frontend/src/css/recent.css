@@ -435,6 +435,8 @@
 .rc-day__list > * + .rc-row { border-top: 1px solid var(--border); }
 .rc-row:hover, .rc-row.is-open { background: light-dark(#f6f8fa, #2b2f37); }
 
+.rc-row.is-pickable { grid-template-columns: 16px 16px minmax(0, 1fr) auto; }
+.rc-row__pick { width: 14px; height: 14px; margin: 3px 0 0; accent-color: var(--fg-link); cursor: pointer; }
 .rc-row__icon { display: flex; padding-top: 2px; }
 .rc-row__icon.is-mine { color: var(--fg-purple); }
 .rc-row__icon.is-theirs, .rc-row__icon.is-success { color: var(--fg-success); }

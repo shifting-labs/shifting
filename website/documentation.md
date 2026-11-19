@@ -261,10 +261,18 @@ list uses no model. It never writes to GitHub or starts work on its own.
   drops it. Nothing is kept unless you keep it.
 - A pick in an area where you kept lessons shows the newest one, so you recall
   it before starting.
+- A story tells a larger piece of work as a page in that repository's
+  **Artifacts**. It has a dated timeline of what you told the agents, what you
+  decided when they asked, what you asked and learned, the lessons kept, the
+  reviews and fixes, and the merges, with what was done, achieved and learned.
+  A story is drafted when a change of effort 9 or more merges, when you
+  conclude an Epic, and when you choose **Make a story**. **Keep** or
+  **Discard** the draft, or ask in its conversation for a change.
 
 **Recent → Done** lists what you finished: pull requests merged or reviewed,
 issues closed, and tasks and work items done, over a day or a week. **Copy
-summary** takes it as stand-up notes with links.
+summary** takes it as stand-up notes with links. Tick finished rows and choose
+**Make a story** to have them told as one story.
 
 <a id="assistant"></a>
 

@@ -47,7 +47,7 @@ import static java.util.Objects.requireNonNull;
 public class Finishes
 {
     /** A change with this much effort keeps its story. */
-    static final int STORY = 9;
+    public static final int STORY = 9;
     private static final int FIRST_MERGE = 2;
 
     private final PullRequestStore pullRequests;

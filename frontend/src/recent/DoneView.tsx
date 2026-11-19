@@ -12,9 +12,10 @@
  * limitations under the License.
  */
 import { useEffect, useState } from 'react';
-import { Check, CircleCheck, ClipboardCheck, CloudOff, Copy, Eye, FileDiff, GitMerge, ListChecks, X, type LucideIcon } from 'lucide-react';
+import { BookOpen, Check, CircleCheck, ClipboardCheck, CloudOff, Copy, Eye, FileDiff, GitMerge, ListChecks, X, type LucideIcon } from 'lucide-react';
 import { clock, plural } from '@bytequay/ui/displayText';
 import Avatar from '../Avatar';
+import { openArtifact } from '../artifacts/ArtifactsPage';
 import { errorMessage } from '../errorMessage';
 import { doneSummary, type DoneGroup } from '../home/done';
 import { openTarget } from '../home/TodayList';
@@ -62,16 +63,25 @@ function doneTarget(item: DoneItemDto): AgendaTargetDto {
   return { kind, workspaceId: item.workspaceId, repo: item.repo, number: item.number, id: item.id, connectionId: null, cloudId: null };
 }
 
+/** The finished item a row names, as the backend's stories and gains name it: "owner/repo#12", or "task:{id}" and "work:{id}". */
+export function doneSubject(item: DoneItemDto): string {
+  return item.repo !== null && item.number !== null ? `${item.repo}#${item.number}` : `${item.kind === 'TASK_DONE' ? 'task' : 'work'}:${item.id ?? ''}`;
+}
+
 type Read = { key: string; activity: DoneActivityDto | null; error: string | null };
 
 /**
  * What the user finished over a span, read while Done shows and narrowed by Recent's search and workspace; Copy summary puts the span
- * on the clipboard as stand-up notes, and the copied text shows under the head until closed or the span changes.
+ * on the clipboard as stand-up notes, and the copied text shows under the head until closed or the span changes. Rows the user picks
+ * become one story page in Artifacts, opened once it is written.
  */
 export function useDone(active: boolean, query: string, workspace: string) {
   const [span, setSpanState] = useState<DoneSpan>('week');
   const [copied, setCopied] = useState(false);
   const [read, setRead] = useState<Read | null>(null);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [making, setMaking] = useState(false);
+  const [storyError, setStoryError] = useState<string | null>(null);
   const today = isoDay(new Date());
   const { from, to } = spanDays(span, today);
   const key = `${from}:${to}`;
@@ -93,7 +103,22 @@ export function useDone(active: boolean, query: string, workspace: string) {
     loading: shown === null,
     error: shown?.error ?? null,
     complete: shown?.activity?.complete !== false,
-    setSpan: (next: DoneSpan) => { setSpanState(next); setCopied(false); },
+    setSpan: (next: DoneSpan) => { setSpanState(next); setCopied(false); setPicked(new Set()); },
+    picked, making, storyError,
+    pick: (subject: string) => setPicked(current => {
+      const next = new Set(current);
+      if (!next.delete(subject)) next.add(subject);
+      return next;
+    }),
+    // The first picked row in the list leads the story and names it until the page does.
+    makeStory: () => {
+      setMaking(true);
+      setStoryError(null);
+      window.bridge.makeStory([...new Set(items.map(doneSubject))].filter(subject => picked.has(subject))).then(story => {
+        setPicked(new Set());
+        openArtifact(story.workspaceId, story.artifactId);
+      }, (failure: unknown) => setStoryError(errorMessage(failure))).finally(() => setMaking(false));
+    },
     copy: () => { void navigator.clipboard.writeText(summary); setCopied(true); },
     closeCopied: () => setCopied(false),
   };
@@ -127,6 +152,13 @@ export function DoneBar({ done }: { done: Done }) {
       )}
     </div>
     <span className="rc-filters__spacer" />
+    {done.picked.size > 0 && (
+      <button type="button" className="rc-primary" disabled={done.making}
+        title="Draft a story page in Artifacts from the picked work: its timeline, what you asked and decided, and what you learned"
+        onClick={done.makeStory}>
+        <BookOpen size={13} aria-hidden="true" />{done.making ? 'Writing the story…' : `Make a story (${done.picked.size})`}
+      </button>
+    )}
     <button type="button" className="rc-primary" disabled={done.items.length === 0} title={`Copy ${name.toLowerCase()} as stand-up notes with links`}
       onClick={done.copy}>
       {done.copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}{done.copied ? 'Copied' : 'Copy summary'}
@@ -149,6 +181,7 @@ export function DoneList({ done }: { done: Done }) {
         <pre className="rc-copied__text">{done.summary}</pre>
       </div>
     )}
+    {done.storyError !== null && <div className="rc-empty" role="alert">{done.storyError}</div>}
     {done.loading
       ? <div className="rc-foot" role="status"><span className="rc-spin" aria-hidden="true" />Loading what you finished…</div>
       : done.error !== null
@@ -162,7 +195,8 @@ export function DoneList({ done }: { done: Done }) {
               <section key={day} className="rc-day" aria-label={label}>
                 <div className="rc-day__head"><span className="rc-day__label">{label}</span><span className="rc-day__date">{date}</span><span className="rc-day__count">{rows.length}</span></div>
                 <div className="rc-day__list" role="list">
-                  {rows.map(item => <DoneRow key={`${item.kind}:${item.repo ?? ''}#${item.number ?? item.id ?? ''}:${item.at}`} item={item} />)}
+                  {rows.map(item => <DoneRow key={`${item.kind}:${item.repo ?? ''}#${item.number ?? item.id ?? ''}:${item.at}`} item={item}
+                    picked={done.picked.has(doneSubject(item))} onPick={() => done.pick(doneSubject(item))} />)}
                 </div>
               </section>
             );
@@ -170,18 +204,20 @@ export function DoneList({ done }: { done: Done }) {
   </>;
 }
 
-function DoneRow({ item }: { item: DoneItemDto }) {
+function DoneRow({ item, picked, onPick }: { item: DoneItemDto; picked: boolean; onPick: () => void }) {
   const { icon: Icon, tone, verb } = KINDS[item.kind];
   const repo = splitRepo(item.repo);
   const key = repo === null || item.number === null ? null : `${repo.name}#${item.number}`;
   return (
-    <div role="listitem" className="rc-row" tabIndex={0} title={`${verb || 'Merged'} ${item.title}${item.repo === null ? '' : ` · ${item.repo}#${item.number}`}`}
+    <div role="listitem" className="rc-row is-pickable" tabIndex={0} title={`${verb || 'Merged'} ${item.title}${item.repo === null ? '' : ` · ${item.repo}#${item.number}`}`}
       onClick={() => openTarget(doneTarget(item))}
       onKeyDown={event => {
         if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
         event.preventDefault();
         openTarget(doneTarget(item));
       }}>
+      <input type="checkbox" className="rc-row__pick" checked={picked} aria-label={`Pick ${item.title} for a story`} title="Pick for a story"
+        onClick={event => event.stopPropagation()} onChange={onPick} />
       <span className={`rc-row__icon is-${tone}`}><Icon size={16} aria-hidden="true" /></span>
       <span className="rc-row__main">
         <span className="rc-row__title">

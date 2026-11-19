@@ -16,6 +16,7 @@ package com.bytequay.app.service.epic;
 import com.bytequay.agent.core.store.AgentUnitOfWork;
 import com.bytequay.app.jira.JiraService;
 import com.bytequay.app.service.hosting.HostingIntegrations;
+import com.bytequay.app.story.StoryDrafter;
 import com.bytequay.app.workitem.WorkItemService;
 import com.bytequay.app.workspace.WorkspaceHostingRead;
 import com.bytequay.app.workspace.WorkspaceHostingService;
@@ -73,10 +74,12 @@ public class EpicService
     private final RepositoryIssueStore issues;
     private final WorkspaceStore workspaces;
     private final EpicBreakdowns breakdowns;
+    private final ObjectProvider<StoryDrafter> stories;
     private final Clock clock;
 
     public EpicService(EpicStore epics, EpicSources sources, WorkItemService work, IssueDevelopmentStore markers, WorkspaceHostingService hosting, HostingIntegrations integrations,
-            ObjectProvider<JiraService> jira, AgentUnitOfWork unitOfWork, RepositoryIssueStore issues, WorkspaceStore workspaces, EpicBreakdowns breakdowns, Clock clock)
+            ObjectProvider<JiraService> jira, AgentUnitOfWork unitOfWork, RepositoryIssueStore issues, WorkspaceStore workspaces, EpicBreakdowns breakdowns,
+            ObjectProvider<StoryDrafter> stories, Clock clock)
     {
         this.epics = requireNonNull(epics, "epics is null");
         this.sources = requireNonNull(sources, "sources is null");
@@ -89,6 +92,7 @@ public class EpicService
         this.issues = requireNonNull(issues, "issues is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.breakdowns = requireNonNull(breakdowns, "breakdowns is null");
+        this.stories = requireNonNull(stories, "stories is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -174,11 +178,14 @@ public class EpicService
         }));
     }
 
-    /** Records the outcome the user accepted once all the Epic's work is done; concluding it again changes nothing. */
+    /**
+     * Records the outcome the user accepted once all the Epic's work is done, and has its story drafted; concluding it again changes
+     * nothing.
+     */
     public EpicView conclude(String workspaceId, String epicId, String outcome)
     {
         sources.require(workspaceId, epicId);
-        return view(unitOfWork.execute(() -> {
+        EpicView concluded = view(unitOfWork.execute(() -> {
             Epic epic = current(workspaceId, epicId);
             if (epic.concludedAt().isPresent()) {
                 return epic;
@@ -188,6 +195,9 @@ public class EpicService
             epics.save(next);
             return next;
         }));
+        // After the transaction: the story's model call never holds the database.
+        stories.ifAvailable(drafter -> drafter.epicConcluded(workspaceId, epicId));
+        return concluded;
     }
 
     /** Asks the development model to propose work from the Epic's context; the proposals wait in its view. */

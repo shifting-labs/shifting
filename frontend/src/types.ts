@@ -2004,6 +2004,8 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   fetchAuthoredIssues: () => Promise<AuthoredIssueDto[]>;
   /** What the viewer finished between two local days, inclusive, as yyyy-MM-dd. */
   fetchDone: (from: string, to: string) => Promise<DoneActivityDto>;
+  /** Drafts one story page in Artifacts from finished items, such as "owner/repo#12", and says where it is kept. */
+  makeStory: (subjects: string[]) => Promise<{ workspaceId: string; artifactId: string }>;
   lookupPullRequest: (repo: string, number: number, route?: PullRequestRoute) => Promise<PullRequestDto>;
   /** The description a detail read cached, without reaching the provider or marking the PR viewed; null until one did. */
   findStoredPullRequestDescription: (repo: string, number: number, route?: PullRequestRoute) => Promise<{ body: string | null }>;

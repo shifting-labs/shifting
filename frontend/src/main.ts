@@ -1837,6 +1837,10 @@ function registerIpc(): void {
   ipcMain.handle('issues:authored', () => backendJson(`${backendBase()}/issues/authored`));
   ipcMain.handle('done:list', (_event, from: unknown, to: unknown) =>
     backendJson(`${backendBase()}/api/done?${new URLSearchParams({ from: String(from), to: String(to) })}`));
+  // One model call writes the page, which can take minutes; the button says so while it waits.
+  ipcMain.handle('stories:make', (_event, subjects: unknown) => backendJson(`${backendBase()}/api/stories`,
+    { ...jsonInit('POST', { subjects: Array.isArray(subjects) ? subjects.filter((subject): subject is string => typeof subject === 'string') : [] }, agentHeaders()),
+      signal: AbortSignal.timeout(5 * 60_000) }));
   ipcMain.handle('prs:stored', (_event, repo: string, number: number, route?: PullRequestRoute) =>
     backendJson(prUrl('/prs/stored', repo, number, {}, route)));
   ipcMain.handle('prs:lookup', (_event, repo: string, number: number, route?: PullRequestRoute) =>

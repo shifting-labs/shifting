@@ -752,6 +752,20 @@ edits or discards it. A kept lesson becomes a memory the user owns, scoped to
 the change's area, so agents receive it; a pick shows the newest kept memory of
 its area.
 
+A story tells a finished body of work: a change of story size once it merges,
+an Epic once the user concludes it, or finished items the user picks. Its facts
+come from stored rows only: the changes, the tasks behind them with the user's
+messages and the agents' answers from the task logs, the answers the user gave
+to agents' questions, which are kept with the approval for this, questions in
+the Assistant and Artifacts with their answers, memories, reviews, fixes and
+merges, each read within a bound and clipped. One text-only model call on the
+workspace's Development model writes the page, with no repository access and no
+tools. The page must pass the same rules as an agent's page, or a plain page
+built from the facts is kept instead. It is saved as a new Artifacts
+conversation with no turn behind it, in the workspace of the repository with
+most of the items, and shown in the same sandbox as any page; the story record
+on that conversation keeps its items and whether the user kept the draft.
+
 The Assistant reads this context through its context tool: areas, gains,
 growth, and the ledger's activity a page at a time.
 

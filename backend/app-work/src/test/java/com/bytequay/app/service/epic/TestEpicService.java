@@ -16,6 +16,7 @@ package com.bytequay.app.service.epic;
 import com.bytequay.agent.core.store.AgentUnitOfWork;
 import com.bytequay.app.jira.JiraService;
 import com.bytequay.app.service.hosting.HostingReadSession;
+import com.bytequay.app.story.StoryDrafter;
 import com.bytequay.app.workitem.WorkItemService;
 import com.bytequay.app.workspace.WorkspaceHostingRead;
 import com.bytequay.app.workspace.WorkspaceHostingService;
@@ -54,6 +55,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 import static com.bytequay.app.service.hosting.HostingIntegrationFixtures.integrations;
 import static com.bytequay.app.service.hosting.HostingIntegrationFixtures.issues;
@@ -63,6 +65,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -88,6 +91,9 @@ class TestEpicService
     private final JiraService jira = mock(JiraService.class);
     @SuppressWarnings("unchecked")
     private final ObjectProvider<JiraService> tickets = mock(ObjectProvider.class);
+    private final StoryDrafter drafter = mock(StoryDrafter.class);
+    @SuppressWarnings("unchecked")
+    private final ObjectProvider<StoryDrafter> stories = mock(ObjectProvider.class);
     private final AgentUnitOfWork transactions = new AgentUnitOfWork()
     {
         @Override
@@ -101,7 +107,17 @@ class TestEpicService
     private final EpicBreakdowns breakdowns = mock(EpicBreakdowns.class);
     private final EpicService service = new EpicService(records, sources, work, markers, hosting,
             integrations(issues(HostingProvider.GITHUB, children), issues(HostingProvider.GITLAB, children)), tickets, transactions, issues, workspaces, breakdowns,
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            stories, Clock.fixed(NOW, ZoneOffset.UTC));
+
+    @BeforeEach
+    @SuppressWarnings("unchecked")
+    void lendTheDrafter()
+    {
+        doAnswer(call -> {
+            ((Consumer<StoryDrafter>) call.getArgument(0)).accept(drafter);
+            return null;
+        }).when(stories).ifAvailable(any());
+    }
 
     @BeforeEach
     void setUp()
@@ -183,7 +199,10 @@ class TestEpicService
 
         doNothing().when(work).requireEpicDone("workspace", EPIC);
         assertThatThrownBy(() -> service.conclude("workspace", EPIC, " ")).isInstanceOf(IllegalArgumentException.class);
+        verify(drafter, never()).epicConcluded(any(), any());
         EpicView concluded = service.conclude("workspace", EPIC, "  Metadata caching shipped  ");
+        // A concluded Epic has its story drafted, once the outcome is saved.
+        verify(drafter).epicConcluded("workspace", EPIC);
         assertThat(concluded.concludedAt()).contains(NOW);
         assertThat(concluded.outcome()).isEqualTo("Metadata caching shipped");
         assertThat(service.conclude("workspace", EPIC, "Another wording")).as("concluding again changes nothing").isEqualTo(concluded);
