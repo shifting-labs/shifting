@@ -82,10 +82,12 @@ import static com.bytequay.agent.spi.ProviderApprovalRequest.QUESTION_TOOL;
 import static com.bytequay.app.config.AsyncConfig.IO_EXECUTOR;
 import static com.bytequay.app.utils.ContextText.clip;
 import static com.bytequay.app.utils.ContextText.unfence;
+import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
+import static java.util.Objects.requireNonNullElse;
 
 /** Durable task following and bounded interpretation, independent of every foreground provider session. */
 @Component
@@ -488,17 +490,7 @@ class AssistantFollowing
                 INSTRUCTIONS, "The Assistant could not read the result", Duration.ofMinutes(2));
         try {
             // Claude wraps its JSON in a Markdown code fence, as every other model answer read here allows.
-            Interpretation answer = mapper.readValue(unfence(answered), Interpretation.class);
-            if (answer.summary() == null || answer.summary().isBlank() || answer.summary().length() > 4000 || answer.attention() == null
-                    || answer.reason() == null || answer.reason().isBlank() || answer.reason().length() > 500 || answer.nextStep() == null) {
-                log.warn("The Assistant's assessment of task {} left out a required field", job.taskId());
-                return Optional.empty();
-            }
-            // An option is sent to the task word for word, so one that is empty, repeated or too long is left out rather than cut.
-            List<String> options = Optional.ofNullable(answer.options()).orElse(ImmutableList.of()).stream()
-                    .filter(option -> option != null && !option.isBlank()).map(String::strip).filter(option -> option.getBytes(UTF_8).length <= OPTION_BYTES)
-                    .distinct().limit(AssistantReport.MAXIMUM_OPTIONS).collect(toImmutableList());
-            return Optional.of(new Interpretation(answer.summary(), options, answer.attention(), answer.reason(), answer.nextStep(), answer.handBack()));
+            return Optional.of(mapper.readValue(unfence(answered), Interpretation.class));
         }
         catch (JsonProcessingException invalid) {
             log.warn("Could not read the Assistant's assessment of task {}: {}", job.taskId(), invalid.getOriginalMessage());
@@ -707,7 +699,21 @@ class AssistantFollowing
     private enum HandBack { NONE, PUSH, CLOSE, OTHER }
 
     /** The assessor's answer; an answer without handBack left nothing to the user. */
-    private record Interpretation(String summary, List<String> options, Attention attention, String reason, NextStep nextStep, HandBack handBack) {}
+    private record Interpretation(String summary, List<String> options, Attention attention, String reason, NextStep nextStep, HandBack handBack)
+    {
+        Interpretation
+        {
+            checkText(summary, "summary", 4000);
+            requireNonNull(attention, "attention is null");
+            checkText(reason, "reason", 500);
+            requireNonNull(nextStep, "nextStep is null");
+            // An option is sent to the task word for word, so one that is empty, repeated or too long is left out rather than cut.
+            options = Optional.ofNullable(options).orElse(ImmutableList.of()).stream()
+                    .filter(option -> option != null && !option.isBlank()).map(String::strip).filter(option -> option.getBytes(UTF_8).length <= OPTION_BYTES)
+                    .distinct().limit(AssistantReport.MAXIMUM_OPTIONS).collect(toImmutableList());
+            handBack = requireNonNullElse(handBack, HandBack.NONE);
+        }
+    }
 
     private record Snapshot(String taskId, String fingerprint, String line, AssistantReport report, boolean interpret) {}
 }

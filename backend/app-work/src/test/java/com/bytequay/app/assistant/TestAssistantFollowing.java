@@ -292,6 +292,15 @@ class TestAssistantFollowing
     }
 
     @Test
+    void leavesOutAnAssessmentWithoutItsAttention()
+    {
+        answering("{\"summary\":\"The observed checks passed.\",\"reason\":\"Delivery reflects the observed outcome.\",\"nextStep\":\"NONE\"}");
+        following.poll(conversations::add);
+        queued.removeFirst().run();
+        assertThat(conversations.items(CONVERSATION).getFirst().report().orElseThrow().assessment()).isEmpty();
+    }
+
+    @Test
     void discardsAnInterpretationWhenTheSourceChangesDuringInference()
     {
         following.poll(conversations::add);
