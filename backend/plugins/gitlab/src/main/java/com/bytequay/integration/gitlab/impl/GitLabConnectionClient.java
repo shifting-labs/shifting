@@ -57,11 +57,6 @@ public final class GitLabConnectionClient
     private final GitLabHttpClient http;
     private final GitLabRelease release;
 
-    public GitLabConnectionClient(HttpClient http, ObjectMapper mapper)
-    {
-        this(http, mapper, GitLabRelease.CURRENT);
-    }
-
     public GitLabConnectionClient(HttpClient http, ObjectMapper mapper, GitLabRelease release)
     {
         this.http = new GitLabHttpClient(http, mapper);

@@ -18,7 +18,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -184,18 +183,13 @@ class TestGitHubHarvestClient
     }
 
     @Test
-    void anOpenPullRequestHasNothingToLearnAndARateLimitStops()
+    void anOpenPullRequestHasNothingToLearn()
     {
         graphServer.expect(requestTo("https://api.github.test/graphql")).andRespond(withSuccess("""
                 {"data":{"repository":{"pullRequest":{"number":5,"title":"Open","url":"u","merged":false,"closedAt":null,
                   "reviewThreads":{"nodes":[]},"reviews":{"nodes":[]},"comments":{"nodes":[]}}}}}
                 """, MediaType.APPLICATION_JSON));
-        graphServer.expect(requestTo("https://api.github.test/graphql")).andRespond(withSuccess("""
-                {"errors":[{"type":"RATE_LIMITED","message":"API rate limit exceeded"}]}
-                """, MediaType.APPLICATION_JSON));
 
         assertThat(client.discussion("pat", REPOSITORY, 5)).isEqualTo(Optional.empty());
-        assertThatThrownBy(() -> client.discussion("pat", REPOSITORY, 6)).isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("rate limit");
     }
 }

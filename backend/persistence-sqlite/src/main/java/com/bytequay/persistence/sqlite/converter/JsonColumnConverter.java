@@ -21,9 +21,8 @@ import jakarta.persistence.AttributeConverter;
 /**
  * Base for the JPA attribute converters that persist a value as a JSON text
  * column. Every converter carried the same null/empty guards and try/catch
- * around {@link ObjectMapper}; subclasses now only declare the value type, the
- * human-readable label for error messages, and the values used when the column
- * or the value is empty.
+ * around {@link ObjectMapper}; subclasses now only declare the value type and
+ * the human-readable label for error messages.
  *
  * @param <T> the attribute type
  */
@@ -32,24 +31,20 @@ public abstract class JsonColumnConverter<T>
 {
     private final TypeReference<T> type;
     private final String label;
-    private final String emptyColumn;
-    private final T emptyValue;
     private final ObjectMapper mapper;
 
-    JsonColumnConverter(TypeReference<T> type, String label, String emptyColumn, T emptyValue, ObjectMapper mapper)
+    JsonColumnConverter(TypeReference<T> type, String label, ObjectMapper mapper)
     {
         this.type = type;
         this.label = label;
-        this.emptyColumn = emptyColumn;
-        this.emptyValue = emptyValue;
         this.mapper = mapper;
     }
 
     @Override
     public String convertToDatabaseColumn(T value)
     {
-        if (value == null || value.equals(emptyValue)) {
-            return emptyColumn;
+        if (value == null) {
+            return null;
         }
         try {
             return mapper.writeValueAsString(value);
@@ -63,7 +58,7 @@ public abstract class JsonColumnConverter<T>
     public T convertToEntityAttribute(String json)
     {
         if (json == null || json.isBlank()) {
-            return emptyValue;
+            return null;
         }
         try {
             return read(json);

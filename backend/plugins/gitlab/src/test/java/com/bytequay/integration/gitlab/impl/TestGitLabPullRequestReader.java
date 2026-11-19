@@ -551,7 +551,7 @@ class TestGitLabPullRequestReader
         HostingAccess unpersisted = new HostingAccess(new HostingServer(GITLAB, URI.create(base), URI.create(base + "/api/v4")), "secret-token");
         reply.set(new Reply(200, "{\"id\":123,\"username\":\"alice\",\"new_account_field\":true}", Optional.empty()));
 
-        assertThat(new GitLabConnectionClient(http, MAPPER).verify(unpersisted).login()).isEqualTo("alice");
+        assertThat(new GitLabConnectionClient(http, MAPPER, GitLabRelease.CURRENT).verify(unpersisted).login()).isEqualTo("alice");
         assertThat(requestedPath.get()).isEqualTo("/gitlab/api/v4/user");
     }
 
@@ -576,7 +576,7 @@ class TestGitLabPullRequestReader
     void readsVisibilityOfNestedProjects(String visibility, RepositoryVisibility expected)
     {
         reply.set(new Reply(200, "{\"visibility\":\"" + visibility + "\"}", Optional.empty()));
-        assertThat(new GitLabConnectionClient(http, MAPPER).visibility(access, "group/subgroup/repo")).isEqualTo(expected);
+        assertThat(new GitLabConnectionClient(http, MAPPER, GitLabRelease.CURRENT).visibility(access, "group/subgroup/repo")).isEqualTo(expected);
         assertThat(requestedPath.get()).isEqualTo("/gitlab/api/v4/projects/group%2Fsubgroup%2Frepo");
     }
 
@@ -588,7 +588,7 @@ class TestGitLabPullRequestReader
                  "http_url_to_repo":"%s/group/subgroup/repo.git","default_branch":"main","new_project_field":true}
                 """.formatted(base, base), Optional.empty()));
 
-        assertThat(new GitLabConnectionClient(http, MAPPER).findByPath(access, "group/subgroup/repo").remoteId()).isEqualTo("42");
+        assertThat(new GitLabConnectionClient(http, MAPPER, GitLabRelease.CURRENT).findByPath(access, "group/subgroup/repo").remoteId()).isEqualTo("42");
         assertThat(requestedPath.get()).isEqualTo("/gitlab/api/v4/projects/group%2Fsubgroup%2Frepo");
     }
 
@@ -603,7 +603,7 @@ class TestGitLabPullRequestReader
                   "http_url_to_repo":"%s/group/subgroup/repo.git","default_branch":"main"}]
                 """.formatted(base, base), Optional.empty()));
 
-        assertThat(new GitLabConnectionClient(http, MAPPER).search(access, query, 10)).singleElement().satisfies(found -> {
+        assertThat(new GitLabConnectionClient(http, MAPPER, GitLabRelease.CURRENT).search(access, query, 10)).singleElement().satisfies(found -> {
             assertThat(found.remoteId()).isEqualTo("42");
             assertThat(found.fullPath()).isEqualTo("group/subgroup/repo");
             assertThat(found.webUrl()).isEqualTo(repository.webUrl());
@@ -620,7 +620,7 @@ class TestGitLabPullRequestReader
                  "http_url_to_repo":"%s/group/subgroup/repo.git","default_branch":"main"}
                 """.formatted(base, base), Optional.empty()));
 
-        assertThat(new GitLabConnectionClient(http, MAPPER).search(access, "group/subgroup/repo", 30)).singleElement()
+        assertThat(new GitLabConnectionClient(http, MAPPER, GitLabRelease.CURRENT).search(access, "group/subgroup/repo", 30)).singleElement()
                 .satisfies(found -> assertThat(found.fullPath()).isEqualTo("group/subgroup/repo"));
         assertThat(requestedPath.get()).isEqualTo("/gitlab/api/v4/projects/group%2Fsubgroup%2Frepo");
     }
@@ -630,7 +630,7 @@ class TestGitLabPullRequestReader
     {
         reply.set(new Reply(404, "{}", Optional.empty()));
 
-        assertThatThrownBy(() -> new GitLabConnectionClient(http, MAPPER).search(access, "group/subgroup/re", 30))
+        assertThatThrownBy(() -> new GitLabConnectionClient(http, MAPPER, GitLabRelease.CURRENT).search(access, "group/subgroup/re", 30))
                 .isInstanceOfSatisfying(HostingFailure.class, failure -> assertThat(failure.kind()).isEqualTo(HostingFailure.Kind.MISSING_OR_INACCESSIBLE))
                 .hasMessageContaining("404");
         assertThat(requestedPath.get()).isEqualTo("/gitlab/api/v4/projects/group%2Fsubgroup%2Fre");
@@ -642,7 +642,7 @@ class TestGitLabPullRequestReader
     {
         reply.set(new Reply(403, "{}", Optional.empty()));
 
-        assertThatThrownBy(() -> new GitLabConnectionClient(http, MAPPER).search(access, query, 30))
+        assertThatThrownBy(() -> new GitLabConnectionClient(http, MAPPER, GitLabRelease.CURRENT).search(access, query, 30))
                 .isInstanceOfSatisfying(HostingFailure.class, failure -> assertThat(failure.kind()).isEqualTo(HostingFailure.Kind.FORBIDDEN));
     }
 
@@ -650,7 +650,7 @@ class TestGitLabPullRequestReader
     @ValueSource(ints = {0, 31})
     void validatesProjectSearchLimitBeforeSendingCredentials(int limit)
     {
-        assertThatThrownBy(() -> new GitLabConnectionClient(http, MAPPER).search(access, "project", limit)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new GitLabConnectionClient(http, MAPPER, GitLabRelease.CURRENT).search(access, "project", limit)).isInstanceOf(IllegalArgumentException.class);
         assertThat(requestedPath.get()).isNull();
     }
 
@@ -662,7 +662,7 @@ class TestGitLabPullRequestReader
                  "http_url_to_repo":"%s/new/group/project.git"}
                 """.formatted(base, base), Optional.empty()));
 
-        RemoteHostingRepository found = new GitLabConnectionClient(http, MAPPER).findById(access, "42");
+        RemoteHostingRepository found = new GitLabConnectionClient(http, MAPPER, GitLabRelease.CURRENT).findById(access, "42");
 
         assertThat(found.remoteId()).isEqualTo("42");
         assertThat(found.fullPath()).isEqualTo("new/group/project");
@@ -675,7 +675,7 @@ class TestGitLabPullRequestReader
     @ValueSource(strings = {"", "0", "-1", "+42", "042", "42.0", "42/other", "42?query", "9223372036854775808"})
     void rejectsInvalidProjectIdsBeforeSendingCredentials(String remoteId)
     {
-        assertThatThrownBy(() -> new GitLabConnectionClient(http, MAPPER).findById(access, remoteId)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new GitLabConnectionClient(http, MAPPER, GitLabRelease.CURRENT).findById(access, remoteId)).isInstanceOf(IllegalArgumentException.class);
         assertThat(requestedPath.get()).isNull();
     }
 
@@ -688,7 +688,7 @@ class TestGitLabPullRequestReader
                 {"id":%d,"path_with_namespace":"%s","web_url":"%s/%s","http_url_to_repo":"%s/%s.git"}
                 """.formatted(id, path, base, webPath, base, clonePath), Optional.empty()));
 
-        assertThatThrownBy(() -> new GitLabConnectionClient(http, MAPPER).findById(access, "42"))
+        assertThatThrownBy(() -> new GitLabConnectionClient(http, MAPPER, GitLabRelease.CURRENT).findById(access, "42"))
                 .isInstanceOfSatisfying(HostingFailure.class, failure -> assertThat(failure.kind()).isEqualTo(INVALID_RESPONSE)).hasNoCause();
     }
 
@@ -701,7 +701,7 @@ class TestGitLabPullRequestReader
                  "http_url_to_repo":"%s/group/subgroup/repo.git"}
                 """.formatted(otherBase.formatted(server.getAddress().getPort()), base), Optional.empty()));
 
-        assertThatThrownBy(() -> new GitLabConnectionClient(http, MAPPER).findById(access, "42"))
+        assertThatThrownBy(() -> new GitLabConnectionClient(http, MAPPER, GitLabRelease.CURRENT).findById(access, "42"))
                 .isInstanceOfSatisfying(HostingFailure.class, failure -> assertThat(failure.kind()).isEqualTo(INVALID_RESPONSE)).hasNoCause();
     }
 
@@ -717,7 +717,7 @@ class TestGitLabPullRequestReader
     {
         reply.set(new Reply(200, body, Optional.empty()));
 
-        assertThatThrownBy(() -> new GitLabConnectionClient(http, MAPPER).verify(access))
+        assertThatThrownBy(() -> new GitLabConnectionClient(http, MAPPER, GitLabRelease.CURRENT).verify(access))
                 .isInstanceOfSatisfying(HostingFailure.class, failure -> assertThat(failure.kind()).isEqualTo(INVALID_RESPONSE));
     }
 
@@ -729,7 +729,7 @@ class TestGitLabPullRequestReader
                  "http_url_to_repo":"%s/group/subgroup/repo.git","default_branch":false}
                 """.formatted(base, base), Optional.empty()));
 
-        assertThatThrownBy(() -> new GitLabConnectionClient(http, MAPPER).findByPath(access, "group/subgroup/repo"))
+        assertThatThrownBy(() -> new GitLabConnectionClient(http, MAPPER, GitLabRelease.CURRENT).findByPath(access, "group/subgroup/repo"))
                 .isInstanceOfSatisfying(HostingFailure.class, failure -> assertThat(failure.kind()).isEqualTo(INVALID_RESPONSE));
     }
 

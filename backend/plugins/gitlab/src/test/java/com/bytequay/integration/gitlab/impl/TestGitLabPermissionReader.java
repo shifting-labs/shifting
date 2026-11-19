@@ -72,7 +72,7 @@ class TestGitLabPermissionReader
         String base = "http://127.0.0.1:" + server.getAddress().getPort() + "/gitlab";
         access = new HostingAccess(new HostingServer(GITLAB, URI.create(base), URI.create(base + "/api/v4")), "secret_token");
         http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
-        client = new GitLabConnectionClient(http, new ObjectMapper());
+        client = new GitLabConnectionClient(http, new ObjectMapper(), GitLabRelease.CURRENT);
     }
 
     @AfterEach

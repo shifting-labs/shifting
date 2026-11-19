@@ -84,7 +84,7 @@ class TestGitLabConnectionClient
                  {"action_name":"accepted","created_at":"2025-11-14T23:00:00.000Z"}]
                 """);
 
-        Optional<HostingContributions> contributions = new GitLabConnectionClient(http, new ObjectMapper())
+        Optional<HostingContributions> contributions = new GitLabConnectionClient(http, new ObjectMapper(), GitLabRelease.CURRENT)
                 .contributions(access, LocalDate.of(2025, 11, 15), ZoneOffset.ofHours(2));
 
         assertThat(contributions).contains(new HostingContributions("viewer", "https://gitlab.example.com/a.png", "https://gitlab.example.com/viewer",

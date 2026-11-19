@@ -90,11 +90,6 @@ public final class GitLabPullRequestContentReader
     private final GitLabDiffs diffs;
     private final GitLabPullRequestCi ci;
 
-    public GitLabPullRequestContentReader(HttpClient http, ObjectMapper mapper)
-    {
-        this(http, mapper, GitLabRelease.CURRENT);
-    }
-
     public GitLabPullRequestContentReader(HttpClient http, ObjectMapper mapper, GitLabRelease release)
     {
         this.http = new GitLabHttpClient(http, mapper);

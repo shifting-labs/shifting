@@ -50,12 +50,6 @@ public class AgentRulesController
         return rules.list();
     }
 
-    @GetMapping("/runs")
-    public List<RuleRun> recentRuns()
-    {
-        return rules.recentRuns();
-    }
-
     @GetMapping("/{id}/runs")
     public List<RuleRun> record(@PathVariable String id)
     {

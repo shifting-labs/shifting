@@ -82,7 +82,7 @@ class TestGitLabIssueClient
         access = new HostingAccess(new HostingInstance(1, GITLAB, URI.create(base), URI.create(base + "/api/v4")), "selected-token");
         repository = new HostingRepository(900, 1, "42", "group/subgroup/repo", URI.create(base + "/group/subgroup/repo"),
                 URI.create(base + "/group/subgroup/repo.git"), Optional.empty(), Optional.of("main"));
-        client = new GitLabIssueClient(http, MAPPER);
+        client = new GitLabIssueClient(http, MAPPER, GitLabRelease.CURRENT);
         replies.put("GET /gitlab/api/v4/projects/42/issues/7", new Reply(200, issue("opened"), false));
     }
 

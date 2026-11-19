@@ -33,7 +33,6 @@ import com.google.common.collect.ImmutableSet;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.net.URI;
 import java.time.Instant;
@@ -57,9 +56,6 @@ class TestSqlitePullRequestWorkspaceScope
 
     @Autowired
     private SqlitePullRequestStore store;
-
-    @Autowired
-    private JdbcTemplate jdbc;
 
     @Autowired
     private EntityManager entityManager;

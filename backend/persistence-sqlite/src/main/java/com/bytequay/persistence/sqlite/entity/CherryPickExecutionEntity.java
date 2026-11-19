@@ -28,7 +28,6 @@ import com.bytequay.core.cherrypick.CherryPickItem;
 import com.bytequay.core.cherrypick.CherryPickLifecycle;
 import com.bytequay.core.domain.RepoRef;
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.google.common.collect.ImmutableList;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -269,17 +268,12 @@ public class CherryPickExecutionEntity
                 Optional.ofNullable(finishReason),
                 Optional.ofNullable(summary),
                 decodeJournal(journalJson),
-                decodeItems(itemsJson),
+                CHERRY_PICK.read(itemsJson, ITEMS, "cherry-pick items"),
                 decodeLifecycle(lifecycleJson, initialTargetSha),
                 version,
                 createdAt,
                 updatedAt,
                 Optional.ofNullable(terminalAt));
-    }
-
-    private static List<CherryPickItem> decodeItems(String json)
-    {
-        return json == null || json.isBlank() ? ImmutableList.of() : ImmutableList.copyOf(CHERRY_PICK.read(json, ITEMS, "cherry-pick items"));
     }
 
     /** Rows saved before executions delivered themselves stop after applying, as they did then. */

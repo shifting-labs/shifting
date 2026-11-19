@@ -104,7 +104,7 @@ class TestGitLabPullRequestContentReader
         repository = new HostingRepository(2, 1, "42", "group/nested/repo", URI.create(base + "/group/nested/repo"),
                 URI.create(base + "/group/nested/repo.git"), Optional.empty(), Optional.of("main"));
         http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
-        reader = new GitLabPullRequestContentReader(http, new ObjectMapper());
+        reader = new GitLabPullRequestContentReader(http, new ObjectMapper(), GitLabRelease.CURRENT);
     }
 
     private HostingTarget target()

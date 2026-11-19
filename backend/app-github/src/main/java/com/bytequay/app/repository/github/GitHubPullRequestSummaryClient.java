@@ -279,9 +279,6 @@ public class GitHubPullRequestSummaryClient
     {
         Set<String> failed = new HashSet<>();
         for (JsonNode error : response.path("errors")) {
-            if ("RATE_LIMITED".equals(error.path("type").asText())) {
-                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "GitHub GraphQL rate limit reached");
-            }
             String alias = error.path("path").path(0).textValue();
             if (alias == null) {
                 throw incomplete("GraphQL request failed");

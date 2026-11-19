@@ -92,7 +92,7 @@ class TestGitLabPullRequestCi
         repository = new HostingRepository(2, 1, "42", "group/project", URI.create(base + "/group/project"),
                 URI.create(base + "/group/project.git"), Optional.empty(), Optional.of("main"));
         http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
-        ci = new GitLabPullRequestCi(http, new ObjectMapper());
+        ci = new GitLabPullRequestCi(http, new ObjectMapper(), GitLabRelease.CURRENT);
         legacy = new GitLabPullRequestCi(http, new ObjectMapper(), GitLabRelease.LEGACY);
     }
 

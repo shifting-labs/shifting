@@ -76,11 +76,6 @@ public final class GitLabPullRequestCi
     private final GitLabHttpClient http;
     private final GitLabPipelineFailures failures;
 
-    public GitLabPullRequestCi(HttpClient http, ObjectMapper mapper)
-    {
-        this(http, mapper, GitLabRelease.CURRENT);
-    }
-
     public GitLabPullRequestCi(HttpClient http, ObjectMapper mapper, GitLabRelease release)
     {
         this(new GitLabHttpClient(http, mapper), release);

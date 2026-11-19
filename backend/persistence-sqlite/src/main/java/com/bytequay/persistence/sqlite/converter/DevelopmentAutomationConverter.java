@@ -42,6 +42,6 @@ public class DevelopmentAutomationConverter
 
     DevelopmentAutomationConverter()
     {
-        super(new TypeReference<>() {}, "development automation", null, null, MAPPER);
+        super(new TypeReference<>() {}, "development automation", MAPPER);
     }
 }

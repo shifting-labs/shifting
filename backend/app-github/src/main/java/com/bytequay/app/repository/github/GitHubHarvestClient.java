@@ -219,9 +219,6 @@ public class GitHubHarvestClient
         JsonNode response = requireBody(translating(() -> graphql(graphQlRestClient, pat, query,
                 ImmutableMap.of("owner", repository.owner(), "repo", repository.repo(), "number", number)).body(JsonNode.class)), "GitHub returned no pull request");
         for (JsonNode error : response.path("errors")) {
-            if ("RATE_LIMITED".equals(error.path("type").asText())) {
-                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "GitHub GraphQL rate limit reached");
-            }
             if (!"NOT_FOUND".equals(error.path("type").asText())) {
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub could not read pull request #" + number);
             }

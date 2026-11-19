@@ -24,9 +24,7 @@ import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.http.client.MockClientHttpRequest;
 import org.springframework.web.server.ResponseStatusException;
@@ -347,23 +345,6 @@ class TestGitHubPullRequestSummaryClient
                 """, MediaType.APPLICATION_JSON));
         assertThatThrownBy(() -> client.fetchSummaries("pat", ImmutableList.of(REF), "viewer"))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("GraphQL request failed");
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void rateLimitedGraphQlResponsesStopBeforeTheNextBatch(boolean includesData)
-    {
-        ObjectNode response = MAPPER.createObjectNode();
-        if (includesData) {
-            response.putNull("data");
-        }
-        response.putArray("errors").addObject().put("type", "RATE_LIMITED").put("message", "Rate limit exceeded")
-                .putArray("path").add("r0").add("pullRequest");
-        graphServer.expect(requestTo(ENDPOINT)).andRespond(withSuccess(response.toString(), MediaType.APPLICATION_JSON));
-        List<PullRequestRef> refs = IntStream.rangeClosed(1, 6).mapToObj(number -> PullRequestRef.of("owner", "repo", number)).toList();
-
-        assertThatThrownBy(() -> client.fetchSummaries("pat", refs, "viewer"))
-                .isInstanceOfSatisfying(ResponseStatusException.class, failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS));
     }
 
     @Test

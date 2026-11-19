@@ -98,7 +98,7 @@ class TestGitLabPullRequestWriter
         repository = new HostingRepository(2, 1, "42", "group/nested/repo", URI.create(base + "/group/nested/repo"),
                 URI.create(base + "/group/nested/repo.git"), Optional.empty(), Optional.of("main"));
         http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
-        writer = new GitLabPullRequestWriter(http, mapper);
+        writer = new GitLabPullRequestWriter(http, mapper, GitLabRelease.CURRENT);
     }
 
     private HostingTarget target()

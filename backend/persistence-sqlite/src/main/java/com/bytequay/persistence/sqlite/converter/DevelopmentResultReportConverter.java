@@ -34,7 +34,7 @@ public class DevelopmentResultReportConverter
 
     DevelopmentResultReportConverter()
     {
-        super(new TypeReference<>() {}, "development readiness", null, null, MAPPER);
+        super(new TypeReference<>() {}, "development readiness", MAPPER);
     }
 
     @Override

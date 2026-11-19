@@ -28,6 +28,6 @@ public class WorkItemConverter
 
     WorkItemConverter()
     {
-        super(new TypeReference<>() {}, "work item", null, null, MAPPER);
+        super(new TypeReference<>() {}, "work item", MAPPER);
     }
 }

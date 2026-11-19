@@ -73,11 +73,6 @@ public final class GitLabPullRequestWriter
     private final GitLabDiffs diffs;
     private final GitLabPullRequestCi ci;
 
-    public GitLabPullRequestWriter(HttpClient http, ObjectMapper mapper)
-    {
-        this(http, mapper, GitLabRelease.CURRENT);
-    }
-
     public GitLabPullRequestWriter(HttpClient http, ObjectMapper mapper, GitLabRelease release)
     {
         this.http = new GitLabHttpClient(http, mapper);

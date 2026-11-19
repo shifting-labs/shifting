@@ -87,11 +87,6 @@ public final class GitLabIssueClient
     private final GitLabHttpClient http;
     private final GitLabRelease release;
 
-    public GitLabIssueClient(HttpClient http, ObjectMapper mapper)
-    {
-        this(http, mapper, GitLabRelease.CURRENT);
-    }
-
     public GitLabIssueClient(HttpClient http, ObjectMapper mapper, GitLabRelease release)
     {
         this.http = new GitLabHttpClient(http, mapper);
