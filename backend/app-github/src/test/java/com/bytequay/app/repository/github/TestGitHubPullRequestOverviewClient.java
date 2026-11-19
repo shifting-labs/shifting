@@ -498,6 +498,22 @@ class TestGitHubPullRequestOverviewClient
     }
 
     @Test
+    void failsReviewThreadsWhenGraphQlAnswersWithErrors()
+    {
+        server.expect(requestTo("https://api.github.test/repos/owner/repo/pulls/42/comments?per_page=100&page=1"))
+                .andRespond(withSuccess("""
+                        [{"id":1,"path":"a.txt","body":"Comment","created_at":"2026-08-20T10:00:00Z","user":{"login":"alice"}}]
+                        """, MediaType.APPLICATION_JSON));
+        graphServer.expect(requestTo("https://api.github.test/graphql"))
+                .andRespond(withSuccess("""
+                        {"data":null,"errors":[{"message":"Something went wrong"}]}
+                        """, MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> client.fetchPrReviewThreads("pat", PULL_REQUEST))
+                .isInstanceOfSatisfying(ResponseStatusException.class, failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY));
+    }
+
+    @Test
     void loadsReviewCommentsAndThreadLocationsAcrossPages()
     {
         String comments = IntStream.rangeClosed(1, 100)

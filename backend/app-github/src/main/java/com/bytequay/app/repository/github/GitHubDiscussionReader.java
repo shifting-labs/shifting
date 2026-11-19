@@ -159,7 +159,7 @@ final class GitHubDiscussionReader
                             : event)
                     .collect(toImmutableList());
         }
-        catch (RestClientResponseException ignored) {
+        catch (RestClientResponseException | ResponseStatusException ignored) {
             return timeline;
         }
     }
@@ -205,10 +205,12 @@ final class GitHubDiscussionReader
      * posts {@code query} with {owner, repo, number, after} variables, hands
      * each response to {@code page}, and follows {@code endCursor} until the
      * last page or a 50-page safety cap. {@code page} returns the
-     * connection's page info, or null to stop. GitHub errors propagate raw
-     * so each caller keeps its own translation or fallback policy.
+     * connection's page info, or null to stop. An answer carrying GraphQL
+     * errors fails with 502, since its data may be partial; other GitHub
+     * errors propagate raw so each caller keeps its own translation or
+     * fallback policy.
      */
-    private <R> void forEachGraphQlPage(String pat, PullRequestRef pr, String query, Class<R> responseType, Function<R, GitHubReviewThreadsResponse.PageInfo> page)
+    private <R extends GitHubApiSupport.GraphQlReply> void forEachGraphQlPage(String pat, PullRequestRef pr, String query, Class<R> responseType, Function<R, GitHubReviewThreadsResponse.PageInfo> page)
     {
         String cursor = null;
         for (int i = 0; i < 50; i++) {
@@ -219,6 +221,10 @@ final class GitHubDiscussionReader
             variables.put("after", cursor);
             R response = graphql(graphQlRestClient, pat, query, variables)
                     .body(responseType);
+            if (response != null && response.errors() != null && !response.errors().isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub could not read pull request #" + pr.number() + ": "
+                        + response.errors().getFirst().path("message").asText());
+            }
             GitHubReviewThreadsResponse.PageInfo pageInfo = page.apply(response);
             if (pageInfo == null || !pageInfo.hasNextPage() || pageInfo.endCursor() == null) {
                 break;
@@ -711,7 +717,8 @@ final class GitHubDiscussionReader
             @JsonProperty("node_id") String nodeId,
             GitHubReactions reactions) {}
 
-    private record GitHubReviewsResponse(Data data)
+    private record GitHubReviewsResponse(Data data, List<JsonNode> errors)
+            implements GitHubApiSupport.GraphQlReply
     {
         public record Data(Repository repository) {}
 

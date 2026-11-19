@@ -30,6 +30,7 @@ import org.springframework.web.util.UriBuilder;
 
 import java.io.IOException;
 import java.net.URI;
+import java.util.List;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -98,6 +99,12 @@ final class GitHubApiSupport
     static RestClient.ResponseSpec send(RestClient client, HttpMethod method, String pat, Object body, String uri, Object... uriVariables)
     {
         return client.method(method).uri(uri, uriVariables).header("Authorization", authorization(pat)).contentType(MediaType.APPLICATION_JSON).body(body).retrieve();
+    }
+
+    /** A decoded GraphQL answer. GitHub can answer 200 with errors beside partial or null data. */
+    interface GraphQlReply
+    {
+        List<JsonNode> errors();
     }
 
     /** Posts one GraphQL document with its variables; the caller decodes the response. */

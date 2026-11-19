@@ -13,9 +13,12 @@
  */
 package com.bytequay.app.repository.github;
 
+import com.fasterxml.jackson.databind.JsonNode;
+
 import java.util.List;
 
-public record GitHubReviewThreadsResponse(Data data)
+public record GitHubReviewThreadsResponse(Data data, List<JsonNode> errors)
+        implements GitHubApiSupport.GraphQlReply
 {
     public record Data(Repository repository) {}
 
