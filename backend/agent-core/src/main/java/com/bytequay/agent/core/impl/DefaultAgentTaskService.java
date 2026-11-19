@@ -190,10 +190,7 @@ public final class DefaultAgentTaskService
     public AgentTask updateDefaults(UpdateAgentTaskDefaultsCommand command)
     {
         requireNonNull(command, "command is null");
-        AgentTask task = get(command.taskId());
-        if (task.version() != command.expectedVersion()) {
-            throw new AgentConflictException("Task version changed: " + task.id());
-        }
+        AgentTask task = get(command.taskId()).requireVersion(command.expectedVersion());
         var lane = command.defaults().laneId().orElse(task.laneId());
         lanes.checkWorkspaceAccess(lane, task.workspaceId());
         lanes.require(lane, AgentSetup.NONE);
@@ -204,10 +201,7 @@ public final class DefaultAgentTaskService
     public AgentTask rename(RenameAgentTaskCommand command)
     {
         requireNonNull(command, "command is null");
-        AgentTask task = get(command.taskId());
-        if (task.version() != command.expectedVersion()) {
-            throw new AgentConflictException("Task version changed: " + task.id());
-        }
+        AgentTask task = get(command.taskId()).requireVersion(command.expectedVersion());
         return taskStore.update(task.withTitle(command.title().strip(), TitleSource.USER, Instant.now(clock)));
     }
 
@@ -215,10 +209,7 @@ public final class DefaultAgentTaskService
     public AgentTask archive(ArchiveAgentTaskCommand command)
     {
         requireNonNull(command, "command is null");
-        AgentTask task = get(command.taskId());
-        if (task.version() != command.expectedVersion()) {
-            throw new AgentConflictException("Task version changed: " + task.id());
-        }
+        AgentTask task = get(command.taskId()).requireVersion(command.expectedVersion());
         return taskStore.update(task.withArchived(command.archived(), Instant.now(clock)));
     }
 

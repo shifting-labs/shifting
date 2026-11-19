@@ -300,11 +300,7 @@ public final class DefaultAgentTurnService
             }
             requireUnusedKey(command.taskId(), command.idempotencyKey());
 
-            command.expectedTaskVersion().ifPresent(expectedVersion -> {
-                if (taskStore.require(command.taskId()).version() != expectedVersion) {
-                    throw new AgentConflictException("Task version changed: " + command.taskId());
-                }
-            });
+            command.expectedTaskVersion().ifPresent(expectedVersion -> taskStore.require(command.taskId()).requireVersion(expectedVersion));
             // Recovery may update the saved branch; the caller's version describes the task before that internal repair.
             AgentTask task = requireStartableTask(command);
             timing("turn.preflight.end", command.taskId(), "-");
@@ -424,9 +420,7 @@ public final class DefaultAgentTurnService
         requireNonNull(action, "action is null");
         runtimeRegistry.retireIdleSessions(taskId, true);
         synchronized (runtimeRegistry.taskLock(taskId)) {
-            if (taskStore.require(taskId).version() != expectedVersion) {
-                throw new AgentConflictException("Task version changed: " + taskId);
-            }
+            taskStore.require(taskId).requireVersion(expectedVersion);
             runtimeRegistry.requireStoppedSession(taskId);
             // As for Send, a verified branch repair may advance the version while this lock excludes other writers.
             AgentTask task = requireStartableTaskWithoutReadiness(taskId);
@@ -1161,9 +1155,7 @@ public final class DefaultAgentTurnService
                 throw new AgentConflictException("Task cannot queue input in state " + task.state());
             }
             requireNoDevelopmentContinuation(task);
-            if (task.version() != command.expectedVersion()) {
-                throw new AgentConflictException("Task version changed: " + task.id());
-            }
+            task.requireVersion(command.expectedVersion());
             // A queue is later work behind the task's own active turn, or behind a review holding the shared working copy, which
             // starts it when its run ends. Accepting one behind anything else would leave an idle QUEUED row with nothing to start it.
             Optional<WorktreeMutationClaim> claim = task.worktreeMutationClaim();

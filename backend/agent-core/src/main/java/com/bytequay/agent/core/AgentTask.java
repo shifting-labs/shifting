@@ -326,6 +326,15 @@ public record AgentTask(
         return updated(updatedAt).version(updatedVersion).build();
     }
 
+    /** This task, or an {@link AgentConflictException} when it changed since the caller read {@code expectedVersion}. */
+    public AgentTask requireVersion(long expectedVersion)
+    {
+        if (version != expectedVersion) {
+            throw new AgentConflictException("Task version changed: " + id);
+        }
+        return this;
+    }
+
     /** Records a verified local branch rename without changing checkout ownership. */
     public boolean ownsWorktree()
     {
