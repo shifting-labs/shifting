@@ -148,7 +148,11 @@ public final class RebaseSequencerDriver
             return unsafe("", "Cannot read HEAD: " + headResult.output().strip());
         }
         String head = headResult.output().strip();
-        Set<String> openMarkers = git.openMarkers(worktree, GitCommandRunner.OPERATION_MARKERS);
+        Optional<Set<String>> markers = git.openMarkers(worktree, GitCommandRunner.OPERATION_MARKERS);
+        if (markers.isEmpty()) {
+            return unsafe(head, "Cannot read the Git operation state");
+        }
+        Set<String> openMarkers = markers.orElseThrow();
         String status = git.run(worktree, "status", "--porcelain=v1", "--untracked-files=all").output();
         List<ConflictedPath> conflicts = git.conflicts(worktree);
 

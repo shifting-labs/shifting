@@ -118,6 +118,7 @@ class TestGitCommandRunner
         Path plain = Files.createDirectories(temporaryDirectory.resolve("plain"));
 
         assertThat(GIT.gitPaths(plain, ImmutableList.of("MERGE_HEAD"))).isEmpty();
+        assertThat(GIT.openMarkers(plain, ImmutableList.of("MERGE_HEAD"))).isEmpty();
     }
 
     @Test

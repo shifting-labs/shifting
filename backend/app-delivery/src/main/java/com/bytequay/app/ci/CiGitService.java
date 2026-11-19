@@ -292,7 +292,7 @@ public class CiGitService
         if (!unmerged.isEmpty()) {
             throw problem("Git has unresolved index entries:\n" + unmerged);
         }
-        List<String> states = ImmutableList.of("MERGE_HEAD", "CHERRY_PICK_HEAD", "rebase-merge", "rebase-apply", "sequencer");
+        List<String> states = ImmutableList.of("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "sequencer");
         List<Path> statePaths = runner.gitPaths(worktree, states);
         if (statePaths.size() != states.size()) {
             throw problem("Git could not report its operation state");

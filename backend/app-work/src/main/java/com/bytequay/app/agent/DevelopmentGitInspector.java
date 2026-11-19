@@ -94,8 +94,8 @@ public class DevelopmentGitInspector
     /** The Git operation left open in the task's worktree, named for the user, such as "cherry-pick"; a generic name once its marker is gone. */
     public String openOperation(TaskWorktree worktree)
     {
-        return git.openMarkers(worktree.canonicalWorktree(), OPEN_OPERATIONS.keySet().asList()).stream()
-                .findFirst()
+        return git.openMarkers(worktree.canonicalWorktree(), OPEN_OPERATIONS.keySet().asList())
+                .flatMap(open -> open.stream().findFirst())
                 .map(OPEN_OPERATIONS::get)
                 .orElse("Git operation");
     }

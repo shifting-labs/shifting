@@ -260,17 +260,23 @@ public class GitCommandRunner
                 .collect(toImmutableList());
     }
 
-    /** Returns the requested {@code --git-path} markers that currently exist, in request order. */
-    public Set<String> openMarkers(Path worktree, List<String> markers)
+    /**
+     * Returns the requested {@code --git-path} markers that currently exist, in request order,
+     * or empty when Git cannot say where they live. Callers must treat empty as unsafe.
+     */
+    public Optional<Set<String>> openMarkers(Path worktree, List<String> markers)
     {
         List<Path> paths = gitPaths(worktree, markers);
+        if (paths.isEmpty()) {
+            return Optional.empty();
+        }
         Set<String> open = new LinkedHashSet<>();
         for (int marker = 0; marker < paths.size(); marker++) {
             if (Files.exists(paths.get(marker))) {
                 open.add(markers.get(marker));
             }
         }
-        return open;
+        return Optional.of(open);
     }
 
     /**

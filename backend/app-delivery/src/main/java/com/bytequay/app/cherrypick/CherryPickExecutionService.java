@@ -489,7 +489,7 @@ public class CherryPickExecutionService
         if (!git.run(worktree, "ls-files", "-u").output().isBlank()) {
             return true;
         }
-        return !git.openMarkers(worktree, GitCommandRunner.OPERATION_MARKERS).isEmpty();
+        return git.openMarkers(worktree, GitCommandRunner.OPERATION_MARKERS).map(open -> !open.isEmpty()).orElse(true);
     }
 
     private CherryPickExecution pause(CherryPickExecution execution, PauseReason reason, String diagnostics)

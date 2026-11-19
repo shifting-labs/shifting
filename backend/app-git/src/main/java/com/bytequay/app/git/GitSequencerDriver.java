@@ -46,11 +46,6 @@ import static java.util.Objects.requireNonNull;
 @Component
 public final class GitSequencerDriver
 {
-    private static final List<String> MARKERS = ImmutableList.<String>builder()
-            .addAll(GitCommandRunner.OPERATION_MARKERS)
-            .add("sequencer")
-            .build();
-
     private final GitCommandRunner git;
 
     public GitSequencerDriver(GitCommandRunner git)
@@ -153,7 +148,13 @@ public final class GitSequencerDriver
         String head = headResult.output().strip();
 
         Optional<String> cherryPickHead = git.markerCommit(worktree, "CHERRY_PICK_HEAD");
-        Set<String> openMarkers = openMarkers(worktree);
+        // The sequencer directory can outlive a completed operation until the next
+        // command clears it, so it is not a marker of open work.
+        Optional<Set<String>> markers = git.openMarkers(worktree, GitCommandRunner.OPERATION_MARKERS);
+        if (markers.isEmpty()) {
+            return unsafe(head, "Cannot read the Git operation state");
+        }
+        Set<String> openMarkers = markers.orElseThrow();
         List<ConflictedPath> conflicts = git.conflicts(worktree);
         boolean dirty = !git.run(worktree, "status", "--porcelain=v1", "--untracked-files=all")
                 .output().isBlank();
@@ -172,17 +173,5 @@ public final class GitSequencerDriver
             return new SequenceState(Kind.STOPPED_EMPTY, head, cherryPickHead, ImmutableList.of(), "");
         }
         return new SequenceState(Kind.STOPPED_RESOLVED, head, cherryPickHead, ImmutableList.of(), "");
-    }
-
-    private Set<String> openMarkers(Path worktree)
-    {
-        Set<String> open = git.openMarkers(worktree, MARKERS);
-        // The sequencer directory can outlive a completed operation until the next
-        // command clears it, so on its own it does not mean work is open.
-        if (open.equals(ImmutableSet.of("sequencer"))) {
-            return ImmutableSet.of();
-        }
-        open.remove("sequencer");
-        return open;
     }
 }

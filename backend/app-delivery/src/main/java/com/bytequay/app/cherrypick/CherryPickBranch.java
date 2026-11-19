@@ -240,7 +240,7 @@ final class CherryPickBranch
     boolean clean(Path worktree)
     {
         GitCommandRunner.Result status = git.run(worktree, "status", "--porcelain=v1", "--untracked-files=all");
-        return status.successful() && status.output().isBlank() && git.openMarkers(worktree, GitCommandRunner.OPERATION_MARKERS).isEmpty();
+        return status.successful() && status.output().isBlank() && git.openMarkers(worktree, GitCommandRunner.OPERATION_MARKERS).map(Set::isEmpty).orElse(false);
     }
 
     static List<String> appliedSources(CherryPickExecution execution)
