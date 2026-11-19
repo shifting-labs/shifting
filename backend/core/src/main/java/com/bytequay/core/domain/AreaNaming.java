@@ -41,8 +41,7 @@ public record AreaNaming(LocalDate day, Instant at, Optional<String> summary, Ma
         requireNonNull(at, "at is null");
         checkOptionalText(summary, "summary", 300);
         names = ImmutableMap.copyOf(names);
-        // A naming kept before proposals existed has none.
-        explore = explore == null ? ImmutableList.of() : ImmutableList.copyOf(explore);
+        explore = ImmutableList.copyOf(explore);
     }
 
     /**

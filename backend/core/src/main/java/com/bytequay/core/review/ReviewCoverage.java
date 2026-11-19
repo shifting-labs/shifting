@@ -26,7 +26,7 @@ public record ReviewCoverage(boolean complete, List<String> omissions, List<Stri
     public ReviewCoverage
     {
         omissions = ImmutableList.copyOf(omissions);
-        warnings = warnings == null ? ImmutableList.of() : ImmutableList.copyOf(warnings);
+        warnings = ImmutableList.copyOf(warnings);
         requireNonNull(recordedAt, "recordedAt is null");
     }
 }

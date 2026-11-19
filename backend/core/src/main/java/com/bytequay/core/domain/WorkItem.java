@@ -70,15 +70,15 @@ public record WorkItem(
         checkArgument(links.stream().map(WorkItemLink::identity).distinct().count() == links.size(), "duplicate work item link");
         requireNonNull(createdAt, "createdAt is null");
         requireNonNull(updatedAt, "updatedAt is null");
-        // Work saved before priorities and blockers existed reads as Normal and waiting on nothing.
+        // Work saved before priorities existed reads as Normal.
         priority = requireNonNullElse(priority, Priority.NORMAL);
-        blockedBy = blockedBy == null ? ImmutableList.of() : ImmutableList.copyOf(blockedBy);
+        blockedBy = ImmutableList.copyOf(blockedBy);
         checkArgument(!blockedBy.contains(id), "work cannot wait on itself");
         checkArgument(blockedBy.stream().distinct().count() == blockedBy.size(), "duplicate blocker");
         // Work saved before Epics held work belongs to none.
         epicId = requireNonNullElse(epicId, Optional.empty());
         checkOptionalText(epicId, "epicId");
-        contextLinks = contextLinks == null ? ImmutableList.of() : ImmutableList.copyOf(contextLinks);
+        contextLinks = ImmutableList.copyOf(contextLinks);
         checkArgument(contextLinks.stream().map(WorkItemContextLink::targetId).distinct().count() == contextLinks.size(), "duplicate contextual work item link");
         checkArgument(contextLinks.stream().noneMatch(link -> link.targetId().equals(id)), "work cannot link to itself");
     }

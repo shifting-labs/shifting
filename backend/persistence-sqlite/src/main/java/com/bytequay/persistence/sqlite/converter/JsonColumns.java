@@ -15,10 +15,14 @@ package com.bytequay.persistence.sqlite.converter;
 
 import com.bytequay.core.domain.AssistantAssessment;
 import com.bytequay.core.domain.AssistantReport;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+
+import java.util.List;
 
 /** Every JSON column's mapper, so stored values cannot depend on which thread first loaded a codec. */
 public final class JsonColumns
@@ -35,11 +39,15 @@ public final class JsonColumns
      */
     public static ObjectMapper mapper()
     {
-        return new ObjectMapper()
+        ObjectMapper mapper = new ObjectMapper()
                 .registerModule(new Jdk8Module())
                 .registerModule(new JavaTimeModule())
                 .registerModule(new SimpleModule()
                         .addDeserializer(AssistantReport.class, new AssistantReportDeserializer())
                         .addDeserializer(AssistantAssessment.class, new AssistantAssessmentDeserializer()));
+        // A list saved as null, or missing from a row saved before the list existed, reads as empty. Lists only: a record has no
+        // empty value, so one default for every type would fail on each record field saved as null.
+        mapper.configOverride(List.class).setSetterInfo(JsonSetter.Value.forValueNulls(Nulls.AS_EMPTY));
+        return mapper;
     }
 }

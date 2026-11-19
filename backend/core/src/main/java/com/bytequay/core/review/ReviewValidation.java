@@ -51,8 +51,7 @@ public record ReviewValidation(
         checkArgument(selectedFindingIds.size() <= MAX_SELECTED && selectedFindingIds.stream().distinct().count() == selectedFindingIds.size(),
                 "selectedFindingIds must contain at most %s unique findings", MAX_SELECTED);
         checkText(selectionExplanation, "selectionExplanation");
-        // Absent from validations stored before thread verdicts existed.
-        threadVerdicts = threadVerdicts == null ? ImmutableList.of() : ImmutableList.copyOf(threadVerdicts);
+        threadVerdicts = ImmutableList.copyOf(threadVerdicts);
         checkArgument(threadVerdicts.stream().map(ReviewThreadVerdict::threadId).distinct().count() == threadVerdicts.size(), "thread verdicts are duplicated");
         checkArgument(!coverage.complete() || candidates.stream().noneMatch(value -> value.outcome() == NEEDS_EVIDENCE || value.outcome() == UNRESOLVED),
                 "complete coverage cannot contain unresolved candidates");

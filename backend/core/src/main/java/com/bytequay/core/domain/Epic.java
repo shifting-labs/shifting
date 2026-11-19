@@ -61,7 +61,7 @@ public record Epic(
         dismissed = ImmutableList.copyOf(dismissed);
         concludedAt = requireNonNullElse(concludedAt, Optional.empty());
         outcome = requireNonNullElse(outcome, "");
-        proposals = proposals == null ? ImmutableList.of() : ImmutableList.copyOf(proposals);
+        proposals = ImmutableList.copyOf(proposals);
     }
 
     public static Epic of(String id, String workspaceId)
