@@ -518,6 +518,6 @@ class TestSqliteAssistantStore
     private static RuleRun reviewRun(String head, Instant at)
     {
         return RuleRun.automatic(new RuleAuthorization("review-rule", "Review my lines", 1), "pr:1:updated:" + head, "owner/repository#42", "Update query planning", at)
-                .started("review:review-1").finished("STARTED");
+                .started("review:review-1").finished(RuleRun.Outcome.STARTED);
     }
 }

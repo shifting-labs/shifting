@@ -32,7 +32,7 @@ import static java.util.Objects.requireNonNull;
  * @param skipped why a suggestion has no work to judge, such as the daily limit
  */
 public record RuleRun(String ruleId, String key, String subject, String title, Instant occurredAt, Verdict verdict, boolean suggestion, Optional<String> work,
-        Optional<String> skipped, Optional<RuleAuthorization> authorization, Optional<String> outcome)
+        Optional<String> skipped, Optional<RuleAuthorization> authorization, Optional<Outcome> outcome)
 {
     public RuleRun
     {
@@ -90,9 +90,8 @@ public record RuleRun(String ruleId, String key, String subject, String title, I
         return new RuleRun(ruleId, key, subject, title, occurredAt, verdict, suggestion, Optional.empty(), Optional.of(reason), authorization, outcome);
     }
 
-    public RuleRun finished(String result)
+    public RuleRun finished(Outcome result)
     {
-        checkText(result, "result");
         return new RuleRun(ruleId, key, subject, title, occurredAt, verdict, suggestion, work, skipped, authorization, Optional.of(result));
     }
 
@@ -105,9 +104,23 @@ public record RuleRun(String ruleId, String key, String subject, String title, I
     /** Pending action state is queried directly; bounded display history never determines whether execution is unfinished. */
     public boolean needsReconciliation()
     {
-        return authorization.isPresent() && (outcome.filter(value -> value.equals("STARTING") || value.equals("UNKNOWN")).isPresent()
+        return authorization.isPresent() && (outcome.filter(value -> value == Outcome.STARTING || value == Outcome.UNKNOWN).isPresent()
                 || key.contains(":ready:") && (starting() && outcome.isEmpty()
-                        || outcome.filter(value -> value.equals("WAITING") || value.equals("QUEUED") || value.equals("UNKNOWN")).isPresent()));
+                        || outcome.filter(value -> value == Outcome.WAITING || value == Outcome.QUEUED || value == Outcome.UNKNOWN).isPresent()));
+    }
+
+    /** What an automatic run's work came to; stored and shown by name. */
+    public enum Outcome
+    {
+        STARTING,
+        STARTED,
+        WAITING,
+        QUEUED,
+        MERGED,
+        RESULT_READY,
+        FAILED,
+        CANCELLED,
+        UNKNOWN
     }
 
     public enum Verdict

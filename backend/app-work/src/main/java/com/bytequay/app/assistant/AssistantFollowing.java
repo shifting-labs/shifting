@@ -43,6 +43,7 @@ import com.bytequay.core.domain.AssistantFollow;
 import com.bytequay.core.domain.AssistantItem;
 import com.bytequay.core.domain.AssistantReport;
 import com.bytequay.core.domain.AssistantRuleAction;
+import com.bytequay.core.domain.RuleRun;
 import com.bytequay.core.domain.UserWords;
 import com.bytequay.core.domain.WorkItem;
 import com.bytequay.core.domain.WorkItemLink;
@@ -375,7 +376,7 @@ class AssistantFollowing
                 + work.map(item -> ":work:" + item.id() + ":" + item.revision()).orElse("");
         boolean interpret = state == AssistantReport.State.RESULT_READY;
         List<AssistantRuleAction> ruleActions = notice.flatMap(AppNotice::ruleRun).stream().flatMap(run -> run.authorization().stream()
-                .map(rule -> new AssistantRuleAction(rule.ruleId(), rule.ruleName(), rule.ruleVersion(), run.outcome().orElse("STARTED"),
+                .map(rule -> new AssistantRuleAction(rule.ruleId(), rule.ruleName(), rule.ruleVersion(), run.outcome().orElse(RuleRun.Outcome.STARTED).name(),
                         run.skipped().orElse("Started work for " + run.subject())))).collect(toImmutableList());
         Optional<ReviewRun> review = notice.filter(found -> found.reviewId().isPresent() && found.ruleRun().isPresent() && interpret)
                 .flatMap(found -> latestReview(found.reviewId().orElseThrow())).filter(run -> run.state() == ReviewRun.State.ACCEPTED);

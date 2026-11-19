@@ -264,15 +264,16 @@ public class AppNoticeService
 
     private static AppNotice automaticResult(AppNotice notice, RuleRun run)
     {
-        if (notice.kind() == AppNotice.Kind.TURN_FINISHED && run.outcome().filter(outcome -> outcome.equals("UNKNOWN") || outcome.equals("STARTING")).isPresent()) {
+        if (notice.kind() == AppNotice.Kind.TURN_FINISHED
+                && run.outcome().filter(outcome -> outcome == RuleRun.Outcome.UNKNOWN || outcome == RuleRun.Outcome.STARTING).isPresent()) {
             return new AppNotice("rule-action:" + run.ruleId() + ":" + run.key() + ":" + run.outcome().orElseThrow(), AppNotice.Kind.RECOVERY,
                     notice.taskId(), notice.workspaceId(), notice.turnId(), notice.reviewId(), notice.title(), notice.pullRequest(), notice.pullRequestTitle(), notice.branch(),
                     notice.changes(), run.skipped().orElse("The automatic action has not been confirmed; inspect existing work before retrying"), notice.repository(),
                     notice.laneId(), notice.workItemId(), run.occurredAt(), Optional.empty(), Optional.of(run));
         }
         RuleRun projected = switch (notice.kind()) {
-            case TURN_FINISHED -> run.finished("RESULT_READY");
-            case FAILURE, RECOVERY -> run.finished("FAILED");
+            case TURN_FINISHED -> run.finished(RuleRun.Outcome.RESULT_READY);
+            case FAILURE, RECOVERY -> run.finished(RuleRun.Outcome.FAILED);
             default -> run;
         };
         return notice.withRuleRun(projected);
@@ -292,7 +293,7 @@ public class AppNoticeService
     public Map<String, RuleRun> ruleReviews()
     {
         return automaticTasks().entrySet().stream().filter(entry -> entry.getValue().work().filter(work -> work.startsWith("review:")).isPresent()
-                && entry.getValue().outcome().filter("STARTED"::equals).isPresent()).collect(toImmutableMap(Map.Entry::getKey, Map.Entry::getValue));
+                && entry.getValue().outcome().filter(RuleRun.Outcome.STARTED::equals).isPresent()).collect(toImmutableMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
     private List<RuleRun> automaticRuns()
@@ -310,9 +311,9 @@ public class AppNoticeService
             if (run.authorization().isEmpty() || run.outcome().isEmpty() || !run.key().startsWith("pr:")) {
                 continue;
             }
-            String outcome = run.outcome().orElseThrow();
-            boolean failed = outcome.equals("FAILED") || outcome.equals("UNKNOWN");
-            if (!(failed || outcome.equals("MERGED") || outcome.equals("QUEUED")) || failed && ruleWork.resultTask(run).isPresent()) {
+            RuleRun.Outcome outcome = run.outcome().orElseThrow();
+            boolean failed = outcome == RuleRun.Outcome.FAILED || outcome == RuleRun.Outcome.UNKNOWN;
+            if (!(failed || outcome == RuleRun.Outcome.MERGED || outcome == RuleRun.Outcome.QUEUED) || failed && ruleWork.resultTask(run).isPresent()) {
                 continue;
             }
             long prId = Long.parseLong(run.key().split(":", 3)[1]);
@@ -322,9 +323,9 @@ public class AppNoticeService
                                 failed ? AppNotice.Kind.FAILURE : AppNotice.Kind.TURN_FINISHED, "rule:" + run.ruleId(), workspace.id(), Optional.empty(), Optional.empty(),
                                 pr.title(), Optional.of(run.subject()), Optional.of(pr.title()), Optional.empty(), Optional.empty(),
                                 switch (outcome) {
-                                    case "MERGED" -> "Pull request merged";
-                                    case "QUEUED" -> "Waiting in the merge queue";
-                                    case "UNKNOWN" -> run.skipped().orElse("Action outcome unknown; inspect the pull request before retrying");
+                                    case MERGED -> "Pull request merged";
+                                    case QUEUED -> "Waiting in the merge queue";
+                                    case UNKNOWN -> run.skipped().orElse("Action outcome unknown; inspect the pull request before retrying");
                                     default -> run.skipped().orElse("The automatic action could not finish");
                                 }, pr.repo(), "Rules", Optional.empty(), run.occurredAt(), Optional.empty(), Optional.of(run)));
                     }));

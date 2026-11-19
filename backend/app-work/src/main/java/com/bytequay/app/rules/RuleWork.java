@@ -64,6 +64,13 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 import static com.bytequay.app.config.AsyncConfig.IO_EXECUTOR;
+import static com.bytequay.core.domain.RuleRun.Outcome.CANCELLED;
+import static com.bytequay.core.domain.RuleRun.Outcome.FAILED;
+import static com.bytequay.core.domain.RuleRun.Outcome.QUEUED;
+import static com.bytequay.core.domain.RuleRun.Outcome.STARTED;
+import static com.bytequay.core.domain.RuleRun.Outcome.STARTING;
+import static com.bytequay.core.domain.RuleRun.Outcome.UNKNOWN;
+import static com.bytequay.core.domain.RuleRun.Outcome.WAITING;
 import static com.bytequay.core.domain.RuleRun.Verdict.AGREED;
 import static com.bytequay.core.domain.RuleRun.Verdict.DISAGREED;
 import static com.bytequay.core.domain.RuleRun.Verdict.EDITED;
@@ -124,7 +131,7 @@ public class RuleWork
     /** Starts the run's work away from the scheduler, since it fetches and checks out; the run then names it, or says why it has none. */
     public void start(AgentRuleView rule, RuleRun run)
     {
-        if (run.outcome().filter("STARTING"::equals).isPresent()) {
+        if (run.outcome().filter(STARTING::equals).isPresent()) {
             reconcileInterruptedReview(run);
             return;
         }
@@ -140,7 +147,7 @@ public class RuleWork
     {
         dispatch(run, () -> {
             RuleRun current = saved(run);
-            return current.outcome().filter("STARTING"::equals).isPresent() ? reviewStartResult(current) : current;
+            return current.outcome().filter(STARTING::equals).isPresent() ? reviewStartResult(current) : current;
         });
     }
 
@@ -161,7 +168,7 @@ public class RuleWork
     static boolean acceptedMerge(RuleRun run)
     {
         return run.authorization().isPresent() && run.key().contains(":ready:")
-                && run.outcome().filter(value -> value.equals("QUEUED") || value.equals("UNKNOWN")).isPresent();
+                && run.outcome().filter(value -> value == QUEUED || value == UNKNOWN).isPresent();
     }
 
     private void dispatch(RuleRun run, Supplier<RuleRun> action)
@@ -190,16 +197,16 @@ public class RuleWork
     {
         if (rule.rule().action() == RuleDefinition.Action.REVIEW) {
             RuleRun saved = saved(run);
-            if (saved.outcome().filter("STARTING"::equals).isPresent()) {
+            if (saved.outcome().filter(STARTING::equals).isPresent()) {
                 return reviewStartResult(saved);
             }
-            if (saved.work().isPresent() || saved.outcome().filter("UNKNOWN"::equals).isPresent()) {
+            if (saved.work().isPresent() || saved.outcome().filter(UNKNOWN::equals).isPresent()) {
                 return saved;
             }
         }
         try {
             if (!authorized(run)) {
-                return run.skip("The rule changed or was paused").finished("CANCELLED");
+                return run.skip("The rule changed or was paused").finished(CANCELLED);
             }
             return switch (rule.rule().action()) {
                 case REVIEW -> review(rule, run);
@@ -211,14 +218,14 @@ public class RuleWork
         catch (RuntimeException failure) {
             log.warn("Rule {} could not start its work for {}", rule.id(), run.subject(), failure);
             if (rule.rule().action() == RuleDefinition.Action.MERGE && run.authorization().isPresent()) {
-                return run.started("pr:" + pullRequestId(run)).finished("UNKNOWN");
+                return run.started("pr:" + pullRequestId(run)).finished(UNKNOWN);
             }
             RuleRun saved = saved(run);
-            if (rule.rule().action() == RuleDefinition.Action.REVIEW && saved.outcome().filter("STARTING"::equals).isPresent()) {
+            if (rule.rule().action() == RuleDefinition.Action.REVIEW && saved.outcome().filter(STARTING::equals).isPresent()) {
                 return reviewStartResult(saved);
             }
             String reason = Optional.ofNullable(failure.getMessage()).orElse(failure.getClass().getSimpleName());
-            return run.skip(ContextText.lineExcerpt("Could not start: " + reason, 200)).finished("FAILED");
+            return run.skip(ContextText.lineExcerpt("Could not start: " + reason, 200)).finished(FAILED);
         }
     }
 
@@ -236,14 +243,14 @@ public class RuleWork
     private static RuleRun uncertainReview(RuleRun run)
     {
         return (run.work().isPresent() ? run : run.skip("The review may have started before ByteQuay stopped; inspect the pull request before retrying"))
-                .finished("UNKNOWN");
+                .finished(UNKNOWN);
     }
 
     private RuleRun reviewStartResult(RuleRun run)
     {
         return follows.follows().stream().flatMap(follow -> follow.ruleRun().stream())
                 .filter(origin -> origin.ruleId().equals(run.ruleId()) && origin.key().equals(run.key()))
-                .filter(origin -> origin.outcome().filter("STARTED"::equals).isPresent())
+                .filter(origin -> origin.outcome().filter(STARTED::equals).isPresent())
                 .findFirst().orElseGet(() -> uncertainReview(run));
     }
 
@@ -292,7 +299,7 @@ public class RuleWork
         String head = run.key().substring(run.key().lastIndexOf(':') + 1);
         AutoMerge result = merges.mergeAuthorized(route, pr, head, run.ruleId() + ":" + run.key(),
                 fresh -> definition.filter(rule -> matches(rule, fresh, route.login()) && touches(rule, workspace, route, fresh)).isPresent(), authorized);
-        return run.started("pr:" + pr.id()).finished(result.outcome().map(Enum::name).orElse("WAITING"));
+        return run.started("pr:" + pr.id()).finished(result.outcome().map(merge -> RuleRun.Outcome.valueOf(merge.name())).orElse(WAITING));
     }
 
     private static boolean matches(RuleDefinition rule, PullRequestDetail fresh, String viewer)
@@ -332,7 +339,7 @@ public class RuleWork
         String workspaceId = watched(pr).orElseThrow().id();
         reads.prepareRead(workspaceId, pr.repo(), pr.number());
         if (!authorized(run)) {
-            return run.skip("The rule changed or was paused").finished("CANCELLED");
+            return run.skip("The rule changed or was paused").finished(CANCELLED);
         }
         Optional<AgentReview> existing = reviewer.find(workspaceId, pr.repo(), pr.number()).map(projection -> projection.review());
         if (existing.isPresent()) {
@@ -341,20 +348,20 @@ public class RuleWork
                 return run.skip("Already has a review");
             }
             RuleRun linked = run.started(REVIEW + review.id());
-            runs.save(linked.finished("STARTING"));
+            runs.save(linked.finished(STARTING));
             return reviewer.updateIfUnpaused(review.id(), () -> authorized(run))
                     .map(updated -> followReview(rule, linked, updated.review()))
-                    .orElseGet(() -> run.skip("The review or rule was paused or changed").finished("CANCELLED"));
+                    .orElseGet(() -> run.skip("The review or rule was paused or changed").finished(CANCELLED));
         }
-        runs.save(run.finished("STARTING"));
+        runs.save(run.finished(STARTING));
         return reviewer.startIfAbsent(workspaceId, pr.repo(), pr.number(), rule.rule().body(), () -> authorized(run))
                 .map(started -> followReview(rule, run, started.review()))
-                .orElseGet(() -> run.skip("A review already exists or the rule changed").finished("CANCELLED"));
+                .orElseGet(() -> run.skip("A review already exists or the rule changed").finished(CANCELLED));
     }
 
     private RuleRun followReview(AgentRuleView rule, RuleRun run, AgentReview review)
     {
-        RuleRun started = run.started(REVIEW + review.id()).finished("STARTED");
+        RuleRun started = run.started(REVIEW + review.id()).finished(STARTED);
         if (started.authorization().isPresent()) {
             // Enroll before the final receipt: a restart can recover the accepted start without invoking the reviewer again.
             follows.save(AssistantFollow.ruleReview(review.taskId(), run.occurredAt(), ContextText.excerpt(rule.rule().body(), 4000), started));

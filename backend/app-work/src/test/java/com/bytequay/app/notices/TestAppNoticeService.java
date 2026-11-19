@@ -91,7 +91,6 @@ import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.file.Path;
 import java.time.Clock;
@@ -198,8 +197,8 @@ class TestAppNoticeService
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"MERGED", "QUEUED", "UNKNOWN"})
-    void automaticMergeOutcomesOpenTheRealPullRequestWithoutInventingATask(String outcome)
+    @EnumSource(value = RuleRun.Outcome.class, names = {"MERGED", "QUEUED", "UNKNOWN"})
+    void automaticMergeOutcomesOpenTheRealPullRequestWithoutInventingATask(RuleRun.Outcome outcome)
     {
         Workspace workspace = mock(Workspace.class, withSettings().mockMaker(INLINE));
         when(workspace.id()).thenReturn("workspace");
@@ -212,13 +211,13 @@ class TestAppNoticeService
         ruleRuns.save(run);
 
         assertThat(service.alerts()).singleElement().satisfies(notice -> {
-            assertThat(notice.id()).contains("rule-action:rule-merge:").endsWith(outcome);
+            assertThat(notice.id()).contains("rule-action:rule-merge:").endsWith(":" + outcome.name());
             assertThat(notice.taskId()).isEqualTo("rule:rule-merge");
             assertThat(notice.workspaceId()).isEqualTo("workspace");
             assertThat(notice.pullRequest()).contains("owner/repo#58");
             assertThat(notice.ruleRun()).contains(run);
-            assertThat(notice.kind()).isEqualTo(outcome.equals("UNKNOWN") ? AppNotice.Kind.FAILURE : AppNotice.Kind.TURN_FINISHED);
-            if (outcome.equals("QUEUED")) {
+            assertThat(notice.kind()).isEqualTo(outcome == RuleRun.Outcome.UNKNOWN ? AppNotice.Kind.FAILURE : AppNotice.Kind.TURN_FINISHED);
+            if (outcome == RuleRun.Outcome.QUEUED) {
                 assertThat(notice.message()).isEqualTo("Waiting in the merge queue");
             }
         });
@@ -235,7 +234,7 @@ class TestAppNoticeService
         when(workspaces.findAll()).thenReturn(ImmutableList.of(workspace));
         when(pullRequests.findById(58L)).thenReturn(Optional.of(linked(false, PullRequestDetail.CiStatus.PASSING, "open")));
         RuleRun run = RuleRun.automatic(new RuleAuthorization("rule-review", "Review changes to my lines", 2), "pr:58:head:abc", "owner/repo#58", "Fix recovery", NOW)
-                .skip("Stopped before the review could be linked; inspect existing work before retrying").finished("UNKNOWN");
+                .skip("Stopped before the review could be linked; inspect existing work before retrying").finished(RuleRun.Outcome.UNKNOWN);
         ruleRuns.save(run);
 
         assertThat(service.alerts()).singleElement().satisfies(notice -> {
@@ -257,7 +256,7 @@ class TestAppNoticeService
         when(workspaces.findAll()).thenReturn(ImmutableList.of(workspace));
         when(pullRequests.findById(58L)).thenReturn(Optional.of(linked(false, PullRequestDetail.CiStatus.PASSING, "open")));
         RuleRun pending = RuleRun.automatic(new RuleAuthorization("rule-review", "Review changes to my lines", 2), "pr:58:head:old", "owner/repo#58", "Fix recovery",
-                NOW.minus(Duration.ofDays(90))).skip("Inspect the interrupted review before retrying").finished("UNKNOWN");
+                NOW.minus(Duration.ofDays(90))).skip("Inspect the interrupted review before retrying").finished(RuleRun.Outcome.UNKNOWN);
         AgentRuleService retainedRules = mock(AgentRuleService.class);
         when(retainedRules.recentRuns()).thenReturn(ImmutableList.of());
         when(retainedRules.pendingRuns()).thenReturn(ImmutableList.of(pending));
@@ -276,7 +275,7 @@ class TestAppNoticeService
         assertThat(retained.alerts()).singleElement().satisfies(notice -> {
             assertThat(notice.kind()).isEqualTo(AppNotice.Kind.RECOVERY);
             assertThat(notice.ruleRun()).contains(linked);
-            assertThat(notice.ruleRun().orElseThrow().outcome()).contains("UNKNOWN");
+            assertThat(notice.ruleRun().orElseThrow().outcome()).contains(RuleRun.Outcome.UNKNOWN);
             assertThat(notice.message()).contains("not been confirmed");
         });
     }
@@ -294,7 +293,7 @@ class TestAppNoticeService
         when(ruleWork.resultTask(run)).thenReturn(Optional.of(task.id().toString()));
 
         assertThat(service.current(ImmutableList.of(task.id()))).singleElement()
-                .satisfies(notice -> assertThat(notice.ruleRun()).contains(run.finished("RESULT_READY")));
+                .satisfies(notice -> assertThat(notice.ruleRun()).contains(run.finished(RuleRun.Outcome.RESULT_READY)));
         assertThat(service.alerts()).singleElement().satisfies(notice -> {
             assertThat(notice.delivery()).isEqualTo(AssistantReport.Delivery.PASSIVE);
             assertThat(notice.report().orElseThrow().state()).isEqualTo(AssistantReport.State.PROGRESS);
@@ -302,20 +301,20 @@ class TestAppNoticeService
         });
 
         show(task, turn.finish(TurnState.FAILED, AgentMetrics.empty(), Optional.of("Provider failed"), NOW.plusSeconds(10)));
-        assertThat(service.current(ImmutableList.of(task.id()))).singleElement().satisfies(notice -> assertThat(notice.ruleRun()).contains(run.finished("FAILED")));
-        assertThat(service.alerts()).singleElement().satisfies(notice -> assertThat(notice.ruleRun()).contains(run.finished("FAILED")));
+        assertThat(service.current(ImmutableList.of(task.id()))).singleElement().satisfies(notice -> assertThat(notice.ruleRun()).contains(run.finished(RuleRun.Outcome.FAILED)));
+        assertThat(service.alerts()).singleElement().satisfies(notice -> assertThat(notice.ruleRun()).contains(run.finished(RuleRun.Outcome.FAILED)));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"UNKNOWN", "STARTING"})
-    void anUnconfirmedRuleUpdateCannotPresentTheLinkedTasksOldResultAsSuccess(String outcome)
+    @EnumSource(value = RuleRun.Outcome.class, names = {"UNKNOWN", "STARTING"})
+    void anUnconfirmedRuleUpdateCannotPresentTheLinkedTasksOldResultAsSuccess(RuleRun.Outcome outcome)
     {
         show(task, turn().finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(10)));
         when(tasks.find(task.id())).thenReturn(Optional.of(task));
         RuleRun run = RuleRun.automatic(new RuleAuthorization("rule-1", "Review changes to my lines", 3), "pr:58:head:new", "owner/repo#58", "Fix recovery", NOW.plusSeconds(20))
                 .started("review:review-1").finished(outcome);
         RuleRun earlier = RuleRun.automatic(run.authorization().orElseThrow(), "pr:58:head:old", run.subject(), run.title(), NOW)
-                .started("review:review-1").finished("STARTED");
+                .started("review:review-1").finished(RuleRun.Outcome.STARTED);
         when(follows.follows()).thenReturn(ImmutableList.of(AssistantFollow.ruleReview(task.id().toString(), NOW, "Review changes to my lines", earlier)));
         ruleRuns.save(run);
         when(ruleWork.resultTask(run)).thenReturn(Optional.of(task.id().toString()));
@@ -374,7 +373,7 @@ class TestAppNoticeService
         when(tasks.listLive()).thenReturn(ImmutableList.of());
         AppNotice notice = service.current(ImmutableList.of(task.id())).getFirst();
         assertThat(notice.id()).startsWith("review-result:run:0:");
-        assertThat(notice.ruleRun().orElseThrow().outcome()).contains("RESULT_READY");
+        assertThat(notice.ruleRun().orElseThrow().outcome()).contains(RuleRun.Outcome.RESULT_READY);
         assertThat(service.alerts()).singleElement().satisfies(alert ->
                 assertThat(alert.delivery()).isEqualTo(AssistantReport.Delivery.PASSIVE));
 
@@ -476,7 +475,7 @@ class TestAppNoticeService
             assertThat(alert.kind()).isEqualTo(AppNotice.Kind.FAILURE);
             assertThat(alert.message()).contains("did not finish", "provisional");
             assertThat(alert.reviewId()).contains(review.id());
-            assertThat(alert.ruleRun().orElseThrow().outcome()).contains("FAILED");
+            assertThat(alert.ruleRun().orElseThrow().outcome()).contains(RuleRun.Outcome.FAILED);
         });
         verify(follows, never()).result(any(), any(), any());
     }
@@ -1170,7 +1169,7 @@ class TestAppNoticeService
     {
         AgentReview review = pullRequestReview("review", "workspace", "owner/repo", 42, task.id().toString(), NOW).withObservedHead("head", NOW);
         RuleRun run = RuleRun.automatic(new RuleAuthorization("review-rule", "Review changes to my lines", 3), "pr:42:head:head", "owner/repo#42", "Fix recovery",
-                NOW.minus(Duration.ofDays(90))).started("review:" + review.id()).finished("STARTED");
+                NOW.minus(Duration.ofDays(90))).started("review:" + review.id()).finished(RuleRun.Outcome.STARTED);
         AssistantFollow follow = AssistantFollow.ruleReview(task.id().toString(), run.occurredAt(), "Review changes to my lines", run);
         when(follows.follows()).thenReturn(ImmutableList.of(follow));
         when(follows.follow(task.id().toString())).thenReturn(Optional.of(follow));

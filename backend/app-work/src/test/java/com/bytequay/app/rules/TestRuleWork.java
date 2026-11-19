@@ -135,7 +135,7 @@ class TestRuleWork
             return null;
         });
         work.start(view("rule-1", REVIEW_RULE), automatic);
-        assertThat(runs.findByRule("rule-1")).singleElement().extracting(RuleRun::outcome).isEqualTo(Optional.of("CANCELLED"));
+        assertThat(runs.findByRule("rule-1")).singleElement().extracting(RuleRun::outcome).isEqualTo(Optional.of(RuleRun.Outcome.CANCELLED));
         verify(reviewer, never()).startIfAbsent(anyString(), anyString(), anyInt(), anyString(), any());
         verifyNoInteractions(follows);
     }
@@ -148,9 +148,9 @@ class TestRuleWork
         prepareRepository();
         AgentReviewProjection projection = projection(false);
         when(reviewer.startIfAbsent(anyString(), anyString(), anyInt(), anyString(), any())).thenReturn(Optional.of(projection));
-        RuleRun started = requested.started("review:review-21").finished("STARTED");
+        RuleRun started = requested.started("review:review-21").finished(RuleRun.Outcome.STARTED);
         doAnswer(invocation -> {
-            assertThat(runs.findByRule("rule-1")).containsExactly(requested.finished("STARTING"));
+            assertThat(runs.findByRule("rule-1")).containsExactly(requested.finished(RuleRun.Outcome.STARTING));
             return null;
         }).when(follows).save(any(AssistantFollow.class));
 
@@ -174,7 +174,7 @@ class TestRuleWork
 
         work.start(view("rule-1", REVIEW_RULE), automatic);
 
-        assertThat(runs.findByRule("rule-1")).singleElement().extracting(RuleRun::outcome).isEqualTo(Optional.of("CANCELLED"));
+        assertThat(runs.findByRule("rule-1")).singleElement().extracting(RuleRun::outcome).isEqualTo(Optional.of(RuleRun.Outcome.CANCELLED));
         verifyNoInteractions(follows);
     }
 
@@ -184,13 +184,13 @@ class TestRuleWork
         RuleRun automatic = automatic("pr:21:head:head-1");
         prepareRepository();
         when(reviewer.startIfAbsent(anyString(), anyString(), anyInt(), anyString(), any())).thenAnswer(invocation -> {
-            assertThat(runs.findByRule("rule-1")).singleElement().extracting(RuleRun::outcome).isEqualTo(Optional.of("STARTING"));
+            assertThat(runs.findByRule("rule-1")).singleElement().extracting(RuleRun::outcome).isEqualTo(Optional.of(RuleRun.Outcome.STARTING));
             assertThat(invocation.<BooleanSupplier>getArgument(4).getAsBoolean()).isTrue();
             throw new IllegalStateException("Startup result was not saved");
         });
         work.start(view("rule-1", REVIEW_RULE), automatic);
         RuleRun unknown = runs.findByRule("rule-1").getFirst();
-        assertThat(unknown.outcome()).contains("UNKNOWN");
+        assertThat(unknown.outcome()).contains(RuleRun.Outcome.UNKNOWN);
         assertThat(unknown.skipped()).hasValueSatisfying(reason -> assertThat(reason).contains("may have started"));
         work.start(view("rule-1", REVIEW_RULE), automatic);
         verify(reviewer, times(1)).startIfAbsent(anyString(), anyString(), anyInt(), anyString(), any());
@@ -214,15 +214,15 @@ class TestRuleWork
             assertThat(runs.findByRule("rule-1")).anySatisfy(saved -> {
                 assertThat(saved.key()).isEqualTo(automatic.key());
                 assertThat(saved.work()).contains("review:review-21");
-                assertThat(saved.outcome()).contains("STARTING");
+                assertThat(saved.outcome()).contains(RuleRun.Outcome.STARTING);
             });
             assertThat(invocation.<BooleanSupplier>getArgument(1).getAsBoolean()).isTrue();
             return Optional.of(projection);
         });
         work.start(updated, automatic);
-        assertThat(runs.findByRule("rule-1")).contains(automatic.started("review:review-21").finished("STARTED"));
+        assertThat(runs.findByRule("rule-1")).contains(automatic.started("review:review-21").finished(RuleRun.Outcome.STARTED));
         verify(follows).save(AssistantFollow.ruleReview(projection.review().taskId(), AT, "Review it for correctness first.",
-                automatic.started("review:review-21").finished("STARTED")));
+                automatic.started("review:review-21").finished(RuleRun.Outcome.STARTED)));
 
         AgentReviewProjection paused = projection(true);
         when(reviewer.find("ws1", "acme/warehouse", 21)).thenReturn(Optional.of(paused));
@@ -233,10 +233,10 @@ class TestRuleWork
     @Test
     void interruptedReviewUpdatesBecomeUnknownWithoutRunningAgain()
     {
-        RuleRun automatic = automatic("pr:21:head:head-2").started("review:review-21").finished("STARTING");
+        RuleRun automatic = automatic("pr:21:head:head-2").started("review:review-21").finished(RuleRun.Outcome.STARTING);
         runs.save(automatic);
         work.start(view("rule-1", REVIEW_RULE), automatic);
-        assertThat(runs.findByRule("rule-1")).containsExactly(automatic.finished("UNKNOWN"));
+        assertThat(runs.findByRule("rule-1")).containsExactly(automatic.finished(RuleRun.Outcome.UNKNOWN));
         verify(reviewer, never()).updateIfUnpaused(anyString(), any());
     }
 
@@ -245,9 +245,9 @@ class TestRuleWork
     void anEnrolledReviewRecoversItsExactStartReceiptWithoutReplaying(boolean update)
     {
         RuleRun requested = automatic("pr:21:head:head-2");
-        RuleRun pending = (update ? requested.started("review:review-21") : requested).finished("STARTING");
-        RuleRun started = requested.started("review:review-21").finished("STARTED");
-        RuleRun otherHead = automatic("pr:21:head:head-1").started("review:review-21").finished("STARTED");
+        RuleRun pending = (update ? requested.started("review:review-21") : requested).finished(RuleRun.Outcome.STARTING);
+        RuleRun started = requested.started("review:review-21").finished(RuleRun.Outcome.STARTED);
+        RuleRun otherHead = automatic("pr:21:head:head-1").started("review:review-21").finished(RuleRun.Outcome.STARTED);
         runs.save(pending);
         when(follows.follows()).thenReturn(ImmutableList.of(AssistantFollow.ruleReview("other-task", AT, "Earlier head", otherHead),
                 AssistantFollow.ruleReview("review-task", AT, "Review it for correctness first.", started)));
@@ -273,7 +273,7 @@ class TestRuleWork
     void acceptedMergesReconcileWithoutAnyCurrentRuleOrPermissionToSendAgain(boolean receiptSaved)
     {
         RuleRun queued = RuleRun.automatic(new RuleAuthorization("removed-rule", "Merge approved PRs", 4),
-                "pr:21:rule:4:ready:head-1", "acme/warehouse#21", "Fix the importer", AT).started("pr:21").finished("QUEUED");
+                "pr:21:rule:4:ready:head-1", "acme/warehouse#21", "Fix the importer", AT).started("pr:21").finished(RuleRun.Outcome.QUEUED);
         prepareRepository();
         when(merges.mergeAuthorized(any(), any(), eq("head-1"), eq("removed-rule:" + queued.key()), any(), any())).thenAnswer(invocation -> {
             assertThat(invocation.<BooleanSupplier>getArgument(5).getAsBoolean()).isFalse();
@@ -288,7 +288,7 @@ class TestRuleWork
             work.reconcileMerge(RuleRun.automatic(queued.authorization().orElseThrow(), queued.key(), queued.subject(), queued.title(), AT));
         }
 
-        assertThat(runs.findByRule("removed-rule")).containsExactly(queued.finished("MERGED"));
+        assertThat(runs.findByRule("removed-rule")).containsExactly(queued.finished(RuleRun.Outcome.MERGED));
         verifyNoInteractions(rules, reviewer);
     }
 
@@ -337,7 +337,7 @@ class TestRuleWork
 
         work.start(merge, automatic);
 
-        assertThat(runs.findByRule("rule-1")).containsExactly(automatic.started("pr:21").finished("WAITING"));
+        assertThat(runs.findByRule("rule-1")).containsExactly(automatic.started("pr:21").finished(RuleRun.Outcome.WAITING));
         verify(reads, times(3)).getValidatedPullRequestDiffFiles(route, "head-1");
     }
 
@@ -361,7 +361,7 @@ class TestRuleWork
 
         work.start(merge, automatic);
 
-        assertThat(runs.pendingAutomatic()).containsExactly(automatic.started("pr:21").finished("UNKNOWN"));
+        assertThat(runs.pendingAutomatic()).containsExactly(automatic.started("pr:21").finished(RuleRun.Outcome.UNKNOWN));
     }
 
     @Test
@@ -426,7 +426,7 @@ class TestRuleWork
         when(reviewer.find(anyString(), anyString(), anyInt())).thenReturn(Optional.empty());
         when(reads.prepareRead("ws1", "acme/warehouse", 21)).thenThrow(new IllegalStateException("GitHub is offline"));
         work.start(view("rule-1", REVIEW_RULE), requested);
-        assertThat(runs.findByRule("rule-1")).containsExactly(requested.skip("Could not start: GitHub is offline").finished("FAILED"));
+        assertThat(runs.findByRule("rule-1")).containsExactly(requested.skip("Could not start: GitHub is offline").finished(RuleRun.Outcome.FAILED));
     }
 
     private RuleWork work(ExecutorService executor)

@@ -733,7 +733,7 @@ class TestAssistantFollowing
     {
         follows.watching.clear();
         RuleRun rule = RuleRun.automatic(new RuleAuthorization("rule-1", "Review changes to my lines", 3), "pr:1:head:head-a", "owner/repository#1", "Review joins", NOW)
-                .started("review:review-1").finished("STARTED");
+                .started("review:review-1").finished(RuleRun.Outcome.STARTED);
         follows.save(AssistantFollow.ruleReview(TASK.toString(), NOW, "Read changes to my lines and summarize useful findings", rule));
         AgentReview review = mock(AgentReview.class, withSettings().mockMaker(INLINE));
         when(review.state()).thenReturn(AgentReview.State.OPEN);
@@ -770,7 +770,7 @@ class TestAssistantFollowing
         AppNotice notice = new AppNotice("review-result:review-run-1:0", AppNotice.Kind.TURN_FINISHED, TASK.toString(), "workspace", Optional.of(TURN.toString()),
                 Optional.of("review-1"), "Review joins", Optional.of("owner/repository#1"), Optional.of("Review joins"), Optional.empty(), Optional.empty(),
                 "The private review is ready. Read the full review for its findings and verification.", "owner/repository", "codex-account-review", Optional.empty(), NOW,
-                Optional.empty(), Optional.of(rule.finished("RESULT_READY")));
+                Optional.empty(), Optional.of(rule.finished(RuleRun.Outcome.RESULT_READY)));
         when(notices.current(anyCollection())).thenReturn(ImmutableList.of(notice));
     }
 

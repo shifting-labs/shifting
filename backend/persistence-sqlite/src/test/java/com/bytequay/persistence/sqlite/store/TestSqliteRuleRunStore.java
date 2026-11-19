@@ -68,12 +68,12 @@ class TestSqliteRuleRunStore
         Instant old = now.minus(Duration.ofDays(40));
         RuleAuthorization authorization = new RuleAuthorization("removed-rule", "Merge approved changes", 2);
         RuleRun initial = RuleRun.automatic(authorization, "pr:7:ready:head", "acme/warehouse#7", "Initial", old);
-        RuleRun waiting = RuleRun.automatic(authorization, "pr:8:ready:head", "acme/warehouse#8", "Waiting", old).started("pr:8").finished("WAITING");
-        RuleRun queued = RuleRun.automatic(authorization, "pr:9:ready:head", "acme/warehouse#9", "Queued", old).started("pr:9").finished("QUEUED");
-        RuleRun unknown = RuleRun.automatic(authorization, "pr:10:ready:head", "acme/warehouse#10", "Unknown", old).started("pr:10").finished("UNKNOWN");
-        RuleRun review = RuleRun.automatic(authorization, "pr:11:head:head", "acme/warehouse#11", "Review", old).finished("STARTING");
+        RuleRun waiting = RuleRun.automatic(authorization, "pr:8:ready:head", "acme/warehouse#8", "Waiting", old).started("pr:8").finished(RuleRun.Outcome.WAITING);
+        RuleRun queued = RuleRun.automatic(authorization, "pr:9:ready:head", "acme/warehouse#9", "Queued", old).started("pr:9").finished(RuleRun.Outcome.QUEUED);
+        RuleRun unknown = RuleRun.automatic(authorization, "pr:10:ready:head", "acme/warehouse#10", "Unknown", old).started("pr:10").finished(RuleRun.Outcome.UNKNOWN);
+        RuleRun review = RuleRun.automatic(authorization, "pr:11:head:head", "acme/warehouse#11", "Review", old).finished(RuleRun.Outcome.STARTING);
         RuleRun unknownReview = RuleRun.automatic(authorization, "pr:12:head:head", "acme/warehouse#12", "Uncertain review", old)
-                .skip("Review startup was not confirmed").finished("UNKNOWN");
+                .skip("Review startup was not confirmed").finished(RuleRun.Outcome.UNKNOWN);
         List<RuleRun> unfinished = ImmutableList.of(initial, waiting, queued, unknown, review, unknownReview);
         unfinished.forEach(store::save);
         store.save(RuleRun.observed("old-observation", "pr:1:head:head", "acme/warehouse#1", "Old", old));
@@ -86,7 +86,7 @@ class TestSqliteRuleRunStore
         assertThat(store.pendingAutomatic()).containsExactlyInAnyOrderElementsOf(unfinished);
         assertThat(store.findByRule("old-observation")).isEmpty();
 
-        unfinished.forEach(run -> store.save(run.finished("CANCELLED")));
+        unfinished.forEach(run -> store.save(run.finished(RuleRun.Outcome.CANCELLED)));
         assertThat(store.pendingAutomatic()).isEmpty();
         store.deleteBefore(now.minus(Duration.ofDays(30)));
         assertThat(store.findByRule("removed-rule")).isEmpty();

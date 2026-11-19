@@ -143,7 +143,7 @@ class TestRuleObserver
         rules.activate(id, rules.list().getFirst().version());
         var authorization = rules.authorization(id, rules.list().getFirst().version()).orElseThrow();
         RuleRun queued = RuleRun.automatic(authorization, "pr:7:rule:1:ready:head", "acme/warehouse#7", "Change", SAVED)
-                .started("pr:7").finished("QUEUED");
+                .started("pr:7").finished(RuleRun.Outcome.QUEUED);
         runs.save(queued);
         rules.pause(id, true);
 
@@ -212,7 +212,7 @@ class TestRuleObserver
         rules.activate(id, rules.list().getFirst().version());
         var authorization = rules.authorization(id, rules.list().getFirst().version()).orElseThrow();
         RuleRun queued = RuleRun.automatic(authorization, "pr:7:rule:1:ready:head", "acme/warehouse#7", "Change", SAVED)
-                .started("pr:7").finished("QUEUED");
+                .started("pr:7").finished(RuleRun.Outcome.QUEUED);
         runs.save(queued);
         if (deleted) {
             rules.remove(id);
@@ -222,7 +222,7 @@ class TestRuleObserver
                     .replace("does: merge", "does: review").replace("agrees-when: merged", "agrees-when: reviewed"));
         }
         doAnswer(invocation -> {
-            runs.save(queued.finished("MERGED"));
+            runs.save(queued.finished(RuleRun.Outcome.MERGED));
             return null;
         }).when(work).reconcileMerge(queued);
 
@@ -230,7 +230,7 @@ class TestRuleObserver
 
         verify(work).reconcileMerge(queued);
         verify(work, never()).start(any(), eq(queued));
-        assertThat(runs.findByRule(id)).containsExactly(queued.finished("MERGED"));
+        assertThat(runs.findByRule(id)).containsExactly(queued.finished(RuleRun.Outcome.MERGED));
     }
 
     @Test

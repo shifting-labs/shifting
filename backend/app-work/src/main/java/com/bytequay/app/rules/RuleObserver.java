@@ -71,6 +71,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
+import static com.bytequay.core.domain.RuleRun.Outcome.STARTING;
+import static com.bytequay.core.domain.RuleRun.Outcome.WAITING;
 import static com.bytequay.core.domain.RuleRun.Verdict.AGREED;
 import static com.bytequay.core.domain.RuleRun.Verdict.DISAGREED;
 import static com.bytequay.core.domain.RuleRun.Verdict.PENDING;
@@ -278,12 +280,12 @@ public class RuleObserver
                 continue;
             }
             if (!run.key().contains(":ready:")) {
-                if (run.outcome().filter("STARTING"::equals).isPresent()) {
+                if (run.outcome().filter(STARTING::equals).isPresent()) {
                     work.reconcileInterruptedReview(run);
                 }
                 continue;
             }
-            Optional<AgentRuleView> current = run.outcome().filter("WAITING"::equals).flatMap(ignored -> saved.stream()
+            Optional<AgentRuleView> current = run.outcome().filter(WAITING::equals).flatMap(ignored -> saved.stream()
                     .filter(rule -> rule.id().equals(run.ruleId()) && rule.rule().action() == RuleDefinition.Action.MERGE)
                     .filter(rule -> rules.authorization(rule.id(), run.authorization().orElseThrow().ruleVersion()).isPresent()).findFirst());
             if (current.isPresent()) {
