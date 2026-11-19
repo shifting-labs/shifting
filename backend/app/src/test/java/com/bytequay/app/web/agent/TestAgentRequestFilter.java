@@ -26,6 +26,7 @@ import com.bytequay.app.service.pr.PullRequestRoute;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.web.CredentialController;
 import com.bytequay.app.web.PullRequestController;
+import com.bytequay.app.web.PullRequestRouteResolver;
 import com.bytequay.core.hosting.HostingAccess;
 import com.bytequay.core.hosting.HostingInstance;
 import com.bytequay.core.hosting.HostingProvider;
@@ -245,6 +246,7 @@ class TestAgentRequestFilter
         MockMvc mvc = standaloneSetup(
                 new CredentialController(credentials, new GitHubRateLimitInterceptor(Clock.systemUTC())),
                 new PullRequestController(pullRequests, mock(PullRequestRefreshService.class)))
+                .setCustomArgumentResolvers(new PullRequestRouteResolver())
                 .addFilters(new AgentRequestFilter(properties(SESSION), new ObjectMapper().findAndRegisterModules(), new AgentServingGate()))
                 .build();
 

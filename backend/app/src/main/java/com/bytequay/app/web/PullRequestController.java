@@ -121,56 +121,52 @@ public class PullRequestController
             Long accountId) {}
 
     @GetMapping("/prs/stored")
-    public Optional<PullRequest> stored(@RequestParam("repo") String repo, @RequestParam("number") int number,
-            @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+    public Optional<PullRequest> stored(@RequestParam("repo") String repo, @RequestParam("number") int number, PullRequestRoute route)
     {
-        return pullRequests.findStored(pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number));
+        return pullRequests.findStored(pullRequests.prepareRead(route, repo, number));
     }
 
     @GetMapping("/prs/lookup")
-    public PullRequest lookup(@RequestParam("repo") String repo, @RequestParam("number") int number,
-            @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+    public PullRequest lookup(@RequestParam("repo") String repo, @RequestParam("number") int number, PullRequestRoute route)
     {
-        return pullRequests.lookupPullRequest(pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number));
+        return pullRequests.lookupPullRequest(pullRequests.prepareRead(route, repo, number));
     }
 
     /** For a hover card, which must neither reach the provider nor mark the pull request viewed the way opening its detail does. */
     @GetMapping("/prs/stored/description")
-    public StoredDescription storedDescription(@RequestParam("repo") String repo, @RequestParam("number") int number,
-            @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+    public StoredDescription storedDescription(@RequestParam("repo") String repo, @RequestParam("number") int number, PullRequestRoute route)
     {
-        return new StoredDescription(pullRequests.findStoredDescription(pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number)));
+        return new StoredDescription(pullRequests.findStoredDescription(pullRequests.prepareRead(route, repo, number)));
     }
 
     /** Empty until a detail read has stored the pull request; an empty string is a pull request with no description. */
     public record StoredDescription(Optional<String> body) {}
 
     @PatchMapping("/prs/{prId}/monitor")
-    public PullRequest monitor(@PathVariable long prId, @RequestBody MonitorRequest request,
-            @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+    public PullRequest monitor(@PathVariable long prId, @RequestBody MonitorRequest request, PullRequestRoute route)
     {
         checkArgument(request.monitored() != null, "monitored is required");
-        return pullRequests.setMonitored(prId, request.monitored(), PullRequestRoute.of(workspaceId, accountId));
+        return pullRequests.setMonitored(prId, request.monitored(), route);
     }
 
     public record MonitorRequest(Boolean monitored) {}
 
     @GetMapping("/prs/users")
-    public List<RepoUser> users(@RequestParam("repo") String repo, @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+    public List<RepoUser> users(@RequestParam("repo") String repo, PullRequestRoute route)
     {
-        return pullRequests.listRepositoryUsers(repo, PullRequestRoute.of(workspaceId, accountId));
+        return pullRequests.listRepositoryUsers(repo, route);
     }
 
     @GetMapping("/prs/teams")
-    public List<String> teams(@RequestParam("repo") String repo, @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+    public List<String> teams(@RequestParam("repo") String repo, PullRequestRoute route)
     {
-        return pullRequests.listRepositoryTeams(repo, PullRequestRoute.of(workspaceId, accountId));
+        return pullRequests.listRepositoryTeams(repo, route);
     }
 
     @GetMapping("/prs/labels")
-    public List<RepositoryLabel> labels(@RequestParam("repo") String repo, @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+    public List<RepositoryLabel> labels(@RequestParam("repo") String repo, PullRequestRoute route)
     {
-        return pullRequests.listRepositoryLabels(repo, PullRequestRoute.of(workspaceId, accountId));
+        return pullRequests.listRepositoryLabels(repo, route);
     }
 
     @PostMapping("/api/settings/sync/trigger")
@@ -185,10 +181,9 @@ public class PullRequestController
     }
 
     @GetMapping("/prs/detail")
-    public PullRequestDetail detail(@RequestParam("repo") String repo, @RequestParam("number") int number,
-            @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+    public PullRequestDetail detail(@RequestParam("repo") String repo, @RequestParam("number") int number, PullRequestRoute route)
     {
-        return pullRequests.openPullRequestDetail(pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number));
+        return pullRequests.openPullRequestDetail(pullRequests.prepareRead(route, repo, number));
     }
 
     @PostMapping("/prs/detail/refresh")
@@ -197,20 +192,19 @@ public class PullRequestController
             @RequestParam("number") int number,
             @RequestParam(value = "checksOnly", defaultValue = "false") boolean checksOnly,
             @RequestParam(value = "opened", defaultValue = "false") boolean opened,
-            @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+            PullRequestRoute route)
     {
         if (opened) {
-            return refreshService.refreshOpenedDetail(pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number));
+            return refreshService.refreshOpenedDetail(pullRequests.prepareRead(route, repo, number));
         }
-        return checksOnly ? refreshService.refreshChecks(pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number))
-                : refreshService.refreshDetail(pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number));
+        return checksOnly ? refreshService.refreshChecks(pullRequests.prepareRead(route, repo, number))
+                : refreshService.refreshDetail(pullRequests.prepareRead(route, repo, number));
     }
 
     @PostMapping("/prs/detail/refresh-all")
-    public PullRequestDetail refreshAllDetail(@RequestParam("repo") String repo, @RequestParam("number") int number,
-            @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+    public PullRequestDetail refreshAllDetail(@RequestParam("repo") String repo, @RequestParam("number") int number, PullRequestRoute route)
     {
-        return refreshService.refreshAllDetail(pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number));
+        return refreshService.refreshAllDetail(pullRequests.prepareRead(route, repo, number));
     }
 
     @GetMapping("/prs/diffFiles")
@@ -219,16 +213,15 @@ public class PullRequestController
             @RequestParam("number") int number,
             @RequestParam(value = "base", required = false) String baseSha,
             @RequestParam(value = "head", required = false) String headSha,
-            @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+            PullRequestRoute route)
     {
-        return pullRequests.getPullRequestDiffFiles(pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number), baseSha, headSha);
+        return pullRequests.getPullRequestDiffFiles(pullRequests.prepareRead(route, repo, number), baseSha, headSha);
     }
 
     @GetMapping("/prs/diffCommits")
-    public List<DiffCommit> diffCommits(@RequestParam("repo") String repo, @RequestParam("number") int number,
-            @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+    public List<DiffCommit> diffCommits(@RequestParam("repo") String repo, @RequestParam("number") int number, PullRequestRoute route)
     {
-        return pullRequests.getPullRequestDiffCommits(pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number));
+        return pullRequests.getPullRequestDiffCommits(pullRequests.prepareRead(route, repo, number));
     }
 
     @PostMapping("/prs/diffFiles/refresh")
@@ -237,9 +230,9 @@ public class PullRequestController
             @RequestParam("number") int number,
             @RequestParam(value = "base", required = false) String baseSha,
             @RequestParam(value = "head", required = false) String headSha,
-            @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+            PullRequestRoute route)
     {
-        return refreshService.refreshDiffFiles(pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number), baseSha, headSha);
+        return refreshService.refreshDiffFiles(pullRequests.prepareRead(route, repo, number), baseSha, headSha);
     }
 
     @PostMapping("/prs/diffContent/refresh")
@@ -249,16 +242,15 @@ public class PullRequestController
             @RequestParam("path") String path,
             @RequestParam(value = "base", required = false) String baseSha,
             @RequestParam(value = "head", required = false) String headSha,
-            @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+            PullRequestRoute route)
     {
-        return refreshService.refreshDiffFileContent(pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number), path, baseSha, headSha);
+        return refreshService.refreshDiffFileContent(pullRequests.prepareRead(route, repo, number), path, baseSha, headSha);
     }
 
     @GetMapping("/prs/merge-mode")
-    public Map<String, Boolean> mergeMode(@RequestParam("repo") String repo, @RequestParam("branch") String branch,
-            @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+    public Map<String, Boolean> mergeMode(@RequestParam("repo") String repo, @RequestParam("branch") String branch, PullRequestRoute route)
     {
-        return ImmutableMap.of("mergeQueue", pullRequests.hasMergeQueue(repo, branch, PullRequestRoute.of(workspaceId, accountId)));
+        return ImmutableMap.of("mergeQueue", pullRequests.hasMergeQueue(repo, branch, route));
     }
 
     public record CommentRequest(String body) {}
@@ -289,9 +281,9 @@ public class PullRequestController
             @RequestParam("repo") String repo,
             @RequestParam("number") int number,
             @RequestBody TitleRequest request,
-            @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+            PullRequestRoute route)
     {
-        pullRequests.updateTitle(pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number), request.title());
+        pullRequests.updateTitle(pullRequests.prepareRead(route, repo, number), request.title());
     }
 
     @PatchMapping("/prs/description")
@@ -300,9 +292,9 @@ public class PullRequestController
             @RequestParam("repo") String repo,
             @RequestParam("number") int number,
             @RequestBody DescriptionRequest request,
-            @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+            PullRequestRoute route)
     {
-        pullRequests.updateDescription(pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number), request.body());
+        pullRequests.updateDescription(pullRequests.prepareRead(route, repo, number), request.body());
     }
 
     @PatchMapping("/prs/metadata")
@@ -311,9 +303,9 @@ public class PullRequestController
             @RequestParam("repo") String repo,
             @RequestParam("number") int number,
             @RequestBody MetadataRequest request,
-            @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+            PullRequestRoute route)
     {
-        pullRequests.updateMetadata(pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number), request.assignees(), request.labels());
+        pullRequests.updateMetadata(pullRequests.prepareRead(route, repo, number), request.assignees(), request.labels());
     }
 
     @PatchMapping("/prs/reviewers")
@@ -322,9 +314,9 @@ public class PullRequestController
             @RequestParam("repo") String repo,
             @RequestParam("number") int number,
             @RequestBody ReviewerRequest request,
-            @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+            PullRequestRoute route)
     {
-        pullRequests.updateReviewerRequest(pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number), request.login(), request.requested());
+        pullRequests.updateReviewerRequest(pullRequests.prepareRead(route, repo, number), request.login(), request.requested());
     }
 
     @PostMapping("/prs/comment")
@@ -332,9 +324,9 @@ public class PullRequestController
             @RequestParam("repo") String repo,
             @RequestParam("number") int number,
             @RequestBody CommentRequest request,
-            @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+            PullRequestRoute route)
     {
-        return pullRequests.commentOnPullRequest(pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number), request.body());
+        return pullRequests.commentOnPullRequest(pullRequests.prepareRead(route, repo, number), request.body());
     }
 
     @PatchMapping("/prs/comments")
@@ -342,10 +334,10 @@ public class PullRequestController
             @RequestParam("repo") String repo,
             @RequestParam("number") int number,
             @RequestBody CommentEditRequest request,
-            @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+            PullRequestRoute route)
     {
         checkArgument(request.commentId() != null, "commentId is required");
-        return pullRequests.editComment(pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number), request.target(), request.commentId(), request.body());
+        return pullRequests.editComment(pullRequests.prepareRead(route, repo, number), request.target(), request.commentId(), request.body());
     }
 
     @PostMapping("/prs/reactions")
@@ -353,35 +345,32 @@ public class PullRequestController
             @RequestParam("repo") String repo,
             @RequestParam("number") int number,
             @RequestBody ReactionRequest request,
-            @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+            PullRequestRoute route)
     {
         return new ReactionResponse(pullRequests.toggleReaction(
-                pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number),
+                pullRequests.prepareRead(route, repo, number),
                 request.target(), request.commentId(), request.content(), request.viewerHasReacted()));
     }
 
     @PostMapping("/prs/close")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void close(@RequestParam("repo") String repo, @RequestParam("number") int number,
-            @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+    public void close(@RequestParam("repo") String repo, @RequestParam("number") int number, PullRequestRoute route)
     {
-        pullRequests.closePullRequest(pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number));
+        pullRequests.closePullRequest(pullRequests.prepareRead(route, repo, number));
     }
 
     @PostMapping("/prs/ready-for-review")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void readyForReview(@RequestParam("repo") String repo, @RequestParam("number") int number,
-            @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+    public void readyForReview(@RequestParam("repo") String repo, @RequestParam("number") int number, PullRequestRoute route)
     {
-        pullRequests.markReadyForReview(pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number));
+        pullRequests.markReadyForReview(pullRequests.prepareRead(route, repo, number));
     }
 
     @PostMapping("/prs/draft")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void convertToDraft(@RequestParam("repo") String repo, @RequestParam("number") int number,
-            @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+    public void convertToDraft(@RequestParam("repo") String repo, @RequestParam("number") int number, PullRequestRoute route)
     {
-        pullRequests.markDraft(pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number));
+        pullRequests.markDraft(pullRequests.prepareRead(route, repo, number));
     }
 
     @GetMapping("/prs/checks/log")
@@ -389,17 +378,16 @@ public class PullRequestController
             @RequestParam("repo") String repo,
             @RequestParam("number") int number,
             @RequestParam("jobId") long jobId,
-            @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+            PullRequestRoute route)
     {
-        return pullRequests.readCheckLog(pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number), jobId);
+        return pullRequests.readCheckLog(pullRequests.prepareRead(route, repo, number), jobId);
     }
 
     @PostMapping("/prs/checks/rerun-failed")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void rerunFailedChecks(@RequestParam("repo") String repo, @RequestParam("number") int number,
-            @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+    public void rerunFailedChecks(@RequestParam("repo") String repo, @RequestParam("number") int number, PullRequestRoute route)
     {
-        pullRequests.rerunFailedChecks(pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number));
+        pullRequests.rerunFailedChecks(pullRequests.prepareRead(route, repo, number));
     }
 
     @PostMapping("/prs/review-comments/{commentId}/replies")
@@ -408,9 +396,9 @@ public class PullRequestController
             @RequestParam("number") int number,
             @PathVariable("commentId") long commentId,
             @RequestBody CommentRequest request,
-            @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+            PullRequestRoute route)
     {
-        return pullRequests.replyToReviewComment(pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number), commentId, request.body());
+        return pullRequests.replyToReviewComment(pullRequests.prepareRead(route, repo, number), commentId, request.body());
     }
 
     @PostMapping("/prs/review-comments/{commentId}/resolution")
@@ -419,9 +407,9 @@ public class PullRequestController
             @RequestParam("number") int number,
             @PathVariable("commentId") long commentId,
             @RequestBody ResolutionRequest request,
-            @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+            PullRequestRoute route)
     {
-        pullRequests.setReviewThreadResolved(pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number), commentId, request.resolved());
+        pullRequests.setReviewThreadResolved(pullRequests.prepareRead(route, repo, number), commentId, request.resolved());
         return ImmutableMap.of("result", request.resolved() ? "resolved" : "unresolved");
     }
 
@@ -431,9 +419,9 @@ public class PullRequestController
             @RequestParam("repo") String repo,
             @RequestParam("number") int number,
             @RequestParam(value = "autoMerge", defaultValue = "false") boolean autoMerge,
-            @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+            PullRequestRoute route)
     {
-        pullRequests.removeFromMergeQueue(pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number), autoMerge);
+        pullRequests.removeFromMergeQueue(pullRequests.prepareRead(route, repo, number), autoMerge);
     }
 
     @PostMapping("/prs/merge")
@@ -443,8 +431,8 @@ public class PullRequestController
             @RequestParam("id") long prId,
             @RequestParam("headSha") String headSha,
             @RequestParam(value = "strategy", required = false) String strategy,
-            @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+            PullRequestRoute route)
     {
-        return pullRequests.mergePullRequest(pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number), prId, strategy, headSha);
+        return pullRequests.mergePullRequest(pullRequests.prepareRead(route, repo, number), prId, strategy, headSha);
     }
 }

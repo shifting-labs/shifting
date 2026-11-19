@@ -56,6 +56,7 @@ import com.bytequay.app.service.pr.PullRequestRead;
 import com.bytequay.app.service.pr.PullRequestRoute;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.web.GlobalExceptionHandler;
+import com.bytequay.app.web.PullRequestRouteResolver;
 import com.bytequay.app.web.agent.AgentStreamRegistry;
 import com.bytequay.core.hosting.HostingAccess;
 import com.bytequay.core.hosting.HostingInstance;
@@ -306,7 +307,7 @@ class TestReviewRuntimeRecovery
     void postingACommentNowNeedsItsBoxKeyAndPassesTheCommentThrough()
             throws Exception
     {
-        MockMvc mvc = standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler()).build();
+        MockMvc mvc = standaloneSetup(controller).setCustomArgumentResolvers(new PullRequestRouteResolver()).setControllerAdvice(new GlobalExceptionHandler()).build();
         HostingInstance server = new HostingInstance(1, HostingProvider.GITHUB, URI.create("https://github.com"), URI.create("https://api.github.com"));
         URI repositoryUrl = URI.create("https://github.com/owner/repo");
         PullRequestRead route = new PullRequestRead(new HostingReadSession(1, "account", new HostingAccess(server, "token")),

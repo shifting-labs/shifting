@@ -33,9 +33,8 @@ public class PullRequestConflictController
     }
 
     @GetMapping("/prs/conflicts")
-    public PullRequestConflicts conflicts(@RequestParam String repo, @RequestParam int number, @RequestParam(required = false) String workspaceId,
-            @RequestParam(required = false) Long accountId)
+    public PullRequestConflicts conflicts(@RequestParam String repo, @RequestParam int number, PullRequestRoute route)
     {
-        return conflicts.read(PullRequestRoute.of(workspaceId, accountId), repo, number);
+        return conflicts.read(route, repo, number);
     }
 }

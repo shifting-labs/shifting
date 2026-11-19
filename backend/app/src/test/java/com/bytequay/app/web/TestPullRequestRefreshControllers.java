@@ -51,6 +51,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.setup.StandaloneMockMvcBuilder;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.net.URI;
@@ -62,12 +63,15 @@ import java.util.OptionalInt;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.ignoreStubs;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -95,7 +99,7 @@ class TestPullRequestRefreshControllers
             throws Exception
     {
         PullRequestService pullRequests = pullRequests();
-        var mvc = standaloneSetup(new PullRequestController(pullRequests, mock(PullRequestRefreshService.class))).build();
+        var mvc = routed(new PullRequestController(pullRequests, mock(PullRequestRefreshService.class))).build();
 
         mvc.perform(patch("/prs/metadata").queryParam("repo", "owner/repo").queryParam("number", "7")
                         .contentType(MediaType.APPLICATION_JSON).content(assignees ? "{\"assignees\":[]}" : "{\"labels\":[]}"))
@@ -114,7 +118,7 @@ class TestPullRequestRefreshControllers
         PullRequestRefreshService refresh = mock(PullRequestRefreshService.class);
         when(refresh.refreshOpenedDetail(read("owner/repo", 7))).thenReturn(PullRequestDetailRefresh.full(detail()));
 
-        standaloneSetup(new PullRequestController(pullRequests, refresh)).build()
+        routed(new PullRequestController(pullRequests, refresh)).build()
                 .perform(post("/prs/detail/refresh").queryParam("repo", "owner/repo").queryParam("number", "7").queryParam("opened", "true"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.full").value(true));
@@ -148,7 +152,7 @@ class TestPullRequestRefreshControllers
         when(pullRequests.findReads(ImmutableList.of(candidates.get(1)))).thenReturn(ImmutableMap.of(13L, new EventRead("pr:owner/repo#13", read, read, false,
                 "riley thanked you for the review.", "Only thanks; nothing is asked of you.", ImmutableList.of())));
 
-        standaloneSetup(new PullRequestController(pullRequests, refresh)).build()
+        routed(new PullRequestController(pullRequests, refresh)).build()
                 .perform(get("/prs/attention"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(12))
@@ -203,7 +207,7 @@ class TestPullRequestRefreshControllers
         PullRequestRefreshService refresh = mock(PullRequestRefreshService.class);
         when(pullRequests.attentionVersion()).thenReturn("boot-7-42");
         when(pullRequests.listAttentionCandidates()).thenReturn(ImmutableList.of());
-        var mvc = standaloneSetup(new PullRequestController(pullRequests, refresh)).build();
+        var mvc = routed(new PullRequestController(pullRequests, refresh)).build();
 
         mvc.perform(get("/prs/attention"))
                 .andExpect(status().isOk())
@@ -225,7 +229,7 @@ class TestPullRequestRefreshControllers
             throws Exception
     {
         PullRequestService pullRequests = pullRequests();
-        var mvc = standaloneSetup(new PullRequestController(pullRequests, mock(PullRequestRefreshService.class))).build();
+        var mvc = routed(new PullRequestController(pullRequests, mock(PullRequestRefreshService.class))).build();
 
         mvc.perform(get("/prs/stored").param("repo", "group/project").param("number", "4").param("accountId", "11"))
                 .andExpect(status().isOk());
@@ -243,7 +247,7 @@ class TestPullRequestRefreshControllers
         when(pullRequests.listAttentionCandidates()).thenReturn(candidates);
         when(pullRequests.attentionRoutes(candidates)).thenReturn(ImmutableMap.of(1L, PullRequestRoute.of(null, null), 2L, PullRequestRoute.of("gitlab-workspace", null),
                 3L, PullRequestRoute.account(11)));
-        var mvc = standaloneSetup(new PullRequestController(pullRequests, mock(PullRequestRefreshService.class))).build();
+        var mvc = routed(new PullRequestController(pullRequests, mock(PullRequestRefreshService.class))).build();
 
         mvc.perform(get("/prs/attention"))
                 .andExpect(status().isOk())
@@ -274,7 +278,7 @@ class TestPullRequestRefreshControllers
         PullRequestRefreshService refresh = mock(PullRequestRefreshService.class);
         when(pullRequests.findStored(read("owner/repository", 12))).thenReturn(Optional.of(attentionPullRequest(12)));
         when(pullRequests.findStored(read("owner/repository", 13))).thenReturn(Optional.empty());
-        var mvc = standaloneSetup(new PullRequestController(pullRequests, refresh)).build();
+        var mvc = routed(new PullRequestController(pullRequests, refresh)).build();
 
         mvc.perform(get("/prs/stored").queryParam("repo", "owner/repository").queryParam("number", "12"))
                 .andExpect(status().isOk())
@@ -298,7 +302,7 @@ class TestPullRequestRefreshControllers
         PullRequestRefreshService refresh = mock(PullRequestRefreshService.class);
         when(pullRequests.findStoredDescription(read("owner/repository", 12))).thenReturn(Optional.of("Fixes the flaky test"));
         when(pullRequests.findStoredDescription(read("owner/repository", 13))).thenReturn(Optional.empty());
-        var mvc = standaloneSetup(new PullRequestController(pullRequests, refresh)).build();
+        var mvc = routed(new PullRequestController(pullRequests, refresh)).build();
 
         mvc.perform(get("/prs/stored/description").queryParam("repo", "owner/repository").queryParam("number", "12"))
                 .andExpect(status().isOk())
@@ -321,7 +325,7 @@ class TestPullRequestRefreshControllers
         PullRequestRefreshService refresh = mock(PullRequestRefreshService.class);
         when(pullRequests.readCheckLog(read("owner/repo", 7), 301)).thenReturn(new PullRequestCheckLog("test failed\n", Optional.empty()));
 
-        standaloneSetup(new PullRequestController(pullRequests, refresh)).build()
+        routed(new PullRequestController(pullRequests, refresh)).build()
                 .perform(get("/prs/checks/log").queryParam("repo", "owner/repo").queryParam("number", "7").queryParam("jobId", "301"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.text").value("test failed\n"))
@@ -340,7 +344,7 @@ class TestPullRequestRefreshControllers
         String annotations = "GitHub annotation: The self-hosted runner lost communication with the server.\n";
         when(pullRequests.readCheckLog(read("owner/repo", 7), 301)).thenReturn(new PullRequestCheckLog(annotations, Optional.of("GitHub Actions log is missing or expired")));
 
-        standaloneSetup(new PullRequestController(pullRequests, refresh)).build()
+        routed(new PullRequestController(pullRequests, refresh)).build()
                 .perform(get("/prs/checks/log").queryParam("repo", "owner/repo").queryParam("number", "7").queryParam("jobId", "301"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.text").value(annotations))
@@ -356,7 +360,7 @@ class TestPullRequestRefreshControllers
     {
         PullRequestService pullRequests = pullRequests();
         PullRequestController controller = new PullRequestController(pullRequests, mock(PullRequestRefreshService.class));
-        var mvc = standaloneSetup(controller).build();
+        var mvc = routed(controller).build();
 
         mvc.perform(get("/prs/ready-for-review").queryParam("repo", "owner/repo").queryParam("number", "7"))
                 .andExpect(status().isMethodNotAllowed());
@@ -372,7 +376,7 @@ class TestPullRequestRefreshControllers
             throws Exception
     {
         PullRequestService pullRequests = pullRequests();
-        var mvc = standaloneSetup(new PullRequestController(pullRequests, mock(PullRequestRefreshService.class))).build();
+        var mvc = routed(new PullRequestController(pullRequests, mock(PullRequestRefreshService.class))).build();
 
         mvc.perform(get("/prs/draft").queryParam("repo", "owner/repo").queryParam("number", "7"))
                 .andExpect(status().isMethodNotAllowed());
@@ -388,7 +392,7 @@ class TestPullRequestRefreshControllers
             throws Exception
     {
         PullRequestService pullRequests = pullRequests();
-        var mvc = standaloneSetup(new PullRequestController(pullRequests, mock(PullRequestRefreshService.class))).build();
+        var mvc = routed(new PullRequestController(pullRequests, mock(PullRequestRefreshService.class))).build();
 
         mvc.perform(get("/prs/merge-queue").queryParam("repo", "owner/repo").queryParam("number", "7"))
                 .andExpect(status().isMethodNotAllowed());
@@ -437,7 +441,7 @@ class TestPullRequestRefreshControllers
         doThrow(new ResponseStatusException(HttpStatus.CONFLICT, "refresh already in progress"))
                 .when(refresh).refreshDashboardRows();
 
-        standaloneSetup(controller).build()
+        routed(controller).build()
                 .perform(post("/api/settings/sync/trigger").queryParam("listOnly", "true"))
                 .andExpect(status().isConflict());
     }
@@ -450,7 +454,7 @@ class TestPullRequestRefreshControllers
         PullRequestController controller = new PullRequestController(pullRequests, mock(PullRequestRefreshService.class));
         when(pullRequests.toggleReaction(read("owner/repo", 7), "issue_comment", 41L, "heart", null)).thenReturn(true);
 
-        standaloneSetup(controller).build().perform(post("/prs/reactions")
+        routed(controller).build().perform(post("/prs/reactions")
                         .queryParam("repo", "owner/repo")
                         .queryParam("number", "7")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -470,7 +474,7 @@ class TestPullRequestRefreshControllers
         PullRequestService pullRequests = pullRequests();
         PullRequestController controller = new PullRequestController(pullRequests, mock(PullRequestRefreshService.class));
 
-        standaloneSetup(controller).build().perform(post("/prs/reactions")
+        routed(controller).build().perform(post("/prs/reactions")
                         .queryParam("repo", "owner/repo")
                         .queryParam("number", "7")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -490,7 +494,7 @@ class TestPullRequestRefreshControllers
         PullRequestService pullRequests = pullRequests();
         PullRequestController controller = new PullRequestController(pullRequests, mock(PullRequestRefreshService.class));
 
-        standaloneSetup(controller).build().perform(patch("/prs/description")
+        routed(controller).build().perform(patch("/prs/description")
                         .queryParam("repo", "owner/repo")
                         .queryParam("number", "7")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -509,7 +513,7 @@ class TestPullRequestRefreshControllers
         PullRequestService pullRequests = pullRequests();
         PullRequestController controller = new PullRequestController(pullRequests, mock(PullRequestRefreshService.class));
 
-        standaloneSetup(controller).build().perform(patch("/prs/title")
+        routed(controller).build().perform(patch("/prs/title")
                         .queryParam("repo", "owner/repo")
                         .queryParam("number", "7")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -528,7 +532,7 @@ class TestPullRequestRefreshControllers
         PullRequestService pullRequests = pullRequests();
         PullRequestController controller = new PullRequestController(pullRequests, mock(PullRequestRefreshService.class));
         when(pullRequests.editComment(read("owner/repo", 7), "review_comment", 41L, "Edited")).thenReturn(detail());
-        var mvc = standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler()).build();
+        var mvc = routed(controller).setControllerAdvice(new GlobalExceptionHandler()).build();
 
         mvc.perform(patch("/prs/comments")
                         .queryParam("repo", "owner/repo")
@@ -561,7 +565,7 @@ class TestPullRequestRefreshControllers
         PullRequestDetail detail = detail();
         when(pullRequests.commentOnPullRequest(read("owner/repo", 7), "hello")).thenReturn(detail);
 
-        assertThat(controller.comment("owner/repo", 7, new PullRequestController.CommentRequest("hello"), null, null)).isSameAs(detail);
+        assertThat(controller.comment("owner/repo", 7, new PullRequestController.CommentRequest("hello"), PullRequestRoute.of(null, null))).isSameAs(detail);
     }
 
     @Test
@@ -667,6 +671,34 @@ class TestPullRequestRefreshControllers
 
         verify(refresh).refreshWorkspace("workspace-id");
         verifyNoInteractions(workspaces);
+    }
+
+    @Test
+    void readsTheRouteFromOptionalWorkspaceAndAccountParameters()
+            throws Exception
+    {
+        PullRequestService pullRequests = pullRequests();
+        var mvc = routed(new PullRequestController(pullRequests, mock(PullRequestRefreshService.class))).setControllerAdvice(new GlobalExceptionHandler()).build();
+
+        mvc.perform(get("/prs/stored").param("repo", "owner/repo").param("number", "4").param("workspaceId", " ").param("accountId", ""))
+                .andExpect(status().isOk());
+        mvc.perform(get("/prs/stored").param("repo", "owner/repo").param("number", "5").param("workspaceId", "workspace"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/prs/stored").param("repo", "owner/repo").param("number", "6").param("accountId", "eleven"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(startsWith("Method parameter 'accountId': Failed to convert")));
+        mvc.perform(get("/prs/stored").param("repo", "owner/repo").param("number", "7").param("workspaceId", "workspace").param("accountId", "11"))
+                .andExpect(status().isBadRequest());
+
+        verify(pullRequests).prepareRead(PullRequestRoute.of(null, null), "owner/repo", 4);
+        verify(pullRequests).prepareRead(PullRequestRoute.of("workspace", null), "owner/repo", 5);
+        verify(pullRequests, never()).prepareRead(any(PullRequestRoute.class), eq("owner/repo"), eq(6));
+        verify(pullRequests, never()).prepareRead(any(PullRequestRoute.class), eq("owner/repo"), eq(7));
+    }
+
+    private static StandaloneMockMvcBuilder routed(PullRequestController controller)
+    {
+        return standaloneSetup(controller).setCustomArgumentResolvers(new PullRequestRouteResolver());
     }
 
     private static PullRequestService pullRequests()

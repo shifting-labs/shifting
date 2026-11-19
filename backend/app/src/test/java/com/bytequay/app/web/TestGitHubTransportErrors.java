@@ -72,6 +72,7 @@ class TestGitHubTransportErrors
         when(refresh.refreshDetail(route)).thenThrow(new ResourceAccessException("Operation timed out"));
         when(refresh.refreshAllDetail(route)).thenThrow(new ResourceAccessException("Operation timed out"));
         var mvc = standaloneSetup(new PullRequestController(pullRequests, refresh))
+                .setCustomArgumentResolvers(new PullRequestRouteResolver())
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
 
         mvc.perform(get("/prs/detail").queryParam("repo", "owner/repo").queryParam("number", "7"))
