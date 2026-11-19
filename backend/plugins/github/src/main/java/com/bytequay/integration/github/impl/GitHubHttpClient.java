@@ -42,6 +42,7 @@ import static com.bytequay.core.hosting.HostingFailure.Kind.MISSING_OR_INACCESSI
 import static com.bytequay.core.hosting.HostingFailure.Kind.RATE_LIMITED;
 import static com.bytequay.core.hosting.HostingFailure.Kind.REVISION_CONFLICT;
 import static com.bytequay.core.hosting.HostingFailure.Kind.UNAVAILABLE;
+import static com.bytequay.core.hosting.HostingFailure.retryAfter;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
@@ -99,7 +100,7 @@ final class GitHubHttpClient
             HttpResponse<byte[]> response = send(request.GET().build());
             int status = response.statusCode();
             if (status == 429 || status == 403 && response.headers().firstValue("x-ratelimit-remaining").filter("0"::equals).isPresent()) {
-                throw new HostingFailure(RATE_LIMITED, "GitHub rate limit reached", retryAfter(response));
+                throw new HostingFailure(RATE_LIMITED, "GitHub rate limit reached", retryAfter(response.headers()));
             }
             if (status >= 500) {
                 throw new HostingFailure(UNAVAILABLE, "GitHub is temporarily unavailable");
@@ -151,19 +152,6 @@ final class GitHubHttpClient
             checkArgument(!segment.equals(".") && !segment.equals(".."), "invalid repository path");
         }
         return "repos/" + fullPath;
-    }
-
-    private static Optional<Duration> retryAfter(HttpResponse<?> response)
-    {
-        return response.headers().firstValue("retry-after").flatMap(value -> {
-            try {
-                long seconds = Long.parseLong(value);
-                return seconds >= 0 ? Optional.of(Duration.ofSeconds(seconds)) : Optional.empty();
-            }
-            catch (NumberFormatException e) {
-                return Optional.empty();
-            }
-        });
     }
 
     record Response<T>(Optional<T> body, Optional<String> validator, boolean hasNext) {}

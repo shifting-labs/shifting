@@ -13,6 +13,7 @@
  */
 package com.bytequay.core.hosting;
 
+import java.net.http.HttpHeaders;
 import java.time.Duration;
 import java.util.Optional;
 
@@ -46,6 +47,20 @@ public final class HostingFailure
         super(requireNonNull(message, "message is null"));
         this.kind = requireNonNull(kind, "kind is null");
         this.retryAfter = requireNonNull(retryAfter, "retryAfter is null");
+    }
+
+    /** The wait a {@code Retry-After} header gives in seconds; an HTTP date or any other value gives none. */
+    public static Optional<Duration> retryAfter(HttpHeaders headers)
+    {
+        return headers.firstValue("retry-after").flatMap(value -> {
+            try {
+                long seconds = Long.parseLong(value);
+                return seconds >= 0 ? Optional.of(Duration.ofSeconds(seconds)) : Optional.empty();
+            }
+            catch (NumberFormatException e) {
+                return Optional.empty();
+            }
+        });
     }
 
     public Kind kind()

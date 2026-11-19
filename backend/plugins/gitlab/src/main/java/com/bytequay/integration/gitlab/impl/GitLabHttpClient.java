@@ -55,6 +55,7 @@ import static com.bytequay.core.hosting.HostingFailure.Kind.MISSING_OR_INACCESSI
 import static com.bytequay.core.hosting.HostingFailure.Kind.RATE_LIMITED;
 import static com.bytequay.core.hosting.HostingFailure.Kind.REVISION_CONFLICT;
 import static com.bytequay.core.hosting.HostingFailure.Kind.UNAVAILABLE;
+import static com.bytequay.core.hosting.HostingFailure.retryAfter;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
@@ -231,7 +232,7 @@ final class GitLabHttpClient
                         failure + "GitLab does not distinguish a missing resource from one this account cannot access. " +
                                 "Use Check permissions in GitLab Settings to verify this account's API access.");
                 case 409 -> throw new HostingFailure(REVISION_CONFLICT, failure + "GitLab reported a conflicting change. Refresh and try again.");
-                case 429 -> throw new HostingFailure(RATE_LIMITED, failure + "GitLab's rate limit was reached. Try again later.", retryAfter(response));
+                case 429 -> throw new HostingFailure(RATE_LIMITED, failure + "GitLab's rate limit was reached. Try again later.", retryAfter(response.headers()));
                 default -> {
                     if (status == 408 || status >= 500) {
                         throw new HostingFailure(UNAVAILABLE, failure + "GitLab is temporarily unavailable. Try again later.");
@@ -381,19 +382,6 @@ final class GitLabHttpClient
             // Only the type: a message can quote what the server sent, and a failure never carries server text.
             throw new HostingFailure(UNAVAILABLE, "Could not complete GitLab " + operation + " (" + e.getClass().getSimpleName() + "). Check connectivity and certificate trust.");
         }
-    }
-
-    private static Optional<Duration> retryAfter(HttpResponse<?> response)
-    {
-        return response.headers().firstValue("retry-after").flatMap(value -> {
-            try {
-                long seconds = Long.parseLong(value);
-                return seconds >= 0 ? Optional.of(Duration.ofSeconds(seconds)) : Optional.empty();
-            }
-            catch (NumberFormatException e) {
-                return Optional.empty();
-            }
-        });
     }
 
     static String encode(String value)
