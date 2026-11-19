@@ -91,7 +91,7 @@ class TestSqliteAgentAttentionStore
         approvals.insert(resolved);
         approvals.insert(approval(other, NOW));
         approvals.resolve(resolved.request().id(), new ApprovalDecision(resolved.request().id(), ApprovalDecision.Decision.ALLOW,
-                Optional.empty(), false, NOW, false), ApprovalOutcome.ALLOWED);
+                false, NOW, false), ApprovalOutcome.ALLOWED);
         entityManager.flush();
         entityManager.createQuery("UPDATE AgentApprovalEntity SET requestJson = 'not JSON'").executeUpdate();
         entityManager.clear();
@@ -118,7 +118,7 @@ class TestSqliteAgentAttentionStore
         resolve(earlier, ApprovalDecision.Decision.ALLOW, NOW.minus(Duration.ofDays(2)), ApprovalOutcome.ALLOWED);
         resolve(elsewhere, ApprovalDecision.Decision.ALLOW, NOW.minusSeconds(20), ApprovalOutcome.ALLOWED);
         AgentApproval byRule = approval(watched, NOW.minusSeconds(10));
-        approvals.insert(new AgentApproval(byRule.request(), Optional.of(new ApprovalDecision(byRule.request().id(), ApprovalDecision.Decision.ALLOW, Optional.empty(), false,
+        approvals.insert(new AgentApproval(byRule.request(), Optional.of(new ApprovalDecision(byRule.request().id(), ApprovalDecision.Decision.ALLOW, false,
                 ImmutableMap.of(), NOW.minusSeconds(10), false, Optional.of(new RuleAuthorization("rule-1", "Reads", 1)))), Optional.of(ApprovalOutcome.ALLOWED)));
         entityManager.flush();
         entityManager.clear();
@@ -200,7 +200,7 @@ class TestSqliteAgentAttentionStore
 
     private void resolve(AgentApproval approval, ApprovalDecision.Decision decision, Instant at, ApprovalOutcome outcome)
     {
-        approvals.resolve(approval.request().id(), new ApprovalDecision(approval.request().id(), decision, Optional.empty(), false, at, false), outcome);
+        approvals.resolve(approval.request().id(), new ApprovalDecision(approval.request().id(), decision, false, at, false), outcome);
     }
 
     private AgentTurn result(AgentTask task, Instant at, Optional<DevelopmentTurnOrigin> origin)

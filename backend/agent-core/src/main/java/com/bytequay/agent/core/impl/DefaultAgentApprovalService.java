@@ -152,7 +152,7 @@ public final class DefaultAgentApprovalService
     private ApprovalDecision allowByRule(ApprovalRequest request, RuleAuthorization authorization)
     {
         requireTurnAcceptsDecision(AgentApproval.pending(request));
-        ApprovalDecision decision = new ApprovalDecision(request.id(), ApprovalDecision.Decision.ALLOW, Optional.empty(), false,
+        ApprovalDecision decision = new ApprovalDecision(request.id(), ApprovalDecision.Decision.ALLOW, false,
                 ImmutableMap.of(), clock.instant(), false, Optional.of(authorization));
         AgentApproval stored = new AgentApproval(request, Optional.of(decision), Optional.of(AgentEventPayload.ApprovalOutcome.ALLOWED));
         unitOfWork.execute(() -> {
@@ -208,7 +208,6 @@ public final class DefaultAgentApprovalService
             ApprovalDecision decision = new ApprovalDecision(
                     command.approvalId(),
                     command.decision(),
-                    command.scopedPermission(),
                     command.forTask(),
                     command.answers(),
                     Instant.now(clock),
@@ -288,12 +287,12 @@ public final class DefaultAgentApprovalService
 
     private ApprovalDecision denial(ApprovalId approvalId, boolean timedOut)
     {
-        return new ApprovalDecision(approvalId, ApprovalDecision.Decision.DENY, Optional.empty(), false, Instant.now(clock), timedOut);
+        return new ApprovalDecision(approvalId, ApprovalDecision.Decision.DENY, false, Instant.now(clock), timedOut);
     }
 
     private ApprovalDecision taskAllow(ApprovalId approvalId)
     {
-        return new ApprovalDecision(approvalId, ApprovalDecision.Decision.ALLOW, Optional.empty(), true, Instant.now(clock), false);
+        return new ApprovalDecision(approvalId, ApprovalDecision.Decision.ALLOW, true, Instant.now(clock), false);
     }
 
     /** An earlier "allow for this task" on the same scope is durable, so it survives a restart and answers here. */
@@ -449,7 +448,6 @@ public final class DefaultAgentApprovalService
     private static boolean sameDecision(ApprovalDecision previous, ResolveApprovalCommand command)
     {
         return previous.decision() == command.decision()
-                && previous.scopedPermission().equals(command.scopedPermission())
                 && previous.forTask() == command.forTask();
     }
 

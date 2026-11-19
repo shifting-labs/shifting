@@ -160,7 +160,7 @@ class TestStoryFactsReader
                 ImmutableList.of(ProviderApprovalRequest.QUESTION_TOOL), ImmutableList.of(ProviderApprovalRequest.Decision.ALLOW_ONCE, ProviderApprovalRequest.Decision.DENY),
                 false, new ProviderAgentEventSource(Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()), at("2026-11-05T10:00"));
         when(approvals.find(question)).thenReturn(Optional.of(new AgentApproval(new ApprovalRequest(question, task.id(), mine, asked, at("2026-11-05T10:00")),
-                Optional.of(new ApprovalDecision(question, ApprovalDecision.Decision.ALLOW, Optional.empty(), false, ImmutableMap.of("Keep the old API?", "Keep it"),
+                Optional.of(new ApprovalDecision(question, ApprovalDecision.Decision.ALLOW, false, ImmutableMap.of("Keep the old API?", "Keep it"),
                         at("2026-11-05T10:05"), false)),
                 Optional.of(AgentEventPayload.ApprovalOutcome.ALLOWED))));
         when(memories.list("ws1")).thenReturn(ImmutableList.of(new Memory("m1", "ws1", Memory.Kind.RULE, "Pushdown", "Push down only what the server evaluates the same way.",

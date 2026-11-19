@@ -58,8 +58,6 @@ public class AgentApprovalEntity
     @Enumerated(EnumType.STRING)
     private ApprovalDecision.Decision decision;
 
-    private String scopedPermission;
-
     private Boolean forTask;
 
     private Instant resolvedAt;
@@ -89,7 +87,6 @@ public class AgentApprovalEntity
         entity.requestedAt = request.requestedAt();
         approval.decision().ifPresent(value -> {
             entity.decision = value.decision();
-            entity.scopedPermission = value.scopedPermission().orElse(null);
             entity.forTask = value.forTask();
             entity.resolvedAt = value.resolvedAt();
             entity.timedOut = value.timedOut();
@@ -114,7 +111,7 @@ public class AgentApprovalEntity
     {
         ApprovalRequest request = AGENT.read(requestJson, ApprovalRequest.class, "approval request");
         Optional<ApprovalDecision> approvalDecision = Optional.ofNullable(decision)
-                .map(value -> new ApprovalDecision(request.id(), value, Optional.ofNullable(scopedPermission), Boolean.TRUE.equals(forTask),
+                .map(value -> new ApprovalDecision(request.id(), value, Boolean.TRUE.equals(forTask),
                         answersJson == null ? ImmutableMap.of() : AGENT.read(answersJson, ANSWERS, "question answers"), resolvedAt, timedOut,
                         Optional.ofNullable(authorizationJson).map(json -> AGENT.read(json, RuleAuthorization.class, "rule authorization"))));
         return new AgentApproval(request, approvalDecision, Optional.ofNullable(outcome));

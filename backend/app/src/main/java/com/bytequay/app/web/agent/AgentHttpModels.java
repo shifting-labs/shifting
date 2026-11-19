@@ -68,7 +68,6 @@ public final class AgentHttpModels
         return new ApprovalResponse(
                 decision.approvalId().toString(),
                 decision.decision().name(),
-                decision.scopedPermission(),
                 decision.forTask(),
                 decision.resolvedAt(),
                 decision.timedOut());
@@ -176,7 +175,6 @@ public final class AgentHttpModels
     public record ApprovalResponse(
             String approvalId,
             String decision,
-            Optional<String> scopedPermission,
             boolean forTask,
             Instant resolvedAt,
             boolean timedOut) {}

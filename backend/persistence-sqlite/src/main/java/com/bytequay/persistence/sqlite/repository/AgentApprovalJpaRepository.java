@@ -32,7 +32,6 @@ public interface AgentApprovalJpaRepository
     @Query("""
             UPDATE AgentApprovalEntity approval
             SET approval.decision = :decision,
-                approval.scopedPermission = :scopedPermission,
                 approval.forTask = :forTask,
                 approval.resolvedAt = :resolvedAt,
                 approval.timedOut = :timedOut,
@@ -45,7 +44,6 @@ public interface AgentApprovalJpaRepository
     int resolvePending(
             String id,
             ApprovalDecision.Decision decision,
-            String scopedPermission,
             boolean forTask,
             Instant resolvedAt,
             boolean timedOut,

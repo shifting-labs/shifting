@@ -2455,7 +2455,7 @@ public final class DefaultAgentTurnService
             return ProviderApprovalDecision.expired();
         }
         return switch (decision.decision()) {
-            case ALLOW -> ProviderApprovalDecision.allow(decision.scopedPermission(), decision.answers());
+            case ALLOW -> ProviderApprovalDecision.allow(decision.answers());
             case DENY -> ProviderApprovalDecision.deny();
         };
     }

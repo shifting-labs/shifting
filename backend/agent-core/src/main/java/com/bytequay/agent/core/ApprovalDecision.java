@@ -20,14 +20,12 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 
-import static com.bytequay.core.domain.Checks.checkOptionalText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
 public record ApprovalDecision(
         ApprovalId approvalId,
         Decision decision,
-        Optional<String> scopedPermission,
         /** Whether this allow also answers the task's later requests with the same scope. */
         boolean forTask,
         /** What the user answered a question tool with, keyed by question; empty for every other approval. */
@@ -40,26 +38,23 @@ public record ApprovalDecision(
     {
         requireNonNull(approvalId, "approvalId is null");
         requireNonNull(decision, "decision is null");
-        checkOptionalText(scopedPermission, "scopedPermission");
         answers = ImmutableMap.copyOf(answers);
         requireNonNull(resolvedAt, "resolvedAt is null");
         requireNonNull(authorization, "authorization is null");
         checkArgument(authorization.isEmpty() || decision == Decision.ALLOW && !forTask, "a rule authorizes only this request");
-        checkArgument(decision != Decision.DENY || scopedPermission.isEmpty(), "a denied decision cannot grant a scoped permission");
         checkArgument(decision != Decision.DENY || answers.isEmpty(), "a denied decision cannot answer a question");
         checkArgument(!forTask || decision == Decision.ALLOW, "only an allow can cover the task");
         checkArgument(!timedOut || decision == Decision.DENY, "an approval timeout must deny");
     }
 
-    public ApprovalDecision(ApprovalId approvalId, Decision decision, Optional<String> scopedPermission, boolean forTask,
-            Map<String, String> answers, Instant resolvedAt, boolean timedOut)
+    public ApprovalDecision(ApprovalId approvalId, Decision decision, boolean forTask, Map<String, String> answers, Instant resolvedAt, boolean timedOut)
     {
-        this(approvalId, decision, scopedPermission, forTask, answers, resolvedAt, timedOut, Optional.empty());
+        this(approvalId, decision, forTask, answers, resolvedAt, timedOut, Optional.empty());
     }
 
-    public ApprovalDecision(ApprovalId approvalId, Decision decision, Optional<String> scopedPermission, boolean forTask, Instant resolvedAt, boolean timedOut)
+    public ApprovalDecision(ApprovalId approvalId, Decision decision, boolean forTask, Instant resolvedAt, boolean timedOut)
     {
-        this(approvalId, decision, scopedPermission, forTask, ImmutableMap.of(), resolvedAt, timedOut);
+        this(approvalId, decision, forTask, ImmutableMap.of(), resolvedAt, timedOut);
     }
 
     public enum Decision

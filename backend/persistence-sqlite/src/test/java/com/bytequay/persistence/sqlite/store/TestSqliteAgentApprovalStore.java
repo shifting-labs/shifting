@@ -111,7 +111,7 @@ class TestSqliteAgentApprovalStore
     {
         AgentApproval pending = approval(TurnId.random(), NOW, ApprovalId.random());
         approvals.insert(pending);
-        ApprovalDecision answered = new ApprovalDecision(pending.request().id(), ApprovalDecision.Decision.ALLOW, Optional.empty(), false,
+        ApprovalDecision answered = new ApprovalDecision(pending.request().id(), ApprovalDecision.Decision.ALLOW, false,
                 ImmutableMap.of("Keep the old API?", "Keep it, and mark it deprecated"), NOW.plusSeconds(1), false);
 
         assertThat(approvals.resolve(pending.request().id(), answered, AgentEventPayload.ApprovalOutcome.ALLOWED)).isTrue();
@@ -126,7 +126,7 @@ class TestSqliteAgentApprovalStore
         for (boolean alreadyResolved : ImmutableList.of(false, true)) {
             AgentApproval pending = approval(TurnId.random(), NOW, ApprovalId.random());
             RuleAuthorization rule = new RuleAuthorization("rule-1", "Allow GitHub network access", 4);
-            ApprovalDecision allowed = new ApprovalDecision(pending.request().id(), ApprovalDecision.Decision.ALLOW, Optional.empty(), false,
+            ApprovalDecision allowed = new ApprovalDecision(pending.request().id(), ApprovalDecision.Decision.ALLOW, false,
                     ImmutableMap.of(), NOW.plusSeconds(1), false, Optional.of(rule));
             AgentApproval resolved = pending.resolve(allowed, AgentEventPayload.ApprovalOutcome.ALLOWED);
             approvals.insert(alreadyResolved ? resolved : pending);
@@ -239,7 +239,7 @@ class TestSqliteAgentApprovalStore
                 AgentEventPayload.ApprovalOutcome.ALLOWED);
         approvals.resolve(
                 allowedOnce.request().id(),
-                new ApprovalDecision(allowedOnce.request().id(), ApprovalDecision.Decision.ALLOW, Optional.empty(), false, NOW.plusSeconds(1), false),
+                new ApprovalDecision(allowedOnce.request().id(), ApprovalDecision.Decision.ALLOW, false, NOW.plusSeconds(1), false),
                 AgentEventPayload.ApprovalOutcome.ALLOWED);
 
         assertThat(approvals.hasTaskAllow(taskId, "git status")).isTrue();
@@ -288,7 +288,7 @@ class TestSqliteAgentApprovalStore
     private static ApprovalDecision decision(ApprovalId approvalId, ApprovalDecision.Decision decision, Instant resolvedAt)
     {
         // Every allow here covers the task, so the round trip exercises the flag.
-        return new ApprovalDecision(approvalId, decision, Optional.empty(), decision == ApprovalDecision.Decision.ALLOW, resolvedAt, false);
+        return new ApprovalDecision(approvalId, decision, decision == ApprovalDecision.Decision.ALLOW, resolvedAt, false);
     }
 
     private static AgentEventOutboxEntry requestEvent(AgentApproval approval, EventId eventId)

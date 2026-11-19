@@ -73,7 +73,7 @@ class TestTaskMcpTools
             assertThat(request.title()).isEqualTo("Team docs · Search.Documents");
             assertThat(request.detail()).isEqualTo("{}");
             assertThat(request.availableDecisions()).containsExactly(ALLOW_ONCE, DENY);
-            return CompletableFuture.completedFuture(ProviderApprovalDecision.allow(Optional.empty()));
+            return CompletableFuture.completedFuture(ProviderApprovalDecision.allow());
         };
         Tool tool = catalog.forSession(task, ATTENDED, approve).tools().getFirst();
         assertThat(tool.name()).matches("mcp_search_documents_[a-f0-9]{16}");
@@ -96,7 +96,7 @@ class TestTaskMcpTools
         List<String> cleared = ImmutableList.of();
         AgentApprovalHandler deselectThenApprove = (request, timeout) -> {
             when(tasks.require(task.id())).thenReturn(task.withDefaults(task.defaults().withMcpServerIds(cleared), Instant.now()));
-            return CompletableFuture.completedFuture(ProviderApprovalDecision.allow(Optional.empty()));
+            return CompletableFuture.completedFuture(ProviderApprovalDecision.allow());
         };
         when(servers.call(WORKSPACE, cleared, "server", SEARCH.name(), "rev", "{}")).thenThrow(new IllegalArgumentException("Selection revoked"));
         Tool stale = catalog.forSession(task, ATTENDED, deselectThenApprove).tools().getFirst();

@@ -76,7 +76,6 @@ public class SqliteAgentApprovalStore
             return repository.resolvePending(
                     approvalId.toString(),
                     decision.decision(),
-                    decision.scopedPermission().orElse(null),
                     decision.forTask(),
                     decision.resolvedAt(),
                     decision.timedOut(),

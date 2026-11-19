@@ -17,7 +17,6 @@ import com.bytequay.agent.spi.ProviderApprovalDecision;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 
 import java.time.Duration;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.regex.Matcher;
@@ -55,7 +54,7 @@ public final class CherryPickCommands
             decision = ProviderApprovalDecision.deny("Cherry-pick tasks allow only the expected fixup-shaped history change");
         }
         else {
-            decision = ProviderApprovalDecision.allow(Optional.empty());
+            decision = ProviderApprovalDecision.allow();
         }
         return CompletableFuture.completedFuture(decision);
     }

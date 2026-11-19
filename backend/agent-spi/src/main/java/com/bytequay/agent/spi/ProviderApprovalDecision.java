@@ -24,7 +24,6 @@ import static java.util.Objects.requireNonNull;
 
 public record ProviderApprovalDecision(
         Decision decision,
-        Optional<String> scopedPermission,
         /** What the user answered a question tool with, keyed by question; empty for every other approval. */
         Map<String, String> answers,
         boolean timedOut,
@@ -34,44 +33,42 @@ public record ProviderApprovalDecision(
     public ProviderApprovalDecision
     {
         requireNonNull(decision, "decision is null");
-        checkOptionalText(scopedPermission, "scopedPermission");
         answers = ImmutableMap.copyOf(answers);
-        checkArgument(decision != Decision.DENY || scopedPermission.isEmpty(), "a denied decision cannot grant a scoped permission");
         checkArgument(decision != Decision.DENY || answers.isEmpty(), "a denied decision cannot answer a question");
         checkArgument(!timedOut || decision == Decision.DENY, "an expired decision cannot grant permission");
         checkOptionalText(reason, "reason");
         checkArgument(reason.isEmpty() || decision == Decision.DENY && !timedOut, "only a refusal gives a reason");
     }
 
-    public ProviderApprovalDecision(Decision decision, Optional<String> scopedPermission, boolean timedOut)
+    public ProviderApprovalDecision(Decision decision, boolean timedOut)
     {
-        this(decision, scopedPermission, ImmutableMap.of(), timedOut, Optional.empty());
+        this(decision, ImmutableMap.of(), timedOut, Optional.empty());
     }
 
-    public static ProviderApprovalDecision allow(Optional<String> scopedPermission)
+    public static ProviderApprovalDecision allow()
     {
-        return allow(scopedPermission, ImmutableMap.of());
+        return allow(ImmutableMap.of());
     }
 
-    public static ProviderApprovalDecision allow(Optional<String> scopedPermission, Map<String, String> answers)
+    public static ProviderApprovalDecision allow(Map<String, String> answers)
     {
-        return new ProviderApprovalDecision(Decision.ALLOW, scopedPermission, answers, false, Optional.empty());
+        return new ProviderApprovalDecision(Decision.ALLOW, answers, false, Optional.empty());
     }
 
     public static ProviderApprovalDecision deny()
     {
-        return new ProviderApprovalDecision(Decision.DENY, Optional.empty(), false);
+        return new ProviderApprovalDecision(Decision.DENY, false);
     }
 
     /** A refusal ByteQuay decides by its own rules, before any card, with the reason the agent is told. */
     public static ProviderApprovalDecision deny(String reason)
     {
-        return new ProviderApprovalDecision(Decision.DENY, Optional.empty(), ImmutableMap.of(), false, Optional.of(reason));
+        return new ProviderApprovalDecision(Decision.DENY, ImmutableMap.of(), false, Optional.of(reason));
     }
 
     public static ProviderApprovalDecision expired()
     {
-        return new ProviderApprovalDecision(Decision.DENY, Optional.empty(), true);
+        return new ProviderApprovalDecision(Decision.DENY, true);
     }
 
     public enum Decision

@@ -125,7 +125,7 @@ class TestTaskToolCatalogPublication
             assertThat(request.sandboxed()).isFalse();
             assertThat(writes).hasValue(0);
             assertThat(called.isDone()).isFalse();
-            decision.complete(ProviderApprovalDecision.allow(Optional.empty()));
+            decision.complete(ProviderApprovalDecision.allow());
             assertThat(called.get(10, TimeUnit.SECONDS)).isEqualTo(result);
             assertThat(writes).hasValue(1);
         }

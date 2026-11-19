@@ -4948,7 +4948,7 @@ class TestDefaultAgentTurnService
         public CompletionStage<ApprovalDecision> request(ApprovalRequest request, Duration timeout)
         {
             requests.add(request);
-            return CompletableFuture.completedFuture(new ApprovalDecision(request.id(), ApprovalDecision.Decision.ALLOW, Optional.of("command:run"), false, NOW, false));
+            return CompletableFuture.completedFuture(new ApprovalDecision(request.id(), ApprovalDecision.Decision.ALLOW, false, NOW, false));
         }
 
         @Override

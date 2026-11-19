@@ -186,7 +186,7 @@ class TestAssistantActions
         when(tasks.find(task.id())).thenReturn(Optional.of(task));
         when(approvalService.resolve(any())).thenAnswer(call -> {
             ResolveApprovalCommand command = call.getArgument(0);
-            return new ApprovalDecision(command.approvalId(), command.decision(), Optional.empty(), false, command.answers(), NOW, false);
+            return new ApprovalDecision(command.approvalId(), command.decision(), false, command.answers(), NOW, false);
         });
         when(workspaces.findAll()).thenReturn(ImmutableList.of(repository));
         when(workspaces.findById("ws1")).thenReturn(Optional.of(repository));
@@ -316,13 +316,13 @@ class TestAssistantActions
     {
         AgentApproval waiting = card(ProviderApprovalRequest.Kind.COMMAND, ImmutableList.of("Bash"), "{}", true);
         when(approvals.find(APPROVAL)).thenReturn(Optional.of(waiting.resolve(
-                new ApprovalDecision(APPROVAL, ApprovalDecision.Decision.DENY, Optional.empty(), false, ImmutableMap.of(), NOW, true), AgentEventPayload.ApprovalOutcome.EXPIRED)));
+                new ApprovalDecision(APPROVAL, ApprovalDecision.Decision.DENY, false, ImmutableMap.of(), NOW, true), AgentEventPayload.ApprovalOutcome.EXPIRED)));
         String allow = "{\"op\":\"answer_approval\",\"approval\":\"" + CARD + "\",\"decision\":\"allow_once\",\"words\":\"allow it\"}";
         act(message("allow it", ImmutableList.of(CARD)), allow);
         assertRefused("Expired", Optional.empty());
 
         when(approvals.find(APPROVAL)).thenReturn(Optional.of(waiting.resolve(
-                new ApprovalDecision(APPROVAL, ApprovalDecision.Decision.ALLOW, Optional.empty(), false, ImmutableMap.of(), NOW, false),
+                new ApprovalDecision(APPROVAL, ApprovalDecision.Decision.ALLOW, false, ImmutableMap.of(), NOW, false),
                 AgentEventPayload.ApprovalOutcome.ALLOWED)));
         act(message("allow it", ImmutableList.of(CARD)), allow);
         assertRefused("Already answered", Optional.empty());
@@ -1138,7 +1138,7 @@ class TestAssistantActions
     {
         AgentApproval waiting = card(ProviderApprovalRequest.Kind.COMMAND, ImmutableList.of("Bash"), "{}", false);
         when(approvals.find(APPROVAL)).thenReturn(Optional.of(waiting.resolve(
-                new ApprovalDecision(APPROVAL, ApprovalDecision.Decision.ALLOW, Optional.of("Bash(./mvnw:*)"), true, ImmutableMap.of(), NOW, false),
+                new ApprovalDecision(APPROVAL, ApprovalDecision.Decision.ALLOW, true, ImmutableMap.of(), NOW, false),
                 AgentEventPayload.ApprovalOutcome.ALLOWED)));
         AssistantItem receipt = actions.buttonReceipt(APPROVAL, CONVERSATION);
         assertThat(receipt.text()).isEqualTo("Allowed for this task · Retry Iceberg commit on conflict");
