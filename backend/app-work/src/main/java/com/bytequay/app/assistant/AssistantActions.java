@@ -53,6 +53,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
 import com.google.common.collect.Streams;
 import io.github.shiftinglabs.codej.Tool;
@@ -97,33 +98,6 @@ class AssistantActions
     private static final int MAXIMUM_ARGUMENTS = 16 * 1024;
     private static final int REASON = 200;
     private static final String NOTE = "\n\nNote from the user, in their words to the assistant: “%s”";
-    private static final Map<String, Operation> OPERATIONS = ImmutableMap.<String, Operation>builder()
-            .put("start_task", Operation.START_TASK)
-            .put("answer_approval", Operation.ANSWER_APPROVAL)
-            .put("answer_question", Operation.ANSWER_QUESTION)
-            .put("reply_to_task", Operation.REPLY_TO_TASK)
-            .put("mark_epic", Operation.MARK_EPIC)
-            .put("add_to_epic", Operation.ADD_TO_EPIC)
-            .put("create_work_item", Operation.CREATE_WORK_ITEM)
-            .put("acknowledge", Operation.ACKNOWLEDGE)
-            .put("snooze", Operation.SNOOZE)
-            .put("close_pull_request", Operation.CLOSE_PULL_REQUEST)
-            .put("reopen_pull_request", Operation.REOPEN_PULL_REQUEST)
-            .put("mark_ready", Operation.MARK_READY)
-            .put("mark_draft", Operation.MARK_DRAFT)
-            .put("update_branch", Operation.UPDATE_BRANCH)
-            .put("rename_branch", Operation.RENAME_BRANCH)
-            .put("rerun_checks", Operation.RERUN_CHECKS)
-            .put("request_review", Operation.REQUEST_REVIEW)
-            .put("set_labels", Operation.SET_LABELS)
-            .put("comment", Operation.COMMENT)
-            .put("approve", Operation.APPROVE)
-            .put("edit_pull_request", Operation.EDIT_PULL_REQUEST)
-            .put("merge", Operation.MERGE)
-            .put("post_findings", Operation.POST_FINDINGS)
-            .put("fix_findings", Operation.FIX_FINDINGS)
-            .put("dismiss_findings", Operation.DISMISS_FINDINGS)
-            .buildOrThrow();
     private static final Map<Operation, Set<String>> FIELDS = ImmutableMap.<Operation, Set<String>>builder()
             .put(Operation.START_TASK, ImmutableSet.of("op", "words", "workspace", "from", "agent", "command"))
             .put(Operation.ANSWER_APPROVAL, ImmutableSet.of("op", "words", "approval", "decision"))
@@ -151,6 +125,7 @@ class AssistantActions
             .put(Operation.FIX_FINDINGS, ImmutableSet.of("op", "words", "review", "findings"))
             .put(Operation.DISMISS_FINDINGS, ImmutableSet.of("op", "words", "review", "findings"))
             .buildOrThrow();
+    private static final Map<String, Operation> OPERATIONS = Maps.uniqueIndex(FIELDS.keySet(), operation -> operation.name().toLowerCase(Locale.ROOT));
     /** The operations the "change Epics and work items" switch allows; each stays local. */
     private static final Set<Operation> WORK = Sets.immutableEnumSet(Operation.MARK_EPIC, Operation.ADD_TO_EPIC, Operation.CREATE_WORK_ITEM);
     private static final Set<String> START_FROM = ImmutableSet.of("work", "issue", "jira", "pr");
