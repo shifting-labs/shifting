@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { clock } from '@bytequay/ui/displayText';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Activity, ArrowUpRight, Calendar as CalendarIcon, Check, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, Copy, Layers, Search } from 'lucide-react';
 import Avatar from '../Avatar';
 import { getCached } from '../dataCache';
@@ -35,6 +35,7 @@ import {
   parseDay,
   RANGE_OPTIONS,
   rangeWindow,
+  RETENTION_DAYS,
   roleTone,
   rowMarkdown,
   shiftDay,
@@ -97,7 +98,7 @@ export default function RecentPage({ active = true, onOpenRow }: {
   const [query, setQuery] = useState('');
   const [days, setDays] = useState<LoadedDay[]>([]);
   const [activeDays, setActiveDays] = useState<string[]>([]);
-  const [retentionDays, setRetentionDays] = useState(14);
+  const [retentionDays, setRetentionDays] = useState(RETENTION_DAYS);
   const [cursor, setCursor] = useState<string | null>(null);
   const [ended, setEnded] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -122,7 +123,7 @@ export default function RecentPage({ active = true, onOpenRow }: {
   const loaded = useRef(false);
   const oldestDay = useRef<string | null>(null);
 
-  const window_ = useMemo(() => rangeWindow(range, today), [range, today]);
+  const window_ = rangeWindow(range, today);
   useEffect(() => {
     const timer = window.setTimeout(() => setQuery(narrow.trim()), 250);
     return () => window.clearTimeout(timer);
@@ -149,10 +150,6 @@ export default function RecentPage({ active = true, onOpenRow }: {
   }, [active]);
 
   const load = useCallback(async (from: string | null, reset: boolean, quiet = false) => {
-    // Only paging is allowed to be dropped when a request is already out —
-    // stacking scroll loads would page past the day the user is reading. A
-    // filter change must always re-run, or a second filter toggled while the
-    // first is still in flight leaves its control selected and the stream stale.
     if (!mayLoad(reset, inFlight.current)) return;
     const current = ++request.current;
     inFlight.current = true;
@@ -182,7 +179,6 @@ export default function RecentPage({ active = true, onOpenRow }: {
           .map(fetchDay)));
       }
       if (request.current !== current) return;
-      setError(null);
       setActiveDays(page.activeDays);
       setRetentionDays(page.retentionDays);
       const last = pages[pages.length - 1];
@@ -276,7 +272,7 @@ export default function RecentPage({ active = true, onOpenRow }: {
 
   // Picking the type that is already showing goes back to All, so the filters
   // never dead-end on a selection you cannot leave.
-  const pickType = (next: RecentItemType) =>
+  const pickType = (next: RecentItemType | null) =>
     setType(current => (current === next ? null : next));
 
   const pickView = (next: View) => {
@@ -372,7 +368,7 @@ export default function RecentPage({ active = true, onOpenRow }: {
             <span className="rc-seg" role="tablist" aria-label="Kind">
               {KIND_OPTIONS.map(option => (
                 <button key={option.label} type="button" role="tab" aria-selected={type === option.type} className="rc-seg__item"
-                  onClick={() => (option.type === null ? setType(null) : pickType(option.type))}>{option.label}</button>
+                  onClick={() => pickType(option.type)}>{option.label}</button>
               ))}
             </span>
             <span className="rc-menu-anchor">

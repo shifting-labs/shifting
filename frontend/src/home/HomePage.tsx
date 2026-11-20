@@ -137,7 +137,6 @@ function HomePage({
         }}
       />
 
-      {/* ── Repos you watch ── */}
       {workspaceError && <div className="ws-error" role="alert">{workspaceError}</div>}
       <WatchedReposGrid
         workspaces={workspaces}

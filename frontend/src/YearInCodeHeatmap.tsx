@@ -13,12 +13,11 @@
  */
 import { forwardRef, useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { getCached, getCachedFresh, setCached } from './dataCache';
-import type { ContributionCalendarDto, ContributionDayDto, UserCommitDto } from './types';
+import type { ContributionDayDto, UserCommitDto } from './types';
 import { usePopoverDismiss } from '@bytequay/ui/usePopoverDismiss';
 import { shortSha } from '@bytequay/ui/displayText';
-import { countLevel, readStored, writeStored, type HeatmapDay } from './home/calendar';
-import HeatmapGrid, { formatHeatmapDate } from './home/HeatmapGrid';
+import { countLevel, useStoredRead, type HeatmapDay } from './home/calendar';
+import HeatmapGrid, { contributions, formatHeatmapDate } from './home/HeatmapGrid';
 
 const CONTRIBUTION_CACHE_TTL_MS = 8 * 60 * 60 * 1000;
 
@@ -41,17 +40,14 @@ function cacheKey(login: string) {
   return `home:contribution-graph:${login}`;
 }
 
-function contributions(count: number): string {
-  return `contribution${count === 1 ? '' : 's'}`;
-}
-
 /** GitHub's contribution calendar as a heatmap. Clicking a day unfolds the commits that produced it. */
 export default function YearInCodeHeatmap({ login }: { login: string }) {
-  const [data, setData] = useState<ContributionCalendarDto | null>(
-    () => getCached<ContributionCalendarDto>(cacheKey(login)) ?? readStored<ContributionCalendarDto>(cacheKey(login))?.value ?? null,
-  );
-  const [loadError, setLoadError] = useState(false);
-  const [refreshCount, setRefreshCount] = useState(0);
+  const { data, failed: loadError, retry } = useStoredRead(cacheKey(login), CONTRIBUTION_CACHE_TTL_MS, () => window.bridge.getContributionCalendar(login)
+    .then(calendar => {
+      // GitHub can answer with no weeks, which would collapse the SVG's viewBox; nothing empty is ever cached or drawn.
+      if (calendar.weeks.length === 0) throw new Error('GitHub sent an empty contribution calendar.');
+      return calendar;
+    }));
 
   // The commit list is cached per date for the session so re-opening a day doesn't re-hit GitHub's search-commits rate limit.
   const [selected, setSelected] = useState<{ day: HeatmapDay; clientX: number; clientY: number } | null>(null);
@@ -77,33 +73,6 @@ export default function YearInCodeHeatmap({ login }: { login: string }) {
 
   const popoverRef = usePopoverDismiss(closePopover, false, selected !== null);
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoadError(false);
-    const key = cacheKey(login);
-    const stored = readStored<ContributionCalendarDto>(key);
-    const storedFresh = stored && Date.now() - stored.storedAt <= CONTRIBUTION_CACHE_TTL_MS;
-    if (refreshCount === 0 && (getCachedFresh<ContributionCalendarDto>(key, CONTRIBUTION_CACHE_TTL_MS) || storedFresh)) return;
-    void window.bridge.getContributionCalendar(login)
-      .then((c) => {
-        if (cancelled) return;
-        // GitHub can answer with no weeks, which would collapse the SVG's viewBox; nothing empty is ever cached or drawn.
-        if (c.weeks.length === 0) {
-          setLoadError(true);
-          return;
-        }
-        setData(c);
-        setCached(key, c);
-        writeStored(key, c);
-      })
-      .catch(() => {
-        if (!cancelled) setLoadError(true);
-      });
-    return () => { cancelled = true; };
-  }, [login, refreshCount]);
-
-  const retry = () => setRefreshCount(count => count + 1);
-
   if (!data) {
     if (loadError) {
       return (
@@ -117,16 +86,13 @@ export default function YearInCodeHeatmap({ login }: { login: string }) {
   }
 
   const weeks = data.weeks.map(week => week.days.map(day => ({ date: day.date, count: day.contributionCount, level: levelFor(day) })));
-  const totalLabel = `${data.totalContributions.toLocaleString()} ${contributions(data.totalContributions)} in the last year`;
 
   return (
     <>
       <HeatmapGrid
         weeks={weeks}
         tone="github"
-        totalLabel={totalLabel}
-        tip={day => <><strong className="home-heatmap__tip-count">{day.count}</strong> {contributions(day.count)}</>}
-        cellTitle={day => `${day.count} ${contributions(day.count)} on ${day.date}`}
+        total={data.totalContributions}
         suppressTip={selected !== null}
         status={loadError && (
           <div className="home-heatmap__status">

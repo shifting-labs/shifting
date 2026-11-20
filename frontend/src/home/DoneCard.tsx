@@ -35,16 +35,19 @@ export const LEVEL_NAMES: Record<LatelyAreaDto['level'], string> = {
 };
 
 /** One tick per effort point, so length is the value; only finished work has effort. */
-export function EffortTicks({ effort, title }: { effort: number; title?: string }) {
+export function EffortTicks({ effort, title }: { effort: number; title: string }) {
   return (
-    <span className="effort-ticks" title={title ?? `Effort ${effort} of 14`}>
+    <span className="effort-ticks" title={title}>
       {Array.from({ length: effort }, (_, index) => <span key={index} style={{ animationDelay: `${index * 20}ms` }} />)}
     </span>
   );
 }
 
+/** A change's size by its lines, S to XL. */
+const sizeOf = (lines: number) => lines < 50 ? 'S' : lines < 300 ? 'M' : lines < 1000 ? 'L' : 'XL';
+
 export function effortTip(finish: Pick<FinishDto, 'kind' | 'effort' | 'lines' | 'rounds' | 'repairs' | 'daysOpen'>): string {
-  const size = finish.lines < 50 ? 'S' : finish.lines < 300 ? 'M' : finish.lines < 1000 ? 'L' : 'XL';
+  const size = sizeOf(finish.lines);
   const repairs = finish.repairs === 0 ? '' : ` · ${finish.repairs} failed ${finish.repairs === 1 ? 'check' : 'checks'} fixed`;
   return finish.kind === 'review'
     ? `Effort ${finish.effort} of 14 · size ${size}, ${finish.lines} lines · ${finish.rounds} ${finish.rounds === 1 ? 'commit' : 'commits'} you reviewed`
@@ -53,10 +56,6 @@ export function effortTip(finish: Pick<FinishDto, 'kind' | 'effort' | 'lines' | 
 
 const day = (value: string) => new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
-/**
- * A finish worth a moment: what kind of work it was and its effort, then whom it unblocked and how much its area grew, and for a large
- * change the story of how it got there.
- */
 /** A finish of effort 4 or more from the last hour is a card; anything else done is a line. */
 export function showsAsCard(item: AgendaItemDto, now: number): boolean {
   return item.status === 'done' && (item.finish?.effort ?? 0) >= 4 && item.doneAt !== null && now - Date.parse(item.doneAt) < FRESH_MS;
@@ -67,6 +66,10 @@ export function subjectOf(item: AgendaItemDto): string {
   return `${item.target.repo ?? ''}#${item.target.number ?? 0}`;
 }
 
+/**
+ * A finish worth a moment: what kind of work it was and its effort, then whom it unblocked and how much its area grew, and for a large
+ * change the story of how it got there.
+ */
 export function DoneCard({ item, finish, keyText, lesson, story, onLesson }: {
   item: AgendaItemDto;
   finish: FinishDto;
@@ -75,9 +78,9 @@ export function DoneCard({ item, finish, keyText, lesson, story, onLesson }: {
   lesson?: LessonDraftDto;
   /** The story this change is told in, once one is drafted. */
   story?: StoryLinkDto;
-  onLesson?: () => void;
+  onLesson: () => void;
 }) {
-  const size = finish.lines < 50 ? 'S' : finish.lines < 300 ? 'M' : finish.lines < 1000 ? 'L' : 'XL';
+  const size = sizeOf(finish.lines);
   const source = finish.kind === 'shipped' ? `Shipped · ${keyText} · ${size} · ${finish.lines} lines` : `Review merged · ${keyText}`;
   const short = shortKey(keyText);
   return (
@@ -110,7 +113,7 @@ export function DoneCard({ item, finish, keyText, lesson, story, onLesson }: {
  * The day's drafted lesson as a gain row: Keep it for the user's agents, Edit it in place first, or Discard it. Kept, it stays as the
  * row "Lesson kept from #12"; discarded, nothing is left.
  */
-export function LessonRow({ lesson, onChanged }: { lesson: LessonDraftDto; onChanged?: () => void }) {
+export function LessonRow({ lesson, onChanged }: { lesson: LessonDraftDto; onChanged: () => void }) {
   const [shown, setShown] = useState(lesson);
   const [editing, setEditing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -124,7 +127,7 @@ export function LessonRow({ lesson, onChanged }: { lesson: LessonDraftDto; onCha
       .then(next => {
         setShown(next);
         setEditing(null);
-        onChanged?.();
+        onChanged();
       })
       .catch((cause: unknown) => setError(errorMessage(cause)))
       .finally(() => setBusy(false));

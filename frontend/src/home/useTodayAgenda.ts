@@ -46,22 +46,19 @@ export function useTodayAgenda(workspaceId?: string): TodayAgenda {
   const request = useRef(0);
   const loadedAt = useRef(0);
 
-  const apply = useCallback((value: AgendaDto, ticket: number) => {
-    if (ticket !== request.current) return;
-    loadedAt.current = Date.now();
-    setAgenda(value);
-  }, []);
-
   const load = useCallback(async () => {
     const ticket = ++request.current;
     try {
-      apply(await window.bridge.getAgendaToday(workspaceId), ticket);
+      const value = await window.bridge.getAgendaToday(workspaceId);
+      if (ticket !== request.current) return;
+      loadedAt.current = Date.now();
+      setAgenda(value);
     }
     catch {
       // A failed background read keeps what is on screen and the next read retries; a bridge without Today, such as a test
       // fixture's, draws no Today section.
     }
-  }, [apply, workspaceId]);
+  }, [workspaceId]);
 
   useEffect(() => {
     void load();
@@ -78,22 +75,15 @@ export function useTodayAgenda(workspaceId?: string): TodayAgenda {
     };
   }, [load]);
 
-  const mark = useCallback((ref: string, value: PickMark | null) => {
+  const send = useCallback((step: () => Promise<unknown>) => {
     setError(null);
     const ticket = ++request.current;
-    window.bridge.markAgendaItem(ref, value).then(() => load()).catch((failure: unknown) => {
-      if (ticket !== request.current) return;
-      setError(errorMessage(failure));
+    step().then(() => load()).catch((failure: unknown) => {
+      if (ticket === request.current) setError(errorMessage(failure));
     });
   }, [load]);
-  const gotIt = useCallback((ref: string) => {
-    setError(null);
-    const ticket = ++request.current;
-    window.bridge.gotItPick(ref).then(() => load()).catch((failure: unknown) => {
-      if (ticket !== request.current) return;
-      setError(errorMessage(failure));
-    });
-  }, [load]);
+  const mark = useCallback((ref: string, value: PickMark | null) => send(() => window.bridge.markAgendaItem(ref, value)), [send]);
+  const gotIt = useCallback((ref: string) => send(() => window.bridge.gotItPick(ref)), [send]);
   const start = useCallback(async (ref: string) => {
     await window.bridge.startAgendaItem(ref);
     await load();

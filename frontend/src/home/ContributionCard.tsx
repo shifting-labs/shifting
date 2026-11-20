@@ -12,19 +12,15 @@
  * limitations under the License.
  */
 import { useEffect, useState } from 'react';
-import type { HostingConnectionDto, HostingContributionsDto, UserProfileDto } from '../types';
+import type { HostingConnectionDto, UserProfileDto } from '../types';
 import Avatar from '../Avatar';
 import YearInCodeHeatmap from '../YearInCodeHeatmap';
-import { getCached, getCachedFresh, setCached } from '../dataCache';
-import { countLevel, readStored, writeStored, yearWeeks } from './calendar';
+import { getCached, setCached } from '../dataCache';
+import { countLevel, useStoredRead, yearWeeks } from './calendar';
 import HeatmapGrid from './HeatmapGrid';
 
 const PROFILE_KEY = 'circles:contribution:profile';
 const GITLAB_CACHE_TTL_MS = 8 * 60 * 60 * 1000;
-
-function plural(count: number, noun: string): string {
-  return `${noun}${count === 1 ? '' : 's'}`;
-}
 
 /**
  * One account's contributions over the last year, on its Circles page: GitHub's calendar on the account of the signed-in GitHub login,
@@ -93,33 +89,13 @@ function GitHubFace({ profile }: { profile: UserProfileDto }) {
 
 function GitLabFace({ connection }: { connection: HostingConnectionDto }) {
   const id = connection.account.id;
-  const cacheKey = `home:gitlab-contributions:${id}`;
-  const [data, setData] = useState<HostingContributionsDto | null>(
-    () => getCached<HostingContributionsDto>(cacheKey) ?? readStored<HostingContributionsDto>(cacheKey)?.value ?? null,
-  );
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    let cancelled = false;
-    setFailed(false);
-    const stored = readStored<HostingContributionsDto>(cacheKey);
-    const fresh = getCachedFresh(cacheKey, GITLAB_CACHE_TTL_MS) || stored && Date.now() - stored.storedAt <= GITLAB_CACHE_TTL_MS;
-    if (attempt === 0 && fresh) return;
-    void window.bridge.getHostingContributions(id).then(result => {
-      if (cancelled) return;
-      setCached(cacheKey, result);
-      writeStored(cacheKey, result);
-      setData(result);
-    }).catch(() => { if (!cancelled) setFailed(true); });
-    return () => { cancelled = true; };
-  }, [id, cacheKey, attempt]);
+  const { data, failed, retry: refetch } = useStoredRead(`home:gitlab-contributions:${id}`, GITLAB_CACHE_TTL_MS, () => window.bridge.getHostingContributions(id));
 
   const total = data ? Object.values(data.days).reduce((sum, count) => sum + count, 0) : null;
 
   const login = connection.account.login;
   const host = new URL(connection.instance.webBaseUrl).host;
-  const retry = <button type="button" className="home-heatmap__retry" onClick={() => setAttempt(value => value + 1)}>Retry</button>;
+  const retry = <button type="button" className="home-heatmap__retry" onClick={refetch}>Retry</button>;
   return (
     <div className="home-contrib__top">
       <div className="home-contrib__graph">
@@ -127,9 +103,7 @@ function GitLabFace({ connection }: { connection: HostingConnectionDto }) {
           <HeatmapGrid
             weeks={yearWeeks(data.days, countLevel)}
             tone="gitlab"
-            totalLabel={`${total.toLocaleString()} ${plural(total, 'contribution')} in the last year`}
-            tip={day => <><strong className="home-heatmap__tip-count">{day.count}</strong> {plural(day.count, 'contribution')}</>}
-            cellTitle={day => `${day.count} ${plural(day.count, 'contribution')} on ${day.date}`}
+            total={total}
             status={failed && <div className="home-heatmap__status"><span>Contribution refresh failed. Showing the last successful graph.</span>{retry}</div>}
           />
         ) : failed ? (

@@ -11,6 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { useEffect, useState } from 'react';
+import { getCached, getCachedFresh, setCached } from '../dataCache';
 
 /** One heatmap cell: a yyyy-MM-dd day, its value, and its intensity level 0-4. */
 export type HeatmapDay = { date: string; count: number; level: number };
@@ -60,4 +62,27 @@ export function writeStored<T>(key: string, value: T): void {
   catch {
     // In-memory cache still covers the current app session.
   }
+}
+
+/** A read kept for the session and across launches, read again once older than maxAge or on retry; a failed read keeps the last value. */
+export function useStoredRead<T>(key: string, maxAge: number, read: () => Promise<T>): { data: T | null; failed: boolean; retry: () => void } {
+  const [data, setData] = useState<T | null>(() => getCached<T>(key) ?? readStored<T>(key)?.value ?? null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    setFailed(false);
+    const stored = readStored<T>(key);
+    if (attempt === 0 && (getCachedFresh<T>(key, maxAge) || stored && Date.now() - stored.storedAt <= maxAge)) return;
+    void read().then(value => {
+      if (cancelled) return;
+      setCached(key, value);
+      writeStored(key, value);
+      setData(value);
+    }).catch(() => { if (!cancelled) setFailed(true); });
+    return () => { cancelled = true; };
+    // The key names what `read` reads; the closure itself is new on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, attempt]);
+  return { data, failed, retry: () => setAttempt(value => value + 1) };
 }

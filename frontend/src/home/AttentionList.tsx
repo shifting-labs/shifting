@@ -176,13 +176,17 @@ export default function AttentionList({
   const startable = (item: AttentionItem) => item.type === 'issue' && item.canStartDevelopment !== false && onStartIssue !== undefined && item.issueState !== 'closed'
     && (item.jira === undefined || item.jira.status.category !== 'done' && item.jira.task === null);
 
-  const row = (item: AttentionItem, isNew = false) => {
+  const circleOf = (item: AttentionItem) => {
     const match = teamAttentionMatch(item, directories);
+    return match === null ? null : { match, circles: [match.circle] };
+  };
+
+  const row = (item: AttentionItem, isNew = false) => {
     return (
       <AttentionRow
         key={item.key}
         item={item}
-        circle={match === null ? null : { match, circles: [match.circle] }}
+        circle={circleOf(item)}
         viewerLogin={viewerLogin}
         showRepo={variant === 'home'}
         compact
@@ -303,7 +307,7 @@ export default function AttentionList({
           key={toast.id}
           className={variant === 'workspace' ? 'is-raised' : ''}
           text={toast.text}
-          onUndo={toast.key === '' ? undefined : () => restore([toast.key])}
+          onUndo={() => restore([toast.key])}
           onDismiss={() => setToast(null)}
         />
       )}
@@ -340,14 +344,10 @@ export default function AttentionList({
           )}
         </div>
         <div className="item-list" role="list">
-          {(showAllApproved ? approved : approved.slice(0, ATTENTION_CARD_LIMIT)).map(item => {
-            const match = teamAttentionMatch(item, directories);
-            return (
-              <AttentionRow key={item.key} item={item} viewerLogin={viewerLogin} showRepo={false} compact
-                circle={match === null ? null : { match, circles: [match.circle] }}
-                onToday={todayKeys?.has(item.key.toLowerCase()) ?? false} onOpen={() => onOpen(item)} />
-            );
-          })}
+          {(showAllApproved ? approved : approved.slice(0, ATTENTION_CARD_LIMIT)).map(item => (
+            <AttentionRow key={item.key} item={item} viewerLogin={viewerLogin} showRepo={false} compact circle={circleOf(item)}
+              onToday={todayKeys?.has(item.key.toLowerCase()) ?? false} onOpen={() => onOpen(item)} />
+          ))}
         </div>
       </section>
     )}
