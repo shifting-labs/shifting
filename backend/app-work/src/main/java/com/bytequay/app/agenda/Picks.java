@@ -39,11 +39,13 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
@@ -141,7 +143,7 @@ final class Picks
             epic.ready().stream().findFirst().flatMap(ready -> info(snapshot, ready.ref()).map(info -> ready(epic, ready, info, context))).ifPresent(found::add);
         }
         if (context.settings().personalized()) {
-            Set<String> resting = resting(context);
+            Set<String> resting = resting(context.settings(), context.now(), context.earlier());
             Map<String, Integer> busiest = context.profile().known() ? ImmutableMap.of() : busiest(snapshot, context);
             for (Other other : snapshot.others()) {
                 other(other, context, resting, busiest).ifPresent(found::add);
@@ -437,20 +439,21 @@ final class Picks
                 });
     }
 
-    /** Areas whose explore picks were ignored twice in the last 14 days, which rest until then. */
-    private static Set<String> resting(Context context)
+    /** Areas where two explore picks of the last 14 days were left unfinished, which rest until then. */
+    static Set<String> resting(PickSettings settings, Instant now, List<AgendaDay> earlier)
     {
-        Instant after = context.settings().forgetBefore().filter(at -> at.isAfter(context.now().minus(FEEDBACK))).orElse(context.now().minus(FEEDBACK));
-        Map<String, Integer> ignored = new HashMap<>();
-        for (AgendaDay day : context.earlier()) {
-            if (day.generatedAt().isBefore(after)) {
-                continue;
-            }
-            day.items().stream()
-                    .filter(item -> item.reason() == Reason.EXPLORE && day.marks().get(item.ref()) != AgendaDay.Mark.DONE)
-                    .forEach(item -> item.area().ifPresent(area -> ignored.merge(area, 1, Integer::sum)));
-        }
-        return ignored.entrySet().stream().filter(entry -> entry.getValue() >= IGNORED_EXPLORES).map(Map.Entry::getKey).collect(toImmutableSet());
+        Instant after = settings.forgetBefore().filter(at -> at.isAfter(now.minus(FEEDBACK))).orElse(now.minus(FEEDBACK));
+        List<AgendaDay> recent = earlier.stream().filter(day -> !day.generatedAt().isBefore(after)).toList();
+        // A pick finished on any of those lists, by its facts or the user's mark, was taken; one kept for another day counts once.
+        Set<String> finished = recent.stream()
+                .flatMap(day -> Stream.concat(day.finished().stream(),
+                        day.marks().entrySet().stream().filter(mark -> mark.getValue() == AgendaDay.Mark.DONE).map(Map.Entry::getKey)))
+                .collect(toImmutableSet());
+        Map<String, Set<String>> ignored = new HashMap<>();
+        recent.forEach(day -> day.items().stream()
+                .filter(item -> item.reason() == Reason.EXPLORE && !finished.contains(item.ref()))
+                .forEach(item -> item.area().ifPresent(area -> ignored.computeIfAbsent(area, ignoredArea -> new HashSet<>()).add(item.ref()))));
+        return ignored.entrySet().stream().filter(entry -> entry.getValue().size() >= IGNORED_EXPLORES).map(Map.Entry::getKey).collect(toImmutableSet());
     }
 
     /** The terms every candidate can earn besides its own, then the total. */

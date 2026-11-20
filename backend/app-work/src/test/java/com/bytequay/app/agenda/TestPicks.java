@@ -258,6 +258,20 @@ class TestPicks
     }
 
     @Test
+    void onlyExplorePicksLeftUnfinishedRestTheirArea()
+    {
+        AgendaDay first = shownExplore(NOW.minus(Duration.ofDays(2)));
+        AgendaDay second = shownExplore(NOW.minus(Duration.ofDays(1)));
+        assertThat(reasons(ImmutableList.of(second, first))).doesNotContain(Reason.EXPLORE);
+        // One explore pick kept for a second day was left once, not twice.
+        assertThat(reasons(ImmutableList.of(earlierDay(first.items().getFirst(), NOW.minus(Duration.ofDays(1))), first))).contains(Reason.EXPLORE);
+        // An explore pick the user finished was taken, though the desktop offers no Done mark.
+        AgendaDay taken = new AgendaDay(second.day(), second.generatedAt(), second.since(), second.filledAt(), ImmutableSet.of(second.items().getFirst().ref()),
+                second.items(), second.marks(), second.calendar(), second.worth(), second.stepUp());
+        assertThat(reasons(ImmutableList.of(taken, first))).contains(Reason.EXPLORE);
+    }
+
+    @Test
     void aPickShownBeforeWithNothingNewSinksADayAtATime()
     {
         AgendaItem shown = Picks.candidates(day(), context(PickSettings.DEFAULT, ImmutableList.of())).stream()
@@ -278,6 +292,11 @@ class TestPicks
         // Kept, it is not stale either; kept only on an older list and shown since without a mark, it is stale once.
         assertThat(points("pr:owner/repo#101", ImmutableList.of(kept)) - fresh).isEqualTo(Picks.KEPT);
         assertThat(points("pr:owner/repo#101", ImmutableList.of(earlierDay(shown, NOW.minus(Duration.ofDays(1))), older)) - fresh).isEqualTo(-15);
+    }
+
+    private List<Reason> reasons(List<AgendaDay> earlier)
+    {
+        return Picks.candidates(day(), context(PickSettings.DEFAULT, earlier)).stream().map(candidate -> candidate.item().reason()).toList();
     }
 
     private int points(String ref, List<AgendaDay> earlier)
