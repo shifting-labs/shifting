@@ -22,13 +22,11 @@ import { useGrowth } from '../assistant/useGrowth';
 import { useLately } from '../assistant/useLately';
 import { useRecap } from '../assistant/useRecap';
 import {
-  loadHandled,
   pullReferenceRoute,
   pullRoute,
   saveHandled,
   visibleAttention,
   type AttentionItem,
-  type Handled,
 } from './attention';
 import AssistantDoors from './AssistantDoors';
 import { AllMyWork } from './MyWork';
@@ -36,6 +34,7 @@ import { publishShownWork, useMyWork } from './useMyWork';
 import { isOwnWork } from './work';
 import { todayKeys } from './today';
 import { useTodayAgenda } from './useTodayAgenda';
+import { useHandled } from './useHandled';
 import WatchedReposGrid from './WatchedReposGrid';
 import CirclesGrid from './CirclesGrid';
 import { useTeams } from '../teams/useTeams';
@@ -67,7 +66,7 @@ function HomePage({
   useEffect(() => () => publishShownWork(null), []);
   const teams = useTeams();
   const [showModal, setShowModal] = useState(false);
-  const [handled, setHandled] = useState<Handled>(loadHandled);
+  const handled = useHandled();
   const today = useTodayAgenda();
   const lately = useLately();
   const { recap } = useRecap(today.agenda);
@@ -76,12 +75,6 @@ function HomePage({
   const growNext = today.agenda?.items.find(item => item.reason === 'explore' && item.status === 'open');
   const onToday = useMemo(() => todayKeys(today.agenda), [today.agenda]);
 
-  useEffect(() => {
-    const handledChanged = () => setHandled(loadHandled());
-    window.addEventListener('bytequay:attention-handled-changed', handledChanged);
-    return () => window.removeEventListener('bytequay:attention-handled-changed', handledChanged);
-  }, []);
-
   const login = profile?.login;
 
   // Needs attention keeps what others ask of you; your own work, and anything My work already lists, stays there.
@@ -89,11 +82,6 @@ function HomePage({
     const listed = new Set(work.flatMap(item => item.keys));
     return (item: AttentionItem) => isOwnWork(item, login ?? null) || listed.has(item.key.toLowerCase());
   }, [login, work]);
-
-  function applyHandled(next: Handled) {
-    setHandled(next);
-    saveHandled(next);
-  }
 
   if (allWork) {
     return (
@@ -128,7 +116,7 @@ function HomePage({
         todayKeys={onToday}
         handled={handled}
         viewerLogin={login ?? null}
-        onHandledChange={applyHandled}
+        onHandledChange={saveHandled}
         onOpen={item => {
           if (item.task) { window.location.hash = workspaceAgentTaskRoute(item.task.dto.workspaceId, item.task.dto.id); return; }
           if (item.jira) { zoomReference({ kind: 'jira', ...jiraIssueLocation(item.jira) }); return; }

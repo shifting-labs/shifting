@@ -46,8 +46,7 @@ export function companionID(value: unknown): string {
   return value.toLowerCase();
 }
 export function companionName(value: unknown): string {
-  if (typeof value !== 'string' || !value.trim() || value !== value.trim() || new TextEncoder().encode(value).length > 120
-    || Array.from(value).some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) >= 127 && character.charCodeAt(0) <= 159)) {
+  if (typeof value !== 'string' || !value.trim() || value !== value.trim() || new TextEncoder().encode(value).length > 120 || /\p{Cc}/u.test(value)) {
     throw new Error('Choose a Mac name between 1 and 120 bytes without control characters.');
   }
   return value;
@@ -56,6 +55,14 @@ export function object(value: unknown): Record<string, unknown> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid companion data.');
   return value as Record<string, unknown>;
 }
+/** Checks one value of a display read and returns it, or throws. */
+export type Parse = (value: unknown) => unknown;
+export const nullable = (parse: Parse): Parse => value => value === null ? null : parse(value);
+/** An object read field by field; fields the schema does not name are dropped. */
+export const fields = (schema: Record<string, Parse>): Parse => value => {
+  const source = object(value);
+  return Object.fromEntries(Object.entries(schema).map(([key, parse]) => [key, parse(source[key])]));
+};
 function count(value: unknown): value is number { return Number.isSafeInteger(value) && (value as number) >= 0; }
 function encoded(value: unknown, maximum: number): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= maximum && /^[A-Za-z0-9+/]+={0,2}$/.test(value);

@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { linkTasks, type TaskAttention } from '../agents/attention';
 import { useJiraAttention } from '../jira/attention';
 import { getCached, setCached } from '../dataCache';
@@ -21,11 +21,11 @@ import {
   ISSUE_ATTENTION_REFRESH_MS,
   issueAttentionItems,
   attentionCandidates,
-  loadHandled,
   saveHandled,
   type AttentionItem,
   type Handled,
 } from '../home/attention';
+import { useHandled } from '../home/useHandled';
 import type { PullRequestDto, WorkspaceHostingAttentionDto } from '../types';
 import { ISSUE_DEVELOPMENT_CHANGED } from './issueDevelopment';
 
@@ -51,7 +51,7 @@ export function useWorkspaceAttention(workspaceId: string, repository: string, t
   const [login, setLogin] = useState<string | null>(() => getCached<WorkspaceHostingAttentionDto>(cacheKey)?.login ?? null);
   const [issues, setIssues] = useState<AttentionItem[]>(
     () => (getCached<AttentionItem[]>(ATTENTION_SEED.issues) ?? []).filter(item => item.workspaceId === workspaceId));
-  const [handled, setHandled] = useState<Handled>(loadHandled);
+  const handled = useHandled();
   const [error, setError] = useState<string | null>(null);
   // Only a ticket explicitly assigned to this workspace belongs to it; project names are never matched.
   const jira = useJiraAttention();
@@ -77,18 +77,15 @@ export function useWorkspaceAttention(workspaceId: string, repository: string, t
       pushed = rows;
       if (rows === null || previous === null || rows.length !== previous.length || rows.some((pr, index) => pr !== previous[index])) reload();
     };
-    const handledChanged = () => setHandled(loadHandled());
     reload();
     const stopSync = window.bridge.onPullRequestsSynced(reload);
     window.addEventListener('bytequay:pr-attention-updated', updated);
     window.addEventListener('bytequay:pr-monitor-changed', reload);
-    window.addEventListener('bytequay:attention-handled-changed', handledChanged);
     return () => {
       active = false;
       stopSync();
       window.removeEventListener('bytequay:pr-attention-updated', updated);
       window.removeEventListener('bytequay:pr-monitor-changed', reload);
-      window.removeEventListener('bytequay:attention-handled-changed', handledChanged);
     };
   }, [cacheKey, repository, workspaceId]);
   useEffect(() => {
@@ -126,9 +123,5 @@ export function useWorkspaceAttention(workspaceId: string, repository: string, t
     prs.filter(pr => pr.repo.toLowerCase() === repository.toLowerCase()), issues.concat(tickets, tasks.items), login).map(item => item.pr === null ? item : { ...item, workspaceId }), tasks.tasks),
   [issues, login, prs, repository, tasks.items, tasks.tasks, tickets, workspaceId]);
   // The same store as Home, so acknowledging here clears the row there too.
-  const applyHandled = useCallback((next: Handled) => {
-    setHandled(next);
-    saveHandled(next);
-  }, []);
-  return { candidates, handled, applyHandled, error, login, jiraConnected: jira.connected };
+  return { candidates, handled, applyHandled: saveHandled, error, login, jiraConnected: jira.connected };
 }

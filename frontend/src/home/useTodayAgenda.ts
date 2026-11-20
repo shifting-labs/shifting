@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AgendaDto } from '../types';
-import { loadHandled } from './attention';
+import { useHandled } from './useHandled';
 import { withoutSnoozed } from './today';
 import { errorMessage } from '../errorMessage';
 
@@ -101,12 +101,7 @@ export function useTodayAgenda(workspaceId?: string): TodayAgenda {
   const reload = useCallback(() => { void load(); }, [load]);
 
   // A snoozed item leaves Today until its snooze ends, as it leaves Needs attention.
-  const [handled, setHandled] = useState(loadHandled);
-  useEffect(() => {
-    const changed = () => setHandled(loadHandled());
-    window.addEventListener('bytequay:attention-handled-changed', changed);
-    return () => window.removeEventListener('bytequay:attention-handled-changed', changed);
-  }, []);
+  const handled = useHandled();
   const shown = useMemo(() => agenda === null ? null : withoutSnoozed(agenda, handled, Date.now()), [agenda, handled]);
 
   return { agenda: shown, error, mark, gotIt, start, reload };

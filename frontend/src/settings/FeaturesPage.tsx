@@ -18,6 +18,7 @@ import type { VoiceLanguages, VoiceSettings, VoiceState, VoiceSupport, VoiceTogg
 import { AUTO_SEND_SECONDS, saveAutoSend, useAutoSend } from '../dictation/useDictation';
 import { SETUP_CHANGED } from '../onboarding/setup';
 import { errorMessage } from '../errorMessage';
+import { plural } from '@bytequay/ui/displayText';
 import type { AgendaDay, AgendaScheduleDto, AssistantPermissionsDto, SetupPreferencesDto } from '../types';
 import { SelectPill, SettingsCard, SettingsRow, Toggle } from './primitives';
 import { settingsRoute } from './routes';
@@ -241,8 +242,6 @@ export function downloadProgress(current: number | null, fraction: number): numb
   return current === null ? null : fraction;
 }
 
-const secondsLabel = (seconds: number) => `${seconds} second${seconds === 1 ? '' : 's'}`;
-
 /** The switch always turns off; it turns on only on a Mac that passes every check. */
 export function voiceSwitchDisabled(on: boolean, state: VoiceState | undefined, busy: boolean): boolean {
   return busy || state === undefined || !on && state !== 'ready';
@@ -342,8 +341,8 @@ function VoiceFeature() {
         <Toggle label="Send when I stop talking" on={autoSend.on} onChange={value => saveAutoSend({ ...autoSend, on: value })} />
       </SettingsRow>}
       {on && autoSend.on && <SettingsRow title="Countdown">
-        <SelectPill quiet ariaLabel="Countdown before sending" value={String(autoSend.seconds)} label={secondsLabel(autoSend.seconds)}
-          options={AUTO_SEND_SECONDS.map(seconds => ({ value: String(seconds), label: secondsLabel(seconds) }))}
+        <SelectPill quiet ariaLabel="Countdown before sending" value={String(autoSend.seconds)} label={plural(autoSend.seconds, 'second')}
+          options={AUTO_SEND_SECONDS.map(seconds => ({ value: String(seconds), label: plural(seconds, 'second') }))}
           onSelect={value => saveAutoSend({ ...autoSend, seconds: Number(value) })} />
       </SettingsRow>}
       {choosing && <>

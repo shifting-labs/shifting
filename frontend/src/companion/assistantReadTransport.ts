@@ -11,9 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { object, UUID } from './contracts';
+import { fields, nullable, object, UUID, type Parse } from './contracts';
 
-type Parse = (value: unknown) => unknown;
 const text = (maximum: number): Parse => value => {
   if (typeof value !== 'string' || Buffer.byteLength(value) > maximum || Buffer.from(value).toString('utf8') !== value) throw new Error('Invalid Assistant display text.');
   return value;
@@ -36,7 +35,6 @@ const oneOf = (...choices: string[]): Parse => value => {
   if (typeof value !== 'string' || !choices.includes(value)) throw new Error('Invalid Assistant display state.');
   return value;
 };
-const nullable = (parse: Parse): Parse => value => value === null ? null : parse(value);
 const absent: Parse = value => {
   if (value !== null) throw new Error('Unexpected Assistant reference field.');
   return null;
@@ -44,10 +42,6 @@ const absent: Parse = value => {
 const list = (parse: Parse, maximum: number): Parse => value => {
   if (!Array.isArray(value) || value.length > maximum) throw new Error('Too much Assistant display data.');
   return value.map(parse);
-};
-const fields = (schema: Record<string, Parse>): Parse => value => {
-  const source = object(value);
-  return Object.fromEntries(Object.entries(schema).map(([key, parse]) => [key, parse(source[key])]));
 };
 const taskID: Parse = value => {
   const result = id(value) as string;

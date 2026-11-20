@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { object, UUID } from './contracts';
+import { fields, nullable, object, UUID, type Parse } from './contracts';
 import { parseAssistantDetails, parseAssistantToday } from './assistantReadTransport';
 import { parseTaskRead } from './taskReadTransport';
 import { parseWorkItemRead } from './workItemReadTransport';
@@ -27,15 +27,13 @@ export type ReadQuery = { kind: 'catalog' | 'conversations' | 'assistantToday' }
   | { kind: 'pullRequestReview'; workspaceID: string; number: number; expectedHead: string; page: number; pageSize: number };
 export type ReadRequest = { request: SignedRequest; query: ReadQuery };
 
-type Parse = (value: unknown) => unknown;
 function string(value: unknown, maximum: number): string {
   if (typeof value !== 'string' || Buffer.byteLength(value) > maximum || Buffer.from(value).toString('utf8') !== value) throw new Error('Invalid companion display text.');
   return value;
 }
 function id(value: unknown): string {
   const result = string(value, 256);
-  if (!result || /\s/u.test(result) || Array.from(result).some(character => character.charCodeAt(0) < 32
-    || character.charCodeAt(0) >= 127 && character.charCodeAt(0) <= 159)) throw new Error('Invalid companion display identifier.');
+  if (!result || /[\s\p{Cc}]/u.test(result)) throw new Error('Invalid companion display identifier.');
   return result;
 }
 function integer(value: unknown, minimum = 0, maximum = Number.MAX_SAFE_INTEGER): number {
@@ -53,14 +51,9 @@ function version(value: unknown): 1 {
 const text = (maximum: number): Parse => value => string(value, maximum);
 const number: Parse = value => integer(value);
 const positive: Parse = value => integer(value, 1);
-const nullable = (parse: Parse): Parse => value => value === null ? null : parse(value);
 const list = (parse: Parse, maximum: number): Parse => value => {
   if (!Array.isArray(value) || value.length > maximum) throw new Error('Too much companion display data.');
   return value.map(parse);
-};
-const fields = (schema: Record<string, Parse>): Parse => value => {
-  const source = object(value);
-  return Object.fromEntries(Object.entries(schema).map(([key, parse]) => [key, parse(source[key])]));
 };
 const head = (value: unknown): string => {
   if (typeof value !== 'string' || !/^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/.test(value)) throw new Error('Invalid observed pull request head.');
@@ -117,7 +110,7 @@ const taskResult = fields({ taskID: id, title: text(2000), state: text(32), turn
   cardExpiresAt: nullable(number), readyForDelivery: nullable(boolean), truncated: boolean });
 function path(value: unknown): string {
   const result = string(value, 2048);
-  if (!result || Array.from(result).some(character => /[\p{Cc}]/u.test(character))) throw new Error('Invalid companion file path.');
+  if (!result || /\p{Cc}/u.test(result)) throw new Error('Invalid companion file path.');
   return result;
 }
 const reviewSummary = fields({ id, state: text(32), taskID: id, updatedAt: number, observedHead: nullable(head), active: boolean, runState: nullable(text(32)) });

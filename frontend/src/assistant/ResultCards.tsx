@@ -27,11 +27,12 @@ import ReviewComposer from '../pulls/agent-review/ReviewComposer';
 import { recordReviewAttentionAction, useFindingActions } from '../pulls/agent-review/useFindingActions';
 import { findingFixPrompt } from '../pulls/local-review/conversation';
 import { relativeTime } from '@bytequay/ui/relativeTime';
+import { plural, shortSha } from '@bytequay/ui/displayText';
 import { laneLabel } from '../settings/model';
 import type { AgendaTargetDto, AssistantReportDto } from '../types';
 import { useAsyncAction } from '../useAsyncAction';
 import {
-  ActionBar, Age, CardRow, Chip, EvidenceLine, OFFERED, Options, ReceiptRow, ReplyBox, ReportEvidence, Settled, StatePill, clearCard, sendToTask, settleCard, taskSource,
+  ActionBar, Age, CardRow, Chip, EvidenceLine, OFFERED, Options, ReceiptRow, ReplyBox, ReportEvidence, Settled, StatePill, clearCard, heading, sendToTask, settleCard, taskSource,
   useTaskCommits,
   type CardAction, type Strip, type Tone,
 } from './Cards';
@@ -52,11 +53,8 @@ export type CardHost = {
 };
 
 const STRIPS: Record<Lane, Strip> = { decide: 'decide', next: 'next', fyi: 'fyi', done: 'fyi' };
-const sha = (value: string | null): string => value === null ? 'unknown' : value.slice(0, 7);
-const plural = (count: number, one: string, many = `${one}s`): string => `${count} ${count === 1 ? one : many}`;
+const sha = (value: string | null): string => value === null ? 'unknown' : shortSha(value);
 const sentence = (text: string): string => /[.!?…]$/.test(text) ? text : `${text}.`;
-
-const heading = (notice: AppNotice): string => notice.pullRequestTitle ?? notice.title;
 
 const pullOf = (notice: AppNotice): { repo: string; number: number } | null => {
   const at = notice.pullRequest?.lastIndexOf('#') ?? -1;

@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AGENDA_CHANGED } from '../home/useTodayAgenda';
 import type { GrowthDto, MedalEarnedDto, MedalKind } from '../types';
 
 export type Growth = {
@@ -32,11 +33,11 @@ export function useGrowth(): Growth {
   useEffect(() => {
     load();
     window.addEventListener('focus', load);
-    window.addEventListener('bytequay:agenda-changed', load);
+    window.addEventListener(AGENDA_CHANGED, load);
     return () => {
       request.current += 1;
       window.removeEventListener('focus', load);
-      window.removeEventListener('bytequay:agenda-changed', load);
+      window.removeEventListener(AGENDA_CHANGED, load);
     };
   }, [load]);
   const see = useCallback(async () => {

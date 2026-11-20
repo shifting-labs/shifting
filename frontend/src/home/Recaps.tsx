@@ -13,7 +13,7 @@
  */
 import { useState } from 'react';
 import {
-  AlarmClock, CalendarRange, Check, CheckCheck, GitMerge, Info, Lightbulb, Link2, Sprout, Sunset, ThumbsDown, ThumbsUp, Undo2, UserRoundCheck,
+  AlarmClock, CalendarRange, Check, CheckCheck, GitMerge, Lightbulb, Link2, Sprout, Sunset, ThumbsDown, ThumbsUp, Undo2, UserRoundCheck,
   type LucideIcon,
 } from 'lucide-react';
 import CopyLinkButton from '@bytequay/ui/CopyLinkButton';
@@ -22,9 +22,9 @@ import { StoryButton, storyOf } from '../artifacts/StoryButton';
 import { IconButton } from '../cards/Card';
 import type { AgendaItemDto, AgendaTargetDto, RecapDayDto, RecapLineDto, RecapWeekDto, StoryLinkDto } from '../types';
 import { AreaBar, EffortTicks, LEVEL_NAMES, LessonRow, areaGrowthTip, effortTip, showsAsCard, subjectOf } from './DoneCard';
-import { ACTION_ICONS, ACTION_LABELS } from './TodayList';
+import { ACTION_ICONS, ACTION_LABELS, KeyButton } from './TodayList';
 import { standupText } from './done';
-import { areaFolder, areaNames, dayText, pickKey } from './today';
+import { areaFolder, areaNames, dayText, pickKey, shortDay, shortKey, subjectNumber } from './today';
 import type { TodayAgenda } from './useTodayAgenda';
 import type { WorkItem } from './work';
 import '../css/recap.css';
@@ -48,25 +48,14 @@ const MILESTONES: Record<string, string> = {
 
 const LEVEL_MILESTONES: Record<string, RecapWeekDto['areas'][number]['level']> = { contributor: 'contributor', regular: 'regular', 'go-to': 'go_to' };
 
-const shortKey = (subject: string) => /#\d+$/.exec(subject)?.[0] ?? '';
-const shortDay = (at: string) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-const pickShortKey = (item: AgendaItemDto) => pickKey(item.target, 'global', item.where).replace(/^.*(?=#\d+$)/, '');
+const pickShortKey = (item: AgendaItemDto) => shortKey(pickKey(item.target, 'global', item.where));
 
 function lineTip(line: RecapLineDto): string {
   const effort = line.facts === null || line.kind === 'learned' || line.kind === 'closed' ? `Effort ${line.effort} of 14`
     : effortTip({ kind: line.kind === 'shipped' ? 'shipped' : 'review', effort: line.effort, lines: line.facts.changedLines, rounds: line.facts.rounds,
       repairs: line.facts.repairs, daysOpen: line.facts.daysOpen });
-  const key = shortKey(line.subject);
+  const key = subjectNumber(line.subject);
   return `${KINDS[line.kind].name}: ${line.title}${key === '' ? '' : ` (${key})`} · ${effort}`;
-}
-
-function KeyButton({ on, onToggle }: { on: boolean; onToggle: () => void }) {
-  return (
-    <button type="button" className="today-fact today-fact--button" aria-pressed={on} title={on ? 'Hide the key' : 'Show what each color, shape and length means'}
-      onClick={onToggle}>
-      <Info size={13} aria-hidden="true" />Key
-    </button>
-  );
 }
 
 /** What each mark of a recap means, once, so the lines need no sentences. */
@@ -172,7 +161,7 @@ export function DayRecap({ day, today, work, onRate, onOpen, stories = {} }: {
                 <div key={`${line.kind}:${line.subject}`} className="recap-finished" title={lineTip(line)}>
                   <Icon size={14} className={`recap-kind is-${line.kind}`} aria-hidden="true" />
                   <span className="recap-finished__title">{line.title}</span>
-                  <span className="recap-finished__key">{shortKey(line.subject)}</span>
+                  <span className="recap-finished__key">{subjectNumber(line.subject)}</span>
                   <span className="recap-finished__effort">
                     <span className="recap-finished__track"><span style={{ width: `${Math.min(100, line.effort / MAX_EFFORT * 100)}%` }} /></span>
                     <span className="recap-finished__number">{line.effort}</span>
@@ -290,7 +279,7 @@ export function WeekRecap({ week, items, onOpen, soFar = false, stories = {} }: 
                   <span className="recap-area__blocks" style={{ width: `${total(area) / most * 100}%` }}>
                     {area.finished.map(line => (
                       <span key={`${line.kind}:${line.subject}`} className={`recap-block is-${line.kind}`} style={{ flexGrow: line.effort }}
-                        title={`${line.title}${shortKey(line.subject) === '' ? '' : ` ${shortKey(line.subject)}`} · ${line.kind === 'unblocked' ? 'review merged' : line.kind} · effort ${line.effort}`} />
+                        title={`${line.title}${subjectNumber(line.subject) === '' ? '' : ` ${subjectNumber(line.subject)}`} · ${line.kind === 'unblocked' ? 'review merged' : line.kind} · effort ${line.effort}`} />
                     ))}
                   </span>
                 </span>

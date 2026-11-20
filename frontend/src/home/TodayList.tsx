@@ -22,7 +22,7 @@ import { zoomReference } from '../githubReference';
 import { errorMessage } from '../errorMessage';
 import type { AgendaAction, AgendaDto, AgendaItemDto, AgendaTargetDto, EventReadDto, KeptLessonDto, PickReason, StoryLinkDto } from '../types';
 import { workspaceAgentTaskRoute, workspaceReviewTaskRoute } from '../workspaces/model';
-import { areaFolder, calendarFact, dayText, doneText, handled, pickKey, showsToday, waitedText, type TodayScope } from './today';
+import { areaFolder, calendarFact, dayText, doneText, handled, pickKey, shortKey, showsToday, waitedText, type TodayScope } from './today';
 import type { TodayAgenda } from './useTodayAgenda';
 import { DoneCard, EffortTicks, StretchMarker, effortTip, showsAsCard, stretchOf, subjectOf } from './DoneCard';
 import { REASONS, ReasonTile, SizeMark } from './PickParts';
@@ -120,7 +120,7 @@ export default function TodayList({ today, scope, onOpen = openTarget, variant =
   const now = Date.now();
   const stretch = stretchOf(items, now);
   const next = items.find(item => item.status === 'open');
-  const shortKey = (item: AgendaItemDto) => pickKey(item.target, scope, item.where).replace(/^.*(?=#\d+$)/, '');
+  const itemKey = (item: AgendaItemDto) => shortKey(pickKey(item.target, scope, item.where));
 
   return (
     <section className={`today today--${scope}${variant === 'card' ? ' today--card' : ''}`} aria-label="Today">
@@ -131,16 +131,13 @@ export default function TodayList({ today, scope, onOpen = openTarget, variant =
         </span>
         <span className="today-head__spacer" />
         <span className="today-head__facts">
-          <button type="button" className="today-fact today-fact--button" aria-pressed={key} title={key ? 'Hide the key' : 'Show what each color, shape and length means'}
-            onClick={() => setKey(value => !value)}>
-            <Info size={13} aria-hidden="true" />Key
-          </button>
+          <KeyButton on={key} onToggle={() => setKey(value => !value)} />
           <button type="button" className="today-fact today-fact--button" aria-haspopup="dialog" title="How picks are chosen" onClick={() => setSheet(true)}>
             <CircleHelp size={13} aria-hidden="true" />Why these
           </button>
         </span>
       </div>
-      {stretch !== null && <StretchMarker stretch={stretch} next={next} keyOf={shortKey} onNext={() => { if (next !== undefined) setFocused(next.ref); }} />}
+      {stretch !== null && <StretchMarker stretch={stretch} next={next} keyOf={itemKey} onNext={() => { if (next !== undefined) setFocused(next.ref); }} />}
       {key && <PicksKey />}
       {error !== null && <div className="today-line" role="alert">{error}</div>}
       <div className="today-picks" role="list">
@@ -214,7 +211,7 @@ export function PickCard({ item, scope, now, after, label, lesson, read, focused
   const action: AgendaAction = item.action === 'merge' || item.action === 'mark_ready' ? 'open' : item.action;
   const Primary = ACTION_ICONS[action];
   const sameArea = after !== undefined && after.area !== null && after.area === item.area;
-  const afterKey = after === undefined ? '' : pickKey(after.target, scope, after.where).replace(/^.*(?=#\d+$)/, '');
+  const afterKey = after === undefined ? '' : shortKey(pickKey(after.target, scope, after.where));
   const open = () => {
     // Opening a pick is a weak sign it was worth showing; the open never waits on it.
     void window.bridge.openedPick(item.ref).catch(() => undefined);
@@ -316,7 +313,7 @@ function PickLine({ item, scope, onMark, onOpen, story }: {
   /** The story a finished pick is told in. */
   story?: StoryLinkDto;
 }) {
-  const key = pickKey(item.target, scope, item.where).replace(/^.*(?=#\d+$)/, '');
+  const key = shortKey(pickKey(item.target, scope, item.where));
   const merged = item.status === 'done' && (item.doneText ?? '').startsWith('Merged');
   const finish = item.status === 'done' ? item.finish : null;
   const Icon = item.status === 'tomorrow' ? AlarmClock : item.status === 'less' ? CircleMinus : item.status === 'seen' ? Check : merged ? GitMerge : CircleCheck;
@@ -349,7 +346,7 @@ function FyiLine({ item, scope, onOpen, onGotIt }: {
   onOpen: (target: AgendaTargetDto) => void;
   onGotIt: TodayAgenda['gotIt'];
 }) {
-  const key = pickKey(item.target, scope, item.where).replace(/^.*(?=#\d+$)/, '');
+  const key = shortKey(pickKey(item.target, scope, item.where));
   const happening = item.doneText ?? item.title;
   return (
     <div className="assistant-receipt pick-line is-fyi" title={`${happening}\n${item.title}`}>
@@ -395,5 +392,15 @@ function PicksKey() {
         <CircleMinus size={13} aria-hidden="true" />Less like this
       </span>
     </div>
+  );
+}
+
+/** Shows or hides what each color, shape and length means. */
+export function KeyButton({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+  return (
+    <button type="button" className="today-fact today-fact--button" aria-pressed={on} title={on ? 'Hide the key' : 'Show what each color, shape and length means'}
+      onClick={onToggle}>
+      <Info size={13} aria-hidden="true" />Key
+    </button>
   );
 }

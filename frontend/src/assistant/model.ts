@@ -32,9 +32,14 @@ export type AssistantView = Pill | 'conversation' | 'growth' | 'week';
 /** What an empty composer suggests asking; Tab or → types it in. */
 export const SUGGESTION = 'What needs my attention first?';
 
+type KeyPress = { key: string; shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean };
+
 /** Tab or → in an empty composer, without modifiers, as a shell takes its suggestion: it types the one the composer shows. */
-export const takesSuggestion = (event: { key: string; shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean }, draft: string): boolean =>
+export const takesSuggestion = (event: KeyPress, draft: string): boolean =>
   (event.key === 'Tab' || event.key === 'ArrowRight') && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && draft.trim() === '';
+
+/** ⌘N alone starts a new conversation. */
+export const newShortcut = (event: KeyPress): boolean => event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'n';
 
 /** What to open the Assistant on: a view, a lane of My work, an alert's card, or a message to send from Home's composer. */
 export type AssistantRequest = {

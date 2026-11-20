@@ -38,8 +38,7 @@ function text(value: unknown, maximum: number): string {
 }
 function identifier(value: unknown): string {
   const result = text(value, 256);
-  if (/\s/u.test(result) || Array.from(result).some(character => character.charCodeAt(0) < 32
-    || character.charCodeAt(0) >= 127 && character.charCodeAt(0) <= 159)) throw new Error('Invalid companion result identifier.');
+  if (/[\s\p{Cc}]/u.test(result)) throw new Error('Invalid companion result identifier.');
   return result;
 }
 function hash(value: unknown): string {

@@ -17,7 +17,7 @@ import {
   MessageCircleQuestion, MessageSquare, MessageSquareReply, Search, ShieldCheck, ShieldOff, SquareTerminal, Terminal, TimerOff, TriangleAlert, Undo2, Upload, X, XCircle,
   type LucideIcon,
 } from 'lucide-react';
-import { clock } from '@bytequay/ui/displayText';
+import { clock, plural } from '@bytequay/ui/displayText';
 import { relativeTime } from '@bytequay/ui/relativeTime';
 import { latestStep, PendingApprovalCard, type ApprovalDecider, type TaskStep } from '../agents/AgentConversation';
 import { approvalDecisions, approvalQuestions } from '../agents/model';
@@ -38,7 +38,7 @@ import { clearLater, clearingTitle, receiptOf, settle, undoClear, useSettled, ty
 
 const STEP_POLL_MS = 2000;
 
-const heading = (notice: AppNotice): string => notice.pullRequestTitle ?? notice.title;
+export const heading = (notice: AppNotice): string => notice.pullRequestTitle ?? notice.title;
 
 /** Where a task's card lives, small: the task, its repository and the agent. */
 export const taskSource = (notice: AppNotice, ...extra: (string | null)[]): string =>
@@ -335,7 +335,6 @@ export function useTaskCommits(notice: AppNotice, wanted: boolean): number | nul
   return commits;
 }
 
-const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
 /** What an approval runs, the agent's own words for why, and what it needs; a line with nothing is left out. */
 export type ApprovalLines = { runs: string | null; why: string | null; needs: { icon: LucideIcon; text: string }[] };

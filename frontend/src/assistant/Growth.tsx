@@ -13,13 +13,14 @@
  */
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, ArrowUpRight, Compass, Info, MoveRight, Plus, TrendingDown, TrendingUp, X, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Compass, Info, X } from 'lucide-react';
 import { StoryButton, storyOf } from '../artifacts/StoryButton';
 import { IconButton } from '../cards/Card';
-import { areaFolder, areaNames } from '../home/today';
+import { LEVEL_NAMES } from '../home/DoneCard';
+import { areaFolder, areaNames, shortDay, subjectNumber } from '../home/today';
 import { openTarget } from '../home/TodayList';
 import type { AgendaItemDto, GrowthAreaDto, GrowthDto, LatelyAreaDto, MedalEarnedDto, MedalKind } from '../types';
-import { LevelRings } from './Lately';
+import { LevelRings, TRENDS } from './Lately';
 import { MEDALS, Medal, medalHue } from './Medal';
 import { newMedals } from './useGrowth';
 import '../css/growth.css';
@@ -27,10 +28,6 @@ import '../css/recap.css';
 
 type Level = LatelyAreaDto['level'];
 
-const LEVEL_NAMES: Record<Level, string> = { new: 'New', contributor: 'Contributor', regular: 'Regular', go_to: 'Go-to' };
-const TRENDS: Record<LatelyAreaDto['trend'], [LucideIcon, string]> = {
-  rising: [TrendingUp, 'Rising'], steady: [MoveRight, 'Steady'], new: [Plus, 'New'], fading: [TrendingDown, 'Fading'],
-};
 const MILESTONES: Record<string, string> = {
   'first-gain': 'First step', 'first-merge': 'First merge', asked: 'Asked here', 'unblocked-10': '10th review', 'unblocked-50': '50th review',
   contributor: 'Contributor', regular: 'Regular', 'go-to': 'Go-to', story: 'Story',
@@ -44,9 +41,7 @@ const SPARKS: [number, number, MedalKind][] = [[-150, -70, 'first'], [140, -80, 
 
 // The backend's levels: Contributor at 10, Regular at 40, Go-to at 120 effort over all time.
 const levelAt = (effort: number): Level => effort >= 120 ? 'go_to' : effort >= 40 ? 'regular' : effort >= 10 ? 'contributor' : 'new';
-const shortDay = (at: string) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 const monthOf = (week: string) => new Date(`${week}T00:00`).toLocaleDateString('en-GB', { month: 'short' });
-const keyOf = (subject: string) => /#\d+$/.exec(subject)?.[0] ?? '';
 const tint = (kind: MedalKind, percent: number) => `color-mix(in oklab, ${medalHue(kind)} ${percent}%, var(--surface-elevated))`;
 
 /** Consecutive weeks grouped by their Monday's month: the axis under the columns. */
@@ -82,7 +77,7 @@ function Columns({ area, weeks, top, height }: { area: GrowthAreaDto; weeks: str
 
 function Trend({ trend }: { trend: GrowthAreaDto['trend'] }) {
   if (trend === null) return null;
-  const [Icon, name] = TRENDS[trend];
+  const { icon: Icon, name } = TRENDS[trend];
   return <Icon size={14} className="growth-trend" aria-label={name} />;
 }
 
@@ -130,7 +125,7 @@ function Medals({ growth, opened, onOpen }: { growth: GrowthDto; opened: MedalKi
               <LevelRings level={levels.get(each.area) ?? 'new'} />
               <span className="medal-open__path">{areaFolder(each.area)}</span>
               {each.title !== null && <span className="medal-open__title">{each.title}</span>}
-              <span className="medal-open__key">{keyOf(each.subject)}</span>
+              <span className="medal-open__key">{subjectNumber(each.subject)}</span>
               <span className="medal-open__date">{shortDay(each.at)}</span>
             </>;
             const target = each.target;
@@ -231,7 +226,7 @@ export function GrowthBlock({ growth, opened, onOpenMedal, onBack, next, since =
           <div className="growth-card">
             {growth.areas.map(area => (
               <div key={area.key} className={`growth-area${area.trend === 'fading' ? ' is-fading' : ''}`}
-                title={`${named(area.key)} · ${LEVEL_NAMES[area.level]}${area.trend === null ? '' : ` · ${TRENDS[area.trend][1].toLowerCase()}`} · effort ${area.mastery} all time`}>
+                title={`${named(area.key)} · ${LEVEL_NAMES[area.level]}${area.trend === null ? '' : ` · ${TRENDS[area.trend].name.toLowerCase()}`} · effort ${area.mastery} all time`}>
                 <div className="growth-area__head">
                   <LevelRings level={area.level} />
                   <span className="growth-area__path">{named(area.key)}</span>
@@ -344,7 +339,7 @@ type Flyer = { kind: MedalKind; size: number; left: number; top: number; dx: num
 
 /** The item that earned a medal, as its key and title, such as "#41 Push down LIKE predicates"; empty when neither is known. */
 function earnedBy(earned: MedalEarnedDto): string {
-  return [keyOf(earned.subject), earned.title ?? ''].filter(part => part !== '').join(' ');
+  return [subjectNumber(earned.subject), earned.title ?? ''].filter(part => part !== '').join(' ');
 }
 
 /** The medal the pop-up's title is about: the newest level first, else the newest medal. */
@@ -358,7 +353,7 @@ function headline(fresh: ReturnType<typeof newMedals>): string {
   const where = areaFolder(level.area);
   switch (level.kind) {
     case 'contrib': case 'regular': case 'goto': return `${where} reached ${MEDALS[level.kind].name}`;
-    case 'story': return `${keyOf(level.subject) || where} keeps its story`;
+    case 'story': return `${subjectNumber(level.subject) || where} keeps its story`;
     case 'first': return `First step in ${where}`;
     case 'merge': return `First merge in ${where}`;
     case 'asked': return `Asked to review in ${where}`;
@@ -467,7 +462,7 @@ export function useMedalMoment(growth: GrowthDto | null, see: () => Promise<void
                 const latest = fresh.find(medal => medal.kind === kind);
                 return (
                   <span key={kind} className="medal-moment__chip" style={{ background: MEDALS[kind].chip, color: MEDALS[kind].ink }}>
-                    {MEDALS[kind].name}<span className="medal-moment__where">{latest === undefined ? '' : kind === 'story' ? keyOf(latest.subject) : areaFolder(latest.area)}</span>
+                    {MEDALS[kind].name}<span className="medal-moment__where">{latest === undefined ? '' : kind === 'story' ? subjectNumber(latest.subject) : areaFolder(latest.area)}</span>
                   </span>
                 );
               })}

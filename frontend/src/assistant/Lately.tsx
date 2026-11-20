@@ -17,6 +17,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { LatelyAreaDto, LatelyDto } from '../types';
+import { shortDay } from '../home/today';
 import '../css/lately.css';
 
 const LEVELS: Record<LatelyAreaDto['level'], { name: string; rings: number[] }> = {
@@ -26,7 +27,7 @@ const LEVELS: Record<LatelyAreaDto['level'], { name: string; rings: number[] }> 
   go_to: { name: 'Go-to', rings: [10, 15, 20] },
 };
 
-const TRENDS: Record<LatelyAreaDto['trend'], { icon: LucideIcon; name: string; tip: string }> = {
+export const TRENDS: Record<LatelyAreaDto['trend'], { icon: LucideIcon; name: string; tip: string }> = {
   rising: { icon: TrendingUp, name: 'Rising', tip: 'Trend: more work here lately' },
   steady: { icon: MoveRight, name: 'Steady', tip: 'Trend: about the same' },
   new: { icon: Plus, name: 'New', tip: 'Trend: new to your work' },
@@ -52,8 +53,6 @@ export function LevelRings({ level }: { level: LatelyAreaDto['level'] }) {
   );
 }
 
-const sinceDay = (at: string) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-
 /**
  * Lately: the day's summary, then each recent area with its level, what the user did there in 14 days, its trend and its share of their
  * work, and under them what waits on the user.
@@ -66,7 +65,7 @@ export function LatelyBlock({ lately, threads, onGrowth }: { lately: LatelyDto; 
     <section className="today lately" aria-label="Lately">
       <div className="today-head">
         <span className="today-head__label"><span className="today-head__title">Lately</span></span>
-        <span className="today-head__date">{lately.areas.length === 0 ? 'nothing yet' : lately.since !== null ? `since ${sinceDay(lately.since)}` : '14 days'}</span>
+        <span className="today-head__date">{lately.areas.length === 0 ? 'nothing yet' : lately.since !== null ? `since ${shortDay(lately.since)}` : '14 days'}</span>
         <span className="today-head__spacer" />
         <span className="today-head__facts">
           <button type="button" className="today-fact today-fact--button" aria-pressed={key} title={key ? 'Hide the key' : 'Show what each color, shape and length means'}

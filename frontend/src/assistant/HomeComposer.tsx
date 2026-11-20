@@ -19,7 +19,7 @@ import { settingsRoute } from '../settings/routes';
 import { IconButton } from '../cards/Card';
 import { clockTime } from '../home/today';
 import type { AssistantSummaryDto } from '../types';
-import { CONVERSATIONS_EVENT, REPLIED_EVENT, SUGGESTION, localDay, openAssistant, takesSuggestion } from './model';
+import { CONVERSATIONS_EVENT, REPLIED_EVENT, SUGGESTION, localDay, newShortcut, openAssistant, takesSuggestion } from './model';
 import '../css/assistant.css';
 
 const ASYNC_KEY = 'bytequay.assistant.async';
@@ -116,7 +116,7 @@ export default function HomeComposer() {
           event.preventDefault();
           setHistory(false);
         }
-        else if (event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'n') {
+        else if (newShortcut(event)) {
           event.preventDefault();
           fresh();
         }

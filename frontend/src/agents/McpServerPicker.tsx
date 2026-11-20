@@ -14,6 +14,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Plug } from 'lucide-react';
 import { usePopoverDismiss } from '@bytequay/ui/usePopoverDismiss';
+import { plural } from '@bytequay/ui/displayText';
 import { errorMessage } from '../errorMessage';
 import { MCP_STATUSES } from '../settings/mcpContracts';
 import { settingsRoute } from '../settings/routes';
@@ -68,7 +69,7 @@ export default function McpServerPicker({ workspaceId, selected, onChange, disab
         return <label key={server.id} className="agt-picker__row">
           <input type="checkbox" checked={checked} disabled={saving || disabled || (!checked && server.status !== 'CONNECTED')} onChange={e => {
             void change(e.target.checked ? [...selected, server.id] : selected.filter(value => value !== server.id));
-          }} /><span>{server.name}<small>{server.status === 'CONNECTED' ? `${server.tools.length} ${server.tools.length === 1 ? 'tool' : 'tools'}` : MCP_STATUSES[server.status]}</small></span>
+          }} /><span>{server.name}<small>{server.status === 'CONNECTED' ? plural(server.tools.length, 'tool') : MCP_STATUSES[server.status]}</small></span>
         </label>;
       })}
       {servers !== null && selected.some(s => !servers.some(server => server.id === s)) && <button className="agt-action" type="button" disabled={saving || disabled}

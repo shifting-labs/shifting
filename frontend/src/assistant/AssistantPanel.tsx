@@ -48,7 +48,7 @@ import { AllResults, DurableReportCard, ResultCard, ResultGroups, type CardHost 
 import { inDecision, laneOf, type ResultDigest } from './results';
 import {
   CONVERSATIONS_EVENT, REPLIED_EVENT, SUGGESTION, answeredRules, arrivedOpen, createdDrafts, decisionOrder, endedTurns, inAnswerOrder, linkRefs, pageRoute, reportActivity, refFromHref, refLabel,
-  takesSuggestion, type AssistantRequest, localDay, type AssistantView, type Pill, type WaitingCard,
+  newShortcut, takesSuggestion, type AssistantRequest, localDay, type AssistantView, type Pill, type WaitingCard,
 } from './model';
 import AssistantPills, { counted, useWaiting } from './Pills';
 import { approvePull, closePull, mergePull, type PullAction } from './pullActions';
@@ -590,7 +590,7 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
             if (history) setHistory(false);
             else onClose();
           }
-          else if (chatEnabled && event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'n') {
+          else if (chatEnabled && newShortcut(event)) {
             event.preventDefault();
             startNew();
           }
@@ -635,7 +635,7 @@ function ConversationWindow({ title, running, full, history, scroller, conversat
             if (history) onHistory();
             else onClose();
           }
-          else if (event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'n') {
+          else if (newShortcut(event)) {
             event.preventDefault();
             onNew();
           }

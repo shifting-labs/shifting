@@ -16,6 +16,7 @@ import { createPortal } from 'react-dom';
 import { Check, ChevronRight, CircleHelp, CircleMinus, EyeOff, Pin, RotateCcw, Sparkles, TriangleAlert, Undo2, X } from 'lucide-react';
 import { IconButton } from '../cards/Card';
 import { errorMessage } from '../errorMessage';
+import { shortKey } from './today';
 import type { PickReason, PicksDto } from '../types';
 import { REASONS, ReasonTile } from './PickParts';
 
@@ -140,7 +141,7 @@ export default function PicksSheet({ onClose, onChanged }: { onClose: () => void
             <div key={less.ref} className="picks-sheet__less" title={`${less.ref.replace(/^pr:/, '')} · ${less.title}`}>
               <CircleMinus size={13} aria-hidden="true" />
               <span className="picks-sheet__less-title">{less.title}</span>
-              <span className="picks-sheet__less-key">{less.ref.replace(/^.*(?=#\d+$)/, '')}</span>
+              <span className="picks-sheet__less-key">{shortKey(less.ref)}</span>
               <button type="button" className="assistant-text-button" onClick={() => change(() => window.bridge.undoLess(less.ref))}>
                 <Undo2 size={12} aria-hidden="true" />Undo
               </button>

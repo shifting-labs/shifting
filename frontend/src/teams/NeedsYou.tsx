@@ -21,6 +21,7 @@ import {
   type AttentionItem, type Handled, type SnoozeId,
 } from '../home/attention';
 import { useSnoozedAttention } from '../home/useSnoozedAttention';
+import { useHandled, useSnoozeClock } from '../home/useHandled';
 import { errorMessage } from '../errorMessage';
 import { ago } from '@bytequay/ui/relativeTime';
 import type { PullRequestDto } from '../types';
@@ -33,9 +34,8 @@ export type Notify = (text: string, undo?: () => void) => void;
 /** Home's attention candidates after its eligibility, handled state, timed reminders and pins; handling here clears Home too. */
 export function useLiveAttention(accountLogin: string | undefined) {
   const [candidates, setCandidates] = useState<AttentionItem[]>([]);
-  const [handled, setHandledState] = useState<Handled>(loadHandled);
+  const handled = useHandled();
   const [error, setError] = useState<string | null>(null);
-  const [now, setNow] = useState(Date.now);
   useEffect(() => {
     setCandidates([]);
     if (!accountLogin) return undefined;
@@ -66,31 +66,21 @@ export function useLiveAttention(accountLogin: string | undefined) {
       setCandidates(current => attentionCandidates(prs, current.filter(item => item.type === 'issue'), accountLogin));
       void reload(prs);
     };
-    const handling = () => setHandledState(loadHandled());
     changed();
     const stop = window.bridge.onPullRequestsSynced(changed);
     window.addEventListener('bytequay:pr-attention-updated', syncPrs);
-    window.addEventListener('bytequay:attention-handled-changed', handling);
     window.addEventListener(ISSUE_DEVELOPMENT_CHANGED, issuesChanged);
     return () => {
       active = false; generation++; stop();
       window.removeEventListener('bytequay:pr-attention-updated', syncPrs);
-      window.removeEventListener('bytequay:attention-handled-changed', handling);
       window.removeEventListener(ISSUE_DEVELOPMENT_CHANGED, issuesChanged);
     };
   }, [accountLogin]);
-  useEffect(() => {
-    const deadlines = Object.values(handled).flatMap(entry =>
-      entry.kind === 'snooze' && entry.until !== null && entry.until > Date.now() ? [entry.until] : []);
-    if (deadlines.length === 0) return undefined;
-    const timer = window.setTimeout(() => setNow(Date.now()), Math.min(Math.min(...deadlines) - Date.now(), 2_147_483_647));
-    return () => window.clearTimeout(timer);
-  }, [handled, now]);
+  const now = useSnoozeClock(handled);
   const at = Math.max(now, Date.now());
   const reminders = useSnoozedAttention(candidates, handled, at);
   const live = visibleAttention(reminders, handled, at);
-  const setHandled = (next: Handled) => { setHandledState(next); saveHandled(next); };
-  return { live, handled, setHandled, error };
+  return { live, handled, setHandled: saveHandled, error };
 }
 
 export function openAttentionItem(item: AttentionItem): void {

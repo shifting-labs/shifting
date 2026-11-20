@@ -56,6 +56,15 @@ export function pickKey(target: AgendaTargetDto, scope: TodayScope, where: strin
   return whereText(target, scope, where).replace(' #', '#');
 }
 
+/** "#34" for a key that ends in an issue or pull request number, such as "owner/repo#34"; any other key as it is. */
+export const shortKey = (key: string): string => key.replace(/^.*(?=#\d+$)/, '');
+
+/** The "#34" a subject such as "Fix the cache #34" ends in, or nothing. */
+export const subjectNumber = (subject: string): string => /#\d+$/.exec(subject)?.[0] ?? '';
+
+/** A day as "20 Nov". */
+export const shortDay = (at: string): string => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+
 /** The folder an area key names, "plugin/storage" for "owner/repo:plugin/storage", or the repository's own name. */
 export function areaFolder(area: string): string {
   const colon = area.indexOf(':');

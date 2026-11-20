@@ -16,6 +16,7 @@ import { createPortal } from 'react-dom';
 import { getCached, getCachedFresh, setCached } from './dataCache';
 import type { ContributionCalendarDto, ContributionDayDto, UserCommitDto } from './types';
 import { usePopoverDismiss } from '@bytequay/ui/usePopoverDismiss';
+import { shortSha } from '@bytequay/ui/displayText';
 import { countLevel, readStored, writeStored, type HeatmapDay } from './home/calendar';
 import HeatmapGrid, { formatHeatmapDate } from './home/HeatmapGrid';
 
@@ -223,7 +224,7 @@ const CommitPopover = forwardRef<HTMLDivElement, {
               >
                 <span className="home-heatmap__popover-repo">{c.repoFullName}</span>
                 <span className="home-heatmap__popover-msg">{c.shortMessage}</span>
-                <span className="home-heatmap__popover-sha">{c.sha.slice(0, 7)}</span>
+                <span className="home-heatmap__popover-sha">{shortSha(c.sha)}</span>
               </button>
             </li>
           ))}

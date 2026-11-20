@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AGENDA_CHANGED } from '../home/useTodayAgenda';
 import type { LatelyDto } from '../types';
 
 /** What the user has been doing lately, read on open and focus; it changes slowly, as finished work and the day's naming land. */
@@ -32,11 +33,11 @@ export function useLately(): LatelyDto | null {
     void load();
     const focused = () => { void load(); };
     window.addEventListener('focus', focused);
-    window.addEventListener('bytequay:agenda-changed', focused);
+    window.addEventListener(AGENDA_CHANGED, focused);
     return () => {
       request.current += 1;
       window.removeEventListener('focus', focused);
-      window.removeEventListener('bytequay:agenda-changed', focused);
+      window.removeEventListener(AGENDA_CHANGED, focused);
     };
   }, [load]);
   return lately;

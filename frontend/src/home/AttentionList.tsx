@@ -22,6 +22,7 @@ import { CardAge, ItemRow, SourceIcon } from '../cards/Card';
 import AttentionRow from './AttentionRow';
 import { pullRequestIsMine } from '../pulls/model';
 import { useSnoozedAttention } from './useSnoozedAttention';
+import { useSnoozeClock } from './useHandled';
 import { useTeams } from '../teams/useTeams';
 import { teamAttentionMatch } from '../teams/priority';
 import {
@@ -109,14 +110,7 @@ export default function AttentionList({
   const [toast, setToast] = useState<ToastState | null>(null);
   const [session, setSession] = useState<string[]>([]);
   const toastId = useRef(0);
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const deadlines = Object.values(handled).flatMap(entry =>
-      entry.kind === 'snooze' && entry.until !== null && entry.until > Date.now() ? [entry.until] : []);
-    if (deadlines.length === 0) return;
-    const timer = window.setTimeout(() => setNow(Date.now()), Math.min(Math.min(...deadlines) - Date.now(), 2_147_483_647));
-    return () => window.clearTimeout(timer);
-  }, [handled, now]);
+  const now = useSnoozeClock(handled);
 
   // Handled items drop out before the cap, so the next eligible item takes a handled card's place.
   const reminders = useSnoozedAttention(candidates, handled, Math.max(now, Date.now()), scope);

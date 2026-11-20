@@ -19,7 +19,7 @@ import Avatar from '../Avatar';
 import { IconButton } from '../cards/Card';
 import { errorMessage } from '../errorMessage';
 import type { AgendaItemDto, FinishDto, LatelyAreaDto, LessonDraftDto, StoryLinkDto } from '../types';
-import { areaFolder } from './today';
+import { areaFolder, shortKey } from './today';
 
 /** A finish this recent shows as a card; later it is a line where it stood. */
 export const FRESH_MS = 60 * 60 * 1000;
@@ -79,7 +79,7 @@ export function DoneCard({ item, finish, keyText, lesson, story, onLesson }: {
 }) {
   const size = finish.lines < 50 ? 'S' : finish.lines < 300 ? 'M' : finish.lines < 1000 ? 'L' : 'XL';
   const source = finish.kind === 'shipped' ? `Shipped · ${keyText} · ${size} · ${finish.lines} lines` : `Review merged · ${keyText}`;
-  const short = keyText.replace(/^.*(?=#\d+$)/, '');
+  const short = shortKey(keyText);
   return (
     <div className="assistant-card is-done">
       <span className="done-tile" title="Finished"><GitMerge size={15} aria-hidden="true" /></span>
@@ -116,7 +116,7 @@ export function LessonRow({ lesson, onChanged }: { lesson: LessonDraftDto; onCha
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => setShown(lesson), [lesson]);
-  const key = shown.subject.replace(/^.*(?=#\d+$)/, '');
+  const key = shortKey(shown.subject);
   const send = (keep: boolean, text: string | null) => {
     setBusy(true);
     setError(null);

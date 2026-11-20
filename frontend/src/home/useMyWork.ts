@@ -112,7 +112,7 @@ export function useMyWork({ ended = false }: { ended?: boolean } = {}) {
         setCached(SEED.workspaces, reposResult.value);
         setWorkspaces(reposResult.value);
       }
-      else setWorkspaceError(reposResult.reason instanceof Error ? reposResult.reason.message : String(reposResult.reason));
+      else setWorkspaceError(errorMessage(reposResult.reason));
       setLoading(false);
     });
     return () => { active = false; };

@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { plural } from '@bytequay/ui/displayText';
+import { plural, shortSha } from '@bytequay/ui/displayText';
 import type { JiraIssue } from '../jira/contracts';
 import { pullRequestIsMine } from '../pulls/model';
 import { teamAttentionMatch, type TeamAttentionPreference } from '../teams/priority';
@@ -286,7 +286,7 @@ const KIND_TAGS: Record<AttentionKind, AttentionSummary['tag']> = {
 };
 
 function commitLines(pr: PullRequestDto): AttentionCommit[] {
-  return (pr.commitsSinceReview ?? []).map(commit => ({ sha: commit.sha.slice(0, 7), message: commit.message }));
+  return (pr.commitsSinceReview ?? []).map(commit => ({ sha: shortSha(commit.sha), message: commit.message }));
 }
 
 
@@ -528,6 +528,9 @@ export type Handled = Record<string, HandledEntry>;
 // The marks as this window last read or wrote them. The backend keeps them, so every build and the assistant share one set.
 let handledNow: Handled = {};
 
+/** Sent after every change to the marks, saved here or read again. */
+export const HANDLED_CHANGED = 'bytequay:attention-handled-changed';
+
 export function loadHandled(): Handled {
   return handledNow;
 }
@@ -540,7 +543,7 @@ export function saveHandled(handled: Handled): void {
   // A mark that fails to save comes back on the next read, as one did when browser storage was full.
   if (saved.length > 0 || removed.length > 0) void window.bridge?.changeAttentionMarks?.({ saved, removed }).catch(() => {});
   void window.bridge?.setPrAttentionHandled?.(handled).catch(() => {});
-  window.dispatchEvent(new CustomEvent('bytequay:attention-handled-changed'));
+  window.dispatchEvent(new CustomEvent(HANDLED_CHANGED));
 }
 
 /**
@@ -570,7 +573,7 @@ export async function reloadHandled(): Promise<void> {
   catch { /* The next start tries the import again. */ }
   handledNow = read;
   void window.bridge.setPrAttentionHandled(read).catch(() => {});
-  window.dispatchEvent(new CustomEvent('bytequay:attention-handled-changed'));
+  window.dispatchEvent(new CustomEvent(HANDLED_CHANGED));
 }
 
 // ponytail: v0.5.0 kept marks in each build's own browser storage. A build's first read sends them along once, and a mark the backend
