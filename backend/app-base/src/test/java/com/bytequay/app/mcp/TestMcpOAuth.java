@@ -15,6 +15,7 @@ package com.bytequay.app.mcp;
 
 import com.bytequay.app.json.JsonContracts;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.ImmutableMap;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
@@ -31,6 +32,7 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -103,6 +105,30 @@ class TestMcpOAuth
         finally {
             server.stop(0);
         }
+    }
+
+    @Test
+    void anUnavailableTokenServiceKeepsTheSignIn()
+            throws Exception
+    {
+        var status = new AtomicInteger(503);
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/token", exchange -> reply(exchange, status.get(), "{}"));
+        server.start();
+        URI issuer = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
+        URI resource = issuer.resolve("/mcp");
+        String credential = JSON.writeValueAsString(ImmutableMap.<String, Object>of("server", resource, "resource", resource, "tokenEndpoint", issuer.resolve("/token"),
+                "clientId", "client", "accessToken", "expired", "refreshToken", "refresh", "expires", 1));
+        var oauth = new McpOAuth(JSON);
+        try {
+            assertThatThrownBy(() -> oauth.accessToken(resource, credential, _ -> {})).isInstanceOf(McpUnavailableException.class);
+            status.set(400);
+            assertThatThrownBy(() -> oauth.accessToken(resource, credential, _ -> {})).isInstanceOf(McpAuthenticationException.class);
+        }
+        finally {
+            server.stop(0);
+        }
+        assertThatThrownBy(() -> oauth.accessToken(resource, credential, _ -> {})).isInstanceOf(McpUnavailableException.class);
     }
 
     private static Map<String, String> query(String raw)

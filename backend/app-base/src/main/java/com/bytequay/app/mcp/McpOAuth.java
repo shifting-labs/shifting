@@ -168,7 +168,7 @@ public class McpOAuth
                         reply(exchange, 200, "Sign-in complete. You can return to ByteQuay.");
                     }
                     catch (RuntimeException failure) {
-                        login.error = failure instanceof McpAuthenticationException ? failure.getMessage() : "Could not finish the MCP sign-in";
+                        login.error = failure instanceof McpAuthenticationException || failure instanceof McpUnavailableException ? failure.getMessage() : "Could not finish the MCP sign-in";
                         reply(exchange, 400, "Sign-in failed. Return to ByteQuay for details.");
                     }
                     finally {
@@ -220,8 +220,13 @@ public class McpOAuth
         var request = HttpRequest.newBuilder(uri).timeout(TIMEOUT).header("Content-Type", contentType).header("Accept", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build();
         var response = send(request, BodyHandlers.limiting(BodyHandlers.ofString(), 1024 * 1024));
-        if (response.statusCode() / 100 != 2) {
-            throw failed("The authorization server rejected the request (HTTP " + response.statusCode() + ")");
+        int status = response.statusCode();
+        if (status / 100 != 2) {
+            // OAuth reports a rejected grant or client with a 4xx answer; anything else may pass on a retry with the same credential.
+            if (status / 100 == 4 && status != 408 && status != 429) {
+                throw failed("The authorization server rejected the request (HTTP " + status + ")");
+            }
+            throw new McpUnavailableException("The authorization server is unavailable (HTTP " + status + ")");
         }
         return read(response.body(), type);
     }
@@ -283,11 +288,11 @@ public class McpOAuth
             return http.send(request, handler);
         }
         catch (IOException _) {
-            throw failed("Could not reach the MCP authorization service");
+            throw new McpUnavailableException("Could not reach the MCP authorization service");
         }
         catch (InterruptedException _) {
             Thread.currentThread().interrupt();
-            throw failed("MCP authorization was interrupted");
+            throw new McpUnavailableException("MCP authorization was interrupted");
         }
     }
 

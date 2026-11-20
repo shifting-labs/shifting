@@ -156,7 +156,8 @@ public class McpServerRegistry
             login = oauth.start(URI.create(attempt.config.target()), attempt.config.clientId(), credential -> authenticated(attempt, credential));
         }
         catch (RuntimeException failure) {
-            String message = failure instanceof McpAuthenticationException ? failure.getMessage() : "Could not start browser authentication. Check the server settings.";
+            String message = failure instanceof McpAuthenticationException || failure instanceof McpUnavailableException ? failure.getMessage()
+                    : "Could not start browser authentication. Check the server settings.";
             synchronized (this) {
                 if (isCurrent(attempt)) {
                     attempt.server.status = Status.AUTH_REQUIRED;
