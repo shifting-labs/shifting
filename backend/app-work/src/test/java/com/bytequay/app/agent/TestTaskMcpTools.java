@@ -28,7 +28,11 @@ import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
 import com.bytequay.agent.spi.SessionAccess;
 import com.bytequay.app.mcp.McpServerRegistry;
+import com.bytequay.app.mcp.McpServerView;
+import com.bytequay.app.mcp.McpServerView.Status;
 import com.bytequay.app.mcp.McpToolOffer;
+import com.bytequay.core.domain.McpServerConfig.Auth;
+import com.bytequay.core.domain.McpServerConfig.Transport;
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.codej.Tool;
 import org.junit.jupiter.api.Test;
@@ -102,6 +106,19 @@ class TestTaskMcpTools
         Tool stale = catalog.forSession(task, ATTENDED, deselectThenApprove).tools().getFirst();
         assertThatThrownBy(() -> stale.call("{}")).hasMessageContaining("Selection revoked");
         verify(servers).call(WORKSPACE, cleared, "server", SEARCH.name(), "rev", "{}");
+    }
+
+    @Test
+    void namesSelectedServersThatHaveNoToolsYet()
+    {
+        AgentTask task = task("claude");
+        McpServerView connecting = new McpServerView("server", "Team docs", Transport.HTTP, "https://example.test/mcp", ImmutableList.of(),
+                Auth.OAUTH, Optional.empty(), Optional.empty(), false, false, ImmutableList.of(WORKSPACE), Status.CONNECTING, ImmutableList.of(), Optional.empty());
+        when(servers.list(Optional.of(WORKSPACE))).thenReturn(ImmutableList.of(connecting));
+        AgentApprovalHandler deny = (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny());
+        TaskToolCatalog.SessionTools offered = catalog.forSession(task, ATTENDED, deny);
+        assertThat(offered.tools()).noneMatch(tool -> tool.name().startsWith("mcp_"));
+        assertThat(offered.instructions()).contains("Team docs (still connecting)");
     }
 
     @Test

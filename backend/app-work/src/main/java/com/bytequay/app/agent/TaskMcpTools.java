@@ -15,10 +15,13 @@ package com.bytequay.app.agent;
 
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.TaskToolCatalog;
+import com.bytequay.agent.core.TaskToolCatalog.SessionTools;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.app.mcp.McpServerRegistry;
+import com.bytequay.app.mcp.McpServerView.Status;
 import com.bytequay.app.mcp.McpToolOffer;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.hash.Hashing;
 import io.github.shiftinglabs.codej.Tool;
 import org.springframework.stereotype.Component;
@@ -26,14 +29,20 @@ import org.springframework.stereotype.Component;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 
 import static com.bytequay.app.utils.ContextText.cut;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
+import static java.util.stream.Collectors.joining;
 
 @Component
 class TaskMcpTools
 {
+    private static final Map<Status, String> STATES = ImmutableMap.of(Status.AUTH_REQUIRED, "needs sign-in", Status.AUTHENTICATING, "waiting for browser sign-in",
+            Status.CONNECTING, "still connecting", Status.DISCONNECTED, "disconnected", Status.ERROR, "failed to connect");
+
     private final AgentTaskStore tasks;
     private final McpServerRegistry servers;
 
@@ -43,12 +52,27 @@ class TaskMcpTools
         this.servers = requireNonNull(servers, "servers is null");
     }
 
-    List<Tool> forTask(AgentTask task, AgentApprovalHandler approvals)
+    SessionTools forTask(AgentTask task, AgentApprovalHandler approvals)
     {
         String workspace = task.workspaceId().orElseThrow();
-        return servers.tools(workspace, task.defaults().mcpServerIds()).stream()
+        List<String> selected = task.defaults().mcpServerIds();
+        List<Tool> tools = servers.tools(workspace, selected).stream()
                 .map(offer -> tool(task, offer, approvals))
                 .collect(toImmutableList());
+        // Without this the agent cannot tell a selected server that is still connecting from one that offers nothing.
+        String unavailable = servers.list(Optional.of(workspace)).stream()
+                .filter(server -> selected.contains(server.id()) && server.status() != Status.CONNECTED)
+                .map(server -> server.name() + " (" + STATES.get(server.status()) + ")")
+                .collect(joining(", "));
+        StringBuilder instructions = new StringBuilder();
+        if (!tools.isEmpty()) {
+            instructions.append("The user selected external MCP tools for this conversation. Discover and use the relevant tools when needed; each call asks for approval.");
+        }
+        if (!unavailable.isEmpty()) {
+            instructions.append(instructions.isEmpty() ? "" : "\n").append("These MCP servers the user selected have no tools in this conversation right now: ").append(unavailable)
+                    .append(". If the request needs one, say so and point the user to Settings → MCP servers instead of working around it.");
+        }
+        return new SessionTools(tools, instructions.toString());
     }
 
     private Tool tool(AgentTask task, McpToolOffer offer, AgentApprovalHandler approvals)

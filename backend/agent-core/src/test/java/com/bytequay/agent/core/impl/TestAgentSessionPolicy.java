@@ -51,7 +51,8 @@ class TestAgentSessionPolicy
     void codexThreadOffersSelectedMcpToolsOnlyOnUserTurns(int contractVersion, @TempDir Path root)
     {
         Tool search = Tool.withSchema("mcp_search", "Search the selected server", "{\"type\":\"object\"}", _ -> "ok");
-        TaskToolCatalog tools = TaskToolCatalog.builder().mcpTools((task, approvals) -> ImmutableList.of(search)).build();
+        TaskToolCatalog.SessionTools selectedTools = new TaskToolCatalog.SessionTools(ImmutableList.of(search), "Use the selected server.");
+        TaskToolCatalog tools = TaskToolCatalog.builder().mcpTools((task, approvals) -> selectedTools).build();
         AgentSessionPolicy policy = new AgentSessionPolicy(mock(CodeQueryService.class), _ -> "Instructions", tools, ImmutableMap.of());
         AgentApprovalHandler approvals = mock(AgentApprovalHandler.class);
 

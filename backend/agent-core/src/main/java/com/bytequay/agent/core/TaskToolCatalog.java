@@ -258,7 +258,7 @@ public final class TaskToolCatalog
     private final BridgeResolver<TaskPullRequestEditBridge> pullRequestEdits;
     private final BridgeResolver<DevelopmentResultBridge> developments;
     private final DraftPullRequestPublisher draftPullRequests;
-    private final BiFunction<AgentTask, AgentApprovalHandler, List<Tool>> mcpTools;
+    private final BiFunction<AgentTask, AgentApprovalHandler, SessionTools> mcpTools;
 
     public static TaskToolCatalogBuilder builder()
     {
@@ -284,7 +284,7 @@ public final class TaskToolCatalog
         private BridgeResolver<TaskPullRequestEditBridge> pullRequestEdits = BridgeResolver.none();
         private BridgeResolver<DevelopmentResultBridge> developments = BridgeResolver.none();
         private DraftPullRequestPublisher draftPullRequests = DraftPullRequestPublisher.NONE;
-        private BiFunction<AgentTask, AgentApprovalHandler, List<Tool>> mcpTools = (task, approvals) -> ImmutableList.of();
+        private BiFunction<AgentTask, AgentApprovalHandler, SessionTools> mcpTools = (task, approvals) -> new SessionTools(ImmutableList.of(), "");
 
         private TaskToolCatalogBuilder() {}
     }
@@ -296,7 +296,7 @@ public final class TaskToolCatalog
             BridgeResolver<PullRequestCiBridge> pullRequestChecks, CiMemoryReader ciMemory, BridgeResolver<LocalReviewBridge> localReviews, BridgeResolver<MemoryBridge> memories,
             BridgeResolver<RelatedWorkspaceBridge> relatedWork, BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements,
             BridgeResolver<TaskPublicationBridge> taskPublications, BridgeResolver<TaskPullRequestEditBridge> pullRequestEdits,
-            BridgeResolver<DevelopmentResultBridge> developments, DraftPullRequestPublisher draftPullRequests, BiFunction<AgentTask, AgentApprovalHandler, List<Tool>> mcpTools)
+            BridgeResolver<DevelopmentResultBridge> developments, DraftPullRequestPublisher draftPullRequests, BiFunction<AgentTask, AgentApprovalHandler, SessionTools> mcpTools)
     {
         this.reviews = requireNonNull(reviews, "reviews is null");
         this.issueContexts = requireNonNull(issueContexts, "issueContexts is null");
@@ -341,12 +341,11 @@ public final class TaskToolCatalog
         if (!task.interactive() || task.defaults().mcpServerIds().isEmpty() || scope.review() || scope.access().restricted() || scope.policy() != AgentPermissionPolicy.AUTO) {
             return builtIn;
         }
-        List<Tool> external = mcpTools.apply(task, approvals);
-        if (external.isEmpty()) {
+        SessionTools external = mcpTools.apply(task, approvals);
+        if (external.tools().isEmpty() && external.instructions().isEmpty()) {
             return builtIn;
         }
-        return new SessionTools(ImmutableList.<Tool>builder().addAll(builtIn.tools()).addAll(external).build(),
-                builtIn.instructions() + "\nThe user selected external MCP tools for this conversation. Discover and use the relevant tools when needed; each call asks for approval.");
+        return new SessionTools(ImmutableList.<Tool>builder().addAll(builtIn.tools()).addAll(external.tools()).build(), builtIn.instructions() + "\n" + external.instructions());
     }
 
     /**
