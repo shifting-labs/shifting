@@ -218,9 +218,9 @@ public class McpServerRegistry
                     "This MCP tool is no longer available for this conversation");
             connection = server.connection.orElseThrow();
         }
-        String result;
+        // The tool's effect has happened by the time it returns, so its result goes back even if access changed meanwhile.
         try {
-            result = connection.call(name, argumentsJson);
+            return connection.call(name, argumentsJson);
         }
         catch (McpAuthenticationException failure) {
             synchronized (this) {
@@ -233,11 +233,6 @@ public class McpServerRegistry
             }
             throw new IllegalStateException("The MCP server requires authentication");
         }
-        synchronized (this) {
-            Server server = requireServer(serverId);
-            checkArgument(allowed(server, workspaceId, selectedIds) && server.revision.equals(revision), "MCP access changed while the tool was running");
-        }
-        return result;
     }
 
     private static boolean allowed(Server server, String workspaceId, List<String> selectedIds)

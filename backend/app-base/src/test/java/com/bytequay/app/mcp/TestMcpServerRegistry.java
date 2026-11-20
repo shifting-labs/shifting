@@ -117,6 +117,21 @@ class TestMcpServerRegistry
     }
 
     @Test
+    void aFinishedCallReturnsItsResultAfterAccessChanges()
+    {
+        String id = registry.save(Optional.empty(), config(true, ImmutableList.of()), Optional.empty()).getFirst().id();
+        List<String> selected = ImmutableList.of(id);
+        registry.connect(id);
+        McpToolOffer tool = registry.tools("work", selected).getFirst();
+        when(connection.call("search", "{}")).thenAnswer(_ -> {
+            registry.save(Optional.of(id), config(false, ImmutableList.of("work")), Optional.empty());
+            return "created";
+        });
+        assertThat(registry.call("work", selected, id, "search", tool.revision(), "{}")).isEqualTo("created");
+        assertThatThrownBy(() -> registry.call("work", selected, id, "search", tool.revision(), "{}")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void editingEndpointRequiresFreshAuthenticationAndDeletingCancelsLateLogin()
     {
         McpServerConfig config = new McpServerConfig("Docs", Transport.HTTP, "https://example.test/mcp", ImmutableList.of(),
