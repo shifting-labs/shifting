@@ -80,6 +80,7 @@ public class TestMcpClientRuntime
                 assertThat(connection.tools()).extracting(McpRemoteTool::name).containsExactly("search");
                 token.set("rotated");
                 assertThat(connection.call("search", "{\"q\":\"checklist\"}")).contains("checklist");
+                assertThat(connection.call("search", "{\"q\":\"resource\"}")).contains("embedded notes", "[image content]");
                 assertThatThrownBy(() -> connection.call("unknown", "{}")).isInstanceOf(IllegalArgumentException.class);
             }
         }
@@ -158,7 +159,17 @@ public class TestMcpClientRuntime
                     result.put("ttlMs", 60000).put("cacheScope", "private");
                 }
             }
-            case "tools/call" -> result.putArray("content").addObject().put("type", "text").put("text", request.at("/params/arguments/q").asText());
+            case "tools/call" -> {
+                var content = result.putArray("content");
+                String query = request.at("/params/arguments/q").asText();
+                if (query.equals("resource")) {
+                    content.addObject().put("type", "resource").putObject("resource").put("uri", "file:///notes.md").put("mimeType", "text/markdown").put("text", "embedded notes");
+                    content.addObject().put("type", "image").put("data", "aGk=").put("mimeType", "image/png");
+                }
+                else {
+                    content.addObject().put("type", "text").put("text", query);
+                }
+            }
             default -> throw new IllegalStateException("Unexpected MCP request");
         }
         return message.set("result", result);

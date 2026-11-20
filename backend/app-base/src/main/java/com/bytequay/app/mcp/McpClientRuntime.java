@@ -15,7 +15,9 @@ package com.bytequay.app.mcp;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.MissingNode;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import io.modelcontextprotocol.client.transport.McpHttpClientTransportAuthorizationException;
@@ -207,12 +209,13 @@ public class McpClientRuntime
         result.put("isError", value.path("isError").asBoolean());
         var content = result.putArray("content");
         value.path("content").forEach(block -> {
-            if (block.path("type").asText().equals("text")) {
-                content.add(block.path("text").asText());
-            }
-            else {
-                content.add("[" + block.path("type").asText("non-text") + " content]");
-            }
+            // An embedded resource carries its text inside; its blob form stays out like an image.
+            JsonNode text = switch (block.path("type").asText()) {
+                case "text" -> block.path("text");
+                case "resource" -> block.at("/resource/text");
+                default -> MissingNode.getInstance();
+            };
+            content.add(text.isTextual() ? text.asText() : "[" + block.path("type").asText("non-text") + " content]");
         });
         if (value.hasNonNull("structuredContent")) {
             result.set("structuredContent", value.get("structuredContent"));
