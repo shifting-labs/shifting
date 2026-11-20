@@ -411,18 +411,18 @@ export default function TaskSidePanel({
         host={changesHost} active={tab === 'changes'} toolbarTarget={changesToolbar} />
     : <div className="agt-panel__empty">The task&apos;s worktree is unavailable.</div>}
   </div> : null;
-  const code = { kept: <>{codeBody}{summaryBody}{changesBody}</>, keptShown: tab === 'code' || tab === 'review' || tab === 'changes' };
+  const keptPanels = { kept: <>{codeBody}{summaryBody}{changesBody}</>, keptShown: tab === 'code' || tab === 'review' || tab === 'changes' };
   if (tab === 'discussions' && discussions !== undefined) {
-    return <PanelFrame label="Discussions" tabs={tabs} width={width} {...code}>
+    return <PanelFrame label="Discussions" tabs={tabs} width={width} {...keptPanels}>
       <DiscussionsPanel discussions={discussions} repository={repository} turns={discussionTurns} focus={discussionFocus}
         onJump={onJumpToPassage} onHover={onHoverDiscussion} />
     </PanelFrame>;
   }
-  if (tab === 'code' || tab === 'review' || tab === 'changes') return <PanelFrame
-    label={tab === 'code' ? 'Tears of time' : tab === 'review' ? 'Summary' : 'Changes'} tabs={tabs} toolbar={tab === 'changes' ? changesRow : null} width={width} flush {...code} />;
+  if (keptPanels.keptShown) return <PanelFrame
+    label={tab === 'code' ? 'Tears of time' : tab === 'review' ? 'Summary' : 'Changes'} tabs={tabs} toolbar={tab === 'changes' ? changesRow : null} width={width} flush {...keptPanels} />;
   if (tab === 'pr') {
     return (
-      <PanelFrame label={pullRequest === null ? 'Pull request' : `Pull request #${pullRequest.number}`} tabs={tabs} width={width} overview={pullRequest !== null} {...code}>
+      <PanelFrame label={pullRequest === null ? 'Pull request' : `Pull request #${pullRequest.number}`} tabs={tabs} width={width} overview={pullRequest !== null} {...keptPanels}>
         {pullRequestNotice}
         {pullRequest === null
           ? pullRequestNotice === null && (shown !== undefined ? <RelatedPrView key={`${shown.repo}#${shown.pullRequest?.number}`} shown={shown} /> : <>
@@ -450,7 +450,7 @@ export default function TaskSidePanel({
   }
   if (tab === 'files') {
     return (
-      <PanelFrame label="Changes" tabs={tabs} toolbar={changesRow} width={width} flush={pullRequest !== null} {...code}>
+      <PanelFrame label="Changes" tabs={tabs} toolbar={changesRow} width={width} flush={pullRequest !== null} {...keptPanels}>
         {pullRequestNotice}
         {(pullRequest !== null || pullRequestNotice === null) && <TaskChangesView
           pr={pullRequest}
@@ -476,7 +476,7 @@ export default function TaskSidePanel({
   }
   const agentLabel = agents.find(agent => agent.threadId === openAgent)?.label
     ?? expiredChildren.find(agent => agent.threadId === openAgent)?.label ?? 'Agent';
-  return <PanelFrame label={openAgent === null ? 'Subagents' : `Agent: ${agentDisplayName(agentLabel)}`} tabs={tabs} width={width} {...code}>
+  return <PanelFrame label={openAgent === null ? 'Subagents' : `Agent: ${agentDisplayName(agentLabel)}`} tabs={tabs} width={width} {...keptPanels}>
     <SubagentsPanel agents={agents} openAgent={openAgent} expiredChildren={expiredChildren} deleteAfter={deleteAfter}
       transcript={transcript} now={now} repository={repository} activityChoice={activityChoice}
       onOpenAgent={onOpenAgent} onCloseAgent={onCloseAgent} onToggleActivity={onToggleActivity} onDecide={onDecide}

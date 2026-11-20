@@ -14,8 +14,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import AppSidebar, { type AppPage } from './AppSidebar';
 import AssistantPanel from './assistant/AssistantPanel';
-import { onOpenAssistant, type AssistantRequest } from './assistant/model';
-import { screenRef } from './assistant/model';
+import { onOpenAssistant, screenRef, type AssistantRequest } from './assistant/model';
 import BrowserRail from './BrowserRail';
 import FindBar from './FindBar';
 import { FocusBreakProvider } from './focus/FocusBreakProvider';
@@ -430,6 +429,15 @@ function AppContent() {
   useEffect(() => {
     if (status !== 'ready') return;
     let request = 0;
+    const leaveWorkspace = () => {
+      updateWorkspace(null);
+      setInitialWorkspacePrNumber(null);
+      setInitialIssueNumber(null);
+      setSourceIssueNumber(null);
+      setInitialAgentTaskId(null);
+      setInitialAgentReviewId(null);
+      setInitialCherryPickId(null);
+    };
     const applyRoute = () => {
       const settingsLocation = settingsLocationFromRoute(window.location.hash);
       setSettingsSection(settingsLocation?.section ?? null);
@@ -438,13 +446,7 @@ function AppContent() {
       setRelatedWorkspaceId(workspaceLocation?.relatedWorkspaceId ?? null);
       if (!workspaceLocation) {
         request++;
-        updateWorkspace(null);
-        setInitialWorkspacePrNumber(null);
-        setInitialIssueNumber(null);
-        setSourceIssueNumber(null);
-        setInitialAgentTaskId(null);
-        setInitialAgentReviewId(null);
-        setInitialCherryPickId(null);
+        leaveWorkspace();
         const pullRequest = pullRequestFromRoute(window.location.hash);
         setInitialPr(pullRequest ?? undefined);
         setPage(pullRequest ? 'pulls' : pageFromRoute(window.location.hash));
@@ -468,14 +470,8 @@ function AppContent() {
         })
         .catch(() => {
           if (request === current) {
-            updateWorkspace(null);
+            leaveWorkspace();
             setWorkspaceTab('home');
-            setInitialWorkspacePrNumber(null);
-            setInitialIssueNumber(null);
-            setSourceIssueNumber(null);
-            setInitialAgentTaskId(null);
-            setInitialAgentReviewId(null);
-            setInitialCherryPickId(null);
             replaceCurrentRoute('#/workspaces');
           }
         });
@@ -904,7 +900,7 @@ function AppContent() {
               )}
               {layer.kind === 'issue' && (
                 <PullRequestWorkspaceProvider workspaceId={layer.workspaceId} repository={layer.repo}
-                  server={(workspace?.id === layer.workspaceId ? workspace : settingsWorkspaces.find(item => item.id === layer.workspaceId))?.hostingServer}>
+                  server={workspacePresentation(layer.workspaceId).server}>
                 <WorkspaceIssuesScreen
                   workspaceId={layer.workspaceId}
                   repository={layer.repo}

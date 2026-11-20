@@ -198,10 +198,7 @@ export class CompanionHost {
     this.generation += 1;
     this.host.helper.stop();
     this.publish({ invitation: null, pendingPhone: null });
-    return this.mutate(async generation => {
-      const state = parseState(await this.host.backend('/disable', {}));
-      if (this.current(generation)) this.receive(state);
-    }, true);
+    return this.saveState('/disable', {});
   }
 
   invite(): Promise<CompanionView> {
@@ -223,11 +220,7 @@ export class CompanionHost {
   }
 
   approve(invitationID: unknown, claimID: unknown): Promise<CompanionView> {
-    const approval = { invitationID: companionID(invitationID), claimID: companionID(claimID) };
-    return this.mutate(async generation => {
-      const state = parseState(await this.host.backend('/approve', approval));
-      if (this.current(generation)) this.receive(state);
-    }, true);
+    return this.saveState('/approve', { invitationID: companionID(invitationID), claimID: companionID(claimID) });
   }
 
   revoke(grantID: unknown): Promise<CompanionView> {
@@ -235,13 +228,18 @@ export class CompanionHost {
     this.generation += 1;
     this.host.helper.stop();
     this.publish({ invitation: null });
-    return this.mutate(async generation => {
-      const state = parseState(await this.host.backend('/revoke', revocation));
-      if (this.current(generation)) this.receive(state);
-    }, true);
+    return this.saveState('/revoke', revocation);
   }
 
   private current(generation: number): boolean { return !this.stopped && generation === this.generation; }
+
+  /** Saves one change and shows the state the backend answers with, unless something newer started meanwhile. */
+  private saveState(path: string, body: object): Promise<CompanionView> {
+    return this.mutate(async generation => {
+      const state = parseState(await this.host.backend(path, body));
+      if (this.current(generation)) this.receive(state);
+    }, true);
+  }
 
   private mutate(operation: (generation: number) => Promise<void>, sync = false): Promise<CompanionView> {
     const generation = this.generation;

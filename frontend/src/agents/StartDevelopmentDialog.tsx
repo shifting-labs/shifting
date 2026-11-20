@@ -29,9 +29,8 @@ export function useLaunchChoice(workspaceId: string) {
     void window.bridge.getModelSettings(workspaceId)
       .then(settings => {
         if (!active) return;
-        const providers = settings.providers;
-        const defaults = developmentDefaults({ ...settings, providers });
-        setProviders(providers);
+        const defaults = developmentDefaults(settings);
+        setProviders(settings.providers);
         setLaneId(defaults.laneId);
         setModel(defaults.model);
         setEffort(defaults.effort ?? '');

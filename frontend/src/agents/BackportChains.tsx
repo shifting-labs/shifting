@@ -54,11 +54,13 @@ function StatusIcon({ status }: { status: Status }) {
   return <Icon aria-hidden="true" />;
 }
 
+const repoName = (route: BackportChainRouteDto) => `${route.repository.owner}/${route.repository.repo}`;
+
 /** One repository on the route: its state is the dot, then its name, its PR or branch, and what is happening there. */
 function RouteNode({ dot, route, href, pr, note, status }: {
   dot: ReactNode; route: BackportChainRouteDto; href?: string; pr: BackportChainPrDto | null; note: string; status?: Status;
 }) {
-  const name = `${route.repository.owner}/${route.repository.repo}`;
+  const name = repoName(route);
   return <li className="backport-node">
     {dot}
     <div className="backport-node__body">
@@ -75,7 +77,7 @@ function RouteNode({ dot, route, href, pr, note, status }: {
 export function BackportChainCard({ view, source = false }: { view: BackportChainViewDto; source?: boolean }) {
   const [picker, setPicker] = useState<{ source: BackportChainRouteDto; hopIndex: number; commits: GitCommitDto[]; version: number } | null>(null);
   const [updated, setUpdated] = useState<BackportChainViewDto | null>(null);
-  const { busy, error, setError, run } = useAsyncAction(String);
+  const { busy, error, run } = useAsyncAction(String);
   const current = updated && updated.chain.id === view.chain.id && updated.chain.version > view.chain.version ? updated : view;
   const { chain, progress } = current;
   const change = (action: 'stop' | 'resume') => run(async () => {
@@ -89,13 +91,10 @@ export function BackportChainCard({ view, source = false }: { view: BackportChai
   const saveSelection = async ([oldest, newest]: [string, string]) => {
     if (!picker || busy) return;
     return run(async () => {
-      try {
-        setUpdated(await window.bridge.selectBackportSource(chain.workspaceId, chain.id, { version: picker.version, hopIndex: picker.hopIndex, oldest, newest }));
-        setPicker(null);
-      } catch (failure) { setError(String(failure)); setPicker(null); }
+      try { setUpdated(await window.bridge.selectBackportSource(chain.workspaceId, chain.id, { version: picker.version, hopIndex: picker.hopIndex, oldest, newest })); }
+      finally { setPicker(null); }
     });
   };
-  const repoName = (item: BackportChainRouteDto) => `${item.repository.owner}/${item.repository.repo}`;
   const sequential = chain.hops.every((hop, index) => hop.sourceHop === index - 1);
   const stopped = chain.state === 'STOPPED' || chain.state === 'STOPPING';
   const hops = chain.hops.map((hop, index) => {
@@ -122,8 +121,8 @@ export function BackportChainCard({ view, source = false }: { view: BackportChai
   const action = (text: string, icon: ReactNode, onClick: () => void) =>
     <button type="button" className="bq-button backport-chain__action" disabled={busy} onClick={onClick}>{icon}{text}</button>;
   return <div className="linked-work-entry">
-    {picker && <SelectRangeDialog commits={picker.commits} scope={`${picker.source.repository.owner}/${picker.source.repository.repo} · ${picker.source.branch}`}
-      pullRequestRepo={`${picker.source.repository.owner}/${picker.source.repository.repo}`}
+    {picker && <SelectRangeDialog commits={picker.commits} scope={`${repoName(picker.source)} · ${picker.source.branch}`}
+      pullRequestRepo={repoName(picker.source)}
       onOpenPullRequest={number => { window.location.hash = workspacePullRequestRoute(picker.source.workspaceId, number); }}
       onCancel={() => setPicker(null)} onApply={anchors => void saveSelection(anchors)} />}
     {source && (chain.requestingTaskId === null
