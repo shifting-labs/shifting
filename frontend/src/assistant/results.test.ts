@@ -15,7 +15,7 @@ import { describe, expect, it } from 'vitest';
 import type { AppNotice } from '../notices/contracts';
 import { waitingCards } from './model';
 import {
-  askSuggestions, digestRequest, findingPlace, firstSentence, inDecision, laneOf, parseDigests, recommend, sentences, severityCounts, shortCommand, walkthroughSections,
+  askSuggestions, digestRequest, findingPlace, firstSentence, inDecision, laneOf, parseDigests, recommend, sentences, severityCounts, shortCommand, taskEnded, walkthroughSections,
   type DigestPull, type DigestReview,
   type ResultDigest,
 } from './results';
@@ -105,6 +105,10 @@ describe('the one recommended action and where a result sits', () => {
       offer: 'PUSH' } });
     expect(recommend(offered, digest())).toBe('push');
     expect(laneOf(notice(), digest({ pull: pull({ state: 'merged' }) }))).toBe('done');
+    // An ended task takes no new turn, so its failing checks are not its to fix.
+    const ended = notice({ report: offered.report === null ? null : { ...offered.report, state: 'COMPLETED', offer: null } });
+    expect(taskEnded(ended)).toBe(true);
+    expect(recommend(ended, digest({ pull: pull({ draft: true, checks: [...passing, { name: 'lint', state: 'failing', url: null }] }) }))).toBeNull();
   });
 
   it('retries a failed turn, re-reviews a failed review, and only opens a failed task, which takes no new turns', () => {

@@ -28,6 +28,7 @@ import com.bytequay.agent.core.QueuedAgentInput;
 import com.bytequay.agent.core.QueuedInputId;
 import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.TaskSummary;
 import com.bytequay.agent.core.TaskWorktree;
 import com.bytequay.agent.core.TitleSource;
 import com.bytequay.agent.core.TurnId;
@@ -698,6 +699,33 @@ class TestAppNoticeService
     }
 
     @Test
+    void anEndedTasksFinishAsksNothingAndOffersNothingToSendIt()
+    {
+        AgentTurn stopped = turn().withDevelopmentResult(new DevelopmentResultReport(false, Optional.of("The pull request already merged.")))
+                .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(10));
+        show(task.complete(new TaskSummary("Merged", Optional.empty(), AgentMetrics.empty(), Optional.empty(), ImmutableList.of()), NOW.plusSeconds(20), NOW.plusSeconds(60)), stopped);
+        AppNotice notice = service.current().getFirst();
+        AssistantReport read = new AssistantReport(AssistantReport.State.RESULT_READY, notice.id(), AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", task.id().toString()),
+                Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of(), Optional.empty())
+                .assessed("The failures do not come from the change.").suggesting(ImmutableList.of("Find another improvement")).offering(AssistantReport.Offer.CLOSE)
+                .delivered(AssistantReport.Delivery.INTERRUPT, "It stopped for the user's choice.");
+        when(follows.result(task.id().toString(), notice.id(), notice.summaryLine()))
+                .thenReturn(Optional.of(new AssistantAssessment("read", Optional.empty(), task.id().toString(), "fingerprint", NOW, notice.summaryLine(), read, "", true, false,
+                        AssistantAssessment.State.PUBLISHED)));
+        assertThat(service.alerts()).singleElement().satisfies(alert -> {
+            assertThat(alert.kind()).isEqualTo(AppNotice.Kind.TURN_FINISHED);
+            assertThat(AppNoticeService.reaches(alert)).isFalse();
+            assertThat(alert.message()).isEqualTo("The failures do not come from the change.");
+            assertThat(alert.report().orElseThrow().state()).isEqualTo(AssistantReport.State.COMPLETED);
+            assertThat(alert.report().orElseThrow().options()).isEmpty();
+            assertThat(alert.report().orElseThrow().offer()).isEmpty();
+        });
+        // Its result says it ended before, or without, the Assistant's read too.
+        when(follows.result(task.id().toString(), notice.id(), notice.summaryLine())).thenReturn(Optional.empty());
+        assertThat(service.alerts()).singleElement().satisfies(alert -> assertThat(alert.report().orElseThrow().state()).isEqualTo(AssistantReport.State.COMPLETED));
+    }
+
+    @Test
     void aReviewTurnAnnouncesTheVerdictItReachedButNotALaterAnswer()
     {
         AgentTask reviewer = created(TaskId.random(), task.workspaceId(), false, "Review owner/repo#42", task.laneId(),
@@ -1147,6 +1175,7 @@ class TestAppNoticeService
     {
         when(tasks.listRecent(200)).thenReturn(ImmutableList.of(current));
         when(tasks.listLive()).thenReturn(ImmutableList.of(current));
+        when(tasks.find(current.id())).thenReturn(Optional.of(current));
         when(turns.findLatest(anySet())).thenReturn(ImmutableList.copyOf(history).stream().max(comparing(AgentTurn::createdAt))
                 .map(turn -> ImmutableMap.of(current.id(), turn)).orElse(ImmutableMap.of()));
         when(turns.findLatestDevelopmentResults(anySet())).thenReturn(ImmutableList.copyOf(history).stream()

@@ -215,6 +215,15 @@ public class AppNoticeService
         if (notice.kind() != AppNotice.Kind.TURN_FINISHED) {
             return Optional.of(notice);
         }
+        // The Assistant read the turn while its task was open; an ended development task takes no new turn, so its result says it ended.
+        if (notice.reviewId().isEmpty() && tasks.find(TaskId.valueOf(notice.taskId())).filter(task -> task.state() == TaskState.OPEN).isEmpty()) {
+            return read(notice, false).map(AppNoticeService::ended);
+        }
+        return read(notice, true);
+    }
+
+    private Optional<AppNotice> read(AppNotice notice, boolean open)
+    {
         String sourceLine = notice.summaryLine();
         boolean delivered = notice.delivery() == AssistantReport.Delivery.ANNOUNCE;
         Optional<AssistantAssessment> result = follows.result(notice.taskId(), notice.id(), sourceLine);
@@ -226,7 +235,7 @@ public class AppNoticeService
                 return Optional.of(assessed.delivered(AssistantReport.Delivery.ANNOUNCE, notice.deliveryReason()));
             }
             // A development turn the Assistant found the user must see asks them, offering its suggestions as the answers.
-            if (report.delivery() == AssistantReport.Delivery.INTERRUPT && notice.reviewId().isEmpty() && notice.turnId().isPresent()) {
+            if (open && report.delivery() == AssistantReport.Delivery.INTERRUPT && notice.reviewId().isEmpty() && notice.turnId().isPresent()) {
                 return Optional.of(asking(assessed, report));
             }
             return Optional.of(assessed);
@@ -240,6 +249,16 @@ public class AppNoticeService
             return Optional.of(notice.withMessage("Reviewing the result in the background").withReport(pending));
         }
         return Optional.of(notice.withReport(report(notice)));
+    }
+
+    /** An ended task's result: it waits on no one, and offers nothing to send the task; delivered work still tells the user once. */
+    private static AppNotice ended(AppNotice result)
+    {
+        AssistantReport report = result.report().orElseGet(() -> report(result));
+        boolean waits = report.delivery() == AssistantReport.Delivery.INTERRUPT;
+        return result.withReport(new AssistantReport(AssistantReport.State.COMPLETED, report.noticeId(), report.target(), report.sourceTurnId(), report.assessment(),
+                report.evidence(), report.ruleActions(), report.outcome(), waits ? AssistantReport.Delivery.PASSIVE : report.delivery(),
+                waits ? "The task has ended." : report.deliveryReason(), Optional.empty(), ImmutableList.of()));
     }
 
     /** A finished turn the Assistant found the user must see: a question that says why it stopped and offers the next steps it suggests. */

@@ -546,7 +546,10 @@ function TaskResultCard({ notice, lane, digest, host, children }: CardProps) {
       default: return null;
     }
   })();
-  const secondary = recommended === 'merge' ? [openPull, continueWork] : recommended === 'fix-ci' ? [openChecks, continueWork] : [continueWork, openTask];
+  // An ended task takes no new turn, so its result opens the task instead of continuing it.
+  const ended = taskEnded(notice);
+  const secondary = recommended === 'merge' ? [openPull, ended ? openTask : continueWork] : recommended === 'fix-ci' ? [openChecks, continueWork] : ended ? [openTask]
+    : [continueWork, openTask];
   return (
     <CardRow strip={STRIPS[lane]} icon={look.icon} tone={look.tone} verdict={verdict} source={taskSource(notice, pull === null ? notice.branch === undefined ? null : `branch ${notice.branch}` : `PR #${pull.number}`)}
       subject={<NoticeSubject notice={notice} />} side={<><StatePill text="Result" tone="success" /><Age at={notice.occurredAt} /></>}

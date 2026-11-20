@@ -157,8 +157,8 @@ function mergeReady(pull: DigestPull): boolean {
     && pull.mergeable !== false;
 }
 
-/** A failed turn leaves its task open for another; a failed task, whose notice is keyed by the task, takes none. */
-export const taskEnded = (notice: AppNotice): boolean => notice.id === `failed:${notice.taskId}`;
+/** A failed turn leaves its task open for another; a failed task, whose notice is keyed by the task, or an ended one's result takes none. */
+export const taskEnded = (notice: AppNotice): boolean => notice.id === `failed:${notice.taskId}` || notice.report?.state === 'COMPLETED';
 
 export function recommend(notice: AppNotice, digest: ResultDigest | undefined): ActionId | null {
   if (notice.id.startsWith(RULE_RESULT_NOTICE) || notice.taskId.startsWith('rule:')) return null;
@@ -178,7 +178,7 @@ export function recommend(notice: AppNotice, digest: ResultDigest | undefined): 
   if (notice.report?.offer === 'CLOSE') return 'close';
   if (pull === null || pull.state !== 'open') return null;
   const checks = checkCounts(pull.checks);
-  if (checks.failed > 0) return 'fix-ci';
+  if (checks.failed > 0) return taskEnded(notice) ? null : 'fix-ci';
   if (checks.running > 0) return null;
   if (pull.draft) return 'mark-ready';
   return mergeReady(pull) ? 'merge' : null;
