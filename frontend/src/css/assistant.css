@@ -660,6 +660,24 @@
   gap: 6px;
 }
 
+/* Long answers wrap inside the left part, so View, Ask and Clear never split or drop under them. */
+.assistant-actions__main {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.assistant-actions__end {
+  display: flex;
+  flex: none;
+  align-self: flex-start;
+  align-items: center;
+  gap: 2px;
+}
+
 .assistant-actions.is-confirm { gap: 8px; }
 .assistant-actions__warn { flex: none; color: var(--fg-warning); }
 .assistant-actions__ask { flex: 1; min-width: 180px; font-size: 12.5px; }

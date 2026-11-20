@@ -126,7 +126,7 @@ export function CardRow({ strip, icon, tone, tip, verdict, source, subject, side
       <span className={`assistant-card__icon${spinning ? ' is-spinning' : ''}${shade === undefined ? '' : ` is-${shade}`}`}
         title={tip ?? (strip === undefined ? undefined : STRIP_TITLES[strip])}><Icon size={15} aria-hidden="true" /></span>
       <div className="assistant-card__main">
-        <div className="assistant-card__verdict">{verdict}</div>
+        <div className="assistant-card__verdict">{plainLine(verdict)}</div>
         <div className="assistant-card__line">{subject}<div className="assistant-card__source" title={source}>{source}</div></div>
       </div>
       <div className="assistant-card__side">
@@ -215,15 +215,28 @@ export function ActionBar({ primary, secondary = [], onAsk, asking = false, onCl
       {Icon !== undefined && <Icon size={13} aria-hidden="true" />}{action.label}
     </button>;
   };
-  return <div className="assistant-actions">
+  return <ActionRow error={error} end={<>
+    {onAsk !== undefined && <button type="button" className="assistant-text-button" aria-expanded={asking} onClick={onAsk}><MessageCircleQuestion size={12} aria-hidden="true" />Ask</button>}
+    {onClear !== undefined && <IconButton label="Clear" title="Clear" onClick={onClear}><X size={13} aria-hidden="true" /></IconButton>}
+  </>}>
     {primary != null && button(primary, true)}
     {secondary.slice(0, 2).map(action => button(action, false))}
     {extra}
-    <span className="assistant-spacer" />
-    {onAsk !== undefined && <button type="button" className="assistant-text-button" aria-expanded={asking} onClick={onAsk}><MessageCircleQuestion size={12} aria-hidden="true" />Ask</button>}
-    {onClear !== undefined && <IconButton label="Clear" title="Clear" onClick={onClear}><X size={13} aria-hidden="true" /></IconButton>}
+  </ActionRow>;
+}
+
+/** A card's buttons wrap on the left however long they run; View, Ask and Clear stay together at the row's top right. */
+function ActionRow({ end, error = null, children, ...group }: { end: ReactNode; error?: string | null; children: ReactNode; role?: 'group' | 'radiogroup'; 'aria-label'?: string }) {
+  return <div className="assistant-actions">
+    <div className="assistant-actions__main" {...group}>{children}</div>
+    <div className="assistant-actions__end">{end}</div>
     {error !== null && <div className="assistant-card__fail" role="alert">{error}</div>}
   </div>;
+}
+
+/** Agents write Markdown, but a card's headline is plain text: code keeps its characters, bold marks and link targets go, even where a clip cut a pair. */
+function plainLine(text: string): string {
+  return text.split(/`([^`\n]+)`/).map((part, index) => index % 2 === 1 ? part : part.replace(/\*\*|\[([^\]\n]+)\]\([^)\s]+\)/g, (_, label?: string) => label ?? '')).join('');
 }
 
 /**
@@ -479,14 +492,13 @@ export function ApprovalCard({ notice, focused, conversation, onAnswered, onOpen
         verdict={single === null ? `${agent} has ${plural(questions.length, 'question')} before it goes on.` : single.question} source={source}
         subject={<NoticeSubject notice={notice} />}
         side={<StatePill text="Question" expiresAt={expiresAt} />}
-        actions={single !== null && allow !== undefined ? <div className="assistant-actions" role="radiogroup" aria-label={single.question}>
+        actions={single !== null && allow !== undefined ? <ActionRow role="radiogroup" aria-label={single.question}
+          end={<button type="button" className="assistant-text-button" onClick={onOpen}><MessageSquare size={12} aria-hidden="true" />View</button>}>
           {single.options.map((option, index) => <button key={option.label} type="button" className={`assistant-button is-answer${index === 0 ? ' is-primary' : ''}`}
             title={option.description || undefined} disabled={answering} onClick={() => decide(approval.approvalId, allow, { [single.question]: option.label })}>
             {index === 0 && <Check size={13} aria-hidden="true" />}{option.label}
           </button>)}
-          <span className="assistant-spacer" />
-          <button type="button" className="assistant-text-button" onClick={onOpen}><MessageSquare size={12} aria-hidden="true" />View</button>
-        </div> : undefined}>
+        </ActionRow> : undefined}>
         {(single === null || allow === undefined) && <div className="assistant-question-form"><PendingApprovalCard approval={approval} onDecide={decide} /></div>}
         {error !== null && <p className="assistant-card__fail" role="alert">{error}</p>}
       </CardRow>
@@ -504,14 +516,13 @@ export function ApprovalCard({ notice, focused, conversation, onAnswered, onOpen
         {lines.runs !== null && <Chip mono icon={<Terminal size={12} aria-hidden="true" />} title={why === null ? 'The exact command it asks to run' : `“${why}”`}>{lines.runs}</Chip>}
         {lines.needs.map(need => <Chip key={need.text} icon={<need.icon size={12} aria-hidden="true" />} title={need.text}>{need.text}</Chip>)}
       </> : undefined}
-      actions={approval !== undefined && decisions.length > 0 ? <div className="assistant-actions">
-        {decisions.map(choice => <button key={choice.offered} type="button" className={`assistant-button${choice.decision === 'ALLOW' ? ' is-primary' : ''}`} disabled={answering}
-          aria-label={`${choice.label}: ${approval.title}`} onClick={() => decide(approval.approvalId, choice.decision)}>
-          {choice.decision === 'ALLOW' && <Check size={13} aria-hidden="true" />}{choice.label}
-        </button>)}
-        <span className="assistant-spacer" />
-        <button type="button" className="assistant-text-button" onClick={onOpen}><MessageSquare size={12} aria-hidden="true" />View</button>
-      </div> : undefined}>
+      actions={approval !== undefined && decisions.length > 0
+        ? <ActionRow end={<button type="button" className="assistant-text-button" onClick={onOpen}><MessageSquare size={12} aria-hidden="true" />View</button>}>
+          {decisions.map(choice => <button key={choice.offered} type="button" className={`assistant-button${choice.decision === 'ALLOW' ? ' is-primary' : ''}`} disabled={answering}
+            aria-label={`${choice.label}: ${approval.title}`} onClick={() => decide(approval.approvalId, choice.decision)}>
+            {choice.decision === 'ALLOW' && <Check size={13} aria-hidden="true" />}{choice.label}
+          </button>)}
+        </ActionRow> : undefined}>
       {approval === undefined && <div className="assistant-dim">Loading…</div>}
       {approval !== undefined && lines !== null && lines.runs === null && why === null && lines.needs.length === 0 && approval.detail !== ''
         && <pre className="assistant-command is-block">{approval.detail}</pre>}
@@ -620,14 +631,13 @@ function TaskNoticeCard({ notice, focused, digest, onOpen, onClear }: NoticeCard
     return (
       <CardRow strip="decide" id={notice.id} focused={focused} urgent={left?.urgent === true} icon={MessageCircleQuestion} tone="warn" verdict={verdict} source={decisionSource(notice)}
         subject={<NoticeSubject notice={notice} />} tip={details.trim() === verdict ? undefined : details} side={<StatePill text="Question" expiresAt={notice.expiresAt} />}
-        actions={<div className="assistant-actions" role="group" aria-label={verdict}>
-          {options.map((option, index) => <button key={option} type="button" className={`assistant-button is-answer${index === 0 ? ' is-primary' : ''}`} disabled={answering.busy}
-            onClick={() => void answering.run(() => answer(option, `${answerKey}:${index}`))}>{index === 0 && <Check size={13} aria-hidden="true" />}{option}</button>)}
-          <span className="assistant-spacer" />
+        actions={<ActionRow role="group" aria-label={verdict} error={answering.error} end={<>
           <button type="button" className="assistant-text-button" onClick={onOpen}><MessageSquare size={12} aria-hidden="true" />View</button>
           <IconButton label="Clear" title="Clear" onClick={onClear}><X size={13} aria-hidden="true" /></IconButton>
-          {answering.error !== null && <div className="assistant-card__fail" role="alert">{answering.error}</div>}
-        </div>}>
+        </>}>
+          {options.map((option, index) => <button key={option} type="button" className={`assistant-button is-answer${index === 0 ? ' is-primary' : ''}`} disabled={answering.busy}
+            onClick={() => void answering.run(() => answer(option, `${answerKey}:${index}`))}>{index === 0 && <Check size={13} aria-hidden="true" />}{option}</button>)}
+        </ActionRow>}>
         {offer !== null && <OfferLine notice={notice} offer={offer} commits={commits} />}
       </CardRow>
     );

@@ -1686,7 +1686,7 @@ async function asksTheTurnsQuestionWithItsAnswers(): Promise<void> {
   const visibility = Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState');
   Object.defineProperty(Document.prototype, 'visibilityState', { configurable: true, get: () => 'visible' });
   const asked = { ...notice('question:turn-q', 'QUESTION', 'task-q', 'Rename the retry setting'), pullRequest: 'owner/repository#58',
-    message: 'Keep the old setting name working for one more release?' };
+    message: '**Keep `max_retries` working** for one more release?' };
   const report = 'No code changes; the branch is pushed. Two callers in other repositories still read the old name, max_retries.';
   // An answer as long as agents write them, which must wrap inside the card rather than run past its edge.
   const keep = 'Keep the old name working for one more release, log a warning whenever a caller still reads max_retries, and list both callers in the description';
@@ -1700,7 +1700,8 @@ async function asksTheTurnsQuestionWithItsAnswers(): Promise<void> {
     pill(view.host, 'decision')?.click();
     await settle();
     const card = element<HTMLElement>(`.assistant-card[data-card="${asked.id}"]`, view.host, 'The question waits on the user');
-    assert(card.querySelector('.assistant-card__verdict')?.textContent === asked.message, `The card asks the decision itself: ${card.textContent}`);
+    assert(card.querySelector('.assistant-card__verdict')?.textContent === 'Keep max_retries working for one more release?',
+      `The card asks the decision itself, without the agent's Markdown marks: ${card.textContent}`);
     assert(card.textContent?.includes('Two callers') === false && card.querySelector('.assistant-card__icon')?.getAttribute('title') === report,
       'The agent’s whole report is the tile’s tooltip, out of the way');
     assert(card.querySelector('.assistant-state')?.textContent === 'Question' && buttonIn(card, 'View') !== undefined && card.querySelector('button[aria-label="Clear"]') !== null,
@@ -1713,6 +1714,10 @@ async function asksTheTurnsQuestionWithItsAnswers(): Promise<void> {
     const edge = card.getBoundingClientRect().right;
     assert(first !== undefined && first.getBoundingClientRect().right <= edge && first.getBoundingClientRect().height > 30,
       `A long answer wraps inside the card: ${first?.getBoundingClientRect().right} of ${edge}`);
+    const end = card.querySelector('.assistant-actions__end');
+    assert(first !== undefined && end !== null && buttonIn(end, 'View') !== undefined && end.querySelector('button[aria-label="Clear"]') !== null
+      && Math.abs(end.getBoundingClientRect().top - first.getBoundingClientRect().top) < 1 && end.getBoundingClientRect().right <= edge,
+      'View and Clear stay together at the top right of the answers, however long they wrap');
     first?.click();
     await settle();
     assert(JSON.stringify(words.map(call => call.slice(0, 2))) === JSON.stringify([['task-q', keep]]), `One click answers the task: ${JSON.stringify(words)}`);
@@ -2287,7 +2292,8 @@ const CLEAN_REVIEW: AppNotice = { ...FINISHED_REVIEW, id: 'finished:clean', task
   pullRequestTitle: 'Add rate-limit headers', occurredAt: '2026-10-16T07:05:00Z' };
 const FAILING: AppNotice = { ...notice('finished:redis', 'TURN_FINISHED', 'task-9', 'Move sessions to Redis'), pullRequest: 'owner/repository#62', occurredAt: '2026-10-16T07:04:00Z' };
 const PREVIEW_DIGESTS: Record<string, ResultDigest> = {
-  'question:turn-task-11': digestOf('question:turn-task-11', { options: ['Keep it', 'Remove it'],
+  'question:turn-task-11': digestOf('question:turn-task-11', { options: ['Keep the old name working for one more release and log a warning when a caller reads it',
+    'Remove it now and list both callers in the pull request description'],
     report: 'No code changes. Two callers in other repositories still read the old name, max_retries.' }),
   'preview:review': { ...RESULT_DIGESTS['finished:review'], noticeId: 'preview:review' },
   'preview:draft': { ...RESULT_DIGESTS['finished:draft'], noticeId: 'preview:draft' },
@@ -2305,7 +2311,7 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
   const approvals = [{ ...NOTICES[0], expiresAt: soon(3) }, { ...notice('approval:a2', 'APPROVAL', 'task-7', 'Move sessions to Redis'), repository: 'acme/api', laneId: 'codex',
     expiresAt: soon(9) }, { ...notice('approval:a3', 'QUESTION', 'task-8', 'Rotate session keys'), repository: 'acme/api', expiresAt: soon(42) },
   { ...notice('stuck:turn-task-10:1', 'STUCK', 'task-10', 'Expose snapshot id in metadata'), message: 'Quiet 25 min · last: Running integration tests' },
-  { ...notice('question:turn-task-11', 'QUESTION', 'task-11', 'Rename the retry setting'), message: 'Keep the old setting name working for one more release?' }];
+  { ...notice('question:turn-task-11', 'QUESTION', 'task-11', 'Rename the retry setting'), message: '**Keep `max_retries` working for one more release?** Two callers still read it.' }];
   const prs = [
     mine(57, 'Add snapshot metrics', { requestedReviewers: ['sam-r'] }),
     mine(212, 'Route requests by client tags', { repo: 'acme/gateway', reviewDecision: 'CHANGES_REQUESTED' }),
