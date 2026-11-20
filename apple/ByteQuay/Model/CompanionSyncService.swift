@@ -27,7 +27,7 @@ protocol CompanionCloud: Sendable {
   func contentBytes(accountScope: String) async -> Int64?
   func cleanExpiredDocuments(accountScope: String) async throws -> Bool
   func presence(macID: UUID, accountScope: String) async throws -> MacPresence?
-  func documentChanges(since cursor: Data?, limit: Int, accountScope: String) async throws -> CloudDocumentPage?
+  func documentHints(of kind: CloudDocument.Kind, limit: Int, accountScope: String) async throws -> [CloudDocumentChange]
 }
 
 extension CompanionCloud {
@@ -110,8 +110,6 @@ final class CompanionSyncService {
   private(set) var pairingMacs: [PairingMac] = []
   /// Why the last look for Macs failed, such as no iCloud account, for the pair screen to show instead of "no code".
   private(set) var pairingDiscoveryFailure: String?
-  @ObservationIgnored private var pairingDiscovery = PairingDiscovery()
-  @ObservationIgnored private var pairingDiscoveryScope: String?
   private(set) var message: String?
   /// When every Mac and receipt last refreshed completely.
   private(set) var lastSyncedAt: Date?
@@ -223,12 +221,9 @@ final class CompanionSyncService {
       let scope = try await cloud.accountScope()
       try checkGeneration(current)
       adopt(scope: scope, store: store)
-      var discovery = pairingDiscoveryScope == scope ? pairingDiscovery : PairingDiscovery()
-      try await discovery.refresh(via: cloud, accountScope: scope)
+      let macs = try await PhonePairing.macs(via: cloud, accountScope: scope)
       try checkGeneration(current)
-      pairingDiscovery = discovery
-      pairingDiscoveryScope = scope
-      pairingMacs = discovery.macs.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+      pairingMacs = macs
       pairingDiscoveryFailure = nil
       message = nil
     } catch is CancellationError {
@@ -1097,8 +1092,6 @@ final class CompanionSyncService {
       hostedCursors.removeAll()
       hostedPatches.removeAll()
       pairingMacs = []
-      pairingDiscovery = PairingDiscovery()
-      pairingDiscoveryScope = nil
       cache.removeAll()
       cacheRestored = false
       navigationID = UUID()

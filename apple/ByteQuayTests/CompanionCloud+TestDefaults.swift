@@ -16,7 +16,7 @@ import ByteQuaySync
 import Foundation
 
 extension CompanionCloud {
-  func documentChanges(since _: Data?, limit _: Int, accountScope _: String) async throws -> CloudDocumentPage? {
-    CloudDocumentPage(documents: [], deletedKeys: [], cursor: Data(), moreComing: false)
+  func documentHints(of _: CloudDocument.Kind, limit _: Int, accountScope _: String) async throws -> [CloudDocumentChange] {
+    []
   }
 }

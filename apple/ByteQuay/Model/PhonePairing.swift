@@ -30,48 +30,18 @@ struct PairingMac: Identifiable, Sendable {
   }
 }
 
-struct PairingDiscovery: Sendable {
-  var macs: [UUID: PairingMac] = [:]
-  var cursor: Data?
-
-  /// Reads the change list to its end, since a new code is the latest change and a long history lies before it. Later calls go on
-  /// from the cursor and read only what changed since.
-  mutating func refresh(via cloud: any CompanionCloud, accountScope: String) async throws {
-    macs = macs.filter { $0.value.expiresAt > .now }
-    while true {
-      try Task.checkCancellation()
-      guard let page = try await cloud.documentChanges(since: cursor, limit: 100, accountScope: accountScope) else {
-        // An expired cursor reads the list again from its start.
-        guard cursor != nil else { throw CloudKitConnectionError.invalidCloudData }
-        cursor = nil
-        macs = [:]
-        continue
-      }
-      guard !page.moreComing || page.cursor != cursor else { throw CloudKitConnectionError.invalidCloudData }
-      for key in page.deletedKeys {
-        macs = macs.filter { CloudDocument.key(.pairingOffer, id: $0.key) != key }
-      }
-      for hint in page.documents where hint.kind == .pairingOffer {
-        guard hint.key == CloudDocument.key(.pairingOffer, id: hint.macID), hint.expiresAt > .now else {
-          macs.removeValue(forKey: hint.macID)
-          continue
-        }
-        guard macs[hint.macID] != nil || macs.count < 32 else { continue }
-        if let mac = try await PhonePairing.mac(id: hint.macID, via: cloud, accountScope: accountScope) {
-          macs[mac.id] = mac
-        } else {
-          macs.removeValue(forKey: hint.macID)
-        }
-      }
-      cursor = page.cursor
-      if !page.moreComing {
-        return
-      }
-    }
-  }
-}
-
 enum PhonePairing {
+  /// Macs with a code waiting, asked of iCloud by kind; the zone's change history is far too long to walk on the pair screen.
+  static func macs(via cloud: any CompanionCloud, accountScope: String) async throws -> [PairingMac] {
+    var macs: [UUID: PairingMac] = [:]
+    for hint in try await cloud.documentHints(of: .pairingOffer, limit: 32, accountScope: accountScope)
+      where hint.key == CloudDocument.key(.pairingOffer, id: hint.macID) && hint.expiresAt > .now
+    {
+      macs[hint.macID] = try await mac(id: hint.macID, via: cloud, accountScope: accountScope)
+    }
+    return macs.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+  }
+
   static func mac(id: UUID, via cloud: any CompanionCloud, accountScope: String) async throws -> PairingMac? {
     let key = CloudDocument.key(.pairingOffer, id: id)
     guard let document = try await cloud.document(for: key, accountScope: accountScope), document.expiresAt > .now else { return nil }

@@ -105,6 +105,24 @@ public extension CloudKitConnection {
       return nil
     } catch { throw safeError(error) }
   }
+
+  /// Current documents of one kind, found by the queryable `kind` field instead of a walk of the zone's whole change history.
+  /// A query can trail a fresh write by a few seconds, and each result is still only a hint.
+  func documentHints(of kind: CloudDocument.Kind, limit: Int, accountScope: String) async throws -> [CloudDocumentChange] {
+    do {
+      guard (1 ... 100).contains(limit) else {
+        throw CloudKitConnectionError.invalidCloudData
+      }
+      let account = try await boundAccount(accountScope)
+      try await ensureZone(account: account)
+      let query = CKQuery(recordType: DocumentRecords.recordType, predicate: NSPredicate(format: "kind == %@", kind.rawValue))
+      let results = try await database.records(matching: query, inZoneWith: ProbeRecords.zoneID,
+                                               desiredKeys: CloudDocumentChange.desiredKeys, resultsLimit: limit).matchResults
+      try await verifyAccount(account)
+      // Malformed or newer documents are skipped, as in the change list.
+      return results.compactMap { try? CloudDocumentChange.decode($0.1.get()) }.filter { $0.kind == kind }
+    } catch { throw safeError(error) }
+  }
 }
 
 extension CloudKitConnection {

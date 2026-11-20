@@ -136,7 +136,8 @@ Production iCloud environment; Debug builds stay on Development.
    nothing more, and its `APPLE_TEAM_ID`. Renew the certificate and profile
    yearly.
 3. Deploy the Development CloudKit schema to Production before the first
-   upload. Production can only gain fields, never lose them.
+   upload. Production can only gain fields, never lose them. The pair screen
+   needs `kind` on `ByteQuayDocument` queryable there.
 4. Run **iPhone release → Run workflow** with a version such as `1.0.0`. It
    archives the Release build with that certificate and profile and uploads
    it; the build number is the run number. Test it in TestFlight, then submit it for review.

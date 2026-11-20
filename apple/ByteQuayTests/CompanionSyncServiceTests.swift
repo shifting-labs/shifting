@@ -263,18 +263,6 @@ struct CompanionSyncServiceTests {
     #expect(service.pairingMacs.map(\.id) == [second.mac.id])
   }
 
-  /// A new code is the latest change, so it is found however long the history before it.
-  @Test func discoveryFindsACodeBehindALongHistory() async throws {
-    let fixture = try SyncFixture()
-    defer { fixture.clean() }
-    let service = fixture.service()
-    let store = fixture.store()
-    await fixture.cloud.addHistory(pages: 150)
-    try await fixture.cloud.offer(fixture.invitation, mac: fixture.mac)
-    await service.discoverPairingMacs(store: store)
-    #expect(service.pairingDiscoveryFailure == nil && service.pairingMacs.map(\.id) == [fixture.mac.id])
-  }
-
   /// A host list that has nothing to search says why, such as a Mac's repository list still on its way, instead of showing
   /// an empty list; with no Mac there is nothing to explain.
   @Test func aHostListWithNothingToSearchSaysWhy() throws {
@@ -911,9 +899,6 @@ private actor TestCompanionCloud: CompanionCloud {
   private var presenceMark: MacPresence?
   private var documents: [String: CloudDocument] = [:]
   private var pairingHosts: [UUID: PairingCodeHost] = [:]
-  private var deletedKeys: [String] = []
-  /// Pages of older changes the change list returns before the current documents.
-  private var historyPages = 0
   private var failing = false
   private var accountScopeFailure: CloudKitConnectionError?
   private var pause = false
@@ -950,10 +935,6 @@ private actor TestCompanionCloud: CompanionCloud {
     return scope
   }
 
-  func addHistory(pages: Int) {
-    historyPages += pages
-  }
-
   func failAccountScope(with error: CloudKitConnectionError? = .connectionFailed) {
     accountScopeFailure = error
   }
@@ -980,7 +961,6 @@ private actor TestCompanionCloud: CompanionCloud {
 
   func remove(_ key: String) {
     documents.removeValue(forKey: key)
-    deletedKeys.append(key)
   }
 
   func pauseNextRead() {
@@ -1039,15 +1019,10 @@ private actor TestCompanionCloud: CompanionCloud {
     return host.offerID
   }
 
-  func documentChanges(since _: Data?, limit: Int, accountScope _: String) -> CloudDocumentPage? {
-    if historyPages > 0 {
-      historyPages -= 1
-      return CloudDocumentPage(documents: [], deletedKeys: [], cursor: Data("history-\(historyPages)".utf8), moreComing: true)
-    }
-    let hints = documents.values.sorted { $0.key < $1.key }.prefix(limit).map {
+  func documentHints(of kind: CloudDocument.Kind, limit: Int, accountScope _: String) -> [CloudDocumentChange] {
+    documents.values.filter { $0.kind == kind }.sorted { $0.key < $1.key }.prefix(limit).map {
       CloudDocumentChange(key: $0.key, kind: $0.kind, macID: $0.macID, expiresAt: $0.expiresAt)
     }
-    return CloudDocumentPage(documents: hints, deletedKeys: deletedKeys, cursor: Data([1]), moreComing: false)
   }
 
   func putDocument(_ document: CloudDocument, accountScope _: String) throws {

@@ -141,8 +141,10 @@ A password-authenticated key exchange proves the entered code and encrypts the
 random invitation secret and Mac key for that phone. Each offer permits one
 guess, with at most five attempts during the original session. The code and
 plaintext invitation never enter CloudKit or backend storage. Temporary offers,
-exchanges, and encrypted responses use the existing expiry cleanup; no new
-CloudKit query indexes are needed.
+exchanges, and encrypted responses use the existing expiry cleanup. The phone
+finds offers with a query on the document `kind` field, which needs that field
+queryable; walking the zone's change history would replay every write and
+delete the account ever made.
 
 The phone's existing signed claim also proves possession of the invitation
 secret. A native ByteQuay popup names the phone and Mac; only explicit approval
