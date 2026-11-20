@@ -762,7 +762,7 @@ public class ModelSettingsService
     {
         public ModelOption
         {
-            serviceTiers = serviceTiers == null ? ImmutableList.of() : ImmutableList.copyOf(serviceTiers);
+            serviceTiers = ImmutableList.copyOf(requireNonNull(serviceTiers, "serviceTiers is null"));
         }
 
         public ModelOption(String id, String name, String description, List<String> efforts, Optional<String> defaultEffort, List<String> inputModalities)
