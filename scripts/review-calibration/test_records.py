@@ -221,6 +221,8 @@ class TestRecords(unittest.TestCase):
             # The columns of an embedded record are the entity's own, each a component of that record.
             source += "".join((ENTITIES / f"{kind}.java").read_text() for kind in re.findall(r"@Embedded\s+private (\w+) \w+;", source))
             for column in columns:
+                if column == records.SETUP:
+                    continue  # the application no longer saves it; the lab reads it only from a database that still has the column
                 field = re.sub(r"_(\w)", lambda found: found.group(1).upper(), column)
                 with self.subTest(table=table, column=column):
                     self.assertRegex(source, rf"private [\w<>.]+ {field};|[\w<>.]+ {field}[,)]")
