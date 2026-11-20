@@ -524,7 +524,7 @@ final class CompanionSyncService {
     persist()
   }
 
-  func load(_ query: ReadQuery, macID: UUID, store: AppStore, forceRefresh: Bool = false) async {
+  func load(_ query: ReadQuery, macID: UUID, store: AppStore, forceRefresh: Bool = false, background: Bool = false) async {
     guard !Task.isCancelled, isEnabled, !store.isPreview, accountVerified, let grant = activeGrant(macID) else { return }
     if let note = versionNotes[macID] {
       var state = reads.state(query, macID: macID)
@@ -543,7 +543,7 @@ final class CompanionSyncService {
       try checkGeneration(current)
       try Task.checkCancellation()
       try await synchronizeSources(grant: grant, store: store, generation: current, reusingRecent: true)
-      await reads.load(query, grant: grant, phone: phone, via: connection(), forceRefresh: forceRefresh)
+      await reads.load(query, grant: grant, phone: phone, via: connection(), forceRefresh: forceRefresh, background: background)
       try Task.checkCancellation()
       try checkGeneration(current)
       store.apply(reads.state(query, macID: macID), query: query, macID: macID)

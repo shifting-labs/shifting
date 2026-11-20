@@ -22,6 +22,8 @@ struct ReadPolling: ViewModifier {
   let addresses: [ReadAddress]
   /// A minute by default; running tasks, open decisions and chats ask for 20 seconds.
   var interval: Duration = .seconds(60)
+  /// No one waits on these reads, so one someone does wait on takes their place when this iPhone has many in flight.
+  var background = false
   private var current: [ReadAddress] {
     store.isPreview || phase != .active || !shown || !sync.accountVerified ? [] : addresses
   }
@@ -45,7 +47,7 @@ struct ReadPolling: ViewModifier {
               if index >= 4 {
                 await group.next()
               }
-              group.addTask { await sync.load(address.query, macID: address.macID, store: store) }
+              group.addTask { await sync.load(address.query, macID: address.macID, store: store, background: background) }
             }
           }
           // A Mac answers a new read in seconds; while one is still on its way, look again soon rather than a whole interval later.

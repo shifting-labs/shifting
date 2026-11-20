@@ -176,9 +176,12 @@ final class CompanionReadService {
     return digest.withUnsafeBufferPointer { NSUUID(uuidBytes: $0.baseAddress) as UUID }
   }
 
-  func load(_ query: ReadQuery, grant: PairingGrant, phone: DeviceIdentity, via cloud: any CompanionCloud, now: Date = .now, forceRefresh: Bool = false) async {
+  /// `background` marks a read no one is waiting on, such as Home's Today and results, which gives up its slot to one someone is.
+  func load(_ query: ReadQuery, grant: PairingGrant, phone: DeviceIdentity, via cloud: any CompanionCloud, now: Date = .now, forceRefresh: Bool = false,
+            background: Bool = false) async
+  {
     let address = ReadAddress(macID: grant.macID, query: query)
-    guard let source = sources[grant.macID], scope == grant.accountScope, !busy.contains(address), active.contains(address) || (active.count < 32 && active.filter { $0.macID == grant.macID }.count < 8) else { return }
+    guard let source = sources[grant.macID], scope == grant.accountScope, !busy.contains(address) else { return }
     // The scheduled sweep clears expired views; a read never scans the whole cache.
     active.insert(address)
     busy.insert(address)
@@ -216,19 +219,23 @@ final class CompanionReadService {
       if !forceRefresh, let previous = pending[address], previous.interest.expiresAt > milliseconds, let completed = previous.completedAt, now.timeIntervalSince(completed) < 20 {
         return
       }
-      if pending[address] == nil || pending[address]?.completedAt != nil || pending[address]!.interest.expiresAt <= milliseconds {
-        let interest = try ReadInterest(grantID: grant.grantID, phoneID: phone.id, destinationMacID: mac.id,
-                                        accountScope: grant.accountScope, createdAt: milliseconds, expiresAt: milliseconds + 300_000, query: query)
-        pending[address] = try PendingRead(interest: interest, signed: phone.sign(interest: interest))
-      }
-      guard var record = pending[address] else { return }
-      // Each write to `states` redraws every view that reads it; skip the ones that change nothing.
+      // Each write to `states` redraws every view that reads it; skip the ones that change nothing. A read waiting for a slot
+      // waits too, so its view asks again in seconds.
       if states[address]?.isWaiting == false {
         states[address]?.isWaiting = true
       }
       if states[address]?.message != nil {
         states[address]?.message = nil
       }
+      if pending[address] == nil || pending[address]?.completedAt != nil || pending[address]!.interest.expiresAt <= milliseconds {
+        guard admit(address, background: background, now: milliseconds, via: cloud) else { return }
+        let interest = try ReadInterest(grantID: grant.grantID, phoneID: phone.id, destinationMacID: mac.id,
+                                        accountScope: grant.accountScope, createdAt: milliseconds, expiresAt: milliseconds + 300_000, query: query)
+        pending[address] = try PendingRead(interest: interest, signed: phone.sign(interest: interest), background: background)
+      } else if !background {
+        pending[address]?.background = false
+      }
+      guard var record = pending[address] else { return }
       if !record.submitted {
         let document = try CloudDocument(key: CloudDocument.key(.readInterest, id: id), kind: .readInterest, macID: mac.id,
                                          expiresAt: Date(milliseconds: record.interest.expiresAt), payload: record.signed.encoded())
@@ -285,9 +292,11 @@ final class CompanionReadService {
   func release(_ query: ReadQuery, macID: UUID, via cloud: any CompanionCloud) async {
     let address = ReadAddress(macID: macID, query: query)
     active.remove(address)
+    if states[address]?.isWaiting == true {
+      states[address]?.isWaiting = false
+    }
     guard let record = pending.removeValue(forKey: address), let id = try? record.interest.cacheID,
           let bytes = try? record.signed.encoded() else { return }
-    states[address]?.isWaiting = false
     // Views release as they disappear, from a task that is already cancelled, and CloudKit refuses work from a cancelled task.
     let key = CloudDocument.key(.readInterest, id: id)
     let scope = record.interest.accountScope
@@ -392,6 +401,23 @@ final class CompanionReadService {
     }
   }
 
+  /// Only a read still waiting in iCloud for its Mac's answer holds a slot: at most 8 for a Mac and 32 in all. A read someone is
+  /// waiting on takes the slot of the least recently touched background read; that read's view asks again in seconds.
+  private func admit(_ address: ReadAddress, background: Bool, now: Int64, via cloud: any CompanionCloud) -> Bool {
+    let waiting = pending.filter { $0.value.completedAt == nil && $0.value.interest.expiresAt > now }
+    let mine = waiting.filter { $0.key.macID == address.macID }
+    guard let full = mine.count >= 8 ? mine : waiting.count >= 32 ? waiting : nil else { return true }
+    guard !background, let (victim, record) = full.filter(\.value.background)
+      .min(by: { touched[$0.key, default: .distantPast] < touched[$1.key, default: .distantPast] }) else { return false }
+    pending.removeValue(forKey: victim)
+    if let id = try? record.interest.cacheID, let bytes = try? record.signed.encoded() {
+      let key = CloudDocument.key(.readInterest, id: id)
+      let scope = record.interest.accountScope
+      Task { try? await cloud.removeDocument(key, accountScope: scope, matchingPayload: bytes) }
+    }
+    return true
+  }
+
   private func trimMemory() {
     for address in touched.keys.sorted(by: { touched[$0, default: .distantPast] < touched[$1, default: .distantPast] }) where states.count > 32 && !active.contains(address) {
       states.removeValue(forKey: address)
@@ -405,6 +431,7 @@ final class CompanionReadService {
     let signed: SignedPayload
     var submitted = false
     var completedAt: Date?
+    var background = false
   }
 
   private struct StoredRead: Codable {

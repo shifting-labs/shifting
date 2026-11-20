@@ -370,6 +370,42 @@ struct CompanionReadServiceTests {
     #expect(service.state(.catalog, macID: f.mac.id).message == nil)
   }
 
+  @Test func aReadSomeoneWaitsOnTakesABackgroundReadsSlotAndNoReadWaitsForever() async throws {
+    let f = try ReadServiceFixture()
+    defer { f.clean() }
+    let service = f.service()
+    let background = (0 ..< 9).map { _ in ReadQuery.task(workspaceID: "workspace", taskID: UUID().uuidString) }
+    for (index, query) in background.prefix(8).enumerated() {
+      await service.load(query, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(Double(index) / 10), background: true)
+    }
+    let first = try #require(await f.cloud.writes.first)
+    #expect(await f.cloud.writes.count == 8)
+    // A ninth background read waits for a slot, so its view asks again in seconds rather than a whole interval later.
+    await service.load(background[8], grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(1), background: true)
+    #expect(await f.cloud.writes.count == 8)
+    #expect(service.state(background[8], macID: f.mac.id).isWaiting)
+
+    // A decision's task read goes out at once, in place of the least recently touched background read.
+    let decision = ReadQuery.task(workspaceID: "workspace", taskID: UUID().uuidString)
+    await service.load(decision, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(2))
+    #expect(await f.cloud.writes.count == 9)
+    var tries = 0
+    while await f.cloud.documents[first.key] != nil, tries < 100 {
+      tries += 1
+      await Task.yield()
+    }
+    #expect(await f.cloud.documents[first.key] == nil)
+    await service.load(background[0], grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(3), background: true)
+    #expect(await f.cloud.writes.count == 9)
+
+    // An answered read holds no slot, so the waiting one goes out on its next try.
+    try await f.publish(status: .failed, now: f.now.addingTimeInterval(4))
+    await service.load(decision, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(5))
+    #expect(!service.state(decision, macID: f.mac.id).isWaiting)
+    await service.load(background[8], grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(6), background: true)
+    #expect(await f.cloud.writes.count == 10)
+  }
+
   @Test func leavingAViewWithdrawsItsReadEvenFromACancelledTask() async throws {
     let f = try ReadServiceFixture()
     defer { f.clean() }

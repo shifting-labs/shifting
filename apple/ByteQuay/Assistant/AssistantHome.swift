@@ -76,7 +76,7 @@ struct AssistantHome: View {
     // What can change any moment every 20 seconds, the rest every minute, and My work's pull requests every two, since GitHub is
     // asked each time.
     .modifier(ReadPolling(addresses: liveAddresses(feed), interval: .seconds(20)))
-    .modifier(ReadPolling(addresses: addresses(feed)))
+    .modifier(ReadPolling(addresses: addresses(feed), background: true))
     .modifier(ReadPolling(addresses: store.repositories.filter { $0.isVisible && store.canRead($0) }.map(PullRequestList.firstPage), interval: .seconds(120)))
     .task {
       let denied = await DecisionAlertPermission.isDenied()
