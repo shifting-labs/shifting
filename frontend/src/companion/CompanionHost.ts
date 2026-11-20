@@ -395,18 +395,17 @@ export class CompanionHost {
     return sources.current;
   }
 
+  /** One sync's reads, up to four, answered side by side against one source check. */
   private async exchangeReads(generation: number, requests: unknown): Promise<boolean> {
-    let handled = false;
-    if (this.activeState(generation) === null) return handled;
-    for (const read of readRequests(requests)) {
-      if (this.activeState(generation) === null) return handled;
-      const source = await this.exchangeSources(generation);
-      if (source === null || this.activeState(generation) === null) return handled;
+    const reads = readRequests(requests);
+    if (reads.length === 0 || this.activeState(generation) === null) return false;
+    const source = await this.exchangeSources(generation);
+    if (source === null || this.activeState(generation) === null) return false;
+    const answered = await Promise.allSettled(reads.map(async read => {
       let result: { status: 'ok'; data: string } | { status: 'unavailable' | 'failed'; message: string };
       try {
         const data = await this.host.backend(readRoute(read.query));
         const shown = read.query.kind === 'catalog' ? { ...object(data), mac: await this.host.mac() } : data;
-        if (this.activeState(generation) === null) return handled;
         result = { status: 'ok', data: readProjection(read.query, shown) };
       }
       catch (failure) {
@@ -415,12 +414,14 @@ export class CompanionHost {
           : { status: 'failed', message: 'This view could not be refreshed. The last received data may still be available.' };
       }
       const state = this.activeState(generation);
-      if (state === null) return handled;
+      if (state === null) return false;
       const reply = await this.host.helper.request('publishReadResult', { state, request: read.request, ...result, source });
       this.cooldown.defer(reply.retryAfterSeconds);
-      handled = true;
-    }
-    return handled;
+      return true;
+    }));
+    const failure = answered.find(outcome => outcome.status === 'rejected');
+    if (failure !== undefined) throw failure.reason;
+    return answered.some(outcome => outcome.status === 'fulfilled' && outcome.value);
   }
 
   private async failed(failure: unknown): Promise<void> {

@@ -57,6 +57,21 @@ import Testing
   #expect(full.pendingKeys(now: now.addingTimeInterval(86400)).isEmpty)
 }
 
+@Test func aSyncTakesRequestsOldestFirstAndUpToFourReadsNewestFirst() throws {
+  let now = Date(timeIntervalSince1970: 1_000_000)
+  let mac = UUID()
+  let requests = try (0 ..< 9).map { try inboxDocument(mac: mac, expiresAt: now.addingTimeInterval(300 + Double($0))) }
+  // Home's background reads were asked first; a decision's task read, asked just now, goes before them.
+  let reads = (0 ..< 6).map {
+    CloudDocumentChange(key: CloudDocument.key(.readInterest, id: UUID()), kind: .readInterest, macID: mac, expiresAt: now.addingTimeInterval(200 + Double($0)))
+  }
+  let inbox = try RequestInbox(accountScope: String(repeating: "a", count: 64), macID: mac, now: now)
+    .applying(CloudDocumentPage(documents: reads + requests, deletedKeys: [], cursor: Data([1]), moreComing: false), now: now)
+  #expect(inbox.candidateKeys(now: now) == requests.prefix(8).map(\.key) + reads.reversed().prefix(4).map(\.key))
+  // A read that expired drops out rather than holding a place.
+  #expect(inbox.candidateKeys(now: now.addingTimeInterval(204)) == requests.prefix(8).map(\.key) + [reads[5].key])
+}
+
 private func inboxDocument(mac: UUID, expiresAt: Date) throws -> CloudDocumentChange {
   CloudDocumentChange(key: CloudDocument.key(.remoteRequest, id: UUID()), kind: .remoteRequest, macID: mac,
                       expiresAt: expiresAt)

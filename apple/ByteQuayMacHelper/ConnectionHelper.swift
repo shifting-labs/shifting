@@ -61,13 +61,24 @@ struct ConnectionHelper {
   private nonisolated static func readRequests(_ transport: CompanionTransport, output: HelperOutput) async throws {
     var line = Data()
     var discarding = false
+    // One sync's read results publish side by side; any other request waits until they finish, so it still sees them in order.
+    var publishing: [Task<Void, any Error>] = []
     for try await byte in FileHandle.standardInput.bytes {
       if byte == 10 {
         if !discarding {
           if let request = try? JSONDecoder().decode(HelperRequest.self, from: line) {
             if request.operation.isControl, line.count > 64 * 1024 {
               try await output.reply(HelperResponse(id: request.id, status: .requestTooLarge))
+            } else if case .publishReadResult = request.operation {
+              if publishing.count == 4 {
+                try await publishing.removeFirst().value
+              }
+              publishing.append(Task { try await output.reply(transport.perform(request)) })
             } else {
+              for task in publishing {
+                try await task.value
+              }
+              publishing.removeAll()
               if case .synchronize = request.operation {
                 await output.beginSynchronization()
               }
@@ -88,6 +99,9 @@ struct ConnectionHelper {
           line.append(byte)
         }
       }
+    }
+    for task in publishing {
+      try await task.value
     }
     // A truncated frame must not trigger an operation when its writer exits.
     if !line.isEmpty {

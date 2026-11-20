@@ -212,12 +212,15 @@ device key before signing grants or status snapshots, and verifies a claim's
 invitation proof before forwarding it for explicit approval. Full task logs,
 history, and provider data are absent from the bounded task projection.
 
-`synchronize` can also return two signed commands and one signed read interest.
-Electron submits commands to the backend's durable admission ledger, then sends
-pending signed-receipt inputs through `publishReceipts` before acknowledging
-their exact revisions. Lost acknowledgements repeat publication, not execution.
-`publishReadResult` returns a typed requested view for the original signed read
-interest. Both publication operations use the 512 KiB frame bound. Their public
+`synchronize` can also return two signed commands, oldest first, and up to four
+signed read interests, newest first, so a view just opened goes before older
+refreshes. Electron submits commands to the backend's durable admission ledger,
+then sends pending signed-receipt inputs through `publishReceipts` before
+acknowledging their exact revisions. Lost acknowledgements repeat publication,
+not execution. `publishReadResult` returns a typed requested view for one
+original signed read interest; one sync's results publish side by side, and the
+helper finishes them before any other operation. Both publication operations use
+the 512 KiB frame bound. Their public
 fields are explicitly selected before serialization; neither receives the
 desktop session secret or an arbitrary route supplied by the phone.
 

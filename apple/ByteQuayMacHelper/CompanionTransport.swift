@@ -385,13 +385,8 @@ actor CompanionTransport {
     inbox = checkpoint
     var requests: [SignedPayload] = []
     var reads: [HelperReadRequest] = []
-    let pending = checkpoint.pendingKeys()
-    let candidates = Array(pending.filter { $0.hasPrefix("request-") }.prefix(8)) + Array(pending.filter { $0.hasPrefix("read-") }.prefix(4))
-    for key in candidates {
+    for key in checkpoint.candidateKeys() {
       if key.hasPrefix("request-"), requests.count == 2 {
-        continue
-      }
-      if key.hasPrefix("read-"), reads.count == 1 {
         continue
       }
       let found: CloudDocument?

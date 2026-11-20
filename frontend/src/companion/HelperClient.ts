@@ -97,7 +97,8 @@ export class HelperClient {
     if (encoded.length > FRAME_BYTES || !['synchronize', 'publishReceipts', 'publishReadResult', 'publishSources'].includes(operation) && encoded.length > 64 * 1024) {
       return Promise.reject(new Error('The companion request is too large.'));
     }
-    if (this.pending.size >= 4) return Promise.reject(new Error('The companion helper is busy.'));
+    // Room for one sync's four read results beside a request from the Mac app.
+    if (this.pending.size >= 8) return Promise.reject(new Error('The companion helper is busy.'));
     try { this.start(); }
     catch { return Promise.reject(new HelperFailure('The companion helper could not start.')); }
     return new Promise((resolve, reject) => {

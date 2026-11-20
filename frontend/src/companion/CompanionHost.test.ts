@@ -529,6 +529,31 @@ it('drains pending reads in yielded rounds after the cloud cursor is caught up',
   expect(helper.request).toHaveBeenCalledTimes(5);
 });
 
+it('answers one sync\'s reads side by side against one source check', async () => {
+  vi.useFakeTimers();
+  const { host, helper, backend } = readFixture();
+  const reads = [signed, { payload: 'Yg==', signature: 'YQ==' }, { payload: 'Yw==', signature: 'YQ==' }];
+  const publishing: Array<() => void> = [];
+  let synchronized = false;
+  helper.request.mockImplementation(async operation => {
+    if (operation === 'publishReadResult') return new Promise<HelperReply>(resolve => { publishing.push(() => resolve({ id, status: 'ok' })); });
+    if (operation !== 'synchronize' || synchronized) return { id, status: 'ok' };
+    synchronized = true;
+    return { id, status: 'ok', readRequests: reads.map(request => ({ request, query: { kind: 'catalog' } })) };
+  });
+  const started = host.start();
+  await vi.advanceTimersByTimeAsync(10);
+  // Every read is out before the first one's publication finishes.
+  expect(publishing).toHaveLength(3);
+  expect(helper.request.mock.calls.filter(([operation]) => operation === 'publishReadResult').map(([, payload]) => payload))
+    .toEqual(reads.map(request => expect.objectContaining({ request, status: 'ok', source })));
+  expect(backend.mock.calls.filter(([path]) => path === '/catalog')).toHaveLength(3);
+  // The sync's own source check, then one for its reads rather than one per read.
+  expect(backend.mock.calls.filter(([path]) => path === '/sources')).toHaveLength(2);
+  publishing.forEach(finish => finish());
+  await started;
+});
+
 it('returns to normal polling after read publication fails', async () => {
   vi.useFakeTimers();
   const { host, helper } = readFixture();

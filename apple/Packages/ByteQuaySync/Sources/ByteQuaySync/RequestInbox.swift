@@ -44,6 +44,14 @@ public struct RequestInbox: Codable, Equatable, Sendable {
     }.map(\.key)
   }
 
+  /// What one sync fetches: up to 8 requests, oldest first, then up to 4 reads, newest first. A read someone just asked for,
+  /// such as a new decision's task, goes before older ones; an older one waits at most until its interest expires.
+  public func candidateKeys(now: Date = .now) -> [String] {
+    let keys = pendingKeys(now: now)
+    return Array(keys.filter { $0.hasPrefix(CloudDocument.Kind.remoteRequest.prefix) }.prefix(8))
+      + Array(keys.filter { $0.hasPrefix(CloudDocument.Kind.readInterest.prefix) }.reversed().prefix(4))
+  }
+
   public func applying(_ page: CloudDocumentPage, now: Date = .now) throws -> Self {
     var next = self
     next.pending = next.pending.filter { $0.value > now }

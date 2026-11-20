@@ -36,7 +36,8 @@ it('accepts only typed fixed reads and encodes opaque identifiers within their r
   expect(readRoute({ kind: 'workItems', workspaceID: 'one&account=other' })).toBe('/work-items?workspaceID=one%26account%3Dother');
   expect(() => readRequests([{ request: signed, query: { kind: 'exec', path: '/shutdown' } }])).toThrow();
   expect(() => readRequests([{ request: signed, query: { kind: 'messages', conversationID: 'chat', limit: 51 } }])).toThrow();
-  expect(() => readRequests(Array(2).fill({ request: signed, query: { kind: 'catalog' } }))).toThrow();
+  expect(readRequests(Array(4).fill({ request: signed, query: { kind: 'catalog' } }))).toHaveLength(4);
+  expect(() => readRequests(Array(5).fill({ request: signed, query: { kind: 'catalog' } }))).toThrow();
 });
 
 it('does not forward future backend fields, provider sessions, or local paths', () => {

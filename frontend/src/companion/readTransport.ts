@@ -154,7 +154,7 @@ function query(value: unknown): ReadQuery {
 
 export function readRequests(value: unknown): ReadRequest[] {
   if (value === undefined || value === null) return [];
-  if (!Array.isArray(value) || value.length > 1) throw new Error('Too many companion read queries.');
+  if (!Array.isArray(value) || value.length > 4) throw new Error('Too many companion read queries.');
   return value.map(value => {
     const row = object(value);
     return { request: signedRequests([row.request])[0], query: query(row.query) };
