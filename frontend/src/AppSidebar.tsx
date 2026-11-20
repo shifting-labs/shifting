@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   BookMarked, Bot, ChevronDown, ChevronLeft, ChevronRight, CircleDot, CircleUser, FileText, FlaskConical, GitBranch, Globe, History, House, KeyRound,
   Keyboard, LayoutDashboard, LayoutGrid, ListChecks, LoaderCircle, PanelLeft, ScrollText, Search, Settings, SquareCheck, SquareLibrary,
@@ -21,8 +21,8 @@ import UsageMeter from './usage/UsageMeter';
 import UpdateButton from './updates/UpdateButton';
 import { JiraIcon } from '@bytequay/jira/renderer';
 import RepoAvatar, { HostMark, shortWorkspaceName } from './RepoAvatar';
-import type { PullRequestDto, WorkspaceDto } from './types';
-import { PullRequestStateIcon } from './pulls/PullRequestStateIcon';
+import type { WorkspaceDto } from './types';
+import { StoredPullRequestIcon } from './pulls/PullRequestStateIcon';
 import { useResizablePane } from './useResizablePane';
 import {
   SETTINGS_ENTRIES,
@@ -389,7 +389,7 @@ export default function AppSidebar({
               key: item.key,
               label: item.title,
               title: item.reference ? `${item.reference} · ${item.title}` : item.title,
-              icon: item.target.kind === 'pull' ? <PinnedPullRequestIcon repo={item.target.repo} number={item.target.number} workspaceId={item.target.workspaceId} /> : item.target.kind === 'jira' ? <JiraIcon size={16} />
+              icon: item.target.kind === 'pull' ? <StoredPullRequestIcon repo={item.target.repo} number={item.target.number} workspaceId={item.target.workspaceId} size={16} /> : item.target.kind === 'jira' ? <JiraIcon size={16} />
                 : item.target.kind === 'task' || item.target.kind === 'review' ? <SquareCheck size={16} /> : <CircleDot size={16} />,
               active: false,
               working: pinIsWorking(item.target, runningTasks),
@@ -437,35 +437,6 @@ export default function AppSidebar({
       )}
     </aside>
   );
-}
-
-function PinnedPullRequestIcon({ repo, number, workspaceId }: { repo: string; number: number; workspaceId?: string }) {
-  const [pullRequest, setPullRequest] = useState<PullRequestDto | null>(null);
-  useEffect(() => {
-    let version = 0;
-    const reload = () => {
-      const request = ++version;
-      void window.bridge.findStoredPullRequest(repo, number, workspaceId).then(pr => {
-        if (request === version) setPullRequest(pr);
-      }).catch(() => {});
-    };
-    const updated = (event: Event) => {
-      if (workspaceId !== undefined) { reload(); return; }
-      const pr = (event as CustomEvent<PullRequestDto[] | undefined>).detail?.find(candidate => candidate.repo.toLowerCase() === repo.toLowerCase() && candidate.number === number);
-      if (pr === undefined) return;
-      version++;
-      setPullRequest(pr);
-    };
-    reload();
-    const stopSync = window.bridge.onPullRequestsSynced(reload);
-    window.addEventListener('bytequay:pr-attention-updated', updated);
-    return () => {
-      version++;
-      stopSync();
-      window.removeEventListener('bytequay:pr-attention-updated', updated);
-    };
-  }, [repo, number, workspaceId]);
-  return <PullRequestStateIcon pullRequest={pullRequest} size={16} />;
 }
 
 function HomeIcon() {

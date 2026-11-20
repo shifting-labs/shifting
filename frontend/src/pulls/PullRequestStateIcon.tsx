@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { useEffect, useState } from 'react';
 import { GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft } from 'lucide-react';
 import type { PullRequestDto } from '../types';
 
@@ -35,4 +36,34 @@ export function PullRequestStateIcon({ pullRequest, size, className }: {
   return <Icon className={['agt-pr-icon', state === null ? null : `is-${state}`, className].filter(Boolean).join(' ')} size={size} role="img" aria-label={label}>
     <title>{label}</title>
   </Icon>;
+}
+
+/** A pull request's state icon from its stored row alone, kept current as syncs and attention updates land; it never asks GitHub. */
+export function StoredPullRequestIcon({ repo, number, workspaceId, size }: { repo: string; number: number; workspaceId?: string; size: number }) {
+  const [pullRequest, setPullRequest] = useState<PullRequestDto | null>(null);
+  useEffect(() => {
+    let version = 0;
+    const reload = () => {
+      const request = ++version;
+      void window.bridge.findStoredPullRequest(repo, number, workspaceId).then(pr => {
+        if (request === version) setPullRequest(pr);
+      }).catch(() => {});
+    };
+    const updated = (event: Event) => {
+      if (workspaceId !== undefined) { reload(); return; }
+      const pr = (event as CustomEvent<PullRequestDto[] | undefined>).detail?.find(candidate => candidate.repo.toLowerCase() === repo.toLowerCase() && candidate.number === number);
+      if (pr === undefined) return;
+      version++;
+      setPullRequest(pr);
+    };
+    reload();
+    const stopSync = window.bridge.onPullRequestsSynced(reload);
+    window.addEventListener('bytequay:pr-attention-updated', updated);
+    return () => {
+      version++;
+      stopSync();
+      window.removeEventListener('bytequay:pr-attention-updated', updated);
+    };
+  }, [repo, number, workspaceId]);
+  return <PullRequestStateIcon pullRequest={pullRequest} size={size} />;
 }
