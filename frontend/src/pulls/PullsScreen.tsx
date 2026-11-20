@@ -1231,9 +1231,8 @@ function PullsContent({
                   onRepositoryWatched={retryReviewContext}
                   ownStream={reviewWorkspace === undefined && detailTab === 'review'} localReview={localReview} onSelectCommit={selectCommit}
                   focusFindingId={focusFindingId} focusReviewCard={reviewCardFocus}
-                  onOpenWorkspace={review === null || reviewWorkspace !== undefined ? undefined : () => {
-                    onClose?.(); window.location.hash = workspaceReviewTaskRoute(review.workspaceId, review.id);
-                  }}
+                  onOpenWorkspace={review === null || reviewWorkspace !== undefined ? undefined
+                    : () => navigate(workspaceReviewTaskRoute(review.workspaceId, review.id))}
                   onNavigateToChanges={navigateToChanges} />}
             </div>}
             {(detailTab === 'overview' || detailTab === 'files') && <DetailBody
