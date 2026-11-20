@@ -48,9 +48,11 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
@@ -146,6 +148,30 @@ class TestMcpServerRegistry
         // A server can also go away between calls.
         open.set(false);
         assertThat(registry.list(Optional.empty()).getFirst().status()).isEqualTo(ERROR);
+    }
+
+    @Test
+    void aRejectedTokenIsRefreshedOnceBeforeAskingToSignIn()
+    {
+        McpServerConfig config = new McpServerConfig("Docs", Transport.HTTP, "https://example.test/mcp", ImmutableList.of(),
+                Auth.OAUTH, Optional.empty(), true, ImmutableList.of());
+        List<String> selected = ImmutableList.of("docs");
+        when(store.list()).thenReturn(ImmutableList.of(new McpServerStore.Saved("docs", config, true, true)));
+        when(store.credential("docs")).thenReturn(Optional.of("signed-in"));
+        when(oauth.expire("signed-in")).thenReturn(Optional.of("expired"));
+        when(runtime.connect(anyString(), anyString(), anyList(), ArgumentMatchers.<Supplier<Optional<String>>>any()))
+                .thenThrow(new McpAuthenticationException("rejected")).thenReturn(connection);
+        assertThat(registry.connect("docs").getFirst().status()).isEqualTo(CONNECTED);
+        McpToolOffer tool = registry.tools("work", selected).getFirst();
+
+        when(connection.call("search", "{}")).thenThrow(new McpAuthenticationException("rejected")).thenReturn("result");
+        assertThat(registry.call("work", selected, "docs", "search", tool.revision(), "{}")).isEqualTo("result");
+        verify(store, times(2)).save("docs", config, true, Optional.of("expired"));
+
+        doThrow(new McpAuthenticationException("rejected")).when(connection).call("search", "{}");
+        assertThatThrownBy(() -> registry.call("work", selected, "docs", "search", tool.revision(), "{}")).hasMessage("The MCP server requires authentication");
+        verify(store, times(3)).save("docs", config, true, Optional.of("expired"));
+        assertThat(registry.list(Optional.empty()).getFirst().status()).isEqualTo(AUTH_REQUIRED);
     }
 
     @Test

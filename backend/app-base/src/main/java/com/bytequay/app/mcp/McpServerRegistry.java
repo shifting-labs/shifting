@@ -32,6 +32,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.BooleanSupplier;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
@@ -212,36 +213,59 @@ public class McpServerRegistry
     public String call(String workspaceId, List<String> selectedIds, String serverId, String name, String revision, String argumentsJson)
     {
         McpConnection connection;
+        Server owner;
         synchronized (this) {
-            Server server = requireServer(serverId);
-            checkArgument(allowed(server, workspaceId, selectedIds) && server.revision.equals(revision)
-                            && server.tools.stream().anyMatch(tool -> tool.name().equals(name)),
+            owner = requireServer(serverId);
+            checkArgument(allowed(owner, workspaceId, selectedIds) && owner.revision.equals(revision)
+                            && owner.tools.stream().anyMatch(tool -> tool.name().equals(name)),
                     "This MCP tool is no longer available for this conversation");
-            connection = server.connection.orElseThrow();
+            connection = owner.connection.orElseThrow();
         }
         // The tool's effect has happened by the time it returns, so its result goes back even if access changed meanwhile.
-        try {
-            return connection.call(name, argumentsJson);
-        }
-        catch (McpAuthenticationException failure) {
-            synchronized (this) {
-                Server server = servers.get(serverId);
-                if (server != null && server.connection.filter(current -> current == connection).isPresent()) {
-                    server.retire(workers);
-                    server.status = Status.AUTH_REQUIRED;
-                    server.error = Optional.of("The server rejected its credentials. Authenticate again.");
-                }
+        for (boolean refreshed = false; ; refreshed = true) {
+            try {
+                return connection.call(name, argumentsJson);
             }
-            throw new IllegalStateException("The MCP server requires authentication");
-        }
-        catch (RuntimeException failure) {
-            synchronized (this) {
-                Server server = servers.get(serverId);
-                if (server != null && server.connection.filter(current -> current == connection).isPresent() && !connected(server)) {
-                    throw new IllegalStateException("The connection to the MCP server was lost");
+            catch (McpAuthenticationException failure) {
+                // The server refused the request before running it, so a second request with a refreshed token is safe.
+                if (!refreshed && expireAccessToken(owner, () -> servers.get(serverId) == owner && owner.connection.filter(current -> current == connection).isPresent())) {
+                    continue;
                 }
+                synchronized (this) {
+                    Server server = servers.get(serverId);
+                    if (server != null && server.connection.filter(current -> current == connection).isPresent()) {
+                        server.retire(workers);
+                        server.status = Status.AUTH_REQUIRED;
+                        server.error = Optional.of("The server rejected its credentials. Authenticate again.");
+                    }
+                }
+                throw new IllegalStateException("The MCP server requires authentication");
             }
-            throw failure;
+            catch (RuntimeException failure) {
+                synchronized (this) {
+                    Server server = servers.get(serverId);
+                    if (server != null && server.connection.filter(current -> current == connection).isPresent() && !connected(server)) {
+                        throw new IllegalStateException("The connection to the MCP server was lost");
+                    }
+                }
+                throw failure;
+            }
+        }
+    }
+
+    /** Marks a rejected OAuth access token expired so the next request refreshes it; false when there is nothing to refresh. */
+    private boolean expireAccessToken(Server server, BooleanSupplier current)
+    {
+        // Under the token lock, so a refresh in flight never has its credential replaced underneath it.
+        synchronized (server.tokens) {
+            synchronized (this) {
+                if (!current.getAsBoolean() || server.config.auth() != Auth.OAUTH) {
+                    return false;
+                }
+                Optional<String> expired = store.credential(server.id).flatMap(oauth::expire);
+                expired.ifPresent(credential -> store.save(server.id, server.config, server.enabled, Optional.of(credential)));
+                return expired.isPresent();
+            }
         }
     }
 
@@ -271,39 +295,46 @@ public class McpServerRegistry
     /** Launch, discover and close transports outside the registry lock. A retired attempt cannot install a late connection or write credentials. */
     private void open(Attempt attempt)
     {
-        Optional<McpConnection> opened = Optional.empty();
-        try {
-            McpServerConfig config = attempt.config;
-            McpConnection connection = runtime.connect(config.transport().name(), config.target(), config.args(), () -> accessToken(attempt));
-            opened = Optional.of(connection);
-            List<McpRemoteTool> tools = ImmutableList.copyOf(connection.tools());
-            synchronized (this) {
-                if (!isCurrent(attempt)) {
-                    return;
+        for (boolean refreshed = false; ; refreshed = true) {
+            Optional<McpConnection> opened = Optional.empty();
+            try {
+                McpServerConfig config = attempt.config;
+                McpConnection connection = runtime.connect(config.transport().name(), config.target(), config.args(), () -> accessToken(attempt));
+                opened = Optional.of(connection);
+                List<McpRemoteTool> tools = ImmutableList.copyOf(connection.tools());
+                synchronized (this) {
+                    if (!isCurrent(attempt)) {
+                        return;
+                    }
+                    Server server = attempt.server;
+                    if (!server.enabled) {
+                        store.save(server.id, server.config, true, store.credential(server.id));
+                    }
+                    server.enabled = true;
+                    server.connection = opened;
+                    opened = Optional.empty();
+                    server.tools = tools;
+                    server.status = Status.CONNECTED;
                 }
-                Server server = attempt.server;
-                if (!server.enabled) {
-                    store.save(server.id, server.config, true, store.credential(server.id));
-                }
-                server.enabled = true;
-                server.connection = opened;
-                opened = Optional.empty();
-                server.tools = tools;
-                server.status = Status.CONNECTED;
+                return;
             }
-        }
-        catch (RuntimeException failure) {
-            synchronized (this) {
-                if (isCurrent(attempt)) {
-                    boolean auth = failure instanceof McpAuthenticationException;
-                    attempt.server.status = auth ? Status.AUTH_REQUIRED : Status.ERROR;
-                    attempt.server.error = Optional.of(auth ? "The server rejected its credentials. Authenticate again." :
-                            "Could not connect or discover tools. Check the address or command and retry.");
+            catch (RuntimeException failure) {
+                boolean auth = failure instanceof McpAuthenticationException;
+                if (auth && !refreshed && expireAccessToken(attempt.server, () -> isCurrent(attempt))) {
+                    continue;
                 }
+                synchronized (this) {
+                    if (isCurrent(attempt)) {
+                        attempt.server.status = auth ? Status.AUTH_REQUIRED : Status.ERROR;
+                        attempt.server.error = Optional.of(auth ? "The server rejected its credentials. Authenticate again." :
+                                "Could not connect or discover tools. Check the address or command and retry.");
+                    }
+                }
+                return;
             }
-        }
-        finally {
-            opened.ifPresent(McpConnection::close);
+            finally {
+                opened.ifPresent(McpConnection::close);
+            }
         }
     }
 

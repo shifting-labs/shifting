@@ -120,6 +120,22 @@ public class McpOAuth
         return rotated.accessToken();
     }
 
+    /** The saved sign-in with its access token marked expired, so the next request refreshes it; empty when it cannot be refreshed. */
+    public Optional<String> expire(String credential)
+    {
+        Credential saved;
+        try {
+            saved = read(credential, Credential.class);
+        }
+        catch (McpAuthenticationException _) {
+            return Optional.empty();
+        }
+        if (saved.refreshToken() == null || saved.refreshToken().isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(write(new Credential(saved.server(), saved.resource(), saved.tokenEndpoint(), saved.clientId(), saved.accessToken(), saved.refreshToken(), 1)));
+    }
+
     private Login listen(URI server, URI resource, AuthorizationServer as, Optional<String> providedClientId, String scope, Consumer<String> onCredential)
     {
         URI authorization = discovered(server, as.authorizationEndpoint());

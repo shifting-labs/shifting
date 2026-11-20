@@ -117,8 +117,7 @@ class TestMcpOAuth
         server.start();
         URI issuer = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
         URI resource = issuer.resolve("/mcp");
-        String credential = JSON.writeValueAsString(ImmutableMap.<String, Object>of("server", resource, "resource", resource, "tokenEndpoint", issuer.resolve("/token"),
-                "clientId", "client", "accessToken", "expired", "refreshToken", "refresh", "expires", 1));
+        String credential = credential(issuer, "refresh", 1);
         var oauth = new McpOAuth(JSON);
         try {
             assertThatThrownBy(() -> oauth.accessToken(resource, credential, _ -> {})).isInstanceOf(McpUnavailableException.class);
@@ -129,6 +128,35 @@ class TestMcpOAuth
             server.stop(0);
         }
         assertThatThrownBy(() -> oauth.accessToken(resource, credential, _ -> {})).isInstanceOf(McpUnavailableException.class);
+    }
+
+    @Test
+    void aRejectedTokenWithoutAnExpiryIsRefreshedAfterExpiring()
+            throws Exception
+    {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/token", exchange -> reply(exchange, 200, "{\"access_token\":\"fresh\",\"token_type\":\"Bearer\"}"));
+        server.start();
+        URI issuer = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
+        var oauth = new McpOAuth(JSON);
+        try {
+            String credential = credential(issuer, "refresh", 0);
+            assertThat(oauth.accessToken(issuer.resolve("/mcp"), credential, _ -> { throw new AssertionError("Unexpected refresh"); })).isEqualTo("saved");
+            var rotated = new AtomicReference<String>();
+            assertThat(oauth.accessToken(issuer.resolve("/mcp"), oauth.expire(credential).orElseThrow(), rotated::set)).isEqualTo("fresh");
+            assertThat(rotated.get()).contains("\"refreshToken\":\"refresh\"");
+            assertThat(oauth.expire(credential(issuer, "", 0))).isEmpty();
+        }
+        finally {
+            server.stop(0);
+        }
+    }
+
+    private static String credential(URI issuer, String refreshToken, long expires)
+            throws Exception
+    {
+        return JSON.writeValueAsString(ImmutableMap.<String, Object>of("server", issuer.resolve("/mcp"), "resource", issuer.resolve("/mcp"), "tokenEndpoint", issuer.resolve("/token"),
+                "clientId", "client", "accessToken", "saved", "refreshToken", refreshToken, "expires", expires));
     }
 
     private static Map<String, String> query(String raw)
