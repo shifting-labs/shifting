@@ -129,7 +129,5 @@ private actor SourceTestCloud: CompanionCloud {
     8192
   }
 
-  func cleanExpiredDocuments(accountScope _: String) -> Bool {
-    false
-  }
+  func cleanExpiredDocuments(accountScope _: String) {}
 }

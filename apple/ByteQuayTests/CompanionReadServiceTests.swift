@@ -632,9 +632,7 @@ private actor ReadServiceCloud: CompanionCloud {
     4096
   }
 
-  func cleanExpiredDocuments(accountScope _: String) -> Bool {
-    false
-  }
+  func cleanExpiredDocuments(accountScope _: String) {}
 
   func document(for key: String, accountScope _: String) -> CloudDocument? {
     documents[key]

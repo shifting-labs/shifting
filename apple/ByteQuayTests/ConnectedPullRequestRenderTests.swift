@@ -417,9 +417,7 @@ private actor PRRenderCloud: CompanionCloud {
     8192
   }
 
-  func cleanExpiredDocuments(accountScope _: String) -> Bool {
-    false
-  }
+  func cleanExpiredDocuments(accountScope _: String) {}
 
   func putDocument(_ document: CloudDocument, accountScope _: String) throws {
     // Test-only memory transport stores synthetic requests without executing anything.

@@ -29,10 +29,8 @@ public actor CloudKitConnection {
   private var readyZone: String?
   var subscriptions = CloudSubscriptionState()
   var subscriptionsChecking: Set<String> = []
-  var sweep = CloudSweep()
-  var disabledMacCleanupToken: CKServerChangeToken?
-  var disabledMacCleanupScope: String?
-  var disabledMacCleanupID: UUID?
+  /// What the last finished cleanup pass found in an account, before any safety removal.
+  var measured: (scope: String, bytes: Int64)?
 
   /// Construct only in a signed host with the CloudKit capability enabled.
   public init(containerIdentifier: String = CloudKitConnection.containerIdentifier) {
@@ -140,6 +138,26 @@ public actor CloudKitConnection {
     } catch let error as CKError where error.code == .unknownItem {
       try await verifyAccount(account)
       return nil
+    } catch {
+      noteRetry(error)
+      throw error
+    }
+  }
+
+  /// The records of one type a query matches, page by page, up to `limit`. A query can trail a fresh write by a few seconds.
+  func queryRecords(_ type: String, _ predicate: NSPredicate, desiredKeys: [String]?, limit: Int, account: Account) async throws -> [CKRecord] {
+    try await verifyAccount(account)
+    do {
+      var page = try await database.records(matching: CKQuery(recordType: type, predicate: predicate), inZoneWith: ProbeRecords.zoneID,
+                                            desiredKeys: desiredKeys, resultsLimit: min(limit, 200))
+      var records = page.matchResults.compactMap { try? $0.1.get() }
+      while let cursor = page.queryCursor, records.count < limit {
+        try await verifyAccount(account)
+        page = try await database.records(continuingMatchFrom: cursor, desiredKeys: desiredKeys, resultsLimit: min(limit - records.count, 200))
+        records += page.matchResults.compactMap { try? $0.1.get() }
+      }
+      try await verifyAccount(account)
+      return records
     } catch {
       noteRetry(error)
       throw error

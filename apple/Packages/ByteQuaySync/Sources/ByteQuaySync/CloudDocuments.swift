@@ -44,9 +44,9 @@ public extension CloudKitConnection {
     } catch { throw safeError(error) }
   }
 
-  /// What the last finished cleanup sweep found in this account, or nil before one has finished.
+  /// What the last finished cleanup pass found in this account, or nil before one has finished.
   func contentBytes(accountScope: String) -> Int64? {
-    sweep.scope == accountScope ? sweep.measuredBytes : nil
+    measured?.scope == accountScope ? measured?.bytes : nil
   }
 
   /// Each record has one writer that replaces it in place, except signed claims and requests, which keep their first bytes.
@@ -85,54 +85,46 @@ public extension CloudKitConnection {
     } catch { throw safeError(error) }
   }
 
-  /// One page of the cleanup sweep. Call again while true; the next pass starts from the beginning of the zone.
-  func cleanExpiredDocuments(accountScope: String) async throws -> Bool {
+  /// Every current document of one kind, whole, found by the queryable `kind` field. Malformed or newer ones are skipped.
+  func documents(of kind: CloudDocument.Kind, accountScope: String) async throws -> [CloudDocument] {
     do {
       let account = try await boundAccount(accountScope)
       try await ensureZone(account: account)
-      if sweep.scope != accountScope {
-        sweep = CloudSweep(scope: accountScope)
-      }
-      let changes = try await database.recordZoneChanges(inZoneWith: ProbeRecords.zoneID, since: sweep.cursor,
-                                                         desiredKeys: CloudSweep.desiredKeys, resultsLimit: 200)
-      try await verifyAccount(account)
-      let records = changes.modificationResultsByID.values.compactMap { try? $0.get().record }
-      try await delete(sweep.read(records, now: .now), account: account)
-      if changes.moreComing {
-        sweep.cursor = changes.changeToken
-        return true
-      }
-      try await delete(sweep.finish(), account: account)
-      return false
-    } catch let error as CKError where error.code == .changeTokenExpired {
-      sweep = CloudSweep(scope: accountScope)
-      return true
+      return try await queryRecords(DocumentRecords.recordType, NSPredicate(format: "kind == %@", kind.rawValue), desiredKeys: nil,
+                                    limit: CloudSweep.maximumRecords, account: account)
+        .compactMap { try? DocumentRecords.decode($0) }.filter { $0.kind == kind }
     } catch { throw safeError(error) }
   }
 
-  /// Disabling remote access removes this Mac's cloud copies; its local admission ledger remains authoritative.
+  /// One cleanup pass, by query on `expiresAt` rather than a walk of the zone's change history: every expired record leaves, and
+  /// above the safety limit so do rebuildable copies. It measures the rest.
+  func cleanExpiredDocuments(accountScope: String) async throws {
+    do {
+      let account = try await boundAccount(accountScope)
+      try await ensureZone(account: account)
+      var records: [CKRecord] = []
+      // ponytail: one type after another, about a second each; CKRecord can't cross task boundaries to overlap them.
+      for type in CloudSweep.recordTypes {
+        records += try await queryRecords(type, CloudSweep.everyRecord, desiredKeys: CloudSweep.desiredKeys, limit: CloudSweep.maximumRecords, account: account)
+      }
+      let plan = CloudSweep.plan(records, now: .now)
+      try await delete(plan.expired + plan.excess, account: account)
+      measured = (accountScope, plan.measuredBytes)
+    } catch { throw safeError(error) }
+  }
+
+  /// Disabling remote access removes this Mac's cloud copies; its local admission ledger remains authoritative. True while a
+  /// pass still finds some, since a query can trail the deletes it just made.
   func cleanDisabledMacDocuments(macID: UUID, accountScope: String) async throws -> Bool {
     do {
       let account = try await boundAccount(accountScope)
       try await ensureZone(account: account)
-      if disabledMacCleanupScope != accountScope || disabledMacCleanupID != macID {
-        disabledMacCleanupToken = nil
-        disabledMacCleanupScope = accountScope
-        disabledMacCleanupID = macID
-      }
-      let changes = try await database.recordZoneChanges(inZoneWith: ProbeRecords.zoneID, since: disabledMacCleanupToken,
-                                                         desiredKeys: ["kind", "macID"], resultsLimit: 200)
-      try await verifyAccount(account)
-      let owned = changes.modificationResultsByID.values.compactMap { try? $0.get().record }.filter {
-        $0.recordType == DocumentRecords.recordType && $0["macID"] as? String == macID.uuidString.lowercased()
-          && $0["kind"] as? String != CloudDocument.Kind.pairingGrant.rawValue
+      let owned = try await queryRecords(DocumentRecords.recordType, CloudSweep.everyRecord, desiredKeys: ["kind", "macID"],
+                                         limit: CloudSweep.maximumRecords, account: account).filter {
+        $0["macID"] as? String == macID.uuidString.lowercased() && $0["kind"] as? String != CloudDocument.Kind.pairingGrant.rawValue
       }
       try await delete(owned.map(\.recordID), account: account)
-      disabledMacCleanupToken = changes.moreComing ? changes.changeToken : nil
-      return changes.moreComing
-    } catch let error as CKError where error.code == .changeTokenExpired {
-      disabledMacCleanupToken = nil
-      return true
+      return !owned.isEmpty
     } catch { throw safeError(error) }
   }
 }
@@ -156,10 +148,7 @@ extension CloudKitConnection {
     do {
       try await modify(saving: [record], deleting: [], savePolicy: policy)
     } catch where Self.definitiveRejection(error) == .storageFull {
-      var pages = 0
-      while pages < 8, try await cleanExpiredDocuments(accountScope: accountScope) {
-        pages += 1
-      }
+      try await cleanExpiredDocuments(accountScope: accountScope)
       try await verifyAccount(account)
       try await modify(saving: [record], deleting: [], savePolicy: policy)
     }

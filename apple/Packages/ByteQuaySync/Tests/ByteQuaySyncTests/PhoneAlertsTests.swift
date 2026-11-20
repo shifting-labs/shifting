@@ -79,10 +79,8 @@ private func run(_ status: SnapshotProjection.Task.Status, startedAt: Int64 = no
   #expect(PhoneAlerts.alertID(recordName: PhoneAlerts.id(macID: mac, alertID: "stopped-task-1700000000000").recordName) == "stopped-task-1700000000000")
   #expect(PhoneAlerts.alertID(recordName: "alert-\(mac.uuidString.lowercased())-") == nil)
   let deadline = Date(timeIntervalSince1970: Double(now) / 1000)
-  var sweep = CloudSweep()
-  #expect(sweep.read([record], now: deadline.addingTimeInterval(-1)).isEmpty)
-  var later = CloudSweep()
-  #expect(later.read([record], now: deadline) == [record.recordID])
+  #expect(CloudSweep.plan([record], now: deadline.addingTimeInterval(-1)).expired.isEmpty)
+  #expect(CloudSweep.plan([record], now: deadline).expired == [record.recordID])
 }
 
 @Test func enabledKindsStartWithDecisionsAndResults() throws {

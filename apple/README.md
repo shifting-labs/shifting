@@ -136,8 +136,13 @@ Production iCloud environment; Debug builds stay on Development.
    nothing more, and its `APPLE_TEAM_ID`. Renew the certificate and profile
    yearly.
 3. Deploy the Development CloudKit schema to Production before the first
-   upload. Production can only gain fields, never lose them. The pair screen
-   needs `kind` on `ByteQuayDocument` queryable there.
+   upload. Production can only gain fields, never lose them. Production needs
+   these indexes, which Development already answers:
+   - `kind` queryable on `ByteQuayDocument`, for the pair screen and the
+     cleanup of views from an older source;
+   - `expiresAt` queryable and sortable on `ByteQuayDocument`,
+     `ByteQuayAlert`, `ByteQuayPresence` and `ByteQuayConnectionProbe`, for the
+     expired-copy cleanup.
 4. Run **iPhone release → Run workflow** with a version such as `1.0.0`. It
    archives the Release build with that certificate and profile and uploads
    it; the build number is the run number. Test it in TestFlight, then submit it for review.
@@ -321,9 +326,10 @@ simulator connection check, build with signing enabled and the default
 
 The synthetic record expires after 24 hours, but CloudKit does not remove it
 automatically; an interrupted check leaves it for the cleanup sweep. Each Mac
-helper and the phone sweep the zone when they start and once a day, reading
-only each record's kind, expiry, protection flag, and size, and deleting every
-expired record. Pairing offers, exchanges, encrypted responses, and claims
+helper and the phone sweep the zone when they start and once a day, finding
+records with a query on each record type's `expiresAt` rather than a walk of
+the zone's change history, reading only each record's kind, expiry, protection
+flag, and size, and deleting every expired record. Pairing offers, exchanges, encrypted responses, and claims
 expire after five minutes; grant receipts have a renewable 30-day lease; status
 copies expire after 30 days unless their Mac publishes them again. Local pairing
 authority lasts until revoked, independently of the cloud receipt lease.

@@ -411,9 +411,7 @@ private actor OutboxCloud: CompanionCloud {
     4096
   }
 
-  func cleanExpiredDocuments(accountScope _: String) -> Bool {
-    false
-  }
+  func cleanExpiredDocuments(accountScope _: String) {}
 
   private(set) var reads = 0
 

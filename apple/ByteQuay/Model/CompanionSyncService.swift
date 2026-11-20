@@ -25,7 +25,7 @@ protocol CompanionCloud: Sendable {
   func putDocument(_ document: CloudDocument, accountScope: String) async throws
   func removeDocument(_ key: String, accountScope: String, matchingPayload: Data?) async throws
   func contentBytes(accountScope: String) async -> Int64?
-  func cleanExpiredDocuments(accountScope: String) async throws -> Bool
+  func cleanExpiredDocuments(accountScope: String) async throws
   func presence(macID: UUID, accountScope: String) async throws -> MacPresence?
   func documentHints(of kind: CloudDocument.Kind, limit: Int, accountScope: String) async throws -> [CloudDocumentChange]
 }
@@ -177,7 +177,6 @@ final class CompanionSyncService {
   // Page cursors and loaded file diffs for pull requests read from GitHub or GitLab; memory only.
   @ObservationIgnored private var hostedCursors: [String: String] = [:]
   @ObservationIgnored private var hostedPatches: [String: (at: Date, patches: [String: String?])] = [:]
-  @ObservationIgnored private var sweepContinues = true
   @ObservationIgnored private var lastSweepAt = Date.distantPast
   @ObservationIgnored private var cloud: (any CompanionCloud)?
 
@@ -424,12 +423,11 @@ final class CompanionSyncService {
       try checkGeneration(current)
       await adoptSignIns()
       try checkGeneration(current)
-      // Every device sweeps, so expired copies leave even when no Mac comes back. One page per refresh keeps it short.
-      if !receiveOnly, sweepContinues || Date.now.timeIntervalSince(lastSweepAt) >= 86400 {
-        let more = await (try? cloud.cleanExpiredDocuments(accountScope: scope)) ?? true
+      // Every device sweeps, so expired copies leave even when no Mac comes back. A pass is a few queries, once a day and at launch.
+      if !receiveOnly, Date.now.timeIntervalSince(lastSweepAt) >= 86400 {
+        let swept = await (try? cloud.cleanExpiredDocuments(accountScope: scope)) != nil
         try checkGeneration(current)
-        sweepContinues = more
-        if !sweepContinues {
+        if swept {
           lastSweepAt = .now
         }
       }

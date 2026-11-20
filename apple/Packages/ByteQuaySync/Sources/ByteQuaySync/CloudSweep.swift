@@ -17,66 +17,48 @@ import Foundation
 /// One pass over the shared zone, reading only small fields. It deletes every expired record, protected ones included
 /// once their hard lifetime ends, and adds up what remains. Normal use stays in the low megabytes, so a total above the
 /// safety limit means a defect: the pass then removes copies a Mac can publish again.
-public struct CloudSweep {
+public enum CloudSweep {
+  static let recordTypes = [DocumentRecords.recordType, PhoneAlerts.recordType, PresenceRecords.recordType, ProbeRecords.probeType]
   static let desiredKeys = ["kind", "expiresAt", "retained", "size"]
+  /// Every record of a type, by its queryable `expiresAt`: each record type here sets it, and none can query by name.
+  static var everyRecord: NSPredicate {
+    NSPredicate(format: "expiresAt > %@", Date(timeIntervalSince1970: 0) as NSDate)
+  }
+
+  // ponytail: a pass reads at most this many of each type; normal use keeps the zone in the hundreds.
+  static let maximumRecords = 10000
   public static let safetyLimitBytes: Int64 = 100_000_000
   /// Record names, field names, and Apple's own metadata are counted as a flat per-record estimate.
   static let recordOverheadBytes: Int64 = 1024
 
-  private struct Rebuildable {
-    let id: CKRecord.ID
-    let views: Bool
-    let expiresAt: Date
-    let bytes: Int64
-  }
-
-  private(set) var scope: String?
-  var cursor: CKServerChangeToken?
-  private var total: Int64 = 0
-  private var rebuildable: [Rebuildable] = []
-  /// The size the last finished pass found, before any safety removal.
-  private(set) var measuredBytes: Int64?
-
-  init(scope: String? = nil) {
-    self.scope = scope
-  }
-
-  /// Returns the records of this page to delete now.
-  mutating func read(_ records: [CKRecord], now: Date) -> [CKRecord.ID] {
+  /// What one pass over every record deletes: the expired ones, then, above the safety limit, requested views and then
+  /// snapshots without active work, soonest-expiring first. `measuredBytes` is the size it found before any removal.
+  static func plan(_ records: [CKRecord], now: Date) -> (expired: [CKRecord.ID], excess: [CKRecord.ID], measuredBytes: Int64) {
     var expired: [CKRecord.ID] = []
+    var total: Int64 = 0
+    var rebuildable: [(id: CKRecord.ID, views: Bool, expiresAt: Date, bytes: Int64)] = []
     for record in records {
       let expiresAt = record["expiresAt"] as? Date
-      if let expiresAt, expiresAt <= now, [DocumentRecords.recordType, ProbeRecords.probeType, PresenceRecords.recordType, PhoneAlerts.recordType].contains(record.recordType) {
+      if let expiresAt, expiresAt <= now {
         expired.append(record.recordID)
         continue
       }
-      // Unknown or newer records are left alone, but still counted.
       let size = record.recordType == DocumentRecords.recordType ? max(0, ProbeRecords.integer(record["size"]) ?? 0) : 0
-      let bytes = size + Self.recordOverheadBytes
+      let bytes = size + recordOverheadBytes
       total += bytes
       let kind = (record["kind"] as? String).flatMap(CloudDocument.Kind.init(rawValue:))
       if record.recordType == DocumentRecords.recordType, let expiresAt, ProbeRecords.integer(record["retained"]) == 0,
          kind == .readProjection || kind == .macSnapshot
       {
-        rebuildable.append(Rebuildable(id: record.recordID, views: kind == .readProjection, expiresAt: expiresAt, bytes: bytes))
+        rebuildable.append((record.recordID, kind == .readProjection, expiresAt, bytes))
       }
     }
-    return expired
-  }
-
-  /// Ends the pass. Above the safety limit, returns the rebuildable copies to remove: requested views first, then
-  /// snapshots without active work, soonest-expiring first.
-  mutating func finish() -> [CKRecord.ID] {
-    measuredBytes = total
-    var excess = total - Self.safetyLimitBytes
+    var excess = total - safetyLimitBytes
     var removed: [CKRecord.ID] = []
     for item in rebuildable.sorted(by: { ($0.views ? 0 : 1, $0.expiresAt) < ($1.views ? 0 : 1, $1.expiresAt) }) where excess > 0 {
       removed.append(item.id)
       excess -= item.bytes
     }
-    total = 0
-    rebuildable = []
-    cursor = nil
-    return removed
+    return (expired, removed, total)
   }
 }

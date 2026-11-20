@@ -1048,8 +1048,7 @@ private actor TestCompanionCloud: CompanionCloud {
 
   private(set) var sweeps = 0
 
-  func cleanExpiredDocuments(accountScope _: String) -> Bool {
+  func cleanExpiredDocuments(accountScope _: String) {
     sweeps += 1
-    return false
   }
 }

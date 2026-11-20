@@ -41,7 +41,6 @@ actor CompanionTransport {
   private var alertBaseline: SnapshotProjection?
   private var snapshotAbsent = false
   private var lastCleanupAt = Date.distantPast
-  private var cleanupContinues = true
 
   func perform(_ request: HelperRequest) async -> HelperResponse {
     guard Bundle.main.object(forInfoDictionaryKey: "ByteQuayCloudKitEnabled") as? String == "YES" else {
@@ -200,10 +199,8 @@ actor CompanionTransport {
 
     if authorized, var cleanup = sourceViewCleanup, !cleanup.isComplete {
       do {
-        try await cleanup.sweep(fetch: { cursor in
-          try await cloud.documentChanges(since: cursor, limit: 100, accountScope: scope)
-        }, load: { key in
-          try await cloud.document(for: key, accountScope: scope)
+        try await cleanup.sweep(find: {
+          try await cloud.documents(of: .readProjection, accountScope: scope)
         }, current: {
           guard let document = try await cloud.document(for: CloudDocument.key(.sourceCheckpoint, id: identity.id), accountScope: scope),
                 document.kind == .sourceCheckpoint, document.macID == identity.id else { throw PairingError.invalidData }
@@ -239,12 +236,11 @@ actor CompanionTransport {
         maintenanceMessage = "iPhone access is disabled. Cloud copies are still being cleared."
       }
     }
-    if cleanupContinues || Date.now.timeIntervalSince(lastCleanupAt) >= 86400 {
+    // A pass is a few queries, so a restart just runs one.
+    if Date.now.timeIntervalSince(lastCleanupAt) >= 86400 {
       do {
-        cleanupContinues = try await cloud.cleanExpiredDocuments(accountScope: scope)
-        if !cleanupContinues {
-          lastCleanupAt = .now
-        }
+        try await cloud.cleanExpiredDocuments(accountScope: scope)
+        lastCleanupAt = .now
       } catch let error as CloudKitConnectionError where error == .accountChanged { throw error }
       catch {
         try Task.checkCancellation()
@@ -538,7 +534,6 @@ actor CompanionTransport {
     alertBaseline = nil
     snapshotAbsent = false
     lastCleanupAt = .distantPast
-    cleanupContinues = true
   }
 
   private func milliseconds() -> Int64 {

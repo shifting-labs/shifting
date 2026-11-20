@@ -374,8 +374,12 @@ already accepted work into an unsent request or authorize a retry of the
 operation.
 
 Every client, each Mac helper and the phone, sweeps the zone on start and once
-a day. The sweep reads only each record's kind, owner, expiry, size, and
-protection flag, and deletes expired records from any Mac, so data from a Mac
+a day. It finds records with a query on each record type's `expiresAt`, which
+needs that field queryable and sortable on the document, alert, presence and
+connection-probe types; the Mac's cleanup of views from an older source queries
+the document `kind`. Neither walks the zone's change history, which grows with
+every write the account ever made. The sweep reads only each record's kind,
+owner, expiry, size, and protection flag, and deletes expired records from any Mac, so data from a Mac
 that never returns is still removed. Pending input, unresolved decisions,
 active-work snapshots, and uncertain-operation receipts are protected until
 their hard lifetime ends; a running Mac renews what it still needs. Deleting a

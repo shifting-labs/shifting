@@ -13,13 +13,12 @@
  */
 import Foundation
 
-/// A bounded sweep of replaced display copies. Requests and receipts never enter this cleanup.
+/// A bounded sweep of replaced display copies, found by query. Requests and receipts never enter this cleanup.
 public struct SourceViewCleanup: Sendable {
   public let source: SourceRevision
   public let mac: DevicePublicIdentity
   public let accountScope: String
   public private(set) var isComplete = false
-  private var cursor: Data?
 
   public init(source: SourceRevision, mac: DevicePublicIdentity, accountScope: String) throws {
     try source.validate()
@@ -29,24 +28,17 @@ public struct SourceViewCleanup: Sendable {
     self.accountScope = accountScope
   }
 
-  /// Keep the page cursor until every deletion settles; restarting only repeats exact-payload comparisons.
-  public mutating func sweep(fetch: @Sendable (Data?) async throws -> CloudDocumentPage?,
-                             load: @Sendable (String) async throws -> CloudDocument?,
+  /// Up to eight removals a call. A call that removes fewer has seen every view, since removed ones leave the next query;
+  /// one stopped partway only repeats exact-payload comparisons.
+  public mutating func sweep(find: @Sendable () async throws -> [CloudDocument],
                              current: @Sendable () async throws -> SourceRevision,
                              remove: @Sendable (String, Data) async throws -> Void) async throws
   {
     guard !isComplete else { return }
-    guard let page = try await fetch(cursor) else {
-      cursor = nil
-      throw CloudKitConnectionError.cleanupPending
-    }
-    guard page.documents.count <= 100, !page.cursor.isEmpty, page.cursor.count <= 32 * 1024,
-          !page.moreComing || page.cursor != cursor else { throw CloudKitConnectionError.invalidCloudData }
     var removed = 0
-    for hint in page.documents where hint.kind == .readProjection && hint.macID == mac.id {
+    for document in try await find() where obsolete(document) {
       try Task.checkCancellation()
-      guard let document = try await load(hint.key), obsolete(document) else { continue }
-      // A newer checkpoint may have appeared while the full record was fetched.
+      // A newer checkpoint may have appeared since the query.
       guard try await current() == source else { throw CloudKitConnectionError.cleanupPending }
       try Task.checkCancellation()
       try await remove(document.key, document.payload)
@@ -55,8 +47,7 @@ public struct SourceViewCleanup: Sendable {
         return
       }
     }
-    cursor = page.cursor
-    isComplete = !page.moreComing
+    isComplete = true
   }
 
   private func obsolete(_ document: CloudDocument) -> Bool {
