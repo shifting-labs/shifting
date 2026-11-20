@@ -242,6 +242,8 @@ class TestAgendaService
         stored(new EventRead("pr:owner/repo#34", MORNING.minusSeconds(60), MORNING, true, "riley pushed 3 commits that address your comments.",
                 "It waits on your re-review.", ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REVIEW, Optional.empty()))));
         assertThat(agenda.today(Optional.empty()).reads()).containsOnlyKeys("pr:owner/repo#34");
+        Instant later = MORNING.plusSeconds(60);
+        now.set(later);
 
         AgendaView view = agenda.gotIt("pr:owner/repo#34");
 
@@ -250,7 +252,9 @@ class TestAgendaService
             assertThat(item.doneText()).contains("Got it");
         });
         assertThat(view.reads()).isEmpty();
-        verify(activities).saveAll(ImmutableList.of(new Activity("READ:owner/repo#34@2026-11-13", MORNING, Activity.Verb.READ, Optional.of("owner/repo"),
+        // Its slot is free, so the list filled again at once rather than after ten minutes.
+        assertThat(store.find(LocalDate.ofInstant(MORNING, ZONE)).orElseThrow().filledAt()).isEqualTo(later);
+        verify(activities).saveAll(ImmutableList.of(new Activity("READ:owner/repo#34@2026-11-13", later, Activity.Verb.READ, Optional.of("owner/repo"),
                 "owner/repo#34", "Evict stale snapshot entries")));
         assertThatThrownBy(() -> agenda.gotIt("pr:owner/repo#999")).isInstanceOf(IllegalArgumentException.class);
     }

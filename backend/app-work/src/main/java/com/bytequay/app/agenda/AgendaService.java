@@ -197,11 +197,15 @@ public class AgendaService
     public AgendaView gotIt(String ref)
     {
         requireNonNull(ref, "ref is null");
-        AgendaDay day = store.find(today()).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Today's list is not made yet"));
-        AgendaItem item = Stream.concat(day.items().stream(), day.stepUp().stream()).filter(each -> each.ref().equals(ref)).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("That item is not on today's list"));
-        picks.seen(ref);
-        activities.saveAll(ImmutableList.of(ActivityCollector.pick(Activity.Verb.READ, item, clock.instant(), ZoneId.systemDefault())));
+        synchronized (this) {
+            AgendaDay day = store.find(today()).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Today's list is not made yet"));
+            AgendaItem item = Stream.concat(day.items().stream(), day.stepUp().stream()).filter(each -> each.ref().equals(ref)).findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("That item is not on today's list"));
+            picks.seen(ref);
+            // Got it frees the pick's slot as a mark does, so this read fills it.
+            store.save(day.withMarks(day.marks()));
+            activities.saveAll(ImmutableList.of(ActivityCollector.pick(Activity.Verb.READ, item, clock.instant(), ZoneId.systemDefault())));
+        }
         return today(Optional.empty());
     }
 
