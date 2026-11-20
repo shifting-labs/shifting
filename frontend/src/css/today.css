@@ -202,6 +202,46 @@
   white-space: nowrap;
 }
 
+/*
+ * A pick or a finish keeps its tile in a column of its own: the title over its source beside it, the side on the right, the body under
+ * them. The Assistant's other cards lead with a badge instead, so these reset what that layout sets.
+ */
+.assistant-card:is(.is-pick, .is-done) {
+  display: grid;
+  overflow: visible;
+  align-items: start;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  column-gap: 12px;
+  padding: 11px 12px;
+  border-radius: 10px;
+}
+
+.assistant-card:is(.is-pick, .is-done) .assistant-card__main { gap: 2px; padding: 0; }
+.assistant-card:is(.is-pick, .is-done) .assistant-card__verdict { font-size: 13.5px; line-height: 19px; }
+.assistant-card:is(.is-pick, .is-done) .assistant-card__line { gap: 5px; font-size: 12px; }
+.assistant-card:is(.is-pick, .is-done) .assistant-card__source { color: var(--fg-muted); }
+.assistant-card:is(.is-pick, .is-done) .assistant-card__subject { margin-right: 0; }
+.assistant-card:is(.is-pick, .is-done) .assistant-card__side { min-height: 19px; margin-left: 0; }
+
+.assistant-card__right {
+  display: flex;
+  min-height: 19px;
+  align-items: center;
+  gap: 8px;
+  color: var(--fg-dim);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.assistant-card__body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+  grid-column: 2 / 4;
+}
+
 /* An explore pick is a step to the side: its card and tile are dashed. */
 .assistant-card.is-explore { border-style: dashed; }
 
