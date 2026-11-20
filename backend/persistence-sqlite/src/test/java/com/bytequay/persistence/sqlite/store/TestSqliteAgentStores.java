@@ -69,16 +69,19 @@ import com.bytequay.agent.spi.AgentTurnFailureKind;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.ProviderTurnRef;
 import com.bytequay.core.domain.PullRequestTask;
+import com.bytequay.core.review.AgentReview;
+import com.bytequay.core.review.LocalRun;
+import com.bytequay.persistence.sqlite.NativeSql;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.Tuple;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -88,6 +91,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -96,8 +100,12 @@ import java.util.UUID;
 import static com.bytequay.agent.core.AgentEventOutboxEntry.pendingLifecycle;
 import static com.bytequay.agent.core.AgentEventSource.root;
 import static com.bytequay.agent.core.AgentTaskFixtures.created;
+import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.Iterables.getOnlyElement;
+import static java.util.stream.Collectors.joining;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.InstanceOfAssertFactories.STRING;
 import static org.mockito.Mockito.mock;
 
 class TestSqliteAgentStores
@@ -126,9 +134,6 @@ class TestSqliteAgentStores
 
     @Autowired
     private SqliteAgentUnitOfWork unitOfWork;
-
-    @Autowired
-    private JdbcTemplate jdbc;
 
     @Autowired
     private EntityManager entityManager;
@@ -204,12 +209,13 @@ class TestSqliteAgentStores
         entityManager.clear();
         assertThat(taskStore.find(task.id()).orElseThrow().metrics()).isEqualTo(metrics);
         assertThat(turnStore.find(turn.id()).orElseThrow().metrics()).isEqualTo(metrics);
-        for (String table : ImmutableList.of("agent_task", "agent_turn")) {
-            assertThat(jdbc.queryForMap("SELECT input_tokens, cached_input_tokens, output_tokens, elapsed_millis, tool_calls, explore_actions, context_compactions FROM " + table))
-                    .containsEntry("input_tokens", 10).containsEntry("cached_input_tokens", 2).containsEntry("output_tokens", 5)
-                    .containsEntry("elapsed_millis", 3123).containsEntry("tool_calls", 4).containsEntry("explore_actions", 2).containsEntry("context_compactions", 1);
-            jdbc.update("UPDATE " + table + " SET tool_calls = NULL, explore_actions = NULL, context_compactions = NULL");
-        }
+        ImmutableMap.of("agent_task", "AgentTaskEntity", "agent_turn", "AgentTurnEntity").forEach((table, entity) -> {
+            Tuple row = getOnlyElement(NativeSql.list(entityManager,
+                    "SELECT input_tokens, cached_input_tokens, output_tokens, elapsed_millis, tool_calls, explore_actions, context_compactions FROM " + table, Tuple.class));
+            assertThat(row.toArray()).containsExactly(10L, 2L, 5L, 3123L, 4L, 2L, 1L);
+            entityManager.createQuery("update " + entity + " t set t.metrics.toolCalls = null, t.metrics.exploreActions = null, t.metrics.contextCompactions = null")
+                    .executeUpdate();
+        });
         entityManager.clear();
         AgentMetrics legacy = new AgentMetrics(10, 2, 5, metrics.cost(), metrics.elapsed());
         assertThat(taskStore.find(task.id()).orElseThrow().metrics()).isEqualTo(legacy);
@@ -402,7 +408,8 @@ class TestSqliteAgentStores
     {
         AgentTask task = newTask(Instant.parse("2026-08-16T00:00:00Z"));
         taskStore.insert(task);
-        jdbc.update("UPDATE agent_task SET workspace_id = NULL, interactive = NULL WHERE id = ?", task.id().toString());
+        entityManager.createQuery("update AgentTaskEntity t set t.workspaceId = null, t.interactive = null where t.id = :id")
+                .setParameter("id", task.id().toString()).executeUpdate();
         entityManager.clear();
 
         AgentTask restored = taskStore.find(task.id()).orElseThrow();
@@ -459,14 +466,15 @@ class TestSqliteAgentStores
         taskStore.insert(task);
         AgentTurn turn = AgentTurn.accepted(TurnId.random(), task.id(), "request-1", turnSettings(), now);
         turnStore.insert(turn);
-        jdbc.update("UPDATE agent_task SET default_model = NULL, default_effort = NULL WHERE id = ?", task.id().toString());
-        jdbc.update("""
-                UPDATE agent_turn
-                SET requested_model = NULL, effort = NULL, permission_policy = NULL,
-                    maximum_runtime_millis = NULL, attachments_json = NULL,
-                    known_unsent = NULL
-                WHERE id = ?
-                """, turn.id().toString());
+        entityManager.createQuery("update AgentTaskEntity t set t.defaultModel = null, t.defaultEffort = null where t.id = :id")
+                .setParameter("id", task.id().toString()).executeUpdate();
+        entityManager.createQuery("""
+                update AgentTurnEntity t
+                set t.settings.requestedModel = null, t.settings.effort = null, t.settings.permissionPolicy = null,
+                    t.settings.maximumRuntimeMillis = null, t.settings.attachmentsJson = null,
+                    t.knownUnsent = null
+                where t.id = :id
+                """).setParameter("id", turn.id().toString()).executeUpdate();
         entityManager.clear();
 
         assertThat(taskStore.find(task.id()).orElseThrow().defaults())
@@ -487,12 +495,12 @@ class TestSqliteAgentStores
                 .markDeliveryStarted(now.plusSeconds(1))
                 .running(new ProviderTurnRef("provider-turn-1"), Optional.of("model"));
         turnStore.insert(turn);
-        jdbc.update("""
-                UPDATE agent_turn
-                SET requested_model = NULL, effort = NULL, permission_policy = NULL,
-                    maximum_runtime_millis = NULL, attachments_json = NULL
-                WHERE id = ?
-                """, turn.id().toString());
+        entityManager.createQuery("""
+                update AgentTurnEntity t
+                set t.settings.requestedModel = null, t.settings.effort = null, t.settings.permissionPolicy = null,
+                    t.settings.maximumRuntimeMillis = null, t.settings.attachmentsJson = null
+                where t.id = :id
+                """).setParameter("id", turn.id().toString()).executeUpdate();
         entityManager.clear();
 
         AgentTurn restored = turnStore.find(turn.id()).orElseThrow();
@@ -520,9 +528,8 @@ class TestSqliteAgentStores
     @EnumSource(DevelopmentTurnOrigin.Kind.class)
     void retainsUnfinishedContinuationAndTrustedTurnOriginAcrossReload(DevelopmentTurnOrigin.Kind kind)
     {
-        assertThat(jdbc.queryForList("PRAGMA table_info('agent_task')"))
-                .filteredOn(column -> column.get("name").equals("development_continuation_unfinished"))
-                .singleElement().satisfies(column -> assertThat(column.get("dflt_value")).isEqualTo("false"));
+        assertThat(NativeSql.list(entityManager, "SELECT dflt_value FROM pragma_table_info('agent_task') WHERE name = 'development_continuation_unfinished'", String.class))
+                .containsExactly("false");
         Instant now = Instant.parse("2026-08-16T00:00:00Z");
         AgentTask task = newTask(now).withDevelopmentContinuation(true, now);
         taskStore.insert(task);
@@ -565,11 +572,11 @@ class TestSqliteAgentStores
         Instant now = Instant.parse("2026-08-16T00:00:00Z");
         AgentTask task = newTask(now, Optional.of("workspace-a"), true)
                 .withSessionReference(new AgentSessionRef(AgentLaneId.CODEX_CLI, 3, "existing-developer-session"), now);
-        jdbc.execute("ALTER TABLE agent_task ADD COLUMN local_review_head varchar(255)");
+        NativeSql.update(entityManager, "ALTER TABLE agent_task ADD COLUMN local_review_head varchar(255)");
         taskStore.insert(task);
         AgentTurnSettings settings = new AgentTurnSettings(Optional.of("model"), Optional.empty(), AgentPermissionPolicy.AUTO,
                 Duration.ZERO, ImmutableList.of(), Optional.empty(), Optional.of(DevelopmentAutomation.LOCAL_ONLY));
-        jdbc.update("UPDATE agent_task SET local_review_head = ? WHERE id = ?", "a".repeat(40), task.id().toString());
+        NativeSql.update(entityManager, "UPDATE agent_task SET local_review_head = ? WHERE id = ?", "a".repeat(40), task.id().toString());
         AgentTurn turn = AgentTurn.accepted(TurnId.random(), task.id(), "private-review", settings, now);
         turnStore.insert(turn);
         QueuedAgentInput queued = QueuedAgentInput.queued(QueuedInputId.random(), task.id(), 1, "private-review-next",
@@ -587,7 +594,7 @@ class TestSqliteAgentStores
         taskStore.update(restored.withDefaults(restored.defaults(), now.plusSeconds(2)));
         entityManager.clear();
         assertThat(taskStore.find(task.id()).orElseThrow().sessionReference()).isEqualTo(task.sessionReference());
-        assertThat(jdbc.queryForObject("SELECT local_review_head FROM agent_task WHERE id = ?", String.class, task.id().toString())).isEqualTo("a".repeat(40));
+        assertThat(NativeSql.list(entityManager, "SELECT local_review_head FROM agent_task WHERE id = ?", String.class, task.id().toString())).containsExactly("a".repeat(40));
     }
 
     @Test
@@ -609,7 +616,8 @@ class TestSqliteAgentStores
         turnStore.update(updated.finish(TurnState.INTERRUPTED, AgentMetrics.empty(), Optional.of(AgentTurn.RESTART_REASON), now.plusSeconds(1)));
         entityManager.clear();
         assertThat(turnStore.find(turn.id()).orElseThrow().subagents()).contains(snapshot.finish(now.plusSeconds(1)));
-        jdbc.update("UPDATE agent_turn SET subagents_json = ? WHERE id = ?", "{\"children\":[],\"truncated\":false,\"unknown\":true}", turn.id().toString());
+        entityManager.createQuery("update AgentTurnEntity t set t.subagentsJson = :json where t.id = :id")
+                .setParameter("json", "{\"children\":[],\"truncated\":false,\"unknown\":true}").setParameter("id", turn.id().toString()).executeUpdate();
         entityManager.clear();
         assertThatThrownBy(() -> turnStore.find(turn.id())).isInstanceOf(AgentStorageException.class);
     }
@@ -669,7 +677,7 @@ class TestSqliteAgentStores
                 QueuedInputId.random(), task.id(), 1, "automation-queue", new BlobRef("queue/input", "text/plain", 5), "later", settings, now);
         queueStore.insert(queued);
         taskStore.update(task.withDefaults(task.defaults().withDevelopmentAutomation(DevelopmentAutomation.LOCAL_ONLY), now.plusSeconds(3)));
-        jdbc.update("UPDATE agent_turn SET development_result = ? WHERE id = ?",
+        NativeSql.update(entityManager, "UPDATE agent_turn SET development_result = ? WHERE id = ?",
                 "{\"readyForDelivery\":false,\"message\":\"Which implementation should I use?\",\"stopAfter\":\"COMMITS\"}", turn.id().toString());
         entityManager.clear();
 
@@ -680,13 +688,12 @@ class TestSqliteAgentStores
             assertThat(restored.withVersion(restored.version() + 1).developmentResult()).contains(question);
         });
         assertThat(queueStore.find(queued.id()).orElseThrow().settings()).isEqualTo(settings);
-        for (String table : ImmutableList.of("agent_turn", "agent_queued_input")) {
-            String id = table.equals("agent_turn") ? turn.id().toString() : queued.id().toString();
-            assertThat(jdbc.queryForMap("SELECT requested_model, effort, service_tier, maximum_runtime_millis, use_repository_context FROM " + table + " WHERE id = ?", id))
-                    .containsEntry("requested_model", "model").containsEntry("effort", "high").containsEntry("service_tier", "fast")
-                    .containsEntry("maximum_runtime_millis", 300000).containsEntry("use_repository_context", 0);
-            jdbc.update("UPDATE " + table + " SET use_repository_context = NULL WHERE id = ?", id);
-        }
+        ImmutableMap.of("AgentTurnEntity", turn.id().toString(), "AgentQueuedInputEntity", queued.id().toString()).forEach((entity, id) -> {
+            Object[] stored = entityManager.createQuery("select t.settings.requestedModel, t.settings.effort, t.settings.serviceTier, t.settings.maximumRuntimeMillis, "
+                    + "t.settings.useRepositoryContext from " + entity + " t where t.id = :id", Object[].class).setParameter("id", id).getSingleResult();
+            assertThat(stored).containsExactly("model", "high", "fast", 300000L, false);
+            entityManager.createQuery("update " + entity + " t set t.settings.useRepositoryContext = null where t.id = :id").setParameter("id", id).executeUpdate();
+        });
         entityManager.clear();
         assertThat(turnStore.find(turn.id()).orElseThrow().settings()).contains(settings.withRepositoryContext(true));
         assertThat(queueStore.find(queued.id()).orElseThrow().settings()).isEqualTo(settings.withRepositoryContext(true));
@@ -709,10 +716,11 @@ class TestSqliteAgentStores
 
         assertThat(outboxStore.find(lifecycle.eventId())).contains(lifecycle);
         assertThat(outboxStore.find(development.eventId())).contains(development);
-        assertThat(jdbc.queryForObject("SELECT payload_kind FROM agent_event_outbox WHERE event_id = ?", String.class, development.eventId().toString()))
+        assertThat(entityManager.createQuery("select e.payloadKind from AgentEventOutboxEntity e where e.eventId = :eventId", String.class)
+                .setParameter("eventId", development.eventId().toString()).getSingleResult())
                 .isEqualTo("DEVELOPMENT_RESULT");
-        assertThat(jdbc.queryForObject("SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = 'agent_event_outbox'", String.class))
-                .doesNotContainPattern("(?i)check\\s*\\([^)]*\\bpayload_kind\\b");
+        assertThat(NativeSql.list(entityManager, "SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = 'agent_event_outbox'", String.class))
+                .singleElement(STRING).doesNotContainPattern("(?i)check\\s*\\([^)]*\\bpayload_kind\\b");
     }
 
     @Test
@@ -910,22 +918,27 @@ class TestSqliteAgentStores
         // A development task's local runs go with it; a review task's runs stay with the review.
         insertLocalRun("run-task", task.id().toString());
         insertLocalRun("run-review", other.id().toString());
-        jdbc.update("""
-                INSERT INTO agent_review (id, workspace_id, repo, number, task_id, state, follow_up_paused, version, created_at, updated_at)
-                VALUES ('review-other', 'workspace', 'owner/repo', 8, ?, 'OPEN', 0, 0, '2026-08-16T00:00:00Z', '2026-08-16T00:00:00Z')
-                """, other.id().toString());
+        entityManager.createQuery("""
+                insert into AgentReviewEntity (id, workspaceId, repo, number, taskId, state, followUpPaused, version, createdAt, updatedAt)
+                values ('review-other', 'workspace', 'owner/repo', 8, :taskId, :state, false, 0, :at, :at)
+                """)
+                .setParameter("taskId", other.id().toString())
+                .setParameter("state", AgentReview.State.OPEN)
+                .setParameter("at", now)
+                .executeUpdate();
 
         taskStore.delete(task.id());
         entityManager.clear();
 
-        assertThat(jdbc.queryForList("SELECT id FROM local_run", String.class)).containsExactly("run-review");
-        assertThat(jdbc.queryForList("SELECT run_id FROM local_run_output", String.class)).containsExactly("run-review");
+        assertThat(entityManager.createQuery("select r.id from LocalRunEntity r", String.class).getResultList()).containsExactly("run-review");
+        assertThat(entityManager.createQuery("select o.id from LocalRunOutputEntity o", String.class).getResultList()).containsExactly("run-review");
         assertThat(taskStore.find(task.id())).isEmpty();
         assertThat(pullRequestTasks.findByTaskId(task.id().toString())).isEmpty();
         assertThat(turnStore.find(turn.id())).isEmpty();
-        for (String table : ImmutableList.of("agent_turn", "agent_queued_input", "agent_input_delivery", "agent_event_outbox")) {
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE task_id = ?", Integer.class, task.id().toString()))
-                    .as(table).isZero();
+        for (String entity : ImmutableList.of("AgentTurnEntity", "AgentQueuedInputEntity", "AgentInputDeliveryEntity", "AgentEventOutboxEntity")) {
+            assertThat(entityManager.createQuery("select count(*) from " + entity + " e where e.taskId = :taskId", Long.class)
+                    .setParameter("taskId", task.id().toString()).getSingleResult())
+                    .as(entity).isZero();
         }
         assertThat(launchStore.list()).extracting(AgentProcessLaunch::launchId).containsExactly("launch-other");
         assertThat(taskStore.find(other.id())).isPresent();
@@ -934,18 +947,25 @@ class TestSqliteAgentStores
         assertThat(taskStore.find(other.id())).isPresent();
 
         taskStore.delete(other.id());
-        assertThat(jdbc.queryForList("SELECT id FROM local_run", String.class)).containsExactly("run-review");
-        assertThat(jdbc.queryForList("SELECT run_id FROM local_run_output", String.class)).containsExactly("run-review");
+        assertThat(entityManager.createQuery("select r.id from LocalRunEntity r", String.class).getResultList()).containsExactly("run-review");
+        assertThat(entityManager.createQuery("select o.id from LocalRunOutputEntity o", String.class).getResultList()).containsExactly("run-review");
     }
 
     private void insertLocalRun(String id, String taskId)
     {
-        jdbc.update("""
-                INSERT INTO local_run (id, command, initiator, local_paths_json, ordinal, output_truncated, results_json, scope, started_at, status, task_id,
-                    tree_unverified, version, workspace_id)
-                VALUES (?, './mvnw test', 'USER', '[]', 1, 0, '[]', 'CLASS', '2026-08-16T00:00:00Z', 'PASSED', ?, 0, 0, 'workspace')
-                """, id, taskId);
-        jdbc.update("INSERT INTO local_run_output (run_id, output) VALUES (?, 'output')", id);
+        entityManager.createQuery("""
+                insert into LocalRunEntity (id, command, initiator, localPathsJson, ordinal, outputTruncated, resultsJson, scope, startedAt, status, taskId,
+                    treeUnverified, version, workspaceId)
+                values (:id, './mvnw test', :initiator, '[]', 1, false, '[]', :scope, :startedAt, :status, :taskId, false, 0, 'workspace')
+                """)
+                .setParameter("id", id)
+                .setParameter("initiator", LocalRun.Initiator.USER)
+                .setParameter("scope", LocalRun.Scope.CLASS)
+                .setParameter("startedAt", Instant.parse("2026-08-16T00:00:00Z"))
+                .setParameter("status", LocalRun.Status.PASSED)
+                .setParameter("taskId", taskId)
+                .executeUpdate();
+        entityManager.createQuery("insert into LocalRunOutputEntity (id, output) values (:id, 'output')").setParameter("id", id).executeUpdate();
     }
 
     @Test
@@ -984,7 +1004,7 @@ class TestSqliteAgentStores
         });
         assertThat(queueStore.findQueuedByIdempotencyKey(task.id(), "queue-2"))
                 .hasValueSatisfying(stored -> assertThat(stored.id()).isEqualTo(second.id()));
-        assertThat(jdbc.queryForList("SELECT * FROM agent_queued_input").toString())
+        assertThat(NativeSql.list(entityManager, "SELECT * FROM agent_queued_input", Tuple.class).stream().map(row -> Arrays.toString(row.toArray())).collect(joining()))
                 .doesNotContain("later  on", "later on");
 
         QueuedAgentInput removed = queueStore.update(second.removed(now.plusSeconds(4)));
@@ -1046,10 +1066,11 @@ class TestSqliteAgentStores
         entityManager.clear();
         assertThat(steerStore.latestDelivered(task.id(), turn)).extracting(AgentInputDelivery::idempotencyKey).containsExactly("delivered-3", "delivered-2");
         assertThat(steerStore.latestDelivered(TaskId.random(), turn)).isEmpty();
-        var plan = jdbc.queryForList("EXPLAIN QUERY PLAN SELECT * FROM agent_input_delivery WHERE task_id = ? AND turn_id = ? AND state = 'DELIVERED' "
-                + "ORDER BY created_at DESC, updated_at DESC LIMIT 2", task.id().toString(), turn.toString());
-        assertThat(plan).anyMatch(row -> row.get("detail").toString().contains("idx_agent_delivery_turn_state"));
-        assertThat(plan).noneMatch(row -> row.get("detail").toString().contains("TEMP B-TREE") || row.get("detail").toString().contains("SCAN agent_input_delivery"));
+        List<String> plan = NativeSql.list(entityManager, "EXPLAIN QUERY PLAN SELECT * FROM agent_input_delivery WHERE task_id = ? AND turn_id = ? AND state = 'DELIVERED' "
+                        + "ORDER BY created_at DESC, updated_at DESC LIMIT 2", Tuple.class, task.id().toString(), turn.toString())
+                .stream().map(row -> row.get("detail", String.class)).collect(toImmutableList());
+        assertThat(plan).anyMatch(detail -> detail.contains("idx_agent_delivery_turn_state"));
+        assertThat(plan).noneMatch(detail -> detail.contains("TEMP B-TREE") || detail.contains("SCAN agent_input_delivery"));
     }
 
     @Test

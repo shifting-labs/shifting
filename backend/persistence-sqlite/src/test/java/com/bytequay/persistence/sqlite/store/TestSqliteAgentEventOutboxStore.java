@@ -36,13 +36,15 @@ import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.AgentUnitOfWork;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.persistence.sqlite.NativeSql;
 import com.bytequay.persistence.sqlite.repository.AgentEventOutboxJpaRepository;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Tuple;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.annotation.Propagation;
@@ -55,6 +57,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static com.bytequay.agent.core.AgentTaskFixtures.created;
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -80,7 +83,7 @@ class TestSqliteAgentEventOutboxStore
     private AgentEventOutboxJpaRepository repository;
 
     @Autowired
-    private JdbcTemplate jdbc;
+    private EntityManager entityManager;
 
     @DynamicPropertySource
     static void configureDatabase(DynamicPropertyRegistry registry)
@@ -285,7 +288,8 @@ class TestSqliteAgentEventOutboxStore
 
     private void assertIndexed(String sql, String index, Object... parameters)
     {
-        List<String> plan = jdbc.query("EXPLAIN QUERY PLAN " + sql, (result, row) -> result.getString("detail"), parameters);
+        List<String> plan = NativeSql.list(entityManager, "EXPLAIN QUERY PLAN " + sql, Tuple.class, parameters).stream()
+                .map(row -> row.get("detail", String.class)).collect(toImmutableList());
         assertThat(plan).anyMatch(step -> step.contains(index));
         assertThat(plan).noneMatch(step -> step.contains("SCAN agent_event_outbox") || step.contains("TEMP B-TREE"));
     }
