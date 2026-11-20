@@ -234,11 +234,31 @@ public class McpServerRegistry
             }
             throw new IllegalStateException("The MCP server requires authentication");
         }
+        catch (RuntimeException failure) {
+            synchronized (this) {
+                Server server = servers.get(serverId);
+                if (server != null && server.connection.filter(current -> current == connection).isPresent() && !connected(server)) {
+                    throw new IllegalStateException("The connection to the MCP server was lost");
+                }
+            }
+            throw failure;
+        }
     }
 
-    private static boolean allowed(Server server, String workspaceId, List<String> selectedIds)
+    private boolean allowed(Server server, String workspaceId, List<String> selectedIds)
     {
-        return server.status == Status.CONNECTED && server.config.allows(workspaceId) && selectedIds.contains(server.id);
+        return connected(server) && server.config.allows(workspaceId) && selectedIds.contains(server.id);
+    }
+
+    /** Whether the server is connected, first retiring a connection whose server has gone away so it stops offering tools. */
+    private boolean connected(Server server)
+    {
+        if (server.status == Status.CONNECTED && server.connection.filter(McpConnection::isOpen).isEmpty()) {
+            server.retire(workers);
+            server.status = Status.ERROR;
+            server.error = Optional.of("The connection to the server was lost. Retry to reconnect.");
+        }
+        return server.status == Status.CONNECTED;
     }
 
     private Attempt beginConnection(Server server)
@@ -320,6 +340,7 @@ public class McpServerRegistry
 
     private McpServerView view(Server server)
     {
+        connected(server);
         if (server.status == Status.AUTHENTICATING) {
             server.login.flatMap(McpOAuth.Login::failure).ifPresent(failure -> {
                 server.retire(workers);

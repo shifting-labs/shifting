@@ -26,6 +26,7 @@ import java.net.URI;
 import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
 import static com.bytequay.app.mcp.McpClientRuntime.CALL_TIMEOUT;
@@ -42,6 +43,7 @@ final class LegacyMcpClient
     static McpConnection connect(McpClientRuntime runtime, Optional<URI> uri, ServerParameters process, Supplier<Optional<String>> bearerToken)
     {
         McpClientTransport transport;
+        Optional<StdioClientTransport> local = Optional.empty();
         if (uri.isPresent()) {
             URI endpointUri = uri.orElseThrow();
             transport = HttpClientStreamableHttpTransport.builder(endpointUri.resolve("/").toString()).endpoint(endpointUri.toString()).openConnectionOnStartup(false)
@@ -53,6 +55,7 @@ final class LegacyMcpClient
             StdioClientTransport stdio = new StdioClientTransport(process, WIRE_JSON, MAX_BYTES);
             stdio.setStdErrorHandler(_ -> {});
             transport = stdio;
+            local = Optional.of(stdio);
         }
         McpSyncClient client = McpClient.sync(transport).jsonSchemaValidator(SCHEMA_VALIDATOR).requestTimeout(CALL_TIMEOUT).initializationTimeout(CONNECT_TIMEOUT).build();
         try {
@@ -70,7 +73,14 @@ final class LegacyMcpClient
                     page = client.listTools(page.nextCursor());
                 }
             }
-            return runtime.connection(tools.build(), (name, arguments) -> runtime.result(client.callTool(new CallToolRequest(name, arguments))), client::closeGracefully);
+            // A legacy call to an exited process waits out its whole timeout; closing the client fails it at once.
+            AtomicBoolean exited = new AtomicBoolean();
+            local.ifPresent(stdio -> Thread.startVirtualThread(() -> {
+                stdio.awaitForExit();
+                exited.set(true);
+                client.closeGracefully();
+            }));
+            return runtime.connection(tools.build(), (name, arguments) -> client.callTool(new CallToolRequest(name, arguments)), client::closeGracefully, () -> !exited.get());
         }
         catch (RuntimeException failure) {
             client.close();

@@ -20,6 +20,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.ImmutableList;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -98,15 +99,33 @@ public class TestMcpClientRuntime
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"legacy", "modern"})
+    @Timeout(30)
+    void anExitedStdioServerClosesItsConnection(String protocol)
+    {
+        var args = ImmutableList.of("-cp", System.getProperty("java.class.path"), TestMcpClientRuntime.class.getName(), protocol);
+        try (var connection = new McpClientRuntime(JSON).connect("stdio", Path.of(System.getProperty("java.home"), "bin", "java").toString(), args, Optional::empty)) {
+            assertThat(connection.isOpen()).isTrue();
+            // The legacy client would otherwise wait out the two-minute call timeout.
+            assertThatThrownBy(() -> connection.call("search", "{\"q\":\"exit\"}")).isInstanceOf(IllegalStateException.class);
+            assertThat(connection.isOpen()).isFalse();
+        }
+    }
+
     public static void main(String[] args)
             throws Exception
     {
+        boolean modern = args.length > 0 && args[0].equals("modern");
         try (var lines = new BufferedReader(new InputStreamReader(System.in, UTF_8))) {
             String line;
             while ((line = lines.readLine()) != null) {
                 JsonNode request = JSON.readTree(line);
+                if (request.at("/params/arguments/q").asText().equals("exit")) {
+                    System.exit(1);
+                }
                 if (request.has("id")) {
-                    System.out.println(respond(false, request));
+                    System.out.println(respond(modern, request));
                 }
             }
         }

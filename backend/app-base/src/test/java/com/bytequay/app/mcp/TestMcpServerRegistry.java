@@ -32,12 +32,14 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import static com.bytequay.app.mcp.McpServerView.Status.AUTH_REQUIRED;
 import static com.bytequay.app.mcp.McpServerView.Status.CONNECTED;
 import static com.bytequay.app.mcp.McpServerView.Status.DISCONNECTED;
+import static com.bytequay.app.mcp.McpServerView.Status.ERROR;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -45,6 +47,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
@@ -59,6 +62,7 @@ class TestMcpServerRegistry
     private final McpClientRuntime runtime = mock(McpClientRuntime.class);
     private final McpOAuth oauth = mock(McpOAuth.class);
     private final McpConnection connection = mock(McpConnection.class);
+    private final AtomicBoolean open = new AtomicBoolean(true);
     private final McpServerRegistry registry = new McpServerRegistry(store, workspaces, runtime, oauth);
 
     TestMcpServerRegistry()
@@ -68,6 +72,7 @@ class TestMcpServerRegistry
         when(runtime.connect(anyString(), anyString(), anyList(), ArgumentMatchers.<Supplier<Optional<String>>>any())).thenReturn(connection);
         when(connection.tools()).thenReturn(ImmutableList.of(new McpRemoteTool("search", "Search docs", "{\"type\":\"object\"}")));
         when(connection.call("search", "{}")).thenReturn("result");
+        when(connection.isOpen()).thenAnswer(_ -> open.get());
     }
 
     @AfterEach
@@ -114,6 +119,33 @@ class TestMcpServerRegistry
         registry.disconnect(id, false);
         registry.connect(id);
         assertThatThrownBy(() -> registry.call("work", selected, id, "search", regranted.revision(), "{}")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void aLostConnectionStopsOfferingToolsUntilRetried()
+    {
+        String id = registry.save(Optional.empty(), config(true, ImmutableList.of()), Optional.empty()).getFirst().id();
+        List<String> selected = ImmutableList.of(id);
+        registry.connect(id);
+        McpToolOffer tool = registry.tools("work", selected).getFirst();
+        when(connection.call("search", "{}")).thenThrow(new IllegalStateException("The MCP tool call failed"));
+        assertThatThrownBy(() -> registry.call("work", selected, id, "search", tool.revision(), "{}")).hasMessage("The MCP tool call failed");
+        assertThat(registry.tools("work", selected)).hasSize(1);
+
+        doAnswer(_ -> {
+            open.set(false);
+            throw new IllegalStateException("The MCP tool call failed");
+        }).when(connection).call("search", "{}");
+        assertThatThrownBy(() -> registry.call("work", selected, id, "search", tool.revision(), "{}")).hasMessage("The connection to the MCP server was lost");
+        assertThat(registry.tools("work", selected)).isEmpty();
+        assertThat(registry.list(Optional.empty()).getFirst().status()).isEqualTo(ERROR);
+        verify(connection, timeout(1000)).close();
+
+        open.set(true);
+        assertThat(registry.connect(id).getFirst().status()).isEqualTo(CONNECTED);
+        // A server can also go away between calls.
+        open.set(false);
+        assertThat(registry.list(Optional.empty()).getFirst().status()).isEqualTo(ERROR);
     }
 
     @Test

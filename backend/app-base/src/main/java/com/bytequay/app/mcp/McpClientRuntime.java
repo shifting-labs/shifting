@@ -26,6 +26,9 @@ import io.modelcontextprotocol.json.schema.JsonSchemaValidator;
 import io.modelcontextprotocol.json.schema.jackson2.JacksonJsonSchemaValidatorSupplier;
 import io.modelcontextprotocol.modern.McpException;
 import io.modelcontextprotocol.modern.client.McpClient;
+import io.modelcontextprotocol.modern.client.McpClientException;
+import io.modelcontextprotocol.modern.client.McpResponseLostException;
+import io.modelcontextprotocol.modern.client.McpSubscriptionLostException;
 import io.modelcontextprotocol.modern.client.McpSyncClient;
 import io.modelcontextprotocol.modern.client.McpTimeoutException;
 import io.modelcontextprotocol.modern.client.transport.HttpClientMcpTransport;
@@ -33,6 +36,7 @@ import io.modelcontextprotocol.modern.client.transport.McpClientTransport;
 import io.modelcontextprotocol.modern.client.transport.McpHttpRequestCustomizer;
 import io.modelcontextprotocol.modern.client.transport.McpHttpStatusException;
 import io.modelcontextprotocol.modern.client.transport.StdioMcpClientTransport;
+import io.modelcontextprotocol.spec.McpError;
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
@@ -41,7 +45,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 import static com.google.common.base.Preconditions.checkArgument;
@@ -124,7 +131,7 @@ public class McpClientRuntime
             var capabilities = client.discover().capabilities();
             List<McpRemoteTool> tools = capabilities.tools() == null ? ImmutableList.of() : client.listTools().callTimeout(CONNECT_TIMEOUT).list().tools().stream()
                     .map(tool -> describe(tool.name(), tool.description(), tool.inputSchema())).toList();
-            return connection(tools, (name, arguments) -> result(client.tool(name).arguments(arguments).roundTimeout(CALL_TIMEOUT).call()), close);
+            return connection(tools, (name, arguments) -> client.tool(name).arguments(arguments).roundTimeout(CALL_TIMEOUT).call(), close, () -> true);
         }
         catch (RuntimeException failure) {
             close.run();
@@ -137,11 +144,12 @@ public class McpClientRuntime
         return new McpRemoteTool(name, Optional.ofNullable(description).orElse(""), json(inputSchema));
     }
 
-    McpConnection connection(List<McpRemoteTool> tools, BiFunction<String, Map<String, Object>, String> call, Runnable close)
+    McpConnection connection(List<McpRemoteTool> tools, BiFunction<String, Map<String, Object>, Object> call, Runnable close, BooleanSupplier alive)
     {
         return new McpConnection()
         {
             private final List<McpRemoteTool> offered = ImmutableList.copyOf(tools);
+            private final AtomicBoolean open = new AtomicBoolean(true);
 
             @Override
             public List<McpRemoteTool> tools()
@@ -161,17 +169,30 @@ public class McpClientRuntime
                 catch (JsonProcessingException _) {
                     throw new IllegalArgumentException("Tool arguments must be a JSON object");
                 }
+                Object response;
                 try {
-                    return call.apply(name, arguments);
+                    response = call.apply(name, arguments);
                 }
                 catch (RuntimeException failure) {
-                    throw sanitized(failure, "The MCP tool call failed");
+                    IllegalStateException sanitized = sanitized(failure, "The MCP tool call failed");
+                    if (!(sanitized instanceof McpAuthenticationException) && !answered(failure)) {
+                        open.set(false);
+                    }
+                    throw sanitized;
                 }
+                return result(response);
+            }
+
+            @Override
+            public boolean isOpen()
+            {
+                return open.get() && alive.getAsBoolean();
             }
 
             @Override
             public void close()
             {
+                open.set(false);
                 close.run();
             }
         };
@@ -207,6 +228,20 @@ public class McpClientRuntime
         catch (JsonProcessingException _) {
             throw new IllegalStateException("Invalid MCP response");
         }
+    }
+
+    // A server that replied, even with an error or after the call timed out, still has its transport; any other failure dropped it.
+    private static boolean answered(RuntimeException failure)
+    {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof McpResponseLostException || cause instanceof McpSubscriptionLostException) {
+                return false;
+            }
+            if (cause instanceof McpException || cause instanceof McpError || cause instanceof McpClientException || cause instanceof TimeoutException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static IllegalStateException sanitized(RuntimeException failure, String fallback)

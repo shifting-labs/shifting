@@ -22,6 +22,9 @@ public interface McpConnection
 
     String call(String name, String argumentsJson);
 
+    /** False once the server has gone away, such as a local process that exited or a transport that dropped a call. */
+    boolean isOpen();
+
     @Override
     void close();
 }
