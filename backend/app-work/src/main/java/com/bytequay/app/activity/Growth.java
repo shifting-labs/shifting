@@ -146,7 +146,8 @@ public class Growth
             last = gain.at().isAfter(last) ? gain.at() : last;
             if (gain.kind() == Gain.Kind.ASKED) {
                 asks.add(gain);
-                if (counts.merge(Gain.Kind.ASKED, 1, Integer::sum) == 1) {
+                // The medal is for a person asking; a bot's request records no one who asked.
+                if (gain.from().isPresent() && counts.merge(Gain.Kind.ASKED, 1, Integer::sum) == 1) {
                     milestones.add(new AreaGrowth.Milestone("asked", gain.at(), gain.subject()));
                 }
                 // A third person asking can make the area Go-to.

@@ -148,11 +148,12 @@ class TestGrowth
     void anAskMarksItsAreaWithoutEffortAndALargeChangeKeepsItsStory()
     {
         AreaGrowth storage = Growth.grow(ImmutableList.of(
-                record("owner/repo:plugin/storage", Gain.Kind.ASKED, "owner/repo#48", 1, 0),
-                record("owner/repo:plugin/storage", Gain.Kind.ASKED, "owner/repo#49", 1, 1),
+                ask("owner/repo#47", Optional.empty(), 0),
+                ask("owner/repo#48", Optional.of("riley"), 0),
+                ask("owner/repo#49", Optional.of("sam"), 1),
                 record("owner/repo:plugin/storage", Gain.Kind.SHIPPED, "owner/repo#12", 7, 2)), START.plus(Duration.ofDays(2))).getFirst();
 
-        // The change's 7 and the first merge's 2; asks earn nothing, and only the first is a milestone.
+        // The change's 7 and the first merge's 2; asks earn nothing, a bot's is no one asking, and only the first person's is a milestone.
         assertThat(storage.mastery()).isEqualTo(9);
         assertThat(storage.first()).isEqualTo(START);
         assertThat(storage.milestones()).extracting(AreaGrowth.Milestone::kind, AreaGrowth.Milestone::subject).containsExactly(
