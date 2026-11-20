@@ -66,6 +66,26 @@ class TestMcpServerController
     }
 
     @Test
+    void localServerEnvironmentIsSavedButNeverReturned()
+            throws Exception
+    {
+        String body = mvc.perform(post("/api/settings/mcp-servers").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"name":"Database","target":"db-mcp","args":[],"transport":"STDIO","auth":"NONE",
+                        "allRepositories":false,"workspaceIds":[],"environment":{"DB_PASSWORD":"secret-value"}}
+                        """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].hasEnvironment").value(true))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(body).doesNotContain("secret-value");
+        verify(store).save(anyString(), any(McpServerConfig.class), eq(false), eq(Optional.of("{\"DB_PASSWORD\":\"secret-value\"}")));
+        mvc.perform(post("/api/settings/mcp-servers").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"name":"Other","target":"db-mcp","args":[],"transport":"STDIO","auth":"NONE",
+                        "allRepositories":false,"workspaceIds":[],"environment":{"DB PASSWORD":"secret-value"}}
+                        """))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void malformedInputCannotBecomeAnAllRepositoryGrant()
             throws Exception
     {

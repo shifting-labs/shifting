@@ -674,8 +674,10 @@ Keys are stored encrypted on your Mac.
    a bearer token, or no authentication. For an application your administrator
    registered, enter its client ID and, if it allows only one redirect address, a
    callback port; Settings shows the address to register. For a local server,
-   enter the executable and one argument per line. Connecting starts the command
-   on your Mac.
+   enter the executable and one argument per line, and put credentials such as a
+   password in environment variables, one `NAME=value` per line. They are saved
+   encrypted and passed only to that command. Connecting starts the command on
+   your Mac.
 3. Choose **All repositories** or **Selected repositories**. An empty selection
    keeps the server private to Settings. Save the server, then choose
    **Authenticate** or **Connect** when prompted.

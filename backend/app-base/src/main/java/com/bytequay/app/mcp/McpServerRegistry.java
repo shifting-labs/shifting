@@ -13,12 +13,18 @@
  */
 package com.bytequay.app.mcp;
 
+import com.bytequay.app.json.JsonContracts;
 import com.bytequay.app.mcp.McpServerView.Status;
 import com.bytequay.core.domain.McpServerConfig;
 import com.bytequay.core.domain.McpServerConfig.Auth;
+import com.bytequay.core.domain.McpServerConfig.Transport;
 import com.bytequay.core.store.McpServerStore;
 import com.bytequay.core.store.WorkspaceStore;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import jakarta.annotation.PreDestroy;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -43,6 +49,8 @@ import static java.util.Objects.requireNonNull;
 @Service
 public class McpServerRegistry
 {
+    private static final ObjectMapper JSON = JsonContracts.mapper();
+
     private final McpServerStore store;
     private final WorkspaceStore workspaces;
     private final McpClientRuntime runtime;
@@ -81,10 +89,12 @@ public class McpServerRegistry
                 .collect(toImmutableList());
     }
 
-    public synchronized List<McpServerView> save(Optional<String> id, McpServerConfig config, Optional<String> token)
+    /** A local command's saved secret is its environment; a bearer server's is its token. Either replaces the saved one when given. */
+    public synchronized List<McpServerView> save(Optional<String> id, McpServerConfig config, Optional<String> token, Optional<Map<String, String>> environment)
     {
         load();
         checkArgument(token.isEmpty() || (config.auth() == Auth.BEARER && !token.orElseThrow().isBlank()), "Enter bearer tokens only for bearer authentication");
+        checkArgument(environment.isEmpty() || config.transport() == Transport.STDIO, "Environment variables apply only to local commands");
         checkArgument(servers.values().stream().noneMatch(server -> id.filter(server.id::equals).isEmpty() && server.config.name().equalsIgnoreCase(config.name())),
                 "An MCP server with this name already exists");
         Optional<Server> existing = id.map(this::requireServer);
@@ -92,8 +102,11 @@ public class McpServerRegistry
                 .filter(workspace -> existing.map(server -> !server.config.workspaceIds().contains(workspace)).orElse(true))
                 .forEach(workspace -> checkArgument(workspaces.findById(workspace).isPresent(), "Unknown repository"));
         Server server = existing.orElseGet(() -> new Server(UUID.randomUUID().toString(), config, false, false));
-        boolean preserve = config.sameEndpoint(server.config) && token.isEmpty();
-        Optional<String> secret = preserve && id.isPresent() ? store.credential(server.id) : token;
+        Optional<String> entered = token.or(() -> environment.map(McpServerRegistry::encode));
+        boolean preserve = config.sameEndpoint(server.config) && entered.isEmpty();
+        // A local command keeps its environment when only its command or arguments change; a remote server signs in again at a new address.
+        boolean keep = id.isPresent() && entered.isEmpty() && (preserve || config.transport() == Transport.STDIO && server.config.transport() == Transport.STDIO);
+        Optional<String> secret = keep ? store.credential(server.id) : entered;
         store.save(server.id, config, preserve && server.enabled, secret);
         if (!preserve) {
             server.retire(workers);
@@ -299,7 +312,7 @@ public class McpServerRegistry
             Optional<McpConnection> opened = Optional.empty();
             try {
                 McpServerConfig config = attempt.config;
-                McpConnection connection = runtime.connect(config.transport().name(), config.target(), config.args(), () -> accessToken(attempt));
+                McpConnection connection = runtime.connect(config.transport().name(), config.target(), config.args(), environment(attempt), () -> accessToken(attempt));
                 opened = Optional.of(connection);
                 List<McpRemoteTool> tools = ImmutableList.copyOf(connection.tools());
                 synchronized (this) {
@@ -335,6 +348,39 @@ public class McpServerRegistry
             finally {
                 opened.ifPresent(McpConnection::close);
             }
+        }
+    }
+
+    private Map<String, String> environment(Attempt attempt)
+    {
+        if (attempt.config.transport() != Transport.STDIO) {
+            return ImmutableMap.of();
+        }
+        Optional<String> saved;
+        synchronized (this) {
+            checkState(isCurrent(attempt), "MCP connection has been closed");
+            saved = store.credential(attempt.server.id);
+        }
+        return saved.map(McpServerRegistry::decode).orElse(ImmutableMap.of());
+    }
+
+    private static String encode(Map<String, String> environment)
+    {
+        try {
+            return JSON.writeValueAsString(environment);
+        }
+        catch (JsonProcessingException _) {
+            throw new IllegalArgumentException("Invalid environment variables");
+        }
+    }
+
+    private static Map<String, String> decode(String environment)
+    {
+        try {
+            return ImmutableMap.copyOf(JSON.readValue(environment, new TypeReference<Map<String, String>>() {}));
+        }
+        catch (JsonProcessingException _) {
+            throw new IllegalStateException("The saved environment variables cannot be read");
         }
     }
 
@@ -381,6 +427,7 @@ public class McpServerRegistry
         }
         McpServerConfig config = server.config;
         return new McpServerView(server.id, config.name(), config.transport(), config.target(), config.args(), config.auth(), config.clientId(), config.callbackPort(),
+                config.transport() == Transport.STDIO && server.hasCredential,
                 config.allRepositories(), config.workspaceIds(), server.status, server.tools.stream().map(McpRemoteTool::name).collect(toImmutableList()), server.error);
     }
 

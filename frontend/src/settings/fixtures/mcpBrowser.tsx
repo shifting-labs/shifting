@@ -27,7 +27,7 @@ export async function run() {
   const bridge: Partial<Bridge> = {
     getMcpServers: async workspaceId => { scope = workspaceId; return servers; },
     saveMcpServer: async (_id, input) => {
-      servers = [{ ...input, id: 'sample', error: null, status: 'AUTH_REQUIRED', tools: [] }];
+      servers = [{ ...input, id: 'sample', hasEnvironment: false, error: null, status: 'AUTH_REQUIRED', tools: [] }];
       return servers;
     },
     authenticateMcpServer: async () => { servers[0] = { ...servers[0], status: 'CONNECTED', tools: ['find_notes'] }; },

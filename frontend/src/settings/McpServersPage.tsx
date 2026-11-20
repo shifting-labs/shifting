@@ -16,7 +16,7 @@ import type { McpServerAction, McpServerDto, McpServerInput, WorkspaceDto } from
 import { errorMessage } from '../errorMessage';
 import { useAsyncAction } from '../useAsyncAction';
 import { AddAction, Dialog, Segmented, SettingsCard, SettingsRow, StatusDot } from './primitives';
-import { MCP_STATUSES, mcpArguments } from './mcpContracts';
+import { MCP_STATUSES, mcpArguments, mcpEnvironment } from './mcpContracts';
 
 export default function McpServersPage({ workspaces, currentWorkspaceId, onUse }: {
   workspaces: WorkspaceDto[]; currentWorkspaceId?: string; onUse?: (workspaceId: string, serverId: string) => void;
@@ -90,7 +90,7 @@ export default function McpServersPage({ workspaces, currentWorkspaceId, onUse }
           </SettingsRow>
           {server.error && <div className="setw-mcp-error" role="alert">{server.error}</div>}
           {details === server.id && <div className="setw-mcp-details">
-            <div>{server.transport === 'HTTP' ? 'Streamable HTTP' : 'Local command (stdio)'}{server.auth === 'OAUTH' ? ' · Browser sign-in' : server.auth === 'BEARER' ? ' · Bearer token' : ''}</div>
+            <div>{server.transport === 'HTTP' ? 'Streamable HTTP' : 'Local command (stdio)'}{server.auth === 'OAUTH' ? ' · Browser sign-in' : server.auth === 'BEARER' ? ' · Bearer token' : ''}{server.hasEnvironment ? ' · Environment saved' : ''}</div>
             {connected && <div className="setw-mcp-tools">{server.tools.map(tool => <code key={tool}>{tool}</code>)}</div>}
             <div className="setw-mcp-actions">
               {connected && <button type="button" className="setw-btn" disabled={busy} onClick={() => change(server.id, 'connect')}>Reconnect</button>}
@@ -129,6 +129,7 @@ function ServerEditor({ server, workspaces, currentWorkspaceId, onSave, onCancel
   const [clientId, setClientId] = useState(server?.clientId ?? '');
   const [callbackPort, setCallbackPort] = useState(server?.callbackPort?.toString() ?? '');
   const [token, setToken] = useState('');
+  const [environment, setEnvironment] = useState('');
   const [all, setAll] = useState(server?.allRepositories ?? false);
   const [selected, setSelected] = useState(server?.workspaceIds ?? (currentWorkspaceId ? [currentWorkspaceId] : []));
   const { run, busy, error } = useAsyncAction();
@@ -141,7 +142,8 @@ function ServerEditor({ server, workspaces, currentWorkspaceId, onSave, onCancel
     onConfirm={() => void run(() => onSave({ name: name.trim(), transport, target, args: http ? [] : mcpArguments(args),
       auth: http ? auth : 'NONE', clientId: http && auth === 'OAUTH' ? clientId.trim() || null : null,
       callbackPort: http && auth === 'OAUTH' && callbackPort.trim() ? Number(callbackPort) : null,
-      ...(bearer && token.trim() ? { token: token.trim() } : {}), allRepositories: all, workspaceIds: all ? [] : selected }))}>
+      ...(bearer && token.trim() ? { token: token.trim() } : {}), ...(!http && environment.trim() ? { environment: mcpEnvironment(environment) } : {}),
+      allRepositories: all, workspaceIds: all ? [] : selected }))}>
     {error && <div className="setw-error" role="alert">{error}</div>}
     <fieldset className="setw-mcp-fields" disabled={busy}>
       <label><span className="setw-field-label">Name</span><input value={name} maxLength={100} onChange={e => setName(e.target.value)} autoFocus /></label>
@@ -159,6 +161,8 @@ function ServerEditor({ server, workspaces, currentWorkspaceId, onSave, onCancel
         <p className="setw-dialog-hint">Connecting runs this command on your Mac with your user’s access. Repository access controls which conversations can use its tools.</p>
         <label><span className="setw-field-label">Command</span><input value={command} placeholder="/path/to/mcp-server" onChange={e => setCommand(e.target.value)} /></label>
         <label><span className="setw-field-label">Arguments (one per line)</span><textarea rows={2} value={args} onChange={e => setArgs(e.target.value)} /></label>
+        <label><span className="setw-field-label">Environment variables (one NAME=value per line)</span><textarea rows={2} spellCheck={false} autoComplete="off" value={environment}
+          placeholder={server?.hasEnvironment ? 'Saved variables are kept; entering any replaces them all' : 'DB_PASSWORD=…'} onChange={e => setEnvironment(e.target.value)} /></label>
       </>}
       <div><div className="setw-field-label">Repository access</div><Segmented label="Repository access" value={all ? 'all' : 'selected'}
         options={[{ value: 'all', label: 'All repositories' }, { value: 'selected', label: 'Selected repositories' }]} onChange={v => setAll(v === 'all')} /></div>

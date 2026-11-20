@@ -41,6 +41,7 @@ import io.modelcontextprotocol.modern.client.transport.StdioMcpClientTransport;
 import io.modelcontextprotocol.spec.McpError;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
 import java.util.List;
@@ -75,15 +76,17 @@ public class McpClientRuntime
         this.mapper = mapper;
     }
 
-    public McpConnection connect(String transport, String target, List<String> args, Supplier<Optional<String>> bearerToken)
+    public McpConnection connect(String transport, String target, List<String> args, Map<String, String> environment, Supplier<Optional<String>> bearerToken)
     {
         boolean local = switch (transport.toLowerCase(ROOT)) {
             case "http" -> false;
             case "stdio" -> true;
             default -> throw new IllegalArgumentException("Unknown MCP transport");
         };
+        checkArgument(local || environment.isEmpty(), "Environment variables apply only to local commands");
         Optional<URI> uri = local ? Optional.empty() : Optional.of(McpOAuth.endpoint(URI.create(target)));
-        ServerParameters process = process(target, args);
+        // The SDK adds its defaults, such as PATH and HOME, to these variables.
+        ServerParameters process = ServerParameters.builder(target).args(args).env(environment).build();
         try {
             return modern(uri, process, bearerToken);
         }
@@ -102,20 +105,29 @@ public class McpClientRuntime
         }
     }
 
-    private static ServerParameters process(String command, List<String> args)
+    /**
+     * Starts a local server with only its own variables. The SDK would add them to the backend's environment, which
+     * holds the desktop session token and provider credentials; passing them as arguments would show them in ps.
+     */
+    private static Process start(ServerParameters process)
     {
-        // The SDK adds these environment entries to an inherited ProcessBuilder. Start with a clean
-        // environment so the child cannot inherit the desktop session token or provider credentials.
-        ServerParameters params = ServerParameters.builder(command).args(args).build();
-        ImmutableList.Builder<String> arguments = ImmutableList.<String>builder().add("-i");
-        params.getEnv().forEach((key, value) -> arguments.add(key + "=" + value));
-        return ServerParameters.builder("/usr/bin/env").args(arguments.add(command).addAll(args).build()).build();
+        ProcessBuilder builder = new ProcessBuilder(ImmutableList.<String>builder().add(process.getCommand()).addAll(process.getArgs()).build())
+                .redirectError(ProcessBuilder.Redirect.DISCARD);
+        builder.environment().clear();
+        builder.environment().putAll(process.getEnv());
+        try {
+            return builder.start();
+        }
+        catch (IOException _) {
+            throw new IllegalStateException("Could not start the MCP server command");
+        }
     }
 
     private McpConnection modern(Optional<URI> uri, ServerParameters process, Supplier<Optional<String>> bearerToken)
     {
         McpClientTransport transport;
         Runnable close;
+        BooleanSupplier alive = () -> true;
         if (uri.isPresent()) {
             transport = HttpClientMcpTransport.builder(uri.orElseThrow()).jsonMapper(WIRE_JSON).connectTimeout(CONNECT_TIMEOUT).maxResponseSize(MAX_BYTES)
                     .requestCustomizer(McpHttpRequestCustomizer.fromSync((request, headers, context) ->
@@ -124,16 +136,25 @@ public class McpClientRuntime
             close = () -> {};
         }
         else {
-            StdioMcpClientTransport stdio = StdioMcpClientTransport.builder(process).jsonMapper(WIRE_JSON).inputMaxSize(MAX_BYTES).stderrConsumer(_ -> {}).start();
+            Process child = start(process);
+            StdioMcpClientTransport stdio = StdioMcpClientTransport.builder(child.getInputStream(), child.getOutputStream()).jsonMapper(WIRE_JSON).inputMaxSize(MAX_BYTES).start();
             transport = stdio;
-            close = stdio::close;
+            close = () -> {
+                try {
+                    stdio.close();
+                }
+                finally {
+                    child.destroy();
+                }
+            };
+            alive = child::isAlive;
         }
         try {
             McpSyncClient client = McpClient.sync(transport).jsonMapper(WIRE_JSON).roundTimeout(CONNECT_TIMEOUT).callTimeout(CALL_TIMEOUT).build();
             var capabilities = client.discover().capabilities();
             List<McpRemoteTool> tools = capabilities.tools() == null ? ImmutableList.of() : client.listTools().callTimeout(CONNECT_TIMEOUT).list().tools().stream()
                     .map(tool -> describe(tool.name(), tool.description(), tool.inputSchema())).toList();
-            return connection(tools, (name, arguments) -> client.tool(name).arguments(arguments).roundTimeout(CALL_TIMEOUT).call(), close, () -> true);
+            return connection(tools, (name, arguments) -> client.tool(name).arguments(arguments).roundTimeout(CALL_TIMEOUT).call(), close, alive);
         }
         catch (RuntimeException failure) {
             close.run();

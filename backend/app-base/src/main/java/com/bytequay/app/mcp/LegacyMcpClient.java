@@ -52,7 +52,17 @@ final class LegacyMcpClient
                     .build();
         }
         else {
-            StdioClientTransport stdio = new StdioClientTransport(process, WIRE_JSON, MAX_BYTES);
+            StdioClientTransport stdio = new StdioClientTransport(process, WIRE_JSON, MAX_BYTES)
+            {
+                // The SDK adds the server's variables to this builder; starting it empty keeps the backend's own environment out.
+                @Override
+                protected ProcessBuilder getProcessBuilder()
+                {
+                    ProcessBuilder builder = new ProcessBuilder();
+                    builder.environment().clear();
+                    return builder;
+                }
+            };
             stdio.setStdErrorHandler(_ -> {});
             transport = stdio;
             local = Optional.of(stdio);

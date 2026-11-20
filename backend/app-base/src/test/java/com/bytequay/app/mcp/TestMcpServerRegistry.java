@@ -20,6 +20,7 @@ import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.store.McpServerStore;
 import com.bytequay.core.store.WorkspaceStore;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -28,6 +29,7 @@ import org.mockito.MockMakers;
 
 import java.net.URI;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -45,6 +47,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -71,7 +74,7 @@ class TestMcpServerRegistry
     {
         Workspace workspace = mock(Workspace.class, withSettings().mockMaker(MockMakers.INLINE));
         when(workspaces.findById("work")).thenReturn(Optional.of(workspace));
-        when(runtime.connect(anyString(), anyString(), anyList(), ArgumentMatchers.<Supplier<Optional<String>>>any())).thenReturn(connection);
+        when(runtime.connect(anyString(), anyString(), anyList(), anyMap(), ArgumentMatchers.<Supplier<Optional<String>>>any())).thenReturn(connection);
         when(connection.tools()).thenReturn(ImmutableList.of(new McpRemoteTool("search", "Search docs", "{\"type\":\"object\"}")));
         when(connection.call("search", "{}")).thenReturn("result");
         when(connection.isOpen()).thenAnswer(_ -> open.get());
@@ -92,13 +95,13 @@ class TestMcpServerRegistry
         verify(connection, timeout(3000)).tools();
         assertThat(registry.list(Optional.empty())).filteredOn(row -> row.id().equals("second"))
                 .singleElement().extracting(McpServerView::status).isEqualTo(DISCONNECTED);
-        verify(runtime).connect(anyString(), anyString(), anyList(), ArgumentMatchers.<Supplier<Optional<String>>>any());
+        verify(runtime).connect(anyString(), anyString(), anyList(), anyMap(), ArgumentMatchers.<Supplier<Optional<String>>>any());
     }
 
     @Test
     void onlyConnectedAndSelectedToolsInTheRightRepositoryCanRun()
     {
-        String id = registry.save(Optional.empty(), config(false, ImmutableList.of("work")), Optional.empty()).getFirst().id();
+        String id = registry.save(Optional.empty(), config(false, ImmutableList.of("work")), Optional.empty(), Optional.empty()).getFirst().id();
         List<String> selected = ImmutableList.of(id);
         assertThat(registry.tools("work", selected)).isEmpty();
         assertThat(registry.connect(id).getFirst().status()).isEqualTo(CONNECTED);
@@ -112,9 +115,9 @@ class TestMcpServerRegistry
         assertThatThrownBy(() -> registry.call("work", ImmutableList.of(), id, "search", tool.revision(), "{}")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> registry.call("work", selected, id, "unknown", tool.revision(), "{}")).isInstanceOf(IllegalArgumentException.class);
 
-        registry.save(Optional.of(id), config(false, ImmutableList.of()), Optional.empty());
+        registry.save(Optional.of(id), config(false, ImmutableList.of()), Optional.empty(), Optional.empty());
         assertThat(registry.tools("work", selected)).isEmpty();
-        registry.save(Optional.of(id), config(true, ImmutableList.of()), Optional.empty());
+        registry.save(Optional.of(id), config(true, ImmutableList.of()), Optional.empty(), Optional.empty());
         assertThat(registry.tools("other", selected)).hasSize(1);
         assertThatThrownBy(() -> registry.call("work", selected, id, "search", tool.revision(), "{}")).isInstanceOf(IllegalArgumentException.class);
         McpToolOffer regranted = registry.tools("work", selected).getFirst();
@@ -126,7 +129,7 @@ class TestMcpServerRegistry
     @Test
     void aLostConnectionStopsOfferingToolsUntilRetried()
     {
-        String id = registry.save(Optional.empty(), config(true, ImmutableList.of()), Optional.empty()).getFirst().id();
+        String id = registry.save(Optional.empty(), config(true, ImmutableList.of()), Optional.empty(), Optional.empty()).getFirst().id();
         List<String> selected = ImmutableList.of(id);
         registry.connect(id);
         McpToolOffer tool = registry.tools("work", selected).getFirst();
@@ -159,7 +162,7 @@ class TestMcpServerRegistry
         when(store.list()).thenReturn(ImmutableList.of(new McpServerStore.Saved("docs", config, true, true)));
         when(store.credential("docs")).thenReturn(Optional.of("signed-in"));
         when(oauth.expire("signed-in")).thenReturn(Optional.of("expired"));
-        when(runtime.connect(anyString(), anyString(), anyList(), ArgumentMatchers.<Supplier<Optional<String>>>any()))
+        when(runtime.connect(anyString(), anyString(), anyList(), anyMap(), ArgumentMatchers.<Supplier<Optional<String>>>any()))
                 .thenThrow(new McpAuthenticationException("rejected")).thenReturn(connection);
         assertThat(registry.connect("docs").getFirst().status()).isEqualTo(CONNECTED);
         McpToolOffer tool = registry.tools("work", selected).getFirst();
@@ -175,14 +178,30 @@ class TestMcpServerRegistry
     }
 
     @Test
+    void aLocalServerKeepsItsEnvironmentAcrossCommandEdits()
+    {
+        String saved = "{\"DB_PASSWORD\":\"secret\"}";
+        Optional<Map<String, String>> environment = Optional.of(ImmutableMap.of("DB_PASSWORD", "secret"));
+        String id = registry.save(Optional.empty(), config(true, ImmutableList.of()), Optional.empty(), environment).getFirst().id();
+        verify(store).save(id, config(true, ImmutableList.of()), false, Optional.of(saved));
+        when(store.credential(id)).thenReturn(Optional.of(saved));
+        McpServerConfig edited = new McpServerConfig("Notes", Transport.STDIO, "notes-mcp", ImmutableList.of("--write"), Auth.NONE,
+                Optional.empty(), Optional.empty(), true, ImmutableList.of());
+        assertThat(registry.save(Optional.of(id), edited, Optional.empty(), Optional.empty()).getFirst().hasEnvironment()).isTrue();
+        verify(store).save(id, edited, false, Optional.of(saved));
+        registry.connect(id);
+        verify(runtime).connect(anyString(), anyString(), anyList(), eq(ImmutableMap.of("DB_PASSWORD", "secret")), ArgumentMatchers.<Supplier<Optional<String>>>any());
+    }
+
+    @Test
     void aFinishedCallReturnsItsResultAfterAccessChanges()
     {
-        String id = registry.save(Optional.empty(), config(true, ImmutableList.of()), Optional.empty()).getFirst().id();
+        String id = registry.save(Optional.empty(), config(true, ImmutableList.of()), Optional.empty(), Optional.empty()).getFirst().id();
         List<String> selected = ImmutableList.of(id);
         registry.connect(id);
         McpToolOffer tool = registry.tools("work", selected).getFirst();
         when(connection.call("search", "{}")).thenAnswer(_ -> {
-            registry.save(Optional.of(id), config(false, ImmutableList.of("work")), Optional.empty());
+            registry.save(Optional.of(id), config(false, ImmutableList.of("work")), Optional.empty(), Optional.empty());
             return "created";
         });
         assertThat(registry.call("work", selected, id, "search", tool.revision(), "{}")).isEqualTo("created");
@@ -194,7 +213,7 @@ class TestMcpServerRegistry
     {
         McpServerConfig config = new McpServerConfig("Docs", Transport.HTTP, "https://example.test/mcp", ImmutableList.of(),
                 Auth.OAUTH, Optional.of("client"), Optional.of(8765), true, ImmutableList.of());
-        String id = registry.save(Optional.empty(), config, Optional.empty()).getFirst().id();
+        String id = registry.save(Optional.empty(), config, Optional.empty(), Optional.empty()).getFirst().id();
         McpOAuth.Login login = mock(McpOAuth.Login.class, withSettings().mockMaker(MockMakers.INLINE));
         when(login.authorizationUrl()).thenReturn(URI.create("https://example.test/authorize"));
         when(oauth.start(any(), any(), eq(Optional.of(8765)), any())).thenReturn(login);
@@ -208,11 +227,11 @@ class TestMcpServerRegistry
 
         McpServerConfig bearer = new McpServerConfig("Token service", Transport.HTTP, "https://one.test/mcp", ImmutableList.of(),
                 Auth.BEARER, Optional.empty(), Optional.empty(), true, ImmutableList.of());
-        id = registry.save(Optional.empty(), bearer, Optional.of("secret")).getFirst().id();
+        id = registry.save(Optional.empty(), bearer, Optional.of("secret"), Optional.empty()).getFirst().id();
         when(store.credential(id)).thenReturn(Optional.of("secret"));
         McpServerConfig moved = new McpServerConfig("Token service", Transport.HTTP, "https://two.test/mcp", ImmutableList.of(),
                 Auth.BEARER, Optional.empty(), Optional.empty(), true, ImmutableList.of());
-        assertThat(registry.save(Optional.of(id), moved, Optional.empty()).getFirst().status()).isEqualTo(AUTH_REQUIRED);
+        assertThat(registry.save(Optional.of(id), moved, Optional.empty(), Optional.empty()).getFirst().status()).isEqualTo(AUTH_REQUIRED);
         verify(store).save(id, moved, false, Optional.empty());
     }
 
@@ -227,7 +246,7 @@ class TestMcpServerRegistry
             assertThat(release.await(3, TimeUnit.SECONDS)).isTrue();
             return ImmutableList.of();
         });
-        String id = registry.save(Optional.empty(), config(true, ImmutableList.of()), Optional.empty()).getFirst().id();
+        String id = registry.save(Optional.empty(), config(true, ImmutableList.of()), Optional.empty(), Optional.empty()).getFirst().id();
         CompletableFuture<List<McpServerView>> connecting = CompletableFuture.supplyAsync(() -> registry.connect(id));
         assertThat(began.await(3, TimeUnit.SECONDS)).isTrue();
         try {

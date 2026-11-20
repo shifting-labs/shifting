@@ -807,7 +807,9 @@ another create until the user reconciles the existing issue or ticket.
 
 The backend owns user-configured MCP servers, their connections, and tool discovery.
 SQLite stores each server's repository grants and encrypts its OAuth and bearer
-tokens. Electron opens the authorization URL in the system browser. The backend
+tokens and a local command's environment variables. A local command starts with
+only those variables and the system defaults, never the backend's environment.
+Electron opens the authorization URL in the system browser. The backend
 handles the OAuth callback and refresh. A task stores the IDs its user selected.
 On an interactive composer turn the shared tool catalog offers connected servers
 within that repository's grants as root-only host tools across Claude, Codex,

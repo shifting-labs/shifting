@@ -42,6 +42,18 @@ export function mcpArguments(text: string): string[] {
   return text.split('\n').map(line => line.trim()).filter(line => line !== '');
 }
 
+/** One NAME=value per line; the value may itself contain = signs. */
+export function mcpEnvironment(text: string): Record<string, string> {
+  const environment: Record<string, string> = {};
+  for (const line of text.split('\n').map(entry => entry.trim()).filter(entry => entry !== '')) {
+    const split = line.indexOf('=');
+    const name = line.slice(0, split);
+    if (split < 1 || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) throw new Error(`Enter "${line.slice(0, 40)}" as NAME=value.`);
+    environment[name] = line.slice(split + 1);
+  }
+  return environment;
+}
+
 function strings(value: unknown, field: string) {
   return list(value, field).map(item => text(item, field));
 }
@@ -54,7 +66,7 @@ export function parseMcpServers(value: unknown): McpServerDto[] {
       transport: oneOf(row.transport, ['HTTP', 'STDIO'] as const, 'transport'), args: strings(row.args, 'args'),
       auth: oneOf(row.auth, ['NONE', 'BEARER', 'OAUTH'] as const, 'authentication'), clientId: optionalText(row.clientId, 'client ID'),
       callbackPort: optionalCount(row.callbackPort, 'callback port'),
-      allRepositories: flag(row.allRepositories, 'all repositories'), workspaceIds: strings(row.workspaceIds, 'workspaces'),
+      hasEnvironment: flag(row.hasEnvironment, 'saved environment'), allRepositories: flag(row.allRepositories, 'all repositories'), workspaceIds: strings(row.workspaceIds, 'workspaces'),
       status: oneOf(row.status, ['CONNECTED', 'DISCONNECTED', 'AUTH_REQUIRED', 'AUTHENTICATING', 'CONNECTING', 'ERROR'] as const, 'status'),
       tools: strings(row.tools, 'tools'), error: optionalText(row.error, 'error'),
     };

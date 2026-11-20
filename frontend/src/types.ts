@@ -742,10 +742,12 @@ export type McpServerConfig = {
   allRepositories: boolean;
   workspaceIds: string[];
 };
-export type McpServerInput = McpServerConfig & { token?: string };
+export type McpServerInput = McpServerConfig & { token?: string; environment?: Record<string, string> };
 export type McpServerAction = 'connect' | 'disconnect' | 'sign-out';
 export type McpServerDto = McpServerConfig & {
   id: string;
+  /** A local command has saved environment variables, whose values never come back. */
+  hasEnvironment: boolean;
   status: 'CONNECTED' | 'DISCONNECTED' | 'AUTH_REQUIRED' | 'AUTHENTICATING' | 'ERROR' | 'CONNECTING';
   tools: string[];
   error: string | null;

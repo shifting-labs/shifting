@@ -97,8 +97,9 @@
               <li>For a remote server, enter its Streamable HTTP URL and choose browser sign-in, a bearer token,
                 or no authentication. For an application your administrator registered, enter its client ID
                 and, if it allows only one redirect address, a callback port; Settings shows the address to
-                register. For a local server, enter the executable and one argument per line.
-                Connecting starts the command on your Mac.</li>
+                register. For a local server, enter the executable and one argument per line, and put
+                credentials such as a password in environment variables, one <code>NAME=value</code> per line.
+                They are saved encrypted and passed only to that command. Connecting starts the command on your Mac.</li>
               <li>Choose <strong>All repositories</strong> or <strong>Selected repositories</strong>.
                 An empty selection keeps the server private to Settings. Save the server, then choose
                 <strong>Authenticate</strong> or <strong>Connect</strong> when prompted.</li>
