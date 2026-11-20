@@ -48,7 +48,7 @@ class TestAgentSessionPolicy
 {
     @ParameterizedTest
     @ValueSource(ints = {1, 3})
-    void codexThreadOffersSelectedMcpToolsOnlyOnUserTurns(int contractVersion, @TempDir Path root)
+    void selectedMcpToolsStayInTheSessionForFollowUpTurns(int contractVersion, @TempDir Path root)
     {
         Tool search = Tool.withSchema("mcp_search", "Search the selected server", "{\"type\":\"object\"}", _ -> "ok");
         TaskToolCatalog.SessionTools selectedTools = new TaskToolCatalog.SessionTools(ImmutableList.of(search), "Use the selected server.");
@@ -77,8 +77,8 @@ class TestAgentSessionPolicy
             AgentTurn generated = AgentTurn.accepted(TurnId.random(), id, "generated", settings, Instant.EPOCH)
                     .withDevelopmentOrigin(new DevelopmentTurnOrigin(kind, user.id()));
             AgentSessionContext context = policy.context(selected, generated, approvals);
-            assertThat(context.sessionTools()).as("tools for %s", kind).doesNotContain(search);
-            assertThat(context.scope().noSubagents()).as("legacy MCP isolation for %s", kind).isFalse();
+            // The tools refuse to run in these turns; keeping them keeps the session the user's turn opened.
+            assertThat(TaskSessions.plan(context, ImmutableMap.of()).key()).as("session for %s", kind).isEqualTo(TaskSessions.plan(composer, ImmutableMap.of()).key());
         }
     }
 }

@@ -811,10 +811,13 @@ tokens and a local command's environment variables. A local command starts with
 only those variables and the system defaults, never the backend's environment.
 Electron opens the authorization URL in the system browser. The backend
 handles the OAuth callback and refresh. A task stores the IDs its user selected.
-On an interactive composer turn the shared tool catalog offers connected servers
-within that repository's grants as root-only host tools across Claude, Codex,
-and DeepSeek. Each call requires a one-time approval. Before dispatch the backend
-checks the current task selection, repository grant, and connection revision.
+In an interactive task the shared tool catalog offers connected servers within
+that repository's grants as root-only host tools across Claude, Codex, and
+DeepSeek, and names selected servers that have no tools yet. Calls run only in
+turns the user sends, never in ByteQuay's follow-up turns such as a commit or a
+draft pull request, and each requires a one-time approval. Before dispatch the
+backend checks the current task selection, repository grant, and connection
+revision.
 
 Google Apps uses the installed Workspace extension's local MCP server. The
 backend owns bounded read and explicit mail-write processes. Account metadata

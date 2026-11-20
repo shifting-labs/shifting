@@ -15,12 +15,17 @@ package com.bytequay.app.agent;
 
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskDefaults;
+import com.bytequay.agent.core.AgentTurn;
+import com.bytequay.agent.core.AgentTurnSettings;
+import com.bytequay.agent.core.DevelopmentTurnOrigin;
 import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskToolCatalog;
 import com.bytequay.agent.core.TaskWorktree;
 import com.bytequay.agent.core.TitleSource;
+import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.store.AgentTaskStore;
+import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
@@ -40,6 +45,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -49,7 +55,9 @@ import static com.bytequay.agent.spi.ProviderApprovalRequest.Decision.ALLOW_ONCE
 import static com.bytequay.agent.spi.ProviderApprovalRequest.Decision.DENY;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -62,7 +70,16 @@ class TestTaskMcpTools
     private static final AgentPermissionScope ATTENDED = new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false);
     private final AgentTaskStore tasks = mock(AgentTaskStore.class);
     private final McpServerRegistry servers = mock(McpServerRegistry.class);
-    private final TaskToolCatalog catalog = TaskToolCatalog.builder().mcpTools(new TaskMcpTools(tasks, servers)::forTask).build();
+    private final AgentTurnStore turns = mock(AgentTurnStore.class);
+    private final TaskToolCatalog catalog = TaskToolCatalog.builder().mcpTools(new TaskMcpTools(tasks, turns, servers)::forTask).build();
+    private final AgentTurnSettings settings = new AgentTurnSettings(Optional.empty(), Optional.empty(), AgentPermissionPolicy.AUTO, Duration.ZERO, ImmutableList.of(),
+            Optional.empty(), Optional.empty());
+    private final AgentTurn userTurn = AgentTurn.accepted(TurnId.random(), TaskId.random(), "user", settings, Instant.EPOCH);
+
+    TestTaskMcpTools()
+    {
+        when(turns.findActive(any())).thenReturn(Optional.of(userTurn));
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"claude", "codex", "deepseek-key-test"})
@@ -106,6 +123,21 @@ class TestTaskMcpTools
         Tool stale = catalog.forSession(task, ATTENDED, deselectThenApprove).tools().getFirst();
         assertThatThrownBy(() -> stale.call("{}")).hasMessageContaining("Selection revoked");
         verify(servers).call(WORKSPACE, cleared, "server", SEARCH.name(), "rev", "{}");
+    }
+
+    @Test
+    void followUpTurnsCannotCallTheUsersServers()
+    {
+        AgentTask task = task("codex");
+        when(servers.tools(WORKSPACE, SELECTED)).thenReturn(ImmutableList.of(SEARCH));
+        AgentTurn draft = AgentTurn.accepted(TurnId.random(), task.id(), "draft", settings, Instant.EPOCH)
+                .withDevelopmentOrigin(new DevelopmentTurnOrigin(DevelopmentTurnOrigin.Kind.CREATE_DRAFT_PR, userTurn.id()));
+        when(turns.findActive(task.id())).thenReturn(Optional.of(draft));
+        AgentApprovalHandler approvals = mock(AgentApprovalHandler.class);
+        Tool tool = catalog.forSession(task, ATTENDED, approvals).tools().getFirst();
+        assertThatThrownBy(() -> tool.call("{}")).hasMessage("MCP tools run only in turns the user sends");
+        verifyNoInteractions(approvals);
+        verify(servers, never()).call(any(), any(), any(), any(), any(), any());
     }
 
     @Test

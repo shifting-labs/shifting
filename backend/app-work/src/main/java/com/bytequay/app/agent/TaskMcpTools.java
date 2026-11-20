@@ -17,6 +17,7 @@ import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.TaskToolCatalog;
 import com.bytequay.agent.core.TaskToolCatalog.SessionTools;
 import com.bytequay.agent.core.store.AgentTaskStore;
+import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.app.mcp.McpServerRegistry;
 import com.bytequay.app.mcp.McpServerView.Status;
@@ -33,6 +34,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static com.bytequay.app.utils.ContextText.cut;
+import static com.google.common.base.Preconditions.checkState;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.joining;
@@ -44,11 +46,13 @@ class TaskMcpTools
             Status.CONNECTING, "still connecting", Status.DISCONNECTED, "disconnected", Status.ERROR, "failed to connect");
 
     private final AgentTaskStore tasks;
+    private final AgentTurnStore turns;
     private final McpServerRegistry servers;
 
-    TaskMcpTools(AgentTaskStore tasks, McpServerRegistry servers)
+    TaskMcpTools(AgentTaskStore tasks, AgentTurnStore turns, McpServerRegistry servers)
     {
         this.tasks = requireNonNull(tasks, "tasks is null");
+        this.turns = requireNonNull(turns, "turns is null");
         this.servers = requireNonNull(servers, "servers is null");
     }
 
@@ -80,6 +84,8 @@ class TaskMcpTools
         String title = offer.serverName() + " · " + offer.name();
         String name = providerName(offer);
         return Tool.withSchema(name, title + ". " + offer.description(), offer.inputSchema(), arguments -> {
+            // A follow-up turn such as a commit or draft pull request may publish what it reads, so the user's servers stay out of it.
+            checkState(turns.findActive(task.id()).filter(turn -> turn.developmentOrigin().isEmpty()).isPresent(), "MCP tools run only in turns the user sends");
             if (!TaskToolCatalog.approveMcpCall(approvals, title, arguments, name)) {
                 throw new IllegalStateException("MCP tool call was not approved");
             }

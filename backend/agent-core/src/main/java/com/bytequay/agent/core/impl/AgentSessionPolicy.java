@@ -85,7 +85,6 @@ final class AgentSessionPolicy
     AgentSessionContext context(AgentTask task, AgentTurn turn, AgentApprovalHandler approvals)
     {
         AgentTurnSettings settings = turn.settings().orElseThrow();
-        boolean composerTurn = task.interactive() && turn.developmentOrigin().isEmpty();
         // A CI repair writes its development task's checkout; branch admission keeps the two from writing at once.
         SessionAccess access = task.taskWorktree().isPresent() && !task.ownsWorktree() && settings.permissionPolicy() != AgentPermissionPolicy.CI_AUTOFIX
                 ? SessionAccess.REVIEW_READ_ONLY : SessionAccess.FULL;
@@ -95,7 +94,7 @@ final class AgentSessionPolicy
         boolean network = full && !cherryPick;
         boolean review = taskTools.review(taskId);
         // Older Codex threads can receive new root-only tools through their shared MCP endpoint only while running without children.
-        boolean legacyMcp = !task.laneId().usesClaude() && composerTurn && !task.defaults().mcpServerIds().isEmpty()
+        boolean legacyMcp = !task.laneId().usesClaude() && task.interactive() && !task.defaults().mcpServerIds().isEmpty()
                 && full && !review && settings.permissionPolicy() == AgentPermissionPolicy.AUTO
                 && task.sessionReference().stream().anyMatch(reference -> reference.contractVersion() == 1);
         AgentPermissionScope base = new AgentPermissionScope(settings.permissionPolicy(), access, review, full && taskTools.issueBound(taskId));
@@ -128,7 +127,8 @@ final class AgentSessionPolicy
                 .withCommits(full && !review)
                 // A private review's experiments each ask before they change the checkout.
                 .withApproveEveryEdit(review));
-        TaskToolCatalog.SessionTools offered = composerTurn ? taskTools.forSession(task, scope, approvals) : taskTools.forSession(taskId, scope, approvals);
+        // ByteQuay's own follow-up turns get the same tools, so they keep the user's session; selected MCP tools refuse to run in them.
+        TaskToolCatalog.SessionTools offered = taskTools.forSession(task, scope, approvals);
         // App Server cannot add a root-only tool to a Codex conversation that started without one; it waits for the next conversation.
         // A session whose subagents only read resumes such a conversation alone instead, so its root-only tools stay.
         boolean rootTools = legacyMcp || task.laneId().usesClaude() || scope.readOnlySubagents()
