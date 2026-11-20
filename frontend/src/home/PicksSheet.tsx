@@ -92,7 +92,7 @@ export default function PicksSheet({ onClose, onChanged }: { onClose: () => void
         </div>
         {error !== null && <div className="picks-sheet__error" role="alert"><TriangleAlert size={13} aria-hidden="true" />{error}</div>}
         <div className="picks-sheet__group">
-          <span className="picks-sheet__name">Four reasons · up to 5 a day</span>
+          <span className="picks-sheet__name">Four reasons · up to 5 open at once</span>
           {(Object.keys(REASONS) as PickReason[]).map(reason => {
             const off = picks !== null && !picks.personalized && (reason === 'focus' || reason === 'explore');
             return (

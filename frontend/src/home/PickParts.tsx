@@ -18,7 +18,7 @@ import type { AgendaItemDto, PickReason } from '../types';
 export const REASONS: Record<PickReason, { label: string; icon: LucideIcon; phrase: string; tip: string }> = {
   asked: { label: 'Asked', icon: AtSign, phrase: 'Someone waits on you', tip: 'Asked of you: someone waits on your review or answer.' },
   unfinished: { label: 'Unfinished', icon: Flag, phrase: 'Yours, close to done', tip: 'Unfinished: your own work, a step or two from done.' },
-  focus: { label: 'Focus', icon: Focus, phrase: 'Your busiest area', tip: 'Your focus: the next piece of work in the area you are busiest in.' },
+  focus: { label: 'Focus', icon: Focus, phrase: 'Your areas', tip: 'Your focus: work by others in the areas you have been busy in lately.' },
   explore: { label: 'Explore', icon: Compass, phrase: 'Small, next door, once a day',
     tip: 'Explore: a small item in a neighboring area. At most one a day, always beside familiar work.' },
 };
