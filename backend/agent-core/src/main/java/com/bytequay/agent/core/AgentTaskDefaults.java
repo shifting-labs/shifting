@@ -15,6 +15,8 @@ package com.bytequay.agent.core;
 
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import com.google.common.collect.ImmutableList;
 
 import java.util.List;
@@ -32,7 +34,8 @@ public record AgentTaskDefaults(
         Optional<String> serviceTier,
         Optional<DevelopmentAutomation> developmentAutomation,
         Optional<AgentLaneId> laneId,
-        List<String> mcpServerIds)
+        // Defaults saved before MCP servers could be chosen have no list, and app settings read them without a rule for missing lists.
+        @JsonSetter(nulls = Nulls.AS_EMPTY) List<String> mcpServerIds)
 {
     public AgentTaskDefaults(Optional<String> model, Optional<String> effort, AgentPermissionPolicy permissionPolicy, Optional<String> serviceTier,
             Optional<DevelopmentAutomation> developmentAutomation, Optional<AgentLaneId> laneId)
