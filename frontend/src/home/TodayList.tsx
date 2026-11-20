@@ -16,11 +16,14 @@ import {
   AlarmClock, ArrowUpRight, Check, CircleCheck, CircleHelp, CircleMinus, CirclePause, Compass, CornerDownRight, Eye, GitMerge, GitPullRequestArrow, Hourglass, Info, Lightbulb,
   LoaderCircle, MessageSquareReply, Play, RefreshCw, TriangleAlert, Undo2, UserRoundCheck, type LucideIcon,
 } from 'lucide-react';
+import { useRunningTasks } from '../agents/RunningTasks';
 import { StoryButton, storyOf } from '../artifacts/StoryButton';
-import { SubjectIcon } from '../assistant/Cards';
+import { StatePill, SubjectIcon } from '../assistant/Cards';
 import { IconButton } from '../cards/Card';
 import { zoomReference } from '../githubReference';
 import { errorMessage } from '../errorMessage';
+import type { AgentReviewDto } from '../pulls/agent-review/contracts';
+import { reviewRunning, reviewStatus } from '../pulls/agent-review/model';
 import type { AgendaAction, AgendaDto, AgendaItemDto, AgendaTargetDto, EventReadDto, KeptLessonDto, PickReason, StoryLinkDto } from '../types';
 import { workspaceAgentTaskRoute, workspaceReviewTaskRoute } from '../workspaces/model';
 import { areaFolder, calendarFact, dayText, doneText, handled, pickKey, shortKey, showsToday, waitedText, type TodayScope } from './today';
@@ -48,6 +51,17 @@ export const ACTION_LABELS: Record<AgendaAction, string> = {
 
 /** The kinds of item a pick's Start begins a task for, as the item's own Start button does. */
 const STARTS: readonly AgendaTargetDto['kind'][] = ['WORK', 'ISSUE', 'JIRA'];
+
+/**
+ * Starts the agent review of a pick's pull request, as the pull request's own Review does: a new review, or the open one, which runs again
+ * on commits pushed since its last run.
+ */
+async function reviewPull(workspaceId: string, repo: string, number: number): Promise<AgentReviewDto> {
+  const review = await window.bridge.startAgentReview(workspaceId, repo, number);
+  return !reviewRunning(review) && reviewStatus(review).status === 'newcommits' ? window.bridge.updateAgentReview(review.id) : review;
+}
+
+const reviewTarget = (workspaceId: string, id: string): AgendaTargetDto => ({ kind: 'REVIEW', workspaceId, repo: null, number: null, id, connectionId: null, cloudId: null });
 
 /** From this window width a Home's Today sits in its own column on the right; below it, Today joins the main column. */
 const WIDE_QUERY = '(min-width: 1440px)';
@@ -202,12 +216,37 @@ export function PickCard({ item, scope, now, after, label, lesson, read, focused
   const [starting, setStarting] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [rerunning, setRerunning] = useState(false);
+  // The review this card started, until the running list shows it.
+  const [started, setStarted] = useState<string | null>(null);
+  const tasks = useRunningTasks();
   const reason = REASONS[item.reason];
   const key = pickKey(item.target, scope, item.where);
   const waited = item.reason === 'asked' && item.at !== null ? waitedText(item.at, now) : null;
   const starts = item.action === 'start' && STARTS.includes(item.target.kind);
-  const { repo, number } = item.target;
+  const { repo, number, workspaceId } = item.target;
   const reruns = item.action === 'rerun' && repo !== null && number !== null;
+  // Review starts the agent review where the pull request's workspace can run one; elsewhere it opens the pull request.
+  const reviews = (item.action === 'review' || item.action === 're_review') && item.target.kind === 'PULL' && repo !== null && number !== null && workspaceId !== null;
+  // Work on the pull request, such as its agent review, turns the card amber until it ends.
+  const task = item.target.kind === 'PULL' && repo !== null && number !== null
+    ? tasks.find(each => (each.status === 'RUNNING' || each.status === 'WAITING') && each.pullRequestNumber === number && each.repository.toLowerCase() === repo.toLowerCase())
+    : undefined;
+  // Once the running list shows the started review at work, the list leads; a review it never shows, such as one that failed at once, lets go
+  // after half a minute.
+  const listed = started !== null && task?.kind === 'REVIEW' && task.targetId === started;
+  useEffect(() => {
+    if (started === null) return;
+    if (listed) {
+      setStarted(null);
+      return;
+    }
+    const timer = window.setTimeout(() => setStarted(null), 30_000);
+    return () => window.clearTimeout(timer);
+  }, [started, listed]);
+  const reviewId = task?.kind === 'REVIEW' ? task.targetId : started;
+  const working = task !== undefined || started !== null;
+  const state = task?.status === 'WAITING' ? 'Needs you' : task === undefined || task.kind === 'REVIEW' ? 'Reviewing' : 'Working';
+  const opensReview = reviews && reviewId !== null;
   // The button opens a change to merge or a draft to mark ready, so it says Open rather than a step it does not take.
   const action: AgendaAction = item.action === 'merge' || item.action === 'mark_ready' ? 'open' : item.action;
   const Primary = ACTION_ICONS[action];
@@ -218,12 +257,18 @@ export function PickCard({ item, scope, now, after, label, lesson, read, focused
     void window.bridge.openedPick(item.ref).catch(() => undefined);
     onOpen(item.target);
   };
-  const run = (step: () => Promise<unknown>, done?: () => void) => {
+  const run = <T,>(step: () => Promise<T>, done?: (value: T) => void) => {
     setStarting(true);
     setRefusal(null);
     void step().then(done).catch((cause: unknown) => setRefusal(errorMessage(cause))).finally(() => setStarting(false));
   };
   const primary = () => {
+    if (reviews) {
+      if (reviewId !== null) onOpen(reviewTarget(workspaceId, reviewId));
+      // A review with nothing new to run opens instead, showing where it stands.
+      else run(() => reviewPull(workspaceId, repo, number), review => reviewRunning(review) ? setStarted(review.id) : onOpen(reviewTarget(workspaceId, review.id)));
+      return;
+    }
     if (reruns) {
       const route = item.target.accountId != null ? { accountId: item.target.accountId } : item.target.workspaceId ?? undefined;
       run(() => window.bridge.rerunFailedPrChecks(repo, number, route), () => setRerunning(true));
@@ -248,8 +293,8 @@ export function PickCard({ item, scope, now, after, label, lesson, read, focused
           <span className="today-pick__label-note">{sameArea ? `same area as ${afterKey}` : `after ${afterKey}`}</span>
         </div>
       )}
-      <div className={`assistant-card is-pick${item.reason === 'explore' ? ' is-explore' : ''}${focused ? ' is-opened' : ''}`} data-pick={item.ref}>
-        <ReasonTile reason={item.reason} running={rerunning ? 'Its checks are rerunning.' : item.running} />
+      <div className={`assistant-card is-pick${item.reason === 'explore' ? ' is-explore' : ''}${working ? ' is-working' : ''}${focused ? ' is-opened' : ''}`} data-pick={item.ref}>
+        <ReasonTile reason={item.reason} running={task?.status === 'WAITING' ? undefined : working ? state : rerunning ? 'Its checks are rerunning.' : item.running} />
         <div className="assistant-card__main">
           <button type="button" className="pick-open" title={item.title} onClick={open}><span className="assistant-card__verdict pick-title">{item.title}</span></button>
           <div className="assistant-card__line">
@@ -261,6 +306,7 @@ export function PickCard({ item, scope, now, after, label, lesson, read, focused
         </div>
         <div className="assistant-card__side">
           <span className="assistant-card__right">
+            {working && <StatePill text={state} />}
             {waited !== null && <span className="pick-waited" title={`Waiting on you for ${waited}`}><Hourglass size={12} aria-hidden="true" />{waited}</span>}
             {item.size !== null && <SizeMark size={item.size} />}
           </span>
@@ -282,9 +328,16 @@ export function PickCard({ item, scope, now, after, label, lesson, read, focused
             </div>
           )}
           <div className="pick-actions">
-            <button type="button" className="assistant-button is-primary" disabled={starting || rerunning} title={`${ACTION_LABELS[action]} ${key}`} onClick={primary}>
-              {starting ? <LoaderCircle size={13} className="pick-spin" aria-hidden="true" /> : <Primary size={13} aria-hidden="true" />}{ACTION_LABELS[action]}
+            <button type="button" className="assistant-button is-primary" disabled={starting || rerunning} onClick={primary}
+              title={opensReview ? `Open the review task of ${key}` : reviews ? `Start a review task for ${key}` : `${ACTION_LABELS[action]} ${key}`}>
+              {starting ? <LoaderCircle size={13} className="pick-spin" aria-hidden="true" /> : opensReview ? <ArrowUpRight size={13} aria-hidden="true" /> : <Primary size={13} aria-hidden="true" />}
+              {opensReview ? 'Open review' : ACTION_LABELS[action]}
             </button>
+            {(reviews || reruns) && (
+              <button type="button" className="assistant-button" title={`Open ${key}`} onClick={open}>
+                <ArrowUpRight size={13} aria-hidden="true" />Open PR
+              </button>
+            )}
             {label === undefined && (
               <button type="button" className="assistant-button" title="Set aside until tomorrow; it keeps its place" onClick={() => onMark(item.ref, 'TOMORROW')}>
                 <AlarmClock size={13} aria-hidden="true" />Tomorrow

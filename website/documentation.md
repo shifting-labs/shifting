@@ -220,11 +220,14 @@ list uses no model. It never writes to GitHub or starts work on its own.
 - Up to five picks, fewer on a busy calendar day, and only asks on a day off.
 - A pick's title, its number and its button open the item; **Start** starts
   suggested work with your saved automation, and **Rerun checks** reruns failed
-  checks when you have write access. A pick's tile spins while its checks,
-  CI Autofix or a task work on it, and a paused CI Autofix says what it waits
-  for. **Tomorrow** sets a pick aside; **Less like this** shows
-  fewer like it. **Got it** clears an ask with no reward and no penalty, until
-  something newer happens on it.
+  checks when you have write access. On a pull request in a watched repository,
+  **Review** and **Re-review** start ByteQuay's review of it, and **Open PR**
+  opens it. While a review or another task works on a pick, the card turns
+  yellow and says what runs; during a review, its button opens it. A pick's
+  tile spins while its checks, CI Autofix or a task work on it, and a paused
+  CI Autofix says what it waits for. **Tomorrow** sets a pick aside; **Less
+  like this** shows fewer like it. **Got it** clears an ask with no reward and
+  no penalty, until something newer happens on it.
 - ByteQuay reads what is new on a pick and says what is happening and why it
   needs you, instead of only who mentioned you: the newest comments, a review
   request (what the change does and how big it is), commits after your review

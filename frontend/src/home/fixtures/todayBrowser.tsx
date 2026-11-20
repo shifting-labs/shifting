@@ -16,11 +16,15 @@ import { createRoot } from 'react-dom/client';
 import '../../index.css';
 import AttentionList from '../AttentionList';
 import { pullRequestItem, type AttentionItem } from '../attention';
+import type { RunningTask } from '../../agents/runningTaskModel';
+import type { AgentReviewDto } from '../../pulls/agent-review/contracts';
+import { reviewFixture, runningReviewFixture } from '../../pulls/agent-review/fixtures/review';
 import { pr } from '../../pulls/fixtures/pullRequest';
 import TodayList from '../TodayList';
 import { todayKeys, type TodayScope } from '../today';
 import type { TodayAgenda } from '../useTodayAgenda';
 import type { AgendaDto, AgendaItemDto, AgendaTargetDto, PicksDto } from '../../types';
+import { workspaceReviewTaskRoute } from '../../workspaces/model';
 import { element, runScenarios, button as findButton } from '../../fixtures/harness';
 
 function assert(condition: boolean, message: string): void {
@@ -129,8 +133,10 @@ async function picksAreCardsThatFit(): Promise<void> {
     const subjects = shown.map(card => card.querySelector('.assistant-card__line [role="img"]')?.getAttribute('aria-label'));
     assert(JSON.stringify(subjects) === '["Open pull request","Open pull request","Open pull request","Draft pull request","Work item"]'
       && shown[3].querySelector('.agt-pr-icon.is-draft') !== null, `Each pick's line opens with what it is and, for a pull request, its state: ${JSON.stringify(subjects)}`);
-    const opened = zoomed(() => button(shown[0], 'Re-review').click());
-    assert(JSON.stringify(opened) === JSON.stringify([{ kind: 'pull', repo: 'owner/repo', number: 34, workspaceId: 'ws1' }]), `The primary step opens the pull request: ${JSON.stringify(opened)}`);
+    assert(shown.map(card => [...card.querySelectorAll('button')].some(each => each.textContent === 'Open PR')).join() === 'true,false,true,true,false',
+      'Only a pick whose button acts in place, such as Review, also offers Open PR');
+    const opened = zoomed(() => button(shown[0], 'Open PR').click());
+    assert(JSON.stringify(opened) === JSON.stringify([{ kind: 'pull', repo: 'owner/repo', number: 34, workspaceId: 'ws1' }]), `Open PR opens the pull request: ${JSON.stringify(opened)}`);
     assert(view.marks.length === 0 && view.starts.length === 0, 'Opening marks and starts nothing');
     assert(JSON.stringify(view.opened) === JSON.stringify([ITEMS[0].ref]), `Opening tells the picks which one, once: ${JSON.stringify(view.opened)}`);
 
@@ -342,10 +348,75 @@ async function rerunsChecksAndOpensFromItsTitle(): Promise<void> {
   finally { view.dispose(); }
 }
 
+const reviewOf34 = (overrides: Partial<AgentReviewDto> = {}): AgentReviewDto =>
+  reviewFixture({ ...overrides, id: 'review-34', workspaceId: 'ws1', repo: 'owner/repo', number: 34 });
+
+const reviewTask = (status: RunningTask['status']): RunningTask => ({ id: 'task-review-34', workspaceId: 'ws1', title: ITEMS[0].title, repository: 'owner/repo',
+  kind: 'REVIEW', targetId: 'review-34', status, startedAt: new Date().toISOString(), expiresAt: status === 'RUNNING' ? null : new Date(Date.now() + 60_000).toISOString(),
+  pullRequestNumber: 34, branch: null });
+
+/** Review starts the agent review from the card, which works in amber until it ends; an open review behind new commits runs again on them. */
+async function reviewStartsFromItsPick(): Promise<void> {
+  const previous = (window as unknown as { bridge: Record<string, unknown> }).bridge;
+  const started: unknown[][] = [];
+  const updated: string[] = [];
+  let answer = reviewOf34(runningReviewFixture());
+  let running: RunningTask[] = [];
+  (window as unknown as { bridge: Record<string, unknown> }).bridge = { ...previous, listRunningTasks: async () => running,
+    startAgentReview: async (...args: unknown[]) => { started.push(args); return answer; },
+    updateAgentReview: async (id: string) => { updated.push(id); return reviewOf34(runningReviewFixture()); } };
+  const view = mount('global');
+  const hash = window.location.hash;
+  const reread = async () => { window.dispatchEvent(new Event('focus')); await settle(); };
+  try {
+    const card = () => cards(view.host)[0];
+    const plain = getComputedStyle(card()).backgroundColor;
+    button(card(), 'Re-review').click();
+    await settle();
+    assert(JSON.stringify(started) === JSON.stringify([['ws1', 'owner/repo', 34]]) && updated.length === 0, `Re-review starts the review of its pull request: ${JSON.stringify(started)}`);
+    assert(card().classList.contains('is-working') && card().querySelector('.assistant-state')?.textContent === 'Reviewing'
+      && card().querySelector('.pick-tile .pick-spin') !== null && getComputedStyle(card()).backgroundColor !== plain,
+      `The card works at once: amber, a Reviewing pill and a spinning tile: ${card().className}`);
+
+    running = [reviewTask('RUNNING')];
+    await reread();
+    assert(card().classList.contains('is-working'), 'The running list takes over from the click');
+    button(card(), 'Open review').click();
+    assert(window.location.hash.replace(/^#/, '') === workspaceReviewTaskRoute('ws1', 'review-34').replace(/^#/, ''), `Open review opens the running review: ${window.location.hash}`);
+
+    running = [reviewTask('COMPLETED')];
+    await reread();
+    assert(!card().classList.contains('is-working') && card().querySelector('.assistant-state') === null && card().textContent?.includes('Re-review') === true,
+      'Once its review ends, the card is a pick again');
+
+    answer = reviewOf34({ observedHeadSha: 'e'.repeat(40) });
+    button(card(), 'Re-review').click();
+    await settle();
+    assert(JSON.stringify(updated) === '["review-34"]' && card().classList.contains('is-working'), `An open review behind new commits runs again on them: ${JSON.stringify(updated)}`);
+    running = [reviewTask('RUNNING')];
+    await reread();
+    running = [reviewTask('COMPLETED')];
+    await reread();
+
+    window.location.hash = hash;
+    answer = reviewOf34();
+    button(card(), 'Re-review').click();
+    await settle();
+    assert(window.location.hash.replace(/^#/, '') === workspaceReviewTaskRoute('ws1', 'review-34').replace(/^#/, '') && !card().classList.contains('is-working'),
+      `With nothing new to review, Re-review opens the finished review: ${window.location.hash}`);
+  }
+  finally {
+    view.dispose();
+    window.location.hash = hash;
+    (window as unknown as { bridge: Record<string, unknown> }).bridge = previous;
+  }
+}
+
 export async function run(): Promise<{ name: string; error?: string }[]> {
   return runScenarios([['picks are cards that fit', picksAreCardsThatFit], ['marks without opening', marksWithoutOpening],
     ['starts work from its pick', startsWorkFromItsPick], ['Up next and All caught up', upNextAndCaughtUp], ['the sheet changes the picks', sheetChangesThePicks],
-    ['keeps, edits and discards the drafted lesson', keepsEditsAndDiscardsTheDraftedLesson], ['reruns checks and opens from its title', rerunsChecksAndOpensFromItsTitle]]);
+    ['keeps, edits and discards the drafted lesson', keepsEditsAndDiscardsTheDraftedLesson], ['reruns checks and opens from its title', rerunsChecksAndOpensFromItsTitle],
+    ['review starts from its pick', reviewStartsFromItsPick]]);
 }
 
 let preview: Mounted | null = null;
@@ -355,6 +426,9 @@ export async function showPreview(scope: TodayScope, keyOpen: boolean): Promise<
   preview?.dispose();
   document.body.style.margin = '0';
   document.body.style.background = 'var(--bg)';
+  // One pick is under review, so the amber working card shows beside the others.
+  const bridge = window as unknown as { bridge: Record<string, unknown> };
+  bridge.bridge = { ...bridge.bridge, listRunningTasks: async () => [{ ...reviewTask('RUNNING'), targetId: 'review-41', title: ITEMS[2].title, pullRequestNumber: 41 }] };
   // The global Today shows the lessons: a draft on a fresh finish, and the kept lesson on a storage pick.
   preview = mount(scope, scope === 'global' ? LESSONS() : AGENDA);
   if (keyOpen) flushSync(() => preview === null ? undefined : button(preview.host, 'Key').click());

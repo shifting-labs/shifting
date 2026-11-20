@@ -205,6 +205,12 @@
 /* An explore pick is a step to the side: its card and tile are dashed. */
 .assistant-card.is-explore { border-style: dashed; }
 
+/* Work on the pick, such as its agent review, turns the card yellow until it ends; the pill says what runs. */
+.assistant-card.is-pick.is-working {
+  border-color: color-mix(in oklab, var(--assistant-gold) 50%, var(--assistant-line));
+  background: var(--bg-warning);
+}
+
 .pick-title {
   display: -webkit-box;
   overflow: hidden;
