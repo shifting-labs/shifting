@@ -24,6 +24,8 @@ import com.bytequay.agent.core.store.AgentApprovalStore;
 import com.bytequay.agent.core.store.AgentAttentionStore;
 import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
+import com.bytequay.agent.spi.ProviderApprovalScope;
+import com.bytequay.app.companion.CompanionAttentionContract.Approval;
 import com.bytequay.app.companion.CompanionAttentionContract.Entry;
 import com.bytequay.app.companion.CompanionAttentionContract.Index;
 import com.bytequay.app.notices.AppNotice;
@@ -43,6 +45,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -116,7 +119,27 @@ class TestCompanionAttentionReader
         }
     }
 
+    @Test
+    void carriesAPendingApprovalsCommandSoThePhoneCanAnswerItAtOnce()
+    {
+        ProviderApprovalScope scope = new ProviderApprovalScope(ProviderApprovalScope.Operation.NETWORK_ACCESS, ImmutableList.of("example.com"), Optional.of("owner/repo"));
+        Entry entry = pendingDecision(ImmutableList.of(), "", Optional.of("npm install"), Optional.of(scope));
+        assertThat(entry.ask()).contains("approval");
+        assertThat(entry.question()).isEmpty();
+        assertThat(entry.approval()).contains(new Approval(Optional.of("npm install"), Optional.of("owner/repo"), ImmutableList.of("example.com")));
+        // A command too long to carry waits for the task read, which shows it whole; the card still names an approval.
+        Entry oversized = pendingDecision(ImmutableList.of(), "", Optional.of("x".repeat(2049)), Optional.empty());
+        assertThat(oversized.ask()).contains("approval");
+        assertThat(oversized.approval()).isEmpty();
+        assertThat(pendingQuestion("not json").approval()).isEmpty();
+    }
+
     private Entry pendingQuestion(String detail)
+    {
+        return pendingDecision(ImmutableList.of(ProviderApprovalRequest.QUESTION_TOOL), detail, Optional.empty(), Optional.empty());
+    }
+
+    private Entry pendingDecision(List<String> permissions, String detail, Optional<String> command, Optional<ProviderApprovalScope> scope)
     {
         AgentAttention pending = decision(Optional.empty(), Optional.empty(), NOW.minusSeconds(30));
         AgentApproval question = mock(AgentApproval.class, withSettings().mockMaker(MockMakers.INLINE));
@@ -125,8 +148,10 @@ class TestCompanionAttentionReader
         when(question.request()).thenReturn(request);
         when(request.id()).thenReturn(ApprovalId.valueOf(pending.id()));
         when(request.providerRequest()).thenReturn(card);
-        when(card.requestedPermissions()).thenReturn(ImmutableList.of(ProviderApprovalRequest.QUESTION_TOOL));
+        when(card.requestedPermissions()).thenReturn(permissions);
         when(card.detail()).thenReturn(detail);
+        when(card.command()).thenReturn(command);
+        when(card.scope()).thenReturn(scope);
         when(approvals.listPending()).thenReturn(ImmutableList.of(question));
         when(source.decisions(any(), any(), any(), eq(201))).thenReturn(ImmutableList.of(pending));
         when(source.results(any(), any(), eq(201))).thenReturn(ImmutableList.of());

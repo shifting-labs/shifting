@@ -34,4 +34,27 @@ struct DecisionQuestionTests {
     #expect(decision.request(answering: .question(answers: [question.id: "Red"])) ==
       .replyToDecision(decisionID: id, taskID: task, turnID: turn, sourceDeadline: now + 300_000, answer: .question(answers: [question.id: "Red"])))
   }
+
+  @Test func aStatusApprovalShowsItsCommandAndIsAnswerableBeforeTheTaskReadArrives() throws {
+    let approval = try SnapshotProjection.Attention.Approval(command: "npm install", repository: "sample/app", hosts: ["example.com"])
+    let entry = try SnapshotProjection.Attention(id: id, kind: .decision, workspaceID: "docs", taskID: task, turnID: turn, decisionID: id, title: "Approval",
+                                                 occurredAt: now, revision: 0, status: .pending, expiresAt: now + 300_000 + 7 * 86_400_000,
+                                                 deadline: now + 300_000, ask: .approval, approval: approval)
+    let mac = MacBadge(id: UUID(), name: "Studio Mac", icon: "monitor", colorIndex: 0, online: true, needsUpdate: false, lastContact: .now)
+    let summary = TaskSummary(id: task, macID: mac.id, title: "Task", repository: "sample/app", agent: "Codex", status: .running, currentRequest: "Working",
+                              latestResult: nil, updatedAt: .now, elapsedSeconds: 1, workspaceID: "docs")
+    let decision = Feed.Decision(id: id, mac: mac, task: summary, entry: entry, card: nil, reply: nil)
+    #expect(!decision.isQuestion && decision.title == "Allow Codex to run this command?")
+    #expect(decision.approval?.command == "npm install" && decision.approval?.repository == "sample/app" && decision.approval?.hosts == ["example.com"])
+    #expect(decision.request(answering: .approval(decision: .allowOnce)) ==
+      .replyToDecision(decisionID: id, taskID: task, turnID: turn, sourceDeadline: now + 300_000, answer: .approval(decision: .allowOnce)))
+    // Without the relay, the card waits for the task read rather than offering Allow once blind.
+    let bare = try SnapshotProjection.Attention(id: id, kind: .decision, workspaceID: "docs", taskID: task, turnID: turn, decisionID: id, title: "Approval",
+                                                occurredAt: now, revision: 0, status: .pending, expiresAt: now + 300_000 + 7 * 86_400_000,
+                                                deadline: now + 300_000, ask: .approval)
+    #expect(Feed.Decision(id: id, mac: mac, task: summary, entry: bare, card: nil, reply: nil).approval == nil)
+    #expect(throws: PairingError.self) {
+      try SnapshotProjection.Attention.Approval(command: String(repeating: "x", count: 2049), repository: nil, hosts: [])
+    }
+  }
 }

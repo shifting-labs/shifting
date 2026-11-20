@@ -237,19 +237,19 @@ struct DecisionCard: View {
   }
 
   @ViewBuilder private var approval: some View {
-    if let card = decision.card {
-      if let command = card.command {
+    if let approval = decision.approval {
+      if let command = approval.command {
         Text(command).bqFont(14, 20, mono: true, relativeTo: .subheadline).foregroundStyle(BQ.fg)
           .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 10)
           .background(BQ.raised, in: RoundedRectangle(cornerRadius: 12))
           .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(BQ.line, lineWidth: 1) }
       }
       VStack(alignment: .leading, spacing: 6) {
-        if let repository = card.scope?.repository {
+        if let repository = approval.repository {
           fact("Where", repository, mono: false)
         }
-        if let hosts = card.scope?.hosts, !hosts.isEmpty {
-          fact("Network", hosts.joined(separator: ", "), mono: true)
+        if !approval.hosts.isEmpty {
+          fact("Network", approval.hosts.joined(separator: ", "), mono: true)
         }
       }
       RatioRow(weights: [1, 1.4]) {

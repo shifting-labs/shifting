@@ -151,6 +151,14 @@ final class Feed {
       return entry.question
     }
 
+    /// What an approval asks to run and where: the task read's once loaded, else what the Mac's status carries.
+    var approval: (command: String?, repository: String?, hosts: [String])? {
+      if let card {
+        return (card.command, card.scope?.repository, card.scope?.hosts ?? [])
+      }
+      return entry.approval.map { ($0.command, $0.repository, $0.hosts) }
+    }
+
     /// The answer as a request: from the task read once loaded, else from the status, whose deadline is the card's.
     func request(answering answer: DecisionAnswer) -> RemoteOperation? {
       if let card {
@@ -168,7 +176,7 @@ final class Feed {
       if let question {
         return question.text
       }
-      if card?.command != nil, let agent = task?.agent {
+      if approval?.command != nil, let agent = task?.agent {
         return String(localized: "Allow \(agent) to run this command?")
       }
       return card?.title ?? entry.title

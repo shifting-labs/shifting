@@ -29,11 +29,28 @@ public final class CompanionAttentionContract
      *
      * @param ask approval or question for a pending decision, which its alert names; never the question itself
      * @param question a pending question card's lone question, so the phone can answer before its task read arrives; left out when absent
+     * @param approval a pending approval card's command and where it runs, so the phone can answer before its task read arrives; left out when
+     * absent
      */
     public record Entry(String id, String kind, @JsonProperty("workspaceID") String workspaceId, @JsonProperty("taskID") String taskId,
             @JsonProperty("turnID") Optional<String> turnId, @JsonProperty("decisionID") Optional<String> decisionId, String title,
             long occurredAt, long revision, String status, long expiresAt, Optional<Long> deadline, Optional<String> ask,
-            @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<Question> question) {}
+            @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<Question> question, @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<Approval> approval) {}
+
+    /**
+     * An approval as the phone's decision card shows it, with the task read's command and scope.
+     *
+     * @param command the command it asks to run, when it runs one
+     * @param repository the repository its scope names
+     * @param hosts the hosts its scope may reach
+     */
+    public record Approval(Optional<String> command, Optional<String> repository, List<String> hosts)
+    {
+        public Approval
+        {
+            hosts = ImmutableList.copyOf(hosts);
+        }
+    }
 
     /**
      * A question as the phone's decision card shows it.

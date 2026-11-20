@@ -18,15 +18,18 @@ import com.bytequay.agent.core.store.AgentApprovalStore;
 import com.bytequay.agent.core.store.AgentAttentionStore;
 import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
+import com.bytequay.app.companion.CompanionAttentionContract.Approval;
 import com.bytequay.app.companion.CompanionAttentionContract.Entry;
 import com.bytequay.app.companion.CompanionAttentionContract.Index;
 import com.bytequay.app.companion.CompanionAttentionContract.Question;
+import com.bytequay.app.companion.CompanionTaskContract.Scope;
 import com.bytequay.app.notices.AppNotice;
 import com.bytequay.app.notices.AppNoticeService;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.store.WorkspaceStore;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import org.springframework.stereotype.Service;
@@ -87,12 +90,11 @@ public class CompanionAttentionReader
         // ponytail: reads these tasks' notices on every snapshot; key the set by WriteVersion if snapshots are read often.
         Set<String> reaching = results.isEmpty() ? ImmutableSet.of() : notices.taskAlerts(results.stream().map(AgentAttention::taskId).distinct().toList()).stream()
                 .filter(AppNoticeService::reaches).map(AppNotice::taskId).collect(toImmutableSet());
-        Map<String, Optional<Question>> questions = decisions.isEmpty() ? ImmutableMap.of() : approvals.listPending().stream()
-                .filter(approval -> approval.request().providerRequest().requestedPermissions().contains(ProviderApprovalRequest.QUESTION_TOOL))
-                .collect(toImmutableMap(approval -> approval.request().id().toString(), approval -> question(approval.request().providerRequest().detail())));
+        Map<String, ProviderApprovalRequest> cards = decisions.isEmpty() ? ImmutableMap.of() : approvals.listPending().stream()
+                .collect(toImmutableMap(approval -> approval.request().id().toString(), approval -> approval.request().providerRequest()));
         List<Entry> ordered = Stream.concat(decisions.stream(), results.stream().filter(row -> reaching.contains(row.taskId().toString())))
                 .filter(row -> scope.contains(row.workspaceId()) && CompanionSnapshotService.identity(row.workspaceId()))
-                .map(row -> entry(row, now, questions)).filter(row -> row.expiresAt() > now.toEpochMilli())
+                .map(row -> entry(row, now, Optional.ofNullable(cards.get(row.id())))).filter(row -> row.expiresAt() > now.toEpochMilli())
                 .sorted(comparingInt((Entry row) -> row.status().equals("pending") ? 0 : 1)
                         .thenComparing(comparing(Entry::occurredAt, reverseOrder())).thenComparing(Entry::kind).thenComparing(Entry::id)).toList();
         List<Entry> selected = new ArrayList<>();
@@ -117,7 +119,7 @@ public class CompanionAttentionReader
     }
 
     /** A lone question the phone can show whole; other cards wait for the task read, which the phone answers only one question from anyway. */
-    private Optional<Question> question(String detail)
+    private static Optional<Question> question(String detail)
     {
         try {
             List<CompanionTaskContract.Question> questions = CompanionTaskReader.questions(detail);
@@ -135,7 +137,19 @@ public class CompanionAttentionReader
         }
     }
 
-    private static Entry entry(AgentAttention row, Instant now, Map<String, Optional<Question>> questions)
+    /** An approval's command and where it runs; one too long to carry waits for the task read, which never shows it without its command. */
+    private static Optional<Approval> approval(ProviderApprovalRequest card)
+    {
+        Optional<Scope> scope = CompanionTaskReader.scope(card);
+        Optional<String> repository = scope.flatMap(Scope::repository);
+        List<String> hosts = scope.map(Scope::hosts).orElse(ImmutableList.of());
+        boolean fits = card.command().stream().allMatch(command -> !command.isBlank() && CompanionReadBounds.complete(command, 2048))
+                && repository.stream().allMatch(value -> CompanionReadBounds.complete(value, 256))
+                && hosts.size() <= 32 && hosts.stream().allMatch(host -> CompanionReadBounds.complete(host, 256));
+        return fits ? Optional.of(new Approval(card.command(), repository, hosts)) : Optional.empty();
+    }
+
+    private static Entry entry(AgentAttention row, Instant now, Optional<ProviderApprovalRequest> source)
     {
         String title = CompanionReadBounds.text(row.title(), 256);
         if (row.kind() == AgentAttention.Kind.RESULT) {
@@ -143,7 +157,8 @@ public class CompanionAttentionReader
             Instant expires = row.terminalAt().map(value -> value.plus(RETENTION)).orElseGet(() -> now.truncatedTo(ChronoUnit.DAYS).plus(30, ChronoUnit.DAYS));
             long revision = row.turnId().isPresent() ? 0 : row.terminalAt().orElseThrow().toEpochMilli();
             return new Entry(row.id(), "result", row.workspaceId(), row.taskId().toString(), row.turnId().map(Object::toString), Optional.empty(),
-                    title, row.occurredAt().toEpochMilli(), revision, "available", expires.toEpochMilli(), Optional.empty(), Optional.empty(), Optional.empty());
+                    title, row.occurredAt().toEpochMilli(), revision, "available", expires.toEpochMilli(), Optional.empty(), Optional.empty(), Optional.empty(),
+                    Optional.empty());
         }
         Instant deadline = row.occurredAt().plus(AgentApprovalHandler.WAIT);
         String status = row.outcome().map(value -> switch (value) {
@@ -155,9 +170,11 @@ public class CompanionAttentionReader
         long revision = row.resolvedAt().map(Instant::toEpochMilli).orElseGet(() -> status.equals("pending") ? 0 : deadline.toEpochMilli());
         long expires = row.resolvedAt().orElse(deadline).plus(RETENTION).toEpochMilli();
         boolean pending = status.equals("pending");
+        Optional<ProviderApprovalRequest> card = source.filter(ignored -> pending);
+        boolean asks = card.filter(value -> value.requestedPermissions().contains(ProviderApprovalRequest.QUESTION_TOOL)).isPresent();
         return new Entry(row.id(), "decision", row.workspaceId(), row.taskId().toString(), row.turnId().map(Object::toString), Optional.of(row.id()),
                 title, row.occurredAt().toEpochMilli(), revision, status, expires, Optional.of(deadline.toEpochMilli()),
-                Optional.of(questions.containsKey(row.id()) ? "question" : "approval").filter(ignored -> pending),
-                questions.getOrDefault(row.id(), Optional.empty()).filter(ignored -> pending));
+                Optional.of(asks ? "question" : "approval").filter(ignored -> pending), card.filter(ignored -> asks).flatMap(value -> question(value.detail())),
+                card.filter(ignored -> !asks).flatMap(CompanionAttentionReader::approval));
     }
 }

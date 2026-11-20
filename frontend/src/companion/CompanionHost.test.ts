@@ -652,6 +652,25 @@ it('attention snapshot carries a lone pending question only on a question decisi
   }
 });
 
+it('attention snapshot carries a pending approval command only on an approval decision', () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  const taskID = '22222222-2222-4222-8222-222222222222';
+  const approval = { command: 'npm install', repository: 'owner/repo', hosts: ['example.com'] };
+  const decision = { id, kind: 'decision', workspaceID: 'workspace', taskID, turnID: id, decisionID: id, title: 'Approval', occurredAt: 1000, revision: 0,
+    status: 'pending', expiresAt: 301000 + 7 * 86400000, deadline: 301000, ask: 'approval', approval };
+  const snapshot = { version: 1, tasks: [], truncated: false, attention: [decision], attentionTruncated: false };
+  expect((taskSnapshot(snapshot) as { attention: unknown[] }).attention[0]).toMatchObject({ approval });
+  expect((taskSnapshot({ ...snapshot, attention: [{ ...decision, approval: { command: null, repository: null, hosts: [] } }] }) as { attention: unknown[] })
+    .attention[0]).toMatchObject({ approval: { command: null, repository: null, hosts: [] } });
+  expect((taskSnapshot({ ...snapshot, attention: [{ ...decision, approval: null }] }) as { attention: object[] }).attention[0]).not.toHaveProperty('approval');
+  for (const invalid of [{ ...decision, ask: 'question' }, { ...decision, approval: { ...approval, command: ' ' } },
+    { ...decision, approval: { ...approval, command: 'x'.repeat(2049) } }, { ...decision, approval: { ...approval, command: 7 } },
+    { ...decision, approval: { ...approval, hosts: Array.from({ length: 33 }, (_, index) => `host${index}.example.com`) } },
+    { ...decision, approval: { ...approval, hosts: 'example.com' } }, { ...decision, approval: { ...approval, repository: 'x'.repeat(257) } }]) {
+    expect(() => taskSnapshot({ ...snapshot, attention: [invalid] })).toThrow();
+  }
+});
+
 const deletion = { version: 1, macID: id, accountScope: state.accountScope, deletionID: requestID, source: { ...source, revision: 1 },
   kind: 'task', sourceID: phoneID, workspaceID: 'workspace', deletedAt: 1, issuedAt: 10, expiresAt: 10 + 30 * 86_400_000 };
 const sourcePublication = { deletionID: requestID, revision: 1, issuedAt: deletion.issuedAt, expiresAt: deletion.expiresAt };

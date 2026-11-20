@@ -96,11 +96,23 @@ export function taskSnapshot(value: unknown): object {
         || options.some(option => typeof option !== 'string' || !option.trim() || Buffer.byteLength(option) > 256)) throw new Error('Invalid mobile decision question.');
       question = { id: companionID(value.id).toLowerCase(), text: value.text, options: options as string[] };
     }
+    // A pending approval's command and where it runs let the phone answer before its task read arrives.
+    let approval: { command: string | null; repository: string | null; hosts: string[] } | undefined;
+    if (row.approval !== undefined && row.approval !== null) {
+      const value = object(row.approval);
+      const hosts = value.hosts;
+      const text = (field: unknown, maximum: number) => field === undefined || field === null
+        || typeof field === 'string' && field.trim() !== '' && Buffer.byteLength(field) <= maximum;
+      if (row.kind !== 'decision' || row.status !== 'pending' || row.ask !== 'approval' || !text(value.command, 2048) || !text(value.repository, 256)
+        || !Array.isArray(hosts) || hosts.length > 32 || hosts.some(host => typeof host !== 'string' || !text(host, 256))) throw new Error('Invalid mobile decision approval.');
+      approval = { command: (value.command ?? null) as string | null, repository: (value.repository ?? null) as string | null, hosts: hosts as string[] };
+    }
     const key = `${row.kind}:${id}`;
     if (seen.has(key)) throw new Error('Duplicate mobile attention reference.');
     seen.add(key);
     return { id, kind: row.kind, workspaceID: row.workspaceID, taskID, turnID, decisionID, title: row.title,
-      occurredAt, revision, status: row.status, expiresAt, deadline: row.deadline, ask: row.ask, ...(question ? { question } : {}) };
+      occurredAt, revision, status: row.status, expiresAt, deadline: row.deadline, ask: row.ask, ...(question ? { question } : {}),
+      ...(approval ? { approval } : {}) };
   });
   if (Buffer.byteLength(JSON.stringify(attention)) > 64 * 1024) throw new Error('The mobile attention index is too large.');
   const snapshot = { version: 1, tasks, truncated: data.truncated, attention, attentionTruncated: data.attentionTruncated };
