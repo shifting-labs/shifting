@@ -76,6 +76,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -96,6 +97,7 @@ class TestAgendaService
     private final InMemoryAppSettingsStore settings = new InMemoryAppSettingsStore();
     private final EventReadStore reads = mock(EventReadStore.class);
     private final PickLive live = mock(PickLive.class);
+    private final AgendaCalendarReader calendars = mock(AgendaCalendarReader.class);
     private AgendaService agenda;
 
     @BeforeEach
@@ -122,8 +124,7 @@ class TestAgendaService
                 return now.get();
             }
         };
-        AgendaCalendarReader calendars = mock(AgendaCalendarReader.class);
-        when(calendars.today(any(), any())).thenReturn(AgendaCalendar.of("off"));
+        when(calendars.cached(any())).thenReturn(Optional.of(AgendaCalendar.of("off")));
         when(reader.read(any(), any(), any(), any())).thenAnswer(call -> snapshot());
         when(areas.current()).thenReturn(new AreaProfile(Optional.empty(), ImmutableList.of(new AreaProfile.Area("owner/repo", Optional.of("plugin/storage"),
                 Optional.of("Storage plugins"), 0.6, AreaProfile.Trend.STEADY, ImmutableMap.of(), ImmutableList.of())), ImmutableMap.of()));
@@ -136,6 +137,21 @@ class TestAgendaService
                 mock(ObjectProvider.class), mock(WorkspaceStore.class), mock(RepositoryIssueStore.class), mock(IssueDevelopmentService.class), picks, reads, clock);
         agenda = new AgendaService(store, reader, calendars, done, new AgendaSettings(settings, AgendaFixtures.mapper()), picks, areas, growth, mock(Finishes.class),
                 starts, mock(Lessons.class), activities, mock(StoryLinks.class), reads, live, clock);
+    }
+
+    @Test
+    void opensTheDayWithoutWaitingOnTheCalendarAndTakesItFromTheBackgroundRead()
+    {
+        LocalDate today = LocalDate.ofInstant(MORNING, ZONE);
+        when(calendars.cached(any())).thenReturn(Optional.empty());
+        agenda.today(Optional.empty());
+        verify(calendars, never()).read(any(), any());
+        verify(calendars, never()).today(any(), any());
+        assertThat(store.find(today).orElseThrow().calendar()).map(AgendaCalendar::state).contains("unavailable");
+
+        when(calendars.read(any(), any())).thenReturn(AgendaCalendar.of("off"));
+        agenda.readCalendar();
+        assertThat(store.find(today).orElseThrow().calendar()).map(AgendaCalendar::state).contains("off");
     }
 
     @Test

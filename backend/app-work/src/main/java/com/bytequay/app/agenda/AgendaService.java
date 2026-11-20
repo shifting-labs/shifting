@@ -38,6 +38,7 @@ import com.google.common.collect.Sets;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -77,6 +78,8 @@ public class AgendaService
     private static final Duration REFILL = Duration.ofMinutes(10);
     private static final int RETAINED_DAYS = 30;
     private static final int FYI_LINES = 10;
+    // A calendar not read yet, which Today shows as not checked.
+    private static final String UNREAD = "unavailable";
 
     private final AgendaStore store;
     private final AgendaReader reader;
@@ -322,16 +325,34 @@ public class AgendaService
     private AgendaDay start(LocalDate today, Instant now)
     {
         Instant since = earlier(today).stream().map(AgendaDay::generatedAt).findFirst().orElse(now.minus(FIRST_LOOK));
-        AgendaCalendar calendar;
+        // The calendar comes from its background read; a day started before that read ran starts unread and takes it when it arrives.
+        AgendaCalendar calendar = calendars.cached(today).orElse(AgendaCalendar.of(UNREAD));
+        return new AgendaDay(today, now, since, Instant.EPOCH, ImmutableSet.of(), ImmutableList.of(), ImmutableMap.of(), Optional.of(calendar), Optional.empty(),
+                Optional.empty());
+    }
+
+    /**
+     * Reads today's calendar off the user's path, once a day, so opening Today never waits on the calendar service. A list started before
+     * the read takes it then, and its next fill sizes the day by it; picks already shown stay.
+     */
+    @Scheduled(initialDelayString = "PT1S", fixedDelayString = "PT1M", scheduler = "backgroundJobScheduler")
+    public void readCalendar()
+    {
         try {
-            calendar = calendars.today(settings.schedule(), today);
+            LocalDate today = today();
+            if (calendars.cached(today).isPresent()) {
+                return;
+            }
+            AgendaCalendar calendar = calendars.read(settings.schedule(), today);
+            synchronized (this) {
+                store.find(today).filter(day -> day.calendar().filter(read -> read.state().equals(UNREAD)).isPresent())
+                        .ifPresent(day -> store.save(new AgendaDay(day.day(), day.generatedAt(), day.since(), day.filledAt(), day.finished(), day.items(), day.marks(),
+                                Optional.of(calendar), day.worth(), day.stepUp())));
+            }
         }
         catch (RuntimeException unavailable) {
             log.warn("Could not read today's calendar: {}", unavailable.getMessage());
-            calendar = AgendaCalendar.of("unavailable");
         }
-        return new AgendaDay(today, now, since, Instant.EPOCH, ImmutableSet.of(), ImmutableList.of(), ImmutableMap.of(), Optional.of(calendar), Optional.empty(),
-                Optional.empty());
     }
 
     private AgendaDay fill(AgendaDay day, Map<String, AgendaDone.Status> statuses, Set<String> finished, Instant now)

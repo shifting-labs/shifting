@@ -30,6 +30,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -51,10 +52,28 @@ class AgendaCalendarReader
     private static final int SHORTEST_FREE = 30;
 
     private final GoogleWorkspace google;
+    private volatile Optional<Read> last = Optional.empty();
+
+    /** A day's calendar as its background read found it. */
+    private record Read(LocalDate day, AgendaCalendar calendar) {}
 
     AgendaCalendarReader(GoogleWorkspace google)
     {
         this.google = requireNonNull(google, "google is null");
+    }
+
+    /** Today's calendar once its background read ran; opening Today never reads the calendar service itself. */
+    Optional<AgendaCalendar> cached(LocalDate day)
+    {
+        return last.filter(read -> read.day().equals(day)).map(Read::calendar);
+    }
+
+    /** Reads a day's calendar, waiting up to 20 seconds on the calendar service, and keeps it for {@link #cached}. */
+    AgendaCalendar read(AgendaSchedule schedule, LocalDate day)
+    {
+        AgendaCalendar calendar = today(schedule, day);
+        last = Optional.of(new Read(day, calendar));
+        return calendar;
     }
 
     AgendaCalendar today(AgendaSchedule schedule, LocalDate day)

@@ -821,8 +821,9 @@ memory. Manual refresh verifies identity before replacing a cache; failures
 preserve existing data. Task tools, when explicitly enabled, can read only the
 selected account's cache and bind consent to that account. Their ordinary task
 conversation retention still applies to shared content. The daily agenda, when the
-user turns its calendar on, reads that account's busy times for today directly,
-without replacing the cached view, and keeps start and end times only. Its consent
+user turns its calendar on, reads that account's busy times for today directly in
+a background job, never while Today is read, without replacing the cached view,
+and keeps start and end times only. Its consent
 is saved apart from task access because it runs while nobody is there to approve.
 
 The extension owns OAuth and token refresh. ByteQuay isolates its credential
