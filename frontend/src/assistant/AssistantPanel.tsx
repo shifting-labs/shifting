@@ -47,7 +47,7 @@ import RuleOfferCard from './RuleOfferCard';
 import { AllResults, DurableReportCard, ResultCard, ResultGroups, type CardHost } from './ResultCards';
 import { inDecision, laneOf, type ResultDigest } from './results';
 import {
-  CONVERSATIONS_EVENT, REPLIED_EVENT, SUGGESTION, answeredRules, arrivedOpen, createdDrafts, decisionOrder, endedTurns, inAnswerOrder, linkRefs, pageRoute, reportActivity, refFromHref, refLabel,
+  CONVERSATIONS_EVENT, SUGGESTION, answeredRules, arrivedOpen, createdDrafts, decisionOrder, endedTurns, inAnswerOrder, linkRefs, pageRoute, reportActivity, refFromHref, refLabel,
   newShortcut, takesSuggestion, type AssistantRequest, localDay, type AssistantView, type Pill, type WaitingCard,
 } from './model';
 import AssistantPills, { counted, useWaiting } from './Pills';
@@ -279,14 +279,8 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
   const submitRef = useRef(submitText);
   useLayoutEffect(() => { submitRef.current = submitText; });
 
-  // An answer that ends while the Assistant is closed waits there; Home's composer shows it is ready.
-  const answering = useRef(false);
-  useEffect(() => {
-    if (answering.current && !busy && !(docked ? zoomed : open)) window.dispatchEvent(new Event(REPLIED_EVENT));
-    answering.current = busy;
-  }, [busy, open, docked, zoomed]);
 
-  // Home's Continue line and history list what this reads.
+  // Home's task chips and history list what this reads.
   useEffect(() => { window.dispatchEvent(new CustomEvent(CONVERSATIONS_EVENT, { detail: conversations })); }, [conversations]);
 
   useLayoutEffect(() => {

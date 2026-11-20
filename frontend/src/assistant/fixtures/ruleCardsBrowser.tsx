@@ -221,7 +221,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       try {
         assert(laneOf(notice, undefined) === 'done', 'A verified merge is done, so Results folds it into Done today');
         assert(card.host.textContent?.includes('Merged the approved pull request.') && card.host.textContent.includes('under Merge approved work'), 'A verified merge is attributed');
-        assert(!card.host.textContent?.includes('Check suggestion') && !card.host.textContent?.includes('Dismiss'), 'An already authorized action does not ask for acceptance');
+        assert(!card.host.textContent?.includes('Check suggestion') && card.host.querySelector('[data-action="dismiss"]') === null, 'An already authorized action does not ask for acceptance');
         button('Open PR', card.host).click();
         await settle();
         assert(card.opened() === 1, 'Open uses the pull request');
@@ -251,9 +251,9 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         button('Open review', card.host).click();
         await settle();
         assert(card.reviewed() === 1 && card.opened() === 0, 'Open review opens the linked private review without opening the PR');
-        element<HTMLButtonElement>('button[aria-label="Clear"]', card.host).click();
+        element<HTMLButtonElement>('.assistant-actions .assistant-text-button:not([aria-expanded])', card.host).click();
         await settle();
-        assert(card.host.textContent?.includes('Cleared') && !calls.includes(`remove ${notice.id}`), 'Clear waits for Undo before the notice goes');
+        assert(card.host.textContent?.includes('Dismissed') && !calls.includes(`remove ${notice.id}`), 'Dismiss waits for Undo before the notice goes');
         button('Undo', card.host).click();
         await settle();
         assert(card.host.querySelector('.assistant-card__verdict')?.textContent === summary, 'Undo brings the card back as it was');
@@ -284,7 +284,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       try {
         await settle();
         const text = countdown.host.textContent ?? '';
-        assert(/Posting replies[34]:\d\d left/.test(text) && !text.includes('Posting at'), `The second alert counts down: ${text}`);
+        assert(/Posting replies.*[34]:\d\d left/.test(text) && !text.includes('Posting at'), `The second alert counts down: ${text}`);
       }
       finally { countdown.dispose(); }
       held = [];

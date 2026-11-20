@@ -19,7 +19,8 @@ import { settingsRoute } from '../settings/routes';
 import { IconButton } from '../cards/Card';
 import { clockTime } from '../home/today';
 import type { AssistantSummaryDto } from '../types';
-import { CONVERSATIONS_EVENT, REPLIED_EVENT, SUGGESTION, localDay, newShortcut, openAssistant, takesSuggestion } from './model';
+import { CONVERSATIONS_EVENT, SUGGESTION, localDay, newShortcut, openAssistant, takesSuggestion } from './model';
+import TaskChips from './TaskChips';
 import '../css/assistant.css';
 
 const ASYNC_KEY = 'bytequay.assistant.async';
@@ -61,30 +62,22 @@ function ConversationIcon({ conversation }: { conversation: AssistantSummaryDto 
 
 /**
  * The Assistant's composer on Home. Each send starts its own conversation, which opens in a window over Home; with Async on, Send starts
- * the work and the user keeps working here, with a line that says when it is ready. Under it, the latest conversations to continue.
+ * the work and the user keeps working here. Under it, today's work as chips that say where each stands.
  */
 export default function HomeComposer() {
   const [draft, setDraft] = useState('');
   const [async, setAsync] = useState(storedAsync);
-  const [background, setBackground] = useState<{ id: string; text: string; ready: boolean } | null>(null);
   const [history, setHistory] = useState(false);
   const conversations = useConversations();
   const input = useRef<HTMLTextAreaElement>(null);
   const suggestions = useTaskSuggestions({ draft, onDraftChange: setDraft, inputRef: input, disabled: false, backport: false, artifacts: false,
     repository: { preferred: null } });
-  useEffect(() => {
-    if (background === null || background.ready) return;
-    const ready = () => setBackground(current => current === null ? null : { ...current, ready: true });
-    window.addEventListener(REPLIED_EVENT, ready);
-    return () => window.removeEventListener(REPLIED_EVENT, ready);
-  }, [background]);
   const submit = () => {
     const text = draft.trim();
     if (text === '') return;
     const id = crypto.randomUUID();
     // The Assistant keeps a message it could not send in its own composer, so nothing typed here is lost.
     openAssistant({ message: text, conversation: id, quiet: async });
-    setBackground(async ? { id, text, ready: false } : null);
     setDraft('');
   };
   const toggleAsync = () => {
@@ -173,30 +166,7 @@ export default function HomeComposer() {
           </div>
         </>}
       </div>
-      {background !== null && (
-        <div className="assistant-background" role="status">
-          {background.ready
-            ? <span className="assistant-background__dot" aria-hidden="true" />
-            : <LoaderCircle size={14} className="assistant-background__spin" aria-hidden="true" />}
-          <span className="assistant-background__lead">{background.ready ? 'Answer ready' : 'Working in the background'}</span>
-          <span className="assistant-background__text">{background.text}</span>
-          <span className="assistant-spacer" />
-          <button type="button" className="assistant-text-button" onClick={() => openAssistant({ view: 'running' })}>Running</button>
-          <button type="button" className="assistant-text-button" onClick={() => { setBackground(null); show(background.id); }}>View</button>
-        </div>
-      )}
-      {conversations.length > 0 && (
-        <div className="assistant-continue" role="group" aria-label="Continue a conversation">
-          <span className="assistant-continue__label">Continue</span>
-          {conversations.slice(0, 3).map(each => (
-            <button key={each.id} type="button" className="assistant-continue__chip" title={`Continue: ${each.title}`} onClick={() => show(each.id)}>
-              <ConversationIcon conversation={each} />
-              <span className="assistant-continue__title">{each.title}</span>
-              <span className="assistant-home__when">{conversationWhen(each.updatedAt)}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      <TaskChips conversations={conversations} />
     </div>
   );
 }

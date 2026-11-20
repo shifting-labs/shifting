@@ -11,10 +11,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
-  Activity, ArrowUpRight, Check, CircleArrowUp, CircleCheck, CircleDot, Clock, FolderPen, GitCommitHorizontal, Globe, Hand, Hourglass, ListTodo, LoaderCircle, MessageCircle,
-  MessageCircleQuestion, MessageSquare, MessageSquareReply, Search, ShieldCheck, ShieldOff, SquareTerminal, Terminal, TimerOff, TriangleAlert, Undo2, Upload, X, XCircle,
+  Activity, ArrowUpRight, Check, CircleArrowUp, CircleCheck, CircleDot, Clock, FolderPen, GitCommitHorizontal, Globe, ListTodo, LoaderCircle, MessageCircle,
+  MessageCircleQuestion, MessageSquareReply, Search, ShieldCheck, ShieldOff, SquareTerminal, Terminal, TriangleAlert, Undo2, Upload, X, XCircle,
   type LucideIcon,
 } from 'lucide-react';
 import { clock, plural } from '@bytequay/ui/displayText';
@@ -25,8 +25,9 @@ import { RUNNING_TASK_TYPES, type RunningTask } from '../agents/runningTaskModel
 import { TaskTypeIcon } from '../agents/TaskListCards';
 import { TASK_TYPES, type TaskType } from '../agents/taskList';
 import { formatDuration } from '../agents/transcript';
-import { IconButton, SourceIcon } from '../cards/Card';
+import { SourceIcon } from '../cards/Card';
 import { ConfirmDialog } from '../ConfirmDialog';
+import { renderMarkdown } from '../agents/markdown';
 import { pollVisible } from '../ide/pollVisible';
 import { APPROVAL_NOTICE, ARTIFACT_NOTICE, NOTICE_ACTIONS, REPLIES_NOTICE, RULE_NOTICE, noticeLabel, type AppNotice } from '../notices/contracts';
 import { errorMessage } from '../errorMessage';
@@ -85,58 +86,49 @@ export function NoticeSubject({ notice }: { notice: AppNotice }) {
     : { kind: 'PULL', workspaceId: notice.workspaceId, ...pull }} />;
 }
 
-/** The state a card's icon tile carries, in place of a label line. */
+/** Where a card sits in Results or Decision, as its `data-strip` names it. */
 export type Strip = 'decide' | 'next' | 'fyi' | 'failed';
-const STRIP_TITLES: Record<Strip, string> = { decide: 'Decide', next: 'Next step', fyi: 'FYI', failed: 'Failed' };
 
 export type Tone = 'accent' | 'warn' | 'danger' | 'success' | 'muted';
 
-/** A card's state as its tile's tint when the card names no tone of its own. */
-const STRIP_TONES: Record<Strip, Tone> = { decide: 'warn', next: 'accent', fyi: 'muted', failed: 'danger' };
-
 /**
- * One card of the Assistant: a tinted icon tile carries its state, then the verdict over where it comes from, led by what it is about, and
- * its age or deadline on the right; under them its evidence as chips, anything the card adds, and its actions.
+ * One card of the Assistant, its content the full width: a line led by its kind as a tinted badge and what it is about, its age or
+ * deadline at the end; then the verdict, its evidence as chips, anything the card adds, and its footer of actions.
  */
-export function CardRow({ strip, icon, tone, tip, verdict, source, subject, side, evidence, children, actions, spinning = false, urgent = false, focused = false, id }: {
+export function CardRow({ strip, state, tip, verdict, source, subject, side, expiresAt, evidence, children, actions, urgent = false, focused = false, id }: {
   strip?: Strip;
-  icon: LucideIcon;
-  tone?: Tone;
+  /** The card's kind, such as Question or Result, as a StatePill. */
+  state?: ReactNode;
   tip?: string;
   verdict: string;
   source: string;
-  /** What the card is about, such as its pull request in its state's colour, at the start of the source line. */
+  /** What the card is about, such as its pull request in its state's colour, before the source. */
   subject?: ReactNode;
   side?: ReactNode;
+  /** When an answer stops being waited for, counted down at the line's end. */
+  expiresAt?: string;
   evidence?: ReactNode;
   children?: ReactNode;
+  /** The card's footer: an ActionBar or ActionRow. */
   actions?: ReactNode;
-  spinning?: boolean;
   urgent?: boolean;
   /** Opened from its alert: outlined for a moment so the eye finds it. */
   focused?: boolean;
   id?: string;
 }) {
-  const Icon = icon;
-  const shade = tone ?? (strip === undefined ? undefined : STRIP_TONES[strip]);
-  const body = evidence !== undefined || children !== undefined || actions !== undefined;
   return (
     <div className={`assistant-card${urgent ? ' is-urgent' : ''}${focused ? ' is-opened' : ''}`}
       data-card={id} data-strip={strip} tabIndex={id === undefined ? undefined : -1}>
-      <span className={`assistant-card__icon${spinning ? ' is-spinning' : ''}${shade === undefined ? '' : ` is-${shade}`}`}
-        title={tip ?? (strip === undefined ? undefined : STRIP_TITLES[strip])}><Icon size={15} aria-hidden="true" /></span>
       <div className="assistant-card__main">
-        <div className="assistant-card__verdict">{plainLine(verdict)}</div>
-        <div className="assistant-card__line">{subject}<div className="assistant-card__source" title={source}>{source}</div></div>
-      </div>
-      <div className="assistant-card__side">
-        {side !== undefined && <span className="assistant-card__right">{side}</span>}
-      </div>
-      {body && <div className="assistant-card__body">
+        <div className="assistant-card__line">
+          {state}{subject}<span className="assistant-card__source" title={source}>{source}</span>
+          {(side !== undefined || expiresAt !== undefined) && <span className="assistant-card__side">{side}{expiresAt !== undefined && <DeadlineTimer expiresAt={expiresAt} />}</span>}
+        </div>
+        <div className="assistant-card__verdict" title={tip}>{plainLine(verdict)}</div>
         {evidence !== undefined && <div className="assistant-evidence">{evidence}</div>}
         {children}
-        {actions}
-      </div>}
+      </div>
+      {actions}
     </div>
   );
 }
@@ -183,8 +175,8 @@ export function EvidenceLine({ icon: Icon, children }: { icon: LucideIcon; child
 export type CardAction = { id: string; label: string; icon?: LucideIcon; run: () => Promise<void>; confirm?: string };
 
 /**
- * A card's actions: the one recommended primary, at most two secondary ones, then Ask and Clear on the right. An action that asks first
- * swaps the row for its question; a failed action says why under the row.
+ * A card's footer: up to two secondary actions and Ask on the left; Dismiss and the one recommended primary on the right, the primary
+ * last. An action that asks first swaps the row for its question; a failed action says why under the row.
  */
 export function ActionBar({ primary, secondary = [], onAsk, asking = false, onClear, extra }: {
   primary?: CardAction | null;
@@ -202,10 +194,10 @@ export function ActionBar({ primary, secondary = [], onAsk, asking = false, onCl
     return <div className="assistant-actions is-confirm" role="group" aria-label={confirming.confirm}>
       <TriangleAlert size={13} className="assistant-actions__warn" aria-hidden="true" />
       <span className="assistant-actions__ask">{confirming.confirm}</span>
+      <button type="button" className="assistant-button" disabled={busy} onClick={() => setConfirming(null)}>Cancel</button>
       <button type="button" className="assistant-button is-primary" disabled={busy} onClick={() => void run(confirming.run).then(() => setConfirming(null))}>
         {confirming.label}
       </button>
-      <button type="button" className="assistant-button" disabled={busy} onClick={() => setConfirming(null)}>Cancel</button>
       {error !== null && <div className="assistant-card__fail" role="alert">{error}</div>}
     </div>;
   }
@@ -215,27 +207,72 @@ export function ActionBar({ primary, secondary = [], onAsk, asking = false, onCl
       {Icon !== undefined && <Icon size={13} aria-hidden="true" />}{action.label}
     </button>;
   };
-  return <ActionRow error={error} end={<>
-    {onAsk !== undefined && <button type="button" className="assistant-text-button" aria-expanded={asking} onClick={onAsk}><MessageCircleQuestion size={12} aria-hidden="true" />Ask</button>}
-    {onClear !== undefined && <IconButton label="Clear" title="Clear" onClick={onClear}><X size={13} aria-hidden="true" /></IconButton>}
-  </>}>
-    {primary != null && button(primary, true)}
-    {secondary.slice(0, 2).map(action => button(action, false))}
-    {extra}
-  </ActionRow>;
+  return <ActionRow error={error}
+    start={<>
+      {secondary.slice(0, 2).map(action => button(action, false))}
+      {extra}
+      {onAsk !== undefined && <button type="button" className="assistant-text-button" aria-expanded={asking} onClick={onAsk}><MessageCircleQuestion size={12} aria-hidden="true" />Ask</button>}
+    </>}
+    end={<>
+      {onClear !== undefined && <button type="button" className="assistant-text-button" onClick={onClear}>Dismiss</button>}
+      {primary != null && button(primary, true)}
+    </>} />;
 }
 
-/** A card's buttons wrap on the left however long they run; View, Ask and Clear stay together at the row's top right. */
-function ActionRow({ end, error = null, children, ...group }: { end: ReactNode; error?: string | null; children: ReactNode; role?: 'group' | 'radiogroup'; 'aria-label'?: string }) {
+/** A card's footer: what to look at on the left, the answer on the right; a failure says why on a line of its own. */
+export function ActionRow({ start, end, error = null }: { start?: ReactNode; end?: ReactNode; error?: string | null }) {
   return <div className="assistant-actions">
-    <div className="assistant-actions__main" {...group}>{children}</div>
-    <div className="assistant-actions__end">{end}</div>
+    {start}
+    <span className="assistant-spacer" />
+    {end}
     {error !== null && <div className="assistant-card__fail" role="alert">{error}</div>}
   </div>;
 }
 
+/** Opens the work a decision came from, where it can also be answered in words. */
+const ViewConversation = ({ onOpen }: { onOpen: () => void }) =>
+  <button type="button" className="assistant-button" onClick={onOpen}>View conversation</button>;
+
+/**
+ * A long message under its headline: one line that peeks at it, past the headline when that is the message's own first sentence, and opens
+ * to the whole text in a box that scrolls.
+ */
+export function ContextDrawer({ text, headline, repository, label = 'Context' }: { text: string; headline: string; repository: string; label?: string }) {
+  const [open, setOpen] = useState(false);
+  const whole = text.trim();
+  const lead = firstSentence(whole, Number.MAX_SAFE_INTEGER);
+  const shown = headline.trim().replace(/…$/, '');
+  const rest = shown !== '' && lead.startsWith(shown) ? whole.slice(whole.indexOf(lead) + lead.length).trim() : '';
+  return <div className="assistant-drawer">
+    <button type="button" className="assistant-drawer__head" aria-expanded={open} onClick={() => setOpen(value => !value)}>
+      <span className="assistant-drawer__label">{label}</span>
+      <span className="assistant-drawer__peek">{plainLine(firstSentence(rest === '' ? whole : rest))}</span>
+      <span className="assistant-drawer__toggle">{open ? 'Hide' : 'Read'}</span>
+    </button>
+    {open && <div className="assistant-drawer__body">{renderMarkdown(whole, repository)}</div>}
+  </div>;
+}
+
+/**
+ * The agent's answers to one question, one row each and all the same width: a click picks one and the footer's Send choice sends it. The
+ * first is the agent's recommendation and starts picked.
+ */
+export function Choices({ options, label, value, disabled, onChange }: {
+  options: { label: string; title?: string }[]; label: string; value: number; disabled: boolean; onChange: (index: number) => void;
+}) {
+  const name = useId();
+  if (options.length === 0) return null;
+  return <div className="assistant-choices" role="radiogroup" aria-label={label}>
+    {options.map((option, index) => <label key={option.label} className={`assistant-choice${index === value ? ' is-picked' : ''}`} title={option.title}>
+      <input type="radio" name={name} checked={index === value} disabled={disabled} onChange={() => onChange(index)} />
+      <span className="assistant-choice__ring" aria-hidden="true">{index === value && <Check size={10} strokeWidth={3} />}</span>
+      <span>{option.label}</span>
+    </label>)}
+  </div>;
+}
+
 /** Agents write Markdown, but a card's headline is plain text: code keeps its characters, bold marks and link targets go, even where a clip cut a pair. */
-function plainLine(text: string): string {
+export function plainLine(text: string): string {
   return text.split(/`([^`\n]+)`/).map((part, index) => index % 2 === 1 ? part : part.replace(/\*\*|\[([^\]\n]+)\]\([^)\s]+\)/g, (_, label?: string) => label ?? '')).join('');
 }
 
@@ -272,25 +309,24 @@ export function Settled({ notice, children }: { notice: AppNotice; children: Rea
   if (cleared !== undefined) {
     return <div className="assistant-receipt is-muted" data-card={notice.id}>
       <X className="assistant-receipt__icon" size={14} aria-hidden="true" />
-      <span className="assistant-receipt__text"><span className="assistant-receipt__lead">Cleared</span> · {cleared}</span>
+      <span className="assistant-receipt__text"><span className="assistant-receipt__lead">Dismissed</span> · {cleared}</span>
       <button type="button" className="assistant-button" onClick={() => undoClear(notice.id)}><Undo2 size={12} aria-hidden="true" />Undo</button>
     </div>;
   }
   return <>{children}</>;
 }
 
-/** Clear with ten seconds to take it back. */
+/** Dismiss with ten seconds to take it back. */
 export const clearCard = (notice: AppNotice): void => clearLater(notice.id, heading(notice), id => window.bridge.removeAppNotice(id));
 
 /** Keeps the card's receipt and lets its notice go. */
 export const settleCard = (receipt: Omit<Receipt, 'at'>): void => settle({ ...receipt, at: Date.now() }, id => window.bridge.removeAppNotice(id));
 
-/** A card's state as a chip tinted by its kind, then the time left before its deadline. */
-export function StatePill({ text, expiresAt, urgent, tone = 'warn' }: { text: string; expiresAt?: string; urgent?: boolean; tone?: Tone }) {
-  return <>
-    <span className={`assistant-state${urgent === true ? ' is-danger' : tone === 'warn' ? '' : ` is-${tone}`}`}>{text}</span>
-    {expiresAt !== undefined && <DeadlineTimer expiresAt={expiresAt} />}
-  </>;
+/** A card's kind as a badge tinted by it; a spinner leads it while the work runs. */
+export function StatePill({ text, urgent = false, tone = 'warn', spinning = false }: { text: string; urgent?: boolean; tone?: Tone; spinning?: boolean }) {
+  return <span className={`assistant-state${urgent ? ' is-danger' : tone === 'warn' ? '' : ` is-${tone}`}`}>
+    {spinning && <LoaderCircle size={11} className="assistant-state__spin" aria-hidden="true" />}{text}
+  </span>;
 }
 
 /** A card waits 15 minutes for its answer; a ring empties over them, beside the minutes left, or m:ss in the last ten; red in the last two. */
@@ -446,6 +482,7 @@ export function ApprovalCard({ notice, focused, conversation, onAnswered, onOpen
   const [approval, setApproval] = useState<AgentPendingApprovalDto | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [answering, setAnswering] = useState(false);
+  const [choice, setChoice] = useState(0);
   const { taskId, turnId, reviewId } = notice;
   const approvalId = notice.id.slice(APPROVAL_NOTICE.length);
   const expiresAt = notice.expiresAt ?? approval?.expiresAt;
@@ -487,42 +524,41 @@ export function ApprovalCard({ notice, focused, conversation, onAnswered, onOpen
   if (approval !== undefined && questions.length > 0) {
     const single = questions.length === 1 && !questions[0].multiSelect ? questions[0] : null;
     const allow = decisions.find(choice => choice.decision === 'ALLOW')?.decision;
+    const picked = single === null ? undefined : single.options[Math.min(choice, single.options.length - 1)];
     return (
-      <CardRow strip="decide" id={notice.id} focused={focused} urgent={urgent} icon={MessageCircleQuestion} tone="warn"
+      <CardRow strip="decide" id={notice.id} focused={focused} urgent={urgent}
         verdict={single === null ? `${agent} has ${plural(questions.length, 'question')} before it goes on.` : single.question} source={source}
-        subject={<NoticeSubject notice={notice} />}
-        side={<StatePill text="Question" expiresAt={expiresAt} />}
-        actions={single !== null && allow !== undefined ? <ActionRow role="radiogroup" aria-label={single.question}
-          end={<button type="button" className="assistant-text-button" onClick={onOpen}><MessageSquare size={12} aria-hidden="true" />View</button>}>
-          {single.options.map((option, index) => <button key={option.label} type="button" className={`assistant-button is-answer${index === 0 ? ' is-primary' : ''}`}
-            title={option.description || undefined} disabled={answering} onClick={() => decide(approval.approvalId, allow, { [single.question]: option.label })}>
-            {index === 0 && <Check size={13} aria-hidden="true" />}{option.label}
-          </button>)}
-        </ActionRow> : undefined}>
-        {(single === null || allow === undefined) && <div className="assistant-question-form"><PendingApprovalCard approval={approval} onDecide={decide} /></div>}
+        subject={<NoticeSubject notice={notice} />} state={<StatePill text="Question" />} expiresAt={expiresAt}
+        actions={<ActionRow start={<ViewConversation onOpen={onOpen} />}
+          end={single !== null && allow !== undefined && picked !== undefined && <button type="button" className="assistant-button is-primary" disabled={answering}
+            onClick={() => decide(approval.approvalId, allow, { [single.question]: picked.label })}>Send choice</button>} />}>
+        {single !== null && allow !== undefined
+          ? <Choices options={single.options.map(option => ({ label: option.label, title: option.description || undefined }))} label={single.question}
+            value={choice} disabled={answering} onChange={setChoice} />
+          : <div className="assistant-question-form"><PendingApprovalCard approval={approval} onDecide={decide} /></div>}
         {error !== null && <p className="assistant-card__fail" role="alert">{error}</p>}
       </CardRow>
     );
   }
   const lines = approval === undefined ? null : approvalLines(approval);
   const outside = approval !== undefined && !approval.sandboxed;
-  // The command and what it needs as chips, the reason in the card's tooltip; its decisions in a row, Allow first.
+  // The command and what it needs as chips, the reason in the card's tooltip; its decisions in the footer, Allow last as the primary.
   const why = lines?.why ?? null;
+  const allowLast = [...decisions.filter(choice => choice.decision !== 'ALLOW'), ...decisions.filter(choice => choice.decision === 'ALLOW')];
   return (
-    <CardRow strip="decide" id={notice.id} focused={focused} urgent={urgent} icon={Hand} tone="warn" tip={outside ? approval?.title : why ?? undefined}
+    <CardRow strip="decide" id={notice.id} focused={focused} urgent={urgent} tip={outside ? approval?.title : why ?? undefined}
       verdict={approval === undefined || lines === null ? heading(notice) : approvalVerdict(agent, approval, lines)} source={source} subject={<NoticeSubject notice={notice} />}
-      side={<StatePill text={outside ? 'Outside sandbox' : 'Approval'} expiresAt={expiresAt} />}
+      state={<StatePill text={outside ? 'Outside sandbox' : 'Approval'} />} expiresAt={expiresAt}
       evidence={lines !== null && (lines.runs !== null || lines.needs.length > 0) ? <>
         {lines.runs !== null && <Chip mono icon={<Terminal size={12} aria-hidden="true" />} title={why === null ? 'The exact command it asks to run' : `“${why}”`}>{lines.runs}</Chip>}
         {lines.needs.map(need => <Chip key={need.text} icon={<need.icon size={12} aria-hidden="true" />} title={need.text}>{need.text}</Chip>)}
       </> : undefined}
       actions={approval !== undefined && decisions.length > 0
-        ? <ActionRow end={<button type="button" className="assistant-text-button" onClick={onOpen}><MessageSquare size={12} aria-hidden="true" />View</button>}>
-          {decisions.map(choice => <button key={choice.offered} type="button" className={`assistant-button${choice.decision === 'ALLOW' ? ' is-primary' : ''}`} disabled={answering}
+        ? <ActionRow start={<ViewConversation onOpen={onOpen} />}
+          end={allowLast.map(choice => <button key={choice.offered} type="button" className={`assistant-button${choice.decision === 'ALLOW' ? ' is-primary' : ''}`} disabled={answering}
             aria-label={`${choice.label}: ${approval.title}`} onClick={() => decide(approval.approvalId, choice.decision)}>
             {choice.decision === 'ALLOW' && <Check size={13} aria-hidden="true" />}{choice.label}
-          </button>)}
-        </ActionRow> : undefined}>
+          </button>)} /> : undefined}>
       {approval === undefined && <div className="assistant-dim">Loading…</div>}
       {approval !== undefined && lines !== null && lines.runs === null && why === null && lines.needs.length === 0 && approval.detail !== ''
         && <pre className="assistant-command is-block">{approval.detail}</pre>}
@@ -561,8 +597,8 @@ function RepliesCard({ notice, focused, onOpen, onClear }: NoticeCardProps) {
   const answer = (act: (taskId: string, workspaceId: string) => Promise<unknown>) => async () => { await act(taskId, workspaceId); onClear(); };
   const postAt = replies?.[0]?.postAt;
   return (
-    <CardRow strip="decide" id={notice.id} focused={focused} urgent={left?.urgent === true} icon={MessageSquareReply} tone="warn" verdict={notice.message}
-      source={decisionSource(notice)} subject={<NoticeSubject notice={notice} />} side={<StatePill text={noticeLabel(notice)} expiresAt={notice.expiresAt} />}
+    <CardRow strip="decide" id={notice.id} focused={focused} urgent={left?.urgent === true} verdict={notice.message}
+      source={decisionSource(notice)} subject={<NoticeSubject notice={notice} />} state={<StatePill text={noticeLabel(notice)} />} expiresAt={notice.expiresAt}
       actions={replies === null ? undefined : <ActionBar primary={{ id: 'post', label: 'Post now', icon: MessageSquareReply, run: answer(window.bridge.postHeldReviewReplies) }}
         secondary={[{ id: 'keep', label: 'Don’t post', run: answer(window.bridge.keepHeldReviewReplies) }, { id: 'open', label: 'Open task', run: async () => onOpen() }]} />}>
       {postAt !== undefined && notice.expiresAt === undefined && <EvidenceLine icon={Clock}>Posting at {clock(postAt)}.</EvidenceLine>}
@@ -589,16 +625,14 @@ function RuleCard({ notice, focused, onClear }: NoticeCardProps) {
   // The notice asks, "Agreed 12 of 12 times. Move it to Suggest?"; the record is the evidence, the question is the card.
   const record = notice.message.replace(/\s*Move it to Suggest\?\s*$/, '');
   return (
-    <CardRow strip="decide" id={notice.id} focused={focused} icon={CircleArrowUp} tone="accent" verdict={`${notice.title} is ready to move up to Suggest.`} source="Rule · Observing"
-      side={<StatePill text={noticeLabel(notice)} />}
+    <CardRow strip="decide" id={notice.id} focused={focused} verdict={`${notice.title} is ready to move up to Suggest.`} source="Rule · Observing"
+      state={<StatePill text={noticeLabel(notice)} tone="accent" />}
       actions={<ActionBar primary={{ id: 'move-up', label: 'Move to Suggest', icon: CircleArrowUp, run: answer(id => window.bridge.moveAgentRuleUp(id)) }}
         secondary={[{ id: 'keep', label: 'Keep observing', run: answer(id => window.bridge.keepAgentRuleObserving(id)) }]} />}>
       {record !== '' && <EvidenceLine icon={Activity}>{record}</EvidenceLine>}
     </CardRow>
   );
 }
-
-const NOTICE_ICONS: Partial<Record<AppNotice['kind'], LucideIcon>> = { QUESTION: MessageCircleQuestion, RECOVERY: Hourglass, STUCK: TimerOff, QUEUE_PAUSED: Clock };
 
 /**
  * A decision the task's own page answers: a question asked at the end of a turn, which takes the agent's offered answers or a reply here,
@@ -608,36 +642,36 @@ function TaskNoticeCard({ notice, focused, digest, onOpen, onClear }: NoticeCard
   const answering = useAsyncAction();
   const [answerKey] = useState(() => crypto.randomUUID());
   const left = useTimeLeft(notice.expiresAt);
+  const [choice, setChoice] = useState(0);
   const offer = notice.report?.offer ?? null;
   const commits = useTaskCommits(notice, offer === 'PUSH');
   const stuck = notice.kind === 'STUCK';
   const asked = notice.kind === 'QUESTION' && !notice.id.startsWith(ARTIFACT_NOTICE);
   const open: CardAction = { id: 'open', label: NOTICE_ACTIONS[notice.kind] === 'View task' ? 'Open task' : NOTICE_ACTIONS[notice.kind], icon: stuck ? SquareTerminal
     : notice.kind === 'RECOVERY' ? Search : undefined, run: async () => onOpen() };
-  // A decision is put away with a button that says so, not a corner ✕ a result card has.
-  const dismiss: CardAction = { id: 'dismiss', label: 'Dismiss', icon: X, run: async () => onClear() };
   if (asked) {
-    // The notice asks the agent's decision itself, or starts its report when it named none; the whole report comes with the result's facts.
-    const verdict = notice.message.length <= 200 ? notice.message : firstSentence(notice.message, 200);
+    // The notice asks the agent's decision itself, or starts its report when it named none: a long one shows its first sentence as the
+    // headline, and the whole report folds into Context under it.
+    const verdict = notice.message.length <= LONG_MESSAGE ? notice.message : firstSentence(notice.message, HEADLINE);
     const details = digest?.report ?? notice.message;
     // The agent's own answers, or else the next steps the Assistant suggests for a finish it found the user must see.
     const options = digest !== undefined && digest.options.length > 0 ? digest.options : notice.report?.options ?? [];
+    const picked = Math.min(choice, options.length - 1);
     const answer = async (text: string, key: string) => {
       await sendToTask(notice.taskId, text, key);
       settleCard({ noticeId: notice.id, icon: MessageSquareReply, lead: `Answered “${firstSentence(text, 60)}”`, rest: notice.title,
         link: { label: 'Open task', open: onOpen } });
     };
-    // The answers in the action row, the first as the primary; View opens the task, where it can also be answered in words.
     return (
-      <CardRow strip="decide" id={notice.id} focused={focused} urgent={left?.urgent === true} icon={MessageCircleQuestion} tone="warn" verdict={verdict} source={decisionSource(notice)}
-        subject={<NoticeSubject notice={notice} />} tip={details.trim() === verdict ? undefined : details} side={<StatePill text="Question" expiresAt={notice.expiresAt} />}
-        actions={<ActionRow role="group" aria-label={verdict} error={answering.error} end={<>
-          <button type="button" className="assistant-text-button" onClick={onOpen}><MessageSquare size={12} aria-hidden="true" />View</button>
-          <IconButton label="Clear" title="Clear" onClick={onClear}><X size={13} aria-hidden="true" /></IconButton>
-        </>}>
-          {options.map((option, index) => <button key={option} type="button" className={`assistant-button is-answer${index === 0 ? ' is-primary' : ''}`} disabled={answering.busy}
-            onClick={() => void answering.run(() => answer(option, `${answerKey}:${index}`))}>{index === 0 && <Check size={13} aria-hidden="true" />}{option}</button>)}
-        </ActionRow>}>
+      <CardRow strip="decide" id={notice.id} focused={focused} urgent={left?.urgent === true} verdict={verdict} source={decisionSource(notice)}
+        subject={<NoticeSubject notice={notice} />} state={<StatePill text="Question" />} expiresAt={notice.expiresAt}
+        actions={<ActionRow error={answering.error} start={<ViewConversation onOpen={onOpen} />} end={<>
+          <button type="button" className="assistant-text-button" onClick={onClear}>Dismiss</button>
+          {picked >= 0 && <button type="button" className="assistant-button is-primary" disabled={answering.busy}
+            onClick={() => void answering.run(() => answer(options[picked], `${answerKey}:${picked}`))}>Send choice</button>}
+        </>} />}>
+        {details.trim() !== verdict.trim() && <ContextDrawer text={details} headline={verdict} repository={notice.repository} />}
+        <Choices options={options.map(label => ({ label }))} label={verdict} value={picked} disabled={answering.busy} onChange={setChoice} />
         {offer !== null && <OfferLine notice={notice} offer={offer} commits={commits} />}
       </CardRow>
     );
@@ -647,17 +681,21 @@ function TaskNoticeCard({ notice, focused, digest, onOpen, onClear }: NoticeCard
     : firstSentence(notice.message, 200);
   const line = stuck || held ? notice.message : notice.message.slice(verdict.length).trim();
   return (
-    <CardRow strip="decide" id={notice.id} focused={focused} urgent={left?.urgent === true} icon={NOTICE_ICONS[notice.kind] ?? TriangleAlert} tone="warn" verdict={verdict}
+    <CardRow strip="decide" id={notice.id} focused={focused} urgent={left?.urgent === true} verdict={verdict}
       source={decisionSource(notice)} subject={<NoticeSubject notice={notice} />}
-      side={<StatePill text={noticeLabel(notice)} expiresAt={notice.expiresAt} urgent={stuck || notice.kind === 'RECOVERY'} />}
-      actions={<ActionBar primary={held ? null : open} secondary={held ? [open, dismiss] : [dismiss]}
+      state={<StatePill text={noticeLabel(notice)} urgent={stuck || notice.kind === 'RECOVERY'} />} expiresAt={notice.expiresAt}
+      actions={<ActionBar primary={held ? null : open} secondary={held ? [open] : []} onClear={onClear}
         extra={stuck && notice.turnId !== null ? <StopButton turnId={notice.turnId} /> : undefined} />}>
       {line !== '' && <EvidenceLine icon={Activity}>{line}</EvidenceLine>}
     </CardRow>
   );
 }
 
-/** The answers or next steps a card offers, one click each; the first is the recommendation and looks like it. */
+/** A message past this many characters no longer fits the card's two lines: its first sentence, at most `HEADLINE` long, heads it. */
+const LONG_MESSAGE = 180;
+const HEADLINE = 90;
+
+/** The answers or next steps a card offers, one click each and all the same width; the first is the recommendation and looks like it. */
 export function Options({ options, label, busy, onPick }: { options: string[]; label: string; busy: boolean; onPick: (option: string, index: number) => void }) {
   if (options.length === 0) return null;
   return <div className="assistant-options" role="group" aria-label={label}>
@@ -689,7 +727,7 @@ export function OfferLine({ notice, offer, commits }: { notice: AppNotice; offer
 type Live = { step: TaskStep | null; turnId: string | null };
 
 /** The task's newest step and its current turn, from its latest history page. */
-function useLive(taskId: string): Live {
+export function useLive(taskId: string): Live {
   const [live, setLive] = useState<Live>({ step: null, turnId: null });
   useEffect(() => pollVisible(async () => {
     try {
@@ -707,7 +745,7 @@ export function RunningCard({ task, onOpen }: { task: RunningTask; onOpen: () =>
   const now = useNow(step !== null && step.endedAt === null);
   const took = step === null ? null : (step.endedAt ?? now) - step.startedAt;
   return (
-    <CardRow spinning icon={LoaderCircle} tone="accent" verdict={task.title}
+    <CardRow state={<StatePill text="Running" tone="accent" spinning />} verdict={task.title}
       source={[task.repository, task.pullRequestNumber === null ? null : `#${task.pullRequestNumber}`].filter(Boolean).join(' · ')}
       subject={<SubjectIcon subject={{ kind: task.pullRequestNumber === null ? 'TASK' : 'PULL', workspaceId: task.workspaceId, repo: task.repository, number: task.pullRequestNumber }}
         task={RUNNING_TASK_TYPES[task.kind]} />}
@@ -715,10 +753,8 @@ export function RunningCard({ task, onOpen }: { task: RunningTask; onOpen: () =>
       evidence={<Chip icon={<Activity size={12} aria-hidden="true" />} title={step === null ? 'Working' : step.text}>
         {step === null ? 'Working' : took !== null && took >= 1000 ? `${step.text} · ${formatDuration(took)}` : step.text}
       </Chip>}
-      actions={<div className="assistant-actions">
-        <button type="button" className="assistant-button is-primary" onClick={onOpen}><ArrowUpRight size={13} aria-hidden="true" />Open</button>
-        {task.kind === 'TASK' && turnId !== null && <StopButton turnId={turnId} />}
-      </div>} />
+      actions={<ActionRow start={task.kind === 'TASK' && turnId !== null && <StopButton turnId={turnId} />}
+        end={<button type="button" className="assistant-button is-primary" onClick={onOpen}><ArrowUpRight size={13} aria-hidden="true" />Open</button>} />} />
   );
 }
 

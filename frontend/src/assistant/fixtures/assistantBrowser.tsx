@@ -35,7 +35,7 @@ import AssistantDoors from '../../home/AssistantDoors';
 import { publishShownWork } from '../../home/useMyWork';
 import { WORK_LANES, type WorkItem } from '../../home/work';
 import HomeComposer from '../HomeComposer';
-import { CONVERSATIONS_EVENT, REPLIED_EVENT, dayLabel, localDay, type AssistantRequest } from '../model';
+import { CONVERSATIONS_EVENT, dayLabel, localDay, type AssistantRequest } from '../model';
 import type { DigestPull, DigestRequest, DigestReview, ResultDigest } from '../results';
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -450,10 +450,10 @@ async function answersWithTheTasksButtons(): Promise<void> {
     const result = top(view.host);
     assert(result?.textContent?.includes('Retry commit on conflict') === true && result.querySelector('.assistant-card__verdict')?.textContent === 'Retried the commit on a conflict with backoff.'
       && buttonIn(result, 'Mark PR #58 ready') !== undefined, `Results leads with the agent's own outcome and the next step: ${result?.textContent}`);
-    result?.querySelector<HTMLButtonElement>('button[aria-label="Clear"]')?.click();
+    buttonIn(result, 'Dismiss')?.click();
     await settle();
-    assert(top(view.host) === null && view.host.textContent?.includes('Cleared · Retry commit on conflict') && view.calls.removed.length === 0,
-      'Clear folds the card to a line and waits before its notice goes');
+    assert(top(view.host) === null && view.host.textContent?.includes('Dismissed · Retry commit on conflict') && view.calls.removed.length === 0,
+      'Dismiss folds the card to a line and waits before its notice goes');
     buttonIn(view.host.querySelector('.assistant-receipt'), 'Undo')?.click();
     await settle();
     buttonIn(top(view.host), 'Open task')?.click();
@@ -1579,8 +1579,8 @@ async function reportsWhatItsTasksRaised(): Promise<void> {
     assert(replies().length === 1, `Only a task's latest report takes a reply, and not while it waits on an approval: ${replies().length}`);
     const kept = () => [...talk.querySelectorAll<HTMLElement>('.assistant-card')].find(card => card.textContent?.includes('is ready') === true);
     const actions = [...kept()?.querySelectorAll<HTMLButtonElement>('.assistant-actions button') ?? []].map(button => button.textContent);
-    assert(JSON.stringify(actions) === '["Let ByteQuay push it","Continue this work","Open work"]' && kept()?.parentElement?.childElementCount === 1,
-      `A result whose notice is gone keeps every action in its card, the offer first: ${JSON.stringify(actions)}`);
+    assert(JSON.stringify(actions) === '["Continue this work","Open work","Let ByteQuay push it"]' && kept()?.parentElement?.childElementCount === 1,
+      `A result whose notice is gone keeps every action in its card, the offer last as the primary: ${JSON.stringify(actions)}`);
     replies()[0].click();
     await settle();
     const box = element<HTMLTextAreaElement>('.assistant-reply-to textarea', kept(), 'Reply opens a box in the report’s card');
@@ -1702,25 +1702,32 @@ async function asksTheTurnsQuestionWithItsAnswers(): Promise<void> {
     const card = element<HTMLElement>(`.assistant-card[data-card="${asked.id}"]`, view.host, 'The question waits on the user');
     assert(card.querySelector('.assistant-card__verdict')?.textContent === 'Keep max_retries working for one more release?',
       `The card asks the decision itself, without the agent's Markdown marks: ${card.textContent}`);
-    assert(card.textContent?.includes('Two callers') === false && card.querySelector('.assistant-card__icon')?.getAttribute('title') === report,
-      'The agent’s whole report is the tile’s tooltip, out of the way');
-    assert(card.querySelector('.assistant-state')?.textContent === 'Question' && buttonIn(card, 'View') !== undefined && card.querySelector('button[aria-label="Clear"]') !== null,
-      'It is a Question, with View for its task and Clear to put it away');
+    const drawer = element<HTMLElement>('.assistant-drawer', card, 'The agent’s whole report folds under the question');
+    assert(card.textContent?.includes('Two callers') === false && drawer.querySelector('.assistant-drawer__peek')?.textContent === 'No code changes; the branch is pushed.',
+      `The report peeks with its first sentence and stays out of the way: ${drawer.textContent}`);
+    element<HTMLButtonElement>('.assistant-drawer__head', drawer, 'The report opens').click();
+    await settle();
+    assert(drawer.querySelector('.assistant-drawer__body')?.textContent?.includes('Two callers in other repositories') === true, 'Read opens the whole report');
+    assert(card.querySelector('.assistant-state')?.textContent === 'Question' && buttonIn(card, 'View conversation') !== undefined && buttonIn(card, 'Dismiss') !== undefined,
+      'It is a Question, with View conversation for its task and Dismiss to put it away');
     assert(card.querySelector('.assistant-card__source')?.textContent === 'owner/repository#58 · Rename the retry setting · Claude',
       `The card names the pull request the decision is about: ${card.querySelector('.assistant-card__source')?.textContent}`);
-    const first = buttonIn(card, keep);
-    assert(first?.classList.contains('is-primary') === true && buttonIn(card, 'Remove it')?.classList.contains('is-primary') === false,
-      'The first answer is the recommendation and looks like it');
+    const rows = [...card.querySelectorAll<HTMLLabelElement>('.assistant-choice')];
+    assert(rows.length === 2 && rows[0].textContent === keep && rows[0].classList.contains('is-picked') && !rows[1].classList.contains('is-picked'),
+      'Each answer is a row, the recommendation picked first');
     const edge = card.getBoundingClientRect().right;
-    assert(first !== undefined && first.getBoundingClientRect().right <= edge && first.getBoundingClientRect().height > 30,
-      `A long answer wraps inside the card: ${first?.getBoundingClientRect().right} of ${edge}`);
-    const end = card.querySelector('.assistant-actions__end');
-    assert(first !== undefined && end !== null && buttonIn(end, 'View') !== undefined && end.querySelector('button[aria-label="Clear"]') !== null
-      && Math.abs(end.getBoundingClientRect().top - first.getBoundingClientRect().top) < 1 && end.getBoundingClientRect().right <= edge,
-      'View and Clear stay together at the top right of the answers, however long they wrap');
-    first?.click();
+    assert(Math.abs(rows[0].getBoundingClientRect().width - rows[1].getBoundingClientRect().width) < 1 && rows[0].getBoundingClientRect().right <= edge
+      && rows[0].getBoundingClientRect().height > 40, `The answers share one width and a long one wraps inside the card: ${rows[0].getBoundingClientRect().height}`);
+    rows[1].click();
     await settle();
-    assert(JSON.stringify(words.map(call => call.slice(0, 2))) === JSON.stringify([['task-q', keep]]), `One click answers the task: ${JSON.stringify(words)}`);
+    assert(rows[1].classList.contains('is-picked') && !rows[0].classList.contains('is-picked') && words.length === 0, 'A click picks an answer and sends nothing yet');
+    const footer = element<HTMLElement>('.assistant-card > .assistant-actions', card, 'The card ends in a footer');
+    const send = buttonIn(footer, 'Send choice');
+    assert(send?.classList.contains('is-primary') === true && footer.lastElementChild === send && footer.firstElementChild?.textContent === 'View conversation',
+      'View conversation sits on the left, Send choice last on the right');
+    send?.click();
+    await settle();
+    assert(JSON.stringify(words.map(call => call.slice(0, 2))) === JSON.stringify([['task-q', 'Remove it']]), `Send choice answers the task with the picked one: ${JSON.stringify(words)}`);
     assert(view.host.querySelector(`.assistant-card[data-card="${asked.id}"]`) === null, 'The answered question leaves its card');
   }
   finally {
@@ -1755,9 +1762,10 @@ async function suggestsWhatToSendNext(): Promise<void> {
     await settle();
     const card = element<HTMLElement>(`.assistant-card[data-card="${stopped.id}"]`, view.host, 'The stop waits on the user');
     assert(card.querySelector('.assistant-card__verdict')?.textContent === why, `It says why it stopped: ${card.textContent}`);
-    assert(buttonIn(card, 'Update the description')?.classList.contains('is-primary') === true && buttonIn(card, 'Leave it') !== undefined,
-      'The Assistant’s suggestions are the answers, its recommendation first');
-    buttonIn(card, 'Update the description')?.click();
+    const answers = [...card.querySelectorAll('.assistant-choice')];
+    assert(answers.map(row => row.textContent).join('|') === 'Update the description|Leave it' && answers[0].classList.contains('is-picked'),
+      'The Assistant’s suggestions are the answers, its recommendation picked first');
+    buttonIn(card, 'Send choice')?.click();
     await settle();
     pill(view.host, 'finished')?.click();
     await settle();
@@ -1793,10 +1801,10 @@ async function keepsRuleReceiptsSeparateFromCompletion(): Promise<void> {
     await settle();
     const talk = element<HTMLElement>('.assistant-talk', view.host, 'The conversation shows');
     const ready = [...talk.querySelectorAll<HTMLElement>('.assistant-card')].find(card => card.querySelector('.assistant-card__verdict')?.textContent === 'Changes ready for review');
-    assert(ready !== undefined && ready.textContent?.includes('The focused tests passed.') && ready.querySelector('.assistant-card__icon.is-success') === null,
+    assert(ready !== undefined && ready.textContent?.includes('The focused tests passed.') && ready.querySelector('.assistant-state')?.textContent !== 'Done',
       'The result keeps its card without a notice, and assessment does not turn a finished turn into completed work');
     assert(ready.querySelector('.assistant-card__source')?.textContent === 'owner/project', 'The card says where it comes from without execution identifiers');
-    assert(talk.querySelectorAll('.assistant-card__icon.is-success').length === 1, 'Only verified completed work reads as done');
+    assert([...talk.querySelectorAll('.assistant-state')].filter(state => state.textContent === 'Done').length === 1, 'Only verified completed work reads as done');
     assert(talk.querySelector('[data-card^="approval:"]') === null && talk.querySelectorAll('.assistant-actions .is-primary').length === 0,
       'A rule-resolved permission asks nothing again; the rule receipt stays with the result');
     const details = element<HTMLDetailsElement>('.assistant-rule-receipt', ready, 'Rule actions are retained');
@@ -2039,14 +2047,38 @@ async function opensTheConversationOverHome(): Promise<void> {
   finally { docked = false; view.dispose(); }
 }
 
-/** With Async on, Home's composer sends without opening the Assistant, and says when the answer is ready. */
+/** With Async on, Home's composer sends without opening the Assistant; under it, today's work as chips that say where each stands. */
 async function sendsAsyncFromHome(): Promise<void> {
   const fixture = createFixtureRoot();
   const requests: AssistantRequest[] = [];
   const listen = (event: Event) => requests.push((event as CustomEvent<AssistantRequest>).detail);
   window.addEventListener('bytequay:assistant-open', listen);
+  const base = window.bridge;
+  const now = Date.now();
+  const at = (ago: number) => new Date(now - ago).toISOString();
+  const item = (id: string, kind: AssistantItemDto['kind'], text: string, ago: number, more: Partial<AssistantItemDto> = {}): AssistantItemDto =>
+    ({ id, conversationId: '', at: at(ago), kind, text, targets: {}, notReady: false, receipt: null, list: null, draft: null, report: null, ...more });
+  // One request started a task on a pull request, which still runs; the other was answered in words.
+  const items: Record<string, AssistantItemDto[]> = {
+    c41: [item('u', 'USER', '@contribute owner/repo Start #41: parallelize manifest reads', 60_000), item('r', 'RECEIPT', 'Started a task', 55_000, { receipt: {
+      operation: 'START_TASK', outcome: 'DONE', detail: null, page: null, turnId: 'turn-41', fix: null, words: null,
+      target: { kind: 'TASK', workspaceId: 'w1', repo: 'owner/repo', number: null, id: 't41', connectionId: null, cloudId: null } } })],
+    c9: [item('u', 'USER', 'What needs my attention first?', 120_000), item('a', 'REPLY', 'Two reviews wait on you. The first is #12.', 100_000)],
+  };
+  window.bridge = {
+    ...base,
+    listAssistantConversations: async () => [],
+    getAssistantConversation: async (id: string) => ({ id, assessing: 0, model: null, running: false, waiting: [], items: items[id] ?? [], rows: {} }),
+    getAgentTask: async () => ({ title: 'Parallelize manifest reads', titleSource: 'AGENT', issueSource: null,
+      pullRequest: { number: 41, title: 'Read manifests in parallel', state: 'open', draft: false } }),
+    listRunningTasks: async () => [{ id: 't41', workspaceId: 'w1', title: 'Parallelize manifest reads', repository: 'owner/repo', kind: 'TASK', targetId: 't41',
+      status: 'RUNNING', startedAt: at(55_000), expiresAt: null, pullRequestNumber: 41, branch: null }],
+    readAgentHistory: async () => ({ events: [], firstSequence: null, lastSequence: null, beforeCursor: null, afterCursor: null, latestSequence: 0 }),
+    readAgentPendingApprovals: async () => [],
+  } as unknown as Bridge;
   try {
     window.localStorage.removeItem('bytequay.assistant.async');
+    window.localStorage.removeItem('bytequay.assistant.dismissedTasks');
     flushSync(() => fixture.root.render(<HomeComposer />));
     await settle();
     element<HTMLButtonElement>('.assistant-async', fixture.host, 'Home’s composer has the Async switch').click();
@@ -2059,31 +2091,36 @@ async function sendsAsyncFromHome(): Promise<void> {
     assert(requests.length === 1 && sent.quiet === true && sent.message === 'Summarize the review on #31377' && typeof sent.conversation === 'string',
       `With Async on, Send starts its own conversation without opening the Assistant: ${JSON.stringify(requests)}`);
     assert(input.placeholder === 'Describe work to run in the background…', `Async says what Send will do: ${input.placeholder}`);
-    assert(fixture.host.querySelector('.assistant-background__lead')?.textContent === 'Working in the background', 'Home says the work goes on');
-    window.dispatchEvent(new Event(REPLIED_EVENT));
-    await settle();
-    assert(fixture.host.querySelector('.assistant-background__lead')?.textContent === 'Answer ready' && fixture.host.querySelector('.assistant-background__dot') !== null,
-      'The answer waits with a dot');
-    buttonIn(fixture.host.querySelector('.assistant-background'), 'Running')?.click();
-    buttonIn(fixture.host.querySelector('.assistant-background'), 'View')?.click();
-    await settle();
-    assert(requests[1]?.view === 'running' && requests[2]?.conversation === sent.conversation && fixture.host.querySelector('.assistant-background') === null,
-      `Running opens the dock's Running, and View that conversation: ${JSON.stringify(requests.slice(1))}`);
-    // The Assistant's latest conversations: the three newest to continue under the composer, and all of them in the history.
-    const now = Date.now();
-    const at = (ago: number) => new Date(now - ago).toISOString();
+    // The Assistant's latest conversations: today's as chips under the composer, the ones still at work first; all of them in the history.
     window.dispatchEvent(new CustomEvent(CONVERSATIONS_EVENT, { detail: [
-      { id: 'c41', title: 'Start #41: parallelize manifest reads', updatedAt: at(60_000), running: true },
-      { id: 'c9', title: 'What needs my attention first?', updatedAt: at(120_000), running: false },
+      { id: 'c9', title: 'What needs my attention first?', updatedAt: at(100_000), running: false },
+      { id: 'c41', title: '@contribute owner/repo Start #41: parallelize manifest reads', updatedAt: at(55_000), running: false },
       { id: 'c8', title: 'Why did checks fail on #41?', updatedAt: at(3 * 24 * 3_600_000), running: false },
       { id: 'c2', title: 'Where is the storage plugin tested?', updatedAt: at(20 * 24 * 3_600_000), running: false },
     ] }));
     await settle();
-    const chips = [...fixture.host.querySelectorAll<HTMLButtonElement>('.assistant-continue__chip')];
-    assert(chips.length === 3 && chips[0].textContent?.startsWith('Start #41') === true && chips[0].querySelector('.assistant-home__spin') !== null,
-      `Continue offers the three newest, a working one spinning: ${chips.map(chip => chip.textContent).join(' | ')}`);
-    chips[1].click();
-    assert(requests.at(-1)?.conversation === 'c9', 'A chip opens its conversation');
+    await settle();
+    const chips = () => [...fixture.host.querySelectorAll<HTMLElement>('.task-chip')];
+    const titles = () => chips().map(chip => chip.querySelector('.task-chip__title')?.textContent);
+    assert(JSON.stringify(titles()) === '["Read manifests in parallel","What needs my attention first?"]',
+      `Today's work, the running task first and titled by its pull request, never its raw request: ${JSON.stringify(titles())}`);
+    const [working, answered] = chips();
+    assert(working.classList.contains('is-running') && working.querySelector('.assistant-spinner') !== null && working.querySelector('.task-chip__progress') !== null
+      && working.querySelector('.task-chip__sub')?.textContent === 'Working…' && working.title.startsWith('@contribute') && working.querySelector('.task-chip__dismiss') === null,
+      `A running chip spins, shows its step and a moving line, keeps the request on hover, and cannot be dismissed: ${working.outerHTML}`);
+    assert(answered.classList.contains('is-done') && answered.querySelector('.task-chip__sub')?.textContent === 'Two reviews wait on you.'
+      && /^\d+:\d\d$/.test(answered.querySelector('.task-chip__time')?.textContent ?? ''), `A finished chip shows its answer's headline and how long it took: ${answered.textContent}`);
+    element<HTMLButtonElement>('.task-chip__open', answered, 'A chip opens').click();
+    await settle();
+    const details = element<HTMLElement>('.task-details', fixture.host, 'Its details open under the row');
+    assert(details.querySelector('.task-details__headline')?.textContent === 'Two reviews wait on you.' && details.textContent?.includes('Prompt · What needs my attention first?') === true,
+      `The details give the result and the request: ${details.textContent}`);
+    buttonIn(details, 'Continue in chat')?.click();
+    assert(requests.at(-1)?.conversation === 'c9', 'Continue in chat opens its conversation');
+    element<HTMLButtonElement>('.task-chip__dismiss', answered, 'A finished chip can be dismissed').click();
+    await settle();
+    assert(JSON.stringify(titles()) === '["Read manifests in parallel"]' && fixture.host.querySelector('.task-details') === null
+      && window.localStorage.getItem('bytequay.assistant.dismissedTasks')?.includes('c9') === true, `Dismiss takes the chip and its details away: ${JSON.stringify(titles())}`);
     element<HTMLButtonElement>('button[aria-label="Conversations"]', fixture.host, 'The history is one click away').click();
     await settle();
     const groups = [...fixture.host.querySelectorAll('.assistant-home__history [role="group"]')].map(group => group.getAttribute('aria-label'));
@@ -2104,7 +2141,9 @@ async function sendsAsyncFromHome(): Promise<void> {
   finally {
     window.removeEventListener('bytequay:assistant-open', listen);
     window.localStorage.removeItem('bytequay.assistant.async');
+    window.localStorage.removeItem('bytequay.assistant.dismissedTasks');
     fixture.dispose();
+    window.bridge = base;
   }
 }
 
@@ -2347,9 +2386,32 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
     const lately: LatelyDto = { summary: 'Reviewing storage plugins; two reviews wait on you.', cold: false, since: null, areas: [
       { key: 'owner/repo:plugin/storage', folder: 'plugin/storage', name: null, share: 42, trend: 'rising', opened: 3, reviewed: 6, merged: 2, level: 'regular' },
       { key: 'owner/repo:plugin/catalog', folder: 'plugin/catalog', name: null, share: 21, trend: 'steady', opened: 1, reviewed: 3, merged: 1, level: 'contributor' }] };
+    // Today's work under the composer: a task at work, one waiting on an approval, an answer, and a failure.
+    const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+    const said = (id: string, kind: AssistantItemDto['kind'], text: string, ms: number, more: Partial<AssistantItemDto> = {}): AssistantItemDto =>
+      ({ id, conversationId: '', at: ago(ms), kind, text, targets: {}, notReady: false, receipt: null, list: null, draft: null, report: null, ...more });
+    const startedTask = (id: string, turnId: string, ms: number) => said(`s-${id}`, 'RECEIPT', 'Started a task', ms, { receipt: { operation: 'START_TASK', outcome: 'DONE', detail: null,
+      page: null, turnId, fix: null, words: null, target: { kind: 'TASK', workspaceId: 'ws1', repo: 'owner/repository', number: null, id, connectionId: null, cloudId: null } } });
+    const talks: Record<string, AssistantItemDto[]> = {
+      h1: [said('u', 'USER', '@review owner/repository#31377', 95_000), startedTask(RUNNING.id, 'turn-run-1', 92_000)],
+      h2: [said('u', 'USER', 'Run the catalog tests on the snapshot change and push it to the PR branch', 312_000), startedTask('task-1', 'turn-task-1', 300_000)],
+      h3: [said('u', 'USER', 'Check whether the CI checks on PR #11245 have passed', 900_000),
+        said('a', 'REPLY', '1 failure, unrelated to the change. flink-1.18 IT timed out, which is known to be flaky on master; the other 41 checks passed.', 780_000)],
+      h4: [said('u', 'USER', '@contribute owner/repository bug', 1_500_000), said('f', 'FAILURE', 'The model is not ready. Check Settings → Models.', 1_440_000)],
+    };
+    window.bridge = { ...window.bridge,
+      listAssistantConversations: async () => Object.entries(talks).map(([id, said]) => ({ id, title: said[0].text, updatedAt: said.at(-1)?.at ?? '', running: false })),
+      getAssistantConversation: async (id: string) => ({ id, assessing: 0, model: null, running: false, waiting: [], items: talks[id] ?? [], rows: {} }),
+      getAgentTask: async (id: string) => id === RUNNING.id ? { title: 'Review snapshot id', titleSource: 'AGENT', issueSource: null,
+        pullRequest: { number: 31377, title: 'Expose snapshot id in metadata', state: 'open', draft: false } }
+        : { title: 'Run catalog tests and push', titleSource: 'AGENT', issueSource: null, pullRequest: null },
+      listRunningTasks: async () => [RUNNING, { ...RUNNING, id: 'task-1', kind: 'TASK', status: 'WAITING', pullRequestNumber: null }],
+    } as unknown as Bridge;
     flushSync(() => root.render(<main className="home-main" style={{ padding: 28, maxWidth: 760 }}><div className="mw-home">
       <AssistantDoors lately={lately} agenda={AGENDA} work={items} recap={{ day: null, week: null, thisWeek: WEEK_RECAP, stories: {} }} /><HomeComposer /></div></main>));
     preview = { dispose };
+    await new Promise(resolve => setTimeout(resolve, 600));
+    document.querySelector<HTMLButtonElement>('.task-chip.is-waiting .task-chip__open')?.click();
   }
   else mounted.render(true, name === 'landing' || name === 'clear' ? undefined : { view: recap ? 'all' : name });
   // The medal moment turns and sparkles; the picture waits for its card and medals to settle.

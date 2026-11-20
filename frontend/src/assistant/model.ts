@@ -52,10 +52,7 @@ export type AssistantRequest = {
 
 const OPEN_EVENT = 'bytequay:assistant-open';
 
-/** Sent when an answer ends while the Assistant is closed, such as one asked from Home with Async on. */
-export const REPLIED_EVENT = 'bytequay:assistant-replied';
-
-/** The Assistant's latest conversations, newest first, sent whenever it reads them, for Home's Continue line and history. */
+/** The Assistant's latest conversations, newest first, sent whenever it reads them, for Home's task chips and history. */
 export const CONVERSATIONS_EVENT = 'bytequay:assistant-conversations';
 
 /** Opens the Assistant from anywhere in the window, such as Home's My work line or a card's decision mark. */
