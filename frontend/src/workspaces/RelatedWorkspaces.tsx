@@ -18,6 +18,7 @@ import type { RelatedWorkspaceDto, RepoLineNodeDto, WorkspaceDto, WorkspaceRelat
 import { Badge, Segmented, SelectPill, SettingsCard } from '../settings/primitives';
 import RepoAvatar from '../RepoAvatar';
 import { relatedWorkspaceRoute, workspaceHasReadableCode } from './model';
+import { errorMessage } from '../errorMessage';
 import '../css/related-workspaces.css';
 
 const changed = 'bytequay:relationships-changed';
@@ -34,7 +35,7 @@ export function useRelationships(workspaceId: string) {
       const current = ++request;
       Promise.resolve().then(() => Promise.all([window.bridge.getWorkspaceRelationships(workspaceId), window.bridge.listWorkspaces()]))
         .then(([relationships, workspaces]) => { if (active && current === request) { setData({ ...relationships, workspaces }); setError(null); } })
-        .catch(failure => { if (active && current === request) setError(String(failure)); });
+        .catch(failure => { if (active && current === request) setError(errorMessage(failure)); });
     };
     refresh();
     window.addEventListener(changed, refresh);

@@ -25,6 +25,7 @@ import { stamp } from './AgentConversation';
 import { InstructionCard, InstructionPrompt, type InstructionLink } from './InstructionCard';
 import { Card } from '../cards/Card';
 import { CheckCounts, PrStateChip } from '../pulls/PrChips';
+import { errorMessage } from '../errorMessage';
 import '../css/linked-work.css';
 
 const labels: Record<string, string> = { STARTING: 'Starting', RUNNING: 'Running', STOPPING: 'Stopping', NEEDS_YOU: 'Needs you',
@@ -44,7 +45,7 @@ export function useLinkedWorkspaceWork(workspaceId?: string, taskId?: string) {
         const [next, request] = await Promise.all([window.bridge.getLinkedWorkspaceWork(workspaceId),
           taskId ? window.bridge.getRelatedWorkspaceRequest(workspaceId, taskId) : Promise.resolve(null)]);
         if (active) { setLinks(next); setIncoming(request); setError(null); }
-      } catch (failure) { if (active) setError(String(failure)); }
+      } catch (failure) { if (active) setError(errorMessage(failure)); }
       finally { if (active) timer = setTimeout(poll, 5000); }
     };
     const poll = () => { if (!document.hidden) void read(); else timer = setTimeout(poll, 5000); };
@@ -98,7 +99,7 @@ function requestMeta(work: LinkedWorkspaceWorkDto): ReactNode {
 
 /** The starting task's card for work it handed to a related repository: the pull request first, the request folded away. */
 export function LinkedWorkCard({ work, source = false }: { work: LinkedWorkspaceWorkDto; source?: boolean }) {
-  const { busy, error, run } = useAsyncAction(String);
+  const { busy, error, run } = useAsyncAction();
   const [requestOpen, setRequestOpen] = useState(false);
   const [commandsOpen, setCommandsOpen] = useState(false);
   const [owner, repo] = work.repository.split('/');

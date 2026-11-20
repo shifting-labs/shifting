@@ -29,6 +29,7 @@ import { fileName, isTestFile } from '../pulls/code-tests/codeModel';
 import { serviceLanguages } from './languages';
 import { progressOf, useBusyStatus, waitForLanguageService } from './statusEntries';
 import LanguageProgress from './LanguageProgress';
+import { errorMessage } from '../errorMessage';
 
 type Request = { id: number; editor: ICodeEditor; model: ITextModel; position: Position; name: string; x: number; y: number };
 type Usage = { reference: OneReference; code?: string; start?: number; end?: number; unavailable?: boolean };
@@ -225,7 +226,7 @@ function UsageResults({ request, workspace, onClose }: { request: Request; works
       const editors = await getService(IEditorService);
       await editors.openEditor({ resource: row.reference.uri, options: { selection: row.reference.range, pinned: true } });
       closeRef.current();
-    } catch (error) { setMessage(String(error)); }
+    } catch (error) { setMessage(errorMessage(error)); }
   };
   if (!shown) return null;
   const top = Math.max(12, Math.min(request.y + 18, window.innerHeight - 440));

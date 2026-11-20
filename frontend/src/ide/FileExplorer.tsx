@@ -18,6 +18,7 @@ import TreeItems from '../pulls/code-tests/TreeItems';
 import type { ReviewCodeFilesDto } from '../pulls/code-tests/contracts';
 import type { IdeRuntime } from './runtime';
 import JavaFileIcon from './JavaFileIcon';
+import { errorMessage } from '../errorMessage';
 
 /** The same compact tree as today's Tears of time, opening files through the shared IDE. */
 export default function FileExplorer({ files, selected, runtime, onRefresh, onError, onHide }: {
@@ -49,7 +50,7 @@ export default function FileExplorer({ files, selected, runtime, onRefresh, onEr
     setExpanded(current => new Set([...current, ...parents]));
   };
   const open = (path: string, preview = false) => {
-    void runtime.api.window.showTextDocument(runtime.workspace.with({ path: `${runtime.workspace.path}/${path}` }), { preview }).then(undefined, error => onError(String(error)));
+    void runtime.api.window.showTextDocument(runtime.workspace.with({ path: `${runtime.workspace.path}/${path}` }), { preview }).then(undefined, error => onError(errorMessage(error)));
   };
   const create = async (folder: boolean) => {
     const path = await runtime.api.window.showInputBox({ title: folder ? 'New folder' : 'New file', prompt: 'Path relative to this working copy',
@@ -65,7 +66,7 @@ export default function FileExplorer({ files, selected, runtime, onRefresh, onEr
       }
       onRefresh();
     }
-    catch (error) { onError(String(error)); }
+    catch (error) { onError(errorMessage(error)); }
   };
   return <nav className="ct ct-files ide-files" aria-label="Files">
     <div className="ct-files__head"><div className="ct-scope" role="group" aria-label="File scope">

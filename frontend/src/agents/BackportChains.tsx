@@ -20,6 +20,7 @@ import { workspaceAgentTaskRoute, workspaceCherryPickRoute, workspacePullRequest
 import SelectRangeDialog from '../commits/SelectRangeDialog';
 import { Spinner } from './AgentConversation';
 import '../css/linked-work.css';
+import { errorMessage } from '../errorMessage';
 import '../css/backport-chains.css';
 
 export function useBackportChains(workspaceId?: string) {
@@ -34,7 +35,7 @@ export function useBackportChains(workspaceId?: string) {
       try {
         const next = await window.bridge.getBackportChains(workspaceId);
         if (active) { setChains(next); setError(null); }
-      } catch (failure) { if (active) setError(String(failure)); }
+      } catch (failure) { if (active) setError(errorMessage(failure)); }
       finally { if (active) timer = setTimeout(poll, 5000); }
     };
     const poll = () => { if (!document.hidden) void read(); else timer = setTimeout(poll, 5000); };
@@ -77,7 +78,7 @@ function RouteNode({ dot, route, href, pr, note, status }: {
 export function BackportChainCard({ view, source = false }: { view: BackportChainViewDto; source?: boolean }) {
   const [picker, setPicker] = useState<{ source: BackportChainRouteDto; hopIndex: number; commits: GitCommitDto[]; version: number } | null>(null);
   const [updated, setUpdated] = useState<BackportChainViewDto | null>(null);
-  const { busy, error, run } = useAsyncAction(String);
+  const { busy, error, run } = useAsyncAction();
   const current = updated && updated.chain.id === view.chain.id && updated.chain.version > view.chain.version ? updated : view;
   const { chain, progress } = current;
   const change = (action: 'stop' | 'resume') => run(async () => {

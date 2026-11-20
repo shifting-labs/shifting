@@ -21,6 +21,7 @@ import type { AgentReviewDto } from '../pulls/agent-review/contracts';
 import type { AgentTaskDto } from '../types';
 import { pollVisible } from './pollVisible';
 import type { IdeUnsavedChanges } from './contracts';
+import { errorMessage } from '../errorMessage';
 
 export default function IdeWorkingCopy({ host, onReviewChange, onUnsavedChange, onAgentDraft, comments, active, ownReviewStream, bridge, startRequested = false }: {
   host: CodeTestsHost; onReviewChange: (review: AgentReviewDto) => void; onExit?: () => void;
@@ -46,7 +47,7 @@ export default function IdeWorkingCopy({ host, onReviewChange, onUnsavedChange, 
         const task = await bridge.getAgentTask(hostRef.taskId, hostRef.workspaceId);
         if (live) setTask(task);
         if (live) setLoadError(null);
-      } catch (failure) { if (live) setLoadError(`Could not refresh task: ${String(failure)}`); }
+      } catch (failure) { if (live) setLoadError(`Could not refresh task: ${errorMessage(failure)}`); }
     };
     const stop = pollVisible(load, 5000);
     return () => { live = false; stop(); };

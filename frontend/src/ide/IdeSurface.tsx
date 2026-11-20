@@ -198,13 +198,13 @@ export default function IdeSurface(props: IdeSurfaceProps) {
       setId(opened);
       setStartRequested(false);
       setNeedsStart(false);
-      void window.ide.update(opened, contextOf(current.current, findingActionsRef.current, serverRef.current)).catch(failure => { if (idRef.current === opened) setError(String(failure)); });
-    }).catch(failure => { if (live) setError(String(failure)); });
+      void window.ide.update(opened, contextOf(current.current, findingActionsRef.current, serverRef.current)).catch(failure => { if (idRef.current === opened) setError(errorMessage(failure)); });
+    }).catch(failure => { if (live) setError(errorMessage(failure)); });
     return () => { live = false; };
   }, [attempt, props.active, visibilityVersion, id, error, startRequested]);
 
   useEffect(() => {
-    if (id && idRef.current === id) void window.ide.update(id, contextOf(props, findingActions, server)).catch(failure => { if (idRef.current === id) setError(String(failure)); });
+    if (id && idRef.current === id) void window.ide.update(id, contextOf(props, findingActions, server)).catch(failure => { if (idRef.current === id) setError(errorMessage(failure)); });
   }, [id, props, findingActions, server]);
 
   useEffect(() => {
@@ -216,7 +216,7 @@ export default function IdeSurface(props: IdeSurfaceProps) {
       const active = current.current.active && !error && bounds.width > 0 && bounds.height > 0;
       const visible = active && !obscured;
       void window.ide.present(id, visible ? { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height } : null, active && obscured, allowFocusRestore)
-        .catch(failure => { if (idRef.current === id) setError(String(failure)); });
+        .catch(failure => { if (idRef.current === id) setError(errorMessage(failure)); });
     };
     const layout = () => present();
     const focus = (event: FocusEvent) => {
@@ -244,7 +244,7 @@ export default function IdeSurface(props: IdeSurfaceProps) {
       const currentId = idRef.current;
       void (currentId ? window.ide.close(currentId) : Promise.resolve()).then(() => {
         idRef.current = null; setId(null); setError(null); setStartRequested(true); setNeedsStart(false); setAttempt(value => value + 1);
-      }).catch(failure => setError(String(failure)));
+      }).catch(failure => setError(errorMessage(failure)));
     }}>Reconnect editor</button></div> : needsStart ? <div className="ct-empty agr-empty">
       <div className="agr-empty__title">Start the IDE for this working copy?</div>
       <IdeCostNotice />

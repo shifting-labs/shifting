@@ -17,6 +17,7 @@ import { parseLocalRun, parseLocalRunOutput, codeHostKey, type LocalRunDto, type
 import type { IdeContext } from './contracts';
 import type { IdeRuntime } from './runtime';
 import { observeVisibility, pollVisible } from './pollVisible';
+import { errorMessage } from '../errorMessage';
 
 export default function TestRuns({ context, files, runtime, active }: {
   context: IdeContext; files: ReviewCodeFilesDto | null; runtime: IdeRuntime; active: boolean;
@@ -48,7 +49,7 @@ export default function TestRuns({ context, files, runtime, active }: {
             setSelected(id);
           }
         }
-      } catch (error) { if (live) setLoadError(`Could not refresh run history: ${String(error)}`); }
+      } catch (error) { if (live) setLoadError(`Could not refresh run history: ${errorMessage(error)}`); }
     };
     const stop = pollVisible(load, 1500);
     return () => { live = false; stop(); };
@@ -62,7 +63,7 @@ export default function TestRuns({ context, files, runtime, active }: {
       if (runtime.executions.run?.id === run.id) await runtime.executions.stop(run.treeUnverified);
       else if (['TESTS', 'DEBUG', 'RUN'].includes(run.scope)) await window.ideWorkbench.stopExecution(run.id);
       else await window.ideWorkbench.request('stopCodeRun', host, run.id);
-    } catch (error) { setNotice(String(error)); }
+    } catch (error) { setNotice(errorMessage(error)); }
   };
   // Unmount the output reader while hidden; execution capture continues independently in the runtime.
   if (!active || !visible) return null;
@@ -72,11 +73,11 @@ export default function TestRuns({ context, files, runtime, active }: {
       onStop={run => { void stop(run); }} readOutput={output} selectedRunId={selected} onSelectRun={setSelected}
       onAskAgent={(context.review ?? context.task)?.state === 'OPEN' ? (run, text) => {
         void window.ideWorkbench.request('run.ask', run.id, text).then(shown => setNotice(shown === true ? null
-          : 'Added to the agent draft. Open the conversation to review and send.'), error => setNotice(String(error)));
+          : 'Added to the agent draft. Open the conversation to review and send.'), error => setNotice(errorMessage(error)));
       } : undefined}
       onRunWithAgent={host.kind === 'review' && context.review?.state === 'OPEN' ? (run, tests) => {
         void window.ideWorkbench.request('run.agent', run.id, tests)
-          .then(() => setNotice('Asked the review agent to run these tests. Its run shows here, running, as soon as it starts Maven.'), error => setNotice(String(error)));
+          .then(() => setNotice('Asked the review agent to run these tests. Its run shows here, running, as soon as it starts Maven.'), error => setNotice(errorMessage(error)));
       } : undefined} />
   </div>;
 }
