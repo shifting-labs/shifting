@@ -349,15 +349,15 @@ function lead(fresh: ReturnType<typeof newMedals>): ReturnType<typeof newMedals>
 
 /** What a new medal says in the pop-up's title. */
 function headline(fresh: ReturnType<typeof newMedals>): string {
-  const level = lead(fresh);
-  const where = areaFolder(level.area);
-  switch (level.kind) {
-    case 'contrib': case 'regular': case 'goto': return `${where} reached ${MEDALS[level.kind].name}`;
-    case 'story': return `${subjectNumber(level.subject) || where} keeps its story`;
+  const medal = lead(fresh);
+  const where = areaFolder(medal.area);
+  switch (medal.kind) {
+    case 'contrib': case 'regular': case 'goto': return `${where} reached ${MEDALS[medal.kind].name}`;
+    case 'story': return `${subjectNumber(medal.subject) || where} keeps its story`;
     case 'first': return `First step in ${where}`;
     case 'merge': return `First merge in ${where}`;
     case 'asked': return `Asked to review in ${where}`;
-    default: return `${MEDALS[level.kind].name} in ${where}`;
+    default: return `${MEDALS[medal.kind].name} in ${where}`;
   }
 }
 

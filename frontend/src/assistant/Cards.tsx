@@ -430,10 +430,10 @@ export function ApprovalCard({ notice, focused, conversation, onAnswered, onOpen
   const agent = laneLabel(notice.laneId);
   const source = decisionSource(notice);
   const questions = approval === undefined ? [] : approvalQuestions(approval);
+  const decisions = approval === undefined ? [] : approvalDecisions({ actionable: approval.actionable, outcome: null, decisions: approval.availableDecisions });
   const urgent = left?.urgent === true;
   if (approval !== undefined && questions.length > 0) {
     const single = questions.length === 1 && !questions[0].multiSelect ? questions[0] : null;
-    const decisions = approvalDecisions({ actionable: approval.actionable, outcome: null, decisions: approval.availableDecisions });
     const allow = decisions.find(choice => choice.decision === 'ALLOW')?.decision;
     return (
       <CardRow strip="decide" id={notice.id} focused={focused} urgent={urgent} icon={MessageCircleQuestion} tone="warn"
@@ -454,7 +454,6 @@ export function ApprovalCard({ notice, focused, conversation, onAnswered, onOpen
   }
   const lines = approval === undefined ? null : approvalLines(approval);
   const outside = approval !== undefined && !approval.sandboxed;
-  const decisions = approval === undefined ? [] : approvalDecisions({ actionable: approval.actionable, outcome: null, decisions: approval.availableDecisions });
   // The command and what it needs as chips, the reason in the card's tooltip; its decisions in a row, Allow first.
   const why = lines?.why ?? null;
   return (
@@ -593,14 +592,14 @@ function TaskNoticeCard({ notice, focused, digest, onOpen, onClear }: NoticeCard
       </CardRow>
     );
   }
+  const held = notice.kind === 'QUEUE_PAUSED' || notice.kind === 'CI_ATTENTION';
   const verdict = stuck ? 'This turn looks stuck.' : notice.kind === 'QUEUE_PAUSED' ? 'Queued messages are paused.' : notice.kind === 'CI_ATTENTION' ? 'CI Autofix needs you.'
     : firstSentence(notice.message, 200);
-  const line = stuck || notice.kind === 'QUEUE_PAUSED' || notice.kind === 'CI_ATTENTION' ? notice.message : notice.message.slice(verdict.length).trim();
+  const line = stuck || held ? notice.message : notice.message.slice(verdict.length).trim();
   return (
     <CardRow strip="decide" id={notice.id} focused={focused} urgent={left?.urgent === true} icon={NOTICE_ICONS[notice.kind] ?? TriangleAlert} tone="warn" verdict={verdict}
       source={decisionSource(notice)} side={<StatePill text={noticeLabel(notice)} expiresAt={notice.expiresAt} urgent={stuck || notice.kind === 'RECOVERY'} />}
-      actions={<ActionBar primary={notice.kind === 'QUEUE_PAUSED' || notice.kind === 'CI_ATTENTION' ? null : open}
-        secondary={notice.kind === 'QUEUE_PAUSED' || notice.kind === 'CI_ATTENTION' ? [open, dismiss] : [dismiss]}
+      actions={<ActionBar primary={held ? null : open} secondary={held ? [open, dismiss] : [dismiss]}
         extra={stuck && notice.turnId !== null ? <StopButton turnId={notice.turnId} /> : undefined} />}>
       {line !== '' && <EvidenceLine icon={Activity}>{line}</EvidenceLine>}
     </CardRow>

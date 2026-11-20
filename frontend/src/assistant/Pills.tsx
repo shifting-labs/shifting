@@ -74,15 +74,14 @@ export default function AssistantPills({ waiting, needsYou, open, onPick }: {
   };
   // Results with only FYI or Done work still opens, quietly, without a count.
   // All always holds Today and Lately.
-  const empty = (pill: Pill): boolean => pill === 'all' ? false : pill === 'today' ? agenda === null
-    : pill === 'mywork' ? false : pill === 'finished' ? !cards.some(card => card.group === 'finished') : counts[pill] === '0';
+  const empty = (pill: Pill): boolean => pill === 'today' ? agenda === null : pill === 'finished' ? !cards.some(card => card.group === 'finished') : counts[pill] === '0';
   return (
     <div className="assistant-pills" role="group" aria-label="Assistant views">
       {PILLS.map(pill => {
         const none = empty(pill);
         if (none && (pill === 'decision' || pill === 'running') && open !== pill) return null;
         const urgent = pill === 'decision' && left?.urgent === true;
-        const shown = !none && counts[pill] !== null && counts[pill] !== '0' && pill !== 'all' ? counts[pill] : null;
+        const shown = counts[pill] === '0' ? null : counts[pill];
         const Icon = pill === 'decision' ? MessageCircleQuestion : pill === 'running' ? LoaderCircle : null;
         return (
           <button key={pill} type="button" data-pill={pill} aria-disabled={none} aria-pressed={open === pill}

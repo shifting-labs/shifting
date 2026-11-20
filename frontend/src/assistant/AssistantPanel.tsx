@@ -245,7 +245,6 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
   // Where a receipt opens, a page before an item.
   const openReceipt = useCallback((receipt: AssistantReceiptDto) => {
     const hash = receipt.page === null ? null : pageRoute(receipt.page);
-    if (hash === null && receipt.target === null) return;
     if (hash !== null) leave(() => onPage(hash));
     else if (receipt.target !== null) show(receipt.target);
   }, [leave, onPage, show]);
@@ -842,7 +841,7 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
     <div className="assistant-head">
       {composer}
       <div className="assistant-head__row">
-        <AssistantPills waiting={waiting} needsYou={work.some(item => item.lane === 'needs')}
+        <AssistantPills waiting={waiting} needsYou={needsWork > 0}
           open={view === 'conversation' || view === 'growth' || view === 'week' ? null : view} onPick={onPick} />
         {onDockClose !== undefined && (
           <IconButton label="Close the Assistant (⌘J)" title="Close (⌘J)" onClick={onDockClose}><PanelRightClose size={15} aria-hidden="true" /></IconButton>
@@ -998,13 +997,13 @@ function Entry({ item, waiting, rows, drafts, ruled, model, retryable, onRetry, 
   );
 }
 
+/** The results' digests and where their links go, for the reports the conversation shows inside the views. */
+const Digests = createContext<{ digests: ReadonlyMap<string, ResultDigest>; host: CardHost } | null>(null);
+
 /**
  * What a task the conversation started or sent words to raised: while its notice lasts, that notice's own card, answered or opened in
  * place; after, the durable result and its evidence remain. A task's latest report takes a reply.
  */
-/** The results' digests and where their links go, for the reports the conversation shows inside the views. */
-const Digests = createContext<{ digests: ReadonlyMap<string, ResultDigest>; host: CardHost } | null>(null);
-
 function Report({ item, notice, conversation, onAnswered, onOpenNotice, onClearNotice, onShow, onReply }: {
   item: AssistantItemDto;
   notice: AppNotice | undefined;

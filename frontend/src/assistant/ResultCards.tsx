@@ -30,6 +30,7 @@ import { relativeTime } from '@bytequay/ui/relativeTime';
 import { plural, shortSha } from '@bytequay/ui/displayText';
 import { laneLabel } from '../settings/model';
 import type { AgendaTargetDto, AssistantReportDto } from '../types';
+import { errorMessage } from '../errorMessage';
 import { useAsyncAction } from '../useAsyncAction';
 import {
   ActionBar, Age, CardRow, Chip, EvidenceLine, OFFERED, Options, ReceiptRow, ReplyBox, ReportEvidence, Settled, StatePill, clearCard, heading, sendToTask, settleCard, taskSource,
@@ -56,7 +57,7 @@ const STRIPS: Record<Lane, Strip> = { decide: 'decide', next: 'next', fyi: 'fyi'
 const sha = (value: string | null): string => value === null ? 'unknown' : shortSha(value);
 const sentence = (text: string): string => /[.!?…]$/.test(text) ? text : `${text}.`;
 
-const pullOf = (notice: AppNotice): { repo: string; number: number } | null => {
+const pullOf = (notice: Pick<AppNotice, 'pullRequest'>): { repo: string; number: number } | null => {
   const at = notice.pullRequest?.lastIndexOf('#') ?? -1;
   return notice.pullRequest == null || at < 1 ? null : { repo: notice.pullRequest.slice(0, at), number: Number(notice.pullRequest.slice(at + 1)) };
 };
@@ -204,7 +205,7 @@ function useDraftPending(notice: AppNotice, wanted: boolean): boolean {
   const [pending, setPending] = useState(false);
   const { workspaceId, pullRequest } = notice;
   useEffect(() => {
-    const pull = pullOf({ pullRequest } as AppNotice);
+    const pull = pullOf({ pullRequest });
     if (!wanted || pull === null) return;
     let live = true;
     routedPullRequestBridge(window.bridge, workspaceId).getReviewDraft(pull.repo, pull.number)
@@ -295,7 +296,7 @@ function ReviewResultCard({ notice, lane, digest, host, children }: CardProps) {
         settleCard({ noticeId: notice.id, icon: Wrench, lead: `Fix requested · ${open.map(finding => finding.label).join(', ')}`, rest: `${name} · now in Running`,
           link: { label: 'Open task', open: () => host.show({ kind: 'TASK', id: taskId, workspaceId: notice.workspaceId, repo: null, number: null, connectionId: null, cloudId: null }) } });
       } };
-      case 'open-review': return { ...openReview };
+      case 'open-review': return openReview;
       case 're-review': return { id: 're-review', label: `Re-review PR #${number}`, icon: RotateCw, run: async () => {
         if (notice.reviewId === null) return;
         await window.bridge.updateAgentReview(notice.reviewId);
@@ -442,20 +443,17 @@ function FindingBox({ finding, full, acts, onOpenAt, repository, workspaceId }: 
   finding: DigestFinding; full: ReviewFindingDto | undefined; acts: FindingAct[]; onOpenAt: () => void; repository: string; workspaceId: string;
 }) {
   const [walkthrough, setWalkthrough] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, setError, run: perform } = useAsyncAction();
   const [editing, setEditing] = useState<{ act: FindingAct; text: string } | null>(null);
   const run = (act: FindingAct) => {
     if (act.edit !== undefined) { setError(null); setEditing({ act, text: act.edit }); return; }
-    setBusy(true);
-    setError(null);
-    act.run('').catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))).finally(() => setBusy(false));
+    void perform(() => act.run(''));
   };
   // The box stays open with the user's words when sending fails.
   const send = async (act: FindingAct, text: string) => {
     setError(null);
     try { await act.run(text.trim()); setEditing(null); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+    catch (cause) { setError(errorMessage(cause)); }
   };
   const where = findingPlace(finding);
   // Two sentences at most; the whole explanation stays in the review, and in the tooltip.
@@ -735,40 +733,35 @@ export function DoneDigest({ cards, host }: { cards: WaitingCard[]; host: CardHo
 }
 
 /** Results in groups: what to decide first, then one click left, then nothing to do yet, with done work folded into one row. */
-export function ResultGroups({ cards, host, section }: { cards: WaitingCard[]; host: CardHost; section: (label: string, meta?: string) => ReactNode }) {
-  const lane = (wanted: Lane) => cards.filter(card => card.group === 'finished' && card.lane === wanted);
-  const group = (wanted: Lane, label: string) => {
-    const shown = lane(wanted);
-    return shown.length === 0 ? null : <>
-      {section(label, String(shown.length))}
-      {shown.map(card => card.group === 'finished' && <ResultCard key={card.key} notice={card.notice} lane={card.lane} digest={card.digest} host={host} />)}
-    </>;
-  };
+type Section = (label: string, meta?: string) => ReactNode;
+
+/** One lane's finished cards under its heading, or nothing while the lane is empty. */
+function laneGroup(cards: WaitingCard[], host: CardHost, section: Section, wanted: Lane, label: string, meta: (count: number) => string = String) {
+  const shown = cards.filter(card => card.group === 'finished' && card.lane === wanted);
+  return shown.length === 0 ? null : <>
+    {section(label, meta(shown.length))}
+    {shown.map(card => card.group === 'finished' && <ResultCard key={card.key} notice={card.notice} lane={card.lane} digest={card.digest} host={host} />)}
+  </>;
+}
+
+export function ResultGroups({ cards, host, section }: { cards: WaitingCard[]; host: CardHost; section: Section }) {
   return <>
-    {group('decide', 'Decide')}
-    {group('next', 'Next step')}
-    {group('fyi', 'FYI')}
+    {laneGroup(cards, host, section, 'decide', 'Decide')}
+    {laneGroup(cards, host, section, 'next', 'Next step')}
+    {laneGroup(cards, host, section, 'fyi', 'FYI')}
     <DoneDigest cards={cards} host={host} />
   </>;
 }
 
 /** All in groups: Results to decide, then Next step, Running folded to one line, FYI, and Done; `needsOnly` stops after Running. */
 export function AllResults({ cards, host, section, running, needsOnly = false }: {
-  cards: WaitingCard[]; host: CardHost; section: (label: string, meta?: string) => ReactNode; running: ReactNode; needsOnly?: boolean;
+  cards: WaitingCard[]; host: CardHost; section: Section; running: ReactNode; needsOnly?: boolean;
 }) {
-  const lane = (wanted: Lane) => cards.filter(card => card.group === 'finished' && card.lane === wanted);
-  const group = (wanted: Lane, label: string, meta: (count: number) => string = String) => {
-    const shown = lane(wanted);
-    return shown.length === 0 ? null : <>
-      {section(label, meta(shown.length))}
-      {shown.map(card => card.group === 'finished' && <ResultCard key={card.key} notice={card.notice} lane={card.lane} digest={card.digest} host={host} />)}
-    </>;
-  };
   return <>
-    {group('decide', 'Results', count => `${count} to decide`)}
-    {group('next', 'Next step')}
+    {laneGroup(cards, host, section, 'decide', 'Results', count => `${count} to decide`)}
+    {laneGroup(cards, host, section, 'next', 'Next step')}
     {running}
-    {!needsOnly && <>{group('fyi', 'FYI')}<DoneDigest cards={cards} host={host} /></>}
+    {!needsOnly && <>{laneGroup(cards, host, section, 'fyi', 'FYI')}<DoneDigest cards={cards} host={host} /></>}
   </>;
 }
 

@@ -18,9 +18,9 @@ import { IconButton } from '../cards/Card';
 import { DiscussionsPanel } from '../agents/discussions/DiscussionsPanel';
 import type { TaskDiscussionDto } from '../agents/discussions/contracts';
 import { useTaskDiscussions } from '../agents/discussions/useTaskDiscussions';
-import { errorMessage } from '../errorMessage';
 import { reviewThreadBridge } from '../pulls/PrivateThread';
 import type { AssistantReportDto } from '../types';
+import { useAsyncAction } from '../useAsyncAction';
 
 /** A finished task's or review's result, whose turn its private discussion is anchored to, can be asked about. */
 export const askable = ({ target, sourceTurnId, state }: AssistantReportDto): boolean =>
@@ -40,8 +40,7 @@ export function ResultDiscussion({ report, suggestions, scope, placeholder, onCl
 }) {
   const { target, sourceTurnId } = report;
   const [question, setQuestion] = useState('');
-  const [sending, setSending] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
+  const { busy: sending, error: failure, run } = useAsyncAction();
   const [created, setCreated] = useState<TaskDiscussionDto | null>(null);
   const focus = useMemo(() => created === null ? null : { id: created.id }, [created]);
   const bridge = useMemo(() => target.kind === 'REVIEW' && target.id !== null ? reviewThreadBridge(target.id) : undefined, [target.kind, target.id]);
@@ -52,14 +51,11 @@ export function ResultDiscussion({ report, suggestions, scope, placeholder, onCl
   const rows = created === null || saved.some(discussion => discussion.id === created.id) ? saved : [...saved, created];
   const ask = async (text: string) => {
     if (text.trim() === '' || sending) return;
-    setSending(true); setFailure(null);
-    try {
+    await run(async () => {
       const discussion = await window.bridge.askAssistantResult(target, sourceTurnId, text.trim());
       setCreated(discussion); setQuestion('');
       await discussions.refresh();
-    }
-    catch (cause) { setFailure(errorMessage(cause)); }
-    finally { setSending(false); }
+    });
   };
   return <div className="assistant-ask" role="group" aria-label={scope}>
     <div className="assistant-ask__head">
