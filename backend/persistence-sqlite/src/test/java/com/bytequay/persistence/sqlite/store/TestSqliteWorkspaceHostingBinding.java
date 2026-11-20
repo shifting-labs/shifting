@@ -13,6 +13,9 @@
  */
 package com.bytequay.persistence.sqlite.store;
 
+import com.bytequay.core.domain.RecentItemType;
+import com.bytequay.core.domain.RecentReason;
+import com.bytequay.core.domain.RecentTouch;
 import com.bytequay.core.domain.RepoRef;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.hosting.HostingAccount;
@@ -26,7 +29,9 @@ import com.bytequay.core.hosting.RemoteHostingRepository;
 import com.bytequay.core.hosting.WorkspaceHostingBinding;
 import com.bytequay.persistence.sqlite.credential.SqliteHostingCredentialStore;
 import com.bytequay.persistence.sqlite.entity.HostingRepositoryEntity;
+import com.bytequay.persistence.sqlite.entity.PrViewStateEntity;
 import com.bytequay.persistence.sqlite.entity.PullRequestEntity;
+import com.bytequay.persistence.sqlite.entity.RecentTouchEntity;
 import com.bytequay.persistence.sqlite.entity.RepositoryIssueSyncEntity;
 import com.google.common.collect.ImmutableList;
 import jakarta.persistence.EntityManager;
@@ -34,10 +39,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.net.URI;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Optional;
 import java.util.stream.Stream;
 
@@ -61,9 +66,6 @@ class TestSqliteWorkspaceHostingBinding
 
     @Autowired
     private EntityManager entities;
-
-    @Autowired
-    private JdbcTemplate jdbc;
 
     @Test
     void attachesRenamedRepositoryWithoutChangingWorkspaceData()
@@ -299,21 +301,22 @@ class TestSqliteWorkspaceHostingBinding
         long dashboard = request(selected, 8, true, false);
         long monitored = request(selected, 9, false, true);
         long otherServer = request(samePath, 7, false, false);
+        PrViewStateEntity viewState = new PrViewStateEntity();
+        viewState.setPrId(owned);
+        viewState.setViewedAt(NOW);
+        entities.persist(viewState);
+        entities.persist(RecentTouchEntity.of(new RecentTouch("pr:" + owned + "@2026-08-21", RecentItemType.PULL_REQUEST, "pr:" + owned, LocalDate.parse("2026-08-21"), NOW,
+                RecentReason.COMMENTED, 1, 7, "Title", "owner/project", null, null, true, null, null)));
         entities.flush();
-        jdbc.update("INSERT INTO pr_view_state (pr_id, viewed_at) VALUES (?, ?)", owned, NOW.toString());
-        jdbc.update("""
-                INSERT INTO recent_touch (id, item_type, item_key, touch_day, touched_at, reason, reason_count, item_number, title, repo, mine)
-                VALUES (?, 'PULL_REQUEST', ?, '2026-08-21', ?, 'COMMENTED', 1, 7, 'Title', 'owner/project', 1)
-                """, "pr:" + owned + "@2026-08-21", "pr:" + owned, NOW.toString());
 
         store.delete(workspace.id());
         entities.clear();
 
         assertThat(store.findById(workspace.id())).isEmpty();
         assertThat(entities.find(RepositoryIssueSyncEntity.class, 100L)).isNotNull();
-        assertThat(jdbc.queryForList("SELECT id FROM pull_requests ORDER BY id", Long.class)).containsExactly(dashboard, monitored, otherServer);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM pr_view_state", Integer.class)).isZero();
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM recent_touch", Integer.class)).isZero();
+        assertThat(entities.createQuery("SELECT p.id FROM PullRequestEntity p ORDER BY p.id", Long.class).getResultList()).containsExactly(dashboard, monitored, otherServer);
+        assertThat(entities.createQuery("SELECT COUNT(*) FROM PrViewStateEntity", Long.class).getSingleResult()).isZero();
+        assertThat(entities.createQuery("SELECT COUNT(*) FROM RecentTouchEntity", Long.class).getSingleResult()).isZero();
     }
 
     private long request(HostingRepository repository, int number, boolean dashboard, boolean monitored)

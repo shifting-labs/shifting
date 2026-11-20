@@ -24,10 +24,18 @@ import com.bytequay.core.ci.CiAutofixAttempt;
 import com.bytequay.core.ci.CiAutofixAttemptId;
 import com.bytequay.core.ci.CiAutofixRun;
 import com.bytequay.core.ci.CiAutofixRunId;
+import com.bytequay.core.domain.Epic;
 import com.bytequay.core.domain.FetchedPullRequest;
 import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.PullRequestRef;
+import com.bytequay.core.domain.RecentItemType;
+import com.bytequay.core.domain.RecentReason;
+import com.bytequay.core.domain.RecentText;
+import com.bytequay.core.domain.RecentTextKind;
+import com.bytequay.core.domain.RecentTouch;
+import com.bytequay.core.domain.RemoteSource;
 import com.bytequay.core.domain.RepoRef;
+import com.bytequay.core.domain.WorkItem;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.domain.Workspace.Topology;
 import com.bytequay.core.hosting.HostingAccount;
@@ -37,12 +45,24 @@ import com.bytequay.core.hosting.HostingRepository;
 import com.bytequay.core.hosting.HostingServer;
 import com.bytequay.core.hosting.RemoteHostingAccount;
 import com.bytequay.core.hosting.RemoteHostingRepository;
+import com.bytequay.core.memory.Memory;
+import com.bytequay.core.memory.MemorySource;
 import com.bytequay.core.rebase.BranchRebase;
 import com.bytequay.core.rebase.BranchRebaseId;
 import com.bytequay.core.review.LocalRun;
+import com.bytequay.persistence.sqlite.NativeSql;
 import com.bytequay.persistence.sqlite.entity.BranchRebaseEntity;
 import com.bytequay.persistence.sqlite.entity.CiAutofixAttemptEntity;
 import com.bytequay.persistence.sqlite.entity.CiAutofixRunEntity;
+import com.bytequay.persistence.sqlite.entity.CommitEnrichmentEntity;
+import com.bytequay.persistence.sqlite.entity.CommitRefreshMetadataEntity;
+import com.bytequay.persistence.sqlite.entity.EpicEntity;
+import com.bytequay.persistence.sqlite.entity.MemoryEntity;
+import com.bytequay.persistence.sqlite.entity.RecentTextEntity;
+import com.bytequay.persistence.sqlite.entity.RecentTouchEntity;
+import com.bytequay.persistence.sqlite.entity.RemoteSourceEntity;
+import com.bytequay.persistence.sqlite.entity.WorkItemEntity;
+import com.bytequay.persistence.sqlite.entity.WorkItemIdentityEntity;
 import com.bytequay.persistence.sqlite.entity.WorkspaceEntity;
 import com.bytequay.persistence.sqlite.repository.WorkspaceJpaRepository;
 import com.google.common.collect.ImmutableList;
@@ -52,7 +72,6 @@ import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -61,7 +80,9 @@ import java.nio.file.Path;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -87,9 +108,6 @@ class TestSqliteWorkspaceStore
 
     @Autowired
     private WorkspaceJpaRepository repository;
-
-    @Autowired
-    private JdbcTemplate jdbc;
 
     @Autowired
     private EntityManager entities;
@@ -122,7 +140,7 @@ class TestSqliteWorkspaceStore
     @Test
     void keepsLegacyWorkspaceTableSeparate()
     {
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM workspaces", Long.class)).isEqualTo(1);
+        assertThat(NativeSql.list(entities, "SELECT COUNT(*) FROM workspaces", Long.class)).containsExactly(1L);
         assertThat(store.findAll()).isEmpty();
     }
 
@@ -185,7 +203,7 @@ class TestSqliteWorkspaceStore
         store.setWatched(fork.id(), false);
 
         assertThat(store.isWatched(fork.id())).isFalse();
-        assertThat(jdbc.queryForObject("SELECT watched FROM watched_repo_workspaces WHERE id = ?", Boolean.class, fork.id())).isFalse();
+        assertThat(entities.createQuery("SELECT w.watched FROM WorkspaceEntity w WHERE w.id = :id", Boolean.class).setParameter("id", fork.id()).getSingleResult()).isFalse();
         assertThat(store.findAll()).containsExactly(direct);
         assertThat(store.findAllRetained()).containsExactly(direct, fork);
         assertThat(store.findById(fork.id())).contains(fork);
@@ -256,8 +274,8 @@ class TestSqliteWorkspaceStore
             assertThat(marker.sourceId()).isEqualTo(removed.id());
             assertThat(marker.workspaceId()).contains(removed.id());
         });
-        assertThat(jdbc.queryForList("SELECT id FROM local_run", String.class)).containsExactly("run-" + retained.id());
-        assertThat(jdbc.queryForList("SELECT run_id FROM local_run_output", String.class)).containsExactly("run-" + retained.id());
+        assertThat(select("SELECT r.id FROM LocalRunEntity r", String.class)).containsExactly("run-" + retained.id());
+        assertThat(select("SELECT o.id FROM LocalRunOutputEntity o", String.class)).containsExactly("run-" + retained.id());
     }
 
     @Test
@@ -269,18 +287,21 @@ class TestSqliteWorkspaceStore
                 300, RepoRef.of("upstream", "project"), Topology.FORK, Optional.of("https://github.com/upstream/project.git"), 1));
         store.setWatched(retained.id(), false);
         for (Workspace workspace : ImmutableList.of(removed, retained)) {
-            jdbc.update("INSERT INTO app_settings (setting_key, setting_value) VALUES (?, 'model')", "workspace.agentModel." + workspace.id());
-            settings.put("workspace.commitsTargetBranch." + workspace.id(), "release/next");
-            jdbc.update("INSERT INTO commit_refresh_metadata (workspace_id, error) VALUES (?, 'retained')", workspace.id());
-            jdbc.update("INSERT INTO workspace_remote_sources (id, workspace_id, name, url) VALUES (?, ?, 'extra', 'https://github.com/extra/project.git')",
-                    workspace.id() + ":extra", workspace.id());
-            jdbc.update("INSERT INTO work_item (id, workspace_id, revision, value) VALUES (?, ?, 0, '{}')", workspace.id() + ":work", workspace.id());
-            jdbc.update("INSERT INTO epic (id, workspace_id, value) VALUES (?, ?, '{}')", workspace.id() + ":epic", workspace.id());
-            jdbc.update("INSERT INTO work_item_identity (id, work_item_id) VALUES (?, ?)", workspace.id() + ":source", workspace.id() + ":work");
-            jdbc.update("""
-                    INSERT INTO repository_memory (id, workspace_id, kind, text, scope_json, sources_json, origin_user, origin_description, version,
-                        delivered, cited, reports_json, created_at, updated_at) VALUES (?, ?, 'RULE', 'Rule', '[]', '[]', 1, 'You', 1, 0, 0, '[]', ?, ?)
-                    """, workspace == removed ? "m1" : "m2", workspace.id(), NOW.toString(), NOW.toString());
+            String id = workspace.id();
+            settings.put("workspace.agentModel." + id, "model");
+            settings.put("workspace.commitsTargetBranch." + id, "release/next");
+            CommitRefreshMetadataEntity metadata = new CommitRefreshMetadataEntity();
+            metadata.setWorkspaceId(id);
+            metadata.setError("retained");
+            entities.persist(metadata);
+            entities.persist(RemoteSourceEntity.fromDomain(new RemoteSource(id, "extra", "https://github.com/extra/project.git", Optional.empty(), Optional.empty())));
+            entities.persist(new WorkItemEntity(new WorkItem(id + ":work", id, "Work", WorkItem.Kind.DEVELOP, "", WorkItem.CompletionRule.ACCEPTED_RESULT, WorkItem.State.PLANNED,
+                    0, ImmutableList.of(), ImmutableList.of(), NOW, NOW, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of())));
+            entities.persist(new EpicEntity(Epic.of(id + ":epic", id)));
+            entities.persist(new WorkItemIdentityEntity(id + ":source", id + ":work"));
+            entities.persist(new MemoryEntity(new Memory(workspace == removed ? "m1" : "m2", id, Memory.Kind.RULE, "Rule", "Rule", ImmutableList.of(),
+                    ImmutableList.of(MemorySource.page("https://github.com/owner/project", "", NOW, Optional.empty())), new Memory.Origin(true, "You", Optional.empty()), 1,
+                    Optional.empty(), 0, 0, ImmutableList.of(), NOW, NOW)));
         }
         settings.put("workspace.linked-work." + removed.id(), "[]");
         settings.put("linked-work.source.target-task", removed.id());
@@ -298,14 +319,14 @@ class TestSqliteWorkspaceStore
         assertThat(store.findById(removed.id())).isEmpty();
         assertThat(store.findAllRetained()).containsExactly(retained);
         assertThat(store.isWatched(retained.id())).isFalse();
-        for (String table : ImmutableList.of("commit_refresh_metadata", "workspace_remote_sources", "work_item", "epic", "repository_memory")) {
-            assertThat(jdbc.queryForList("SELECT workspace_id FROM " + table, String.class)).containsExactly(retained.id());
+        for (Class<?> type : ImmutableList.of(CommitRefreshMetadataEntity.class, RemoteSourceEntity.class, WorkItemEntity.class, EpicEntity.class, MemoryEntity.class)) {
+            assertThat(select("SELECT e.workspaceId FROM " + type.getSimpleName() + " e", String.class)).containsExactly(retained.id());
         }
-        assertThat(jdbc.queryForList("SELECT work_item_id FROM work_item_identity", String.class)).containsExactly(retained.id() + ":work");
-        assertThat(jdbc.queryForList("SELECT setting_key FROM app_settings", String.class))
+        assertThat(select("SELECT i.workItemId FROM WorkItemIdentityEntity i", String.class)).containsExactly(retained.id() + ":work");
+        assertThat(select("SELECT s.key FROM AppSettingEntity s", String.class))
                 .containsExactlyInAnyOrder("workspace.agentModel." + retained.id(), "workspace.commitsTargetBranch." + retained.id());
         assertThat(issueCache.findPage(300, RepoRef.of("upstream", "project"), 0, 50).syncedAt()).contains(NOW);
-        assertThat(jdbc.queryForList("SELECT hosting_repository_id FROM commit_enrichment", Long.class)).containsExactlyInAnyOrder(other.id(), upstream.id());
+        assertThat(select("SELECT c.id.hostingRepositoryId FROM CommitEnrichmentEntity c", Long.class)).containsExactlyInAnyOrder(other.id(), upstream.id());
     }
 
     @Test
@@ -323,12 +344,15 @@ class TestSqliteWorkspaceStore
 
         store.delete(removed.id());
 
-        assertThat(jdbc.queryForList("SELECT hosting_repository_id FROM commit_enrichment", Long.class)).containsExactly(gitHubRepository.id());
+        assertThat(select("SELECT c.id.hostingRepositoryId FROM CommitEnrichmentEntity c", Long.class)).containsExactly(gitHubRepository.id());
     }
 
     private void insertCommitRow(long hostingRepositoryId)
     {
-        jdbc.update("INSERT INTO commit_enrichment (hosting_repository_id, sha, last_seen_at) VALUES (?, 'sha', ?)", hostingRepositoryId, NOW.toString());
+        CommitEnrichmentEntity row = new CommitEnrichmentEntity();
+        row.setId(new CommitEnrichmentEntity.Key(hostingRepositoryId, "sha"));
+        row.setLastSeenAt(NOW);
+        entities.persist(row);
     }
 
     @Test
@@ -336,13 +360,13 @@ class TestSqliteWorkspaceStore
     {
         Workspace removed = create(fork("removed", 200, 300, 0));
         Workspace retained = create(direct("retained", 100, 1));
-        jdbc.update("INSERT INTO workspace_remote_sources (id, workspace_id, name, url) VALUES ('remote', ?, 'extra', 'git@github.com:contributor/project.git')", retained.id());
+        entities.persist(RemoteSourceEntity.fromDomain(new RemoteSource(retained.id(), "extra", "git@github.com:contributor/project.git", Optional.empty(), Optional.empty())));
         issueCache.completeSync(200, ImmutableSet.of(), NOW);
 
         store.delete(removed.id());
 
         assertThat(issueCache.findPage(200, RepoRef.of("contributor", "project"), 0, 50).syncedAt()).contains(NOW);
-        assertThat(jdbc.queryForList("SELECT id FROM workspace_remote_sources", String.class)).containsExactly("remote");
+        assertThat(select("SELECT r.id FROM RemoteSourceEntity r", String.class)).containsExactly(RemoteSourceEntity.idOf(retained.id(), "extra"));
     }
 
     @Test
@@ -360,20 +384,20 @@ class TestSqliteWorkspaceStore
         HostingRepository alone = repository(instance, "92", "group/alone");
         String sharedRequest = "pr:" + pullRequest(account, shared, 7);
         String aloneRequest = "pr:" + pullRequest(account, alone, 8);
-        insertRecent(sharedRequest, "PULL_REQUEST", "group/project", 7, removed.id());
-        insertRecent(aloneRequest, "PULL_REQUEST", "group/alone", 8, removed.id());
-        insertRecent(removed.issueKey(11), "ISSUE", "group/project", 11, removed.id());
-        insertRecent(watched.issueKey(11), "ISSUE", "group/project", 11, watched.id());
+        insertRecent(sharedRequest, RecentItemType.PULL_REQUEST, "group/project", 7, removed.id());
+        insertRecent(aloneRequest, RecentItemType.PULL_REQUEST, "group/alone", 8, removed.id());
+        insertRecent(removed.issueKey(11), RecentItemType.ISSUE, "group/project", 11, removed.id());
+        insertRecent(watched.issueKey(11), RecentItemType.ISSUE, "group/project", 11, watched.id());
 
         store.delete(removed.id());
 
         Map<String, String> touches = new HashMap<>();
-        jdbc.query("SELECT item_key, workspace_id FROM recent_touch", row -> {
-            touches.put(row.getString(1), row.getString(2));
-        });
+        for (Object[] row : select("SELECT t.itemKey, t.workspaceId FROM RecentTouchEntity t", Object[].class)) {
+            touches.put((String) row[0], (String) row[1]);
+        }
         assertThat(touches).containsOnlyKeys(sharedRequest, aloneRequest, watched.issueKey(11))
                 .containsEntry(sharedRequest, watched.id()).containsEntry(aloneRequest, null).containsEntry(watched.issueKey(11), watched.id());
-        assertThat(jdbc.queryForList("SELECT DISTINCT item_key FROM recent_text", String.class)).containsExactlyInAnyOrder(sharedRequest, aloneRequest, watched.issueKey(11));
+        assertThat(select("SELECT DISTINCT t.itemKey FROM RecentTextEntity t", String.class)).containsExactlyInAnyOrder(sharedRequest, aloneRequest, watched.issueKey(11));
     }
 
     private Workspace create(Workspace workspace)
@@ -398,20 +422,16 @@ class TestSqliteWorkspaceStore
                 "alice", repository.webUrl() + "/-/merge_requests/" + number, NOW.minusSeconds(60), NOW, PullRequest.Origin.AUTHORED, ImmutableList.of(), ImmutableMap.of(),
                 false, "open", null, null, ImmutableList.of(), null, null, "feature")));
         entities.flush();
-        return jdbc.queryForObject("SELECT id FROM pull_requests WHERE hosting_repository_id = ? AND number = ?", Long.class, repository.id(), number);
+        return entities.createQuery("SELECT p.id FROM PullRequestEntity p WHERE p.hostingRepository.id = :repositoryId AND p.number = :number", Long.class)
+                .setParameter("repositoryId", repository.id()).setParameter("number", number).getSingleResult();
     }
 
-    private void insertRecent(String key, String type, String repo, int number, String workspaceId)
+    private void insertRecent(String key, RecentItemType type, String repo, int number, String workspaceId)
     {
-        jdbc.update("""
-                INSERT INTO recent_touch (id, item_type, item_key, touch_day, touched_at, reason, reason_count, item_number, title, repo, workspace_id, mine)
-                VALUES (?, ?, ?, '2026-08-21', ?, 'COMMENTED', 1, ?, 'Title', ?, ?, 1)
-                """, key + "@2026-08-21", type, key, NOW.toString(), number, repo, workspaceId);
-        for (String kind : ImmutableList.of("COMMENT", "DRAFT")) {
-            jdbc.update("""
-                    INSERT INTO recent_text (id, item_type, item_key, kind, body, written_at, item_number, repo)
-                    VALUES (?, ?, ?, ?, 'words', ?, ?, ?)
-                    """, key + ":" + kind, type, key, kind, NOW.toString(), number, repo);
+        entities.persist(RecentTouchEntity.of(new RecentTouch(key + "@2026-08-21", type, key, LocalDate.parse("2026-08-21"), NOW, RecentReason.COMMENTED, 1, number, "Title",
+                repo, workspaceId, null, true, null, null)));
+        for (RecentTextKind kind : ImmutableList.of(RecentTextKind.COMMENT, RecentTextKind.DRAFT)) {
+            entities.persist(RecentTextEntity.of(new RecentText(key + ":" + kind, type, key, kind, "words", NOW, number, repo, null, null)));
         }
     }
 
@@ -432,15 +452,16 @@ class TestSqliteWorkspaceStore
         entities.flush();
         assertThat(store.hasActiveWorkflows(workspace.id())).isTrue();
         assertThatThrownBy(() -> store.delete(workspace.id())).isInstanceOf(IllegalStateException.class).hasMessageContaining("active workflow");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ci_autofix_run", Integer.class)).isEqualTo(206);
-        jdbc.update("UPDATE ci_autofix_run SET terminal_at = ?, status = 'FINISHED', active_branch_slot = NULL WHERE id = ?", NOW.toString(), active.id().toString());
+        assertThat(count(CiAutofixRunEntity.class)).isEqualTo(206);
+        entities.createQuery("UPDATE CiAutofixRunEntity r SET r.terminalAt = :at, r.status = :status, r.activeBranchSlot = NULL WHERE r.id = :id")
+                .setParameter("at", NOW).setParameter("status", CiAutofixRun.Status.FINISHED).setParameter("id", active.id().toString()).executeUpdate();
         entities.clear();
         assertThat(store.hasActiveWorkflows(workspace.id())).isFalse();
 
         store.delete(workspace.id());
 
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ci_autofix_run", Integer.class)).isZero();
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ci_autofix_attempt", Integer.class)).isZero();
+        assertThat(count(CiAutofixRunEntity.class)).isZero();
+        assertThat(count(CiAutofixAttemptEntity.class)).isZero();
         assertThat(store.findAllRetained()).isEmpty();
     }
 
@@ -459,14 +480,15 @@ class TestSqliteWorkspaceStore
         assertThat(store.hasActiveWorkflows(workspace.id())).isTrue();
         assertThatThrownBy(() -> tasks.requireDeletable(task.id())).isInstanceOf(AgentConflictException.class).hasMessageContaining("active branch rebase");
         assertThatThrownBy(() -> tasks.delete(task.id())).isInstanceOf(AgentConflictException.class).hasMessageContaining("active branch rebase");
-        jdbc.update("UPDATE branch_rebase SET terminal_at = ?, status = 'FINISHED' WHERE id = ?", NOW.toString(), rebase.id().toString());
+        entities.createQuery("UPDATE BranchRebaseEntity r SET r.terminalAt = :at, r.status = :status WHERE r.id = :id")
+                .setParameter("at", NOW).setParameter("status", BranchRebase.Status.FINISHED).setParameter("id", rebase.id().toString()).executeUpdate();
         entities.clear();
         assertThatThrownBy(() -> store.delete(workspace.id())).isInstanceOf(IllegalStateException.class).hasMessageContaining("agent tasks");
 
         tasks.delete(task.id());
         store.delete(workspace.id());
 
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM branch_rebase", Integer.class)).isZero();
+        assertThat(count(BranchRebaseEntity.class)).isZero();
         assertThat(tasks.find(task.id())).isEmpty();
         assertThat(store.findById(workspace.id())).isEmpty();
     }
@@ -478,6 +500,16 @@ class TestSqliteWorkspaceStore
                         "author", "branch-" + index, "main", "codex", Optional.empty()),
                 "a".repeat(40), "a".repeat(40), "b".repeat(40),
                 new CiAutofixRun.Authorization(NOW), NOW);
+    }
+
+    private <T> List<T> select(String query, Class<T> type)
+    {
+        return entities.createQuery(query, type).getResultList();
+    }
+
+    private long count(Class<?> entity)
+    {
+        return entities.createQuery("SELECT COUNT(*) FROM " + entity.getSimpleName(), Long.class).getSingleResult();
     }
 
     @Test
