@@ -30,6 +30,7 @@ import com.bytequay.core.hosting.HostingInstance;
 import com.bytequay.core.hosting.HostingRepository;
 import com.bytequay.core.hosting.HostingServer;
 import com.bytequay.core.hosting.RemoteHostingRepository;
+import com.bytequay.persistence.sqlite.NativeSql;
 import com.bytequay.persistence.sqlite.entity.PullRequestEntity;
 import com.bytequay.persistence.sqlite.repository.HostingRepositoryJpaRepository;
 import com.bytequay.persistence.sqlite.repository.PrCheckRunJpaRepository;
@@ -40,13 +41,13 @@ import com.bytequay.persistence.sqlite.repository.PullRequestJpaRepository;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import jakarta.persistence.EntityManager;
 import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -96,7 +97,7 @@ class TestSqlitePrDetailStore
     private PrCheckRunJpaRepository checkRuns;
 
     @Autowired
-    private JdbcTemplate jdbc;
+    private EntityManager entities;
 
     @DynamicPropertySource
     static void configureDatabase(DynamicPropertyRegistry registry)
@@ -372,10 +373,12 @@ class TestSqlitePrDetailStore
 
         store.findLatestActivities(ImmutableSet.of(prId, prId + 1));
 
-        assertThat(RecordingStatementInspector.STATEMENTS).singleElement().satisfies(sql -> assertThat(jdbc.query(
+        // EXPLAIN QUERY PLAN rows are (id, parent, notused, detail).
+        assertThat(RecordingStatementInspector.STATEMENTS).singleElement().satisfies(sql -> assertThat(NativeSql.list(entities,
                 "EXPLAIN QUERY PLAN " + sql,
-                (row, rowNumber) -> row.getString("detail"),
+                Object[].class,
                 prId, prId + 1, "mentioned", "subscribed", "unsubscribed", "mentioned", "subscribed", "unsubscribed"))
+                .extracting(row -> (String) row[3])
                 .filteredOn(step -> step.startsWith("SEARCH") || step.startsWith("SCAN"))
                 .isNotEmpty()
                 .allMatch(step -> step.contains(" USING INDEX idx_pr_timeline_pr_timestamp (pr_id=?")));
@@ -486,7 +489,7 @@ class TestSqlitePrDetailStore
         store.saveCached(prId, detail);
 
         assertThat(store.find(prId).orElseThrow().raw().requestedReviewerCount()).isEqualTo(2);
-        assertThat(jdbc.queryForList("SELECT name FROM pragma_table_info('pr_detail')", String.class))
+        assertThat(NativeSql.list(entities, "SELECT name FROM pragma_table_info('pr_detail')", String.class))
                 .doesNotContain("requested_reviewer_count");
     }
 

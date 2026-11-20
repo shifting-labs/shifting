@@ -40,9 +40,9 @@ import com.bytequay.core.cherrypick.CherryPickLifecycle.Squash;
 import com.bytequay.core.cherrypick.CherryPickLifecycle.Stage;
 import com.bytequay.core.domain.RepoRef;
 import com.google.common.collect.ImmutableList;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.nio.file.Path;
 import java.time.Instant;
@@ -67,10 +67,7 @@ class TestSqliteCherryPickExecutionStore
     private SqliteCherryPickExecutionStore store;
 
     @Autowired
-    private JdbcTemplate jdbc;
-
-    @Autowired
-    private jakarta.persistence.EntityManager entities;
+    private EntityManager entities;
 
     @Test
     void roundTripsAThreeHundredItemExecution()
@@ -129,7 +126,7 @@ class TestSqliteCherryPickExecutionStore
         entities.clear();
         assertThat(store.find(updated.id()).orElseThrow().lifecycle()).isEqualTo(lifecycle);
 
-        jdbc.update("update cherry_pick_execution set lifecycle_json = null where id = ?", updated.id().toString());
+        entities.createQuery("update CherryPickExecutionEntity e set e.lifecycleJson = null where e.id = :id").setParameter("id", updated.id().toString()).executeUpdate();
         entities.clear();
         assertThat(store.find(updated.id()).orElseThrow().lifecycle()).isEqualTo(CherryPickLifecycle.start(false, TARGET));
     }

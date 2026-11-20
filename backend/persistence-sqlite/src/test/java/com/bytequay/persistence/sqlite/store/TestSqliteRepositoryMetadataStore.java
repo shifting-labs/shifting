@@ -21,6 +21,7 @@ import com.bytequay.core.domain.RepositoryPickerUser;
 import com.bytequay.core.hosting.HostingInstance;
 import com.bytequay.core.hosting.HostingServer;
 import com.bytequay.core.hosting.RemoteHostingRepository;
+import com.bytequay.persistence.sqlite.NativeSql;
 import com.bytequay.persistence.sqlite.repository.RepositoryMetadataJpaRepository;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
@@ -28,7 +29,6 @@ import com.google.common.collect.ImmutableSet;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.net.URI;
 import java.time.Instant;
@@ -60,9 +60,6 @@ class TestSqliteRepositoryMetadataStore
 
     @Autowired
     private EntityManager entityManager;
-
-    @Autowired
-    private JdbcTemplate jdbc;
 
     @Test
     void upsertsProviderIdsWithoutDuplicatingTheRepositoryProjection()
@@ -181,7 +178,7 @@ class TestSqliteRepositoryMetadataStore
 
     private long changes()
     {
-        return jdbc.queryForObject("SELECT total_changes()", Long.class);
+        return NativeSql.list(entityManager, "SELECT total_changes()", Long.class).getFirst();
     }
 
     @Test

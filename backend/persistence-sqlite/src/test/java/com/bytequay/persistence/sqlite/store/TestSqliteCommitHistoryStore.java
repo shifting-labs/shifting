@@ -21,7 +21,6 @@ import com.google.common.collect.ImmutableList;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -46,9 +45,6 @@ class TestSqliteCommitHistoryStore
     @Autowired
     private EntityManager entities;
 
-    @Autowired
-    private JdbcTemplate jdbc;
-
     @Test
     void roundTripsPositiveAndCheckedNegativeEnrichment()
     {
@@ -61,7 +57,7 @@ class TestSqliteCommitHistoryStore
 
         assertThat(store.findEnrichment(100, ImmutableList.of(SHA, negative.sha())).commits())
                 .containsExactlyInAnyOrder(positive, negative);
-        assertThat(jdbc.queryForList("SELECT last_seen_at FROM commit_enrichment", String.class)).containsOnly("2026-08-23T00:00:00.000000000Z");
+        assertThat(entities.createQuery("select e.lastSeenAt from CommitEnrichmentEntity e", Instant.class).getResultList()).containsOnly(NOW);
     }
 
     @Test

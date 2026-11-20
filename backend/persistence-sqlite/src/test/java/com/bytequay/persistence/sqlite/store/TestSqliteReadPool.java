@@ -13,14 +13,15 @@
  */
 package com.bytequay.persistence.sqlite.store;
 
+import com.bytequay.persistence.sqlite.NativeSql;
 import com.bytequay.persistence.sqlite.entity.WorkspaceEntity;
+import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.type.descriptor.jdbc.TimestampJdbcType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -45,7 +46,7 @@ class TestSqliteReadPool
         extends AbstractTestSqliteStore
 {
     @Autowired
-    private JdbcTemplate jdbc;
+    private EntityManager entities;
 
     @Autowired
     private PlatformTransactionManager transactions;
@@ -62,8 +63,10 @@ class TestSqliteReadPool
     @BeforeEach
     void createProbe()
     {
-        jdbc.execute("CREATE TABLE IF NOT EXISTS read_pool_probe (id INTEGER)");
-        jdbc.execute("DELETE FROM read_pool_probe");
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            NativeSql.update(entities, "CREATE TABLE IF NOT EXISTS read_pool_probe (id INTEGER)");
+            NativeSql.update(entities, "DELETE FROM read_pool_probe");
+        });
     }
 
     @Test
@@ -78,15 +81,14 @@ class TestSqliteReadPool
         ExecutorService writer = Executors.newSingleThreadExecutor();
         try {
             Future<?> written = writer.submit(() -> write.executeWithoutResult(status -> {
-                jdbc.update("INSERT INTO read_pool_probe VALUES (1)");
+                NativeSql.update(entities, "INSERT INTO read_pool_probe VALUES (1)");
                 writing.countDown();
                 // Holds the one write connection until the read below has answered.
                 awaitUninterruptibly(finish);
             }));
             assertThat(writing.await(10, SECONDS)).isTrue();
             // On the write connection alone, this read would wait for the writer to finish, which waits for this read.
-            Integer seen = CompletableFuture.supplyAsync(() -> read.execute(status -> jdbc.queryForObject("SELECT count(*) FROM read_pool_probe", Integer.class)))
-                    .get(10, SECONDS);
+            Long seen = CompletableFuture.supplyAsync(() -> read.execute(status -> probeRows())).get(10, SECONDS);
             assertThat(seen).isZero();
             finish.countDown();
             written.get(10, SECONDS);
@@ -95,7 +97,7 @@ class TestSqliteReadPool
             finish.countDown();
             writer.shutdownNow();
         }
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM read_pool_probe", Integer.class)).isEqualTo(1);
+        assertThat(probeRows()).isEqualTo(1);
     }
 
     @Test
@@ -116,8 +118,13 @@ class TestSqliteReadPool
     {
         TransactionTemplate read = new TransactionTemplate(transactions);
         read.setReadOnly(true);
-        assertThatThrownBy(() -> read.executeWithoutResult(status -> jdbc.update("INSERT INTO read_pool_probe VALUES (2)")))
+        assertThatThrownBy(() -> read.executeWithoutResult(status -> NativeSql.update(entities, "INSERT INTO read_pool_probe VALUES (2)")))
                 .hasMessageContaining("readonly");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM read_pool_probe", Integer.class)).isZero();
+        assertThat(probeRows()).isZero();
+    }
+
+    private long probeRows()
+    {
+        return NativeSql.list(entities, "SELECT count(*) FROM read_pool_probe", Long.class).getFirst();
     }
 }

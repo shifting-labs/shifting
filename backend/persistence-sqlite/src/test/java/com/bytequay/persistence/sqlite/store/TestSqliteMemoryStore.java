@@ -20,7 +20,6 @@ import com.google.common.collect.ImmutableList;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -34,9 +33,6 @@ class TestSqliteMemoryStore
 
     @Autowired
     private SqliteMemoryStore store;
-
-    @Autowired
-    private JdbcTemplate jdbc;
 
     @Autowired
     private EntityManager entityManager;
@@ -79,7 +75,7 @@ class TestSqliteMemoryStore
         assertThat(store.list("workspace-2")).containsExactly(elsewhere);
 
         // A memory saved before titles existed reads with its text's opening words as the title.
-        jdbc.update("UPDATE repository_memory SET title = NULL WHERE id = ?", "m2");
+        entityManager.createQuery("update MemoryEntity m set m.title = null where m.id = :id").setParameter("id", "m2").executeUpdate();
         entityManager.clear();
         assertThat(store.find("m2").orElseThrow().title()).isEqualTo("The Delta Lake transaction protocol governs the connector.");
     }

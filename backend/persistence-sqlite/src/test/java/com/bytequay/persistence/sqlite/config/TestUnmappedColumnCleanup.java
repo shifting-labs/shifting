@@ -14,13 +14,13 @@
 package com.bytequay.persistence.sqlite.config;
 
 import com.bytequay.core.domain.RemoteSource;
+import com.bytequay.persistence.sqlite.NativeSql;
 import com.bytequay.persistence.sqlite.store.SqliteRemoteSourceStore;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -45,9 +45,6 @@ class TestUnmappedColumnCleanup
     @Autowired
     private EntityManager entities;
 
-    @Autowired
-    private JdbcTemplate jdbc;
-
     @DynamicPropertySource
     static void configureDatabase(DynamicPropertyRegistry registry)
     {
@@ -65,7 +62,7 @@ class TestUnmappedColumnCleanup
         remoteSources.save(new RemoteSource("ws-1", "origin", "https://example.com/owner/repo.git"));
         entities.flush();
 
-        assertThat(jdbc.queryForList("SELECT name FROM pragma_table_info('workspace_remote_sources')", String.class))
+        assertThat(NativeSql.list(entities, "SELECT name FROM pragma_table_info('workspace_remote_sources')", String.class))
                 .contains("url", "removed_note")
                 .doesNotContain("removed_flag");
     }

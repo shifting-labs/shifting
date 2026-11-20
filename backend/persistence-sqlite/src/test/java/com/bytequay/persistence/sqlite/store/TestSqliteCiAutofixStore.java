@@ -61,7 +61,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -102,9 +101,6 @@ class TestSqliteCiAutofixStore
 
     @Autowired
     private CiAutofixRunJpaRepository runRepository;
-
-    @Autowired
-    private JdbcTemplate jdbc;
 
     @Autowired
     private EntityManager entityManager;
@@ -201,10 +197,14 @@ class TestSqliteCiAutofixStore
         store.insert(run);
         entityManager.flush();
 
-        assertThat(jdbc.queryForObject("SELECT warnings_json FROM ci_autofix_run WHERE id = ?", String.class, run.id().toString())).isEqualTo(warningsJson);
-        assertThat(jdbc.queryForObject("SELECT failures_json FROM ci_autofix_attempt WHERE id = ?", String.class, attempt.id().toString())).isEqualTo(failuresJson);
-        jdbc.update("UPDATE ci_autofix_run SET warnings_json = ? WHERE id = ?", warningsJson, run.id().toString());
-        jdbc.update("UPDATE ci_autofix_attempt SET failures_json = ? WHERE id = ?", failuresJson, attempt.id().toString());
+        assertThat(entityManager.createQuery("select r.warningsJson from CiAutofixRunEntity r where r.id = :id", String.class)
+                .setParameter("id", run.id().toString()).getSingleResult()).isEqualTo(warningsJson);
+        assertThat(entityManager.createQuery("select a.failuresJson from CiAutofixAttemptEntity a where a.id = :id", String.class)
+                .setParameter("id", attempt.id().toString()).getSingleResult()).isEqualTo(failuresJson);
+        entityManager.createQuery("update CiAutofixRunEntity r set r.warningsJson = :json where r.id = :id")
+                .setParameter("json", warningsJson).setParameter("id", run.id().toString()).executeUpdate();
+        entityManager.createQuery("update CiAutofixAttemptEntity a set a.failuresJson = :json where a.id = :id")
+                .setParameter("json", failuresJson).setParameter("id", attempt.id().toString()).executeUpdate();
         entityManager.clear();
 
         assertThat(store.find(run.id())).contains(run);
@@ -274,7 +274,8 @@ class TestSqliteCiAutofixStore
         assertThat(store.find(anotherFork.id())).contains(anotherFork);
         assertThat(store.findByActiveBranch(first.scope().workspaceId(), "AUTHOR/SAMPLE", "feature")).contains(first);
         assertThat(store.findByActiveBranch(first.scope().workspaceId(), "upstream/sample", "feature")).isEmpty();
-        assertThat(jdbc.queryForObject("SELECT fork_repository_owner FROM ci_autofix_run WHERE id = ?", String.class, first.id().toString())).isEqualTo("author");
+        assertThat(entityManager.createQuery("select r.forkRepositoryOwner from CiAutofixRunEntity r where r.id = :id", String.class)
+                .setParameter("id", first.id().toString()).getSingleResult()).isEqualTo("author");
         assertThat(first.scope().physicalRepository()).isEqualTo(RepoRef.of("bytequay", "physical"));
         assertThatThrownBy(() -> store.insert(newRun("same-fork-head", "feature", PullRequestRef.of("another-upstream", "sample", 2), fork, NOW)))
                 .isInstanceOf(CiAutofixConflictException.class);
@@ -287,10 +288,10 @@ class TestSqliteCiAutofixStore
         store.insert(run);
         entityManager.flush();
         entityManager.clear();
-        assertThat(jdbc.queryForMap("SELECT fork_repository_owner, fork_repository_name FROM ci_autofix_run WHERE id = ?", run.id().toString()))
-                .containsEntry("fork_repository_owner", null).containsEntry("fork_repository_name", null);
+        assertThat(entityManager.createQuery("select r.forkRepositoryOwner, r.forkRepositoryName from CiAutofixRunEntity r where r.id = :id", Object[].class)
+                .setParameter("id", run.id().toString()).getSingleResult()).containsExactly(null, null);
         assertThat(store.find(run.id())).contains(run);
-        jdbc.update("UPDATE ci_autofix_run SET fork_repository_owner = 'author' WHERE id = ?", run.id().toString());
+        entityManager.createQuery("update CiAutofixRunEntity r set r.forkRepositoryOwner = 'author' where r.id = :id").setParameter("id", run.id().toString()).executeUpdate();
         entityManager.clear();
 
         assertThatThrownBy(() -> store.find(run.id())).isInstanceOf(StorageException.class)

@@ -13,11 +13,11 @@
  */
 package com.bytequay.app;
 
+import com.bytequay.persistence.sqlite.repository.PullRequestJpaRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -37,7 +37,7 @@ class TestSqliteLargeSchemaUpdate
     private static final String DATABASE_PATH = Path.of(System.getProperty("java.io.tmpdir"), "bytequay-large-schema-update-" + UUID.randomUUID() + ".db").toString();
 
     @Autowired
-    private JdbcTemplate jdbc;
+    private PullRequestJpaRepository pullRequests;
 
     @DynamicPropertySource
     static void configureDatabase(DynamicPropertyRegistry registry)
@@ -52,7 +52,8 @@ class TestSqliteLargeSchemaUpdate
     @Test
     void updatesSchemaBeyondSqliteCompoundSelectLimit()
     {
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'pull_requests'", Integer.class)).isOne();
+        // Fails when the schema update left the table out.
+        assertThat(pullRequests.count()).isZero();
     }
 
     private static void createWideTable()
