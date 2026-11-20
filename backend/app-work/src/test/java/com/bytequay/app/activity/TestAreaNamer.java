@@ -74,7 +74,7 @@ class TestAreaNamer
                  "explore": []}
                 ```""";
 
-        assertThat(namer.named(answer, PROFILE, OTHERS, TODAY, NOW)).isEqualTo(new AreaNaming(TODAY, NOW, Optional.of("Reviewing storage plugins and finishing the catalog cache."),
+        assertThat(namer.named(answer, PROFILE, OTHERS, TODAY, NOW)).contains(new AreaNaming(TODAY, NOW, Optional.of("Reviewing storage plugins and finishing the catalog cache."),
                 ImmutableMap.of("owner/repo:plugin/storage", "Storage plugins"), ImmutableList.of()));
     }
 
@@ -89,17 +89,18 @@ class TestAreaNamer
                              {"area": "owner/repo:plugin/metastore", "why": "The same area again"},
                              {"area": "owner/repo:docs/guides", "why": "Documents the storage plugin settings you changed in the last two weeks of work"}]}""";
 
-        assertThat(namer.named(answer, PROFILE, OTHERS, TODAY, NOW).explore())
+        assertThat(namer.named(answer, PROFILE, OTHERS, TODAY, NOW).orElseThrow().explore())
                 .containsExactly(new AreaNaming.Explore("owner/repo:plugin/metastore", "Caching, like your storage work"));
     }
 
     @Test
-    void dropsASummaryOverTwentyWordsAndAnAnswerThatIsNotJson()
+    void dropsASummaryOverTwentyWordsAndFailsAnAnswerWithNothingUsable()
     {
         String longSummary = "word ".repeat(AreaNamer.SUMMARY_WORDS + 1).strip();
-        assertThat(namer.named("{\"summary\": \"" + longSummary + "\", \"names\": []}", PROFILE, OTHERS, TODAY, NOW))
-                .isEqualTo(new AreaNaming(TODAY, NOW, Optional.empty(), ImmutableMap.of(), ImmutableList.of()));
-        assertThat(namer.named("Storage plugins, mostly.", PROFILE, OTHERS, TODAY, NOW))
-                .isEqualTo(new AreaNaming(TODAY, NOW, Optional.empty(), ImmutableMap.of(), ImmutableList.of()));
+        assertThat(namer.named("{\"summary\": \"" + longSummary + "\", \"names\": [{\"area\": \"owner/repo\", \"name\": \"Catalog work\"}]}", PROFILE, OTHERS, TODAY, NOW))
+                .contains(new AreaNaming(TODAY, NOW, Optional.empty(), ImmutableMap.of("owner/repo", "Catalog work"), ImmutableList.of()));
+        // Nothing usable is no naming at all, so the day keeps yesterday's names instead of losing them.
+        assertThat(namer.named("{\"summary\": \"" + longSummary + "\", \"names\": []}", PROFILE, OTHERS, TODAY, NOW)).isEmpty();
+        assertThat(namer.named("Storage plugins, mostly.", PROFILE, OTHERS, TODAY, NOW)).isEmpty();
     }
 }

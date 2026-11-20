@@ -30,7 +30,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.base.CharMatcher;
 import com.google.common.base.Splitter;
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.ImmutableMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -156,7 +155,8 @@ public class AreaNamer
         WorkflowAgentTasks.requireReady(agents, lane, Optional.of(model.model()));
         List<OtherArea> others = others(profile);
         String answer = textOnly.answer(model, facts(profile, others), INSTRUCTIONS, "The areas could not be named", MAXIMUM_RUNTIME, "area-naming");
-        namings.save(named(answer, profile, others, today, now));
+        // A reply with nothing usable is not saved, so yesterday's names stay until the retry an hour later.
+        named(answer, profile, others, today, now).ifPresent(namings::save);
         namings.deleteBefore(today.minusDays(KEPT_DAYS));
     }
 
@@ -194,8 +194,11 @@ public class AreaNamer
                 .collect(joining("\n"));
     }
 
-    /** What passes the checks: a summary within its word limit, short names for the user's area keys, and at most two other areas with why. */
-    AreaNaming named(String answer, AreaProfile profile, List<OtherArea> others, LocalDate day, Instant at)
+    /**
+     * What passes the checks: a summary within its word limit, short names for the user's area keys, and at most two other areas with why;
+     * empty when the reply is not JSON or nothing in it passes.
+     */
+    Optional<AreaNaming> named(String answer, AreaProfile profile, List<OtherArea> others, LocalDate day, Instant at)
     {
         Reply reply;
         try {
@@ -204,7 +207,7 @@ public class AreaNamer
         }
         catch (JsonProcessingException invalid) {
             log.info("The areas' naming was not JSON");
-            return new AreaNaming(day, at, Optional.empty(), ImmutableMap.of(), ImmutableList.of());
+            return Optional.empty();
         }
         Set<String> keys = profile.areas().stream().map(AreaProfile.Area::key).collect(toImmutableSet());
         Optional<String> summary = Optional.ofNullable(reply.summary()).map(String::strip)
@@ -222,7 +225,11 @@ public class AreaNamer
                 .map(proposal -> new AreaNaming.Explore(proposal.area(), proposal.why().strip()))
                 .limit(PROPOSALS)
                 .collect(toImmutableList());
-        return new AreaNaming(day, at, summary, names, explore);
+        if (summary.isEmpty() && names.isEmpty() && explore.isEmpty()) {
+            log.info("Nothing in the areas' naming passed its checks");
+            return Optional.empty();
+        }
+        return Optional.of(new AreaNaming(day, at, summary, names, explore));
     }
 
     private static int words(String text)
