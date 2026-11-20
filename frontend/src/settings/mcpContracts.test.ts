@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { describe, expect, it } from 'vitest';
-import { mcpAuthorizationUrl, parseMcpServers } from './mcpContracts';
+import { mcpArguments, mcpAuthorizationUrl, parseMcpServers } from './mcpContracts';
 
 describe('MCP bridge', () => {
   it('returns the public server configuration and omits credentials', () => {
@@ -20,6 +20,10 @@ describe('MCP bridge', () => {
       auth: 'BEARER', clientId: null, allRepositories: false, workspaceIds: ['repo'], status: 'CONNECTED', tools: ['find'], error: null };
     expect(parseMcpServers([{ ...row, token: 'private', refreshToken: 'private' }])).toEqual([row]);
     expect(() => parseMcpServers([{ ...row, allRepositories: 'true' }])).toThrow();
+  });
+  it('reads one argument per line without blank lines', () => {
+    expect(mcpArguments('--catalog\n hive \n\n')).toEqual(['--catalog', 'hive']);
+    expect(mcpArguments('')).toEqual([]);
   });
   it('opens only HTTPS or a loopback sign-in URL in the external browser', () => {
     for (const authorizationUrl of ['https://login.example.com/start', 'http://[::1]:4321/oauth']) {

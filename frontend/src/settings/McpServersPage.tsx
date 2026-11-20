@@ -16,7 +16,7 @@ import type { McpServerAction, McpServerDto, McpServerInput, WorkspaceDto } from
 import { errorMessage } from '../errorMessage';
 import { useAsyncAction } from '../useAsyncAction';
 import { AddAction, Dialog, Segmented, SettingsCard, SettingsRow, StatusDot } from './primitives';
-import { MCP_STATUSES } from './mcpContracts';
+import { MCP_STATUSES, mcpArguments } from './mcpContracts';
 
 export default function McpServersPage({ workspaces, currentWorkspaceId, onUse }: {
   workspaces: WorkspaceDto[]; currentWorkspaceId?: string; onUse?: (workspaceId: string, serverId: string) => void;
@@ -137,7 +137,7 @@ function ServerEditor({ server, workspaces, currentWorkspaceId, onSave, onCancel
   const needsToken = bearer && (server?.auth !== 'BEARER' || target !== server?.target || server?.status === 'AUTH_REQUIRED');
   return <Dialog title={server ? 'Edit MCP server' : 'Add MCP server'} confirmLabel={server ? 'Save changes' : 'Add server'}
     confirmDisabled={busy || !name.trim() || !target || (needsToken && !token.trim())} onCancel={() => { if (!busy) onCancel(); }}
-    onConfirm={() => void run(() => onSave({ name: name.trim(), transport, target, args: http || args === '' ? [] : args.split('\n'),
+    onConfirm={() => void run(() => onSave({ name: name.trim(), transport, target, args: http ? [] : mcpArguments(args),
       auth: http ? auth : 'NONE', clientId: http && auth === 'OAUTH' ? clientId.trim() || null : null,
       ...(bearer && token.trim() ? { token: token.trim() } : {}), allRepositories: all, workspaceIds: all ? [] : selected }))}>
     {error && <div className="setw-error" role="alert">{error}</div>}

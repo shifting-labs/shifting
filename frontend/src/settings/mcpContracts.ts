@@ -37,6 +37,11 @@ export function mcpAuthorizationUrl(value: unknown): string {
   return url.href;
 }
 
+/** One argument per line; blank lines and stray edge spaces from the text box are not arguments. */
+export function mcpArguments(text: string): string[] {
+  return text.split('\n').map(line => line.trim()).filter(line => line !== '');
+}
+
 function strings(value: unknown, field: string) {
   return list(value, field).map(item => text(item, field));
 }
