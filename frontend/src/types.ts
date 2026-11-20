@@ -738,6 +738,7 @@ export type McpServerConfig = {
   args: string[];
   auth: 'NONE' | 'BEARER' | 'OAUTH';
   clientId: string | null;
+  callbackPort: number | null;
   allRepositories: boolean;
   workspaceIds: string[];
 };

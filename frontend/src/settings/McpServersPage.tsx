@@ -127,6 +127,7 @@ function ServerEditor({ server, workspaces, currentWorkspaceId, onSave, onCancel
   const [args, setArgs] = useState(server?.args.join('\n') ?? '');
   const [auth, setAuth] = useState<McpServerInput['auth']>(server?.auth ?? 'OAUTH');
   const [clientId, setClientId] = useState(server?.clientId ?? '');
+  const [callbackPort, setCallbackPort] = useState(server?.callbackPort?.toString() ?? '');
   const [token, setToken] = useState('');
   const [all, setAll] = useState(server?.allRepositories ?? false);
   const [selected, setSelected] = useState(server?.workspaceIds ?? (currentWorkspaceId ? [currentWorkspaceId] : []));
@@ -139,6 +140,7 @@ function ServerEditor({ server, workspaces, currentWorkspaceId, onSave, onCancel
     confirmDisabled={busy || !name.trim() || !target || (needsToken && !token.trim())} onCancel={() => { if (!busy) onCancel(); }}
     onConfirm={() => void run(() => onSave({ name: name.trim(), transport, target, args: http ? [] : mcpArguments(args),
       auth: http ? auth : 'NONE', clientId: http && auth === 'OAUTH' ? clientId.trim() || null : null,
+      callbackPort: http && auth === 'OAUTH' && callbackPort.trim() ? Number(callbackPort) : null,
       ...(bearer && token.trim() ? { token: token.trim() } : {}), allRepositories: all, workspaceIds: all ? [] : selected }))}>
     {error && <div className="setw-error" role="alert">{error}</div>}
     <fieldset className="setw-mcp-fields" disabled={busy}>
@@ -150,6 +152,8 @@ function ServerEditor({ server, workspaces, currentWorkspaceId, onSave, onCancel
         <label><span className="setw-field-label">Authentication</span><select value={auth} onChange={e => setAuth(e.target.value as McpServerInput['auth'])}>
           <option value="OAUTH">Browser sign-in (OAuth)</option><option value="BEARER">Bearer token</option><option value="NONE">None</option></select></label>
         {auth === 'OAUTH' && <label><span className="setw-field-label">OAuth client ID (optional)</span><input value={clientId} onChange={e => setClientId(e.target.value)} placeholder="For a pre-registered application" /></label>}
+        {auth === 'OAUTH' && <label><span className="setw-field-label">Callback port (optional)</span><input type="number" min={1} max={65535} value={callbackPort} onChange={e => setCallbackPort(e.target.value)} placeholder="Any free port" />
+          {/^\d+$/.test(callbackPort.trim()) && <span className="setw-dialog-hint">Register http://127.0.0.1:{callbackPort.trim()}/oauth/callback as the redirect URI.</span>}</label>}
         {bearer && <label><span className="setw-field-label">Bearer token</span><input autoComplete="new-password" type="password" value={token} placeholder={needsToken ? '' : 'Leave blank to keep the saved token'} onChange={e => setToken(e.target.value)} /></label>}
       </> : <>
         <p className="setw-dialog-hint">Connecting runs this command on your Mac with your user’s access. Repository access controls which conversations can use its tools.</p>

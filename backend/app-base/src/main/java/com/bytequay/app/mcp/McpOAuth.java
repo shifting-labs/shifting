@@ -69,7 +69,7 @@ public class McpOAuth
         this.json = json;
     }
 
-    public Login start(URI server, Optional<String> clientId, Consumer<String> onCredential)
+    public Login start(URI server, Optional<String> clientId, Optional<Integer> callbackPort, Consumer<String> onCredential)
     {
         URI resource = endpoint(server);
         var challenge = send(HttpRequest.newBuilder(resource).timeout(TIMEOUT).header("Accept", "application/json, text/event-stream").header("Content-Type", "application/json")
@@ -95,7 +95,7 @@ public class McpOAuth
             }
             var scopeHint = SCOPE.matcher(bearer);
             String scope = scopeHint.find() ? scopeHint.group(1) : String.join(" ", Optional.ofNullable(metadata.scopes()).orElse(ImmutableList.of()));
-            return listen(resource, metadata.resource(), as, clientId, scope, onCredential);
+            return listen(resource, metadata.resource(), as, clientId, callbackPort, scope, onCredential);
         }
         catch (IOException _) {
             throw failed("Could not contact the MCP authorization service");
@@ -136,16 +136,18 @@ public class McpOAuth
         return Optional.of(write(new Credential(saved.server(), saved.resource(), saved.tokenEndpoint(), saved.clientId(), saved.accessToken(), saved.refreshToken(), 1)));
     }
 
-    private Login listen(URI server, URI resource, AuthorizationServer as, Optional<String> providedClientId, String scope, Consumer<String> onCredential)
+    private Login listen(URI server, URI resource, AuthorizationServer as, Optional<String> providedClientId, Optional<Integer> callbackPort, String scope, Consumer<String> onCredential)
     {
         URI authorization = discovered(server, as.authorizationEndpoint());
         URI tokenEndpoint = discovered(server, as.tokenEndpoint());
         HttpServer listener;
         try {
-            listener = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 4);
+            // A pre-registered client is allowed one exact redirect address, so its port must not change.
+            listener = HttpServer.create(new InetSocketAddress("127.0.0.1", callbackPort.orElse(0)), 4);
         }
         catch (IOException _) {
-            throw failed("Could not open a local browser sign-in callback");
+            throw failed(callbackPort.map(port -> "Port " + port + " is in use. Close the app that uses it or choose another callback port")
+                    .orElse("Could not open a local browser sign-in callback"));
         }
         listener.setExecutor(command -> Thread.startVirtualThread(command));
         listener.start();

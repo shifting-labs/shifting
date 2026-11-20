@@ -24,7 +24,7 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
 public record McpServerConfig(String name, Transport transport, String target, List<String> args, Auth auth, Optional<String> clientId,
-        boolean allRepositories, List<String> workspaceIds)
+        Optional<Integer> callbackPort, boolean allRepositories, List<String> workspaceIds)
 {
     public enum Transport { HTTP, STDIO }
 
@@ -43,6 +43,9 @@ public record McpServerConfig(String name, Transport transport, String target, L
         workspaceIds.forEach(id -> checkText(id, "Repository ID", 200));
         checkArgument(workspaceIds.stream().distinct().count() == workspaceIds.size(), "Duplicate repository");
         checkArgument(auth == Auth.OAUTH || clientId.isEmpty(), "A client ID applies only to browser sign-in");
+        requireNonNull(callbackPort, "callbackPort is null");
+        checkArgument(auth == Auth.OAUTH || callbackPort.isEmpty(), "A callback port applies only to browser sign-in");
+        callbackPort.ifPresent(port -> checkArgument(port > 0 && port <= 65535, "Use a callback port from 1 to 65535"));
         if (transport == Transport.STDIO) {
             checkArgument(auth == Auth.NONE, "Local commands use local authentication");
             checkArgument(target.indexOf(0) < 0 && args.stream().noneMatch(arg -> arg.indexOf(0) >= 0), "Invalid local command or argument");

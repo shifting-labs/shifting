@@ -98,7 +98,7 @@ public class McpServerController
 
     public record Authentication(URI authorizationUrl) {}
 
-    public record ServerRequest(String name, Transport transport, String target, List<String> args, Auth auth, Optional<String> clientId,
+    public record ServerRequest(String name, Transport transport, String target, List<String> args, Auth auth, Optional<String> clientId, Optional<Integer> callbackPort,
             boolean allRepositories, List<String> workspaceIds, @JsonProperty(access = JsonProperty.Access.WRITE_ONLY) Optional<String> token)
     {
         public ServerRequest
@@ -110,7 +110,7 @@ public class McpServerController
 
         McpServerConfig config()
         {
-            return new McpServerConfig(name, transport, target, args, auth, clientId, allRepositories, workspaceIds);
+            return new McpServerConfig(name, transport, target, args, auth, clientId, callbackPort, allRepositories, workspaceIds);
         }
 
         @Override

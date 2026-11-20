@@ -154,7 +154,7 @@ public class McpServerRegistry
         }
         McpOAuth.Login login;
         try {
-            login = oauth.start(URI.create(attempt.config.target()), attempt.config.clientId(), credential -> authenticated(attempt, credential));
+            login = oauth.start(URI.create(attempt.config.target()), attempt.config.clientId(), attempt.config.callbackPort(), credential -> authenticated(attempt, credential));
         }
         catch (RuntimeException failure) {
             String message = failure instanceof McpAuthenticationException || failure instanceof McpUnavailableException ? failure.getMessage()
@@ -380,7 +380,7 @@ public class McpServerRegistry
             });
         }
         McpServerConfig config = server.config;
-        return new McpServerView(server.id, config.name(), config.transport(), config.target(), config.args(), config.auth(), config.clientId(),
+        return new McpServerView(server.id, config.name(), config.transport(), config.target(), config.args(), config.auth(), config.clientId(), config.callbackPort(),
                 config.allRepositories(), config.workspaceIds(), server.status, server.tools.stream().map(McpRemoteTool::name).collect(toImmutableList()), server.error);
     }
 

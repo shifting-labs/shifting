@@ -154,7 +154,7 @@ class TestMcpServerRegistry
     void aRejectedTokenIsRefreshedOnceBeforeAskingToSignIn()
     {
         McpServerConfig config = new McpServerConfig("Docs", Transport.HTTP, "https://example.test/mcp", ImmutableList.of(),
-                Auth.OAUTH, Optional.empty(), true, ImmutableList.of());
+                Auth.OAUTH, Optional.empty(), Optional.empty(), true, ImmutableList.of());
         List<String> selected = ImmutableList.of("docs");
         when(store.list()).thenReturn(ImmutableList.of(new McpServerStore.Saved("docs", config, true, true)));
         when(store.credential("docs")).thenReturn(Optional.of("signed-in"));
@@ -193,25 +193,25 @@ class TestMcpServerRegistry
     void editingEndpointRequiresFreshAuthenticationAndDeletingCancelsLateLogin()
     {
         McpServerConfig config = new McpServerConfig("Docs", Transport.HTTP, "https://example.test/mcp", ImmutableList.of(),
-                Auth.OAUTH, Optional.of("client"), true, ImmutableList.of());
+                Auth.OAUTH, Optional.of("client"), Optional.of(8765), true, ImmutableList.of());
         String id = registry.save(Optional.empty(), config, Optional.empty()).getFirst().id();
         McpOAuth.Login login = mock(McpOAuth.Login.class, withSettings().mockMaker(MockMakers.INLINE));
         when(login.authorizationUrl()).thenReturn(URI.create("https://example.test/authorize"));
-        when(oauth.start(any(), any(), any())).thenReturn(login);
+        when(oauth.start(any(), any(), eq(Optional.of(8765)), any())).thenReturn(login);
         assertThat(registry.authenticate(id)).isEqualTo(login.authorizationUrl());
         ArgumentCaptor<Consumer<String>> callback = ArgumentCaptor.captor();
-        verify(oauth).start(any(), any(), callback.capture());
+        verify(oauth).start(any(), any(), any(), callback.capture());
         registry.remove(id);
         assertThatThrownBy(() -> callback.getValue().accept("stale-token")).isInstanceOf(IllegalStateException.class);
         verify(store, never()).save(eq(id), any(), anyBoolean(), eq(Optional.of("stale-token")));
         assertThat(registry.list(Optional.empty())).isEmpty();
 
         McpServerConfig bearer = new McpServerConfig("Token service", Transport.HTTP, "https://one.test/mcp", ImmutableList.of(),
-                Auth.BEARER, Optional.empty(), true, ImmutableList.of());
+                Auth.BEARER, Optional.empty(), Optional.empty(), true, ImmutableList.of());
         id = registry.save(Optional.empty(), bearer, Optional.of("secret")).getFirst().id();
         when(store.credential(id)).thenReturn(Optional.of("secret"));
         McpServerConfig moved = new McpServerConfig("Token service", Transport.HTTP, "https://two.test/mcp", ImmutableList.of(),
-                Auth.BEARER, Optional.empty(), true, ImmutableList.of());
+                Auth.BEARER, Optional.empty(), Optional.empty(), true, ImmutableList.of());
         assertThat(registry.save(Optional.of(id), moved, Optional.empty()).getFirst().status()).isEqualTo(AUTH_REQUIRED);
         verify(store).save(id, moved, false, Optional.empty());
     }
@@ -243,6 +243,6 @@ class TestMcpServerRegistry
 
     private static McpServerConfig config(boolean allRepositories, List<String> ids)
     {
-        return new McpServerConfig("Notes", Transport.STDIO, "notes-mcp", ImmutableList.of("--readonly"), Auth.NONE, Optional.empty(), allRepositories, ids);
+        return new McpServerConfig("Notes", Transport.STDIO, "notes-mcp", ImmutableList.of("--readonly"), Auth.NONE, Optional.empty(), Optional.empty(), allRepositories, ids);
     }
 }

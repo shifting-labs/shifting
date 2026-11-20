@@ -21,7 +21,9 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.net.http.HttpClient;
@@ -87,7 +89,7 @@ class TestMcpOAuth
         server.start();
         var oauth = new McpOAuth(JSON);
         var credential = new AtomicReference<String>();
-        try (var login = oauth.start(resource, Optional.empty(), credential::set);
+        try (var login = oauth.start(resource, Optional.empty(), Optional.empty(), credential::set);
                 var browser = HttpClient.newHttpClient()) {
             var authorization = query(login.authorizationUrl().getRawQuery());
             assertThat(authorization).containsEntry("scope", "docs.read").containsEntry("code_challenge_method", "S256");
@@ -101,6 +103,15 @@ class TestMcpOAuth
             assertThat(credential.get()).contains("next-refresh");
             assertThat(oauth.accessToken(resource, credential.get(), _ -> { throw new AssertionError("Unexpected refresh"); })).isEqualTo("second");
             assertThatThrownBy(() -> oauth.accessToken(issuer.resolve("/other"), credential.get(), credential::set)).isInstanceOf(McpAuthenticationException.class);
+
+            int port;
+            try (var socket = new ServerSocket(0, 0, InetAddress.getLoopbackAddress())) {
+                port = socket.getLocalPort();
+            }
+            try (var fixed = oauth.start(resource, Optional.of("registered-client"), Optional.of(port), _ -> {})) {
+                assertThat(query(fixed.authorizationUrl().getRawQuery())).containsEntry("redirect_uri", "http://127.0.0.1:" + port + "/oauth/callback");
+                assertThatThrownBy(() -> oauth.start(resource, Optional.of("registered-client"), Optional.of(port), _ -> {})).hasMessageContaining("Port " + port + " is in use");
+            }
         }
         finally {
             server.stop(0);

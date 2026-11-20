@@ -28,6 +28,7 @@ public record McpServerView(
         List<String> args,
         Auth auth,
         Optional<String> clientId,
+        Optional<Integer> callbackPort,
         boolean allRepositories,
         List<String> workspaceIds,
         Status status,

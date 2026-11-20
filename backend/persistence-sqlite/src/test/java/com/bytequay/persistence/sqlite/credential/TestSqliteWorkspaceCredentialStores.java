@@ -80,7 +80,7 @@ class TestSqliteWorkspaceCredentialStores
     void mcpCredentialsAreEncryptedAndRemovedWithTheServer()
     {
         McpServerConfig config = new McpServerConfig("Docs", McpServerConfig.Transport.HTTP, "https://example.test/mcp", ImmutableList.of(),
-                McpServerConfig.Auth.OAUTH, Optional.of("desktop"), false, ImmutableList.of("repo"));
+                McpServerConfig.Auth.OAUTH, Optional.of("desktop"), Optional.of(8765), false, ImmutableList.of("repo"));
         mcpServers.save("docs", config, true, Optional.of("example-refresh-token"));
         mcpServerRows.flush();
         entityManager.clear();

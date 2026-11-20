@@ -671,8 +671,11 @@ Keys are stored encrypted on your Mac.
 
 1. Open **Settings → Agents → MCP servers** and choose **Add server**.
 2. For a remote server, enter its Streamable HTTP URL and choose browser sign-in,
-   a bearer token, or no authentication. For a local server, enter the executable
-   and one argument per line. Connecting starts the command on your Mac.
+   a bearer token, or no authentication. For an application your administrator
+   registered, enter its client ID and, if it allows only one redirect address, a
+   callback port; Settings shows the address to register. For a local server,
+   enter the executable and one argument per line. Connecting starts the command
+   on your Mac.
 3. Choose **All repositories** or **Selected repositories**. An empty selection
    keeps the server private to Settings. Save the server, then choose
    **Authenticate** or **Connect** when prompted.

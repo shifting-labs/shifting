@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { flag, list, object, oneOf, optionalText, text } from '../pulls/wireParse';
+import { flag, list, object, oneOf, optionalCount, optionalText, text } from '../pulls/wireParse';
 import type { McpServerDto } from '../types';
 
 export const MCP_STATUSES: Record<McpServerDto['status'], string> = {
@@ -53,6 +53,7 @@ export function parseMcpServers(value: unknown): McpServerDto[] {
       id: mcpServerId(row.id), name: text(row.name, 'name'), target: text(row.target, 'target'),
       transport: oneOf(row.transport, ['HTTP', 'STDIO'] as const, 'transport'), args: strings(row.args, 'args'),
       auth: oneOf(row.auth, ['NONE', 'BEARER', 'OAUTH'] as const, 'authentication'), clientId: optionalText(row.clientId, 'client ID'),
+      callbackPort: optionalCount(row.callbackPort, 'callback port'),
       allRepositories: flag(row.allRepositories, 'all repositories'), workspaceIds: strings(row.workspaceIds, 'workspaces'),
       status: oneOf(row.status, ['CONNECTED', 'DISCONNECTED', 'AUTH_REQUIRED', 'AUTHENTICATING', 'CONNECTING', 'ERROR'] as const, 'status'),
       tools: strings(row.tools, 'tools'), error: optionalText(row.error, 'error'),

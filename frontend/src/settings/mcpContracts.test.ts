@@ -17,7 +17,7 @@ import { mcpArguments, mcpAuthorizationUrl, parseMcpServers } from './mcpContrac
 describe('MCP bridge', () => {
   it('returns the public server configuration and omits credentials', () => {
     const row = { id: 'sample', name: 'Notes', transport: 'HTTP', target: 'https://example.com/mcp', args: [],
-      auth: 'BEARER', clientId: null, allRepositories: false, workspaceIds: ['repo'], status: 'CONNECTED', tools: ['find'], error: null };
+      auth: 'BEARER', clientId: null, callbackPort: null, allRepositories: false, workspaceIds: ['repo'], status: 'CONNECTED', tools: ['find'], error: null };
     expect(parseMcpServers([{ ...row, token: 'private', refreshToken: 'private' }])).toEqual([row]);
     expect(() => parseMcpServers([{ ...row, allRepositories: 'true' }])).toThrow();
   });
