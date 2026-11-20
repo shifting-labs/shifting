@@ -1814,6 +1814,8 @@ export type PicksDto = {
   areas: { key: string; folder: string; name: string | null; pinned: boolean; muted: boolean }[];
   personalized: boolean;
   less: { ref: string; title: string; area: string | null; at: string }[];
+  /** Areas with no explore picks for now, after two explore picks there were left unfinished in the last 14 days. */
+  resting: string[];
 };
 
 export type AgendaCalendarDto = {

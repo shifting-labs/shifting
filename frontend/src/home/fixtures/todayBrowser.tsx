@@ -213,7 +213,8 @@ async function sheetChangesThePicks(): Promise<void> {
   let picks: PicksDto = { personalized: true, areas: [
     { key: 'owner/repo:plugin/storage', folder: 'plugin/storage', name: 'Storage plugins', pinned: false, muted: false },
     { key: 'owner/repo:core/planner', folder: 'core/planner', name: null, pinned: false, muted: true },
-  ], less: [{ ref: 'pr:owner/repo#590', title: 'Bump client dependencies', area: 'owner/repo:build', at: '2026-10-15T00:00:00Z' }] };
+  ], less: [{ ref: 'pr:owner/repo#590', title: 'Bump client dependencies', area: 'owner/repo:build', at: '2026-10-15T00:00:00Z' }],
+  resting: ['owner/repo:plugin/metastore'] };
   const calls: string[] = [];
   const answer = async () => picks;
   const bridge = window as unknown as { bridge: Record<string, unknown> };
@@ -238,6 +239,7 @@ async function sheetChangesThePicks(): Promise<void> {
     assert(points.open && points.querySelectorAll('.picks-sheet__point').length === 16, 'Opened, the points list every fact');
     assert(points.querySelector('.picks-sheet__point')?.textContent === 'Your change is approved and can be merged60', 'Each fact says its points');
     assert(sheet.scrollWidth <= sheet.clientWidth, 'The points fit the panel without a sideways scroll');
+    assert(sheet.textContent?.includes('Explore resting in plugin/metastore') === true, 'An area resting from explore picks is listed with what was learned');
     flushSync(() => [...sheet.querySelectorAll<HTMLButtonElement>('.picks-sheet__chip')][0].click());
     await settle();
     flushSync(() => button(sheet, 'Undo').click());

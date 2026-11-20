@@ -118,7 +118,10 @@ public class AgendaService
     }
 
     /** The areas the sheet can pin or mute, the "less like this" items it can undo, and the switch. */
-    public record PicksView(List<AreaChoice> areas, boolean personalized, List<PickSettings.Less> less) {}
+    /**
+     * @param resting the areas with no explore picks for now, after two explore picks there were left unfinished in the last 14 days
+     */
+    public record PicksView(List<AreaChoice> areas, boolean personalized, List<PickSettings.Less> less, List<String> resting) {}
 
     /**
      * One area the sheet lists.
@@ -247,7 +250,9 @@ public class AgendaService
         // An area the user chose stays listed after it leaves the recent ones, so it can be changed back.
         Stream.concat(current.pinned().stream(), current.muted().stream()).forEach(key -> choices.putIfAbsent(key,
                 new AreaChoice(key, Picks.folder(key), Optional.empty(), current.pinned().contains(key), current.muted().contains(key))));
-        return new PicksView(ImmutableList.copyOf(choices.values()), current.personalized(), current.less());
+        // A rest is learned too, so the sheet shows it beside the marks; Reset clears it.
+        List<String> resting = Picks.resting(current, clock.instant(), earlier(today())).stream().sorted().collect(toImmutableList());
+        return new PicksView(ImmutableList.copyOf(choices.values()), current.personalized(), current.less(), resting);
     }
 
     public PicksView savePicks(List<String> pinned, List<String> muted, boolean personalized)

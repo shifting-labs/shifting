@@ -236,7 +236,9 @@ list uses no model. It never writes to GitHub or starts work on its own.
   Finishing a pick counts toward its area, and opening one counts a little.
 - **How picks are chosen** explains the rules, and **Points** lists what each
   fact adds; a pick shows from 30 points. Pin or mute an area there, take back
-  a "less like this", or turn off picks that follow your areas.
+  a "less like this", or turn off picks that follow your areas. It also lists
+  areas resting from Explore picks after two there were left unfinished;
+  **Reset** clears them.
 - An area is a folder your changes touch. A pull request whose changes you
   never opened goes by a label that names one of those folders, or by a title
   tag such as `[core]`.

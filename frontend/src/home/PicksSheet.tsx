@@ -13,10 +13,10 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronRight, CircleHelp, CircleMinus, EyeOff, Pin, RotateCcw, Sparkles, TriangleAlert, Undo2, X } from 'lucide-react';
+import { Check, ChevronRight, CircleHelp, CircleMinus, Compass, EyeOff, Pin, RotateCcw, Sparkles, TriangleAlert, Undo2, X } from 'lucide-react';
 import { IconButton } from '../cards/Card';
 import { errorMessage } from '../errorMessage';
-import { shortKey } from './today';
+import { areaFolder, shortKey } from './today';
 import type { PickReason, PicksDto } from '../types';
 import { REASONS, ReasonTile } from './PickParts';
 
@@ -136,7 +136,7 @@ export default function PicksSheet({ onClose, onChanged }: { onClose: () => void
         )}
         <div className="picks-sheet__group">
           <span className="picks-sheet__name">Less like this</span>
-          {picks !== null && picks.less.length === 0 && <span className="picks-sheet__none">None marked</span>}
+          {picks !== null && picks.less.length === 0 && picks.resting.length === 0 && <span className="picks-sheet__none">None marked</span>}
           {picks?.less.map(less => (
             <div key={less.ref} className="picks-sheet__less" title={`${less.ref.replace(/^pr:/, '')} · ${less.title}`}>
               <CircleMinus size={13} aria-hidden="true" />
@@ -145,6 +145,13 @@ export default function PicksSheet({ onClose, onChanged }: { onClose: () => void
               <button type="button" className="assistant-text-button" onClick={() => change(() => window.bridge.undoLess(less.ref))}>
                 <Undo2 size={12} aria-hidden="true" />Undo
               </button>
+            </div>
+          ))}
+          {picks?.resting.map(area => (
+            <div key={area} className="picks-sheet__less"
+              title={`No Explore picks in ${areaFolder(area)} for now: two there were left unfinished in the last 14 days. Reset clears it.`}>
+              <Compass size={13} aria-hidden="true" />
+              <span className="picks-sheet__less-title">Explore resting in {areaFolder(area)}</span>
             </div>
           ))}
         </div>
