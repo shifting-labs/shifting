@@ -130,7 +130,7 @@ public class LessonDrafter
         }
         Map<String, String> repositories = workspaces.findAll().stream()
                 .collect(toImmutableMap(workspace -> workspace.monitoredRepository().fullName(), Workspace::id, (kept, ignored) -> kept));
-        Optional<GainRecord> hardest = hardest(gains.all(), today.atStartOfDay(zone).toInstant(), repositories);
+        Optional<GainRecord> hardest = hardest(Growth.withFirstMerges(gains.all()), today.atStartOfDay(zone).toInstant(), repositories);
         if (hardest.isEmpty()) {
             return;
         }

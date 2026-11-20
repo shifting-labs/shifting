@@ -175,7 +175,7 @@ public class AgendaRecaps
     private Optional<Day> day(AgendaView today, LocalDate date, List<GainRecord> records, ZoneId zone)
     {
         Instant start = date.atStartOfDay(zone).toInstant();
-        List<GainRecord> logged = records.stream().filter(record -> !record.gain().at().isBefore(start) && record.gain().kind() != Gain.Kind.ASKED)
+        List<GainRecord> logged = Growth.withFirstMerges(records).stream().filter(record -> !record.gain().at().isBefore(start) && record.gain().kind() != Gain.Kind.ASKED)
                 .collect(toImmutableList());
         Set<String> keys = records.stream().map(GainRecord::key).collect(toImmutableSet());
         // A review counts once its change merges, which the log may see only the next day; finished picks fill that gap.
@@ -210,7 +210,7 @@ public class AgendaRecaps
     private Optional<Week> week(AgendaView today, LocalDate monday, Instant end, List<GainRecord> records, ZoneId zone)
     {
         Instant start = monday.atStartOfDay(zone).toInstant();
-        List<GainRecord> finished = records.stream()
+        List<GainRecord> finished = Growth.withFirstMerges(records).stream()
                 .filter(record -> !record.gain().at().isBefore(start) && record.gain().at().isBefore(end))
                 .filter(record -> record.gain().kind() != Gain.Kind.LEARNED && record.gain().kind() != Gain.Kind.ASKED)
                 .collect(toImmutableList());

@@ -183,7 +183,8 @@ class TestStoryFactsReader
         assertThat(read.commit()).isEqualTo("c0ffee");
         assertThat(read.items()).containsExactly(new Story.Item("owner/repo#41", "Push down LIKE predicates"));
         assertThat(read.facts().items()).singleElement().satisfies(item -> {
-            assertThat(item.effort()).isEqualTo(9);
+            // The area's first merge: its 9 and the first-merge 2, as its done card showed.
+            assertThat(item.effort()).isEqualTo(11);
             assertThat(item.facts()).contains(new Gain.Facts(640, 11, 2, 1));
         });
         assertThat(read.facts().moments()).extracting(StoryFacts.Moment::kind, StoryFacts.Moment::text, StoryFacts.Moment::detail).containsExactly(

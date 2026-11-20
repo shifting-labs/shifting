@@ -29,6 +29,7 @@ import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.TaskLogStore;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.QuestionToolInput;
+import com.bytequay.app.activity.Growth;
 import com.bytequay.app.agent.PullRequestTaskService;
 import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.core.discussion.DiscussionMessage;
@@ -182,7 +183,7 @@ public class StoryFactsReader
         Map<String, Workspace> watched = workspaces.findAll().stream()
                 .collect(toImmutableMap(workspace -> lower(workspace.monitoredRepository().fullName()), Function.identity(), (kept, ignored) -> kept));
         Map<String, List<GainRecord>> gained = new HashMap<>();
-        gains.all().forEach(record -> gained.computeIfAbsent(lower(record.gain().subject()), ignored -> new ArrayList<>()).add(record));
+        Growth.withFirstMerges(gains.all()).forEach(record -> gained.computeIfAbsent(lower(record.gain().subject()), ignored -> new ArrayList<>()).add(record));
         List<Entry> entries = expand(subjects).stream().flatMap(subject -> entry(subject, watched, gained).stream()).collect(toImmutableList());
         Map<String, Long> byRepository = new LinkedHashMap<>();
         entries.forEach(entry -> entry.repository().filter(repo -> watched.containsKey(lower(repo))).ifPresent(repo -> byRepository.merge(lower(repo), 1L, Long::sum)));

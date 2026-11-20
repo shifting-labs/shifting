@@ -28,11 +28,13 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -73,8 +75,27 @@ public class Growth
     public static List<AreaGrowth> grow(List<GainRecord> records, Instant at)
     {
         Map<String, Tally> areas = new LinkedHashMap<>();
-        records.forEach(record -> areas.computeIfAbsent(record.area(), Tally::new).add(record.gain()));
+        withFirstMerges(records).forEach(record -> areas.computeIfAbsent(record.area(), Tally::new).add(record.gain()));
         return areas.values().stream().map(tally -> tally.growth(at)).sorted(Comparator.comparingInt(AreaGrowth::mastery).reversed()).collect(toImmutableList());
+    }
+
+    /**
+     * {@code records}, oldest first, with each area's first merged change carrying the first-merge bonus, so mastery, recaps, stories and
+     * lesson drafts size it as its done card did.
+     */
+    public static List<GainRecord> withFirstMerges(List<GainRecord> records)
+    {
+        Set<String> merged = new HashSet<>();
+        return records.stream()
+                .map(record -> record.gain().kind() == Gain.Kind.SHIPPED && merged.add(record.area()) ? firstMerge(record) : record)
+                .collect(toImmutableList());
+    }
+
+    private static GainRecord firstMerge(GainRecord record)
+    {
+        Gain gain = record.gain();
+        return new GainRecord(record.area(), new Gain(gain.kind(), gain.at(), gain.subject(), gain.title(), gain.repository(), gain.effort() + FIRST_MERGE, gain.facts(),
+                gain.from()));
     }
 
     /** How many of each person's changes the user's reviews unblocked in the 90 days before {@code at}, by lower-case login. */
@@ -139,9 +160,9 @@ public class Growth
             if (gain.facts().isPresent() && (gain.kind() == Gain.Kind.SHIPPED || gain.kind() == Gain.Kind.UNBLOCKED)) {
                 sized.add(gain);
             }
+            // The first merge's bonus is already in its effort (withFirstMerges).
             int effort = gain.effort();
             if (gain.kind() == Gain.Kind.SHIPPED && !counts.containsKey(Gain.Kind.SHIPPED)) {
-                effort += FIRST_MERGE;
                 milestones.add(new AreaGrowth.Milestone("first-merge", gain.at(), gain.subject()));
             }
             mastery += effort;

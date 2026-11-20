@@ -160,6 +160,20 @@ class TestGrowth
     }
 
     @Test
+    void eachAreasFirstMergeCarriesItsBonusForEveryReader()
+    {
+        List<GainRecord> sized = Growth.withFirstMerges(ImmutableList.of(
+                record("owner/repo:plugin/storage", Gain.Kind.UNBLOCKED, "owner/repo#10", 2, 0),
+                record("owner/repo:plugin/storage", Gain.Kind.SHIPPED, "owner/repo#12", 7, 1),
+                record("owner/repo:plugin/storage", Gain.Kind.SHIPPED, "owner/repo#13", 3, 2),
+                record("owner/repo:plugin/catalog", Gain.Kind.SHIPPED, "owner/repo#14", 1, 3)));
+
+        // Recaps, stories and lesson drafts read these, so a first merge shows the effort its done card showed.
+        assertThat(sized).extracting(record -> record.gain().subject(), record -> record.gain().effort()).containsExactly(
+                tuple("owner/repo#10", 2), tuple("owner/repo#12", 9), tuple("owner/repo#13", 3), tuple("owner/repo#14", 3));
+    }
+
+    @Test
     void countsWhoseChangesTheUsersReviewsUnblockedInNinetyDays()
     {
         List<GainRecord> records = ImmutableList.of(
