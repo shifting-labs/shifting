@@ -43,7 +43,10 @@ public interface AssistantFollowStore
 
     boolean followsTask(String taskId);
 
-    /** The automatic interpretation for exactly these displayed source facts, preferring a useful result from any following conversation. */
+    /**
+     * The automatic interpretation of these displayed source facts or, until they are read, the newest one of the notice's earlier facts,
+     * preferring a useful result from any following conversation.
+     */
     Optional<AssistantAssessment> result(String taskId, String noticeId, String sourceLine);
 
     /** Quiet automatic permission receipts retained after the event cursor has advanced. */

@@ -482,6 +482,24 @@ class TestSqliteAssistantStore
     }
 
     @Test
+    void aReadOfAnEarlierLineStandsUntilTheShownLineIsRead()
+    {
+        AssistantReport report = new AssistantReport(AssistantReport.State.RESULT_READY, "finished:turn-1", AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", "task-1"),
+                Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of(), Optional.empty());
+        follows.save(new AssistantAssessment("read-1", Optional.empty(), "task-1", "turn-1", AT, "PR #5 · checks running", report, "", true, false,
+                AssistantAssessment.State.PUBLISHED));
+        // The checks finished, so the card's line changed while its own read waits: the earlier read still answers.
+        follows.save(new AssistantAssessment("read-2", Optional.empty(), "task-1", "turn-1:passing", AT.plusSeconds(60), "PR #5 · checks passing", report, "", true, false,
+                AssistantAssessment.State.QUEUED));
+        assertThat(follows.result("task-1", "finished:turn-1", "PR #5 · checks passing")).map(AssistantAssessment::id).contains("read-1");
+
+        follows.save(new AssistantAssessment("read-2", Optional.empty(), "task-1", "turn-1:passing", AT.plusSeconds(60), "PR #5 · checks passing", report, "", true, false,
+                AssistantAssessment.State.QUIET));
+        assertThat(follows.result("task-1", "finished:turn-1", "PR #5 · checks passing")).map(AssistantAssessment::id).contains("read-2");
+        assertThat(follows.result("task-1", "finished:turn-1", "PR #5 · checks running")).map(AssistantAssessment::id).contains("read-1");
+    }
+
+    @Test
     void aReportsOfferSurvivesReload()
     {
         AssistantReport report = new AssistantReport(AssistantReport.State.RESULT_READY, "turn:1", AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", "task-1"), Optional.empty(),

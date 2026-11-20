@@ -127,9 +127,15 @@ public class SqliteAssistantFollowStore
     @Transactional(readOnly = true)
     public Optional<AssistantAssessment> result(String taskId, String noticeId, String sourceLine)
     {
+        // A finished read of the shown line wins. While a changed line, such as checks that finished, waits for its own read, the newest
+        // finished read of an earlier line stands, so a question never turns back into a plain result on its own.
         return assessments.findByTaskIdAndNoticeId(taskId, noticeId).stream().map(AssistantAssessmentEntity::toDomain)
-                .filter(job -> !job.requested() && job.sourceLine().equals(sourceLine) && job.state() != AssistantAssessment.State.SUPERSEDED)
-                .max(comparing((AssistantAssessment job) -> job.state() == AssistantAssessment.State.PUBLISHED).thenComparing(AssistantAssessment::at));
+                .filter(job -> !job.requested() && job.state() != AssistantAssessment.State.SUPERSEDED)
+                .filter(job -> job.sourceLine().equals(sourceLine) || job.state() != AssistantAssessment.State.QUEUED)
+                .max(comparing((AssistantAssessment job) -> job.state() != AssistantAssessment.State.QUEUED)
+                        .thenComparing(job -> job.sourceLine().equals(sourceLine))
+                        .thenComparing(job -> job.state() == AssistantAssessment.State.PUBLISHED)
+                        .thenComparing(AssistantAssessment::at));
     }
 
     @Override
