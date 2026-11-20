@@ -26,7 +26,6 @@ import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentCommandPolicy;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
-import com.bytequay.agent.spi.AgentSessionContext;
 import com.bytequay.agent.spi.CodeQuery;
 import com.bytequay.agent.spi.CodeQueryBridge;
 import com.bytequay.agent.spi.ProviderApprovalDecision;

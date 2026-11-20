@@ -11,8 +11,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.bytequay.agent.spi;
+package com.bytequay.agent.core.impl;
 
+import com.bytequay.agent.spi.AgentApprovalHandler;
+import com.bytequay.agent.spi.AgentPermissionScope;
+import com.bytequay.agent.spi.CodeQueryBridge;
+import com.bytequay.agent.spi.SessionAccess;
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.codej.Tool;
 

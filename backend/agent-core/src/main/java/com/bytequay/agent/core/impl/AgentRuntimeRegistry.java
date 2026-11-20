@@ -22,7 +22,6 @@ import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskWorktree;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.store.AgentTaskStore;
-import com.bytequay.agent.spi.RunningTurn;
 import com.google.common.collect.ImmutableList;
 
 import java.time.Duration;

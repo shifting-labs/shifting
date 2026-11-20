@@ -26,7 +26,6 @@ import com.bytequay.agent.core.TaskWorktree;
 import com.bytequay.agent.core.TitleSource;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.spi.AgentApprovalHandler;
-import com.bytequay.agent.spi.AgentSessionContext;
 import com.bytequay.agent.spi.AgentSessionRef;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;

@@ -66,12 +66,4 @@ class TestAgentSpiValues
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("cost must not be negative");
     }
-
-    @Test
-    void failedProviderResultsRequireAReason()
-    {
-        assertThatThrownBy(() -> new AgentTurnResult(AgentTurnResult.State.FAILED, Optional.empty(), true))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("requires");
-    }
 }

@@ -11,20 +11,21 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.bytequay.agent.spi;
+package com.bytequay.agent.core.impl;
 
-import com.google.common.collect.ImmutableList;
+import org.junit.jupiter.api.Test;
 
-import java.util.List;
+import java.util.Optional;
 
-import static com.bytequay.core.domain.Checks.checkText;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Input added to a turn that is already running: text and task-owned attachments, nothing that changes its settings. */
-public record AgentTurnInput(String message, List<AgentAttachment> attachments)
+class TestAgentTurnResult
 {
-    public AgentTurnInput
+    @Test
+    void failedProviderResultsRequireAReason()
     {
-        checkText(message, "message");
-        attachments = ImmutableList.copyOf(attachments);
+        assertThatThrownBy(() -> new AgentTurnResult(AgentTurnResult.State.FAILED, Optional.empty(), true))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("requires");
     }
 }

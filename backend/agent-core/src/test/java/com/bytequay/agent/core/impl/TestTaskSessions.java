@@ -15,7 +15,6 @@ package com.bytequay.agent.core.impl;
 
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
-import com.bytequay.agent.spi.AgentSessionContext;
 import com.bytequay.agent.spi.SessionAccess;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
