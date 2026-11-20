@@ -309,5 +309,5 @@ export function usePullRequestDetail(
     setDetail(next);
   }, []);
 
-  return { detail: key === null || pullRequestKey(detail) !== key ? null : detail, loading, error, refresh, update, replace };
+  return { detail: pullRequestKey(detail) !== key ? null : detail, loading, error, refresh, update, replace };
 }

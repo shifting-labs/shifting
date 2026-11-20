@@ -116,6 +116,7 @@ export function pullRequestIsMine(pr: PullRequestDto, viewerLogin?: string | nul
 }
 
 export function rowsForTab(prs: PullRequestDto[], tab: PullTab, viewerLogin?: string | null): PullRow[] {
+  const sortTime = (pr: PullRequestDto) => Date.parse(tab === 'reviewed' ? pr.reviewedAt ?? pr.updatedAt : pr.updatedAt);
   return prs
     .filter(pr => {
       const done = pullRequestKind(pr.state) !== 'open';
@@ -129,11 +130,7 @@ export function rowsForTab(prs: PullRequestDto[], tab: PullTab, viewerLogin?: st
       if (tab === 'reviewed') return reviewed;
       return true;
     })
-    .sort((a, b) => Date.parse(
-      tab === 'reviewed' ? b.reviewedAt ?? b.updatedAt : b.updatedAt,
-    ) - Date.parse(
-      tab === 'reviewed' ? a.reviewedAt ?? a.updatedAt : a.updatedAt,
-    ))
+    .sort((a, b) => sortTime(b) - sortTime(a))
     .map(pr => toRow(pr, tab === 'reviewed'));
 }
 

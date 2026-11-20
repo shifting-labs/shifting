@@ -17,7 +17,7 @@ import { Check, Copy, Ellipsis, ExternalLink, Eye, GitCommitHorizontal, GitPullR
 import Toast from '../Toast';
 import { errorMessage } from '../errorMessage';
 import { useAsyncAction } from '../useAsyncAction';
-import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { TaskDiscussionDto } from '../agents/discussions/contracts';
 import CopyLinkButton from '@bytequay/ui/CopyLinkButton';
 import { parseUnifiedDiff } from '../diffParse';
@@ -141,6 +141,7 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
   ];
   timeline.sort((left, right) => left.at.localeCompare(right.at));
 
+  const quote = (body: string) => setQuotedReply(current => ({ id: (current?.id ?? 0) + 1, body }));
   return (
     <ReviewCommentIndex className="pr-overview pull-request-overview">
       <section className="pr-overview__summary">
@@ -193,7 +194,7 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
         {epic !== null && <PullRequestEpicCard value={epic} />}
         <DescriptionCard pr={pr} detail={detail}
           onDetailUpdate={onDetailUpdate}
-          onQuote={body => setQuotedReply(current => ({ id: (current?.id ?? 0) + 1, body }))} />
+          onQuote={quote} />
         {timeline.map(item => item.kind === 'local' && localReview !== undefined ? (
           <div className="pr-timeline__slot" key={item.key}>
             <LocalReviewThreadCard {...localReview} thread={item.thread} />
@@ -203,7 +204,7 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
             id={item.activities[0].remoteId === null ? undefined : `pr-activity-${item.activities[0].remoteId}`}>
             <TimelineItem activities={item.activities} viewerLogin={viewerLogin} privateThreads={privateThreads}
               pr={pr} headRef={detail.headRef ?? pr.headRef} workspaceId={contributorsWorkspaceId} onDetailUpdate={onDetailUpdate}
-              onQuote={body => setQuotedReply(current => ({ id: (current?.id ?? 0) + 1, body }))} />
+              onQuote={quote} />
           </div>
         ) : null)}
         <MergeBox pr={pr} detail={detail} onRefresh={onRefresh} onDetailUpdate={onDetailUpdate} conflictFix={conflictFix === undefined ? undefined : { ...conflictFix, authored }} />
@@ -600,9 +601,10 @@ function CommentCard({ activity, viewerLogin, privateThreads, pr, onDetailUpdate
         timestamp={activity.timestamp} badge={badge} reaction={reaction} />
     </article>;
   }
+  const indexTarget = commentIndexTarget(activity.payload.actorBot ? 'agent' : 'human', actor, body);
   if (privateThreads !== undefined && threadKey !== null && privateThreads.forward === threadKey) {
     return (
-      <div className="pr-card pr-private-card" {...commentIndexTarget(activity.payload.actorBot ? 'agent' : 'human', actor, body)}>
+      <div className="pr-card pr-private-card" {...indexTarget}>
         <PrivateThreadForward threads={privateThreads} threadKey={threadKey} author={actor} avatarUrl={activity.payload.actorAvatarUrl}
           timestamp={activity.timestamp} body={body} repository={pr.repo} viewerLogin={viewerLogin} />
       </div>
@@ -610,7 +612,7 @@ function CommentCard({ activity, viewerLogin, privateThreads, pr, onDetailUpdate
   }
   return (
     <ReviewThreadCard className="pr-comment-card" resolved={false} controls={null}
-      attributes={commentIndexTarget(activity.payload.actorBot ? 'agent' : 'human', actor, body)}>
+      attributes={indexTarget}>
       <ReviewThreadMessage timestamp={activity.timestamp}
         author={<UserAvatar login={actor} avatarUrl={activity.payload.actorAvatarUrl} size={22} showLogin />}
         tag={<>{activity.payload.actorBot && <span className="pr-bot">Bot</span>}
@@ -777,16 +779,12 @@ export function ReviewThread({ activity, viewerLogin, privateThreads, pr, worksp
     resolutionInFlight.current = false;
     setChangingResolution(false);
   };
-  const focusReply = () => requestAnimationFrame(() => {
-    textareaRef.current?.focus();
-    textareaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  });
   const quoteReply = (quotedBody: string) => {
     setBody(current => appendQuotedReply(current, quotedBody));
     setPreview(false);
     setError('');
     setReplying(true);
-    focusReply();
+    focusComposer(textareaRef);
   };
   const draftWithAgent = async (thread: TaskDiscussionDto, author: string) => {
     if (privateThreads === undefined || drafting) return;
@@ -803,7 +801,7 @@ export function ReviewThread({ activity, viewerLogin, privateThreads, pr, worksp
       setReplying(true);
       setPreview(false);
       setDrafted(true);
-      if (!typingElsewhere) focusReply();
+      if (!typingElsewhere) focusComposer(textareaRef);
     }
     catch (failure) {
       setError(errorMessage(failure));
@@ -864,14 +862,15 @@ export function ReviewThread({ activity, viewerLogin, privateThreads, pr, worksp
       </button>
     </footer>
   );
+  const commentLocation = threadLocation(payload.path, targetLine, payload.side, startLine);
+  const indexLabel = `${commentLocation} · ${resolved ? 'Resolved' : 'Open'} · ${payload.outdated ? 'Outdated · ' : ''}`;
   return (
     <ReviewThreadCard title={<span className={`lrc__title${showCode ? ' is-path' : ''}`} title={showCode ? payload.path ?? undefined : undefined}>{location}</span>}
       resolved={resolved} outdated={payload.outdated}
       badges={pendingReplies.length > 0 && <span className="pull-diff-pending__badge">Pending</span>}
       code={commentedLines.length > 0 && <CodeExcerpt path={payload.path} lines={commentedLines} />} controls={controls}>
       {payload.comments.map(comment => <ThreadComment comment={comment} fallbackUrl={payload.htmlUrl ?? pr.htmlUrl} suggestion={suggestion}
-        location={threadLocation(payload.path, targetLine, payload.side, startLine)}
-        indexLabel={`${threadLocation(payload.path, targetLine, payload.side, startLine)} · ${resolved ? 'Resolved' : 'Open'} · ${payload.outdated ? 'Outdated · ' : ''}`}
+        location={commentLocation} indexLabel={indexLabel}
         viewerLogin={viewerLogin} pr={pr} onDetailUpdate={onDetailUpdate} onQuote={quoteReply} edit={edit} onEditChange={setEdit}
         privateThreads={privateThreads}
         onDraftReply={rootCommentId === undefined || rootCommentId === null ? undefined
@@ -916,15 +915,16 @@ function ThreadComment({ comment, fallbackUrl, suggestion, viewerLogin, pr, onDe
       updatePullReactionDetail(current, 'review_comment', comment.remoteId, reactions, onlyIf)),
   );
   const threadKey = privateThreads === undefined || commentId === null || !comment.body ? null : privateThreadKey('review_comment', commentId);
+  const indexTarget = commentIndexTarget(comment.actorBot ? 'agent' : 'human', `${comment.actor ?? 'github'} · ${indexLabel}`, comment.body ?? '');
   if (privateThreads !== undefined && threadKey !== null && privateThreads.forward === threadKey) {
-    return <div {...commentIndexTarget(comment.actorBot ? 'agent' : 'human', `${comment.actor ?? 'github'} · ${indexLabel}`, comment.body ?? '')}>
+    return <div {...indexTarget}>
       <PrivateThreadForward threads={privateThreads} threadKey={threadKey} author={displayActor(comment.actor ?? 'github')}
       avatarUrl={comment.actorAvatarUrl} timestamp={comment.timestamp} body={comment.body ?? ''} repository={pr.repo}
       viewerLogin={viewerLogin} onDraftReply={onDraftReply} /></div>;
   }
   return (
     <ReviewThreadMessage timestamp={comment.timestamp}
-      attributes={commentIndexTarget(comment.actorBot ? 'agent' : 'human', `${comment.actor ?? 'github'} · ${indexLabel}`, comment.body ?? '')} author={<>
+      attributes={indexTarget} author={<>
         <UserAvatar login={comment.actor ?? 'github'} avatarUrl={comment.actorAvatarUrl} size={22} showLogin />
         {comment.actorBot && <span className="pr-bot">Bot</span>}
       </>}
@@ -1188,7 +1188,7 @@ function CardActionsMenu({ actions }: { actions: CardActions }) {
           setOpen(false);
         }}><Pencil size={16} strokeWidth={1.4} aria-hidden="true" />{actions.editLabel ?? 'Edit'}</button>}
         <button type="button" role="menuitem" onClick={() => { void copy(actions.link); }}><Link size={16} strokeWidth={1.4} aria-hidden="true" />Copy link</button>
-        <button type="button" role="menuitem" onClick={() => { void copy(actions.markdown); }}><CopyIcon />Copy Markdown</button>
+        <button type="button" role="menuitem" onClick={() => { void copy(actions.markdown); }}><Copy size={16} strokeWidth={1.5} aria-hidden="true" />Copy Markdown</button>
         <button type="button" role="menuitem" onClick={() => { actions.onQuote(); setOpen(false); }}><Quote size={16} strokeWidth={1.4} aria-hidden="true" />Quote reply</button>
       </div>
     </div>
@@ -1242,10 +1242,7 @@ export function DiscussionComposer({
   useEffect(() => {
     if (pullRequestNumber === undefined || commentRequest !== `${repository.toLowerCase()}#${pullRequestNumber}`) return;
     commentRequest = null;
-    requestAnimationFrame(() => {
-      textareaRef.current?.focus();
-      textareaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    });
+    focusComposer(textareaRef);
   }, [repository, pullRequestNumber]);
   useEffect(() => {
     if (!quotedReply) return;
@@ -1253,10 +1250,7 @@ export function DiscussionComposer({
     setPreview(false);
     dismissMention();
     setError(null);
-    requestAnimationFrame(() => {
-      textareaRef.current?.focus();
-      textareaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    });
+    focusComposer(textareaRef);
   }, [quotedReply, dismissMention]);
   useEffect(() => {
     if (!onDraftChange || (!body && !hadDraft.current)) return;
@@ -1389,8 +1383,12 @@ function threadLocation(path: string | null, line: number | null, side: string |
   return `${path ?? 'Changed file'}${line ? `:${range}${prefix}${line}` : ''}`;
 }
 
-function CopyIcon() {
-  return <Copy size={16} strokeWidth={1.5} aria-hidden="true" />;
+/** Puts the cursor in a composer once it is drawn, and brings it into view. */
+function focusComposer(textarea: RefObject<HTMLTextAreaElement | null>): void {
+  requestAnimationFrame(() => {
+    textarea.current?.focus();
+    textarea.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
 }
 
 function ReviewIcon() {

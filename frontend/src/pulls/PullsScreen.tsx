@@ -92,8 +92,6 @@ import { mergePullRequestDetailStatus, usePullRequestDetail } from './usePullReq
 /** The tabs PullDetailHeader draws itself; hosts add their own through its `agentTab` slot. */
 export type HeaderTab = 'overview' | 'files' | 'changes' | 'review' | 'code';
 
-type DetailTab = HeaderTab;
-
 type AgentReviewContext = {
   workspaceId: string | undefined;
   review: AgentReviewDto | null;
@@ -357,14 +355,17 @@ function PullsContent({
   const reviewPane = useTaskPane();
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const [prs, setPrs] = useState<PullRequestDto[]>([]);
-  const [viewerLogin, setViewerLogin] = useState<string | null>();
-  const [viewer, setViewer] = useState<PullRequestViewer | null>(null);
+  // Undefined until the first read answers.
+  const [viewerRead, setViewerRead] = useState<PullRequestViewer | null>();
+  const viewer = viewerRead ?? null;
+  const viewerLogin = viewerRead === undefined ? undefined : viewerRead?.login ?? null;
   /** The open review of the selected pull request, loaded once per selection and kept live by its tab. */
   const [reviewContext, setReviewContext] = useState<(AgentReviewContext & { key: string; error: string | null }) | null>(null);
   const preloadedReview = useRef(initialReview);
   // Looked up apart from the review, so a slow or failed task lookup never holds up Summary.
   const [codeTaskLookup, setCodeTaskLookup] = useState<{ key: string; task: AgentTaskDto | null } | null>(null);
   const [reviewReload, setReviewReload] = useState(0);
+  const retryReviewContext = () => setReviewReload(value => value + 1);
   /** Where Changes should scroll, set when a finding asks to be shown at its diff location. */
   const [reviewNavigation, setReviewNavigation] = useState<ReviewNavigationTarget | null>(null);
   const [changesToolbar, setChangesToolbar] = useState<HTMLElement | null>(null);
@@ -385,10 +386,10 @@ function PullsContent({
   const [reviewCardFocus, setReviewCardFocus] = useState<ReviewCardFocus | null>(null);
   const [tab, setTab] = useState<PullTab>(PULL_TABS[0].key);
   const [selected, setSelected] = useState<number | null>(null);
-  const [initialDetailTab] = useState<DetailTab>('overview');
-  const [detailTab, setDetailTab] = useState<DetailTab | 'agents' | 'discussions'>(initialDetailTab);
-  const coveredAgentTab = useRef<DetailTab>(initialDetailTab);
-  if (detailTab !== 'agents' && detailTab !== 'discussions') coveredAgentTab.current = detailTab;
+  const [detailTab, setDetailTab] = useState<HeaderTab | 'agents' | 'discussions'>('overview');
+  const agentView = detailTab === 'agents' || detailTab === 'discussions';
+  const coveredAgentTab = useRef<HeaderTab>('overview');
+  if (!agentView) coveredAgentTab.current = detailTab;
   const [agentTabTarget, setAgentTabTarget] = useState<HTMLSpanElement | null>(null);
   const [agentBodyTarget, setAgentBodyTarget] = useState<HTMLDivElement | null>(null);
   // Tears of time stays mounted after its first visit so drafts, open files and runs survive tab switches.
@@ -477,11 +478,7 @@ function PullsContent({
   useEffect(() => {
     let cancelled = false;
     const read = readPullRequestViewer(bridge, { workspaceId: scopedWorkspaceId, accountId, repository: scopedRepository });
-    void read.then(profile => {
-      if (cancelled) return;
-      setViewerLogin(profile?.login ?? null);
-      setViewer(profile);
-    }).catch(() => { if (!cancelled) setViewerLogin(null); });
+    void read.then(profile => { if (!cancelled) setViewerRead(profile); }).catch(() => { if (!cancelled) setViewerRead(null); });
     return () => { cancelled = true; };
   }, [accountId, bridge, scopedRepository, scopedWorkspaceId]);
 
@@ -563,21 +560,19 @@ function PullsContent({
   }, [loadList, reconcileSelectedRow, scopedRepository, scopedWorkspaceId, singlePullRequest]);
 
   const refreshList = async () => {
-    const workspaceId = repositoryScope?.workspaceId;
     let request: number | null = null;
     setSyncing(true);
     setError(null);
     setSyncError(null);
     try {
-      await bridge.syncPrs(workspaceId);
-      const current = listContext.current;
-      if (current.workspaceId !== workspaceId) return;
+      await bridge.syncPrs(scopedWorkspaceId);
+      if (listContext.current.workspaceId !== scopedWorkspaceId) return;
       request = ++listRequest.current;
       const result = await readList();
       if (request === listRequest.current) applyPage(result);
     }
     catch (e) {
-      if (listContext.current.workspaceId === workspaceId
+      if (listContext.current.workspaceId === scopedWorkspaceId
         && (request === null || request === listRequest.current)) {
         const notice = pullRequestSyncNotice(e);
         if (notice !== null) {
@@ -604,7 +599,7 @@ function PullsContent({
     setHasMore(false);
     setPage(0);
     void loadList(0);
-  }, [loadList, singlePullRequest, repositoryScope?.workspaceId]);
+  }, [loadList, singlePullRequest, scopedWorkspaceId]);
 
   useEffect(() => {
     const timeout = window.setTimeout(() => setQuery(search.trim()), 250);
@@ -669,7 +664,7 @@ function PullsContent({
     loadingMoreRequest.current = true;
     setLoadingMore(true);
     try {
-      const result = await bridge.fetchPrs(repositoryScope?.workspaceId, page + 1, PAGE_SIZE);
+      const result = await bridge.fetchPrs(scopedWorkspaceId, page + 1, PAGE_SIZE);
       if (request !== listRequest.current) return;
       setPrs(current => {
         const loaded = new Set(current.map(pr => pr.id));
@@ -685,7 +680,7 @@ function PullsContent({
       loadingMoreRequest.current = false;
       setLoadingMore(false);
     }
-  }, [bridge, hasMore, page, repositoryScope?.workspaceId]);
+  }, [bridge, hasMore, page, scopedWorkspaceId]);
 
   useEffect(() => {
     const marker = loadMoreMarker.current;
@@ -776,7 +771,7 @@ function PullsContent({
   }, [singlePullRequest, selected, selectedPrId, selectedPrNumber, selectedPrRepo]);
 
   const localReview = useLocalReviewThreads(selectedPr === null ? null : {
-    repo: selectedPr.repo, number: selectedPr.number, workspaceId: repositoryScope?.workspaceId,
+    repo: selectedPr.repo, number: selectedPr.number, workspaceId: scopedWorkspaceId,
   }, { active: paneOpen });
 
   const {
@@ -901,7 +896,7 @@ function PullsContent({
 
   const privateThreads = usePullCommentThreads({
     pr: selectedPr, workspaceId, review, task: codeTask, loading: reviewLoading || codeTaskLoading, error: reviewError,
-    active: detailTab === 'overview', onReviewChange: updateReview, onReload: () => setReviewReload(value => value + 1),
+    active: detailTab === 'overview', onReviewChange: updateReview, onReload: retryReviewContext,
   });
 
   const openFindingInReview = (findingId: string) => {
@@ -994,7 +989,7 @@ function PullsContent({
     type: 'PULL_REQUEST',
     repo: selectedPr.repo,
     number: selectedPr.number,
-    workspaceId: repositoryScope?.workspaceId ?? null,
+    workspaceId: scopedWorkspaceId ?? null,
   });
 
   const paneShown = paneOpen && (selectedPr !== null || awaitingInitialPr);
@@ -1099,7 +1094,7 @@ function PullsContent({
           review={review} onReviewChange={updateReview} mode="conversation" localReview={localReview}
           composerContext={selectedPr === null ? undefined : <PullRequestChip pullRequest={selectedPr} pressed={paneShown && detailTab === 'overview'}
             onClick={() => { setDetailTab('overview'); setPaneOpen(true); }} />}
-          conversationPanel={{ tabTarget: agentTabTarget, bodyTarget: agentBodyTarget, active: detailTab === 'agents' || detailTab === 'discussions' ? detailTab : null,
+          conversationPanel={{ tabTarget: agentTabTarget, bodyTarget: agentBodyTarget, active: agentView ? detailTab : null,
             onSelect: tab => { setDetailTab(tab); setPaneOpen(true); },
             onClose: tab => { if (detailTab === tab) setDetailTab(coveredAgentTab.current); } }}
           onOpenReview={target => {
@@ -1112,7 +1107,7 @@ function PullsContent({
           : <div className="agr-workspace-status" role={reviewError === null ? 'status' : 'alert'}>
             {reviewError === null && <span className="agr-spinner" aria-hidden="true" />}
             <span>{reviewError ?? 'Loading review conversation…'}</span>
-            {reviewError !== null && <button type="button" className="agt-action" onClick={() => setReviewReload(value => value + 1)}>Retry</button>}
+            {reviewError !== null && <button type="button" className="agt-action" onClick={retryReviewContext}>Retry</button>}
           </div>}
       </section>}
 
@@ -1151,7 +1146,7 @@ function PullsContent({
           <PullDetailHeader
             pr={selectedPr}
             detail={detail}
-            tab={detailTab === 'agents' || detailTab === 'discussions' ? null : detailTab}
+            tab={agentView ? null : detailTab}
             agentTab={reviewWorkspace === undefined ? undefined : <span ref={setAgentTabTarget} />}
             review={review}
             developerTask={currentReviewContext?.developerTask}
@@ -1160,7 +1155,6 @@ function PullsContent({
             onChangesToolbar={setChangesToolbar}
             onTab={next => {
               if (next === 'files' && detailTab !== 'files') recordDiffOpened();
-              if (next === 'code') setCodeTabKey(reviewKey);
               setDetailTab(next);
             }}
             onRefresh={refresh}
@@ -1171,7 +1165,7 @@ function PullsContent({
             onZoom={zoomLayer ? undefined : () => setDetailZoomed(true)}
             agent={reviewWorkspace === undefined ? undefined : 'reviewer'}
           />
-          {reviewWorkspace !== undefined && <div className="agt-panel__scroll" ref={setAgentBodyTarget} hidden={detailTab !== 'agents' && detailTab !== 'discussions'} />}
+          {reviewWorkspace !== undefined && <div className="agt-panel__scroll" ref={setAgentBodyTarget} hidden={!agentView} />}
           {displayedDetailError && <ErrorDetails className="pull-detail__error" message={displayedDetailError} />}
           {showBlockingDetailLoading(detailLoading, detail !== null) ? (
             <div className="pull-detail__body"><DetailSkeleton label="Loading details…" /></div>
@@ -1182,7 +1176,7 @@ function PullsContent({
               {reviewLoading ? <div className="hp-loading" role="status">Loading agent review…</div> : (
                 <div className="agr-empty">
                   <div className="agr-error" role="alert">Could not load agent review. {reviewError}</div>
-                  <button type="button" className="agr-action" onClick={() => setReviewReload(value => value + 1)}>Retry</button>
+                  <button type="button" className="agr-action" onClick={retryReviewContext}>Retry</button>
                 </div>
               )}
             </div>
@@ -1214,9 +1208,9 @@ function PullsContent({
                   comments={{
                     repo: detail.repo,
                     number: detail.number,
-                    workspaceId: repositoryScope?.workspaceId,
+                    workspaceId: scopedWorkspaceId,
                     canReview: canSubmitReview(selectedPr, detail),
-                    threads: pullReviewThreads(selectedPr, detail, repositoryScope?.workspaceId, refresh, updateSelectedDetail),
+                    threads: pullReviewThreads(selectedPr, detail, scopedWorkspaceId, refresh, updateSelectedDetail),
                     viewer,
                     pending: pendingReviewComments,
                     onPendingChange: setPendingReviewComments,
@@ -1234,7 +1228,7 @@ function PullsContent({
                 review={{ workspaceId: codeTask.workspaceId, active: detailTab === 'review', onReviewChange: updateReview, onSelectCommit: selectCommit,
                   focusFindingId, focusReviewCard: reviewCardFocus, onNavigateToChanges: navigateToChanges }} />
                 : <AgentReviewTab key={`${detail.repo.toLowerCase()}#${detail.number}`} detail={detail} workspaceId={workspaceId} viewer={viewer} review={review} onReviewChange={updateReview}
-                  onRepositoryWatched={() => setReviewReload(value => value + 1)}
+                  onRepositoryWatched={retryReviewContext}
                   ownStream={reviewWorkspace === undefined && detailTab === 'review'} localReview={localReview} onSelectCommit={selectCommit}
                   focusFindingId={focusFindingId} focusReviewCard={reviewCardFocus}
                   onOpenWorkspace={review === null || reviewWorkspace !== undefined ? undefined : () => {
@@ -1254,7 +1248,7 @@ function PullsContent({
                 authored={viewerLogin ? detail.author?.toLowerCase() === viewerLogin.toLowerCase() : selectedPr.origin === 'AUTHORED'}
                 workspaceId={workspaceId} loading={reviewLoading} contextError={reviewError} review={review}
                 existingTask={currentReviewContext?.developerTask != null}
-                onRetryContext={() => setReviewReload(value => value + 1)}
+                onRetryContext={retryReviewContext}
                 onNavigate={navigate} /> : undefined}
               conflictFix={reviewWorkspace === undefined && workspaceId !== undefined
                 ? { workspaceId, developerTask: currentReviewContext?.developerTask ?? null } : undefined}
@@ -1273,7 +1267,7 @@ function PullsContent({
               pendingComments={pendingReviewComments}
               onCommitRangeChange={changes.changeCommitRange}
               onPendingCommentsChange={setPendingReviewComments}
-              contributorsWorkspaceId={repositoryScope?.workspaceId}
+              contributorsWorkspaceId={scopedWorkspaceId}
               workspaceId={workspaceId}
               onRefresh={refresh}
               onDetailUpdate={updateSelectedDetail}
@@ -1290,7 +1284,7 @@ function PullsContent({
         <ConfirmDialog
           title="Discard unsaved changes?"
           confirmLabel="Discard"
-          onConfirm={() => { const act = discardDrafts.act; setDiscardDrafts(null); act(); }}
+          onConfirm={() => { setDiscardDrafts(null); discardDrafts.act(); }}
           onCancel={() => setDiscardDrafts(null)}
         >
           <UnsavedChanges {...discardDrafts.changes} />
@@ -1425,7 +1419,7 @@ export function PullDetailHeader({
       </div>
       {changesSelected && <div className="tb-subrow pull-detail__changes-tools">
         <div className="pull-detail__changes-toolbar" ref={onChangesToolbar} />
-        {canReview && pr !== null && detail !== null && <SubmitReviewButton className="bq-btn is-primary" pr={pr} detail={detail}
+        {canReview && detail !== null && <SubmitReviewButton className="bq-btn is-primary" pr={pr} detail={detail}
           review={review} onReviewChange={onReviewChange} pendingComments={pendingComments} onReviewSubmitted={onReviewSubmitted} />}
       </div>}
     </header>
@@ -1475,17 +1469,16 @@ function PullActionSheet({ busy, onClose, children, footer }: {
     return () => document.removeEventListener('keydown', escape);
   }, [onClose]);
 
-  const className = 'pr-review-sheet';
   return <div className="pr-sheet-overlay" onMouseDown={event => {
     if (event.target === event.currentTarget) void onClose();
   }}>
-    <section className={className} role="dialog" aria-modal="true" aria-labelledby="pr-review-title">
-      <div className={`${className}__header`}>
+    <section className="pr-review-sheet" role="dialog" aria-modal="true" aria-labelledby="pr-review-title">
+      <div className="pr-review-sheet__header">
         <h2 id="pr-review-title">Submit review</h2>
         <button type="button" aria-label="Close review dialog" disabled={busy} onClick={() => { void onClose(); }}>×</button>
       </div>
-      <div className={`${className}__content`}>{children}</div>
-      <footer className={`${className}__footer`}>{footer}</footer>
+      <div className="pr-review-sheet__content">{children}</div>
+      <footer className="pr-review-sheet__footer">{footer}</footer>
     </section>
   </div>;
 }
@@ -1617,25 +1610,6 @@ export function ReviewDialog({
     }
   }, [commentEdit, reviewSend, body, event, draft, reloadReview, onClose, bridge, detail.repo, detail.number, failed]);
 
-  const removeComment = async (itemId: string) => {
-    if (draft === null || inFlight.current) return;
-    inFlight.current = true;
-    setSaving(true);
-    setError(null);
-    try {
-      const updated = await bridge.removeReviewDraftComment(detail.repo, detail.number, savedDraft.current?.version ?? draft.version, itemId);
-      showDraft(updated);
-    }
-    catch (value) {
-      failed(value);
-    }
-    finally {
-      inFlight.current = false;
-      setSaving(false);
-    }
-    reloadReview();
-  };
-
   const writeDraft = async (write: (loaded: ReviewDraftDto) => Promise<void>) => {
     if (draft === null || inFlight.current) return;
     inFlight.current = true;
@@ -1653,6 +1627,11 @@ export function ReviewDialog({
       setSaving(false);
     }
   };
+
+  const removeComment = (itemId: string) => writeDraft(async loaded => {
+    showDraft(await bridge.removeReviewDraftComment(detail.repo, detail.number, savedDraft.current?.version ?? loaded.version, itemId));
+    reloadReview();
+  });
 
   const confirmDelivery = (itemId: string, posted: boolean) => writeDraft(async loaded => {
     const version = savedDraft.current?.version ?? loaded.version;
@@ -1682,26 +1661,15 @@ export function ReviewDialog({
   }));
   const cancelCommentEdit = () => { setCommentEdit(null); setError(null); };
   const saveComment = async (save: (text: string, version: number) => void | Promise<void>) => {
-    if (inFlight.current || commentEdit === null || !commentEdit.body.trim()) return;
-    inFlight.current = true;
-    setSaving(true);
-    setError(null);
-    try {
+    if (commentEdit === null || !commentEdit.body.trim()) return;
+    await writeDraft(async () => {
       await save(commentEdit.body.trim(), commentEdit.version);
       setCommentEdit(null);
-    }
-    catch (value) {
-      failed(value);
-      reloadReview();
-    }
-    finally {
-      inFlight.current = false;
-      setSaving(false);
-    }
+    });
   };
-  const viewer = useViewer(outgoing.length > 0);
-  const [snapshot, setSnapshot] = useState<{ files: DiffFileDto[]; headSha: string | null } | null>(null);
   const hasOutgoing = outgoing.length > 0;
+  const viewer = useViewer(hasOutgoing);
+  const [snapshot, setSnapshot] = useState<{ files: DiffFileDto[]; headSha: string | null } | null>(null);
 
   useEffect(() => {
     if (!hasOutgoing) return;
@@ -1788,7 +1756,7 @@ export function ReviewDialog({
         </div>}
         <BetterWordsButton text={body} textareaRef={bodyRef} repository={detail.repo} workspaceId={review?.workspaceId}
           disabled={busy || reviewSend !== null} onError={value => setError(value === null ? null : errorMessage(value))} />
-        {outgoing.length > 0 && (
+        {hasOutgoing && (
           <div className="pr-review-sheet__pending">
             {outgoing.map(({ key, comment, remove, save }) => {
               const lines = comment.replyToCommentId == null ? codeLines(comment) : [];

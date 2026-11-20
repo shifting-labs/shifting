@@ -19,11 +19,11 @@ export type CheckTotals = { passed: number; failed: number; pending: number; ski
 
 /** Where a pull request stands, as one tinted chip. */
 export function PrStateChip({ state, draft }: { state: string; draft: boolean }): React.JSX.Element | null {
-  const ended = state.toLowerCase();
-  if (ended === 'merged') return <Pill tone="purple">Merged</Pill>;
-  if (ended === 'closed') return <Pill tone="red">Closed</Pill>;
+  const normalized = state.toLowerCase();
+  if (normalized === 'merged') return <Pill tone="purple">Merged</Pill>;
+  if (normalized === 'closed') return <Pill tone="red">Closed</Pill>;
   // A linked pull request ByteQuay has not read yet has no known state.
-  if (ended !== 'open') return null;
+  if (normalized !== 'open') return null;
   return draft ? <Pill tone="neutral">Draft</Pill> : <Pill tone="green">Open</Pill>;
 }
 

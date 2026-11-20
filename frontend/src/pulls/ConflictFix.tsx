@@ -45,7 +45,7 @@ export function ConflictFixRow({ target, repo, number, base, files }: {
   const [error, setError] = useState<string | null>(null);
   const keys = useRef(new Map<string, string>());
   const disabled = task === null && !target.authored ? 'Only for your own pull requests' : null;
-  const count = files === null ? null : files.length;
+  const count = files?.length ?? 0;
 
   const fix = async (launch?: { laneId: string; model: string; effort: string | null }) => {
     setSending(true);
@@ -75,7 +75,7 @@ export function ConflictFixRow({ target, repo, number, base, files }: {
         <span>Ask the developer agent to fix the conflicts</span>
         <span className="merge-box__quiet">
           {disabled ?? (sent ? 'Sent to the developer'
-            : `Rebases onto ${base}${count === null || count === 0 ? '' : ` and resolves ${count} file${count === 1 ? '' : 's'}`}`)}
+            : `Rebases onto ${base}${count === 0 ? '' : ` and resolves ${count} file${count === 1 ? '' : 's'}`}`)}
           {sent && openTask !== null && <> · <button type="button" className="bq-quiet merge-box__link" onClick={openTask}>Open task</button></>}
         </span>
       </div>
