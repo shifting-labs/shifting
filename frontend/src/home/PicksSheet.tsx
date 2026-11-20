@@ -22,7 +22,7 @@ import { REASONS, ReasonTile } from './PickParts';
 
 /** The points a pick earns from facts, as the backend's rules give them; the largest one is its why line. */
 const POINTS: [fact: string, points: string][] = [
-  ['Your change is approved and checks pass', '60'],
+  ['Your change is approved and can be merged', '60'],
   ['Someone asked: a review, re-review, mention or assignment', '50'],
   ['Changes requested on your change', '50'],
   ['Your change needs you: a failed check, a draft whose checks pass', '40'],

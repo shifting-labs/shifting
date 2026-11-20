@@ -301,9 +301,15 @@ final class Picks
                             new Terms().add(40, "Your draft; checks pass"), context));
         }
         boolean ready = mine.review().decision().filter("approved"::equals).isPresent() && !mine.mergeBlocked() && mine.mergeable().orElse(true);
+        // Failing checks were handled above; the line says what the checks show, so running ones never read as passed.
+        String why = switch (mine.ci().orElse("none")) {
+            case "passing" -> "Approved, and checks pass";
+            case "pending" -> "Approved; checks are running";
+            default -> "Approved; ready to merge";
+        };
         return Optional.of(ready).filter(Boolean::booleanValue)
                 .map(ignored -> score(item(mine.ref(), Reason.UNFINISHED, Action.MERGE, mine.title(), info, info.at(), area, size, Optional.empty()),
-                        new Terms().add(60, "Approved, and checks pass"), context));
+                        new Terms().add(60, why), context));
     }
 
     /** The next ready item of an Epic, the planned group of work it belongs to. */

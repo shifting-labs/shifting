@@ -272,6 +272,13 @@ class TestPicks
     }
 
     @Test
+    void anApprovedChangeSaysWhatItsChecksShow()
+    {
+        assertThat(approvedWhy(Optional.of("pending"))).isEqualTo("Approved; checks are running");
+        assertThat(approvedWhy(Optional.of("none"))).isEqualTo("Approved; ready to merge");
+    }
+
+    @Test
     void aPickShownBeforeWithNothingNewSinksADayAtATime()
     {
         AgendaItem shown = Picks.candidates(day(), context(PickSettings.DEFAULT, ImmutableList.of())).stream()
@@ -297,6 +304,17 @@ class TestPicks
     private List<Reason> reasons(List<AgendaDay> earlier)
     {
         return Picks.candidates(day(), context(PickSettings.DEFAULT, earlier)).stream().map(candidate -> candidate.item().reason()).toList();
+    }
+
+    private String approvedWhy(Optional<String> checks)
+    {
+        AgendaSnapshot sample = day();
+        Mine approved = approved("pr:owner/gateway#612");
+        AgendaSnapshot snapshot = new AgendaSnapshot(sample.overview(), sample.changes(), ImmutableList.of(new Mine(approved.ref(), approved.title(), false, approved.review(),
+                checks, ImmutableList.of(), Optional.of(true), false, Optional.empty(), Optional.empty(), 30)), sample.tasks(), sample.asks(), sample.epics(), sample.history(),
+                sample.others(), refs);
+        return Picks.candidates(snapshot, context(PickSettings.DEFAULT, ImmutableList.of())).stream().filter(candidate -> candidate.item().ref().equals(approved.ref()))
+                .findFirst().orElseThrow().item().why();
     }
 
     private int points(String ref, List<AgendaDay> earlier)
