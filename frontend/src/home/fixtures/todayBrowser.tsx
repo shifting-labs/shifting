@@ -87,7 +87,8 @@ function mount(scope: TodayScope, agenda: AgendaDto = AGENDA, start: (ref: strin
   const starts: string[] = [];
   const opened: string[] = [];
   const bridge = window as unknown as { bridge: Record<string, unknown> };
-  bridge.bridge = { ...bridge.bridge, openedPick: async (ref: string) => { opened.push(ref); } };
+  bridge.bridge = { ...bridge.bridge, openedPick: async (ref: string) => { opened.push(ref); },
+    findStoredPullRequest: async (repo: string, number: number) => pr({ id: number, repo, number, draft: number === 57 }), onPullRequestsSynced: () => () => {} };
   const render = (value: AgendaDto) => {
     const today: TodayAgenda = {
       agenda: scope === 'workspace' ? { ...value, items: value.items.filter(item => item.workspaceId === 'ws1') } : value, error: null,
@@ -124,6 +125,10 @@ async function picksAreCardsThatFit(): Promise<void> {
     assert(shown[0].querySelector('.pick-why')?.textContent === ITEMS[0].why, 'A pick says why without opening');
     assert(shown[0].querySelector('.pick-waited') !== null && shown[1].querySelector('.pick-waited') === null, 'Only an ask says how long someone waited');
     assert(getComputedStyle(shown[3]).borderStyle === 'dashed', 'An explore pick is dashed');
+    await settle();
+    const subjects = shown.map(card => card.querySelector('.assistant-card__line [role="img"]')?.getAttribute('aria-label'));
+    assert(JSON.stringify(subjects) === '["Open pull request","Open pull request","Open pull request","Draft pull request","Work item"]'
+      && shown[3].querySelector('.agt-pr-icon.is-draft') !== null, `Each pick's line opens with what it is and, for a pull request, its state: ${JSON.stringify(subjects)}`);
     const opened = zoomed(() => button(shown[0], 'Re-review').click());
     assert(JSON.stringify(opened) === JSON.stringify([{ kind: 'pull', repo: 'owner/repo', number: 34, workspaceId: 'ws1' }]), `The primary step opens the pull request: ${JSON.stringify(opened)}`);
     assert(view.marks.length === 0 && view.starts.length === 0, 'Opening marks and starts nothing');

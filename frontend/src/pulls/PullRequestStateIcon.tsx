@@ -39,18 +39,25 @@ export function PullRequestStateIcon({ pullRequest, size, className }: {
 }
 
 /** A pull request's state icon from its stored row alone, kept current as syncs and attention updates land; it never asks GitHub. */
-export function StoredPullRequestIcon({ repo, number, workspaceId, size }: { repo: string; number: number; workspaceId?: string; size: number }) {
+export function StoredPullRequestIcon({ repo, number, workspaceId, accountId, size }: {
+  repo: string;
+  number: number;
+  workspaceId?: string;
+  /** A pull request outside any workspace: the connected account it is read through. */
+  accountId?: number;
+  size: number;
+}) {
   const [pullRequest, setPullRequest] = useState<PullRequestDto | null>(null);
   useEffect(() => {
     let version = 0;
     const reload = () => {
       const request = ++version;
-      void window.bridge.findStoredPullRequest(repo, number, workspaceId).then(pr => {
+      void window.bridge.findStoredPullRequest(repo, number, accountId === undefined ? workspaceId : { accountId }).then(pr => {
         if (request === version) setPullRequest(pr);
       }).catch(() => {});
     };
     const updated = (event: Event) => {
-      if (workspaceId !== undefined) { reload(); return; }
+      if (workspaceId !== undefined || accountId !== undefined) { reload(); return; }
       const pr = (event as CustomEvent<PullRequestDto[] | undefined>).detail?.find(candidate => candidate.repo.toLowerCase() === repo.toLowerCase() && candidate.number === number);
       if (pr === undefined) return;
       version++;
@@ -64,6 +71,6 @@ export function StoredPullRequestIcon({ repo, number, workspaceId, size }: { rep
       stopSync();
       window.removeEventListener('bytequay:pr-attention-updated', updated);
     };
-  }, [repo, number, workspaceId]);
+  }, [repo, number, workspaceId, accountId]);
   return <PullRequestStateIcon pullRequest={pullRequest} size={size} />;
 }

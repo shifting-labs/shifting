@@ -470,6 +470,22 @@
   white-space: nowrap;
 }
 
+/* The source line opens with what the card is about: a pull request or issue icon in GitHub's state colour, or a task's type. */
+.assistant-card__line {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+}
+
+.assistant-card__subject {
+  display: inline-flex;
+  flex: none;
+  color: var(--fg-muted);
+}
+
+.assistant-card__subject.is-open { color: var(--fg-success); }
+
 .assistant-card__side,
 .assistant-card__right {
   display: flex;

@@ -13,7 +13,7 @@
  */
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
-  Activity, ArrowUpRight, Check, CircleArrowUp, CircleCheck, Clock, FolderPen, GitCommitHorizontal, Globe, Hand, Hourglass, LoaderCircle, MessageCircle,
+  Activity, ArrowUpRight, Check, CircleArrowUp, CircleCheck, CircleDot, Clock, FolderPen, GitCommitHorizontal, Globe, Hand, Hourglass, ListTodo, LoaderCircle, MessageCircle,
   MessageCircleQuestion, MessageSquare, MessageSquareReply, Search, ShieldCheck, ShieldOff, SquareTerminal, Terminal, TimerOff, TriangleAlert, Undo2, Upload, X, XCircle,
   type LucideIcon,
 } from 'lucide-react';
@@ -21,16 +21,19 @@ import { clock, plural } from '@bytequay/ui/displayText';
 import { relativeTime } from '@bytequay/ui/relativeTime';
 import { latestStep, PendingApprovalCard, type ApprovalDecider, type TaskStep } from '../agents/AgentConversation';
 import { approvalDecisions, approvalQuestions } from '../agents/model';
-import type { RunningTask } from '../agents/runningTaskModel';
+import { RUNNING_TASK_TYPES, type RunningTask } from '../agents/runningTaskModel';
+import { TaskTypeIcon } from '../agents/TaskListCards';
+import { TASK_TYPES, type TaskType } from '../agents/taskList';
 import { formatDuration } from '../agents/transcript';
-import { IconButton } from '../cards/Card';
+import { IconButton, SourceIcon } from '../cards/Card';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { pollVisible } from '../ide/pollVisible';
 import { APPROVAL_NOTICE, ARTIFACT_NOTICE, NOTICE_ACTIONS, REPLIES_NOTICE, RULE_NOTICE, noticeLabel, type AppNotice } from '../notices/contracts';
 import { errorMessage } from '../errorMessage';
+import { StoredPullRequestIcon } from '../pulls/PullRequestStateIcon';
 import { laneLabel } from '../settings/model';
 import type { AgentEventEnvelope } from '../agents/events';
-import type { AgentPendingApprovalDto, AssistantRuleActionDto, HeldReviewReplyDto } from '../types';
+import type { AgendaTargetDto, AgentPendingApprovalDto, AssistantRuleActionDto, HeldReviewReplyDto } from '../types';
 import { useAsyncAction } from '../useAsyncAction';
 import { useNow, useTimeLeft } from '../useNow';
 import { firstSentence, type ResultDigest } from './results';
@@ -44,9 +47,43 @@ export const heading = (notice: AppNotice): string => notice.pullRequestTitle ??
 export const taskSource = (notice: AppNotice, ...extra: (string | null)[]): string =>
   [notice.title, notice.repository, ...extra, laneLabel(notice.laneId)].filter(part => part !== null && part !== '').join(' · ');
 
-/** Where a decision comes from: the pull request it is about first, or else the task, so the user knows what they answer for. */
+/** Where a decision comes from: the pull request it is about first, or else the task, so the user knows what they answer for; the line's icon says which. */
 export const decisionSource = (notice: AppNotice): string =>
-  notice.pullRequest === null ? `Task · ${taskSource(notice)}` : [notice.pullRequest, notice.title, laneLabel(notice.laneId)].join(' · ');
+  notice.pullRequest === null ? taskSource(notice) : [notice.pullRequest, notice.title, laneLabel(notice.laneId)].join(' · ');
+
+/** The pull request a notice names as "owner/repo#number". */
+export const pullOf = (notice: Pick<AppNotice, 'pullRequest'>): { repo: string; number: number } | null => {
+  const at = notice.pullRequest?.lastIndexOf('#') ?? -1;
+  return notice.pullRequest == null || at < 1 ? null : { repo: notice.pullRequest.slice(0, at), number: Number(notice.pullRequest.slice(at + 1)) };
+};
+
+type Subject = Pick<AgendaTargetDto, 'kind' | 'workspaceId' | 'repo' | 'number' | 'accountId'>;
+
+/**
+ * What a card is about, drawn as GitHub draws it: a pull request or an open issue in its state's colour; else a Jira ticket, a work item,
+ * or a task by its type. A pull request's state comes from its stored row, never from GitHub.
+ */
+export function SubjectIcon({ subject, task }: { subject: Subject; task?: TaskType }) {
+  const { kind, repo, number } = subject;
+  if (kind === 'PULL' && repo !== null && number !== null) {
+    return <span className="assistant-card__subject">
+      <StoredPullRequestIcon repo={repo} number={number} workspaceId={subject.workspaceId ?? undefined} accountId={subject.accountId ?? undefined} size={13} />
+    </span>;
+  }
+  const type = task ?? (kind === 'REVIEW' ? 'review' : 'dev');
+  const [title, icon] = kind === 'ISSUE' ? ['Open issue', <CircleDot size={13} aria-hidden="true" />]
+    : kind === 'JIRA' ? ['Jira ticket', <SourceIcon source="jira" size={13} />]
+      : kind === 'WORK' ? ['Work item', <ListTodo size={13} aria-hidden="true" />]
+        : [`${TASK_TYPES[type].label} task`, <TaskTypeIcon type={type} size={13} />];
+  return <span className={`assistant-card__subject${kind === 'ISSUE' ? ' is-open' : ''}`} role="img" aria-label={title} title={title}>{icon}</span>;
+}
+
+/** A notice's subject: the pull request it names, else its task. */
+export function NoticeSubject({ notice }: { notice: AppNotice }) {
+  const pull = pullOf(notice);
+  return <SubjectIcon subject={pull === null ? { kind: notice.reviewId === null ? 'TASK' : 'REVIEW', workspaceId: notice.workspaceId, repo: null, number: null }
+    : { kind: 'PULL', workspaceId: notice.workspaceId, ...pull }} />;
+}
 
 /** The state a card's icon tile carries, in place of a label line. */
 export type Strip = 'decide' | 'next' | 'fyi' | 'failed';
@@ -58,16 +95,18 @@ export type Tone = 'accent' | 'warn' | 'danger' | 'success' | 'muted';
 const STRIP_TONES: Record<Strip, Tone> = { decide: 'warn', next: 'accent', fyi: 'muted', failed: 'danger' };
 
 /**
- * One card of the Assistant: a tinted icon tile carries its state, then the verdict over where it comes from, and its age or deadline on
- * the right; under them its evidence as chips, anything the card adds, and its actions.
+ * One card of the Assistant: a tinted icon tile carries its state, then the verdict over where it comes from, led by what it is about, and
+ * its age or deadline on the right; under them its evidence as chips, anything the card adds, and its actions.
  */
-export function CardRow({ strip, icon, tone, tip, verdict, source, side, evidence, children, actions, spinning = false, urgent = false, focused = false, id }: {
+export function CardRow({ strip, icon, tone, tip, verdict, source, subject, side, evidence, children, actions, spinning = false, urgent = false, focused = false, id }: {
   strip?: Strip;
   icon: LucideIcon;
   tone?: Tone;
   tip?: string;
   verdict: string;
   source: string;
+  /** What the card is about, such as its pull request in its state's colour, at the start of the source line. */
+  subject?: ReactNode;
   side?: ReactNode;
   evidence?: ReactNode;
   children?: ReactNode;
@@ -88,7 +127,7 @@ export function CardRow({ strip, icon, tone, tip, verdict, source, side, evidenc
         title={tip ?? (strip === undefined ? undefined : STRIP_TITLES[strip])}><Icon size={15} aria-hidden="true" /></span>
       <div className="assistant-card__main">
         <div className="assistant-card__verdict">{verdict}</div>
-        <div className="assistant-card__source" title={source}>{source}</div>
+        <div className="assistant-card__line">{subject}<div className="assistant-card__source" title={source}>{source}</div></div>
       </div>
       <div className="assistant-card__side">
         {side !== undefined && <span className="assistant-card__right">{side}</span>}
@@ -438,6 +477,7 @@ export function ApprovalCard({ notice, focused, conversation, onAnswered, onOpen
     return (
       <CardRow strip="decide" id={notice.id} focused={focused} urgent={urgent} icon={MessageCircleQuestion} tone="warn"
         verdict={single === null ? `${agent} has ${plural(questions.length, 'question')} before it goes on.` : single.question} source={source}
+        subject={<NoticeSubject notice={notice} />}
         side={<StatePill text="Question" expiresAt={expiresAt} />}
         actions={single !== null && allow !== undefined ? <div className="assistant-actions" role="radiogroup" aria-label={single.question}>
           {single.options.map((option, index) => <button key={option.label} type="button" className={`assistant-button is-answer${index === 0 ? ' is-primary' : ''}`}
@@ -458,7 +498,7 @@ export function ApprovalCard({ notice, focused, conversation, onAnswered, onOpen
   const why = lines?.why ?? null;
   return (
     <CardRow strip="decide" id={notice.id} focused={focused} urgent={urgent} icon={Hand} tone="warn" tip={outside ? approval?.title : why ?? undefined}
-      verdict={approval === undefined || lines === null ? heading(notice) : approvalVerdict(agent, approval, lines)} source={source}
+      verdict={approval === undefined || lines === null ? heading(notice) : approvalVerdict(agent, approval, lines)} source={source} subject={<NoticeSubject notice={notice} />}
       side={<StatePill text={outside ? 'Outside sandbox' : 'Approval'} expiresAt={expiresAt} />}
       evidence={lines !== null && (lines.runs !== null || lines.needs.length > 0) ? <>
         {lines.runs !== null && <Chip mono icon={<Terminal size={12} aria-hidden="true" />} title={why === null ? 'The exact command it asks to run' : `“${why}”`}>{lines.runs}</Chip>}
@@ -511,7 +551,7 @@ function RepliesCard({ notice, focused, onOpen, onClear }: NoticeCardProps) {
   const postAt = replies?.[0]?.postAt;
   return (
     <CardRow strip="decide" id={notice.id} focused={focused} urgent={left?.urgent === true} icon={MessageSquareReply} tone="warn" verdict={notice.message}
-      source={decisionSource(notice)} side={<StatePill text={noticeLabel(notice)} expiresAt={notice.expiresAt} />}
+      source={decisionSource(notice)} subject={<NoticeSubject notice={notice} />} side={<StatePill text={noticeLabel(notice)} expiresAt={notice.expiresAt} />}
       actions={replies === null ? undefined : <ActionBar primary={{ id: 'post', label: 'Post now', icon: MessageSquareReply, run: answer(window.bridge.postHeldReviewReplies) }}
         secondary={[{ id: 'keep', label: 'Don’t post', run: answer(window.bridge.keepHeldReviewReplies) }, { id: 'open', label: 'Open task', run: async () => onOpen() }]} />}>
       {postAt !== undefined && notice.expiresAt === undefined && <EvidenceLine icon={Clock}>Posting at {clock(postAt)}.</EvidenceLine>}
@@ -579,7 +619,7 @@ function TaskNoticeCard({ notice, focused, digest, onOpen, onClear }: NoticeCard
     // The answers in the action row, the first as the primary; View opens the task, where it can also be answered in words.
     return (
       <CardRow strip="decide" id={notice.id} focused={focused} urgent={left?.urgent === true} icon={MessageCircleQuestion} tone="warn" verdict={verdict} source={decisionSource(notice)}
-        tip={details.trim() === verdict ? undefined : details} side={<StatePill text="Question" expiresAt={notice.expiresAt} />}
+        subject={<NoticeSubject notice={notice} />} tip={details.trim() === verdict ? undefined : details} side={<StatePill text="Question" expiresAt={notice.expiresAt} />}
         actions={<div className="assistant-actions" role="group" aria-label={verdict}>
           {options.map((option, index) => <button key={option} type="button" className={`assistant-button is-answer${index === 0 ? ' is-primary' : ''}`} disabled={answering.busy}
             onClick={() => void answering.run(() => answer(option, `${answerKey}:${index}`))}>{index === 0 && <Check size={13} aria-hidden="true" />}{option}</button>)}
@@ -598,7 +638,8 @@ function TaskNoticeCard({ notice, focused, digest, onOpen, onClear }: NoticeCard
   const line = stuck || held ? notice.message : notice.message.slice(verdict.length).trim();
   return (
     <CardRow strip="decide" id={notice.id} focused={focused} urgent={left?.urgent === true} icon={NOTICE_ICONS[notice.kind] ?? TriangleAlert} tone="warn" verdict={verdict}
-      source={decisionSource(notice)} side={<StatePill text={noticeLabel(notice)} expiresAt={notice.expiresAt} urgent={stuck || notice.kind === 'RECOVERY'} />}
+      source={decisionSource(notice)} subject={<NoticeSubject notice={notice} />}
+      side={<StatePill text={noticeLabel(notice)} expiresAt={notice.expiresAt} urgent={stuck || notice.kind === 'RECOVERY'} />}
       actions={<ActionBar primary={held ? null : open} secondary={held ? [open, dismiss] : [dismiss]}
         extra={stuck && notice.turnId !== null ? <StopButton turnId={notice.turnId} /> : undefined} />}>
       {line !== '' && <EvidenceLine icon={Activity}>{line}</EvidenceLine>}
@@ -658,6 +699,8 @@ export function RunningCard({ task, onOpen }: { task: RunningTask; onOpen: () =>
   return (
     <CardRow spinning icon={LoaderCircle} tone="accent" verdict={task.title}
       source={[task.repository, task.pullRequestNumber === null ? null : `#${task.pullRequestNumber}`].filter(Boolean).join(' · ')}
+      subject={<SubjectIcon subject={{ kind: task.pullRequestNumber === null ? 'TASK' : 'PULL', workspaceId: task.workspaceId, repo: task.repository, number: task.pullRequestNumber }}
+        task={RUNNING_TASK_TYPES[task.kind]} />}
       side={<Age at={task.startedAt} />}
       evidence={<Chip icon={<Activity size={12} aria-hidden="true" />} title={step === null ? 'Working' : step.text}>
         {step === null ? 'Working' : took !== null && took >= 1000 ? `${step.text} · ${formatDuration(took)}` : step.text}

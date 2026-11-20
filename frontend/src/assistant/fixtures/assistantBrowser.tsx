@@ -433,7 +433,8 @@ async function answersWithTheTasksButtons(): Promise<void> {
     await settle();
     const card = element<HTMLElement>('.assistant-card[data-card="approval:a1"]', view.host, 'The approval shows');
     assert(card.querySelector('.assistant-card__verdict')?.textContent === 'Claude asks to run a command.'
-      && card.querySelector('.assistant-card__source')?.textContent === 'Task · Metadata cache · owner/repository · Claude'
+      && card.querySelector('.assistant-card__source')?.textContent === 'Metadata cache · owner/repository · Claude'
+      && card.querySelector('.assistant-card__subject')?.getAttribute('aria-label') === 'Development task'
       && card.querySelector('.assistant-chip-e .assistant-mono')?.textContent === './mvnw -pl :catalog test -Dtest=TestIcebergSnapshotId'
       && card.querySelector('.assistant-state')?.textContent === 'Approval' && card.dataset.strip === 'decide',
       `It says who asks to run what, for which task, and what it waits for: ${card.textContent}`);
@@ -584,7 +585,8 @@ async function startsATaskCommandInARepository(): Promise<void> {
 async function showsRunningTasksAndAll(): Promise<void> {
   const rows = Array.from({ length: 3 }, (_, index) => ({ ...notice(`finished:turn-${index + 3}`, 'TURN_FINISHED', `task-${index + 3}`, `Results task ${index + 3}`),
     occurredAt: `2026-10-16T07:0${index}:00Z` }));
-  const view = mount(VIEW, 0, [...NOTICES, ...rows], [RUNNING]);
+  const view = mount(VIEW, 0, [...NOTICES, ...rows], [RUNNING], undefined, undefined,
+    { findStoredPullRequest: async (repo: string, number: number) => pr({ id: number, repo, number, draft: true }) });
   try {
     await settle();
     // Results counts what is left to decide or one click from done; the three with nothing to do yet wait quietly.
@@ -620,6 +622,8 @@ async function showsRunningTasksAndAll(): Promise<void> {
     const card = top(view.host);
     assert(card?.querySelector('.assistant-card__verdict')?.textContent === 'Expose snapshot id in metadata'
       && card.querySelector('.assistant-card__source')?.textContent === 'owner/repository · #31377', `A running task names where it runs: ${card?.textContent}`);
+    assert(card?.querySelector('.assistant-card__line .agt-pr-icon.is-draft')?.getAttribute('aria-label') === 'Draft pull request',
+      'Its line opens with its pull request in that pull request\'s state');
     assert(/^IcebergMetadata\.java · 1\ds$/.test(card?.querySelector('.assistant-chip-e')?.textContent ?? ''),
       `It shows its current step and how long it has run: ${card?.querySelector('.assistant-chip-e')?.textContent}`);
     history = [...history, step(2, '/bin/zsh -lc "./mvnw -pl :catalog test"', 'OTHER', null)];

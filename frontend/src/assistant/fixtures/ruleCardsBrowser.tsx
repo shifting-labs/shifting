@@ -100,6 +100,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     keepAgentRuleObserving: async (id: string) => { calls.push(`keep ${id}`); return []; },
     dismissAgentRuleRun: async (id: string, key: string) => { calls.push(`dismiss ${id} ${key}`); return []; },
     removeAppNotice: async (id: string) => { calls.push(`remove ${id}`); },
+    findStoredPullRequest: async () => null,
+    onPullRequestsSynced: () => () => {},
   } as unknown as Bridge;
   return runScenarios([
     ['saves an offered rule as the user changed it, says why a save was refused, or leaves it unsaved', async () => {

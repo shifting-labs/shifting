@@ -17,6 +17,7 @@ import {
   LoaderCircle, MessageSquareReply, Play, RefreshCw, TriangleAlert, Undo2, UserRoundCheck, type LucideIcon,
 } from 'lucide-react';
 import { StoryButton, storyOf } from '../artifacts/StoryButton';
+import { SubjectIcon } from '../assistant/Cards';
 import { IconButton } from '../cards/Card';
 import { zoomReference } from '../githubReference';
 import { errorMessage } from '../errorMessage';
@@ -251,8 +252,11 @@ export function PickCard({ item, scope, now, after, label, lesson, read, focused
         <ReasonTile reason={item.reason} running={rerunning ? 'Its checks are rerunning.' : item.running} />
         <div className="assistant-card__main">
           <button type="button" className="pick-open" title={item.title} onClick={open}><span className="assistant-card__verdict pick-title">{item.title}</span></button>
-          <div className="assistant-card__source" title={`${reason.label} · ${key}${item.area === null ? '' : ` · ${areaFolder(item.area)}`}`}>
-            {reason.label} · <button type="button" className="pick-number" onClick={open}>{key}</button>
+          <div className="assistant-card__line">
+            <SubjectIcon subject={item.target} />
+            <div className="assistant-card__source" title={`${reason.label} · ${key}${item.area === null ? '' : ` · ${areaFolder(item.area)}`}`}>
+              {reason.label} · <button type="button" className="pick-number" onClick={open}>{key}</button>
+            </div>
           </div>
         </div>
         <div className="assistant-card__side">
