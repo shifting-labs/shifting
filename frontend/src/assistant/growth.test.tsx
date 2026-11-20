@@ -50,6 +50,17 @@ describe('Growth', () => {
     expect(html).not.toContain('<b>');
   });
 
+  it('colors a week Go-to only once people asked, as the area\'s level and its Go-to milestone record', () => {
+    const weeks = ['2026-11-09', '2026-11-16'];
+    const area = { key: 'owner/repo:plugin/storage', level: 'regular' as const, mastery: 130, trend: null, effort: [120, 130], milestones: [] };
+    const html = renderToStaticMarkup(<GrowthBlock growth={{ ...growth, weeks, areas: [area] }} opened={null} onOpenMedal={() => {}} onBack={() => {}} next={null} />);
+    expect(html).not.toContain('is-go_to');
+    expect(html).toContain('effort 130 · Regular');
+    const asked = { ...area, level: 'go_to' as const, milestones: [{ kind: 'go-to', at: '2026-11-17T10:00:00Z', subject: 'owner/repo#12' }] };
+    const reached = renderToStaticMarkup(<GrowthBlock growth={{ ...growth, weeks, areas: [asked] }} opened={null} onOpenMedal={() => {}} onBack={() => {}} next={null} />);
+    expect(reached.match(/growth-bar is-go_to/g)).toHaveLength(1);
+  });
+
   it('lists a cold start\'s milestones, the newest first, in the medals\' place and with no Grow next', () => {
     const html = renderToStaticMarkup(<GrowthBlock growth={growth} since="2026-11-03T09:00:00Z" opened={null} onOpenMedal={() => {}} onBack={() => {}}
       next={<span className="grow-next" />} />);

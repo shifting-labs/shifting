@@ -39,8 +39,9 @@ const WEEK_MS = 7 * 86_400_000;
 const SPARKS: [number, number, MedalKind][] = [[-150, -70, 'first'], [140, -80, 'merge'], [-120, 62, 'contrib'], [160, 52, 'asked'], [-64, -92, 'regular'],
   [76, 88, 'story'], [-184, 8, 'r50'], [190, -12, 'first']];
 
-// The backend's levels: Contributor at 10, Regular at 40, Go-to at 120 effort over all time.
-const levelAt = (effort: number): Level => effort >= 120 ? 'go_to' : effort >= 40 ? 'regular' : effort >= 10 ? 'contributor' : 'new';
+// The backend's levels: Contributor at 10, Regular at 40, Go-to at 120 effort over all time once three people asked, which only the
+// backend knows, so a week is Go-to only when it gave the area that level.
+const levelAt = (effort: number, goTo: boolean): Level => effort >= 120 && goTo ? 'go_to' : effort >= 40 ? 'regular' : effort >= 10 ? 'contributor' : 'new';
 const monthOf = (week: string) => new Date(`${week}T00:00`).toLocaleDateString('en-GB', { month: 'short' });
 const tint = (kind: MedalKind, percent: number) => `color-mix(in oklab, ${medalHue(kind)} ${percent}%, var(--surface-elevated))`;
 
@@ -62,12 +63,16 @@ function Columns({ area, weeks, top, height }: { area: GrowthAreaDto; weeks: str
       {area.effort.map((effort, index) => {
         const start = Date.parse(`${weeks[index]}T00:00`);
         const marks = area.milestones.filter(mark => Date.parse(mark.at) >= start && Date.parse(mark.at) < start + WEEK_MS);
+        // This week's level is the area's own, since Go-to lapses when its asks age out; an earlier week's is Go-to once it reached it.
+        const goTo = index === area.effort.length - 1 ? area.level === 'go_to'
+          : area.milestones.some(mark => mark.kind === 'go-to' && Date.parse(mark.at) < start + WEEK_MS);
+        const level = levelAt(effort, goTo);
         const tip = effort === 0 ? `Week of ${shortDay(weeks[index])}`
-          : `${marks.length > 0 ? marks.map(mark => MILESTONES[mark.kind] ?? mark.kind).join(', ') : `Week of ${shortDay(weeks[index])}`} · effort ${effort} · ${LEVEL_NAMES[levelAt(effort)]}`;
+          : `${marks.length > 0 ? marks.map(mark => MILESTONES[mark.kind] ?? mark.kind).join(', ') : `Week of ${shortDay(weeks[index])}`} · effort ${effort} · ${LEVEL_NAMES[level]}`;
         return (
           <span key={weeks[index]} className="growth-column" title={tip}>
             {marks.length > 0 && <span className="growth-diamond" />}
-            <span className={`growth-bar is-${levelAt(effort)}`} style={{ height: effort > 0 ? Math.max(2, Math.round(effort / top * (height - 10))) : 0 }} />
+            <span className={`growth-bar is-${level}`} style={{ height: effort > 0 ? Math.max(2, Math.round(effort / top * (height - 10))) : 0 }} />
           </span>
         );
       })}
