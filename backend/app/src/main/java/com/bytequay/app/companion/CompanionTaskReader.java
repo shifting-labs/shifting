@@ -523,14 +523,19 @@ public class CompanionTaskReader
             List<Question> questions = card.requestedPermissions().contains(ProviderApprovalRequest.QUESTION_TOOL) ? questions(card.detail()) : ImmutableList.of();
             List<String> choices = card.availableDecisions().stream().filter(value -> value != ProviderApprovalRequest.Decision.ALLOW_FOR_TASK)
                     .map(value -> value == ProviderApprovalRequest.Decision.ALLOW_ONCE ? "allowOnce" : "deny").collect(toImmutableList());
-            Optional<Scope> scope = card.scope().map(value -> new Scope(value.operation().key(), value.hosts(), value.repository()));
             return Optional.of(new Decision(approval.request().id().toString(), approval.request().taskId().toString(), approval.request().turnId().toString(),
-                    questions.isEmpty() ? "approval" : "question", card.title(), card.detail(), card.requestedPermissions(), scope, card.sandboxed(), card.command(),
+                    questions.isEmpty() ? "approval" : "question", card.title(), card.detail(), card.requestedPermissions(), scope(card), card.sandboxed(), card.command(),
                     choices, approval.request().expiresAt().toEpochMilli(), questions));
         }
         catch (IOException | IllegalArgumentException invalid) {
             return Optional.empty();
         }
+    }
+
+    /** What the card's approval covers, as the phone shows it: the operation, the hosts and the repository. */
+    static Optional<Scope> scope(ProviderApprovalRequest card)
+    {
+        return card.scope().map(value -> new Scope(value.operation().key(), value.hosts(), value.repository()));
     }
 
     /** The card's questions as the phone shows and answers them; each id is the one the executor checks an answer against. */
