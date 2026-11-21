@@ -13,27 +13,36 @@
  */
 package com.bytequay.agent.spi;
 
+import java.util.List;
 import java.util.Optional;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import static com.bytequay.core.domain.Checks.checkOptionalText;
 import static com.bytequay.core.domain.Checks.checkText;
+import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
 /**
- * ByteQuay's own push of a development task's branch and close of its pull request, with ByteQuay's credentials, so an agent never asks
- * the user to run git or gh by hand. Each is prepared first, from the words the agent quotes; it runs at once when they are the user's
- * own request in the current turn, and otherwise waits for an in-app Allow once / Deny card.
+ * ByteQuay's own push of a development task's branch, close of its pull request, and replies to and resolving of that pull request's review
+ * threads, with ByteQuay's credentials, so an agent never asks the user to run git or gh by hand. Each is prepared first, from the words the
+ * agent quotes; it runs at once when they are the user's own request in the current turn, and otherwise waits for an in-app Allow once / Deny card.
  */
-public record TaskPublicationBridge(Function<Optional<String>, Prepared> push, Function<Optional<String>, Prepared> close)
+public record TaskPublicationBridge(Function<Optional<String>, Prepared> push, Function<Optional<String>, Prepared> close, Supplier<String> threads,
+        BiFunction<List<ThreadAnswer>, Optional<String>, Prepared> answer)
 {
     public static final String PUSH_TOOL_NAME = "push_task_branch";
     public static final String CLOSE_TOOL_NAME = "close_task_pull_request";
+    public static final String THREADS_TOOL_NAME = "reply_task_pull_request_threads";
+    public static final int MAXIMUM_THREADS = 10;
     public static final String INSTRUCTION = """
             To push this task's committed work, use push_task_branch; to close this task's own pull request, use
-            close_task_pull_request. Do not run git push, gh or glab for them, and never ask the user to run a command by hand.
-            When the user's message in this turn asks for it, pass their exact words, including the word push or close, in
-            words, and ByteQuay acts at once; otherwise ByteQuay shows an in-app Allow once / Deny card and waits for the answer. ByteQuay pushes the task
+            close_task_pull_request; to reply to or resolve review threads on that pull request, use
+            reply_task_pull_request_threads, first without threads to list the open ones with their commentId.
+            Do not run git push, gh or glab for them, and never ask the user to run a command by hand.
+            When the user's message in this turn asks for it, pass their exact words, including the word push, close, reply
+            or resolve, in words, and ByteQuay acts at once; otherwise ByteQuay shows an in-app Allow once / Deny card and waits for the answer. ByteQuay pushes the task
             branch's committed head with its own credentials, replacing only commits this task once had, and closes only
             this task's own open pull request. Report the result faithfully. A refusal, denial or expired approval does
             nothing; do not retry without a new user request. If you end the turn asking whether ByteQuay should push or
@@ -45,6 +54,19 @@ public record TaskPublicationBridge(Function<Optional<String>, Prepared> push, F
     {
         requireNonNull(push, "push is null");
         requireNonNull(close, "close is null");
+        requireNonNull(threads, "threads is null");
+        requireNonNull(answer, "answer is null");
+    }
+
+    /** One review thread, named by any comment in it, to reply on, resolve, or both. */
+    public record ThreadAnswer(long commentId, Optional<String> body, boolean resolve)
+    {
+        public ThreadAnswer
+        {
+            checkArgument(commentId > 0, "commentId must be positive");
+            checkOptionalText(body, "body", ReviewThreadReply.MAXIMUM_BODY_LENGTH);
+            checkArgument(body.isPresent() || resolve, "Each thread needs a reply body, resolve, or both");
+        }
     }
 
     /**

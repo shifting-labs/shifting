@@ -836,6 +836,11 @@ or **Close task pull request** card asks first. A push sends only committed work
 and stops if the branch has commits the task never had. Closing keeps the
 branch.
 
+Ask it to reply to or resolve review threads on its PR the same way. It reads
+the open threads from GitHub first. When your message says reply or resolve,
+it posts at once; otherwise a **Reply on task pull request** card shows every
+reply and asks first. Words that ask only for replies don't resolve threads.
+
 The task's agent can look up current PR titles and descriptions, search open or
 merged PRs, and find merged PRs containing a commit. These reads use the
 workspace's selected hosting account, including other repositories on that same

@@ -36,8 +36,8 @@ public final class AgentCommandPolicy
             action without exposing their values. ByteQuay does not pass GitHub or GitLab tokens or SSH-agent
             access from its host environment into agent tools.
             When a missing login, the network, or the sandbox stops an authorized action, use the
-            ByteQuay tool that does it if one is offered, such as push_task_branch,
-            close_task_pull_request, or replace_task_pull_request; otherwise report what blocked it.
+            ByteQuay tool that does it if one is offered, such as push_task_branch, close_task_pull_request,
+            reply_task_pull_request_threads, or replace_task_pull_request; otherwise report what blocked it.
             Never ask the user to run a command by hand, and do not search unrelated files, browser
             profiles, or logs for secrets.
             """.strip(),

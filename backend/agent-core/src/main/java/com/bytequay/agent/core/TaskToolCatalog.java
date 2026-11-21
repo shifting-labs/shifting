@@ -33,7 +33,9 @@ import com.bytequay.agent.spi.PullRequestContextBridge;
 import com.bytequay.agent.spi.PullRequestLookupBridge;
 import com.bytequay.agent.spi.RelatedWorkspaceBridge;
 import com.bytequay.agent.spi.ReviewBridge;
+import com.bytequay.agent.spi.ReviewThreadReply;
 import com.bytequay.agent.spi.TaskPublicationBridge;
+import com.bytequay.agent.spi.TaskPublicationBridge.ThreadAnswer;
 import com.bytequay.agent.spi.TaskPullRequestEditBridge;
 import com.bytequay.agent.spi.TaskPullRequestReplacementBridge;
 import com.bytequay.agent.spi.ToolArguments;
@@ -207,6 +209,18 @@ public final class TaskToolCatalog
     private static final String CLOSE_DESCRIPTION = "Close this task's own open pull request, keeping its branch. "
             + "Runs at once on the user's own words in this turn, else waits for an in-app Allow once / Deny approval; root agent only";
     private static final String WORDS_SCHEMA = json(ToolSchemas.object(ImmutableMap.of("words", WORDS)));
+    private static final String THREADS_DESCRIPTION = "Without threads, list the open review threads on this task's pull request; with threads, reply to, resolve, "
+            + "or both, up to " + TaskPublicationBridge.MAXIMUM_THREADS + " of them by commentId as the user. "
+            + "Writes run at once on the user's own words in this turn, else wait for an in-app Allow once / Deny approval; root agent only";
+    private static final Set<String> THREAD_FIELDS = ImmutableSet.of("commentId", "body", "resolve");
+    private static final String THREADS_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
+            "threads", ImmutableMap.of("type", "array", "minItems", 1, "maxItems", TaskPublicationBridge.MAXIMUM_THREADS, "items", ToolSchemas.object(ImmutableMap.of(
+                    "commentId", ImmutableMap.of("type", "integer", "minimum", 1, "maximum", Long.MAX_VALUE),
+                    "body", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", ReviewThreadReply.MAXIMUM_BODY_LENGTH),
+                    "resolve", ImmutableMap.of("type", "boolean")), "commentId")),
+            "words", WORDS)));
+    private static final String THREADS_ARGUMENTS = "Supply nothing to list the open threads, or threads, each with a commentId and a reply body, resolve or both, "
+            + "and optionally the user's words";
     private static final String PULL_REQUEST_EDIT_DESCRIPTION = "Replace this task's existing PR description, checking expectedBody against the current full body. "
             + "Runs on the user's own words in this turn or after an in-app Allow once / Deny preview; root agent only";
     private static final String PULL_REQUEST_EDIT_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
@@ -438,6 +452,7 @@ public final class TaskToolCatalog
             taskPublications.resolve(taskId).ifPresent(bridge -> {
                 tools.add(publicationTool(TaskPublicationBridge.PUSH_TOOL_NAME, PUSH_DESCRIPTION, true, bridge.push(), approvals));
                 tools.add(publicationTool(TaskPublicationBridge.CLOSE_TOOL_NAME, CLOSE_DESCRIPTION, false, bridge.close(), approvals));
+                tools.add(threadsTool(taskId, approvals));
                 instructions.add(TaskPublicationBridge.INSTRUCTION);
             });
             pullRequestEdits.resolve(taskId).ifPresent(ignored -> {
@@ -805,6 +820,42 @@ public final class TaskToolCatalog
                 throw new IllegalStateException((push ? "Push" : "Close") + " stopped: " + reason(failure), failure);
             }
         });
+    }
+
+    private Tool threadsTool(String taskId, AgentApprovalHandler approvals)
+    {
+        return Tool.withSchema(TaskPublicationBridge.THREADS_TOOL_NAME, THREADS_DESCRIPTION, THREADS_SCHEMA, arguments -> {
+            JsonNode input = input(arguments, THREADS_ARGUMENTS);
+            boolean writes = input.has("threads");
+            Optional<String> words = writes ? words(input, THREADS_ARGUMENTS, "threads") : words(input, THREADS_ARGUMENTS);
+            List<ThreadAnswer> answers = writes ? threadAnswers(input.get("threads")) : ImmutableList.of();
+            try {
+                TaskPublicationBridge bridge = taskPublications.resolve(taskId).orElseThrow(() -> new IllegalStateException("Review threads are no longer available"));
+                if (!writes) {
+                    return bridge.threads().get();
+                }
+                return authorized(bridge.answer().apply(answers, words), approvals, "Reply on task pull request", TaskPublicationBridge.THREADS_TOOL_NAME,
+                        "The reply preview is too long to approve", 64 * 1024, "Approval expired. Nothing was posted.", "Not approved. Nothing was posted.");
+            }
+            catch (RuntimeException failure) {
+                throw new IllegalStateException("Review threads stopped: " + reason(failure), failure);
+            }
+        });
+    }
+
+    private static List<ThreadAnswer> threadAnswers(JsonNode threads)
+    {
+        checkArgument(threads.isArray() && !threads.isEmpty() && threads.size() <= TaskPublicationBridge.MAXIMUM_THREADS, THREADS_ARGUMENTS);
+        ImmutableList.Builder<ThreadAnswer> answers = ImmutableList.builder();
+        for (JsonNode thread : threads) {
+            checkArgument(thread.isObject() && Streams.stream(thread.fieldNames()).allMatch(THREAD_FIELDS::contains), THREADS_ARGUMENTS);
+            checkArgument(thread.path("commentId").isIntegralNumber() && thread.path("commentId").canConvertToLong(), "commentId must be an integer");
+            checkArgument(!thread.has("body") || thread.get("body").isTextual(), "body must be a string");
+            checkArgument(!thread.has("resolve") || thread.get("resolve").isBoolean(), "resolve must be a boolean");
+            answers.add(new ThreadAnswer(thread.get("commentId").longValue(), Optional.ofNullable(thread.get("body")).map(JsonNode::textValue),
+                    thread.path("resolve").asBoolean(false)));
+        }
+        return answers.build();
     }
 
     private Tool pullRequestEditTool(String taskId, AgentApprovalHandler approvals)
