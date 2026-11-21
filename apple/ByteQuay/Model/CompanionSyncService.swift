@@ -15,6 +15,7 @@ import ByteQuaySync
 import CryptoKit
 import Foundation
 import Observation
+import os
 
 protocol CompanionCloud: Sendable {
   func accountScope() async throws -> String
@@ -393,6 +394,7 @@ final class CompanionSyncService {
           try await refresh(entry, documents: documents.get(), phone: phone, scope: scope, generation: current, store: store)
         } catch {
           try checkGeneration(current)
+          Self.logFailure(error, mac: true)
           if error as? PairingError == .revoked {
             store.attention.remove(macID: entry.id)
           }
@@ -456,8 +458,9 @@ final class CompanionSyncService {
         return .deferred
       }
       if generation == current {
+        Self.logFailure(error)
         if let error = error as? CloudKitConnectionError, [.accountChanged, .notSignedIn, .restricted].contains(error) {
-          accountChanged(store: store)
+          dropConnectedData(store: store)
           message = Self.safeMessage(error)
           return .failed
         }
@@ -475,9 +478,11 @@ final class CompanionSyncService {
     }
   }
 
-  /// iCloud also posts this notice when only the account status changes, so hide connected data until the account is
-  /// checked again but keep history and open screens; adopt(scope:store:) clears them when the account really differs.
-  func accountChanged(store: AppStore) {
+  /// iCloud also posts this notice when only the account status changes, so what shows stays on screen, quietly, while the
+  /// account is checked again; nothing is read or sent until that check passes. adopt(scope:store:) clears everything when the
+  /// account really differs, and a check that finds no usable account drops the connected data.
+  func accountChanged(store _: AppStore) {
+    Self.log.notice("Reads and sends wait for an iCloud account check")
     generation = UUID()
     cloud = nil
     accountVerified = false
@@ -487,13 +492,25 @@ final class CompanionSyncService {
       signInNote = nil
     }
     signInKeys.removeAll()
+  }
+
+  /// No usable iCloud account: hide connected data until a check finds one again, but keep history and open screens.
+  private func dropConnectedData(store: AppStore) {
+    accountChanged(store: store)
     hostedCursors.removeAll()
     hostedPatches.removeAll()
     cacheRestored = false
     snapshots = [:]
     contentBytes = nil
-    message = "Checking your iCloud account before reconnecting."
     store.clearConnectedData()
+  }
+
+  private static let log = Logger(subsystem: "io.github.shifting-labs.bytequay.companion", category: "CompanionSync")
+
+  /// Only the error's domain and code, never scopes, IDs, names or record keys.
+  private static func logFailure(_ error: any Error, mac: Bool = false) {
+    let error = error as NSError
+    log.error("\(mac ? "A Mac's read" : "Refresh", privacy: .public) failed: \(error.domain, privacy: .public) \(error.code, privacy: .public)")
   }
 
   func cancelRefresh() {

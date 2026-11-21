@@ -556,14 +556,14 @@ struct CompanionSyncServiceTests {
     await restored.refresh(store: restoredStore)
     #expect(restored.accountVerified && restoredStore.tasks.count == 1)
     restored.accountChanged(store: restoredStore)
-    #expect(!restored.accountVerified && restoredStore.tasks.isEmpty && restored.snapshots.isEmpty)
+    #expect(!restored.accountVerified && restoredStore.tasks.count == 1 && restored.snapshots.count == 1)
     await fixture.cloud.setScope(String(repeating: "b", count: 64))
     await restored.refresh(store: restoredStore)
     #expect(restored.paired.isEmpty && restored.pending.isEmpty && restoredStore.tasks.isEmpty)
     #expect(!FileManager.default.fileExists(atPath: fixture.cache.path))
   }
 
-  @Test func accountNoticeKeepsRecentHistoryAndOpenScreensForTheSameAccount() async throws {
+  @Test func accountNoticeKeepsMacDataHistoryAndOpenScreensQuietlyForTheSameAccount() async throws {
     let fixture = try SyncFixture()
     defer { fixture.clean() }
     try fixture.defaults.set(JSONEncoder().encode(RecentHistory()), forKey: "recentVisits")
@@ -575,12 +575,29 @@ struct CompanionSyncServiceTests {
     let navigation = service.navigationID
     store.setDraft("Keep this draft", for: fixture.mac.id)
     service.accountChanged(store: store)
-    #expect(!service.accountVerified && store.tasks.isEmpty)
+    #expect(!service.accountVerified && store.tasks.count == 1 && service.snapshots.count == 1 && service.message == nil)
+    #expect(!Feed(store: store, sync: service).isWaitingForMacs)
     #expect(fixture.defaults.data(forKey: "recentVisits") != nil)
     await service.refresh(store: store)
-    #expect(service.accountVerified && store.tasks.count == 1)
+    #expect(service.accountVerified && store.tasks.count == 1 && service.snapshots.count == 1 && service.message == nil)
     #expect(service.navigationID == navigation)
     #expect(store.draft(for: fixture.mac.id) == "Keep this draft")
+  }
+
+  @Test(arguments: [CloudKitConnectionError.notSignedIn, .restricted])
+  func aCheckThatFindsNoUsableAccountClearsMacDataAndSaysWhy(error: CloudKitConnectionError) async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    let claim = try await fixture.pair(service, store: store)
+    try await fixture.publish(claim: claim)
+    await service.refresh(store: store)
+    service.accountChanged(store: store)
+    await fixture.cloud.failAccountScope(with: error)
+    #expect(await service.refresh(store: store) == .failed)
+    #expect(!service.accountVerified && service.snapshots.isEmpty && store.tasks.isEmpty)
+    #expect(service.message == error.localizedDescription)
   }
 
   @Test func restoredPairingsForAnotherDeviceKeyAreDropped() async throws {

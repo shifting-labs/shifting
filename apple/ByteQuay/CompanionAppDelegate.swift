@@ -93,6 +93,10 @@ final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
     background.cancel()
     connection.accountChanged()
     sync.accountChanged(store: store)
+    // Checked again now rather than on the next minute's refresh, since nothing is read or sent until then.
+    if sync.isEnabled, !store.isPreview {
+      background.receive { _ in }
+    }
   }
 
   func application(_: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
