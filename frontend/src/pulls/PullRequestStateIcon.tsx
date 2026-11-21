@@ -38,15 +38,8 @@ export function PullRequestStateIcon({ pullRequest, size, className }: {
   </Icon>;
 }
 
-/** A pull request's state icon from its stored row alone, kept current as syncs and attention updates land; it never asks GitHub. */
-export function StoredPullRequestIcon({ repo, number, workspaceId, accountId, size }: {
-  repo: string;
-  number: number;
-  workspaceId?: string;
-  /** A pull request outside any workspace: the connected account it is read through. */
-  accountId?: number;
-  size: number;
-}) {
+/** A pull request's stored row alone, kept current as syncs and attention updates land; it never asks GitHub. */
+export function useStoredPullRequest(repo: string, number: number, workspaceId?: string, accountId?: number): PullRequestDto | null {
   const [pullRequest, setPullRequest] = useState<PullRequestDto | null>(null);
   useEffect(() => {
     let version = 0;
@@ -72,5 +65,17 @@ export function StoredPullRequestIcon({ repo, number, workspaceId, accountId, si
       window.removeEventListener('bytequay:pr-attention-updated', updated);
     };
   }, [repo, number, workspaceId, accountId]);
-  return <PullRequestStateIcon pullRequest={pullRequest} size={size} />;
+  return pullRequest;
+}
+
+/** A pull request's state icon from its stored row alone. */
+export function StoredPullRequestIcon({ repo, number, workspaceId, accountId, size }: {
+  repo: string;
+  number: number;
+  workspaceId?: string;
+  /** A pull request outside any workspace: the connected account it is read through. */
+  accountId?: number;
+  size: number;
+}) {
+  return <PullRequestStateIcon pullRequest={useStoredPullRequest(repo, number, workspaceId, accountId)} size={size} />;
 }

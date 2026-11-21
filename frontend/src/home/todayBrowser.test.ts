@@ -39,7 +39,7 @@ it('draws, marks, starts and explains the Today picks in Chromium', async () => 
           // A hidden window does not follow the system theme; the page's media query is emulated instead.
           await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
           for (const scope of ['global', 'workspace']) {
-            await window.webContents.executeJavaScript('TodayTests.showPreview(' + JSON.stringify(scope) + ', ' + (scope === 'global') + ')');
+            await window.webContents.executeJavaScript('TodayTests.showPreview(' + JSON.stringify(scope) + ')');
             await new Promise(resolve => setTimeout(resolve, 150));
             await writeFile(join(screenshots, 'today-' + scope + '-' + theme + '.png'), (await window.webContents.capturePage()).toPNG());
           }

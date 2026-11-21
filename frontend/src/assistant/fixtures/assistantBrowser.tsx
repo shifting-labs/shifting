@@ -614,8 +614,9 @@ async function showsRunningTasksAndAll(): Promise<void> {
     assert(today !== null && today.compareDocumentPosition(view.host.querySelectorAll('.assistant-section')[2]) === Node.DOCUMENT_POSITION_FOLLOWING,
       'Today\'s picks sit between what runs and the results');
     const outsideToday = cards(view.host).filter(each => each.closest('.assistant-today') === null).length;
-    assert(view.host.querySelector('.assistant-fold') === null && outsideToday === 6 && view.host.querySelectorAll('.assistant-today .assistant-card').length === 2,
-      `All shows one decision, the running task, four results and today's two picks: ${outsideToday}`);
+    assert(view.host.querySelector('.assistant-fold') === null && outsideToday === 6 && view.host.querySelectorAll('.assistant-today .assistant-card').length === 1
+      && view.host.querySelectorAll('.assistant-today .pick-row').length === 1,
+      `All shows one decision, the running task, four results and today's two picks, one open as its card: ${outsideToday}`);
     pill(view.host, 'running')?.click();
     await settle();
     assert(selected(view.host) === 'Running1' && headers(view.host)[0] === 'Running', `Running opens under its name, with a way back: ${JSON.stringify(headers(view.host))}`);

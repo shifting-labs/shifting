@@ -160,13 +160,53 @@
   color: var(--text-1);
 }
 
+/* The day's picks in one box: the open one as a card, the others a line each, divided by rules. */
 .today-picks {
   display: flex;
+  min-width: 0;
   flex-direction: column;
-  gap: 10px;
+  overflow: hidden;
+  border: 1px solid var(--assistant-line);
+  border-radius: 12px;
+  background: var(--assistant-pill);
 }
 
+.today-picks > * + * { border-top: 1px solid var(--assistant-line-subtle); }
 .today-picks__item { min-width: 0; }
+.today-picks .assistant-card { border: 0; border-radius: 0; }
+.today-picks .assistant-card.is-opened { outline-offset: -2px; }
+.today-picks .today-pick__label { margin: 0; padding: 8px 14px 0; background: var(--surface-elevated); }
+.today-picks .today-caught { padding: 0 14px; }
+
+/* An open pick that is not the one shown: its title over its kind and why, a click opens it. */
+.pick-row {
+  display: grid;
+  width: 100%;
+  box-sizing: border-box;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--fg-default);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pick-row:hover { background: var(--assistant-hover); }
+.pick-row:focus-visible { outline: 2px solid var(--control-strong); outline-offset: -2px; }
+.pick-row__main { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
+.pick-row__title { overflow: hidden; font-size: 13.5px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.pick-row__sub { overflow: hidden; color: var(--fg-muted); font-size: 12.5px; line-height: 17px; text-overflow: ellipsis; white-space: nowrap; }
+.pick-row__age { color: var(--fg-dim); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* How much of the day is handled: a segment per pick, green once it is done or set aside. */
+.today-progress { display: inline-flex; flex: none; align-items: center; gap: 8px; margin-left: 4px; color: var(--fg-dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+.today-progress__segments { display: inline-flex; gap: 3px; }
+.today-progress__segments > span { width: 12px; height: 5px; border-radius: 2px; background: var(--assistant-line); }
+.today-progress__segments > .is-closed { background: var(--fg-success); }
 
 /* An Up next drops in under the pick it followed; the label says why it is there. */
 .today-pick.is-up-next { animation: today-pick-enter 260ms cubic-bezier(.2, .7, .2, 1) 120ms both; }
@@ -203,10 +243,10 @@
 }
 
 /*
- * A pick or a finish keeps its tile in a column of its own: the title over its source beside it, the side on the right, the body under
- * them. The Assistant's other cards lead with a badge instead, so these reset what that layout sets.
+ * A finish keeps its tile in a column of its own: the title over its source beside it, the side on the right, the body under them. The
+ * Assistant's other cards lead with a badge instead, so these reset what that layout sets.
  */
-.assistant-card:is(.is-pick, .is-done) {
+.assistant-card.is-done {
   display: grid;
   overflow: visible;
   align-items: start;
@@ -216,12 +256,12 @@
   border-radius: 10px;
 }
 
-.assistant-card:is(.is-pick, .is-done) .assistant-card__main { gap: 2px; padding: 0; }
-.assistant-card:is(.is-pick, .is-done) .assistant-card__verdict { font-size: 13.5px; line-height: 19px; }
-.assistant-card:is(.is-pick, .is-done) .assistant-card__line { gap: 5px; font-size: 12px; }
-.assistant-card:is(.is-pick, .is-done) .assistant-card__source { color: var(--fg-muted); }
-.assistant-card:is(.is-pick, .is-done) .assistant-card__subject { margin-right: 0; }
-.assistant-card:is(.is-pick, .is-done) .assistant-card__side { min-height: 19px; margin-left: 0; }
+.assistant-card.is-done .assistant-card__main { gap: 2px; padding: 0; }
+.assistant-card.is-done .assistant-card__verdict { font-size: 13.5px; line-height: 19px; }
+.assistant-card.is-done .assistant-card__line { gap: 5px; font-size: 12px; }
+.assistant-card.is-done .assistant-card__source { color: var(--fg-muted); }
+.assistant-card.is-done .assistant-card__subject { margin-right: 0; }
+.assistant-card.is-done .assistant-card__side { min-height: 19px; margin-left: 0; }
 
 .assistant-card__right {
   display: flex;
@@ -252,6 +292,11 @@
   background: light-dark(#fce98f, var(--bg-warning));
 }
 
+/* In the list a footer strip reads as the next row, so the pick's actions sit on the card itself. */
+.assistant-card.is-pick > .assistant-actions { padding: 0 14px 12px; border-top: 0; background: none; }
+
+.assistant-card.is-pick .pick-title { font-size: 15px; line-height: 1.35; }
+
 .pick-title {
   display: -webkit-box;
   overflow: hidden;
@@ -271,6 +316,12 @@
 }
 
 .pick-open { display: block; width: 100%; min-width: 0; text-align: left; }
+.assistant-card.is-pick .pick-number { min-width: 0; overflow: hidden; color: var(--fg-default); text-overflow: ellipsis; white-space: nowrap; }
+
+/* The pull request's size in lines, beside its wait and size. */
+.pick-diff { display: inline-flex; gap: 6px; font-family: var(--font-mono); font-size: 11.5px; }
+.pick-diff > .is-added { color: var(--fg-success); }
+.pick-diff > .is-deleted { color: var(--fg-danger); }
 .pick-open:hover .pick-title,
 .pick-number:hover { text-decoration: underline; }
 
@@ -300,44 +351,10 @@
 .pick-tile.is-focus { background: color-mix(in oklab, var(--fg-link) 16%, transparent); color: var(--fg-link); }
 .pick-tile.is-explore { border: 1px dashed var(--fg-dim); color: var(--fg-muted); }
 
-.pick-waited {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  color: var(--fg-dim);
-  font-variant-numeric: tabular-nums;
-}
-
-.pick-size {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11.5px;
-}
-
-.pick-size__box {
-  display: grid;
-  width: 12px;
-  height: 12px;
-  place-items: center;
-}
-
-.pick-size__square {
-  border-radius: 1.5px;
-  background: var(--fg-muted);
-}
-
-.pick-size__square.is-s { width: 5px; height: 5px; }
-.pick-size__square.is-m { width: 7px; height: 7px; }
-.pick-size__square.is-l { width: 9px; height: 9px; }
-.pick-size__square.is-xl { width: 12px; height: 12px; }
-
-.pick-body { margin-top: 8px; }
-
 .pick-why {
   color: var(--fg-muted);
-  font-size: 12.5px;
-  line-height: 17px;
+  font-size: 13.5px;
+  line-height: 1.45;
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
@@ -373,14 +390,6 @@
 .pick-lesson__icon { flex: none; color: var(--fg-orange); }
 .pick-lesson__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.pick-actions {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
 .pick-spin { animation: bq-spin 1.6s linear infinite; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -405,6 +414,8 @@
   box-sizing: border-box;
   flex-wrap: nowrap;
 }
+
+.today-picks .pick-line { min-height: 38px; border: 0; border-radius: 0; background: transparent; }
 
 .pick-line.is-merged .assistant-receipt__icon { color: var(--fg-purple); }
 .pick-line.is-done:not(.is-merged) .assistant-receipt__icon { color: var(--fg-success); }

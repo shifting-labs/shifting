@@ -116,36 +116,46 @@ describe('the Today model', () => {
 });
 
 describe('the Today section', () => {
-  it('draws an open pick as a card with its reason tile, why line and one primary step', () => {
+  it('draws the open pick as a card with its kind, why line and a footer of steps', () => {
     const html = render(agenda({ items: [item('pr:owner/repository#31377', 'open', { action: 're_review', why: 'riley pushed 3 commits since your review' })] }));
-    expect(html).toContain('class="pick-tile is-asked"');
+    expect(html).toContain('<span class="assistant-state is-success">Re-review</span>');
+    expect(html).not.toContain('pick-tile');
     // The title and the number open the pick, as its button does.
     expect(html).toContain('class="pick-open" title="Review pr:owner/repository#31377"');
-    expect(html).toContain('Asked · <button type="button" class="pick-number">owner/repository#31377</button>');
+    expect(html).toMatch(/class="pick-number"[^>]*>owner\/repository#31377<\/button>/);
     expect(html).toContain('riley pushed 3 commits since your review');
     expect(html).toContain('Re-review</button>');
     expect(html).toContain('Tomorrow</button>');
+    expect(html).toContain('Got it</button>');
     expect(html).toContain('aria-label="Less like this"');
     // No side line marks the reason, and nothing inside a card is bold.
     expect(html).not.toContain('__strip');
     expect(html).not.toContain('<b>');
   });
 
-  it('names its button after what it does, says what holds it, and spins while something works on it', () => {
+  it('shows one open pick as a card and the others as a line each, kind and why under the title', () => {
     const html = render(agenda({ items: [
       item('pr:owner/repository#612', 'open', { reason: 'unfinished', action: 'merge', target: pull('owner/repository', 612) }),
-      item('pr:owner/repository#618', 'open', { reason: 'unfinished', action: 'rerun', why: '3 checks failed on your last push', target: pull('owner/repository', 618),
-        note: 'CI Autofix is paused. Ask someone with write access to rerun the failed job.' }),
-      item('pr:owner/repository#620', 'open', { reason: 'unfinished', action: 'mark_ready', target: pull('owner/repository', 620), running: 'Its checks are running.' }),
+      item('pr:owner/repository#618', 'open', { reason: 'unfinished', action: 'rerun', why: '3 checks failed on your last push', target: pull('owner/repository', 618) }),
     ] }));
+    expect(html.match(/assistant-card is-pick/g)).toHaveLength(1);
+    expect(html.match(/class="pick-row"/g)).toHaveLength(1);
+    expect(html).toContain('Unfinished · owner/repository#618 · 3 checks failed on your last push');
+    expect(html).toContain('<span class="today-progress" title="0 of 2 handled">');
+  });
+
+  it('names its button after what it does, says what holds it, and spins while something works on it', () => {
+    const one = (extra: Partial<AgendaItemDto>) => render(agenda({ items: [item('pr:owner/repository#612', 'open', { reason: 'unfinished', target: pull('owner/repository', 612), ...extra })] }));
     // Merge and Mark ready only open the pull request, so their button says Open; Rerun checks reruns them.
-    expect(html.match(/>Open<\/button>/g)).toHaveLength(2);
-    expect(html).toContain('Rerun checks</button>');
-    expect(html).toContain('CI Autofix is paused. Ask someone with write access to rerun the failed job.');
-    // The unfinished tile is a flag; a running pick's tile spins and says what runs.
-    expect(html).toContain('lucide-flag');
-    expect(html).toContain('title="Its checks are running."');
-    expect(html.match(/pick-spin/g)).toHaveLength(1);
+    expect(one({ action: 'merge' })).toContain('>Open</button>');
+    const rerun = one({ action: 'rerun', note: 'CI Autofix is paused. Ask someone with write access to rerun the failed job.' });
+    expect(rerun).toContain('Rerun checks</button>');
+    expect(rerun).toContain('CI Autofix is paused. Ask someone with write access to rerun the failed job.');
+    // A running pick shows a spinning Running badge that says what runs.
+    const running = one({ action: 'mark_ready', running: 'Its checks are running.' });
+    expect(running).toContain('>Open</button>');
+    expect(running).toContain('title="Its checks are running."');
+    expect(running.match(/assistant-state__spin/g)).toHaveLength(1);
   });
 
   it('keeps a pick done or set aside as one line where it stood, with Up next under the pick it followed', () => {
@@ -196,7 +206,7 @@ describe('the Today section', () => {
   });
 
   it('names the key on a workspace Home without its repository', () => {
-    expect(render(agenda({ items: [item('pr:owner/repository#31377', 'open')] }), 'workspace')).toContain('Asked · <button type="button" class="pick-number">#31377</button>');
+    expect(render(agenda({ items: [item('pr:owner/repository#31377', 'open')] }), 'workspace')).toMatch(/class="pick-number"[^>]*>#31377<\/button>/);
   });
 });
 
@@ -207,7 +217,7 @@ describe('a kept lesson on a pick', () => {
     const html = render(agenda({ items: [item('pr:owner/repository#1', 'open')], lessons }));
     expect(html).toContain('<div class="pick-lesson" title="Close every reader you open.\nkept from #12 · Nov 13">');
     expect(html.indexOf('pick-why')).toBeLessThan(html.indexOf('pick-lesson'));
-    expect(html.indexOf('pick-lesson')).toBeLessThan(html.indexOf('pick-actions'));
+    expect(html.indexOf('pick-lesson')).toBeLessThan(html.indexOf('assistant-actions'));
   });
 
   it('shows nothing for a pick in another area', () => {

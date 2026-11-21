@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { AtSign, Compass, Flag, Focus, LoaderCircle, type LucideIcon } from 'lucide-react';
-import type { AgendaItemDto, PickReason } from '../types';
+import type { PickReason } from '../types';
 
 /** Each reason's tile: a tinted square with its icon, never a side line; the word beside the key repeats it without color. */
 export const REASONS: Record<PickReason, { label: string; icon: LucideIcon; phrase: string; tip: string }> = {
@@ -33,13 +33,3 @@ export function ReasonTile({ reason, size = 26, running }: { reason: PickReason;
     </span>
   );
 }
-
-/** A size square in a 12px box: its area grows with the change, S to XL. */
-export function SizeMark({ size }: { size: NonNullable<AgendaItemDto['size']> }) {
-  return (
-    <span className="pick-size" title={`Size ${size}`}>
-      <span className="pick-size__box"><span className={`pick-size__square is-${size.toLowerCase()}`} /></span>{size}
-    </span>
-  );
-}
-

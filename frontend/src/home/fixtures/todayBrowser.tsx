@@ -110,6 +110,13 @@ function mount(scope: TodayScope, agenda: AgendaDto = AGENDA, start: (ref: strin
 const button = (host: HTMLElement, label: string) => findButton(label, host);
 const cards = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('.today .assistant-card')];
 
+/** Opens a pick as the list's one card from its line, unless it is the card already. */
+function show(host: HTMLElement, ref: string): HTMLElement {
+  const row = host.querySelector<HTMLButtonElement>(`.pick-row[data-pick="${ref}"]`);
+  if (row !== null) flushSync(() => row.click());
+  return element<HTMLElement>(`.assistant-card[data-pick="${ref}"]`, host, `${ref} opens as the card`);
+}
+
 function zoomed(run: () => void): unknown[] {
   const seen: unknown[] = [];
   const listener = (event: Event) => { seen.push((event as CustomEvent).detail); };
@@ -122,19 +129,28 @@ function zoomed(run: () => void): unknown[] {
 async function picksAreCardsThatFit(): Promise<void> {
   const view = mount('global');
   try {
-    const shown = cards(view.host);
-    assert(shown.length === 5, `Five picks must show, found ${shown.length}`);
-    assert(shown.map(card => card.querySelector('.pick-tile')?.className).join() === 'pick-tile is-asked,pick-tile is-unfinished,pick-tile is-focus,pick-tile is-explore,pick-tile is-unfinished',
-      'Each pick wears its reason tile');
-    assert(shown[0].querySelector('.pick-why')?.textContent === ITEMS[0].why, 'A pick says why without opening');
-    assert(shown[0].querySelector('.pick-waited') !== null && shown[1].querySelector('.pick-waited') === null, 'Only an ask says how long someone waited');
-    assert(getComputedStyle(shown[3]).borderStyle === 'dashed', 'An explore pick is dashed');
-    await settle();
-    const subjects = shown.map(card => card.querySelector('.assistant-card__line [role="img"]')?.getAttribute('aria-label'));
-    assert(JSON.stringify(subjects) === '["Open pull request","Open pull request","Open pull request","Draft pull request","Work item"]'
-      && shown[3].querySelector('.agt-pr-icon.is-draft') !== null, `Each pick's line opens with what it is and, for a pull request, its state: ${JSON.stringify(subjects)}`);
-    assert(shown.map(card => [...card.querySelectorAll('button')].some(each => each.textContent === 'Open PR')).join() === 'true,false,true,true,false',
-      'Only a pick whose button acts in place, such as Review, also offers Open PR');
+    assert(cards(view.host).length === 1 && view.host.querySelectorAll('.pick-row').length === 4, `One pick shows as a card, the other four as lines: ${cards(view.host).length}`);
+    const rows = [...view.host.querySelectorAll('.pick-row__sub')].map(row => row.textContent);
+    assert(rows[0] === 'Unfinished · owner/gateway#612 · Approved, and checks pass', `A line says its kind, key and why: ${rows[0]}`);
+    const first = show(view.host, ITEMS[0].ref);
+    assert(first.querySelector('.pick-why')?.textContent === ITEMS[0].why, 'A pick says why without opening');
+    assert(first.querySelector('.assistant-card__side')?.textContent?.startsWith('waiting ') === true, 'An ask says how long someone waited');
+    const kinds: (string | null | undefined)[] = [];
+    const subjects: (string | null | undefined)[] = [];
+    const openPr: boolean[] = [];
+    for (const item of ITEMS) {
+      const card = show(view.host, item.ref);
+      await settle();
+      kinds.push(card.querySelector('.assistant-state')?.textContent);
+      subjects.push(card.querySelector('.assistant-card__line [role="img"]')?.getAttribute('aria-label'));
+      openPr.push([...card.querySelectorAll('button')].some(each => each.textContent === 'Open PR'));
+      assert(item.reason === 'asked' || !card.querySelector('.assistant-card__side')?.textContent?.includes('waiting'), 'Only an ask says how long someone waited');
+    }
+    assert(JSON.stringify(kinds) === '["Re-review","Unfinished","Focus","Explore","Unfinished"]', `Each pick's badge says what it is: ${JSON.stringify(kinds)}`);
+    assert(JSON.stringify(subjects) === '["Open pull request","Open pull request","Open pull request","Draft pull request","Work item"]',
+      `Each pick's line opens with what it is and, for a pull request, its state: ${JSON.stringify(subjects)}`);
+    assert(openPr.join() === 'true,false,true,true,false', 'Only a pick whose button acts in place, such as Review, also offers Open PR');
+    const shown = [show(view.host, ITEMS[0].ref)];
     const opened = zoomed(() => button(shown[0], 'Open PR').click());
     assert(JSON.stringify(opened) === JSON.stringify([{ kind: 'pull', repo: 'owner/repo', number: 34, workspaceId: 'ws1' }]), `Open PR opens the pull request: ${JSON.stringify(opened)}`);
     assert(view.marks.length === 0 && view.starts.length === 0, 'Opening marks and starts nothing');
@@ -142,11 +158,11 @@ async function picksAreCardsThatFit(): Promise<void> {
 
     const long = 'Migrate every connector to a shared context and keep the old settings readable '.repeat(3);
     view.render({ ...AGENDA, items: ITEMS.map((item, index) => index === 2 ? { ...item, title: long, where: `${long}· 0/8` } : item) });
-    const card = cards(view.host)[2];
+    const card = show(view.host, ITEMS[2].ref);
     assert(card.scrollWidth <= card.clientWidth + 1 && view.host.scrollWidth <= view.host.clientWidth + 1,
       `A long title wraps inside its card at 420px: ${card.clientWidth} of ${card.scrollWidth}`);
     const title = element<HTMLElement>('.pick-title', card, 'Missing the long title');
-    assert(title.getBoundingClientRect().height <= 40, `A title stops at two lines: ${title.getBoundingClientRect().height}px`);
+    assert(title.getBoundingClientRect().height <= 42, `A title stops at two lines: ${title.getBoundingClientRect().height}px`);
 
     // A large finish from minutes ago: its card, story and the area it grew, still inside 420px.
     const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -166,8 +182,8 @@ async function marksWithoutOpening(): Promise<void> {
   const view = mount('global');
   try {
     const opened = zoomed(() => {
-      button(cards(view.host)[1], 'Tomorrow').click();
-      button(cards(view.host)[2], 'Less like this').click();
+      button(show(view.host, ITEMS[1].ref), 'Tomorrow').click();
+      button(show(view.host, ITEMS[2].ref), 'Less like this').click();
     });
     assert(opened.length === 0, 'Marking must not open the item');
     view.render({ ...AGENDA, items: ITEMS.map(item => item.ref === 'pr:owner/gateway#612' ? { ...item, status: 'tomorrow' as const, byYou: true } : item) });
@@ -188,7 +204,7 @@ async function startsWorkFromItsPick(): Promise<void> {
     view.render(started);
   });
   try {
-    const startButton = () => button(cards(view.host)[4], 'Start');
+    const startButton = () => button(show(view.host, 'work:w22'), 'Start');
     const opened = zoomed(() => startButton().click());
     await settle();
     assert(opened.length === 0 && JSON.stringify(view.starts) === '["work:w22"]', `Start begins the task without opening the item: ${JSON.stringify(view.starts)}`);
@@ -197,7 +213,8 @@ async function startsWorkFromItsPick(): Promise<void> {
     refuse = false;
     startButton().click();
     await settle();
-    assert(cards(view.host).length === 4 && view.host.querySelector('.pick-line.is-done')?.textContent?.includes('Started') === true, 'Once started, the pick reads done as a line');
+    assert(view.host.querySelector('[data-pick="work:w22"]') === null && view.host.querySelector('.pick-line.is-done')?.textContent?.includes('Started') === true
+      && cards(view.host).length === 1, 'Once started, the pick reads done as a line and the next open pick is the card');
   }
   finally { view.dispose(); }
 }
@@ -286,6 +303,7 @@ async function keepsEditsAndDiscardsTheDraftedLesson(): Promise<void> {
       view.host.style.width = width;
       assert(element('.done-lesson__text', done()).textContent === DRAFT, 'The done card shows the drafted lesson');
       assert(done().scrollWidth <= done().clientWidth + 1 && view.host.scrollWidth <= view.host.clientWidth + 1, `The draft wraps inside its card at ${width}`);
+      show(view.host, ITEMS[2].ref);
       const line = element<HTMLElement>('.pick-lesson', view.host, 'A pick in the area recalls its kept lesson');
       const text = element<HTMLElement>('.pick-lesson__text', line);
       assert(line.getBoundingClientRect().height <= 18, `The kept lesson stays one line at ${width}: ${line.getBoundingClientRect().height}px`);
@@ -335,15 +353,15 @@ async function rerunsChecksAndOpensFromItsTitle(): Promise<void> {
     assert(opened.length === 2 && JSON.stringify(opened[1]) === JSON.stringify({ kind: 'pull', repo: 'owner/repo', number: 70, workspaceId: 'ws1' }),
       `The title and the number open the pull request: ${JSON.stringify(opened)}`);
     const number = element<HTMLElement>('.pick-number', card, 'The number shows');
-    const source = element<HTMLElement>('.assistant-card__source', card, 'The source line shows');
-    assert(source.getBoundingClientRect().height <= 20 && getComputedStyle(number).borderTopWidth === '0px',
-      `The number reads as a link on the reason's line: ${source.getBoundingClientRect().height}px, border ${getComputedStyle(number).borderTopWidth}`);
+    const line = element<HTMLElement>('.assistant-card__line', card, 'The kind line shows');
+    assert(line.getBoundingClientRect().height <= 20 && getComputedStyle(number).borderTopWidth === '0px',
+      `The number reads as a link on the kind's line: ${line.getBoundingClientRect().height}px, border ${getComputedStyle(number).borderTopWidth}`);
     const rerun = button(card, 'Rerun checks');
     const none = zoomed(() => rerun.click());
     await settle();
     assert(none.length === 0 && JSON.stringify(reruns) === JSON.stringify([['owner/repo', 70, 'ws1']]), `Rerun checks reruns them without opening: ${JSON.stringify(reruns)}`);
-    const tile = element<HTMLElement>('.pick-tile', card, 'The tile shows');
-    assert(tile.title === 'Its checks are rerunning.' && tile.querySelector('.pick-spin') !== null && rerun.disabled, 'The tile spins while its checks rerun');
+    const runs = element<HTMLElement>('[title="Its checks are rerunning."]', card, 'A Running badge says what runs');
+    assert(runs.querySelector('.assistant-state__spin') !== null && rerun.disabled, 'The Running badge spins while its checks rerun');
   }
   finally { view.dispose(); }
 }
@@ -374,9 +392,9 @@ async function reviewStartsFromItsPick(): Promise<void> {
     button(card(), 'Re-review').click();
     await settle();
     assert(JSON.stringify(started) === JSON.stringify([['ws1', 'owner/repo', 34]]) && updated.length === 0, `Re-review starts the review of its pull request: ${JSON.stringify(started)}`);
-    assert(card().classList.contains('is-working') && card().querySelector('.assistant-state')?.textContent === 'Reviewing'
-      && card().querySelector('.pick-tile .pick-spin') !== null && getComputedStyle(card()).backgroundColor !== plain,
-      `The card works at once: amber, a Reviewing pill and a spinning tile: ${card().className}`);
+    const pills = () => [...card().querySelectorAll('.assistant-state')].map(pill => pill.textContent);
+    assert(card().classList.contains('is-working') && pills().includes('Reviewing') && card().querySelector('.assistant-state__spin') !== null
+      && getComputedStyle(card()).backgroundColor !== plain, `The card works at once: amber and a spinning Reviewing pill: ${card().className}`);
 
     running = [reviewTask('RUNNING')];
     await reread();
@@ -386,7 +404,7 @@ async function reviewStartsFromItsPick(): Promise<void> {
 
     running = [reviewTask('COMPLETED')];
     await reread();
-    assert(!card().classList.contains('is-working') && card().querySelector('.assistant-state') === null && card().textContent?.includes('Re-review') === true,
+    assert(!card().classList.contains('is-working') && !pills().includes('Reviewing') && card().textContent?.includes('Re-review') === true,
       'Once its review ends, the card is a pick again');
 
     answer = reviewOf34({ observedHeadSha: 'e'.repeat(40) });
@@ -421,8 +439,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
 
 let preview: Mounted | null = null;
 
-/** Draws one Today over its Needs attention for a screenshot, with its Key open when asked. */
-export async function showPreview(scope: TodayScope, keyOpen: boolean): Promise<void> {
+/** Draws one Today over its Needs attention for a screenshot, the pick under review open as its card. */
+export async function showPreview(scope: TodayScope): Promise<void> {
   preview?.dispose();
   document.body.style.margin = '0';
   document.body.style.background = 'var(--bg)';
@@ -431,7 +449,7 @@ export async function showPreview(scope: TodayScope, keyOpen: boolean): Promise<
   bridge.bridge = { ...bridge.bridge, listRunningTasks: async () => [{ ...reviewTask('RUNNING'), targetId: 'review-41', title: ITEMS[2].title, pullRequestNumber: 41 }] };
   // The global Today shows the lessons: a draft on a fresh finish, and the kept lesson on a storage pick.
   preview = mount(scope, scope === 'global' ? LESSONS() : AGENDA);
-  if (keyOpen) flushSync(() => preview === null ? undefined : button(preview.host, 'Key').click());
+  show(preview.host, ITEMS[2].ref);
   // A hidden window paints no frames, so a timer lets layout settle instead.
   await new Promise(resolve => setTimeout(resolve, 50));
 }

@@ -475,9 +475,10 @@
   font-size: 12.5px;
 }
 
-.assistant-card > .assistant-actions .assistant-button:not(.is-primary) { border-color: transparent; background: transparent; }
+.assistant-card > .assistant-actions .assistant-button:not(.is-primary, .is-boxed) { border-color: transparent; background: transparent; }
+.assistant-card > .assistant-actions .assistant-text-button.is-icon { width: 28px; justify-content: center; padding: 0; }
 .assistant-card > .assistant-actions .assistant-button.is-primary { padding: 0 12px; }
-.assistant-card > .assistant-actions :is(.assistant-button:not(.is-primary), .assistant-text-button):hover:not(:disabled) { background: var(--assistant-selected); }
+.assistant-card > .assistant-actions :is(.assistant-button:not(.is-primary, .is-boxed), .assistant-text-button):hover:not(:disabled) { background: var(--assistant-selected); }
 
 /* A long message: one line peeks past the headline, then opens to the whole text, which scrolls past 200px. */
 .assistant-drawer {
@@ -737,6 +738,7 @@
 .assistant-state.is-success { background: color-mix(in oklab, var(--fg-success) 16%, transparent); color: var(--fg-success); }
 .assistant-state.is-danger { background: color-mix(in oklab, var(--fg-danger) 16%, transparent); color: var(--fg-danger); }
 .assistant-state.is-muted { background: color-mix(in oklab, var(--fg-muted) 12%, transparent); color: var(--fg-muted); }
+.assistant-state.is-purple { background: color-mix(in oklab, var(--fg-purple) 16%, transparent); color: var(--fg-purple); }
 .assistant-state__spin { flex: none; animation: assistant-spin 1.6s linear infinite; }
 
 @media (prefers-reduced-motion: reduce) {

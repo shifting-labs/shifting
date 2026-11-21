@@ -13,23 +13,23 @@
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import {
-  AlarmClock, ArrowUpRight, Check, CircleCheck, CircleHelp, CircleMinus, CirclePause, Compass, CornerDownRight, Eye, GitMerge, GitPullRequestArrow, Hourglass, Info, Lightbulb,
+  AlarmClock, ArrowUpRight, Check, CircleCheck, CircleHelp, CircleMinus, CirclePause, Compass, CornerDownRight, Ellipsis, Eye, GitMerge, GitPullRequestArrow, Info, Lightbulb,
   LoaderCircle, MessageSquareReply, Play, RefreshCw, TriangleAlert, Undo2, UserRoundCheck, type LucideIcon,
 } from 'lucide-react';
 import { useRunningTasks } from '../agents/RunningTasks';
 import { StoryButton, storyOf } from '../artifacts/StoryButton';
-import { StatePill, SubjectIcon } from '../assistant/Cards';
-import { IconButton } from '../cards/Card';
+import { ActionRow, ContextDrawer, StatePill, SubjectIcon, type Tone } from '../assistant/Cards';
 import { zoomReference } from '../githubReference';
 import { errorMessage } from '../errorMessage';
 import type { AgentReviewDto } from '../pulls/agent-review/contracts';
 import { reviewRunning, reviewStatus } from '../pulls/agent-review/model';
-import type { AgendaAction, AgendaDto, AgendaItemDto, AgendaTargetDto, EventReadDto, KeptLessonDto, PickReason, StoryLinkDto } from '../types';
+import type { AgendaAction, AgendaDto, AgendaItemDto, AgendaTargetDto, EventReadDto, KeptLessonDto, StoryLinkDto } from '../types';
 import { workspaceAgentTaskRoute, workspaceReviewTaskRoute } from '../workspaces/model';
 import { areaFolder, calendarFact, dayText, doneText, handled, pickKey, shortKey, showsToday, waitedText, type TodayScope } from './today';
 import type { TodayAgenda } from './useTodayAgenda';
 import { DoneCard, EffortTicks, StretchMarker, effortTip, showsAsCard, stretchOf, subjectOf } from './DoneCard';
-import { REASONS, ReasonTile, SizeMark } from './PickParts';
+import { REASONS } from './PickParts';
+import { useStoredPullRequest } from '../pulls/PullRequestStateIcon';
 import PicksSheet from './PicksSheet';
 import '../css/assistant.css';
 import '../css/today.css';
@@ -100,9 +100,10 @@ export function openTarget(target: AgendaTargetDto): void {
 }
 
 /**
- * Today's picks: a header with the day, the Key and "Why these", then each pick in the order it was first shown. An open pick is a card
- * with its reason, why, and one primary step; a pick done or set aside is one line where it stood, and an Up next sits under the pick it
- * followed. The list ends; when nothing is open it says All caught up.
+ * Today's picks: a header with the day, how many are handled and "Why these", then each pick in the order it was first shown. One open
+ * pick at a time is a card with its kind, why and steps; the other open ones are a line each that opens it, and handling the card opens
+ * the next. A pick done or set aside is one line where it stood, and an Up next sits under the pick it followed. The list ends; when
+ * nothing is open it says All caught up.
  */
 export default function TodayList({ today, scope, onOpen = openTarget, variant = 'section' }: {
   today: TodayAgenda;
@@ -112,8 +113,9 @@ export default function TodayList({ today, scope, onOpen = openTarget, variant =
   variant?: 'section' | 'card';
 }): React.JSX.Element | null {
   const { agenda, error, mark, gotIt, start, reload } = today;
-  const [key, setKey] = useState(false);
   const [sheet, setSheet] = useState(false);
+  // The pick the user opened; once it is handled, the first one still open takes its place.
+  const [current, setCurrent] = useState<string | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
   useEffect(() => {
     if (focused === null) return;
@@ -135,7 +137,9 @@ export default function TodayList({ today, scope, onOpen = openTarget, variant =
   const now = Date.now();
   const stretch = stretchOf(items, now);
   const next = items.find(item => item.status === 'open');
+  const shown = items.find(item => item.status === 'open' && item.ref === current) ?? next;
   const itemKey = (item: AgendaItemDto) => shortKey(pickKey(item.target, scope, item.where));
+  const point = (ref: string) => { setCurrent(ref); setFocused(ref); };
 
   return (
     <section className={`today today--${scope}${variant === 'card' ? ' today--card' : ''}`} aria-label="Today">
@@ -144,25 +148,28 @@ export default function TodayList({ today, scope, onOpen = openTarget, variant =
         <span className="today-head__date" title={calendar === null ? undefined : `${calendar.text === '' ? '' : `${calendar.text} booked · `}${calendar.title}`}>
           {dayText(agenda.day)}
         </span>
+        {items.length > 0 && <span className="today-progress" title={`${items.length - open} of ${items.length} handled`}>
+          <span className="today-progress__segments" aria-hidden="true">{items.map(item => <span key={item.ref} className={item.status === 'open' ? undefined : 'is-closed'} />)}</span>
+          {items.length - open}/{items.length}
+        </span>}
         <span className="today-head__spacer" />
         <span className="today-head__facts">
-          <KeyButton on={key} onToggle={() => setKey(value => !value)} />
           <button type="button" className="today-fact today-fact--button" aria-haspopup="dialog" title="How picks are chosen" onClick={() => setSheet(true)}>
             <CircleHelp size={13} aria-hidden="true" />Why these
           </button>
         </span>
       </div>
-      {stretch !== null && <StretchMarker stretch={stretch} next={next} keyOf={itemKey} onNext={() => { if (next !== undefined) setFocused(next.ref); }} />}
-      {key && <PicksKey />}
+      {stretch !== null && <StretchMarker stretch={stretch} next={next} keyOf={itemKey} onNext={() => { if (next !== undefined) point(next.ref); }} />}
       {error !== null && <div className="today-line" role="alert">{error}</div>}
       <div className="today-picks" role="list">
         {items.map(item => {
           const after = item.upNextOf === null ? undefined : byRef.get(item.upNextOf);
           return (
             <div key={item.ref} role="listitem" className="today-picks__item">
-              {item.status === 'open'
+              {item === shown
                 ? <PickCard item={item} scope={scope} now={now} after={after} focused={focused === item.ref} onOpen={onOpen} onMark={mark} onStart={start}
                   onGotIt={gotIt} read={agenda.reads[item.ref]} lesson={keptIn(agenda, item)} />
+                : item.status === 'open' ? <PickRow item={item} scope={scope} now={now} read={agenda.reads[item.ref]} onFocus={() => setCurrent(item.ref)} />
                 : showsAsCard(item, now) && item.finish !== null
                   ? <DoneCard item={item} finish={item.finish} keyText={pickKey(item.target, scope, item.where)} onLesson={reload}
                     lesson={agenda.lesson !== null && agenda.lesson.subject === subjectOf(item) ? agenda.lesson : undefined}
@@ -219,7 +226,6 @@ export function PickCard({ item, scope, now, after, label, lesson, read, focused
   // The review this card started, until the running list shows it.
   const [started, setStarted] = useState<string | null>(null);
   const tasks = useRunningTasks();
-  const reason = REASONS[item.reason];
   const key = pickKey(item.target, scope, item.where);
   const waited = item.reason === 'asked' && item.at !== null ? waitedText(item.at, now) : null;
   const starts = item.action === 'start' && STARTS.includes(item.target.kind);
@@ -277,6 +283,10 @@ export function PickCard({ item, scope, now, after, label, lesson, read, focused
     if (starts) run(() => onStart(item.ref));
     else open();
   };
+  const kind = pickKind(item);
+  const meta = [waited === null ? null : `waiting ${waited}`, item.size].filter(Boolean).join(' · ');
+  const running = rerunning ? 'Its checks are rerunning.' : item.running ?? null;
+  const why = read?.why ?? item.why;
   return (
     <div className={`today-pick${after === undefined && label === undefined ? '' : ' is-up-next'}`}>
       {label !== undefined && (
@@ -294,32 +304,23 @@ export function PickCard({ item, scope, now, after, label, lesson, read, focused
         </div>
       )}
       <div className={`assistant-card is-pick${item.reason === 'explore' ? ' is-explore' : ''}${working ? ' is-working' : ''}${focused ? ' is-opened' : ''}`} data-pick={item.ref}>
-        <ReasonTile reason={item.reason} running={task?.status === 'WAITING' ? undefined : working ? state : rerunning ? 'Its checks are rerunning.' : item.running} />
         <div className="assistant-card__main">
-          <button type="button" className="pick-open" title={item.title} onClick={open}><span className="assistant-card__verdict pick-title">{item.title}</span></button>
           <div className="assistant-card__line">
+            <span title={REASONS[item.reason].tip}><StatePill text={kind.text} tone={kind.tone} /></span>
+            {working ? <StatePill text={state} spinning />
+              : running !== null && <span title={running}><StatePill text="Running" tone="accent" spinning /></span>}
             <SubjectIcon subject={item.target} />
-            <div className="assistant-card__source" title={`${reason.label} · ${key}${item.area === null ? '' : ` · ${areaFolder(item.area)}`}`}>
-              {reason.label} · <button type="button" className="pick-number" onClick={open}>{key}</button>
-            </div>
+            <button type="button" className="pick-number" title={`${REASONS[item.reason].label} · ${key}${item.area === null ? '' : ` · ${areaFolder(item.area)}`}`}
+              onClick={open}>{key}</button>
+            <span className="assistant-card__side">
+              {meta !== '' && <span>{meta}</span>}
+              {item.target.kind === 'PULL' && repo !== null && number !== null
+                && <PullDiff repo={repo} number={number} workspaceId={workspaceId ?? undefined} accountId={item.target.accountId ?? undefined} />}
+            </span>
           </div>
-        </div>
-        <div className="assistant-card__side">
-          <span className="assistant-card__right">
-            {working && <StatePill text={state} />}
-            {waited !== null && <span className="pick-waited" title={`Waiting on you for ${waited}`}><Hourglass size={12} aria-hidden="true" />{waited}</span>}
-            {item.size !== null && <SizeMark size={item.size} />}
-          </span>
-        </div>
-        <div className="assistant-card__body pick-body">
-          {read !== undefined
-            ? (
-              <>
-                <div className="pick-why">{read.happening}</div>
-                <div className="pick-why is-reason">{read.why}</div>
-              </>
-            )
-            : item.why !== '' && <div className="pick-why">{item.why}</div>}
+          <button type="button" className="pick-open" title={item.title} onClick={open}><span className="assistant-card__verdict pick-title">{item.title}</span></button>
+          {why !== '' && <div className="pick-why">{why}</div>}
+          {read !== undefined && read.happening !== '' && <ContextDrawer label="What changed" text={read.happening} headline="" repository={repo ?? ''} />}
           {item.note != null && <div className="pick-note"><CirclePause size={12} aria-hidden="true" /><span>{item.note}</span></div>}
           {lesson !== undefined && (
             <div className="pick-lesson" title={`${lesson.text}\nkept${lesson.from === null ? '' : ` from ${lesson.from}`} · ${keptDay(lesson.at)}`}>
@@ -327,37 +328,69 @@ export function PickCard({ item, scope, now, after, label, lesson, read, focused
               <span className="pick-lesson__text">{lesson.text}</span>
             </div>
           )}
-          <div className="pick-actions">
+          {refusal !== null && <div className="pick-refusal" role="alert"><TriangleAlert size={12} aria-hidden="true" /><span>{refusal}</span></div>}
+        </div>
+        <ActionRow
+          start={<>
             <button type="button" className="assistant-button is-primary" disabled={starting || rerunning} onClick={primary}
               title={opensReview ? `Open the review task of ${key}` : reviews ? `Start a review task for ${key}` : `${ACTION_LABELS[action]} ${key}`}>
               {starting ? <LoaderCircle size={13} className="pick-spin" aria-hidden="true" /> : opensReview ? <ArrowUpRight size={13} aria-hidden="true" /> : <Primary size={13} aria-hidden="true" />}
               {opensReview ? 'Open review' : ACTION_LABELS[action]}
             </button>
             {(reviews || reruns) && (
-              <button type="button" className="assistant-button" title={`Open ${key}`} onClick={open}>
-                <ArrowUpRight size={13} aria-hidden="true" />Open PR
-              </button>
+              <button type="button" className="assistant-button" title={`Open ${key}`} onClick={open}>Open PR<ArrowUpRight size={13} aria-hidden="true" /></button>
             )}
+          </>}
+          end={<>
             {label === undefined && (
-              <button type="button" className="assistant-button" title="Set aside until tomorrow; it keeps its place" onClick={() => onMark(item.ref, 'TOMORROW')}>
-                <AlarmClock size={13} aria-hidden="true" />Tomorrow
-              </button>
+              <button type="button" className="assistant-text-button" title="Set aside until tomorrow; it keeps its place" onClick={() => onMark(item.ref, 'TOMORROW')}>Tomorrow</button>
             )}
             {onGotIt !== undefined && item.reason === 'asked' && (
-              <button type="button" className="assistant-button" title="Got it: clear it with no reward and no penalty, until something newer happens"
-                onClick={() => onGotIt(item.ref)}>
-                <Check size={13} aria-hidden="true" />Got it
-              </button>
+              <button type="button" className="assistant-button is-boxed" title="Got it: clear it with no reward and no penalty, until something newer happens"
+                onClick={() => onGotIt(item.ref)}>Got it</button>
             )}
-            <span className="assistant-spacer" />
-            <IconButton label="Less like this" title="Less like this: fewer picks like it from now on" onClick={() => onMark(item.ref, 'LESS')}>
-              <CircleMinus size={14} aria-hidden="true" />
-            </IconButton>
-          </div>
-          {refusal !== null && <div className="pick-refusal" role="alert"><TriangleAlert size={12} aria-hidden="true" /><span>{refusal}</span></div>}
-        </div>
+            <button type="button" className="assistant-text-button is-icon" aria-label="Less like this" title="Less like this: fewer picks like it from now on"
+              onClick={() => onMark(item.ref, 'LESS')}><Ellipsis size={15} aria-hidden="true" /></button>
+          </>} />
       </div>
     </div>
+  );
+}
+
+/** What kind of pick it is, as its badge: what an ask wants of the user, or else why it was picked. */
+function pickKind(item: AgendaItemDto): { text: string; tone: Tone } {
+  if (item.reason === 'asked') {
+    return item.action === 're_review' ? { text: 'Re-review', tone: 'success' } : item.action === 'review' ? { text: 'Review requested', tone: 'success' }
+      : { text: REASONS.asked.label, tone: 'purple' };
+  }
+  return { text: REASONS[item.reason].label, tone: item.reason === 'explore' ? 'muted' : 'accent' };
+}
+
+/** A pull request's size in lines, from its stored row: added in green, removed in red. */
+function PullDiff({ repo, number, workspaceId, accountId }: { repo: string; number: number; workspaceId?: string; accountId?: number }) {
+  const pull = useStoredPullRequest(repo, number, workspaceId, accountId);
+  if (pull === null || pull.additions + pull.deletions === 0) return null;
+  return <span className="pick-diff" title={`${pull.additions} added · ${pull.deletions} removed`}>
+    {pull.additions > 0 && <span className="is-added">+{compactCount(pull.additions)}</span>}
+    {pull.deletions > 0 && <span className="is-deleted">−{compactCount(pull.deletions)}</span>}
+  </span>;
+}
+
+const compactCount = (count: number): string => count < 10_000 ? String(count) : `${Math.round(count / 100) / 10}k`;
+
+/** An open pick that is not the one shown: a line with its title, kind and why, and how long it has waited; a click opens it. */
+function PickRow({ item, scope, now, read, onFocus }: { item: AgendaItemDto; scope: TodayScope; now: number; read?: EventReadDto; onFocus: () => void }) {
+  const key = pickKey(item.target, scope, item.where);
+  const why = read?.why ?? item.why;
+  const waited = item.reason === 'asked' && item.at !== null ? waitedText(item.at, now) : null;
+  return (
+    <button type="button" className="pick-row" data-pick={item.ref} title={item.title} onClick={onFocus}>
+      <span className="pick-row__main">
+        <span className="pick-row__title">{item.title}</span>
+        <span className="pick-row__sub">{[pickKind(item).text, key, why].filter(part => part !== '').join(' · ')}</span>
+      </span>
+      {waited !== null && <span className="pick-row__age" title={`Waiting on you for ${waited}`}>{waited}</span>}
+    </button>
   );
 }
 
@@ -427,27 +460,6 @@ function CaughtUp({ done, aside, empty }: { done: number; aside: number; empty: 
       {done > 0 && <span className="today-caught__fact" title={`${done} finished today`}><CircleCheck size={12} aria-hidden="true" />{done}</span>}
       {aside > 0 && <span className="today-caught__fact" title={`${aside} set aside`}><AlarmClock size={12} aria-hidden="true" />{aside}</span>}
       <span className="today-caught__rule" aria-hidden="true" />
-    </div>
-  );
-}
-
-/** What each mark means, once, so the picks need no sentences: the four reason tiles, the size squares, and the line icons. */
-function PicksKey() {
-  return (
-    <div className="pick-key" role="list" aria-label="Key for picks">
-      {(Object.keys(REASONS) as PickReason[]).map(reason => (
-        <span key={reason} role="listitem" className="pick-key__item" title={REASONS[reason].tip}>
-          <ReasonTile reason={reason} size={24} />{REASONS[reason].label}
-        </span>
-      ))}
-      <span role="listitem" className="pick-key__item" title="Square area grows with the size of the change">
-        {(['S', 'M', 'L', 'XL'] as const).map(size => <SizeMark key={size} size={size} />)}
-      </span>
-      <span role="listitem" className="pick-key__item" title="How long someone has waited on you"><Hourglass size={13} aria-hidden="true" />Waited</span>
-      <span role="listitem" className="pick-key__item" title="Set aside until tomorrow; it keeps its place"><AlarmClock size={13} aria-hidden="true" />Tomorrow</span>
-      <span role="listitem" className="pick-key__item" title="Fewer picks like this one; undo here or in How picks are chosen">
-        <CircleMinus size={13} aria-hidden="true" />Less like this
-      </span>
     </div>
   );
 }

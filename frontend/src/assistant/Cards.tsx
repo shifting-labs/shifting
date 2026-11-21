@@ -89,7 +89,7 @@ export function NoticeSubject({ notice }: { notice: AppNotice }) {
 /** Where a card sits in Results or Decision, as its `data-strip` names it. */
 export type Strip = 'decide' | 'next' | 'fyi' | 'failed';
 
-export type Tone = 'accent' | 'warn' | 'danger' | 'success' | 'muted';
+export type Tone = 'accent' | 'warn' | 'danger' | 'success' | 'muted' | 'purple';
 
 /**
  * One card of the Assistant, its content the full width: a line led by its kind as a tinted badge and what it is about, its age or
