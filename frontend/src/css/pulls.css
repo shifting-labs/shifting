@@ -912,8 +912,10 @@
 .lrc__chip { border: 1px solid var(--lrc-chip-border); border-radius: 12px; background: var(--surface-canvas); color: var(--lrc-chip); padding: 1px 8px; font-weight: 500; }
 .lrc.is-local .lrc__chip { font-weight: 600; }
 /* Agent findings and your private threads on code share one compact frame: a quiet header row and small actions. */
-.lrc.is-compact { --lrc-bar: light-dark(#f6f8fa, var(--dark-subtle)); --lrc-icon: var(--fg-muted); --lrc-rule: light-dark(#eef0f2, var(--dark-border-muted)); --lrc-hover: light-dark(#eef1f4, var(--dark-subtle)); --lrc-chip: var(--fg-muted); --lrc-chip-border: var(--line-default); border-radius: 8px; }
-.lrc.is-compact > .lrc__head { min-height: 32px; gap: 8px; padding: 5px 8px 5px 6px; }
+.lrc.is-compact { --lrc-bar: light-dark(#f6f8fa, var(--dark-subtle)); --lrc-icon: var(--fg-muted); --lrc-rule: light-dark(#eef0f2, var(--dark-border-muted)); --lrc-hover: light-dark(#eef1f4, var(--dark-subtle)); --lrc-chip: var(--fg-muted); --lrc-chip-border: var(--line-default); }
+/* Resolved threads, on every surface, keep their tone but take the compact header, so a folded one is a single slim row. */
+.lrc:is(.is-compact, [data-review-closed]) { border-radius: 8px; }
+.lrc:is(.is-compact, [data-review-closed]) > .lrc__head { min-height: 32px; gap: 8px; padding: 5px 8px 5px 6px; }
 .lrc.is-compact .lrc__chip { font-weight: 400; }
 .lrc.is-compact > .lrc__foot { min-height: 0; gap: 2px; padding: 5px 8px; }
 .lrc.is-compact > .lrc__foot > :is(.lrc__ask, .lrc__action) { padding: 4px 8px; font-size: 12px; font-weight: 400; }

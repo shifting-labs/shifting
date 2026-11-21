@@ -689,6 +689,13 @@ async function sharedCardLayout(): Promise<void> {
       <LocalReviewThreadCard thread={thread} showCode={false} onReply={noAction} onResolve={noAction} onRetry={noAction} />
       <PendingReviewCard comment={{ path: thread.path, side: 'RIGHT', line: 2, startLine: null, startSide: null, commitId: null, body: thread.messages[0].body }}
         repository={thread.repo} editBody={null} onEdit={() => {}} onSave={() => {}} onDiscard={() => {}} />
+      <div className="resolved-card">
+        <ReviewThreadCard title={<span className="lrc__title">{thread.path}:R2</span>} resolved controls={null}>
+          <ReviewThreadMessage timestamp={thread.createdAt} author={<strong>You</strong>}>
+            <MarkdownBody body={thread.messages[0].body} />
+          </ReviewThreadMessage>
+        </ReviewThreadCard>
+      </div>
     </>));
     for (const width of [900, 360]) {
       host.style.width = `${width}px`;
@@ -708,6 +715,9 @@ async function sharedCardLayout(): Promise<void> {
       assert(frame(cards[1]) === frame(finding) && frame(cards[1]) !== frame(cards[0])
         && look([cards[1].querySelector('.lrc__foot')]) === look([finding.querySelector('.lrc__foot')]),
       'Private threads on code must share the compact frame and actions of agent findings');
+      const resolved = fixtureElement<HTMLDetailsElement>('.resolved-card > details', host, 'A resolved GitHub thread must render');
+      assert(!resolved.open && frame(resolved) === frame(finding) && getComputedStyle(resolved.querySelector('.lrc__head') ?? resolved).minHeight === '32px',
+        'Resolved threads must fold to the compact header');
       for (const card of cards) {
         assert(card.scrollWidth <= card.clientWidth + 1, 'Review cards must fit narrow panes');
         card.querySelector('summary')?.click(); await settle();
