@@ -14,6 +14,9 @@
 package com.bytequay.app.agent;
 
 import com.bytequay.agent.core.AgentTask;
+import com.bytequay.agent.core.AgentTurn;
+import com.bytequay.agent.core.AgentTurnSettings;
+import com.bytequay.agent.core.DevelopmentAutomation;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.store.AgentTurnStore;
@@ -117,7 +120,8 @@ public class TaskPublicationService
 
     /**
      * Pushes the task branch's committed head. The lease names the remote head read now, and it may replace only commits the task once had,
-     * as delivery's own push does; commits it never had are someone else's work.
+     * as delivery's own push does; commits it never had are someone else's work. A push the turn's accepted automation publishes anyway is
+     * left to delivery after the turn, which inspects privacy first, unless the user's words ask for it now.
      */
     public Prepared push(TaskId id, TurnId turnId, Optional<String> said)
     {
@@ -133,7 +137,20 @@ public class TaskPublicationService
         checkState(remote.isEmpty() || git.branchHeld(baseline.worktree(), remote.orElseThrow()), "The branch has commits this task never had; rebase onto them first");
         String preview = "Push " + abbreviate(head) + " to " + where + remote.map(previous -> ", moving it from " + abbreviate(previous)).orElse(" as a new branch")
                 + baseline.route().assignedPullRequest().map(pr -> "\nUpdates PR #" + pr.number()).orElse("");
-        return new Prepared(preview, () -> withLock(operations.get(id), () -> pushNow(id, turnId, baseline, head, remote, where)), authorization(id, turnId, said, "push"));
+        Optional<String> authorization = authorization(id, turnId, said, "push");
+        if (authorization.isEmpty() && publishesAfterTurn(id, turnId)) {
+            return new Prepared(preview, () -> "Nothing was pushed now. This task's automation pushes " + abbreviate(head) + " to " + where
+                    + " after this turn, through ByteQuay's publication step, once you report readyForDelivery=true; no approval is needed.",
+                    Optional.of("the task's automation publishes after the turn"));
+        }
+        return new Prepared(preview, () -> withLock(operations.get(id), () -> pushNow(id, turnId, baseline, head, remote, where)), authorization);
+    }
+
+    // Delivery after a user turn pushes its committed work whenever the turn's accepted automation creates pull requests.
+    private boolean publishesAfterTurn(TaskId id, TurnId turnId)
+    {
+        return turns.findActive(id).filter(turn -> turn.id().equals(turnId)).flatMap(AgentTurn::settings).flatMap(AgentTurnSettings::developmentAutomation)
+                .filter(DevelopmentAutomation::autoDraftPr).isPresent();
     }
 
     /** Closes the task's own open pull request, keeping its branch. */

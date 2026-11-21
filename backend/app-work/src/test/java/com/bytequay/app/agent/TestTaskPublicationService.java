@@ -20,6 +20,8 @@ import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskDefaults;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnSettings;
+import com.bytequay.agent.core.AutomationLevel;
+import com.bytequay.agent.core.DevelopmentAutomation;
 import com.bytequay.agent.core.EventId;
 import com.bytequay.agent.core.QueuedAgentInput;
 import com.bytequay.agent.core.RepositoryIdentity;
@@ -283,6 +285,26 @@ class TestTaskPublicationService
         assertThat(service.push(id, turn.id(), Optional.of("push it")).authorization()).contains("the user asked: “push it”");
         assertThat(service.close(id, turn.id(), Optional.of("close the PR")).authorization()).contains("the user asked: “close the PR”");
         assertThat(service.close(id, turn.id(), Optional.of("push it")).authorization()).isEmpty();
+    }
+
+    @Test
+    void leavesAPushTheTurnPublishesAnywayToDelivery()
+    {
+        AgentTurnSettings publishing = new AgentTurnSettings(Optional.of("model"), Optional.empty(), AgentPermissionPolicy.AUTO, Duration.ofMinutes(10),
+                ImmutableList.of(), Optional.empty(), Optional.of(new DevelopmentAutomation(true, AutomationLevel.CI_FIX, Optional.empty())));
+        AgentTurn rebase = AgentTurn.accepted(TurnId.random(), id, "rebase-request", publishing, Instant.EPOCH)
+                .markDeliveryStarted(Instant.EPOCH).running(new ProviderTurnRef("provider"), Optional.empty());
+        when(turns.findActive(id)).thenReturn(Optional.of(rebase));
+        remoteHead = Optional.of(OLD);
+        when(git.branchHeld(worktree, OLD)).thenReturn(true);
+        Prepared prepared = service.push(id, rebase.id(), Optional.of("yes, rebase it"));
+        assertThat(prepared.authorization()).isPresent();
+        assertThat(prepared.execute().get()).startsWith("Nothing was pushed now").contains("after this turn", "readyForDelivery=true");
+        verify(git, never()).pushDevelopmentHead(any(), any(), any(), any());
+
+        when(words.authorize(id, rebase.id(), Optional.of("push it"), "push")).thenReturn(Optional.of("push it"));
+        service.push(id, rebase.id(), Optional.of("push it")).execute().get();
+        verify(git).pushDevelopmentHead(eq(worktree), any(), eq(HEAD), eq(Optional.of(OLD)));
     }
 
     @Test

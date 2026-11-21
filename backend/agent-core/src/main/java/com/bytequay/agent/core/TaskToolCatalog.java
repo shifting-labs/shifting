@@ -205,7 +205,8 @@ public final class TaskToolCatalog
     private static final String REPLACEMENT_ARGUMENTS =
             "replace_task_pull_request requires a non-empty branch of at most 255 characters, and optionally the user's words";
     private static final String PUSH_DESCRIPTION = "Push this task's committed branch with ByteQuay's credentials. "
-            + "Runs at once on the user's own words in this turn, else waits for an in-app Allow once / Deny approval; root agent only";
+            + "Runs at once on the user's own words in this turn; when the task's automation publishes pull requests, ByteQuay pushes after the turn "
+            + "instead of asking; else waits for an in-app Allow once / Deny approval; root agent only";
     private static final String CLOSE_DESCRIPTION = "Close this task's own open pull request, keeping its branch. "
             + "Runs at once on the user's own words in this turn, else waits for an in-app Allow once / Deny approval; root agent only";
     private static final String WORDS_SCHEMA = json(ToolSchemas.object(ImmutableMap.of("words", WORDS)));

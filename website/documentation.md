@@ -831,7 +831,9 @@ is needed.
 
 Ask the agent to push the task's branch or close its PR, and ByteQuay does it
 with your account, so you never run a command yourself. When your message in
-that turn says push or close, it runs at once; otherwise a **Push task branch**
+that turn says push or close, it runs at once. When the task's automation
+includes **Auto-Draft PR**, a push never asks: ByteQuay pushes after the turn,
+the same way it publishes any draft PR. Otherwise a **Push task branch**
 or **Close task pull request** card asks first. A push sends only committed work
 and stops if the branch has commits the task never had. Closing keeps the
 branch.

@@ -933,7 +933,9 @@ Agent tools never receive hosting credentials, so the same turns push the task
 branch and close the task's own pull request through task-scoped tools rather
 than handing commands to the user. Each action is prepared with what it will
 write and runs on the user's own words in that turn that name it, or else after a
-one-shot approval. Words count only when they appear in a message the user sent
+one-shot approval. A push that the turn's accepted automation publishes anyway
+needs neither: delivery makes it after the turn, behind its privacy inspection.
+Words count only when they appear in a message the user sent
 in the active turn and that message does not say not to; turns the application
 started, review-fix turns, and the first turn of a task whose message wraps an
 issue's, ticket's or pull request's text never authorize by words. A push sends
