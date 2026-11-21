@@ -548,6 +548,25 @@ final class CompanionSyncService {
     } catch {}
   }
 
+  /// The task reads behind alerts that arrived, asked for as reads someone waits on and checked every `every` until the Mac
+  /// answers or `deadline` passes, so a tap shows the whole card at once. Run after the refresh that read the alerts' Macs.
+  func loadAlertReads(_ alerts: [(macID: UUID, alertID: String)], store: AppStore, until deadline: ContinuousClock.Instant,
+                      every: Duration = .seconds(2)) async
+  {
+    var waiting = alerts.compactMap { alert in
+      snapshots[alert.macID].flatMap { PhoneAlerts.task(alertID: alert.alertID, in: $0.snapshot) }
+        .map { ReadAddress(macID: alert.macID, query: .task(workspaceID: $0.workspaceID, taskID: $0.taskID)) }
+    }
+    while !Task.isCancelled {
+      for address in waiting {
+        await load(address.query, macID: address.macID, store: store)
+      }
+      waiting = waiting.filter { reads.state($0.query, macID: $0.macID).isWaiting }
+      guard !waiting.isEmpty, ContinuousClock.now + every < deadline else { return }
+      try? await Task.sleep(for: every)
+    }
+  }
+
   /// Pull requests come from GitHub or GitLab with this iPhone's own sign-in; the Mac's catalog supplies only the binding.
   /// A host's refusal of a sign-in a Mac handed over asks that Mac for it again, then reads once more; `renewed` marks that
   /// second read, so a refusal of the new sign-in stands.

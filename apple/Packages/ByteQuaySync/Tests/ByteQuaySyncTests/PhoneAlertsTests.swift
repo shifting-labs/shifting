@@ -64,6 +64,17 @@ private func run(_ status: SnapshotProjection.Task.Status, startedAt: Int64 = no
   #expect(PhoneAlerts.alerts(in: failedAgain, previous: after, now: now).map(\.kind) == [.stopped])
 }
 
+@Test func eachAlertNamesTheTaskItsCardReads() throws {
+  let waiting = try decision(at: now - 1000)
+  let done = try result()
+  let projection = try SnapshotProjection(tasks: [run(.stopped)], truncated: false, attention: [waiting, done])
+  let alerts = try PhoneAlerts.alerts(in: projection, previous: SnapshotProjection(tasks: [], truncated: false, attention: []), now: now)
+  #expect(alerts.map(\.kind) == [.decision, .result, .stopped])
+  #expect(alerts.compactMap { PhoneAlerts.task(alertID: $0.id.uppercased(), in: projection)?.taskID } == [task, done.taskID, task])
+  #expect(try PhoneAlerts.task(alertID: waiting.id, in: SnapshotProjection(tasks: [], truncated: false, attention: [])) == nil)
+  #expect(PhoneAlerts.task(alertID: "result-\(waiting.id)", in: projection) == nil)
+}
+
 @Test func alertRecordsNameOnlyTheMacAndKindAndExpire() {
   let mac = UUID()
   let alert = PhoneAlerts.Alert(id: UUID().uuidString.lowercased(), kind: .decision, label: "Approval", expiresAt: now)

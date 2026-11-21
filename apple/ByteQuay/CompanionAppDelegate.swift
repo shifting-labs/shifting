@@ -47,9 +47,21 @@ final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
     #endif
   }
 
+  /// Alerts whose task reads the running or next push refresh loads once it has read their Macs.
+  private var arrivedAlerts: [(macID: UUID, alertID: String)] = []
+
   lazy var background = CompanionBackgroundRefresh { [weak self] in
     guard let self else { return .noData }
-    return await sync.refreshAfterCurrent(store: store)
+    // Inside the refresh's 20 seconds, so the wake reports what the refresh found.
+    let deadline = ContinuousClock.now + .seconds(17)
+    let result = await sync.refreshAfterCurrent(store: store)
+    let alerts = arrivedAlerts
+    arrivedAlerts = []
+    // A read is signed with this iPhone's key, which opens only while the phone is unlocked; a locked phone's card reads on the tap.
+    if UIApplication.shared.isProtectedDataAvailable {
+      await sync.loadAlertReads(alerts, store: store, until: deadline)
+    }
+    return result
   }
 
   private var accountChanges: AnyCancellable?
@@ -86,13 +98,16 @@ final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
   func application(_: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
                    fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void)
   {
-    // An alert's arrival also wakes the app, which fetches the Mac it names first, so a tap shows its snapshot at once.
+    // An alert's arrival also wakes the app, which fetches the Mac it names first and then the alert's task, so a tap shows its card at once.
     let alert = PhoneAlerts.alert(fromNotification: userInfo)
     guard sync.isEnabled, !store.isPreview, alert != nil || CloudKitConnection.acceptsChangeNotification(userInfo, client: .phone) else {
       completionHandler(.noData)
       return
     }
-    sync.urgentMacID = alert?.macID ?? sync.urgentMacID
+    if let alert {
+      sync.urgentMacID = alert.macID
+      arrivedAlerts.append(alert)
+    }
     background.receive(completion: completionHandler)
   }
 
@@ -110,9 +125,11 @@ final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
     guard !store.isPreview else { return }
     store.selectedMacID = macID
     store.openAlert = alert
-    // Not here yet, as when the app was open or its wake was skipped: that Mac is read first, now or after the running refresh.
-    if store.attentionNow[macID]?.contains(where: { $0.id.lowercased() == alert }) != true {
+    // Not here yet, as when the app was open or its wake was skipped: that Mac is read first, now or after the running refresh,
+    // then the alert's task.
+    if sync.snapshots[macID].flatMap({ PhoneAlerts.task(alertID: alert, in: $0.snapshot) }) == nil {
       sync.urgentMacID = macID
+      arrivedAlerts.append((macID, alert))
       background.receive { _ in }
     }
   }

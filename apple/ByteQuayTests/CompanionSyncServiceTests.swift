@@ -801,6 +801,47 @@ struct CompanionSyncServiceTests {
     #expect(store.tasks.count == 2 && service.urgentMacID == nil)
     #expect(await first.cloud.batches.suffix(2) == [keys(second.mac.id, secondClaim.invitationID), keys(first.mac.id, firstClaim.invitationID)])
   }
+
+  @Test func anArrivedAlertsTaskReadIsAnsweredAndShowsFromTheSavedCopyAfterARelaunch() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    let (decision, query) = try await fixture.publishDecision(service, store: store)
+    let mac = fixture.mac.id
+    let answer = Task { try await fixture.answer(query) }
+    let start = ContinuousClock.now
+    await service.loadAlertReads([(mac, decision.uppercased())], store: store, until: start + .seconds(5), every: .milliseconds(50))
+    try await answer.value
+    #expect(ContinuousClock.now - start < .seconds(5))
+    #expect(service.reads.state(query, macID: mac).data != nil && !service.reads.state(query, macID: mac).isWaiting)
+    // The app ended before the tap: the saved answer shows with no new iCloud read.
+    let relaunched = fixture.service()
+    let reopened = fixture.store()
+    try relaunched.showSaved(store: reopened, phone: fixture.phone.publicIdentity)
+    let reads = await fixture.cloud.readCount
+    relaunched.showSavedRead(query, macID: mac, store: reopened)
+    #expect(relaunched.reads.state(query, macID: mac).data != nil)
+    #expect(await fixture.cloud.readCount == reads)
+  }
+
+  @Test func anAlertsUnansweredReadEndsAtItsDeadlineAndAnUnknownAlertReadsNothing() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    let (decision, query) = try await fixture.publishDecision(service, store: store)
+    let mac = fixture.mac.id
+    let writes = await fixture.cloud.writeCount
+    await service.loadAlertReads([(mac, "result-\(decision)"), (UUID(), decision)], store: store, until: .now + .seconds(5))
+    #expect(await fixture.cloud.writeCount == writes)
+    let start = ContinuousClock.now
+    await service.loadAlertReads([(mac, decision)], store: store, until: start + .milliseconds(300), every: .milliseconds(50))
+    #expect(ContinuousClock.now - start < .seconds(1))
+    let state = service.reads.state(query, macID: mac)
+    #expect(state.isWaiting && state.data == nil)
+    #expect(await fixture.cloud.writtenKinds.suffix(1) == [.readInterest])
+  }
 }
 
 final class PairingCodeRenderTests: XCTestCase {
@@ -882,11 +923,48 @@ private struct SyncFixture {
     await cloud.set(document)
   }
 
-  func snapshot(publishedAt: Int64, title: String, attention: [SnapshotProjection.Attention] = []) async throws {
+  /// Pairs `service` and publishes a snapshot with one pending approval: the alert's id and the task read its card needs.
+  func publishDecision(_ service: CompanionSyncService, store: AppStore) async throws -> (alertID: String, read: ReadQuery) {
+    let id = UUID().uuidString.lowercased()
+    let task = UUID().uuidString.lowercased()
+    let decision = try SnapshotProjection.Attention(id: id, kind: .decision, workspaceID: "workspace-1", taskID: task, turnID: UUID().uuidString,
+                                                    decisionID: id, title: "Allow a command", occurredAt: now, revision: 0, status: .pending,
+                                                    expiresAt: now + 300_000 + 7 * 86_400_000, deadline: now + 300_000, ask: .approval)
+    let claim = try await pair(service, store: store)
+    try await publish(claim: claim)
+    try await snapshot(publishedAt: now, title: "Sample task", attention: [decision], lifetime: 8 * 86_400_000)
+    await service.refresh(store: store, receiveOnly: true)
+    return (id, .task(workspaceID: "workspace-1", taskID: task))
+  }
+
+  /// The Mac's answer to this iPhone's read interest for a task, once the interest is in iCloud.
+  func answer(_ query: ReadQuery) async throws {
+    let key = try CloudDocument.key(.readInterest, id: query.cacheID(accountScope: scope, macID: mac.id, phoneID: phone.id))
+    var stored = await cloud.stored(key)
+    while stored == nil {
+      try await Task.sleep(for: .milliseconds(10))
+      stored = await cloud.stored(key)
+    }
+    let interest = try ReadInterest.decode(SignedPayload.decode(#require(stored).payload).payload)
+    guard case let .task(workspaceID, taskID) = query else { throw PairingError.invalidData }
+    let data = try JSONSerialization.data(withJSONObject: [
+      "version": 1, "generatedAt": now, "workspaceID": workspaceID, "taskID": taskID, "title": "Task", "repository": "sample/app", "agent": "Codex",
+      "state": "OPEN", "taskVersion": 1, "interactive": true, "followUpAvailability": "available", "updatedAt": now, "currentTurn": NSNull(),
+      "latestResult": NSNull(), "queuedInputs": [], "queueTruncated": false, "subagents": [], "subagentsTruncated": false, "decisions": [],
+      "decisionsUnavailable": false, "truncated": false,
+    ])
+    let projection = try ReadProjection(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0),
+                                        interest: interest, generatedAt: Int64(Date.now.timeIntervalSince1970 * 1000), status: .ok, data: data)
+    try await cloud.set(CloudDocument(key: CloudDocument.key(.readProjection, id: interest.cacheID), kind: .readProjection, macID: mac.id,
+                                      expiresAt: Date(timeIntervalSince1970: Double(projection.expiresAt) / 1000),
+                                      payload: mac.sign(payload: projection.encoded(), purpose: .readProjection).encoded()))
+  }
+
+  func snapshot(publishedAt: Int64, title: String, attention: [SnapshotProjection.Attention] = [], lifetime: Int64 = 86_400_000) async throws {
     let task = try SnapshotProjection.Task(id: "task-1", workspaceID: "workspace-1", title: title, repository: "sample/app",
                                            kind: .task, targetID: "target-1", status: .running, startedAt: now - 1000, agent: "Codex")
     let value = try MacSnapshot(source: SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), macID: mac.id, accountScope: scope, macName: "Test Mac", publishedAt: publishedAt,
-                                expiresAt: publishedAt + 86_400_000, snapshot: SnapshotProjection(tasks: [task], truncated: false, attention: attention))
+                                expiresAt: publishedAt + lifetime, snapshot: SnapshotProjection(tasks: [task], truncated: false, attention: attention))
     let signed = try mac.sign(payload: value.encoded(), purpose: .macSnapshot)
     let document = try CloudDocument(key: CloudDocument.key(.macSnapshot, id: mac.id), kind: .macSnapshot, macID: mac.id,
                                      expiresAt: Date(timeIntervalSince1970: Double(value.expiresAt) / 1000), retainWhileActive: true, payload: signed.encoded())
@@ -961,6 +1039,11 @@ private actor TestCompanionCloud: CompanionCloud {
 
   func remove(_ key: String) {
     documents.removeValue(forKey: key)
+  }
+
+  /// What a key holds, without counting as this iPhone's read.
+  func stored(_ key: String) -> CloudDocument? {
+    documents[key]
   }
 
   func pauseNextRead() {

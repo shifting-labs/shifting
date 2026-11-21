@@ -73,6 +73,15 @@ public enum PhoneAlerts {
     return alerts
   }
 
+  /// The task an alert's card reads, named as `alerts(in:previous:now:)` names its alert; nil until the snapshot holds it.
+  public static func task(alertID: String, in projection: SnapshotProjection) -> (workspaceID: String, taskID: String)? {
+    let id = alertID.lowercased()
+    if let item = projection.attention.first(where: { ($0.kind == .decision ? $0.id : "result-\($0.id)").lowercased() == id }) {
+      return (item.workspaceID, item.taskID)
+    }
+    return projection.tasks.first { stopKey($0).map { "stopped-\($0)".lowercased() } == id }.map { ($0.workspaceID, $0.id) }
+  }
+
   /// A stopped or failed run, once per run of the task.
   private static func stopKey(_ task: SnapshotProjection.Task) -> String? {
     [.stopped, .failed].contains(task.status) ? "\(task.id)-\(task.startedAt)" : nil
