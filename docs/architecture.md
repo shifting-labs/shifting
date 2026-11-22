@@ -130,6 +130,7 @@ flowchart LR
     PHONE <-->|Phone's own sign-in| HOST[GitHub or GitLab]
     CLOUD <--> A[Mac A native CloudKit transport]
     CLOUD <--> B[Mac B native CloudKit transport]
+    PHONE <-.->|Same Wi-Fi, app open| A
     A <--> EA[Mac A Electron main]
     B <--> EB[Mac B Electron main]
     EA <-->|Authenticated localhost| AA[Mac A application services]
@@ -326,6 +327,21 @@ notifications. A lost cursor rebuilds the bounded projection. CloudKit can delay
 or throttle delivery, so neither live streaming nor a fixed response time is
 promised. Missing or evicted detail is distinguished from a failed fetch and can
 be requested from the owning Mac while its source remains available.
+
+While the iPhone app is open on the same network as a paired Mac, the phone can
+also reach that Mac's native transport directly. The transport listens only
+while iPhone access is on and a phone is paired, accepts TLS 1.3 from the local
+network only, and advertises a `_bytequay._tcp` service whose name is random and
+whose TXT record holds only a short hash of the Mac's ID. The link carries the
+same signed requests, reads, receipts, and projections as CloudKit and adds no
+authority. The phone signs a hello with its pairing key over the Mac's challenge,
+both device IDs, and the TLS certificate's hash; the Mac answers with a welcome
+signed by its pairing key over the phone's nonce and the same hash, so a relay
+in between is refused by both sides. A request keeps its ID on both paths, so
+one that arrives by the link and by CloudKit is admitted once. CloudKit stays
+the record and the fallback: receipts are still published there, the phone uses
+it whenever the link is missing or slow, and notifications and a closed app use
+CloudKit only.
 
 A remote request separates local unsent input, a successful cloud submission,
 Mac acceptance, and an eventual result or uncertain outcome. The Mac persists

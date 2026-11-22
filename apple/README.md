@@ -234,6 +234,28 @@ between bounded catch-up rounds and processes received requests between them;
 it stops continuation on failure, throttling, shutdown, or a full inbox. A
 `retryAfterSeconds` value preserves the service's cooldown across helper calls.
 
+While iPhone access is on and a phone is paired, the helper also serves a
+same-Wi-Fi link: TLS 1.3 accepted from the local network only, advertised as
+`_bytequay._tcp` under a random name whose TXT record holds only a short hash of
+the Mac's ID. Its TLS key and self-signed certificate live in the helper's
+Keychain and are removed when iPhone access is turned off. A new connection gets
+a challenge. The phone's hello, signed with its pairing key over that nonce,
+both IDs, and the certificate's hash, must name an active grant; the helper
+answers with a welcome signed by this Mac's pairing key over the phone's nonce
+and the same hash. Three failed hellos pause new links for a minute. A frame is
+at most 16 KiB before the hello and 4 MiB after it.
+
+Requests and reads that arrive by the link raise a
+`{"version":1,"event":"linkChanged"}` hint. Electron then calls `linkInbox`,
+which returns them checked against the account the last iCloud turn confirmed,
+without calling iCloud. Receipts go through `linkReceipts` before
+`publishReceipts`, and a read is answered through `linkReadResult` when iCloud
+already holds its source. The link operations run beside an iCloud turn and
+ignore its cooldown; iCloud stays the record, so receipts still publish there.
+On a signed build, `ByteQuayMacHelper --check-link` makes the link identity and
+completes one TLS 1.3 round trip with it over loopback; an identity it made is
+removed again.
+
 ## Push and background refresh
 
 Each native app registers a silent subscription for document changes in the

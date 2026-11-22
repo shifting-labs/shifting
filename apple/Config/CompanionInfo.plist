@@ -6,5 +6,11 @@
 	<string>$(BYTEQUAY_CLOUDKIT_ENABLED)</string>
 	<key>ByteQuayCloudKitEnvironment</key>
 	<string>$(BYTEQUAY_CLOUDKIT_ENVIRONMENT)</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_bytequay._tcp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>ByteQuay answers your paired iPhone directly on this network, faster than iCloud.</string>
 </dict>
 </plist>

@@ -133,6 +133,8 @@ export class CompanionHost {
   private continuation?: ReturnType<typeof setTimeout>;
   private hinted = false;
   private synchronizing: Promise<void> | null = null;
+  private linkHinted = false;
+  private linking: Promise<void> | null = null;
   private mutations: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly host: Host, now: () => number = () => performance.now()) {
@@ -161,6 +163,37 @@ export class CompanionHost {
     if (this.timer === undefined || this.stopped || this.suspended || !this.state?.enabled && !this.cleanupPending) return;
     this.hinted = true;
     if (this.synchronizing === null) this.scheduleRefresh(this.generation);
+  }
+
+  /** The link brought a request or read: taken at once, beside any iCloud turn, without calling iCloud. */
+  linkHint(): void {
+    if (this.timer === undefined || this.stopped || this.suspended || !this.state?.enabled) return;
+    this.linkHinted = true;
+    if (this.linking === null) void this.exchangeLink();
+  }
+
+  private exchangeLink(): Promise<void> {
+    this.linkHinted = false;
+    const generation = this.generation;
+    const run = async () => {
+      const state = parseState(await this.host.backend('/state'));
+      if (!this.current(generation)) return;
+      this.receive(state);
+      if (this.activeState(generation) === null) return;
+      const reply = await this.host.helper.request('linkInbox', { state });
+      if (!this.current(generation)) return;
+      const admitted = signedRequests(reply.requests).length > 0;
+      await this.exchangeRequests(generation, reply.requests, true);
+      await this.exchangeLinkReads(generation, reply.readRequests);
+      // Receipts still go to iCloud, the record, on the turn this starts.
+      if (admitted) this.refreshHint();
+    };
+    // A failed link turn changes nothing on screen: the phone falls back to iCloud, which the next turn reads.
+    this.linking = run().catch(() => undefined).finally(() => {
+      this.linking = null;
+      if (this.linkHinted && this.current(generation)) void this.exchangeLink();
+    });
+    return this.linking;
   }
 
   private scheduleRefresh(generation: number): void {
@@ -347,7 +380,8 @@ export class CompanionHost {
     return this.current(generation) && !this.suspended && this.state?.enabled && this.state.grants.some(grant => grant.status === 'active') ? this.state : null;
   }
 
-  private async exchangeRequests(generation: number, requests: unknown): Promise<string | null> {
+  /** With `linkOnly`, receipts go only to the linked phone; the iCloud turn publishes and acknowledges them. */
+  private async exchangeRequests(generation: number, requests: unknown, linkOnly = false): Promise<string | null> {
     if (this.activeState(generation) === null) return null;
     let message: string | null = null;
     for (const request of signedRequests(requests)) {
@@ -360,6 +394,12 @@ export class CompanionHost {
     const state = this.activeState(generation);
     if (state === null) return null;
     const receipts = requestReceipts(feed, state);
+    if (receipts.length > 0) {
+      // First to a phone on the link, which shows them at once; that lane is best effort, and iCloud below stays the record.
+      try { await this.host.helper.request('linkReceipts', { state, receipts: receipts.slice(0, 32) }); }
+      catch { /* iCloud carries them */ }
+    }
+    if (linkOnly) return message;
     // Small batches stay well inside the helper timeout; a timeout would otherwise discard every finished receipt in the call.
     for (let start = 0; start < receipts.length; start += 4) {
       const batch = receipts.slice(start, start + 4);
@@ -402,17 +442,7 @@ export class CompanionHost {
     const source = await this.exchangeSources(generation);
     if (source === null || this.activeState(generation) === null) return false;
     const answered = await Promise.allSettled(reads.map(async read => {
-      let result: { status: 'ok'; data: string } | { status: 'unavailable' | 'failed'; message: string };
-      try {
-        const data = await this.host.backend(readRoute(read.query));
-        const shown = read.query.kind === 'catalog' ? { ...object(data), mac: await this.host.mac() } : data;
-        result = { status: 'ok', data: readProjection(read.query, shown) };
-      }
-      catch (failure) {
-        result = failure instanceof BackendHttpError && [404, 409].includes(failure.status) && failure.code === 'COMPANION_READ_UNAVAILABLE'
-          ? { status: 'unavailable', message: 'This view is unavailable in its current Mac and repository scope.' }
-          : { status: 'failed', message: 'This view could not be refreshed. The last received data may still be available.' };
-      }
+      const result = await this.answer(read);
       const state = this.activeState(generation);
       if (state === null) return false;
       const reply = await this.host.helper.request('publishReadResult', { state, request: read.request, ...result, source });
@@ -422,6 +452,36 @@ export class CompanionHost {
     const failure = answered.find(outcome => outcome.status === 'rejected');
     if (failure !== undefined) throw failure.reason;
     return answered.some(outcome => outcome.status === 'fulfilled' && outcome.value);
+  }
+
+  /** The link's reads, answered against the source iCloud already holds; a newer one waits for the iCloud turn. */
+  private async exchangeLinkReads(generation: number, requests: unknown): Promise<void> {
+    const reads = readRequests(requests);
+    let state = this.activeState(generation);
+    if (reads.length === 0 || state === null) return;
+    const sources = sourceFeed(await this.host.backend('/sources'), state);
+    if (sources.pending.length > 0 || sources.checkpoint === null || !sameSource(sources.current, sources.checkpoint.source)) {
+      this.refreshHint();
+      return;
+    }
+    await Promise.allSettled(reads.map(async read => {
+      const result = await this.answer(read);
+      state = this.activeState(generation);
+      if (state !== null) await this.host.helper.request('linkReadResult', { state, request: read.request, ...result, source: sources.current });
+    }));
+  }
+
+  private async answer(read: ReturnType<typeof readRequests>[number]): Promise<{ status: 'ok'; data: string } | { status: 'unavailable' | 'failed'; message: string }> {
+    try {
+      const data = await this.host.backend(readRoute(read.query));
+      const shown = read.query.kind === 'catalog' ? { ...object(data), mac: await this.host.mac() } : data;
+      return { status: 'ok', data: readProjection(read.query, shown) };
+    }
+    catch (failure) {
+      return failure instanceof BackendHttpError && [404, 409].includes(failure.status) && failure.code === 'COMPANION_READ_UNAVAILABLE'
+        ? { status: 'unavailable', message: 'This view is unavailable in its current Mac and repository scope.' }
+        : { status: 'failed', message: 'This view could not be refreshed. The last received data may still be available.' };
+    }
   }
 
   private async failed(failure: unknown): Promise<void> {

@@ -24,8 +24,8 @@ struct ConnectionHelper {
 
   static func main() {
     signal(SIGPIPE, SIG_IGN)
-    let transport = CompanionTransport()
     let output = HelperOutput()
+    let transport = CompanionTransport { Task { try? await output.linkHint() } }
     let arguments = Array(CommandLine.arguments.dropFirst())
     if arguments.isEmpty, Bundle.main.object(forInfoDictionaryKey: "ByteQuayCloudKitEnabled") as? String == "YES" {
       let application = NSApplication.shared
@@ -45,6 +45,10 @@ struct ConnectionHelper {
             let response = await transport.perform(HelperRequest(id: UUID(), operation: .checkConnection))
             try await output.reply(response)
             exit(response.status == .ok ? EXIT_SUCCESS : EXIT_FAILURE)
+          } else if arguments == ["--check-link"] {
+            let passed = await LinkCheck.run()
+            print(passed ? "Link check passed." : "Link check failed.")
+            exit(passed ? EXIT_SUCCESS : EXIT_FAILURE)
           } else if arguments.isEmpty {
             try await readRequests(transport, output: output)
           } else {
@@ -69,6 +73,9 @@ struct ConnectionHelper {
           if let request = try? JSONDecoder().decode(HelperRequest.self, from: line) {
             if request.operation.isControl, line.count > 64 * 1024 {
               try await output.reply(HelperResponse(id: request.id, status: .requestTooLarge))
+            } else if request.operation.isLink {
+              // Beside a running iCloud turn: the transport takes it at that turn's next await.
+              Task { try? await output.reply(transport.perform(request)) }
             } else if case .publishReadResult = request.operation {
               if publishing.count == 4 {
                 try await publishing.removeFirst().value
@@ -148,6 +155,11 @@ private actor HelperOutput {
     guard !hintOutstanding else { return }
     try FileHandle.standardOutput.write(contentsOf: Data("{\"version\":1,\"event\":\"cloudChanged\"}\n".utf8))
     hintOutstanding = true
+  }
+
+  /// The link brought a request or read; the Mac takes it without waiting for iCloud.
+  func linkHint() throws {
+    try FileHandle.standardOutput.write(contentsOf: Data("{\"version\":1,\"event\":\"linkChanged\"}\n".utf8))
   }
 
   func reply(_ response: HelperResponse) throws {

@@ -1,0 +1,164 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+@testable import ByteQuaySync
+import CryptoKit
+import Foundation
+import Security
+import Testing
+
+private let now: Int64 = 2_000_000_000_000
+private let scope = String(repeating: "a", count: 64)
+
+private struct LinkFixture {
+  let mac = DeviceIdentity()
+  let phone = DeviceIdentity()
+  let grantID = UUID()
+  let macNonce: Data
+  let phoneNonce: Data
+  let certificate: Data
+
+  init() throws {
+    macNonce = try LinkProtocol.nonce()
+    phoneNonce = try LinkProtocol.nonce()
+    certificate = LinkProtocol.certificateHash(Data("certificate".utf8))
+  }
+
+  func grant(_ status: PairingGrantStatus = .active, expiresAt: Int64 = now + 86_400_000) throws -> PairingGrant {
+    try PairingGrant(grantID: grantID, claimID: UUID(), macID: mac.id, accountScope: scope, macName: "Test Mac", macPublicKey: mac.publicIdentity.publicKey,
+                     phoneID: phone.id, phoneName: "Test iPhone", phonePublicKey: phone.publicIdentity.publicKey, issuedAt: now - 1000,
+                     expiresAt: expiresAt, revision: status == .active ? 1 : 2, status: status)
+  }
+
+  func hello(signedBy signer: DeviceIdentity? = nil, nonce: Data? = nil, certificate: Data? = nil) throws -> SignedPayload {
+    try LinkHello(macID: mac.id, phoneID: phone.id, grantID: grantID, macNonce: nonce ?? macNonce, phoneNonce: phoneNonce,
+                  certificate: certificate ?? self.certificate).signed(by: signer ?? phone)
+  }
+}
+
+@Test func aHelloIsAcceptedOnlyFromAnActiveGrantsPhoneOverThisNonceAndCertificate() throws {
+  let fixture = try LinkFixture()
+  let active = try [fixture.grant()]
+  let accepted = try fixture.hello().verifiedLinkHello(grants: active, macID: fixture.mac.id, nonce: fixture.macNonce, certificate: fixture.certificate, now: now)
+  #expect(accepted.1.grantID == fixture.grantID && accepted.0.phoneNonce == fixture.phoneNonce)
+  #expect(throws: PairingError.invalidSignature) {
+    try fixture.hello(signedBy: DeviceIdentity()).verifiedLinkHello(grants: active, macID: fixture.mac.id, nonce: fixture.macNonce,
+                                                                    certificate: fixture.certificate, now: now)
+  }
+  #expect(throws: PairingError.revoked) {
+    try fixture.hello().verifiedLinkHello(grants: [fixture.grant(.revoked)], macID: fixture.mac.id, nonce: fixture.macNonce,
+                                          certificate: fixture.certificate, now: now)
+  }
+  #expect(throws: PairingError.revoked) {
+    try fixture.hello().verifiedLinkHello(grants: [fixture.grant(expiresAt: now)], macID: fixture.mac.id, nonce: fixture.macNonce,
+                                          certificate: fixture.certificate, now: now)
+  }
+  // A hello signed for an earlier connection's challenge, or seen through another certificate, is a replay or a relay.
+  #expect(throws: LinkError.staleNonce) {
+    try fixture.hello(nonce: LinkProtocol.nonce()).verifiedLinkHello(grants: active, macID: fixture.mac.id, nonce: fixture.macNonce,
+                                                                     certificate: fixture.certificate, now: now)
+  }
+  #expect(throws: LinkError.wrongCertificate) {
+    try fixture.hello(certificate: LinkProtocol.certificateHash(Data("relay".utf8)))
+      .verifiedLinkHello(grants: active, macID: fixture.mac.id, nonce: fixture.macNonce, certificate: fixture.certificate, now: now)
+  }
+  #expect(throws: PairingError.wrongDevice) {
+    try fixture.hello().verifiedLinkHello(grants: active, macID: UUID(), nonce: fixture.macNonce, certificate: fixture.certificate, now: now)
+  }
+}
+
+@Test func aWelcomeProvesThePairedMacOnThisCertificate() throws {
+  let fixture = try LinkFixture()
+  let grant = try fixture.grant()
+  let welcome = try LinkWelcome(macID: fixture.mac.id, phoneID: fixture.phone.id, phoneNonce: fixture.phoneNonce, certificate: fixture.certificate)
+  try welcome.signed(by: fixture.mac).verifyLinkWelcome(grant: grant, phoneNonce: fixture.phoneNonce, certificate: fixture.certificate)
+  #expect(throws: PairingError.invalidSignature) {
+    try welcome.signed(by: DeviceIdentity()).verifyLinkWelcome(grant: grant, phoneNonce: fixture.phoneNonce, certificate: fixture.certificate)
+  }
+  #expect(throws: LinkError.staleNonce) {
+    try welcome.signed(by: fixture.mac).verifyLinkWelcome(grant: grant, phoneNonce: LinkProtocol.nonce(), certificate: fixture.certificate)
+  }
+  #expect(throws: LinkError.wrongCertificate) {
+    try welcome.signed(by: fixture.mac).verifyLinkWelcome(grant: grant, phoneNonce: fixture.phoneNonce, certificate: LinkProtocol.certificateHash(Data()))
+  }
+  // The phone's own hello purpose can't stand in for the Mac's welcome.
+  let hello = try fixture.hello()
+  #expect(throws: (any Error).self) { try hello.verifyLinkWelcome(grant: grant, phoneNonce: fixture.phoneNonce, certificate: fixture.certificate) }
+}
+
+@Test func framesSplitAcrossReadsAndALengthPastTheLimitEndsTheLink() throws {
+  let fixture = try LinkFixture()
+  let hello = try LinkMessage.hello(fixture.hello())
+  let both = try LinkFrames.encode(.challenge(fixture.macNonce)) + LinkFrames.encode(hello)
+  var frames = LinkFrames()
+  #expect(try frames.receive(both.prefix(10)).isEmpty)
+  #expect(try frames.receive(both.dropFirst(10)) == [.challenge(fixture.macNonce), hello])
+  // An unknown frame from a newer peer is skipped, not a failure.
+  let newer = try PairingCodec.encode(["type": "presence"])
+  #expect(try frames.receive(withUnsafeBytes(of: UInt32(newer.count).bigEndian) { Data($0) } + newer) == [.unknown])
+  // Before the hello a peer is unknown, so a frame bigger than the handshake limit is refused from its length alone.
+  var handshake = LinkFrames()
+  #expect(throws: LinkError.frameTooLarge) { try handshake.receive(Data([0, 0, 0x40, 0x01])) }
+  var linked = LinkFrames(limit: LinkProtocol.maximumFrameBytes)
+  #expect(try linked.receive(Data([0, 0, 0x40, 0x01])).isEmpty)
+  var oversized = LinkFrames(limit: LinkProtocol.maximumFrameBytes)
+  #expect(throws: LinkError.frameTooLarge) { try oversized.receive(Data([0, 0x40, 0, 0x01])) }
+  var malformed = LinkFrames()
+  #expect(throws: LinkError.invalidFrame) { try malformed.receive(Data([0, 0, 0, 2]) + Data("{}".utf8)) }
+}
+
+@Test func threeFailedHellosPauseNewLinksForAMinute() {
+  var guardian = LinkGuard()
+  let start = Date(timeIntervalSince1970: 1_000_000)
+  guardian.fail(now: start)
+  guardian.succeed()
+  guardian.fail(now: start)
+  guardian.fail(now: start)
+  #expect(guardian.admits(now: start))
+  guardian.fail(now: start)
+  #expect(!guardian.admits(now: start.addingTimeInterval(59)))
+  #expect(guardian.admits(now: start.addingTimeInterval(60)))
+}
+
+@Test func aFrameSentTwiceWaitsOnceAndTheInboxIsBounded() throws {
+  let fixture = try LinkFixture()
+  let signed = try fixture.hello()
+  var inbox = LinkInbox()
+  #expect(inbox.add(.request(signed)) && !inbox.add(.request(signed)) && inbox.add(.interest(signed)) && !inbox.add(.welcome(signed)))
+  let drained = inbox.drain()
+  #expect(drained.requests == [signed] && drained.interests == [signed] && inbox.requests.isEmpty)
+  for _ in 0 ..< LinkInbox.capacity {
+    #expect(try inbox.add(.request(fixture.hello(nonce: LinkProtocol.nonce()))))
+  }
+  #expect(try !inbox.add(.request(fixture.hello(nonce: LinkProtocol.nonce()))))
+}
+
+@Test func theServiceTagNamesNoMac() {
+  let mac = UUID()
+  let tag = LinkProtocol.macTag(mac)
+  #expect(tag.count == 16 && tag == LinkProtocol.macTag(mac) && tag != LinkProtocol.macTag(UUID()))
+  #expect(!mac.uuidString.lowercased().contains(tag))
+}
+
+@Test func theCertificateCarriesTheKeyThatSignsIt() throws {
+  let key = P256.Signing.PrivateKey()
+  let der = try LinkCertificate.der(publicKey: key.publicKey.x963Representation, serial: Data(repeating: 0xFF, count: 8),
+                                    notBefore: Date(timeIntervalSince1970: 1_700_000_000), notAfter: Date(timeIntervalSince1970: 4_000_000_000))
+  {
+    try key.signature(for: $0).derRepresentation
+  }
+  let certificate = try #require(SecCertificateCreateWithData(nil, der as CFData))
+  #expect(SecCertificateCopySubjectSummary(certificate) as String? == "ByteQuay")
+  let publicKey = try #require(SecCertificateCopyKey(certificate))
+  #expect(SecKeyCopyExternalRepresentation(publicKey, nil) as Data? == key.publicKey.x963Representation)
+}

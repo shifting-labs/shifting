@@ -18,6 +18,8 @@ enum HelperError: Error {
   case invalidRequest
   /// Saved state names another helper identity, as after a lost Keychain item or a new bundle ID.
   case identityChanged
+  /// The link's TLS identity or listener could not be made; iCloud carries everything meanwhile.
+  case linkUnavailable
 }
 
 struct HelperRequest: Decodable {
@@ -32,11 +34,23 @@ struct HelperRequest: Decodable {
     case publishReceipts(HelperState, [RequestReceipt])
     case publishSources(HelperState, HelperSources)
     case publishReadResult(HelperState, HelperReadResult)
+    /// The link's requests and reads, checked against the account the last iCloud turn confirmed, with no iCloud call.
+    case linkInbox(HelperState)
+    case linkReceipts(HelperState, [RequestReceipt])
+    case linkReadResult(HelperState, HelperReadResult)
 
     var isControl: Bool {
       switch self {
-      case .synchronize, .publishReceipts, .publishReadResult, .publishSources: false
+      case .synchronize, .publishReceipts, .publishReadResult, .publishSources, .linkInbox, .linkReceipts, .linkReadResult: false
       default: true
+      }
+    }
+
+    /// Link operations never wait behind an iCloud turn.
+    var isLink: Bool {
+      switch self {
+      case .linkInbox, .linkReceipts, .linkReadResult: true
+      default: false
       }
     }
   }
@@ -79,18 +93,23 @@ struct HelperRequest: Decodable {
       let sources = try payload.decode(HelperSources.self, forKey: Field("sources"))
       try sources.validateStructure()
       operation = try .publishSources(payload.decode(HelperState.self, forKey: Field("state")), sources)
-    case "publishReceipts":
+    case "publishReceipts", "linkReceipts":
       guard keys == ["state", "receipts"] else { throw HelperError.invalidRequest }
       let receipts = try payload.decode([RequestReceipt].self, forKey: Field("receipts"))
       guard receipts.count <= 32, Set(receipts.map(\.requestID)).count == receipts.count else { throw HelperError.invalidRequest }
-      operation = try .publishReceipts(payload.decode(HelperState.self, forKey: Field("state")), receipts)
-    case "publishReadResult":
+      let state = try payload.decode(HelperState.self, forKey: Field("state"))
+      operation = name == "linkReceipts" ? .linkReceipts(state, receipts) : .publishReceipts(state, receipts)
+    case "publishReadResult", "linkReadResult":
       guard keys.isSubset(of: ["state", "request", "status", "data", "message", "source"]) else { throw HelperError.invalidRequest }
       let result = try HelperReadResult(source: payload.decode(SourceRevision.self, forKey: Field("source")), request: payload.decode(SignedPayload.self, forKey: Field("request")),
                                         status: payload.decode(ReadProjection.Status.self, forKey: Field("status")),
                                         data: payload.decodeIfPresent(Data.self, forKey: Field("data")),
                                         message: payload.decodeIfPresent(String.self, forKey: Field("message")))
-      operation = try .publishReadResult(payload.decode(HelperState.self, forKey: Field("state")), result)
+      let state = try payload.decode(HelperState.self, forKey: Field("state"))
+      operation = name == "linkReadResult" ? .linkReadResult(state, result) : .publishReadResult(state, result)
+    case "linkInbox":
+      guard keys == ["state"] else { throw HelperError.invalidRequest }
+      operation = try .linkInbox(payload.decode(HelperState.self, forKey: Field("state")))
     default: throw HelperError.invalidRequest
     }
   }

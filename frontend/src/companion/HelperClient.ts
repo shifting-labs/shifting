@@ -16,7 +16,10 @@ import { randomUUID } from 'node:crypto';
 import { companionID } from './contracts';
 
 export const FRAME_BYTES = 512 * 1024;
-export type HelperOperation = 'checkConnection' | 'identity' | 'createInvitation' | 'synchronize' | 'publishReceipts' | 'publishReadResult' | 'publishSources';
+export type HelperOperation = 'checkConnection' | 'identity' | 'createInvitation' | 'synchronize' | 'publishReceipts' | 'publishReadResult' | 'publishSources'
+  | 'linkInbox' | 'linkReceipts' | 'linkReadResult';
+// The same-Wi-Fi link never calls iCloud, so an iCloud cooldown doesn't hold it.
+const LINK_OPERATIONS: readonly HelperOperation[] = ['linkInbox', 'linkReceipts', 'linkReadResult'];
 export type HelperReply = { id: string; status: 'ok' | 'error' | 'unavailable' | 'invalidRequest' | 'requestTooLarge';
   message?: string; code?: string; identity?: unknown; invitation?: unknown; check?: unknown; claim?: unknown; contentBytes?: number;
   requests?: unknown; publishedReceipts?: unknown; publishedSources?: unknown; readRequests?: unknown; retryAfterSeconds?: number; moreChanges?: boolean };
@@ -79,6 +82,7 @@ function reply(value: unknown): HelperReply {
 
 export class HelperClient {
   onCloudChange: (() => void) | null = null;
+  onLinkChange: (() => void) | null = null;
   private child: ChildProcessWithoutNullStreams | null = null;
   private cooldown: HelperCooldown;
   private pending = new Map<string, { resolve: (value: HelperReply) => void; reject: (failure: Error) => void; timer: ReturnType<typeof setTimeout> }>();
@@ -90,11 +94,11 @@ export class HelperClient {
 
   request(operation: HelperOperation, payload?: object): Promise<HelperReply> {
     if (this.executable === null) return Promise.reject(new HelperFailure('This build does not include the iPhone connection helper.', 'unavailable'));
-    const retryAfterSeconds = this.cooldown.remainingSeconds();
+    const retryAfterSeconds = LINK_OPERATIONS.includes(operation) ? undefined : this.cooldown.remainingSeconds();
     if (retryAfterSeconds !== undefined) return Promise.reject(new HelperFailure('iCloud is temporarily unavailable. Try again later.', 'cloudUnavailable', retryAfterSeconds));
     const id = randomUUID();
     const encoded = Buffer.from(JSON.stringify({ id, operation, ...(payload === undefined ? {} : { payload }) }) + '\n');
-    if (encoded.length > FRAME_BYTES || !['synchronize', 'publishReceipts', 'publishReadResult', 'publishSources'].includes(operation) && encoded.length > 64 * 1024) {
+    if (encoded.length > FRAME_BYTES || !['synchronize', 'publishReceipts', 'publishReadResult', 'publishSources', ...LINK_OPERATIONS].includes(operation) && encoded.length > 64 * 1024) {
       return Promise.reject(new Error('The companion request is too large.'));
     }
     // Room for one sync's four read results beside a request from the Mac app.
@@ -135,8 +139,9 @@ export class HelperClient {
         frames.receive(chunk, value => {
           if (value !== null && typeof value === 'object' && 'event' in value) {
             const hint = value as Record<string, unknown>;
-            if (Object.keys(hint).length !== 2 || hint.version !== 1 || hint.event !== 'cloudChanged') throw new Error('Invalid companion change hint.');
-            this.onCloudChange?.();
+            if (Object.keys(hint).length !== 2 || hint.version !== 1 || !['cloudChanged', 'linkChanged'].includes(String(hint.event))) throw new Error('Invalid companion change hint.');
+            if (hint.event === 'linkChanged') this.onLinkChange?.();
+            else this.onCloudChange?.();
             return;
           }
           const received = reply(value);

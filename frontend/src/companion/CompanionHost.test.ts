@@ -858,3 +858,51 @@ it('never bundles a raced checkpoint with a pending marker publication', async (
   expect(sourceRequest.mock.calls).toEqual([[{ state: paired, sources: pendingSources }]]);
   expect(backend).not.toHaveBeenCalledWith('/snapshot');
 });
+
+it('takes a link request at once, beside an iCloud cooldown, and sends its receipt to the linked phone before iCloud', async () => {
+  const { host, helper, backend, calls } = commandFixture();
+  helper.request.mockImplementation(async operation => {
+    if (operation === 'synchronize') return { id, status: 'ok', requests: [], contentBytes: 0, retryAfterSeconds: 600 };
+    if (operation === 'linkInbox') return { id, status: 'ok', requests: [signed], readRequests: [] };
+    return { id, status: 'ok', publishedReceipts: [acknowledgement] };
+  });
+  await host.start();
+  helper.request.mockClear();
+  calls.length = 0;
+  host.linkHint();
+  await vi.waitFor(() => expect(helper.request).toHaveBeenCalledWith('linkReceipts', { state: paired, receipts: [receipt] }));
+  await vi.waitFor(() => expect(calls).toEqual(['/state', '/requests', '/receipts']));
+  expect(backend).toHaveBeenCalledWith('/requests', signed);
+  // The cooldown holds the iCloud turn that publishes the receipt; the link already delivered it.
+  expect(helper.request.mock.calls.map(([operation]) => operation)).toEqual(['linkInbox', 'linkReceipts']);
+});
+
+it('sends a request that arrives by both the link and iCloud to the ledger as the same signed bytes, which it admits once', async () => {
+  const { host, helper, backend } = commandFixture();
+  helper.request.mockImplementation(async operation => operation === 'linkInbox' ? { id, status: 'ok', requests: [signed] }
+    : operation === 'publishReceipts' ? { id, status: 'ok', publishedReceipts: [acknowledgement] } : { id, status: 'ok', requests: [signed], contentBytes: 0 });
+  await host.start();
+  host.linkHint();
+  // The iCloud turn before it, the link turn, and the iCloud turn it starts to publish the receipt.
+  await vi.waitFor(() => expect(backend.mock.calls.filter(([path]) => path === '/requests')).toEqual([['/requests', signed], ['/requests', signed], ['/requests', signed]]));
+  // Every receipt goes to the link first, then iCloud; the helper sends a receipt to the phone again only when it changes.
+  expect(helper.request.mock.calls.filter(([operation]) => operation === 'linkReceipts').length).toBeGreaterThanOrEqual(2);
+});
+
+it('answers a link read against the source iCloud already holds and leaves a newer source to the iCloud turn', async () => {
+  const { host, helper, backend } = readFixture();
+  const normal = backend.getMockImplementation();
+  if (!normal) throw new Error('Missing backend fixture.');
+  helper.request.mockImplementation(async operation => operation === 'linkInbox'
+    ? { id, status: 'ok', requests: [], readRequests: [{ request: signed, query: { kind: 'catalog' } }] } : { id, status: 'ok' });
+  await host.start();
+  helper.request.mockClear();
+  host.linkHint();
+  await vi.waitFor(() => expect(helper.request).toHaveBeenCalledWith('linkReadResult', expect.objectContaining({ state: paired, request: signed, status: 'ok', source })));
+  expect(helper.request.mock.calls.some(([operation]) => operation === 'publishReadResult')).toBe(false);
+  backend.mockImplementation(async path => path === '/sources' ? { ...sources, current: { ...source, revision: 1 } } : normal(path));
+  helper.request.mockClear();
+  host.linkHint();
+  await vi.waitFor(() => expect(helper.request).toHaveBeenCalledWith('synchronize', expect.anything()));
+  expect(helper.request.mock.calls.some(([operation]) => operation === 'linkReadResult')).toBe(false);
+});

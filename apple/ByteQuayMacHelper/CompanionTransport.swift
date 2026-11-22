@@ -41,10 +41,20 @@ actor CompanionTransport {
   private var alertBaseline: SnapshotProjection?
   private var snapshotAbsent = false
   private var lastCleanupAt = Date.distantPast
+  private let link: LinkServer
+  /// Receipts already sent over the link, so a receipt goes again only when it changes.
+  private var linkedReceipts: [UUID: Data] = [:]
+
+  init(onLinkInput: @escaping @Sendable () -> Void = {}) {
+    link = LinkServer(onInput: onLinkInput)
+  }
 
   func perform(_ request: HelperRequest) async -> HelperResponse {
     guard Bundle.main.object(forInfoDictionaryKey: "ByteQuayCloudKitEnabled") as? String == "YES" else {
       return HelperResponse(id: request.id, status: .unavailable, message: "CloudKit is disabled in this build.")
+    }
+    if request.operation.isLink {
+      return await performLink(request)
     }
     let cloud = connection()
     var response: HelperResponse
@@ -90,6 +100,8 @@ actor CompanionTransport {
         let (identity, scope) = try await validate(state, cloud: cloud)
         try await publishReadResult(result, state: state, identity: identity, scope: scope, cloud: cloud)
         response = HelperResponse(status: .ok)
+      case .linkInbox, .linkReceipts, .linkReadResult:
+        throw HelperError.invalidRequest
       }
     } catch let error as CloudKitConnectionError {
       if error == .accountChanged {
@@ -109,6 +121,60 @@ actor CompanionTransport {
     response.id = request.id
     response.retryAfterSeconds = await cloud.retryAfterSeconds()
     return response
+  }
+
+  /// The link never waits for iCloud and never sets its cooldown; what it can't do waits for the next iCloud turn.
+  private func performLink(_ request: HelperRequest) async -> HelperResponse {
+    var response = HelperResponse(id: request.id, status: .ok)
+    do {
+      switch request.operation {
+      case let .linkInbox(state):
+        let (identity, scope) = try await validateLink(state)
+        let drained = link.drain()
+        response.requests = drained.requests.filter { (try? verifyRequest($0, state: state, identity: identity, scope: scope)) != nil }
+        response.readRequests = drained.interests.compactMap { signed in
+          (try? verifyInterest(signed, state: state, identity: identity, scope: scope)).map { HelperReadRequest(request: signed, query: $0.query) }
+        }
+      case let .linkReceipts(state, receipts):
+        let (identity, scope) = try await validateLink(state)
+        for receipt in receipts {
+          try checkReceipt(receipt, state: state, identity: identity, scope: scope)
+          let payload = try receipt.encoded()
+          if linkedReceipts[receipt.requestID] != payload,
+             try link.send(.receipt(identity.sign(payload: payload, purpose: .remoteReceipt)), to: receipt.phoneID)
+          {
+            linkedReceipts[receipt.requestID] = payload
+          }
+        }
+        if linkedReceipts.count > 128 {
+          let current = Set(receipts.map(\.requestID))
+          linkedReceipts = linkedReceipts.filter { current.contains($0.key) }
+        }
+      case let .linkReadResult(state, result):
+        let (identity, scope) = try await validateLink(state)
+        guard result.source == publishedSource else { throw HelperError.invalidRequest }
+        let interest = try verifyInterest(result.request, state: state, identity: identity, scope: scope)
+        let projection = try projection(result, interest: interest)
+        try link.send(.projection(identity.sign(payload: projection.encoded(), purpose: .readProjection)), to: interest.phoneID)
+      default:
+        throw HelperError.invalidRequest
+      }
+    } catch HelperError.identityChanged {
+      response = HelperResponse(id: request.id, status: .error, message: "This Mac's iPhone connection changed.", code: "identityChanged")
+    } catch {
+      response = HelperResponse(id: request.id, status: .invalidRequest, message: "The companion request is invalid.")
+    }
+    return response
+  }
+
+  /// Checked against the account the last iCloud turn confirmed; before one, the link has nothing to serve.
+  private func validateLink(_ state: HelperState) async throws -> (DeviceIdentity, String) {
+    guard let scope = currentScope else { throw HelperError.invalidRequest }
+    let identity = try await identities.loadOrCreate()
+    try state.validate(identity: identity.publicIdentity, scope: scope)
+    guard state.revision >= authorityRevision else { throw HelperError.invalidRequest }
+    authorityRevision = state.revision
+    return (identity, scope)
   }
 
   private func connection() -> CloudKitConnection {
@@ -166,6 +232,12 @@ actor CompanionTransport {
     publishedGrants = publishedGrants.filter { currentGrantIDs.contains($0.key) }
 
     let authorized = state.enabled && state.grants.contains { $0.status == .active }
+    if authorized {
+      link.serve(LinkAuthority(mac: identity, grants: state.grants.filter { $0.status == .active && $0.expiresAt > now }))
+    } else {
+      // Off means off: nothing listens or advertises, and turning access off also drops the link's key.
+      link.stop(removeIdentity: !state.enabled)
+    }
     if authorized {
       if let snapshot, let source {
         guard source == publishedSource, let name = state.macName else { throw HelperError.invalidRequest }
@@ -341,10 +413,7 @@ actor CompanionTransport {
                                scope: String, cloud: CloudKitConnection) async throws
   {
     for receipt in receipts {
-      guard receipt.macID == identity.id, receipt.accountScope == scope,
-            state.grants.contains(where: { $0.status == .active && $0.grantID == receipt.grantID && $0.phoneID == receipt.phoneID })
-      else { throw HelperError.invalidRequest }
-      try receipt.checkCurrent(now: milliseconds())
+      try checkReceipt(receipt, state: state, identity: identity, scope: scope)
       let payload = try receipt.encoded()
       if publishedReceipts[receipt.requestID] == payload {
         continue
@@ -365,6 +434,13 @@ actor CompanionTransport {
       let current = Set(receipts.map(\.requestID))
       publishedReceipts = publishedReceipts.filter { current.contains($0.key) }
     }
+  }
+
+  private func checkReceipt(_ receipt: RequestReceipt, state: HelperState, identity: DeviceIdentity, scope: String) throws {
+    guard receipt.macID == identity.id, receipt.accountScope == scope,
+          state.grants.contains(where: { $0.status == .active && $0.grantID == receipt.grantID && $0.phoneID == receipt.phoneID })
+    else { throw HelperError.invalidRequest }
+    try receipt.checkCurrent(now: milliseconds())
   }
 
   private func incoming(state: HelperState, identity: DeviceIdentity, scope: String, cloud: CloudKitConnection) async throws -> ([SignedPayload], [HelperReadRequest], Bool) {
@@ -410,11 +486,7 @@ actor CompanionTransport {
           continue
         }
         guard document.kind == .remoteRequest else { throw PairingError.invalidData }
-        let authorization = try RemoteRequestAuthorization.decode(signed.payload)
-        guard let grant = state.grants.first(where: { $0.grantID == authorization.grantID && $0.status == .active }) else {
-          throw PairingError.revoked
-        }
-        let request = try signed.verifiedRequest(grant: grant, accountScope: scope, destinationMacID: identity.id, now: .now)
+        let request = try verifyRequest(signed, state: state, identity: identity, scope: scope)
         guard key == CloudDocument.key(.remoteRequest, id: request.requestID), document.expiresAt == request.expiresAt else {
           throw PairingError.invalidData
         }
@@ -433,6 +505,14 @@ actor CompanionTransport {
     return (requests, reads, moreChanges && checkpoint.nextPageLimit() > 0)
   }
 
+  private func verifyRequest(_ signed: SignedPayload, state: HelperState, identity: DeviceIdentity, scope: String) throws -> RemoteRequest {
+    let authorization = try RemoteRequestAuthorization.decode(signed.payload)
+    guard let grant = state.grants.first(where: { $0.grantID == authorization.grantID && $0.status == .active }) else {
+      throw PairingError.revoked
+    }
+    return try signed.verifiedRequest(grant: grant, accountScope: scope, destinationMacID: identity.id, now: .now)
+  }
+
   private func verifyInterest(_ signed: SignedPayload, state: HelperState, identity: DeviceIdentity, scope: String) throws -> ReadInterest {
     guard state.enabled else { throw PairingError.revoked }
     let interest = try ReadInterest.decode(signed.payload)
@@ -449,12 +529,7 @@ actor CompanionTransport {
     let interestKey = CloudDocument.key(.readInterest, id: cacheID)
     let original = try result.request.encoded()
     guard let current = try await cloud.document(for: interestKey, accountScope: scope), current.payload == original else { return }
-    let message: String? = switch result.status {
-    case .ok: nil
-    case .unavailable: "This view is unavailable in its current Mac and repository scope."
-    case .failed: "This view could not be refreshed. The last received data may still be available."
-    }
-    let projection = try ReadProjection(source: result.source, interest: interest, generatedAt: milliseconds(), status: result.status, data: result.data, message: message)
+    let projection = try projection(result, interest: interest)
     let signed = try identity.sign(payload: projection.encoded(), purpose: .readProjection)
     let document = try CloudDocument(key: CloudDocument.key(.readProjection, id: cacheID), kind: .readProjection,
                                      macID: identity.id, expiresAt: date(projection.expiresAt), payload: signed.encoded())
@@ -463,6 +538,15 @@ actor CompanionTransport {
     if let inbox {
       try saveInbox(inbox.removing([interestKey]))
     }
+  }
+
+  private func projection(_ result: HelperReadResult, interest: ReadInterest) throws -> ReadProjection {
+    let message: String? = switch result.status {
+    case .ok: nil
+    case .unavailable: "This view is unavailable in its current Mac and repository scope."
+    case .failed: "This view could not be refreshed. The last received data may still be available."
+    }
+    return try ReadProjection(source: result.source, interest: interest, generatedAt: milliseconds(), status: result.status, data: result.data, message: message)
   }
 
   private func saveInbox(_ checkpoint: RequestInbox) throws {
@@ -516,6 +600,8 @@ actor CompanionTransport {
   }
 
   private func resetAccount() {
+    link.stop(removeIdentity: false)
+    linkedReceipts.removeAll()
     pairing = nil
     publishedPairingOffer = nil
     pairingOfferAbsent = false

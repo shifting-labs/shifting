@@ -107,6 +107,22 @@ it('honors a helper retry delay before sending another command', async () => {
   client.stop();
 });
 
+it('lets the same-Wi-Fi link through an iCloud cooldown, since it never calls iCloud', async () => {
+  vi.useFakeTimers();
+  const { child, client } = fixture();
+  const first = expect(client.request('checkConnection')).rejects.toMatchObject({ code: 'cloudUnavailable' });
+  const request = JSON.parse(child.stdin.read().toString());
+  child.stdout.write(JSON.stringify({ id: request.id, status: 'error', code: 'cloudUnavailable', retryAfterSeconds: 600 }) + '\n');
+  await first;
+  await expect(client.request('publishReceipts', { state: {}, receipts: [] })).rejects.toMatchObject({ code: 'cloudUnavailable' });
+  const linked = client.request('linkInbox', { state: {} });
+  const sent = JSON.parse(child.stdin.read().toString());
+  expect(sent.operation).toBe('linkInbox');
+  child.stdout.write(JSON.stringify({ id: sent.id, status: 'ok', requests: [] }) + '\n');
+  await expect(linked).resolves.toMatchObject({ requests: [] });
+  client.stop();
+});
+
 it('does not clear cooldown when the supervised helper is stopped', async () => {
   vi.useFakeTimers();
   const { child, launch, client } = fixture();
@@ -162,8 +178,23 @@ it('accepts a data-free change hint without consuming the correlated response', 
   expect(changed).toHaveBeenCalledOnce();
 });
 
+it('tells a link hint from an iCloud one', () => {
+  const { child, client } = fixture();
+  const cloud = vi.fn();
+  const link = vi.fn();
+  client.onCloudChange = cloud;
+  client.onLinkChange = link;
+  void client.request('checkConnection').catch(() => undefined);
+  child.stdin.read();
+  child.stdout.write('{"version":1,"event":"linkChanged"}\n');
+  expect(link).toHaveBeenCalledOnce();
+  expect(cloud).not.toHaveBeenCalled();
+  client.stop();
+});
+
 it.each([
   { version: 2, event: 'cloudChanged' },
+  { version: 1, event: 'linkChanged', requests: [] },
   { version: 1, event: 'runTask' },
   { version: 1, event: 'cloudChanged', payload: { prompt: 'untrusted' } },
 ])('rejects unknown or extended helper hints %j', async hint => {
