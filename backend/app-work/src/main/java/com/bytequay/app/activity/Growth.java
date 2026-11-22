@@ -71,6 +71,12 @@ public class Growth
         return grow(gains.all(), clock.instant());
     }
 
+    /** Each area as it stood at a moment, from the gains before it. */
+    public List<AreaGrowth> areasAt(Instant at)
+    {
+        return grow(gains.all().stream().filter(record -> record.gain().at().isBefore(at)).collect(toImmutableList()), at);
+    }
+
     /** {@code records} oldest first, as the store keeps them, with each area's level as it stands at {@code at}. */
     public static List<AreaGrowth> grow(List<GainRecord> records, Instant at)
     {

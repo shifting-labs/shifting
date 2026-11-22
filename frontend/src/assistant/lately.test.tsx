@@ -18,7 +18,8 @@ import AssistantDoors, { reviewsWaiting, shareStrip } from '../home/AssistantDoo
 import { LatelyBlock, type Thread } from './Lately';
 
 const area = (key: string, share: number, extra: Partial<LatelyAreaDto> = {}): LatelyAreaDto => ({
-  key, folder: key.slice(key.indexOf(':') + 1), name: null, share, trend: 'steady', opened: 0, reviewed: 0, merged: 0, level: 'new', ...extra,
+  key, folder: key.slice(key.indexOf(':') + 1), name: null, share, trend: 'steady', opened: 0, reviewed: 0, merged: 0, level: 'new', before: 0, added: 0, next: 10,
+  ...extra,
 });
 
 const pick = (ref: string, status: AgendaItemDto['status'], action: AgendaItemDto['action']): AgendaItemDto => ({
@@ -63,17 +64,22 @@ describe('the doors on Home', () => {
 
 describe('Lately', () => {
   const lately: LatelyDto = { summary: 'Reviewing storage plugins.', cold: false, since: null, areas: [
-    area('owner/repo:plugin/storage', 42, { trend: 'rising', opened: 3, reviewed: 6, merged: 2, level: 'regular' }),
+    area('owner/repo:plugin/storage', 42, { trend: 'rising', opened: 3, reviewed: 6, merged: 2, level: 'regular', before: 48, added: 12, next: 120 }),
     area('owner/gateway', 12, { trend: 'fading' }),
   ] };
   const threads: Thread[] = [{ kind: 'reviews', count: 2, onOpen: () => {} }, { kind: 'running', count: 0, onOpen: () => {} }, { kind: 'questions', count: 1, onOpen: () => {} }];
 
-  it('draws each area with its level rings, counts, trend and share', () => {
+  it('draws each area with its level rings, counts, trend and what 14 days grew', () => {
     const html = renderToStaticMarkup(<LatelyBlock lately={lately} threads={threads} />);
     expect(html).toContain('Reviewing storage plugins.');
     expect(html.match(/level-rings__ring/g)).toHaveLength(2);
     expect(html).toContain('title="Opened 3 in 14 days"');
-    expect(html).toContain('width:84%');
+    // Where the area stood 14 days ago, then what they added, on a track that ends at the next level; the share moves to the hover.
+    expect(html).toContain('<span class="lately-area__before" style="width:40%"></span><span class="lately-area__added" style="width:10%"></span>');
+    expect(html).toContain('<span class="lately-area__pct is-grown">+12</span>');
+    expect(html).toContain('+12 effort in 14 days, 60 more to Go-to · 42% of your recent work');
+    expect(html).toContain('nothing finished here in 14 days, 10 more to Contributor · 12% of your recent work');
+    expect(html).not.toContain('42%</span>');
     expect(html).toContain('class="lately-area is-fading"');
     // A count of zero is left out, as is a thread with nothing waiting.
     expect(html.match(/title="(Opened|Reviewed|Merged) \d/g)).toHaveLength(3);

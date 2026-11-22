@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -71,25 +72,48 @@ public class Lately
      * @param share this area's part of recent work, in percent
      * @param trend new, rising, steady or fading
      * @param level new, contributor, regular or go_to, from all-time effort
+     * @param before the area's effort 14 days ago
+     * @param added the effort the last 14 days added
+     * @param next the effort its next level needs, or its own effort once no level is left to reach by effort
      */
-    public record Area(String key, String folder, Optional<String> name, int share, String trend, int opened, int reviewed, int merged, String level) {}
+    public record Area(String key, String folder, Optional<String> name, int share, String trend, int opened, int reviewed, int merged, String level, int before,
+            int added, int next) {}
 
     public View view()
     {
         AreaProfile profile = areas.current();
-        Map<String, AreaGrowth.Level> levels = growth.areas().stream().collect(toImmutableMap(AreaGrowth::area, AreaGrowth::level));
+        Instant now = clock.instant();
+        Instant window = now.minus(AreaProfiles.WINDOW);
+        Map<String, AreaGrowth> grown = growth.areas().stream().collect(toImmutableMap(AreaGrowth::area, Function.identity()));
+        Map<String, Integer> before = growth.areasAt(window).stream().collect(toImmutableMap(AreaGrowth::area, AreaGrowth::mastery));
         boolean cold = !profile.known();
-        Optional<Instant> since = cold ? activities.since(clock.instant().minus(AreaProfiles.WINDOW)).stream().findFirst().map(Activity::at) : Optional.empty();
-        return new View(profile.summary(), profile.areas().stream().map(area -> area(area, levels.getOrDefault(area.key(), AreaGrowth.Level.NEW))).collect(toImmutableList()),
-                cold, since);
+        Optional<Instant> since = cold ? activities.since(window).stream().findFirst().map(Activity::at) : Optional.empty();
+        return new View(profile.summary(), profile.areas().stream()
+                .map(area -> area(area, Optional.ofNullable(grown.get(area.key())), before.getOrDefault(area.key(), 0)))
+                .collect(toImmutableList()), cold, since);
     }
 
-    static Area area(AreaProfile.Area area, AreaGrowth.Level level)
+    static Area area(AreaProfile.Area area, Optional<AreaGrowth> grown, int before)
     {
         Map<Activity.Verb, Integer> counts = area.counts();
         int reviewed = Stream.of(Activity.Verb.REVIEWED, Activity.Verb.APPROVED, Activity.Verb.CHANGES_REQUESTED).mapToInt(verb -> counts.getOrDefault(verb, 0)).sum();
+        AreaGrowth.Level level = grown.map(AreaGrowth::level).orElse(AreaGrowth.Level.NEW);
+        int effort = grown.map(AreaGrowth::mastery).orElse(0);
+        int was = Math.min(before, effort);
         return new Area(area.key(), area.folder().orElse(area.repository()), area.name(), (int) Math.round(area.share() * 100), lower(area.trend().name()),
-                counts.getOrDefault(Activity.Verb.OPENED, 0), reviewed, counts.getOrDefault(Activity.Verb.SHIPPED, 0), lower(level.name()));
+                counts.getOrDefault(Activity.Verb.OPENED, 0), reviewed, counts.getOrDefault(Activity.Verb.SHIPPED, 0), lower(level.name()), was, effort - was,
+                next(level, effort));
+    }
+
+    /** The effort the next level needs; Go-to also needs people asking, so an area past its effort shows full until they do. */
+    static int next(AreaGrowth.Level level, int effort)
+    {
+        int needed = switch (level) {
+            case NEW -> Growth.CONTRIBUTOR;
+            case CONTRIBUTOR -> Growth.REGULAR;
+            case REGULAR, GO_TO -> Growth.GO_TO;
+        };
+        return Math.max(needed, effort);
     }
 
     private static String lower(String value)

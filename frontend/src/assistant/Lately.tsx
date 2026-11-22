@@ -27,6 +27,18 @@ const LEVELS: Record<LatelyAreaDto['level'], { name: string; rings: number[] }> 
   go_to: { name: 'Go-to', rings: [10, 15, 20] },
 };
 
+/** The level an area reaches next by effort; Go-to is the last. */
+const NEXT: Record<LatelyAreaDto['level'], string | null> = { new: 'Contributor', contributor: 'Regular', regular: 'Go-to', go_to: null };
+
+/** What an area's 14 days grew, and how far that leaves it from its next level, for the row's hover. */
+export function growthTip(area: LatelyAreaDto): string {
+  const effort = area.before + area.added;
+  const next = NEXT[area.level];
+  const grew = area.added > 0 ? `+${area.added} effort in 14 days` : 'nothing finished here in 14 days';
+  const toNext = next === null ? null : area.next > effort ? `${area.next - effort} more to ${next}` : area.level === 'regular' ? 'Go-to also needs people asking you for reviews here' : null;
+  return [grew, toNext].filter(Boolean).join(', ');
+}
+
 export const TRENDS: Record<LatelyAreaDto['trend'], { icon: LucideIcon; name: string; tip: string }> = {
   rising: { icon: TrendingUp, name: 'Rising', tip: 'Trend: more work here lately' },
   steady: { icon: MoveRight, name: 'Steady', tip: 'Trend: about the same' },
@@ -116,8 +128,9 @@ function AreaRow({ area }: { area: LatelyAreaDto }) {
     { n: area.reviewed, icon: Eye, name: 'reviewed', purple: false },
     { n: area.merged, icon: GitMerge, name: 'merged', purple: true },
   ].filter(count => count.n > 0);
-  const tip = [`${area.name === null ? area.folder : `${area.name} · ${area.folder}`}`, LEVELS[area.level].name, trend.name.toLowerCase(),
+  const tip = [`${area.name === null ? area.folder : `${area.name} · ${area.folder}`}`, LEVELS[area.level].name, trend.name.toLowerCase(), growthTip(area),
     `${area.share}% of your recent work`, ...counts.length === 0 ? [] : [`${counts.map(count => `${count.name} ${count.n}`).join(', ')} in 14 days`]].join(' · ');
+  const width = (effort: number) => `${area.next === 0 ? 0 : Math.min(100, effort / area.next * 100)}%`;
   return (
     <div role="listitem" className={`lately-area${area.trend === 'fading' ? ' is-fading' : ''}`} title={tip}>
       <LevelRings level={area.level} />
@@ -133,14 +146,17 @@ function AreaRow({ area }: { area: LatelyAreaDto }) {
       <span className="lately-area__spacer" />
       <Trend size={14} className="lately-area__trend" aria-label={trend.name} />
       <span className="lately-area__share">
-        <span className="lately-area__track"><span className="lately-area__bar" style={{ width: `${Math.min(100, area.share / 50 * 100)}%` }} /></span>
-        <span className="lately-area__pct">{area.share > 0 ? `${area.share}%` : ''}</span>
+        <span className="lately-area__track">
+          <span className="lately-area__before" style={{ width: width(area.before) }} />
+          <span className="lately-area__added" style={{ width: width(area.added) }} />
+        </span>
+        <span className={`lately-area__pct${area.added > 0 ? ' is-grown' : ''}`}>+{area.added}</span>
       </span>
     </div>
   );
 }
 
-/** What each mark of Lately means, once: the level rings, the share bar, the trend arrows and the counts. */
+/** What each mark of Lately means, once: the level rings, the growth bar, the trend arrows and the counts. */
 function LatelyKey() {
   const item = (label: string, tip: string, mark: React.ReactNode) => <span key={label} role="listitem" className="pick-key__item" title={tip}>{mark}{label}</span>;
   return (
@@ -149,7 +165,8 @@ function LatelyKey() {
         level === 'go_to' ? 'Level Go-to: a lot of effort here over time. Rings mark the level; they never fill up toward the next one.'
           : `Level ${LEVELS[level].name}: from your effort in this area over all time. Rings mark the level; they never fill up toward the next one.`,
         <LevelRings level={level} />))}
-      {item('Share, 14 days', 'Bar length: share of your recent work in this area. A full bar is 50%.', <span className="lately-key-bar" aria-hidden="true" />)}
+      {item('Growth, 14 days', 'Faded: the area\'s effort 14 days ago. Green: what the last 14 days added. The bar ends at the next level.',
+        <span className="lately-key-bar" aria-hidden="true"><span /><span /></span>)}
       {(Object.keys(TRENDS) as LatelyAreaDto['trend'][]).map(trend => {
         const Icon = TRENDS[trend].icon;
         return item(TRENDS[trend].name, TRENDS[trend].tip, <Icon size={13} aria-hidden="true" />);

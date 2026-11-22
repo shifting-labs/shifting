@@ -2385,8 +2385,10 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
     const lanes = WORK_LANES.map(lane => lane.id);
     const items = prs.map((_, index) => ({ key: String(index), lane: lanes[[1, 2, 2, 3, 0][index]] })) as WorkItem[];
     const lately: LatelyDto = { summary: 'Reviewing storage plugins; two reviews wait on you.', cold: false, since: null, areas: [
-      { key: 'owner/repo:plugin/storage', folder: 'plugin/storage', name: null, share: 42, trend: 'rising', opened: 3, reviewed: 6, merged: 2, level: 'regular' },
-      { key: 'owner/repo:plugin/catalog', folder: 'plugin/catalog', name: null, share: 21, trend: 'steady', opened: 1, reviewed: 3, merged: 1, level: 'contributor' }] };
+      { key: 'owner/repo:plugin/storage', folder: 'plugin/storage', name: null, share: 42, trend: 'rising', opened: 3, reviewed: 6, merged: 2, level: 'regular',
+        before: 48, added: 12, next: 120 },
+      { key: 'owner/repo:plugin/catalog', folder: 'plugin/catalog', name: null, share: 21, trend: 'steady', opened: 1, reviewed: 3, merged: 1, level: 'contributor',
+        before: 18, added: 5, next: 40 }] };
     // Today's work under the composer: a task at work, one waiting on an approval, an answer, and a failure.
     const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
     const said = (id: string, kind: AssistantItemDto['kind'], text: string, ms: number, more: Partial<AssistantItemDto> = {}): AssistantItemDto =>

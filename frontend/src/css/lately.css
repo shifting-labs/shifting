@@ -99,30 +99,37 @@
   gap: 8px;
 }
 
+/* The area's effort 14 days ago (faded) and what the 14 days added (green), as the done cards draw growth; the track ends at the next level. */
 .lately-area__track {
   display: flex;
   height: 8px;
   flex: 1;
   min-width: 0;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--heatmap-0);
 }
 
-.lately-area__bar {
+.lately-area__before { height: 8px; background: var(--heatmap-2); }
+
+.lately-area__added {
   height: 8px;
-  border-radius: 2px;
-  background: var(--fg-link);
-  animation: lately-bar 500ms cubic-bezier(.2, .7, .2, 1) both;
+  background: var(--heatmap-4);
+  animation: lately-bar 500ms cubic-bezier(.2, .7, .2, 1) 150ms both;
 }
 
 @keyframes lately-bar { from { width: 0; } }
 
 .lately-area__pct {
-  width: 28px;
+  width: 32px;
   flex: none;
   color: var(--fg-muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
+
+.lately-area__pct.is-grown { color: var(--fg-success); }
 
 .lately-threads {
   display: flex;
@@ -170,15 +177,19 @@
 .lately-clear > svg { flex: none; color: var(--fg-success); }
 
 .lately-key-bar {
-  display: inline-block;
+  display: inline-flex;
   width: 18px;
   height: 7px;
+  overflow: hidden;
   border-radius: 2px;
-  background: var(--fg-link);
+  background: var(--heatmap-0);
 }
 
+.lately-key-bar > span:first-child { width: 8px; background: var(--heatmap-2); }
+.lately-key-bar > span:last-child { width: 5px; background: var(--heatmap-4); }
+
 @media (prefers-reduced-motion: reduce) {
-  .lately-area__bar,
+  .lately-area__added,
   .lately-thread.is-running > svg { animation: none; }
 }
 

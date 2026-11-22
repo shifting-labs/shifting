@@ -1778,13 +1778,19 @@ export type LatelyAreaDto = {
   key: string;
   folder: string;
   name: string | null;
-  /** Share of recent work, in percent. */
+  /** Share of recent work, in percent; shown on hover. */
   share: number;
   trend: 'new' | 'rising' | 'steady' | 'fading';
   opened: number;
   reviewed: number;
   merged: number;
   level: 'new' | 'contributor' | 'regular' | 'go_to';
+  /** The area's effort 14 days ago. */
+  before: number;
+  /** The effort the last 14 days added. */
+  added: number;
+  /** The effort its next level needs, or its own effort once no level is left to reach by effort. */
+  next: number;
 };
 
 /** What is due on the Assistant's All view: the day's recap, the week's look-back, both or neither. */
