@@ -66,6 +66,7 @@ import com.bytequay.app.agent.runtime.AgentProperties;
 import com.bytequay.app.agent.runtime.AgentStartupRecovery;
 import com.bytequay.app.agent.runtime.CliLane;
 import com.bytequay.app.agent.runtime.LaneAgents;
+import com.bytequay.app.assistant.AssistantDecisions;
 import com.bytequay.app.ci.CiAutofixService;
 import com.bytequay.app.ci.CiMemoryService;
 import com.bytequay.app.ci.DevelopmentCiOwnership;
@@ -201,10 +202,12 @@ public class AgentConfiguration
             ScheduledExecutorService agentApprovalScheduler,
             Clock agentClock,
             AgentRuntimeRegistry runtimeRegistry,
-            AgentApprovalPolicy approvalPolicy)
+            AgentApprovalPolicy approvalPolicy,
+            ObjectProvider<AssistantDecisions> decisions)
     {
+        // The Assistant reads each waiting card for the user; it is found when a card waits, after the approval service exists.
         return new DefaultAgentApprovalService(approvalStore, turnStore, unitOfWork, outboxStore, eventService,
-                agentApprovalScheduler, agentClock, runtimeRegistry, approvalPolicy);
+                agentApprovalScheduler, agentClock, runtimeRegistry, approvalPolicy, request -> decisions.getObject().waiting(request));
     }
 
     @Bean

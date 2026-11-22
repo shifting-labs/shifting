@@ -1954,7 +1954,9 @@ export type AssistantReceiptDto = {
 };
 
 /** What the Assistant may do from the user's words; each starts off. Changing Epics and work items, and marking Needs attention, stay local. */
-export type AssistantPermissionsDto = { startTasks: boolean; answerTasks: boolean; changeWork: boolean; markAttention: boolean; changePullRequests: boolean };
+export type AssistantPermissionsDto = { startTasks: boolean; answerTasks: boolean; changeWork: boolean; markAttention: boolean; changePullRequests: boolean; decideForMe: boolean };
+/** How often the Assistant's pick for one kind of task card matched the user's own answer, and how often it answered the card itself. */
+export type AssistantDecisionRecordDto = { kind: string; compared: number; agreed: number; acted: number };
 
 export type AssistantViewDto = {
   assessing: number;
@@ -2490,6 +2492,7 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   /** What each result card decides from, read from what ByteQuay stores; parse it with parseDigests. */
   readNoticeDigests: (notices: DigestRequest[]) => Promise<unknown>;
   getAssistantPermissions: () => Promise<AssistantPermissionsDto>;
+  getAssistantDecisions?: () => Promise<AssistantDecisionRecordDto[]>;
   saveAssistantPermissions: (permissions: AssistantPermissionsDto) => Promise<AssistantPermissionsDto>;
 
   listAgentTasks: (workspaceId: string, limit?: number) => Promise<AgentTaskDto[]>;

@@ -1804,12 +1804,13 @@ function registerIpc(): void {
     backendJson(`${backendBase()}/agent/notices/digests`, jsonInit('POST', Array.isArray(notices) ? notices : [], agentHeaders())));
   ipcMain.handle('settings:assistant', () => backendJson(`${backendBase()}/api/settings/assistant`, { headers: agentHeaders() }));
   ipcMain.handle('settings:assistant:save', (_event, permissions: unknown) => {
-    const value = permissions as Partial<Record<'startTasks' | 'answerTasks' | 'changeWork' | 'markAttention' | 'changePullRequests', unknown>> | null;
+    const value = permissions as Partial<Record<'startTasks' | 'answerTasks' | 'changeWork' | 'markAttention' | 'changePullRequests' | 'decideForMe', unknown>> | null;
     return backendJson(`${backendBase()}/api/settings/assistant`, jsonInit('PUT', {
       startTasks: value?.startTasks === true, answerTasks: value?.answerTasks === true, changeWork: value?.changeWork === true, markAttention: value?.markAttention === true,
-      changePullRequests: value?.changePullRequests === true,
+      changePullRequests: value?.changePullRequests === true, decideForMe: value?.decideForMe === true,
     }, agentHeaders()));
   });
+  ipcMain.handle('assistant:decisions', () => backendJson(`${backendBase()}/api/assistant/decisions`, { headers: agentHeaders() }));
   ipcMain.handle('settings:agenda', () => backendJson(`${backendBase()}/api/settings/agenda`, { headers: agentHeaders() }));
   ipcMain.handle('settings:agenda:save', (_event, schedule: unknown) =>
     backendJson(`${backendBase()}/api/settings/agenda`, jsonInit('PUT', schedule, agentHeaders())));

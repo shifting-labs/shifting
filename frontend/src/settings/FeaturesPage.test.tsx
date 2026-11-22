@@ -14,7 +14,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { VoiceState } from '../dictation/contracts';
-import { downloadProgress, FeatureCard, voiceFooter, voiceSwitchDisabled } from './FeaturesPage';
+import { agreement, downloadProgress, FeatureCard, voiceFooter, voiceSwitchDisabled } from './FeaturesPage';
 
 const agent = vi.hoisted(() => ({ loading: false, development: false }));
 vi.mock('../agents/availability', () => ({ useAgentAvailability: () => agent }));
@@ -90,5 +90,15 @@ describe('Voice card', () => {
     expect(voiceSwitchDisabled(false, undefined, false)).toBe(true);
     expect(voiceSwitchDisabled(true, 'microphone-denied', false)).toBe(false);
     expect(voiceSwitchDisabled(false, 'ready', true)).toBe(true);
+  });
+
+  it('says how often the Assistant agreed with you, only for cards you answered', () => {
+    expect(agreement([])).toBeNull();
+    expect(agreement([{ kind: 'PUSH', compared: 0, agreed: 0, acted: 2 }])).toBeNull();
+    expect(agreement([
+      { kind: 'PUSH', compared: 3, agreed: 3, acted: 0 },
+      { kind: 'QUESTION', compared: 2, agreed: 1, acted: 0 },
+      { kind: 'SOMETHING_NEW', compared: 1, agreed: 0, acted: 0 },
+    ])).toBe('Agrees with you: pushes 3 of 3 · questions 1 of 2 · other cards 0 of 1');
   });
 });

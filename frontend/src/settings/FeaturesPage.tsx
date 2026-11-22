@@ -19,7 +19,7 @@ import { AUTO_SEND_SECONDS, saveAutoSend, useAutoSend } from '../dictation/useDi
 import { SETUP_CHANGED } from '../onboarding/setup';
 import { errorMessage } from '../errorMessage';
 import { plural } from '@bytequay/ui/displayText';
-import type { AgendaDay, AgendaScheduleDto, AssistantPermissionsDto, SetupPreferencesDto } from '../types';
+import type { AgendaDay, AgendaScheduleDto, AssistantDecisionRecordDto, AssistantPermissionsDto, SetupPreferencesDto } from '../types';
 import { SelectPill, SettingsCard, SettingsRow, Toggle } from './primitives';
 import { settingsRoute } from './routes';
 
@@ -157,11 +157,13 @@ function AssistantFeature() {
 /** What the Assistant panel may do from the user's words. Every switch starts off. */
 function AssistantPermissionRows({ onError }: { onError: (failure: unknown) => void }) {
   const [value, setValue] = useState<AssistantPermissionsDto | null>(null);
+  const [records, setRecords] = useState<AssistantDecisionRecordDto[]>([]);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let current = true;
     void window.bridge.getAssistantPermissions().then(next => { if (current) setValue(next); }).catch(onError);
+    void window.bridge.getAssistantDecisions?.().then(next => { if (current) setRecords(next); }).catch((): void => undefined);
     return () => { current = false; };
   }, [onError]);
 
@@ -189,7 +191,22 @@ function AssistantPermissionRows({ onError }: { onError: (failure: unknown) => v
       <Toggle label="Assistant can change pull requests" on={value.changePullRequests} disabled={busy}
         onChange={changePullRequests => save({ ...value, changePullRequests })} />
     </SettingsRow>
+    <SettingsRow title="Decide for me" subtitle={<>Reads each card a task stops on against what you asked for, and keeps what it would decide.
+      {agreement(records) === null ? null : <><br />{agreement(records)}</>}</>}>
+      <Toggle label="Decide for me" on={value.decideForMe} disabled={busy} onChange={decideForMe => save({ ...value, decideForMe })} />
+    </SettingsRow>
   </>;
+}
+
+const DECISION_KINDS: Record<string, string> = {
+  PUSH: 'pushes', PR_DESCRIPTION: 'PR edits', REVIEW_REPLIES: 'review replies', CLOSE: 'closes', REPLACE: 'PR moves', QUESTION: 'questions',
+  COMMAND: 'commands', FILE_CHANGE: 'file changes', OTHER: 'other cards',
+};
+
+/** How often the Assistant's pick matched your own answer, for each kind of card you answered; nothing while there is no answer to compare. */
+export function agreement(records: readonly AssistantDecisionRecordDto[]): string | null {
+  const parts = records.filter(record => record.compared > 0).map(record => `${DECISION_KINDS[record.kind] ?? 'other cards'} ${record.agreed} of ${record.compared}`);
+  return parts.length === 0 ? null : `Agrees with you: ${parts.join(' · ')}`;
 }
 
 /** What the Voice card says under its switch: the first check this Mac fails, and the one thing the user can do about it. */

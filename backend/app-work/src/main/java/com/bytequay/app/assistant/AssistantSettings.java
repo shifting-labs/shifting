@@ -30,7 +30,7 @@ public class AssistantSettings
 {
     private static final Logger log = LoggerFactory.getLogger(AssistantSettings.class);
     private static final String KEY = "assistant.permissions";
-    private static final AssistantPermissions OFF = new AssistantPermissions(false, false, false, false, false);
+    private static final AssistantPermissions OFF = new AssistantPermissions(false, false, false, false, false, false);
 
     private final AppSettingsStore settings;
     private final ObjectMapper mapper;

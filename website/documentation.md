@@ -423,6 +423,11 @@ last saw. It merges the way the card's **Merge** does, or squashes, rebases or
 makes a merge commit when you say so; a branch with a merge queue merges through
 the queue. When it can't, its receipt says why.
 
+**Decide for me** is on by default. When a task stops on a card, the Assistant
+reads the card against what you asked for in that task and keeps what it would
+decide. **Settings → Agents → Features** shows how often its pick matched your
+own answer.
+
 Ask what reviewers said, such as "what did sam-r ask for on #58?", and it reads
 the reviews, the inline comments with their replies, and the comments ByteQuay
 holds for that pull request, newest first. It never waits on the host: when that

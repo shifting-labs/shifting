@@ -39,6 +39,8 @@ import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.core.domain.RuleAuthorization;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -52,6 +54,7 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 import static com.bytequay.agent.core.AgentEventOutboxEntry.pendingInline;
 import static com.bytequay.agent.core.impl.AgentEventOutboxDrainer.drainPending;
@@ -67,7 +70,10 @@ import static java.util.Objects.requireNonNull;
 public final class DefaultAgentApprovalService
         implements AgentApprovalService
 {
+    private static final Logger log = LoggerFactory.getLogger(DefaultAgentApprovalService.class);
+
     private final AgentApprovalPolicy policy;
+    private final Consumer<ApprovalRequest> waiting;
     private final AgentApprovalStore approvalStore;
     private final AgentTurnStore turnStore;
     private final AgentUnitOfWork unitOfWork;
@@ -87,9 +93,11 @@ public final class DefaultAgentApprovalService
             ScheduledExecutorService scheduler,
             Clock clock,
             AgentRuntimeRegistry runtimeRegistry,
-            AgentApprovalPolicy policy)
+            AgentApprovalPolicy policy,
+            Consumer<ApprovalRequest> waiting)
     {
         this.policy = requireNonNull(policy, "policy is null");
+        this.waiting = requireNonNull(waiting, "waiting is null");
         this.approvalStore = requireNonNull(approvalStore, "approvalStore is null");
         this.turnStore = requireNonNull(turnStore, "turnStore is null");
         this.unitOfWork = requireNonNull(unitOfWork, "unitOfWork is null");
@@ -142,10 +150,24 @@ public final class DefaultAgentApprovalService
                 // An earlier "allow for this task" answers it; the transcript still shows the command and the allow.
                 resolveAndPublish(stored, taskAllow(request.id()), AgentEventPayload.ApprovalOutcome.ALLOWED);
             }
+            else {
+                tell(request);
+            }
             return live.future();
         }
         catch (RuntimeException failure) {
             return handleRegistrationFailure(stored, live, persisted, requestEventDrained, failure);
+        }
+    }
+
+    // The listener reads the card on its own thread; failing to hand it over never fails the card, which still waits for the user.
+    private void tell(ApprovalRequest request)
+    {
+        try {
+            waiting.accept(request);
+        }
+        catch (RuntimeException failure) {
+            log.warn("Could not hand approval {} over for reading", request.id(), failure);
         }
     }
 

@@ -79,6 +79,14 @@ announcing a block. While another app is in front, Electron also shows a new
 alert as a macOS notification whose click takes the alert's own path, and the
 Dock badge counts the notices that need the user.
 
+When a card starts waiting for the user, the approval service hands it to the
+Assistant's decisions, which run on their own thread and never hold the card.
+With Decide for me on, one tool-free read on the task's own model compares the
+card with the user's root messages in that task. Turns the application started
+are skipped. The read picks allow, answer with an offered option, or leave, and
+the pick is kept in `delegated_pick` beside the card. Settings compares kept
+picks with the user's own answers for each kind of card.
+
 Dictation runs in a bundled Swift helper that Electron main starts per command,
 one dictation at a time; the backend takes no part. The helper records the
 microphone and turns speech into text, and optionally into another language,

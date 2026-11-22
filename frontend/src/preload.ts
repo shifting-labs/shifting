@@ -432,6 +432,7 @@ const bridge: Bridge = {
   sendWordsToTask: invoke('assistant:task-words'),
   readNoticeDigests: invoke('notices:digests'),
   getAssistantPermissions: invoke('settings:assistant'),
+  getAssistantDecisions: invoke('assistant:decisions'),
   saveAssistantPermissions: invoke('settings:assistant:save'),
 
   listAgentTasks: invoke('agent:tasks:list'),

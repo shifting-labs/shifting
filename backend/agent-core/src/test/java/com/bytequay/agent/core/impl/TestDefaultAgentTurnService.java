@@ -4851,7 +4851,7 @@ class TestDefaultAgentTurnService
 
     private DefaultAgentApprovalService durableApprovals(AgentRuntimeRegistry runtimeRegistry)
     {
-        return new DefaultAgentApprovalService(stores, stores, stores, stores, events, scheduler, CLOCK, runtimeRegistry, request -> Optional.empty());
+        return new DefaultAgentApprovalService(stores, stores, stores, stores, events, scheduler, CLOCK, runtimeRegistry, request -> Optional.empty(), ignored -> {});
     }
 
     @Test

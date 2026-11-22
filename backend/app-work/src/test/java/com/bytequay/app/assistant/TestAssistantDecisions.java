@@ -1,0 +1,268 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.bytequay.app.assistant;
+
+import com.bytequay.agent.core.AgentApproval;
+import com.bytequay.agent.core.AgentEventEnvelope;
+import com.bytequay.agent.core.AgentEventPayload;
+import com.bytequay.agent.core.AgentEventSource;
+import com.bytequay.agent.core.AgentHistoryPage;
+import com.bytequay.agent.core.AgentTask;
+import com.bytequay.agent.core.AgentTaskDefaults;
+import com.bytequay.agent.core.AgentTurn;
+import com.bytequay.agent.core.ApprovalDecision;
+import com.bytequay.agent.core.ApprovalId;
+import com.bytequay.agent.core.ApprovalRequest;
+import com.bytequay.agent.core.DevelopmentTurnOrigin;
+import com.bytequay.agent.core.EventId;
+import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.TurnId;
+import com.bytequay.agent.core.store.AgentApprovalStore;
+import com.bytequay.agent.core.store.AgentTaskStore;
+import com.bytequay.agent.core.store.AgentTurnStore;
+import com.bytequay.agent.core.store.TaskLogStore;
+import com.bytequay.agent.spi.AgentLaneId;
+import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.agent.spi.ProviderAgentEventSource;
+import com.bytequay.agent.spi.ProviderApprovalRequest;
+import com.bytequay.agent.spi.TaskPublicationBridge;
+import com.bytequay.app.agent.runtime.LaneAgents;
+import com.bytequay.app.service.InMemoryAppSettingsStore;
+import com.bytequay.app.service.ai.TextOnlyHelper;
+import com.bytequay.app.service.settings.SetupPreferences;
+import com.bytequay.app.service.settings.SetupSettingsService;
+import com.bytequay.core.domain.DelegatedPick;
+import com.bytequay.core.domain.DelegatedPick.Kind;
+import com.bytequay.core.domain.DelegatedPick.Pick;
+import com.bytequay.core.store.DelegatedPickStore;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalLong;
+
+import static com.bytequay.agent.core.AgentEventPayload.ApprovalOutcome.ALLOWED;
+import static com.bytequay.agent.core.AgentEventPayload.ApprovalOutcome.EXPIRED;
+import static com.bytequay.agent.spi.ProviderApprovalRequest.Decision.ALLOW_ONCE;
+import static com.bytequay.agent.spi.ProviderApprovalRequest.Decision.DENY;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.MockMakers.INLINE;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
+
+class TestAssistantDecisions
+{
+    private static final Instant NOW = Instant.parse("2026-11-22T09:00:00Z");
+    private static final TaskId TASK = TaskId.random();
+    private static final TurnId TURN = TurnId.random();
+    private static final String QUESTIONS = "{\"questions\":[{\"question\":\"Which test should change?\",\"header\":\"Test\",\"multiSelect\":false,"
+            + "\"options\":[{\"label\":\"Test only the log\",\"description\":\"Smaller\"},{\"label\":\"Keep both\",\"description\":\"Wider\"}]}]}";
+
+    private final AgentTaskStore tasks = mock(AgentTaskStore.class);
+    private final AgentTurnStore turns = mock(AgentTurnStore.class);
+    private final TaskLogStore logs = mock(TaskLogStore.class);
+    private final AgentApprovalStore approvals = mock(AgentApprovalStore.class);
+    private final MemoryPicks picks = new MemoryPicks();
+    private final TextOnlyHelper textOnly = mock(TextOnlyHelper.class);
+    private final SetupSettingsService setup = mock(SetupSettingsService.class);
+    private final InMemoryAppSettingsStore stored = new InMemoryAppSettingsStore();
+    private final AssistantSettings settings = new AssistantSettings(stored, new ObjectMapper());
+    private final AgentTask task = mock(AgentTask.class, withSettings().mockMaker(INLINE));
+    private final AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(INLINE));
+    private final AssistantDecisions decisions = new AssistantDecisions(tasks, turns, logs, approvals, picks, mock(LaneAgents.class), textOnly, settings, setup,
+            new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC));
+
+    @BeforeEach
+    void setUp()
+    {
+        when(task.interactive()).thenReturn(true);
+        when(task.title()).thenReturn("Fix the flaky retry test");
+        when(task.laneId()).thenReturn(new AgentLaneId("claude"));
+        when(task.defaults()).thenReturn(new AgentTaskDefaults(Optional.of("sonnet"), Optional.empty(), AgentPermissionPolicy.AUTO));
+        when(task.workspaceId()).thenReturn(Optional.of("workspace"));
+        when(turn.settings()).thenReturn(Optional.empty());
+        when(turn.developmentOrigin()).thenReturn(Optional.empty());
+        when(turn.idempotencyKey()).thenReturn("user-turn");
+        when(tasks.find(TASK)).thenReturn(Optional.of(task));
+        when(turns.find(TURN)).thenReturn(Optional.of(turn));
+        when(logs.readHistory(any(), any(), any())).thenReturn(new AgentHistoryPage(ImmutableList.of(
+                event(1, new AgentEventPayload.UserMessage("The fix is merged on main now, so yes, rebase it.", ImmutableList.of(), AgentEventPayload.DeliveryKind.TURN))),
+                OptionalLong.empty(), OptionalLong.empty(), 0));
+        SetupPreferences preferences = mock(SetupPreferences.class, withSettings().mockMaker(INLINE));
+        when(preferences.assistantEnabled()).thenReturn(true);
+        when(setup.preferences()).thenReturn(preferences);
+    }
+
+    @Test
+    void keepsWhatItWouldDecideFromTheUsersOwnWords()
+    {
+        reading("{\"pick\":\"ALLOW\",\"answers\":{},\"because\":\"You asked to rebase onto the merged fix.\",\"confident\":true}");
+        ApprovalRequest push = card(TaskPublicationBridge.PUSH_TOOL_NAME, "Push task branch", "Push bbbbbbbbbbbb to contributor/repo:fix-retry, moving it from cccccccccccc");
+
+        decisions.decide(push);
+
+        assertThat(picks.find(push.id().toString())).contains(new DelegatedPick(push.id().toString(), TASK.toString(), Kind.PUSH, Pick.ALLOW, ImmutableMap.of(),
+                "You asked to rebase onto the merged fix.", true, false, NOW));
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        verify(textOnly).answer(eq(new AgentLaneId("claude")), eq(Optional.of("sonnet")), eq(Optional.empty()), prompt.capture(), eq(AssistantDecisions.INSTRUCTIONS),
+                any(), eq(Duration.ofMinutes(2)));
+        assertThat(prompt.getValue()).contains("Fix the flaky retry test", "- The fix is merged on main now, so yes, rebase it.", "Push task branch",
+                "moving it from cccccccccccc");
+    }
+
+    @Test
+    void answersAQuestionOnlyWithAnOfferedOption()
+    {
+        reading("{\"pick\":\"ANSWER\",\"answers\":{\"Which test should change?\":\"test ONLY the log\"},\"because\":\"You asked to keep it small.\",\"confident\":false}");
+        ApprovalRequest question = card(ProviderApprovalRequest.QUESTION_TOOL, "Question", QUESTIONS);
+        decisions.decide(question);
+        assertThat(picks.find(question.id().toString()).orElseThrow()).satisfies(pick -> {
+            assertThat(pick.kind()).isEqualTo(Kind.QUESTION);
+            assertThat(pick.answers()).isEqualTo(ImmutableMap.of("Which test should change?", "Test only the log"));
+        });
+
+        reading("{\"pick\":\"ANSWER\",\"answers\":{\"Which test should change?\":\"Rewrite the suite\"},\"because\":\"You asked to keep it small.\",\"confident\":true}");
+        ApprovalRequest unoffered = card(ProviderApprovalRequest.QUESTION_TOOL, "Question", QUESTIONS);
+        decisions.decide(unoffered);
+        assertThat(picks.find(unoffered.id().toString()).orElseThrow().pick()).isEqualTo(Pick.LEAVE);
+
+        reading("{\"pick\":\"ALLOW\",\"answers\":{},\"because\":\"You asked for it.\",\"confident\":true}");
+        ApprovalRequest allowed = card(ProviderApprovalRequest.QUESTION_TOOL, "Question", QUESTIONS);
+        decisions.decide(allowed);
+        assertThat(picks.find(allowed.id().toString()).orElseThrow().pick()).isEqualTo(Pick.LEAVE);
+    }
+
+    @Test
+    void anUnreadableReadLeavesTheCardToTheUser()
+    {
+        reading("I would push it.");
+        ApprovalRequest push = card(TaskPublicationBridge.PUSH_TOOL_NAME, "Push task branch", "Push bbbbbbbbbbbb");
+        decisions.decide(push);
+        assertThat(picks.find(push.id().toString()).orElseThrow()).satisfies(pick -> {
+            assertThat(pick.pick()).isEqualTo(Pick.LEAVE);
+            assertThat(pick.confident()).isFalse();
+        });
+    }
+
+    @Test
+    void readsNothingByteQuayStartedOrTheUserTurnedOff()
+    {
+        when(turn.developmentOrigin()).thenReturn(Optional.of(new DevelopmentTurnOrigin(DevelopmentTurnOrigin.Kind.AUTO_COMMIT, TURN)));
+        decisions.decide(card(TaskPublicationBridge.PUSH_TOOL_NAME, "Push task branch", "Push bbbbbbbbbbbb"));
+        when(turn.developmentOrigin()).thenReturn(Optional.empty());
+        when(turn.idempotencyKey()).thenReturn(AgentTurn.ASSISTANT_CONTINUATION_PREFIX + "turn");
+        decisions.decide(card(TaskPublicationBridge.PUSH_TOOL_NAME, "Push task branch", "Push bbbbbbbbbbbb"));
+        when(turn.idempotencyKey()).thenReturn("user-turn");
+        when(task.interactive()).thenReturn(false);
+        decisions.decide(card(TaskPublicationBridge.PUSH_TOOL_NAME, "Push task branch", "Push bbbbbbbbbbbb"));
+
+        settings.save(new AssistantPermissions(false, false, false, false, true, false));
+        when(task.interactive()).thenReturn(true);
+        decisions.waiting(card(TaskPublicationBridge.PUSH_TOOL_NAME, "Push task branch", "Push bbbbbbbbbbbb"));
+
+        verify(textOnly, never()).answer(any(), any(), any(), any(), any(), any(), any());
+        assertThat(picks.saved).isEmpty();
+    }
+
+    @Test
+    void comparesEachPickWithTheUsersOwnAnswer()
+    {
+        ApprovalRequest agreed = card(TaskPublicationBridge.PUSH_TOOL_NAME, "Push task branch", "Push");
+        ApprovalRequest differed = card(ProviderApprovalRequest.QUESTION_TOOL, "Question", QUESTIONS);
+        ApprovalRequest expired = card(TaskPublicationBridge.PUSH_TOOL_NAME, "Push task branch", "Push");
+        ApprovalRequest left = card(TaskPublicationBridge.PUSH_TOOL_NAME, "Push task branch", "Push");
+        picks.save(pick(agreed, Kind.PUSH, Pick.ALLOW, ImmutableMap.of()));
+        picks.save(pick(differed, Kind.QUESTION, Pick.ANSWER, ImmutableMap.of("Which test should change?", "Test only the log")));
+        picks.save(pick(expired, Kind.PUSH, Pick.ALLOW, ImmutableMap.of()));
+        picks.save(pick(left, Kind.PUSH, Pick.LEAVE, ImmutableMap.of()));
+        answered(agreed, ALLOWED, ImmutableMap.of());
+        answered(differed, ALLOWED, ImmutableMap.of("Which test should change?", "Keep both"));
+        answered(expired, EXPIRED, ImmutableMap.of());
+        answered(left, ALLOWED, ImmutableMap.of());
+
+        assertThat(decisions.record()).containsExactlyInAnyOrder(new AssistantDecisions.KindRecord(Kind.PUSH, 1, 1, 0),
+                new AssistantDecisions.KindRecord(Kind.QUESTION, 1, 0, 0));
+    }
+
+    private void reading(String answer)
+    {
+        when(textOnly.answer(any(), any(), any(), any(), any(), any(), any())).thenReturn(answer);
+    }
+
+    private void answered(ApprovalRequest request, AgentEventPayload.ApprovalOutcome outcome, Map<String, String> answers)
+    {
+        ApprovalDecision decision = new ApprovalDecision(request.id(), outcome == ALLOWED ? ApprovalDecision.Decision.ALLOW : ApprovalDecision.Decision.DENY, false,
+                answers, NOW, outcome == EXPIRED, Optional.empty());
+        when(approvals.find(request.id())).thenReturn(Optional.of(new AgentApproval(request, Optional.of(decision), Optional.of(outcome))));
+    }
+
+    private static DelegatedPick pick(ApprovalRequest request, Kind kind, Pick pick, Map<String, String> answers)
+    {
+        return new DelegatedPick(request.id().toString(), TASK.toString(), kind, pick, answers, "You asked for it.", true, false, NOW.minusSeconds(60));
+    }
+
+    private static ApprovalRequest card(String tool, String title, String detail)
+    {
+        ProviderApprovalRequest card = new ProviderApprovalRequest(ProviderApprovalRequest.Kind.TOOL, title, detail, ImmutableList.of(tool),
+                ImmutableList.of(ALLOW_ONCE, DENY), false, ProviderAgentEventSource.root(), NOW);
+        return new ApprovalRequest(ApprovalId.random(), TASK, TURN, card, NOW);
+    }
+
+    private static AgentEventEnvelope event(long sequence, AgentEventPayload payload)
+    {
+        return new AgentEventEnvelope(AgentEventEnvelope.CURRENT_SCHEMA_VERSION, EventId.random(), sequence, TASK, Optional.of(TURN), AgentEventSource.root(), NOW, payload);
+    }
+
+    private static final class MemoryPicks
+            implements DelegatedPickStore
+    {
+        private final Map<String, DelegatedPick> saved = new LinkedHashMap<>();
+
+        @Override
+        public void save(DelegatedPick pick)
+        {
+            saved.remove(pick.approvalId());
+            saved.put(pick.approvalId(), pick);
+        }
+
+        @Override
+        public Optional<DelegatedPick> find(String approvalId)
+        {
+            return Optional.ofNullable(saved.get(approvalId));
+        }
+
+        @Override
+        public List<DelegatedPick> listAfter(Instant since)
+        {
+            return new ArrayList<>(saved.values().stream().filter(pick -> pick.at().isAfter(since)).toList());
+        }
+    }
+}

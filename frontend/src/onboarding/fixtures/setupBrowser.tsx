@@ -39,7 +39,7 @@ function harness(step: SetupStep = 'APPEARANCE', available = true, connected = f
   let preferences: AppPreferencesDto = { theme: 'SYSTEM', taskRetentionDays: 7, recentRetentionDays: 14, prWarmCount: 30, autoMergeDelayMinutes: 60 };
   let models: ModelSettingsDto = { ...CATALOG, providers: CATALOG.providers.map(provider => ({ ...provider, readiness: available ? 'READY' : 'CLI_MISSING' })) };
   let automation = { ...LOCAL_COMMITS_ONLY };
-  let permissions = { startTasks: false, answerTasks: false, changeWork: false, markAttention: false, changePullRequests: true };
+  let permissions = { startTasks: false, answerTasks: false, changeWork: false, markAttention: false, changePullRequests: true, decideForMe: true };
   let finished = false;
   let failSave = false;
   let selected = false;

@@ -86,6 +86,7 @@ class TestDefaultAgentApprovalService
     private RecordingEventService eventService;
     private DefaultAgentApprovalService service;
     private final AtomicReference<Optional<RuleAuthorization>> authorization = new AtomicReference<>(Optional.empty());
+    private final List<ApprovalRequest> waiting = new CopyOnWriteArrayList<>();
 
     @Test
     void providerApprovalMustOfferDeny()
@@ -117,7 +118,7 @@ class TestDefaultAgentApprovalService
                 eventService,
                 scheduler,
                 Clock.fixed(NOW, ZoneOffset.UTC),
-                new AgentRuntimeRegistry(stores, ignored -> {}, ignored -> false, true), ignored -> authorization.get());
+                new AgentRuntimeRegistry(stores, ignored -> {}, ignored -> false, true), ignored -> authorization.get(), waiting::add);
     }
 
     @AfterEach
@@ -148,6 +149,19 @@ class TestDefaultAgentApprovalService
         });
         assertThat(eventService.events.getLast().payload()).isEqualTo(new AgentEventPayload.ApprovalResolved(
                 request.id().toString(), AgentEventPayload.ApprovalOutcome.ALLOWED, false, Optional.of(rule)));
+    }
+
+    @Test
+    void handsOnlyACardThatWaitsForTheUserToTheListener()
+    {
+        ApprovalRequest card = networkRequest();
+        assertThat(service.request(card, Duration.ofMinutes(1)).toCompletableFuture()).isNotDone();
+        assertThat(waiting).containsExactly(card);
+
+        authorization.set(Optional.of(new RuleAuthorization("rule-1", "Network", 1)));
+        assertThat(service.request(networkRequest(), Duration.ofMinutes(1)).toCompletableFuture()).isDone();
+        assertThat(waiting).containsExactly(card);
+        service.denyPending(card.turnId());
     }
 
     @Test
@@ -532,7 +546,7 @@ class TestDefaultAgentApprovalService
                 restartedEvents,
                 scheduler,
                 Clock.fixed(NOW, ZoneOffset.UTC),
-                new AgentRuntimeRegistry(stores, ignored -> {}, ignored -> false, true), ignored -> authorization.get());
+                new AgentRuntimeRegistry(stores, ignored -> {}, ignored -> false, true), ignored -> authorization.get(), waiting::add);
 
         restarted.denyAllPending();
 
@@ -574,7 +588,7 @@ class TestDefaultAgentApprovalService
                 restartedEvents,
                 scheduler,
                 Clock.fixed(NOW, ZoneOffset.UTC),
-                new AgentRuntimeRegistry(stores, ignored -> {}, ignored -> false, true), ignored -> authorization.get());
+                new AgentRuntimeRegistry(stores, ignored -> {}, ignored -> false, true), ignored -> authorization.get(), waiting::add);
         assertThat(restarted.resolve(command).decision()).isEqualTo(ApprovalDecision.Decision.ALLOW);
         assertThat(stores.outboxEntries().getLast().sequence()).isPresent();
         assertThat(restartedEvents.events).singleElement().satisfies(event -> assertThat(event.payload()).isInstanceOf(AgentEventPayload.ApprovalResolved.class));

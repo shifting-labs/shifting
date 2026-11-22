@@ -15,6 +15,7 @@ package com.bytequay.app.web;
 
 import com.bytequay.app.activity.GrowthView;
 import com.bytequay.app.activity.Lately;
+import com.bytequay.app.assistant.AssistantDecisions;
 import com.bytequay.app.assistant.AssistantPermissions;
 import com.bytequay.app.assistant.AssistantService;
 import com.bytequay.app.assistant.AssistantSettings;
@@ -51,13 +52,22 @@ public class AssistantController
     private final AssistantSettings settings;
     private final Lately lately;
     private final GrowthView growth;
+    private final AssistantDecisions decisions;
 
-    public AssistantController(AssistantService assistant, AssistantSettings settings, Lately lately, GrowthView growth)
+    public AssistantController(AssistantService assistant, AssistantSettings settings, Lately lately, GrowthView growth, AssistantDecisions decisions)
     {
         this.assistant = requireNonNull(assistant, "assistant is null");
         this.settings = requireNonNull(settings, "settings is null");
         this.lately = requireNonNull(lately, "lately is null");
         this.growth = requireNonNull(growth, "growth is null");
+        this.decisions = requireNonNull(decisions, "decisions is null");
+    }
+
+    /** How often the Assistant's pick for a task's card matched the user's own answer, for each kind of card it read. */
+    @GetMapping("/assistant/decisions")
+    public List<AssistantDecisions.KindRecord> decisions()
+    {
+        return decisions.record();
     }
 
     /** What the user has been doing lately: the summary and their areas, read from stored work only. */
