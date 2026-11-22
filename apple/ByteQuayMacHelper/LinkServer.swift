@@ -108,6 +108,21 @@ final class LinkServer: @unchecked Sendable {
     queue.sync { inbox.drain() }
   }
 
+  /// Whether a phone's link is verified now; Electron watches for changes to push while one is.
+  var isLinked: Bool {
+    queue.sync { links.values.contains { $0.grant != nil } }
+  }
+
+  /// Sends to every verified link, all of which belong to this Mac's active grants.
+  func broadcast(_ message: LinkMessage) {
+    guard let frame = try? LinkFrames.encode(message) else { return }
+    queue.sync {
+      for (id, link) in links where link.grant != nil {
+        send(frame, on: link.connection, id)
+      }
+    }
+  }
+
   /// Sends to every verified link of this phone; false when it has none.
   @discardableResult
   func send(_ message: LinkMessage, to phoneID: UUID) -> Bool {
@@ -133,7 +148,7 @@ final class LinkServer: @unchecked Sendable {
     links[id] = link
     connection.stateUpdateHandler = { [weak self] state in
       switch state {
-      case .failed, .cancelled: self?.links[id] = nil
+      case .failed, .cancelled: self?.close(id)
       default: break
       }
     }
@@ -191,6 +206,8 @@ final class LinkServer: @unchecked Sendable {
       link.grant = verified.1
       link.frames.limit = LinkProtocol.maximumFrameBytes
       send(frame, on: link.connection, id)
+      // Electron learns a phone is linked, and pushes changes while it is.
+      onInput()
       return
     }
     // Only this phone's own grant may queue work; the Mac's turn verifies each one in full, as it does from iCloud.
@@ -226,6 +243,11 @@ final class LinkServer: @unchecked Sendable {
   }
 
   private func close(_ id: ObjectIdentifier) {
-    links.removeValue(forKey: id)?.connection.cancel()
+    if let link = links.removeValue(forKey: id) {
+      link.connection.cancel()
+      if link.grant != nil {
+        onInput()
+      }
+    }
   }
 }

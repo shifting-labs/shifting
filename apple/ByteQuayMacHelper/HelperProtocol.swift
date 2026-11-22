@@ -233,6 +233,8 @@ struct HelperResponse: Encodable {
   var publishedSources: [SourceAcknowledgement]?
   var readRequests: [HelperReadRequest]?
   var moreChanges: Bool?
+  /// A phone's same-Wi-Fi link is verified, so Electron pushes changes to it.
+  var linked: Bool?
 
   enum Status: String, Encodable { case ok, error, unavailable, invalidRequest, requestTooLarge }
 }

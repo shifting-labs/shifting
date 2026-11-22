@@ -135,6 +135,9 @@ export class CompanionHost {
   private synchronizing: Promise<void> | null = null;
   private linkHinted = false;
   private linking: Promise<void> | null = null;
+  /** While a phone is linked, the task snapshot is compared every few seconds, so a change reaches it without waiting for iCloud. */
+  private watch?: ReturnType<typeof setInterval>;
+  private published: string | null = null;
   private mutations: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly host: Host, now: () => number = () => performance.now()) {
@@ -154,6 +157,7 @@ export class CompanionHost {
   stop(): void {
     this.stopped = true;
     this.generation += 1;
+    this.linked(false);
     clearInterval(this.timer);
     clearTimeout(this.continuation);
     this.host.helper.stop();
@@ -182,6 +186,7 @@ export class CompanionHost {
       if (this.activeState(generation) === null) return;
       const reply = await this.host.helper.request('linkInbox', { state });
       if (!this.current(generation)) return;
+      this.linked(reply.linked === true);
       const admitted = signedRequests(reply.requests).length > 0;
       await this.exchangeRequests(generation, reply.requests, true);
       await this.exchangeLinkReads(generation, reply.readRequests);
@@ -194,6 +199,23 @@ export class CompanionHost {
       if (this.linkHinted && this.current(generation)) void this.exchangeLink();
     });
     return this.linking;
+  }
+
+  private linked(value: boolean): void {
+    if (!value || this.stopped) {
+      clearInterval(this.watch);
+      this.watch = undefined;
+      return;
+    }
+    if (this.watch !== undefined) return;
+    this.watch = setInterval(() => {
+      if (this.synchronizing !== null || this.published === null) return;
+      // Local only: a sync, which pushes to the linked phone before iCloud, runs only when the snapshot changed.
+      this.host.backend('/snapshot').then(value => {
+        if (JSON.stringify(taskSnapshot(value)) !== this.published) this.refreshHint();
+      }).catch(() => undefined);
+    }, 3_000);
+    this.watch.unref();
   }
 
   private scheduleRefresh(generation: number): void {
@@ -344,6 +366,8 @@ export class CompanionHost {
         if (!this.current(generation)) return;
         const reply = await this.host.helper.request('synchronize', { state, ...(snapshot === undefined ? {} : { snapshot, source }) });
         if (!this.current(generation)) return;
+        if (snapshot !== undefined) this.published = JSON.stringify(snapshot);
+        this.linked(reply.linked === true);
         this.cooldown.defer(reply.retryAfterSeconds);
         if (state.enabled && reply.claim !== undefined && reply.claim !== null) {
           const saved = parseState(await this.host.backend('/claim', parseClaim(reply.claim)));

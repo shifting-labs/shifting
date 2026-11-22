@@ -252,6 +252,10 @@ without calling iCloud. Receipts go through `linkReceipts` before
 `publishReceipts`, and a read is answered through `linkReadResult` when iCloud
 already holds its source. The link operations run beside an iCloud turn and
 ignore its cooldown; iCloud stays the record, so receipts still publish there.
+A changed task snapshot goes to linked phones before its iCloud copy. Replies to
+`synchronize` and `linkInbox` say whether a phone is `linked`; while one is,
+Electron compares the local task snapshot every 3 seconds and syncs as soon as
+it changes, so a new decision reaches the phone without waiting for iCloud.
 On a signed build, `ByteQuayMacHelper --check-link` makes the link identity and
 completes one TLS 1.3 round trip with it over loopback; an identity it made is
 removed again.

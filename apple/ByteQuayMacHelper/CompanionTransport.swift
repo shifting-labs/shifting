@@ -135,6 +135,7 @@ actor CompanionTransport {
         response.readRequests = drained.interests.compactMap { signed in
           (try? verifyInterest(signed, state: state, identity: identity, scope: scope)).map { HelperReadRequest(request: signed, query: $0.query) }
         }
+        response.linked = link.isLinked
       case let .linkReceipts(state, receipts):
         let (identity, scope) = try await validateLink(state)
         for receipt in receipts {
@@ -321,7 +322,7 @@ actor CompanionTransport {
     }
     let incoming = authorized ? try await incoming(state: state, identity: identity, scope: scope, cloud: cloud) : ([], [], false)
     return await HelperResponse(status: .ok, message: maintenanceMessage, claim: claim, contentBytes: cloud.contentBytes(accountScope: scope),
-                                requests: incoming.0, readRequests: incoming.1, moreChanges: incoming.2)
+                                requests: incoming.0, readRequests: incoming.1, moreChanges: incoming.2, linked: authorized && link.isLinked)
   }
 
   /// Publishing can wait for the next sync; only an account change or cancellation stops delivery of phone requests.
@@ -575,6 +576,8 @@ actor CompanionTransport {
     // Save the replay watermark before publishing; an interrupted write can safely leave a gap.
     defaults.set(publishedAt, forKey: key)
     guard defaults.synchronize() else { throw HelperError.invalidRequest }
+    // A linked phone has it first; the iCloud copy below is the same signed bytes.
+    link.broadcast(.snapshot(signed))
     let document = try CloudDocument(key: CloudDocument.key(.macSnapshot, id: identity.id), kind: .macSnapshot,
                                      macID: identity.id, expiresAt: date(expiry), retainWhileActive: projection.tasks.contains {
                                        ["RUNNING", "WAITING", "BLOCKED"].contains($0.status.rawValue)

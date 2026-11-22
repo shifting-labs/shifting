@@ -600,6 +600,33 @@ struct CompanionSyncServiceTests {
     #expect(service.message == error.localizedDescription)
   }
 
+  @Test func aDecisionTheMacPushesOverTheLinkShowsWithoutAPollAndAnOlderSnapshotCantTakeItBack() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    let claim = try await fixture.pair(service, store: store)
+    try await fixture.publish(claim: claim)
+    await service.refresh(store: store)
+    let reads = await fixture.cloud.readCount
+    let id = UUID().uuidString.lowercased()
+    let decision = try SnapshotProjection.Attention(id: id, kind: .decision, workspaceID: "workspace-1", taskID: UUID().uuidString.lowercased(),
+                                                    turnID: UUID().uuidString, decisionID: id, title: "Allow a command", occurredAt: fixture.now,
+                                                    revision: 0, status: .pending, expiresAt: fixture.now + 300_000 + 7 * 86_400_000,
+                                                    deadline: fixture.now + 300_000, ask: .approval)
+    let pushed = try await fixture.snapshot(publishedAt: fixture.now + 1, title: "Sample task", attention: [decision], lifetime: 8 * 86_400_000, publish: false)
+    service.adoptLinkSnapshot(pushed, from: fixture.mac.id, store: store)
+    #expect(store.attention.visible().contains { $0.sourceID == id })
+    #expect(await fixture.cloud.readCount == reads)
+    let older = try await fixture.snapshot(publishedAt: fixture.now, title: "Sample task", publish: false)
+    service.adoptLinkSnapshot(older, from: fixture.mac.id, store: store)
+    #expect(service.snapshots[fixture.mac.id]?.publishedAt == fixture.now + 1)
+    // Signed by anyone but this Mac, it is no snapshot.
+    let forged = try DeviceIdentity().sign(payload: pushed.payload, purpose: .macSnapshot)
+    service.adoptLinkSnapshot(forged, from: fixture.mac.id, store: store)
+    #expect(service.snapshots[fixture.mac.id]?.publishedAt == fixture.now + 1)
+  }
+
   @Test func restoredPairingsForAnotherDeviceKeyAreDropped() async throws {
     let fixture = try SyncFixture()
     defer { fixture.clean() }
@@ -977,15 +1004,22 @@ private struct SyncFixture {
                                       payload: mac.sign(payload: projection.encoded(), purpose: .readProjection).encoded()))
   }
 
-  func snapshot(publishedAt: Int64, title: String, attention: [SnapshotProjection.Attention] = [], lifetime: Int64 = 86_400_000) async throws {
+  /// The Mac's signed snapshot, put in iCloud unless `publish` is false, as when the link carries it.
+  @discardableResult
+  func snapshot(publishedAt: Int64, title: String, attention: [SnapshotProjection.Attention] = [], lifetime: Int64 = 86_400_000,
+                publish: Bool = true) async throws -> SignedPayload
+  {
     let task = try SnapshotProjection.Task(id: "task-1", workspaceID: "workspace-1", title: title, repository: "sample/app",
                                            kind: .task, targetID: "target-1", status: .running, startedAt: now - 1000, agent: "Codex")
     let value = try MacSnapshot(source: SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), macID: mac.id, accountScope: scope, macName: "Test Mac", publishedAt: publishedAt,
                                 expiresAt: publishedAt + lifetime, snapshot: SnapshotProjection(tasks: [task], truncated: false, attention: attention))
     let signed = try mac.sign(payload: value.encoded(), purpose: .macSnapshot)
-    let document = try CloudDocument(key: CloudDocument.key(.macSnapshot, id: mac.id), kind: .macSnapshot, macID: mac.id,
-                                     expiresAt: Date(timeIntervalSince1970: Double(value.expiresAt) / 1000), retainWhileActive: true, payload: signed.encoded())
-    await cloud.set(document)
+    if publish {
+      let document = try CloudDocument(key: CloudDocument.key(.macSnapshot, id: mac.id), kind: .macSnapshot, macID: mac.id,
+                                       expiresAt: Date(timeIntervalSince1970: Double(value.expiresAt) / 1000), retainWhileActive: true, payload: signed.encoded())
+      await cloud.set(document)
+    }
+    return signed
   }
 }
 

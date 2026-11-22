@@ -53,7 +53,16 @@ struct ReadPolling: ViewModifier {
           // A Mac answers a new read in seconds; while one is still on its way, look again soon rather than a whole interval later.
           let waiting = requested.contains { sync.reads.state($0.query, macID: $0.macID).isWaiting }
           quick = waiting ? quick + 1 : 0
-          do { try await Task.sleep(for: waiting && quick <= 10 ? .seconds(3) : interval) } catch { break }
+          let wait = waiting && quick <= 10 ? Duration.seconds(3) : interval
+          // A linked Mac pushes its snapshot when something changes there, so these views read again then, over the link,
+          // rather than an interval later.
+          let seen = requested.map { sync.snapshots[$0.macID]?.publishedAt }
+          let deadline = ContinuousClock.now + wait
+          do {
+            repeat {
+              try await Task.sleep(for: requested.contains { sync.link.linkedMacs.contains($0.macID) } ? min(.seconds(1), wait) : wait)
+            } while ContinuousClock.now < deadline && requested.map({ sync.snapshots[$0.macID]?.publishedAt }) == seen
+          } catch { break }
         }
         for address in requested {
           await sync.release(address.query, macID: address.macID)

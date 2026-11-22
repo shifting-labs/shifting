@@ -906,3 +906,34 @@ it('answers a link read against the source iCloud already holds and leaves a new
   await vi.waitFor(() => expect(helper.request).toHaveBeenCalledWith('synchronize', expect.anything()));
   expect(helper.request.mock.calls.some(([operation]) => operation === 'linkReadResult')).toBe(false);
 });
+
+it('while a phone is linked, syncs as soon as the local snapshot changes, and stops watching once it is not', async () => {
+  vi.useFakeTimers();
+  const { host, helper, backend } = commandFixture();
+  const normal = backend.getMockImplementation();
+  if (!normal) throw new Error('Missing backend fixture.');
+  const task = { id, workspaceID: id, title: 'Check the build', repository: 'sample/project', kind: 'development', targetID: id,
+    status: 'RUNNING', startedAt: 1, expiresAt: null, pullRequestNumber: null, agent: 'Claude' };
+  let tasks: object[] = [];
+  backend.mockImplementation(async path => path === '/snapshot' ? { version: 1, tasks, truncated: false, attention: [], attentionTruncated: false }
+    : path === '/receipts' ? { version: 1, receipts: [], truncated: false } : normal(path));
+  let linked = true;
+  helper.request.mockImplementation(async operation => operation === 'synchronize' ? { id, status: 'ok', requests: [], contentBytes: 0, linked }
+    : { id, status: 'ok' });
+  await host.start();
+  const syncs = () => helper.request.mock.calls.filter(([operation]) => operation === 'synchronize').length;
+  expect(syncs()).toBe(1);
+  await vi.advanceTimersByTimeAsync(6_000);
+  expect(syncs()).toBe(1);
+  tasks = [task];
+  await vi.advanceTimersByTimeAsync(3_500);
+  expect(syncs()).toBe(2);
+  linked = false;
+  tasks = [];
+  await vi.advanceTimersByTimeAsync(3_500);
+  expect(syncs()).toBe(3);
+  tasks = [task];
+  // Two watch ticks, still short of the 20-second iCloud turn.
+  await vi.advanceTimersByTimeAsync(6_000);
+  expect(syncs()).toBe(3);
+});

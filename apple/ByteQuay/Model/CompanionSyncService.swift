@@ -207,12 +207,6 @@ final class CompanionSyncService {
       pending = saved.pending
       paired = saved.paired
     }
-    // A receipt the Mac sends after its first answer, such as a request completing.
-    link.onMessage = { [weak self] _, message in
-      if case let .receipt(signed) = message {
-        self?.outbox.adoptLinkReceipt(signed)
-      }
-    }
   }
 
   var hasLinks: Bool {
@@ -532,6 +526,15 @@ final class CompanionSyncService {
   func startLink(store: AppStore) async {
     guard isEnabled, !store.isPreview, accountVerified, paired.contains(where: { $0.grant.status == .active }),
           let phone = try? await identity() else { return link.stop() }
+    // What a linked Mac sends besides answers: a later receipt, such as a request completing, or a changed snapshot.
+    link.onMessage = { [weak self, weak store] macID, message in
+      guard let self, let store else { return }
+      switch message {
+      case let .receipt(signed): outbox.adoptLinkReceipt(signed)
+      case let .snapshot(signed): adoptLinkSnapshot(signed, from: macID, store: store)
+      default: break
+      }
+    }
     link.start(grants: paired.map(\.grant), phone: phone)
   }
 
@@ -1045,19 +1048,33 @@ final class CompanionSyncService {
       return
     }
     guard snapshotDocument.kind == .macSnapshot, snapshotDocument.macID == mac.id, snapshotDocument.expiresAt > .now else { throw PairingError.invalidData }
-    let signed = try SignedPayload.decode(snapshotDocument.payload)
+    try adoptSnapshot(SignedPayload.decode(snapshotDocument.payload), from: entry.id, mac: mac, scope: scope, expiresAt: snapshotDocument.expiresAt)
+  }
+
+  /// A Mac's signed snapshot, from iCloud (whose record carries its expiry) or pushed over the link: from this Mac's key for this
+  /// account and source, and never older than the last one taken.
+  private func adoptSnapshot(_ signed: SignedPayload, from macID: UUID, mac: DevicePublicIdentity, scope: String, expiresAt: Date? = nil) throws {
     let snapshot = try signed.verifiedSnapshot(mac: mac, accountScope: scope, now: Self.now)
-    guard snapshot.source == paired.first(where: { $0.id == entry.id })?.sources?.source, snapshotDocument.expiresAt == Date(milliseconds: snapshot.expiresAt) else { throw PairingError.invalidData }
+    guard let entry = paired.first(where: { $0.id == macID }), snapshot.source == entry.sources?.source,
+          expiresAt.map({ $0 == Date(milliseconds: snapshot.expiresAt) }) != false else { throw PairingError.invalidData }
     let digest = Data(SHA256.hash(data: signed.payload))
     if let previous = entry.lastPublishedAt {
       guard snapshot.publishedAt > previous || snapshot.publishedAt == previous && entry.lastDigest == digest else { throw PairingError.invalidData }
     }
-    guard let index = paired.firstIndex(where: { $0.id == entry.id }) else { return }
+    guard let index = paired.firstIndex(where: { $0.id == macID }) else { return }
     paired[index].lastPublishedAt = snapshot.publishedAt
     paired[index].lastDigest = digest
-    snapshots[entry.id] = snapshot
+    snapshots[macID] = snapshot
     persist()
-    cache.save(snapshotDocument.payload, documentID: entry.id, scope: scope)
+    try cache.save(signed.encoded(), documentID: macID, scope: scope)
+  }
+
+  /// A snapshot a linked Mac pushed, such as a decision it just raised: shown at once, without waiting for iCloud or a poll.
+  func adoptLinkSnapshot(_ signed: SignedPayload, from macID: UUID, store: AppStore) {
+    guard isEnabled, !store.isPreview, accountVerified, let scope = savedScope, let grant = activeGrant(macID), versionNotes[macID] == nil,
+          let mac = try? DevicePublicIdentity(id: macID, publicKey: grant.macPublicKey),
+          (try? adoptSnapshot(signed, from: macID, mac: mac, scope: scope)) != nil else { return }
+    store.replaceConnectedSnapshots(Array(snapshots.values))
   }
 
   /// `reusingRecent` lets a read rely on a checkpoint fetched in the last minute: each refresh and every request still fetches it,
