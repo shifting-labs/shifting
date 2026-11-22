@@ -162,6 +162,40 @@ struct RemoteOutboxTests {
     #expect(await f.cloud.writes.count == 2)
   }
 
+  @Test func aLinkReceiptInTimeKeepsTheRequestOutOfICloudAndAnUnansweredOneGoesToICloudOnce() async throws {
+    let f = try OutboxFixture()
+    defer { f.clean() }
+    let outbox = f.outbox()
+    var sent: [LinkMessage] = []
+    let linked = try outbox.enqueue(.startTask(workspaceID: "workspace", prompt: "Inspect tests"), grant: f.grant, phone: f.phone, now: f.now)
+    let entry = try #require(outbox.visibleEntries.first { $0.id == linked })
+    let accepted = try f.signedReceipt(entry, status: .accepted)
+    await outbox.deliver(linked, via: f.cloud, grant: f.grant, now: f.now) { message, id in
+      sent.append(message)
+      return id == linked ? accepted : nil
+    }
+    #expect(await f.cloud.writes.isEmpty && sent == [.request(entry.signedRequest)])
+    #expect(outbox.visibleEntries.first { $0.id == linked }?.state(now: f.now) == .accepted)
+    // Delivered once: asking again sends it by neither path.
+    await outbox.deliver(linked, via: f.cloud, grant: f.grant, now: f.now) { message, _ in
+      sent.append(message)
+      return nil
+    }
+    #expect(await f.cloud.writes.isEmpty && sent.count == 1)
+    let unanswered = try outbox.enqueue(.startTask(workspaceID: "workspace", prompt: "Run the build"), grant: f.grant, phone: f.phone, now: f.now)
+    await outbox.deliver(unanswered, via: f.cloud, grant: f.grant, now: f.now) { message, _ in
+      sent.append(message)
+      return nil
+    }
+    #expect(await f.cloud.writes.count == 1 && sent.count == 2)
+    #expect(outbox.visibleEntries.first { $0.id == unanswered }?.state(now: f.now) == .cloudSubmitted)
+    // A later receipt over the link, such as the request completing, updates its entry; one for nothing waiting is ignored.
+    try outbox.adoptLinkReceipt(f.signedReceipt(entry, status: .completed, revision: 2), now: f.now)
+    #expect(outbox.visibleEntries.first { $0.id == linked }?.state(now: f.now) == .completed)
+    try outbox.adoptLinkReceipt(f.signedReceipt(entry, status: .accepted, revision: 1), now: f.now)
+    #expect(outbox.visibleEntries.first { $0.id == linked }?.state(now: f.now) == .completed)
+  }
+
   @Test func persistsBeforeDeliveryAndRetainsUnknownOutcomeAfterLostReply() async throws {
     let f = try OutboxFixture()
     defer { f.clean() }
@@ -379,15 +413,27 @@ private struct OutboxFixture {
   func publish(_ entry: OutboxEntry, status: RequestReceipt.Status, revision: Int64 = 1, wrongHash: Bool = false, protectedOutcome: Bool? = nil,
                message: String = "Request dispatched", leaseExtension: Int64 = 0) async throws
   {
-    let milliseconds = Int64(now.timeIntervalSince1970 * 1000)
-    let receipt = try RequestReceipt(requestID: entry.id, grantID: grant.grantID, phoneID: phone.id, macID: mac.id, accountScope: scope,
-                                     wireHash: wrongHash ? String(repeating: "b", count: 64) : RequestReceipt.hash(of: entry.signedRequest), requestExpiresAt: Int64((entry.request.expiresAt.timeIntervalSince1970 * 1000).rounded()),
-                                     revision: revision, status: status, protectedOutcome: protectedOutcome ?? !status.isTerminal, message: message, acceptedAt: milliseconds, updatedAt: milliseconds + revision,
-                                     expiresAt: milliseconds + 30 * 86_400_000 + leaseExtension, result: status == .completed ? RequestReceipt.Result(kind: .task, id: "task-1", workspaceID: "workspace") : nil)
+    let receipt = try receipt(entry, status: status, revision: revision, wrongHash: wrongHash, protectedOutcome: protectedOutcome, message: message,
+                              leaseExtension: leaseExtension)
     let document = try CloudDocument(key: CloudDocument.key(.remoteReceipt, id: entry.id), kind: .remoteReceipt, macID: mac.id,
                                      expiresAt: Date(timeIntervalSince1970: Double(receipt.expiresAt) / 1000), retainWhileActive: !status.isTerminal,
                                      payload: mac.sign(payload: receipt.encoded(), purpose: .remoteReceipt).encoded())
     await cloud.publish(document)
+  }
+
+  /// The Mac's signed receipt, as the link carries it.
+  func signedReceipt(_ entry: OutboxEntry, status: RequestReceipt.Status, revision: Int64 = 1) throws -> SignedPayload {
+    try mac.sign(payload: receipt(entry, status: status, revision: revision).encoded(), purpose: .remoteReceipt)
+  }
+
+  private func receipt(_ entry: OutboxEntry, status: RequestReceipt.Status, revision: Int64, wrongHash: Bool = false, protectedOutcome: Bool? = nil,
+                       message: String = "Request dispatched", leaseExtension: Int64 = 0) throws -> RequestReceipt
+  {
+    let milliseconds = Int64(now.timeIntervalSince1970 * 1000)
+    return try RequestReceipt(requestID: entry.id, grantID: grant.grantID, phoneID: phone.id, macID: mac.id, accountScope: scope,
+                              wireHash: wrongHash ? String(repeating: "b", count: 64) : RequestReceipt.hash(of: entry.signedRequest), requestExpiresAt: Int64((entry.request.expiresAt.timeIntervalSince1970 * 1000).rounded()),
+                              revision: revision, status: status, protectedOutcome: protectedOutcome ?? !status.isTerminal, message: message, acceptedAt: milliseconds, updatedAt: milliseconds + revision,
+                              expiresAt: milliseconds + 30 * 86_400_000 + leaseExtension, result: status == .completed ? RequestReceipt.Result(kind: .task, id: "task-1", workspaceID: "workspace") : nil)
   }
 }
 

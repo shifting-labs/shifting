@@ -94,6 +94,28 @@ struct CompanionLinkTests {
     #expect(!fixture.link.send(.interest(signed), to: fixture.mac.id))
   }
 
+  @Test func aRequestOverTheLinkGetsItsAnswerOrNothingInTime() async throws {
+    let fixture = try LinkFixture()
+    let request = try fixture.phone.sign(payload: Data("{}".utf8), purpose: .remoteRequest)
+    #expect(await fixture.link.exchange(.request(request), to: fixture.mac.id, answer: UUID()) == nil)
+    #expect(fixture.channel.sent.isEmpty)
+    try fixture.handshake()
+    let requestID = UUID()
+    let now = Int64(Date.now.timeIntervalSince1970 * 1000)
+    let receipt = try fixture.mac.sign(payload: RequestReceipt(requestID: requestID, grantID: fixture.grant.grantID, phoneID: fixture.phone.id, macID: fixture.mac.id,
+                                                               accountScope: fixture.grant.accountScope, wireHash: RequestReceipt.hash(of: request),
+                                                               requestExpiresAt: now + 300_000, revision: 1, status: .accepted, protectedOutcome: true,
+                                                               message: "Accepted by the Mac", acceptedAt: now, updatedAt: now, expiresAt: now + 86_400_000,
+                                                               result: nil).encoded(), purpose: .remoteReceipt)
+    let waiting = Task { await fixture.link.exchange(.request(request), to: fixture.mac.id, answer: requestID) }
+    while fixture.channel.sent.last != .request(request) {
+      await Task.yield()
+    }
+    try fixture.link.received(LinkFrames.encode(.receipt(receipt)), on: fixture.channel, from: fixture.mac.id)
+    #expect(await waiting.value == receipt)
+    #expect(await fixture.link.exchange(.request(request), to: fixture.mac.id, answer: UUID(), timeout: .milliseconds(50)) == nil)
+  }
+
   @Test func aMacThatSendsWorkBeforeItsWelcomeLosesTheLink() throws {
     let fixture = try LinkFixture()
     let signed = try fixture.mac.sign(payload: Data("{}".utf8), purpose: .readProjection)

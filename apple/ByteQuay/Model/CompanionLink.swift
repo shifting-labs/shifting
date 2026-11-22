@@ -42,6 +42,8 @@ final class CompanionLink {
   @ObservationIgnored private var endpoints: [UUID: NWEndpoint] = [:]
   @ObservationIgnored private var links: [UUID: Link] = [:]
   @ObservationIgnored private var failures: [UUID: Int] = [:]
+  /// Requests and reads waiting for their answer, by the request ID it carries.
+  @ObservationIgnored private var answers: [UUID: CheckedContinuation<SignedPayload?, Never>] = [:]
   @ObservationIgnored private let log = Logger(subsystem: "io.github.shifting-labs.bytequay.companion", category: "Link")
 
   private final class Link {
@@ -83,6 +85,9 @@ final class CompanionLink {
     endpoints = [:]
     failures = [:]
     phone = nil
+    for id in answers.keys {
+      answer(id, with: nil)
+    }
   }
 
   /// False unless this Mac's link is verified; the caller then uses iCloud.
@@ -91,6 +96,20 @@ final class CompanionLink {
     guard linkedMacs.contains(macID), let link = links[macID], let frame = try? LinkFrames.encode(message) else { return false }
     link.channel.send(frame)
     return true
+  }
+
+  /// Sends a request or read and waits for the Mac's signed answer carrying `id`: nil when there is no link or no answer in time,
+  /// and the caller then uses iCloud. The caller still checks the answer against the Mac's key.
+  func exchange(_ message: LinkMessage, to macID: UUID, answer id: UUID, timeout: Duration = .seconds(2)) async -> SignedPayload? {
+    guard send(message, to: macID) else { return nil }
+    return await withCheckedContinuation { continuation in
+      answer(id, with: nil)
+      answers[id] = continuation
+      Task { [weak self] in
+        try? await Task.sleep(for: timeout)
+        self?.answer(id, with: nil)
+      }
+    }
   }
 
   /// A channel to this Mac, from Bonjour or from a test.
@@ -125,7 +144,15 @@ final class CompanionLink {
           linkedMacs.insert(macID)
         }
         switch message {
-        case .receipt, .projection, .snapshot: onMessage?(macID, message)
+        case let .receipt(signed):
+          if !answer((try? RequestReceipt.decode(signed.payload))?.requestID, with: signed) {
+            onMessage?(macID, message)
+          }
+        case let .projection(signed):
+          if !answer((try? ReadProjection.decode(signed.payload))?.requestID, with: signed) {
+            onMessage?(macID, message)
+          }
+        case .snapshot: onMessage?(macID, message)
         default: break
         }
       }
@@ -146,6 +173,13 @@ final class CompanionLink {
       guard let self, phone != nil, links[macID] == nil, let endpoint = endpoints[macID] else { return }
       connect(macID, endpoint)
     }
+  }
+
+  @discardableResult
+  private func answer(_ id: UUID?, with signed: SignedPayload?) -> Bool {
+    guard let id, let waiting = answers.removeValue(forKey: id) else { return false }
+    waiting.resume(returning: signed)
+    return true
   }
 
   private func current(_ channel: LinkChannel, _ macID: UUID) -> Link? {

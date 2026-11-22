@@ -215,7 +215,11 @@ final class RemoteOutbox {
     }
   }
 
-  func deliver(_ requestID: UUID, via cloud: any CompanionCloud, grant: PairingGrant, now: Date = .now) async {
+  /// `viaLink` is the same-Wi-Fi link to the Mac, tried first; its receipt within the link's timeout settles delivery, so the
+  /// request never also goes to iCloud. Without one in time the request goes to iCloud as before.
+  func deliver(_ requestID: UUID, via cloud: any CompanionCloud, grant: PairingGrant, now: Date = .now,
+               viaLink: (@MainActor (LinkMessage, UUID) async -> SignedPayload?)? = nil) async
+  {
     guard isEnabled, !busy.contains(requestID), let entry = entries.first(where: { $0.id == requestID }), activeScope == entry.request.accountScope else { return }
     busy.insert(requestID)
     defer { busy.remove(requestID) }
@@ -235,6 +239,13 @@ final class RemoteOutbox {
       var attempted = entry
       attempted.delivery = .unconfirmed
       try replace(attempted)
+      if entry.delivery == .localUnsent, let viaLink, let signed = await viaLink(.request(entry.signedRequest), entry.id) {
+        try check(current)
+        if (try? adopt(signed, for: attempted, now: now)) != nil {
+          message = nil
+          return
+        }
+      }
       let document = try CloudDocument(key: CloudDocument.key(.remoteRequest, id: entry.id), kind: .remoteRequest,
                                        macID: entry.request.destinationMacID, expiresAt: entry.request.expiresAt, payload: entry.signedRequest.encoded())
       try await cloud.putDocument(document, accountScope: entry.request.accountScope)
@@ -299,14 +310,29 @@ final class RemoteOutbox {
     try check(current)
     guard let document else { return false }
     guard document.kind == .remoteReceipt, document.macID == entry.request.destinationMacID else { throw OutboxError.invalidReceipt }
-    let signed = try SignedPayload.decode(document.payload)
+    try adopt(SignedPayload.decode(document.payload), for: entry, expiresAt: document.expiresAt, now: now)
+    return true
+  }
+
+  /// A receipt the Mac sent over the link after its first answer, such as a request completing. A request busy with iCloud
+  /// gets it from there instead, so the two never race.
+  func adoptLinkReceipt(_ signed: SignedPayload, now: Date = .now) {
+    guard isEnabled, let requestID = try? RequestReceipt.decode(signed.payload).requestID, !busy.contains(requestID),
+          let entry = entries.first(where: { $0.id == requestID }), entry.request.accountScope == activeScope else { return }
+    try? adopt(signed, for: entry, now: now)
+  }
+
+  /// A signed receipt for this entry, from iCloud (whose record carries its expiry) or from the link.
+  private func adopt(_ signed: SignedPayload, for entry: OutboxEntry, expiresAt: Date? = nil, now: Date) throws {
     let receipt = try signed.verifiedReceipt(request: entry.signedRequest, mac: DevicePublicIdentity(id: entry.request.destinationMacID, publicKey: entry.macPublicKey),
                                              accountScope: entry.request.accountScope, now: Self.milliseconds(now))
-    guard Int64((document.expiresAt.timeIntervalSince1970 * 1000).rounded()) == receipt.expiresAt else { throw OutboxError.invalidReceipt }
+    if let expiresAt {
+      guard Int64((expiresAt.timeIntervalSince1970 * 1000).rounded()) == receipt.expiresAt else { throw OutboxError.invalidReceipt }
+    }
     if let previous = entry.receipt {
       try receipt.checkSupersedes(previous)
       if receipt == previous {
-        return true
+        return
       }
     }
     var updated = entry
@@ -316,7 +342,6 @@ final class RemoteOutbox {
       updated.review = nil
     }
     try replace(updated)
-    return true
   }
 
   private func replace(_ entry: OutboxEntry) throws {

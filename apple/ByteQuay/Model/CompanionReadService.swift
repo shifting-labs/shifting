@@ -177,8 +177,9 @@ final class CompanionReadService {
   }
 
   /// `background` marks a read no one is waiting on, such as Home's Today and results, which gives up its slot to one someone is.
+  /// `viaLink` is the same-Wi-Fi link to the Mac, tried before iCloud; it returns the Mac's signed answer or nil.
   func load(_ query: ReadQuery, grant: PairingGrant, phone: DeviceIdentity, via cloud: any CompanionCloud, now: Date = .now, forceRefresh: Bool = false,
-            background: Bool = false) async
+            background: Bool = false, viaLink: (@MainActor (LinkMessage, UUID) async -> SignedPayload?)? = nil) async
   {
     let address = ReadAddress(macID: grant.macID, query: query)
     guard let source = sources[grant.macID], scope == grant.accountScope, !busy.contains(address) else { return }
@@ -236,26 +237,37 @@ final class CompanionReadService {
         pending[address]?.background = false
       }
       guard var record = pending[address] else { return }
-      if !record.submitted {
-        let document = try CloudDocument(key: CloudDocument.key(.readInterest, id: id), kind: .readInterest, macID: mac.id,
-                                         expiresAt: Date(milliseconds: record.interest.expiresAt), payload: record.signed.encoded())
-        try await cloud.putDocument(document, accountScope: grant.accountScope)
-        guard generation == current, sources[grant.macID] == source, active.contains(address), pending[address]?.interest.requestID == record.interest.requestID else {
-          try? await cloud.removeDocument(document.key, accountScope: grant.accountScope, matchingPayload: document.payload)
-          return
-        }
-        record.submitted = true
-        pending[address] = record
+      var linked: SignedPayload?
+      // The link first; a read it doesn't answer in time goes to iCloud as before, and one already in iCloud stays there.
+      if !record.submitted, let viaLink {
+        linked = await viaLink(.interest(record.signed), record.interest.requestID)
+        guard generation == current, sources[grant.macID] == source, active.contains(address), pending[address]?.interest.requestID == record.interest.requestID else { return }
       }
-      let document = try await cloud.document(for: CloudDocument.key(.readProjection, id: id), accountScope: grant.accountScope)
-      guard generation == current, sources[grant.macID] == source, active.contains(address), pending[address]?.interest.requestID == record.interest.requestID, let document else { return }
-      let signed = try SignedPayload.decode(document.payload)
+      var document: CloudDocument?
+      if linked == nil {
+        if !record.submitted {
+          let interest = try CloudDocument(key: CloudDocument.key(.readInterest, id: id), kind: .readInterest, macID: mac.id,
+                                           expiresAt: Date(milliseconds: record.interest.expiresAt), payload: record.signed.encoded())
+          try await cloud.putDocument(interest, accountScope: grant.accountScope)
+          guard generation == current, sources[grant.macID] == source, active.contains(address), pending[address]?.interest.requestID == record.interest.requestID else {
+            try? await cloud.removeDocument(interest.key, accountScope: grant.accountScope, matchingPayload: interest.payload)
+            return
+          }
+          record.submitted = true
+          pending[address] = record
+        }
+        document = try await cloud.document(for: CloudDocument.key(.readProjection, id: id), accountScope: grant.accountScope)
+        guard generation == current, sources[grant.macID] == source, active.contains(address), pending[address]?.interest.requestID == record.interest.requestID else { return }
+      }
+      guard let signed = try linked ?? document.map({ try SignedPayload.decode($0.payload) }) else { return }
       let decoded = try ReadProjection.decode(signed.payload)
       // A prior response may still occupy this deterministic cache key while the Mac handles this attempt.
       guard decoded.requestID == record.interest.requestID else { return }
       let projection = try signed.verifiedReadProjection(interest: record.interest, mac: mac, accountScope: grant.accountScope, now: max(milliseconds, Int64(clock().timeIntervalSince1970 * 1000)))
-      guard projection.source == source, document.kind == .readProjection, document.macID == mac.id,
-            document.expiresAt == Date(milliseconds: projection.expiresAt) else { throw PairingError.invalidData }
+      guard projection.source == source else { throw PairingError.invalidData }
+      if let document {
+        guard document.kind == .readProjection, document.macID == mac.id, document.expiresAt == Date(milliseconds: projection.expiresAt) else { throw PairingError.invalidData }
+      }
       if projection.status == .failed {
         // A failed refresh neither replaces the last signed success nor renews its action authority.
         states[address, default: ReadViewState()].message = "This view could not be refreshed. Showing the last received data, if available."

@@ -207,6 +207,12 @@ final class CompanionSyncService {
       pending = saved.pending
       paired = saved.paired
     }
+    // A receipt the Mac sends after its first answer, such as a request completing.
+    link.onMessage = { [weak self] _, message in
+      if case let .receipt(signed) = message {
+        self?.outbox.adoptLinkReceipt(signed)
+      }
+    }
   }
 
   var hasLinks: Bool {
@@ -516,6 +522,12 @@ final class CompanionSyncService {
     log.error("\(mac ? "A Mac's read" : "Refresh", privacy: .public) failed: \(error.domain, privacy: .public) \(error.code, privacy: .public)")
   }
 
+  /// The link's lane to a Mac while it has one: a frame and the request ID its answer carries, answered within two seconds.
+  private func lane(_ macID: UUID) -> (@MainActor (LinkMessage, UUID) async -> SignedPayload?)? {
+    guard link.linkedMacs.contains(macID) else { return nil }
+    return { [link] message, id in await link.exchange(message, to: macID, answer: id) }
+  }
+
   /// While the app is open, looks for each paired Mac on this network; the phone is unlocked then, so its key signs the hello.
   func startLink(store: AppStore) async {
     guard isEnabled, !store.isPreview, accountVerified, paired.contains(where: { $0.grant.status == .active }),
@@ -568,7 +580,7 @@ final class CompanionSyncService {
       try checkGeneration(current)
       try Task.checkCancellation()
       try await synchronizeSources(grant: grant, store: store, generation: current, reusingRecent: true)
-      await reads.load(query, grant: grant, phone: phone, via: connection(), forceRefresh: forceRefresh, background: background)
+      await reads.load(query, grant: grant, phone: phone, via: connection(), forceRefresh: forceRefresh, background: background, viaLink: lane(macID))
       try Task.checkCancellation()
       try checkGeneration(current)
       store.apply(reads.state(query, macID: macID), query: query, macID: macID)
@@ -891,7 +903,7 @@ final class CompanionSyncService {
       try checkGeneration(current)
       try await synchronizeSources(grant: grant, store: store, generation: current)
       let id = try outbox.enqueue(operation, grant: grant, phone: phone, inspectionOrigin: inspectionOrigin)
-      Task { await outbox.deliver(id, via: connection(), grant: grant) }
+      Task { await outbox.deliver(id, via: connection(), grant: grant, viaLink: lane(macID)) }
       return id
     } catch {
       if generation == current, !quiet {
@@ -969,7 +981,7 @@ final class CompanionSyncService {
     guard let entry = outbox.visibleEntries.first(where: { $0.id == id }), let grant = activeGrant(entry.request.destinationMacID) else { return }
     do {
       try await synchronizeSources(grant: grant, store: store, generation: generation)
-      await outbox.deliver(id, via: connection(), grant: grant)
+      await outbox.deliver(id, via: connection(), grant: grant, viaLink: lane(entry.request.destinationMacID))
     } catch { message = Self.safeMessage(error) }
   }
 

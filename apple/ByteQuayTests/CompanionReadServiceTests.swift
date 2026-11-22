@@ -241,6 +241,35 @@ struct CompanionReadServiceTests {
     service.suspend(); restored.suspend(); restarted.suspend()
   }
 
+  @Test func aLinkAnswerInTimeNeedsNoICloudAndAReadItLeavesUnansweredGoesToICloudOnce() async throws {
+    let f = try ReadServiceFixture()
+    defer { f.clean() }
+    let service = f.service()
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now) { message, _ in
+      guard case let .interest(signed) = message else { return nil }
+      return try? f.answer(signed).2
+    }
+    #expect(await f.cloud.writes.isEmpty)
+    #expect(!service.state(.catalog, macID: f.mac.id).isWaiting && service.state(.catalog, macID: f.mac.id).generatedAt == f.now)
+    // An answer signed by another key is no answer: the read waits, and the next try goes to iCloud.
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(30)) { message, _ in
+      guard case let .interest(signed) = message else { return nil }
+      return try? f.answer(signed, signer: DeviceIdentity()).2
+    }
+    #expect(await f.cloud.writes.isEmpty)
+    #expect(service.state(.catalog, macID: f.mac.id).generatedAt == f.now)
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(60)) { _, _ in nil }
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(61)) { _, _ in
+      Issue.record("A read already in iCloud is not sent by the link again")
+      return nil
+    }
+    #expect(await f.cloud.writes.count == 1)
+    try await f.publish(status: .ok, now: f.now.addingTimeInterval(62))
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(63))
+    #expect(service.state(.catalog, macID: f.mac.id).generatedAt == f.now.addingTimeInterval(62))
+    #expect(await f.cloud.writes.count == 1)
+  }
+
   @Test func manualRefreshBypassesCompletedThrottleButKeepsThePendingRequest() async throws {
     let f = try ReadServiceFixture()
     defer { f.clean() }
@@ -598,15 +627,22 @@ private struct ReadServiceFixture {
 
   func publish(status: ReadProjection.Status, source: SourceRevision? = nil, now: Date? = nil, signer: DeviceIdentity? = nil, data supplied: Data? = nil) async throws {
     let submitted = try #require(await cloud.writes.last)
-    let interest = try ReadInterest.decode(SignedPayload.decode(submitted.payload).payload)
+    let (interest, projection, signed) = try answer(SignedPayload.decode(submitted.payload), status: status, source: source, now: now, signer: signer, data: supplied)
+    let document = try CloudDocument(key: CloudDocument.key(.readProjection, id: interest.cacheID), kind: .readProjection, macID: mac.id,
+                                     expiresAt: Date(timeIntervalSince1970: Double(projection.expiresAt) / 1000), payload: signed.encoded())
+    await cloud.set(document)
+  }
+
+  /// The Mac's signed answer to a signed interest, as iCloud or the link carries it.
+  func answer(_ submitted: SignedPayload, status: ReadProjection.Status = .ok, source: SourceRevision? = nil, now: Date? = nil, signer: DeviceIdentity? = nil,
+              data supplied: Data? = nil) throws -> (ReadInterest, ReadProjection, SignedPayload)
+  {
+    let interest = try ReadInterest.decode(submitted.payload)
     let timestamp = Int64((now ?? self.now).timeIntervalSince1970 * 1000)
     let data = status == .ok ? try supplied ?? JSONSerialization.data(withJSONObject: ["version": 1, "generatedAt": timestamp, "truncated": false,
                                                                                        "workspaces": [], "mac": ["model": "Mac Studio", "version": "0.6.0"], "circles": []]) : nil
     let projection = try ReadProjection(source: source ?? SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), interest: interest, generatedAt: timestamp, status: status, data: data)
-    let document = try CloudDocument(key: CloudDocument.key(.readProjection, id: interest.cacheID), kind: .readProjection, macID: mac.id,
-                                     expiresAt: Date(timeIntervalSince1970: Double(projection.expiresAt) / 1000),
-                                     payload: (signer ?? mac).sign(payload: projection.encoded(), purpose: .readProjection).encoded())
-    await cloud.set(document)
+    return try (interest, projection, (signer ?? mac).sign(payload: projection.encoded(), purpose: .readProjection))
   }
 
   func clean() {
