@@ -33,6 +33,7 @@ const pick = (number: number, action: AgendaItemDto['action'], size: AgendaItemD
 
 const used = (busy: [string, string][]): AgendaCalendarDto => ({ state: 'used', busyHours: 2, allDay: false, busy: busy.map(([from, to]) => ({ from, to })), free: [] });
 const off: AgendaCalendarDto = { state: 'not_connected', busyHours: 0, allDay: false, busy: [], free: [] };
+const turnedOff: AgendaCalendarDto = { ...off, state: 'off' };
 
 const LONG = 'Handle 429 responses from the registry with exponential backoff and jitter, and surface the retry count in logs';
 
@@ -66,6 +67,7 @@ function data(extra: Partial<CalendarData> = {}): CalendarData {
     dated: new Map([['2026-11-20', dated]]),
     agenda: { day: TODAY, items: [pick(2215, 'review', 'L'), pick(2198, 'start', 'L'), pick(409, 'reply', null, 'done')] } as AgendaDto,
     viewer: 'you',
+    closedHere: new Set(),
     ...extra,
   };
 }
@@ -99,6 +101,8 @@ describe('the Calendar page', () => {
     const today = render('day', TODAY, TODAY, missing);
     expect(today).toContain('isn&#x27;t connected');
     expect(today).not.toContain('cal-plan__time');
+    // Connected, but its busy times are turned off for the day's picks.
+    expect(render('week', TODAY, '2026-11-16', data({ busy: { [TODAY]: turnedOff } }))).toContain('Your calendar&#x27;s busy times are turned off');
   });
 
   it('opens a past day with its finished work, what happened on it, and its recap', () => {
@@ -128,8 +132,13 @@ describe('the Calendar page', () => {
   });
 
   it('plans today around the busy time, with each pick’s actions or its Undo', () => {
-    const html = render('day', TODAY, TODAY, data());
+    // A pick closed before the page opened shows where it belongs, not in the plan.
+    const fresh = render('day', TODAY, TODAY, data());
+    expect(fresh).toContain('cal-section__count">2<');
+    expect(fresh).not.toContain('Undo');
+    const html = render('day', TODAY, TODAY, data({ closedHere: new Set(['owner/repo#409']) }));
     expect(html).toContain('>PICKS<');
+    expect(html).toContain('cal-section__count">3<');
     expect(html).toContain('10:00–10:45');
     expect(html).toContain('12:00–13:30');
     expect(html).toContain('Free · ');

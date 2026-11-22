@@ -49,6 +49,8 @@ export type CalendarData = {
   dated: Map<string, Dated[]>;
   agenda: AgendaDto | null;
   viewer: string | null;
+  /** Picks the user closed while on the page, which keep their place with Undo until they leave. */
+  closedHere: ReadonlySet<string>;
 };
 
 function useCalendarRange(from: string, to: string): { range: CalendarRangeDto | null; busy: Record<string, AgendaCalendarDto> | null; error: string | null } {
@@ -91,6 +93,7 @@ export default function CalendarPage() {
   const [copied, setCopied] = useState(false);
   const [making, setMaking] = useState(false);
   const [storyError, setStoryError] = useState<string | null>(null);
+  const [closedHere, setClosedHere] = useState<ReadonlySet<string>>(new Set());
   const { from, to } = viewSpan(view, cursor);
   const { range, busy, error } = useCalendarRange(from, to);
   const { agenda, mark } = useTodayAgenda();
@@ -104,7 +107,12 @@ export default function CalendarPage() {
     dated: datedDays(handled, agenda, range.today),
     agenda,
     viewer,
-  }, [range, busy, handled, agenda, viewer]);
+    closedHere,
+  }, [range, busy, handled, agenda, viewer, closedHere]);
+  const markPick = (ref: string, value: PickMark | null) => {
+    if (value !== null) setClosedHere(current => new Set(current).add(ref));
+    mark(ref, value);
+  };
   const move = (next: { view?: CalendarView; cursor?: string }) => {
     if (next.view !== undefined) setView(next.view);
     if (next.cursor !== undefined) setCursor(next.cursor);
@@ -170,7 +178,7 @@ export default function CalendarPage() {
           onOpenDay={openDay} onSelect={day => {
             if (!sameMonth(day, cursor)) setCursor(day);
             setSelected(day);
-          }} onMark={mark} />
+          }} onMark={markPick} />
       </div>
     </div>
   );
@@ -243,25 +251,30 @@ function ChipLine({ chip }: { chip: Chip }) {
   );
 }
 
-function NoCalendar({ className }: { className: string }) {
+/** Why busy time is missing: Google isn't connected, or it is and its busy times are turned off for the day's picks. */
+function NoCalendar({ missing, className }: { missing: 'off' | 'not_connected'; className: string }) {
+  const route = settingsRoute(missing === 'off' ? 'features' : 'google');
   return (
     <div className={className}>
-      Google Calendar isn't connected, so busy time isn't shown.{' '}
-      <a href={settingsRoute('features')} onClick={event => { event.preventDefault(); window.location.hash = settingsRoute('features'); }}>Settings</a>
+      {missing === 'off' ? "Your calendar's busy times are turned off, so busy time isn't shown." : "Google Calendar isn't connected, so busy time isn't shown."}{' '}
+      <a href={route} onClick={event => { event.preventDefault(); window.location.hash = route; }}>Settings</a>
     </div>
   );
 }
 
-/** Whether the user's calendar is turned on and read, and whether it is off or not connected, which the page says once. */
-function calendarState(data: CalendarData): { used: boolean; missing: boolean } {
+/** Whether the user's calendar is turned on and read, or why not when the page should say so once. */
+function calendarState(data: CalendarData): { used: boolean; missing: 'off' | 'not_connected' | null } {
   const states = Object.values(data.busy).map(day => day.state);
-  return { used: states.includes('used'), missing: states.some(state => state === 'off' || state === 'not_connected') };
+  return { used: states.includes('used'), missing: states.includes('not_connected') ? 'not_connected' : states.includes('off') ? 'off' : null };
 }
 
-/** Today's picks with the time each one takes on the plan, placed into the free time when the calendar is read. */
+/**
+ * Today's open picks, and those the user closed here, with the time each takes, placed into the free time when the calendar is read. A pick
+ * closed earlier is shown where it belongs instead: done under what was finished, kept for tomorrow on tomorrow.
+ */
 function todayPicks(data: CalendarData, used: boolean): Placed[] {
   if (data.agenda === null || data.agenda.day !== data.today) return [];
-  const picks = planPicks(data.agenda);
+  const picks = planPicks(data.agenda).filter(item => item.status === 'open' || data.closedHere.has(item.ref));
   return used ? placePicks(picks, busyBlocks(data.busy[data.today])) : picks.map(item => ({ item, s: null, e: null }));
 }
 
@@ -331,7 +344,7 @@ function WeekView({ from, data, onOpenDay }: { from: string; data: CalendarData;
         </span>
       ))}
     </div>
-    {missing && <NoCalendar className="cal-nocal" />}
+    {missing !== null && <NoCalendar missing={missing} className="cal-nocal" />}
     {days.map(day => {
       const after = daysAfter(day, data.today);
       const isToday = after === 0;
@@ -494,7 +507,7 @@ function DayView({ day, data, onMark }: { day: string; data: CalendarData; onMar
   const segments = isToday ? (used ? planSegments(placed, busy) : placed.map(pick => ({ type: 'pick' as const, s: null, e: null, item: pick.item }))) : [];
   return <>
     {old && <div className="cal-oldnote">Older than 90 days: only finished work with its size, and lessons, are kept.</div>}
-    {missing && !past && <NoCalendar className="cal-oldnote" />}
+    {missing !== null && !past && <NoCalendar missing={missing} className="cal-oldnote" />}
     {used && (isToday || (coming && busy.length > 0)) && <>
       <div className="cal-section"><span className="cal-section__label">{isToday ? 'TODAY' : 'BUSY'}</span><span className="cal-section__count">9:00 – 18:00</span></div>
       <div className="cal-trackcard"><Track blocks={trackBlocks(busy, placed)} height="day" hours={1} className="cal-daytrack" /></div>
