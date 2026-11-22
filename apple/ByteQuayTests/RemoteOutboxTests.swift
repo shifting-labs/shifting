@@ -220,6 +220,66 @@ struct RemoteOutboxTests {
     #expect(f.outbox().visibleEntries.contains { $0.id == answered })
   }
 
+  /// A Cancel that races the Mac ends in one state: the Mac's receipt when it had the request, or nothing sent.
+  @Test func aCancelThatRacesTheMacEndsInItsReceiptOrNothing() async throws {
+    let f = try OutboxFixture()
+    defer { f.clean() }
+    let outbox = f.outbox()
+    // The Mac answered in iCloud before the Cancel got there: the Cancel fails and the card shows the receipt.
+    let raced = try outbox.enqueue(.homeAction(card: "pick:pr:owner/repo#41", option: "review"), grant: f.grant, phone: f.phone, now: f.now)
+    await outbox.deliver(raced, via: f.cloud, grant: f.grant, now: f.now)
+    try await f.publish(#require(outbox.visibleEntries.first { $0.id == raced }), status: .accepted)
+    await #expect(throws: (any Error).self) { try await outbox.withdraw(raced, via: f.cloud, now: f.now) }
+    #expect(outbox.visibleEntries.first { $0.id == raced }?.state(now: f.now) == .accepted)
+
+    // Taken back before the Mac answered: hidden and never sent again, but a Mac that fetched it just before still shows its receipt.
+    let late = try outbox.enqueue(.homeAction(card: "pick:pr:owner/repo#42", option: "review"), grant: f.grant, phone: f.phone, now: f.now)
+    await outbox.deliver(late, via: f.cloud, grant: f.grant, now: f.now)
+    let entry = try #require(outbox.visibleEntries.first { $0.id == late })
+    try await outbox.withdraw(late, via: f.cloud, now: f.now)
+    #expect(!outbox.visibleEntries.contains { $0.id == late } && !f.outbox().visibleEntries.contains { $0.id == late })
+    let writes = await f.cloud.writes.count
+    await outbox.deliver(late, via: f.cloud, grant: f.grant, now: f.now)
+    #expect(await f.cloud.writes.count == writes)
+    try await f.publish(entry, status: .accepted)
+    await outbox.refresh(via: f.cloud, now: f.now.addingTimeInterval(5))
+    #expect(outbox.visibleEntries.first { $0.id == late }?.state(now: f.now) == .accepted)
+
+    // No receipt within two minutes: it is gone, and one arriving after that is never shown.
+    let gone = try outbox.enqueue(.homeAction(card: "pick:pr:owner/repo#43", option: "review"), grant: f.grant, phone: f.phone, now: f.now)
+    await outbox.deliver(gone, via: f.cloud, grant: f.grant, now: f.now)
+    let goneEntry = try #require(outbox.visibleEntries.first { $0.id == gone })
+    try await outbox.withdraw(gone, via: f.cloud, now: f.now)
+    await outbox.refresh(via: f.cloud, now: f.now.addingTimeInterval(RemoteOutbox.withdrawnFor + 1))
+    try await f.publish(goneEntry, status: .accepted)
+    await outbox.refresh(via: f.cloud, now: f.now.addingTimeInterval(RemoteOutbox.withdrawnFor + 2))
+    #expect(!outbox.visibleEntries.contains { $0.id == gone })
+  }
+
+  /// A Cancel tapped while the link is handing the request over waits for that answer, so it never claims back what the Mac took.
+  @Test func aCancelWaitsForTheLinkToAnswer() async throws {
+    let f = try OutboxFixture()
+    defer { f.clean() }
+    let outbox = f.outbox()
+    let id = try outbox.enqueue(.homeAction(card: "pick:pr:owner/repo#41", option: "review"), grant: f.grant, phone: f.phone, now: f.now)
+    let accepted = try f.signedReceipt(#require(outbox.visibleEntries.first { $0.id == id }), status: .accepted)
+    var handing = false
+    let delivery = Task {
+      await outbox.deliver(id, via: f.cloud, grant: f.grant, now: f.now) { _, _ in
+        handing = true
+        try? await Task.sleep(for: .milliseconds(300))
+        return accepted
+      }
+    }
+    while !handing {
+      await Task.yield()
+    }
+    await #expect(throws: (any Error).self) { try await outbox.withdraw(id, via: f.cloud, now: f.now) }
+    await delivery.value
+    #expect(outbox.visibleEntries.first { $0.id == id }?.state(now: f.now) == .accepted)
+    #expect(await f.cloud.removals.isEmpty)
+  }
+
   /// The Home shows a card's newest answer: an Undo after it puts the card back, and answering again shows that answer.
   @Test func aHomeCardShowsItsNewestAnswer() throws {
     let f = try OutboxFixture()

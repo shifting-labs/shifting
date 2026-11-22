@@ -29,12 +29,15 @@ struct OutboxEntry: Codable, Identifiable, Sendable {
   var receipt: RequestReceipt?
   let inspection: RequestInspection?
   var review: RequestReview?
+  /// When Cancel took it back: hidden, but kept a short while so a receipt from a Mac that already had it still lands.
+  var withdrawnAt: Date?
   var id: UUID {
     request.requestID
   }
 
   init(signedRequest: SignedPayload, macPublicKey: Data, phonePublicKey: Data,
-       delivery: Delivery = .localUnsent, signedReceipt: SignedPayload? = nil, inspection: RequestInspection? = nil, review: RequestReview? = nil) throws
+       delivery: Delivery = .localUnsent, signedReceipt: SignedPayload? = nil, inspection: RequestInspection? = nil, review: RequestReview? = nil,
+       withdrawnAt: Date? = nil) throws
   {
     let authorization = try RemoteRequestAuthorization.decode(signedRequest.payload)
     let request = try RemoteRequest.decode(authorization.request)
@@ -58,6 +61,7 @@ struct OutboxEntry: Codable, Identifiable, Sendable {
     }
     try review?.validate(entry: self)
     self.review = review?.receiptRevision == receipt?.revision ? review : nil
+    self.withdrawnAt = withdrawnAt
   }
 
   /// A final receipt can no longer change, so it needs no further cloud reads. An Assistant message's completed
@@ -89,12 +93,13 @@ struct OutboxEntry: Codable, Identifiable, Sendable {
     }
   }
 
-  private enum CodingKeys: String, CodingKey { case signedRequest, macPublicKey, phonePublicKey, delivery, signedReceipt, inspection, review }
+  private enum CodingKeys: String, CodingKey { case signedRequest, macPublicKey, phonePublicKey, delivery, signedReceipt, inspection, review, withdrawnAt }
   init(from decoder: any Decoder) throws {
     let v = try decoder.container(keyedBy: CodingKeys.self)
     try self.init(signedRequest: v.decode(SignedPayload.self, forKey: .signedRequest), macPublicKey: v.decode(Data.self, forKey: .macPublicKey),
                   phonePublicKey: v.decode(Data.self, forKey: .phonePublicKey), delivery: v.decode(Delivery.self, forKey: .delivery), signedReceipt: v.decodeIfPresent(SignedPayload.self, forKey: .signedReceipt),
-                  inspection: v.decodeIfPresent(RequestInspection.self, forKey: .inspection), review: v.decodeIfPresent(RequestReview.self, forKey: .review))
+                  inspection: v.decodeIfPresent(RequestInspection.self, forKey: .inspection), review: v.decodeIfPresent(RequestReview.self, forKey: .review),
+                  withdrawnAt: v.decodeIfPresent(Date.self, forKey: .withdrawnAt))
   }
 
   func encode(to encoder: any Encoder) throws {
@@ -106,6 +111,7 @@ struct OutboxEntry: Codable, Identifiable, Sendable {
     try v.encodeIfPresent(signedReceipt, forKey: .signedReceipt)
     try v.encodeIfPresent(inspection, forKey: .inspection)
     try v.encodeIfPresent(review, forKey: .review)
+    try v.encodeIfPresent(withdrawnAt, forKey: .withdrawnAt)
   }
 }
 
@@ -165,8 +171,10 @@ final class RemoteOutbox {
     }
   }
 
+  /// Newest first; a withdrawn request shows again only if its Mac answered it after all.
   var visibleEntries: [OutboxEntry] {
-    entries.filter { $0.request.accountScope == activeScope }.sorted { $0.request.createdAt > $1.request.createdAt }
+    entries.filter { $0.request.accountScope == activeScope && ($0.withdrawnAt == nil || $0.receipt != nil) }
+      .sorted { $0.request.createdAt > $1.request.createdAt }
   }
 
   func activate(accountScope: String) {
@@ -220,7 +228,8 @@ final class RemoteOutbox {
   func deliver(_ requestID: UUID, via cloud: any CompanionCloud, grant: PairingGrant, now: Date = .now,
                viaLink: (@MainActor (LinkMessage, UUID) async -> SignedPayload?)? = nil) async
   {
-    guard isEnabled, !busy.contains(requestID), let entry = entries.first(where: { $0.id == requestID }), activeScope == entry.request.accountScope else { return }
+    guard isEnabled, !busy.contains(requestID), let entry = entries.first(where: { $0.id == requestID }), activeScope == entry.request.accountScope,
+          entry.withdrawnAt == nil else { return }
     busy.insert(requestID)
     defer { busy.remove(requestID) }
     let current = generation
@@ -295,22 +304,38 @@ final class RemoteOutbox {
     try save(entries.filter { $0.id != id })
   }
 
-  /// Takes back a request its Mac hasn't answered: removed from iCloud if it went there, then dropped here.
-  // ponytail: a Mac that fetched it just before the removal still runs it, and this phone never reads that receipt; a Mac
-  // that is asleep or away, the only time Cancel shows, can't fetch it.
-  func withdraw(_ id: UUID, via cloud: any CompanionCloud) async throws {
-    guard let entry = entries.first(where: { $0.id == id }), entry.request.accountScope == activeScope, entry.receipt == nil, !busy.contains(id) else {
-      throw OutboxError.unavailable
+  /// Takes back a request its Mac hasn't taken: one still on this phone is dropped; one sent is removed from iCloud, then kept,
+  /// hidden, for `withdrawnFor`, so the receipt of a Mac that fetched it just before still lands and shows. Throws when the Mac
+  /// already answered, by the link or iCloud.
+  func withdraw(_ id: UUID, via cloud: any CompanionCloud, now: Date = .now) async throws {
+    // A delivery in flight finishes first: its link exchange may be handing the request over (two seconds at most), or its
+    // iCloud save may be landing.
+    for _ in 0 ..< 100 where busy.contains(id) {
+      try await Task.sleep(for: .milliseconds(100))
+    }
+    guard let entry = entries.first(where: { $0.id == id }), entry.request.accountScope == activeScope, entry.receipt == nil, entry.withdrawnAt == nil,
+          !busy.contains(id) else { throw OutboxError.unavailable }
+    if entry.delivery == .localUnsent {
+      try save(entries.filter { $0.id != id })
+      return
     }
     busy.insert(id)
     defer { busy.remove(id) }
     let current = generation
-    if entry.delivery != .localUnsent {
-      try await cloud.removeDocument(CloudDocument.key(.remoteRequest, id: id), accountScope: entry.request.accountScope, matchingPayload: nil)
-      try check(current)
+    try await cloud.removeDocument(CloudDocument.key(.remoteRequest, id: id), accountScope: entry.request.accountScope, matchingPayload: nil)
+    try check(current)
+    if try await readReceipt(entry, via: cloud, generation: current, now: now) {
+      throw OutboxError.unavailable
     }
-    try save(entries.filter { $0.id != id })
+    var withdrawn = entry
+    withdrawn.withdrawnAt = now
+    try replace(withdrawn)
   }
+
+  /// How long a withdrawn request waits for a late receipt. A Mac publishes one within seconds of fetching a request.
+  // ponytail: a Mac that fetched it and slept before admitting it answers after this, unseen here; its Home read still shows
+  // what it did.
+  static let withdrawnFor: TimeInterval = 120
 
   /// This local note never settles the receipt, releases protection, or changes delivery eligibility.
   func markReviewed(_ observed: OutboxEntry, now: Date = .now) throws {
@@ -396,6 +421,9 @@ final class RemoteOutbox {
   /// since the Mac never starts an expired request and publishes any earlier outcome well within that time.
   private static func current(_ entries: [OutboxEntry], now: Date) -> [OutboxEntry] {
     entries.filter { entry in
+      if let withdrawnAt = entry.withdrawnAt, entry.receipt == nil {
+        return now.timeIntervalSince(withdrawnAt) < withdrawnFor
+      }
       let settledAt: TimeInterval = if let receipt = entry.receipt {
         receipt.status.isTerminal && !receipt.protectedOutcome
           ? max(entry.request.expiresAt.timeIntervalSince1970, Double(receipt.updatedAt) / 1000) : .infinity

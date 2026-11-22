@@ -85,6 +85,19 @@ final class HomeDesignTests: XCTestCase {
   }
 
   @MainActor
+  func testASendingAnswerCanBeCancelled() {
+    let app = launch(["--ui-home", "acted"], dark: false)
+    let cancel = app.buttons["Cancel Keep 3"]
+    XCTAssertTrue(cancel.waitForExistence(timeout: 10))
+    XCTAssertGreaterThanOrEqual(cancel.frame.height, 44)
+    XCTAssertTrue(app.buttons["Sending Keep 3"].exists)
+    cancel.tap()
+    // Back to its options, as before the tap.
+    XCTAssertTrue(app.buttons["Keep 3. matches the other storage plugins"].waitForExistence(timeout: 5))
+    XCTAssertFalse(app.buttons["Sending Keep 3"].exists)
+  }
+
+  @MainActor
   func testARiskyOptionAsksInlineFirst() {
     let app = launch(["--ui-cards", "n1"], dark: false)
     let force = app.buttons["Rebase and force-push. cleaner history; rewrites 3 pushed commits"].firstMatch

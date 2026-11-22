@@ -90,6 +90,7 @@ struct AssistantCard: View {
   @State private var ownWords = false
   @State private var ownText = ""
   @State private var lit = false
+  @State private var cancelling = false
 
   init(item: HomeModel.Card, showsMac: Bool = false, actions: HomeActions, contextOpen: Bool = false, confirming: String? = nil) {
     self.item = item
@@ -243,11 +244,28 @@ struct AssistantCard: View {
     if spaced {
       Spacer(minLength: 0)
     }
-    Button { actions.send(card: card.id, option: card.dismiss.id, mac: item.mac) } label: {
-      Text(card.dismiss.label).footerButton()
+    if case let .sending(sending) = item.phase {
+      // While an answer waits for its Mac, the dismiss's place takes it back.
+      let label = card.options.first { $0.id == sending }?.label ?? card.dismiss.label
+      Button { cancel() } label: { Text("Cancel").footerButton() }
+        .buttonStyle(.plain)
+        .opacity(cancelling ? 0.4 : 1)
+        .allowsHitTesting(!cancelling)
+        .accessibilityLabel(String(localized: "Cancel \(label)"))
+    } else {
+      Button { actions.send(card: card.id, option: card.dismiss.id, mac: item.mac) } label: {
+        Text(card.dismiss.label).footerButton()
+      }
+      .buttonStyle(.plain)
     }
-    .buttonStyle(.plain)
-    .allowsHitTesting(!isSending)
+  }
+
+  private func cancel() {
+    cancelling = true
+    Task {
+      await actions.cancel(item)
+      cancelling = false
+    }
   }
 
   private var ownWordsField: AnyView {
@@ -290,7 +308,7 @@ struct AssistantCard: View {
       ReceiptRow(icon: actions.macState(item.mac) == .asleep ? "moon" : "wifi-off", hue: .amber,
                  text: actions.macState(item.mac) == .asleep ? String(localized: "\(mac) is asleep — will send when it wakes")
                    : String(localized: "\(mac) is offline — will send when it’s back"),
-                 sub: "\(done) · \(short)", action: String(localized: "Cancel")) { actions.cancel(item) }
+                 sub: "\(done) · \(short)", action: String(localized: "Cancel")) { cancel() }
     default:
       ReceiptRow(icon: "circle-alert", hue: .red, text: failedText(phase), sub: "\(done) · \(short)", action: String(localized: "Retry")) {
         actions.send(card: card.id, option: phase.option ?? "dismiss", text: item.answer.flatMap(\.homeText), mac: item.mac)
@@ -536,7 +554,7 @@ struct OptionButton: View {
     .animation(.easeOut(duration: 0.16), value: busy)
     // Not `disabled`, which would also dim the option that is sending.
     .allowsHitTesting(!busy)
-    .accessibilityLabel(option.reason.map { "\(option.label). \($0)" } ?? option.label)
+    .accessibilityLabel(sending ? String(localized: "Sending \(option.label)") : option.reason.map { "\(option.label). \($0)" } ?? option.label)
   }
 }
 

@@ -163,16 +163,16 @@ struct HomeActions {
     }
   }
 
-  func cancel(_ item: HomeModel.Card) {
+  /// Takes back the card's answer while it's sending or queued; when its Mac already has it, says so, and the card shows the
+  /// receipt as it lands.
+  func cancel(_ item: HomeModel.Card) async {
     if store.isPreview {
       memory.previewPhases[item.id] = nil
       return
     }
     guard let answer = item.answer else { return }
-    Task {
-      if await !(sync.withdraw(answer.id)) {
-        overlays.show(toast: String(localized: "Couldn’t take it back. \(item.mac.name) may already have it."))
-      }
+    if await !(sync.withdraw(answer.id)) {
+      overlays.show(toast: String(localized: "Couldn’t take it back. \(item.mac.name) may already have it."))
     }
   }
 
