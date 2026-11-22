@@ -62,6 +62,23 @@ describe('a task that has already ended', () => {
 });
 
 describe('a task window', () => {
+  it('keeps the poll in flight after one request fails until its other request settles', async () => {
+    const failure = new Error('Task detail unavailable');
+    const history = Promise.withResolvers<AgentHistoryPageDto>();
+    const dispatch = vi.fn();
+    const rejected = vi.fn();
+    const poll = pollAgentTask({
+      getAgentTask: async () => { throw failure; },
+      readAgentHistory: () => history.promise,
+    }, 'task-1', 'workspace-1', dispatch).catch(rejected);
+    await new Promise<void>(resolve => setTimeout(resolve, 0));
+    expect(rejected).not.toHaveBeenCalled();
+    history.resolve({ events: [], firstSequence: null, lastSequence: null, latestSequence: 0, beforeCursor: null, afterCursor: null });
+    await poll;
+    expect(rejected).toHaveBeenCalledWith(failure);
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
   it('replaces one recent page on every poll instead of accumulating history', async () => {
     const bridge = createPreviewBridge('workspace-1', { replayThrough: 14 });
     let state = initialAgentTaskState();

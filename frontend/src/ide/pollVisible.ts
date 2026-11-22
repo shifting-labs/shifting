@@ -12,18 +12,24 @@
  * limitations under the License.
  */
 /** Query runtimes stay unthrottled, so native presentation must supplement the Page Visibility API. */
-export function observeVisibility(listener: (visible: boolean) => void): () => void {
+export function observeVisibility(listener: (visible: boolean) => void, element?: Element): () => void {
   const workbench = typeof window === 'undefined' ? undefined : window.ideWorkbench;
   let presented = workbench === undefined;
-  const update = () => listener(presented && document.visibilityState === 'visible');
+  let inView = element === undefined;
+  const update = () => listener(inView && presented && document.visibilityState === 'visible');
+  const observer = element && new IntersectionObserver(entries => {
+    inView = entries[entries.length - 1].isIntersecting;
+    update();
+  });
+  if (element) observer?.observe(element);
   const stop = workbench?.onVisibility(visible => { presented = visible; update(); });
   document.addEventListener('visibilitychange', update);
   update();
-  return () => { stop?.(); document.removeEventListener('visibilitychange', update); };
+  return () => { observer?.disconnect(); stop?.(); document.removeEventListener('visibilitychange', update); };
 }
 
 /** Refresh on return to the app, without overlapping slow reads or polling hidden views. */
-export function pollVisible(load: () => Promise<void>, interval: number): () => void {
+export function pollVisible(load: () => Promise<void>, interval: number, element?: Element): () => void {
   let stopped = false;
   let running = false;
   let visible = false;
@@ -36,12 +42,13 @@ export function pollVisible(load: () => Promise<void>, interval: number): () => 
   };
   const update = () => { void refresh(); };
   const stopVisibility = observeVisibility(value => {
+    if (stopped) return;
     if (visible === value) { update(); return; }
     visible = value;
     clearInterval(timer);
     timer = undefined;
     if (visible) { update(); timer = setInterval(update, interval); }
-  });
+  }, element);
   return () => {
     stopped = true;
     clearInterval(timer);

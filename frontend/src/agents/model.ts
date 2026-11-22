@@ -606,7 +606,7 @@ export async function startAgentConversationSession(
   return close;
 }
 
-/** Cards replace one recent page on each poll, including when the card is hidden. */
+/** Each preview refresh replaces its most recent history page. */
 export async function pollAgentTask(
   bridge: Pick<Bridge, 'getAgentTask' | 'readAgentHistory'>,
   taskId: string,
@@ -614,10 +614,13 @@ export async function pollAgentTask(
   dispatch: (action: AgentTaskAction) => void,
   isActive: () => boolean = () => true,
 ): Promise<void> {
-  const [task, page] = await Promise.all([bridge.getAgentTask(taskId, workspaceId), bridge.readAgentHistory(taskId)]);
+  // A failed read must not release the next poll while its sibling is still in flight.
+  const [task, page] = await Promise.allSettled([bridge.getAgentTask(taskId, workspaceId), bridge.readAgentHistory(taskId)]);
+  if (task.status === 'rejected') throw task.reason;
+  if (page.status === 'rejected') throw page.reason;
   if (!isActive()) return;
-  dispatch({ type: 'task/loaded', task });
-  dispatch({ type: 'history/loaded', page, direction: 'latest' });
+  dispatch({ type: 'task/loaded', task: task.value });
+  dispatch({ type: 'history/loaded', page: page.value, direction: 'latest' });
 }
 
 /**

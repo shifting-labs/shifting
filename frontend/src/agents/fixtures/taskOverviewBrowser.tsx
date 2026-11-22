@@ -13,6 +13,7 @@
  */
 import { flushSync } from 'react-dom';
 import TaskOverview from '../TaskOverview';
+import { TaskWindows } from '../TaskCard';
 import { createPreviewBridge } from './previewBridge';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import { assert, runScenarios, settle, until } from '../../fixtures/harness';
@@ -168,10 +169,41 @@ async function everyWorkspace(): Promise<void> {
   finally { dispose(); }
 }
 
+async function visiblePreviews(): Promise<void> {
+  const bridge = createPreviewBridge('workspace-1');
+  const base = await bridge.getAgentTask(bridge.events[0].taskId, 'workspace-1');
+  const tasks = Array.from({ length: 20 }, (_, i) => ({ ...base, id: `preview-${i}`, title: `Preview ${i}` }));
+  const details: string[] = [];
+  const histories: string[] = [];
+  bridge.getAgentTask = async id => {
+    details.push(id);
+    const task = tasks.find(item => item.id === id);
+    if (!task) throw new Error(`Unexpected preview task ${id}`);
+    return task;
+  };
+  bridge.readAgentHistory = async id => {
+    histories.push(id);
+    return { events: [], firstSequence: null, lastSequence: null, beforeCursor: null, afterCursor: null, latestSequence: 0 };
+  };
+  const { host, root, dispose } = createFixtureRoot();
+  host.style.cssText = 'width: 320px; height: 110px; overflow-y: auto';
+  try {
+    flushSync(() => root.render(<TaskWindows tasks={tasks} providers={[]} width={294} bridge={() => bridge} onOpen={() => {}} />));
+    await until(() => histories.length > 0, 'The first visible preview loads');
+    assert(details.join() === tasks[0].id && histories.join() === tasks[0].id,
+      `Expected one visible card to load. Got ${details.length} detail and ${histories.length} history requests.`);
+    host.scrollTop = host.scrollHeight;
+    await until(() => histories.includes(tasks[19].id), 'Scrolling loads the newly visible preview');
+    assert(!histories.includes(tasks[10].id), 'Cards passed over while scrolling do not poll');
+  }
+  finally { dispose(); }
+}
+
 export async function run(): Promise<{ name: string; error?: string }[]> {
   return runScenarios([
     ['switches tasks with the keyboard and isolates Escape', keyboardSwitching],
     ['ignores superseded task list refreshes', overlappingRefreshes],
+    ['loads only visible task previews on open and scroll', visiblePreviews],
     ['lists every workspace\'s tasks, running first, each with its repository', everyWorkspace],
   ]);
 }

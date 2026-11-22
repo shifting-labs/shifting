@@ -12,9 +12,10 @@
  * limitations under the License.
  */
 
-import React, { useEffect, useMemo, useReducer, useState } from 'react';
+import React, { useEffect, useMemo, useReducer, useRef } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { getCached, setCached } from '../dataCache';
+import { pollVisible } from '../ide/pollVisible';
 import { relativeTime } from '@bytequay/ui/relativeTime';
 import RepoAvatar from '../RepoAvatar';
 import { displayModelName, laneLabel } from '../settings/model';
@@ -37,7 +38,8 @@ export type TaskRepository = { owner: string; repo: string; github: boolean };
  * One task as the overview's "task window": its own screen, scaled to fit, with a footer that names
  * it. Nothing inside the thumbnail is interactive; the thumbnail opens the task.
  */
-export function TaskCard({ task, events, providers, width, active = false, now, onOpen, onClose, historyIncomplete = false, repository }: {
+export function TaskCard({ ref, task, events, providers, width, active = false, now, onOpen, onClose, historyIncomplete = false, repository }: {
+  ref?: React.Ref<HTMLDivElement>;
   task: AgentTaskDto;
   repository?: TaskRepository;
   events: AgentEventEnvelope[];
@@ -51,7 +53,6 @@ export function TaskCard({ task, events, providers, width, active = false, now, 
   onClose?: () => void;
 }): React.JSX.Element {
   const pill = taskStatePill(task);
-  // The shared tick re-renders every card; the transcript changes only with its events.
   const projectedTurns = useMemo(() => projectTranscript(events, null, {}, !historyIncomplete), [events, historyIncomplete]);
   const turns = projectedTurns.map((turn, index) => (
     task.state !== 'OPEN' && index === projectedTurns.length - 1
@@ -70,7 +71,7 @@ export function TaskCard({ task, events, providers, width, active = false, now, 
     </span>
   );
   return (
-    <div className={`agt-card${active ? ' is-active' : ''}`} style={{ '--card-w': width } as React.CSSProperties}>
+    <div ref={ref} className={`agt-card${active ? ' is-active' : ''}`} style={{ '--card-w': width } as React.CSSProperties}>
       <button type="button" className="agt-card__open" aria-label={`Open task: ${task.title}`} onClick={onOpen}>
         <div className="agt-card__thumb">
           <div className="agt-card__inner" aria-hidden="true">
@@ -121,18 +122,13 @@ export function TaskCard({ task, events, providers, width, active = false, now, 
   );
 }
 
-/**
- * Each tick replaces the card's single recent history page and reads current task facts.
- * A superseded poll is discarded, so a window never accumulates an unseen transcript.
- */
-function TaskWindow({ task: listed, tick, bridge, ...card }: {
+/** A visible card refreshes its single recent history page and current task facts. */
+function TaskWindow({ task: listed, bridge, ...card }: {
   task: AgentTaskDto;
-  tick: number;
   bridge: () => AgentBridgePort;
   providers: ModelProviderDto[];
   width: number;
   active: boolean;
-  now: number;
   repository?: TaskRepository;
   onOpen: () => void;
   onClose?: () => void;
@@ -140,17 +136,19 @@ function TaskWindow({ task: listed, tick, bridge, ...card }: {
   // The overview remounts each time it opens; the window's last state paints the thumbnail until the poll replaces it.
   // ponytail: one retained state per task shown this session; evict closed tasks if renderer memory ever matters.
   const seed = `task-window:${listed.id}`;
+  const ref = useRef<HTMLDivElement>(null);
   const [state, dispatch] = useReducer(agentTaskReducer, seed, (key) => getCached<AgentTaskState>(key) ?? initialAgentTaskState());
   useEffect(() => { setCached(seed, state); }, [seed, state]);
   useEffect(() => {
+    if (!ref.current) return;
     let active = true;
-    void pollAgentTask(bridge(), listed.id, listed.workspaceId, dispatch, () => active).catch(() => {});
-    return () => { active = false; };
-  }, [bridge, listed.id, listed.workspaceId, tick]);
-  return <TaskCard task={state.task ?? listed} events={state.events} historyIncomplete={(state.historyPages[0]?.beforeCursor ?? null) !== null} {...card} />;
+    const stop = pollVisible(() => pollAgentTask(bridge(), listed.id, listed.workspaceId, dispatch, () => active).catch(() => {}), WINDOW_POLL_MS, ref.current);
+    return () => { active = false; stop(); };
+  }, [bridge, listed.id, listed.workspaceId]);
+  return <TaskCard ref={ref} now={Date.now()} task={state.task ?? listed} events={state.events} historyIncomplete={(state.historyPages[0]?.beforeCursor ?? null) !== null} {...card} />;
 }
 
-/** The windows for a set of tasks, each polling its own task on one shared tick. */
+/** The overview keeps a focusable window for every task, including those outside the viewport. */
 export function TaskWindows({ tasks, providers, width, bridge, activeTaskId = null, repositories, onOpen, onClose }: {
   tasks: AgentTaskDto[];
   providers: ModelProviderDto[];
@@ -162,25 +160,16 @@ export function TaskWindows({ tasks, providers, width, bridge, activeTaskId = nu
   onOpen: (taskId: string, workspaceId: string) => void;
   onClose?: (task: AgentTaskDto) => void;
 }): React.JSX.Element {
-  const [tick, setTick] = useState(0);
-  useEffect(() => {
-    const timer = setInterval(() => { if (!document.hidden) setTick((count) => count + 1); }, WINDOW_POLL_MS);
-    return () => clearInterval(timer);
-  }, []);
-  // One clock reading per tick, shared by every window.
-  const now = Date.now();
   return (
     <>
       {tasks.map((task) => (
         <TaskWindow
           key={task.id}
           task={task}
-          tick={tick}
           bridge={bridge}
           providers={providers}
           width={width}
           active={task.id === activeTaskId}
-          now={now}
           repository={repositories?.get(task.workspaceId)}
           onOpen={() => onOpen(task.id, task.workspaceId)}
           onClose={onClose === undefined ? undefined : () => onClose(task)}
