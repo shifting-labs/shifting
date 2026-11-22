@@ -24,6 +24,7 @@ import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -34,6 +35,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class TestAgendaCalendarReader
@@ -146,6 +149,25 @@ class TestAgendaCalendarReader
         finally {
             caller.interrupt();
         }
+    }
+
+    @Test
+    void readsASpanOnceAndSummarizesEachOfItsDays()
+    {
+        GoogleWorkspace google = mock(GoogleWorkspace.class);
+        when(google.status()).thenReturn(new GoogleSnapshot.Status(true, "", Optional.empty(), Optional.empty(), ImmutableList.of(), ""));
+        when(google.snapshot()).thenReturn(Optional.of(GoogleSnapshot.empty("people/one", "one@example.com", "One")));
+        ZoneId zone = ZoneId.systemDefault();
+        LocalDate saturday = FRIDAY.plusDays(1);
+        when(google.busyTimes(eq("people/one"), any(), any())).thenReturn(ImmutableList.of(
+                busy(FRIDAY.atTime(9, 30).atZone(zone).toOffsetDateTime().toString(), FRIDAY.atTime(10, 0).atZone(zone).toOffsetDateTime().toString()),
+                busy(saturday.atTime(14, 0).atZone(zone).toOffsetDateTime().toString(), saturday.atTime(15, 0).atZone(zone).toOffsetDateTime().toString())));
+
+        Map<LocalDate, AgendaCalendar> days = new AgendaCalendarReader(google).days(ON, FRIDAY, saturday);
+
+        assertThat(days.get(FRIDAY).busy()).containsExactly(block("09:30", "10:00"));
+        assertThat(days.get(saturday).busy()).containsExactly(block("14:00", "15:00"));
+        verify(google, times(1)).busyTimes(eq("people/one"), any(), any());
     }
 
     private static GoogleBusyTime busy(String start, String end)

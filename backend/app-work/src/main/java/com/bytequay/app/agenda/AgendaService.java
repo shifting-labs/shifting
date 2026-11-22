@@ -56,6 +56,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
 import static com.google.common.base.Preconditions.checkArgument;
@@ -80,6 +81,7 @@ public class AgendaService
     private static final int FYI_LINES = 10;
     // A calendar not read yet, which Today shows as not checked.
     private static final String UNREAD = "unavailable";
+    private static final Duration BUSY_KEPT = Duration.ofMinutes(10);
 
     private final AgendaStore store;
     private final AgendaReader reader;
@@ -97,6 +99,7 @@ public class AgendaService
     private final EventReadStore reads;
     private final PickLive live;
     private final Clock clock;
+    private final Map<String, BusyRead> busyReads = new ConcurrentHashMap<>();
 
     public AgendaService(AgendaStore store, AgendaReader reader, AgendaCalendarReader calendars, AgendaDone done, AgendaSettings settings, PickSettingsService picks,
             AreaProfiles areas, Growth growth, Finishes finishes, ItemTaskStarter starts, Lessons lessons, ActivityStore activities, StoryLinks stories,
@@ -368,6 +371,28 @@ public class AgendaService
             log.warn("Could not read today's calendar: {}", unavailable.getMessage());
         }
     }
+
+    /**
+     * The busy times of each day in a span, read when the Calendar page asks and kept ten minutes so stepping between weeks and back
+     * reads each span once; a read that failed is asked again next time.
+     */
+    public Map<LocalDate, AgendaCalendar> busy(LocalDate first, LocalDate last)
+    {
+        Instant now = clock.instant();
+        busyReads.values().removeIf(read -> read.at().isBefore(now.minus(BUSY_KEPT)));
+        String span = first + "/" + last;
+        BusyRead kept = busyReads.get(span);
+        if (kept != null) {
+            return kept.days();
+        }
+        Map<LocalDate, AgendaCalendar> days = calendars.days(settings.schedule(), first, last);
+        if (days.values().stream().noneMatch(day -> day.state().equals("unavailable"))) {
+            busyReads.put(span, new BusyRead(now, days));
+        }
+        return days;
+    }
+
+    private record BusyRead(Instant at, Map<LocalDate, AgendaCalendar> days) {}
 
     private AgendaDay fill(AgendaDay day, Map<String, AgendaDone.Status> statuses, Set<String> finished, Instant now)
     {

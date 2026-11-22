@@ -30,17 +30,20 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Function;
 
+import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static java.util.Objects.requireNonNull;
 
 /**
- * Today's busy times for the agenda, when the user turned the calendar on: one read of the primary calendar, separate from the
- * Calendar view's snapshot, reduced to times before anything reaches the agent or the database.
+ * Busy times for the agenda and the Calendar page, when the user turned the calendar on: one read of the primary calendar, separate
+ * from the Google Calendar view's snapshot, reduced to times before anything reaches the agent, the page or the database.
  */
 @Component
 class AgendaCalendarReader
@@ -78,32 +81,44 @@ class AgendaCalendarReader
 
     AgendaCalendar today(AgendaSchedule schedule, LocalDate day)
     {
+        return days(schedule, day, day).get(day);
+    }
+
+    /** Each day's calendar from one read of the whole span, waiting up to 20 seconds on the calendar service. */
+    Map<LocalDate, AgendaCalendar> days(AgendaSchedule schedule, LocalDate first, LocalDate last)
+    {
         if (!google.status().installed() || google.snapshot().isEmpty()) {
-            return AgendaCalendar.of("not_connected");
+            return each(first, last, day -> AgendaCalendar.of("not_connected"));
         }
         if (schedule.calendarAccountId().isEmpty()) {
-            return AgendaCalendar.of("off");
+            return each(first, last, day -> AgendaCalendar.of("off"));
         }
         ZoneId zone = ZoneId.systemDefault();
-        Instant from = day.atStartOfDay(zone).toInstant();
-        Instant to = day.plusDays(1).atStartOfDay(zone).toInstant();
+        Instant from = first.atStartOfDay(zone).toInstant();
+        Instant to = last.plusDays(1).atStartOfDay(zone).toInstant();
         String account = schedule.calendarAccountId().orElseThrow();
         FutureTask<List<GoogleBusyTime>> read = new FutureTask<>(() -> google.busyTimes(account, from, to));
         Thread.startVirtualThread(read);
         try {
-            return summarize(read.get(WAIT.toMillis(), TimeUnit.MILLISECONDS), day, zone);
+            List<GoogleBusyTime> events = read.get(WAIT.toMillis(), TimeUnit.MILLISECONDS);
+            return each(first, last, day -> summarize(events, day, zone));
         }
         catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            return AgendaCalendar.of("unavailable");
+            return each(first, last, day -> AgendaCalendar.of("unavailable"));
         }
         catch (ExecutionException | TimeoutException | RuntimeException failure) {
-            log.warn("The agenda could not read today's calendar: {}", failure.getMessage());
-            return AgendaCalendar.of("unavailable");
+            log.warn("The calendar could not be read from {} to {}: {}", first, last, failure.getMessage());
+            return each(first, last, day -> AgendaCalendar.of("unavailable"));
         }
         finally {
             read.cancel(true);
         }
+    }
+
+    private static Map<LocalDate, AgendaCalendar> each(LocalDate first, LocalDate last, Function<LocalDate, AgendaCalendar> calendar)
+    {
+        return first.datesUntil(last.plusDays(1)).collect(toImmutableMap(Function.identity(), calendar));
     }
 
     /** Busy stretches of the day merged, the hours they hold to the nearest half hour, and the gaps in the working hours. */

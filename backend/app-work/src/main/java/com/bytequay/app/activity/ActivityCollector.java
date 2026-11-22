@@ -57,7 +57,7 @@ import static java.util.Objects.requireNonNull;
 @Component
 public class ActivityCollector
 {
-    static final Duration KEPT = Duration.ofDays(90);
+    public static final Duration KEPT = Duration.ofDays(90);
 
     private static final Logger log = LoggerFactory.getLogger(ActivityCollector.class);
     private static final List<String> SOURCES = ImmutableList.of("recent_touch", "repository_memory", "pull_requests", "agent_approval");
@@ -205,7 +205,7 @@ public class ActivityCollector
         return activity(Activity.Verb.valueOf(touch.reason().name()), touch.touchedAt(), touch.day(), repository, subject, touch.title());
     }
 
-    static Activity finished(DoneItem item, Map<String, String> repositories, ZoneId zone)
+    public static Activity finished(DoneItem item, Map<String, String> repositories, ZoneId zone)
     {
         Optional<String> repository = item.repo().or(() -> item.workspaceId().map(repositories::get));
         String subject = item.repo().flatMap(repo -> item.number().map(number -> repo + "#" + number))
