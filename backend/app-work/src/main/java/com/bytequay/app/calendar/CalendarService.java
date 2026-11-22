@@ -286,7 +286,10 @@ public class CalendarService
         return new Range(today.toString(), days.build());
     }
 
-    /** Each day's busy times from today on; earlier days are left out, since what the calendar held then no longer matters. */
+    /**
+     * Each day's busy times from today on, for at most 31 days, as one read of the calendar may cover; earlier days are left out, since
+     * what the calendar held then no longer matters.
+     */
     public Busy busy(LocalDate first, LocalDate last)
     {
         checkSpan(first, last);
@@ -295,7 +298,8 @@ public class CalendarService
         if (from.isAfter(last)) {
             return new Busy(ImmutableMap.of());
         }
-        return new Busy(agendaService.busy(from, last).entrySet().stream().collect(toImmutableMap(entry -> entry.getKey().toString(), Map.Entry::getValue)));
+        LocalDate until = last.isAfter(from.plusDays(30)) ? from.plusDays(30) : last;
+        return new Busy(agendaService.busy(from, until).entrySet().stream().collect(toImmutableMap(entry -> entry.getKey().toString(), Map.Entry::getValue)));
     }
 
     private static void checkSpan(LocalDate first, LocalDate last)

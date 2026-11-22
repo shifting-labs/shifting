@@ -236,7 +236,7 @@ public class DefaultGoogleWorkspace
     public List<GoogleBusyTime> busyTimes(String accountId, Instant from, Instant to)
     {
         requireNonNull(accountId, "accountId is null");
-        checkArgument(to.isAfter(from) && !to.isAfter(from.plus(2, ChronoUnit.DAYS)), "Choose a range of up to two days.");
+        checkArgument(to.isAfter(from) && !to.isAfter(from.plus(31, ChronoUnit.DAYS)), "Choose a range of up to 31 days.");
         String selected;
         GoogleSnapshot expected;
         synchronized (this) {

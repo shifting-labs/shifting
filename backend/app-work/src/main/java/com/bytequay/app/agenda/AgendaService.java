@@ -374,7 +374,8 @@ public class AgendaService
 
     /**
      * The busy times of each day in a span, read when the Calendar page asks and kept ten minutes so stepping between weeks and back
-     * reads each span once; a read that failed is asked again next time.
+     * reads each span once. Only a read of the user's calendar is kept: one that failed, or found Google not connected or the busy times
+     * turned off, is asked again next time, so connecting or turning it on shows at once.
      */
     public Map<LocalDate, AgendaCalendar> busy(LocalDate first, LocalDate last)
     {
@@ -386,7 +387,7 @@ public class AgendaService
             return kept.days();
         }
         Map<LocalDate, AgendaCalendar> days = calendars.days(settings.schedule(), first, last);
-        if (days.values().stream().noneMatch(day -> day.state().equals("unavailable"))) {
+        if (days.values().stream().allMatch(AgendaCalendar::used)) {
             busyReads.put(span, new BusyRead(now, days));
         }
         return days;

@@ -250,6 +250,9 @@ class TestDefaultGoogleWorkspace
         assertThat(busy).containsExactly(new GoogleBusyTime("2026-10-16T10:00:00+08:00", "2026-10-16T11:00:00+08:00", false),
                 new GoogleBusyTime("2026-10-16", "2026-10-17", true));
         assertThat(google.snapshot()).contains(before);
+        // The Calendar page reads a month at most, as the Calendar view does.
+        assertThatThrownBy(() -> google.busyTimes(before.accountId(), Instant.parse("2026-10-15T16:00:00Z"), Instant.parse("2026-11-16T16:00:00Z")))
+                .hasMessage("Choose a range of up to 31 days.");
         assertThatThrownBy(() -> google.busyTimes("people/someone-else", Instant.parse("2026-10-15T16:00:00Z"), Instant.parse("2026-10-16T16:00:00Z")))
                 .hasMessageContaining("Another Google account");
     }

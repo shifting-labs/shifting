@@ -253,6 +253,9 @@ class TestCalendarService
 
         assertThat(busy.days()).containsOnlyKeys(TODAY.toString(), TODAY.plusDays(1).toString(), TODAY.plusDays(2).toString());
         assertThat(calendar.busy(TODAY.minusDays(9), TODAY.minusDays(3)).days()).isEmpty();
+        // A month grid reaches past what one calendar read covers; the days beyond it go unread.
+        calendar.busy(TODAY, TODAY.plusDays(40));
+        verify(agendaService).busy(TODAY, TODAY.plusDays(30));
         assertThatThrownBy(() -> calendar.days(TODAY.minusDays(42), TODAY)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> calendar.days(TODAY, TODAY.minusDays(1))).isInstanceOf(IllegalArgumentException.class);
     }
