@@ -602,10 +602,21 @@ public class CompanionHomeReader
     /** Stops the stuck turn and, once it has stopped, sends the task ByteQuay's own short follow-up saying why. */
     private static Option restart(String taskId, String turnId, String why)
     {
+        return new Option("restart", "Restart from the last step", Optional.of("keeps the task and its progress"), "Restarting", Optional.empty(), false, false,
+                Optional.of(restarted(taskId, turnId, why)));
+    }
+
+    /** The same restart as a stuck row's one action, which sits beside the row's title and so says only Restart. */
+    private static Option restartRow(String taskId, String turnId, String why)
+    {
+        return new Option("restart", "Restart", Optional.empty(), "Restarting", Optional.empty(), false, false, Optional.of(restarted(taskId, turnId, why)));
+    }
+
+    private static Restart restarted(String taskId, String turnId, String why)
+    {
         Matcher quiet = QUIET.matcher(why);
         String words = "Continue where you left off; " + (quiet.matches() ? "the last step had no output for " + quiet.group(1) : "it looked stuck: " + stripped(why)) + ".";
-        return new Option("restart", "Restart from the last step", Optional.of("keeps the task and its progress"), "Restarting", Optional.empty(), false, false,
-                Optional.of(new Restart(taskId, turnId, text(words, 1000))));
+        return new Restart(taskId, turnId, text(words, 1000));
     }
 
     private static Option stop(String taskId, String turnId)
@@ -994,7 +1005,7 @@ public class CompanionHomeReader
             Optional<AgentTurn> turn = turns.findActive(id.orElseThrow()).filter(found -> found.state().active());
             // A turn that looks stuck with no card saying so keeps its one action on the row: Restart, or Stop for a review's turn.
             Optional<Stuck> stuck = turn.filter(_ -> !stuckShown.contains(task.id())).flatMap(found -> watchdog.stuck(found.id()).map(why -> new Stuck(why.since().toEpochMilli(),
-                    Optional.of(task.kind() == RunningTask.Kind.REVIEW ? stop(task.id(), found.id().toString()) : restart(task.id(), found.id().toString(), why.reason())))));
+                    Optional.of(task.kind() == RunningTask.Kind.REVIEW ? stop(task.id(), found.id().toString()) : restartRow(task.id(), found.id().toString(), why.reason())))));
             rows.add(new Row("row:" + task.id(), task.id(), text(task.title(), 2000), turn.flatMap(taskReader::step), task.startedAt().toEpochMilli(), stuck));
         }
         rows.sort(Comparator.comparingLong(Row::startedAt));

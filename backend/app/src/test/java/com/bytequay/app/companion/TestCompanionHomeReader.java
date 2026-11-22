@@ -258,6 +258,7 @@ class TestCompanionHomeReader
         assertThat(dismissed.rows().getLast().stuck().orElseThrow().action().orElseThrow().act()).contains(new Restart(TASK, TURN,
                 "Continue where you left off; the last step had no output for 22 min."));
         assertThat(reader.offered("row:" + TASK).orElseThrow()).extracting(Option::id).containsExactly("restart");
+        assertThat(dismissed.rows().getLast().stuck().orElseThrow().action().orElseThrow().label()).isEqualTo("Restart");
         assertThat(reader.undo("notice:" + stuck.id(), "dismiss")).contains(new Hide("notice:" + stuck.id(), false));
     }
 
