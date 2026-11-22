@@ -32,6 +32,10 @@ struct ConnectionHelper {
       let delegate = HelperApplication(output: output)
       application.setActivationPolicy(.prohibited)
       application.delegate = delegate
+      // The phone shows "asleep" and holds its answers, rather than "offline".
+      NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: nil) { _ in
+        Task { await transport.goingToSleep() }
+      }
       Task {
         do { try await readRequests(transport, output: output) }
         catch { exit(EXIT_FAILURE) }

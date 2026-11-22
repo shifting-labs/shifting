@@ -42,6 +42,18 @@ actor CompanionTransport {
   private var alertBaseline: SnapshotProjection?
   private var snapshotAbsent = false
   private var lastCleanupAt = Date.distantPast
+  /// What the last status was made of, so it can go out again marked asleep as the Mac goes to sleep.
+  private var lastPublished: (projection: SnapshotProjection, source: SourceRevision, name: String, identity: DeviceIdentity, scope: String)?
+  /// The status in iCloud says the Mac is asleep; the first sync after waking replaces it.
+  private var publishedAsleep = false
+
+  /// Marks the Mac's status asleep, so a phone says so rather than "offline" and keeps its answers until the Mac wakes. Best
+  /// effort: a Mac that sleeps before the write finishes simply shows as offline.
+  func goingToSleep() async {
+    guard let last = lastPublished else { return }
+    try? await publish(last.projection, source: last.source, name: last.name, identity: last.identity, scope: last.scope, cloud: connection(), sleeping: true)
+  }
+
   private let link: LinkServer
   /// Receipts already sent over the link, so a receipt goes again only when it changes.
   private var linkedReceipts: [UUID: Data] = [:]
@@ -278,6 +290,7 @@ actor CompanionTransport {
         }
       }
       lastProjection = nil
+      lastPublished = nil
       lastSnapshotAt = .distantPast
     }
 
@@ -584,13 +597,13 @@ actor CompanionTransport {
   }
 
   private func publish(_ projection: SnapshotProjection, source: SourceRevision, name: String, identity: DeviceIdentity,
-                       scope: String, cloud: CloudKitConnection) async throws
+                       scope: String, cloud: CloudKitConnection, sleeping: Bool = false) async throws
   {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
     let data = try encoder.encode(projection)
     // Status changes wake the phone, so publish only real changes, renewing weekly before the 30-day expiry.
-    guard source != snapshotSource || data != lastProjection || Date.now.timeIntervalSince(lastSnapshotAt) >= 7 * 86400 else { return }
+    guard sleeping || publishedAsleep || source != snapshotSource || data != lastProjection || Date.now.timeIntervalSince(lastSnapshotAt) >= 7 * 86400 else { return }
     let defaults = UserDefaults.standard
     let key = "publishedAt.\(scope).\(identity.id.uuidString)"
     let previous = defaults.object(forKey: key) as? Int64 ?? 0
@@ -599,7 +612,7 @@ actor CompanionTransport {
     let publishedAt = max(now, previous + 1)
     let expiry = publishedAt + 30 * 86400 * 1000
     let snapshot = try MacSnapshot(source: source, macID: identity.id, accountScope: scope, macName: name,
-                                   publishedAt: publishedAt, expiresAt: expiry, snapshot: projection)
+                                   publishedAt: publishedAt, expiresAt: expiry, snapshot: projection, sleepingSince: sleeping ? publishedAt : nil)
     let signed = try identity.sign(payload: snapshot.encoded(), purpose: .macSnapshot)
     // Save the replay watermark before publishing; an interrupted write can safely leave a gap.
     defaults.set(publishedAt, forKey: key)
@@ -615,6 +628,8 @@ actor CompanionTransport {
     lastProjection = data
     snapshotSource = source
     lastSnapshotAt = .now
+    publishedAsleep = sleeping
+    lastPublished = (projection, source, name, identity, scope)
   }
 
   private func raiseAlerts(_ projection: SnapshotProjection, macID: UUID, macName: String, scope: String, cloud: CloudKitConnection) async throws {
@@ -645,6 +660,7 @@ actor CompanionTransport {
     publishedReceipts.removeAll()
     inbox = nil
     lastProjection = nil
+    lastPublished = nil
     lastSnapshotAt = .distantPast
     lastPresenceAt = .distantPast
     alertedDecisions.removeAll()
