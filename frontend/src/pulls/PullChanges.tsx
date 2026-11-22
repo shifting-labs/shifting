@@ -601,20 +601,70 @@ export function nextCommitRange(range: CommitRange, index: number, commitCount: 
     : { start: range.start, end: index - 1 };
 }
 
-/** Head-side text of new lines start..end from the diff rows, else the loaded head file; null if any line is unknown. */
-export function headLines(hunks: Array<{ rows: DiffRow[] }>, newLines: string[], start: number, end: number): string[] | null {
-  return diffSideLines(hunks, newLines, 'RIGHT', start, end);
+/** Read excerpts from the patch first, then from the loaded file on the same side. */
+export function patchLineReader(hunks: Array<{ rows: DiffRow[] }>, oldLines: string[], newLines: string[]) {
+  const bySide: Partial<Record<ReviewSide, Map<number, string>>> = {};
+  return (side: ReviewSide, start: number, end: number): string[] | null => {
+    let rows = bySide[side];
+    if (!rows) {
+      // Most files have no quoted ranges, so only index a side once someone reads it.
+      rows = new Map<number, string>();
+      for (const hunk of hunks) {
+        for (const row of hunk.rows) {
+          const line = side === 'LEFT' ? row.oldLine : row.newLine;
+          if (line !== null) rows.set(line, row.content);
+        }
+      }
+      bySide[side] = rows;
+    }
+    const source = side === 'LEFT' ? oldLines : newLines;
+    const lines: string[] = [];
+    for (let line = start; line <= end; line++) {
+      const text = rows.get(line) ?? source[line - 1];
+      if (text === undefined) return null;
+      lines.push(text);
+    }
+    return lines.length > 0 ? lines : null;
+  };
 }
 
-function diffSideLines(hunks: Array<{ rows: DiffRow[] }>, source: string[], side: ReviewSide, start: number, end: number): string[] | null {
-  const rows = new Map(hunks.flatMap(hunk => hunk.rows).map(row => [side === 'LEFT' ? row.oldLine : row.newLine, row.content] as const));
-  const lines: string[] = [];
-  for (let line = start; line <= end; line++) {
-    const text = rows.get(line) ?? source[line - 1];
-    if (text === undefined) return null;
-    lines.push(text);
-  }
-  return lines.length > 0 ? lines : null;
+/** A context row can carry cards from both sides. Keep their original order even when its line numbers differ. */
+function indexReviewLines<T>(items: readonly T[], anchor: (item: T) => { side: string | null; line: number | null } | null) {
+  if (items.length === 0) return () => NO_CARDS;
+  const bySide = { LEFT: new Map<number, number[]>(), RIGHT: new Map<number, number[]>() };
+  items.forEach((item, index) => {
+    const target = anchor(item);
+    if (target === null || target.line === null || (target.side !== 'LEFT' && target.side !== 'RIGHT')) return;
+    const rows = bySide[target.side];
+    const matches = rows.get(target.line);
+    if (matches) matches.push(index);
+    else rows.set(target.line, [index]);
+  });
+  return (oldLine: number | null, newLine: number | null): readonly T[] => {
+    const left = oldLine === null ? undefined : bySide.LEFT.get(oldLine);
+    const right = newLine === null ? undefined : bySide.RIGHT.get(newLine);
+    const indices = left && right ? [...left, ...right].sort((a, b) => a - b) : left ?? right;
+    return indices?.map(index => items[index]) ?? NO_CARDS;
+  };
+}
+
+const NO_CARDS: readonly never[] = [];
+
+/** Both sides advance in line order as the hunks and revealed context render. */
+function rangeCursor(ranges: readonly { start: number; end: number }[]) {
+  let next = 0;
+  let end = -1;
+  let previous = -1;
+  return (line: number | null) => {
+    if (line === null) return false;
+    if (line < previous) { next = 0; end = -1; }
+    previous = line;
+    while (next < ranges.length && ranges[next].start <= line) {
+      end = Math.max(end, ranges[next].end);
+      next++;
+    }
+    return line <= end;
+  };
 }
 
 const CONTEXT_LINES_PER_EXPAND = 30;
@@ -798,33 +848,31 @@ function DiffFileCard({
   const [pendingEdit, setPendingEdit] = useState<{ comment: InlineReviewCommentDto; body: string } | null>(null);
   const editing = (comment: InlineReviewCommentDto) => pendingEdit !== null && (pendingEdit.comment === comment
     || (comment.draftItemId !== undefined && pendingEdit.comment.draftItemId === comment.draftItemId));
-  const oldLines = sourceLines(content?.oldContent);
-  const newLines = sourceLines(content?.newContent);
-  const sideLines = (side: ReviewSide, start: number, end: number) =>
-    diffSideLines(hunks, side === 'LEFT' ? oldLines : newLines, side, start, end);
+  const oldLines = useMemo(() => sourceLines(content?.oldContent), [content?.oldContent]);
+  const newLines = useMemo(() => sourceLines(content?.newContent), [content?.newContent]);
+  const sideLines = useMemo(() => patchLineReader(hunks, oldLines, newLines), [hunks, oldLines, newLines]);
   const canReview = review?.canReview ?? false;
   const canComment = canReview || onAskAgent !== undefined;
-  const fileThreads = reviewThreads?.activities.filter(activity =>
-    activity.eventType === 'review_thread' && activity.payload.path === file.filename) ?? [];
-  // A commit range numbers its own diff, not the pull request head, so a thread anchors in one only while
-  // the lines it quotes still read the same.
+  // Build the lookups once per render: a saved draft can update an existing thread list in place.
+  const commentsAt = indexReviewLines(open ? review?.pendingComments ?? [] : [], comment =>
+    comment.replyToCommentId == null && comment.path === file.filename
+      && (headSha === undefined || comment.commitId === null || comment.commitId === headSha) ? comment : null);
+  const reviewResult = agentReview?.review;
+  const findingHeadSha = agentReview?.headSha ?? headSha;
+  const fileThreads = open ? reviewThreads?.activities.filter(activity =>
+    activity.eventType === 'review_thread' && activity.payload.path === file.filename) ?? [] : [];
+  // A selected commit range can use a remote thread only while the quoted lines still match.
   const anchoredThreads = fullDiff ? fileThreads : fileThreads.filter(activity => {
     const { line, side, startLine } = activity.payload;
     const quoted = threadCommentedLines(activity.payload).map(value => value.text).join('\n');
     return line !== null && quoted !== ''
       && sideLines(side === 'LEFT' ? 'LEFT' : 'RIGHT', startLine ?? line, line)?.join('\n') === quoted;
   });
-  const placedThreads = new Set<PullRequestDetailDto['recentActivity'][number]>();
-  const fileLocalThreads = localReview?.threads.filter(thread => thread.path === file.filename) ?? [];
+  const fileLocalThreads = open ? localReview?.threads.filter(thread => thread.path === file.filename) ?? [] : [];
   const anchoredLocalThreads = fileLocalThreads.filter(thread => localReviewMatchesRevision(thread, baseSha, headSha)
     && sideLines(thread.side, thread.startLine ?? thread.line, thread.line)?.join('\n') === thread.code);
-  const placedLocalThreads = new Set<string>();
-  const findingHeadSha = agentReview?.headSha ?? headSha;
-  const fileFindings = (agentReview !== undefined
-    ? agentReview.review.findings.filter(finding =>
-      findingInResults(agentReview.review, finding) && finding.path === file.filename && finding.state !== 'WITHDRAWN')
-    : []);
-  // Across revisions, only an exact match of the whole saved range can anchor the card.
+  const fileFindings = open && reviewResult ? reviewResult.findings.filter(finding =>
+    findingInResults(reviewResult, finding) && finding.path === file.filename && finding.state !== 'WITHDRAWN') : [];
   const anchoredFindings = fileFindings.filter(finding => {
     const lines = findingLines(finding);
     if (lines === null) return false;
@@ -832,18 +880,32 @@ function DiffFileCard({
     return finding.excerpt.length === lines.endLine - lines.startLine + 1
       && sideLines(lines.side, lines.startLine, lines.endLine)?.join('\n') === finding.excerpt.join('\n');
   });
+
+  const ranges: Record<ReviewSide, Array<{ start: number; end: number }>> = { LEFT: [], RIGHT: [] };
+  const mark = (side: string | null, start: number | null, end: number | null) => {
+    if (start !== null && end !== null) ranges[side === 'LEFT' ? 'LEFT' : 'RIGHT'].push({ start, end });
+  };
+  for (const { payload } of anchoredThreads) {
+    if (!payload.outdated && !payload.resolved) mark(payload.side, payload.startLine ?? payload.line, payload.line);
+  }
+  for (const thread of anchoredLocalThreads) {
+    if (!thread.resolved) mark(thread.side, thread.startLine ?? thread.line, thread.line);
+  }
+  for (const finding of anchoredFindings) {
+    if (finding.state === 'OPEN') mark(finding.side, finding.startLine ?? finding.endLine, finding.endLine);
+  }
+  ranges.LEFT.sort((a, b) => a.start - b.start);
+  ranges.RIGHT.sort((a, b) => a.start - b.start);
+  const threadsAt = indexReviewLines(anchoredThreads, ({ payload }) => payload.outdated ? null : payload);
+  const localThreadsAt = indexReviewLines(anchoredLocalThreads, thread => thread);
+  const findingsAt = indexReviewLines(anchoredFindings, finding => ({ side: finding.side, line: finding.endLine }));
+  const commentedLeft = rangeCursor(ranges.LEFT);
+  const commentedRight = rangeCursor(ranges.RIGHT);
+  const placedThreads = new Set<PullRequestDetailDto['recentActivity'][number]>();
+  const placedLocalThreads = new Set<string>();
   const placedFindings = new Set<string>();
   const navigationFinding = anchoredFindings.find(finding => finding.id === agentReview?.navigation?.findingId);
   const navigation = navigationFinding === undefined ? null : findingLines(navigationFinding);
-  // Lines an open card below them comments on; resolved cards are folded, so their lines stay plain.
-  const commentedRanges = [
-    ...anchoredThreads.filter(({ payload }) => !payload.outdated && !payload.resolved && payload.line !== null)
-      .map(({ payload }) => ({ side: payload.side, start: payload.startLine ?? payload.line, end: payload.line })),
-    ...anchoredLocalThreads.filter(thread => !thread.resolved)
-      .map(thread => ({ side: thread.side, start: thread.startLine ?? thread.line, end: thread.line })),
-    ...anchoredFindings.filter(finding => finding.state === 'OPEN')
-      .map(finding => ({ side: finding.side, start: finding.startLine ?? finding.endLine, end: finding.endLine })),
-  ];
 
   useEffect(() => {
     if (!selectingRange) return;
@@ -912,7 +974,7 @@ function DiffFileCard({
   const comment = () => selection === null ? null : inlineReviewComment(file.filename, reviewBody, selection, headSha ?? null);
 
   // Suggestions change the head file, so deleted (LEFT) lines cannot be suggested.
-  const suggestionLines = selection?.side === 'RIGHT' ? headLines(hunks, newLines, selection.start, selection.end) : null;
+  const suggestionLines = selection?.side === 'RIGHT' ? sideLines('RIGHT', selection.start, selection.end) : null;
 
   const closeComposer = () => {
     setReviewBody('');
@@ -980,12 +1042,10 @@ function DiffFileCard({
     const target = reviewTarget(oldLine, newLine);
     const rowSelected = selection !== null && row >= selection.rowStart && row <= selection.rowEnd;
     const composerAfter = selection?.rowEnd === row;
-    const rowComments = pendingReviewCommentsForLine(
-      review?.pendingComments ?? [], file.filename, oldLine, newLine, headSha);
+    const rowComments = commentsAt(oldLine, newLine);
     const rowSide: ReviewSide | null = newLine !== null ? 'RIGHT' : oldLine !== null ? 'LEFT' : null;
     const rowLine = rowSide === 'RIGHT' ? newLine : oldLine;
-    const rowFindings = anchoredFindings.filter(finding => finding.endLine !== null
-      && finding.endLine === (finding.side === 'LEFT' ? oldLine : newLine));
+    const rowFindings = findingsAt(oldLine, newLine);
     rowFindings.forEach(finding => placedFindings.add(finding.id));
     const navigationLine = navigation?.side === 'LEFT' ? oldLine : newLine;
     const inNavigatedRange = navigation !== null
@@ -993,16 +1053,10 @@ function DiffFileCard({
       && navigation.path === file.filename
       && navigationLine >= navigation.startLine
       && navigationLine <= navigation.endLine;
-    const commented = commentedRanges.some(({ side, start, end }) => {
-      const line = side === 'LEFT' ? oldLine : newLine;
-      return line !== null && start !== null && end !== null && line >= start && line <= end;
-    });
-    const rowThreads = anchoredThreads.filter(activity => !activity.payload.outdated
-      && activity.payload.line !== null
-      && (activity.payload.side === 'LEFT' ? activity.payload.line === oldLine
-        : activity.payload.side === 'RIGHT' && activity.payload.line === newLine));
+    const commented = commentedLeft(oldLine) || commentedRight(newLine);
+    const rowThreads = threadsAt(oldLine, newLine);
     rowThreads.forEach(activity => placedThreads.add(activity));
-    const rowLocalThreads = anchoredLocalThreads.filter(thread => thread.line === (thread.side === 'LEFT' ? oldLine : newLine));
+    const rowLocalThreads = localThreadsAt(oldLine, newLine);
     rowLocalThreads.forEach(thread => placedLocalThreads.add(thread.id));
     /** The selection call takes both line numbers whichever side was clicked. */
     const lineSelection = (side: ReviewSide, line: number) => ({
@@ -1074,7 +1128,7 @@ function DiffFileCard({
             repository={review.repo}
             suggestion={comment.side === 'RIGHT' ? {
               startLine: comment.startLine ?? comment.line,
-              lines: headLines(hunks, newLines, comment.startLine ?? comment.line, comment.line),
+              lines: sideLines('RIGHT', comment.startLine ?? comment.line, comment.line),
             } : undefined}
             editBody={editing(comment) ? pendingEdit?.body ?? null : null}
             onEdit={body => setPendingEdit(body === null ? null : { comment, body })}
@@ -1376,18 +1430,6 @@ export function reviewTarget(oldLine: number | null, newLine: number | null): Re
   if (newLine !== null) return { side: 'RIGHT', line: newLine };
   if (oldLine !== null) return { side: 'LEFT', line: oldLine };
   return null;
-}
-
-function pendingReviewCommentsForLine(
-  comments: InlineReviewCommentDto[],
-  path: string,
-  oldLine: number | null,
-  newLine: number | null,
-  headSha: string | undefined,
-) {
-  return comments.filter(comment => comment.replyToCommentId == null && comment.path === path
-    && (headSha === undefined || comment.commitId === null || comment.commitId === headSha)
-    && (comment.side === 'LEFT' ? comment.line === oldLine : comment.line === newLine));
 }
 
 function sourceLines(content: string | null | undefined) {

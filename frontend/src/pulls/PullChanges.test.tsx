@@ -21,7 +21,7 @@ import { reviewFixture } from './agent-review/fixtures/review';
 import {
   DiffViewer,
   filenameTooltip,
-  headLines,
+  patchLineReader,
   nextCommitRange,
   PendingReviewCommentRow,
   reviewTarget,
@@ -245,6 +245,26 @@ describe('DiffViewer', () => {
     expect(html.indexOf('Range pending')).toBeGreaterThan(html.indexOf('trailing'));
   });
 
+  it('preserves pending comment order across the two sides of a context row, excluding replies and stale revisions', () => {
+    const shifted = { ...file, patch: '@@ -2,2 +10,2 @@\n first\n second' };
+    const pendingComments = [
+      reviewComment({ line: 10, body: 'First on right', commitId: commits[0].sha }),
+      reviewComment({ line: 2, side: 'LEFT', body: 'Second on left' }),
+      reviewComment({ line: 10, body: 'Third on right' }),
+      reviewComment({ line: 10, body: 'Reply belongs to its thread', replyToCommentId: 93 }),
+      reviewComment({ line: 2, side: 'LEFT', body: 'Different revision', commitId: commits[1].sha }),
+    ];
+    const html = renderToStaticMarkup(<DiffViewer files={[shifted]} commits={[commits[0]]} review={{
+      repo: 'owner/repo', number: 42, canReview: true, pendingComments, onPendingCommentsChange: () => {}, onDetailChange: () => {},
+    }} />);
+    const bodies = ['First on right', 'Second on left', 'Third on right'];
+    for (const body of bodies) expect(html).toContain(body);
+    expect(html.indexOf(bodies[0])).toBeLessThan(html.indexOf(bodies[1]));
+    expect(html.indexOf(bodies[1])).toBeLessThan(html.indexOf(bodies[2]));
+    expect(html).not.toContain('Reply belongs to its thread');
+    expect(html).not.toContain('Different revision');
+  });
+
   it('renders a pending new-side suggestion against the diff lines it covers', () => {
     const html = renderToStaticMarkup(<DiffViewer
       files={[file]}
@@ -301,6 +321,18 @@ describe('DiffViewer', () => {
     expect(html).toContain('>Resolve</button>');
     expect(html).not.toContain('is-excerpt');
     expect(html).not.toContain('Review comments outside the visible lines');
+  });
+
+  it('tints overlapping ranges on each side and leaves the gap between them clear', () => {
+    const shifted = { ...file, patch: '@@ -1,7 +11,7 @@\n a\n b\n c\n d\n e\n f\n g' };
+    const html = renderToStaticMarkup(<DiffViewer files={[shifted]} reviewThreads={reviewThreads([
+      reviewActivity(101, 'Right range', { side: 'RIGHT', startLine: 12, line: 13 }),
+      reviewActivity(102, 'Overlapping left range', { side: 'LEFT', startLine: 3, line: 4 }),
+      reviewActivity(103, 'Separate range', { side: 'RIGHT', startLine: 16, line: 17 }),
+      reviewActivity(104, 'Resolved range', { side: 'RIGHT', line: 15, resolved: true }),
+    ])} />);
+    const tinted = [...html.matchAll(/<tr class="is-context is-commented" data-diff-row="[^"]*:(\d+)"/g)].map(match => Number(match[1]));
+    expect(tinted).toEqual([12, 13, 14, 16, 17]);
   });
 
   it('keeps outdated, unmapped, and unavailable-patch threads visible below their file', () => {
@@ -604,9 +636,11 @@ describe('suggestions', () => {
     const hunks = parseUnifiedDiff(file.patch);
     const newLines = Array.from({ length: 98 }, (_, index) => `file line ${index + 1}`);
 
-    expect(headLines(hunks, [], 95, 97)).toEqual(['context', 'aVeryLongReplacementValueThatMustWrapInsideTheVisibleDiffPane', 'trailing']);
-    expect(headLines(hunks, newLines, 96, 98)).toEqual(['aVeryLongReplacementValueThatMustWrapInsideTheVisibleDiffPane', 'trailing', 'file line 98']);
-    expect(headLines(hunks, [], 97, 98)).toBeNull();
+    const read = patchLineReader(hunks, [], newLines);
+    expect(read('RIGHT', 95, 97)).toEqual(['context', 'aVeryLongReplacementValueThatMustWrapInsideTheVisibleDiffPane', 'trailing']);
+    expect(read('RIGHT', 96, 98)).toEqual(['aVeryLongReplacementValueThatMustWrapInsideTheVisibleDiffPane', 'trailing', 'file line 98']);
+    expect(read('LEFT', 96, 97)).toEqual(['old value', 'trailing']);
+    expect(read('LEFT', 97, 98)).toBeNull();
   });
 });
 
