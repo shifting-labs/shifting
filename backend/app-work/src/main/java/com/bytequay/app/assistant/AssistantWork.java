@@ -48,7 +48,7 @@ import static java.util.Objects.requireNonNull;
  * the provider or Jira.
  */
 @Component
-class AssistantWork
+public class AssistantWork
 {
     private static final int TITLE = 80;
 
@@ -82,7 +82,7 @@ class AssistantWork
      * @param target where the receipt opens
      * @param result what the action log keeps: the changed item's ref or id
      */
-    record Done(String line, Optional<String> detail, Optional<AgendaTarget> target, String result) {}
+    public record Done(String line, Optional<String> detail, Optional<AgendaTarget> target, String result) {}
 
     /** Why an operation's own rules said no once its checks passed, such as a review draft in the way, with where the user can settle that. */
     static final class Refused

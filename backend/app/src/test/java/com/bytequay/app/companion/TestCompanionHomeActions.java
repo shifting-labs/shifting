@@ -1,0 +1,254 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.bytequay.app.companion;
+
+import com.bytequay.agent.core.AgentApproval;
+import com.bytequay.agent.core.AgentApprovalService;
+import com.bytequay.agent.core.AgentTaskDefaults;
+import com.bytequay.agent.core.AgentTurn;
+import com.bytequay.agent.core.AgentTurnService;
+import com.bytequay.agent.core.ApprovalDecision;
+import com.bytequay.agent.core.ApprovalId;
+import com.bytequay.agent.core.ApprovalRequest;
+import com.bytequay.agent.core.RepositoryIdentity;
+import com.bytequay.agent.core.ResolveApprovalCommand;
+import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.TurnId;
+import com.bytequay.agent.core.TurnState;
+import com.bytequay.agent.core.store.AgentApprovalStore;
+import com.bytequay.agent.core.store.AgentTaskStore;
+import com.bytequay.agent.spi.AgentLaneId;
+import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.agent.spi.ProviderApprovalRequest;
+import com.bytequay.app.agenda.AgendaService;
+import com.bytequay.app.agenda.ItemTaskStarter;
+import com.bytequay.app.assistant.AssistantFindings;
+import com.bytequay.app.companion.CompanionCommandExecutor.Outcome;
+import com.bytequay.app.companion.CompanionHomeContract.Act;
+import com.bytequay.app.companion.CompanionHomeContract.Decide;
+import com.bytequay.app.companion.CompanionHomeContract.GotIt;
+import com.bytequay.app.companion.CompanionHomeContract.Hide;
+import com.bytequay.app.companion.CompanionHomeContract.Mark;
+import com.bytequay.app.companion.CompanionHomeContract.Option;
+import com.bytequay.app.companion.CompanionHomeContract.Pull;
+import com.bytequay.app.companion.CompanionHomeContract.StopTurn;
+import com.bytequay.app.companion.CompanionHomeContract.Words;
+import com.bytequay.app.companion.CompanionRequestContract.ContinueTask;
+import com.bytequay.app.companion.CompanionRequestContract.HomeAction;
+import com.bytequay.app.discussion.ReviewFixService;
+import com.bytequay.app.review.AgentReviewService;
+import com.bytequay.app.service.pr.PullRequestRead;
+import com.bytequay.app.service.pr.PullRequestService;
+import com.bytequay.core.domain.AgendaDay;
+import com.bytequay.core.domain.CompanionRequest;
+import com.bytequay.core.domain.PullRequestDetail;
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.MockMakers;
+
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
+
+import static com.bytequay.agent.core.AgentTaskFixtures.created;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
+
+class TestCompanionHomeActions
+{
+    private static final Instant NOW = Instant.ofEpochSecond(1_800_000_000);
+    private static final String TASK = "11111111-1111-4111-8111-111111111111";
+    private static final String TURN = "22222222-2222-4222-8222-222222222222";
+    private static final String APPROVAL = "33333333-3333-4333-8333-333333333333";
+    private static final String CARD = "decision:" + APPROVAL;
+
+    private final CompanionHomeReader home = mock(CompanionHomeReader.class);
+    private final AgentApprovalStore approvals = mock(AgentApprovalStore.class);
+    private final AgentApprovalService decisions = mock(AgentApprovalService.class);
+    private final AgentTaskStore tasks = mock(AgentTaskStore.class);
+    private final AgentTurnService turns = mock(AgentTurnService.class);
+    private final AgendaService agenda = mock(AgendaService.class);
+    private final PullRequestService pulls = mock(PullRequestService.class);
+    private final CompanionHomeActions actions = new CompanionHomeActions(home, approvals, decisions, tasks, turns, agenda, mock(ItemTaskStarter.class),
+            mock(AgentReviewService.class), mock(ReviewFixService.class), mock(AssistantFindings.class), pulls, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final AtomicInteger authorized = new AtomicInteger();
+    private final AtomicReference<ContinueTask> sent = new AtomicReference<>();
+    private final Function<ContinueTask, Outcome> words = input -> {
+        sent.set(input);
+        return new Outcome("Follow-up accepted by the task", new CompanionRequest.Result("turn", TURN, Optional.of("workspace")), false);
+    };
+
+    @Test
+    void refusesAnOptionTheCardNoLongerOffersBeforeAnythingIsAuthorized()
+    {
+        offers(CARD, option("allowOnce", new Decide(APPROVAL, true, false, ImmutableMap.of())));
+        assertThatThrownBy(() -> run(CARD, "deny", Optional.empty(), false)).isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessage("This card has changed");
+        when(home.offered("decision:gone")).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> run("decision:gone", "allowOnce", Optional.empty(), false)).hasMessage("This card has changed");
+        offers("pick:pr:owner/repo#12", new Option("open", "Open", Optional.empty(), "Opened", Optional.empty(), false, true, Optional.empty()));
+        assertThatThrownBy(() -> run("pick:pr:owner/repo#12", "open", Optional.empty(), false)).hasMessage("That opens on the phone");
+        assertThat(authorized).hasValue(0);
+        verifyNoInteractions(decisions, agenda);
+    }
+
+    @Test
+    void answersTheWaitingCardWithTheOfferedDecisionOrTheUsersOwnWords()
+    {
+        pending(ImmutableList.of(ProviderApprovalRequest.Decision.ALLOW_ONCE, ProviderApprovalRequest.Decision.ALLOW_FOR_TASK, ProviderApprovalRequest.Decision.DENY));
+        offers(CARD, option("allowForTask", new Decide(APPROVAL, true, true, ImmutableMap.of())),
+                option("answer", new Decide(APPROVAL, true, false, ImmutableMap.of("Which retry limit?", ""))));
+        Outcome outcome = run(CARD, "allowForTask", Optional.empty(), false);
+        assertThat(outcome.message()).isEqualTo("Done allowForTask");
+        assertThat(outcome.result()).isEqualTo(new CompanionRequest.Result("homeAction", CARD, Optional.empty()));
+        ArgumentCaptor<ResolveApprovalCommand> command = ArgumentCaptor.forClass(ResolveApprovalCommand.class);
+        verify(decisions).resolve(command.capture());
+        assertThat(command.getValue().decision()).isEqualTo(ApprovalDecision.Decision.ALLOW);
+        assertThat(command.getValue().forTask()).isTrue();
+        assertThat(authorized).hasValue(1);
+
+        run(CARD, "answer", Optional.of("Keep 3, as plugin/cache does"), false);
+        verify(decisions, org.mockito.Mockito.times(2)).resolve(command.capture());
+        assertThat(command.getValue().answers()).containsExactlyEntriesOf(ImmutableMap.of("Which retry limit?", "Keep 3, as plugin/cache does"));
+        assertThatThrownBy(() -> run(CARD, "answer", Optional.empty(), false)).hasMessage("Write an answer first");
+        assertThatThrownBy(() -> run(CARD, "allowForTask", Optional.of("words"), false)).hasMessage("That option takes no words");
+    }
+
+    @Test
+    void refusesADecisionThatExpiredOrIsNotOffered()
+    {
+        pending(ImmutableList.of(ProviderApprovalRequest.Decision.ALLOW_ONCE, ProviderApprovalRequest.Decision.DENY));
+        offers(CARD, option("allowForTask", new Decide(APPROVAL, true, true, ImmutableMap.of())));
+        assertThatThrownBy(() -> run(CARD, "allowForTask", Optional.empty(), false)).hasMessage("That answer is not offered by this decision");
+        ApprovalRequest expired = new ApprovalRequest(ApprovalId.valueOf(APPROVAL), TaskId.valueOf(TASK), TurnId.valueOf(TURN), card(ImmutableList.of(
+                ProviderApprovalRequest.Decision.DENY)), NOW.minusSeconds(600));
+        when(approvals.find(ApprovalId.valueOf(APPROVAL))).thenReturn(Optional.of(AgentApproval.pending(expired)));
+        offers(CARD, option("deny", new Decide(APPROVAL, false, false, ImmutableMap.of())));
+        assertThatThrownBy(() -> run(CARD, "deny", Optional.empty(), false)).hasMessage("That decision expired or was already answered");
+        verifyNoInteractions(decisions);
+    }
+
+    @Test
+    void sendsWordsThroughTheTasksOwnFollowUpAtItsCurrentVersion()
+    {
+        when(tasks.find(TaskId.valueOf(TASK))).thenReturn(Optional.of(created(TaskId.valueOf(TASK), Optional.of("workspace"), true, "Task", AgentLaneId.CODEX_CLI,
+                RepositoryIdentity.valueOf("owner/repo"), Path.of("/tmp/task-worktree"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW)));
+        offers("notice:question:" + TURN, option("choice.0", new Words("workspace", TASK, Optional.of("Rebase now"))),
+                option("answer", new Words("workspace", TASK, Optional.empty())));
+        Outcome outcome = run("notice:question:" + TURN, "choice.0", Optional.empty(), false);
+        assertThat(sent.get().text()).isEqualTo("Rebase now");
+        assertThat(outcome.result().kind()).isEqualTo("homeAction");
+        assertThat(outcome.result().workspaceId()).contains("workspace");
+        run("notice:question:" + TURN, "answer", Optional.of("Rebase after the release"), false);
+        assertThat(sent.get().text()).isEqualTo("Rebase after the release");
+    }
+
+    @Test
+    void ticksAPickOffAndTakesItBackOnlyWhereTheMacCan()
+    {
+        String pick = "pick:issue:owner/repo#61";
+        offers(pick, option("done", new Mark(ImmutableList.of("issue:owner/repo#61"), Optional.of(AgendaDay.Mark.DONE))),
+                option("dismiss", new GotIt("issue:owner/repo#61", true)));
+        run(pick, "done", Optional.empty(), false);
+        verify(agenda).mark("issue:owner/repo#61", Optional.of(AgendaDay.Mark.DONE));
+        when(home.undo(pick, "done")).thenReturn(Optional.of(new Mark(ImmutableList.of("issue:owner/repo#61"), Optional.empty())));
+        assertThat(run(pick, "done", Optional.empty(), true).message()).isEqualTo("Taken back");
+        verify(agenda).mark("issue:owner/repo#61", Optional.empty());
+        when(home.undo(pick, "dismiss")).thenReturn(Optional.of(new GotIt("issue:owner/repo#61", false)));
+        run(pick, "dismiss", Optional.empty(), true);
+        verify(agenda).undoGotIt("issue:owner/repo#61");
+        when(home.undo(pick, "carry")).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> run(pick, "carry", Optional.empty(), true)).hasMessage("That can no longer be taken back");
+    }
+
+    @Test
+    void dismissKeepsACardOffHomeAndStopEndsOnlyTheRunningTurn()
+    {
+        offers("notice:stuck:1", option("dismiss", new Hide("notice:stuck:1", true)), option("stop", new StopTurn(TASK, TURN)));
+        run("notice:stuck:1", "dismiss", Optional.empty(), false);
+        verify(home).setHidden("notice:stuck:1", true);
+        AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(turn.taskId()).thenReturn(TaskId.valueOf(TASK));
+        when(turn.id()).thenReturn(TurnId.valueOf(TURN));
+        when(turn.state()).thenReturn(TurnState.COMPLETED);
+        when(turns.get(TurnId.valueOf(TURN))).thenReturn(turn);
+        assertThatThrownBy(() -> run("notice:stuck:1", "stop", Optional.empty(), false)).hasMessage("That turn is no longer running");
+        when(turn.state()).thenReturn(TurnState.RUNNING);
+        run("notice:stuck:1", "stop", Optional.empty(), false);
+        verify(turns).cancel(TurnId.valueOf(TURN));
+    }
+
+    @Test
+    void writesOnThePullRequestFromItsHeadAsReadAgain()
+    {
+        PullRequestRead route = mock(PullRequestRead.class, withSettings().mockMaker(MockMakers.INLINE));
+        PullRequestDetail detail = mock(PullRequestDetail.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(detail.state()).thenReturn("open");
+        when(detail.draft()).thenReturn(true);
+        when(detail.headSha()).thenReturn("a".repeat(40));
+        when(pulls.prepareRead("workspace", "owner/repo", 58)).thenReturn(route);
+        when(pulls.refreshForAction(route)).thenReturn(detail);
+        offers("result:" + TURN, option("markReady", new Pull("markReady", "workspace", "owner/repo", 58, Optional.empty())),
+                option("rebase", new Pull("rebase", "workspace", "owner/repo", 58, Optional.empty())));
+        run("result:" + TURN, "markReady", Optional.empty(), false);
+        verify(pulls).markReadyForReview(route);
+        run("result:" + TURN, "rebase", Optional.empty(), false);
+        verify(pulls).updateBranch(route, "a".repeat(40), true);
+        when(detail.draft()).thenReturn(false);
+        assertThatThrownBy(() -> run("result:" + TURN, "markReady", Optional.empty(), false)).hasMessage("It's already ready for review");
+        verify(pulls, never()).markDraft(any());
+    }
+
+    private Outcome run(String card, String option, Optional<String> text, boolean undo)
+    {
+        return actions.run(new HomeAction(card, option, text, undo), "companion:key", authorized::incrementAndGet, words);
+    }
+
+    private void offers(String card, Option... options)
+    {
+        when(home.offered(card)).thenReturn(Optional.of(ImmutableList.copyOf(options)));
+    }
+
+    private static Option option(String id, Act act)
+    {
+        return new Option(id, id, Optional.empty(), "Done " + id, Optional.empty(), false, false, Optional.of(act));
+    }
+
+    private void pending(List<ProviderApprovalRequest.Decision> offered)
+    {
+        ApprovalRequest request = new ApprovalRequest(ApprovalId.valueOf(APPROVAL), TaskId.valueOf(TASK), TurnId.valueOf(TURN), card(offered), NOW.minusSeconds(60));
+        when(approvals.find(ApprovalId.valueOf(APPROVAL))).thenReturn(Optional.of(AgentApproval.pending(request)));
+    }
+
+    private static ProviderApprovalRequest card(List<ProviderApprovalRequest.Decision> offered)
+    {
+        ProviderApprovalRequest card = mock(ProviderApprovalRequest.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(card.availableDecisions()).thenReturn(offered);
+        return card;
+    }
+}

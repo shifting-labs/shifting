@@ -209,6 +209,16 @@ public class AgendaService
         return today(Optional.empty());
     }
 
+    /** Takes back a Got it; the item stays where it stood, and seeing it stays a weak signal. */
+    public AgendaView undoGotIt(String ref)
+    {
+        requireNonNull(ref, "ref is null");
+        synchronized (this) {
+            picks.unseen(ref);
+        }
+        return today(Optional.empty());
+    }
+
     /** The user's optional answer to the recap's "Worth it?"; an empty answer takes it back. */
     public void rate(Optional<Boolean> worth)
     {

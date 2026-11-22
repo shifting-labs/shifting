@@ -88,6 +88,14 @@ public class PickSettingsService
         put(new PickSettings(current.pinned(), current.muted(), current.personalized(), current.less(), current.forgetBefore(), seen));
     }
 
+    /** Takes back a Got it. */
+    synchronized void unseen(String ref)
+    {
+        PickSettings current = get();
+        put(new PickSettings(current.pinned(), current.muted(), current.personalized(), current.less(), current.forgetBefore(),
+                current.seen().stream().filter(entry -> !entry.ref().equals(ref)).collect(toImmutableList())));
+    }
+
     public synchronized PickSettings undoLess(String ref)
     {
         PickSettings current = get();

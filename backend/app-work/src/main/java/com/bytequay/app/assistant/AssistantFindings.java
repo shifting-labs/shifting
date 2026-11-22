@@ -53,7 +53,7 @@ import static java.util.stream.Collectors.joining;
  * the card's own, the open ones of the review's latest accepted run, named by their labels.
  */
 @Component
-class AssistantFindings
+public class AssistantFindings
 {
     static final String DISMISSED = "Dismissed from the Assistant";
     private static final int TITLE = 80;
@@ -88,7 +88,7 @@ class AssistantFindings
     }
 
     /** Posts them to the review's pull request as one review of comments, at the commit the review read. */
-    AssistantWork.Done post(String ref, List<String> labels)
+    public AssistantWork.Done post(String ref, List<String> labels)
     {
         Reviewed reviewed = reviewed(ref);
         List<ResultDigest.Finding> chosen = reviewed.chosen(labels);
@@ -107,7 +107,7 @@ class AssistantFindings
      *
      * @param identity the call's own identity, so a retried call sends each request once
      */
-    AssistantWork.Done fix(String ref, List<String> labels, String identity)
+    public AssistantWork.Done fix(String ref, List<String> labels, String identity)
     {
         Reviewed reviewed = reviewed(ref);
         List<ResultDigest.Finding> chosen = reviewed.chosen(labels);

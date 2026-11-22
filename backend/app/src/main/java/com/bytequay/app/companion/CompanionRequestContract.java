@@ -94,10 +94,10 @@ public final class CompanionRequestContract
             @JsonSubTypes.Type(value = Stop.class, name = "stop"),
             @JsonSubTypes.Type(value = Steer.class, name = "steer"),
             @JsonSubTypes.Type(value = ReplyToDecision.class, name = "replyToDecision"),
-            @JsonSubTypes.Type(value = MarkToday.class, name = "markToday"),
+            @JsonSubTypes.Type(value = HomeAction.class, name = "homeAction"),
             @JsonSubTypes.Type(value = ShareSignIn.class, name = "shareSignIn")})
     public sealed interface Operation
-            permits AssistantMessage, StartTask, StartWorkItem, ContinueTask, StartReview, Stop, Steer, ReplyToDecision, MarkToday, ShareSignIn {}
+            permits AssistantMessage, StartTask, StartWorkItem, ContinueTask, StartReview, Stop, Steer, ReplyToDecision, HomeAction, ShareSignIn {}
 
     public record AssistantMessage(@JsonProperty("conversationID") String conversationId, String text, AssistantContext context)
             implements Operation
@@ -197,17 +197,21 @@ public final class CompanionRequestContract
     }
 
     /**
-     * Ticks off one of today's agenda items, or clears the tick.
+     * Takes one option of a card the phone's Home showed, or takes an earlier one back. The Mac reads the card again and refuses an option
+     * it no longer offers.
      *
-     * @param day the agenda day the phone showed, so a tick never lands on another day's item
+     * @param card the card, row, focus or recap id the Home read issued
+     * @param text the phone user's own words: an edited drafted reply, or an answer to a question card
      */
-    public record MarkToday(String day, String item, boolean done)
+    public record HomeAction(String card, String option, Optional<String> text, boolean undo)
             implements Operation
     {
-        public MarkToday
+        public HomeAction
         {
-            checkArgument(day != null && day.matches("\\d{4}-\\d{2}-\\d{2}"), "Invalid agenda day");
-            identifier(item);
+            identifier(card);
+            checkArgument(option != null && option.matches("[a-zA-Z0-9_.:-]{1,64}"), "Invalid card option");
+            requireNonNull(text, "text is null");
+            text.ifPresent(value -> CompanionRequestContract.text(value, 32 * 1024));
         }
     }
 
