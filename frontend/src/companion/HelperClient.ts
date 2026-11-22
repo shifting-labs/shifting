@@ -17,13 +17,13 @@ import { companionID } from './contracts';
 
 export const FRAME_BYTES = 512 * 1024;
 export type HelperOperation = 'checkConnection' | 'identity' | 'createInvitation' | 'synchronize' | 'publishReceipts' | 'publishReadResult' | 'publishSources'
-  | 'linkInbox' | 'linkReceipts' | 'linkReadResult';
+  | 'cloudCheck' | 'linkInbox' | 'linkReceipts' | 'linkReadResult';
 // The same-Wi-Fi link never calls iCloud, so an iCloud cooldown doesn't hold it.
 const LINK_OPERATIONS: readonly HelperOperation[] = ['linkInbox', 'linkReceipts', 'linkReadResult'];
 export type HelperReply = { id: string; status: 'ok' | 'error' | 'unavailable' | 'invalidRequest' | 'requestTooLarge';
   message?: string; code?: string; identity?: unknown; invitation?: unknown; check?: unknown; claim?: unknown; contentBytes?: number;
   requests?: unknown; publishedReceipts?: unknown; publishedSources?: unknown; readRequests?: unknown; retryAfterSeconds?: number; moreChanges?: boolean;
-  linked?: boolean };
+  linked?: boolean; changed?: boolean };
 
 export class HelperFailure extends Error {
   constructor(message: string, readonly code?: string, readonly retryAfterSeconds?: number) { super(message); }
@@ -77,6 +77,7 @@ function reply(value: unknown): HelperReply {
     || result.code !== undefined && (typeof result.code !== 'string' || result.code.length > 64)
     || result.moreChanges !== undefined && typeof result.moreChanges !== 'boolean'
     || result.linked !== undefined && typeof result.linked !== 'boolean'
+    || result.changed !== undefined && typeof result.changed !== 'boolean'
     || result.retryAfterSeconds !== undefined && (typeof result.retryAfterSeconds !== 'number' || !Number.isFinite(result.retryAfterSeconds)
       || result.retryAfterSeconds < 0)) throw new Error('Invalid companion helper response.');
   return { ...result, id: companionID(result.id).toLowerCase() } as HelperReply;
@@ -100,7 +101,7 @@ export class HelperClient {
     if (retryAfterSeconds !== undefined) return Promise.reject(new HelperFailure('iCloud is temporarily unavailable. Try again later.', 'cloudUnavailable', retryAfterSeconds));
     const id = randomUUID();
     const encoded = Buffer.from(JSON.stringify({ id, operation, ...(payload === undefined ? {} : { payload }) }) + '\n');
-    if (encoded.length > FRAME_BYTES || !['synchronize', 'publishReceipts', 'publishReadResult', 'publishSources', ...LINK_OPERATIONS].includes(operation) && encoded.length > 64 * 1024) {
+    if (encoded.length > FRAME_BYTES || !['synchronize', 'publishReceipts', 'publishReadResult', 'publishSources', 'cloudCheck', ...LINK_OPERATIONS].includes(operation) && encoded.length > 64 * 1024) {
       return Promise.reject(new Error('The companion request is too large.'));
     }
     // Room for one sync's four read results beside a request from the Mac app.

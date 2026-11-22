@@ -143,7 +143,14 @@ export class CompanionHost {
   private published: string | null = null;
   private mutations: Promise<unknown> = Promise.resolve();
 
-  constructor(private readonly host: Host, now: () => number = () => performance.now()) {
+  /** iCloud can hold back its pushes, so for ten minutes after the phone last saved something the Mac reads iCloud's change feed
+   * every 5 seconds, and runs a turn as soon as it shows phone work. A throttled check ends them until that window is over. */
+  private quick?: ReturnType<typeof setInterval>;
+  private phoneSeenAt = Number.NEGATIVE_INFINITY;
+  private quickPausedUntil = Number.NEGATIVE_INFINITY;
+  private checking = false;
+
+  constructor(private readonly host: Host, private readonly now: () => number = () => performance.now()) {
     this.cooldown = new HelperCooldown(now);
     this.view = { enabled: false, availability: host.helper.available ? 'disabled' : 'unavailable', macName: null, invitation: null,
       pendingPhone: null, phones: [], lastSyncedAt: null, contentBytes: null, message: null };
@@ -161,9 +168,47 @@ export class CompanionHost {
     this.stopped = true;
     this.generation += 1;
     this.linked(false);
+    clearInterval(this.quick);
     clearInterval(this.timer);
     clearTimeout(this.continuation);
     this.host.helper.stop();
+  }
+
+  private phoneSeen(): void {
+    const now = this.now();
+    if (this.stopped || now < this.quickPausedUntil) return;
+    this.phoneSeenAt = now;
+    if (this.quick !== undefined) return;
+    this.quick = setInterval(() => { void this.quickCheck(); }, 5_000);
+    this.quick.unref();
+  }
+
+  private async quickCheck(): Promise<void> {
+    const generation = this.generation;
+    const state = this.activeState(generation);
+    if (state === null || this.now() - this.phoneSeenAt > 600_000) {
+      clearInterval(this.quick);
+      this.quick = undefined;
+      return;
+    }
+    if (this.checking || this.synchronizing !== null || this.cooldown.remainingSeconds() !== undefined) return;
+    this.checking = true;
+    try {
+      const reply = await this.host.helper.request('cloudCheck', { state });
+      if (reply.retryAfterSeconds !== undefined) throw new HelperFailure('iCloud asked the Mac to slow down.', 'cloudUnavailable', reply.retryAfterSeconds);
+      if (reply.changed === true && this.current(generation)) {
+        this.phoneSeen();
+        this.refreshHint();
+      }
+    }
+    catch (failure) {
+      // The rest of the iCloud path must not be limited again: no fast checks until this window is over.
+      if (failure instanceof HelperFailure) this.cooldown.defer(failure.retryAfterSeconds);
+      this.quickPausedUntil = this.phoneSeenAt + 600_000;
+      clearInterval(this.quick);
+      this.quick = undefined;
+    }
+    finally { this.checking = false; }
   }
 
   refreshHint(): void {
@@ -373,6 +418,9 @@ export class CompanionHost {
         if (!this.current(generation)) return;
         if (snapshot !== undefined) this.published = JSON.stringify(snapshot);
         this.linked(reply.linked === true);
+        if (state.enabled && (Array.isArray(reply.requests) && reply.requests.length > 0 || Array.isArray(reply.readRequests) && reply.readRequests.length > 0)) {
+          this.phoneSeen();
+        }
         this.cooldown.defer(reply.retryAfterSeconds);
         if (state.enabled && reply.claim !== undefined && reply.claim !== null) {
           const saved = parseState(await this.host.backend('/claim', parseClaim(reply.claim)));

@@ -238,6 +238,12 @@ processes received requests between them; it stops continuation on failure, a
 request the backend could not accept, throttling, shutdown, or a full inbox. A
 `retryAfterSeconds` value preserves the service's cooldown across helper calls.
 
+iCloud can hold back the pushes that announce a phone's saves. For ten minutes
+after a turn brings phone work, Electron calls `cloudCheck` every 5 seconds: it
+reads only iCloud's change feed and returns `changed: true` when new phone work
+waits, and a full turn follows at once. A check iCloud throttles stops them until
+that window is over, and nothing checks with iPhone access off.
+
 While iPhone access is on and a phone is paired, the helper also serves a
 same-Wi-Fi link: TLS 1.3 accepted from the local network only, advertised as
 `_bytequay._tcp` under a random name whose TXT record holds only a short hash of

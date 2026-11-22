@@ -35,13 +35,15 @@ struct HelperRequest: Decodable {
     case publishSources(HelperState, HelperSources)
     case publishReadResult(HelperState, HelperReadResult)
     /// The link's requests and reads, checked against the account the last iCloud turn confirmed, with no iCloud call.
+    /// Only iCloud's change feed, between turns while the phone is active; a full turn follows when phone work is new.
+    case cloudCheck(HelperState)
     case linkInbox(HelperState)
     case linkReceipts(HelperState, [RequestReceipt])
     case linkReadResult(HelperState, HelperReadResult)
 
     var isControl: Bool {
       switch self {
-      case .synchronize, .publishReceipts, .publishReadResult, .publishSources, .linkInbox, .linkReceipts, .linkReadResult: false
+      case .synchronize, .publishReceipts, .publishReadResult, .publishSources, .cloudCheck, .linkInbox, .linkReceipts, .linkReadResult: false
       default: true
       }
     }
@@ -107,6 +109,9 @@ struct HelperRequest: Decodable {
                                         message: payload.decodeIfPresent(String.self, forKey: Field("message")))
       let state = try payload.decode(HelperState.self, forKey: Field("state"))
       operation = name == "linkReadResult" ? .linkReadResult(state, result) : .publishReadResult(state, result)
+    case "cloudCheck":
+      guard keys == ["state"] else { throw HelperError.invalidRequest }
+      operation = try .cloudCheck(payload.decode(HelperState.self, forKey: Field("state")))
     case "linkInbox":
       guard keys == ["state"] else { throw HelperError.invalidRequest }
       operation = try .linkInbox(payload.decode(HelperState.self, forKey: Field("state")))
@@ -235,6 +240,8 @@ struct HelperResponse: Encodable {
   var moreChanges: Bool?
   /// A phone's same-Wi-Fi link is verified, so Electron pushes changes to it.
   var linked: Bool?
+  /// A light check found phone work that the last turn didn't have.
+  var changed: Bool?
 
   enum Status: String, Encodable { case ok, error, unavailable, invalidRequest, requestTooLarge }
 }

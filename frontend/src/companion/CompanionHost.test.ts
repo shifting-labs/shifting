@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BackendHttpError } from '../backendHttpError';
 import { CompanionHost, hardwareModel, taskSnapshot } from './CompanionHost';
 import { HelperFailure, type HelperReply, type HelperOperation } from './HelperClient';
@@ -563,11 +563,13 @@ it('returns to normal polling after read publication fails', async () => {
     if (operation === 'publishReadResult') throw new Error('Connection interrupted');
     return normal(operation, payload);
   });
+  // The fast iCloud checks a phone read starts have their own tests; this one is about the turns.
+  const turns = () => helper.request.mock.calls.filter(([operation]) => operation !== 'cloudCheck').length;
   await host.start();
   await vi.advanceTimersByTimeAsync(1_000);
-  expect(helper.request).toHaveBeenCalledTimes(2);
+  expect(turns()).toBe(2);
   await vi.advanceTimersByTimeAsync(19_000);
-  expect(helper.request).toHaveBeenCalledTimes(3);
+  expect(turns()).toBe(3);
 });
 
 it('defers pending read catch-up for a publication cooldown', async () => {
@@ -577,11 +579,14 @@ it('defers pending read catch-up for a publication cooldown', async () => {
   if (!normal) throw new Error('Missing helper fixture.');
   helper.request.mockImplementation(async (operation, payload) => operation === 'publishReadResult'
     ? { id, status: 'ok', retryAfterSeconds: 60.5 } : normal(operation, payload));
+  const turns = () => helper.request.mock.calls.filter(([operation]) => operation !== 'cloudCheck').length;
   await host.start();
   await vi.advanceTimersByTimeAsync(60_000);
-  expect(helper.request).toHaveBeenCalledTimes(2);
+  expect(turns()).toBe(2);
+  // The cooldown holds the fast checks too.
+  expect(helper.request.mock.calls.some(([operation]) => operation === 'cloudCheck')).toBe(false);
   await vi.advanceTimersByTimeAsync(20_000);
-  expect(helper.request).toHaveBeenCalledTimes(3);
+  expect(turns()).toBe(3);
 });
 
 it('publishes only the bounded selected read without consuming a durable action slot', async () => {
@@ -998,4 +1003,65 @@ it('runs iCloud turns back to back while requests wait past a turn, and stops wh
   expect(syncs()).toBe(4);
   await vi.advanceTimersByTimeAsync(1_000);
   expect(syncs()).toBe(4);
+});
+
+describe('fast iCloud checks while the phone is active', () => {
+  function quickFixture(check: () => HelperReply, requests: () => unknown[]) {
+    const base = commandFixture();
+    base.helper.request.mockImplementation(async operation => {
+      if (operation === 'synchronize') return { id, status: 'ok', requests: requests(), contentBytes: 0 };
+      if (operation === 'cloudCheck') return check();
+      return { id, status: 'ok', publishedReceipts: [acknowledgement] };
+    });
+    const count = (operation: HelperOperation) => base.helper.request.mock.calls.filter(([name]) => name === operation).length;
+    return { ...base, count };
+  }
+
+  it('checks every 5 seconds after the phone saved something, runs a turn for new phone work, and stops after 10 quiet minutes', async () => {
+    vi.useFakeTimers();
+    let first = true;
+    let changed = false;
+    const { host, count } = quickFixture(() => ({ id, status: 'ok', changed }), () => {
+      const requests = first ? [signed] : [];
+      first = false;
+      return requests;
+    });
+    await host.start();
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(count('cloudCheck')).toBe(3);
+    expect(count('synchronize')).toBe(1);
+    // Past the 20-second turn, a check that finds phone work starts a turn at once.
+    await vi.advanceTimersByTimeAsync(6_000);
+    changed = true;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(count('synchronize')).toBe(3);
+    changed = false;
+    await vi.advanceTimersByTimeAsync(11 * 60_000);
+    const checks = count('cloudCheck');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(count('cloudCheck')).toBe(checks);
+  });
+
+  it('stops the fast checks for the rest of the window once iCloud asks the Mac to slow down', async () => {
+    vi.useFakeTimers();
+    const { host, count } = quickFixture(() => ({ id, status: 'ok', retryAfterSeconds: 1 }), () => [signed]);
+    await host.start();
+    await vi.advanceTimersByTimeAsync(300_000);
+    // The phone kept saving, yet nothing checks early until the window that was throttled is over.
+    expect(count('cloudCheck')).toBe(1);
+    await vi.advanceTimersByTimeAsync(330_000);
+    expect(count('cloudCheck')).toBeGreaterThanOrEqual(2);
+  });
+
+  it('runs no fast checks with iPhone access off', async () => {
+    vi.useFakeTimers();
+    const { host, count } = quickFixture(() => ({ id, status: 'ok', changed: false }), () => [signed]);
+    await host.start();
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(count('cloudCheck')).toBe(1);
+    await host.disable();
+    const checks = count('cloudCheck');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(count('cloudCheck')).toBe(checks);
+  });
 });

@@ -116,6 +116,13 @@ actor CompanionTransport {
         let (identity, scope) = try await validate(state, cloud: cloud)
         try await publishReadResult(result, state: state, identity: identity, scope: scope, cloud: cloud)
         response = HelperResponse(status: .ok)
+      case let .cloudCheck(state):
+        let (identity, scope) = try await validate(state, cloud: cloud)
+        response = HelperResponse(status: .ok)
+        // Off means off: with no active phone there is nothing to look for.
+        if state.enabled, state.grants.contains(where: { $0.status == .active }) {
+          response.changed = try await quickCheck(identity: identity, scope: scope, cloud: cloud)
+        }
       case .linkInbox, .linkReceipts, .linkReadResult:
         throw HelperError.invalidRequest
       }
@@ -462,6 +469,25 @@ actor CompanionTransport {
       let current = Set(receipts.map(\.requestID))
       publishedReceipts = publishedReceipts.filter { current.contains($0.key) }
     }
+  }
+
+  /// iCloud's change feed only, so a phone request or read that its held-back push didn't announce still starts a turn within
+  /// seconds. The keys it finds wait in the inbox for that turn, as if the turn had fetched them.
+  private func quickCheck(identity: DeviceIdentity, scope: String, cloud: CloudKitConnection) async throws -> Bool {
+    var checkpoint = try inbox ?? InboxStore.load(scope: scope, macID: identity.id)
+    let before = Set(checkpoint.pendingKeys())
+    do {
+      _ = try await checkpoint.refresh(fetch: { cursor, limit in
+        try await cloud.documentChanges(since: cursor, limit: limit, accountScope: scope)
+      }, save: { try InboxStore.save($0) })
+    } catch {
+      inbox = checkpoint
+      throw error
+    }
+    inbox = checkpoint
+    let changed = !Set(checkpoint.pendingKeys()).isSubset(of: before)
+    timing.notice("Quick check, \(changed ? "new phone work" : "nothing new", privacy: .public)")
+    return changed
   }
 
   private func checkReceipt(_ receipt: RequestReceipt, state: HelperState, identity: DeviceIdentity, scope: String) throws {
