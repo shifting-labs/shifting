@@ -1853,7 +1853,23 @@ describe('agent task detail', () => {
     expect(opened).not.toContain('Result — kept');
   });
 
-  it('keeps a cleaned-up agent listed from the summary and says its activity expired', () => {
+  it('shows failed subagents in the parent transcript and inspector without a successful footer', () => {
+    const source = { ...events[1].source, providerThreadId: 'child-failed', parentProviderThreadId: 'thread-root', logicalAgentPath: 'History tests' };
+    const childEvents: AgentEventEnvelope[] = [
+      { ...events[1], eventId: 'child-started', source, type: 'lifecycle', payload: { phase: 'AGENT_STARTED', message: 'History tests' } },
+      { ...events[1], eventId: 'child-failed', source, type: 'lifecycle', payload: { phase: 'AGENT_FAILED', message: 'History tests' } },
+    ];
+    const state = { task: task('t-1', 'OPEN', 'x'), events: childEvents, connection: 'open' as const, capabilities: CAPABILITIES };
+    const closed = renderBody(state);
+    expect(closed).toContain('class="agt-agents__phase">failed</span>');
+    expect(closed).not.toContain('class="agt-agents__phase">finished</span>');
+    const opened = renderBody(state, { panelOpen: true, panelTab: 'agents', openAgent: 'child-failed' });
+    expect(opened).toContain('class="agt-panel__outcome is-failed"');
+    expect(opened).toContain('class="agt-panel__finished"><span class="agt-icon is-failed"');
+    expect(opened).not.toContain('class="agt-panel__finished"><span class="agt-icon is-ok"');
+  });
+
+  it.each(['COMPLETED', 'FAILED'])('keeps a cleaned-up %s agent listed with its outcome after its activity expired', (outcome) => {
     const completed: AgentTaskDto = {
       ...task('t-1', 'COMPLETED', 'Shipped'),
       deleteAfter: '2026-08-27T10:05:00Z',
@@ -1868,7 +1884,7 @@ describe('agent task detail', () => {
           parentThreadId: 'thread-root',
           label: 'Range probe',
           purpose: 'check the selected range',
-          outcome: 'COMPLETED',
+          outcome,
           result: 'the selection is correct',
           startedAt: '2026-08-20T10:00:00Z',
           endedAt: '2026-08-20T10:02:08Z',
@@ -1892,6 +1908,12 @@ describe('agent task detail', () => {
     expect(opened).toContain('Activity expired');
     expect(opened).toContain('Result — kept');
     expect(opened).toContain('the selection is correct');
+    expect(opened).toContain(`class="agt-panel__outcome ${outcome === 'FAILED' ? 'is-failed' : 'is-expired'}"`);
+    if (outcome === 'FAILED') {
+      expect(listed).toContain('class="agt-chip is-warn">failed</span>');
+      expect(opened).toContain('class="agt-panel__finished"><span class="agt-icon is-failed"');
+      expect(opened).not.toContain('>Done');
+    }
   });
 
   it('says Connecting in the composer until the stream is open', () => {

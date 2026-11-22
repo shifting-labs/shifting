@@ -28,10 +28,10 @@ service within the documented architecture and explicitly approved product scope
 No Docker or PostgreSQL installation is required. Runtime data is stored in a
 local SQLite database.
 
-The packaged app carries its own Codex: release `0.164.0`, the one the agent SDK
+The packaged app carries its own Codex: release `0.169.0`, the one the agent SDK
 runs. The SDK, [shifting-codej](https://github.com/shifting-labs/shifting-codej),
 comes from Maven Central at the `shifting-codej.version` in `backend/pom.xml`,
-and its version starts with that Codex release (`0.164.0-1`). Packaging runs
+and its version starts with that Codex release (`0.169.0-3`). Packaging runs
 `scripts/codex-bundle.mjs`, which takes OpenAI's files from its npm package and
 keeps only files whose SHA-256 the SDK's jar records. They ship unchanged, with
 OpenAI's signature. To package without downloading, point
@@ -42,7 +42,7 @@ Running from source uses the `codex` on your `PATH`, which must be that release
 or newer:
 
 ```bash
-npm install -g @openai/codex@0.164.0
+npm install -g @openai/codex@0.169.0
 codex --version
 ```
 
@@ -57,7 +57,7 @@ checkout with `mvn install`, then build ByteQuay with
 ByteQuay never installs or updates Claude Code; an older Claude CLI asks for
 `claude update`. Choose **Check** after upgrading.
 
-The `0.164.0` minimum includes the GPT-6.1 Sol catalog added in Codex `0.159.1`.
+The `0.169.0` minimum includes the GPT-6.1 Sol catalog added in Codex `0.159.1`.
 ByteQuay discovers available models through the CLI's `model/list` response;
 model names are not hard-coded in the picker. Model discovery refreshes at
 startup and when a provider is checked again. Account availability still determines which

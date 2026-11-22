@@ -45,6 +45,9 @@ class TestTurnSubagents
         assertThat(resumed.children()).singleElement().satisfies(child -> assertThat(child.state()).isEqualTo(TurnSubagents.State.RUNNING));
         TurnSubagents failed = resumed.observe(event(CHILD, AgentEvent.Activity.FAILED), NOW.plusSeconds(5));
         assertThat(failed.finish(NOW.plusSeconds(6))).isEqualTo(failed);
+        TurnSubagents stopped = resumed.observe(event(CHILD, AgentEvent.Activity.STOPPED), NOW.plusSeconds(5));
+        assertThat(stopped.children()).singleElement().satisfies(child -> assertThat(child.state()).isEqualTo(TurnSubagents.State.STOPPED));
+        assertThat(stopped.finish(NOW.plusSeconds(6))).isEqualTo(stopped);
         assertThat(resumed.finish(NOW.plusSeconds(6)).children()).singleElement().satisfies(child -> {
             assertThat(child.state()).isEqualTo(TurnSubagents.State.UNKNOWN);
             assertThat(child.observedAt()).isEqualTo(NOW.plusSeconds(6));

@@ -13,7 +13,7 @@
  */
 
 import { clock, shortDate } from '@bytequay/ui/displayText';
-import { CircleCheck, CircleX } from 'lucide-react';
+import { CircleCheck, CircleStop, CircleX } from 'lucide-react';
 import { Chevron } from '../Chevron';
 import type { AgentChildSummaryDto } from '../types';
 import { AgentMark } from './AgentMark';
@@ -36,6 +36,7 @@ function AgentRow({ agent, now, onOpen }: { agent: AgentNode; now: number; onOpe
       {agent.status === 'running' ? <Spinner /> : <span className="agt-spacer" />}
       {agent.status === 'unknown' && <span className="agt-chip">historical activity</span>}
       {agent.status === 'failed' && <span className="agt-chip is-warn">failed</span>}
+      {agent.status === 'stopped' && <span className="agt-chip">stopped</span>}
       <span className="agt-mono agt-muted">{agentElapsed(agent, now) ?? ''}</span>
       <Chevron />
     </button>
@@ -80,6 +81,9 @@ export default function SubagentsPanel({
     const startedAt = agent?.startedAt ?? expired?.startedAt ?? null;
     const worked = startedAt === null || agent?.status === 'unknown' ? null : formatDuration(Math.max(0, (endedAt === null ? now : Date.parse(endedAt)) - Date.parse(startedAt)));
     const running = agent?.status === 'running';
+    const failed = agent?.status === 'failed' || (agent === undefined && expired?.outcome === 'FAILED');
+    // Its parent or the user stopped it on purpose: neither a failure nor a finished job.
+    const stopped = agent?.status === 'stopped' || (agent === undefined && expired?.outcome === 'STOPPED');
     // A live agent's log is what the user came to watch; a finished one folds to its result.
     const logOpen = logChoice === openAgent ? true : logChoice === `!${openAgent}` ? false : running;
     return (
@@ -91,9 +95,9 @@ export default function SubagentsPanel({
           {running
             ? <Spinner />
             : (
-              <span className={`agt-panel__outcome${agent?.status === 'failed' ? ' is-failed' : agent === undefined ? ' is-expired' : ' is-done'}`}>
-                {agent?.status === 'failed' ? <CircleX aria-hidden="true" /> : <CircleCheck aria-hidden="true" />}
-                <span>{agent?.status === 'unknown' ? 'Historical activity' : agent?.status === 'failed' ? 'Failed' : agent === undefined ? `Done${endedAt === null ? '' : ` · ${shortDate(endedAt)}`}` : 'Done'}</span>
+              <span className={`agt-panel__outcome${failed ? ' is-failed' : stopped ? '' : agent === undefined ? ' is-expired' : ' is-done'}`}>
+                {failed ? <CircleX aria-hidden="true" /> : stopped ? <CircleStop aria-hidden="true" /> : <CircleCheck aria-hidden="true" />}
+                <span>{agent?.status === 'unknown' ? 'Historical activity' : failed ? 'Failed' : stopped ? 'Stopped' : agent === undefined ? `Done${endedAt === null ? '' : ` · ${shortDate(endedAt)}`}` : 'Done'}</span>
               </span>
             )}
         </div>
@@ -105,7 +109,7 @@ export default function SubagentsPanel({
             title="Show or hide this agent's log"
             onClick={() => onToggleLog(logOpen ? `!${openAgent}` : openAgent)}
           >
-            {running ? 'Working for ' : 'Worked for '}{worked}{endedAt === null ? '' : ` · finished ${clock(endedAt)}`}
+            {running ? 'Working for ' : 'Worked for '}{worked}{endedAt === null ? '' : ` · ${failed ? 'failed' : stopped ? 'stopped' : 'finished'} ${clock(endedAt)}`}
             <Chevron open={logOpen} size={11} />
           </button>
         )}
@@ -148,8 +152,8 @@ export default function SubagentsPanel({
         )}
         {!running && worked !== null && (
           <div className="agt-panel__finished">
-            <Glyph icon={CircleCheck} className="is-ok" />
-            {blocks.length === 0 && endedAt !== null ? `Finished ${shortDate(endedAt)} · ${worked}` : worked}
+            <Glyph icon={failed ? CircleX : stopped ? CircleStop : CircleCheck} className={failed ? 'is-failed' : stopped ? 'is-pending' : 'is-ok'} />
+            {blocks.length === 0 && endedAt !== null ? `${failed ? 'Failed' : stopped ? 'Stopped' : 'Finished'} ${shortDate(endedAt)} · ${worked}` : worked}
           </div>
         )}
       </section>
@@ -180,6 +184,8 @@ export default function SubagentsPanel({
         >
           <AgentMark name={child.label} muted />
           <span className="agt-panel__name"><span className="agt-panel__label is-muted">{agentDisplayName(child.label)}</span></span>
+          {child.outcome === 'FAILED' && <span className="agt-chip is-warn">failed</span>}
+          {child.outcome === 'STOPPED' && <span className="agt-chip">stopped</span>}
           <span className="agt-chip">{historyUnloaded ? 'not loaded' : 'expired'}</span>
           <span className="agt-spacer" />
           {child.endedAt !== null && <span className="agt-mono">{shortDate(child.endedAt)}</span>}

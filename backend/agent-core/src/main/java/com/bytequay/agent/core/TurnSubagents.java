@@ -68,6 +68,7 @@ public record TurnSubagents(List<Child> children, boolean truncated)
             case PROGRESS -> previous.map(Child::state).orElse(State.RUNNING);
             case COMPLETED -> State.COMPLETED;
             case FAILED -> State.FAILED;
+            case STOPPED -> State.STOPPED;
         };
         boolean shortened = truncated || !label.equals(reported);
         if (previous.filter(child -> child.state() == state && child.label().equals(label)).isPresent()) {
@@ -146,6 +147,6 @@ public record TurnSubagents(List<Child> children, boolean truncated)
 
     public enum State
     {
-        RUNNING, COMPLETED, FAILED, UNKNOWN
+        RUNNING, COMPLETED, FAILED, STOPPED, UNKNOWN
     }
 }

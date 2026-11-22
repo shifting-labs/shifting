@@ -84,6 +84,7 @@ public final class AgentEventAdapter
                 case STARTED, PROGRESS -> AgentEventPayload.LifecyclePhase.AGENT_STARTED;
                 case COMPLETED -> AgentEventPayload.LifecyclePhase.AGENT_COMPLETED;
                 case FAILED -> AgentEventPayload.LifecyclePhase.AGENT_FAILED;
+                case STOPPED -> AgentEventPayload.LifecyclePhase.AGENT_STOPPED;
             }, subagent.source().name().orElse("Subagent")));
             case AgentEvent.Replay replay -> logged(replay.source(), Optional.empty(), false, new AgentEventPayload.Lifecycle(
                     replay.activity() == AgentEvent.Activity.STARTED ? AgentEventPayload.LifecyclePhase.BACKFILL_STARTED : AgentEventPayload.LifecyclePhase.BACKFILL_COMPLETED,
@@ -156,6 +157,8 @@ public final class AgentEventAdapter
             case PROGRESS -> AgentEventPayload.ActivityState.PROGRESS;
             case COMPLETED -> AgentEventPayload.ActivityState.COMPLETED;
             case FAILED -> AgentEventPayload.ActivityState.FAILED;
+            // ponytail: a stopped task's row shows as ended, not failed; its subagent's own lifecycle carries the stop.
+            case STOPPED -> AgentEventPayload.ActivityState.COMPLETED;
         };
     }
 

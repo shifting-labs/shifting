@@ -51,6 +51,8 @@ public record ChildSummary(
     {
         COMPLETED,
         FAILED,
+        /** Its parent or the user stopped it before it finished. */
+        STOPPED,
         /** The task closed without a terminal event for this child; nothing invents one. */
         UNKNOWN
     }

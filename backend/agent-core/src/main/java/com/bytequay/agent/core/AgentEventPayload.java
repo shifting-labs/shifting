@@ -314,6 +314,8 @@ public sealed interface AgentEventPayload
         AGENT_STARTED,
         AGENT_COMPLETED,
         AGENT_FAILED,
+        /** The subagent's parent or the user stopped it before it finished; not a failure. */
+        AGENT_STOPPED,
         BACKFILL_STARTED,
         BACKFILL_COMPLETED
     }

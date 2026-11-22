@@ -59,7 +59,7 @@ const planStep = fields({ text: text(2000), state: oneOf('PENDING', 'IN_PROGRESS
 const requestLabel = fields({ action: text(100), topic: text(512) });
 const originalRequest = fields({ turnID: id, text: text(16384), truncated: flag, label: nullable(requestLabel) });
 const currentRequest = fields({ kind: oneOf('turn', 'steer'), text: text(16384), truncated: flag });
-const currentSubagent = fields({ id, parentID: nullable(id), label: text(2000), state: oneOf('RUNNING', 'COMPLETED', 'FAILED', 'UNKNOWN'), observedAt: time });
+const currentSubagent = fields({ id, parentID: nullable(id), label: text(2000), state: oneOf('RUNNING', 'COMPLETED', 'FAILED', 'STOPPED', 'UNKNOWN'), observedAt: time });
 const count: Parse = value => {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value > 2_147_483_647) throw new Error('Invalid task result count.');
   return value;
@@ -92,7 +92,7 @@ const result = fields({ turnID: nullable(id), text: text(16384), readyForDeliver
   checks: nullable(checks), lines: nullable(lines), commits: nullable(count), pullRequest: nullable(pullRequest), turns: count, findings: nullable(findings),
   summary, suggestions });
 const queued = fields({ id, state: oneOf('QUEUED', 'STARTING', 'PAUSED', 'UNCERTAIN'), createdAt: time, updatedAt: time });
-const subagent = fields({ id, label: text(2000), state: oneOf('COMPLETED', 'FAILED', 'UNKNOWN'), startedAt: nullable(time), endedAt: nullable(time) });
+const subagent = fields({ id, label: text(2000), state: oneOf('COMPLETED', 'FAILED', 'STOPPED', 'UNKNOWN'), startedAt: nullable(time), endedAt: nullable(time) });
 const scope = fields({ operation: oneOf('network-access', 'github-read'), hosts: list(text(253), 32), repository: nullable(text(65536)) });
 const option = fields({ label: text(65536), description: text(65536) });
 const question = fields({ id, text: text(65536), header: text(65536), multiSelect: flag, required: flag, options: list(option, 32) });

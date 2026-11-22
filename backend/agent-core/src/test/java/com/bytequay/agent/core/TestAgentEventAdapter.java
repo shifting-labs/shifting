@@ -63,6 +63,17 @@ class TestAgentEventAdapter
     }
 
     @Test
+    void logsAStoppedSubagentAsStoppedAndItsTaskAsEnded()
+    {
+        AgentEventAdapter adapter = new AgentEventAdapter();
+        assertThat(adapter.adapt(new AgentEvent.Subagent(CHILD, AgentEvent.Activity.STOPPED)).orElseThrow().payload())
+                .isEqualTo(new AgentEventPayload.Lifecycle(AgentEventPayload.LifecyclePhase.AGENT_STOPPED, "/root/explorer"));
+        assertThat(adapter.adapt(new AgentEvent.ToolCall(CHILD, "task-1", "Task", AgentEvent.Activity.STOPPED, Optional.of("Inspect files"), Optional.empty(),
+                Optional.empty())).orElseThrow().payload())
+                .isEqualTo(new AgentEventPayload.ToolActivity("Task", AgentEventPayload.ActivityState.COMPLETED, "Inspect files", Optional.empty(), Optional.empty()));
+    }
+
+    @Test
     void logsNoticesAsTheTaskViewShowsThem()
     {
         AgentEventAdapter adapter = new AgentEventAdapter();

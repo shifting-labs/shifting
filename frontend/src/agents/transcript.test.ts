@@ -394,6 +394,28 @@ describe('projecting the transcript', () => {
     expect(activeAgents(agents).map((agent) => agent.threadId)).toEqual(['child-2', 'child-3']);
   });
 
+  it('keeps failed and stopped subagents distinct from successful children in their parent transcript', () => {
+    const events = [
+      childEvent('lifecycle', { phase: 'AGENT_STARTED', message: 'History tests' }, 'child-1'),
+      childEvent('lifecycle', { phase: 'AGENT_STARTED', message: 'Renderer range' }, 'child-2', 'Renderer range'),
+      childEvent('lifecycle', { phase: 'AGENT_STARTED', message: 'Range probe' }, 'child-3', 'Range probe'),
+      childEvent('lifecycle', { phase: 'AGENT_FAILED', message: 'History tests' }, 'child-1'),
+      childEvent('lifecycle', { phase: 'AGENT_COMPLETED', message: 'Renderer range' }, 'child-2', 'Renderer range'),
+      // The parent stopped this one on purpose; it is not a failure.
+      childEvent('lifecycle', { phase: 'AGENT_STOPPED', message: 'Range probe' }, 'child-3', 'Range probe'),
+    ];
+    const root = projectTranscript(events)[0];
+    expect(root.blocks).toMatchObject([
+      { kind: 'agents', phase: 'started', threadIds: ['child-1', 'child-2', 'child-3'] },
+      { kind: 'agents', phase: 'failed', threadIds: ['child-1'] },
+      { kind: 'agents', phase: 'finished', threadIds: ['child-2'] },
+      { kind: 'agents', phase: 'stopped', threadIds: ['child-3'] },
+    ]);
+    expect(root.outcome).toBeNull();
+    expect(projectAgents(events).map(agent => agent.status)).toEqual(['failed', 'completed', 'stopped']);
+    expect(activeAgents(projectAgents(events))).toEqual([]);
+  });
+
   it('marks a child whose history is being recovered, then clears it', () => {
     const recovering = projectAgents([
       childEvent('lifecycle', { phase: 'AGENT_STARTED', message: 'Range probe' }, 'child-9'),

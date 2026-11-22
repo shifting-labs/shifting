@@ -118,7 +118,7 @@ type ErrorBlock = { kind: 'error'; id: string; code: string; message: string; re
 type NoteBlock = { kind: 'note'; id: string; text: string };
 
 /** Subagents that started or finished together, shown as one row of chips in the parent. */
-type AgentsBlock = { kind: 'agents'; id: string; phase: 'started' | 'finished'; threadIds: string[] };
+type AgentsBlock = { kind: 'agents'; id: string; phase: 'started' | 'finished' | 'failed' | 'stopped'; threadIds: string[] };
 
 export type TurnBlock = TextBlock | PlanBlock | ActivityBlock | ApprovalBlock | ErrorBlock | NoteBlock | AgentsBlock;
 
@@ -127,7 +127,7 @@ export type AgentNode = {
   threadId: string;
   parentThreadId: string | null;
   label: string;
-  status: 'running' | 'completed' | 'failed' | 'unknown';
+  status: 'running' | 'completed' | 'failed' | 'stopped' | 'unknown';
   result: string | null;
   startedAt: string | null;
   endedAt: string | null;
@@ -186,7 +186,11 @@ function agentThreadOf(event: AgentEventEnvelope): string | null {
   return event.source.parentProviderThreadId === null ? null : event.source.providerThreadId;
 }
 
-const AGENT_PHASES = ['AGENT_STARTED', 'AGENT_COMPLETED', 'AGENT_FAILED'] as const;
+const AGENT_PHASES = ['AGENT_STARTED', 'AGENT_COMPLETED', 'AGENT_FAILED', 'AGENT_STOPPED'] as const;
+
+const AGENT_BLOCK_PHASES: Record<typeof AGENT_PHASES[number], AgentsBlock['phase']> = {
+  AGENT_STARTED: 'started', AGENT_COMPLETED: 'finished', AGENT_FAILED: 'failed', AGENT_STOPPED: 'stopped',
+};
 
 function agentPhase(event: AgentEventEnvelope): typeof AGENT_PHASES[number] | null {
   if (event.type !== 'lifecycle') return null;
@@ -237,6 +241,10 @@ export function projectAgents(events: AgentEventEnvelope[], activeTurnId?: strin
           break;
         case 'AGENT_FAILED':
           node.status = 'failed';
+          node.endedAt = event.occurredAt;
+          break;
+        case 'AGENT_STOPPED':
+          node.status = 'stopped';
           node.endedAt = event.occurredAt;
           break;
         case 'BACKFILL_STARTED':
@@ -444,7 +452,7 @@ class TurnBuilder {
   }
 
   /** A subagent that started or finished, shown in its parent's transcript as one row of chips. */
-  applyAgent(event: AgentEventEnvelope, phase: 'started' | 'finished'): void {
+  applyAgent(event: AgentEventEnvelope, phase: AgentsBlock['phase']): void {
     const threadId = agentThreadOf(event);
     if (threadId === null) return;
     const last = this.turn.blocks[this.turn.blocks.length - 1];
@@ -526,6 +534,7 @@ class TurnBuilder {
         this.turn.outcome = 'completed';
         break;
       case 'AGENT_FAILED':
+      case 'AGENT_STOPPED':
         this.turn.endedAt = event.occurredAt;
         this.turn.outcome = 'interrupted';
         break;
@@ -582,7 +591,7 @@ export function projectTranscript(
     // A child's own work belongs to its transcript. In its parent's, only the fact that it
     // started or finished appears, as a chip; a subagent's view shows only its direct children.
     const phase = agentThread === null || event.source.parentProviderThreadId === agentThread ? agentPhase(event) : null;
-    if (phase !== null) builderFor(event.turnId).applyAgent(event, phase === 'AGENT_STARTED' ? 'started' : 'finished');
+    if (phase !== null) builderFor(event.turnId).applyAgent(event, AGENT_BLOCK_PHASES[phase]);
   }
   return order.map((builder) => {
     const turn = builder.turn;

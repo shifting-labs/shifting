@@ -32,6 +32,31 @@ import fixture from './fixtures/agent-events-v2.json';
 import { projectTranscript, type CommandAction, type TranscriptTurn } from './transcript';
 import type { LocalReviewMessageDto, LocalReviewThreadDto } from '../pulls/local-review/types';
 
+describe('subagent outcomes in the parent turn footer', () => {
+  function markup(blocks: TranscriptTurn['blocks']): string {
+    const turn: TranscriptTurn = { turnId: 'turn-1', ordinal: 1, users: [], blocks, answer: null,
+      startedAt: '2026-08-20T10:00:00Z', endedAt: '2026-08-20T10:01:00Z', outcome: 'completed' };
+    return renderToStaticMarkup(<TurnView turn={turn} first={false} open={false} now={0} models={[]} durableTurns={{}}
+      activityChoice={{}} previews={{}} agentLabels={{}} onToggle={() => {}} onToggleActivity={() => {}} />);
+  }
+
+  const failures: TranscriptTurn['blocks'] = [
+    { kind: 'agents', id: 'failed', phase: 'failed', threadIds: ['child-1', 'child-2'] },
+    { kind: 'agents', id: 'failed-again', phase: 'failed', threadIds: ['child-1'] },
+  ];
+
+  it('shows the current failed-child count even when the completed parent log is folded', () => {
+    const html = markup(failures);
+    expect(html).toContain('2 subagents failed');
+    expect(html).toContain('class="agt-icon is-ok is-outcome"');
+    expect(markup([...failures, { kind: 'agents', id: 'restart', phase: 'started', threadIds: ['child-1'] }])).toContain('1 subagent failed');
+  });
+
+  it.each(['started', 'finished', 'stopped'] as const)('clears failures when each child later reports %s', phase => {
+    expect(markup([...failures, { kind: 'agents', id: 'recovered', phase, threadIds: ['child-1', 'child-2'] }])).not.toContain('subagent');
+  });
+});
+
 describe('the queue behind a running turn', () => {
   // The fixture's open approval would put the header on 'waiting on you'; the count needs a plain running turn.
   const events = parseAgentEventSequence(fixture.events).filter((event) => event.type !== 'approval_requested');

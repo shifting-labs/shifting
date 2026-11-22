@@ -121,6 +121,8 @@ it('keeps live subagents inside the current turn and rejects fabricated or undis
   const child = { id: 'reviewer', parentID: null, label: 'Review the change', state: 'RUNNING', observedAt: 1 };
   const active = { ...task, currentTurn: { ...task.currentTurn, subagents: [child] } };
   expect(parseTaskRead(active)).toEqual(active);
+  const stopped = { ...active, currentTurn: { ...active.currentTurn, subagents: [{ ...child, state: 'STOPPED' }] } };
+  expect(parseTaskRead(stopped)).toEqual(stopped);
   for (const subagents of [[child, child], [{ ...child, parentID: child.id }], [{ ...child, state: 'WAITING' }],
     [{ ...child, observedAt: -1 }], [{ ...child, label: '🧭'.repeat(501) }], Array.from({ length: 33 }, (_, i) => ({ ...child, id: `child-${i}` }))]) {
     expect(() => parseTaskRead({ ...active, currentTurn: { ...active.currentTurn, subagents } })).toThrow();

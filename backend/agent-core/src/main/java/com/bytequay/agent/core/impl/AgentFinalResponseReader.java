@@ -96,6 +96,10 @@ final class AgentFinalResponseReader
                         facts.outcome = ChildSummary.Outcome.FAILED;
                         facts.endedAt = Optional.of(envelope.occurredAt());
                     }
+                    case AGENT_STOPPED -> {
+                        facts.outcome = ChildSummary.Outcome.STOPPED;
+                        facts.endedAt = Optional.of(envelope.occurredAt());
+                    }
                     default -> {}
                 }
             }

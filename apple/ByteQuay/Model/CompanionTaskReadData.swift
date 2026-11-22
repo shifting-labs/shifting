@@ -204,6 +204,7 @@ struct ReadTaskCurrentSubagent: Decodable, Equatable, Sendable {
     case running = "RUNNING"
     case completed = "COMPLETED"
     case failed = "FAILED"
+    case stopped = "STOPPED"
     case unknown = "UNKNOWN"
 
     var label: String {
@@ -211,6 +212,7 @@ struct ReadTaskCurrentSubagent: Decodable, Equatable, Sendable {
       case .running: "Running"
       case .completed: "Completed"
       case .failed: "Failed"
+      case .stopped: "Stopped"
       case .unknown: "Status unknown"
       }
     }

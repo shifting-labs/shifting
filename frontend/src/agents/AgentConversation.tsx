@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 
-import { clock } from '@bytequay/ui/displayText';
+import { clock, plural } from '@bytequay/ui/displayText';
 import type { JiraTaskSource } from '../jira/contracts';
 import { JiraIcon } from '@bytequay/jira/renderer';
 import { BookMarked,BookOpen,Check,ChevronsDownUp,CircleAlert,CircleDot,CircleCheck,CircleDashed,CircleEllipsis,CircleX,CornerDownRight,FilePenLine,FolderOpen,GitPullRequest,Globe,Hand,Image,ListChecks,ListPlus,LoaderCircle,MessageSquare,Pencil,Search,ShieldCheck,ShieldX,SquareTerminal,Trash2,TriangleAlert,Wrench,type LucideIcon } from 'lucide-react';
@@ -724,7 +724,8 @@ export function BlockView({ block, repository, activityChoice, agentLabels, onTo
               {agentDisplayName(agentLabels[threadId] ?? 'Agent')}
             </button>
           ))}
-          <span className="agt-agents__phase">{block.phase === 'started' ? 'started working' : 'finished'}</span>
+          {block.phase === 'failed' && <Glyph icon={CircleX} className="is-failed" />}
+          <span className="agt-agents__phase">{block.phase === 'started' ? 'started working' : block.phase}</span>
         </div>
       );
     case 'error':
@@ -743,6 +744,14 @@ function TurnFooter({ turn, durable, models }: {
   models: ModelOptionDto[];
 }): React.JSX.Element {
   const [referenceOpen, setReferenceOpen] = useState(false);
+  const failedAgents = new Set<string>();
+  for (const block of turn.blocks) {
+    if (block.kind !== 'agents') continue;
+    for (const threadId of block.threadIds) {
+      if (block.phase === 'failed') failedAgents.add(threadId);
+      else failedAgents.delete(threadId);
+    }
+  }
   const parts = [turn.ordinal > 0 ? `Turn ${turn.ordinal}` : 'Turn'];
   const elapsed = turnElapsedMs(turn, 0);
   if (elapsed !== null) parts.push(formatDuration(elapsed));
@@ -766,6 +775,7 @@ function TurnFooter({ turn, durable, models }: {
       <div className="agt-usage">
         <Glyph icon={turn.outcome === 'interrupted' ? CircleX : CircleCheck} className={`${turn.outcome === 'interrupted' ? 'is-failed' : 'is-ok'} is-outcome`} />
         <span>{parts.join(' · ')}</span>
+        {failedAgents.size > 0 && <><Glyph icon={TriangleAlert} className="is-warn" /><span className="agt-chip is-warn">{plural(failedAgents.size, 'subagent')} failed</span></>}
         {reference !== '' && <button type="button" className="agt-usage__reference" aria-expanded={referenceOpen}
           onClick={() => setReferenceOpen(value => !value)}>{reference}</button>}
       </div>
