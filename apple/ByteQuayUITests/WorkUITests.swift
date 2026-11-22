@@ -54,7 +54,7 @@ final class WorkUITests: XCTestCase {
         app.buttons["Mobile"].swipeRight()
       }
       filters.tap()
-      app.buttons["Clear all filters"].tap()
+      app.buttons["Clear all filters"].tapWhenStill()
       XCTAssertTrue(cache.waitForExistence(timeout: 5))
       reach(app.buttons["Recent"], from: app.buttons["Review requested"])
       app.buttons["Recent"].tap()
@@ -79,5 +79,23 @@ final class WorkUITests: XCTestCase {
     attachment.name = name
     attachment.lifetime = .keepAlways
     add(attachment)
+  }
+}
+
+extension XCUIElement {
+  /// Taps once the element stops moving: the app's sheets and menus spring in, and XCTest's idle wait doesn't cover a SwiftUI
+  /// spring, so a plain tap can land where the row was mid-slide.
+  func tapWhenStill() {
+    _ = waitForExistence(timeout: 3)
+    var last = CGRect.null
+    for _ in 0 ..< 20 {
+      let now = frame
+      if now == last {
+        break
+      }
+      last = now
+      usleep(100_000)
+    }
+    tap()
   }
 }

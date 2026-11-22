@@ -215,10 +215,10 @@ final class PullRequestUITests: XCTestCase {
     capture("Commits")
     app.buttons["Done"].tap()
     app.buttons["More actions"].firstMatch.tap()
-    app.buttons["Update branch"].tap()
+    app.buttons["Update branch"].tapWhenStill()
     XCTAssertTrue(app.staticTexts["Update branch?"].waitForExistence(timeout: 5))
     XCTAssertTrue(app.staticTexts["Merge main into it"].exists)
-    app.buttons["Rebase"].tap()
+    app.buttons["Rebase"].tapWhenStill()
     XCTAssertTrue(app.staticTexts["Rebase onto main"].waitForExistence(timeout: 3))
     capture("Update branch")
     app.buttons["Update branch"].tap()
@@ -235,11 +235,11 @@ final class PullRequestUITests: XCTestCase {
     XCTAssertTrue(open.waitForExistence(timeout: 10))
     XCTAssertFalse(app.buttons["1 filter"].exists)
     open.tap()
-    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Closed")).firstMatch.tap()
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Closed")).firstMatch.tapWhenStill()
     let count = app.buttons["1 filter"]
     XCTAssertTrue(count.waitForExistence(timeout: 5))
     count.tap()
-    app.buttons["Clear all filters"].tap()
+    app.buttons["Clear all filters"].tapWhenStill()
     // Cleared: the state chip reads Open again and the count is gone.
     XCTAssertTrue(app.buttons["Open"].waitForExistence(timeout: 3))
     XCTAssertFalse(count.exists)
@@ -311,7 +311,9 @@ final class PullRequestUITests: XCTestCase {
     app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142"]
     app.launch()
     let more = app.buttons["Load more"]
-    for _ in 0 ..< 8 where !more.isHittable {
+    // Clear of the floating action bar's glass (6 points around its buttons), which takes a tap on its edge.
+    let bar = app.buttons["AI review"]
+    for _ in 0 ..< 8 where !more.isHittable || more.frame.maxY > bar.frame.minY - 6 {
       app.swipeUp()
     }
     XCTAssertTrue(more.isHittable)

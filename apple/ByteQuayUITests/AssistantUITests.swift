@@ -50,9 +50,9 @@ final class AssistantUITests: XCTestCase {
     // "+" offers New task, the "@" shortcuts and, with two Macs, Choose Mac.
     func choose(_ name: String) {
       app.buttons["New task, attach, choose Mac"].tap()
-      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Choose Mac")).firstMatch.tap()
+      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Choose Mac")).firstMatch.tapWhenStill()
       // The sheet's row says whether the Mac is online; the header's Mac button is only its name.
-      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", name, "Online")).firstMatch.tap()
+      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", name, "Online")).firstMatch.tapWhenStill()
     }
     field.tap()
     field.typeText("Keep this draft")
@@ -85,7 +85,7 @@ final class AssistantUITests: XCTestCase {
     let send = app.buttons.matching(identifier: "sendTyped").firstMatch
     XCTAssertFalse(send.exists)
     plus.tap()
-    app.buttons["Attach an issue or pull request"].tap()
+    app.buttons["Attach an issue or pull request"].tapWhenStill()
     XCTAssertTrue(contribute.waitForExistence(timeout: 3))
     capture("Shortcuts open")
     contribute.tap()
@@ -105,7 +105,7 @@ final class AssistantUITests: XCTestCase {
     let plus = app.buttons["New task, attach, choose Mac"]
     XCTAssertTrue(plus.waitForExistence(timeout: 10))
     plus.tap()
-    app.buttons["Attach an issue or pull request"].tap()
+    app.buttons["Attach an issue or pull request"].tapWhenStill()
     let review = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "@review")).firstMatch
     XCTAssertTrue(review.waitForExistence(timeout: 3))
     review.tap()
