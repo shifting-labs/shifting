@@ -205,6 +205,16 @@ class TestRecentService
     }
 
     @Test
+    void readsTheRetentionWindowOnceWhenRankingManyMatches()
+    {
+        for (int index = 0; index < 200; index++) {
+            store.put(touch("pr:o/r#" + index, TODAY, NOW.minusSeconds(index), RecentReason.READ, 1));
+        }
+        assertThat(service.search("nested", 2)).extracting(RecentRow::itemKey).containsExactly("pr:o/r#0", "pr:o/r#1");
+        verify(appSettings).recentRetentionDays();
+    }
+
+    @Test
     void findsTheItemFromAWordTheUserWroteInIt()
     {
         store.put(touch("pr:o/r#1", TODAY, NOW, RecentReason.COMMENTED, 0));

@@ -145,7 +145,9 @@ public class RecentService
     /** Items mode: fuzzy over title, number, repository and the user's own text. */
     public List<RecentRow> search(String query, int limit)
     {
-        List<RecentTouch> window = store.findTouches(windowStart(), today());
+        int days = retentionDays();
+        LocalDate end = today();
+        List<RecentTouch> window = store.findTouches(windowStart(end, days), end);
         List<String> tokens = tokens(query);
         Map<String, String> bodies = tokens.isEmpty() ? ImmutableMap.of()
                 : store.findTextByItemKeys(window.stream().map(RecentTouch::itemKey).collect(toImmutableSet())).stream()
@@ -154,7 +156,7 @@ public class RecentService
         List<RecentTouch> ranked = tokens.isEmpty()
                 ? window
                 : window.stream()
-                        .map(touch -> new Scored(touch, score(touch, tokens, now, bodies.get(touch.itemKey()))))
+                        .map(touch -> new Scored(touch, score(touch, tokens, now, bodies.get(touch.itemKey()), days)))
                         .filter(scored -> scored.score() > 0)
                         .sorted(Comparator.comparingDouble(Scored::score).reversed()
                                 .thenComparing(scored -> scored.touch().touchedAt(), Comparator.reverseOrder()))
@@ -243,7 +245,12 @@ public class RecentService
     /** The oldest day the record still keeps, so the calendar can grey the rest. */
     public LocalDate windowStart()
     {
-        return today().minusDays(retentionDays() - 1L);
+        return windowStart(today(), retentionDays());
+    }
+
+    private static LocalDate windowStart(LocalDate end, int days)
+    {
+        return end.minusDays(days - 1L);
     }
 
     /** How far back the record reaches. Rolling, local, clearable, and user-set. */
@@ -389,7 +396,7 @@ public class RecentService
      * how recent the touch is. Fuzzy enough for a fourteen-day window; nothing
      * here needs an index.
      */
-    private double score(RecentTouch touch, List<String> tokens, Instant now, String text)
+    private static double score(RecentTouch touch, List<String> tokens, Instant now, String text, int days)
     {
         double score = 0;
         String title = lower(touch.title());
@@ -420,8 +427,7 @@ public class RecentService
             score += tokenScore;
         }
         long ageDays = Math.max(Duration.between(touch.touchedAt(), now).toDays(), 0);
-        int window = retentionDays();
-        return score + Math.max(window - ageDays, 0) / (double) window * 2;
+        return score + Math.max(days - ageDays, 0) / (double) days * 2;
     }
 
     private static String lower(String value)
