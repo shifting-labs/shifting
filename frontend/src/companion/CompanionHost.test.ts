@@ -954,3 +954,20 @@ it('while a phone is linked, syncs as soon as the local snapshot changes, and st
   await vi.advanceTimersByTimeAsync(6_000);
   expect(syncs()).toBe(3);
 });
+
+it('takes a burst of link requests turn after turn until the helper has none left', async () => {
+  const { host, helper, backend } = commandFixture();
+  const waiting = [signed, signed, signed, signed, signed];
+  helper.request.mockImplementation(async operation => {
+    if (operation === 'linkInbox') {
+      const requests = waiting.splice(0, 2);
+      return { id, status: 'ok', requests, readRequests: [], moreChanges: waiting.length > 0 };
+    }
+    return operation === 'publishReceipts' ? { id, status: 'ok', publishedReceipts: [acknowledgement] } : { id, status: 'ok', requests: [], contentBytes: 0 };
+  });
+  await host.start();
+  backend.mockClear();
+  host.linkHint();
+  await vi.waitFor(() => expect(helper.request.mock.calls.filter(([operation]) => operation === 'linkInbox').length).toBe(3));
+  await vi.waitFor(() => expect(backend.mock.calls.filter(([path]) => path === '/requests').length).toBeGreaterThanOrEqual(5));
+});

@@ -269,9 +269,14 @@ public struct LinkInbox: Sendable {
     return true
   }
 
-  public mutating func drain() -> (requests: [SignedPayload], interests: [SignedPayload]) {
-    defer { self = LinkInbox() }
-    return (requests, interests)
+  /// Oldest first, no more of each than one Mac turn takes; `more` says some still wait for the next turn.
+  public mutating func drain(requests requestLimit: Int = 2, interests interestLimit: Int = 4)
+    -> (requests: [SignedPayload], interests: [SignedPayload], more: Bool)
+  {
+    let taken = (Array(requests.prefix(requestLimit)), Array(interests.prefix(interestLimit)))
+    requests.removeFirst(taken.0.count)
+    interests.removeFirst(taken.1.count)
+    return (taken.0, taken.1, !requests.isEmpty || !interests.isEmpty)
   }
 }
 

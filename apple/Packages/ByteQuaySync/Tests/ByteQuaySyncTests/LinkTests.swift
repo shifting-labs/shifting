@@ -136,7 +136,7 @@ private struct LinkFixture {
   var inbox = LinkInbox()
   #expect(inbox.add(.request(signed)) && !inbox.add(.request(signed)) && inbox.add(.interest(signed)) && !inbox.add(.welcome(signed)))
   let drained = inbox.drain()
-  #expect(drained.requests == [signed] && drained.interests == [signed] && inbox.requests.isEmpty)
+  #expect(drained.requests == [signed] && drained.interests == [signed] && !drained.more && inbox.requests.isEmpty)
   for _ in 0 ..< LinkInbox.capacity {
     #expect(try inbox.add(.request(fixture.hello(nonce: LinkProtocol.nonce()))))
   }
@@ -185,4 +185,20 @@ private struct LinkFixture {
   #expect(try session.receive(.projection(projection)) == nil && session.receive(.unknown) == nil)
   #expect(throws: LinkError.invalidFrame) { try session.receive(.request(projection)) }
   #expect(throws: PairingError.wrongDevice) { try LinkClientSession(grant: grant, phone: DeviceIdentity(), certificate: fixture.certificate) }
+}
+
+/// A burst from the phone leaves the inbox no faster than one Mac turn takes it, oldest first, so none is dropped on the way.
+@Test func aBurstLeavesTheInboxTwoRequestsAndFourReadsAtATimeInOrder() throws {
+  let fixture = try LinkFixture()
+  let requests = try (0 ..< 5).map { _ in try fixture.hello(nonce: LinkProtocol.nonce()) }
+  let reads = try (0 ..< 5).map { _ in try fixture.hello(nonce: LinkProtocol.nonce()) }
+  var inbox = LinkInbox()
+  let added = requests.map { inbox.add(.request($0)) } + reads.map { inbox.add(.interest($0)) }
+  #expect(!added.contains(false))
+  let first = inbox.drain()
+  #expect(first.requests == Array(requests[0 ..< 2]) && first.interests == Array(reads[0 ..< 4]) && first.more)
+  let second = inbox.drain()
+  #expect(second.requests == Array(requests[2 ..< 4]) && second.interests == [reads[4]] && second.more)
+  let last = inbox.drain()
+  #expect(last.requests == [requests[4]] && last.interests.isEmpty && !last.more)
 }

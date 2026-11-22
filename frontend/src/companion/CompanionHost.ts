@@ -190,6 +190,8 @@ export class CompanionHost {
       const reply = await this.host.helper.request('linkInbox', { state });
       if (!this.current(generation)) return;
       this.linked(reply.linked === true);
+      // The helper hands over one turn's worth of a burst at a time; the rest is taken right after this.
+      if (reply.moreChanges === true) this.linkHinted = true;
       const admitted = signedRequests(reply.requests).length > 0;
       await this.exchangeRequests(generation, reply.requests, true);
       await this.exchangeLinkReads(generation, reply.readRequests);

@@ -119,7 +119,7 @@ final class LinkServer: @unchecked Sendable {
     }
   }
 
-  func drain() -> (requests: [SignedPayload], interests: [SignedPayload]) {
+  func drain() -> (requests: [SignedPayload], interests: [SignedPayload], more: Bool) {
     queue.sync { inbox.drain() }
   }
 

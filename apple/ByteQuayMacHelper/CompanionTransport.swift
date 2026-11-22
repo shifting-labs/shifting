@@ -147,6 +147,8 @@ actor CompanionTransport {
       case let .linkInbox(state):
         let (identity, scope) = try await validateLink(state)
         let drained = link.drain()
+        // Electron takes as many as one iCloud turn returns, and asks again at once while more wait.
+        response.moreChanges = drained.more
         response.requests = drained.requests.filter { signed in
           guard let request = try? verifyRequest(signed, state: state, identity: identity, scope: scope) else { return false }
           requestMadeAt[request.requestID] = requestMadeAt[request.requestID] ?? request.createdAt
