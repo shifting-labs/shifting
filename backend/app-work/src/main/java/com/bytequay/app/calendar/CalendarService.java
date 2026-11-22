@@ -89,6 +89,8 @@ public class CalendarService
             .put(Activity.Verb.PICK_FINISHED, "pick")
             .put(Activity.Verb.LESSON_KEPT, "lesson")
             .buildOrThrow();
+    // How far a change got, the furthest first; a change keeps one row a day, at the furthest of these it reached.
+    private static final List<String> STEPS = ImmutableList.of("merged", "closed", "approved", "changes", "reviewed", "opened", "pick");
     // The user's own changes: the row names the user when the stored change doesn't name its author.
     private static final Set<Activity.Verb> OWN = ImmutableSet.of(Activity.Verb.SHIPPED, Activity.Verb.OPENED);
     private static final Map<TeamActivityEvent.Kind, String> EVENTS = ImmutableMap.of(
@@ -358,11 +360,21 @@ public class CalendarService
         }
     }
 
-    /** A change merged is one row, whether the user's own merge or its being merged by anyone was recorded, or both. */
+    /**
+     * One row per change a day, at the furthest step it reached: opened and merged the same day is one merge, and so is a review the
+     * user then merged. The row takes the furthest step's place in the day.
+     */
     private static List<Finished> once(List<Finished> finished)
     {
         Map<String, Finished> rows = new LinkedHashMap<>();
-        finished.forEach(row -> rows.putIfAbsent(row.kind() + ":" + row.subject().orElse(row.title()), row));
+        for (Finished row : finished) {
+            String change = row.subject().filter(subject -> subject.contains("#")).orElse(row.kind() + ":" + row.subject().orElse(row.title()));
+            Finished kept = rows.get(change);
+            if (kept == null || STEPS.indexOf(row.kind()) < STEPS.indexOf(kept.kind())) {
+                rows.remove(change);
+                rows.put(change, row);
+            }
+        }
         return ImmutableList.copyOf(rows.values());
     }
 

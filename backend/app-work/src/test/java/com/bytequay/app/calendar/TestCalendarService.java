@@ -54,6 +54,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 
 import static com.bytequay.agent.core.AgentTaskFixtures.created;
@@ -126,6 +127,28 @@ class TestCalendarService
         assertThat(taskRow.workspaceId()).contains("ws1");
         // Days before today never ask the host again.
         verify(done, never()).done(any(), any());
+    }
+
+    @Test
+    void aChangeKeepsOneRowADayAtTheFurthestStepItReached()
+    {
+        LocalDate yesterday = TODAY.minusDays(1);
+        when(credentials.cachedLogin()).thenReturn(Optional.of("you"));
+        when(activities.since(any())).thenReturn(ImmutableList.of(
+                activity(Activity.Verb.OPENED, yesterday, 9, "owner/repo#5", "Fix task aliases"),
+                activity(Activity.Verb.APPROVED, yesterday, 10, "owner/repo#7", "Avoid passing the version"),
+                activity(Activity.Verb.SHIPPED, yesterday, 11, "owner/repo#5", "Fix task aliases"),
+                activity(Activity.Verb.PICK_FINISHED, yesterday, 11, "owner/repo#5", "Fix task aliases"),
+                activity(Activity.Verb.MERGED, yesterday, 12, "owner/repo#7", "Avoid passing the version"),
+                activity(Activity.Verb.APPROVED, yesterday, 13, "owner/repo#8", "Pin the runner image")));
+        when(pullRequests.findMergedBetween(any(), any())).thenReturn(ImmutableList.of());
+        when(pullRequests.findDashboardVisible()).thenReturn(ImmutableList.of());
+
+        List<CalendarService.Finished> finished = calendar.days(yesterday, yesterday).days().getFirst().finished();
+
+        assertThat(finished).extracting(row -> row.kind() + " " + row.subject().orElseThrow()).containsExactly("merged owner/repo#5", "merged owner/repo#7",
+                "approved owner/repo#8");
+        assertThat(finished.getFirst().at()).contains(yesterday.atTime(11, 0).atZone(ZONE).toInstant());
     }
 
     @Test
