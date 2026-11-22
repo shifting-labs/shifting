@@ -23,6 +23,7 @@ import com.bytequay.agent.core.QueuedAgentInput;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskState;
 import com.bytequay.agent.core.TaskWorktree;
+import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.TurnState;
 import com.bytequay.agent.core.WorktreeMutationClaim;
 import com.bytequay.agent.core.store.AgentApprovalStore;
@@ -110,6 +111,7 @@ public class AppNoticeService
     private final AgentApprovalStore approvals;
     // Cards the Assistant is reading for the user: one it then answers never alerts, and one it leaves appears once the read ends.
     private final Set<ApprovalId> reading = ConcurrentHashMap.newKeySet();
+    private final Set<TurnId> questionsReading = ConcurrentHashMap.newKeySet();
     private final QueuedInputStore queues;
     private final AgentReviewStore reviews;
     private final PullRequestStore pullRequests;
@@ -170,6 +172,18 @@ public class AppNoticeService
     public void release(ApprovalId id)
     {
         reading.remove(id);
+    }
+
+    /** Keeps the question a turn ended with out of the notices while the Assistant reads it for the user. */
+    public void holdQuestion(TurnId asked)
+    {
+        questionsReading.add(asked);
+    }
+
+    /** Lets a question the Assistant has read appear again, if the turn still waits for the user's answer. */
+    public void releaseQuestion(TurnId asked)
+    {
+        questionsReading.remove(asked);
     }
 
     /**
@@ -504,6 +518,9 @@ public class AppNoticeService
                 : Optional.empty();
         if (held.flatMap(AgentTurn::developmentResult).filter(DevelopmentResultReport::asks).isPresent()) {
             AgentTurn asked = held.orElseThrow();
+            if (questionsReading.contains(asked.id())) {
+                return Optional.empty();
+            }
             DevelopmentResultReport result = asked.developmentResult().orElseThrow();
             // The card asks the decision itself; the agent's whole message stays in the result's facts.
             return Optional.of(notice(task, review, overview, Optional.of(asked), "question:" + asked.id(), AppNotice.Kind.QUESTION,

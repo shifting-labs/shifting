@@ -72,6 +72,7 @@ import com.bytequay.agent.spi.AgentProviderUnavailableException;
 import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.agent.spi.AgentTurnFailureKind;
 import com.bytequay.agent.spi.AgentUnavailableException;
+import com.bytequay.agent.spi.DevelopmentQuestion;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
@@ -292,6 +293,61 @@ public final class DefaultAgentTurnService
             SendTiming.mark("turn.preflight.end", command.taskId(), "-");
             authorize.run();
             acceptance = acceptTurnLocked(task, command);
+        }
+        return launchAccepted(acceptance);
+    }
+
+    @Override
+    public AgentTurn answerForUser(TaskId taskId, long expectedTaskVersion, TurnId askedTurnId, String answer, String because)
+    {
+        requireNonNull(taskId, "taskId is null");
+        requireNonNull(askedTurnId, "askedTurnId is null");
+        checkText(answer, "answer");
+        checkText(because, "because");
+        checkArgument(expectedTaskVersion >= 0, "expectedTaskVersion is negative");
+        TurnAcceptance acceptance;
+        synchronized (runtimeRegistry.taskLock(taskId)) {
+            AgentTurn asked = turnStore.require(askedTurnId);
+            checkArgument(asked.taskId().equals(taskId), "The question belongs to another task");
+            // One automatic answer per request: a question from ByteQuay's own turns, this answer's included, waits for the user.
+            checkArgument(asked.developmentOrigin().isEmpty() && !asked.idempotencyKey().startsWith(AgentTurn.ASSISTANT_CONTINUATION_PREFIX),
+                    "Only a question from the user's own request is answered for them");
+            String key = AgentTurn.ASSISTANT_CONTINUATION_PREFIX + asked.id();
+            Optional<AgentTurn> repeated = turnStore.findByIdempotencyKey(taskId, key);
+            if (repeated.isPresent()) {
+                return repeated.orElseThrow();
+            }
+            DevelopmentQuestion question = asked.developmentResult().filter(DevelopmentResultReport::asks).flatMap(DevelopmentResultReport::question)
+                    .orElseThrow(() -> new IllegalArgumentException("The turn asked no question"));
+            checkArgument(question.options().contains(answer), "The answer is not one of the question's options");
+            AgentTask task = taskStore.require(taskId);
+            if (task.version() != expectedTaskVersion || runtimeRegistry.developmentStopped(taskId)
+                    || task.developmentDeliveryPending() || task.archivedAt().isPresent()) {
+                throw new AgentConflictException("The task changed or its delivery is held");
+            }
+            checkArgument(task.interactive() && task.ownsWorktree() && developmentTurnEligible(task, asked), "Only requested development work is answered for the user");
+            List<AgentTurn> history = turnStore.list(taskId);
+            if (asked.state() != TurnState.COMPLETED || asked.cancellationRequestedAt().isPresent() || history.isEmpty() || !history.getLast().id().equals(askedTurnId)
+                    || queueStore.listQueued(taskId).stream().anyMatch(input -> !input.state().historical())) {
+                throw new AgentConflictException("Newer work superseded this question");
+            }
+            boolean settled = logStore.findLatest(taskId, event -> event.payload() instanceof AgentEventPayload.Lifecycle lifecycle
+                            && lifecycle.phase() == AgentEventPayload.LifecyclePhase.DEVELOPMENT_AUTOMATION_UPDATED, 10_000)
+                    .filter(event -> ((AgentEventPayload.Lifecycle) event.payload()).message().equals("Development automation settled")).isPresent();
+            if (!settled) {
+                throw new AgentConflictException("Development delivery did not settle successfully");
+            }
+            task = requireStartableTaskWithoutReadiness(taskId);
+            AgentTurnSettings settings = asked.settings().orElseThrow();
+            task = requireReady(task, settings);
+            String message = """
+                    ByteQuay · Decided for the user: %s
+                    Your question: %s
+                    The user handed this decision to ByteQuay's Assistant, which answered it from the user's own requests in this task: %s
+                    Go on with that answer only. Existing permissions, active rules and frozen delivery settings still apply. Any other
+                    decision, a security risk or an uncertain outcome still needs the user.
+                    """.formatted(answer, question.text(), because);
+            acceptance = acceptTurnLocked(task, key, message, readAttachments(taskId, settings.attachments()), settings, Optional.empty());
         }
         return launchAccepted(acceptance);
     }

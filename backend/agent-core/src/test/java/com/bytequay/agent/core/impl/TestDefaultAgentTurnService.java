@@ -2346,6 +2346,34 @@ class TestDefaultAgentTurnService
     }
 
     @Test
+    void assistantAnswersAQuestionOnceWithAnOfferedOptionAndNeverAgainInItsOwnTurn()
+    {
+        enableDevelopment(ignored -> {});
+        AgentTurn asked = service.start(command("Fix the failing check", "asked-source"));
+        driver.emit(developmentReport(asked, "question", new DevelopmentResultReport(false, Optional.empty(), Optional.empty(), ImmutableList.of(),
+                Optional.of(new DevelopmentQuestion("The fix is merged on main. Rebase onto it now?", ImmutableList.of("Rebase now", "Wait")))), Optional.empty()));
+        driver.complete("Asked");
+        service.finishDevelopmentContinuation(task.id(), asked.id());
+
+        assertThatThrownBy(() -> service.answerForUser(task.id(), taskService.get(task.id()).version(), asked.id(), "Merge instead", "You asked to fix it."))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("options");
+        AgentTurn answer = service.answerForUser(task.id(), taskService.get(task.id()).version(), asked.id(), "Rebase now", "You asked to fix the failing check.");
+
+        assertThat(answer.idempotencyKey()).isEqualTo(AgentTurn.ASSISTANT_CONTINUATION_PREFIX + asked.id());
+        assertThat(answer.settings()).isEqualTo(asked.settings());
+        assertThat(driver.commands().getLast().input().text()).contains("Decided for the user: Rebase now", "Rebase onto it now?",
+                "You asked to fix the failing check.", "Go on with that answer only");
+        assertThat(service.answerForUser(task.id(), taskService.get(task.id()).version(), asked.id(), "Rebase now", "Again.").id()).isEqualTo(answer.id());
+        assertThat(driver.commands()).hasSize(2);
+
+        driver.emit(developmentReport(answer, "question-again", new DevelopmentResultReport(false, Optional.empty(), Optional.empty(), ImmutableList.of(),
+                Optional.of(new DevelopmentQuestion("Push it now?", ImmutableList.of("Push", "Wait")))), Optional.empty()));
+        driver.complete("Asked again");
+        assertThatThrownBy(() -> service.answerForUser(task.id(), taskService.get(task.id()).version(), answer.id(), "Push", "You asked to fix it."))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("user's own request");
+    }
+
+    @Test
     void assistantCompletionRefusesChangedTaskOrNewerRequest()
     {
         enableDevelopment(ignored -> {});

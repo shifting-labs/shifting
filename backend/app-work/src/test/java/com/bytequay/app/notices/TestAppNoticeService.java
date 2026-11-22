@@ -983,6 +983,12 @@ class TestAppNoticeService
             assertThat(notice.kind()).isEqualTo(AppNotice.Kind.QUESTION);
             assertThat(notice.message()).isEqualTo("Keep the old setting name?");
         });
+
+        // While the Assistant reads the question for the user, it raises nothing.
+        service.holdQuestion(asked.id());
+        assertThat(service.current()).isEmpty();
+        service.releaseQuestion(asked.id());
+        assertThat(service.current()).singleElement().extracting(AppNotice::kind).isEqualTo(AppNotice.Kind.QUESTION);
     }
 
     @Test

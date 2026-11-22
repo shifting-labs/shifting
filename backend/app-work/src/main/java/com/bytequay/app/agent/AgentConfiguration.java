@@ -247,6 +247,7 @@ public class AgentConfiguration
             AgentReviewStore reviews,
             PullRequestTaskStore pullRequestTasks,
             ObjectProvider<DevelopmentFollowupCoordinator> development,
+            ObjectProvider<AssistantDecisions> decisions,
             ObjectProvider<DevelopmentBranchService> branches,
             ObjectProvider<CiAutofixService> ci,
             DevelopmentCiOwnership ciOwnership,
@@ -344,7 +345,11 @@ public class AgentConfiguration
                 ioExecutor,
                 task -> reviews.findReviewByTask(task.id().toString()).isEmpty(),
                 (task, turn) -> development.getObject().accepted(task, turn),
-                outcome -> development.getObject().completed(outcome),
+                outcome -> {
+                    // First, so a question the Assistant reads raises no alert in the meantime; it only queues its read.
+                    decisions.getObject().finished(outcome);
+                    development.getObject().completed(outcome);
+                },
                 taskId -> ci.getObject().stopWriters(taskId),
                 task -> branches.getObject().recover(task),
                 System.getenv());

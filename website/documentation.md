@@ -425,7 +425,11 @@ the queue. When it can't, its receipt says why.
 
 **Decide for me** is on by default. When a task stops to push its branch or
 edit its PR description, and your messages in that task already ask for that,
-the Assistant answers the card for you and the task says why. For every other
+the Assistant answers the card for you and the task says why. When a task ends
+its turn asking whether to go on with what you asked, such as rebasing onto a
+fix that was merged, the Assistant answers with the agent's option and the task
+goes on; it does this once per request, and choices about how to build
+something still wait for you. For every other
 card it keeps what it would decide, and **Settings → Agents → Features** shows
 how often its pick matched your own answer. Turn it off there to answer every
 card yourself.

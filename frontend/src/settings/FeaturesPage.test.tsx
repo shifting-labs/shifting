@@ -94,8 +94,9 @@ describe('Voice card', () => {
 
   it('says what the Assistant answered for you and how often it agreed with you', () => {
     expect(decisionLines([])).toEqual([]);
-    expect(decisionLines([{ kind: 'PUSH', compared: 0, agreed: 0, acted: 2 }, { kind: 'PR_DESCRIPTION', compared: 0, agreed: 0, acted: 1 }]))
-      .toEqual(['Answered for you: pushes 2 · PR edits 1']);
+    expect(decisionLines([{ kind: 'PUSH', compared: 0, agreed: 0, acted: 2 }, { kind: 'PR_DESCRIPTION', compared: 0, agreed: 0, acted: 1 },
+      { kind: 'GO_ON', compared: 0, agreed: 0, acted: 3 }]))
+      .toEqual(['Answered for you: pushes 2 · PR edits 1 · go-on questions 3']);
     expect(decisionLines([
       { kind: 'PUSH', compared: 3, agreed: 3, acted: 0 },
       { kind: 'QUESTION', compared: 2, agreed: 1, acted: 0 },

@@ -23,10 +23,10 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
 /**
- * What the Assistant picked for one card a task's agent raised, read from the user's own requests in that task, and whether it
- * answered the card itself. The user's own answer, when they gave one, is the card's outcome.
+ * What the Assistant picked for one card a task's agent raised, or one question a turn ended with, read from the user's own requests in
+ * that task, and whether it answered itself. The user's own answer to a card, when they gave one, is the card's outcome.
  *
- * @param approvalId the card
+ * @param approvalId the card, or {@code question:} and the asking turn's id for a question a turn ended with
  * @param kind what the card asks for
  * @param answers the option picked for each question, keyed by the question's text, when the pick answers a question card
  * @param because one sentence tying the pick to what the user asked for
@@ -48,7 +48,7 @@ public record DelegatedPick(String approvalId, String taskId, Kind kind, Pick pi
         checkText(because, "because", BECAUSE_CHARACTERS);
         requireNonNull(at, "at is null");
         checkArgument(answers.isEmpty() == (pick != Pick.ANSWER), "an answer, and only an answer, picks options");
-        checkArgument(!acted || pick == Pick.ALLOW && confident, "the Assistant acts only on a confident allow");
+        checkArgument(!acted || pick != Pick.LEAVE && confident, "the Assistant acts only on a confident allow or answer");
     }
 
     public enum Kind
@@ -59,6 +59,10 @@ public record DelegatedPick(String approvalId, String taskId, Kind kind, Pick pi
         CLOSE,
         REPLACE,
         QUESTION,
+        /** A question a turn ended with that only asks whether to go on with the user's own request. */
+        GO_ON,
+        /** Any other question a turn ended with, such as a choice between ways to build something. */
+        CHOICE,
         COMMAND,
         FILE_CHANGE,
         OTHER

@@ -191,8 +191,8 @@ function AssistantPermissionRows({ onError }: { onError: (failure: unknown) => v
       <Toggle label="Assistant can change pull requests" on={value.changePullRequests} disabled={busy}
         onChange={changePullRequests => save({ ...value, changePullRequests })} />
     </SettingsRow>
-    <SettingsRow title="Decide for me" subtitle={<>Answers a push or PR description edit that your messages in the task ask for, and keeps what it
-      would decide for every other card.{decisionLines(records).map(line => <Fragment key={line}><br />{line}</Fragment>)}</>}>
+    <SettingsRow title="Decide for me" subtitle={<>Answers a push, a PR description edit or a question to go on that your messages in the task
+      already settle, and keeps what it would decide for every other card.{decisionLines(records).map(line => <Fragment key={line}><br />{line}</Fragment>)}</>}>
       <Toggle label="Decide for me" on={value.decideForMe} disabled={busy} onChange={decideForMe => save({ ...value, decideForMe })} />
     </SettingsRow>
   </>;
@@ -200,6 +200,7 @@ function AssistantPermissionRows({ onError }: { onError: (failure: unknown) => v
 
 const DECISION_KINDS: Record<string, string> = {
   PUSH: 'pushes', PR_DESCRIPTION: 'PR edits', REVIEW_REPLIES: 'review replies', CLOSE: 'closes', REPLACE: 'PR moves', QUESTION: 'questions',
+  GO_ON: 'go-on questions', CHOICE: 'choices',
   COMMAND: 'commands', FILE_CHANGE: 'file changes', OTHER: 'other cards',
 };
 

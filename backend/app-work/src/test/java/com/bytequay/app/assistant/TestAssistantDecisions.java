@@ -22,19 +22,24 @@ import com.bytequay.agent.core.AgentHistoryPage;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskDefaults;
 import com.bytequay.agent.core.AgentTurn;
+import com.bytequay.agent.core.AgentTurnService;
 import com.bytequay.agent.core.ApprovalDecision;
 import com.bytequay.agent.core.ApprovalId;
 import com.bytequay.agent.core.ApprovalRequest;
+import com.bytequay.agent.core.DevelopmentTurnCompletion;
 import com.bytequay.agent.core.DevelopmentTurnOrigin;
 import com.bytequay.agent.core.EventId;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
+import com.bytequay.agent.core.TurnState;
 import com.bytequay.agent.core.store.AgentApprovalStore;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.TaskLogStore;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.agent.spi.DevelopmentQuestion;
+import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.TaskPublicationBridge;
@@ -73,6 +78,7 @@ import static com.bytequay.agent.spi.ProviderApprovalRequest.Decision.ALLOW_ONCE
 import static com.bytequay.agent.spi.ProviderApprovalRequest.Decision.DENY;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.MockMakers.INLINE;
 import static org.mockito.Mockito.mock;
@@ -95,6 +101,7 @@ class TestAssistantDecisions
     private final TaskLogStore logs = mock(TaskLogStore.class);
     private final AgentApprovalStore approvals = mock(AgentApprovalStore.class);
     private final AgentApprovalService approvalService = mock(AgentApprovalService.class);
+    private final AgentTurnService turnService = mock(AgentTurnService.class);
     private final AppNoticeService notices = mock(AppNoticeService.class);
     private final MemoryPicks picks = new MemoryPicks();
     private final TextOnlyHelper textOnly = mock(TextOnlyHelper.class);
@@ -103,12 +110,14 @@ class TestAssistantDecisions
     private final AssistantSettings settings = new AssistantSettings(stored, new ObjectMapper());
     private final AgentTask task = mock(AgentTask.class, withSettings().mockMaker(INLINE));
     private final AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(INLINE));
-    private final AssistantDecisions decisions = new AssistantDecisions(tasks, turns, logs, approvals, picks, approvalService, notices, mock(LaneAgents.class), textOnly,
-            settings, setup, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC));
+    private final AssistantDecisions decisions = new AssistantDecisions(tasks, turns, logs, approvals, picks, approvalService, turnService, notices,
+            mock(LaneAgents.class), textOnly, settings, setup, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void setUp()
     {
+        when(task.id()).thenReturn(TASK);
+        when(task.version()).thenReturn(7L);
         when(task.interactive()).thenReturn(true);
         when(task.title()).thenReturn("Fix the flaky retry test");
         when(task.laneId()).thenReturn(new AgentLaneId("claude"));
@@ -117,6 +126,9 @@ class TestAssistantDecisions
         when(turn.settings()).thenReturn(Optional.empty());
         when(turn.developmentOrigin()).thenReturn(Optional.empty());
         when(turn.idempotencyKey()).thenReturn("user-turn");
+        when(turn.id()).thenReturn(TURN);
+        when(turn.taskId()).thenReturn(TASK);
+        when(turn.state()).thenReturn(TurnState.COMPLETED);
         when(tasks.find(TASK)).thenReturn(Optional.of(task));
         when(turns.find(TURN)).thenReturn(Optional.of(turn));
         when(logs.readHistory(any(), any(), any())).thenReturn(new AgentHistoryPage(ImmutableList.of(
@@ -185,6 +197,58 @@ class TestAssistantDecisions
         decisions.waiting(question);
         verify(notices, timeout(5_000)).release(question.id());
         verify(notices, never()).hold(question.id());
+    }
+
+    @Test
+    void answersAGoOnQuestionTheUsersRequestSettlesAndKeepsAChoiceForTheUser()
+    {
+        DevelopmentQuestion rebase = new DevelopmentQuestion("The fix is merged on main. Rebase onto it now?", ImmutableList.of("Rebase now", "Wait"));
+        reading("{\"pick\":\"ANSWER\",\"answer\":\"rebase NOW\",\"goOn\":true,\"because\":\"You asked to make the failing check pass.\",\"confident\":true}");
+
+        decisions.answer(TASK, TURN, rebase);
+
+        verify(turnService).answerForUser(TASK, 7L, TURN, "Rebase now", "You asked to make the failing check pass.");
+        assertThat(picks.find("question:" + TURN)).contains(new DelegatedPick("question:" + TURN, TASK.toString(), Kind.GO_ON, Pick.ANSWER,
+                ImmutableMap.of(rebase.text(), "Rebase now"), "You asked to make the failing check pass.", true, true, NOW));
+
+        TurnId other = TurnId.random();
+        when(turns.find(other)).thenReturn(Optional.of(turn));
+        DevelopmentQuestion design = new DevelopmentQuestion("Keep the old parser or replace it?", ImmutableList.of("Keep it", "Replace it"));
+        reading("{\"pick\":\"ANSWER\",\"answer\":\"Keep it\",\"goOn\":false,\"because\":\"You asked for a small change.\",\"confident\":true}");
+        decisions.answer(TASK, other, design);
+        verify(turnService, never()).answerForUser(any(), anyLong(), eq(other), any(), any());
+        assertThat(picks.find("question:" + other).orElseThrow()).satisfies(pick -> {
+            assertThat(pick.kind()).isEqualTo(Kind.CHOICE);
+            assertThat(pick.acted()).isFalse();
+        });
+    }
+
+    @Test
+    void holdsTheQuestionsAlertUntilTheReadEndsAndReadsOnlyTheUsersOwnWords()
+    {
+        DevelopmentResultReport asks = new DevelopmentResultReport(false, Optional.empty(), Optional.empty(), ImmutableList.of(),
+                Optional.of(new DevelopmentQuestion("Rebase onto main now?", ImmutableList.of("Rebase now", "Wait"))));
+        when(turn.developmentResult()).thenReturn(Optional.of(asks));
+        AgentTurn answered = mock(AgentTurn.class, withSettings().mockMaker(INLINE));
+        TurnId answerTurn = TurnId.random();
+        when(answered.id()).thenReturn(answerTurn);
+        when(answered.developmentOrigin()).thenReturn(Optional.empty());
+        when(answered.idempotencyKey()).thenReturn(AgentTurn.ASSISTANT_CONTINUATION_PREFIX + TURN);
+        when(turns.list(TASK)).thenReturn(ImmutableList.of(turn, answered));
+        when(logs.readHistory(any(), any(), any())).thenReturn(new AgentHistoryPage(ImmutableList.of(
+                event(1, Optional.of(TURN), new AgentEventPayload.UserMessage("Make the failing check pass.", ImmutableList.of(), AgentEventPayload.DeliveryKind.TURN)),
+                event(2, Optional.of(answerTurn), new AgentEventPayload.UserMessage("ByteQuay · Decided for the user: Push it", ImmutableList.of(),
+                        AgentEventPayload.DeliveryKind.TURN))), OptionalLong.empty(), OptionalLong.empty(), 2));
+        reading("{\"pick\":\"LEAVE\",\"answer\":\"\",\"goOn\":true,\"because\":\"You did not say whether to wait.\",\"confident\":false}");
+
+        decisions.finished(new DevelopmentTurnCompletion(task, turn, true, Optional.empty()));
+
+        verify(notices).holdQuestion(TURN);
+        verify(notices, timeout(5_000)).releaseQuestion(TURN);
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        verify(textOnly).answer(any(), any(), any(), prompt.capture(), eq(AssistantDecisions.QUESTION_INSTRUCTIONS), any(), any());
+        assertThat(prompt.getValue()).contains("- Make the failing check pass.", "Rebase onto main now?", "- Rebase now").doesNotContain("Decided for the user");
+        verify(turnService, never()).answerForUser(any(), anyLong(), any(), any(), any());
     }
 
     @Test
@@ -287,7 +351,12 @@ class TestAssistantDecisions
 
     private static AgentEventEnvelope event(long sequence, AgentEventPayload payload)
     {
-        return new AgentEventEnvelope(AgentEventEnvelope.CURRENT_SCHEMA_VERSION, EventId.random(), sequence, TASK, Optional.of(TURN), AgentEventSource.root(), NOW, payload);
+        return event(sequence, Optional.of(TURN), payload);
+    }
+
+    private static AgentEventEnvelope event(long sequence, Optional<TurnId> turnId, AgentEventPayload payload)
+    {
+        return new AgentEventEnvelope(AgentEventEnvelope.CURRENT_SCHEMA_VERSION, EventId.random(), sequence, TASK, turnId, AgentEventSource.root(), NOW, payload);
     }
 
     private static final class MemoryPicks

@@ -91,6 +91,15 @@ one-sentence reason; the transcript and the finish report show it as decided
 for the user. Until such a read ends, the card raises no notice. Settings
 compares kept picks with the user's own answers for each kind of card.
 
+A development turn of the user's own that ends with a question and options is
+read the same way, its notice held until the read ends. When the question only
+asks whether to go on with the user's request and the read is sure, the
+Assistant answers with one offered option through an Assistant continuation:
+a new turn whose message names the answer and its reason, whose words never
+count as the user's, and after which no further automatic answer or completion
+follows for that request. The read counts only the user's own messages; text
+ByteQuay wrote for its own turns is left out.
+
 Dictation runs in a bundled Swift helper that Electron main starts per command,
 one dictation at a time; the backend takes no part. The helper records the
 microphone and turns speech into text, and optionally into another language,

@@ -51,6 +51,15 @@ public interface AgentTurnService
      */
     AgentTurn continueDevelopment(TaskId taskId, long expectedTaskVersion, TurnId observedTurnId);
 
+    /**
+     * Answers, once, the question a development turn of the user's own ended with, with one of its offered options, when the user
+     * handed that decision to the Assistant. The answer goes as an Assistant continuation, so its words never count as the user's.
+     * The asked turn must still be the latest, with nothing queued and its delivery settled; a repeat returns the first answer.
+     *
+     * @param because why the Assistant answered so, in one sentence the user reads in the task
+     */
+    AgentTurn answerForUser(TaskId taskId, long expectedTaskVersion, TurnId askedTurnId, String answer, String because);
+
     /** Starts one bounded internal follow-up using its source user turn's immutable settings. */
     CompletionStage<DevelopmentTurnCompletion> startGeneratedTurn(TaskId taskId, DevelopmentTurnOrigin origin, String message);
 
