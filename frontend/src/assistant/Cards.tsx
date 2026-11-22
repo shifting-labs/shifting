@@ -35,6 +35,7 @@ import { APPROVAL_NOTICE, ARTIFACT_NOTICE, DECIDE_NOTICE, NOTICE_ACTIONS, REPLIE
 import { errorMessage } from '../errorMessage';
 import { StoredPullRequestIcon } from '../pulls/PullRequestStateIcon';
 import { laneLabel } from '../settings/model';
+import { settingsRoute } from '../settings/routes';
 import type { AgentEventEnvelope } from '../agents/events';
 import type { AgendaTargetDto, AgentPendingApprovalDto, AssistantDecisionLevel, AssistantRuleActionDto, HeldReviewReplyDto } from '../types';
 import { useAsyncAction } from '../useAsyncAction';
@@ -634,10 +635,27 @@ function RepliesCard({ notice, focused, onOpen, onClear }: NoticeCardProps) {
   );
 }
 
-/** A rule whose record lets it do the work itself: move it up to Suggest, or keep it observing for now. */
+/**
+ * A rule whose record lets it do more: from Observe, move it up to Suggest or keep it observing for now; from Suggest, review and activate
+ * it in Settings, where the click that authorizes it stays, or not now.
+ */
 function RuleCard({ notice, focused, onClear }: NoticeCardProps) {
-  const rule = notice.taskId.slice(RULE_NOTICE.length);
+  // `rule:<id>` asks to move up to Suggest, and `rule:<id>:activate` to activate.
+  const [rule, step] = notice.taskId.slice(RULE_NOTICE.length).split(':');
   const answer = (choose: (id: string) => Promise<unknown>) => async () => { await choose(rule); onClear(); };
+  if (step === 'activate') {
+    // The notice asks, "Used as written 9 of 10 times. Activate it?"; the record is the evidence, the question is the card.
+    const used = notice.message.replace(/\s*Activate it\?\s*$/, '');
+    const review = async () => { window.location.hash = `${settingsRoute('rules')}?activate=${encodeURIComponent(rule)}`; };
+    return (
+      <CardRow strip="decide" id={notice.id} focused={focused} verdict={`${notice.title} is ready to activate.`} source="Rule · Suggesting"
+        state={<StatePill text={noticeLabel(notice)} tone="accent" />}
+        actions={<ActionBar primary={{ id: 'activate', label: 'Review and activate', icon: CircleArrowUp, run: review }}
+          secondary={[{ id: 'keep', label: 'Not now', run: answer(id => window.bridge.keepAgentRuleObserving(id)) }]} />}>
+        {used !== '' && <EvidenceLine icon={Activity}>{used}</EvidenceLine>}
+      </CardRow>
+    );
+  }
   // The notice asks, "Agreed 12 of 12 times. Move it to Suggest?"; the record is the evidence, the question is the card.
   const record = notice.message.replace(/\s*Move it to Suggest\?\s*$/, '');
   return (

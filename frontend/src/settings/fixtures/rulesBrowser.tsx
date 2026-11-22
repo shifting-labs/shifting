@@ -203,6 +203,24 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     assert(view.rows()[0].includes('Observe'), 'Changed instructions need fresh activation');
   }, [saved('rule-1', RULE)]);
 
+  await check('opens the Activate dialog for the rule an Assistant card asks about, and lets the card ask again', async view => {
+    try {
+      // The card's Review and activate opens this page at `?activate=<id>`, here while the page is already open.
+      window.location.hash = '#/settings/agents/rules?activate=rule-3';
+      await settle();
+      assert(view.dialog()?.querySelector('[aria-label="Authorization scope"]')?.textContent?.includes('Review PRs that need me'),
+        'The card opens the rule’s own Activate dialog');
+      await view.click('Cancel');
+      assert(view.dialog() === null && window.location.hash === '#/settings/agents/rules' && view.rows()[0].includes('Suggest'),
+        `Cancelling grants nothing and drops the request: ${window.location.hash}`);
+      window.location.hash = '#/settings/agents/rules?activate=rule-3';
+      await settle();
+      await view.click('Activate rule');
+      assert(view.dialog() === null && view.rows()[0].includes('Active'), 'The explicit click activates the reviewed revision');
+    }
+    finally { window.location.hash = ''; }
+  }, [{ ...saved('rule-3', RULE), mode: 'SUGGEST' }]);
+
   await check('shows an active rule’s skipped work with its reason and authorization', async view => {
     await view.click('Edit Review PRs that need me');
     assert(view.record()[0]?.startsWith('Skipped: Daily limit under Review PRs that need me'), 'A budget skip names the reason instead of suggesting agreement or success');

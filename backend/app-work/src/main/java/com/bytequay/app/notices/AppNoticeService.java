@@ -101,6 +101,7 @@ public class AppNoticeService
     // A rule whose record lets it move up, and a rule's finished work asking what the user makes of it; the app reads the same prefixes.
     // The move-up card belongs to no task or repository, so it names the rules in their place.
     private static final String RULE_NOTICE = "rule:";
+    private static final String ACTIVATE = ":activate";
     private static final String RULE_RESULT_NOTICE = "rule-result:";
     private static final String RULES = "rules";
     private static final String DECIDE_NOTICE = "decide:";
@@ -215,6 +216,16 @@ public class AppNoticeService
                     Optional.empty(), "Agreed " + rule.agreed() + " of " + rule.answered() + " times. Move it to Suggest?", "Rules", RULES, Optional.empty(),
                     rules.record(rule.id()).stream().findFirst().map(RuleRun::occurredAt).orElse(rule.recordSince()), Optional.empty())
                     .delivered(AssistantReport.Delivery.PASSIVE, "Rule suggestions are optional; work is not blocked."));
+        }
+        for (AgentRuleService.ActivationOffer offer : rules.activatable()) {
+            AgentRuleView rule = offer.rule();
+            // Like a move up, but its task names the step, so the card asks to activate: rule:<id>:activate.
+            alerts.add(new AppNotice(RULE_NOTICE + rule.id() + ACTIVATE + ":" + rule.keptObserving().orElse(rule.recordSince()).toEpochMilli(),
+                    AppNotice.Kind.QUESTION, RULE_NOTICE + rule.id() + ACTIVATE, RULES, Optional.empty(), Optional.empty(), lineExcerpt(rule.rule().name(), 160),
+                    Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                    "Used as written " + offer.asWritten() + " of " + offer.answered() + " times. Activate it?", "Rules", RULES, Optional.empty(), offer.latest(),
+                    Optional.empty())
+                    .delivered(AssistantReport.Delivery.PASSIVE, "Activating a rule is optional; work is not blocked."));
         }
         for (AssistantDecisions.Offer offer : decisions.getObject().offers()) {
             alerts.add(new AppNotice(DECIDE_NOTICE + offer.kind() + ":" + offer.next() + ":" + offer.since().toEpochMilli(), AppNotice.Kind.QUESTION,

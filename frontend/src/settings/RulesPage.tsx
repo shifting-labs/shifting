@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, CircleSlash, Clock, Minus, Pencil, PencilLine, ShieldCheck } from 'lucide-react';
 import { plural, shortDate } from '@bytequay/ui/displayText';
 import { errorMessage } from '../errorMessage';
@@ -20,6 +20,7 @@ import type {
   AgentRuleAction, AgentRuleAgreement, AgentRuleDefinitionDto, AgentRuleDto, AgentRuleEvent, AgentRuleMode, AgentRuleRunDto, AgentRuleVerdict,
 } from '../types';
 import { AddAction, Dialog, SettingsCard, SettingsRow, Toggle } from './primitives';
+import { settingsRoute } from './routes';
 
 /** Each event in the words a rule's row and its check show. */
 export const RULE_EVENTS: Record<AgentRuleEvent, string> = {
@@ -97,6 +98,11 @@ function record(rule: AgentRuleDto): string {
   return answered === 0 ? plural(rule.runs, 'run') : `${plural(rule.runs, 'run')} · ${Math.round(rule.agreed * 100 / answered)}% agree`;
 }
 
+/** The rule an Assistant card's Review and activate opened this page for: `#/settings/agents/rules?activate=<id>`. */
+function askedToActivate(): string | null {
+  return new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('activate');
+}
+
 export default function RulesPage({ rules, busy, error, onCheck, onRecord, onSave, onActivate, onPause, onMoveDown, onRemove }: {
   rules: AgentRuleDto[];
   busy: boolean;
@@ -112,6 +118,21 @@ export default function RulesPage({ rules, busy, error, onCheck, onRecord, onSav
   onRemove: (rule: AgentRuleDto) => void;
 }) {
   const [activating, setActivating] = useState<AgentRuleDto | null>(null);
+  const [asked, setAsked] = useState(askedToActivate);
+  useEffect(() => {
+    const read = () => setAsked(askedToActivate());
+    window.addEventListener('hashchange', read);
+    return () => window.removeEventListener('hashchange', read);
+  }, []);
+  // A rule a card asked about opens once the rules are read, unless it is active already.
+  const reviewing = activating ?? rules.find(rule => rule.id === asked && rule.mode !== 'AUTO') ?? null;
+  const closeActivation = () => {
+    setActivating(null);
+    if (asked === null) return;
+    setAsked(null);
+    // Without the request in the address, the card's next Review and activate opens the dialog again.
+    window.history.replaceState(null, '', settingsRoute('rules'));
+  };
   const [editing, setEditing] = useState<AgentRuleDto | 'new' | null>(null);
   const [runs, setRuns] = useState<AgentRuleRunDto[]>([]);
   // The record of the rule whose box is open, so a slow read for a box since closed does not fill the next one.
@@ -152,8 +173,8 @@ export default function RulesPage({ rules, busy, error, onCheck, onRecord, onSav
         </section>;
       })}
       <div className="setw-footnote">Suggestions never activate themselves. Only you can authorize a rule.</div>
-      {activating !== null && <ActivateRule rule={activating} onCancel={() => setActivating(null)}
-        onActivate={async () => { await onActivate(activating); setActivating(null); }} />}
+      {reviewing !== null && <ActivateRule rule={reviewing} onCancel={closeActivation}
+        onActivate={async () => { await onActivate(reviewing); closeActivation(); }} />}
 
       {editing !== null && (
         <RuleDialog

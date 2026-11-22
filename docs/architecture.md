@@ -1297,7 +1297,10 @@ uncertain remote outcomes are reconciled instead of blindly repeated.
 
 Activated Rules use the existing approval, private-review, and checked-merge
 services. A rule revision is explicit prior authority; observation history never
-grants it. The approval boundary matches typed operations and exact hosts before
+grants it. A review rule in Suggest whose suggestions since its last move or Not
+now reach 10 answered, 80% used as written, raises a passive question; its card
+only opens the rule's Activate dialog in Settings, where the user's click
+authorizes the revision shown. The approval boundary matches typed operations and exact hosts before
 publishing a pending request, and persists the resolution and rule attribution
 together. Generic shell text is insufficient to authorize a permission.
 

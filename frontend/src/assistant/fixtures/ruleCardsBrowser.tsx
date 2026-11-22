@@ -253,6 +253,28 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         card.dispose();
       }
     }],
+    ['opens a well-used rule at its Activate dialog in Settings from its card, or asks again later', async () => {
+      const card = render({ ...MOVE_UP, id: `rule:${RULE}:activate:1793001600000`, taskId: `rule:${RULE}:activate`, delivery: 'PASSIVE',
+        message: 'Used as written 9 of 10 times. Activate it?' });
+      const hash = window.location.hash;
+      try {
+        const text = card.host.textContent ?? '';
+        assert(text.includes('Review PRs that need me is ready to activate.') && text.includes('Used as written 9 of 10 times.') && !text.includes('Activate it?'),
+          `The card names the rule, with its record as evidence: ${text}`);
+        const before = calls.length;
+        button('Review and activate', card.host).click();
+        await settle();
+        assert(window.location.hash === `#/settings/agents/rules?activate=${RULE}` && calls.length === before && card.cleared() === 0,
+          `Review and activate opens the rule in Settings and authorizes nothing itself: ${window.location.hash} ${calls.join(' | ')}`);
+        button('Not now', card.host).click();
+        await settle();
+        assert(calls.at(-1) === `keep ${RULE}` && card.cleared() === 1, `Not now asks again later and clears the card: ${calls.join(' | ')}`);
+      }
+      finally {
+        window.location.hash = hash;
+        card.dispose();
+      }
+    }],
     ['shows automatic merge outcomes with attribution and opens the actual pull request', async () => {
       const notice: AppNotice = { ...RESULT, id: `rule-action:${RULE}:pr:4530`, taskId: `rule:${RULE}`, kind: 'TURN_FINISHED', reviewId: null, turnId: null,
         message: 'Merged the approved pull request.', ruleRun: { subject: 'acme/warehouse#4530', title: 'Cache block reads', occurredAt: RESULT.occurredAt,

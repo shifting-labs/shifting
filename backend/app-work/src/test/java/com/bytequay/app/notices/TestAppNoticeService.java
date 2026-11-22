@@ -176,6 +176,37 @@ class TestAppNoticeService
         assertThat(service.current()).isEmpty();
     }
 
+    @Test
+    void asksToActivateAReviewRuleWhoseSuggestionsWereUsedAsWritten()
+    {
+        show(task);
+        String id = rules.add("""
+                ---
+                name: Review PRs that need me
+                when: review-requested
+                does: review
+                agrees-when: reviewed
+                ---
+                Review it.
+                """).getFirst().id();
+        for (int i = 1; i <= 10; i++) {
+            ruleRuns.save(RuleRun.observed(id, "pr:" + i + ":requested:0", "acme/warehouse#" + i, "Change " + i, NOW.plusSeconds(i)).decide(RuleRun.Verdict.AGREED));
+        }
+        rules.moveUp(id);
+        for (int i = 11; i <= 20; i++) {
+            ruleRuns.save(RuleRun.suggested(id, "pr:" + i + ":requested:0", "acme/warehouse#" + i, "Change " + i, NOW.plusSeconds(i)).decide(RuleRun.Verdict.AGREED));
+        }
+
+        assertThat(service.alerts()).singleElement().satisfies(notice -> {
+            assertThat(notice.id()).isEqualTo("rule:" + id + ":activate:" + NOW.toEpochMilli());
+            assertThat(notice.kind()).isEqualTo(AppNotice.Kind.QUESTION);
+            assertThat(notice.taskId()).isEqualTo("rule:" + id + ":activate");
+            assertThat(notice.title()).isEqualTo("Review PRs that need me");
+            assertThat(notice.message()).isEqualTo("Used as written 10 of 10 times. Activate it?");
+            assertThat(notice.occurredAt()).isEqualTo(NOW.plusSeconds(20));
+        });
+    }
+
     private ObjectProvider<AssistantDecisions> decided()
     {
         DefaultListableBeanFactory factory = new DefaultListableBeanFactory();

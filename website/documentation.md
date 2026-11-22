@@ -965,6 +965,11 @@ are outside that budget. Skips and their reasons appear in the rule’s history.
 **Active rules** are separate from **Learning and suggestions**. A good
 observational record never grants permission on its own.
 
+When a review rule in Suggest has 10 answered suggestions and you used at least
+8 in 10 as written, the Assistant asks whether to activate it. **Review and
+activate** opens the rule's Activate dialog in Settings; nothing changes until
+you choose **Activate rule** there. **Not now** asks again after 10 more.
+
 1. Save and check a rule, then choose **Activate…** beside it.
 2. Review its event, repositories and other scope, instructions, and the action
    it authorizes. For merge and permission rules, prose notes add no enforced

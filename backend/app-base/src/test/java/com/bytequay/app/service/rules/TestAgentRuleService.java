@@ -188,6 +188,40 @@ class TestAgentRuleService
     }
 
     @Test
+    void aReviewRuleInSuggestIsOfferedActivationOnceItsSuggestionsWereUsedAsWritten()
+            throws Exception
+    {
+        store.put("agent.rules", mapper.writeValueAsString(ImmutableList.of(
+                new AgentRule("rule-1", STORAGE_REVIEW, AgentRule.Mode.SUGGEST, false, SAVED, Optional.empty(), 3),
+                new AgentRule("rule-2", NETWORK_PERMISSION, AgentRule.Mode.SUGGEST, false, SAVED, Optional.empty(), 0))));
+        AgentRuleService rules = service(SAVED);
+        // What it only observed before it moved up says nothing about its own work, and an edited suggestion was not used as written.
+        answer("rule-1", 0, 10, AGREED);
+        suggest("rule-1", 100, 8, AGREED);
+        suggest("rule-1", 108, 1, RuleRun.Verdict.EDITED);
+        suggest("rule-2", 100, 10, AGREED);
+        assertThat(rules.activatable()).isEmpty();
+
+        suggest("rule-1", 109, 1, AGREED);
+        assertThat(rules.activatable()).singleElement().satisfies(offer -> {
+            assertThat(offer.rule().id()).isEqualTo("rule-1");
+            assertThat(offer.asWritten()).isEqualTo(9);
+            assertThat(offer.answered()).isEqualTo(10);
+            assertThat(offer.latest()).isEqualTo(SAVED.plusSeconds(110));
+        });
+
+        // Not now asks again only after ten more answered suggestions, and a paused rule is not asked about.
+        AgentRuleService later = service(SAVED.plusSeconds(3600));
+        later.keepObserving("rule-1");
+        assertThat(later.activatable()).isEmpty();
+        suggest("rule-1", 3700, 9, AGREED);
+        suggest("rule-1", 3709, 1, DISAGREED);
+        assertThat(later.activatable()).extracting(AgentRuleService.ActivationOffer::answered).containsExactly(10);
+        later.pause("rule-1", true);
+        assertThat(later.activatable()).isEmpty();
+    }
+
+    @Test
     void aRuleWhoseWorkCannotBeSuggestedYetKeepsObserving()
     {
         AgentRuleService rules = service(SAVED);
@@ -222,6 +256,14 @@ class TestAgentRuleService
     }
 
     /** Saves {@code count} answered runs of the rule, a second apart, from {@code fromSecond} seconds after it was saved. */
+    private void suggest(String id, int fromSecond, int count, RuleRun.Verdict verdict)
+    {
+        for (int i = 0; i < count; i++) {
+            int second = fromSecond + i + 1;
+            runs.save(RuleRun.suggested(id, "pr:" + second + ":head:2", "acme/warehouse#" + second, "Change " + second, SAVED.plusSeconds(second)).decide(verdict));
+        }
+    }
+
     private void answer(String id, int fromSecond, int count, RuleRun.Verdict verdict)
     {
         for (int i = 0; i < count; i++) {
