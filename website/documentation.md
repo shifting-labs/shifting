@@ -321,10 +321,15 @@ allowance.
    ask, as **Make again** does.
 5. Ask for a new Epic issue. Nothing is created until you click **Create
    issue**.
-6. Start a new topic with **New conversation** or **⌘N**. After 15 minutes
+6. Tell it a standing choice once, such as "always rebase instead of merging
+   main". It offers it as a preference: reword it if you like, then click
+   **Save preference**. Preferences are Global skills in **Settings → Agents →
+   Skills**: every task starts with them, and the Assistant follows them when
+   it answers you and when it decides a card for you.
+7. Start a new topic with **New conversation** or **⌘N**. After 15 minutes
    away, ⌘J opens on a new one. Go back to an earlier one from the clock
    button to keep going.
-7. Keep typing while it answers: messages in the same conversation wait in
+8. Keep typing while it answers: messages in the same conversation wait in
    order. Tasks and result reviews run in the background, so you can keep
    chatting with the same Assistant. **Stop this reply** stops only its current
    reply and its waiting messages; **Stop work…** on a task asks before stopping that task’s current turn.
@@ -428,8 +433,9 @@ makes a merge commit when you say so; a branch with a merge queue merges through
 the queue. When it can't, its receipt says why.
 
 **Decide for me** is on by default. When a task stops to push its branch or
-edit its PR description, and your messages in that task already ask for that,
-the Assistant answers the card for you and the task says why. When a task ends
+edit its PR description, and your messages in that task or your Global skills
+already ask for that, the Assistant answers the card for you and the task says
+why. When a task ends
 its turn asking whether to go on with what you asked, such as rebasing onto a
 fix that was merged, the Assistant answers with the agent's option and the task
 goes on; it does this once per request. Other cards show its pick: an approval

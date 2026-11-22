@@ -428,6 +428,7 @@ const bridge: Bridge = {
   recordAssistantAnswer: invoke('assistant:answered'),
   recordAssistantDraft: invoke('assistant:drafted'),
   answerAssistantRule: invoke('assistant:rule'),
+  answerAssistantPreference: invoke('assistant:preference'),
   recordAssistantPullAction: invoke('assistant:pull-acted'),
   askAssistantResult: invoke('assistant:result-discussion'),
   replyFromAssistant: invoke('assistant:reply'),

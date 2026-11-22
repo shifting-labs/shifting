@@ -27,11 +27,11 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
 /**
- * One entry in an assistant conversation: the user's message, the assistant's reply, what an action left, a list, a draft or a rule the
- * assistant showed, why a reply failed, or what a task the conversation asked for reported back.
+ * One entry in an assistant conversation: the user's message, the assistant's reply, what an action left, a list, a draft, a rule or a
+ * preference the assistant showed, why a reply failed, or what a task the conversation asked for reported back.
  *
  * @param text the user's words, the reply's Markdown, a receipt's or a report's line, a list's or a draft's title, the data behind an
- *         offered rule, or the failure's reason
+ *         offered rule, an offered preference's sentence, or the failure's reason
  * @param visible a message's cards on screen when it was sent
  * @param onScreen a message's ref of the page the user was looking at
  * @param key a message's sender key, retained by its OPEN receipt for device ownership, or a reply's key to a task for deduplication
@@ -62,7 +62,7 @@ public record AssistantItem(
 {
     public enum Kind
     {
-        USER, REPLY, RECEIPT, FAILURE, LIST, DRAFT, REPORT, RULE
+        USER, REPLY, RECEIPT, FAILURE, LIST, DRAFT, REPORT, RULE, PREFERENCE
     }
 
     public AssistantItem
@@ -126,6 +126,13 @@ public record AssistantItem(
     {
         return new AssistantItem(UUID.randomUUID().toString(), conversationId, at, Kind.RULE, why, ImmutableList.of(), Optional.empty(), Optional.empty(), ImmutableMap.of(),
                 false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(rule));
+    }
+
+    /** A standing choice the user stated, which the assistant offers to keep as a Global skill; saving it is the user's click. */
+    public static AssistantItem preference(String conversationId, Instant at, String sentence)
+    {
+        return new AssistantItem(UUID.randomUUID().toString(), conversationId, at, Kind.PREFERENCE, sentence, ImmutableList.of(), Optional.empty(), Optional.empty(),
+                ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     public static AssistantItem failure(String conversationId, Instant at, String reason, boolean notReady)

@@ -15,8 +15,8 @@ import { testBrowserScenarios } from '../fixtures/browserScenarios';
 
 testBrowserScenarios([
   {
-    name: "answers a rule's move-up card, its finished work and an offered rule from the Assistant in Chromium",
-    expected: 8, timeout: 30_000,
+    name: "answers a rule's move-up card, its finished work, an offered rule and an offered preference from the Assistant in Chromium",
+    expected: 9, timeout: 30_000,
     fixture: { prefix: 'bytequay-rule-cards-', entry: 'src/assistant/fixtures/ruleCardsBrowser.tsx', global: 'RuleCardsTests', styles: true, width: 860, height: 680,
       body: `
         const results = await window.webContents.executeJavaScript('RuleCardsTests.run()');

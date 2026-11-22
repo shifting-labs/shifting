@@ -63,6 +63,8 @@ class AssistantShow
     private static final int TITLE = 80;
     private static final int DRAFT_TITLE = 200;
     private static final int DRAFT_BODY = 8000;
+    /** The longest preference an offer or its answer keeps: one sentence. */
+    static final int PREFERENCE_TEXT = 500;
     /** What a list can draw: the items ByteQuay keeps, not the cards and repositories a message may also name. */
     private static final Set<Kind> LISTED = ImmutableSet.of(Kind.PR, Kind.ISSUE, Kind.JIRA, Kind.TASK, Kind.REVIEW, Kind.WORK, Kind.EPIC);
     private static final Map<String, AssistantList.Style> STYLES = ImmutableMap.of(
@@ -72,7 +74,8 @@ class AssistantShow
     private static final Map<String, Set<String>> FIELDS = ImmutableMap.of(
             "list", ImmutableSet.of("op", "style", "title", "refs"),
             "open", ImmutableSet.of("op", "ref", "page", "tab", "words"),
-            "draft_epic", ImmutableSet.of("op", "workspace", "title", "body"));
+            "draft_epic", ImmutableSet.of("op", "workspace", "title", "body"),
+            "preference", ImmutableSet.of("op", "body"));
     // Twins of WORKSPACE_TABS in AppSidebar.tsx, by the names the app shows.
     private static final Map<String, String> TABS = ImmutableMap.of(
             "home", "Home",
@@ -141,10 +144,12 @@ class AssistantShow
                         + "by default; prs is Pull requests, issues is Work items, context is Memory"),
                 "words", ImmutableMap.of("type", "string", "description", "open: the user's exact words in their latest message that ask for it"),
                 "workspace", ImmutableMap.of("type", "string", "description", "draft_epic: the ws: ref from start_options of the repository the issue goes to"),
-                "body", ImmutableMap.of("type", "string", "description", "draft_epic: the issue's description for the user to edit")), "op");
+                "body", ImmutableMap.of("type", "string", "description", "draft_epic: the issue's description for the user to edit; preference: the standing "
+                        + "choice in one sentence, in the user's words")), "op");
         return ReviewTool.of(NAME, "Show the user several items as a list in the panel, which the app draws from its own data; open a page, a repository or an "
-                + "item when the user's latest message asks, with a receipt; draft a new issue that the user edits and creates as an Epic with a click; or "
-                + "make today's agenda when the user's latest message asks.", schema,
+                + "item when the user's latest message asks, with a receipt; draft a new issue that the user edits and creates as an Epic with a click; "
+                + "offer to keep a standing choice the user stated, which they save with a click; or make today's agenda when the user's latest message "
+                + "asks.", schema,
                 arguments -> call(message, context, items, arguments));
     }
 
@@ -160,6 +165,7 @@ class AssistantShow
             return switch (op) {
                 case "list" -> list(message, context, items, body);
                 case "open" -> open(message, context, items, body);
+                case "preference" -> preference(message, items, body);
                 default -> draft(message, context, items, body);
             };
         }
@@ -258,6 +264,16 @@ class AssistantShow
                 clip(body.path("body").asText("").strip(), DRAFT_BODY), UUID.randomUUID().toString());
         items.accept(AssistantItem.draft(message.conversationId(), clock.instant(), clip(title, DRAFT_TITLE), draft));
         return reply("done", "Showed the draft; the user edits it and creates the issue as an Epic with a click", ImmutableList.of());
+    }
+
+    /** Puts a standing choice the user stated in front of them to save as a Global skill; the assistant itself saves nothing. */
+    private String preference(AssistantItem message, Consumer<AssistantItem> items, JsonNode body)
+    {
+        String sentence = body.path("body").asText("").strip();
+        checkArgument(!sentence.isEmpty(), "preference needs the choice in body");
+        checkArgument(sentence.length() <= PREFERENCE_TEXT, "a preference is one sentence of up to %s characters", PREFERENCE_TEXT);
+        items.accept(AssistantItem.preference(message.conversationId(), clock.instant(), sentence));
+        return reply("done", "Showed the preference; once the user saves it, every task and you follow it", ImmutableList.of());
     }
 
     private static AssistantReceipt opened(String page)

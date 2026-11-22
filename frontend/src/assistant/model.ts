@@ -268,14 +268,15 @@ export function createdDrafts(items: AssistantItemDto[]): ReadonlySet<string> {
   return new Set(items.flatMap(item => item.receipt?.operation === 'CREATE_EPIC' && item.receipt.target?.id != null ? [item.receipt.target.id] : []));
 }
 
-// Twin of AssistantRules.ANSWER: the key of the receipt that answers an offered rule, followed by the offer's id.
-const RULE_ANSWER = 'rule-offer:';
+// Twins of AssistantRules.ANSWER and AssistantService.PREFERENCE_ANSWER: the key of the receipt that answers an offer, then the offer's id.
+const OFFER_ANSWERS = ['rule-offer:', 'preference-offer:'];
 
-/** The offered rules the user already saved or left unsaved, by the receipts their answers left. */
-export function answeredRules(items: AssistantItemDto[]): ReadonlySet<string> {
+/** The offered rules and preferences the user already saved or left unsaved, by the receipts their answers left. */
+export function answeredOffers(items: AssistantItemDto[]): ReadonlySet<string> {
   return new Set(items.flatMap(item => {
     const key = item.kind === 'RECEIPT' ? item.key ?? '' : '';
-    return key.startsWith(RULE_ANSWER) ? [key.slice(RULE_ANSWER.length)] : [];
+    const answer = OFFER_ANSWERS.find(prefix => key.startsWith(prefix));
+    return answer === undefined ? [] : [key.slice(answer.length)];
   }));
 }
 

@@ -152,7 +152,7 @@ class TestAssistantShow
     void rejectsAMalformedCall()
             throws Exception
     {
-        assertThat(error(show(message(), "{\"op\":\"merge\"}"))).isEqualTo("op must be one of list, open, draft_epic");
+        assertThat(error(show(message(), "{\"op\":\"merge\"}"))).isEqualTo("op must be one of list, open, draft_epic, preference");
         assertThat(error(show(message(), "{\"op\":\"list\",\"title\":\"Mine\",\"refs\":[\"work:w22\"],\"words\":\"show them\"}"))).isEqualTo("list takes no words");
         assertThat(error(show(message(), "{\"op\":\"list\",\"refs\":[\"work:w22\"]}"))).isEqualTo("list needs a title");
         assertThat(error(show(message(), "{\"op\":\"list\",\"title\":\"Mine\",\"refs\":\"work:w22\"}"))).isEqualTo("list needs refs");
@@ -282,6 +282,24 @@ class TestAssistantShow
         assertThat(error(show(message(), "{\"op\":\"draft_epic\",\"workspace\":\"repository\",\"title\":\"Mine\"}"))).isEqualTo("draft_epic needs a ws: ref");
         assertThat(error(show(message(), "{\"op\":\"draft_epic\",\"workspace\":\"ws:ws1\",\"title\":\"Mine\",\"words\":\"draft it\"}")))
                 .isEqualTo("draft_epic takes no words");
+        assertThat(shown).hasSize(1);
+    }
+
+    @Test
+    void offersAStandingChoiceForTheUserToSave()
+            throws Exception
+    {
+        JsonNode answer = show(message(), "{\"op\":\"preference\",\"body\":\" Rebase onto main; never merge main into a branch. \"}");
+
+        assertThat(answer.path("outcome").asText()).isEqualTo("done");
+        AssistantItem offer = shown.getLast();
+        assertThat(offer.kind()).isEqualTo(AssistantItem.Kind.PREFERENCE);
+        assertThat(offer.text()).isEqualTo("Rebase onto main; never merge main into a branch.");
+
+        assertThat(error(show(message(), "{\"op\":\"preference\",\"body\":\" \"}"))).isEqualTo("preference needs the choice in body");
+        assertThat(error(show(message(), "{\"op\":\"preference\",\"body\":\"" + "x".repeat(AssistantShow.PREFERENCE_TEXT + 1) + "\"}")))
+                .isEqualTo("a preference is one sentence of up to 500 characters");
+        assertThat(error(show(message(), "{\"op\":\"preference\",\"body\":\"Always rebase\",\"title\":\"Rebasing\"}"))).isEqualTo("preference takes no title");
         assertThat(shown).hasSize(1);
     }
 

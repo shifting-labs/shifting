@@ -19,6 +19,7 @@ import type { AssistantItemDto, AssistantReportDto, Bridge, HeldReviewReplyDto }
 import { NoticeCard } from '../Cards';
 import { DurableReportCard, ResultCard } from '../ResultCards';
 import { laneOf } from '../results';
+import PreferenceOfferCard from '../PreferenceOfferCard';
 import RuleOfferCard from '../RuleOfferCard';
 import type { TaskDiscussionDto } from '../../agents/discussions/contracts';
 import '../../index.css';
@@ -38,6 +39,8 @@ Check the storage changes for bugs and missing tests.`;
 
 const OFFER: AssistantItemDto = { id: 'offer-1', conversationId: 'c1', at: '2026-11-06T09:00:00Z', kind: 'RULE', targets: {}, notReady: false,
   text: 'You reviewed 9 of the 11 pull requests that touched src/storage', receipt: null, list: null, draft: null, report: null, key: null, rule: STORAGE };
+
+const PREFERENCE: AssistantItemDto = { ...OFFER, id: 'preference-1', kind: 'PREFERENCE', text: 'Rebase onto main instead of merging it.', rule: null };
 
 const MOVE_UP: AppNotice = { delivery: 'INTERRUPT', deliveryReason: 'A decision needs your attention.', report: null,
   id: `rule:${RULE}:1793001600000`, kind: 'QUESTION', taskId: `rule:${RULE}`, workspaceId: 'rules', turnId: null, reviewId: null,
@@ -138,6 +141,43 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         assert(JSON.stringify(answers[1]) === JSON.stringify(['c1', 'offer-1', edited]) && answeredCount() === 1, `Save sends the rule as changed: ${JSON.stringify(answers)}`);
         button('Not now', fixture.host).click(); await settle();
         assert(JSON.stringify(answers[2]) === JSON.stringify(['c1', 'offer-1', null]) && answeredCount() === 2, 'Not now saves nothing');
+        show(true);
+        assert(fixture.host.querySelector('form') === null, 'An answered offer leaves only its receipt');
+      }
+      finally { fixture.dispose(); window.bridge = previous; }
+    }],
+    ['saves an offered preference as the user reworded it, says why a save was refused, or leaves it unsaved', async () => {
+      const fixture = createFixtureRoot();
+      const answers: unknown[][] = [];
+      let refuse = true;
+      let answered = 0;
+      const answeredCount = () => answered;
+      const previous = window.bridge;
+      window.bridge = { ...previous,
+        answerAssistantPreference: async (...args: unknown[]) => {
+          answers.push(args);
+          if (refuse) {
+            refuse = false;
+            throw new Error('At most 50 agent skills can be saved');
+          }
+        },
+      } as Bridge;
+      const show = (done: boolean) => flushSync(() => fixture.root.render(<PreferenceOfferCard item={PREFERENCE} answered={done} onAnswered={() => { answered++; }} />));
+      try {
+        show(false);
+        const text = fixture.host.textContent ?? '';
+        assert(text.includes('Preference') && text.includes('Every task and the Assistant follow it'), `The card says what saving it does: ${text}`);
+        const box = element<HTMLTextAreaElement>('textarea', fixture.host);
+        assert(box.value === 'Rebase onto main instead of merging it.', 'The offered sentence shows, to reword in place');
+        changeInput(box, '  Rebase onto main; never merge main into a branch.  '); await settle();
+        button('Save preference', fixture.host).click(); await settle();
+        const alert = fixture.host.querySelector('[role="alert"]')?.textContent ?? '';
+        assert(alert.includes('At most 50 agent skills') && answeredCount() === 0, `A refused save says why and keeps the card: ${alert}`);
+        button('Save preference', fixture.host).click(); await settle();
+        assert(JSON.stringify(answers[1]) === JSON.stringify(['c1', 'preference-1', 'Rebase onto main; never merge main into a branch.']) && answeredCount() === 1,
+          `Save sends the sentence as reworded: ${JSON.stringify(answers)}`);
+        button('Not now', fixture.host).click(); await settle();
+        assert(JSON.stringify(answers[2]) === JSON.stringify(['c1', 'preference-1', null]) && answeredCount() === 2, 'Not now saves nothing');
         show(true);
         assert(fixture.host.querySelector('form') === null, 'An answered offer leaves only its receipt');
       }

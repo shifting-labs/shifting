@@ -17,7 +17,7 @@ import {
   AlarmClock, ArrowUp, ArrowUpRight, Ban, CalendarCheck, CheckCheck, CircleCheck, CircleDot, Clock, Flag, GitBranch, GitCompareArrows, GitMerge, GitPullRequest,
   GitPullRequestArrow, GitPullRequestClosed, GitPullRequestDraft, History, ArrowLeft, LoaderCircle, Maximize2, Minimize2, PanelRightClose, Sparkles,
   EyeOff, ListEnd, ListPlus, ListTodo, MessageSquare, MessageSquarePlus, MessageSquareReply, Pencil, Play, RefreshCw, RotateCw, ScrollText, Send, ShieldCheck,
-  SquarePen, SquarePlus, SlidersHorizontal, Tag, TrendingUp, TriangleAlert, UserPlus, Wrench, X, type LucideIcon,
+  SquareLibrary, SquarePen, SquarePlus, SlidersHorizontal, Tag, TrendingUp, TriangleAlert, UserPlus, Wrench, X, type LucideIcon,
 } from 'lucide-react';
 import { relativeTime } from '@bytequay/ui/relativeTime';
 import Composer from '../Composer';
@@ -43,11 +43,12 @@ import { ApprovalCard, NoticeCard, RunningCard, RunningFold, StopButton } from '
 import DraftCard from './DraftCard';
 import { GrowthBlock, MilestoneList } from './Growth';
 import { LatelyBlock } from './Lately';
+import PreferenceOfferCard from './PreferenceOfferCard';
 import RuleOfferCard from './RuleOfferCard';
 import { AllResults, DurableReportCard, ResultCard, ResultGroups, type CardHost } from './ResultCards';
 import { inDecision, laneOf, type ResultDigest } from './results';
 import {
-  CONVERSATIONS_EVENT, SUGGESTION, answeredRules, arrivedOpen, createdDrafts, decisionOrder, endedTurns, inAnswerOrder, linkRefs, pageRoute, reportActivity, refFromHref, refLabel,
+  CONVERSATIONS_EVENT, SUGGESTION, answeredOffers, arrivedOpen, createdDrafts, decisionOrder, endedTurns, inAnswerOrder, linkRefs, pageRoute, reportActivity, refFromHref, refLabel,
   newShortcut, takesSuggestion, type AssistantRequest, localDay, type AssistantView, type Pill, type WaitingCard,
 } from './model';
 import AssistantPills, { counted, useWaiting } from './Pills';
@@ -355,7 +356,7 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
   const targets: Record<string, AgendaTargetDto> = {};
   for (const item of items) Object.assign(targets, item.targets);
   const drafts = createdDrafts(items);
-  const ruled = answeredRules(items);
+  const offersAnswered = answeredOffers(items);
   // Reply links carry refs, so they open where the item's work lives instead of as a web page.
   const openLink = (event: ReactMouseEvent) => {
     const anchor = event.target instanceof Element ? event.target.closest('a') : null;
@@ -458,7 +459,7 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
     ? <Receipt key={item.id} item={item} ended={ended.has(item.id)} onOpen={openReceipt} onSettings={openSettings} />
     : item.kind === 'REPORT'
       ? reportEntry(item)
-      : <Entry key={item.id} item={item} waiting={waitingIds.has(item.id)} rows={chat?.rows ?? {}} drafts={drafts} ruled={ruled} model={chat?.model ?? null}
+      : <Entry key={item.id} item={item} waiting={waitingIds.has(item.id)} rows={chat?.rows ?? {}} drafts={drafts} offersAnswered={offersAnswered} model={chat?.model ?? null}
         retryable={chatEnabled && !running && item.id === lastExchange} onRetry={retry} onSettings={openSettings} onOpen={show} onComplete={completeTask}
         onPull={actOnPull} onRefresh={refresh} />);
   // Thinking stands under the message being answered, above any still waiting in line; in Home's window, as the design's three dots.
@@ -949,15 +950,15 @@ function ScreenIcon({ screen }: { screen: string }) {
   return source === undefined ? <ListTodo size={12} aria-hidden="true" /> : <SourceIcon source={source} size={12} />;
 }
 
-function Entry({ item, waiting, rows, drafts, ruled, model, retryable, onRetry, onSettings, onOpen, onComplete, onPull, onRefresh }: {
+function Entry({ item, waiting, rows, drafts, offersAnswered, model, retryable, onRetry, onSettings, onOpen, onComplete, onPull, onRefresh }: {
   item: AssistantItemDto;
   /** A message still in line behind the reply being written. */
   waiting: boolean;
   rows: Record<string, AssistantRowDto>;
   /** The work items of the drafts the user already created. */
   drafts: ReadonlySet<string>;
-  /** The offered rules the user already saved or left unsaved. */
-  ruled: ReadonlySet<string>;
+  /** The offered rules and preferences the user already saved or left unsaved. */
+  offersAnswered: ReadonlySet<string>;
   /** The model the assistant answers with, as the composer names it. */
   model: string | null;
   retryable: boolean;
@@ -978,7 +979,8 @@ function Entry({ item, waiting, rows, drafts, ruled, model, retryable, onRetry, 
   if (item.kind === 'REPLY') return <div className="assistant-reply">{renderMarkdown(linkRefs(item.text, item.targets))}</div>;
   if (item.kind === 'LIST') return <AssistantList item={item} rows={rows} onOpen={onOpen} onComplete={onComplete} onPull={onPull} />;
   if (item.kind === 'DRAFT') return <DraftCard item={item} created={item.draft !== null && drafts.has(item.draft.workItemId)} onCreated={onRefresh} onOpen={onOpen} />;
-  if (item.kind === 'RULE') return <RuleOfferCard item={item} answered={ruled.has(item.id)} onAnswered={onRefresh} />;
+  if (item.kind === 'RULE') return <RuleOfferCard item={item} answered={offersAnswered.has(item.id)} onAnswered={onRefresh} />;
+  if (item.kind === 'PREFERENCE') return <PreferenceOfferCard item={item} answered={offersAnswered.has(item.id)} onAnswered={onRefresh} />;
   return (
     <div className="assistant-failure" role="status"
       title={item.notReady ? `${model ?? 'The Assistant'} answers through your Claude account. Sign in from Settings → Models.` : undefined}>
@@ -1032,7 +1034,7 @@ function Report({ item, notice, conversation, onAnswered, onOpenNotice, onClearN
 const ACTED: Record<AssistantReceiptDto['operation'], LucideIcon> = {
   START_TASK: Play, ANSWER_APPROVAL: ShieldCheck, ANSWER_QUESTION: MessageSquareReply, REPLY_TO_TASK: Send, OPEN: ArrowUpRight, MARK_EPIC: Flag,
   ADD_TO_EPIC: ListPlus, CREATE_WORK_ITEM: SquarePlus, CREATE_EPIC: CircleDot, ACKNOWLEDGE: CheckCheck, SNOOZE: AlarmClock,
-  MAKE_AGENDA: CalendarCheck, SAVE_RULE: ScrollText, CLOSE_PULL_REQUEST: GitPullRequestClosed, MARK_READY: GitPullRequestArrow, RERUN_CHECKS: RefreshCw,
+  MAKE_AGENDA: CalendarCheck, SAVE_RULE: ScrollText, SAVE_PREFERENCE: SquareLibrary, CLOSE_PULL_REQUEST: GitPullRequestClosed, MARK_READY: GitPullRequestArrow, RERUN_CHECKS: RefreshCw,
   REQUEST_REVIEW: UserPlus, SET_LABELS: Tag, COMMENT: MessageSquare, APPROVE: CircleCheck, EDIT_PULL_REQUEST: Pencil, MERGE: GitMerge,
   REOPEN_PULL_REQUEST: GitPullRequest, MARK_DRAFT: GitPullRequestDraft, UPDATE_BRANCH: GitCompareArrows, RENAME_BRANCH: GitBranch,
   POST_FINDINGS: MessageSquarePlus, FIX_FINDINGS: Wrench, DISMISS_FINDINGS: EyeOff,

@@ -441,7 +441,7 @@ class AssistantActions
                 case START_TASK -> optional("from").orElse(text("workspace"));
                 case ANSWER_APPROVAL, ANSWER_QUESTION -> text("approval");
                 case REPLY_TO_TASK -> text("task");
-                case OPEN, CREATE_EPIC, MAKE_AGENDA, SAVE_RULE -> text("ref");
+                case OPEN, CREATE_EPIC, MAKE_AGENDA, SAVE_RULE, SAVE_PREFERENCE -> text("ref");
                 case CLOSE_PULL_REQUEST, REOPEN_PULL_REQUEST, MARK_READY, MARK_DRAFT, RERUN_CHECKS, REQUEST_REVIEW, SET_LABELS, COMMENT, APPROVE,
                      EDIT_PULL_REQUEST, UPDATE_BRANCH, RENAME_BRANCH, MERGE -> text("pr");
                 case MARK_EPIC, ADD_TO_EPIC, ACKNOWLEDGE, SNOOZE -> text("item");
@@ -582,7 +582,7 @@ class AssistantActions
                 case CLOSE_PULL_REQUEST, REOPEN_PULL_REQUEST, MARK_READY, MARK_DRAFT, RERUN_CHECKS, REQUEST_REVIEW, SET_LABELS, COMMENT, APPROVE,
                      EDIT_PULL_REQUEST, UPDATE_BRANCH, RENAME_BRANCH, MERGE, POST_FINDINGS, FIX_FINDINGS, DISMISS_FINDINGS ->
                         allowed.changePullRequests() ? Optional.empty() : Optional.of("Changing pull requests is off");
-                case ANSWER_APPROVAL, ANSWER_QUESTION, REPLY_TO_TASK, OPEN, CREATE_EPIC, MAKE_AGENDA, SAVE_RULE ->
+                case ANSWER_APPROVAL, ANSWER_QUESTION, REPLY_TO_TASK, OPEN, CREATE_EPIC, MAKE_AGENDA, SAVE_RULE, SAVE_PREFERENCE ->
                         allowed.answerTasks() ? Optional.empty() : Optional.of("Answering tasks is off");
             };
             if (off.isPresent()) {
@@ -598,7 +598,7 @@ class AssistantActions
             }
             // An item's own rules, such as a ticket that already has a task, are its service's, and a refusal there reads as a failure.
             Optional<Result> state = switch (operation) {
-                case START_TASK, OPEN, MARK_EPIC, ADD_TO_EPIC, CREATE_WORK_ITEM, CREATE_EPIC, ACKNOWLEDGE, SNOOZE, MAKE_AGENDA, SAVE_RULE -> Optional.empty();
+                case START_TASK, OPEN, MARK_EPIC, ADD_TO_EPIC, CREATE_WORK_ITEM, CREATE_EPIC, ACKNOWLEDGE, SNOOZE, MAKE_AGENDA, SAVE_RULE, SAVE_PREFERENCE -> Optional.empty();
                 case CLOSE_PULL_REQUEST, REOPEN_PULL_REQUEST, MARK_READY, MARK_DRAFT, RERUN_CHECKS, REQUEST_REVIEW, SET_LABELS, COMMENT, APPROVE,
                      EDIT_PULL_REQUEST, UPDATE_BRANCH, RENAME_BRANCH, MERGE -> named(request);
                 case POST_FINDINGS, FIX_FINDINGS, DISMISS_FINDINGS -> namedFindings(request);
@@ -790,7 +790,7 @@ class AssistantActions
                 case DISMISS_FINDINGS -> done(request, findings.dismiss(request.text("review"), names(request.body(), "findings")));
                 // assistant_show opens and makes the agenda, and only the user's click creates a draft's issue or saves an offered rule; this tool
                 // parses none of them.
-                case OPEN, CREATE_EPIC, MAKE_AGENDA, SAVE_RULE -> throw new IllegalStateException("assistant_act does not " + request.operation());
+                case OPEN, CREATE_EPIC, MAKE_AGENDA, SAVE_RULE, SAVE_PREFERENCE -> throw new IllegalStateException("assistant_act does not " + request.operation());
             };
         }
 

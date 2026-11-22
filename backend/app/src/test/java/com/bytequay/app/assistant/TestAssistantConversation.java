@@ -32,6 +32,7 @@ import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.rules.AgentRuleService;
 import com.bytequay.app.service.settings.AgentModelSetting;
 import com.bytequay.app.service.settings.AgentModelType;
+import com.bytequay.app.service.settings.AgentSkillScope;
 import com.bytequay.app.service.settings.AgentSkillService;
 import com.bytequay.app.service.settings.AppSettingsService;
 import com.bytequay.app.service.settings.ModelSettingsService;
@@ -98,6 +99,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
@@ -596,6 +598,48 @@ class TestAssistantConversation
         assertThat(prompts.get(1)).contains(AssistantRules.BRIEF + "\n\nThe user's message:\n@rules mostly my reviews");
         assertThat(prompts.get(0)).doesNotContain("The user typed @rules");
         assertThat(prompts.get(2)).doesNotContain("The user typed @rules");
+    }
+
+    @Test
+    void savesEachPreferenceTheAssistantOfferedOnceAsAGlobalSkill()
+            throws Exception
+    {
+        AssistantItem asked = AssistantItem.user(C1, now.get(), "from now on, always rebase instead of merging main", ImmutableList.of(), Optional.empty(), "key-1");
+        AssistantItem saved = AssistantItem.preference(C1, now.get(), "Rebase onto main instead of merging it.");
+        AssistantItem declined = AssistantItem.preference(C1, now.get(), "Never push on Fridays.");
+        store.add(asked);
+        store.add(saved);
+        store.add(declined);
+        String reworded = "Rebase onto main; never merge main into a branch.";
+
+        MockMvc http = standaloneSetup(new AssistantController(assistant, mock(AssistantSettings.class), mock(Lately.class), mock(GrowthView.class),
+                        mock(AssistantDecisions.class)))
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+        http.perform(post("/api/assistant/preferences").contentType(MediaType.APPLICATION_JSON)
+                        .content(AgendaFixtures.mapper().writeValueAsString(ImmutableMap.of("conversationId", C1, "itemId", saved.id(), "text", reworded))))
+                .andExpect(status().isNoContent());
+        // A click recorded twice, such as after a lost reply, still saves the skill once.
+        assistant.preferred(C1, saved.id(), Optional.of(reworded));
+        http.perform(post("/api/assistant/preferences").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"conversationId\": \"" + C1 + "\", \"itemId\": \"" + declined.id() + "\"}"))
+                .andExpect(status().isNoContent());
+
+        verify(skills, times(1)).add(reworded, reworded, AgentSkillScope.GLOBAL, true);
+        AssistantItem kept = store.items(C1).get(3);
+        assertThat(kept.text()).isEqualTo("Saved preference “Rebase onto main; never merge main into a branch.”");
+        assertThat(kept.key()).contains("preference-offer:" + saved.id());
+        assertThat(kept.receipt()).contains(new AssistantReceipt(AssistantReceipt.Operation.SAVE_PREFERENCE, AssistantReceipt.Outcome.DONE,
+                Optional.of("Every task and the Assistant follow it"), Optional.empty(), Optional.of("settings/skills"), Optional.empty(), Optional.empty(), Optional.empty()));
+        assertThat(store.items(C1).getLast().text()).isEqualTo("Not saved · “Never push on Fridays.”");
+        assertThat(store.items(C1).getLast().receipt().orElseThrow().outcome()).isEqualTo(AssistantReceipt.Outcome.REFUSED);
+
+        assertThatThrownBy(() -> assistant.preferred(C1, asked.id(), Optional.empty())).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("That is not one of this conversation's offered preferences");
+        AssistantItem another = AssistantItem.preference(C1, now.get(), "Always run the tests first.");
+        store.add(another);
+        assertThatThrownBy(() -> assistant.preferred(C1, another.id(), Optional.of("  "))).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("A preference is one sentence of up to 500 characters");
+        verify(skills, times(1)).add(any(), any(), any(), anyBoolean());
     }
 
     @Test

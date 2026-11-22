@@ -18,7 +18,7 @@ import type { AgendaTargetDto, AssistantItemDto, AssistantReceiptDto, AssistantR
 import { workspaceAgentTaskRoute, workspaceIssueRoute, workspacePullRequestRoute, workspaceReviewTaskRoute, workspaceRoute } from '../workspaces/model';
 import { settingsRoute } from '../settings/routes';
 import {
-  answeredRules, arrivedOpen, createdDrafts, dayLabel, decisionOrder, endedTurns, inAnswerOrder, linkRefs, localDay, pageRoute, reportActivity, refFromHref, refLabel, rowState, rowTitle, screenRef,
+  answeredOffers, arrivedOpen, createdDrafts, dayLabel, decisionOrder, endedTurns, inAnswerOrder, linkRefs, localDay, pageRoute, reportActivity, refFromHref, refLabel, rowState, rowTitle, screenRef,
   soonestDeadline, takesSuggestion, timelineDays, waitingCards,
 } from './model';
 
@@ -286,13 +286,13 @@ describe('createdDrafts', () => {
   });
 });
 
-describe('answeredRules', () => {
-  it('names each offered rule a receipt answered, saved or not', () => {
+describe('answeredOffers', () => {
+  it('names each offered rule and preference a receipt answered, saved or not', () => {
     const item = (id: string, kind: AssistantItemDto['kind'], key: string | null): AssistantItemDto => ({
       id, conversationId: 'c1', at: '2026-11-06T07:00:00Z', kind, text: id, targets: {}, notReady: false, list: null, draft: null, report: null, key,
       receipt: kind === 'RECEIPT' ? { operation: 'SAVE_RULE', outcome: 'DONE', detail: null, target: null, page: 'settings/rules', turnId: null, fix: null, words: null } : null,
     });
-    expect([...answeredRules([item('o1', 'RULE', null), item('r1', 'RECEIPT', 'rule-offer:o1'), item('u1', 'USER', 'rule-offer:o2'), item('r2', 'RECEIPT', 'other')])])
-      .toEqual(['o1']);
+    expect([...answeredOffers([item('o1', 'RULE', null), item('r1', 'RECEIPT', 'rule-offer:o1'), item('u1', 'USER', 'rule-offer:o2'), item('r2', 'RECEIPT', 'other'),
+      item('p1', 'PREFERENCE', null), item('r3', 'RECEIPT', 'preference-offer:p1')])]).toEqual(['o1', 'p1']);
   });
 });

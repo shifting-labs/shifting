@@ -82,7 +82,8 @@ Dock badge counts the notices that need the user.
 When a card starts waiting for the user, the approval service hands it to the
 Assistant's decisions, which run on their own thread and never hold the card.
 With Decide for me on, one tool-free read on the task's own model compares the
-card with the user's root messages in that task. Turns the application started
+card with the user's root messages in that task and their enabled Global skills,
+which count as the user's requests. Turns the application started
 are skipped. The read picks allow, answer with an offered option, or leave, and
 the pick is kept in `delegated_pick` beside the card. Each kind of card stands
 at a level the user sets in Settings: Act, Suggest or Watch. At Act, a confident
@@ -1117,7 +1118,11 @@ what is on screen and what a search of stored items finds, `assistant_act`, and
 `assistant_show`, which changes no data. A conversation in which the user typed
 `@rules` also carries `assistant_rules`: it reads the user's own stored work of
 the last 30 days and offers a rule file the rule parser accepts as a card, and
-only the user's Save stores the rule, in Observe. A list it shows holds only references
+only the user's Save stores the rule, in Observe. Each message also carries the
+user's enabled Global skills. When the user states a standing choice, such as
+"never push on Fridays", `assistant_show` offers it as a preference card; only
+the user's Save stores it, as an enabled Global skill that every agent turn and
+the Assistant then follow. A list it shows holds only references
 the user could see, on screen or handed out in that conversation, and the panel
 draws each row from the app's own stores, so titles stay data. It opens a page
 or such an item only on the user's own words, checked as for an action, and

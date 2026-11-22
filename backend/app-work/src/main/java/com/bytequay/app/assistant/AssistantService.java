@@ -27,6 +27,7 @@ import com.bytequay.app.service.rules.AgentRule;
 import com.bytequay.app.service.rules.AgentRuleService;
 import com.bytequay.app.service.rules.RuleText;
 import com.bytequay.app.service.settings.AgentModelSetting;
+import com.bytequay.app.service.settings.AgentSkillScope;
 import com.bytequay.app.service.settings.AgentSkillService;
 import com.bytequay.app.service.settings.SetupSettingsService;
 import com.bytequay.core.discussion.DiscussionSession;
@@ -99,6 +100,9 @@ public class AssistantService
     private static final int SEED_ITEMS = 20;
     private static final int SEED_TEXT = 400;
     private static final int REASON = 200;
+    private static final int SKILL_NAME = 100;
+    /** The key of the receipt that answers an offered preference, followed by the offer's item id, so it is answered once. */
+    static final String PREFERENCE_ANSWER = "preference-offer:";
     private static final DateTimeFormatter LOCAL_TIME = DateTimeFormatter.ofPattern("EEEE yyyy-MM-dd HH:mm", Locale.ENGLISH);
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH);
     // Fixed, so the session's setup is the same for every message.
@@ -129,6 +133,9 @@ public class AssistantService
             To find and fix one small, worthwhile problem in a repository, start_task with its workspace and command contribute.
             To backport a pull request, start_task with the workspace it goes to and command backport. It need not be merged yet: ByteQuay
             waits for it to merge, then opens the backport pull request.
+            When the user's latest message states a standing choice for their work, such as "always…", "never…", "from now on…" or
+            "remember to…", offer it with assistant_show preference: the choice in one sentence, in their words. Only their click saves it,
+            as a Global skill that every task and you follow.
             Completing a task is the user's click: show the task with assistant_show list in the cards style, whose card has Complete task.
             A new issue as an Epic is the user's click too: draft it with assistant_show draft_epic for them to edit and create.
             Act on a pull request with assistant_act only when the user's latest message asks, on a pr: ref they could see: close it, mark it
@@ -428,6 +435,37 @@ public class AssistantService
         append(AssistantItem.receipt(conversationId, clock.instant(), "Saved rule “" + name + "”", new AssistantReceipt(AssistantReceipt.Operation.SAVE_RULE,
                 AssistantReceipt.Outcome.DONE, Optional.of("Starts in Observe"), Optional.empty(), Optional.of("settings/rules"), Optional.empty(), Optional.empty(),
                 Optional.empty()), key));
+    }
+
+    /**
+     * Keeps the user's answer on a preference the assistant offered, once: saved as an enabled Global skill, as offered or as they reworded
+     * it, or left unsaved.
+     *
+     * @param text the preference to save, or empty for Not now
+     * @throws IllegalArgumentException when the item is not one of the conversation's offered preferences, or the text is not one sentence
+     */
+    // Under append's lock, so two clicks recorded at once still save one skill.
+    public synchronized void preferred(String conversationId, String itemId, Optional<String> text)
+    {
+        List<AssistantItem> items = store.items(conversationId);
+        AssistantItem offered = items.stream().filter(item -> item.id().equals(itemId) && item.kind() == AssistantItem.Kind.PREFERENCE).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("That is not one of this conversation's offered preferences"));
+        String key = PREFERENCE_ANSWER + itemId;
+        if (items.stream().anyMatch(item -> item.key().filter(key::equals).isPresent())) {
+            return;
+        }
+        if (text.isEmpty()) {
+            append(AssistantItem.receipt(conversationId, clock.instant(), "Not saved · “" + clip(offered.text(), TITLE) + "”",
+                    AssistantReceipt.refused(AssistantReceipt.Operation.SAVE_PREFERENCE, Optional.empty()), key));
+            return;
+        }
+        String sentence = text.orElseThrow().strip();
+        checkArgument(!sentence.isEmpty() && sentence.length() <= AssistantShow.PREFERENCE_TEXT, "A preference is one sentence of up to %s characters",
+                AssistantShow.PREFERENCE_TEXT);
+        skills.add(clip(sentence, SKILL_NAME), sentence, AgentSkillScope.GLOBAL, true);
+        append(AssistantItem.receipt(conversationId, clock.instant(), "Saved preference “" + clip(sentence, TITLE) + "”", new AssistantReceipt(
+                AssistantReceipt.Operation.SAVE_PREFERENCE, AssistantReceipt.Outcome.DONE, Optional.of("Every task and the Assistant follow it"), Optional.empty(),
+                Optional.of("settings/skills"), Optional.empty(), Optional.empty(), Optional.empty()), key));
     }
 
     /**
@@ -798,6 +836,7 @@ public class AssistantService
             case DRAFT -> "you drafted";
             case REPORT -> "task";
             case RULE -> "you offered a rule";
+            case PREFERENCE -> "you offered a preference";
         };
         String text = item.list().map(list -> item.text() + ": " + String.join(", ", list.refs()))
                 .or(() -> item.rule().map(rule -> AssistantRules.name(rule) + ": " + item.text())).orElse(item.text());

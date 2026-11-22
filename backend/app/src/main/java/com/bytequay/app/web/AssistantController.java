@@ -228,6 +228,16 @@ public class AssistantController
         assistant.ruled(request.conversationId(), request.itemId(), request.text());
     }
 
+    /** What the user answered on a preference the assistant offered: Save, with the sentence as offered or reworded, or Not now. */
+    @PostMapping("/assistant/preferences")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void preferred(@RequestBody RuledRequest request)
+    {
+        checkConversation(request.conversationId());
+        checkText(request.itemId(), "itemId", REF);
+        assistant.preferred(request.conversationId(), request.itemId(), request.text());
+    }
+
     @GetMapping("/settings/assistant")
     public AssistantPermissions permissions()
     {
@@ -284,7 +294,7 @@ public class AssistantController
     public record PullActedRequest(String conversationId, String ref, String action) {}
 
     /**
-     * @param text the rule to save, as offered or as the user edited it; absent for Not now
+     * @param text the rule or the preference to save, as offered or as the user edited it; absent for Not now
      */
     public record RuledRequest(String conversationId, String itemId, Optional<String> text) {}
 
