@@ -45,6 +45,9 @@ final class LinkServer: @unchecked Sendable {
   private let log = Logger(subsystem: "io.github.shifting-labs.bytequay.companion", category: "Link")
   private let onInput: @Sendable () -> Void
   private var listener: NWListener?
+  /// Bonjour confirmed the service; until Local Network is allowed it never does, and the listener starts over.
+  private var advertised = false
+  private var listenedAt = Date.distantPast
   private var certificate = Data()
   private var authority: LinkAuthority?
   private var links: [ObjectIdentifier: Link] = [:]
@@ -64,6 +67,11 @@ final class LinkServer: @unchecked Sendable {
           close(id)
         }
       }
+      if let listener, !advertised, Date.now.timeIntervalSince(listenedAt) >= 15 {
+        log.notice("The link's service was not advertised, as before Local Network is allowed; listening again")
+        listener.cancel()
+        self.listener = nil
+      }
       guard listener == nil else { return }
       do {
         let (identity, certificate) = try LinkIdentity.loadOrCreate()
@@ -73,6 +81,11 @@ final class LinkServer: @unchecked Sendable {
         listener.service = NWListener.Service(name: "ByteQuay-\(UUID().uuidString.prefix(8))", type: LinkProtocol.serviceType,
                                               domain: nil, txtRecord: NWTXTRecord(["m": LinkProtocol.macTag(authority.mac.id)]).data)
         listener.newConnectionHandler = { [weak self] connection in self?.accept(connection) }
+        listener.serviceRegistrationUpdateHandler = { [weak self] change in
+          if case .add = change {
+            self?.advertised = true
+          }
+        }
         listener.stateUpdateHandler = { [weak self] state in
           guard let self, case let .failed(error) = state else { return }
           // The next turn starts it again, as after a network change.
@@ -80,6 +93,8 @@ final class LinkServer: @unchecked Sendable {
           self.listener?.cancel()
           self.listener = nil
         }
+        advertised = false
+        listenedAt = .now
         listener.start(queue: queue)
         self.listener = listener
       } catch {
