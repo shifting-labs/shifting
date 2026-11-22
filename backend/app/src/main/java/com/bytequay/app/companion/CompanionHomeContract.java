@@ -146,7 +146,7 @@ public final class CompanionHomeContract
 
     /** What an option does on the Mac. */
     public sealed interface Act
-            permits Decide, Words, StopTurn, Held, Mark, GotIt, Start, Review, Pull, Findings, ResumeReview, Hide {}
+            permits Decide, Words, StopTurn, Restart, Held, Mark, GotIt, Start, Review, Pull, Findings, ResumeReview, Hide {}
 
     /**
      * Answers a task's card.
@@ -167,6 +167,14 @@ public final class CompanionHomeContract
             implements Act {}
 
     public record StopTurn(String taskId, String turnId)
+            implements Act {}
+
+    /**
+     * Stops a stuck turn, then goes on with the task once it has stopped.
+     *
+     * @param words ByteQuay's own follow-up, which says why it restarted
+     */
+    public record Restart(String taskId, String turnId, String words)
             implements Act {}
 
     /** Posts the replies Auto-Review fix holds, or keeps them back. */

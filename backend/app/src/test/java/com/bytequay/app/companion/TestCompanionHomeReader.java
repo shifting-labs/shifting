@@ -46,6 +46,7 @@ import com.bytequay.app.companion.CompanionHomeContract.Home;
 import com.bytequay.app.companion.CompanionHomeContract.Mark;
 import com.bytequay.app.companion.CompanionHomeContract.Option;
 import com.bytequay.app.companion.CompanionHomeContract.Pull;
+import com.bytequay.app.companion.CompanionHomeContract.Restart;
 import com.bytequay.app.companion.CompanionHomeContract.StopTurn;
 import com.bytequay.app.companion.CompanionHomeContract.Words;
 import com.bytequay.app.discussion.ReviewFixService;
@@ -216,7 +217,10 @@ class TestCompanionHomeReader
         assertThat(looks.kind()).isEqualTo("stuck");
         assertThat(looks.verdict()).isEqualTo("No output for 22 min; the last step was Running tests.");
         assertThat(looks.facts()).containsExactly(new Fact("clock", "no output 22 min", "warn", false));
-        assertThat(looks.options().getFirst().act()).contains(new StopTurn("44444444-4444-4444-8444-444444444444", TURN));
+        assertThat(looks.options()).extracting(Option::id).containsExactly("restart", "stop");
+        assertThat(looks.options().getFirst().act()).contains(new Restart("44444444-4444-4444-8444-444444444444", TURN,
+                "Continue where you left off; the last step had no output for 22 min."));
+        assertThat(looks.options().get(1).act()).contains(new StopTurn("44444444-4444-4444-8444-444444444444", TURN));
     }
 
     @Test
@@ -239,8 +243,9 @@ class TestCompanionHomeReader
         reader.setHidden("notice:" + stuck.id(), true);
         Home dismissed = reader.home();
         assertThat(dismissed.cards()).isEmpty();
-        assertThat(dismissed.rows().getLast().stuck().orElseThrow().action().orElseThrow().id()).isEqualTo("stop");
-        assertThat(reader.offered("row:" + TASK).orElseThrow()).extracting(Option::id).containsExactly("stop");
+        assertThat(dismissed.rows().getLast().stuck().orElseThrow().action().orElseThrow().act()).contains(new Restart(TASK, TURN,
+                "Continue where you left off; the last step had no output for 22 min."));
+        assertThat(reader.offered("row:" + TASK).orElseThrow()).extracting(Option::id).containsExactly("restart");
         assertThat(reader.undo("notice:" + stuck.id(), "dismiss")).contains(new Hide("notice:" + stuck.id(), false));
     }
 

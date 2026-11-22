@@ -21,6 +21,7 @@ import com.bytequay.agent.core.AgentTurnService;
 import com.bytequay.agent.core.ApprovalDecision;
 import com.bytequay.agent.core.ApprovalId;
 import com.bytequay.agent.core.ResolveApprovalCommand;
+import com.bytequay.agent.core.StartAgentTurnCommand;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.store.AgentApprovalStore;
@@ -41,6 +42,7 @@ import com.bytequay.app.companion.CompanionHomeContract.Hide;
 import com.bytequay.app.companion.CompanionHomeContract.Mark;
 import com.bytequay.app.companion.CompanionHomeContract.Option;
 import com.bytequay.app.companion.CompanionHomeContract.Pull;
+import com.bytequay.app.companion.CompanionHomeContract.Restart;
 import com.bytequay.app.companion.CompanionHomeContract.ResumeReview;
 import com.bytequay.app.companion.CompanionHomeContract.Review;
 import com.bytequay.app.companion.CompanionHomeContract.Start;
@@ -57,11 +59,15 @@ import com.bytequay.core.domain.CompanionRequest;
 import com.bytequay.core.domain.PullRequestDetail;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -78,6 +84,11 @@ import static java.util.Objects.requireNonNull;
 @Component
 public class CompanionHomeActions
 {
+    private static final Logger log = LoggerFactory.getLogger(CompanionHomeActions.class);
+    // A cancelled provider normally exits within seconds; one that hangs past this leaves the task for the user.
+    private static final Duration RESTART_WAIT = Duration.ofMinutes(10);
+    private static final Duration RESTART_POLL = Duration.ofSeconds(1);
+
     private final CompanionHomeReader home;
     private final AgentApprovalStore approvals;
     private final AgentApprovalService decisions;
@@ -137,19 +148,22 @@ public class CompanionHomeActions
             case Pull value -> Optional.of(value.workspaceId());
             default -> Optional.empty();
         };
-        Outcome outcome = switch (act) {
+        Optional<Outcome> outcome = switch (act) {
             case Decide value -> {
                 decide(value, authorize);
-                yield null;
+                yield Optional.empty();
             }
-            case Words value -> words.apply(new ContinueTask(value.workspaceId(), value.taskId(),
-                    checked(() -> tasks.find(TaskId.valueOf(value.taskId())).orElseThrow(), "That task is no longer available").version(), value.text().orElseThrow()));
+            case Words value -> Optional.of(words.apply(new ContinueTask(value.workspaceId(), value.taskId(),
+                    checked(() -> tasks.find(TaskId.valueOf(value.taskId())).orElseThrow(), "That task is no longer available").version(), value.text().orElseThrow())));
             case StopTurn value -> {
-                AgentTurn turn = checked(() -> turns.get(TurnId.valueOf(value.turnId())), "That turn is no longer available");
-                require(turn.taskId().toString().equals(value.taskId()) && turn.state().active(), "That turn is no longer running");
-                authorize.run();
+                turns.cancel(running(value.taskId(), value.turnId(), authorize).id());
+                yield Optional.empty();
+            }
+            case Restart value -> {
+                AgentTurn turn = running(value.taskId(), value.turnId(), authorize);
                 turns.cancel(turn.id());
-                yield null;
+                goOn(turn, value.words());
+                yield Optional.empty();
             }
             case Held value -> {
                 AgentTask task = checked(() -> tasks.find(TaskId.valueOf(value.taskId())).filter(found -> found.workspaceId().filter(value.workspaceId()::equals).isPresent())
@@ -162,17 +176,17 @@ public class CompanionHomeActions
                 else {
                     reviewFixes.keepBack(task);
                 }
-                yield null;
+                yield Optional.empty();
             }
             case Mark value -> {
                 authorize.run();
                 value.refs().forEach(ref -> checked(() -> agenda.mark(ref, value.mark()), "That pick is no longer on today's list"));
-                yield null;
+                yield Optional.empty();
             }
             case GotIt value -> {
                 authorize.run();
                 checked(() -> value.seen() ? agenda.gotIt(value.ref()) : agenda.undoGotIt(value.ref()), "That pick is no longer on today's list");
-                yield null;
+                yield Optional.empty();
             }
             case Start value -> {
                 authorize.run();
@@ -189,7 +203,7 @@ public class CompanionHomeActions
                 catch (IllegalArgumentException | ResponseStatusException refused) {
                     throw new Refused("The task could not start; check the pick and the development model on the Mac", refused);
                 }
-                yield null;
+                yield Optional.empty();
             }
             case Review value -> {
                 authorize.run();
@@ -199,11 +213,11 @@ public class CompanionHomeActions
                 if (review.activeTurn().isEmpty() && review.runs().stream().noneMatch(run -> run.active())) {
                     reviews.update(review.review().id());
                 }
-                yield null;
+                yield Optional.empty();
             }
             case Pull value -> {
                 pull(value, authorize);
-                yield null;
+                yield Optional.empty();
             }
             case Findings value -> {
                 authorize.run();
@@ -213,21 +227,59 @@ public class CompanionHomeActions
                 else {
                     findings.post(AgendaRefs.review(value.reviewId()), value.labels());
                 }
-                yield null;
+                yield Optional.empty();
             }
             case ResumeReview value -> {
                 authorize.run();
                 checked(() -> reviews.resume(value.reviewId()), "The review is no longer open");
-                yield null;
+                yield Optional.empty();
             }
             case Hide value -> {
                 authorize.run();
                 home.setHidden(value.cardId(), value.hidden());
-                yield null;
+                yield Optional.empty();
             }
         };
         CompanionRequest.Result result = new CompanionRequest.Result("homeAction", action.card(), workspace);
-        return outcome == null ? new Outcome(done, result, false) : new Outcome(done, result, outcome.uncertain());
+        return new Outcome(done, result, outcome.map(Outcome::uncertain).orElse(false));
+    }
+
+    /** The turn a stuck card names, while it still runs, under the request's authority. */
+    private AgentTurn running(String taskId, String turnId, Runnable authorize)
+    {
+        AgentTurn turn = checked(() -> turns.get(TurnId.valueOf(turnId)), "That turn is no longer available");
+        require(turn.taskId().toString().equals(taskId) && turn.state().active(), "That turn is no longer running");
+        authorize.run();
+        return turn;
+    }
+
+    /**
+     * Once the stopped turn has ended, sends the task ByteQuay's own follow-up, as one of its continuations, so its words never count as
+     * the user's. A cancelled provider ends on its own time, so this waits off the request.
+     */
+    // ponytail: the wait lives in memory; a Mac restart while the turn stops drops the follow-up, and the stopped task waits for the user.
+    private void goOn(AgentTurn stopped, String words)
+    {
+        Thread.ofVirtual().name("companion-restart-" + stopped.id()).start(() -> {
+            Instant deadline = clock.instant().plus(RESTART_WAIT);
+            try {
+                while (!turns.get(stopped.id()).state().terminal()) {
+                    if (!clock.instant().isBefore(deadline)) {
+                        log.warn("Turn {} did not stop in time to restart it", stopped.id());
+                        return;
+                    }
+                    Thread.sleep(RESTART_POLL);
+                }
+                long version = tasks.find(stopped.taskId()).orElseThrow().version();
+                turns.start(new StartAgentTurnCommand(stopped.taskId(), version, words, ImmutableList.of(), AgentTurn.ASSISTANT_CONTINUATION_PREFIX + stopped.id()));
+            }
+            catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+            catch (RuntimeException failure) {
+                log.warn("Could not restart the task of turn {}", stopped.id(), failure);
+            }
+        });
     }
 
     /** The phone user's own words in place of the option's: an answer, or an edited reply. */

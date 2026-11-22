@@ -49,6 +49,7 @@ import com.bytequay.app.companion.CompanionHomeContract.Pick;
 import com.bytequay.app.companion.CompanionHomeContract.Pull;
 import com.bytequay.app.companion.CompanionHomeContract.Recap;
 import com.bytequay.app.companion.CompanionHomeContract.RecapLine;
+import com.bytequay.app.companion.CompanionHomeContract.Restart;
 import com.bytequay.app.companion.CompanionHomeContract.ResumeReview;
 import com.bytequay.app.companion.CompanionHomeContract.Review;
 import com.bytequay.app.companion.CompanionHomeContract.Row;
@@ -519,7 +520,7 @@ public class CompanionHomeReader
                 Optional.of(words));
     }
 
-    /** A turn the watchdog finds stuck, in its own words, with Stop: the Mac has no restart, and Stop leaves the task open. */
+    /** A turn the watchdog finds stuck, in its own words, with Restart first and Stop; a review's turn takes Stop only, as its follow-ups go through the review. */
     private Card stuck(AppNotice notice, String turnId)
     {
         Matcher quiet = QUIET.matcher(notice.message());
@@ -534,8 +535,19 @@ public class CompanionHomeReader
             Matcher run = LONG_RUN.matcher(notice.message());
             fact = new Fact("clock", run.find() ? "running " + run.group(1) : "looks stuck", "warn", false);
         }
+        List<Option> options = notice.reviewId().isPresent() ? ImmutableList.of(stop(notice.taskId(), turnId))
+                : ImmutableList.of(restart(notice.taskId(), turnId, notice.message()), stop(notice.taskId(), turnId));
         return card("notice:" + notice.id(), "stuck", noticeSubject(notice, "running"), notice.taskId(), Optional.empty(), notice.occurredAt(), verdict, Optional.empty(),
-                ImmutableList.of(fact), ImmutableList.of(stop(notice.taskId(), turnId)), ImmutableList.of(), Optional.empty());
+                ImmutableList.of(fact), options, ImmutableList.of(), Optional.empty());
+    }
+
+    /** Stops the stuck turn and, once it has stopped, sends the task ByteQuay's own short follow-up saying why. */
+    private static Option restart(String taskId, String turnId, String why)
+    {
+        Matcher quiet = QUIET.matcher(why);
+        String words = "Continue where you left off; " + (quiet.matches() ? "the last step had no output for " + quiet.group(1) : "it looked stuck: " + stripped(why)) + ".";
+        return new Option("restart", "Restart from the last step", Optional.of("keeps the task and its progress"), "Restarting", Optional.empty(), false, false,
+                Optional.of(new Restart(taskId, turnId, text(words, 1000))));
     }
 
     private static Option stop(String taskId, String turnId)
@@ -866,9 +878,9 @@ public class CompanionHomeReader
                 continue;
             }
             Optional<AgentTurn> turn = turns.findActive(id.orElseThrow()).filter(found -> found.state().active());
-            // A turn that looks stuck with no card saying so keeps its one action on the row.
-            Optional<Stuck> stuck = turn.filter(_ -> !stuckShown.contains(task.id()))
-                    .flatMap(found -> watchdog.stuck(found.id()).map(why -> new Stuck(why.since().toEpochMilli(), Optional.of(stop(task.id(), found.id().toString())))));
+            // A turn that looks stuck with no card saying so keeps its one action on the row: Restart, or Stop for a review's turn.
+            Optional<Stuck> stuck = turn.filter(_ -> !stuckShown.contains(task.id())).flatMap(found -> watchdog.stuck(found.id()).map(why -> new Stuck(why.since().toEpochMilli(),
+                    Optional.of(task.kind() == RunningTask.Kind.REVIEW ? stop(task.id(), found.id().toString()) : restart(task.id(), found.id().toString(), why.reason())))));
             rows.add(new Row("row:" + task.id(), task.id(), text(task.title(), 2000), turn.flatMap(taskReader::step), task.startedAt().toEpochMilli(), stuck));
         }
         rows.sort(Comparator.comparingLong(Row::startedAt));

@@ -23,6 +23,7 @@ import com.bytequay.agent.core.ApprovalId;
 import com.bytequay.agent.core.ApprovalRequest;
 import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.ResolveApprovalCommand;
+import com.bytequay.agent.core.StartAgentTurnCommand;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.TurnState;
@@ -42,6 +43,7 @@ import com.bytequay.app.companion.CompanionHomeContract.Hide;
 import com.bytequay.app.companion.CompanionHomeContract.Mark;
 import com.bytequay.app.companion.CompanionHomeContract.Option;
 import com.bytequay.app.companion.CompanionHomeContract.Pull;
+import com.bytequay.app.companion.CompanionHomeContract.Restart;
 import com.bytequay.app.companion.CompanionHomeContract.StopTurn;
 import com.bytequay.app.companion.CompanionHomeContract.Words;
 import com.bytequay.app.companion.CompanionRequestContract.ContinueTask;
@@ -75,6 +77,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -201,6 +204,29 @@ class TestCompanionHomeActions
         when(turn.state()).thenReturn(TurnState.RUNNING);
         run("notice:stuck:1", "stop", Optional.empty(), false);
         verify(turns).cancel(TurnId.valueOf(TURN));
+    }
+
+    @Test
+    void restartStopsTheStuckTurnThenGoesOnAsByteQuayOnceItEnded()
+    {
+        AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(turn.taskId()).thenReturn(TaskId.valueOf(TASK));
+        when(turn.id()).thenReturn(TurnId.valueOf(TURN));
+        // Running when the tap arrives, then stopped by the cancel.
+        when(turn.state()).thenReturn(TurnState.RUNNING, TurnState.CANCELLED);
+        when(turns.get(TurnId.valueOf(TURN))).thenReturn(turn);
+        when(tasks.find(TaskId.valueOf(TASK))).thenReturn(Optional.of(created(TaskId.valueOf(TASK), Optional.of("workspace"), true, "Task", AgentLaneId.CODEX_CLI,
+                RepositoryIdentity.valueOf("owner/repo"), Path.of("/tmp/task-worktree"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW)));
+        String words = "Continue where you left off; the last step had no output for 22 min.";
+        offers("notice:stuck:1", option("restart", new Restart(TASK, TURN, words)));
+
+        assertThat(run("notice:stuck:1", "restart", Optional.empty(), false).message()).isEqualTo("Done restart");
+        verify(turns).cancel(TurnId.valueOf(TURN));
+        ArgumentCaptor<StartAgentTurnCommand> follow = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
+        verify(turns, timeout(5000)).start(follow.capture());
+        assertThat(follow.getValue().message()).isEqualTo(words);
+        assertThat(follow.getValue().idempotencyKey()).isEqualTo(AgentTurn.ASSISTANT_CONTINUATION_PREFIX + TURN);
+        assertThat(authorized).hasValue(1);
     }
 
     @Test
