@@ -53,6 +53,9 @@ const config: ForgeConfig = {
     extraResource: [BACKEND_JAR, IDE_BUNDLE, JAVA_RUNTIME, LAB_RUNTIME, DICTATION, COMPANION, CODEX],
     extendInfo: {
       NSMicrophoneUsageDescription: 'ByteQuay uses the microphone for dictation. Speech is turned into text on this Mac.',
+      // The iPhone helper advertises the same-Wi-Fi link, and macOS asks the app that launched it, so the prompt names ByteQuay.
+      NSLocalNetworkUsageDescription: 'ByteQuay answers your paired iPhone directly on this network, faster than iCloud.',
+      NSBonjourServices: ['_bytequay._tcp'],
     },
   },
   hooks: {
