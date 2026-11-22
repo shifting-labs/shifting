@@ -96,11 +96,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -195,8 +197,7 @@ class TestReviewCodeService
         when(reviews.task(REVIEW_ID)).thenReturn(openTask());
         when(workspaces.requireReadyRepository(WORKSPACE_ID)).thenReturn(new WorkspaceRepositoryContext(
                 WORKSPACE_ID, repository, 1, REPOSITORY, OptionalLong.empty(), REPOSITORY, "origin", "origin", "main", ImmutableList.of()));
-        service = new ReviewCodeService(store, reviews, worktrees, workspaces, runner, new ReviewExperiments(runner, worktrees), tasks, turns,
-                assignments, new WorktreeDiffReader(runner), pullRequests, agentProperties, claudeAccounts);
+        service = codeService(runner);
         when(reviews.mutateWorkingCopy(eq(REVIEW_ID), any())).thenAnswer(invocation -> {
             Function<AgentTask, ?> mutation = invocation.getArgument(1);
             return mutation.apply(reviews.task(REVIEW_ID));
@@ -429,10 +430,7 @@ class TestReviewCodeService
                 return result;
             }
         };
-        ReviewCodeService racing = new ReviewCodeService(store, reviews, worktrees, workspaces, runner,
-                new ReviewExperiments(
-                        runner,
-                        worktrees), tasks, turns, assignments, new WorktreeDiffReader(runner), pullRequests, agentProperties, claudeAccounts);
+        ReviewCodeService racing = codeService(runner);
 
         assertThatThrownBy(() -> racing.files(racing.reviewHost(REVIEW_ID))).isInstanceOf(ReviewConflictException.class).hasMessageContaining("changed while it was being read");
         assertThatThrownBy(() -> racing.file(
@@ -920,6 +918,28 @@ class TestReviewCodeService
     }
 
     @Test
+    void taskFileTreeReadsCommittedStatusesWithoutGeneratingPatches()
+            throws IOException
+    {
+        String renamed = "renamed 测试\nfile.java";
+        git(checkout, "mv", "Old.java", renamed);
+        git(checkout, "rm", "Gone.java");
+        Files.write(checkout.resolve("new.bin"), new byte[] {0, 1, 2});
+        write(checkout, MAIN_PATH, "changed source\n");
+        git(checkout, "add", "-A");
+        git(checkout, "commit", "-m", "Change task files");
+
+        GitCommandRunner runner = spy(new GitCommandRunner());
+        CodeFiles files = codeService(runner).files(taskHost());
+        assertThat(files.files()).filteredOn(CodeFileEntry::changedInPr).extracting(CodeFileEntry::path)
+                .containsExactlyInAnyOrder(renamed, "new.bin", MAIN_PATH);
+        assertThat(files.files()).filteredOn(CodeFileEntry::addedInPr).extracting(CodeFileEntry::path).containsExactly("new.bin");
+        assertThat(files.files()).extracting(CodeFileEntry::path).doesNotContain("Old.java", "Gone.java");
+        verify(runner).runLocalBoundedStdout(eq(checkout), any(), anyInt(), argThat(args -> args.contains("--raw") && !args.contains("--patch")));
+        verify(runner, never()).runLocalBoundedStdout(any(), any(), anyInt(), argThat(args -> args.contains("--patch")));
+    }
+
+    @Test
     void aDevelopmentTaskReadsAndEditsAnyFileOfItsWorkingCopyUnderItsClaim()
             throws IOException
     {
@@ -1239,6 +1259,12 @@ class TestReviewCodeService
                 .isInstanceOf(ReviewConflictException.class).hasMessageContaining("read-only");
         assertThatThrownBy(() -> service.terminal(taskHost())).isInstanceOf(ReviewConflictException.class).hasMessageContaining("read-only");
         verify(turns, never()).synchronizeWorktree(any(), anyLong(), any());
+    }
+
+    private ReviewCodeService codeService(GitCommandRunner runner)
+    {
+        return new ReviewCodeService(store, reviews, worktrees, workspaces, runner, new ReviewExperiments(runner, worktrees), tasks, turns,
+                assignments, new WorktreeDiffReader(runner), pullRequests, agentProperties, claudeAccounts);
     }
 
     private TaskCodeHost taskHost()

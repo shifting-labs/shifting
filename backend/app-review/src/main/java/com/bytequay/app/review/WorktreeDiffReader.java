@@ -169,18 +169,30 @@ public class WorktreeDiffReader
         return commits.build();
     }
 
+    Diff fileStatuses(Path checkout, String base, String head)
+    {
+        return diff(checkout, base, Optional.of(head), false);
+    }
+
     public Diff diff(Path checkout, String base, Optional<String> head)
     {
-        List<String> selection = ImmutableList.<String>builder().add(base).addAll(head.stream().iterator()).add("--").build();
-        Result result = read(checkout, ImmutableList.<String>builder().add("diff").addAll(DIFF_OPTIONS)
-                .add("--raw", "-z", "--patch", "--unified=3").addAll(selection).build().toArray(String[]::new));
+        return diff(checkout, base, head, true);
+    }
+
+    private Diff diff(Path checkout, String base, Optional<String> head, boolean includePatches)
+    {
+        ImmutableList.Builder<String> arguments = ImmutableList.<String>builder().add("diff").addAll(DIFF_OPTIONS).add("--raw", "-z");
+        if (includePatches) {
+            arguments.add("--patch", "--unified=3");
+        }
+        Result result = read(checkout, arguments.add(base).addAll(head.stream().iterator()).add("--").build().toArray(String[]::new));
         checkState(result.successful(), "Cannot read local diff: %s", result.output().strip());
         // One Git invocation owns the file list and its patches; a writer between separate reads could pair different files.
-        int boundary = result.output().indexOf("\0\0");
+        int boundary = includePatches ? result.output().indexOf("\0\0") : -1;
         String raw = boundary < 0 ? result.output() : result.output().substring(0, boundary + 1);
         String patch = boundary < 0 ? "" : result.output().substring(boundary + 2);
         List<String> entries = WorkingCopyFiles.entries(raw, result.truncated() && boundary < 0);
-        List<String> patches = Splitter.on("\ndiff --git ").splitToList(patch);
+        List<String> patches = patch.isEmpty() ? ImmutableList.of() : Splitter.on("\ndiff --git ").splitToList(patch);
         ImmutableList.Builder<DiffFile> files = ImmutableList.builder();
         int patchIndex = 0;
         for (int index = 0; index + 1 < entries.size(); ) {

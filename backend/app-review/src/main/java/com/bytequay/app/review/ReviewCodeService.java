@@ -168,9 +168,10 @@ public class ReviewCodeService
 
     private CodeFiles files(Source source, Optional<String> targetRevision)
     {
-        Set<String> changed = source.diff().get().stream().map(DiffFile::filename).collect(toImmutableSet());
+        WorktreeDiffReader.Diff statuses = source.fileStatuses().get();
+        Set<String> changed = statuses.files().stream().map(DiffFile::filename).collect(toImmutableSet());
         // GitHub's pull-request file status vocabulary.
-        Set<String> added = source.diff().get().stream().filter(file -> file.status().equals("added")).map(DiffFile::filename).collect(toImmutableSet());
+        Set<String> added = statuses.files().stream().filter(file -> file.status().equals("added")).map(DiffFile::filename).collect(toImmutableSet());
         if (source.checkout().isEmpty()) {
             String revision = source.sourceRevision().get();
             Result listed = git.runStdout(repository(source.task()), "ls-tree", "-r", "-z", "--name-only", revision);
@@ -178,7 +179,7 @@ public class ReviewCodeService
             List<CodeFileEntry> files = ImmutableSortedSet.copyOf(entries(listed.output(), listed.truncated())).stream()
                     .map(path -> new CodeFileEntry(path, changed.contains(path), added.contains(path), false, false))
                     .collect(toImmutableList());
-            return new CodeFiles(CodeSource.REVISION, revision, Optional.empty(), Optional.empty(), false, listed.truncated(), files);
+            return new CodeFiles(CodeSource.REVISION, revision, Optional.empty(), Optional.empty(), false, statuses.truncated() || listed.truncated(), files);
         }
         Path checkout = source.checkout().orElseThrow();
         String head = source.headSha().get();
@@ -200,7 +201,7 @@ public class ReviewCodeService
             files.add(new CodeFileEntry(path, changed.contains(path), added.contains(path), notInHead, !pathCodes.isEmpty()));
         }
         CodeFiles result = new CodeFiles(CodeSource.WORKING_COPY, head, Optional.of(fingerprint(checkout, head, codes.keySet())), targetRevision,
-                experiments.hasSavedExperiment(source.task().taskWorktree().orElseThrow()), listed.truncated() || status.truncated(), files.build());
+                experiments.hasSavedExperiment(source.task().taskWorktree().orElseThrow()), statuses.truncated() || listed.truncated() || status.truncated(), files.build());
         requireUnchangedHead(source);
         return result;
     }
@@ -584,8 +585,7 @@ public class ReviewCodeService
             Path directory = checkout.orElseGet(() -> repository(task));
             String head = checkout.isPresent() ? head(directory) : review.worktreeHeadSha().orElseThrow();
             Supplier<Base> base = Suppliers.memoize(() -> reviewBase(review, Optional.empty(), directory, head));
-            return new Source(task, checkout, Suppliers.memoize(() -> localDiff.diff(directory, base.get().sha(), Optional.of(head)).files()),
-                    () -> Optional.of(base.get().sha()), () -> head, () -> head, ended);
+            return localSource(task, checkout, directory, base, () -> head, ended);
         }
         ReviewRun run = latest.orElseThrow();
         if (live && checkout.isPresent()) {
@@ -594,11 +594,11 @@ public class ReviewCodeService
             if (!head.equals(run.headSha())) {
                 // Catch-up changes code without changing the frozen review. Derive file marks from the checkout's own committed revision.
                 Supplier<Base> base = Suppliers.memoize(() -> reviewBase(review, Optional.of(run), directory, head));
-                return new Source(task, checkout, Suppliers.memoize(() -> localDiff.diff(directory, base.get().sha(), Optional.of(head)).files()),
-                        () -> Optional.of(base.get().sha()), () -> head, () -> head, ended);
+                return localSource(task, checkout, directory, base, () -> head, ended);
             }
         }
-        return new Source(task, checkout, run::diff, () -> Optional.of(run.mergeBaseSha()), run::headSha, run::sourceRevision, ended);
+        return new Source(task, checkout, () -> new WorktreeDiffReader.Diff(run.diff(), false), run::diff,
+                () -> Optional.of(run.mergeBaseSha()), run::headSha, run::sourceRevision, ended);
     }
 
     /** Reads remain available during execution, but a head move cannot pair one revision's code with another revision's marks. */
@@ -658,7 +658,13 @@ public class ReviewCodeService
         Supplier<String> head = Suppliers.memoize(() -> head(checkout));
         Optional<String> readOnly = task.state() != TaskState.OPEN ? Optional.of("This task has ended — read-only")
                 : !task.interactive() ? Optional.of("This task's working copy is read-only here") : Optional.empty();
-        return new Source(task, Optional.of(checkout), Suppliers.memoize(() -> localDiff.diff(checkout, base.get().sha(), Optional.of(head.get())).files()),
+        return localSource(task, Optional.of(checkout), checkout, base, head, readOnly);
+    }
+
+    private Source localSource(AgentTask task, Optional<Path> checkout, Path directory, Supplier<Base> base, Supplier<String> head, Optional<String> readOnly)
+    {
+        return new Source(task, checkout, () -> localDiff.fileStatuses(directory, base.get().sha(), head.get()),
+                Suppliers.memoize(() -> localDiff.diff(directory, base.get().sha(), Optional.of(head.get())).files()),
                 () -> Optional.of(base.get().sha()), head, head, readOnly);
     }
 
@@ -888,6 +894,7 @@ public class ReviewCodeService
     private record Source(
             AgentTask task,
             Optional<Path> checkout,
+            Supplier<WorktreeDiffReader.Diff> fileStatuses,
             Supplier<List<DiffFile>> diff,
             Supplier<Optional<String>> mergeBaseSha,
             Supplier<String> headSha,
