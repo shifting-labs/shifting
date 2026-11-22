@@ -228,6 +228,10 @@ async function upNextAndCaughtUp(): Promise<void> {
     const label = element<HTMLElement>('.today-pick__label', view.host, 'An Up next says so above its card');
     assert(label.textContent === 'Up nextsame area as #34', `Up next names the finish it followed: ${label.textContent}`);
     assert(view.host.querySelectorAll('.today-picks__item')[1].querySelector('.today-pick.is-up-next') !== null, 'Up next sits right under the pick it followed');
+    const card = element<HTMLElement>('.today-pick.is-up-next .assistant-card', view.host, 'The Up next card');
+    const words = element<HTMLElement>('.today-pick__label-name', label, 'The Up next words');
+    assert(words.getBoundingClientRect().bottom <= card.getBoundingClientRect().top,
+      `The card leaves the Up next label whole: ${words.getBoundingClientRect().bottom} > ${card.getBoundingClientRect().top}`);
     const marked = [...view.host.querySelectorAll<HTMLElement>('.atn-section .item-row')].map(each => each.querySelector('.today-tag') !== null);
     assert(JSON.stringify(marked) === JSON.stringify([false, true]), `Only an open pick also in Needs attention wears the Today tag: ${JSON.stringify(marked)}`);
     view.render({ ...AGENDA, items: finished.map((item, index) => ({ ...item, status: index === 3 ? 'tomorrow' as const : 'done' as const })) });

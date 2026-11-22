@@ -175,7 +175,8 @@
 .today-picks__item { min-width: 0; }
 .today-picks .assistant-card { border: 0; border-radius: 0; }
 .today-picks .assistant-card.is-opened { outline-offset: -2px; }
-.today-picks .today-pick__label { margin: 0; padding: 8px 14px 0; background: var(--surface-elevated); }
+/* Border-box sizing counts the top padding in the height, so the row grows by it to keep its 20px line clear of the card. */
+.today-picks .today-pick__label { height: 28px; margin: 0; padding: 8px 14px 0; background: var(--surface-elevated); }
 .today-picks .today-caught { padding: 0 14px; }
 
 /* An open pick that is not the one shown: its title over its kind and why, a click opens it. */
