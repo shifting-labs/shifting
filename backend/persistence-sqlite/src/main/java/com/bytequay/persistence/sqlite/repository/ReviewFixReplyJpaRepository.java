@@ -17,9 +17,12 @@ import com.bytequay.persistence.sqlite.entity.ReviewFixReplyEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
+import java.util.Set;
 
 public interface ReviewFixReplyJpaRepository
         extends JpaRepository<ReviewFixReplyEntity, String>
 {
     List<ReviewFixReplyEntity> findByTaskIdOrderByRequestedAtAscCommentIdAsc(String taskId);
+
+    List<ReviewFixReplyEntity> findByTaskIdIn(Set<String> taskIds);
 }

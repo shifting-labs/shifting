@@ -20,6 +20,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Set;
 
 public interface PullRequestTaskJpaRepository
         extends JpaRepository<PullRequestTaskEntity, String>
@@ -31,4 +32,14 @@ public interface PullRequestTaskJpaRepository
             ORDER BY task.createdAt DESC, task.id DESC
             """)
     List<PullRequestTaskEntity> findLatest(@Param("workspaceId") String workspaceId, @Param("repo") String repo, @Param("number") int number, Pageable pageable);
+
+    @Query("SELECT a.id AS taskId, a.number AS number FROM PullRequestTaskEntity a WHERE a.workspaceId = :workspaceId AND a.id IN :taskIds")
+    List<AssignedNumber> findAssignedNumbers(@Param("workspaceId") String workspaceId, @Param("taskIds") Set<String> taskIds);
+
+    interface AssignedNumber
+    {
+        String getTaskId();
+
+        int getNumber();
+    }
 }

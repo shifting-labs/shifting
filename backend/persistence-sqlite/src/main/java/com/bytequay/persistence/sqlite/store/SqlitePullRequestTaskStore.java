@@ -17,14 +17,18 @@ import com.bytequay.core.domain.PullRequestTask;
 import com.bytequay.core.store.PullRequestTaskStore;
 import com.bytequay.persistence.sqlite.entity.PullRequestTaskEntity;
 import com.bytequay.persistence.sqlite.repository.PullRequestTaskJpaRepository;
+import com.bytequay.persistence.sqlite.repository.PullRequestTaskJpaRepository.AssignedNumber;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static com.google.common.base.Preconditions.checkArgument;
+import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static java.util.Objects.requireNonNull;
 
 @Repository
@@ -50,6 +54,12 @@ public class SqlitePullRequestTaskStore
     public Optional<PullRequestTask> findByTaskId(String taskId)
     {
         return repository.findById(taskId).map(PullRequestTaskEntity::toDomain);
+    }
+
+    @Override
+    public Map<String, Integer> findAssignedNumbers(String workspaceId, Set<String> taskIds)
+    {
+        return repository.findAssignedNumbers(workspaceId, taskIds).stream().collect(toImmutableMap(AssignedNumber::getTaskId, AssignedNumber::getNumber));
     }
 
     @Override

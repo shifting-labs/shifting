@@ -41,6 +41,7 @@ import com.bytequay.core.domain.StoredPrDetail;
 import com.bytequay.core.merge.AutoMerge;
 import com.bytequay.core.merge.AutoMergeStore;
 import com.bytequay.core.store.PullRequestReplacementStore;
+import com.google.common.base.Suppliers;
 import com.google.common.collect.ImmutableSet;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
@@ -53,14 +54,17 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 import static com.google.common.base.Preconditions.checkState;
+import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static java.util.Comparator.comparing;
 import static java.util.Objects.requireNonNull;
 
@@ -232,12 +236,21 @@ public class AutoMergeService
      */
     public Optional<AutoMergeSummary> summary(String taskId, Optional<PullRequest> linked)
     {
+        return store.find(taskId).map(merge -> summary(merge, linked, this::delay));
+    }
+
+    public Map<String, AutoMergeSummary> summaries(Map<String, AutoMerge> merges, Map<String, PullRequest> linked)
+    {
+        Supplier<Duration> delay = Suppliers.memoize(this::delay);
+        return merges.values().stream().collect(toImmutableMap(AutoMerge::taskId, merge -> summary(merge, Optional.ofNullable(linked.get(merge.taskId())), delay)));
+    }
+
+    private static AutoMergeSummary summary(AutoMerge merge, Optional<PullRequest> linked, Supplier<Duration> delay)
+    {
         String queued = linked.map(pr -> TaskPullRequestOwnership.isOpen(pr) ? AutoMerge.Outcome.QUEUED : AutoMerge.Outcome.MERGED).orElse(AutoMerge.Outcome.CANCELLED).name();
-        return store.find(taskId).map(merge -> {
-            String state = merge.outcome().map(outcome -> outcome == AutoMerge.Outcome.QUEUED ? queued : outcome.name())
-                    .orElse(merge.startedAt().isPresent() ? "MERGING" : merge.readySince().isPresent() ? "READY" : "WAITING");
-            return new AutoMergeSummary(state, merge.readySince().filter(ignored -> merge.outcome().isEmpty()).map(since -> since.plus(delay())), merge.message());
-        });
+        String state = merge.outcome().map(outcome -> outcome == AutoMerge.Outcome.QUEUED ? queued : outcome.name())
+                .orElse(merge.startedAt().isPresent() ? "MERGING" : merge.readySince().isPresent() ? "READY" : "WAITING");
+        return new AutoMergeSummary(state, merge.readySince().filter(ignored -> merge.outcome().isEmpty()).map(since -> since.plus(delay.get())), merge.message());
     }
 
     /**

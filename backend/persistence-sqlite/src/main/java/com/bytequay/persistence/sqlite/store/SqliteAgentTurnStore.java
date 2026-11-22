@@ -13,6 +13,7 @@
  */
 package com.bytequay.persistence.sqlite.store;
 
+import com.bytequay.agent.core.AgentMetrics;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnNotFoundException;
 import com.bytequay.agent.core.TaskId;
@@ -37,6 +38,8 @@ import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.lang.Math.toIntExact;
 import static java.util.Objects.requireNonNull;
 import static java.util.function.Function.identity;
+import static java.util.stream.Collectors.groupingBy;
+import static java.util.stream.Collectors.mapping;
 
 @Repository
 @Transactional(readOnly = true)
@@ -106,6 +109,16 @@ public class SqliteAgentTurnStore
     {
         requireNonNull(taskId, "taskId is null");
         return toIntExact(repository.countRequested(taskId.toString()));
+    }
+
+    @Override
+    public Map<TaskId, List<AgentMetrics>> metricsForTasks(Set<TaskId> taskIds)
+    {
+        if (taskIds.isEmpty()) {
+            return ImmutableMap.of();
+        }
+        return ImmutableMap.copyOf(repository.findMetricsForTasks(taskIds.stream().map(TaskId::toString).collect(toImmutableSet())).stream()
+                .collect(groupingBy(row -> TaskId.valueOf(row.getTaskId()), mapping(row -> row.getMetrics().toDomain(), toImmutableList()))));
     }
 
     @Override

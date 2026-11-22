@@ -73,12 +73,15 @@ import com.bytequay.app.workspace.TaskPullRequestOwnership;
 import com.bytequay.app.workspace.WorkspaceOperationLocks;
 import com.bytequay.app.workspace.WorktreeChanges;
 import com.bytequay.core.ci.CiAutofixRun;
+import com.bytequay.core.ci.CiAutofixRunId;
 import com.bytequay.core.ci.CiAutofixStore;
 import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.RepoRef;
 import com.bytequay.core.store.PullRequestTaskStore;
+import com.bytequay.core.store.TaskListDetailsStore;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.Lists;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -105,12 +108,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.UUID;
 
 import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Comparator.comparing;
 import static java.util.Objects.requireNonNull;
 
@@ -150,6 +155,7 @@ public class AgentController
     private final ReviewFixService reviewFixes;
     private final AutoMergeService autoMerges;
     private final InteractiveTaskNaming naming;
+    private final TaskListDetailsStore taskListDetails;
 
     public AgentController(
             AgentTaskService taskService,
@@ -178,7 +184,8 @@ public class AgentController
             TaskPullRequestOwnership ownership,
             ReviewFixService reviewFixes,
             AutoMergeService autoMerges,
-            InteractiveTaskNaming naming)
+            InteractiveTaskNaming naming,
+            TaskListDetailsStore taskListDetails)
     {
         this.taskService = requireNonNull(taskService, "taskService is null");
         this.contextBuilds = requireNonNull(contextBuilds, "contextBuilds is null");
@@ -207,6 +214,7 @@ public class AgentController
         this.reviewFixes = requireNonNull(reviewFixes, "reviewFixes is null");
         this.autoMerges = requireNonNull(autoMerges, "autoMerges is null");
         this.naming = requireNonNull(naming, "naming is null");
+        this.taskListDetails = requireNonNull(taskListDetails, "taskListDetails is null");
     }
 
     /**
@@ -216,18 +224,28 @@ public class AgentController
     private InteractiveAgentHttpContract.TaskResponse taskResponse(AgentTask task)
     {
         AgentMetrics metrics = task.worktreeMutationClaim().isPresent() ? metricsService.taskTotals(task.id()) : task.metrics();
-        Optional<CiAutofixHttpModels.DevelopmentResponse> developmentCi = ciRuns.listByParentTaskId(task.id().toString()).stream()
-                .max(comparing(CiAutofixRun::createdAt))
-                .map(run -> CiAutofixHttpModels.development(run, ci.pullRequestUrl(run), ci.canMessage(run)));
-        Optional<PullRequest> linked = ownership.linkedPullRequest(task);
-        Optional<InteractiveAgentHttpContract.TaskPullRequestResponse> pullRequest = linked
-                .map(pr -> new InteractiveAgentHttpContract.TaskPullRequestResponse(pr.number(), pr.title(), pr.state(), pr.draft()));
         String taskId = task.id().toString();
-        return InteractiveAgentHttpContract.task(task, metrics, developmentCi, pullRequest, reviewFixes.summary(taskId), autoMerges.summary(taskId, linked),
+        Optional<CiAutofixRun> latestCi = ciRuns.listByParentTaskId(taskId).stream().max(comparing(CiAutofixRun::createdAt));
+        Optional<PullRequest> linked = ownership.linkedPullRequest(task);
+        return taskResponse(task, metrics, latestCi.map(run -> developmentCi(run, ci.pullRequestUrl(run))), linked, reviewFixes.summary(taskId), autoMerges.summary(taskId, linked),
                 issueDevelopment.source(taskId).map(source ->
                         new InteractiveAgentHttpContract.IssueSourceResponse(source.issue(), source.initialTurnId(), source.instructions())),
                 issueDevelopment.jiraSource(taskId).map(source ->
                         new InteractiveAgentHttpContract.JiraSourceResponse(source.issue(), source.initialTurnId(), source.instructions())));
+    }
+
+    private static InteractiveAgentHttpContract.TaskResponse taskResponse(AgentTask task, AgentMetrics metrics, Optional<CiAutofixHttpModels.DevelopmentResponse> developmentCi,
+            Optional<PullRequest> linked,
+            Optional<ReviewFixService.ReviewFixSummary> fixes, Optional<AutoMergeService.AutoMergeSummary> merge, Optional<InteractiveAgentHttpContract.IssueSourceResponse> issue,
+            Optional<InteractiveAgentHttpContract.JiraSourceResponse> jira)
+    {
+        return InteractiveAgentHttpContract.task(task, metrics, developmentCi,
+                linked.map(pr -> new InteractiveAgentHttpContract.TaskPullRequestResponse(pr.number(), pr.title(), pr.state(), pr.draft())), fixes, merge, issue, jira);
+    }
+
+    private CiAutofixHttpModels.DevelopmentResponse developmentCi(CiAutofixRun run, String url)
+    {
+        return CiAutofixHttpModels.development(run, url, ci.canMessage(run));
     }
 
     @PostMapping(value = "/tasks", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -496,9 +514,36 @@ public class AgentController
     @GetMapping("/tasks")
     public List<InteractiveAgentHttpContract.TaskResponse> listTasks(@RequestParam String workspaceId, @RequestParam(defaultValue = "100") int limit)
     {
-        return taskService.list(workspaceId, limit).stream()
-                .map(this::taskResponse)
-                .collect(toImmutableList());
+        ImmutableList.Builder<InteractiveAgentHttpContract.TaskResponse> result = ImmutableList.builder();
+        // A caller may request more tasks than fit in one SQLite IN clause.
+        for (List<AgentTask> page : Lists.partition(taskService.list(workspaceId, limit), 500)) {
+            result.addAll(taskResponses(workspaceId, page));
+        }
+        return result.build();
+    }
+
+    private List<InteractiveAgentHttpContract.TaskResponse> taskResponses(String workspaceId, List<AgentTask> tasks)
+    {
+        Set<String> ids = tasks.stream().map(task -> task.id().toString()).collect(toImmutableSet());
+        TaskListDetailsStore.Details details = taskListDetails.read(ids);
+        Map<String, PullRequest> pulls = ownership.linkedPullRequests(workspaceId, tasks);
+        Map<String, AutoMergeService.AutoMergeSummary> merges = autoMerges.summaries(details.autoMerges(), pulls);
+        Set<TaskId> claimed = tasks.stream().filter(task -> task.worktreeMutationClaim().isPresent()).map(AgentTask::id).collect(toImmutableSet());
+        Map<TaskId, AgentMetrics> running = metricsService.taskTotalsFor(claimed);
+        Map<CiAutofixRunId, String> urls = ci.pullRequestUrls(details.latestCi().values());
+        return tasks.stream().map(task -> {
+            String id = task.id().toString();
+            Optional<PullRequest> linked = Optional.ofNullable(pulls.get(id));
+            Optional<String> initial = Optional.ofNullable(details.initialTurns().get(id));
+            Optional<CiAutofixHttpModels.DevelopmentResponse> development = Optional.ofNullable(details.latestCi().get(id)).map(run -> developmentCi(run, urls.get(run.id())));
+            return taskResponse(task, running.getOrDefault(task.id(), task.metrics()), development, linked,
+                    ReviewFixService.summary(details.reviewFixes().getOrDefault(id, ImmutableList.of())),
+                    Optional.ofNullable(merges.get(id)),
+                    Optional.ofNullable(details.issues().get(id)).map(source ->
+                            new InteractiveAgentHttpContract.IssueSourceResponse(source.source(), initial, source.instructions().orElse(""))),
+                    Optional.ofNullable(details.jira().get(id)).map(source ->
+                            new InteractiveAgentHttpContract.JiraSourceResponse(source.source(), initial, source.instructions())));
+        }).collect(toImmutableList());
     }
 
     @PostMapping("/tasks/{taskId}/turns")

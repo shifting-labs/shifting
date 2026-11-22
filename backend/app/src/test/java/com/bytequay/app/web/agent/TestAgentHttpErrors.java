@@ -78,6 +78,7 @@ import com.bytequay.core.domain.PullRequestRef;
 import com.bytequay.core.domain.RepoRef;
 import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.PullRequestTaskStore;
+import com.bytequay.core.store.TaskListDetailsStore;
 import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -192,7 +193,8 @@ class TestAgentHttpErrors
                 mock(TaskPullRequestOwnership.class),
                 mock(ReviewFixService.class),
                 mock(AutoMergeService.class),
-                mock(InteractiveTaskNaming.class));
+                mock(InteractiveTaskNaming.class),
+                mock(TaskListDetailsStore.class));
         mvc = standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();

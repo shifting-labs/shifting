@@ -34,18 +34,22 @@ import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.TaskLogStore;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.ProviderUsageSample;
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Lists;
 
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static java.util.Objects.requireNonNull;
 
 public final class DefaultAgentMetricsService
@@ -145,6 +149,13 @@ public final class DefaultAgentMetricsService
         requireNonNull(taskId, "taskId is null");
         taskStore.require(taskId);
         return calculateTaskTotals(turnStore.list(taskId));
+    }
+
+    @Override
+    public Map<TaskId, AgentMetrics> taskTotalsFor(Set<TaskId> taskIds)
+    {
+        Map<TaskId, List<AgentMetrics>> metrics = turnStore.metricsForTasks(taskIds);
+        return taskIds.stream().collect(toImmutableMap(id -> id, id -> sumMetrics(metrics.getOrDefault(id, ImmutableList.of()))));
     }
 
     private void persistTaskTotals(TaskId taskId)
@@ -269,6 +280,11 @@ public final class DefaultAgentMetricsService
 
     private static AgentMetrics calculateTaskTotals(List<AgentTurn> turns)
     {
+        return sumMetrics(Lists.transform(turns, AgentTurn::metrics));
+    }
+
+    private static AgentMetrics sumMetrics(List<AgentMetrics> values)
+    {
         long inputTokens = 0;
         long cachedInputTokens = 0;
         long outputTokens = 0;
@@ -276,8 +292,7 @@ public final class DefaultAgentMetricsService
         ToolCounters counters = ToolCounters.ZERO;
         Optional<BigDecimal> cost = Optional.of(BigDecimal.ZERO);
         try {
-            for (AgentTurn turn : turns) {
-                AgentMetrics metrics = turn.metrics();
+            for (AgentMetrics metrics : values) {
                 inputTokens = Math.addExact(inputTokens, metrics.inputTokens());
                 cachedInputTokens = Math.addExact(cachedInputTokens, metrics.cachedInputTokens());
                 outputTokens = Math.addExact(outputTokens, metrics.outputTokens());
@@ -294,7 +309,7 @@ public final class DefaultAgentMetricsService
         catch (ArithmeticException e) {
             throw new AgentStorageException("Task usage totals overflowed", e);
         }
-        if (turns.isEmpty() || cost.isEmpty()) {
+        if (values.isEmpty() || cost.isEmpty()) {
             return new AgentMetrics(inputTokens, cachedInputTokens, outputTokens, Optional.empty(), elapsed, counters);
         }
         return new AgentMetrics(inputTokens, cachedInputTokens, outputTokens, cost, elapsed, counters);

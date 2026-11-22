@@ -13,6 +13,7 @@
  */
 package com.bytequay.persistence.sqlite.repository;
 
+import com.bytequay.persistence.sqlite.entity.AgentMetricsColumns;
 import com.bytequay.persistence.sqlite.entity.AgentTurnEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -54,6 +55,32 @@ public interface AgentTurnJpaRepository
             WHERE task.id IN :ids
             """, nativeQuery = true)
     List<AgentTurnEntity> findLatestDevelopmentResults(@Param("ids") Set<String> taskIds);
+
+    interface TaskMetrics
+    {
+        String getTaskId();
+
+        AgentMetricsColumns getMetrics();
+    }
+
+    @Query("SELECT turn.taskId AS taskId, turn.metrics AS metrics FROM AgentTurnEntity turn WHERE turn.taskId IN :ids")
+    List<TaskMetrics> findMetricsForTasks(@Param("ids") Set<String> ids);
+
+    interface TurnIds
+    {
+        String getTaskId();
+
+        String getTurnId();
+    }
+
+    @Query(value = """
+            SELECT task.id AS taskId, turn.id AS turnId FROM agent_task task JOIN agent_turn turn ON turn.id = (
+                SELECT first.id FROM agent_turn first WHERE first.task_id = task.id AND first.development_origin_kind IS NULL
+                    AND first.parent_user_turn_id IS NULL AND first.refinement_parent_user_turn_id IS NULL AND first.privacy_repair_parent_user_turn_id IS NULL
+                ORDER BY first.created_at, first.id LIMIT 1)
+            WHERE task.id IN :ids
+            """, nativeQuery = true)
+    List<TurnIds> findInitialRequestedIds(@Param("ids") Set<String> ids);
 
     List<AgentTurnEntity> findByActiveTaskIdIsNotNullOrderByCreatedAtAsc();
 

@@ -51,7 +51,7 @@ import static com.bytequay.persistence.sqlite.entity.JsonGuard.CI_AUTOFIX;
 import static com.google.common.base.Preconditions.checkArgument;
 
 @Entity
-@Table(name = "ci_autofix_run", indexes = @Index(name = "idx_ci_autofix_parent_task", columnList = "parent_task_id"))
+@Table(name = "ci_autofix_run", indexes = @Index(name = "idx_ci_autofix_parent_created", columnList = "parent_task_id, created_at DESC"))
 public class CiAutofixRunEntity
         extends AssignedIdEntity<String>
 {

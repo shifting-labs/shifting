@@ -409,7 +409,11 @@ public class ReviewFixService
     /** How the task's handed-over comments stand, for its automation status; empty before the first request. */
     public Optional<ReviewFixSummary> summary(String taskId)
     {
-        List<ReviewFixReply> replies = store.listByTask(taskId);
+        return summary(store.listByTask(taskId));
+    }
+
+    public static Optional<ReviewFixSummary> summary(List<ReviewFixReply> replies)
+    {
         if (replies.isEmpty()) {
             return Optional.empty();
         }

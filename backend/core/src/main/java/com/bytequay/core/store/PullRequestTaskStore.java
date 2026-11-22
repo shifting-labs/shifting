@@ -15,7 +15,9 @@ package com.bytequay.core.store;
 
 import com.bytequay.core.domain.PullRequestTask;
 
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 public interface PullRequestTaskStore
 {
@@ -23,6 +25,8 @@ public interface PullRequestTaskStore
     Optional<PullRequestTask> find(String workspaceId, String repo, int number);
 
     Optional<PullRequestTask> findByTaskId(String taskId);
+
+    Map<String, Integer> findAssignedNumbers(String workspaceId, Set<String> taskIds);
 
     void insert(PullRequestTask assignment);
 

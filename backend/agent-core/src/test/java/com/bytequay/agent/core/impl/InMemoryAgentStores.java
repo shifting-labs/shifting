@@ -18,6 +18,7 @@ import com.bytequay.agent.core.AgentConflictException;
 import com.bytequay.agent.core.AgentEventOutboxEntry;
 import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.AgentInputDelivery;
+import com.bytequay.agent.core.AgentMetrics;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskNotFoundException;
 import com.bytequay.agent.core.AgentTurn;
@@ -336,6 +337,12 @@ final class InMemoryAgentStores
     public synchronized int countRequested(TaskId taskId)
     {
         return (int) turns.values().stream().filter(turn -> turn.taskId().equals(taskId) && turn.developmentOrigin().isEmpty()).count();
+    }
+
+    @Override
+    public synchronized Map<TaskId, List<AgentMetrics>> metricsForTasks(Set<TaskId> taskIds)
+    {
+        return taskIds.stream().collect(toImmutableMap(id -> id, id -> list(id).stream().map(AgentTurn::metrics).collect(toImmutableList())));
     }
 
     @Override

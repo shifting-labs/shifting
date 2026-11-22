@@ -30,6 +30,7 @@ import com.bytequay.core.store.PullRequestTaskStore;
 import com.bytequay.core.store.WorkspaceStore;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockMakers;
@@ -151,6 +152,26 @@ class TestTaskPullRequestOwnership
         when(assignments.findByTaskId(taskId.toString())).thenReturn(Optional.of(new PullRequestTask(taskId.toString(), "workspace", "owner/repo", 3, "context")));
         when(pullRequests.findByHostingRepository(42L, 3)).thenReturn(Optional.of(pullRequest(3, "closed", PullRequest.Origin.OTHER)));
         assertThat(ownership.linkedPullRequest(task)).map(PullRequest::number).contains(3);
+    }
+
+    @Test
+    void taskListLinksAssignedPullRequestsAndFallsBackWhenAnAssignmentHasNoCachedRow()
+    {
+        TaskId otherId = TaskId.random();
+        AgentTask other = created(otherId, Optional.of("workspace"), true, "Released task", AgentLaneId.CODEX_CLI, new RepositoryIdentity("owner", "repo"),
+                Path.of("/managed/worktrees", otherId.toString()), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
+        PullRequest closed = pullRequest(4, "closed", PullRequest.Origin.OTHER);
+        PullRequest open = pullRequest(5, "open", PullRequest.Origin.OTHER);
+        var page = ImmutableList.of(task, other);
+        when(assignments.findAssignedNumbers("workspace", ImmutableSet.of(taskId.toString(), otherId.toString())))
+                .thenReturn(ImmutableMap.of(taskId.toString(), 3, otherId.toString(), 4));
+        when(pullRequests.findByHostingRepository(42L, ImmutableSet.of(3, 4))).thenReturn(ImmutableMap.of(4, closed));
+        when(pullRequests.findByHostingHeadRefs(42L, ImmutableSet.of(worktree.generatedBranch()))).thenReturn(ImmutableList.of(closed, open));
+
+        assertThat(ownership.linkedPullRequests("workspace", page)).isEqualTo(ImmutableMap.of(taskId.toString(), open, otherId.toString(), closed));
+        PullRequest assigned = pullRequest(3, "merged", PullRequest.Origin.OTHER);
+        when(pullRequests.findByHostingRepository(42L, ImmutableSet.of(3, 4))).thenReturn(ImmutableMap.of(3, assigned));
+        assertThat(ownership.linkedPullRequests("workspace", page)).isEqualTo(ImmutableMap.of(taskId.toString(), assigned));
     }
 
     @Test

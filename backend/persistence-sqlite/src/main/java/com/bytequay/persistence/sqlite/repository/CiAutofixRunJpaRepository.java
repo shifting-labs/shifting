@@ -32,7 +32,17 @@ public interface CiAutofixRunJpaRepository
 
     Optional<CiAutofixRunEntity> findByAgentTaskId(String agentTaskId);
 
-    List<CiAutofixRunEntity> findByParentTaskIdOrderByCreatedAtAsc(String parentTaskId);
+    // The first inserted run wins a tie at the latest timestamp in both a task detail and a task list.
+    @Query(value = "SELECT * FROM ci_autofix_run WHERE parent_task_id = :parentTaskId ORDER BY created_at, rowid", nativeQuery = true)
+    List<CiAutofixRunEntity> findByParentTaskIdOrderByCreatedAtAsc(@Param("parentTaskId") String parentTaskId);
+
+    @Query(value = """
+            SELECT run.* FROM agent_task task JOIN ci_autofix_run run ON run.id = (
+                SELECT latest.id FROM ci_autofix_run latest WHERE latest.parent_task_id = task.id
+                ORDER BY latest.created_at DESC, latest.rowid LIMIT 1)
+            WHERE task.id IN :ids
+            """, nativeQuery = true)
+    List<CiAutofixRunEntity> findLatestForParents(@Param("ids") Collection<String> ids);
 
     Optional<CiAutofixRunEntity> findByActiveBranchSlot(String activeBranchSlot);
 

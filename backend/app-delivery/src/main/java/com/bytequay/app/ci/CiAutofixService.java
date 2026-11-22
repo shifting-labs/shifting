@@ -95,7 +95,9 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -434,7 +436,22 @@ public class CiAutofixService
     /** The run's pull request page on its workspace's server. */
     public String pullRequestUrl(CiAutofixRun run)
     {
-        HostingServer server = repairWorkspace.server(run);
+        return pullRequestUrl(run, repairWorkspace.server(run));
+    }
+
+    public Map<CiAutofixRunId, String> pullRequestUrls(Collection<CiAutofixRun> runs)
+    {
+        Map<String, HostingServer> servers = new HashMap<>();
+        ImmutableMap.Builder<CiAutofixRunId, String> urls = ImmutableMap.builder();
+        for (CiAutofixRun run : runs) {
+            HostingServer server = servers.computeIfAbsent(run.scope().workspaceId(), ignored -> repairWorkspace.server(run));
+            urls.put(run.id(), pullRequestUrl(run, server));
+        }
+        return urls.buildOrThrow();
+    }
+
+    private static String pullRequestUrl(CiAutofixRun run, HostingServer server)
+    {
         return server.provider().pullRequestUrl(server.webBaseUrl(), run.scope().pullRequest().repoFullName(), run.scope().pullRequest().number()).toString();
     }
 

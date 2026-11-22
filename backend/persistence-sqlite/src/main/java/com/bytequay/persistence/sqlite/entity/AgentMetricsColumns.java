@@ -41,7 +41,7 @@ public record AgentMetricsColumns(
                 metrics.counters().toolCalls(), metrics.counters().exploreActions(), metrics.counters().compactions());
     }
 
-    AgentMetrics toDomain()
+    public AgentMetrics toDomain()
     {
         return new AgentMetrics(inputTokens, cachedInputTokens, outputTokens, Optional.ofNullable(cost), Duration.ofMillis(elapsedMillis),
                 new ToolCounters(zeroIfNull(toolCalls), zeroIfNull(exploreActions), zeroIfNull(contextCompactions)));

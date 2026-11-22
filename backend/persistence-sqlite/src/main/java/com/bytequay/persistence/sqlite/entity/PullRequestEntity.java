@@ -57,9 +57,9 @@ import static com.google.common.collect.ImmutableMap.toImmutableMap;
 @Entity
 @Table(
         name = "pull_requests",
-        indexes = @Index(
-                name = "idx_pull_requests_repo_number",
-                columnList = "repo, number"),
+        indexes = {
+                @Index(name = "idx_pull_requests_repo_number", columnList = "repo, number"),
+                @Index(name = "idx_pull_requests_hosting_head_number", columnList = "hosting_repository_id, head_ref, number")},
         uniqueConstraints = @UniqueConstraint(columnNames = {"hosting_repository_id", "number"}))
 @Getter
 @Setter

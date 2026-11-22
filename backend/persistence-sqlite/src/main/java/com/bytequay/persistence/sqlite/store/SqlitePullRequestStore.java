@@ -158,6 +158,17 @@ public class SqlitePullRequestStore
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<PullRequest> findByHostingHeadRefs(long repositoryId, Set<String> headRefs)
+    {
+        if (headRefs.isEmpty()) {
+            return ImmutableList.of();
+        }
+        return jpaRepository.findByHostingRepositoryIdAndHeadRefIn(repositoryId, headRefs).stream()
+                .map(row -> row.toDomain(null)).collect(toImmutableList());
+    }
+
+    @Override
     @Transactional
     public void setMonitored(long prId, boolean monitored)
     {

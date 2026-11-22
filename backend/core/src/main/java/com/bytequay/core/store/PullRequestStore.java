@@ -52,6 +52,8 @@ public interface PullRequestStore
 
     List<PullRequest> findByHostingHeadRef(long repositoryId, String headRef);
 
+    List<PullRequest> findByHostingHeadRefs(long repositoryId, Set<String> headRefs);
+
     void setMonitored(long prId, boolean monitored);
 
     /** Shows or hides a request that account discovery found; a hidden one stays stored. */

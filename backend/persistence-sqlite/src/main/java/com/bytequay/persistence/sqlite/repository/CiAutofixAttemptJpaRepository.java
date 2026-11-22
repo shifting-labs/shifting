@@ -17,9 +17,12 @@ import com.bytequay.persistence.sqlite.entity.CiAutofixAttemptEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
+import java.util.Set;
 
 public interface CiAutofixAttemptJpaRepository
         extends JpaRepository<CiAutofixAttemptEntity, String>
 {
     List<CiAutofixAttemptEntity> findByRunIdOrderByAttemptNumberAsc(String runId);
+
+    List<CiAutofixAttemptEntity> findByRunIdInOrderByAttemptNumberAsc(Set<String> runIds);
 }

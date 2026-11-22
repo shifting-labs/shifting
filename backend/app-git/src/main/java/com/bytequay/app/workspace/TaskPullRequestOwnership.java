@@ -23,14 +23,21 @@ import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.PullRequestTaskStore;
 import com.bytequay.core.store.WorkspaceStore;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Multimaps;
 import org.springframework.stereotype.Component;
 
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Comparator.comparingInt;
 import static java.util.Objects.requireNonNull;
 
@@ -92,6 +99,31 @@ public class TaskPullRequestOwnership
         return assignedPullRequests(task).flatMap(assigned -> assigned.stream().findFirst())
                 .or(() -> task.taskWorktree().flatMap(worktree -> workspaces.findById(worktree.workspaceId())
                         .flatMap(workspace -> newestLive(byHead(worktree.workspaceId(), workspace.monitoredRepository().fullName(), worktree.generatedBranch())))));
+    }
+
+    /** Assignments take priority; a missing cached PR falls back to the task's generated branch. */
+    public Map<String, PullRequest> linkedPullRequests(String workspaceId, List<AgentTask> tasks)
+    {
+        Optional<Long> repositoryId = workspaces.findHostingRepositoryId(workspaceId);
+        if (tasks.isEmpty() || repositoryId.isEmpty()) {
+            return ImmutableMap.of();
+        }
+        Set<String> ids = tasks.stream().map(task -> task.id().toString()).collect(toImmutableSet());
+        Map<String, Integer> assigned = assignments.findAssignedNumbers(workspaceId, ids);
+        Map<Integer, PullRequest> byNumber = pullRequests.findByHostingRepository(repositoryId.orElseThrow(), ImmutableSet.copyOf(assigned.values()));
+        Map<String, PullRequest> linked = new HashMap<>();
+        assigned.forEach((taskId, number) -> Optional.ofNullable(byNumber.get(number)).ifPresent(pr -> linked.put(taskId, pr)));
+
+        Map<String, String> branches = new HashMap<>();
+        for (AgentTask task : tasks) {
+            String id = task.id().toString();
+            if (!linked.containsKey(id)) {
+                task.taskWorktree().ifPresent(tree -> branches.put(id, tree.generatedBranch()));
+            }
+        }
+        var byHead = Multimaps.index(pullRequests.findByHostingHeadRefs(repositoryId.orElseThrow(), ImmutableSet.copyOf(branches.values())), PullRequest::headRef);
+        branches.forEach((id, branch) -> newestLive(byHead.get(branch)).ifPresent(pr -> linked.put(id, pr)));
+        return ImmutableMap.copyOf(linked);
     }
 
     public Optional<List<PullRequest>> assignedPullRequests(AgentTask task)

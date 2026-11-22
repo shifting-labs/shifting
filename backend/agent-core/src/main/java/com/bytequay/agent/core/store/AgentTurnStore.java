@@ -13,6 +13,7 @@
  */
 package com.bytequay.agent.core.store;
 
+import com.bytequay.agent.core.AgentMetrics;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnNotFoundException;
 import com.bytequay.agent.core.TaskId;
@@ -89,6 +90,9 @@ public interface AgentTurnStore
 
     /** Counts the task's turns someone asked for, without loading them: not the Mac's own follow-up passes. */
     int countRequested(TaskId taskId);
+
+    /** Only metrics columns for computing totals of several running tasks in one read. */
+    Map<TaskId, List<AgentMetrics>> metricsForTasks(Set<TaskId> taskIds);
 
     /** Returns the latest turn of each requested task without loading its history. */
     Map<TaskId, AgentTurn> findLatest(Set<TaskId> taskIds);

@@ -15,7 +15,9 @@ package com.bytequay.agent.core;
 
 import com.bytequay.agent.spi.ProviderUsageSample;
 
+import java.util.Map;
 import java.util.OptionalLong;
+import java.util.Set;
 
 /**
  * Converts provider usage samples into durable turn and task metrics.
@@ -75,4 +77,7 @@ public interface AgentMetricsService
      * @return token, cost, and elapsed-time totals
      */
     AgentMetrics taskTotals(TaskId taskId);
+
+    /** Returns totals for the supplied task rows, including zero totals for tasks without turns. */
+    Map<TaskId, AgentMetrics> taskTotalsFor(Set<TaskId> taskIds);
 }
