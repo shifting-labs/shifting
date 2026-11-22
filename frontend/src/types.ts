@@ -1443,7 +1443,8 @@ export type AgentRuleVerdict = 'PENDING' | 'AGREED' | 'EDITED' | 'DISAGREED';
  * One time a rule's event happened, and whether the user then did what the rule would have done; for a suggestion, what they did with
  * the work the rule did.
  */
-export type RuleAuthorization = { ruleId: string; ruleName: string; ruleVersion: number };
+/** What allowed one request without the user's click; the Assistant's own decisions carry their reason. */
+export type RuleAuthorization = { ruleId: string; ruleName: string; ruleVersion: number; reason?: string | null };
 
 export type AgentRuleRunDto = {
   subject: string;

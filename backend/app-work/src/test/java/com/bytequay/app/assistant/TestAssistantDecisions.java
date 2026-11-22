@@ -14,6 +14,7 @@
 package com.bytequay.app.assistant;
 
 import com.bytequay.agent.core.AgentApproval;
+import com.bytequay.agent.core.AgentApprovalService;
 import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.AgentEventSource;
@@ -38,6 +39,7 @@ import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.TaskPublicationBridge;
 import com.bytequay.app.agent.runtime.LaneAgents;
+import com.bytequay.app.notices.AppNoticeService;
 import com.bytequay.app.service.InMemoryAppSettingsStore;
 import com.bytequay.app.service.ai.TextOnlyHelper;
 import com.bytequay.app.service.settings.SetupPreferences;
@@ -45,6 +47,7 @@ import com.bytequay.app.service.settings.SetupSettingsService;
 import com.bytequay.core.domain.DelegatedPick;
 import com.bytequay.core.domain.DelegatedPick.Kind;
 import com.bytequay.core.domain.DelegatedPick.Pick;
+import com.bytequay.core.domain.RuleAuthorization;
 import com.bytequay.core.store.DelegatedPickStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
@@ -74,6 +77,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.MockMakers.INLINE;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
@@ -90,6 +94,8 @@ class TestAssistantDecisions
     private final AgentTurnStore turns = mock(AgentTurnStore.class);
     private final TaskLogStore logs = mock(TaskLogStore.class);
     private final AgentApprovalStore approvals = mock(AgentApprovalStore.class);
+    private final AgentApprovalService approvalService = mock(AgentApprovalService.class);
+    private final AppNoticeService notices = mock(AppNoticeService.class);
     private final MemoryPicks picks = new MemoryPicks();
     private final TextOnlyHelper textOnly = mock(TextOnlyHelper.class);
     private final SetupSettingsService setup = mock(SetupSettingsService.class);
@@ -97,8 +103,8 @@ class TestAssistantDecisions
     private final AssistantSettings settings = new AssistantSettings(stored, new ObjectMapper());
     private final AgentTask task = mock(AgentTask.class, withSettings().mockMaker(INLINE));
     private final AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(INLINE));
-    private final AssistantDecisions decisions = new AssistantDecisions(tasks, turns, logs, approvals, picks, mock(LaneAgents.class), textOnly, settings, setup,
-            new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC));
+    private final AssistantDecisions decisions = new AssistantDecisions(tasks, turns, logs, approvals, picks, approvalService, notices, mock(LaneAgents.class), textOnly,
+            settings, setup, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void setUp()
@@ -136,6 +142,49 @@ class TestAssistantDecisions
                 any(), eq(Duration.ofMinutes(2)));
         assertThat(prompt.getValue()).contains("Fix the flaky retry test", "- The fix is merged on main now, so yes, rebase it.", "Push task branch",
                 "moving it from cccccccccccc");
+    }
+
+    @Test
+    void answersAPushTheUsersWordsAskForAndSaysWhy()
+    {
+        reading("{\"pick\":\"ALLOW\",\"answers\":{},\"because\":\"You asked to rebase onto the merged fix.\",\"confident\":true}");
+        ApprovalRequest push = card(TaskPublicationBridge.PUSH_TOOL_NAME, "Push task branch", "Push bbbbbbbbbbbb");
+        RuleAuthorization grant = new RuleAuthorization("decide-for-me", "Decide for me", 1, Optional.of("You asked to rebase onto the merged fix."));
+        when(approvalService.allowUnder(push.id(), grant)).thenReturn(Optional.of(new ApprovalDecision(push.id(), ApprovalDecision.Decision.ALLOW, false,
+                ImmutableMap.of(), NOW, false, Optional.of(grant))));
+
+        decisions.decide(push);
+
+        assertThat(picks.find(push.id().toString()).orElseThrow().acted()).isTrue();
+    }
+
+    @Test
+    void answersOnlyAConfidentAllowOfAPushOrADescriptionEdit()
+    {
+        reading("{\"pick\":\"ALLOW\",\"answers\":{},\"because\":\"You asked for replies to the review.\",\"confident\":true}");
+        decisions.decide(card(TaskPublicationBridge.THREADS_TOOL_NAME, "Reply on task pull request", "Reply to riley"));
+        reading("{\"pick\":\"ALLOW\",\"answers\":{},\"because\":\"You asked to rebase.\",\"confident\":false}");
+        decisions.decide(card(TaskPublicationBridge.PUSH_TOOL_NAME, "Push task branch", "Push bbbbbbbbbbbb"));
+        reading("{\"pick\":\"LEAVE\",\"answers\":{},\"because\":\"You said to wait before pushing.\",\"confident\":true}");
+        decisions.decide(card(TaskPublicationBridge.PUSH_TOOL_NAME, "Push task branch", "Push bbbbbbbbbbbb"));
+
+        verify(approvalService, never()).allowUnder(any(), any());
+        assertThat(picks.saved.values()).hasSize(3).noneMatch(DelegatedPick::acted);
+    }
+
+    @Test
+    void holdsTheAlertOfACardItMayAnswerUntilTheReadEnds()
+    {
+        reading("{\"pick\":\"LEAVE\",\"answers\":{},\"because\":\"You said to wait before pushing.\",\"confident\":true}");
+        ApprovalRequest push = card(TaskPublicationBridge.PUSH_TOOL_NAME, "Push task branch", "Push bbbbbbbbbbbb");
+        decisions.waiting(push);
+        verify(notices).hold(push.id());
+        verify(notices, timeout(5_000)).release(push.id());
+
+        ApprovalRequest question = card(ProviderApprovalRequest.QUESTION_TOOL, "Question", QUESTIONS);
+        decisions.waiting(question);
+        verify(notices, timeout(5_000)).release(question.id());
+        verify(notices, never()).hold(question.id());
     }
 
     @Test

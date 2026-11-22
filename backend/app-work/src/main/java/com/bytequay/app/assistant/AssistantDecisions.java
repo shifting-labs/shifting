@@ -14,6 +14,7 @@
 package com.bytequay.app.assistant;
 
 import com.bytequay.agent.core.AgentApproval;
+import com.bytequay.agent.core.AgentApprovalService;
 import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.AgentEventSource;
@@ -35,11 +36,13 @@ import com.bytequay.agent.spi.TaskPullRequestEditBridge;
 import com.bytequay.agent.spi.TaskPullRequestReplacementBridge;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.agent.runtime.ReviewFixTurns;
+import com.bytequay.app.notices.AppNoticeService;
 import com.bytequay.app.service.ai.TextOnlyHelper;
 import com.bytequay.app.service.settings.SetupSettingsService;
 import com.bytequay.core.domain.DelegatedPick;
 import com.bytequay.core.domain.DelegatedPick.Kind;
 import com.bytequay.core.domain.DelegatedPick.Pick;
+import com.bytequay.core.domain.RuleAuthorization;
 import com.bytequay.core.store.DelegatedPickStore;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -52,10 +55,12 @@ import org.springframework.stereotype.Component;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -67,13 +72,19 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * Reads each card a task's agent raises against what the user asked for in that task, and keeps what the Assistant would decide: allow
- * it, answer it with an offered option, or leave it to the user. The picks are compared with the user's own answers, so each kind of card
- * shows how often the Assistant agrees with the user.
+ * it, answer it with an offered option, or leave it to the user. A push of the task's branch or an edit of its pull request description
+ * that the user's words ask for is allowed for them, under the Decide for me switch they keep on; every other pick is compared with the
+ * user's own answer, so each kind of card shows how often the Assistant agrees with the user.
  */
 @Component
 public class AssistantDecisions
 {
     private static final Logger log = LoggerFactory.getLogger(AssistantDecisions.class);
+    static final String RULE_ID = "decide-for-me";
+    static final String RULE_NAME = "Decide for me";
+    static final long VERSION = 1;
+    // The kinds the Assistant answers itself; the user chose to let it, and the task's own tools recheck the branch or pull request.
+    private static final Set<Kind> ACTS = EnumSet.of(Kind.PUSH, Kind.PR_DESCRIPTION);
     private static final Duration READ_TIME = Duration.ofMinutes(2);
     private static final Duration COMPARED = Duration.ofDays(90);
     private static final int USER_CHARACTERS = 6000;
@@ -97,6 +108,8 @@ public class AssistantDecisions
     private final TaskLogStore logs;
     private final AgentApprovalStore approvals;
     private final DelegatedPickStore picks;
+    private final AgentApprovalService approvalService;
+    private final AppNoticeService notices;
     private final LaneAgents lanes;
     private final TextOnlyHelper textOnly;
     private final AssistantSettings settings;
@@ -105,14 +118,17 @@ public class AssistantDecisions
     private final Clock clock;
     private final ExecutorService executor = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("assistant-decisions-", 0).factory());
 
-    public AssistantDecisions(AgentTaskStore tasks, AgentTurnStore turns, TaskLogStore logs, AgentApprovalStore approvals, DelegatedPickStore picks, LaneAgents lanes,
-            TextOnlyHelper textOnly, AssistantSettings settings, SetupSettingsService setup, ObjectMapper mapper, Clock clock)
+    public AssistantDecisions(AgentTaskStore tasks, AgentTurnStore turns, TaskLogStore logs, AgentApprovalStore approvals, DelegatedPickStore picks,
+            AgentApprovalService approvalService, AppNoticeService notices, LaneAgents lanes, TextOnlyHelper textOnly, AssistantSettings settings, SetupSettingsService setup,
+            ObjectMapper mapper, Clock clock)
     {
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.turns = requireNonNull(turns, "turns is null");
         this.logs = requireNonNull(logs, "logs is null");
         this.approvals = requireNonNull(approvals, "approvals is null");
         this.picks = requireNonNull(picks, "picks is null");
+        this.approvalService = requireNonNull(approvalService, "approvalService is null");
+        this.notices = requireNonNull(notices, "notices is null");
         this.lanes = requireNonNull(lanes, "lanes is null");
         this.textOnly = requireNonNull(textOnly, "textOnly is null");
         this.settings = requireNonNull(settings, "settings is null");
@@ -124,8 +140,12 @@ public class AssistantDecisions
     /** Reads a card that now waits for the user on the Assistant's own thread, so the card is never held up. */
     public void waiting(ApprovalRequest request)
     {
-        if (!setup.preferences().assistantEnabled() || !settings.permissions().decideForMe()) {
+        if (!enabled()) {
             return;
+        }
+        // A card the Assistant may answer raises no alert until the read ends.
+        if (ACTS.contains(kind(request.providerRequest()))) {
+            notices.hold(request.id());
         }
         executor.execute(() -> {
             try {
@@ -133,6 +153,9 @@ public class AssistantDecisions
             }
             catch (RuntimeException failure) {
                 log.warn("Could not read card {} for the user", request.id(), failure);
+            }
+            finally {
+                notices.release(request.id());
             }
         });
     }
@@ -145,8 +168,27 @@ public class AssistantDecisions
             return;
         }
         Read read = read(task.orElseThrow(), turn.orElseThrow(), request);
-        picks.save(new DelegatedPick(request.id().toString(), request.taskId().toString(), kind(request.providerRequest()), read.pick(), read.answers(),
-                read.because(), read.confident(), false, clock.instant()));
+        Kind kind = kind(request.providerRequest());
+        boolean acted = ACTS.contains(kind) && read.pick() == Pick.ALLOW && read.confident() && enabled() && allow(request, read.because());
+        picks.save(new DelegatedPick(request.id().toString(), request.taskId().toString(), kind, read.pick(), read.answers(), read.because(), read.confident(),
+                acted, clock.instant()));
+    }
+
+    private boolean enabled()
+    {
+        return setup.preferences().assistantEnabled() && settings.permissions().decideForMe();
+    }
+
+    private boolean allow(ApprovalRequest request, String because)
+    {
+        try {
+            return approvalService.allowUnder(request.id(), new RuleAuthorization(RULE_ID, RULE_NAME, VERSION, Optional.of(because))).isPresent();
+        }
+        catch (RuntimeException failure) {
+            // The turn ended or the card went away while the Assistant read it; nothing was allowed.
+            log.info("Did not answer card {} for the user: {}", request.id(), failure.getMessage());
+            return false;
+        }
     }
 
     /** For each kind of card the Assistant read, how often its pick matched the user's own answer over the last 90 days. */

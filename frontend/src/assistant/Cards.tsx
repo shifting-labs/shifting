@@ -20,6 +20,7 @@ import {
 import { clock, plural } from '@bytequay/ui/displayText';
 import { relativeTime } from '@bytequay/ui/relativeTime';
 import { latestStep, PendingApprovalCard, type ApprovalDecider, type TaskStep } from '../agents/AgentConversation';
+import { DECIDE_FOR_ME } from '../agents/contracts';
 import { approvalDecisions, approvalQuestions } from '../agents/model';
 import { RUNNING_TASK_TYPES, type RunningTask } from '../agents/runningTaskModel';
 import { TaskTypeIcon } from '../agents/TaskListCards';
@@ -151,6 +152,13 @@ export function ReportEvidence({ report }: { report: { ruleActions: AssistantRul
   return <>
     {[...rules].map(([id, actions]) => {
       const allowed = actions.every(action => action.outcome === 'ALLOWED');
+      // The Assistant's own decisions name what the user asked for, not a rule revision.
+      if (actions[0].ruleId === DECIDE_FOR_ME) {
+        return <details className="assistant-rule-receipt" key={id}>
+          <summary><ShieldCheck size={13} aria-hidden="true" />Decided {actions.length} {actions.length === 1 ? 'card' : 'cards'} for you</summary>
+          <ul>{actions.map((action, index) => <li key={index}>{action.detail}</li>)}</ul>
+        </details>;
+      }
       return <details className="assistant-rule-receipt" key={id}>
         <summary><ShieldCheck size={13} aria-hidden="true" />
           {allowed ? `Allowed ${actions.length} ${actions.length === 1 ? 'request' : 'requests'}` : `${actions.length} rule ${actions.length === 1 ? 'action' : 'actions'}`} under {actions[0].ruleName}

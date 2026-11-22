@@ -125,7 +125,9 @@ class TestSqliteAgentApprovalStore
     {
         for (boolean alreadyResolved : ImmutableList.of(false, true)) {
             AgentApproval pending = approval(TurnId.random(), NOW, ApprovalId.random());
-            RuleAuthorization rule = new RuleAuthorization("rule-1", "Allow GitHub network access", 4);
+            // The Assistant's own allow keeps its reason; a rule's has none.
+            RuleAuthorization rule = alreadyResolved ? new RuleAuthorization("rule-1", "Allow GitHub network access", 4)
+                    : new RuleAuthorization("decide-for-me", "Decide for me", 1, Optional.of("You asked to rebase onto the merged fix."));
             ApprovalDecision allowed = new ApprovalDecision(pending.request().id(), ApprovalDecision.Decision.ALLOW, false,
                     ImmutableMap.of(), NOW.plusSeconds(1), false, Optional.of(rule));
             AgentApproval resolved = pending.resolve(allowed, AgentEventPayload.ApprovalOutcome.ALLOWED);

@@ -165,6 +165,26 @@ class TestDefaultAgentApprovalService
     }
 
     @Test
+    void allowsAWaitingCardOnceUnderTheUsersGrantUnlessTheUserAnsweredFirst()
+    {
+        RuleAuthorization grant = new RuleAuthorization("decide-for-me", "Decide for me", 1, Optional.of("You asked to rebase onto the merged fix."));
+        ApprovalRequest card = networkRequest();
+        CompletableFuture<ApprovalDecision> answer = service.request(card, Duration.ofMinutes(1)).toCompletableFuture();
+
+        assertThat(service.allowUnder(card.id(), grant)).hasValueSatisfying(decision -> assertThat(decision.authorization()).contains(grant));
+        assertThat(answer.join().decision()).isEqualTo(ApprovalDecision.Decision.ALLOW);
+        assertThat(eventService.events.getLast().payload()).isEqualTo(new AgentEventPayload.ApprovalResolved(
+                card.id().toString(), AgentEventPayload.ApprovalOutcome.ALLOWED, false, Optional.of(grant)));
+        assertThat(service.allowUnder(card.id(), grant)).isEmpty();
+
+        ApprovalRequest denied = networkRequest();
+        service.request(denied, Duration.ofMinutes(1));
+        service.resolve(new ResolveApprovalCommand(denied.id(), ApprovalDecision.Decision.DENY, Optional.empty(), false, ImmutableMap.of()));
+        assertThat(service.allowUnder(denied.id(), grant)).isEmpty();
+        assertThat(stores.find(denied.id()).orElseThrow().decision().orElseThrow().decision()).isEqualTo(ApprovalDecision.Decision.DENY);
+    }
+
+    @Test
     void aRuleNeverAnswersAnUntypedRequestAndDoesNotCreateATaskWideGrant()
     {
         authorization.set(Optional.of(new RuleAuthorization("rule-1", "Network", 1)));

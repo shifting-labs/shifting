@@ -13,16 +13,29 @@
  */
 package com.bytequay.core.domain;
 
+import java.util.Optional;
+
+import static com.bytequay.core.domain.Checks.checkOptionalText;
 import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 
-/** The exact user-activated rule revision that authorized one action. */
-public record RuleAuthorization(String ruleId, String ruleName, long ruleVersion)
+/**
+ * The exact user-activated rule revision that authorized one action.
+ *
+ * @param reason why it covered this action, which the Assistant's own decisions for the user give in one sentence
+ */
+public record RuleAuthorization(String ruleId, String ruleName, long ruleVersion, Optional<String> reason)
 {
     public RuleAuthorization
     {
         checkText(ruleId, "ruleId");
         checkText(ruleName, "ruleName");
         checkArgument(ruleVersion >= 0, "ruleVersion is negative");
+        checkOptionalText(reason, "reason");
+    }
+
+    public RuleAuthorization(String ruleId, String ruleName, long ruleVersion)
+    {
+        this(ruleId, ruleName, ruleVersion, Optional.empty());
     }
 }

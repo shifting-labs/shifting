@@ -692,9 +692,14 @@ function ruleRevision(value: unknown, path: string): number {
   return value;
 }
 
+/** The id of the Assistant's own decisions for the user, which the transcript and reports name as decided for you. */
+export const DECIDE_FOR_ME = 'decide-for-me';
+
 export function parseRuleAuthorization(value: unknown, path = 'ruleAuthorization'): RuleAuthorization {
   const source = object(value, path);
-  return { ruleId: text(source.ruleId, `${path}.ruleId`), ruleName: text(source.ruleName, `${path}.ruleName`), ruleVersion: ruleRevision(source.ruleVersion, `${path}.ruleVersion`) };
+  const reason = optionalText(source.reason, `${path}.reason`);
+  return { ruleId: text(source.ruleId, `${path}.ruleId`), ruleName: text(source.ruleName, `${path}.ruleName`), ruleVersion: ruleRevision(source.ruleVersion, `${path}.ruleVersion`),
+    ...reason === null ? {} : { reason } };
 }
 
 export function parseAgentRuleRuns(value: unknown): AgentRuleRunDto[] {

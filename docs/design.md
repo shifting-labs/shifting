@@ -187,8 +187,9 @@ questions visible instead of presenting uncertainty as success.
 
 ### Keep the person in control
 
-Reading and private discussion do not publish anything. GitHub writes need a
-direct user action or an explicitly accepted automation scope. A completed
+Reading and private discussion do not publish anything. GitHub writes need the
+user's click, the user's words, an explicitly accepted automation scope, or a
+decision the user handed to the Assistant. A completed
 agent task does not by itself prove that the user's goal has been achieved.
 
 ### One Assistant, independent work

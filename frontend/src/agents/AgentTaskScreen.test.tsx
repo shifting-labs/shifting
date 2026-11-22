@@ -1642,6 +1642,15 @@ describe('agent task detail', () => {
     expect(markup).not.toContain('Approved once');
   });
 
+  it('names a card the Assistant decided for you, with its reason', () => {
+    const decided = events.map((event): AgentEventEnvelope => event.type === 'approval_resolved'
+      ? { ...event, payload: { ...event.payload, authorization: { ruleId: 'decide-for-me', ruleName: 'Decide for me', ruleVersion: 1,
+        reason: 'You asked to rebase onto the merged fix.' } } } : event);
+    const markup = body({ task: task('t-1', 'OPEN', 'x'), events: decided, connection: 'open' });
+    expect(markup).toContain('Decided for you · You asked to rebase onto the merged fix.');
+    expect(markup).not.toContain('Allowed under');
+  });
+
   it('offers the task-wide allow the design draws, and shows an allow that covered the task', () => {
     const decisions: Array<'ALLOW_ONCE' | 'ALLOW_FOR_TASK' | 'DENY'> = ['ALLOW_ONCE', 'ALLOW_FOR_TASK', 'DENY'];
     const offered = events.map((event) => {

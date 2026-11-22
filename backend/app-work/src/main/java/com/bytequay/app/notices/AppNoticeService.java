@@ -16,6 +16,7 @@ package com.bytequay.app.notices;
 import com.bytequay.agent.core.AgentApproval;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTurn;
+import com.bytequay.agent.core.ApprovalId;
 import com.bytequay.agent.core.ApprovalRequest;
 import com.bytequay.agent.core.DevelopmentTurnOrigin;
 import com.bytequay.agent.core.QueuedAgentInput;
@@ -71,7 +72,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 import static com.bytequay.agent.core.DevelopmentTurnOrigin.Kind.CREATE_DRAFT_PR;
 import static com.bytequay.agent.core.DevelopmentTurnOrigin.Kind.REFINE_SUMMARY;
@@ -105,6 +108,8 @@ public class AppNoticeService
     private final AgentTaskStore tasks;
     private final AgentTurnStore turns;
     private final AgentApprovalStore approvals;
+    // Cards the Assistant is reading for the user: one it then answers never alerts, and one it leaves appears once the read ends.
+    private final Set<ApprovalId> reading = ConcurrentHashMap.newKeySet();
     private final QueuedInputStore queues;
     private final AgentReviewStore reviews;
     private final PullRequestStore pullRequests;
@@ -153,6 +158,18 @@ public class AppNoticeService
         this.ruleWork = requireNonNull(ruleWork, "ruleWork is null");
         this.follows = requireNonNull(follows, "follows is null");
         this.reviewFixes = requireNonNull(reviewFixes, "reviewFixes is null");
+    }
+
+    /** Keeps a waiting card out of the notices while the Assistant reads it for the user. */
+    public void hold(ApprovalId id)
+    {
+        reading.add(id);
+    }
+
+    /** Lets a card the Assistant has read appear again, if it still waits for the user. */
+    public void release(ApprovalId id)
+    {
+        reading.remove(id);
     }
 
     /**
@@ -408,7 +425,8 @@ public class AppNoticeService
                 .filter(review -> task.workspaceId().filter(review.workspaceId()::equals).isPresent())
                 .ifPresent(review -> scopedReviews.put(task.id(), review)));
         candidates.values().removeIf(task -> task.archivedAt().isPresent() || (!task.interactive() && !scopedReviews.containsKey(task.id())));
-        List<ApprovalRequest> requests = approvals.listPending().stream().map(AgentApproval::request).collect(ImmutableList.toImmutableList());
+        List<ApprovalRequest> requests = approvals.listPending().stream().map(AgentApproval::request).filter(request -> !reading.contains(request.id()))
+                .collect(ImmutableList.toImmutableList());
         // A CI repair works in its development task's checkout, whose page answers the repair's cards, so they are that task's notices.
         Map<TaskId, TaskId> repairs = requests.stream().map(ApprovalRequest::taskId).filter(id -> !candidates.containsKey(id)).distinct()
                 .flatMap(id -> tasks.find(id).stream())

@@ -96,6 +96,7 @@ import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.ReviewBridge;
 import com.bytequay.agent.spi.ReviewTool;
 import com.bytequay.agent.spi.SessionAccess;
+import com.bytequay.core.domain.RuleAuthorization;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
@@ -4952,6 +4953,12 @@ class TestDefaultAgentTurnService
 
         @Override
         public ApprovalDecision resolve(ResolveApprovalCommand command)
+        {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<ApprovalDecision> allowUnder(ApprovalId approvalId, RuleAuthorization authorization)
         {
             throw new UnsupportedOperationException();
         }

@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { GoogleStatus } from '@bytequay/google/contracts';
 import { useAgentAvailability } from '../agents/availability';
 import type { VoiceLanguages, VoiceSettings, VoiceState, VoiceSupport, VoiceToggle } from '../dictation/contracts';
@@ -191,8 +191,8 @@ function AssistantPermissionRows({ onError }: { onError: (failure: unknown) => v
       <Toggle label="Assistant can change pull requests" on={value.changePullRequests} disabled={busy}
         onChange={changePullRequests => save({ ...value, changePullRequests })} />
     </SettingsRow>
-    <SettingsRow title="Decide for me" subtitle={<>Reads each card a task stops on against what you asked for, and keeps what it would decide.
-      {agreement(records) === null ? null : <><br />{agreement(records)}</>}</>}>
+    <SettingsRow title="Decide for me" subtitle={<>Answers a push or PR description edit that your messages in the task ask for, and keeps what it
+      would decide for every other card.{decisionLines(records).map(line => <Fragment key={line}><br />{line}</Fragment>)}</>}>
       <Toggle label="Decide for me" on={value.decideForMe} disabled={busy} onChange={decideForMe => save({ ...value, decideForMe })} />
     </SettingsRow>
   </>;
@@ -203,10 +203,15 @@ const DECISION_KINDS: Record<string, string> = {
   COMMAND: 'commands', FILE_CHANGE: 'file changes', OTHER: 'other cards',
 };
 
-/** How often the Assistant's pick matched your own answer, for each kind of card you answered; nothing while there is no answer to compare. */
-export function agreement(records: readonly AssistantDecisionRecordDto[]): string | null {
-  const parts = records.filter(record => record.compared > 0).map(record => `${DECISION_KINDS[record.kind] ?? 'other cards'} ${record.agreed} of ${record.compared}`);
-  return parts.length === 0 ? null : `Agrees with you: ${parts.join(' · ')}`;
+/** What the Assistant answered for you, and how often its pick matched your own answer; a line only for what has happened. */
+export function decisionLines(records: readonly AssistantDecisionRecordDto[]): string[] {
+  const kind = (record: AssistantDecisionRecordDto) => DECISION_KINDS[record.kind] ?? 'other cards';
+  const answered = records.filter(record => record.acted > 0).map(record => `${kind(record)} ${record.acted}`);
+  const compared = records.filter(record => record.compared > 0).map(record => `${kind(record)} ${record.agreed} of ${record.compared}`);
+  return [
+    ...answered.length === 0 ? [] : [`Answered for you: ${answered.join(' · ')}`],
+    ...compared.length === 0 ? [] : [`Agrees with you: ${compared.join(' · ')}`],
+  ];
 }
 
 /** What the Voice card says under its switch: the first check this Mac fails, and the one thing the user can do about it. */

@@ -244,6 +244,28 @@ public final class DefaultAgentApprovalService
     }
 
     @Override
+    public Optional<ApprovalDecision> allowUnder(ApprovalId approvalId, RuleAuthorization authorization)
+    {
+        requireNonNull(approvalId, "approvalId is null");
+        requireNonNull(authorization, "authorization is null");
+        AgentApproval discovered = requireApproval(approvalId);
+        PreparedResolution resolution;
+        synchronized (runtimeRegistry.taskLock(discovered.request().taskId())) {
+            AgentApproval approval = requireApproval(approvalId);
+            // The user's own answer, an expiry or a stopped turn came first; they stand.
+            if (!approval.pending() || !approval.request().providerRequest().availableDecisions().contains(ALLOW_ONCE)) {
+                return Optional.empty();
+            }
+            requireTurnAcceptsDecision(approval);
+            ApprovalDecision decision = new ApprovalDecision(approvalId, ApprovalDecision.Decision.ALLOW, false, ImmutableMap.of(), Instant.now(clock), false,
+                    Optional.of(authorization));
+            resolution = prepareResolution(approval, decision, AgentEventPayload.ApprovalOutcome.ALLOWED);
+        }
+        // An expiry can still record first; then the recorded decision is not this allow.
+        return Optional.of(publishResolution(resolution)).filter(recorded -> recorded.authorization().equals(Optional.of(authorization)));
+    }
+
+    @Override
     public void denyPending(TurnId turnId)
     {
         requireNonNull(turnId, "turnId is null");

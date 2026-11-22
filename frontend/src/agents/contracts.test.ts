@@ -31,6 +31,7 @@ import {
   parseAgentRuleDefinition,
   parseAgentRules,
   parseAgentRuleRuns,
+  parseRuleAuthorization,
   parseAgentSkillInput,
   parseAgentSkills,
   parseAgentTask,
@@ -80,6 +81,12 @@ describe('rule authorization bridge contract', () => {
   const definition = { name: 'Build access', event: 'PERMISSION_REQUESTED', repositories: ['owner/repository'], paths: [], labels: [], authors: [],
     hosts: ['packages.example.test'], operations: ['network-access'], ownedLines: false, action: 'ALLOW', agreement: 'ALLOWED', withinDays: 3, body: 'Allow package reads.' };
   const authorization = { ruleId: 'build', ruleName: 'Build access', ruleVersion: 2 };
+
+  it('keeps the reason the Assistant gives for a card it decided, and none for a rule', () => {
+    expect(parseRuleAuthorization({ ruleId: 'decide-for-me', ruleName: 'Decide for me', ruleVersion: 1, reason: 'You asked to rebase onto the merged fix.' }))
+      .toEqual({ ruleId: 'decide-for-me', ruleName: 'Decide for me', ruleVersion: 1, reason: 'You asked to rebase onto the merged fix.' });
+    expect(parseRuleAuthorization(authorization)).toEqual(authorization);
+  });
 
   it('retains the displayed revision and exact permission scope', () => {
     const rule = { id: 'build', version: 2, text: 'rule', mode: 'AUTO', paused: false, recordSince: '2026-11-01T10:00:00Z', rule: definition,

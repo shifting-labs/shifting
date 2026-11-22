@@ -566,8 +566,9 @@ class AssistantFollowing
 
     private static List<AssistantRuleAction> ruleActions(AgentEventPayload.ApprovalResolved resolved)
     {
+        // The Assistant's own decision for the user says why; a rule's names the request it covered.
         return resolved.authorization().stream().map(rule -> new AssistantRuleAction(rule.ruleId(), rule.ruleName(), rule.ruleVersion(), resolved.outcome().name(),
-                "Permission request " + resolved.approvalId())).collect(toImmutableList());
+                rule.reason().orElse("Permission request " + resolved.approvalId()))).collect(toImmutableList());
     }
 
     private boolean fresh(AssistantAssessment job)

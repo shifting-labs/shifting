@@ -518,6 +518,20 @@ class TestAppNoticeService
     }
 
     @Test
+    void aCardTheAssistantIsReadingRaisesNoNoticeUntilTheReadEnds()
+    {
+        AgentTurn active = turn();
+        show(task, active);
+        approval(active, ImmutableList.of("push_task_branch"), "Push bbbbbbbbbbbb");
+        ApprovalId card = approvals.listPending().getFirst().request().id();
+
+        service.hold(card);
+        assertThat(service.current()).noneMatch(notice -> notice.kind() == AppNotice.Kind.APPROVAL);
+        service.release(card);
+        assertThat(service.current()).singleElement().extracting(AppNotice::kind).isEqualTo(AppNotice.Kind.APPROVAL);
+    }
+
+    @Test
     void followingNeverDelaysAnApprovalQuestionFailureOrRecoveryAlert()
     {
         when(follows.followsTask(task.id().toString())).thenReturn(true);

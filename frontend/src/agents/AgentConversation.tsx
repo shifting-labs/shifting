@@ -41,6 +41,7 @@ import { ImageAttachment } from './ImageAttachment';
 import { renderMarkdown } from './markdown';
 import { DiscussableAnswer, type SelectedPassage } from './discussions/DiscussableAnswer';
 import type { TaskDiscussionDto } from './discussions/contracts';
+import { DECIDE_FOR_ME } from './contracts';
 import { approvalDecisions, approvalQuestions, questionAnswers, type ApprovalQuestion, type PendingMessage } from './model';
 import Composer, { ComposerAttachments } from '../Composer';
 import ComposerModelControls from './ComposerModelControls';
@@ -606,7 +607,9 @@ function ApprovalView({ block, onDecide }: {
   const questions = approvalQuestions(block);
   if (block.outcome !== null) {
     const allowed = block.outcome === 'ALLOWED';
-    const outcome = allowed && block.authorization != null ? `Allowed under ${block.authorization.ruleName}`
+    const outcome = allowed && block.authorization?.ruleId === DECIDE_FOR_ME
+      ? `Decided for you${block.authorization.reason == null ? '' : ` · ${block.authorization.reason}`}`
+      : allowed && block.authorization != null ? `Allowed under ${block.authorization.ruleName}`
       : allowed && questions.length > 0 ? 'Answered'
       : allowed && block.forTask ? 'Allowed for this task'
         : OUTCOME_LABELS[block.outcome] ?? block.outcome;

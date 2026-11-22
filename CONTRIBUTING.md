@@ -625,7 +625,7 @@ lands.
 - Use Electron `WebContentsView`, never `<webview>` or `BrowserView`.
 - Keep `@vitejs/plugin-react` on 4.x while this project uses Vite 5.
 - Use the `react-jsx` TypeScript transform and React function components.
-- Never write to GitHub without an explicit user action.
+- Never write to GitHub without the user's click, the user's words, or a decision the user handed to the Assistant.
 - The backend is a localhost sidecar, not a remotely exposed service.
 - Keep dependencies and abstractions proportionate to the current product.
 

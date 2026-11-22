@@ -84,8 +84,12 @@ Assistant's decisions, which run on their own thread and never hold the card.
 With Decide for me on, one tool-free read on the task's own model compares the
 card with the user's root messages in that task. Turns the application started
 are skipped. The read picks allow, answer with an offered option, or leave, and
-the pick is kept in `delegated_pick` beside the card. Settings compares kept
-picks with the user's own answers for each kind of card.
+the pick is kept in `delegated_pick` beside the card. For a push of the task's
+branch or an edit of its pull request description, a confident allow answers
+the card under the built-in Decide for me authorization, carrying the read's
+one-sentence reason; the transcript and the finish report show it as decided
+for the user. Until such a read ends, the card raises no notice. Settings
+compares kept picks with the user's own answers for each kind of card.
 
 Dictation runs in a bundled Swift helper that Electron main starts per command,
 one dictation at a time; the backend takes no part. The helper records the
@@ -614,7 +618,7 @@ by update time. The first pass reads recent changes and all open requests; later
 passes stop at the last successful refresh cutoff. Each page is saved as it arrives,
 and the checkpoint advances only after discovery completes. Both adapters populate the existing desktop PR projection. GitHub
 workspaces preserve their historical local IDs; GitLab uses the hosted PR ID.
-Remote writes still require direct user action.
+Remote writes follow the same authority rule as GitHub writes.
 
 Workspace request lists read the shared cache without credentials or remote
 verification. Explicit bindings select their account directly; unbound GitHub
@@ -1229,9 +1233,13 @@ opens under its own per-launch address can hand ByteQuay a task brief; Electron
 takes that link instead of loading it and fills the composer of the workspace
 that watches the brief's repository. The user still reads and sends the task.
 
-GitHub writes require a direct user action or an explicitly accepted automation
-scope. Repository content, model output, and a private discussion cannot grant
-that authority. An Assistant action counts as the user's direct action only within
+GitHub writes require the user's click, the user's words, an explicitly accepted
+automation scope, or a decision the user handed to the Assistant. Repository
+content, model output, and a private discussion cannot grant that authority.
+Decide for me is the user's grant, limited to a push of a task's own branch and
+an edit of its own pull request description; its read decides within that grant
+from the user's own messages, and the text it reads never widens it. An
+Assistant action counts as the user's direct action only within
 the bounds above: the user's own words, in the message that asked for it. Preview and execution must remain bound to the accepted target;
 uncertain remote outcomes are reconciled instead of blindly repeated.
 

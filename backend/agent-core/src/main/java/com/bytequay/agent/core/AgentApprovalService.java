@@ -13,8 +13,11 @@
  */
 package com.bytequay.agent.core;
 
+import com.bytequay.core.domain.RuleAuthorization;
+
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 
 /**
@@ -52,6 +55,15 @@ public interface AgentApprovalService
      * @throws AgentConflictException when a different decision was already recorded
      */
     ApprovalDecision resolve(ResolveApprovalCommand command);
+
+    /**
+     * Allows one pending approval once under an authorization the user granted, such as the Assistant deciding for them.
+     *
+     * @return the recorded allow; empty when the approval was already answered or offers no single allow
+     * @throws ApprovalNotFoundException when no such approval exists
+     * @throws AgentConflictException when its turn no longer accepts decisions
+     */
+    Optional<ApprovalDecision> allowUnder(ApprovalId approvalId, RuleAuthorization authorization);
 
     /** Reads current requests independently of the displayed transcript window. */
     List<ApprovalRequest> listPending(TurnId turnId);
