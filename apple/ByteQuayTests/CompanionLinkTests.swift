@@ -116,6 +116,22 @@ struct CompanionLinkTests {
     #expect(await fixture.link.exchange(.request(request), to: fixture.mac.id, answer: UUID(), timeout: .milliseconds(50)) == nil)
   }
 
+  @Test func betweenItsHelloAndTheWelcomeThePhoneSendsAndTakesNothing() async throws {
+    let fixture = try LinkFixture()
+    var received: [LinkMessage] = []
+    fixture.link.onMessage = { _, message in received.append(message) }
+    try fixture.link.received(LinkFrames.encode(.challenge(LinkProtocol.nonce())), on: fixture.channel, from: fixture.mac.id)
+    guard case .hello = fixture.channel.sent.last else { throw LinkError.invalidFrame }
+    let read = try fixture.phone.sign(payload: Data("{}".utf8), purpose: .readInterest)
+    #expect(!fixture.link.send(.interest(read), to: fixture.mac.id))
+    #expect(await fixture.link.exchange(.request(read), to: fixture.mac.id, answer: UUID()) == nil)
+    #expect(fixture.channel.sent.count == 1 && fixture.link.linkedMacs.isEmpty)
+    // TLS took any certificate, so until the welcome nothing the Mac sends is real: a projection now ends the link unread.
+    let projection = try fixture.mac.sign(payload: Data("{}".utf8), purpose: .readProjection)
+    try fixture.link.received(LinkFrames.encode(.projection(projection)), on: fixture.channel, from: fixture.mac.id)
+    #expect(received.isEmpty && fixture.channel.cancelled && fixture.link.linkedMacs.isEmpty)
+  }
+
   @Test func aMacThatSendsWorkBeforeItsWelcomeLosesTheLink() throws {
     let fixture = try LinkFixture()
     let signed = try fixture.mac.sign(payload: Data("{}".utf8), purpose: .readProjection)
