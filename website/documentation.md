@@ -428,11 +428,16 @@ edit its PR description, and your messages in that task already ask for that,
 the Assistant answers the card for you and the task says why. When a task ends
 its turn asking whether to go on with what you asked, such as rebasing onto a
 fix that was merged, the Assistant answers with the agent's option and the task
-goes on; it does this once per request, and choices about how to build
-something still wait for you. For every other
-card it keeps what it would decide, and **Settings → Agents → Features** shows
-how often its pick matched your own answer. Turn it off there to answer every
-card yourself.
+goes on; it does this once per request. Other cards show its pick: an approval
+says what it would allow and why, and a question comes with its answer already
+chosen, so one click agrees. Choices about how to build something, commands and
+file changes are never decided for you.
+
+Each kind of card stands at **Act**, **Suggest** or **Watch** in
+**Settings → Agents → Features**, next to how often its pick matched your own
+answer. After you agree with it five times in a row, the Assistant offers to
+move that kind up a level. **Wrong** on anything it decided moves that kind
+down a level. Turn Decide for me off to answer every card yourself.
 
 Ask what reviewers said, such as "what did sam-r ask for on #58?", and it reads
 the reviews, the inline comments with their replies, and the comments ByteQuay

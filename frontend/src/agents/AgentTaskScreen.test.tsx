@@ -1649,6 +1649,9 @@ describe('agent task detail', () => {
     const markup = body({ task: task('t-1', 'OPEN', 'x'), events: decided, connection: 'open' });
     expect(markup).toContain('Decided for you · You asked to rebase onto the merged fix.');
     expect(markup).not.toContain('Allowed under');
+    expect(markup).toMatch(/<button type="button" class="agt-wrong" title="The Assistant should not have decided this; it asks you next time">Wrong<\/button>/);
+    // Only the Assistant's own answers can be wrong; the user's and a rule's are theirs.
+    expect(body({ task: task('t-1', 'OPEN', 'x'), events, connection: 'open' })).not.toContain('agt-wrong');
   });
 
   it('offers the task-wide allow the design draws, and shows an allow that covered the task', () => {

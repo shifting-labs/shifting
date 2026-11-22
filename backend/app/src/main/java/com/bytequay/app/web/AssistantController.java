@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.web;
 
+import com.bytequay.agent.core.TurnId;
 import com.bytequay.app.activity.GrowthView;
 import com.bytequay.app.activity.Lately;
 import com.bytequay.app.assistant.AssistantDecisions;
@@ -22,6 +23,7 @@ import com.bytequay.app.assistant.AssistantSettings;
 import com.bytequay.app.assistant.AssistantSummary;
 import com.bytequay.app.assistant.AssistantView;
 import com.bytequay.core.domain.AssistantConversation;
+import com.bytequay.core.domain.DelegatedPick;
 import com.google.common.collect.ImmutableList;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -30,10 +32,12 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static com.bytequay.core.domain.Checks.checkOptionalText;
@@ -63,11 +67,38 @@ public class AssistantController
         this.decisions = requireNonNull(decisions, "decisions is null");
     }
 
-    /** How often the Assistant's pick for a task's card matched the user's own answer, for each kind of card it read. */
+    /** Each kind of decision the Assistant reads for the user: its level, and how often its pick matched the user's own answer. */
     @GetMapping("/assistant/decisions")
     public List<AssistantDecisions.KindRecord> decisions()
     {
         return decisions.record();
+    }
+
+    /** The user moved a kind of decision to a level. */
+    @PutMapping("/assistant/decisions/{kind}")
+    public List<AssistantDecisions.KindRecord> moveDecision(@PathVariable String kind, @RequestBody MoveRequest request)
+    {
+        checkArgument(request.level() != null, "level is null");
+        return decisions.move(DelegatedPick.Kind.valueOf(kind), request.level());
+    }
+
+    /** The user said an answer the Assistant gave for them was wrong: a card's, or the question its turn went on with. */
+    @PostMapping("/assistant/decisions/wrong")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void wrongDecision(@RequestBody WrongRequest request)
+    {
+        checkArgument(request.approvalId().isPresent() != request.answerTurnId().isPresent(), "name either the card or the answer's turn");
+        checkOptionalText(request.approvalId(), "approvalId", REF);
+        request.approvalId().ifPresent(decisions::wrong);
+        request.answerTurnId().map(TurnId::valueOf).ifPresent(decisions::wrongAnswer);
+    }
+
+    /** What the Assistant would pick for a card or question that waits on the user, when it suggests that kind. */
+    @GetMapping("/assistant/decisions/suggestion")
+    public Optional<Suggestion> suggestion(@RequestParam String id)
+    {
+        checkText(id, "id", REF);
+        return decisions.suggestion(id).map(pick -> new Suggestion(pick.pick(), pick.answers(), pick.because()));
     }
 
     /** What the user has been doing lately: the summary and their areas, read from stored work only. */
@@ -223,6 +254,19 @@ public class AssistantController
     public record MessageRequest(String conversationId, String text, List<String> visible, Optional<String> onScreen, String key) {}
 
     public record Accepted(String itemId) {}
+
+    public record MoveRequest(AssistantDecisions.Level level) {}
+
+    /**
+     * @param approvalId the card the Assistant allowed
+     * @param answerTurnId the turn that went on with the Assistant's answer to a question
+     */
+    public record WrongRequest(Optional<String> approvalId, Optional<String> answerTurnId) {}
+
+    /**
+     * @param answers the option picked for each question, keyed by the question's text, when the pick answers questions
+     */
+    public record Suggestion(DelegatedPick.Pick pick, Map<String, String> answers, String because) {}
 
     public record RetryRequest(String conversationId) {}
 

@@ -86,6 +86,9 @@ class TestInteractiveAgentHttpContract
         }
         AgentTurn context = AgentTurn.accepted(TurnId.random(), task, "context-build:" + task + ":1", ordinary.settings().orElseThrow(), Instant.EPOCH);
         assertThat(InteractiveAgentHttpContract.turn(context).workflowRequest()).contains("CONTEXT_BUILD");
+        AgentTurn answer = AgentTurn.accepted(TurnId.random(), task, AgentTurn.ASSISTANT_CONTINUATION_PREFIX + TurnId.random(), ordinary.settings().orElseThrow(),
+                Instant.EPOCH);
+        assertThat(InteractiveAgentHttpContract.turn(answer).workflowRequest()).contains("ASSISTANT_CONTINUATION");
         for (String key : ImmutableList.of("context-build:" + TaskId.random() + ":1", "context-build:" + task + ":not-a-sequence", rebaseKey)) {
             AgentTurn unrelated = AgentTurn.accepted(TurnId.random(), task, key, ordinary.settings().orElseThrow(), Instant.EPOCH);
             assertThat(InteractiveAgentHttpContract.turn(unrelated).workflowRequest()).isEmpty();

@@ -1812,6 +1812,22 @@ function registerIpc(): void {
     }, agentHeaders()));
   });
   ipcMain.handle('assistant:decisions', () => backendJson(`${backendBase()}/api/assistant/decisions`, { headers: agentHeaders() }));
+  ipcMain.handle('assistant:decisions:move', (_event, kind: unknown, level: unknown) => {
+    if (typeof kind !== 'string' || !/^[A-Z_]{1,40}$/.test(kind)) throw new Error('Invalid decision kind');
+    if (level !== 'WATCH' && level !== 'SUGGEST' && level !== 'ACT') throw new Error('Invalid decision level');
+    return backendJson(`${backendBase()}/api/assistant/decisions/${kind}`, jsonInit('PUT', { level }, agentHeaders()));
+  });
+  ipcMain.handle('assistant:decisions:wrong', (_event, target: unknown) => {
+    const value = target as Partial<Record<'approvalId' | 'answerTurnId', unknown>> | null;
+    const approvalId = typeof value?.approvalId === 'string' && value.approvalId.length <= 200 ? value.approvalId : undefined;
+    const answerTurnId = typeof value?.answerTurnId === 'string' && value.answerTurnId.length <= 200 ? value.answerTurnId : undefined;
+    if ((approvalId === undefined) === (answerTurnId === undefined)) throw new Error('Name the card or the answer turn');
+    return backendJson(`${backendBase()}/api/assistant/decisions/wrong`, jsonInit('POST', approvalId === undefined ? { answerTurnId } : { approvalId }, agentHeaders()));
+  });
+  ipcMain.handle('assistant:decisions:suggestion', (_event, id: unknown) => {
+    if (typeof id !== 'string' || id === '' || id.length > 200) throw new Error('Invalid decision id');
+    return backendJson(`${backendBase()}/api/assistant/decisions/suggestion?${new URLSearchParams({ id })}`, { headers: agentHeaders() });
+  });
   ipcMain.handle('settings:agenda', () => backendJson(`${backendBase()}/api/settings/agenda`, { headers: agentHeaders() }));
   ipcMain.handle('settings:agenda:save', (_event, schedule: unknown) =>
     backendJson(`${backendBase()}/api/settings/agenda`, jsonInit('PUT', schedule, agentHeaders())));

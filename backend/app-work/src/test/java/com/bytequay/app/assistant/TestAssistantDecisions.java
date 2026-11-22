@@ -44,6 +44,8 @@ import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.TaskPublicationBridge;
 import com.bytequay.app.agent.runtime.LaneAgents;
+import com.bytequay.app.assistant.AssistantDecisions.KindRecord;
+import com.bytequay.app.assistant.AssistantDecisions.Level;
 import com.bytequay.app.notices.AppNoticeService;
 import com.bytequay.app.service.InMemoryAppSettingsStore;
 import com.bytequay.app.service.ai.TextOnlyHelper;
@@ -77,6 +79,7 @@ import static com.bytequay.agent.core.AgentEventPayload.ApprovalOutcome.EXPIRED;
 import static com.bytequay.agent.spi.ProviderApprovalRequest.Decision.ALLOW_ONCE;
 import static com.bytequay.agent.spi.ProviderApprovalRequest.Decision.DENY;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -107,7 +110,7 @@ class TestAssistantDecisions
     private final TextOnlyHelper textOnly = mock(TextOnlyHelper.class);
     private final SetupSettingsService setup = mock(SetupSettingsService.class);
     private final InMemoryAppSettingsStore stored = new InMemoryAppSettingsStore();
-    private final AssistantSettings settings = new AssistantSettings(stored, new ObjectMapper());
+    private final AssistantSettings settings = new AssistantSettings(stored, new ObjectMapper().findAndRegisterModules());
     private final AgentTask task = mock(AgentTask.class, withSettings().mockMaker(INLINE));
     private final AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(INLINE));
     private final AssistantDecisions decisions = new AssistantDecisions(tasks, turns, logs, approvals, picks, approvalService, turnService, notices,
@@ -148,7 +151,7 @@ class TestAssistantDecisions
         decisions.decide(push);
 
         assertThat(picks.find(push.id().toString())).contains(new DelegatedPick(push.id().toString(), TASK.toString(), Kind.PUSH, Pick.ALLOW, ImmutableMap.of(),
-                "You asked to rebase onto the merged fix.", true, false, NOW));
+                "You asked to rebase onto the merged fix.", true, false, false, NOW));
         ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
         verify(textOnly).answer(eq(new AgentLaneId("claude")), eq(Optional.of("sonnet")), eq(Optional.empty()), prompt.capture(), eq(AssistantDecisions.INSTRUCTIONS),
                 any(), eq(Duration.ofMinutes(2)));
@@ -171,7 +174,7 @@ class TestAssistantDecisions
     }
 
     @Test
-    void answersOnlyAConfidentAllowOfAPushOrADescriptionEdit()
+    void actsOnlyOnAConfidentAllowOfAKindAtAct()
     {
         reading("{\"pick\":\"ALLOW\",\"answers\":{},\"because\":\"You asked for replies to the review.\",\"confident\":true}");
         decisions.decide(card(TaskPublicationBridge.THREADS_TOOL_NAME, "Reply on task pull request", "Reply to riley"));
@@ -209,7 +212,7 @@ class TestAssistantDecisions
 
         verify(turnService).answerForUser(TASK, 7L, TURN, "Rebase now", "You asked to make the failing check pass.");
         assertThat(picks.find("question:" + TURN)).contains(new DelegatedPick("question:" + TURN, TASK.toString(), Kind.GO_ON, Pick.ANSWER,
-                ImmutableMap.of(rebase.text(), "Rebase now"), "You asked to make the failing check pass.", true, true, NOW));
+                ImmutableMap.of(rebase.text(), "Rebase now"), "You asked to make the failing check pass.", true, true, false, NOW));
 
         TurnId other = TurnId.random();
         when(turns.find(other)).thenReturn(Optional.of(turn));
@@ -321,8 +324,140 @@ class TestAssistantDecisions
         answered(expired, EXPIRED, ImmutableMap.of());
         answered(left, ALLOWED, ImmutableMap.of());
 
-        assertThat(decisions.record()).containsExactlyInAnyOrder(new AssistantDecisions.KindRecord(Kind.PUSH, 1, 1, 0),
-                new AssistantDecisions.KindRecord(Kind.QUESTION, 1, 0, 0));
+        assertThat(decisions.record()).hasSize(Kind.values().length).contains(new KindRecord(Kind.PUSH, Level.ACT, Level.ACT, 1, 1, 0, 0, false),
+                new KindRecord(Kind.QUESTION, Level.SUGGEST, Level.SUGGEST, 1, 0, 0, 0, false), new KindRecord(Kind.COMMAND, Level.WATCH, Level.SUGGEST, 0, 0, 0, 0, false));
+    }
+
+    @Test
+    void aKindTheUserMovedOnlyDoesWhatItsLevelLets()
+    {
+        reading("{\"pick\":\"ALLOW\",\"answers\":{},\"because\":\"You asked to rebase.\",\"confident\":true}");
+        decisions.move(Kind.PUSH, Level.SUGGEST);
+        ApprovalRequest push = card(TaskPublicationBridge.PUSH_TOOL_NAME, "Push task branch", "Push bbbbbbbbbbbb");
+        decisions.decide(push);
+        verify(approvalService, never()).allowUnder(any(), any());
+        assertThat(decisions.suggestion(push.id().toString())).map(DelegatedPick::because).contains("You asked to rebase.");
+
+        decisions.move(Kind.REVIEW_REPLIES, Level.ACT);
+        ApprovalRequest replies = card(TaskPublicationBridge.THREADS_TOOL_NAME, "Reply on task pull request", "Reply to riley");
+        RuleAuthorization grant = new RuleAuthorization("decide-for-me", "Decide for me", 1, Optional.of("You asked to rebase."));
+        when(approvalService.allowUnder(replies.id(), grant)).thenReturn(Optional.of(new ApprovalDecision(replies.id(), ApprovalDecision.Decision.ALLOW, false,
+                ImmutableMap.of(), NOW, false, Optional.of(grant))));
+        decisions.decide(replies);
+        assertThat(picks.find(replies.id().toString()).orElseThrow().acted()).isTrue();
+        assertThat(decisions.suggestion(replies.id().toString())).isEmpty();
+
+        decisions.move(Kind.GO_ON, Level.SUGGEST);
+        reading("{\"pick\":\"ANSWER\",\"answer\":\"Rebase now\",\"goOn\":true,\"because\":\"You asked to make the check pass.\",\"confident\":true}");
+        decisions.answer(TASK, TURN, new DevelopmentQuestion("Rebase onto main now?", ImmutableList.of("Rebase now", "Wait")));
+        verify(turnService, never()).answerForUser(any(), anyLong(), any(), any(), any());
+        assertThat(decisions.suggestion("question:" + TURN)).isPresent();
+
+        assertThatThrownBy(() -> decisions.move(Kind.COMMAND, Level.ACT)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> decisions.move(Kind.CHOICE, Level.ACT)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void suggestsOnlyAPickTheUserLetsItShow()
+    {
+        picks.save(pick("watched", Kind.COMMAND, Pick.ALLOW, ImmutableMap.of(), false, NOW));
+        picks.save(pick("left", Kind.PUSH, Pick.LEAVE, ImmutableMap.of(), false, NOW));
+        picks.save(pick("done", Kind.PUSH, Pick.ALLOW, ImmutableMap.of(), true, NOW));
+        picks.save(pick("asked", Kind.QUESTION, Pick.ANSWER, ImmutableMap.of("Which test should change?", "Keep both"), false, NOW));
+
+        assertThat(decisions.suggestion("watched")).isEmpty();
+        assertThat(decisions.suggestion("left")).isEmpty();
+        assertThat(decisions.suggestion("done")).isEmpty();
+        assertThat(decisions.suggestion("asked")).map(DelegatedPick::answers).contains(ImmutableMap.of("Which test should change?", "Keep both"));
+
+        settings.save(new AssistantPermissions(false, false, false, false, true, false));
+        assertThat(decisions.suggestion("asked")).isEmpty();
+    }
+
+    @Test
+    void fiveAgreeingAnswersSinceTheLastMoveOfferToMoveAKindUp()
+    {
+        for (int index = 0; index < AssistantDecisions.READY_IN_ROW; index++) {
+            ApprovalRequest replies = card(TaskPublicationBridge.THREADS_TOOL_NAME, "Reply on task pull request", "Reply to riley");
+            picks.save(pick(replies.id().toString(), Kind.REVIEW_REPLIES, Pick.ALLOW, ImmutableMap.of(), false, NOW.minusSeconds(60 - index)));
+            answered(replies, ALLOWED, ImmutableMap.of());
+        }
+        assertThat(decisions.offers()).containsExactly(new AssistantDecisions.Offer(Kind.REVIEW_REPLIES, Level.ACT, Instant.EPOCH, NOW.minusSeconds(56)));
+        assertThat(decisions.record()).filteredOn(record -> record.kind() == Kind.REVIEW_REPLIES).singleElement().satisfies(record -> {
+            assertThat(record.ready()).isTrue();
+            assertThat(record.agreed()).isEqualTo(5);
+        });
+
+        settings.save(new AssistantPermissions(false, false, false, false, true, false));
+        assertThat(decisions.offers()).isEmpty();
+        settings.save(AssistantPermissions.DEFAULT);
+
+        // Keeping the kind where it is counts as a move, so the same answers offer nothing again.
+        decisions.move(Kind.REVIEW_REPLIES, Level.SUGGEST);
+        assertThat(decisions.offers()).isEmpty();
+
+        ApprovalRequest differed = card(TaskPublicationBridge.THREADS_TOOL_NAME, "Reply on task pull request", "Reply to riley");
+        picks.save(pick(differed.id().toString(), Kind.REVIEW_REPLIES, Pick.ALLOW, ImmutableMap.of(), false, NOW.plusSeconds(1)));
+        answered(differed, AgentEventPayload.ApprovalOutcome.DENIED, ImmutableMap.of());
+        assertThat(decisions.record()).filteredOn(record -> record.kind() == Kind.REVIEW_REPLIES).singleElement().satisfies(record -> {
+            assertThat(record.compared()).isEqualTo(6);
+            assertThat(record.ready()).isFalse();
+        });
+    }
+
+    @Test
+    void markingAnAnswerWrongMovesItsKindDownOnce()
+    {
+        picks.save(pick("pushed", Kind.PUSH, Pick.ALLOW, ImmutableMap.of(), true, NOW.minusSeconds(60)));
+        decisions.wrong("pushed");
+        decisions.wrong("pushed");
+        assertThat(picks.find("pushed").orElseThrow().wrong()).isTrue();
+        assertThat(decisions.level(Kind.PUSH)).isEqualTo(Level.SUGGEST);
+        assertThat(decisions.record()).filteredOn(record -> record.kind() == Kind.PUSH).singleElement().satisfies(record -> {
+            assertThat(record.acted()).isEqualTo(1);
+            assertThat(record.wrong()).isEqualTo(1);
+        });
+
+        TurnId answer = TurnId.random();
+        AgentTurn went = mock(AgentTurn.class, withSettings().mockMaker(INLINE));
+        when(went.idempotencyKey()).thenReturn(AgentTurn.ASSISTANT_CONTINUATION_PREFIX + TURN);
+        when(turns.find(answer)).thenReturn(Optional.of(went));
+        picks.save(pick("question:" + TURN, Kind.GO_ON, Pick.ANSWER, ImmutableMap.of("Rebase now?", "Rebase now"), true, NOW.minusSeconds(30)));
+        decisions.wrongAnswer(answer);
+        assertThat(decisions.level(Kind.GO_ON)).isEqualTo(Level.SUGGEST);
+
+        picks.save(pick("asked", Kind.QUESTION, Pick.ANSWER, ImmutableMap.of("Which test should change?", "Keep both"), false, NOW));
+        assertThatThrownBy(() -> decisions.wrong("asked")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> decisions.wrongAnswer(TURN)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void comparesAQuestionPickWithTheUsersReplyWhenItIsAnOfferedOption()
+    {
+        when(turn.createdAt()).thenReturn(NOW.minusSeconds(120));
+        when(turn.developmentResult()).thenReturn(Optional.of(new DevelopmentResultReport(false, Optional.empty(), Optional.empty(), ImmutableList.of(),
+                Optional.of(new DevelopmentQuestion("Keep the old parser or replace it?", ImmutableList.of("Keep it", "Replace it"))))));
+        AgentTurn reply = mock(AgentTurn.class, withSettings().mockMaker(INLINE));
+        TurnId replyTurn = TurnId.random();
+        when(reply.id()).thenReturn(replyTurn);
+        when(reply.createdAt()).thenReturn(NOW.minusSeconds(60));
+        when(reply.developmentOrigin()).thenReturn(Optional.empty());
+        when(reply.idempotencyKey()).thenReturn("user-reply");
+        when(turns.list(TASK)).thenReturn(ImmutableList.of(reply, turn));
+        when(logs.readHistory(any(), any(), any())).thenReturn(new AgentHistoryPage(ImmutableList.of(
+                event(1, Optional.of(replyTurn), new AgentEventPayload.UserMessage("Replace it.", ImmutableList.of(), AgentEventPayload.DeliveryKind.TURN))),
+                OptionalLong.empty(), OptionalLong.empty(), 1));
+        picks.save(pick("question:" + TURN, Kind.CHOICE, Pick.ANSWER, ImmutableMap.of("Keep the old parser or replace it?", "Keep it"), false, NOW.minusSeconds(90)));
+
+        assertThat(decisions.record()).filteredOn(record -> record.kind() == Kind.CHOICE).singleElement().satisfies(record -> {
+            assertThat(record.compared()).isEqualTo(1);
+            assertThat(record.agreed()).isZero();
+        });
+
+        when(logs.readHistory(any(), any(), any())).thenReturn(new AgentHistoryPage(ImmutableList.of(
+                event(1, Optional.of(replyTurn), new AgentEventPayload.UserMessage("Do whichever is smaller", ImmutableList.of(), AgentEventPayload.DeliveryKind.TURN))),
+                OptionalLong.empty(), OptionalLong.empty(), 1));
+        assertThat(decisions.record()).filteredOn(record -> record.kind() == Kind.CHOICE).singleElement().satisfies(record -> assertThat(record.compared()).isZero());
     }
 
     private void reading(String answer)
@@ -339,7 +474,12 @@ class TestAssistantDecisions
 
     private static DelegatedPick pick(ApprovalRequest request, Kind kind, Pick pick, Map<String, String> answers)
     {
-        return new DelegatedPick(request.id().toString(), TASK.toString(), kind, pick, answers, "You asked for it.", true, false, NOW.minusSeconds(60));
+        return pick(request.id().toString(), kind, pick, answers, false, NOW.minusSeconds(60));
+    }
+
+    private static DelegatedPick pick(String id, Kind kind, Pick pick, Map<String, String> answers, boolean acted, Instant at)
+    {
+        return new DelegatedPick(id, TASK.toString(), kind, pick, answers, "You asked for it.", true, acted, false, at);
     }
 
     private static ApprovalRequest card(String tool, String title, String detail)

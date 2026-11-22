@@ -17,7 +17,7 @@ import { expect, it } from 'vitest';
 import { TurnView } from './AgentConversation';
 import { parseAgentTurn } from './contracts';
 import contracts from './fixtures/agent-contracts-v1.json';
-import { workflowRequest } from './WorkflowRequest';
+import { assistantAnswer, workflowRequest } from './WorkflowRequest';
 import type { AgentTurnDto } from '../types';
 import type { TranscriptTurn } from './transcript';
 
@@ -61,4 +61,23 @@ it('keeps unknown helper prompts readable and rejects unknown workflow kinds', (
   expect(workflowRequest({ ...base, workflowRequest: 'CONTEXT_BUILD' }, 'A new helper request')).toBeNull();
   expect(parseAgentTurn(contracts.turn).workflowRequest).toBeNull();
   expect(() => parseAgentTurn({ ...contracts.turn, workflowRequest: 'USER' })).toThrow();
+});
+
+it('shows the answer the Assistant sent for the user as its own row, with a way to mark it wrong', () => {
+  const prompt = ['ByteQuay · Decided for the user: Rebase now', 'Your question: The fix is merged on main. Rebase onto it now?',
+    'The user handed this decision to ByteQuay\'s Assistant, which answered it from the user\'s own requests in this task: You asked to make the check pass.',
+    'Go on with that answer only.'].join('\n');
+  const durable = parseAgentTurn({ ...contracts.turn, workflowRequest: 'ASSISTANT_CONTINUATION' });
+  expect(assistantAnswer(durable, prompt)).toEqual({ answer: 'Rebase now', because: 'You asked to make the check pass.' });
+  const html = render(durable, [{ id: 'answer', text: prompt, attachments: [], delivery: 'TURN', at: '' }]);
+  expect(html).toContain('class="agt-instruction__action">Decided for you<');
+  expect(html).toContain('Rebase now · You asked to make the check pass.');
+  expect(html).toContain('>Wrong</span>');
+  expect(html).not.toContain('agt-user__bubble');
+
+  // A typed lookalike, or another continuation of the Assistant's, stays a message.
+  expect(assistantAnswer(base, prompt)).toBeNull();
+  expect(assistantAnswer(durable, 'ByteQuay · Complete the original request')).toBeNull();
+  expect(render(durable, [{ id: 'other', text: 'ByteQuay · Complete the original request', attachments: [], delivery: 'TURN', at: '' }]))
+    .toContain('agt-user__bubble');
 });

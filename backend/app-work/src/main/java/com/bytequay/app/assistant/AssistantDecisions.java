@@ -61,9 +61,12 @@ import org.springframework.stereotype.Component;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Arrays;
 import java.util.EnumMap;
-import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -75,15 +78,18 @@ import static com.bytequay.agent.core.AgentEventPayload.ApprovalOutcome.ALLOWED;
 import static com.bytequay.agent.core.AgentEventPayload.ApprovalOutcome.DENIED;
 import static com.bytequay.app.utils.ContextText.clip;
 import static com.bytequay.app.utils.ContextText.unfence;
+import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
+import static java.util.Comparator.comparing;
 import static java.util.Objects.requireNonNull;
+import static java.util.stream.Collectors.groupingBy;
 
 /**
  * Reads each card a task's agent raises against what the user asked for in that task, and keeps what the Assistant would decide: allow
- * it, answer it with an offered option, or leave it to the user. A push of the task's branch or an edit of its pull request description
- * that the user's words ask for is allowed for them, under the Decide for me switch they keep on, and so is the answer to a question a turn
- * ended with that only asks whether to go on with the user's own request; every other pick is compared with the user's own answer, so
- * each kind of card shows how often the Assistant agrees with the user.
+ * it, answer it with an offered option, or leave it to the user. Each kind of decision stands at a level the user controls: at Act a
+ * confident pick is carried out for them, under the Decide for me switch they keep on; at Suggest the pick shows on the card; at Watch
+ * it is only kept. Every pick the user answered themselves is compared with their answer, and five agreeing answers in a row since they
+ * last moved a kind offer to move it up; an answer the user marks wrong moves its kind down.
  */
 @Component
 public class AssistantDecisions
@@ -92,9 +98,8 @@ public class AssistantDecisions
     static final String RULE_ID = "decide-for-me";
     static final String RULE_NAME = "Decide for me";
     static final long VERSION = 1;
-    // The kinds the Assistant answers itself; the user chose to let it, and the task's own tools recheck the branch or pull request.
-    private static final Set<Kind> ACTS = EnumSet.of(Kind.PUSH, Kind.PR_DESCRIPTION);
-    private static final String QUESTION = "question:";
+    static final String QUESTION = "question:";
+    public static final int READY_IN_ROW = 5;
     private static final Duration READ_TIME = Duration.ofMinutes(2);
     private static final Duration COMPARED = Duration.ofDays(90);
     private static final int USER_CHARACTERS = 6000;
@@ -170,7 +175,7 @@ public class AssistantDecisions
             return;
         }
         // A card the Assistant may answer raises no alert until the read ends.
-        if (ACTS.contains(kind(request.providerRequest()))) {
+        if (level(kind(request.providerRequest())) == Level.ACT) {
             notices.hold(request.id());
         }
         executor.execute(() -> {
@@ -195,9 +200,9 @@ public class AssistantDecisions
         }
         Read read = read(task.orElseThrow(), turn.orElseThrow(), request);
         Kind kind = kind(request.providerRequest());
-        boolean acted = ACTS.contains(kind) && read.pick() == Pick.ALLOW && read.confident() && enabled() && allow(request, read.because());
+        boolean acted = level(kind) == Level.ACT && read.pick() == Pick.ALLOW && read.confident() && enabled() && allow(request, read.because());
         picks.save(new DelegatedPick(request.id().toString(), request.taskId().toString(), kind, read.pick(), read.answers(), read.because(), read.confident(),
-                acted, clock.instant()));
+                acted, false, clock.instant()));
     }
 
     /** Reads a question one of the user's own turns ended with on the Assistant's own thread, holding its alert until the read ends. */
@@ -242,10 +247,10 @@ public class AssistantDecisions
         QuestionRead read = parseQuestion(ask(task.orElseThrow(), turn.orElseThrow(), prompt.toString(), QUESTION_INSTRUCTIONS, "The Assistant could not read the question"),
                 question);
         Kind kind = read.goOn() ? Kind.GO_ON : Kind.CHOICE;
-        boolean acted = kind == Kind.GO_ON && read.answer().isPresent() && read.confident() && enabled() && goOn(taskId, turnId, read);
+        boolean acted = kind == Kind.GO_ON && level(kind) == Level.ACT && read.answer().isPresent() && read.confident() && enabled() && goOn(taskId, turnId, read);
         picks.save(new DelegatedPick(QUESTION + turnId, taskId.toString(), kind, read.answer().isPresent() ? Pick.ANSWER : Pick.LEAVE,
                 read.answer().map(chosen -> ImmutableMap.of(question.text(), chosen)).orElse(ImmutableMap.of()), read.because(), read.confident(), acted,
-                clock.instant()));
+                false, clock.instant()));
     }
 
     private boolean goOn(TaskId taskId, TurnId turnId, QuestionRead read)
@@ -278,41 +283,225 @@ public class AssistantDecisions
         }
     }
 
-    /** For each kind of card the Assistant read, how often its pick matched the user's own answer over the last 90 days. */
+    /** The Assistant's pick for a card or question that waits on the user, while the user lets it suggest that kind. */
+    public Optional<DelegatedPick> suggestion(String id)
+    {
+        return enabled() ? picks.find(id).filter(pick -> !pick.acted() && pick.pick() != Pick.LEAVE && level(pick.kind()) != Level.WATCH) : Optional.empty();
+    }
+
+    /** Puts a kind of decision at a level the user chose; only answers after this count toward moving it up again. */
+    public List<KindRecord> move(Kind kind, Level level)
+    {
+        checkArgument(level.compareTo(cap(kind)) <= 0, "%s stops at %s", kind, cap(kind));
+        settings.saveMove(kind, new Move(level, clock.instant()));
+        return record();
+    }
+
+    /** Marks an answer the Assistant gave for the user as wrong, once, and moves its kind one step down. */
+    public void wrong(String id)
+    {
+        DelegatedPick pick = picks.find(id).filter(DelegatedPick::acted).orElseThrow(() -> new IllegalArgumentException("The Assistant answered nothing for " + id));
+        if (pick.wrong()) {
+            return;
+        }
+        picks.save(new DelegatedPick(pick.approvalId(), pick.taskId(), pick.kind(), pick.pick(), pick.answers(), pick.because(), pick.confident(), true, true,
+                pick.at()));
+        Level level = level(pick.kind());
+        if (level != Level.WATCH) {
+            settings.saveMove(pick.kind(), new Move(Level.values()[level.ordinal() - 1], clock.instant()));
+        }
+    }
+
+    /** Marks wrong the answer the Assistant sent as {@code turnId}, the turn that went on with it. */
+    public void wrongAnswer(TurnId turnId)
+    {
+        String key = turns.find(turnId).map(AgentTurn::idempotencyKey).filter(found -> found.startsWith(AgentTurn.ASSISTANT_CONTINUATION_PREFIX))
+                .orElseThrow(() -> new IllegalArgumentException("Turn " + turnId + " is not an answer the Assistant sent"));
+        wrong(QUESTION + key.substring(AgentTurn.ASSISTANT_CONTINUATION_PREFIX.length()));
+    }
+
+    /** Each kind of decision: its level, and how often the Assistant's pick matched the user's own answer over the last 90 days. */
     public List<KindRecord> record()
     {
-        Map<Kind, int[]> counts = new EnumMap<>(Kind.class);
-        for (DelegatedPick pick : picks.listAfter(clock.instant().minus(COMPARED))) {
-            int[] count = counts.computeIfAbsent(pick.kind(), ignored -> new int[3]);
-            if (pick.acted()) {
-                count[2]++;
-                continue;
-            }
-            // ponytail: a question a turn ended with has no card to compare; the user's reply is free text, compared in a later slice.
-            if (pick.pick() == Pick.LEAVE || pick.approvalId().startsWith(QUESTION)) {
-                continue;
-            }
-            // Only the user's own answer counts: not an expiry, a stopped turn, or a rule's allow.
-            approvals.find(ApprovalId.valueOf(pick.approvalId()))
-                    .filter(approval -> approval.outcome().filter(outcome -> outcome == ALLOWED || outcome == DENIED).isPresent())
-                    .flatMap(AgentApproval::decision)
-                    .filter(decision -> decision.authorization().isEmpty())
-                    .ifPresent(decision -> {
-                        count[0]++;
-                        if (agrees(pick, decision)) {
-                            count[1]++;
-                        }
-                    });
+        return standings(true).stream().map(Standing::record).toList();
+    }
+
+    /** The kinds the user answered as the Assistant picked the last five times since they last moved them, which can still move up. */
+    public List<Offer> offers()
+    {
+        if (!enabled()) {
+            return List.of();
         }
-        return counts.entrySet().stream().map(entry -> new KindRecord(entry.getKey(), entry.getValue()[0], entry.getValue()[1], entry.getValue()[2])).toList();
+        // ponytail: a question's reply is read from its task's history, too slow for every notice read; no question kind starts below its top.
+        return standings(false).stream().filter(standing -> standing.record().ready())
+                .map(standing -> new Offer(standing.record().kind(), Level.values()[standing.record().level().ordinal() + 1], standing.since(), standing.latest()))
+                .toList();
+    }
+
+    private List<Standing> standings(boolean questions)
+    {
+        Map<Kind, Move> moves = settings.moves();
+        List<DelegatedPick> recent = picks.listAfter(clock.instant().minus(COMPARED));
+        Map<String, Boolean> replies = questions ? replies(recent) : Map.of();
+        Map<Kind, Tally> tallies = new EnumMap<>(Kind.class);
+        for (DelegatedPick pick : recent) {
+            Optional<Boolean> agreed = pick.acted() || pick.pick() == Pick.LEAVE ? Optional.empty()
+                    : pick.approvalId().startsWith(QUESTION) ? Optional.ofNullable(replies.get(pick.approvalId())) : answered(pick);
+            tallies.computeIfAbsent(pick.kind(), ignored -> new Tally()).add(pick, agreed, since(moves, pick.kind()));
+        }
+        return Arrays.stream(Kind.values()).map(kind -> {
+            Tally tally = tallies.getOrDefault(kind, new Tally());
+            Level level = level(kind, moves);
+            boolean ready = tally.inRow >= READY_IN_ROW && level.compareTo(cap(kind)) < 0;
+            return new Standing(new KindRecord(kind, level, cap(kind), tally.compared, tally.agreed, tally.acted, tally.wrong, ready), since(moves, kind), tally.latest);
+        }).toList();
+    }
+
+    // Only the user's own answer counts: not an expiry, a stopped turn, or a rule's allow.
+    private Optional<Boolean> answered(DelegatedPick pick)
+    {
+        return approvals.find(ApprovalId.valueOf(pick.approvalId()))
+                .filter(approval -> approval.outcome().filter(outcome -> outcome == ALLOWED || outcome == DENIED).isPresent())
+                .flatMap(AgentApproval::decision)
+                .filter(decision -> decision.authorization().isEmpty())
+                .map(decision -> agrees(pick, decision));
+    }
+
+    // The user's reply to a question a turn ended with counts when it is one of the offered options, as the question's card sends it.
+    private Map<String, Boolean> replies(List<DelegatedPick> recent)
+    {
+        Map<String, Boolean> replies = new HashMap<>();
+        recent.stream().filter(pick -> pick.approvalId().startsWith(QUESTION) && !pick.acted() && pick.pick() == Pick.ANSWER).collect(groupingBy(DelegatedPick::taskId))
+                .forEach((taskId, asked) -> {
+                    List<AgentTurn> all = turns.list(TaskId.valueOf(taskId)).stream().sorted(comparing(AgentTurn::createdAt)).toList();
+                    Map<TurnId, String> said = said(TaskId.valueOf(taskId));
+                    for (DelegatedPick pick : asked) {
+                        TurnId askedId = TurnId.valueOf(pick.approvalId().substring(QUESTION.length()));
+                        List<String> options = all.stream().filter(turn -> turn.id().equals(askedId)).findFirst().flatMap(AgentTurn::developmentResult)
+                                .flatMap(DevelopmentResultReport::question).map(DevelopmentQuestion::options).orElse(List.of());
+                        all.stream().dropWhile(turn -> !turn.id().equals(askedId)).skip(1).filter(turn -> !startedByByteQuay(turn)).findFirst()
+                                .map(turn -> said.get(turn.id())).map(AssistantDecisions::plain)
+                                .filter(reply -> options.stream().map(AssistantDecisions::plain).anyMatch(reply::equals))
+                                .ifPresent(reply -> replies.put(pick.approvalId(), reply.equals(plain(pick.answers().values().iterator().next()))));
+                    }
+                });
+        return replies;
+    }
+
+    // ponytail: the latest history page only, up to 1000 events; a reply older than that is not compared.
+    private Map<TurnId, String> said(TaskId taskId)
+    {
+        Map<TurnId, String> said = new HashMap<>();
+        for (AgentEventEnvelope event : logs.readHistory(taskId, OptionalLong.empty(), OptionalLong.empty()).events()) {
+            if (event.source().equals(AgentEventSource.root()) && event.payload() instanceof AgentEventPayload.UserMessage message) {
+                event.turnId().ifPresent(turn -> said.putIfAbsent(turn, message.text()));
+            }
+        }
+        return said;
+    }
+
+    private static String plain(String text)
+    {
+        return text.strip().replaceAll("[.!]+$", "").toLowerCase(Locale.ROOT);
+    }
+
+    private static Instant since(Map<Kind, Move> moves, Kind kind)
+    {
+        return Optional.ofNullable(moves.get(kind)).map(Move::at).orElse(Instant.EPOCH);
+    }
+
+    Level level(Kind kind)
+    {
+        return level(kind, settings.moves());
+    }
+
+    private static Level level(Kind kind, Map<Kind, Move> moves)
+    {
+        Level level = Optional.ofNullable(moves.get(kind)).map(Move::level).orElse(start(kind));
+        return level.compareTo(cap(kind)) <= 0 ? level : cap(kind);
+    }
+
+    static Level start(Kind kind)
+    {
+        return switch (kind) {
+            case PUSH, PR_DESCRIPTION, GO_ON -> Level.ACT;
+            case REVIEW_REPLIES, CLOSE, REPLACE, QUESTION, CHOICE -> Level.SUGGEST;
+            case COMMAND, FILE_CHANGE, OTHER -> Level.WATCH;
+        };
+    }
+
+    // The Assistant acts only where the task's own tools recheck the branch or pull request, or by answering a question to go on. Moving a
+    // task's pull request, answering a choice, and allowing commands or file changes stay the user's.
+    static Level cap(Kind kind)
+    {
+        return switch (kind) {
+            case PUSH, PR_DESCRIPTION, REVIEW_REPLIES, CLOSE, GO_ON -> Level.ACT;
+            case REPLACE, QUESTION, CHOICE, COMMAND, FILE_CHANGE, OTHER -> Level.SUGGEST;
+        };
+    }
+
+    /** How far the user lets the Assistant go with one kind of decision: keep its pick, show it on the card, or carry it out. */
+    public enum Level
+    {
+        WATCH,
+        SUGGEST,
+        ACT
+    }
+
+    /** Where the user last put a kind of decision, and when. */
+    public record Move(Level level, Instant at)
+    {
+        public Move
+        {
+            requireNonNull(level, "level is null");
+            requireNonNull(at, "at is null");
+        }
     }
 
     /**
-     * @param compared the cards the Assistant made a pick for that the user then answered themselves
+     * @param cap the furthest the user can move this kind
+     * @param compared the picks the user then answered themselves
      * @param agreed how many of those the user answered as the Assistant picked
-     * @param acted the cards the Assistant answered itself
+     * @param acted the decisions the Assistant carried out itself
+     * @param wrong how many of those the user marked wrong
+     * @param ready whether the user's last five answers since they last moved this kind agreed, and it can move up
      */
-    public record KindRecord(Kind kind, int compared, int agreed, int acted) {}
+    public record KindRecord(Kind kind, Level level, Level cap, int compared, int agreed, int acted, int wrong, boolean ready) {}
+
+    /**
+     * @param since when the user last moved this kind, or the epoch when they never did
+     * @param latest the latest pick counted toward the offer
+     */
+    public record Offer(Kind kind, Level next, Instant since, Instant latest) {}
+
+    private record Standing(KindRecord record, Instant since, Instant latest) {}
+
+    private static final class Tally
+    {
+        private int compared;
+        private int agreed;
+        private int acted;
+        private int wrong;
+        private int inRow;
+        private Instant latest = Instant.EPOCH;
+
+        void add(DelegatedPick pick, Optional<Boolean> agrees, Instant since)
+        {
+            if (pick.acted()) {
+                acted++;
+                wrong += pick.wrong() ? 1 : 0;
+                return;
+            }
+            agrees.ifPresent(agree -> {
+                compared++;
+                agreed += agree ? 1 : 0;
+                if (pick.at().isAfter(since)) {
+                    inRow = agree ? inRow + 1 : 0;
+                    latest = pick.at();
+                }
+            });
+        }
+    }
 
     static Kind kind(ProviderApprovalRequest card)
     {

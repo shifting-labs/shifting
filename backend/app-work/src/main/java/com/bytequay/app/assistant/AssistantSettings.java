@@ -13,8 +13,12 @@
  */
 package com.bytequay.app.assistant;
 
+import com.bytequay.app.assistant.AssistantDecisions.Level;
+import com.bytequay.app.assistant.AssistantDecisions.Move;
+import com.bytequay.core.domain.DelegatedPick.Kind;
 import com.bytequay.core.store.AppSettingsStore;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -22,6 +26,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.Map;
+
+import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static java.util.Objects.requireNonNull;
 
 /** The assistant's switches in Settings → Agents → Features. */
@@ -30,6 +40,8 @@ public class AssistantSettings
 {
     private static final Logger log = LoggerFactory.getLogger(AssistantSettings.class);
     private static final String KEY = "assistant.permissions";
+    private static final String MOVES = "assistant.decide-for-me.moves";
+    private static final TypeReference<Map<Kind, Move>> MOVES_TYPE = new TypeReference<>() {};
     private static final AssistantPermissions OFF = new AssistantPermissions(false, false, false, false, false, false);
 
     private final AppSettingsStore settings;
@@ -73,5 +85,35 @@ public class AssistantSettings
             throw new IllegalStateException("Could not save the assistant permissions", impossible);
         }
         return permissions;
+    }
+
+    /** Where the user last moved each kind of decision; a kind they never moved is missing and stays at its start. */
+    public Map<Kind, Move> moves()
+    {
+        return settings.get(MOVES).map(value -> {
+            try {
+                return Map.copyOf(mapper.readValue(value, MOVES_TYPE));
+            }
+            catch (JsonProcessingException unreadable) {
+                // Unreadable moves put every kind back to watching, which is the safe way for them to fail.
+                log.warn("Ignoring unreadable Decide for me moves: {}", unreadable.getMessage());
+                return Arrays.stream(Kind.values()).collect(toImmutableMap(kind -> kind, kind -> new Move(Level.WATCH, Instant.EPOCH)));
+            }
+        }).orElse(Map.of());
+    }
+
+    public void saveMove(Kind kind, Move move)
+    {
+        requireNonNull(kind, "kind is null");
+        requireNonNull(move, "move is null");
+        Map<Kind, Move> moves = new EnumMap<>(Kind.class);
+        moves.putAll(moves());
+        moves.put(kind, move);
+        try {
+            settings.put(MOVES, mapper.writeValueAsString(moves));
+        }
+        catch (JsonProcessingException impossible) {
+            throw new IllegalStateException("Could not save the Decide for me moves", impossible);
+        }
     }
 }

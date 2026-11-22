@@ -47,6 +47,7 @@ import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.ProviderTurnRef;
 import com.bytequay.agent.spi.TaskPublicationBridge;
+import com.bytequay.app.assistant.AssistantDecisions;
 import com.bytequay.app.discussion.ReviewFixService;
 import com.bytequay.app.rules.RuleWork;
 import com.bytequay.app.service.InMemoryAppSettingsStore;
@@ -64,6 +65,7 @@ import com.bytequay.core.domain.AssistantAssessment;
 import com.bytequay.core.domain.AssistantFollow;
 import com.bytequay.core.domain.AssistantItem;
 import com.bytequay.core.domain.AssistantReport;
+import com.bytequay.core.domain.DelegatedPick;
 import com.bytequay.core.domain.DiffFile;
 import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.PullRequestDetail;
@@ -92,6 +94,8 @@ import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 
 import java.nio.file.Path;
 import java.time.Clock;
@@ -138,8 +142,10 @@ class TestAppNoticeService
     private final AssistantFollowStore follows = mock(AssistantFollowStore.class);
     private final RuleWork ruleWork = mock(RuleWork.class);
     private final ReviewFixService reviewFixes = mock(ReviewFixService.class);
+    private final AssistantDecisions decisions = mock(AssistantDecisions.class);
+    private final ObjectProvider<AssistantDecisions> decided = decided();
     private final AppNoticeService service = new AppNoticeService(tasks, turns, approvals, queues, reviews, pullRequests, ownership, ciRuns, next, artifacts, workspaces,
-            watchdog, rules, ruleWork, follows, reviewFixes);
+            watchdog, rules, ruleWork, follows, reviewFixes, decided);
     private final AgentTask task = created(TaskId.random(), Optional.of("workspace"), true, "Fix recovery", new AgentLaneId("codex"),
             new RepositoryIdentity("owner", "repo"), Path.of("/tmp/notice-worktree"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
 
@@ -168,6 +174,30 @@ class TestAppNoticeService
             assertThat(notice.occurredAt()).isEqualTo(NOW.plusSeconds(10));
         });
         assertThat(service.current()).isEmpty();
+    }
+
+    private ObjectProvider<AssistantDecisions> decided()
+    {
+        DefaultListableBeanFactory factory = new DefaultListableBeanFactory();
+        factory.registerSingleton("decisions", decisions);
+        return factory.getBeanProvider(AssistantDecisions.class);
+    }
+
+    @Test
+    void asksToMoveUpAKindOfDecisionTheUserAgreedWithFiveTimesInARow()
+    {
+        when(decisions.offers()).thenReturn(ImmutableList.of(new AssistantDecisions.Offer(DelegatedPick.Kind.REVIEW_REPLIES, AssistantDecisions.Level.ACT,
+                Instant.EPOCH, NOW)));
+
+        assertThat(service.alerts()).singleElement().satisfies(notice -> {
+            assertThat(notice.id()).isEqualTo("decide:REVIEW_REPLIES:ACT:0");
+            assertThat(notice.kind()).isEqualTo(AppNotice.Kind.QUESTION);
+            assertThat(notice.taskId()).isEqualTo("decide:REVIEW_REPLIES:ACT");
+            assertThat(notice.title()).isEqualTo("Review replies");
+            assertThat(notice.message()).isEqualTo("Agreed with you 5 times in a row. Let it decide these for you?");
+            assertThat(notice.delivery()).isEqualTo(AssistantReport.Delivery.PASSIVE);
+            assertThat(notice.occurredAt()).isEqualTo(NOW);
+        });
     }
 
     @Test
@@ -262,7 +292,7 @@ class TestAppNoticeService
         when(retainedRules.recentRuns()).thenReturn(ImmutableList.of());
         when(retainedRules.pendingRuns()).thenReturn(ImmutableList.of(pending));
         AppNoticeService retained = new AppNoticeService(tasks, turns, approvals, queues, reviews, pullRequests, ownership, ciRuns, next, artifacts, workspaces,
-                watchdog, retainedRules, ruleWork, follows, reviewFixes);
+                watchdog, retainedRules, ruleWork, follows, reviewFixes, decided);
 
         assertThat(retained.alerts()).singleElement().satisfies(notice -> {
             assertThat(notice.kind()).isEqualTo(AppNotice.Kind.FAILURE);

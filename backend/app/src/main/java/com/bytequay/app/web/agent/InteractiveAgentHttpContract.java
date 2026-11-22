@@ -154,6 +154,9 @@ final class InteractiveAgentHttpContract
     private static Optional<String> workflowRequest(AgentTurn turn)
     {
         String key = turn.idempotencyKey();
+        if (key.startsWith(AgentTurn.ASSISTANT_CONTINUATION_PREFIX)) {
+            return Optional.of("ASSISTANT_CONTINUATION");
+        }
         String contextPrefix = "context-build:" + turn.taskId() + ":";
         if (key.startsWith(contextPrefix) && key.substring(contextPrefix.length()).matches("[1-9][0-9]*")) {
             return Optional.of("CONTEXT_BUILD");

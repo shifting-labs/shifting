@@ -14,7 +14,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { VoiceState } from '../dictation/contracts';
-import { decisionLines, downloadProgress, FeatureCard, voiceFooter, voiceSwitchDisabled } from './FeaturesPage';
+import { decisionCounts, decisionLevels, downloadProgress, FeatureCard, voiceFooter, voiceSwitchDisabled } from './FeaturesPage';
 
 const agent = vi.hoisted(() => ({ loading: false, development: false }));
 vi.mock('../agents/availability', () => ({ useAgentAvailability: () => agent }));
@@ -92,15 +92,18 @@ describe('Voice card', () => {
     expect(voiceSwitchDisabled(false, 'ready', true)).toBe(true);
   });
 
-  it('says what the Assistant answered for you and how often it agreed with you', () => {
-    expect(decisionLines([])).toEqual([]);
-    expect(decisionLines([{ kind: 'PUSH', compared: 0, agreed: 0, acted: 2 }, { kind: 'PR_DESCRIPTION', compared: 0, agreed: 0, acted: 1 },
-      { kind: 'GO_ON', compared: 0, agreed: 0, acted: 3 }]))
-      .toEqual(['Answered for you: pushes 2 · PR edits 1 · go-on questions 3']);
-    expect(decisionLines([
-      { kind: 'PUSH', compared: 3, agreed: 3, acted: 0 },
-      { kind: 'QUESTION', compared: 2, agreed: 1, acted: 0 },
-      { kind: 'SOMETHING_NEW', compared: 1, agreed: 0, acted: 0 },
-    ])).toEqual(['Agrees with you: pushes 3 of 3 · questions 1 of 2 · other cards 0 of 1']);
+  it('offers each kind of decision only the levels it can reach', () => {
+    expect(decisionLevels('ACT').map(level => level.label)).toEqual(['Watch', 'Suggest', 'Act']);
+    expect(decisionLevels('SUGGEST').map(level => level.label)).toEqual(['Watch', 'Suggest']);
+  });
+
+  it('counts what happened for a kind, with the sentence on hover, and hides what did not', () => {
+    const record = { kind: 'PUSH', level: 'ACT' as const, cap: 'ACT' as const, compared: 0, agreed: 0, acted: 0, wrong: 0, ready: false };
+    expect(decisionCounts(record)).toEqual([]);
+    expect(decisionCounts({ ...record, acted: 3, wrong: 1, compared: 5, agreed: 4 })).toEqual([
+      { text: '✓ 3', title: 'Decided for you 3 times' },
+      { text: '✗ 1', title: 'You marked 1 answer wrong' },
+      { text: '4/5', title: 'Its pick matched your own answer 4 of 5 times' },
+    ]);
   });
 });

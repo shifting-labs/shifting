@@ -15,6 +15,17 @@
 import type { AgentTurnDto } from '../types';
 import type { ReviewRequest } from './InstructionCard';
 
+/**
+ * The answer the Assistant sent for the user to a question a turn ended with, and why; only a turn saved as the Assistant's own
+ * continuation reads as one, so a typed lookalike stays the user's message.
+ */
+export function assistantAnswer(turn: AgentTurnDto | undefined, prompt: string): { answer: string; because: string } | null {
+  if (turn?.workflowRequest !== 'ASSISTANT_CONTINUATION') return null;
+  const answer = /^ByteQuay · Decided for the user: (.+)$/m.exec(prompt)?.[1];
+  const because = /^The user handed this decision to ByteQuay's Assistant, which answered it from the user's own requests in this task: (.+)$/m.exec(prompt)?.[1];
+  return answer === undefined || because === undefined ? null : { answer, because };
+}
+
 /** Prompt text selects a preview only after saved workflow metadata identifies the turn. */
 export function workflowRequest(turn: AgentTurnDto | undefined, prompt: string): ReviewRequest | null {
   switch (turn?.workflowRequest) {

@@ -34,6 +34,7 @@ import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.DevelopmentQuestion;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.QuestionToolInput;
+import com.bytequay.app.assistant.AssistantDecisions;
 import com.bytequay.app.discussion.ReviewFixService;
 import com.bytequay.app.rules.RuleWork;
 import com.bytequay.app.service.epic.EpicNextWork;
@@ -49,6 +50,7 @@ import com.bytequay.core.domain.Artifact;
 import com.bytequay.core.domain.AssistantAssessment;
 import com.bytequay.core.domain.AssistantFollow;
 import com.bytequay.core.domain.AssistantReport;
+import com.bytequay.core.domain.DelegatedPick;
 import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.domain.RuleRun;
@@ -64,6 +66,7 @@ import com.bytequay.core.store.WorkspaceStore;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Multimaps;
 import com.google.common.collect.Sets;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -100,6 +103,7 @@ public class AppNoticeService
     private static final String RULE_NOTICE = "rule:";
     private static final String RULE_RESULT_NOTICE = "rule-result:";
     private static final String RULES = "rules";
+    private static final String DECIDE_NOTICE = "decide:";
     // Replies Auto-Review fix holds for the user to check; the app reads the same prefix and answers the card in place.
     private static final String REPLIES_NOTICE = "replies:";
     /** The review tools' severities, most severe first. */
@@ -125,6 +129,8 @@ public class AppNoticeService
     private final RuleWork ruleWork;
     private final AssistantFollowStore follows;
     private final ReviewFixService reviewFixes;
+    // The Assistant's decisions hold notices here too, so they are looked up when the alerts are read, not when this service is built.
+    private final ObjectProvider<AssistantDecisions> decisions;
 
     public AppNoticeService(
             AgentTaskStore tasks,
@@ -142,7 +148,8 @@ public class AppNoticeService
             AgentRuleService rules,
             RuleWork ruleWork,
             AssistantFollowStore follows,
-            ReviewFixService reviewFixes)
+            ReviewFixService reviewFixes,
+            ObjectProvider<AssistantDecisions> decisions)
     {
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.turns = requireNonNull(turns, "turns is null");
@@ -160,6 +167,7 @@ public class AppNoticeService
         this.ruleWork = requireNonNull(ruleWork, "ruleWork is null");
         this.follows = requireNonNull(follows, "follows is null");
         this.reviewFixes = requireNonNull(reviewFixes, "reviewFixes is null");
+        this.decisions = requireNonNull(decisions, "decisions is null");
     }
 
     /** Keeps a waiting card out of the notices while the Assistant reads it for the user. */
@@ -207,6 +215,14 @@ public class AppNoticeService
                     Optional.empty(), "Agreed " + rule.agreed() + " of " + rule.answered() + " times. Move it to Suggest?", "Rules", RULES, Optional.empty(),
                     rules.record(rule.id()).stream().findFirst().map(RuleRun::occurredAt).orElse(rule.recordSince()), Optional.empty())
                     .delivered(AssistantReport.Delivery.PASSIVE, "Rule suggestions are optional; work is not blocked."));
+        }
+        for (AssistantDecisions.Offer offer : decisions.getObject().offers()) {
+            alerts.add(new AppNotice(DECIDE_NOTICE + offer.kind() + ":" + offer.next() + ":" + offer.since().toEpochMilli(), AppNotice.Kind.QUESTION,
+                    DECIDE_NOTICE + offer.kind() + ":" + offer.next(), RULES, Optional.empty(), Optional.empty(), decisionLabel(offer.kind()), Optional.empty(),
+                    Optional.empty(), Optional.empty(), Optional.empty(), "Agreed with you " + AssistantDecisions.READY_IN_ROW + " times in a row. "
+                    + (offer.next() == AssistantDecisions.Level.ACT ? "Let it decide these for you?" : "Show its pick on these cards?"), "Decide for me", RULES,
+                    Optional.empty(), offer.latest(), Optional.empty())
+                    .delivered(AssistantReport.Delivery.PASSIVE, "Moving a kind of decision up is optional; work is not blocked."));
         }
         for (Artifact artifact : artifacts.missed()) {
             Artifact.MissedQuestion missed = artifact.missed().orElseThrow();
@@ -736,5 +752,22 @@ public class AppNoticeService
     private String repository(AgentTask task)
     {
         return task.workspaceId().flatMap(workspaces::findById).map(workspace -> workspace.monitoredRepository().fullName()).orElse(task.repository().toString());
+    }
+
+    private static String decisionLabel(DelegatedPick.Kind kind)
+    {
+        return switch (kind) {
+            case PUSH -> "Pushes";
+            case PR_DESCRIPTION -> "PR description edits";
+            case REVIEW_REPLIES -> "Review replies";
+            case CLOSE -> "Closing the task's PR";
+            case REPLACE -> "Moving the task's PR";
+            case QUESTION -> "Questions";
+            case GO_ON -> "Questions to go on";
+            case CHOICE -> "Choices";
+            case COMMAND -> "Commands";
+            case FILE_CHANGE -> "File changes";
+            case OTHER -> "Other cards";
+        };
     }
 }

@@ -32,9 +32,10 @@ import static java.util.Objects.requireNonNull;
  * @param because one sentence tying the pick to what the user asked for
  * @param confident whether the read was sure of its pick
  * @param acted whether the Assistant answered the card itself
+ * @param wrong whether the user said the Assistant's answer was wrong
  */
 public record DelegatedPick(String approvalId, String taskId, Kind kind, Pick pick, Map<String, String> answers, String because, boolean confident,
-        boolean acted, Instant at)
+        boolean acted, boolean wrong, Instant at)
 {
     public static final int BECAUSE_CHARACTERS = 300;
 
@@ -49,6 +50,7 @@ public record DelegatedPick(String approvalId, String taskId, Kind kind, Pick pi
         requireNonNull(at, "at is null");
         checkArgument(answers.isEmpty() == (pick != Pick.ANSWER), "an answer, and only an answer, picks options");
         checkArgument(!acted || pick != Pick.LEAVE && confident, "the Assistant acts only on a confident allow or answer");
+        checkArgument(!wrong || acted, "only an answer the Assistant gave can be wrong");
     }
 
     public enum Kind

@@ -14,13 +14,14 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   Activity, ArrowUpRight, Check, CircleArrowUp, CircleCheck, CircleDot, Clock, FolderPen, GitCommitHorizontal, Globe, ListTodo, LoaderCircle, MessageCircle,
-  MessageCircleQuestion, MessageSquareReply, Search, ShieldCheck, ShieldOff, SquareTerminal, Terminal, TriangleAlert, Undo2, Upload, X, XCircle,
+  MessageCircleQuestion, MessageSquareReply, Search, ShieldCheck, ShieldOff, Sparkles, SquareTerminal, Terminal, TriangleAlert, Undo2, Upload, X, XCircle,
   type LucideIcon,
 } from 'lucide-react';
 import { clock, plural } from '@bytequay/ui/displayText';
 import { relativeTime } from '@bytequay/ui/relativeTime';
 import { latestStep, PendingApprovalCard, type ApprovalDecider, type TaskStep } from '../agents/AgentConversation';
 import { DECIDE_FOR_ME } from '../agents/contracts';
+import { useAssistantSuggestion } from '../agents/assistantSuggestion';
 import { approvalDecisions, approvalQuestions } from '../agents/model';
 import { RUNNING_TASK_TYPES, type RunningTask } from '../agents/runningTaskModel';
 import { TaskTypeIcon } from '../agents/TaskListCards';
@@ -30,12 +31,12 @@ import { SourceIcon } from '../cards/Card';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { renderMarkdown } from '../agents/markdown';
 import { pollVisible } from '../ide/pollVisible';
-import { APPROVAL_NOTICE, ARTIFACT_NOTICE, NOTICE_ACTIONS, REPLIES_NOTICE, RULE_NOTICE, noticeLabel, type AppNotice } from '../notices/contracts';
+import { APPROVAL_NOTICE, ARTIFACT_NOTICE, DECIDE_NOTICE, NOTICE_ACTIONS, REPLIES_NOTICE, RULE_NOTICE, noticeLabel, type AppNotice } from '../notices/contracts';
 import { errorMessage } from '../errorMessage';
 import { StoredPullRequestIcon } from '../pulls/PullRequestStateIcon';
 import { laneLabel } from '../settings/model';
 import type { AgentEventEnvelope } from '../agents/events';
-import type { AgendaTargetDto, AgentPendingApprovalDto, AssistantRuleActionDto, HeldReviewReplyDto } from '../types';
+import type { AgendaTargetDto, AgentPendingApprovalDto, AssistantDecisionLevel, AssistantRuleActionDto, HeldReviewReplyDto } from '../types';
 import { useAsyncAction } from '../useAsyncAction';
 import { useNow, useTimeLeft } from '../useNow';
 import { firstSentence, type ResultDigest } from './results';
@@ -490,11 +491,12 @@ export function ApprovalCard({ notice, focused, conversation, onAnswered, onOpen
   const [approval, setApproval] = useState<AgentPendingApprovalDto | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [answering, setAnswering] = useState(false);
-  const [choice, setChoice] = useState(0);
+  const [choice, setChoice] = useState<number | null>(null);
   const { taskId, turnId, reviewId } = notice;
   const approvalId = notice.id.slice(APPROVAL_NOTICE.length);
   const expiresAt = notice.expiresAt ?? approval?.expiresAt;
   const left = useTimeLeft(expiresAt);
+  const suggestion = useAssistantSuggestion(approval == null ? null : approvalId);
 
   useEffect(() => {
     let live = true;
@@ -532,7 +534,10 @@ export function ApprovalCard({ notice, focused, conversation, onAnswered, onOpen
   if (approval !== undefined && questions.length > 0) {
     const single = questions.length === 1 && !questions[0].multiSelect ? questions[0] : null;
     const allow = decisions.find(choice => choice.decision === 'ALLOW')?.decision;
-    const picked = single === null ? undefined : single.options[Math.min(choice, single.options.length - 1)];
+    // The Assistant's pick fills the choice until the user makes one.
+    const suggested = single === null || suggestion?.pick !== 'ANSWER' ? -1 : single.options.findIndex(option => option.label === suggestion.answers[single.question]);
+    const chosen = choice ?? Math.max(suggested, 0);
+    const picked = single === null ? undefined : single.options[Math.min(chosen, single.options.length - 1)];
     return (
       <CardRow strip="decide" id={notice.id} focused={focused} urgent={urgent}
         verdict={single === null ? `${agent} has ${plural(questions.length, 'question')} before it goes on.` : single.question} source={source}
@@ -542,8 +547,9 @@ export function ApprovalCard({ notice, focused, conversation, onAnswered, onOpen
             onClick={() => decide(approval.approvalId, allow, { [single.question]: picked.label })}>Send choice</button>} />}>
         {single !== null && allow !== undefined
           ? <Choices options={single.options.map(option => ({ label: option.label, title: option.description || undefined }))} label={single.question}
-            value={choice} disabled={answering} onChange={setChoice} />
+            value={chosen} disabled={answering} onChange={setChoice} />
           : <div className="assistant-question-form"><PendingApprovalCard approval={approval} onDecide={decide} /></div>}
+        {single !== null && suggested >= 0 && suggestion !== null && <EvidenceLine icon={Sparkles}>Suggested · {suggestion.because}</EvidenceLine>}
         {error !== null && <p className="assistant-card__fail" role="alert">{error}</p>}
       </CardRow>
     );
@@ -570,6 +576,7 @@ export function ApprovalCard({ notice, focused, conversation, onAnswered, onOpen
       {approval === undefined && <div className="assistant-dim">Loading…</div>}
       {approval !== undefined && lines !== null && lines.runs === null && why === null && lines.needs.length === 0 && approval.detail !== ''
         && <pre className="assistant-command is-block">{approval.detail}</pre>}
+      {suggestion?.pick === 'ALLOW' && <EvidenceLine icon={Sparkles}>Would allow · {suggestion.because}</EvidenceLine>}
       {approval !== undefined && !approval.actionable && <div className="assistant-dim">Waiting on the provider</div>}
       {error !== null && <p className="assistant-card__fail" role="alert">{error}</p>}
     </CardRow>
@@ -581,6 +588,7 @@ type NoticeCardProps = { notice: AppNotice; focused: boolean; digest?: ResultDig
 /** A decision waiting on the user that is not an approval: a rule ready to move up, or a notice that needs the task's page. */
 export function NoticeCard(props: NoticeCardProps) {
   if (props.notice.id.startsWith(RULE_NOTICE)) return <RuleCard {...props} />;
+  if (props.notice.id.startsWith(DECIDE_NOTICE)) return <DecideCard {...props} />;
   if (props.notice.id.startsWith(REPLIES_NOTICE)) return <RepliesCard {...props} />;
   return <Settled notice={props.notice}><TaskNoticeCard {...props} /></Settled>;
 }
@@ -642,6 +650,29 @@ function RuleCard({ notice, focused, onClear }: NoticeCardProps) {
   );
 }
 
+const DECISION_LEVELS: readonly AssistantDecisionLevel[] = ['WATCH', 'SUGGEST', 'ACT'];
+const LEVEL_NAMES: Record<AssistantDecisionLevel, string> = { WATCH: 'Watch', SUGGEST: 'Suggest', ACT: 'Act' };
+
+/** A kind of decision whose record lets the Assistant do more for the user: move it up, or keep it where it is for now. */
+function DecideCard({ notice, focused, onClear }: NoticeCardProps) {
+  // The notice names the kind and the level it would move to: `decide:REVIEW_REPLIES:ACT`.
+  const [kind, next] = notice.taskId.slice(DECIDE_NOTICE.length).split(':');
+  const to = DECISION_LEVELS.find(level => level === next);
+  const from = to === undefined ? undefined : DECISION_LEVELS[DECISION_LEVELS.indexOf(to) - 1];
+  if (to === undefined || from === undefined) return null;
+  const answer = (level: AssistantDecisionLevel) => async () => { await window.bridge.moveAssistantDecision?.(kind, level); onClear(); };
+  // The notice asks, "Agreed with you 5 times in a row. Let it decide these for you?"; the record is the evidence, the question is the card.
+  const record = notice.message.replace(/\s*(?:Let it decide these for you|Show its pick on these cards)\?\s*$/, '');
+  return (
+    <CardRow strip="decide" id={notice.id} focused={focused} verdict={`${notice.title} is ready to move up to ${LEVEL_NAMES[to]}.`} source="Decide for me"
+      state={<StatePill text={noticeLabel(notice)} tone="accent" />}
+      actions={<ActionBar primary={{ id: 'move-up', label: `Move to ${LEVEL_NAMES[to]}`, icon: CircleArrowUp, run: answer(to) }}
+        secondary={[{ id: 'keep', label: 'Not now', run: answer(from) }]} />}>
+      {record !== '' && <EvidenceLine icon={Activity}>{record}</EvidenceLine>}
+    </CardRow>
+  );
+}
+
 /**
  * A decision the task's own page answers: a question asked at the end of a turn, which takes the agent's offered answers or a reply here,
  * a turn that looks stuck, a recovery, a paused queue, or CI Autofix waiting on the user. The line is the notice's own, verbatim.
@@ -650,11 +681,13 @@ function TaskNoticeCard({ notice, focused, digest, onOpen, onClear }: NoticeCard
   const answering = useAsyncAction();
   const [answerKey] = useState(() => crypto.randomUUID());
   const left = useTimeLeft(notice.expiresAt);
-  const [choice, setChoice] = useState(0);
+  const [choice, setChoice] = useState<number | null>(null);
   const offer = notice.report?.offer ?? null;
   const commits = useTaskCommits(notice, offer === 'PUSH');
   const stuck = notice.kind === 'STUCK';
   const asked = notice.kind === 'QUESTION' && !notice.id.startsWith(ARTIFACT_NOTICE);
+  // A question a turn ended with is kept under the same id as the notice.
+  const suggestion = useAssistantSuggestion(asked ? notice.id : null);
   const open: CardAction = { id: 'open', label: NOTICE_ACTIONS[notice.kind] === 'View task' ? 'Open task' : NOTICE_ACTIONS[notice.kind], icon: stuck ? SquareTerminal
     : notice.kind === 'RECOVERY' ? Search : undefined, run: async () => onOpen() };
   if (asked) {
@@ -664,7 +697,8 @@ function TaskNoticeCard({ notice, focused, digest, onOpen, onClear }: NoticeCard
     const details = digest?.report ?? notice.message;
     // The agent's own answers, or else the next steps the Assistant suggests for a finish it found the user must see.
     const options = digest !== undefined && digest.options.length > 0 ? digest.options : notice.report?.options ?? [];
-    const picked = Math.min(choice, options.length - 1);
+    const suggested = suggestion?.pick === 'ANSWER' ? options.findIndex(option => Object.values(suggestion.answers).includes(option)) : -1;
+    const picked = Math.min(choice ?? Math.max(suggested, 0), options.length - 1);
     const answer = async (text: string, key: string) => {
       await sendToTask(notice.taskId, text, key);
       settleCard({ noticeId: notice.id, icon: MessageSquareReply, lead: `Answered “${firstSentence(text, 60)}”`, rest: notice.title,
@@ -680,6 +714,7 @@ function TaskNoticeCard({ notice, focused, digest, onOpen, onClear }: NoticeCard
         </>} />}>
         {details.trim() !== verdict.trim() && <ContextDrawer text={details} headline={verdict} repository={notice.repository} />}
         <Choices options={options.map(label => ({ label }))} label={verdict} value={picked} disabled={answering.busy} onChange={setChoice} />
+        {suggested >= 0 && suggestion !== null && <EvidenceLine icon={Sparkles}>Suggested · {suggestion.because}</EvidenceLine>}
         {offer !== null && <OfferLine notice={notice} offer={offer} commits={commits} />}
       </CardRow>
     );

@@ -52,6 +52,11 @@ export const APPROVAL_NOTICE = 'approval:';
 export const ARTIFACT_NOTICE = 'artifact:';
 /** A rule whose record lets it move up to Suggest; it belongs to no task, so its alert's Answer opens the panel at its card. */
 export const RULE_NOTICE = 'rule:';
+/**
+ * A kind of decision the user agreed with the Assistant on five times in a row, ready to move up; like a rule's, it belongs to no task.
+ * Its `taskId` names the kind and the level it would move to, `decide:REVIEW_REPLIES:ACT`.
+ */
+export const DECIDE_NOTICE = 'decide:';
 /** A rule's finished work, asked about in place of its task's own result; its id goes on with the rule's id and the run's key. */
 export const RULE_RESULT_NOTICE = 'rule-result:';
 /** A question a development turn ended on; its `turnId` is that turn, whose report holds the agent's whole message and answers. */
@@ -80,13 +85,14 @@ export const NOTICE_ACTIONS: Record<NoticeKind, string> = {
   TURN_FINISHED: 'View result', QUESTION: 'Reply', APPROVAL: 'Review request', FAILURE: 'View log', RECOVERY: 'Inspect task', STUCK: 'View task',
   QUEUE_PAUSED: 'View queue', CI_ATTENTION: 'View task', NEXT_WORK: 'Open work',
 };
-export const noticeLabel = (notice: AppNotice): string => notice.id.startsWith(RULE_NOTICE) ? 'Move up?'
+export const noticeLabel = (notice: AppNotice): string => notice.id.startsWith(RULE_NOTICE) || notice.id.startsWith(DECIDE_NOTICE) ? 'Move up?'
   : notice.id.startsWith(RULE_RESULT_NOTICE) ? 'Check suggestion'
     : notice.id.startsWith(REPLIES_NOTICE) ? notice.expiresAt === undefined ? 'Replies ready' : 'Posting replies'
     : notice.reviewId === null ? NOTICE_LABELS[notice.kind]
       : notice.kind === 'TURN_FINISHED' ? 'Review finished' : notice.kind === 'FAILURE' ? 'Review failed' : NOTICE_LABELS[notice.kind];
 /** What an alert's button says: a card answered in the panel says Answer; a rule's finished work opens. */
-export const noticeAction = (notice: AppNotice): string => notice.id.startsWith(APPROVAL_NOTICE) || notice.id.startsWith(RULE_NOTICE) ? 'Answer'
+export const noticeAction = (notice: AppNotice): string => notice.id.startsWith(APPROVAL_NOTICE) || notice.id.startsWith(RULE_NOTICE)
+  || notice.id.startsWith(DECIDE_NOTICE) ? 'Answer'
   : notice.id.startsWith(RULE_RESULT_NOTICE) ? 'Open' : notice.id.startsWith(REPLIES_NOTICE) ? 'Review' : NOTICE_ACTIONS[notice.kind];
 /** An unanswered approval's alert comes back once, this long before the agent stops waiting. */
 export const APPROVAL_NUDGE_MS = 60_000;

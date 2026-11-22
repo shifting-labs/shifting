@@ -15,7 +15,7 @@
 import { clock, plural } from '@bytequay/ui/displayText';
 import type { JiraTaskSource } from '../jira/contracts';
 import { JiraIcon } from '@bytequay/jira/renderer';
-import { BookMarked,BookOpen,Check,ChevronsDownUp,CircleAlert,CircleDot,CircleCheck,CircleDashed,CircleEllipsis,CircleX,CornerDownRight,FilePenLine,FolderOpen,GitPullRequest,Globe,Hand,Image,ListChecks,ListPlus,LoaderCircle,MessageSquare,Pencil,Search,ShieldCheck,ShieldX,SquareTerminal,Trash2,TriangleAlert,Wrench,type LucideIcon } from 'lucide-react';
+import { BookMarked,BookOpen,Check,ChevronsDownUp,CircleAlert,CircleDot,CircleCheck,CircleDashed,CircleEllipsis,CircleX,CornerDownRight,FilePenLine,FolderOpen,GitPullRequest,Globe,Hand,Image,ListChecks,ListPlus,LoaderCircle,MessageSquare,Pencil,Search,ShieldCheck,ShieldX,Sparkles,SquareTerminal,Trash2,TriangleAlert,Wrench,type LucideIcon } from 'lucide-react';
 import hljs from 'highlight.js/lib/common';
 import React,{ useCallback,useEffect,useId,useLayoutEffect,useMemo,useRef,useState } from 'react';
 import { Chevron } from '../Chevron';
@@ -30,11 +30,11 @@ import { linkIssueNumbers } from '../pulls/MarkdownBody';
 import { errorMessage } from '../errorMessage';
 import { useTimeLeft } from '../useNow';
 import { MEMORY_CHANGED } from '../memory/model';
-import type { AgentIssueSourceDto,AgentApprovalDecision,AgentAttachmentDto,AgentPendingApprovalDto,AgentQueuedInputDto,AgentStreamConnectionState,AgentTurnDto,ModelOptionDto,ModelProviderDto } from '../types';
+import type { AgentIssueSourceDto,AgentApprovalDecision,AgentAttachmentDto,AgentPendingApprovalDto,AgentQueuedInputDto,AgentStreamConnectionState,AgentTurnDto,AssistantSuggestionDto,ModelOptionDto,ModelProviderDto } from '../types';
 import { AgentMark } from './AgentMark';
 import { developmentTurnRequest,draftPullRequestRequest,refineSummaryRequest } from './DevelopmentFacts';
 import { ciAutofixRequest } from './ciAutofix';
-import { workflowRequest } from './WorkflowRequest';
+import { assistantAnswer, workflowRequest } from './WorkflowRequest';
 import type { AgentEventEnvelope } from './events';
 import { captureHistoryAnchors,restoreHistoryAnchor,type HistoryScrollAnchor } from './historyScroll';
 import { ImageAttachment } from './ImageAttachment';
@@ -42,6 +42,7 @@ import { renderMarkdown } from './markdown';
 import { DiscussableAnswer, type SelectedPassage } from './discussions/DiscussableAnswer';
 import type { TaskDiscussionDto } from './discussions/contracts';
 import { DECIDE_FOR_ME } from './contracts';
+import { useAssistantSuggestion } from './assistantSuggestion';
 import { approvalDecisions, approvalQuestions, questionAnswers, type ApprovalQuestion, type PendingMessage } from './model';
 import Composer, { ComposerAttachments } from '../Composer';
 import ComposerModelControls from './ComposerModelControls';
@@ -509,18 +510,26 @@ export function PendingApprovalCard({ approval, onDecide }: {
 }
 
 /** A question Claude asked: its own options, answered in place, instead of an allow over raw tool input. */
-function QuestionView({ block, questions, allow, deny, onDecide }: {
+function QuestionView({ block, questions, allow, deny, suggestion, onDecide }: {
   block: ApprovalBlock;
   questions: ApprovalQuestion[];
   allow: AgentApprovalDecision;
   deny: AgentApprovalDecision;
+  suggestion: AssistantSuggestionDto | null;
   onDecide?: ApprovalDecider;
 }): React.JSX.Element {
   const [chosen, setChosen] = useState<Record<string, string[]>>({});
   const [typed, setTyped] = useState<Record<string, string>>({});
   const answers = questionAnswers(questions, chosen, typed);
+  // The Assistant's pick comes in while the card waits; it fills only a card the user has not started answering.
+  const touched = useRef(false);
+  useEffect(() => {
+    if (suggestion?.pick !== 'ANSWER' || touched.current) return;
+    setChosen(Object.fromEntries(Object.entries(suggestion.answers).map(([question, label]) => [question, [label]])));
+  }, [suggestion]);
   // On a one-answer question the typed answer is one more choice, so picking one clears the other.
   const pick = (question: ApprovalQuestion, label: string): void => {
+    touched.current = true;
     if (!question.multiSelect) setTyped((current) => ({ ...current, [question.question]: '' }));
     setChosen((current) => {
       const picked = current[question.question] ?? [];
@@ -529,6 +538,7 @@ function QuestionView({ block, questions, allow, deny, onDecide }: {
     });
   };
   const type = (question: ApprovalQuestion, text: string): void => {
+    touched.current = true;
     if (!question.multiSelect) setChosen((current) => ({ ...current, [question.question]: [] }));
     setTyped((current) => ({ ...current, [question.question]: text }));
   };
@@ -541,6 +551,7 @@ function QuestionView({ block, questions, allow, deny, onDecide }: {
         <ApprovalTimeLeft approvalId={block.approvalId} />
         <span className="agt-mono agt-right">{agentDisplayName(block.agent)}</span>
       </div>
+      {suggestion?.pick === 'ANSWER' && <AssistantPick verb="Suggested" because={suggestion.because} />}
       {questions.map((question) => (
         <div className="agt-ask__question" key={question.question}>
           <div className="agt-ask__asked">
@@ -599,15 +610,52 @@ function QuestionView({ block, questions, allow, deny, onDecide }: {
   );
 }
 
+/** What the Assistant would decide on a card that waits for the user, and why, from the user's own requests in the task. */
+function AssistantPick({ verb, because }: { verb: string; because: string }): React.JSX.Element {
+  return <div className="agt-appr__pick">
+    <Glyph icon={Sparkles} />
+    <span className="agt-appr__pick-verb">{verb}</span>
+    <span className="agt-appr__pick-why">{because}</span>
+  </div>;
+}
+
+type WrongTarget = { approvalId: string } | { answerTurnId: string };
+type WrongState = 'idle' | 'busy' | 'done' | 'failed';
+const WRONG_LABELS: Record<WrongState, string> = { idle: 'Wrong', busy: 'Wrong', done: 'Marked wrong', failed: 'Retry' };
+const WRONG_TITLES: Record<WrongState, string> = {
+  idle: 'The Assistant should not have decided this; it asks you next time', busy: 'Marking it wrong…',
+  done: 'The Assistant asks you about these next time', failed: 'Could not mark it wrong; try again',
+};
+
+/** Tells the Assistant an answer it gave for the user was wrong, which moves that kind of decision down to asking first. */
+function useWrongMark(): [WrongState, (target: WrongTarget) => void] {
+  const [state, setState] = useState<WrongState>('idle');
+  const mark = useCallback((target: WrongTarget) => {
+    const send = window.bridge?.markAssistantDecisionWrong;
+    if (send === undefined) { setState('failed'); return; }
+    setState('busy');
+    void send(target).then(() => setState('done'), () => setState('failed'));
+  }, []);
+  return [state, mark];
+}
+
+function WrongDecision({ target }: { target: WrongTarget }): React.JSX.Element {
+  const [state, mark] = useWrongMark();
+  return <button type="button" className="agt-wrong" disabled={state === 'busy' || state === 'done'} title={WRONG_TITLES[state]}
+    onClick={() => mark(target)}>{WRONG_LABELS[state]}</button>;
+}
+
 function ApprovalView({ block, onDecide }: {
   block: ApprovalBlock;
   onDecide?: ApprovalDecider;
 }): React.JSX.Element {
   const decisions = approvalDecisions(block);
   const questions = approvalQuestions(block);
+  const suggestion = useAssistantSuggestion(block.outcome === null && block.actionable ? block.approvalId : null);
   if (block.outcome !== null) {
     const allowed = block.outcome === 'ALLOWED';
-    const outcome = allowed && block.authorization?.ruleId === DECIDE_FOR_ME
+    const decided = allowed && block.authorization?.ruleId === DECIDE_FOR_ME;
+    const outcome = decided && block.authorization != null
       ? `Decided for you${block.authorization.reason == null ? '' : ` · ${block.authorization.reason}`}`
       : allowed && block.authorization != null ? `Allowed under ${block.authorization.ruleName}`
       : allowed && questions.length > 0 ? 'Answered'
@@ -621,13 +669,14 @@ function ApprovalView({ block, onDecide }: {
         <span className={questions.length > 0 ? undefined : 'agt-mono'}>
           {questions.length > 0 ? questions.map((question) => question.question).join(' ') : block.detail}
         </span>
+        {decided && <WrongDecision target={{ approvalId: block.approvalId }} />}
       </div>
     );
   }
   const allow = decisions.find((choice) => choice.decision === 'ALLOW');
   const deny = decisions.find((choice) => choice.decision === 'DENY');
   if (questions.length > 0 && allow !== undefined && deny !== undefined) {
-    return <QuestionView block={block} questions={questions} allow={allow.decision} deny={deny.decision} onDecide={onDecide} />;
+    return <QuestionView block={block} questions={questions} allow={allow.decision} deny={deny.decision} suggestion={suggestion} onDecide={onDecide} />;
   }
   return (
     <div className="agt-appr" role="group" aria-label={`Approval: ${block.title}`}>
@@ -644,6 +693,7 @@ function ApprovalView({ block, onDecide }: {
         <span className="agt-mono agt-right">{agentDisplayName(block.agent)}</span>
       </div>
       {block.detail !== '' && <pre className="agt-code">{block.detail}</pre>}
+      {suggestion?.pick === 'ALLOW' && <AssistantPick verb="Would allow" because={suggestion.because} />}
       {block.scope.length > 0 && (
         <ul className="agt-scope" aria-label="Requested permissions">
           {block.scope.map((entry) => <li key={entry}>{entry}</li>)}
@@ -835,6 +885,7 @@ export function TurnView({ turn, repository, workspaceId, first, open, now, mode
   onOpenAgent?: (threadId: string) => void;
 }): React.JSX.Element {
   const asking = (block: TurnBlock): boolean => block.kind === 'approval' && block.actionable && block.outcome === null;
+  const [wrong, markWrong] = useWrongMark();
   const waiting = turn.blocks.some(asking);
   const running = turn.startedAt !== null && turn.endedAt === null;
   const live = running && !waiting;
@@ -874,6 +925,8 @@ export function TurnView({ turn, repository, workspaceId, first, open, now, mode
         const fixTarget = fixRequest?.target;
         const startsTurn = index === 0 && user.delivery === 'TURN';
         const openingRequest = startsTurn ? turnRequest?.(user.text) ?? null : null;
+        const answered = startsTurn ? assistantAnswer(durable, user.text) : null;
+        const answerTurnId = turn.turnId;
         const instruction: Instruction | null = localThread !== undefined && localReview !== undefined ? {
           action: `${localMessage !== undefined && localThread.messages.find(message => message.author === 'USER')?.id === localMessage.id ? 'Ask about' : 'Reply to'} ${localThread.learningAnchor ? 'summary' : 'review'}`,
           topic: localThread.learningAnchor?.title ?? `${localThread.path}:${localThread.side === 'LEFT' ? 'L' : 'R'}${localThread.line}`,
@@ -881,6 +934,10 @@ export function TurnView({ turn, repository, workspaceId, first, open, now, mode
           // A code thread lives in Changes, not Summary, so its card opens in place with the whole thread and Reply.
           onOpen: onOpenReview === undefined || !localThread.learningAnchor ? undefined : () => onOpenReview({ kind: 'local', threadId: localThread.id }),
         } : openingRequest !== null ? null
+          : answered !== null && answerTurnId !== null ? { icon: Sparkles, action: 'Decided for you', topic: `${answered.answer} · ${answered.because}`,
+            links: [{ label: WRONG_LABELS[wrong], title: WRONG_TITLES[wrong], onActivate: () => {
+              if (wrong === 'idle' || wrong === 'failed') markWrong({ answerTurnId });
+            } }] }
           : startsTurn && jiraRequest && jiraSource != null ? { icon: JiraIcon, action: 'Start development', topic: jiraSource.key }
           : startsTurn && issueRequest && issueSource != null ? { icon: CircleDot, action: 'Start development', topic: `${issueSource.repo}#${issueSource.number}` }
           : reviewRequest !== undefined ? { ...reviewRequest, onOpen: onOpenReview !== undefined && reviewTarget !== undefined ? () => onOpenReview(reviewTarget) : undefined }

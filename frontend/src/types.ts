@@ -877,7 +877,7 @@ export type DevelopmentResultDto = {
 
 export type AgentTurnDto = {
   /** Display hint from saved workflow metadata; never an authorization. */
-  workflowRequest?: 'CHERRY_PICK' | 'REBASE' | 'CONTEXT_BUILD' | null;
+  workflowRequest?: 'CHERRY_PICK' | 'REBASE' | 'CONTEXT_BUILD' | 'ASSISTANT_CONTINUATION' | null;
   /** Latest root plan, independent of the loaded transcript; an empty list explicitly clears it. */
   plan?: Extract<AgentEventEnvelope, { type: 'plan_updated' }>['payload']['items'] | null;
   developmentResult?: DevelopmentResultDto | null;
@@ -1957,7 +1957,16 @@ export type AssistantReceiptDto = {
 /** What the Assistant may do from the user's words; each starts off. Changing Epics and work items, and marking Needs attention, stay local. */
 export type AssistantPermissionsDto = { startTasks: boolean; answerTasks: boolean; changeWork: boolean; markAttention: boolean; changePullRequests: boolean; decideForMe: boolean };
 /** How often the Assistant's pick for one kind of task card matched the user's own answer, and how often it answered the card itself. */
-export type AssistantDecisionRecordDto = { kind: string; compared: number; agreed: number; acted: number };
+/** How far the Assistant goes with one kind of decision: keep its pick, show it on the card, or carry it out. */
+export type AssistantDecisionLevel = 'WATCH' | 'SUGGEST' | 'ACT';
+/** One kind of decision: its level, the furthest it can go, and how often the Assistant's pick matched the user's own answer. */
+export type AssistantDecisionRecordDto = {
+  kind: string; level: AssistantDecisionLevel; cap: AssistantDecisionLevel; compared: number; agreed: number; acted: number; wrong: number;
+  /** The user's last five answers since they last moved this kind agreed, and it can move up. */
+  ready: boolean;
+};
+/** What the Assistant would pick for a card or question that waits on the user. */
+export type AssistantSuggestionDto = { pick: 'ALLOW' | 'ANSWER'; answers: Record<string, string>; because: string };
 
 export type AssistantViewDto = {
   assessing: number;
@@ -2494,6 +2503,10 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   readNoticeDigests: (notices: DigestRequest[]) => Promise<unknown>;
   getAssistantPermissions: () => Promise<AssistantPermissionsDto>;
   getAssistantDecisions?: () => Promise<AssistantDecisionRecordDto[]>;
+  moveAssistantDecision?: (kind: string, level: AssistantDecisionLevel) => Promise<AssistantDecisionRecordDto[]>;
+  /** The user said an answer the Assistant gave was wrong: a card it allowed, or the turn that went on with its answer. */
+  markAssistantDecisionWrong?: (target: { approvalId: string } | { answerTurnId: string }) => Promise<void>;
+  getAssistantSuggestion?: (id: string) => Promise<AssistantSuggestionDto | null>;
   saveAssistantPermissions: (permissions: AssistantPermissionsDto) => Promise<AssistantPermissionsDto>;
 
   listAgentTasks: (workspaceId: string, limit?: number) => Promise<AgentTaskDto[]>;

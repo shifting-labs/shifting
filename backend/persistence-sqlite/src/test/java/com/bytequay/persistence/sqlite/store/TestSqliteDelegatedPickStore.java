@@ -14,6 +14,7 @@
 package com.bytequay.persistence.sqlite.store;
 
 import com.bytequay.core.domain.DelegatedPick;
+import com.bytequay.persistence.sqlite.converter.JsonColumns;
 import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,13 +35,14 @@ class TestSqliteDelegatedPickStore
     void keepsOnePickPerCardInTheOrderTheyWereMade()
     {
         DelegatedPick push = new DelegatedPick("approval-1", "task-1", DelegatedPick.Kind.PUSH, DelegatedPick.Pick.ALLOW, ImmutableMap.of(),
-                "You asked to rebase onto the merged fix.", true, false, MONDAY);
+                "You asked to rebase onto the merged fix.", true, true, true, MONDAY);
         DelegatedPick question = new DelegatedPick("approval-2", "task-1", DelegatedPick.Kind.QUESTION, DelegatedPick.Pick.ANSWER,
-                ImmutableMap.of("Which test should change?", "Test only the log"), "You asked to keep the change small.", false, false, MONDAY.plusSeconds(60));
+                ImmutableMap.of("Which test should change?", "Test only the log"), "You asked to keep the change small.", false, false, false, MONDAY.plusSeconds(60));
         DelegatedPick left = new DelegatedPick("approval-1", "task-1", DelegatedPick.Kind.PUSH, DelegatedPick.Pick.LEAVE, ImmutableMap.of(),
-                "You said to wait before pushing.", true, false, MONDAY.plusSeconds(120));
+                "You said to wait before pushing.", true, false, false, MONDAY.plusSeconds(120));
 
         store.save(push);
+        assertThat(store.find("approval-1")).contains(push);
         store.save(question);
         store.save(left);
 
@@ -48,5 +50,18 @@ class TestSqliteDelegatedPickStore
         assertThat(store.find("approval-3")).isEmpty();
         assertThat(store.listAfter(MONDAY.minusSeconds(1))).containsExactly(question, left);
         assertThat(store.listAfter(MONDAY.plusSeconds(90))).containsExactly(left);
+    }
+
+    @Test
+    void readsAPickSavedBeforeWrongMarksExistedAsNotWrong()
+            throws Exception
+    {
+        DelegatedPick saved = JsonColumns.mapper().readValue("""
+                {"approvalId":"approval-1","taskId":"task-1","kind":"PUSH","pick":"ALLOW","answers":{},"because":"You asked to rebase.","confident":true,
+                "acted":true,"at":"2026-11-16T09:00:00Z"}
+                """, DelegatedPick.class);
+
+        assertThat(saved.acted()).isTrue();
+        assertThat(saved.wrong()).isFalse();
     }
 }

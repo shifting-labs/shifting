@@ -150,6 +150,21 @@
   margin-top: 2px;
 }
 
+/* Decide for me's kinds sit under its switch, one level in. */
+.setw-decide-kinds {
+  border-top: 1px solid light-dark(#ededf0, var(--dark-border-muted));
+}
+
+.setw-decide-kinds .setw-row {
+  padding: 9px 16px 9px 32px;
+}
+
+.setw-decide-counts {
+  display: inline-flex;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
 /* A row whose value fills the rest of the line: the label keeps its width, the value shrinks. */
 .setw-row-label {
   flex: none;

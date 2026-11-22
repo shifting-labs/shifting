@@ -13,7 +13,7 @@
  */
 import { app, ipcMain, Notification, shell, WebContentsView, type BrowserWindow, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import path from 'node:path';
-import { APPROVAL_NOTICE, NOTICE_WIDTH, QUESTION_NOTICE, REPLIES_NOTICE, RULE_NOTICE, RULE_RESULT_NOTICE, announces, interrupts, isDecision, noticeLabel, parseNotices,
+import { APPROVAL_NOTICE, DECIDE_NOTICE, NOTICE_WIDTH, QUESTION_NOTICE, REPLIES_NOTICE, RULE_NOTICE, RULE_RESULT_NOTICE, announces, interrupts, isDecision, noticeLabel, parseNotices,
   type AppNotice, type NoticeSnapshot } from './contracts';
 import { NoticeStore } from './store';
 
@@ -149,14 +149,14 @@ export class NoticeHost {
     // An alert's Answer, Reply or Review opens the panel at the card, whose own buttons answer it; the panel's Open still opens the
     // task. A rule's move-up card has no task to open, so it always opens at its card.
     const answered = [APPROVAL_NOTICE, REPLIES_NOTICE, QUESTION_NOTICE].some(prefix => notice.id.startsWith(prefix));
-    if ((fromAlert && answered || notice.id.startsWith(RULE_NOTICE))
+    if ((fromAlert && answered || notice.id.startsWith(RULE_NOTICE) || notice.id.startsWith(DECIDE_NOTICE))
       && window && !window.isDestroyed()) {
       window.webContents.focus();
       window.webContents.send('assistant:open-card', notice.id);
     }
     else await this.openNotice(notice);
     // An opened result has been seen, so it leaves Finished; a decision stays until it is answered.
-    if (isDecision(notice) || notice.id.startsWith(RULE_NOTICE) || notice.id.startsWith(RULE_RESULT_NOTICE)) this.store.markViewed(id);
+    if (isDecision(notice) || [RULE_NOTICE, DECIDE_NOTICE, RULE_RESULT_NOTICE].some(prefix => notice.id.startsWith(prefix))) this.store.markViewed(id);
     else this.store.remove(id);
     this.publish();
   }
