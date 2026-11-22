@@ -45,6 +45,8 @@ describe('card base', () => {
       .toBe('<div class="card is-compact is-selected goal-card" role="button" tabindex="0" aria-label="Open #1">x</div>');
     expect(renderToStaticMarkup(<Pill outline>Review requested</Pill>)).toBe('<span class="pill is-outline">Review requested</span>');
     expect(renderToStaticMarkup(<Pill tone="red" className="is-square">Blocked</Pill>)).toBe('<span class="pill is-red is-square">Blocked</span>');
+    // The spin lives on the HTML box around the icon; the icon alone stays still.
+    expect(renderToStaticMarkup(<Pill tone="blue" spinning>Running</Pill>)).toContain('<span class="bq-spinner is-spinning"><svg');
     expect(renderToStaticMarkup(<IconButton label="Delete task" tone="danger" onClick={() => {}}>x</IconButton>))
       .toBe('<button type="button" class="card-iconbtn is-danger" title="Delete task" aria-label="Delete task">x</button>');
     expect(renderToStaticMarkup(<ItemRow label="Open #1" onOpen={() => {}} icon="i" title="Fix it" marks={<span className="card-key">#1</span>} meta="alice authored" age="2d">

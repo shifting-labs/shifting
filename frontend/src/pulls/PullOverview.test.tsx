@@ -702,7 +702,9 @@ describe('PullOverview', () => {
     const names = [...html.matchAll(/class="merge-check__name">([^<]+)</g)].map(match => match[1]);
     expect(names).toEqual(['failed', 'running', 'queued', 'lint', 'skipped']);
     expect(html).toContain('<div class="merge-box__checks" hidden="">');
-    expect(html).toContain('class="merge-check__word">Running</span><span class="merge-check__time">started 5m ago</span>');
+    expect(html).toContain('class="merge-check__name">running</span><span class="merge-check__time">started 5m ago</span>');
+    // Only the running row's ring turns: the queued ring stays still and a failure owns the header mark.
+    expect(html.match(/class="bq-spinner is-spinning merge-box__turn"/g)).toHaveLength(1);
     expect(html).toContain('class="merge-check__name">queued</span><span class="merge-check__word">Queued</span><span class="merge-check__actions">');
     expect(html).toContain('class="merge-check__name">lint</span><span class="merge-check__time">2m 14s</span>');
     expect(html).toContain('title="1 failed, 2 running, 1 passed, 1 skipped"');

@@ -28,6 +28,7 @@
 .merge-box__mark.is-passed { color: var(--fg-success); }
 .merge-box__mark.is-failed { color: var(--fg-danger); }
 .merge-box__mark.is-pending { color: var(--fg-warning); }
+.bq-spinner.is-spinning.merge-box__turn { animation-duration: 3s; }
 .merge-box__mark.is-link { color: var(--fg-link); }
 .merge-box__mark.is-merged { color: var(--fg-purple); }
 .merge-box__chevron { flex: none; width: 14px; height: 14px; color: var(--fg-dim); transition: transform 0.15s; }

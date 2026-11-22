@@ -202,7 +202,7 @@ export default function MergeBox({ pr, detail, onRefresh, onDetailUpdate, confli
       <button type="button" className="merge-box__row" aria-expanded={checksOpen} disabled={detail.checkRuns.length === 0}
         title={detail.checkRuns.length === 0 ? 'No checks reported' : undefined} onClick={() => setChecksOpen(value => !value)}>
         {failing > 0 ? <CircleX className="merge-box__mark is-failed" aria-hidden="true" />
-          : pending > 0 ? <CircleDashed className="merge-box__mark is-pending" aria-hidden="true" />
+          : pending > 0 ? <PendingRing className="merge-box__mark" running={detail.checkRuns.some(isRunning)} />
             : detail.checkRuns.length > 0 ? <CircleCheck className="merge-box__mark is-passed" aria-hidden="true" />
               : <CircleSlash className="merge-box__mark" aria-hidden="true" />}
         <span className="merge-box__label">Checks</span>
@@ -259,7 +259,7 @@ export default function MergeBox({ pr, detail, onRefresh, onDetailUpdate, confli
         <button type="button" className="bq-btn" disabled title="Resolve the review comments first">{mergeQueueLabel(mergeQueue)}</button>
         <span className="merge-box__grow merge-box__note">{action.count} unresolved comment{action.count === 1 ? '' : 's'}</span>
       </>}
-      {action.kind === 'loading' && <><LoaderCircle className="merge-box__mark agt-spin" aria-hidden="true" /><span className="merge-box__grow merge-box__quiet">Checking merge settings…</span></>}
+      {action.kind === 'loading' && <><span className="bq-spinner is-spinning"><LoaderCircle className="merge-box__mark agt-spin" aria-hidden="true" /></span><span className="merge-box__grow merge-box__quiet">Checking merge settings…</span></>}
       {action.kind === 'unavailable' && <>
         <span className="merge-box__grow merge-box__quiet" title="GitHub didn't return this repository's merge settings">Merge settings unavailable</span>
         <button type="button" className="merge-box__icon" title="Try again" aria-label="Try again" onClick={() => setModeAttempt(value => value + 1)}><RotateCw aria-hidden="true" /></button>
@@ -267,7 +267,7 @@ export default function MergeBox({ pr, detail, onRefresh, onDetailUpdate, confli
       {action.kind === 'when-ready' && <button type="button" className="bq-btn is-primary" disabled={busy || scheduling !== null}
         title={action.queue ? `Add #${detail.number} to the merge queue. The queue waits for checks.` : 'Turn on auto-merge. GitHub merges when the required checks pass.'}
         onClick={() => { void merge('when-ready'); }}>
-        {scheduling === 'sending' ? <><LoaderCircle className="agt-spin" aria-hidden="true" />{action.queue ? 'Enqueuing…' : 'Turning on auto-merge…'}</>
+        {scheduling === 'sending' ? <><span className="bq-spinner is-spinning"><LoaderCircle size={12} aria-hidden="true" /></span>{action.queue ? 'Enqueuing…' : 'Turning on auto-merge…'}</>
           : scheduling === 'sent' ? <><Check aria-hidden="true" />{action.queue ? 'Queued' : 'Auto-merge on'}</>
             : 'Merge when ready'}
       </button>}
@@ -361,7 +361,7 @@ function CheckRow({ pr, check }: { pr: PullRequestDto; check: CheckRun }) {
   const logId = useId();
   const jobId = checkJobId(check);
   const browserUrl = check.detailsUrl && /^https?:\/\//i.test(check.detailsUrl) ? check.detailsUrl : null;
-  const running = check.category === 'pending' && check.status === 'in_progress';
+  const running = isRunning(check);
   const word = check.category === 'pending' ? running ? 'Running' : 'Queued' : WORDS[check.category];
   const time = check.completedAt && check.startedAt ? duration(check.startedAt, check.completedAt)
     // GitHub stamps started_at when a run is created, so only in_progress has really started.
@@ -391,13 +391,13 @@ function CheckRow({ pr, check }: { pr: PullRequestDto; check: CheckRun }) {
     <div className="merge-check__row" title={[name, word ?? 'Passed', time].filter(Boolean).join(' · ')}>
       <CheckIcon category={check.category} running={running} />
       <span className="merge-check__name">{name}</span>
-      {word !== undefined && <span className="merge-check__word">{word}</span>}
+      {word !== undefined && !running && <span className="merge-check__word">{word}</span>}
       {time !== null && <span className="merge-check__time">{time}</span>}
       <span className="merge-check__actions">
         <button type="button" aria-expanded={expanded} aria-controls={logId} disabled={loading || jobId === null}
           title={jobId === null ? 'Inline logs are available for jobs' : logLabel} aria-label={logLabel}
           onClick={() => { void toggleLog(); }}>
-          {loading ? <LoaderCircle className="agt-spin" aria-hidden="true" /> : error ? <RotateCw aria-hidden="true" /> : <FileText aria-hidden="true" />}
+          {loading ? <span className="bq-spinner is-spinning"><LoaderCircle className="agt-spin" aria-hidden="true" /></span> : error ? <RotateCw aria-hidden="true" /> : <FileText aria-hidden="true" />}
         </button>
         <button type="button" disabled={browserUrl === null} title="Open in browser" aria-label="Open in browser" onClick={() => { void openBrowser(); }}>
           <ExternalLink aria-hidden="true" />
@@ -417,9 +417,19 @@ function CheckRow({ pr, check }: { pr: PullRequestDto; check: CheckRun }) {
 
 function CheckIcon({ category, running }: { category: string; running: boolean }): ReactNode {
   if (category === 'failing') return <X className="merge-check__icon is-failed" aria-hidden="true" />;
-  if (category === 'pending') return <CircleDashed className={`merge-check__icon is-pending${running ? ' agt-spin' : ''}`} aria-hidden="true" />;
+  if (category === 'pending') return <PendingRing className="merge-check__icon" running={running} />;
   if (category === 'successful') return <Check className="merge-check__icon is-passed" aria-hidden="true" />;
   return <CircleSlash className="merge-check__icon is-skipped" aria-hidden="true" />;
+}
+
+function isRunning(check: CheckRun): boolean {
+  return check.category === 'pending' && check.status === 'in_progress';
+}
+
+/** The ring turns while a check runs and stays still while it is queued, so the row needs no "Running" word. */
+function PendingRing({ className, running }: { className: string; running: boolean }): ReactNode {
+  const ring = <CircleDashed className={`${className} is-pending`} aria-hidden="true" />;
+  return running ? <span className="bq-spinner is-spinning merge-box__turn">{ring}</span> : ring;
 }
 
 function duration(start: string, end: string): string | null {

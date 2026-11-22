@@ -127,7 +127,7 @@
   white-space: nowrap;
 }
 
-.pill > .agt-spin {
+.pill .agt-spin {
   width: 11px;
   height: 11px;
 }
