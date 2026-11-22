@@ -19,6 +19,7 @@ import type { AgentReviewDto } from '../pulls/agent-review/contracts';
 import { laneLabel } from '../settings/model';
 import type { AgentTaskActivityDto, AgentTaskChangesDto, AgentTaskDto, CherryPickExecution, CiAutofixRunDto, ModelProviderDto } from '../types';
 import { taskCardState, taskLastMessage, taskLinks, type TaskCardState } from './attention';
+import { ciWaitsWithoutYou } from './ciAutofix';
 
 /** Every kind of work the Tasks page lists, each with its own colour and icon. */
 export type TaskType = 'dev' | 'review' | 'cherry' | 'ci';
@@ -180,7 +181,7 @@ export function latestCiRuns(runs: CiAutofixRunDto[]): CiAutofixRunDto[] {
 }
 
 export function ciFixItem(run: CiAutofixRunDto): TaskListItem {
-  const state: TaskCardState = run.status === 'ACTIVE' ? { label: 'Running', tone: 'blue', spinning: true, reason: null }
+  const state: TaskCardState = run.status === 'ACTIVE' || ciWaitsWithoutYou(run) ? { label: 'Running', tone: 'blue', spinning: true, reason: null }
     : run.status === 'PAUSED' ? { label: 'Needs you', tone: 'orange', spinning: false, reason: run.pauseReason ? `Paused: ${words(run.pauseReason)}` : 'Paused' }
       : run.finishReason === 'GREEN' ? { label: 'Completed', tone: 'neutral', spinning: false, reason: null }
         : run.finishReason === 'MAX_ATTEMPTS' || run.finishReason === 'ERROR' ? { label: 'Failed', tone: 'red', spinning: false, reason: null }

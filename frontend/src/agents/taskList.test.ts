@@ -149,6 +149,7 @@ describe('task list items', () => {
     const paused = ciFixItem(CI_RUN);
     expect(paused).toMatchObject({ title: 'Get CI green on #17', change: 'attempt 1 of 3' });
     expect(paused.state).toMatchObject({ label: 'Needs you', reason: 'Paused: Invalid git result' });
+    expect(ciFixItem({ ...CI_RUN, canMessage: false, pauseReason: 'RERUN_UNAVAILABLE' }).state).toMatchObject({ label: 'Running', reason: null });
     expect(ciFixItem({ ...CI_RUN, status: 'ACTIVE' }).state.label).toBe('Running');
     expect(ciFixItem({ ...CI_RUN, status: 'FINISHED', finishReason: 'GREEN' }).state.label).toBe('Completed');
     expect(ciFixItem({ ...CI_RUN, status: 'FINISHED', finishReason: 'MAX_ATTEMPTS' }).state.label).toBe('Failed');

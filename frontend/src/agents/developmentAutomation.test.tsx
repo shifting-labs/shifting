@@ -55,6 +55,9 @@ it('marks each step done, running, waiting or needing you from what the task rep
   const fixing = { ...CI_PROJECTION, status: 'ACTIVE' as const, activity: 'FIXING', attemptsUsed: 2 };
   expect(states({ ...base, pullRequest: { draft: true }, ci: fixing })).toMatchObject({ COMMIT: 'done', DRAFT_PR: 'done', CI_FIX: 'running', REVIEW_FIX: 'pending' });
   expect(automationSteps({ ...base, pullRequest: { draft: true }, ci: fixing }).CI_FIX?.note).toBe('Fixing CI 2/3');
+  expect(automationSteps({ ...base, ci: CI_PROJECTION }).CI_FIX).toEqual({ state: 'attention', note: 'CI needs your input' });
+  // A pause with nothing to answer, such as a refused rerun, still watches CI.
+  expect(automationSteps({ ...base, ci: { ...CI_PROJECTION, canMessage: false } }).CI_FIX).toEqual({ state: 'running', note: 'Waiting for CI to pass' });
   const finished = { ...CI_PROJECTION, status: 'FINISHED' as const };
   expect(states({ ...base, ci: { ...finished, finishReason: 'GREEN' } }).CI_FIX).toBe('done');
   expect(states({ ...base, ci: { ...finished, finishReason: 'MAX_ATTEMPTS' } }).CI_FIX).toBe('attention');

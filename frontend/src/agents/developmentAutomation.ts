@@ -75,7 +75,7 @@ export function automationSteps({ level, generated, delivered, failure, pullRequ
     privacyRepair ? 'checking for private information' : generated === 'CREATE_DRAFT_PR' ? 'creating the draft PR' : published ? 'PR opened' : 'not started');
   if (ci === null) set('CI_FIX', 'pending', 'not started');
   else if (ci.status === 'ACTIVE') set('CI_FIX', 'running', ciActivity(ci));
-  else if (ci.status === 'PAUSED') set('CI_FIX', 'attention', ciActivity(ci));
+  else if (ci.status === 'PAUSED') set('CI_FIX', ci.canMessage ? 'attention' : 'running', ciActivity(ci));
   else set('CI_FIX', ci.finishReason === 'GREEN' ? 'done' : ci.finishReason === 'MAX_ATTEMPTS' || ci.finishReason === 'ERROR' ? 'attention' : 'pending', ciActivity(ci));
   if (reviewFix === null) set('REVIEW_FIX', 'pending', 'no review comments yet');
   else if (reviewFix.needsYou > 0) set('REVIEW_FIX', 'attention', `${reviewFix.needsYou} ${reviewFix.needsYou === 1 ? 'comment needs' : 'comments need'} you`);

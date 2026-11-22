@@ -1156,9 +1156,14 @@ public class CiAutofixService
                 true));
         return switch (result.outcome()) {
             case ACCEPTED -> journaled;
-            case OBSOLETE, REJECTED -> store.update(journaled.clearRerunJournal(now).pause(
+            case OBSOLETE -> store.update(journaled.clearRerunJournal(now).pause(
                     PauseReason.RERUN_UNAVAILABLE,
                     summary("Failed-job rerun is unavailable", result.reason()),
+                    now));
+            // Usually a fork's author, who cannot rerun the upstream's jobs; a maintainer's rerun that passes lets the paused run finish.
+            case REJECTED -> store.update(journaled.clearRerunJournal(now).pause(
+                    PauseReason.RERUN_UNAVAILABLE,
+                    summary("Ask someone with write access to rerun the failed job. CI Autofix ends when CI passes. GitHub refused ByteQuay's rerun", result.reason()),
                     now));
         };
     }

@@ -26,7 +26,7 @@ export function ciActivity(ci: Pick<AgentDevelopmentCiDto, 'status' | 'activity'
       default: return 'CI Autofix ended';
     }
   }
-  if (ci.status === 'PAUSED') return ci.canMessage ? 'CI needs your input' : 'CI Autofix paused';
+  if (ci.status === 'PAUSED') return ci.canMessage ? 'CI needs your input' : 'Waiting for CI to pass';
   switch (ci.activity) {
     case 'FIXING': return `Fixing CI ${ci.attemptsUsed}/${ci.maxAttempts}`;
     case 'BASE_FAILURE': return 'Already failing on the base branch';
@@ -39,6 +39,14 @@ export function ciActivity(ci: Pick<AgentDevelopmentCiDto, 'status' | 'activity'
     case 'PREPARING_AGENT': return 'Preparing CI agent';
     default: return 'Waiting for CI';
   }
+}
+
+/**
+ * A pause with nothing for the user to answer, such as a rerun GitHub refused. The run keeps watching and finishes when CI
+ * passes, so it is shown as waiting rather than as needing the user, and stopping it would only leave auto-merge without a green run.
+ */
+export function ciWaitsWithoutYou(ci: Pick<AgentDevelopmentCiDto, 'status' | 'canMessage'>): boolean {
+  return ci.status === 'PAUSED' && !ci.canMessage;
 }
 
 /** Only a standalone mention addresses CI; email addresses and longer handles stay ordinary text. */

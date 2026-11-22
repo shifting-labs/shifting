@@ -1542,6 +1542,25 @@ class TestCiAutofixService
     }
 
     @Test
+    void namesWhoCanRerunWhenGitHubRefusesTheRerun()
+    {
+        CiAutofixRun run = service.start(startCommand("refused-rerun"));
+        service.requestRerun(taskId, turnId, 200, "The runner lost its network connection before tests started");
+        when(turnService.get(turnId)).thenReturn(terminalTurn(TurnState.COMPLETED, Optional.empty()));
+        run = service.advance(run.id());
+        when(gitService.inspectAgentResult(any())).thenReturn(CiGitInspection.noChange());
+        when(ci.rerunFailedJobs(any(), anyInt(), any())).thenReturn(new CiRerunResult(CiRerunResult.Outcome.REJECTED, "Must have admin rights to Repository."));
+
+        CiAutofixRun paused = service.advance(run.id());
+
+        assertThat(paused.status()).isEqualTo(Status.PAUSED);
+        assertThat(paused.pauseReason()).contains(PauseReason.RERUN_UNAVAILABLE);
+        assertThat(paused.summary()).contains(
+                "Ask someone with write access to rerun the failed job. CI Autofix ends when CI passes. GitHub refused ByteQuay's rerun: Must have admin rights to Repository.");
+        assertThat(paused.rerunJournal()).isEmpty();
+    }
+
+    @Test
     void reconcilesAnUncertainPushFromItsJournalAfterRestart()
     {
         CiAutofixRun run = service.start(startCommand("uncertain-push"));

@@ -51,7 +51,7 @@ import { NO_PULL_REQUEST_CHANGES, NO_PULL_REQUEST_DETAIL, samePullRequest, taskP
 import { ProviderRecoveryCard, RecoveryCard, TerminalSummary } from './TaskRecovery';
 import TaskSidePanel, { type PanelTab, type UtilityTab } from './TaskSidePanel';
 import { TaskStats } from './TaskStats';
-import { ciActivity, ciMessage, ciMessageUnavailable } from './ciAutofix';
+import { ciActivity, ciMessage, ciMessageUnavailable, ciWaitsWithoutYou } from './ciAutofix';
 import { pasteImage } from './clipboard';
 import { automationSteps, developmentQuestion, mergeLabel } from './developmentAutomation';
 import type { SelectedPassage } from './discussions/DiscussableAnswer';
@@ -410,14 +410,16 @@ export function AgentTaskBody({
     : state.turn?.developmentOrigin?.kind === 'CREATE_DRAFT_PR' ? 'Creating draft PR'
     : state.turn?.developmentOrigin?.kind === 'REFINE_SUMMARY' ? 'Refining summary…' : null;
   const ciWaiting = pendingApprovals?.some(approval => approval.taskId !== state.task?.id) ?? false;
-  const pillTone = ciWaiting || currentCi?.status === 'PAUSED' || currentCi?.activity === 'FIXING' ? 'amber' : 'blue';
+  const ciQuiet = currentCi != null && ciWaitsWithoutYou(currentCi);
+  const pillTone = ciWaiting || (currentCi?.status === 'PAUSED' && !ciQuiet) || currentCi?.activity === 'FIXING' ? 'amber' : 'blue';
   // A paused run says why on hover, such as a pipeline the provider stopped before any job.
   const ciPausedWhy = currentCi?.status === 'PAUSED' ? currentCi.summary ?? undefined : undefined;
   const autoMerge = state.task?.autoMerge;
   const automationPill = status === 'idle' && automationActive
     ? <AutomationPill tone={pillTone} label={currentCi != null ? ciWaiting ? 'Needs approval' : ciActivity(currentCi) : 'Automation active'} title={ciPausedWhy}
       stopLabel="Stop automation" stopTitle="Stop automation · your draft is kept" stopDisabled={state.sending || ciSubmissionBlocked} onStop={onStopServer} />
-    : !terminal && !automationActive && currentCi != null && status !== 'recovery'
+    // A run that waits without the user has only Stop to offer, which helps no one, so its line below says why instead.
+    : !terminal && !automationActive && currentCi != null && !ciQuiet && status !== 'recovery'
       ? <AutomationPill tone={pillTone} label={ciWaiting ? 'Needs approval' : ciActivity(currentCi)} title={ciPausedWhy}
         stopLabel="Stop CI Autofix" stopTitle={ciStopping ? 'Stopping…' : 'Stop CI Autofix'} stopDisabled={ciStopping} onStop={onStopCi} />
       : !terminal && (autoMerge?.state === 'READY' || autoMerge?.state === 'MERGING')
@@ -552,6 +554,9 @@ export function AgentTaskBody({
           {renderMarkdown(currentCi.summary, repository)}
           <p className="agt-barrier__hint">Reply with @ci in the message box.</p>
         </div>}
+
+      {ciQuiet && currentCi.summary !== null
+        && <div className="agt-barrier" role="status"><p className="agt-barrier__hint">{currentCi.summary}</p></div>}
 
       {!terminal && automationActive && currentCi == null && status !== 'recovery' && state.developmentProgress?.message
         && <div className="agt-barrier" role="status">{state.developmentProgress.message}</div>}
