@@ -197,14 +197,19 @@ extension Feed {
         needs.append(item)
       }
     }
-    // A card answered moments ago keeps its receipt until it folds, even once its Mac stops offering it.
+    // A card answered moments ago keeps its receipt until it folds, even once its Mac stops offering it; an Undo puts it back at
+    // once, before its Mac's next read shows it again.
     for (id, kept) in memory.kept where !shown.contains(id) {
-      if let item = homeCard(mac: mac(kept.mac), card: kept.card, memory: memory), case .sent = item.phase {
-        if kept.card.kind == .delivered {
-          results.append(item)
-        } else {
-          needs.append(item)
-        }
+      guard let item = homeCard(mac: mac(kept.mac), card: kept.card, memory: memory) else { continue }
+      switch item.phase {
+      case .sent: break
+      case .idle where Self.newestRequest(in: sync.outbox.visibleEntries, mac: kept.mac, card: kept.card.id)?.undo == true: break
+      default: continue
+      }
+      if kept.card.kind == .delivered {
+        results.append(item)
+      } else {
+        needs.append(item)
       }
     }
     needs.sort(by: Self.needsOrder)
@@ -280,11 +285,16 @@ extension Feed {
     Self.latestAnswer(in: sync.outbox.visibleEntries, mac: mac.id, card: card)
   }
 
-  /// `entries` newest first, as the outbox lists them.
   static func latestAnswer(in entries: [OutboxEntry], mac: UUID, card: String) -> OutboxEntry? {
+    newestRequest(in: entries, mac: mac, card: card).flatMap { $0.undo ? nil : $0.entry }
+  }
+
+  /// The newest request about a card: an answer, or an Undo of one. `entries` newest first, as the outbox lists them.
+  static func newestRequest(in entries: [OutboxEntry], mac: UUID, card: String) -> (entry: OutboxEntry, undo: Bool)? {
     for entry in entries where entry.request.destinationMacID == mac {
-      guard case let .homeAction(id, _, _, undo) = entry.request.operation, id == card else { continue }
-      return undo ? nil : entry
+      if case let .homeAction(id, _, _, undo) = entry.request.operation, id == card {
+        return (entry, undo)
+      }
     }
     return nil
   }

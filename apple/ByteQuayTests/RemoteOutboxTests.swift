@@ -231,6 +231,7 @@ struct RemoteOutboxTests {
     #expect(Feed.latestAnswer(in: outbox.visibleEntries, mac: mac, card: card) != nil)
     _ = try outbox.enqueue(.homeAction(card: card, option: "tomorrow", undo: true), grant: f.grant, phone: f.phone, now: f.now + 1)
     #expect(Feed.latestAnswer(in: outbox.visibleEntries, mac: mac, card: card) == nil)
+    #expect(Feed.newestRequest(in: outbox.visibleEntries, mac: mac, card: card)?.undo == true)
     let again = try outbox.enqueue(.homeAction(card: card, option: "tomorrow"), grant: f.grant, phone: f.phone, now: f.now + 2)
     #expect(Feed.latestAnswer(in: outbox.visibleEntries, mac: mac, card: card)?.id == again)
   }
