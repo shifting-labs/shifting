@@ -14,7 +14,7 @@
 import { CircleCheck, GitPullRequestArrow } from 'lucide-react';
 import { openAssistant } from '../assistant/model';
 import type { AgendaDto, LatelyDto, RecapDto } from '../types';
-import { handled } from './today';
+import { closedRatio } from './today';
 import { WORK_LANES, type WorkItem } from './work';
 import '../css/lately.css';
 
@@ -46,7 +46,7 @@ export default function AssistantDoors({ lately, agenda, work, recap }: { lately
   const week = recap?.week ?? recap?.thisWeek ?? null;
   const weekName = recap?.week != null ? 'Last week' : 'This week';
   const picks = (agenda?.items ?? []).filter(item => item.status !== 'fyi');
-  const done = picks.filter(handled).length;
+  const { closed } = closedRatio(picks);
   const lanes = WORK_LANES.filter(lane => work.some(item => item.lane === lane.id));
   return (
     <div className="assistant-doors" role="group" aria-label="Assistant views">
@@ -61,9 +61,9 @@ export default function AssistantDoors({ lately, agenda, work, recap }: { lately
       {agenda !== null && (picks.length > 0
         ? (
           <button type="button" className="assistant-door" data-door="today" onClick={() => openAssistant({ view: 'today' })}
-            title={`Today's picks: ${done}/${picks.length} done. Filled: done · outline: open · dashed: set aside`}>
+            title={`Today's picks: ${picks.length - closed} of ${picks.length} still open. Filled: done · outline: open · dashed: set aside`}>
             <span className="assistant-door__squares" aria-hidden="true">{picks.map(item => <span key={item.ref} className={`is-${item.status}`} />)}</span>
-            Today<span className="assistant-door__count">{done}/{picks.length}</span>
+            Today<span className="assistant-door__count">{closed}/{picks.length}</span>
           </button>
         )
         : (

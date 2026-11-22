@@ -15,7 +15,7 @@ import { useEffect, useState } from 'react';
 import { LoaderCircle, MessageCircleQuestion } from 'lucide-react';
 import { subscribeRunningTasks } from '../agents/RunningTasks';
 import type { RunningTask } from '../agents/runningTaskModel';
-import { doneRatio, showsToday } from '../home/today';
+import { closedRatio, showsToday } from '../home/today';
 import { useTodayAgenda, type TodayAgenda } from '../home/useTodayAgenda';
 import type { AppNotice } from '../notices/contracts';
 import { useTimeLeft } from '../useNow';
@@ -67,10 +67,10 @@ export default function AssistantPills({ waiting, needsYou, open, onPick }: {
   const count = (group: WaitingCard['group']) => cards.filter(card => card.group === group && counted(card)).length;
   const soonest = soonestDeadline(cards);
   const left = useTimeLeft(soonest);
-  const ratio = agenda === null ? null : doneRatio(agenda.items);
+  const ratio = agenda === null ? null : closedRatio(agenda.items);
   const counts: Record<Pill, string | null> = {
     all: null, decision: String(count('decision')), running: String(count('running')), finished: String(count('finished')),
-    today: ratio === null || ratio.total === 0 ? null : `${ratio.done}/${ratio.total}`, mywork: null,
+    today: ratio === null || ratio.total === 0 ? null : `${ratio.closed}/${ratio.total}`, mywork: null,
   };
   // Results with only FYI or Done work still opens, quietly, without a count.
   // All always holds Today and Lately.

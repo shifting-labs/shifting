@@ -17,7 +17,7 @@ import type { AgendaCalendarDto, AgendaDto, AgendaItemDto, AgendaTargetDto, Fini
 import { AgentHomeView } from '../agents/AgentHome';
 import { stretchOf } from './DoneCard';
 import TodayList from './TodayList';
-import { areaFolder, areaNames, attentionKey, calendarFact, doneRatio, doneText, pickKey, showsToday, todayKeys, waitedText, whereText, withoutSnoozed } from './today';
+import { areaFolder, areaNames, attentionKey, calendarFact, closedRatio, doneText, pickKey, showsToday, todayKeys, waitedText, whereText, withoutSnoozed } from './today';
 import type { Handled } from './attention';
 import type { TodayAgenda } from './useTodayAgenda';
 
@@ -44,12 +44,12 @@ function render(value: AgendaDto, scope: 'global' | 'workspace' = 'global', erro
 describe('the Today model', () => {
   const items = [item('a', 'done', { doneText: 'Merged', doneAt: '2026-10-16T00:14:00Z' }), item('b', 'open'), item('c', 'tomorrow'), item('d', 'open')];
 
-  it('counts done over every pick of the day, set aside ones too', () => {
-    expect(doneRatio(items)).toEqual({ done: 1, total: 4 });
+  it('counts done and set aside picks as closed, so the gap is what still waits', () => {
+    expect(closedRatio(items)).toEqual({ closed: 2, total: 4 });
   });
 
-  it('counts a Got it as done and leaves FYI lines out', () => {
-    expect(doneRatio([...items, item('e', 'seen'), item('f', 'fyi')])).toEqual({ done: 2, total: 5 });
+  it('counts a Got it as closed and leaves FYI lines out', () => {
+    expect(closedRatio([...items, item('e', 'seen'), item('f', 'fyi')])).toEqual({ closed: 3, total: 5 });
   });
 
   it('names where an item lives, dropping the repository on its own workspace Home', () => {
@@ -141,7 +141,7 @@ describe('the Today section', () => {
     expect(html.match(/assistant-card is-pick/g)).toHaveLength(1);
     expect(html.match(/class="pick-row"/g)).toHaveLength(1);
     expect(html).toContain('Unfinished · owner/repository#618 · 3 checks failed on your last push');
-    expect(html).toContain('<span class="today-progress" title="0 of 2 handled">');
+    expect(html).toContain('<span class="today-progress" title="0 done · 2 open">');
   });
 
   it('names its button after what it does, says what holds it, and spins while something works on it', () => {

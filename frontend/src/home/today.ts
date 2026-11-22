@@ -16,10 +16,13 @@ import { issueAttentionKey, pullRequestAttentionKey, type Handled } from './atte
 
 export type TodayScope = 'global' | 'workspace';
 
-/** Done over every pick of the day, set aside ones too, as the Today pill counts; a Got it counts as done, and FYI lines don't count. */
-export function doneRatio(items: AgendaItemDto[]): { done: number; total: number } {
+/**
+ * Picks no longer open over every pick of the day, as Today counts them everywhere: done, Got it and set aside all close a pick, so the
+ * gap is what still waits. FYI lines don't count.
+ */
+export function closedRatio(items: AgendaItemDto[]): { closed: number; total: number } {
   const counted = items.filter(item => item.status !== 'fyi');
-  return { done: counted.filter(handled).length, total: counted.length };
+  return { closed: counted.filter(item => item.status !== 'open').length, total: counted.length };
 }
 
 /** A pick the user finished or cleared with Got it. */

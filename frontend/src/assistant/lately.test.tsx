@@ -41,11 +41,11 @@ describe('the doors on Home', () => {
     expect(reviewsWaiting(null)).toBe(0);
   });
 
-  it('shows today as squares with done over all, and All caught up when nothing was picked', () => {
+  it('shows today as squares with closed over all, set aside included, and All caught up when nothing was picked', () => {
     const html = renderToStaticMarkup(<AssistantDoors lately={null} agenda={agenda([pick('a', 'done', 'merge'), pick('b', 'open', 'review'), pick('c', 'tomorrow', 'review')])} work={[]}
       recap={null} />);
     expect(html).toContain('<span class="is-done"></span><span class="is-open"></span><span class="is-tomorrow"></span>');
-    expect(html).toContain('Today<span class="assistant-door__count">1/3</span>');
+    expect(html).toContain('Today<span class="assistant-door__count">2/3</span>');
     expect(html).not.toContain('My work');
     expect(renderToStaticMarkup(<AssistantDoors lately={null} agenda={agenda([])} work={[]} recap={null} />)).toContain('All caught up');
   });

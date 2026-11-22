@@ -148,8 +148,10 @@ export default function TodayList({ today, scope, onOpen = openTarget, variant =
         <span className="today-head__date" title={calendar === null ? undefined : `${calendar.text === '' ? '' : `${calendar.text} booked · `}${calendar.title}`}>
           {dayText(agenda.day)}
         </span>
-        {items.length > 0 && <span className="today-progress" title={`${items.length - open} of ${items.length} handled`}>
-          <span className="today-progress__segments" aria-hidden="true">{items.map(item => <span key={item.ref} className={item.status === 'open' ? undefined : 'is-closed'} />)}</span>
+        {items.length > 0 && <span className="today-progress" title={[`${done} done`, aside > 0 && `${aside} set aside`, open > 0 && `${open} open`].filter(Boolean).join(' · ')}>
+          <span className="today-progress__segments" aria-hidden="true">
+            {items.map(item => <span key={item.ref} className={handled(item) ? 'is-done' : item.status === 'open' ? undefined : 'is-aside'} />)}
+          </span>
           {items.length - open}/{items.length}
         </span>}
         <span className="today-head__spacer" />

@@ -46,6 +46,7 @@
 
 .today-head__facts {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 2px;
   font-size: 12px;
@@ -204,10 +205,12 @@
 .pick-row__age { color: var(--fg-dim); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* How much of the day is handled: a segment per pick, green once it is done or set aside. */
-.today-progress { display: inline-flex; flex: none; align-items: center; gap: 8px; margin-left: 4px; color: var(--fg-dim); font-size: 12px; font-variant-numeric: tabular-nums; }
-.today-progress__segments { display: inline-flex; gap: 3px; }
-.today-progress__segments > span { width: 12px; height: 5px; border-radius: 2px; background: var(--assistant-line); }
-.today-progress__segments > .is-closed { background: var(--fg-success); }
+/* A long day's segments narrow so Why these stays in the header. */
+.today-progress { display: inline-flex; flex: 0 1 auto; min-width: 0; align-items: center; gap: 8px; margin-left: 4px; color: var(--fg-dim); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.today-progress__segments { display: inline-flex; min-width: 0; gap: 3px; }
+.today-progress__segments > span { flex: 0 1 12px; min-width: 3px; height: 5px; border-radius: 2px; background: var(--assistant-line); }
+.today-progress__segments > .is-done { background: var(--fg-success); }
+.today-progress__segments > .is-aside { background: var(--fg-dim); opacity: 0.45; }
 
 /* An Up next drops in under the pick it followed; the label says why it is there. */
 .today-pick.is-up-next { animation: today-pick-enter 260ms cubic-bezier(.2, .7, .2, 1) 120ms both; }

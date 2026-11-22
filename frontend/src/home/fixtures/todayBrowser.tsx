@@ -164,6 +164,15 @@ async function picksAreCardsThatFit(): Promise<void> {
     const title = element<HTMLElement>('.pick-title', card, 'Missing the long title');
     assert(title.getBoundingClientRect().height <= 42, `A title stops at two lines: ${title.getBoundingClientRect().height}px`);
 
+    // A long day: the count closes set aside picks too, like the Today pill, and the segments narrow so Why these stays inside 420px.
+    view.render({ ...AGENDA, items: Array.from({ length: 20 }, (_, index) => ({ ...ITEMS[index % ITEMS.length], ref: `pick-${index}`,
+      status: index < 4 ? 'done' as const : index < 17 ? 'tomorrow' as const : 'open' as const })) });
+    const progress = element<HTMLElement>('.today-progress', view.host, 'Missing the header progress');
+    assert(progress.textContent === '17/20' && progress.title === '4 done · 13 set aside · 3 open', `The header counts what is no longer open: ${progress.textContent} (${progress.title})`);
+    const why = button(view.host, 'Why these').getBoundingClientRect();
+    const head = element<HTMLElement>('.today-head', view.host, 'Missing the header').getBoundingClientRect();
+    assert(why.right <= head.right + 1 && why.width >= 60, `Why these fits the header: ${why.right} of ${head.right}, ${why.width}px wide`);
+
     // A large finish from minutes ago: its card, story and the area it grew, still inside 420px.
     const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
     view.render({ ...AGENDA, items: [{ ...ITEMS[0], status: 'done', doneText: 'Merged', doneAt: minutesAgo(3), finish: { kind: 'shipped', effort: 12, lines: 2400, rounds: 3,
