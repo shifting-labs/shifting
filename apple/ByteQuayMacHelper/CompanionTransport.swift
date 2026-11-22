@@ -13,6 +13,7 @@
  */
 import ByteQuaySync
 import Foundation
+import OSLog
 
 actor CompanionTransport {
   private let identities = DeviceIdentityStore(role: .mac)
@@ -44,6 +45,9 @@ actor CompanionTransport {
   private let link: LinkServer
   /// Receipts already sent over the link, so a receipt goes again only when it changes.
   private var linkedReceipts: [UUID: Data] = [:]
+  /// When the phone made each request in flight, for the timing line its first receipt logs.
+  private var requestMadeAt: [UUID: Date] = [:]
+  private let timing = Logger(subsystem: "io.github.shifting-labs.bytequay.companion", category: "Timing")
 
   init(onLinkInput: @escaping @Sendable () -> Void = {}) {
     link = LinkServer(onInput: onLinkInput)
@@ -131,7 +135,11 @@ actor CompanionTransport {
       case let .linkInbox(state):
         let (identity, scope) = try await validateLink(state)
         let drained = link.drain()
-        response.requests = drained.requests.filter { (try? verifyRequest($0, state: state, identity: identity, scope: scope)) != nil }
+        response.requests = drained.requests.filter { signed in
+          guard let request = try? verifyRequest(signed, state: state, identity: identity, scope: scope) else { return false }
+          requestMadeAt[request.requestID] = requestMadeAt[request.requestID] ?? request.createdAt
+          return true
+        }
         response.readRequests = drained.interests.compactMap { signed in
           (try? verifyInterest(signed, state: state, identity: identity, scope: scope)).map { HelperReadRequest(request: signed, query: $0.query) }
         }
@@ -145,6 +153,7 @@ actor CompanionTransport {
              try link.send(.receipt(identity.sign(payload: payload, purpose: .remoteReceipt)), to: receipt.phoneID)
           {
             linkedReceipts[receipt.requestID] = payload
+            logAnswer(receipt.requestID, by: "link")
           }
         }
         if linkedReceipts.count > 128 {
@@ -156,7 +165,9 @@ actor CompanionTransport {
         guard result.source == publishedSource else { throw HelperError.invalidRequest }
         let interest = try verifyInterest(result.request, state: state, identity: identity, scope: scope)
         let projection = try projection(result, interest: interest)
-        try link.send(.projection(identity.sign(payload: projection.encoded(), purpose: .readProjection)), to: interest.phoneID)
+        if try link.send(.projection(identity.sign(payload: projection.encoded(), purpose: .readProjection)), to: interest.phoneID) {
+          logRead(interest, by: "link")
+        }
       default:
         throw HelperError.invalidRequest
       }
@@ -430,6 +441,7 @@ actor CompanionTransport {
         try saveInbox(inbox.removing([requestKey]))
       }
       publishedReceipts[receipt.requestID] = payload
+      logAnswer(receipt.requestID, by: "iCloud")
     }
     if publishedReceipts.count > 128 {
       let current = Set(receipts.map(\.requestID))
@@ -488,6 +500,7 @@ actor CompanionTransport {
         }
         guard document.kind == .remoteRequest else { throw PairingError.invalidData }
         let request = try verifyRequest(signed, state: state, identity: identity, scope: scope)
+        requestMadeAt[request.requestID] = requestMadeAt[request.requestID] ?? request.createdAt
         guard key == CloudDocument.key(.remoteRequest, id: request.requestID), document.expiresAt == request.expiresAt else {
           throw PairingError.invalidData
         }
@@ -535,10 +548,25 @@ actor CompanionTransport {
     let document = try CloudDocument(key: CloudDocument.key(.readProjection, id: cacheID), kind: .readProjection,
                                      macID: identity.id, expiresAt: date(projection.expiresAt), payload: signed.encoded())
     try await cloud.putDocument(document, accountScope: scope)
+    logRead(interest, by: "iCloud")
     try await cloud.removeDocument(interestKey, accountScope: scope, matchingPayload: original)
     if let inbox {
       try saveInbox(inbox.removing([interestKey]))
     }
+  }
+
+  /// How long after the phone made a request its first receipt went out, by the link or iCloud: times only, never what it was.
+  private func logAnswer(_ requestID: UUID, by path: String) {
+    guard let made = requestMadeAt.removeValue(forKey: requestID) else { return }
+    timing.notice("Answered a request by \(path, privacy: .public) \(Int(Date.now.timeIntervalSince(made) * 1000), privacy: .public) ms after the phone made it")
+    if requestMadeAt.count > 128 {
+      requestMadeAt.removeAll()
+    }
+  }
+
+  private func logRead(_ interest: ReadInterest, by path: String) {
+    let age = milliseconds() - interest.createdAt
+    timing.notice("Answered a read by \(path, privacy: .public) \(age, privacy: .public) ms after the phone asked")
   }
 
   private func projection(_ result: HelperReadResult, interest: ReadInterest) throws -> ReadProjection {
