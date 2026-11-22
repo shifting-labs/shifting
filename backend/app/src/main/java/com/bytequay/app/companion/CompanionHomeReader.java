@@ -49,6 +49,7 @@ import com.bytequay.app.companion.CompanionHomeContract.Pick;
 import com.bytequay.app.companion.CompanionHomeContract.Pull;
 import com.bytequay.app.companion.CompanionHomeContract.Recap;
 import com.bytequay.app.companion.CompanionHomeContract.RecapLine;
+import com.bytequay.app.companion.CompanionHomeContract.RequestReview;
 import com.bytequay.app.companion.CompanionHomeContract.ResolveThread;
 import com.bytequay.app.companion.CompanionHomeContract.Restart;
 import com.bytequay.app.companion.CompanionHomeContract.ResumeReview;
@@ -103,6 +104,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
@@ -114,6 +116,8 @@ import static com.bytequay.app.companion.CompanionTaskReader.firstSentence;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
+import static java.util.stream.Collectors.counting;
+import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.joining;
 
 /**
@@ -140,6 +144,9 @@ public class CompanionHomeReader
     private static final Pattern QUIET = Pattern.compile("^Quiet (\\d+ min)(?: · last: (.+))?$");
     private static final Pattern LONG_RUN = Pattern.compile(" has run (\\d+ min)");
     private static final Set<String> SEVERE = ImmutableSet.of("critical", "high");
+    private static final int USUAL_REVIEWS = 20;
+    private static final Pattern LOGIN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_.-]{0,49}");
+    private static final Set<String> REVIEWED = ImmutableSet.of("APPROVED", "CHANGES_REQUESTED", "COMMENTED", "DISMISSED");
 
     private final AgendaService agenda;
     private final AgendaRecaps recaps;
@@ -243,10 +250,20 @@ public class CompanionHomeReader
             case "markReady" -> notices.taskAlerts().stream().filter(notice -> resultId(notice).equals(id)).findFirst()
                     .flatMap(notice -> notice.pullRequest().flatMap(CompanionHomeReader::numbered).flatMap(ref -> stored(ref.repo(), ref.number())
                             .filter(pr -> !pr.draft() && open(pr)).map(pr -> new Pull("markDraft", notice.workspaceId(), ref.repo(), ref.number(), Optional.empty()))));
-            // The option names the thread, so it opens again even once the card has moved on.
-            default -> option.matches("resolve:\\d{1,18}") ? pick.map(AgendaView.Item::target).filter(target -> target.kind() == AgendaTarget.Kind.PULL
-                    && target.workspaceId().isPresent()).map(target -> new ResolveThread(target.workspaceId().orElseThrow(), target.repo().orElseThrow(),
-                    target.number().orElseThrow(), Long.parseLong(option.substring("resolve:".length())), false)) : Optional.empty();
+            // The option names the thread or the reviewer, so either is taken back even once the card has moved on.
+            default -> {
+                if (option.matches("resolve:\\d{1,18}")) {
+                    yield pick.map(AgendaView.Item::target).filter(target -> target.kind() == AgendaTarget.Kind.PULL && target.workspaceId().isPresent())
+                            .map(target -> new ResolveThread(target.workspaceId().orElseThrow(), target.repo().orElseThrow(), target.number().orElseThrow(),
+                                    Long.parseLong(option.substring("resolve:".length())), false));
+                }
+                if (option.startsWith("requestReview:") && id.startsWith("result:")) {
+                    String login = option.substring("requestReview:".length());
+                    yield notices.taskAlerts().stream().filter(notice -> resultId(notice).equals(id)).findFirst().flatMap(notice -> notice.pullRequest()
+                            .flatMap(CompanionHomeReader::numbered).map(ref -> new RequestReview(notice.workspaceId(), ref.repo(), ref.number(), login, false)));
+                }
+                yield Optional.empty();
+            }
         };
     }
 
@@ -682,6 +699,11 @@ public class CompanionHomeReader
                     .flatMap(found -> notice.pullRequest().flatMap(CompanionHomeReader::numbered))
                     .ifPresent(ref -> options.add(new Option("markReady", "Mark ready for review", Optional.of("checks pass; nothing left to fix"), "Marked ready",
                             Optional.empty(), true, false, Optional.of(new Pull("markReady", notice.workspaceId(), ref.repo(), ref.number(), Optional.empty())))));
+            pull.filter(found -> !found.draft() && found.approvers().isEmpty()).flatMap(found -> notice.pullRequest().flatMap(CompanionHomeReader::numbered))
+                    .flatMap(ref -> reviewer(ref).map(reviewer -> new Option("requestReview:" + reviewer.login(), text("Ask " + reviewer.login() + " to review", 200),
+                            Optional.of(reviewer.why()), text("Asked " + reviewer.login(), 200), Optional.empty(), true, false,
+                            Optional.of(new RequestReview(notice.workspaceId(), ref.repo(), ref.number(), reviewer.login(), true)))))
+                    .ifPresent(options::add);
             List<String> next = notice.report().map(AssistantReport::options).orElse(ImmutableList.of());
             for (int index = 0; index < next.size(); index++) {
                 options.add(new Option("next." + index, text(next.get(index), 200), Optional.empty(), "Sent", Optional.empty(), false, false,
@@ -719,6 +741,39 @@ public class CompanionHomeReader
     private static String reported(AppNotice notice, Optional<ResultDigest> digest)
     {
         return notice.report().flatMap(AssistantReport::assessment).or(() -> digest.flatMap(ResultDigest::report)).orElse(notice.message());
+    }
+
+    private record Reviewer(String login, String why) {}
+
+    /**
+     * Whom to ask to review the user's own pull request, from stored data only: someone who reviewed it before, else whoever reviewed most
+     * of the user's recently merged changes in its repository. Nobody while someone is already asked.
+     */
+    // ponytail: reads up to USUAL_REVIEWS stored details per card that asks; keep a per-repository tally if Home reads slowly.
+    private Optional<Reviewer> reviewer(Numbered ref)
+    {
+        Optional<PullRequest> row = stored(ref.repo(), ref.number()).filter(found -> found.requestedReviewers().isEmpty());
+        if (row.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<String> viewer = credentials.cachedLogin();
+        String author = row.orElseThrow().author();
+        Predicate<PullRequestDetail.Reviewer> reviewed = reviewer -> reviewer.login() != null && LOGIN.matcher(reviewer.login()).matches()
+                && REVIEWED.contains(String.valueOf(reviewer.state()).toUpperCase(Locale.ROOT)) && !reviewer.login().equalsIgnoreCase(author)
+                && viewer.filter(reviewer.login()::equalsIgnoreCase).isEmpty();
+        Optional<String> before = pullService.findPullRequestDetail(ref.repo(), ref.number()).stream().flatMap(detail -> detail.reviewers().stream())
+                .filter(reviewed).map(PullRequestDetail.Reviewer::login).findFirst();
+        if (before.isPresent()) {
+            return before.map(login -> new Reviewer(login, "reviewed this pull request before"));
+        }
+        Map<String, Long> usual = pullRequests.findHostingIdentity(row.orElseThrow().id()).stream()
+                .flatMap(identity -> pullRequests.findMergedRepositoryPullRequests(identity.repositoryId(), "", USUAL_REVIEWS).stream())
+                .filter(merged -> merged.mine(viewer))
+                .flatMap(merged -> pullService.findPullRequestDetail(merged.repo(), merged.number()).stream())
+                .flatMap(detail -> detail.reviewers().stream().filter(reviewed).map(PullRequestDetail.Reviewer::login).distinct())
+                .collect(groupingBy(login -> login, counting()));
+        return usual.entrySet().stream().max(Map.Entry.<String, Long>comparingByValue().thenComparing(Map.Entry.comparingByKey()))
+                .map(entry -> new Reviewer(entry.getKey(), "reviewed " + entry.getValue() + " of your recent changes here"));
     }
 
     /** As the phone's snapshot names a result: by the task's latest development result, a review's turn, or the task when it has none. */

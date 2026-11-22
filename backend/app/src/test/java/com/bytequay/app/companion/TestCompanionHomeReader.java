@@ -46,6 +46,7 @@ import com.bytequay.app.companion.CompanionHomeContract.Home;
 import com.bytequay.app.companion.CompanionHomeContract.Mark;
 import com.bytequay.app.companion.CompanionHomeContract.Option;
 import com.bytequay.app.companion.CompanionHomeContract.Pull;
+import com.bytequay.app.companion.CompanionHomeContract.RequestReview;
 import com.bytequay.app.companion.CompanionHomeContract.ResolveThread;
 import com.bytequay.app.companion.CompanionHomeContract.Restart;
 import com.bytequay.app.companion.CompanionHomeContract.StopTurn;
@@ -68,9 +69,11 @@ import com.bytequay.core.domain.PrTimelineComment;
 import com.bytequay.core.domain.PrTimelineEvent;
 import com.bytequay.core.domain.PrTimelinePayload;
 import com.bytequay.core.domain.PullRequest;
+import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.domain.StoredPrDetail;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.hosting.HostingProvider;
+import com.bytequay.core.hosting.HostingPullRequest;
 import com.bytequay.core.store.AppSettingsStore;
 import com.bytequay.core.store.DelegatedPickStore;
 import com.bytequay.core.store.PrDetailStore;
@@ -92,6 +95,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -311,6 +315,50 @@ class TestCompanionHomeReader
         when(developed.id()).thenReturn(TurnId.valueOf(APPROVAL));
         when(turns.findLatestDevelopmentResults(ImmutableSet.of(TaskId.valueOf(TASK)))).thenReturn(ImmutableMap.of(TaskId.valueOf(TASK), developed));
         assertThat(reader.home().cards().getFirst().id()).isEqualTo("result:" + APPROVAL.toLowerCase());
+    }
+
+    @Test
+    void readyChangeAsksAReviewerTheMacKnowsFromStoredReviews()
+    {
+        AppNotice finished = new AppNotice("finished:" + TURN, AppNotice.Kind.TURN_FINISHED, TASK, "workspace", Optional.of(TURN), Optional.empty(), "Reader",
+                Optional.of("owner/repo#58"), Optional.empty(), Optional.empty(), Optional.empty(), "PR #58 · checks passing", "owner/repo", "codex", Optional.empty(), NOW,
+                Optional.empty()).delivered(AssistantReport.Delivery.ANNOUNCE, "The turn delivered its work.");
+        when(digests.digest(any())).thenAnswer(call -> new ResultDigest("notice", "GitHub", Optional.of(pull(58, false, ImmutableList.of(
+                new ResultDigest.Check("test", "successful", Optional.empty())))), Optional.empty(), Optional.empty(), ImmutableList.of()));
+        when(notices.taskAlerts()).thenReturn(ImmutableList.of(finished));
+        when(credentials.cachedLogin()).thenReturn(Optional.of("sample-user"));
+        PullRequest ready = stored(58, false, "clean");
+        when(pullRequests.findIdByRepoAndNumber("owner/repo", 58)).thenReturn(Optional.of(ready.id()));
+        when(pullRequests.findById(ready.id())).thenReturn(Optional.of(ready));
+        // Nobody reviewed this one yet; riley reviewed two of the user's recent merges here, sam one, and the user's own review never counts.
+        when(pullRequests.findHostingIdentity(ready.id())).thenReturn(Optional.of(new HostingPullRequest(ready.id(), 70, 58)));
+        when(pullRequests.findMergedRepositoryPullRequests(70, "", 20)).thenReturn(ImmutableList.of(stored(30, false, "clean"), stored(31, false, "clean"),
+                stored(32, false, "clean")));
+        PullRequestDetail first = reviewed("riley", "sam");
+        PullRequestDetail second = reviewed("riley", "sample-user");
+        PullRequestDetail before = reviewed("sam");
+        when(pullService.findPullRequestDetail("owner/repo", 30)).thenReturn(Optional.of(first));
+        when(pullService.findPullRequestDetail("owner/repo", 31)).thenReturn(Optional.of(second));
+        when(pullService.findPullRequestDetail("owner/repo", 32)).thenReturn(Optional.empty());
+
+        Option ask = reader.home().cards().getFirst().options().getFirst();
+        assertThat(ask.id()).isEqualTo("requestReview:riley");
+        assertThat(ask.label()).isEqualTo("Ask riley to review");
+        assertThat(ask.reason()).contains("reviewed 2 of your recent changes here");
+        assertThat(ask.undoable()).isTrue();
+        assertThat(ask.act()).contains(new RequestReview("workspace", "owner/repo", 58, "riley", true));
+        assertThat(reader.undo("result:" + TURN, "requestReview:riley")).contains(new RequestReview("workspace", "owner/repo", 58, "riley", false));
+
+        // Someone who reviewed this change before comes first.
+        when(pullService.findPullRequestDetail("owner/repo", 58)).thenReturn(Optional.of(before));
+        assertThat(reader.home().cards().getFirst().options().getFirst().reason()).contains("reviewed this pull request before");
+    }
+
+    private static PullRequestDetail reviewed(String... logins)
+    {
+        PullRequestDetail detail = mock(PullRequestDetail.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(detail.reviewers()).thenReturn(Arrays.stream(logins).map(login -> new PullRequestDetail.Reviewer(login, null, "COMMENTED")).collect(toImmutableList()));
+        return detail;
     }
 
     @Test

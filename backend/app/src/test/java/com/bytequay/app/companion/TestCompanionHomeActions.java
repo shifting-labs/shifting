@@ -43,6 +43,7 @@ import com.bytequay.app.companion.CompanionHomeContract.Hide;
 import com.bytequay.app.companion.CompanionHomeContract.Mark;
 import com.bytequay.app.companion.CompanionHomeContract.Option;
 import com.bytequay.app.companion.CompanionHomeContract.Pull;
+import com.bytequay.app.companion.CompanionHomeContract.RequestReview;
 import com.bytequay.app.companion.CompanionHomeContract.ResolveThread;
 import com.bytequay.app.companion.CompanionHomeContract.Restart;
 import com.bytequay.app.companion.CompanionHomeContract.StopTurn;
@@ -257,6 +258,13 @@ class TestCompanionHomeActions
         when(home.undo("pick:pr:owner/repo#41", "resolve:881")).thenReturn(Optional.of(new ResolveThread("workspace", "owner/repo", 41, 881, false)));
         run("pick:pr:owner/repo#41", "resolve:881", Optional.empty(), true);
         verify(pulls).setReviewThreadResolved(route, 881, false);
+
+        offers("result:" + TURN, option("requestReview:riley", new RequestReview("workspace", "owner/repo", 58, "riley", true)));
+        run("result:" + TURN, "requestReview:riley", Optional.empty(), false);
+        verify(pulls).updateReviewerRequest(route, "riley", true);
+        when(home.undo("result:" + TURN, "requestReview:riley")).thenReturn(Optional.of(new RequestReview("workspace", "owner/repo", 58, "riley", false)));
+        run("result:" + TURN, "requestReview:riley", Optional.empty(), true);
+        verify(pulls).updateReviewerRequest(route, "riley", false);
     }
 
     private Outcome run(String card, String option, Optional<String> text, boolean undo)
