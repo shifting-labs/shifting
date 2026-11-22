@@ -747,6 +747,20 @@ costs every turn and helps none, so it is the one to rewrite or remove; the
 page says when too few findings are decided to tell whether citing a memory
 helps a finding hold up.
 
+## Replays
+
+The dashboard's Replays page sets models and efforts against each other on the
+same merged pull requests. Start a replay on ByteQuay's Memory page, change the
+Review model in Settings, and replay the same pull request again; the page
+shows each setup's average minutes (the first turn and the checks after it),
+output tokens, tool calls, cost and findings, and for one pull request every
+review with the maintainer comments it raised. `replays.py` reads ByteQuay's
+replays, runs, turns and findings read-only each time the page opens and saves
+nothing. A comment counts as raised as ByteQuay's Replays count it: a selected
+finding within a few lines on the same file and side, unless the user marked it
+otherwise. That match ignores what a finding says, so read the findings before
+trusting the count.
+
 ## Delivery
 
 The dashboard's Delivery page shows what development tasks delivered for the
