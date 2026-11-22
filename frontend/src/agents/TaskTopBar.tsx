@@ -82,8 +82,9 @@ export function TaskTitleMenu({ title, suffix, provisional = false, onRename, pi
 
 /** The IDE: a window with its file tree and code, so it never reads as a terminal. */
 export function IdeIcon(): React.JSX.Element {
-  return <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <rect x="2" y="2.5" width="12" height="11" rx="1.5" /><path d="M2 5.5h12M5.25 5.5v8M8.9 8 7.6 9.5l1.3 1.5M11.1 8l1.3 1.5-1.3 1.5" />
+  // On Lucide's 24 grid, so the bar's one stroke width draws it as heavy as its neighbors.
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="3" y="3.75" width="18" height="16.5" rx="2.25" /><path d="M3 8.25h18M7.875 8.25v12M13.35 12 11.4 14.25l1.95 2.25M16.65 12l1.95 2.25-1.95 2.25" />
   </svg>;
 }
 

@@ -432,7 +432,7 @@ export async function runReviewWorkspace(local = false, taskPr = false): Promise
     const header = loadedBack.closest<HTMLElement>('.agt-screen-head');
     // The conversation's header is the task bar's height, so its rule meets the panel bar's.
     assert(header !== null && getComputedStyle(header).gap === '4px' && getComputedStyle(header).paddingRight === '10px'
-      && getComputedStyle(header).minHeight === '44px' && loadedBack.getBoundingClientRect().width === 28 && loadedBack.getBoundingClientRect().height === 26,
+      && getComputedStyle(header).minHeight === '44px' && loadedBack.getBoundingClientRect().width === 34 && loadedBack.getBoundingClientRect().height === 34,
     `Local and linked review task headers must share the task bar layout (${getComputedStyle(header ?? document.body).paddingRight} ${getComputedStyle(header ?? document.body).minHeight} ${loadedBack.getBoundingClientRect().width}x${loadedBack.getBoundingClientRect().height})`);
     loadedBack.click();
     assert(Number(back) === 2, 'The review workspace back action must return to its task list');

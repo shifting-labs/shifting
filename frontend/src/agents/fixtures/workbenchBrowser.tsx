@@ -399,7 +399,8 @@ export async function taskHeaderLayout(): Promise<string> {
     assert(header.scrollWidth <= header.clientWidth, `${label}: the header must not overflow`);
     for (const button of header.querySelectorAll<HTMLElement>('.agt-headbtn')) {
       const target = getComputedStyle(button);
-      assert(target.width === '28px' && target.height === '26px', `${label}: icon controls must keep the same target size`);
+      // The top bar's controls match the panel half's 34px buttons; other headers keep the compact 28x26 targets.
+      assert(target.width === (topbar ? '34px' : '28px') && target.height === (topbar ? '34px' : '26px'), `${label}: icon controls must keep the same target size`);
     }
     return header;
   };
