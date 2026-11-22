@@ -323,14 +323,21 @@ extension Feed {
     if store.isPreview {
       return store.previewMacStates[mac.id] ?? .normal
     }
-    if store.sleeping.contains(mac.id) {
+    return Self.macState(asleep: store.sleeping.contains(mac.id), mac: mac, synced: sync.lastSyncedAt, now: now)
+  }
+
+  static func macState(asleep: Bool, mac: MacBadge, synced: Date?, now: Date) -> MacState {
+    if asleep {
       return .asleep
+    }
+    // Only a phone that has heard from iCloud since it opened can tell that its Mac went quiet; one that hasn't for five
+    // minutes says so first, as the Mac may well be fine.
+    guard let synced else { return .normal }
+    if now.timeIntervalSince(synced) >= 300 {
+      return .stale(since: synced)
     }
     if !mac.online {
       return .offline(since: mac.lastContact)
-    }
-    if let synced = sync.lastSyncedAt, now.timeIntervalSince(synced) >= 300 {
-      return .stale(since: synced)
     }
     return .normal
   }

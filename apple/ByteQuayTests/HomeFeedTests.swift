@@ -63,6 +63,17 @@ struct HomeFeedTests {
     #expect(home.needs.count == 3 && home.needs.first?.phase == .queued(option: "option.0"))
   }
 
+  /// A phone that just opened doesn't call its Mac offline from an old mark; one that hasn't synced for five minutes says so
+  /// before blaming the Mac.
+  @Test func aMacIsOfflineOnlyOnceThePhoneHasHeardFromICloud() {
+    let quiet = MacBadge(id: UUID(), name: "Studio Mac", icon: "monitor", colorIndex: 0, online: false, needsUpdate: false,
+                         lastContact: now.addingTimeInterval(-16 * 60))
+    #expect(Feed.macState(asleep: false, mac: quiet, synced: nil, now: now) == .normal)
+    #expect(Feed.macState(asleep: false, mac: quiet, synced: now, now: now) == .offline(since: quiet.lastContact))
+    #expect(Feed.macState(asleep: false, mac: quiet, synced: now.addingTimeInterval(-300), now: now) == .stale(since: now.addingTimeInterval(-300)))
+    #expect(Feed.macState(asleep: true, mac: quiet, synced: nil, now: now) == .asleep)
+  }
+
   @Test func elapsedReadsLikeTheDesign() {
     #expect(Feed.elapsed(now.addingTimeInterval(-8 * 60), now: now) == "8m")
     #expect(Feed.elapsed(now.addingTimeInterval(-102 * 60), now: now) == "1h 42m")
