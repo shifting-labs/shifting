@@ -413,7 +413,9 @@ public class CompanionCommandExecutor
     private void authorize(Request request, CompanionRequest accepted)
     {
         authorizePairing(request, accepted);
-        require(clock.millis() < Math.min(request.expiresAt(), request.createdAt() + SHORT_LIFETIME), "This action expired; refresh and send it again");
+        // A Home answer that waited out the Mac's sleep stays good until its own expiry: its card, re-derived, says whether it still applies.
+        long until = request.operation() instanceof HomeAction ? request.expiresAt() : Math.min(request.expiresAt(), request.createdAt() + SHORT_LIFETIME);
+        require(clock.millis() < until, "This action expired; refresh and send it again");
     }
 
     private void authorizePairing(Request request, CompanionRequest accepted)

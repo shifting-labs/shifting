@@ -71,7 +71,8 @@ public final class CompanionRequestContract
             destinationMacId = uuid(destinationMacId);
             checkArgument(accountScope != null && accountScope.matches("[0-9a-f]{64}"), "Invalid account scope");
             requireNonNull(operation, "operation is null");
-            long maximum = operation instanceof AssistantMessage || operation instanceof StartTask ? DAY : SHORT_LIFETIME;
+            // A Home answer waits on the phone while its Mac sleeps; the Mac re-derives its card before acting on it.
+            long maximum = operation instanceof AssistantMessage || operation instanceof StartTask || operation instanceof HomeAction ? DAY : SHORT_LIFETIME;
             checkArgument(createdAt >= 0 && expiresAt <= 253_402_300_799_999L && expiresAt > createdAt && expiresAt - createdAt <= maximum, "Invalid request lifetime");
             if (operation instanceof ReplyToDecision reply) {
                 checkArgument(expiresAt <= reply.sourceDeadline(), "Request outlives its decision");

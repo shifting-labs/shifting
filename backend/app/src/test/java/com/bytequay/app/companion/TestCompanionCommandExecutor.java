@@ -222,6 +222,29 @@ class TestCompanionCommandExecutor
     }
 
     @Test
+    void runsAHomeAnswerThatWaitedOutTheMacsSleep()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        HomeAction action = new HomeAction("pick:pr:sample/app#142", "tomorrow", Optional.empty(), false);
+        // The phone keeps a Home answer for a day; the Mac picks it up two hours later, when it wakes.
+        Request request = new Request(1, ID, PHONE, MAC, ACCOUNT, NOW, NOW + CompanionRequestContract.DAY, action);
+        test.service.accept(CompanionRequestsFixture.signed(request));
+        CompanionCommandExecutor.Outcome done = new CompanionCommandExecutor.Outcome("Kept for tomorrow", new CompanionRequest.Result("homeAction", action.card(),
+                Optional.empty()), false);
+        when(home.run(eq(action), eq(CompanionRequestContract.MESSAGE_PREFIX + ID), any(), any())).thenAnswer(call -> {
+            call.<Runnable>getArgument(2).run();
+            return done;
+        });
+        Clock woke = Clock.fixed(Instant.ofEpochMilli(NOW + 2 * 3_600_000), ZoneOffset.UTC);
+        assertThat(executor(test, woke).execute(request, test.rows.get(ID))).isEqualTo(done);
+        // Other phone actions still refuse after five minutes, and a day is the most any request may live.
+        assertThatThrownBy(() -> new Request(1, ID, PHONE, MAC, ACCOUNT, NOW, NOW + CompanionRequestContract.DAY + 1, action)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Request(1, ID, PHONE, MAC, ACCOUNT, NOW, NOW + CompanionRequestContract.DAY, new Stop(new TaskTarget(ID, MAC))))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void handsOverTheMacsSignInSealedForTheAskingPhone()
             throws Exception
     {
