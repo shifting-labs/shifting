@@ -42,6 +42,7 @@ import com.bytequay.app.companion.CompanionHomeContract.Hide;
 import com.bytequay.app.companion.CompanionHomeContract.Mark;
 import com.bytequay.app.companion.CompanionHomeContract.Option;
 import com.bytequay.app.companion.CompanionHomeContract.Pull;
+import com.bytequay.app.companion.CompanionHomeContract.ResolveThread;
 import com.bytequay.app.companion.CompanionHomeContract.Restart;
 import com.bytequay.app.companion.CompanionHomeContract.ResumeReview;
 import com.bytequay.app.companion.CompanionHomeContract.Review;
@@ -146,6 +147,7 @@ public class CompanionHomeActions
             case Held value -> Optional.of(value.workspaceId());
             case Review value -> Optional.of(value.workspaceId());
             case Pull value -> Optional.of(value.workspaceId());
+            case ResolveThread value -> Optional.of(value.workspaceId());
             default -> Optional.empty();
         };
         Optional<Outcome> outcome = switch (act) {
@@ -217,6 +219,12 @@ public class CompanionHomeActions
             }
             case Pull value -> {
                 pull(value, authorize);
+                yield Optional.empty();
+            }
+            case ResolveThread value -> {
+                PullRequestRead route = checked(() -> pulls.prepareRead(value.workspaceId(), value.repo(), value.number()), "The pull request is no longer available");
+                authorize.run();
+                pulls.setReviewThreadResolved(route, value.rootCommentId(), value.resolved());
                 yield Optional.empty();
             }
             case Findings value -> {

@@ -43,6 +43,7 @@ import com.bytequay.app.companion.CompanionHomeContract.Hide;
 import com.bytequay.app.companion.CompanionHomeContract.Mark;
 import com.bytequay.app.companion.CompanionHomeContract.Option;
 import com.bytequay.app.companion.CompanionHomeContract.Pull;
+import com.bytequay.app.companion.CompanionHomeContract.ResolveThread;
 import com.bytequay.app.companion.CompanionHomeContract.Restart;
 import com.bytequay.app.companion.CompanionHomeContract.StopTurn;
 import com.bytequay.app.companion.CompanionHomeContract.Words;
@@ -248,6 +249,14 @@ class TestCompanionHomeActions
         when(detail.draft()).thenReturn(false);
         assertThatThrownBy(() -> run("result:" + TURN, "markReady", Optional.empty(), false)).hasMessage("It's already ready for review");
         verify(pulls, never()).markDraft(any());
+
+        when(pulls.prepareRead("workspace", "owner/repo", 41)).thenReturn(route);
+        offers("pick:pr:owner/repo#41", option("resolve:881", new ResolveThread("workspace", "owner/repo", 41, 881, true)));
+        run("pick:pr:owner/repo#41", "resolve:881", Optional.empty(), false);
+        verify(pulls).setReviewThreadResolved(route, 881, true);
+        when(home.undo("pick:pr:owner/repo#41", "resolve:881")).thenReturn(Optional.of(new ResolveThread("workspace", "owner/repo", 41, 881, false)));
+        run("pick:pr:owner/repo#41", "resolve:881", Optional.empty(), true);
+        verify(pulls).setReviewThreadResolved(route, 881, false);
     }
 
     private Outcome run(String card, String option, Optional<String> text, boolean undo)

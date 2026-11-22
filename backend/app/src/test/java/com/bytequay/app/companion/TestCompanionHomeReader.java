@@ -46,6 +46,7 @@ import com.bytequay.app.companion.CompanionHomeContract.Home;
 import com.bytequay.app.companion.CompanionHomeContract.Mark;
 import com.bytequay.app.companion.CompanionHomeContract.Option;
 import com.bytequay.app.companion.CompanionHomeContract.Pull;
+import com.bytequay.app.companion.CompanionHomeContract.ResolveThread;
 import com.bytequay.app.companion.CompanionHomeContract.Restart;
 import com.bytequay.app.companion.CompanionHomeContract.StopTurn;
 import com.bytequay.app.companion.CompanionHomeContract.Words;
@@ -63,11 +64,16 @@ import com.bytequay.core.domain.AssistantReport;
 import com.bytequay.core.domain.DelegatedPick;
 import com.bytequay.core.domain.EventRead;
 import com.bytequay.core.domain.Gain;
+import com.bytequay.core.domain.PrTimelineComment;
+import com.bytequay.core.domain.PrTimelineEvent;
+import com.bytequay.core.domain.PrTimelinePayload;
 import com.bytequay.core.domain.PullRequest;
+import com.bytequay.core.domain.StoredPrDetail;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.hosting.HostingProvider;
 import com.bytequay.core.store.AppSettingsStore;
 import com.bytequay.core.store.DelegatedPickStore;
+import com.bytequay.core.store.PrDetailStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
@@ -127,10 +133,11 @@ class TestCompanionHomeReader
     private final CompanionTaskReader taskReader = mock(CompanionTaskReader.class);
     private final PullRequestService pullService = mock(PullRequestService.class);
     private final PullRequestStore pullRequests = mock(PullRequestStore.class);
+    private final PrDetailStore details = mock(PrDetailStore.class);
     private final CredentialService credentials = mock(CredentialService.class);
     private final Settings settings = new Settings();
     private final CompanionHomeReader reader = new CompanionHomeReader(agenda, recaps, areas, notices, digests, reviewFixes, approvals, delegated, tasks, turns, running,
-            watchdog, taskReader, pullService, pullRequests, credentials, settings, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
+            watchdog, taskReader, pullService, pullRequests, details, credentials, settings, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
     private final AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
 
     @BeforeEach
@@ -363,6 +370,48 @@ class TestCompanionHomeReader
         assertThat(home.picksTotal()).isEqualTo(4);
         assertThat(home.lines()).singleElement().satisfies(line -> assertThat(line.kind()).isEqualTo("fyi"));
         assertThat(home.summary()).contains("Storage reader work is close: one review left, then the manifest change can ship today for sure once riley approves");
+    }
+
+    @Test
+    void replyInAnOpenReviewThreadCanResolveThatThreadAndOpenItAgain()
+    {
+        AgendaTarget pr = AgendaTarget.pull(7, "owner/repo", 41, Optional.of("workspace"));
+        AgendaView.Item ask = item("pr:owner/repo#41", "asked", "reply", pr, "open", Optional.empty());
+        Instant newest = NOW.minusSeconds(3600);
+        EventRead read = new EventRead(ask.ref(), newest, NOW, true, "riley asked whether the retry limit should be configurable.", "It is a question to you.",
+                ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REPLY, Optional.of("Yes, I’ll read it from storage.retry.max."))));
+        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(ask), ImmutableMap.of(ask.ref(), read)));
+        PrTimelineComment root = comment(881L, null, NOW.minusSeconds(7200));
+        PrTimelineComment latest = comment(882L, 881L, newest);
+        PrTimelinePayload payload = mock(PrTimelinePayload.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(payload.resolved()).thenReturn(false);
+        when(payload.comments()).thenReturn(ImmutableList.of(root, latest));
+        PrTimelineEvent thread = mock(PrTimelineEvent.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(thread.event()).thenReturn("review_thread");
+        when(thread.payload()).thenReturn(payload);
+        StoredPrDetail detail = mock(StoredPrDetail.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(detail.timeline()).thenReturn(ImmutableList.of(thread));
+        when(details.find(7)).thenReturn(Optional.of(detail));
+
+        Card reply = reader.home().cards().getFirst();
+        assertThat(reply.kind()).isEqualTo("reply");
+        assertThat(reply.draft()).contains("Yes, I’ll read it from storage.retry.max.");
+        assertThat(reply.options()).extracting(Option::id).containsExactly("reply", "resolve:881", "tomorrow");
+        assertThat(reply.options().get(1).undoable()).isTrue();
+        assertThat(reply.options().get(1).act()).contains(new ResolveThread("workspace", "owner/repo", 41, 881, true));
+        assertThat(reader.undo(reply.id(), "resolve:881")).contains(new ResolveThread("workspace", "owner/repo", 41, 881, false));
+        // A thread already resolved, or a newest comment elsewhere, offers no resolve.
+        when(payload.resolved()).thenReturn(true);
+        assertThat(reader.home().cards().getFirst().options()).extracting(Option::id).containsExactly("reply", "tomorrow");
+    }
+
+    private static PrTimelineComment comment(Long remoteId, Long inReplyToId, Instant at)
+    {
+        PrTimelineComment comment = mock(PrTimelineComment.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(comment.remoteId()).thenReturn(remoteId);
+        when(comment.inReplyToId()).thenReturn(inReplyToId);
+        when(comment.timestamp()).thenReturn(at);
+        return comment;
     }
 
     @Test

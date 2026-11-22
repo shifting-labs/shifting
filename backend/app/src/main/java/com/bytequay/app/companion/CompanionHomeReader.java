@@ -49,6 +49,7 @@ import com.bytequay.app.companion.CompanionHomeContract.Pick;
 import com.bytequay.app.companion.CompanionHomeContract.Pull;
 import com.bytequay.app.companion.CompanionHomeContract.Recap;
 import com.bytequay.app.companion.CompanionHomeContract.RecapLine;
+import com.bytequay.app.companion.CompanionHomeContract.ResolveThread;
 import com.bytequay.app.companion.CompanionHomeContract.Restart;
 import com.bytequay.app.companion.CompanionHomeContract.ResumeReview;
 import com.bytequay.app.companion.CompanionHomeContract.Review;
@@ -77,6 +78,7 @@ import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.hosting.HostingProvider;
 import com.bytequay.core.store.AppSettingsStore;
 import com.bytequay.core.store.DelegatedPickStore;
+import com.bytequay.core.store.PrDetailStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -154,6 +156,7 @@ public class CompanionHomeReader
     private final CompanionTaskReader taskReader;
     private final PullRequestService pullService;
     private final PullRequestStore pullRequests;
+    private final PrDetailStore details;
     private final CredentialService credentials;
     private final AppSettingsStore settings;
     private final ObjectMapper mapper;
@@ -161,8 +164,8 @@ public class CompanionHomeReader
 
     public CompanionHomeReader(AgendaService agenda, AgendaRecaps recaps, AreaProfiles areas, AppNoticeService notices, ResultDigestService digests,
             ReviewFixService reviewFixes, AgentApprovalStore approvals, DelegatedPickStore delegated, AgentTaskStore tasks, AgentTurnStore turns, RunningTaskReader running,
-            TaskWatchdog watchdog, CompanionTaskReader taskReader, PullRequestService pullService, PullRequestStore pullRequests, CredentialService credentials,
-            AppSettingsStore settings, ObjectMapper mapper, Clock clock)
+            TaskWatchdog watchdog, CompanionTaskReader taskReader, PullRequestService pullService, PullRequestStore pullRequests, PrDetailStore details,
+            CredentialService credentials, AppSettingsStore settings, ObjectMapper mapper, Clock clock)
     {
         this.agenda = requireNonNull(agenda, "agenda is null");
         this.recaps = requireNonNull(recaps, "recaps is null");
@@ -179,6 +182,7 @@ public class CompanionHomeReader
         this.taskReader = requireNonNull(taskReader, "taskReader is null");
         this.pullService = requireNonNull(pullService, "pullService is null");
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
+        this.details = requireNonNull(details, "details is null");
         this.credentials = requireNonNull(credentials, "credentials is null");
         this.settings = requireNonNull(settings, "settings is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
@@ -239,7 +243,10 @@ public class CompanionHomeReader
             case "markReady" -> notices.taskAlerts().stream().filter(notice -> resultId(notice).equals(id)).findFirst()
                     .flatMap(notice -> notice.pullRequest().flatMap(CompanionHomeReader::numbered).flatMap(ref -> stored(ref.repo(), ref.number())
                             .filter(pr -> !pr.draft() && open(pr)).map(pr -> new Pull("markDraft", notice.workspaceId(), ref.repo(), ref.number(), Optional.empty()))));
-            default -> Optional.empty();
+            // The option names the thread, so it opens again even once the card has moved on.
+            default -> option.matches("resolve:\\d{1,18}") ? pick.map(AgendaView.Item::target).filter(target -> target.kind() == AgendaTarget.Kind.PULL
+                    && target.workspaceId().isPresent()).map(target -> new ResolveThread(target.workspaceId().orElseThrow(), target.repo().orElseThrow(),
+                    target.number().orElseThrow(), Long.parseLong(option.substring("resolve:".length())), false)) : Optional.empty();
         };
     }
 
@@ -807,6 +814,12 @@ public class CompanionHomeReader
             };
             option.filter(found -> options.stream().noneMatch(each -> each.id().equals(found.id()))).ifPresent(options::add);
         }
+        // A reply in a review thread can instead close the thread, when the stored timeline shows which open thread the newest comment is in.
+        if (pull && reply.isPresent()) {
+            thread(target, read.newest()).ifPresent(root -> options.add(options.isEmpty() ? 0 : 1, new Option("resolve:" + root, "Resolve the thread",
+                    Optional.of("no reply; marks it resolved"), "Thread resolved", Optional.empty(), true, false,
+                    Optional.of(new ResolveThread(target.workspaceId().orElseThrow(), target.repo().orElseThrow(), target.number().orElseThrow(), root, true)))));
+        }
         List<Option> shown = new ArrayList<>(options.stream().limit(OPTIONS - 1).toList());
         shown.add(new Option("tomorrow", "Keep for tomorrow", Optional.of("moves it to tomorrow’s picks"), "Kept for tomorrow", Optional.empty(), true, false,
                 Optional.of(new Mark(ImmutableList.of(item.ref()), Optional.of(AgendaDay.Mark.TOMORROW)))));
@@ -819,6 +832,18 @@ public class CompanionHomeReader
         Subject subject = subject(item);
         return card(id, kind, subject, subject.taskId(), Optional.empty(), item.at().orElse(listed), read.happening(), Optional.empty(), facts, shown,
                 ImmutableList.of(read.why()), reply.flatMap(EventRead.Action::text).filter(_ -> pull), gotIt(id), Optional.empty());
+    }
+
+    /** The open review thread whose comment the read's newest activity is, by the id of the thread's first comment. */
+    private Optional<Long> thread(AgendaTarget target, Instant newest)
+    {
+        return target.id().filter(id -> id.matches("\\d{1,18}")).map(Long::parseLong).flatMap(details::find).flatMap(detail -> detail.timeline().stream()
+                .filter(event -> event.event().equals("review_thread") && !event.payload().resolved()
+                        && event.payload().comments().stream().anyMatch(comment -> newest.equals(comment.timestamp())))
+                .findFirst())
+                .flatMap(event -> event.payload().comments().stream().filter(comment -> comment.inReplyToId() == null).findFirst()
+                        .or(() -> event.payload().comments().stream().findFirst()))
+                .flatMap(root -> Optional.ofNullable(root.remoteId()));
     }
 
     /** The user's own open pull requests whose branch is behind its base or conflicts with it, as their stored rows say. */
