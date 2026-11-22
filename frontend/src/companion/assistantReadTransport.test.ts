@@ -17,11 +17,21 @@ import { readProjection, readRequests, readRoute } from './readTransport';
 const taskID = 'd8d2cb88-1636-48bd-8221-e45d0d3fdf9e';
 const reference = { kind: 'task', workspaceID: 'workspace', hostingAccountID: 8, hostingRepositoryID: 70, taskID, workItemID: null,
   number: null, title: 'Check the retry behavior', state: 'RUNNING' };
-const today = { version: 1, generatedAt: 2, day: '2026-01-02', state: 'READY', enabled: true, agendaGeneratedAt: 1, summary: 'Your stored plan', failure: null,
-  items: [{ id: 'today-item', title: 'Check the retry behavior', action: 'Review', reason: 'The stored plan calls for a review.', status: 'open', doneText: null,
-    reference, truncated: false }],
-  attention: [{ id: 'notice', title: 'Permission needed', message: 'Open the task to review the exact request.', state: 'APPROVAL_REQUIRED', occurredAt: 1,
-    expiresAt: 300001, reference, truncated: false }], truncated: false };
+const subject = { kind: 'pullRequest', state: 'open', ref: 'owner/repo#41', workspaceID: 'workspace', number: 41, taskID: null, workItemID: null };
+const option = { id: 'allowOnce', label: 'Allow once', reason: 'only this command; asks again next time', done: 'Allowed once', confirm: null, undoable: false,
+  opens: false };
+const dismiss = { id: 'dismiss', label: 'Dismiss', reason: null, done: 'Dismissed', confirm: null, undoable: true, opens: false };
+const card = { id: `decision:${taskID}`, kind: 'approval', subject, taskID, deadline: 300001, since: 1, verdict: 'Claude wants to run the catalog tests.',
+  command: './mvnw test -pl :catalog', facts: [{ icon: 'globe', text: 'network access', tone: 'warn', mono: false }], options: [option], dismiss, context: [],
+  draft: null };
+const home = { version: 1, generatedAt: 2, day: '2026-01-02', summary: 'Storage reader work is close.', picksDone: 1, picksTotal: 5, doneToday: 2, cards: [card],
+  rows: [{ id: `row:${taskID}`, taskID, title: 'Add retry budget', step: 'Editing StorageClient.java', startedAt: 1,
+    stuck: { since: 1, action: { ...option, id: 'stop', label: 'Stop this turn', done: 'Stopped' } } }],
+  recap: { id: 'recap:2026-01-02', title: 'Today', at: 2, lines: [{ kind: 'shipped', text: 'Shipped #58' }], button: { ...dismiss, label: 'Got it', done: 'Got it' } },
+  lines: [{ kind: 'shipped', text: 'Merged owner/repo#36 · Cache manifest lists', fact: '11 days, 3 review rounds', subject: { ...subject, state: 'merged' } }],
+  focus: { id: 'pick:pr:owner/repo#44', kind: 'Re-review', subject, since: 1, title: 'Retry storage reads', why: 'riley pushed fixes', icon: 'eye',
+    button: { ...option, id: 'review', label: 'Re-review', reason: null, done: 'Re-review started' } },
+  picks: [{ id: 'pick:issue:owner/repo#61', kind: 'Issue', subject: null, title: 'Manifest reads time out', why: 'reported twice this week', upNext: false }] };
 const conversation = { id: taskID, title: 'Current chat', updatedAt: 1, expiresAt: 86400000, runningReplyID: null };
 const message = { id: 'message', kind: 'REPLY', text: 'A bounded reply', at: 1, truncated: false, navigation: null, references: [reference],
   proposal: null, result: null, report: null };
@@ -29,24 +39,29 @@ const messagesQuery = { kind: 'messages' as const, conversationID: conversation.
 const projectMessages = (messages: unknown[]) => JSON.parse(Buffer.from(readProjection(messagesQuery,
   { version: 1, generatedAt: 2, truncated: false, conversation, messages }), 'base64').toString()).messages;
 
-it('routes Today through one fixed read and strips runtime and future private fields', () => {
+it('routes Home through one fixed read and strips what an option does and future private fields', () => {
   const signed = { payload: 'YQ==', signature: 'YQ==' };
-  expect(readRequests([{ request: signed, query: { kind: 'assistantToday', url: '/execute' } }])).toEqual([{ request: signed, query: { kind: 'assistantToday' } }]);
-  expect(readRoute({ kind: 'assistantToday' })).toBe('/assistant/today');
-  const encoded = readProjection({ kind: 'assistantToday' }, { ...today, providerSession: 'private',
-    items: [{ ...today.items[0], execute: true, reference: { ...reference, credentials: 'private' } }],
-    attention: [{ ...today.attention[0], toolLog: 'private', approvalToken: 'private' }] });
-  expect(JSON.parse(Buffer.from(encoded, 'base64').toString())).toEqual(today);
+  expect(readRequests([{ request: signed, query: { kind: 'assistantHome', url: '/execute' } }])).toEqual([{ request: signed, query: { kind: 'assistantHome' } }]);
+  expect(readRoute({ kind: 'assistantHome' })).toBe('/assistant/home');
+  const encoded = readProjection({ kind: 'assistantHome' }, { ...home, providerSession: 'private',
+    cards: [{ ...card, approvalToken: 'private', options: [{ ...option, act: { approvalId: 'private' } }], answer: { id: 'answer' } }] });
+  expect(JSON.parse(Buffer.from(encoded, 'base64').toString())).toEqual(home);
 });
 
-it('rejects excessive cards, unknown state and mixed or incomplete reference scope', () => {
-  for (const patch of [{ items: Array(21).fill(today.items[0]) }, { attention: Array(21).fill(today.attention[0]) }, { state: 'GUESS' },
-    { day: 'yesterday' }, { summary: 'x'.repeat(8193) }]) {
-    expect(() => readProjection({ kind: 'assistantToday' }, { ...today, ...patch })).toThrow();
+it('rejects excessive cards, unknown kinds and tones, unsafe option ids and over-long text', () => {
+  for (const patch of [{ cards: Array(25).fill(card) }, { picks: Array(13).fill(home.picks[0]) }, { rows: Array(21).fill(home.rows[0]) },
+    { cards: [{ ...card, kind: 'guess' }] }, { cards: [{ ...card, facts: [{ ...card.facts[0], tone: 'loud' }] }] },
+    { cards: [{ ...card, options: [option, option, option, option] }] }, { cards: [{ ...card, options: [{ ...option, id: 'allow once' }] }] },
+    { cards: [{ ...card, verdict: 'x'.repeat(401) }] }, { cards: [{ ...card, subject: { ...subject, state: 'stale' } }] }, { cards: [{ ...card, taskID: 'not-a-task' }] },
+    { day: 'yesterday' }, { summary: 'x'.repeat(401) }, { version: 2 }]) {
+    expect(() => readProjection({ kind: 'assistantHome' }, { ...home, ...patch })).toThrow();
   }
+});
+
+it('rejects mixed or incomplete reference scope', () => {
   for (const patch of [{ hostingAccountID: null }, { taskID: 'not-a-task' }, { workItemID: 'also-work' }, { kind: 'pullRequest', taskID: null, number: 7, hostingRepositoryID: null },
     { kind: 'workItem', taskID: null, workItemID: 'work', number: 7 }, { workspaceID: '' }]) {
-    expect(() => readProjection({ kind: 'assistantToday' }, { ...today, items: [{ ...today.items[0], reference: { ...reference, ...patch } }] })).toThrow();
+    expect(() => projectMessages([{ ...message, references: [{ ...reference, ...patch }] }])).toThrow();
   }
 });
 

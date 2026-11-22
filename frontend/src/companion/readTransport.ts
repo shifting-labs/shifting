@@ -12,13 +12,13 @@
  * limitations under the License.
  */
 import { fields, nullable, object, UUID, type Parse } from './contracts';
-import { parseAssistantDetails, parseAssistantToday } from './assistantReadTransport';
+import { parseAssistantDetails, parseAssistantHome } from './assistantReadTransport';
 import { parseTaskRead } from './taskReadTransport';
 import { parseWorkItemRead } from './workItemReadTransport';
 import { signedRequests, type SignedRequest } from './requestTransport';
 
 export const READ_BYTES = 128 * 1024;
-export type ReadQuery = { kind: 'catalog' | 'conversations' | 'assistantToday' }
+export type ReadQuery = { kind: 'catalog' | 'conversations' | 'assistantHome' }
   | { kind: 'messages'; conversationID: string; limit: number }
   | { kind: 'workItems' | 'taskResults'; workspaceID: string }
   | { kind: 'task'; workspaceID: string; taskID: string }
@@ -117,7 +117,7 @@ const reviewSummary = fields({ id, state: text(32), taskID: id, updatedAt: numbe
 const finding = fields({ id, title: text(2000), body: text(8192), severity: nullable(text(32)), state: text(32), validatedHead: head, outdated: boolean,
   path: nullable(path), side: nullable(text(5)), startLine: nullable(positive), endLine: nullable(positive), truncated: boolean });
 const schemas: Record<ReadQuery['kind'], Parse> = {
-  assistantToday: parseAssistantToday,
+  assistantHome: parseAssistantHome,
   task: parseTaskRead,
   workItem: parseWorkItemRead,
   pullRequestReview: fields({ ...envelope, workspaceID: id, hostingAccountID: positive, hostingRepositoryID: positive, number: positive, expectedHead: head,
@@ -132,7 +132,7 @@ const schemas: Record<ReadQuery['kind'], Parse> = {
 function query(value: unknown): ReadQuery {
   const row = object(value);
   switch (row.kind) {
-    case 'catalog': case 'conversations': case 'assistantToday': return { kind: row.kind };
+    case 'catalog': case 'conversations': case 'assistantHome': return { kind: row.kind };
     case 'messages': {
       const conversationID = id(row.conversationID);
       if (!UUID.test(conversationID)) throw new Error('Invalid companion conversation.');
@@ -165,7 +165,7 @@ export function readRequests(value: unknown): ReadRequest[] {
 export function readRoute(query: ReadQuery): string {
   switch (query.kind) {
     case 'catalog': return '/catalog';
-    case 'assistantToday': return '/assistant/today';
+    case 'assistantHome': return '/assistant/home';
     case 'conversations': return '/conversations';
     case 'messages': return `/conversations/${encodeURIComponent(query.conversationID)}?limit=${query.limit}`;
     case 'workItem': return `/read/workspaces/${encodeURIComponent(query.workspaceID)}/work-items/${encodeURIComponent(query.workItemID)}`;

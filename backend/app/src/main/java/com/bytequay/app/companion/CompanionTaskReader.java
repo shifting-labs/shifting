@@ -297,6 +297,27 @@ public class CompanionTaskReader
                 planTruncated, subagents, subagentsTruncated, activity, turn.activityCount());
     }
 
+    /** What a running turn does now, as a row names it: its plan's step in progress, else its newest step, such as "Editing Reader.java". */
+    Optional<String> step(AgentTurn turn)
+    {
+        Optional<String> planned = turn.plan().flatMap(items -> items.stream().filter(item -> item.state() == AgentEventPayload.PlanItemState.IN_PROGRESS).findFirst())
+                .map(item -> item.text().strip()).filter(text -> !text.isEmpty());
+        if (planned.isPresent()) {
+            return planned.map(text -> text(text, 300));
+        }
+        return steps(turn).newest().stream().findFirst().map(step -> text(switch (step.kind()) {
+            case "read" -> "Reading ";
+            case "search" -> "Searching ";
+            case "list" -> "Listing ";
+            case "edit" -> "Editing ";
+            case "add" -> "Adding ";
+            case "delete" -> "Deleting ";
+            case "rename" -> "Renaming ";
+            case "run" -> "Running ";
+            default -> "";
+        } + step.target(), 300));
+    }
+
     private record Steps(List<ActivityStep> newest, int count) {}
 
     /**
@@ -505,7 +526,7 @@ public class CompanionTaskReader
                 evidence.checks(), evidence.lines(), evidence.commits(), evidence.pullRequest(), requested, evidence.findings(), summary, suggestions);
     }
 
-    private static String firstSentence(String text)
+    static String firstSentence(String text)
     {
         String flat = text.strip().replaceAll("\\s+", " ");
         Matcher end = SENTENCE_END.matcher(flat);

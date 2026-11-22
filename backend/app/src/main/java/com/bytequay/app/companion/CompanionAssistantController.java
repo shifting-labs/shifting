@@ -24,18 +24,18 @@ import static java.util.Objects.requireNonNull;
 public class CompanionAssistantController
 {
     private final CompanionPairingService pairing;
-    private final CompanionAssistantReader assistant;
+    private final CompanionHomeReader home;
 
-    public CompanionAssistantController(CompanionPairingService pairing, CompanionAssistantReader assistant)
+    public CompanionAssistantController(CompanionPairingService pairing, CompanionHomeReader home)
     {
         this.pairing = requireNonNull(pairing, "pairing is null");
-        this.assistant = requireNonNull(assistant, "assistant is null");
+        this.home = requireNonNull(home, "home is null");
     }
 
-    @GetMapping("/today")
-    public CompanionAssistantContract.Today today()
+    @GetMapping("/home")
+    public CompanionHomeContract.Home home()
     {
         pairing.requirePaired();
-        return assistant.today();
+        return home.home();
     }
 }

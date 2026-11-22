@@ -14,31 +14,13 @@
 package com.bytequay.app.companion;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.google.common.collect.ImmutableList;
 
-import java.util.List;
 import java.util.Optional;
 
 /** Bounded Assistant display facts; the signed read retains the Mac, phone, account, and pairing scope. */
 public final class CompanionAssistantContract
 {
     private CompanionAssistantContract() {}
-
-    public record Today(int version, long generatedAt, String day, String state, boolean enabled, Optional<Long> agendaGeneratedAt,
-            Optional<String> summary, Optional<String> failure, List<TodayItem> items, List<Attention> attention, boolean truncated)
-    {
-        public Today
-        {
-            items = ImmutableList.copyOf(items);
-            attention = ImmutableList.copyOf(attention);
-        }
-    }
-
-    public record TodayItem(String id, String title, String action, String reason, String status, Optional<String> doneText, Optional<Reference> reference,
-            boolean truncated) {}
-
-    public record Attention(String id, String title, String message, String state, long occurredAt, Optional<Long> expiresAt, Optional<Reference> reference,
-            boolean truncated) {}
 
     public record Reference(String kind, @JsonProperty("workspaceID") String workspaceId, @JsonProperty("hostingAccountID") Optional<Long> hostingAccountId,
             @JsonProperty("hostingRepositoryID") Optional<Long> hostingRepositoryId, @JsonProperty("taskID") Optional<String> taskId,

@@ -155,7 +155,12 @@ public class AgendaRecaps
 
     public Recap recap()
     {
-        AgendaView today = agenda.today(Optional.empty());
+        return recap(agenda.today(Optional.empty()));
+    }
+
+    /** What is due now, from today's picks as already read. */
+    public Recap recap(AgendaView today)
+    {
         LocalDate date = LocalDate.parse(today.day());
         ZoneId zone = ZoneId.systemDefault();
         List<GainRecord> records = gains.all();
@@ -172,17 +177,33 @@ public class AgendaRecaps
         return new Recap(day, week, thisWeek, stories.of(Stream.concat(finished, reached).toList()));
     }
 
+    /** Today's finished items, the hardest first, whether or not the day's recap is due. */
+    public List<Line> finished(AgendaView today)
+    {
+        return finished(today, LocalDate.parse(today.day()).atStartOfDay(ZoneId.systemDefault()).toInstant(), gains.all());
+    }
+
+    private static List<Line> finished(AgendaView today, Instant start, List<GainRecord> records)
+    {
+        List<GainRecord> logged = Growth.withFirstMerges(records).stream().filter(record -> !record.gain().at().isBefore(start) && record.gain().kind() != Gain.Kind.ASKED)
+                .collect(toImmutableList());
+        return Stream.concat(logged.stream().map(record -> line(record.gain())), unlogged(today, records).stream().map(AgendaRecaps::line))
+                .sorted(comparingInt(Line::effort).reversed())
+                .collect(toImmutableList());
+    }
+
+    /** A review counts once its change merges, which the log may see only the next day; finished picks fill that gap. */
+    private static List<AgendaView.Item> unlogged(AgendaView today, List<GainRecord> records)
+    {
+        Set<String> keys = records.stream().map(GainRecord::key).collect(toImmutableSet());
+        return today.items().stream().filter(item -> item.finish().isPresent() && !keys.contains(key(item))).collect(toImmutableList());
+    }
+
     private Optional<Day> day(AgendaView today, LocalDate date, List<GainRecord> records, ZoneId zone)
     {
         Instant start = date.atStartOfDay(zone).toInstant();
-        List<GainRecord> logged = Growth.withFirstMerges(records).stream().filter(record -> !record.gain().at().isBefore(start) && record.gain().kind() != Gain.Kind.ASKED)
-                .collect(toImmutableList());
-        Set<String> keys = records.stream().map(GainRecord::key).collect(toImmutableSet());
-        // A review counts once its change merges, which the log may see only the next day; finished picks fill that gap.
-        List<AgendaView.Item> unlogged = today.items().stream().filter(item -> item.finish().isPresent() && !keys.contains(key(item))).collect(toImmutableList());
-        List<Line> lines = Stream.concat(logged.stream().map(record -> line(record.gain())), unlogged.stream().map(AgendaRecaps::line))
-                .sorted(comparingInt(Line::effort).reversed())
-                .collect(toImmutableList());
+        List<AgendaView.Item> unlogged = unlogged(today, records);
+        List<Line> lines = finished(today, start, records);
         boolean caughtUp = today.items().stream().noneMatch(item -> item.status().equals("open"));
         if (lines.isEmpty() || !caughtUp && usualEnd(date, zone).filter(end -> !LocalTime.ofInstant(clock.instant(), zone).isBefore(end)).isEmpty()) {
             return Optional.empty();

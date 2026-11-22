@@ -86,13 +86,29 @@ const day: Parse = value => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(result)) throw new Error('Invalid Assistant day.');
   return result;
 };
-const today = fields({ version: integer(1, 1), generatedAt: time, day, state: oneOf('NONE', 'RUNNING', 'READY', 'FAILED'), enabled: flag,
-  agendaGeneratedAt: nullable(time), summary: nullable(text(8192)), failure: nullable(text(2000)),
-  items: list(fields({ id, title: text(2000), action: text(256), reason: text(2000), status: oneOf('open', 'done', 'dismissed'), doneText: nullable(text(2000)),
-    reference: nullable(reference), truncated: flag }), 20),
-  attention: list(fields({ id, title: text(2000), message: text(4000), state: reportState, occurredAt: time, expiresAt: nullable(time), reference: nullable(reference), truncated: flag }), 20),
-  truncated: flag });
+const optionID: Parse = value => {
+  const result = text(64)(value) as string;
+  if (!/^[a-zA-Z0-9_.:-]+$/.test(result)) throw new Error('Invalid Assistant option.');
+  return result;
+};
+const option = fields({ id: optionID, label: text(200), reason: nullable(text(300)), done: text(200),
+  confirm: nullable(fields({ question: text(600), button: text(80) })), undoable: flag, opens: flag });
+const subject = fields({ kind: oneOf('pullRequest', 'issue', 'task'), state: oneOf('open', 'draft', 'merged', 'closed', 'running', 'waiting', 'failed', 'done'),
+  ref: text(512), workspaceID: nullable(id), number: nullable(integer(1, 2147483647)), taskID: nullable(taskID), workItemID: nullable(id) });
+const card = fields({ id, kind: oneOf('approval', 'question', 'needs', 'failed', 'stuck', 'review', 'reply', 'mention', 'delivered'), subject, taskID: nullable(taskID),
+  deadline: nullable(time), since: time, verdict: text(400), command: nullable(text(4096)),
+  facts: list(fields({ icon: text(40), text: text(300), tone: oneOf('risk', 'warn', 'neutral', 'ok'), mono: flag }), 3),
+  options: list(option, 3), dismiss: option, context: list(text(1000), 6), draft: nullable(text(4000)) });
+const row = fields({ id, taskID, title: text(2000), step: nullable(text(300)), startedAt: time, stuck: nullable(fields({ since: time, action: nullable(option) })) });
+const recap = fields({ id, title: text(80), at: time, lines: list(fields({ kind: oneOf('shipped', 'reviewed', 'unblocked', 'learned', 'closed'), text: text(300) }), 4),
+  button: option });
+const line = fields({ kind: oneOf('shipped', 'unblocked', 'learned', 'closed', 'fyi'), text: text(600), fact: nullable(text(200)), subject: nullable(subject) });
+const focus = fields({ id, kind: text(40), subject, since: time, title: text(2000), why: text(600), button: option, icon: text(40) });
+const pick = fields({ id, kind: text(40), subject: nullable(subject), title: text(2000), why: text(600), upNext: flag });
+const home = fields({ version: integer(1, 1), generatedAt: time, day, summary: nullable(text(400)), picksDone: integer(), picksTotal: integer(), doneToday: integer(),
+  cards: list(card, 24), rows: list(row, 20), recap: nullable(recap), lines: list(line, 20), focus: nullable(focus), picks: list(pick, 12) });
 
-export function parseAssistantToday(value: unknown): unknown {
-  return today(value);
+/** Home's cards carry each option's label and receipt words; what an option does stays on the Mac. */
+export function parseAssistantHome(value: unknown): unknown {
+  return home(value);
 }
