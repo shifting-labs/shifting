@@ -33,6 +33,7 @@ import com.bytequay.app.agent.RunningTask;
 import com.bytequay.app.agent.RunningTaskReader;
 import com.bytequay.app.companion.CompanionHomeContract.Act;
 import com.bytequay.app.companion.CompanionHomeContract.Card;
+import com.bytequay.app.companion.CompanionHomeContract.Carry;
 import com.bytequay.app.companion.CompanionHomeContract.Confirm;
 import com.bytequay.app.companion.CompanionHomeContract.Decide;
 import com.bytequay.app.companion.CompanionHomeContract.Fact;
@@ -128,6 +129,7 @@ import static java.util.stream.Collectors.joining;
 public class CompanionHomeReader
 {
     static final String HIDDEN = "companion.home.hidden:";
+    static final String CARRIED = "companion.home.carried:";
     // A card's source is retained for at most a week, so a Dismiss need not outlive it.
     private static final Duration HIDDEN_KEPT = Duration.ofDays(8);
     private static final int CARDS = 24;
@@ -246,6 +248,12 @@ public class CompanionHomeReader
             case "dismiss" -> hidden().contains(id) ? Optional.of(new Hide(id, false))
                     : pick.filter(item -> item.status().equals("seen")).map(item -> new GotIt(item.ref(), false));
             case "tomorrow" -> pick.filter(item -> item.status().equals("tomorrow")).map(item -> new Mark(ImmutableList.of(item.ref()), Optional.empty()));
+            // Only the picks this carry set aside that are still set aside go back.
+            case "carry" -> remembered(CARRIED + id).map(refs -> {
+                Set<String> aside = agenda.today(Optional.empty()).items().stream().filter(item -> item.status().equals("tomorrow")).map(AgendaView.Item::ref)
+                        .collect(toImmutableSet());
+                return new Carry(id, refs.stream().filter(aside::contains).collect(toImmutableList()), false);
+            });
             case "done" -> pick.filter(item -> item.status().equals("done") && item.byYou()).map(item -> new Mark(ImmutableList.of(item.ref()), Optional.empty()));
             case "markReady" -> notices.taskAlerts().stream().filter(notice -> resultId(notice).equals(id)).findFirst()
                     .flatMap(notice -> notice.pullRequest().flatMap(CompanionHomeReader::numbered).flatMap(ref -> stored(ref.repo(), ref.number())
@@ -270,17 +278,43 @@ public class CompanionHomeReader
     /** Keeps a card off the phone's Home, or brings it back; marks older than any card's source go on the way. */
     void setHidden(String id, boolean hidden)
     {
-        if (!hidden) {
-            settings.delete(HIDDEN + id);
-            return;
+        if (hidden) {
+            remember(HIDDEN + id, ImmutableList.of());
         }
+        else {
+            settings.delete(HIDDEN + id);
+        }
+    }
+
+    /** Keeps which picks a recap's carry set aside, so its Undo puts back exactly those; empty forgets them. */
+    void setCarried(String recapId, List<String> refs)
+    {
+        if (refs.isEmpty()) {
+            settings.delete(CARRIED + recapId);
+        }
+        else {
+            remember(CARRIED + recapId, refs);
+        }
+    }
+
+    /** Stores a Home mark as its time and lines; marks older than any card's source go on the way. */
+    private void remember(String key, List<String> lines)
+    {
         long now = clock.millis();
-        settings.keys(HIDDEN).forEach(key -> {
-            if (settings.get(key).map(CompanionHomeReader::millis).filter(at -> at >= now - HIDDEN_KEPT.toMillis()).isEmpty()) {
-                settings.delete(key);
-            }
-        });
-        settings.put(HIDDEN + id, Long.toString(now));
+        for (String prefix : ImmutableList.of(HIDDEN, CARRIED)) {
+            settings.keys(prefix).forEach(each -> {
+                Optional<Long> at = settings.get(each).map(value -> millis(value.lines().findFirst().orElse("")));
+                if (at.filter(time -> time >= now - HIDDEN_KEPT.toMillis()).isEmpty()) {
+                    settings.delete(each);
+                }
+            });
+        }
+        settings.put(key, Stream.concat(Stream.of(Long.toString(now)), lines.stream()).collect(joining("\n")));
+    }
+
+    private Optional<List<String>> remembered(String key)
+    {
+        return settings.get(key).map(value -> value.lines().skip(1).collect(toImmutableList()));
     }
 
     private Set<String> hidden()
@@ -991,8 +1025,8 @@ public class CompanionHomeReader
     }
 
     /**
-     * The recap's one button: carry today's open picks to tomorrow, as the Mac's recap does, or Got it when nothing is open. Only the Mac's
-     * own recap remembers which picks it carried, so the phone's carry cannot be taken back.
+     * The recap's one button: carry today's open picks to tomorrow, as the Mac's recap does, or Got it when nothing is open. The carry
+     * keeps which picks it set aside, so Undo puts back exactly those.
      */
     private static Option carry(String id, List<String> open, AgendaView view)
     {
@@ -1001,8 +1035,8 @@ public class CompanionHomeReader
         }
         String named = open.size() == 1 ? view.items().stream().filter(item -> item.ref().equals(open.getFirst())).findFirst()
                 .flatMap(item -> item.target().number().map(number -> "#" + number)).orElse("1 pick") : open.size() + " picks";
-        return new Option("carry", text("Carry " + named + " to tomorrow", 200), Optional.empty(), "Carried to tomorrow", Optional.empty(), false, false,
-                Optional.of(new Mark(open, Optional.of(AgendaDay.Mark.TOMORROW))));
+        return new Option("carry", text("Carry " + named + " to tomorrow", 200), Optional.empty(), "Carried to tomorrow", Optional.empty(), true, false,
+                Optional.of(new Carry(id, open, true)));
     }
 
     private static String keys(List<AgendaRecaps.Line> lines)

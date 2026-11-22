@@ -34,6 +34,7 @@ import com.bytequay.app.assistant.AssistantFindings;
 import com.bytequay.app.companion.CompanionCommandExecutor.Outcome;
 import com.bytequay.app.companion.CompanionCommandExecutor.Refused;
 import com.bytequay.app.companion.CompanionHomeContract.Act;
+import com.bytequay.app.companion.CompanionHomeContract.Carry;
 import com.bytequay.app.companion.CompanionHomeContract.Decide;
 import com.bytequay.app.companion.CompanionHomeContract.Findings;
 import com.bytequay.app.companion.CompanionHomeContract.GotIt;
@@ -57,6 +58,7 @@ import com.bytequay.app.review.AgentReviewProjection;
 import com.bytequay.app.review.AgentReviewService;
 import com.bytequay.app.service.pr.PullRequestRead;
 import com.bytequay.app.service.pr.PullRequestService;
+import com.bytequay.core.domain.AgendaDay;
 import com.bytequay.core.domain.CompanionRequest;
 import com.bytequay.core.domain.PullRequestDetail;
 import com.google.common.collect.ImmutableList;
@@ -185,6 +187,13 @@ public class CompanionHomeActions
             case Mark value -> {
                 authorize.run();
                 value.refs().forEach(ref -> checked(() -> agenda.mark(ref, value.mark()), "That pick is no longer on today's list"));
+                yield Optional.empty();
+            }
+            case Carry value -> {
+                authorize.run();
+                Optional<AgendaDay.Mark> mark = value.carried() ? Optional.of(AgendaDay.Mark.TOMORROW) : Optional.empty();
+                value.refs().forEach(ref -> checked(() -> agenda.mark(ref, mark), "That pick is no longer on today's list"));
+                home.setCarried(value.recapId(), value.carried() ? value.refs() : ImmutableList.of());
                 yield Optional.empty();
             }
             case GotIt value -> {

@@ -37,6 +37,7 @@ import com.bytequay.app.agenda.ItemTaskStarter;
 import com.bytequay.app.assistant.AssistantFindings;
 import com.bytequay.app.companion.CompanionCommandExecutor.Outcome;
 import com.bytequay.app.companion.CompanionHomeContract.Act;
+import com.bytequay.app.companion.CompanionHomeContract.Carry;
 import com.bytequay.app.companion.CompanionHomeContract.Decide;
 import com.bytequay.app.companion.CompanionHomeContract.GotIt;
 import com.bytequay.app.companion.CompanionHomeContract.Hide;
@@ -187,8 +188,24 @@ class TestCompanionHomeActions
         when(home.undo(pick, "dismiss")).thenReturn(Optional.of(new GotIt("issue:owner/repo#61", false)));
         run(pick, "dismiss", Optional.empty(), true);
         verify(agenda).undoGotIt("issue:owner/repo#61");
-        when(home.undo(pick, "carry")).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> run(pick, "carry", Optional.empty(), true)).hasMessage("That can no longer be taken back");
+        when(home.undo(pick, "tomorrow")).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> run(pick, "tomorrow", Optional.empty(), true)).hasMessage("That can no longer be taken back");
+    }
+
+    @Test
+    void recapCarryKeepsWhichPicksItSetAsideAndUndoPutsThoseBack()
+    {
+        List<String> open = ImmutableList.of("issue:owner/repo#61", "pr:owner/repo#62");
+        offers("recap:2026-11-10", option("carry", new Carry("recap:2026-11-10", open, true)));
+        run("recap:2026-11-10", "carry", Optional.empty(), false);
+        verify(agenda).mark("issue:owner/repo#61", Optional.of(AgendaDay.Mark.TOMORROW));
+        verify(agenda).mark("pr:owner/repo#62", Optional.of(AgendaDay.Mark.TOMORROW));
+        verify(home).setCarried("recap:2026-11-10", open);
+        when(home.undo("recap:2026-11-10", "carry")).thenReturn(Optional.of(new Carry("recap:2026-11-10", ImmutableList.of("pr:owner/repo#62"), false)));
+        run("recap:2026-11-10", "carry", Optional.empty(), true);
+        verify(agenda).mark("pr:owner/repo#62", Optional.empty());
+        verify(agenda, never()).mark("issue:owner/repo#61", Optional.empty());
+        verify(home).setCarried("recap:2026-11-10", ImmutableList.of());
     }
 
     @Test

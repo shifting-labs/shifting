@@ -38,6 +38,7 @@ import com.bytequay.app.agenda.AgendaView;
 import com.bytequay.app.agent.RunningTask;
 import com.bytequay.app.agent.RunningTaskReader;
 import com.bytequay.app.companion.CompanionHomeContract.Card;
+import com.bytequay.app.companion.CompanionHomeContract.Carry;
 import com.bytequay.app.companion.CompanionHomeContract.Decide;
 import com.bytequay.app.companion.CompanionHomeContract.Fact;
 import com.bytequay.app.companion.CompanionHomeContract.GotIt;
@@ -507,11 +508,22 @@ class TestCompanionHomeReader
         Home home = reader.home();
         assertThat(home.recap().orElseThrow().lines()).containsExactly(new CompanionHomeContract.RecapLine("shipped", "Shipped #36"));
         assertThat(home.recap().orElseThrow().button().label()).isEqualTo("Carry #61 to tomorrow");
-        assertThat(home.recap().orElseThrow().button().act()).contains(new Mark(ImmutableList.of("issue:owner/repo#61"), Optional.of(AgendaDay.Mark.TOMORROW)));
+        assertThat(home.recap().orElseThrow().button().act()).contains(new Carry("recap:2026-11-10", ImmutableList.of("issue:owner/repo#61"), true));
+        assertThat(home.recap().orElseThrow().button().undoable()).isTrue();
         assertThat(home.lines()).singleElement().satisfies(line -> {
             assertThat(line.text()).isEqualTo("Merged owner/repo#36 · Cache manifest lists");
             assertThat(line.fact()).contains("11 days, 3 review rounds");
         });
+
+        // Undo puts back the picks this carry set aside that are still set aside, and nothing the user marked since.
+        assertThat(reader.undo("recap:2026-11-10", "carry")).isEmpty();
+        reader.setCarried("recap:2026-11-10", ImmutableList.of("issue:owner/repo#61", "issue:owner/repo#62"));
+        AgendaTarget issue = AgendaTarget.issue("owner/repo", 61, "workspace");
+        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(item("issue:owner/repo#61", "focus", "start", issue, "tomorrow", Optional.empty()),
+                item("issue:owner/repo#62", "focus", "start", issue, "done", Optional.empty())), ImmutableMap.of()));
+        assertThat(reader.undo("recap:2026-11-10", "carry")).contains(new Carry("recap:2026-11-10", ImmutableList.of("issue:owner/repo#61"), false));
+        reader.setCarried("recap:2026-11-10", ImmutableList.of());
+        assertThat(reader.undo("recap:2026-11-10", "carry")).isEmpty();
     }
 
     @Test

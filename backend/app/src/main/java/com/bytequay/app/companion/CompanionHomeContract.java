@@ -146,7 +146,7 @@ public final class CompanionHomeContract
 
     /** What an option does on the Mac. */
     public sealed interface Act
-            permits Decide, Words, StopTurn, Restart, Held, Mark, GotIt, Start, Review, Pull, ResolveThread, RequestReview, Findings, ResumeReview, Hide {}
+            permits Decide, Words, StopTurn, Restart, Held, Mark, Carry, GotIt, Start, Review, Pull, ResolveThread, RequestReview, Findings, ResumeReview, Hide {}
 
     /**
      * Answers a task's card.
@@ -186,6 +186,20 @@ public final class CompanionHomeContract
             implements Act
     {
         public Mark
+        {
+            refs = ImmutableList.copyOf(refs);
+        }
+    }
+
+    /**
+     * Carries a recap's open picks to tomorrow and keeps which ones, or puts those back.
+     *
+     * @param carried true to set the picks aside, false to put them back
+     */
+    public record Carry(String recapId, List<String> refs, boolean carried)
+            implements Act
+    {
+        public Carry
         {
             refs = ImmutableList.copyOf(refs);
         }
