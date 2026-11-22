@@ -610,6 +610,12 @@ private struct CloudPage: View {
         }
         .buttonStyle(.plain)
       }
+      if sync.link.isDenied, !store.isPreview {
+        GroupedSection(footer: String(localized: "Turn on Local Network for ByteQuay in Settings to reach your Mac directly on the same Wi-Fi. Until then, everything goes through iCloud.")) {
+          GroupedRow(title: String(localized: "Same Wi-Fi link"), value: String(localized: "Off"))
+        }
+        OpenSettingsButton()
+      }
       if !store.isPreview {
         Button { Task { await connection.check() } } label: {
           Text("Check connection").bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.brandText).frame(maxWidth: .infinity, minHeight: 44)

@@ -1,0 +1,103 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+@testable import ByteQuay
+import ByteQuaySync
+import Foundation
+import Testing
+
+@MainActor
+private final class StandInChannel: LinkChannel {
+  var sent: [LinkMessage] = []
+  var cancelled = false
+  private var frames = LinkFrames(limit: LinkProtocol.maximumFrameBytes)
+
+  func send(_ frame: Data) {
+    sent += (try? frames.receive(frame)) ?? []
+  }
+
+  func cancel() {
+    cancelled = true
+  }
+}
+
+@MainActor
+private struct LinkFixture {
+  let mac = DeviceIdentity()
+  let phone = DeviceIdentity()
+  let certificate = LinkProtocol.certificateHash(Data("mac certificate".utf8))
+  let link = CompanionLink()
+  let channel = StandInChannel()
+  let grant: PairingGrant
+
+  init() throws {
+    let now = Int64(Date.now.timeIntervalSince1970 * 1000)
+    grant = try PairingGrant(grantID: UUID(), claimID: UUID(), macID: mac.id, accountScope: String(repeating: "a", count: 64), macName: "Test Mac",
+                             macPublicKey: mac.publicIdentity.publicKey, phoneID: phone.id, phoneName: "Test iPhone",
+                             phonePublicKey: phone.publicIdentity.publicKey, issuedAt: now - 1000, expiresAt: now + 86_400_000, revision: 1, status: .active)
+    link.start(grants: [grant], phone: phone, browse: false)
+    link.attach(channel, to: mac.id)
+    link.opened(channel, to: mac.id, certificate: certificate)
+  }
+
+  /// The Mac's side: a challenge, then a welcome signed over `certificate`, which defaults to the one TLS showed.
+  func handshake(welcomeCertificate: Data? = nil) throws {
+    let nonce = try LinkProtocol.nonce()
+    try link.received(LinkFrames.encode(.challenge(nonce)), on: channel, from: mac.id)
+    guard case let .hello(signed) = channel.sent.last else { throw LinkError.invalidFrame }
+    let hello = try signed.verifiedLinkHello(grants: [grant], macID: mac.id, nonce: nonce, certificate: certificate,
+                                             now: Int64(Date.now.timeIntervalSince1970 * 1000)).0
+    let welcome = try LinkWelcome(macID: mac.id, phoneID: phone.id, phoneNonce: hello.phoneNonce, certificate: welcomeCertificate ?? certificate)
+    try link.received(LinkFrames.encode(.welcome(welcome.signed(by: mac))), on: channel, from: mac.id)
+  }
+}
+
+@MainActor
+struct CompanionLinkTests {
+  @Test func aWelcomeForAnotherCertificateIsRefusedSoTheMacStaysOnICloud() throws {
+    let fixture = try LinkFixture()
+    let request = try fixture.phone.sign(payload: Data("{}".utf8), purpose: .remoteRequest)
+    #expect(!fixture.link.send(.request(request), to: fixture.mac.id))
+    try fixture.handshake(welcomeCertificate: LinkProtocol.certificateHash(Data("relay certificate".utf8)))
+    #expect(fixture.channel.cancelled && fixture.link.linkedMacs.isEmpty)
+    #expect(!fixture.link.send(.request(request), to: fixture.mac.id))
+    #expect(fixture.channel.sent.count == 1)
+  }
+
+  @Test func aVerifiedLinkCarriesFramesBothWaysUntilTheAppLeavesTheForeground() throws {
+    let fixture = try LinkFixture()
+    var received: [LinkMessage] = []
+    fixture.link.onMessage = { macID, message in
+      if macID == fixture.mac.id {
+        received.append(message)
+      }
+    }
+    try fixture.handshake()
+    #expect(fixture.link.linkedMacs == [fixture.mac.id] && !fixture.channel.cancelled)
+    let signed = try fixture.mac.sign(payload: Data("{}".utf8), purpose: .readProjection)
+    #expect(fixture.link.send(.interest(signed), to: fixture.mac.id))
+    try fixture.link.received(LinkFrames.encode(.projection(signed)), on: fixture.channel, from: fixture.mac.id)
+    #expect(received == [.projection(signed)] && fixture.channel.sent.last == .interest(signed))
+    // Backgrounding drops the link, so the next send goes by iCloud.
+    fixture.link.stop()
+    #expect(fixture.channel.cancelled && fixture.link.linkedMacs.isEmpty)
+    #expect(!fixture.link.send(.interest(signed), to: fixture.mac.id))
+  }
+
+  @Test func aMacThatSendsWorkBeforeItsWelcomeLosesTheLink() throws {
+    let fixture = try LinkFixture()
+    let signed = try fixture.mac.sign(payload: Data("{}".utf8), purpose: .readProjection)
+    try fixture.link.received(LinkFrames.encode(.projection(signed)), on: fixture.channel, from: fixture.mac.id)
+    #expect(fixture.channel.cancelled && fixture.link.linkedMacs.isEmpty)
+  }
+}

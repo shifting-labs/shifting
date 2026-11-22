@@ -100,6 +100,8 @@ final class CompanionSyncService {
   let isEnabled: Bool
   let reads: CompanionReadService
   let outbox: RemoteOutbox
+  /// The same-Wi-Fi link while the app is open; iCloud stays the record and the fallback.
+  let link = CompanionLink()
   private(set) var pending: [PendingPairing] = []
   private(set) var paired: [PairedMac] = []
   var isRefreshing: Bool {
@@ -486,6 +488,7 @@ final class CompanionSyncService {
     generation = UUID()
     cloud = nil
     accountVerified = false
+    link.stop()
     reads.suspend()
     outbox.suspend()
     if !signInKeys.isEmpty {
@@ -511,6 +514,13 @@ final class CompanionSyncService {
   private static func logFailure(_ error: any Error, mac: Bool = false) {
     let error = error as NSError
     log.error("\(mac ? "A Mac's read" : "Refresh", privacy: .public) failed: \(error.domain, privacy: .public) \(error.code, privacy: .public)")
+  }
+
+  /// While the app is open, looks for each paired Mac on this network; the phone is unlocked then, so its key signs the hello.
+  func startLink(store: AppStore) async {
+    guard isEnabled, !store.isPreview, accountVerified, paired.contains(where: { $0.grant.status == .active }),
+          let phone = try? await identity() else { return link.stop() }
+    link.start(grants: paired.map(\.grant), phone: phone)
   }
 
   func cancelRefresh() {

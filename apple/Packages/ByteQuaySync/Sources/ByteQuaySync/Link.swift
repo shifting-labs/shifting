@@ -321,3 +321,43 @@ public enum LinkCertificate {
     return element(0x18, Data(formatter.string(from: date).utf8))
   }
 }
+
+/// The phone's side of one link. It answers the Mac's challenge with a signed hello and trusts the link only once the welcome
+/// proves its paired Mac on the certificate TLS showed; before that, any other frame ends the link.
+public struct LinkClientSession: Sendable {
+  public let grant: PairingGrant
+  private let phone: DeviceIdentity
+  private let certificate: Data
+  private let phoneNonce: Data
+  private var helloSent = false
+  public private(set) var isVerified = false
+
+  public init(grant: PairingGrant, phone: DeviceIdentity, certificate: Data) throws {
+    guard phone.id == grant.phoneID, grant.status == .active, certificate.count == 32 else { throw PairingError.wrongDevice }
+    self.grant = grant
+    self.phone = phone
+    self.certificate = certificate
+    phoneNonce = try LinkProtocol.nonce()
+  }
+
+  /// The reply to send, if any. A frame the Mac's turn carries (a receipt, a projection, a snapshot) returns nil once verified.
+  public mutating func receive(_ message: LinkMessage) throws -> LinkMessage? {
+    switch message {
+    case let .challenge(nonce) where !helloSent:
+      helloSent = true
+      return try .hello(LinkHello(macID: grant.macID, phoneID: grant.phoneID, grantID: grant.grantID, macNonce: nonce, phoneNonce: phoneNonce,
+                                  certificate: certificate).signed(by: phone))
+    case let .welcome(signed) where helloSent && !isVerified:
+      try signed.verifyLinkWelcome(grant: grant, phoneNonce: phoneNonce, certificate: certificate)
+      isVerified = true
+      return nil
+    case .unknown:
+      return nil
+    case .receipt, .projection, .snapshot:
+      guard isVerified else { throw LinkError.invalidFrame }
+      return nil
+    default:
+      throw LinkError.invalidFrame
+    }
+  }
+}

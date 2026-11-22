@@ -162,3 +162,27 @@ private struct LinkFixture {
   let publicKey = try #require(SecCertificateCopyKey(certificate))
   #expect(SecKeyCopyExternalRepresentation(publicKey, nil) as Data? == key.publicKey.x963Representation)
 }
+
+@Test func thePhoneTrustsALinkOnlyAfterItsMacsWelcomeOnTheCertificateTLSShowed() throws {
+  let fixture = try LinkFixture()
+  let grant = try fixture.grant()
+  var session = try LinkClientSession(grant: grant, phone: fixture.phone, certificate: fixture.certificate)
+  let projection = try SignedPayload(payload: Data("{}".utf8), signature: fixture.hello().signature)
+  // Nothing the Mac's turn carries is taken before the welcome.
+  #expect(throws: LinkError.invalidFrame) { try session.receive(.projection(projection)) }
+  guard case let .hello(signed) = try session.receive(.challenge(fixture.macNonce)) else { throw LinkError.invalidFrame }
+  let hello = try signed.verifiedLinkHello(grants: [grant], macID: fixture.mac.id, nonce: fixture.macNonce, certificate: fixture.certificate, now: now).0
+  #expect(throws: LinkError.invalidFrame) { try session.receive(.challenge(fixture.macNonce)) }
+  // A welcome for another certificate means TLS reached someone else: refused, so the phone stays on iCloud.
+  var relayed = session
+  let other = try LinkWelcome(macID: fixture.mac.id, phoneID: fixture.phone.id, phoneNonce: hello.phoneNonce,
+                              certificate: LinkProtocol.certificateHash(Data("relay".utf8))).signed(by: fixture.mac)
+  #expect(throws: LinkError.wrongCertificate) { try relayed.receive(.welcome(other)) }
+  #expect(!relayed.isVerified)
+  let welcome = try LinkWelcome(macID: fixture.mac.id, phoneID: fixture.phone.id, phoneNonce: hello.phoneNonce, certificate: fixture.certificate)
+    .signed(by: fixture.mac)
+  #expect(try session.receive(.welcome(welcome)) == nil && session.isVerified)
+  #expect(try session.receive(.projection(projection)) == nil && session.receive(.unknown) == nil)
+  #expect(throws: LinkError.invalidFrame) { try session.receive(.request(projection)) }
+  #expect(throws: PairingError.wrongDevice) { try LinkClientSession(grant: grant, phone: DeviceIdentity(), certificate: fixture.certificate) }
+}

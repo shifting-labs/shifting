@@ -109,12 +109,15 @@ struct RootView: View {
       while !Task.isCancelled {
         let result = await sync.refresh(store: store)
         background?.didRefresh(result)
+        await sync.startLink(store: store)
         if asksForAlerts, !sync.paired.isEmpty {
           await DecisionAlertPermission.askIfNeeded()
         }
         // Pushes bring changes; this fallback covers a missed push.
-        do { try await Task.sleep(for: .seconds(60)) } catch { return }
+        do { try await Task.sleep(for: .seconds(60)) } catch { break }
       }
+      // The link is for the open app only.
+      sync.link.stop()
     }
   }
 

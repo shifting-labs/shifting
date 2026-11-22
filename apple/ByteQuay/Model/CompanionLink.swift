@@ -1,0 +1,271 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import ByteQuaySync
+import Foundation
+import Network
+import Observation
+import os
+
+/// One way to a Mac's link: TLS through Network in the app, a stand-in in tests.
+@MainActor
+protocol LinkChannel: AnyObject {
+  func send(_ frame: Data)
+  func cancel()
+}
+
+/// The same-Wi-Fi link to each paired Mac while the app is open. It finds a Mac by its Bonjour tag, opens TLS 1.3, and trusts the
+/// link only after the Mac's signed welcome; iCloud carries whatever the link can't, and everything while the app is closed.
+@MainActor
+@Observable
+final class CompanionLink {
+  /// Local Network is off for ByteQuay in Settings, so every Mac stays on iCloud.
+  private(set) var isDenied = false
+  /// Macs whose welcome checked out; sends to them go by the link.
+  private(set) var linkedMacs: Set<UUID> = []
+
+  /// A receipt, projection or snapshot a verified Mac sent.
+  @ObservationIgnored var onMessage: ((UUID, LinkMessage) -> Void)?
+  @ObservationIgnored private var browser: NWBrowser?
+  @ObservationIgnored private var phone: DeviceIdentity?
+  @ObservationIgnored private var grants: [UUID: PairingGrant] = [:]
+  @ObservationIgnored private var endpoints: [UUID: NWEndpoint] = [:]
+  @ObservationIgnored private var links: [UUID: Link] = [:]
+  @ObservationIgnored private var failures: [UUID: Int] = [:]
+  @ObservationIgnored private let log = Logger(subsystem: "io.github.shifting-labs.bytequay.companion", category: "Link")
+
+  private final class Link {
+    let channel: LinkChannel
+    var frames = LinkFrames()
+    var session: LinkClientSession?
+
+    init(channel: LinkChannel) {
+      self.channel = channel
+    }
+  }
+
+  /// Looks for the paired Macs, or follows a change in which are paired. The first look asks for Local Network access.
+  func start(grants: [PairingGrant], phone: DeviceIdentity, browse: Bool = true) {
+    self.phone = phone
+    self.grants = Dictionary(grants.filter { $0.status == .active && $0.phoneID == phone.id }.map { ($0.macID, $0) }) { first, _ in first }
+    for macID in links.keys where self.grants[macID] == nil {
+      drop(macID)
+    }
+    guard browse, !self.grants.isEmpty, browser == nil else { return connectFound() }
+    let browser = NWBrowser(for: .bonjourWithTXTRecord(type: LinkProtocol.serviceType, domain: nil), using: NWParameters())
+    browser.stateUpdateHandler = { [weak self] state in
+      MainActor.assumeIsolated { self?.browsing(state) }
+    }
+    browser.browseResultsChangedHandler = { [weak self] results, _ in
+      MainActor.assumeIsolated { self?.found(results) }
+    }
+    browser.start(queue: .main)
+    self.browser = browser
+  }
+
+  /// The app left the foreground: every link closes and iCloud carries everything until it comes back.
+  func stop() {
+    browser?.cancel()
+    browser = nil
+    for macID in links.keys {
+      drop(macID)
+    }
+    endpoints = [:]
+    failures = [:]
+    phone = nil
+  }
+
+  /// False unless this Mac's link is verified; the caller then uses iCloud.
+  @discardableResult
+  func send(_ message: LinkMessage, to macID: UUID) -> Bool {
+    guard linkedMacs.contains(macID), let link = links[macID], let frame = try? LinkFrames.encode(message) else { return false }
+    link.channel.send(frame)
+    return true
+  }
+
+  /// A channel to this Mac, from Bonjour or from a test.
+  func attach(_ channel: LinkChannel, to macID: UUID) {
+    drop(macID)
+    links[macID] = Link(channel: channel)
+  }
+
+  /// TLS is up and showed this certificate; the link waits for the Mac's challenge.
+  func opened(_ channel: LinkChannel, to macID: UUID, certificate: Data) {
+    guard let link = current(channel, macID) else { return }
+    guard let grant = grants[macID], let phone, let session = try? LinkClientSession(grant: grant, phone: phone, certificate: certificate) else {
+      return failed(channel, to: macID)
+    }
+    link.session = session
+  }
+
+  func received(_ data: Data, on channel: LinkChannel, from macID: UUID) {
+    guard let link = current(channel, macID) else { return }
+    do {
+      for message in try link.frames.receive(data) {
+        guard var session = link.session else { throw LinkError.invalidFrame }
+        let reply = try session.receive(message)
+        let verified = session.isVerified && link.session?.isVerified == false
+        link.session = session
+        if let reply {
+          try link.channel.send(LinkFrames.encode(reply))
+        }
+        if verified {
+          link.frames.limit = LinkProtocol.maximumFrameBytes
+          failures[macID] = nil
+          linkedMacs.insert(macID)
+        }
+        switch message {
+        case .receipt, .projection, .snapshot: onMessage?(macID, message)
+        default: break
+        }
+      }
+    } catch {
+      failed(channel, to: macID)
+    }
+  }
+
+  /// The link broke or was refused: iCloud carries this Mac, and the link tries again after 1, 2, 4… up to 30 seconds.
+  func failed(_ channel: LinkChannel, to macID: UUID) {
+    guard current(channel, macID) != nil else { return }
+    drop(macID)
+    guard phone != nil else { return }
+    let count = (failures[macID] ?? 0) + 1
+    failures[macID] = count
+    Task { [weak self] in
+      try? await Task.sleep(for: .seconds(min(30, 1 << min(count - 1, 5))))
+      guard let self, phone != nil, links[macID] == nil, let endpoint = endpoints[macID] else { return }
+      connect(macID, endpoint)
+    }
+  }
+
+  private func current(_ channel: LinkChannel, _ macID: UUID) -> Link? {
+    links[macID].flatMap { $0.channel === channel ? $0 : nil }
+  }
+
+  private func browsing(_ state: NWBrowser.State) {
+    switch state {
+    case let .waiting(error), let .failed(error):
+      if case let .dns(code) = error, code == DNSServiceErrorType(kDNSServiceErr_PolicyDenied) {
+        isDenied = true
+      }
+      if case .failed = state {
+        log.error("Looking for Macs on this network stopped: \(String(describing: error), privacy: .public)")
+        browser?.cancel()
+        browser = nil
+      }
+    case .ready:
+      isDenied = false
+    default:
+      break
+    }
+  }
+
+  private func found(_ results: Set<NWBrowser.Result>) {
+    var found: [UUID: NWEndpoint] = [:]
+    for result in results {
+      guard case let .bonjour(record) = result.metadata, let tag = record["m"],
+            let macID = grants.keys.first(where: { LinkProtocol.macTag($0) == tag }) else { continue }
+      found[macID] = result.endpoint
+    }
+    endpoints = found
+    connectFound()
+  }
+
+  private func connectFound() {
+    for (macID, endpoint) in endpoints where links[macID] == nil && grants[macID] != nil {
+      connect(macID, endpoint)
+    }
+  }
+
+  private func connect(_ macID: UUID, _ endpoint: NWEndpoint) {
+    let channel = NetworkLinkChannel(endpoint: endpoint)
+    attach(channel, to: macID)
+    channel.start(macID: macID, link: self)
+  }
+
+  private func drop(_ macID: UUID) {
+    links.removeValue(forKey: macID)?.channel.cancel()
+    linkedMacs.remove(macID)
+  }
+}
+
+/// A Mac's link over TLS 1.3, on the main queue so its events reach `CompanionLink` in order.
+@MainActor
+private final class NetworkLinkChannel: LinkChannel {
+  private final class Certificate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var hash: Data?
+
+    var value: Data? {
+      lock.withLock { hash }
+    }
+
+    func set(_ value: Data) {
+      lock.withLock { hash = value }
+    }
+  }
+
+  private let connection: NWConnection
+  private let certificate = Certificate()
+
+  init(endpoint: NWEndpoint) {
+    let certificate = certificate
+    connection = NWConnection(to: endpoint, using: LinkTLS.clientParameters { certificate.set($0) })
+  }
+
+  func start(macID: UUID, link: CompanionLink) {
+    let certificate = certificate
+    connection.stateUpdateHandler = { [weak self, weak link] state in
+      MainActor.assumeIsolated {
+        guard let self, let link else { return }
+        switch state {
+        case .ready:
+          if let hash = certificate.value {
+            link.opened(self, to: macID, certificate: hash)
+          } else {
+            link.failed(self, to: macID)
+          }
+        case .waiting, .failed: link.failed(self, to: macID)
+        default: break
+        }
+      }
+    }
+    connection.start(queue: .main)
+    receive(macID: macID, link: link)
+  }
+
+  func send(_ frame: Data) {
+    connection.send(content: frame, completion: .idempotent)
+  }
+
+  func cancel() {
+    connection.stateUpdateHandler = nil
+    connection.cancel()
+  }
+
+  private func receive(macID: UUID, link: CompanionLink) {
+    connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [weak self, weak link] data, _, complete, error in
+      MainActor.assumeIsolated {
+        guard let self, let link else { return }
+        if let data, !data.isEmpty {
+          link.received(data, on: self, from: macID)
+        }
+        if complete || error != nil {
+          link.failed(self, to: macID)
+        } else {
+          self.receive(macID: macID, link: link)
+        }
+      }
+    }
+  }
+}
