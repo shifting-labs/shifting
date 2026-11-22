@@ -107,12 +107,15 @@ export function taskSnapshot(value: unknown): object {
         || !Array.isArray(hosts) || hosts.length > 32 || hosts.some(host => typeof host !== 'string' || !text(host, 256))) throw new Error('Invalid mobile decision approval.');
       approval = { command: (value.command ?? null) as string | null, repository: (value.repository ?? null) as string | null, hosts: hosts as string[] };
     }
+    // The sentence its Home card shows, for the unlocked notification banner: a pending decision's or a result's only.
+    if (row.verdict !== undefined && row.verdict !== null && (row.kind === 'decision' && row.status !== 'pending' || typeof row.verdict !== 'string'
+      || !row.verdict.trim() || Buffer.byteLength(row.verdict) > 400)) throw new Error('Invalid mobile attention verdict.');
     const key = `${row.kind}:${id}`;
     if (seen.has(key)) throw new Error('Duplicate mobile attention reference.');
     seen.add(key);
     return { id, kind: row.kind, workspaceID: row.workspaceID, taskID, turnID, decisionID, title: row.title,
       occurredAt, revision, status: row.status, expiresAt, deadline: row.deadline, ask: row.ask, ...(question ? { question } : {}),
-      ...(approval ? { approval } : {}) };
+      ...(approval ? { approval } : {}), ...(typeof row.verdict === 'string' ? { verdict: row.verdict } : {}) };
   });
   if (Buffer.byteLength(JSON.stringify(attention)) > 64 * 1024) throw new Error('The mobile attention index is too large.');
   const snapshot = { version: 1, tasks, truncated: data.truncated, attention, attentionTruncated: data.attentionTruncated };

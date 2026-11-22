@@ -161,6 +161,7 @@ class TestCompanionHomeReader
         assertThat(shown.id()).isEqualTo("decision:" + APPROVAL.toLowerCase());
         assertThat(shown.kind()).isEqualTo("approval");
         assertThat(shown.verdict()).isEqualTo("Claude wants to rebuild the shared cache.");
+        assertThat(reader.decisionVerdict(APPROVAL.toLowerCase())).contains(shown.verdict());
         assertThat(shown.command()).contains("rm -rf ~/Library/Caches/sample");
         assertThat(shown.facts()).extracting(Fact::icon).containsExactly("shield-off", "trash-2", "globe");
         assertThat(shown.facts()).extracting(Fact::tone).containsExactly("risk", "risk", "warn");
@@ -263,6 +264,7 @@ class TestCompanionHomeReader
         assertThat(checks.id()).isEqualTo("result:" + TURN);
         assertThat(checks.kind()).isEqualTo("failed");
         assertThat(checks.verdict()).isEqualTo("Checks failed on #52: ManifestReaderIT.");
+        assertThat(reader.resultVerdict(finished)).isEqualTo(checks.verdict());
         assertThat(checks.facts()).containsExactly(new Fact("circle-x", "1 check failing", "risk", false), new Fact("file-diff", "+420 −30 · 6 files", "neutral", true));
         assertThat(checks.options()).extracting(Option::id).containsExactly("fixChecks", "rerunChecks");
         assertThat(((Words) checks.options().getFirst().act().orElseThrow()).text().orElseThrow()).contains("ManifestReaderIT (https://ci.example.com/1)");

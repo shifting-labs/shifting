@@ -622,7 +622,7 @@ public class CompanionHomeReader
         Optional<ResultDigest.Pull> pull = digest.flatMap(ResultDigest::pull).filter(found -> found.state().equals("open"));
         Optional<ResultDigest.Review> review = digest.flatMap(ResultDigest::review);
         Subject subject = noticeSubject(notice, "done");
-        String verdict = firstSentence(notice.report().flatMap(AssistantReport::assessment).or(() -> digest.flatMap(ResultDigest::report)).orElse(notice.message()));
+        String verdict = firstSentence(reported(notice, digest));
         List<Option> options = new ArrayList<>();
         List<Fact> facts = new ArrayList<>();
         pull.ifPresent(found -> facts.addAll(pullFacts(found)));
@@ -649,10 +649,8 @@ public class CompanionHomeReader
         }
         else if (!taskEnded(notice)) {
             if (pull.filter(found -> !failing(found).isEmpty()).isPresent()) {
-                ResultDigest.Pull found = pull.orElseThrow();
-                String names = failing(found).stream().map(ResultDigest.Check::name).limit(3).collect(joining(", "));
-                return Optional.of(card(id, "failed", subject, notice.taskId(), Optional.empty(), notice.occurredAt(), "Checks failed on #" + found.number() + ": " + names + ".",
-                        Optional.empty(), facts, checkOptions(notice, found), ImmutableList.of(verdict), Optional.empty()));
+                return Optional.of(card(id, "failed", subject, notice.taskId(), Optional.empty(), notice.occurredAt(), resultVerdict(notice, digest), Optional.empty(), facts,
+                        checkOptions(notice, pull.orElseThrow()), ImmutableList.of(verdict), Optional.empty()));
             }
             notice.report().flatMap(AssistantReport::offer).ifPresent(offer -> options.add(offer == AssistantReport.Offer.PUSH
                     ? new Option("push", "Push the branch", Optional.of(notice.branch().map(branch -> branch + " is not pushed").orElse("its commits are not pushed")),
@@ -676,6 +674,32 @@ public class CompanionHomeReader
         }
         return Optional.of(card(id, "delivered", subject, notice.taskId(), Optional.empty(), notice.occurredAt(), verdict, Optional.empty(), facts, options,
                 Optional.of(notice.message()).filter(message -> !message.equals(verdict)).stream().toList(), Optional.empty()));
+    }
+
+    /** The sentence a pending decision's card shows, for the phone's unlocked notification. */
+    Optional<String> decisionVerdict(String approvalId)
+    {
+        return decision(approvalId, Optional.empty()).map(Card::verdict);
+    }
+
+    /** The sentence a result's card shows, for the phone's unlocked notification, whether or not it has a next step. */
+    String resultVerdict(AppNotice notice)
+    {
+        return resultVerdict(notice, digest(notice));
+    }
+
+    /** Failing checks by name, as a card that asks to fix them; else the first sentence of the Assistant's read or the agent's report. */
+    private static String resultVerdict(AppNotice notice, Optional<ResultDigest> digest)
+    {
+        Optional<ResultDigest.Pull> failing = notice.reviewId().isPresent() || taskEnded(notice) ? Optional.empty()
+                : digest.flatMap(ResultDigest::pull).filter(found -> found.state().equals("open") && !failing(found).isEmpty());
+        return text(failing.map(found -> "Checks failed on #" + found.number() + ": " + failing(found).stream().map(ResultDigest.Check::name).limit(3)
+                .collect(joining(", ")) + ".").orElseGet(() -> firstSentence(reported(notice, digest))), 400);
+    }
+
+    private static String reported(AppNotice notice, Optional<ResultDigest> digest)
+    {
+        return notice.report().flatMap(AssistantReport::assessment).or(() -> digest.flatMap(ResultDigest::report)).orElse(notice.message());
     }
 
     /** As the phone's snapshot names a result: by the task's latest development result, a review's turn, or the task when it has none. */

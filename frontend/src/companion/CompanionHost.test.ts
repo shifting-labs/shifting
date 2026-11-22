@@ -661,6 +661,23 @@ it('attention snapshot strips bodies and distinguishes result and decision sourc
   expect(() => taskSnapshot({ ...snapshot, attention: [{ ...result, ask: 'approval' }] })).toThrow();
 });
 
+it('attention snapshot carries the Home verdict only on a pending decision or a result', () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  const result = { id, kind: 'result', workspaceID: 'workspace', taskID: '22222222-2222-4222-8222-222222222222', turnID: id, decisionID: null,
+    title: 'Result ready', occurredAt: 1000, revision: 0, status: 'available', expiresAt: 900000000, deadline: null, ask: null,
+    verdict: 'Draft PR owner/repo#58 is ready: checks pass.' };
+  const decision = { ...result, kind: 'decision', decisionID: id, status: 'pending', deadline: 301000, expiresAt: 301000 + 7 * 86400000, ask: 'approval',
+    verdict: 'Claude wants to run the catalog tests.' };
+  const snapshot = { version: 1, tasks: [], truncated: false, attention: [result, decision], attentionTruncated: false };
+  expect((taskSnapshot(snapshot) as { attention: object[] }).attention.map(entry => (entry as { verdict?: string }).verdict))
+    .toEqual([result.verdict, decision.verdict]);
+  expect((taskSnapshot({ ...snapshot, attention: [{ ...result, verdict: null }] }) as { attention: object[] }).attention[0]).not.toHaveProperty('verdict');
+  const resolved = { ...decision, status: 'resolved', revision: 2000, expiresAt: 2000 + 7 * 86400000, ask: null };
+  for (const invalid of [{ ...result, verdict: ' ' }, { ...result, verdict: 'x'.repeat(401) }, { ...result, verdict: 7 }, resolved]) {
+    expect(() => taskSnapshot({ ...snapshot, attention: [invalid] })).toThrow();
+  }
+});
+
 it('attention snapshot carries a lone pending question only on a question decision', () => {
   const id = '11111111-1111-4111-8111-111111111111';
   const taskID = '22222222-2222-4222-8222-222222222222';

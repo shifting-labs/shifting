@@ -31,11 +31,14 @@ public final class CompanionAttentionContract
      * @param question a pending question card's lone question, so the phone can answer before its task read arrives; left out when absent
      * @param approval a pending approval card's command and where it runs, so the phone can answer before its task read arrives; left out when
      * absent
+     * @param verdict the sentence the Home card shows, for the unlocked notification; a pending decision's or a result's only, left out
+     * when absent
      */
     public record Entry(String id, String kind, @JsonProperty("workspaceID") String workspaceId, @JsonProperty("taskID") String taskId,
             @JsonProperty("turnID") Optional<String> turnId, @JsonProperty("decisionID") Optional<String> decisionId, String title,
             long occurredAt, long revision, String status, long expiresAt, Optional<Long> deadline, Optional<String> ask,
-            @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<Question> question, @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<Approval> approval) {}
+            @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<Question> question, @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<Approval> approval,
+            @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<String> verdict) {}
 
     /**
      * An approval as the phone's decision card shows it, with the task read's command and scope.

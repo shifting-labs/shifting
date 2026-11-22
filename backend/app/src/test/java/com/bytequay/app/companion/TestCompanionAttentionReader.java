@@ -71,6 +71,7 @@ class TestCompanionAttentionReader
     private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
     private final AgentApprovalStore approvals = mock(AgentApprovalStore.class);
     private final AppNoticeService notices = mock(AppNoticeService.class);
+    private final CompanionHomeReader home = mock(CompanionHomeReader.class);
 
     @Test
     void usesOnlyWatchedSourceScopeAndAuthoritativeDecisionTimes()
@@ -192,6 +193,27 @@ class TestCompanionAttentionReader
         assertThat(reader.current().entries()).extracting(Entry::id).containsExactly(delivered.id());
     }
 
+    @Test
+    void carriesTheHomeVerdictOfPendingDecisionsAndResultsOnly()
+            throws Exception
+    {
+        AgentAttention pending = decision(Optional.empty(), Optional.empty(), NOW.minusSeconds(30));
+        AgentAttention answered = decision(Optional.of(NOW.minusSeconds(1)), Optional.of(ApprovalOutcome.ALLOWED), NOW.minusSeconds(60));
+        AgentAttention delivered = result("Opened a pull request", Optional.empty());
+        when(source.decisions(any(), any(), any(), eq(201))).thenReturn(ImmutableList.of(answered, pending));
+        when(source.results(any(), any(), eq(201))).thenReturn(ImmutableList.of(delivered));
+        when(home.decisionVerdict(any())).thenReturn(Optional.of("Claude wants to run the catalog tests."));
+        when(home.resultVerdict(any())).thenReturn("Draft PR owner/repo#58 is ready: checks pass.");
+        Index index = reader().current();
+        assertThat(index.entries()).extracting(Entry::verdict).containsExactly(Optional.of("Claude wants to run the catalog tests."), Optional.empty(),
+                Optional.of("Draft PR owner/repo#58 is ready: checks pass."));
+        verify(home).decisionVerdict(pending.id());
+        // A verdict the card cannot give leaves the entry without one, not the snapshot without the entry.
+        when(home.decisionVerdict(any())).thenThrow(new IllegalStateException("unreadable card"));
+        assertThat(reader().current().entries()).hasSize(3);
+        assertThat(MAPPER.writeValueAsString(reader().current().entries().getFirst())).doesNotContain("verdict");
+    }
+
     /** A review's verdict announces itself on the Mac, findings or not; a review whose latest turn isn't its verdict stays quiet there and here. */
     @Test
     void sendsAReviewResultOnlyWhenItsVerdictNoticeReachesTheUser()
@@ -238,7 +260,7 @@ class TestCompanionAttentionReader
                 Optional.empty(), "Done", "owner/repo", "claude", Optional.empty(), NOW, Optional.empty())
                 .delivered(deliveries.getOrDefault(task, AssistantReport.Delivery.ANNOUNCE), "The turn delivered its work.")).collect(toImmutableList()))
                 .when(notices).taskAlerts(any());
-        return new CompanionAttentionReader(source, approvals, workspaces, notices, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
+        return new CompanionAttentionReader(source, approvals, workspaces, notices, home, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private static AgentAttention decision(Optional<Instant> resolvedAt, Optional<ApprovalOutcome> outcome, Instant requestedAt)
