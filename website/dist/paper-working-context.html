@@ -1,0 +1,1391 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="A design paper: how ByteQuay records each developer's work, learns their focus, keeps finished agent work quiet unless it matters, recommends the next work with a reason, and makes the gains of finished work visible."
+    />
+    <meta property="og:type" content="article" />
+    <meta property="og:title" content="Quiet by default — ByteQuay" />
+    <meta
+      property="og:description"
+      content="A working-context framework, a work recommender and a reward model for developer assistants."
+    />
+    <meta property="og:image" content="https://shifting-labs.github.io/bytequay/assets/app-development.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#000000" />
+    <title>Quiet by default — ByteQuay</title>
+    <link rel="icon" href="assets/logo.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="style.css?v=paper2" />
+  </head>
+  <body class="doc-page">
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="header">
+      <a class="brand" href="index.html" aria-label="ByteQuay home"
+        ><img src="assets/logo.svg" width="34" height="34" alt="" />ByteQuay</a
+      >
+      <nav aria-label="Main navigation">
+        <a href="lab.html">Lab</a><a href="documentation.html">Docs</a
+        ><a href="design.html">Design</a
+        ><a class="nav-source" href="https://github.com/shifting-labs/bytequay">GitHub</a>
+      </nav>
+    </header>
+    <main id="main" class="wrap">
+      <div class="design-hero paper-hero">
+        <p class="eyebrow">Design paper</p>
+        <h1>Quiet by default: working context, work recommendation and reward for developer assistants</h1>
+        <p class="paper-meta">The ByteQuay team · Shifting Labs · Version 3, November 2026</p>
+        <button class="button paper-pdf" type="button" onclick="print()">
+          <svg viewBox="0 0 256 256" aria-hidden="true">
+            <path d="M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0Zm-101.66,5.66a8,8,0,0,0,11.32,0l40-40a8,8,0,0,0-11.32-11.32L136,124.69V32a8,8,0,0,0-16,0v92.69L93.66,98.34a8,8,0,0,0-11.32,11.32Z" />
+          </svg>Save as PDF
+        </button>
+        <div class="paper-abstract">
+          <span class="mini-label">Abstract</span>
+          <p>
+            Coding agents increase the volume of work a developer must follow and erode the developer's working
+            context: what was done, where attention went, and which work deserves attention next. We present a
+            working-context framework for developer assistants and its design and implementation in ByteQuay, a desktop application for
+            pull-request review and local agent work. The framework records user actions in a local ledger, derives
+            repository areas without configuration, and maintains a recency-weighted focus profile. On this
+            foundation we define three policies:
+          </p>
+          <ol>
+            <li><em>Quiet finishes</em> and <em>quiet asks</em>, which surface finished agent work, and other people's activity on the user's work, only when it delivered a result or requires the user;</li>
+            <li><em>Picks</em>, a finite, explainable work recommender adapted from industrial feed recommenders;</li>
+            <li><em>Gains</em>, a reward model that presents finished work in proportion to its effort, tells large bodies of work as stories, and links each reward to the next task.</li>
+          </ol>
+          <p>
+            Ranking and scoring are deterministic; a language model is used only in bounded, validated steps. We
+            report a single-developer pilot and an evaluation plan that measures completed work rather than time
+            spent.
+          </p>
+        </div>
+        <p class="paper-keywords">
+          <span class="mini-label">Keywords</span> recommender systems · developer tools · attention · motivation and
+          reward · explainable recommendation · human–AI interaction
+        </p>
+      </div>
+      <div class="docs-layout">
+        <aside>
+          <nav class="contents" aria-label="On this page">
+            <span class="mini-label">Contents</span>
+            <a href="#introduction">1 Introduction</a><a href="#related">2 Related work</a
+            ><a href="#goals">3 Problem and goals</a><a href="#overview">4 Overview</a
+            ><a href="#finishes">5 Quiet finishes and asks</a><a href="#record">6 Recording activity</a
+            ><a href="#focus">7 Understanding focus</a><a href="#picks">8 Recommending work</a
+            ><a href="#gains">9 Rewarding finished work</a><a href="#serve">10 Serving context</a
+            ><a href="#ethics">11 Ethics and privacy</a><a href="#evaluation">12 Evaluation</a
+            ><a href="#status">13 Status and future work</a><a href="#limits">14 Limitations</a
+            ><a href="#conclusion">15 Conclusion</a><a href="#parameters">A Parameters</a
+            ><a href="#references">References</a>
+          </nav>
+        </aside>
+        <div class="docs-content paper">
+          <section id="introduction">
+            <h2>1 Introduction</h2>
+            <p>
+              Coding agents run tasks, review pull requests and answer questions in the background, so a single
+              developer can start far more changes than before. Whether this makes developers faster is debated:
+              developers with an AI pair programmer completed a set task 55.8% faster [<a href="#ref-peng">1</a>], while
+              experienced open-source developers took 19% longer with AI tools on projects they had worked on for
+              years [<a href="#ref-becker">2</a>]. What does rise is the agent work a developer must follow; in the
+              pilot, one developer's coding agents finished work on 59 development requests in one week (section
+              12.1). The working context that slower work maintained as a side effect, namely what was done, where
+              attention went and what remains open, is no longer rebuilt. We identify three resulting problems:
+            </p>
+            <ol>
+              <li>
+                <strong>Attention leaks.</strong> Every finished task requests review, although most finishes require
+                nothing from the user.
+              </li>
+              <li>
+                <strong>Context is lost.</strong> Daily plans rank open items by rules that ignore what the user
+                has worked on or cares about, so a backend specialist may be offered frontend work, and interrupted
+                threads must be reconstructed from memory. After an interruption, programmers spend minutes rebuilding
+                context, and only one resumption in ten begins coding within a minute [<a href="#ref-parnin">3</a>].
+              </li>
+              <li>
+                <strong>The gain is invisible.</strong> A change that required weeks of work and several review rounds
+                closes with the same state change as a one-line fix, and the skill, knowledge and trust it produced are
+                recorded nowhere the user looks.
+              </li>
+            </ol>
+            <p>
+              Consumer feed recommenders address a related problem: selecting the next item for a person from their
+              past behavior [<a href="#ref-tiktok">4</a>, <a href="#ref-covington">5</a>, <a href="#ref-meta-explore">6</a>]. They also show what to avoid: endless feeds and
+              reward designs built on unpredictability [<a href="#ref-eyal">7</a>, <a href="#ref-ftc">8</a>]. A developer's work is not entertainment, and
+              time spent is not the goal. The goal is finished work the person cares about, with as little of their
+              attention as that work needs.
+            </p>
+            <p>
+              Feeds also explain why people return: each interaction costs seconds and is rewarded at once and
+              unpredictably [<a href="#ref-schultz">9</a>, <a href="#ref-ferster">10</a>]. Work inverts these properties: effort is long, results arrive late, and
+              its gains (competence in an area, new knowledge, confidence) are larger but rarely shown, although people
+              value outcomes they worked for [<a href="#ref-inzlicht">11</a>, <a href="#ref-norton">12</a>] and gain confidence from mastery [<a href="#ref-bandura">13</a>]. A tool that
+              never shows these gains leaves the motivational loop of work incomplete, so we treat the reward of
+              finished work as part of the design (section 2.4).
+            </p>
+            <p>This paper makes six contributions:</p>
+            <ol>
+              <li>
+                <strong>Quiet finishes and quiet asks:</strong> rules that decide when finished agent work, and other
+                people's activity on the user's work, reach the user; a finish that needs the user arrives as one
+                question with suggested answers, and an ask as a pick that says what happened and why it needs them
+                (section 5).
+              </li>
+              <li>
+                <strong>An activity ledger with generic areas:</strong> a local record of each user's actions, and a
+                container rule that finds the areas of any repository without configuration (sections 6 and 7.1).
+              </li>
+              <li>
+                <strong>A focus profile:</strong> recency-weighted, explainable and under the user's control, with one
+                bounded model step per day for names and a summary (section 7).
+              </li>
+              <li>
+                <strong>Picks:</strong> a work recommender adapted from consumer feeds, with four candidate sources, a
+                points table, per-area variety caps, one exploration slot, a next pick and a finite list (section 8).
+              </li>
+              <li>
+                <strong>Gains:</strong> a reward model for finished work that is effort-proportional, informational
+                and private, presented at six time scales, each ending in a next step (section 9).
+              </li>
+              <li>
+                <strong>An evaluation plan</strong> that measures finished work and its perceived worth, with
+                guardrails against optimizing attention (section 12).
+              </li>
+            </ol>
+          </section>
+
+          <section id="related">
+            <h2>2 Related work</h2>
+            <h3>2.1 Industrial recommenders</h3>
+            <p>
+              <strong>TikTok</strong> weights engagement signals by strength, reranks so that videos from one creator
+              or with one sound do not appear consecutively, deliberately inserts videos outside stated interests, and
+              offers "Not interested", "Why this video" and a feed reset [<a href="#ref-tiktok">4</a>, <a href="#ref-tiktok-why">14</a>, <a href="#ref-tiktok-refresh">15</a>]; its Monolith system
+              updates serving models within minutes [<a href="#ref-monolith">16</a>].
+            </p>
+            <p>
+              <strong>YouTube</strong> separates candidate generation, which reduces millions of videos to hundreds,
+              from ranking, and ranks by expected watch time rather than clicks to avoid rewarding clickbait
+              [<a href="#ref-covington">5</a>]; surveys determine which watch time counts as valued
+              [<a href="#ref-youtube-blog">17</a>].
+            </p>
+            <p>
+              <strong>Instagram</strong> Explore retrieves candidates from accounts similar to those a user engaged
+              with, predicts each action type, including "See fewer posts like this", and sums the predictions with
+              weights in which negative actions subtract and repeated authors are penalized [<a href="#ref-meta-explore">6</a>, <a href="#ref-meta-scaling">18</a>]. Its feed marks the end of new content with "You're all caught up" [<a href="#ref-caught-up">19</a>].
+            </p>
+            <p>
+              <strong>Spotify</strong> found that a short weekly release of new music made each track feel special and
+              that a few familiar tracks built trust [<a href="#ref-discover-weekly">20</a>]. Deliberate actions count more than passive
+              listening [<a href="#ref-dw-personal">21</a>], and a bandit selects both an item and its explanation [<a href="#ref-bart">22</a>].
+              Recommendation-driven listening is less diverse, and diverse listeners are retained longer [<a href="#ref-anderson">23</a>].
+            </p>
+            <p>
+              <strong>Netflix</strong> ranks each row type separately, including "Continue Watching", which predicts
+              whether a member will resume a title; members lose interest after 60 to 90 seconds or 10 to 20 titles
+              [<a href="#ref-netflix">24</a>]. Calibration keeps a list's composition close to the member's interests
+              [<a href="#ref-steck">25</a>].
+            </p>
+            <p>
+              <strong>Pinterest</strong> represents each user with several interest clusters whose weights decay with
+              age [<a href="#ref-pinnersage">26</a>] and reruns its graph walk after each action [<a href="#ref-pixie">27</a>].
+            </p>
+            <p>
+              <strong>X</strong> published its For You pipeline: about half of the candidates come from followed
+              accounts, a model predicts each engagement type, and rules limit posts per author, discount rejected
+              content and remove seen posts; its 2023 weights gave a like 0.5 and "show less often" −74 [<a href="#ref-x-2023">28</a>, <a href="#ref-x-2026">29</a>]. <strong>Amazon</strong>'s item-to-item method needs little data per customer [<a href="#ref-amazon">30</a>].
+            </p>
+            <h3>2.2 Exploration, sequences and position bias</h3>
+            <p>
+              Contextual bandits balance known interests against new items and outperform context-free bandits,
+              especially when data are sparse [<a href="#ref-li">31</a>]; Thompson sampling is simple and competitive [<a href="#ref-chapelle">32</a>]. Short
+              experiments tend to undervalue exploration, whose benefits appear over the long term [<a href="#ref-su">33</a>, <a href="#ref-chen">34</a>]. Deep
+              sequence models predict the next item [<a href="#ref-gru4rec">35</a>, <a href="#ref-sasrec">36</a>, <a href="#ref-bert4rec">37</a>], yet simple neighborhood methods
+              often match them [<a href="#ref-ludewig">38</a>], and many neural results do not reproduce [<a href="#ref-dacrema">39</a>]. Clicks favor top
+              positions, so learning from clicks requires position-bias correction [<a href="#ref-joachims">40</a>, <a href="#ref-agarwal">41</a>]. Maximal
+              marginal relevance selects each next item by relevance minus similarity to the items already chosen
+              [<a href="#ref-mmr">42</a>], and optimizing one beyond-accuracy objective shifts the others [<a href="#ref-kaminskas">43</a>].
+            </p>
+            <h3>2.3 Attention, interruption and motivation in software work</h3>
+            <p>
+              Interrupted work is completed faster but with more stress [<a href="#ref-mark">44</a>], and programmers resuming a task spend
+              their first minutes rebuilding context [<a href="#ref-parnin">3</a>]. Mixed-initiative interfaces weigh the value of acting
+              against the cost of interrupting the user [<a href="#ref-horvitz">45</a>], and holding notifications until a break in the
+              task reduces frustration and reaction time [<a href="#ref-iqbal">46</a>]. Progress in meaningful work, including small wins, is
+              the strongest positive influence on inner work life [<a href="#ref-amabile">47</a>]; developers' good days involve progress
+              and control over their work, and the authors recommend letting developers choose their tasks [<a href="#ref-meyer">48</a>].
+              Motivation depends on autonomy, competence and relatedness [<a href="#ref-ryan">49</a>]. People accelerate as they approach a
+              goal even when the progress is illusory [<a href="#ref-kivetz">50</a>]; because fake progress works, this design reports
+              only real progress. Choice overload occurs
+              for complex choices and unclear preferences but averages near zero across studies [<a href="#ref-iyengar">51</a>, <a href="#ref-scheibehenne">52</a>, <a href="#ref-chernev">53</a>]. Interrupted tasks are often resumed [<a href="#ref-ghibellini">54</a>], and a concrete plan for an
+              unfinished goal prevents it from intruding on other work [<a href="#ref-masicampo">55</a>].
+            </p>
+            <h3>2.4 Reward, effort and mastery</h3>
+            <p>
+              Dopamine neurons signal the difference between received and predicted reward [<a href="#ref-schultz">9</a>], and
+              variable-ratio schedules sustain responding [<a href="#ref-ferster">10</a>]. Video games retain players largely by satisfying
+              needs for competence, autonomy and relatedness [<a href="#ref-ryan-games">56</a>], needs that work can also satisfy. Effort is
+              costly but also valued: people sometimes choose activities because they are difficult and value the
+              results of effort more [<a href="#ref-inzlicht">11</a>], and they value objects they assembled above identical ones they did
+              not, provided they completed them [<a href="#ref-norton">12</a>]. Mastery experiences are the most dependable source of
+              self-efficacy [<a href="#ref-bandura">13</a>]. Enjoyment peaks when challenge matches skill [<a href="#ref-csikszentmihalyi">57</a>], expertise
+              develops through practice just beyond current ability with feedback [<a href="#ref-ericsson">58</a>], and specific goals with
+              progress feedback improve performance [<a href="#ref-locke">59</a>].
+            </p>
+            <p>
+              Rewards can also backfire. Expected tangible rewards reduce intrinsic motivation, whereas informational
+              positive feedback can increase it [<a href="#ref-deci">60</a>]. More than a third of feedback interventions reduce
+              performance, particularly when the feedback directs attention from the task to the self [<a href="#ref-kluger">61</a>]. The
+              effects of gamification are mixed and depend on context and users [<a href="#ref-hamari">62</a>], and a logged streak becomes
+              a goal in itself, so breaking it reduces later engagement [<a href="#ref-silverman">63</a>]. When GitHub removed its streak
+              counter, long streaks of daily contributions became rarer and weekend work fell [<a href="#ref-moldon">64</a>]. When a measure becomes a target,
+              it ceases to be a good measure [<a href="#ref-strathern">65</a>].
+            </p>
+            <p>
+              Reflection converts experience into learning. Articulating what was learned improves later performance
+              more than equivalent additional practice [<a href="#ref-distefano">66</a>], and retrieving knowledge strengthens it more than
+              restudying [<a href="#ref-roediger">67</a>]. Personal informatics systems support collecting and reflecting on data about
+              oneself, and barriers at one stage carry into later stages [<a href="#ref-li-informatics">68</a>]; for software developers,
+              self-monitoring increased awareness of their work and led many to improve their habits [<a href="#ref-meyer-self">69</a>].
+              The end of an experience weighs heavily in how it is remembered [<a href="#ref-kahneman">70</a>].
+            </p>
+            <h3>2.5 Explanations, control and manipulation</h3>
+            <p>
+              Explanations serve distinct aims, among them transparency, scrutability, trust, effectiveness,
+              persuasiveness, efficiency and satisfaction [<a href="#ref-tintarev">71</a>], and their quality can be evaluated on several
+              criteria jointly [<a href="#ref-zhong">72</a>]. What people engage with can differ from what they prefer on reflection
+              [<a href="#ref-kleinberg">73</a>]. Regulators list autoplay and nagging among dark patterns [<a href="#ref-ftc">8</a>]. The EU Digital Services
+              Act requires platforms to explain the main parameters of their recommender systems in plain language,
+              with any options users have to change them, and requires the largest platforms to offer an option not
+              based on profiling [<a href="#ref-dsa">74</a>]. Users
+              leave endless feeds mostly for reasons outside the app and describe the experience as a loop [<a href="#ref-rixen">75</a>].
+            </p>
+            <h3>2.6 Agent systems</h3>
+            <p>
+              DeepSeek's dsh-superagent prototype [<a href="#ref-deepseek">76</a>] describes a router that never waits,
+              sends each follow-up to the worker that owns the task, stays quiet by default, reports back
+              to the conversation that asked, and asks one question at a time. ByteQuay's assistant follows the same
+              router structure; the quiet-finishes rule in section 5 applies the same restraint to finished work.
+            </p>
+            <h3>2.7 Developer context and expertise</h3>
+            <p>
+              Mylyn builds a task's context from the programmer's interactions, weights each program element by a
+              degree of interest, and improved the productivity of industry programmers in a field study
+              [<a href="#ref-kersten">77</a>]. A degree-of-knowledge model combines authorship with interaction to
+              estimate how familiar a developer is with code [<a href="#ref-fritz">78</a>], and the Expertise Browser
+              finds experts from the changes recorded in version control [<a href="#ref-mockus">79</a>]. These models
+              work on the files and program elements of one project. The focus profile and mastery here work on
+              folder-level areas across every repository the user works in, from pull-request activity rather than
+              editor tracking, for one user and on their own device.
+            </p>
+            <h3>2.8 Positioning</h3>
+            <p>
+              From the feeds above, this design takes candidate generation before ranking [<a href="#ref-covington">5</a>],
+              weighted sums in which negative signals subtract [<a href="#ref-meta-explore">6</a>, <a href="#ref-x-2023">28</a>],
+              caps per author [<a href="#ref-tiktok">4</a>, <a href="#ref-x-2023">28</a>], one exploration slot beside
+              familiar items [<a href="#ref-discover-weekly">20</a>] and a list that ends [<a href="#ref-caught-up">19</a>].
+              It learns no weights: one developer produces too few actions to train a ranker, a bandit or a sequence
+              model, and simple methods often match learned ones [<a href="#ref-ludewig">38</a>, <a href="#ref-dacrema">39</a>].
+              Rules also choose each explanation, where a bandit can learn one [<a href="#ref-bart">22</a>], so a pick's
+              why line (section 8.5) names the fact that placed it. The two exceptions, an explore proposal's reason
+              and an ask's read, are bounded model text (sections 5 and 7.3). And where item-to-item filtering needs little data
+              per customer because it learns from all customers [<a href="#ref-amazon">30</a>], nothing here is learned
+              across users.
+            </p>
+          </section>
+
+          <section id="goals">
+            <h2>3 Problem and goals</h2>
+            <p>
+              <strong>Setting.</strong> A single user runs ByteQuay on a Mac to review pull requests on a code host
+              such as GitHub (the host), run agent tasks in separate local working copies, and plan work. The user
+              adds the repositories they follow, called watched repositories. Work items are planned pieces of work
+              kept in the application, and tickets are issues in an external tracker. A lesson is a short rule the user
+              keeps for their coding agents. Data are stored locally. A language model is available
+              under the user's own account and is used sparingly; model calls send it only bounded parts of the data
+              (section 11).
+            </p>
+            <p><strong>Goals.</strong></p>
+            <ol>
+              <li><strong>G1 Quiet by default.</strong> Alert once for delivered work, and interrupt only for a question, a decision or a problem the user must handle, or on any activity in a pull request the user asked to watch. The one exception is a new medal, shown once inside the application and never as a notification (section 9.3).</li>
+              <li><strong>G2 Keep context.</strong> Show what was done, where, and what is in progress, without requiring recall.</li>
+              <li><strong>G3 Close the loop.</strong> Show what finished work gained, in proportion to its effort, from a single item to a long history.</li>
+              <li><strong>G4 Explain.</strong> Every pick and every gain is explained from facts; the few explanations a model words are bounded reads of those facts (sections 5 and 7.3).</li>
+              <li><strong>G5 Respect choice.</strong> Suggest, never start; every learned preference is visible and reversible.</li>
+              <li><strong>G6 Generality.</strong> No repository, language, area or user is configured in the rules.</li>
+              <li><strong>G7 Locality.</strong> No additional network requests while the user waits; no learning across users.</li>
+              <li><strong>G8 Honesty.</strong> Count only real progress; no streaks, points to chase, surprises or endless lists.</li>
+              <li><strong>G9 Bounded cost.</strong> A bounded number of model calls per day.</li>
+            </ol>
+            <p>
+              <strong>Non-goals.</strong> Maximizing time in the app, recommending across users, ranking users against
+              each other, and acting without an explicit user action.
+            </p>
+          </section>
+
+          <section id="overview">
+            <h2>4 Overview</h2>
+            <p>
+              Figure 1 shows the framework. Collectors convert local sources into actions in an activity ledger. A
+              profiler builds a focus profile from the ledger, and the user's pins and mutes adjust the picks drawn
+              from it. A gains layer folds
+              each finished outcome into the area it strengthened. A context service serves the profile, recent
+              actions, open work and gains to every surface from the same records, so all surfaces show the same facts.
+              Finishing or opening a pick, or clearing an ask, flows back into the ledger as feedback.
+            </p>
+            <figure class="paper-figure">
+              <div class="figure-scroll">
+              <svg viewBox="0 0 760 400" role="img" aria-labelledby="fig1-title fig1-desc">
+                <title id="fig1-title">The working-context framework</title>
+                <desc id="fig1-desc">
+                  Sources feed an activity ledger; the ledger feeds a focus profile and the gains; a context service
+                  serves them to the assistant panel, the assistant chat, the picks, and done cards, recaps and growth.
+                  Picks finished, opened or cleared return to the ledger as feedback.
+                </desc>
+                <defs>
+                  <marker id="fig1-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path class="fg-arrow" d="M2 1L8 5L2 9" fill="none" stroke="#9b9b9b" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                  </marker>
+                </defs>
+                <rect class="fg-box" x="16" y="24" width="170" height="296" rx="10" />
+                <text class="fg-t" x="101" y="52" text-anchor="middle">Sources</text>
+                <text class="fg-s" x="101" y="92" text-anchor="middle">Host finished work</text>
+                <text class="fg-s" x="101" y="124" text-anchor="middle">Pull requests opened</text>
+                <text class="fg-s" x="101" y="156" text-anchor="middle">Review requests</text>
+                <text class="fg-s" x="101" y="188" text-anchor="middle">In-app actions</text>
+                <text class="fg-s" x="101" y="220" text-anchor="middle">Agent tasks and answers</text>
+                <text class="fg-s" x="101" y="252" text-anchor="middle">Lessons and work items</text>
+                <text class="fg-s" x="101" y="284" text-anchor="middle">Pick feedback</text>
+                <rect class="fg-core" x="250" y="24" width="190" height="56" rx="10" />
+                <text class="fg-t" x="345" y="48" text-anchor="middle">Activity ledger</text>
+                <text class="fg-s" x="345" y="68" text-anchor="middle">One record per action</text>
+                <rect class="fg-core" x="250" y="104" width="190" height="56" rx="10" />
+                <text class="fg-t" x="345" y="128" text-anchor="middle">Focus profile</text>
+                <text class="fg-s" x="345" y="148" text-anchor="middle">Areas, trends, reasons</text>
+                <rect class="fg-core" x="250" y="184" width="190" height="56" rx="10" />
+                <text class="fg-t" x="345" y="208" text-anchor="middle">Gains</text>
+                <text class="fg-s" x="345" y="228" text-anchor="middle">Effort, mastery, milestones</text>
+                <rect class="fg-core" x="250" y="264" width="190" height="56" rx="10" />
+                <text class="fg-t" x="345" y="288" text-anchor="middle">Context service</text>
+                <text class="fg-s" x="345" y="308" text-anchor="middle">Shared by every surface</text>
+                <rect class="fg-box" x="520" y="24" width="224" height="44" rx="10" />
+                <text class="fg-t" x="632" y="51" text-anchor="middle">Assistant panel</text>
+                <rect class="fg-box" x="520" y="108" width="224" height="44" rx="10" />
+                <text class="fg-t" x="632" y="135" text-anchor="middle">Assistant chat</text>
+                <rect class="fg-box" x="520" y="192" width="224" height="44" rx="10" />
+                <text class="fg-t" x="632" y="219" text-anchor="middle">Picks</text>
+                <rect class="fg-box" x="520" y="270" width="224" height="44" rx="10" />
+                <text class="fg-t" x="632" y="297" text-anchor="middle">Done cards, recaps, growth</text>
+                <line class="fg-line" x1="186" y1="52" x2="246" y2="52" marker-end="url(#fig1-arrow)" />
+                <line class="fg-line" x1="345" y1="80" x2="345" y2="100" marker-end="url(#fig1-arrow)" />
+                <line class="fg-line" x1="345" y1="160" x2="345" y2="180" marker-end="url(#fig1-arrow)" />
+                <line class="fg-line" x1="345" y1="240" x2="345" y2="260" marker-end="url(#fig1-arrow)" />
+                <path class="fg-line" d="M440 292 L480 292 L480 46 L516 46" marker-end="url(#fig1-arrow)" />
+                <line class="fg-line" x1="480" y1="130" x2="516" y2="130" marker-end="url(#fig1-arrow)" />
+                <line class="fg-line" x1="480" y1="214" x2="516" y2="214" marker-end="url(#fig1-arrow)" />
+                <line class="fg-line" x1="480" y1="292" x2="516" y2="292" marker-end="url(#fig1-arrow)" />
+                <path class="fg-feedback" d="M632 314 L632 352 L212 352 L212 70 L246 70" marker-end="url(#fig1-arrow)" />
+                <text class="fg-s" x="422" y="380" text-anchor="middle">Feedback: picks finished, opened or cleared</text>
+              </svg>
+              </div>
+              <figcaption>
+                Figure 1. The working-context framework. <span class="scroll-hint">On a narrow screen, scroll the figure
+                sideways. </span>Counts, efforts and levels are computed locally from facts; a
+                model only reads finished agent work and new activity (section 5), names areas, writes the summary, proposes
+                exploration, and drafts lessons and stories for the user to keep. Set-asides, "less like this", pins and
+                mutes adjust the picks directly and are not ledger records.
+              </figcaption>
+            </figure>
+          </section>
+
+          <section id="finishes">
+            <h2>5 Quiet finishes and asks</h2>
+            <p>
+              An agent turn, that is, one request to a coding agent together with the work it does in response, can end in four ways that matter to the user (Table 1), besides failing, being stopped or getting stuck. The rule is evaluated for every
+              finished turn from local facts; a development task's turn that asked nothing may also get one bounded
+              model read, repeated only if its pull request changes within the hour.
+            </p>
+            <div class="table-scroll">
+              <table>
+                <caption>Table 1. How a finished turn reaches the user.</caption>
+                <thead>
+                  <tr><th>Finish</th><th>Known from</th><th>The user sees</th></tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Delivered</td>
+                    <td>The system confirmed a published branch and pull request, or a review reached its verdict</td>
+                    <td>One alert, the result card, and suggested next steps</td>
+                  </tr>
+                  <tr>
+                    <td>Asks</td>
+                    <td>The agent ended on a question or an approval</td>
+                    <td>A decision card: the question, its answers with the recommended one first</td>
+                  </tr>
+                  <tr>
+                    <td>Needs you</td>
+                    <td>No delivery and no question, but the assistant's read finds a choice, a go-ahead or a blocker only the user can resolve</td>
+                    <td>A decision card: why it stopped in one sentence, and up to three suggested answers</td>
+                  </tr>
+                  <tr>
+                    <td>Quiet</td>
+                    <td>The assistant's read finds nothing left for the user, such as a turn that only verified something</td>
+                    <td>No alert; a line in the done list, or a next-step card while its pull request still needs a step</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              Delivery has three levels. <em>Passive</em> results wait to be read. <em>Announce</em> alerts once,
+              remains unread until seen, expires like any result, and never counts as waiting on the user.
+              <em>Interrupt</em> waits until the user acts and counts toward the application's badge of waiting items. Delivered work announces; asks
+              and needs-you finishes interrupt, and so does work that failed, stopped or got stuck. Each decision card
+              names the pull request it concerns, or the task when there is none, so the user knows what an answer
+              applies to.
+            </p>
+            <p>
+              <strong>The assistant's read.</strong> For a recent finish that asked no question, the assistant reads a
+              bounded selection of the task's messages, command outcomes and agent report, and returns a structured answer: a summary whose first sentence states what was delivered or why the turn stopped; up to three suggested next messages, the recommended one first; and an attention level, which is none, decision (a choice only the user can make) or risk (a problem the user should know about). An answer that fails its checks is dropped. For delivered work, the read only adds the suggested next steps. The read
+              runs only for the most recently updated tasks, for turns finished within the last hour, and only after a
+              change; a task that a conversation follows is read by that conversation instead, which can raise the same
+              decision card. When the turn's pull request changes within the hour, it is read again, and the last read
+              stands until the new one arrives. Algorithm 1 gives the rule.
+            </p>
+            <figure class="paper-algorithm">
+              <figcaption>Algorithm 1. Routing a finished turn.</figcaption>
+<pre>
+on finished(turn t):
+  if delivered(t):  notify(t, ANNOUNCE, result(t))
+  elif asks(t):     notify(t, INTERRUPT, question(t))
+  if not asks(t):   pending.add(t)       <span class="algo-note"># read later, off the turn</span>
+
+on failure(turn t):                      <span class="algo-note"># failed, stopped or stuck</span>
+  notify(t, INTERRUPT, reason(t))        <span class="algo-note"># never read</span>
+
+on change(pull request of t), within an hour of t:
+  pending.add(t)                         <span class="algo-note"># the last read stands until then</span>
+
+whenever a turn or task changes:
+  for t in pending.drain():
+    if t finished over an hour ago:
+      continue                           <span class="algo-note"># stays passive</span>
+    if t's task is not among the most recently updated:
+      continue                           <span class="algo-note"># stays passive</span>
+    if a conversation follows t:
+      continue                           <span class="algo-note"># the conversation reads it</span>
+    r = read(t)                          <span class="algo-note"># one bounded model call</span>
+    if not valid(r):
+      continue
+    elif delivered(t):
+      addNextSteps(t, r.options)         <span class="algo-note"># still one announcement</span>
+    elif r.attention in {DECISION, RISK}:
+      notify(t, INTERRUPT, decision(r.why, r.options))
+    else:
+      doneList.add(t, r.summary)
+</pre>
+            </figure>
+            <p>
+              <strong>Pilot.</strong> Counted over one week of one developer's turns before the rule existed, the rule
+              would have alerted the user 24 times instead of 59, if its read sorted each turn as the count did
+              (section 12.1).
+            </p>
+            <p>
+              <strong>Quiet asks.</strong> Other people's activity reaches the user the same way. Each kind below is
+              read once, after the user's last action there, for what is happening and whether and why it needs the
+              user:
+            </p>
+            <ul>
+              <li><strong>Comments, reviews and thread replies</strong> on the user's pull request, on one that mentions them, or in a review thread they wrote in. A mention alerts only once its read finds that it needs the user.</li>
+              <li><strong>Review requests</strong>, read with the change's description and size. They alert at once.</li>
+              <li><strong>Commits pushed after the user's review</strong>, read against the user's own review comments and which of those threads are resolved.</li>
+              <li><strong>Issues assigned to the user</strong>, read from what they say. The read stays while the issue is open.</li>
+            </ul>
+            <p>
+              When the read needs the user, an open pick on the item shows it in place of the pick's why line (section
+              8.5) and keeps the pick's own action. Once the user acts after a read on a pull request, the read is
+              dropped, so a pick never repeats a question already answered. A thank-you, or a mention that only refers
+              to the user's earlier work, needs nothing; it becomes an FYI line after the day's picks and sends no alert.
+              A pull request the user chose to watch alerts on any activity. The read also suggests up to three actions
+              from a fixed list, the one most likely to finish it first; they are stored but not yet offered (section 13).
+            </p>
+            <p>
+              Activity by bots alone needs no model. The read is one bounded call over the clipped activity, which is
+              treated as untrusted text; an answer that fails its checks leaves the ask as it was, so a failed read
+              never hides a real question. Nothing is posted for an ask without the user's click, and Got it clears an
+              ask with no reward and no penalty, counting only as a look at it, until something newer is read on it.
+            </p>
+          </section>
+
+          <section id="record">
+            <h2>6 Recording activity</h2>
+            <p>
+              Most desktop tools store only the latest state of each item, so the history of a user's actions is lost
+              within days. The ledger stores one record per verb, item and day, locally, for 90 days. Each record holds
+              when, what, where and on which item, and collecting again adds no duplicates. Each action has a verb with
+              a weight (Table 2). Area keys are not stored: they are derived whenever the profile is built (section
+              7.1), so a change in a repository's folders also applies to past records.
+            </p>
+            <div class="table-scroll">
+              <table>
+                <caption>Table 2. Verbs and their initial weights.</caption>
+                <thead>
+                  <tr><th>Verb</th><th>Weight</th><th>Note</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>The user's pull request merged</td><td>3</td><td>The user's own work, shipped</td></tr>
+                  <tr><td>Opened a pull request, pushed commits</td><td>2</td><td>The user's own work</td></tr>
+                  <tr><td>Reviewed, approved, asked for changes</td><td>2</td><td>Deliberate attention to someone else's work</td></tr>
+                  <tr><td>Merged a pull request</td><td>2</td><td>A maintainer's decision</td></tr>
+                  <tr><td>Finished a pick</td><td>2</td><td>Feedback (section 8.6)</td></tr>
+                  <tr><td>Commented, edited, prompted or answered an agent, finished a task or work item, closed an issue, kept a lesson</td><td>1</td><td></td></tr>
+                  <tr><td>Read for 20 seconds or more, opened a diff, or cleared an ask with Got it</td><td>0.5</td><td>A weak interest signal</td></tr>
+                  <tr><td>Opened a pick</td><td>0.5</td><td>A weak interest signal (section 8.6)</td></tr>
+                  <tr><td>Asked to review</td><td>0</td><td>Counted for levels (section 9.3), not for focus</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              <strong>Collectors.</strong> Collectors read stored data and add or update records: the user's in-app
+              actions on pull requests, issues, tickets, tasks and commits, kept as the strongest action per item and
+              day; answers to agents; lessons; pick feedback; and, from stored pull requests, the changes the user
+              opened and review requests to them. Merges, reviews and closed issues done directly on the host arrive
+              through a daily summary of the user's finished work, which the application already retrieves; collecting
+              needs no new permission and adds no network request while the user waits.
+            </p>
+            <p>
+              <strong>Retention.</strong> Records older than 90 days are deleted; finished outcomes are folded into gains
+              when recorded (section 9), so long-term history persists in compact form. A one-time import adds gains
+              for the 90 days before the ledger's window from stored pull requests: the user's merged changes and the
+              merged changes they reviewed.
+            </p>
+          </section>
+
+          <section id="focus">
+            <h2>7 Understanding focus</h2>
+            <h3>7.1 Generic area keys</h3>
+            <p>
+              An area is a part of a repository that a user can care about, such as a connector, a package or a
+              service. Repositories organize these differently, so the key is derived from data. For a repository and
+              a top-level folder <var>t</var>, let <var>k</var>(<var>t</var>) be the number of distinct folders directly under
+              <var>t</var> among the changed paths of the user's items in the profile's window:
+            </p>
+            <div class="formula">
+              key(<var>path</var>) = <var>t</var>/<var>child</var> &nbsp; if <var>k</var>(<var>t</var>) ≥ 5, &nbsp; otherwise <var>t</var>
+            </div>
+            <p>
+              A folder such as <code>plugin/</code> or <code>packages/</code> that holds many sibling modules becomes a
+              container whose modules are the areas; a flat repository keeps its top-level folders. Another person's
+              pull request is placed with the containers the user's own areas in that repository show. When an item has
+              no stored paths, its key falls back to a label that names exactly one known folder of the repository (for
+              another person's item, one of the user's own folders), then to a title tag such as <code>[core]</code>,
+              and otherwise to the repository as a whole. Most labels describe review state rather than code, so other
+              labels are ignored. In the pilot, the rule found the module level in every monorepo and kept flat
+              repositories flat (section 12.1).
+            </p>
+            <h3>7.2 Scores and trends</h3>
+            <p>
+              An area's score sums its actions, each weighted by its verb and by its age, with half-life
+              <var>h</var> = 5 days over a window <var>W</var> = 14 days. An item that spans several areas counts in its
+              three most-changed ones, its weight split among them, so a wide change does not count three times:
+            </p>
+            <div class="formula">
+              score(<var>a</var>) = Σ<sub><var>e</var> ∈ <var>a</var>, age(<var>e</var>) ≤ <var>W</var></sub> <var>w</var>(verb(<var>e</var>)) · 2<sup>−age(<var>e</var>) / <var>h</var></sup>
+            </div>
+            <p>
+              An area's share is its score divided by the sum of all scores. Its trend compares the verb weights of the
+              last seven days, without decay, with those of the seven before: new when there were none before, rising
+              above 1.25 times, fading below 0.8 times, and steady otherwise. As with Pinterest's interest clusters
+              [<a href="#ref-pinnersage">26</a>], a user has several areas at once, each with its own decaying weight. In the pilot, the
+              top-ranked areas matched the developer's own description of their focus (section 12.1). Algorithm 2
+              computes keys and scores.
+            </p>
+            <figure class="paper-algorithm">
+              <figcaption>Algorithm 2. Area keys and focus scores.</figcaption>
+<pre>
+containers(repo):                      <span class="algo-note"># recomputed as paths arrive</span>
+  for each top folder t in seenPaths(repo):
+    k[t] = number of distinct folders directly under t
+  return { t : k[t] ≥ 5 }
+
+areas(item):
+  if item has changed paths:  return { key(p) : p in paths }  <span class="algo-note"># 7.1</span>
+  if a label names one known folder f:  return { key(f) }
+  if its title has a [tag]:   return { tag }
+  return { repository(item) }          <span class="algo-note"># the whole repository</span>
+
+focus(now):
+  for e in ledger with age(e) ≤ 14 days:
+    A = the 3 most-changed of areas(e.subject)   <span class="algo-note"># derived on each read</span>
+    for a in A:
+      score[a] += w(e.verb) / |A| · 2^(−age(e) / 5 days)
+  share[a] = score[a] / Σ score
+  trend[a] = compare(last 7 days, the 7 before)
+  return areas by share
+</pre>
+            </figure>
+            <h3>7.3 The profile and its model step</h3>
+            <p>
+              The focus profile holds the six largest areas with their shares, trends and counts by verb, and a summary; the user's
+              open threads (open pull requests and what each waits on, running tasks and pending asks) come from the
+              application's current state. A daily model step names the areas, writes a summary of at most 20 words,
+              and proposes at most two areas to explore among those of other people's open pull requests, each with a
+              reason of at most 12 words. The model sees only counted facts and is told to add no other number; the
+              system checks that names refer only to known areas and that length limits hold, and drops entries that
+              fail. Without a valid step for the day, the profile keeps the previous day's names, or else falls back to
+              folder names without a summary, and the step is tried again an hour later. Only the
+              daily names, summary and proposals are stored; the profile itself is recomputed when read.
+            </p>
+            <h3>7.4 Control and cold start</h3>
+            <p>
+              Pins and mutes adjust the picks: picks in a pinned area gain 10 points, and a muted area yields no
+              focus, explore or step-up picks. A pin raises an area the profile already holds; it does not add one.
+              "Less like this" sets a pick aside and lowers the picks of its area by
+              20 points for 14 days. A reset clears pins, mutes, "less like this" and explore rests, and one switch
+              turns off the picks based on the profile, leaving only asks and the user's own unfinished work. A user
+              with fewer than 20 actions or fewer than two areas in the last 14 days, such as a new user, receives no
+              exploration; focus candidates then
+              come from the three most active areas of watched repositories at half the area points, 10 to 20, so they
+              reach the 30-point bar only with other terms, such as being new since the last look or in a pinned area.
+              The areas of those picks are offered for pinning, and the recent-work view lists the first milestones
+              reached.
+            </p>
+          </section>
+
+          <section id="picks">
+            <h2>8 Recommending work</h2>
+            <h3>8.1 Candidates</h3>
+            <p>Following the two-stage structure of industrial systems [<a href="#ref-covington">5</a>], candidates come from four local sources:</p>
+            <ul>
+              <li><strong>Asked of you.</strong> Review requests, re-reviews after new commits, mentions, assigned issues and tickets, and changes requested on the user's own pull requests.</li>
+              <li><strong>Unfinished.</strong> The user's pull requests one step from completion, work in progress, and the next ready item of an epic, a planned group of related work.</li>
+              <li><strong>Focus.</strong> Other people's open pull requests in the user's top areas that do not involve the user, and open issues there that nobody is assigned to and the user did not open.</li>
+              <li><strong>Explore.</strong> One small change in an area linked to the user: an area proposed by the model step, a sibling of a focus area under the same container, a change by an author whose changes the user's reviews unblocked three or more times in 90 days, or a faded area, one the user last worked in 14 to 90 days ago at Contributor level or above.</li>
+            </ul>
+            <p>
+              Agents paused on the user's answer, and idle agent tasks with a result, are not candidates: they reach the
+              user as decision cards and results (section 5).
+            </p>
+            <h3>8.2 Points</h3>
+            <p>
+              Each candidate gets integer points from facts, so its explanation can name the largest term (Table 3;
+              every value is listed in Appendix A). Points only rank candidates; the user never earns or collects them.
+              As in the weighted sums of Instagram and X [<a href="#ref-meta-explore">6</a>, <a href="#ref-x-2023">28</a>], negative signals subtract; as in
+              YouTube, the score favors completion over opening [<a href="#ref-covington">5</a>]. Asks and unfinished work always precede
+              focus.
+            </p>
+            <div class="table-scroll">
+              <table>
+                <caption>Table 3. Initial points. A candidate is shown only with 30 points or more.</caption>
+                <thead>
+                  <tr><th>Fact</th><th>Points</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>The user's work is one step from done: approved and mergeable</td><td>60</td></tr>
+                  <tr><td>Someone asked: a review, a re-review, a mention, an assignment</td><td>50</td></tr>
+                  <tr><td>Changes requested on the user's pull request</td><td>50</td></tr>
+                  <tr><td>The user's work in flight, next step theirs: failing checks, or a draft whose checks pass</td><td>40</td></tr>
+                  <tr><td>The next ready item of an epic they work on</td><td>30</td></tr>
+                  <tr><td>A small change in an explore area (section 8.1)</td><td>30</td></tr>
+                  <tr><td>Set aside for the next day on the previous list</td><td>+40</td></tr>
+                  <tr><td>Each day someone has waited, up to four days</td><td>+10</td></tr>
+                  <tr><td>Finishing the epic item unblocks further items</td><td>+10</td></tr>
+                  <tr><td>Small, on a day with under two free hours</td><td>+5</td></tr>
+                  <tr><td>In a focus area: 20, plus up to 20 for the area's share relative to the top area</td><td>20 to 40</td></tr>
+                  <tr><td>New since the user first looked at the previous list; area pinned</td><td>+10 each</td></tr>
+                  <tr><td>In an area where the user is growing: rising, at Contributor level or above (section 9.3)</td><td>+5</td></tr>
+                  <tr><td>Shown on an earlier day with nothing changed</td><td>−15 a day</td></tr>
+                  <tr><td>"Less like this" for its area in the last 14 days</td><td>−20</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <h3>8.3 Building the list</h3>
+            <ul>
+              <li><strong>Size.</strong> Five open picks with four or more free hours, three with two to four, two with less, and only asks on a day off: a day outside the user's working days, or with an all-day event. Free hours are the gaps of 30 minutes or more between 9:00 and 18:00 in the user's calendar; without a calendar, the day counts as free. A finished pick frees its slot.</li>
+              <li><strong>Variety.</strong> At most two open picks per area and three per repository, and no two open focus picks by the same author. These are the per-source caps used by the feeds above; they limit concentration but, unlike calibration [<a href="#ref-steck">25</a>], do not match the mix to the user's shares.</li>
+              <li><strong>Exploration.</strong> At most one explore pick per day, never during a cold start (section 7.4), only with at least two free hours, and only beside familiar picks, as Discover Weekly includes a few known tracks [<a href="#ref-discover-weekly">20</a>]: it takes the last open slot from a focus pick, or a free slot once no familiar candidate is left, and never a slot of an ask or the user's own work. Two explore picks in an area left unfinished within 14 days rest that area until they are older than that.</li>
+              <li><strong>Stability.</strong> A displayed pick is never moved or replaced; new picks fill free slots at the end.</li>
+              <li><strong>Termination.</strong> When nothing is open and no candidate passes the bar, the list reports "All caught up", as Instagram's feed does [<a href="#ref-caught-up">19</a>]. There is no option to load more.</li>
+            </ul>
+            <h3>8.4 The next pick</h3>
+            <p>
+              Feeds rerank after every action [<a href="#ref-monolith">16</a>, <a href="#ref-pixie">27</a>]; a list built once per day cannot. The list is refilled when a pick finishes or the user marks or clears one, and otherwise at most every ten minutes when it is read; opening a pick only records a weak signal.
+              A pick finishes from facts, when its change merges or closes or its work is done or dropped. Its slot
+              then goes to one "Up next" suggestion, shown under it, before the list fills any other free slot. Up next
+              prefers the same area or watched repository by ten points, which avoids the context rebuilding measured in
+              [<a href="#ref-parnin">3</a>], unless an ask has waited more than a day; that ask is then the Up next. Up next never starts anything. Algorithm 3 builds
+              and refills the list.
+            </p>
+            <figure class="paper-algorithm">
+              <figcaption>Algorithm 3. Building the list and the next pick.</figcaption>
+<pre>
+build(now):
+  C = asked() ∪ unfinished() ∪ focus() ∪ explore()     <span class="algo-note"># 8.1</span>
+  for c in C:
+    c.points = Σ terms(c)                              <span class="algo-note"># Table 3</span>
+    c.why = whyLine(the largest term of c)             <span class="algo-note"># Table 4</span>
+  C = { c in C : c.points ≥ 30 }
+  n = slots(freeHours(now))            <span class="algo-note"># 5, 3, 2, or asks only</span>
+  list = picks already on screen       <span class="algo-note"># never moved or swapped</span>
+  for c in C, asks, then unfinished, focus, explore, each by points:
+    if open(list) = n:  break
+    if breaksCaps(list, c):  continue  <span class="algo-note"># variety, 8.3</span>
+    if c is explore and not exploreAllowed(now):  continue
+    list.append(c)                     <span class="algo-note"># explore may take the last focus slot</span>
+  return list, or ALL_CAUGHT_UP when nothing is open
+
+on finished(pick p):
+  ledger.add(p, "finished a pick")
+  upNext = an ask that has waited more than a day,
+           or the best candidate, +10 in p's area or repository
+  put upNext in p's slot, under its done card   <span class="algo-note"># never starts it</span>
+  list = build(now)                    <span class="algo-note"># fills any other free slot</span>
+</pre>
+            </figure>
+            <h3>8.5 Explanations</h3>
+            <p>
+              Each pick carries one reason (asked of you, unfinished, focus, explore) and a short why line generated
+              from its largest points term (Table 4). In these lines, numbers come from facts, and urgency words
+              appear only when a fact supports them; a model writes only an explore proposal's reason (section 7.3)
+              and an ask's read (section 5).
+            </p>
+            <div class="table-scroll">
+              <table>
+                <caption>Table 4. Why lines.</caption>
+                <thead>
+                  <tr><th>Term</th><th>Why</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>Re-review</td><td>riley pushed 3 commits since your review</td></tr>
+                  <tr><td>One step from done</td><td>Approved, and checks pass</td></tr>
+                  <tr><td>In flight</td><td>A check failed on your last push</td></tr>
+                  <tr><td>Focus</td><td>You reviewed 6 changes in plugin/storage lately</td></tr>
+                  <tr><td>Explore, sibling</td><td>40 lines in plugin/cache, next to your storage work</td></tr>
+                  <tr><td>Explore, faded</td><td>plugin/catalog was your focus 5 weeks ago</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              A pick also shows what runs on it at the moment, such as its checks, an automatic repair of failing checks
+              or an agent task, and what holds it, such as a repair paused until someone with write access reruns a check.
+              Both are read from stored state whenever the list is read, because a pick is chosen once but its state
+              changes during the day; an agent task at work on a pick's pull request also shows within seconds, from the
+              app's list of running work, and turns the card yellow. Its button names the step it serves: on a review
+              request in a watched repository it starts the agent review, with a second button to open the pull request,
+              and opens the review while it runs; it reruns failed checks only when the user may rerun them, and a merge
+              or a draft to mark ready, which the button can only open, says Open.
+            </p>
+            <h3>8.6 Feedback</h3>
+            <p>
+              Deliberate signals count more than passive ones [<a href="#ref-dw-personal">21</a>], and one negative signal outweighs many
+              positive ones [<a href="#ref-x-2023">28</a>]. Finishing a pick adds a ledger action, and opening one adds a weak signal
+              (Table 2). Deferring a pick concerns timing, not preference, so it leaves the profile unchanged; a pick
+              kept for the next day leads its kind on that day's list with 40 more points. "Less like this" lowers the
+              area's picks (section 7.4). A low-ranked pick that is never opened only decays, because of position bias
+              [<a href="#ref-joachims">40</a>]. Work done outside the picks counts fully, so the profile does not narrow to what was
+              recommended, a feedback loop documented for music [<a href="#ref-anderson">23</a>].
+            </p>
+            <h3>8.7 Rules and model</h3>
+            <p>
+              Candidates, points, slots, variety, refills, the next pick, why lines and feedback follow fixed rules,
+              evaluated at each refill; a placed pick keeps its points and why line. One daily model call names areas,
+              writes the summary and proposes exploration, whose reason is the why line of that explore pick; a read
+              that needs the user (section 5) replaces a pick's why line. Questions about a pick go to the assistant chat. The list therefore never waits on a model
+              and works when no model is available.
+            </p>
+          </section>
+
+          <section id="gains">
+            <h2>9 Rewarding finished work</h2>
+            <p>
+              A feed's loop sustains itself: seconds of effort, an immediate reward, the next interaction. Work has the
+              same structure on a longer time scale, but most tools omit the reward and leave the loop open (Figure 2).
+              The gains layer closes it: it defines gains, sizes them by effort, presents them at six time scales, and
+              ends each presentation with a next step. It applies fixed rules to the ledger and calls no model; only
+              lesson drafts (section 9.6) and stories (section 9.4) use one.
+            </p>
+            <figure class="paper-figure">
+              <div class="figure-scroll">
+              <svg viewBox="0 0 760 304" role="img" aria-labelledby="fig2-title fig2-desc">
+                <title id="fig2-title">Two loops</title>
+                <desc id="fig2-desc">
+                  A feed loop: open the app, swipe, get something you enjoy, and repeat. A work loop: pick, effort,
+                  done, and the gain made visible, which most tools leave out, then the next pick in an area that grew.
+                </desc>
+                <defs>
+                  <marker id="fig2-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path class="fg-arrow" d="M2 1L8 5L2 9" fill="none" stroke="#9b9b9b" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                  </marker>
+                </defs>
+                <text class="fg-t" x="16" y="28">Entertainment feed</text>
+                <rect class="fg-box" x="16" y="44" width="200" height="56" rx="10" />
+                <text class="fg-t" x="116" y="68" text-anchor="middle">Open the app</text>
+                <text class="fg-s" x="116" y="88" text-anchor="middle">A badge or a free minute</text>
+                <rect class="fg-box" x="280" y="44" width="200" height="56" rx="10" />
+                <text class="fg-t" x="380" y="68" text-anchor="middle">Swipe</text>
+                <text class="fg-s" x="380" y="88" text-anchor="middle">Seconds of effort</text>
+                <rect class="fg-box" x="544" y="44" width="200" height="56" rx="10" />
+                <text class="fg-t" x="644" y="68" text-anchor="middle">Something you enjoy</text>
+                <text class="fg-s" x="644" y="88" text-anchor="middle">At once, and unpredictable</text>
+                <line class="fg-line" x1="216" y1="72" x2="276" y2="72" marker-end="url(#fig2-arrow)" />
+                <line class="fg-line" x1="480" y1="72" x2="540" y2="72" marker-end="url(#fig2-arrow)" />
+                <path class="fg-feedback" d="M644 100 L644 124 L116 124 L116 104" marker-end="url(#fig2-arrow)" />
+                <text class="fg-s" x="380" y="144" text-anchor="middle">Repeats by itself; little accumulates</text>
+                <text class="fg-t" x="16" y="182">Developer work</text>
+                <rect class="fg-box" x="16" y="198" width="152" height="56" rx="10" />
+                <text class="fg-t" x="92" y="222" text-anchor="middle">Pick</text>
+                <text class="fg-s" x="92" y="242" text-anchor="middle">Chosen, with a why</text>
+                <rect class="fg-box" x="208" y="198" width="152" height="56" rx="10" />
+                <text class="fg-t" x="284" y="222" text-anchor="middle">Effort</text>
+                <text class="fg-s" x="284" y="242" text-anchor="middle">Hours to weeks</text>
+                <rect class="fg-box" x="400" y="198" width="152" height="56" rx="10" />
+                <text class="fg-t" x="476" y="222" text-anchor="middle">Done</text>
+                <text class="fg-s" x="476" y="242" text-anchor="middle">Merged, unblocked</text>
+                <rect class="fg-core" x="592" y="198" width="152" height="56" rx="10" />
+                <text class="fg-t" x="668" y="222" text-anchor="middle">Gain made visible</text>
+                <text class="fg-s" x="668" y="242" text-anchor="middle">The missing piece</text>
+                <line class="fg-line" x1="168" y1="226" x2="204" y2="226" marker-end="url(#fig2-arrow)" />
+                <line class="fg-line" x1="360" y1="226" x2="396" y2="226" marker-end="url(#fig2-arrow)" />
+                <line class="fg-line" x1="552" y1="226" x2="588" y2="226" marker-end="url(#fig2-arrow)" />
+                <path class="fg-feedback" d="M668 254 L668 278 L92 278 L92 258" marker-end="url(#fig2-arrow)" />
+                <text class="fg-s" x="380" y="298" text-anchor="middle">Next pick, in an area that grew</text>
+              </svg>
+              </div>
+              <figcaption>
+                Figure 2. Two loops. <span class="scroll-hint">On a narrow screen, scroll the figure sideways. </span>A feed answers seconds of effort with a small, immediate reward and repeats without
+                support. Work answers far more effort with a far larger gain, but most tools never show it, which
+                leaves the loop open. The gains layer supplies the missing step.
+              </figcaption>
+            </figure>
+            <h3>9.1 What counts as a gain</h3>
+            <p>
+              A gain is a finished fact that changed something for the user or for others. Viewing, reading and time
+              spent are never gains. Table 5 lists four kinds, each with a line generated from its facts.
+            </p>
+            <div class="table-scroll">
+              <table>
+                <caption>Table 5. Kinds of gain, with example lines in neutral names.</caption>
+                <thead>
+                  <tr><th>Gain</th><th>Fact in the ledger</th><th>Example line</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>Shipped</td><td>The user's pull request, or their agent's, merged</td><td>Merged the cache eviction change after 11 days and 3 review rounds</td></tr>
+                  <tr><td>Unblocked</td><td>A pull request merged after the user's review, or merged by the user for someone else; an agent resumed after their answer</td><td>riley merged after your review</td></tr>
+                  <tr><td>Learned</td><td>A lesson kept; a first action in an area</td><td>Kept a lesson on retry backoff in plugin/storage</td></tr>
+                  <tr><td>Closed</td><td>A task, work item or assigned issue finished without a merged change</td><td>Finished the catalog cleanup task</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              A new level or milestone is not a gain of its own: it is derived from the gains above, and recaps show it
+              as an area that strengthened (section 9.3). Review requests are kept beside the gains without effort, for
+              the top level and its milestone.
+            </p>
+            <h3>9.2 Effort</h3>
+            <p>Effortful work should be presented as such. Each merged change receives an effort estimate from its own history:</p>
+            <div class="formula">effort(<var>e</var>) = <var>size</var>(<var>e</var>) + <var>rounds</var>(<var>e</var>) + <var>days</var>(<var>e</var>) + <var>repairs</var>(<var>e</var>) + <var>first</var>(<var>e</var>)</div>
+            <ul>
+              <li><var>size</var>: 1 for fewer than 50 changed lines, 2 for fewer than 300, 3 for fewer than 1,000, otherwise 4.</li>
+              <li><var>rounds</var>: review rounds after the first, at most 3; each distinct commit that another person reviewed is a round.</li>
+              <li><var>days</var>: time from opening to merge; 0 within 2 days, 1 within 7, 2 within 30, otherwise 3.</li>
+              <li><var>repairs</var>: checks seen to fail and then pass before the merge, at most 2.</li>
+              <li><var>first</var>: 2 for the user's first merged change in the area, otherwise 0.</li>
+            </ul>
+            <p>
+              A review earns ⌈<var>size</var> / 2⌉ plus the rounds the user reviewed, at most 3, when the reviewed pull request
+              merges. Merging another person's change, an answer that resumes an agent, a kept lesson, a first action
+              in an area and a close each earn 1. Effort ranges from 1, for a one-line fix merged within a day, to 14,
+              for a large first change in a new area after a month, three review rounds and two repairs. It also sets
+              the presentation: up to 3 is a line in the done list, 4 to 8 a done card during the first hour, and 9 or
+              more a done card with the item's history and a story (section 9.4).
+            </p>
+            <h3>9.3 Mastery and milestones</h3>
+            <p>
+              Each area keeps a mastery total, the sum of the efforts of its gains over all time. Mastery does not
+              decay, because acquired knowledge does not expire within a short window, and recency is already modeled
+              by the focus profile (section 7.2). Levels name the total in plain words (Table 6); the top level also
+              requires that other people ask the user for reviews in that area. An area is <em>growing</em> when its
+              trend is rising and its level is Contributor or above.
+            </p>
+            <div class="table-scroll">
+              <table>
+                <caption>Table 6. Levels of an area.</caption>
+                <thead>
+                  <tr><th>Level</th><th>Mastery</th><th>Always enough to reach it</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>New</td><td>Above 0</td><td>A first review or change</td></tr>
+                  <tr><td>Contributor</td><td>10</td><td>2 merged changes and 4 reviews of merged changes</td></tr>
+                  <tr><td>Regular</td><td>40</td><td>8 merged changes and 15 reviews of merged changes</td></tr>
+                  <tr><td>Go-to</td><td>120, with review requests from 3 or more people in the last 90 days</td><td>20 merged changes and 50 reviews of merged changes, and others asking</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              Milestones mark firsts, round numbers and large work: the first gain and the first merge in an area, the
+              10th and 50th change the user unblocked there, the first review request from another person, each new
+              level, and each shipped change of effort 9 or more. Each kind of milestone is a medal in the growth view,
+              with the number of times it was earned; each time names the item that earned it and opens it, or its
+              story. The gains layer keeps one record per gain, with its kind, effort, facts and main area, the area
+              its change touched most. Mastery, levels, milestones and weekly effort are recomputed from these records
+              when read, so no running total can drift.
+            </p>
+            <p>
+              <strong>A new medal.</strong> A medal earned since the user last looked appears once on the home page,
+              as a full-window card whose animation plays until the user acknowledges it, unless the system asks for
+              reduced motion; the medals then move to their places on the home page. This card
+              is the design's one celebration and the one exception to goal G1: it is never a notification and never
+              repeats for the same medal. It names the milestone and the work that earned it, so it informs rather than
+              pays [<a href="#ref-deci">60</a>] and marks progress in meaningful work [<a href="#ref-amabile">47</a>].
+            </p>
+            <h3>9.4 Six time scales</h3>
+            <p>
+              Gains are presented at six time scales, each at a natural pause and each followed by a next step
+              (Table 7). None of them sends a notification; each waits in the assistant panel or on the home
+              page.
+            </p>
+            <div class="table-scroll">
+              <table>
+                <caption>Table 7. Gains at six time scales.</caption>
+                <thead>
+                  <tr><th>Moment</th><th>When</th><th>Shows</th><th>Then</th></tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>One item</td>
+                    <td>A pick on the day's list finishes: the user's change merges, or another merges after the user's review</td>
+                    <td>What finished; its effort as facts (days, rounds, repairs, size); whom it unblocked; a lesson kept; the area's bar growing</td>
+                    <td>Up next, in the same area (section 8.4)</td>
+                  </tr>
+                  <tr>
+                    <td>A stretch</td>
+                    <td>The first 30-minute pause after three or more finished picks</td>
+                    <td>One line: how many finished, where, and the hardest one</td>
+                    <td>The next pick, or "All caught up"</td>
+                  </tr>
+                  <tr>
+                    <td>A day</td>
+                    <td>Once the day has a finished item and either nothing is left open or the user's usual end of day (Appendix A) has passed</td>
+                    <td>Shipped, unblocked, learned and closed, the hardest first; the areas that grew</td>
+                    <td>A next step for each unfinished thread, carried to the next day in one click</td>
+                  </tr>
+                  <tr>
+                    <td>A week</td>
+                    <td>The first day of a new week</td>
+                    <td>Finished and closed work by area; new levels and milestones; one earlier lesson that touches open work</td>
+                    <td>One step up in an area where the user is a Regular or above</td>
+                  </tr>
+                  <tr>
+                    <td>A body of work</td>
+                    <td>A change of effort 9 or more merges, an epic is concluded, or the user selects finished items to tell together</td>
+                    <td>A story: a dated timeline of the user's guidance, decisions and questions, lessons, reviews, fixes and merges; what was done, achieved and learned</td>
+                    <td>A draft the user keeps or discards; every item it tells links to it</td>
+                  </tr>
+                  <tr>
+                    <td>A long history</td>
+                    <td>Any time, in the growth view</td>
+                    <td>Each area's level, mastery and milestones by week, over up to 26 weeks; the medals, each with the items that earned it</td>
+                    <td>Grow next: the day's explore pick, with its reason</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              Recaps lead with the most effortful item and end with the plan, because the peak and the end of an
+              experience dominate how it is remembered [<a href="#ref-kahneman">70</a>], and a plan for each unfinished thread lets the user
+              set it aside [<a href="#ref-masicampo">55</a>]. Recaps are never sent; a user can copy one, for example for a stand-up
+              meeting. The day's recap shows at most five lines and the week's groups its work by area. The daily recap includes an optional rating of whether the work was worthwhile, the reward's own
+              measure (section 12). Algorithm 4 records gains and builds recaps.
+            </p>
+            <p>
+              <strong>Stories.</strong> A body of work spans days or weeks and many items, so no recap tells it whole.
+              Its story is drafted from recorded facts only. The moments of the work (its start, the user's guidance,
+              decisions and questions, lessons kept, reviews, fixes and merges), bounded in number and length, go to
+              one model call, which writes a timeline of at most 12 moments and a summary of what was done, achieved
+              and learned. When the user asked questions or kept lessons, the page adds what they learned
+              [<a href="#ref-distefano">66</a>]. A page that
+              fails its format checks is replaced by a plain page that lists the recorded moments. A periodic pass drafts
+              one story at a time for changes of effort 9 or more merged in the last three days in a repository the user
+              works on locally, concluding an epic drafts its story, and the user can
+              select up to 30 finished items to tell together. A story stays a draft until the user keeps or discards
+              it, and the items it tells, their recap lines and medals, and its epic link to it.
+            </p>
+            <figure class="paper-algorithm">
+              <figcaption>Algorithm 4. Recording a gain and building a recap.</figcaption>
+<pre>
+<span class="algo-note"># o: a merge, a merge after a review, an answer,</span>
+<span class="algo-note">#    a kept lesson, a first step, a close</span>
+record(outcome o):
+  e = effort(o)                        <span class="algo-note"># 9.2</span>
+  log.put(o.kind, o.subject, e, facts(o), mainArea(o))
+  if o finished a pick of the day:     <span class="algo-note"># 8.4</span>
+    if e ≥ 4 and o finished within the hour:
+      show doneCard(o, e, history = e ≥ 9)
+    else:
+      add doneLine(o) to the done list
+  if o merged the user's change and e ≥ 9:
+    draftStory(o)                      <span class="algo-note"># 9.4, off the user's path</span>
+
+growth(area a):                        <span class="algo-note"># recomputed on each read</span>
+  G = gains of a in the log, oldest first
+  mastery = Σ effort(g) for g in G
+  milestones = firsts, round numbers, levels and large changes in G
+  return mastery, level(mastery, askers(a)), milestones, weeks(G)
+
+recap(window):                         <span class="algo-note"># a stretch, a day, a week</span>
+  O = outcomes in window, largest effort first
+  lines = gainLines(O)                 <span class="algo-note"># Table 5; day: first 5; week: by area</span>
+  grew = areas whose mastery rose, with their new levels
+  next = stretch:  build(now).first
+         day:      nextStep(t) for each open thread t
+         week:     stepUp(areas at Regular or above)
+  return lines, grew, next             <span class="algo-note"># no model call</span>
+</pre>
+            </figure>
+            <h3>9.5 Rules for honest rewards</h3>
+            <ol>
+              <li><strong>Earned.</strong> Only finished facts count; viewing, reading and time do not.</li>
+              <li><strong>Proportional.</strong> Presentation and mastery scale with effort, so minor work never appears major.</li>
+              <li><strong>Informational.</strong> A gain states what was done and what it changed, and describes the work, not the user [<a href="#ref-deci">60</a>, <a href="#ref-kluger">61</a>]. A medal names its milestone and the items that earned it, and its one animation is the new-medal card (section 9.3).</li>
+              <li><strong>Predictable.</strong> The same rules apply every time; nothing is random [<a href="#ref-eyal">7</a>, <a href="#ref-ferster">10</a>].</li>
+              <li><strong>Private.</strong> There are no leaderboards or comparisons, and nothing is shared with other people unless the user copies it.</li>
+              <li><strong>No streaks.</strong> Nothing counts consecutive days, so a day off costs nothing [<a href="#ref-silverman">63</a>].</li>
+              <li><strong>Gains, not targets.</strong> There is no countdown to the next level; a level changes only as a recorded fact and never becomes the goal [<a href="#ref-strathern">65</a>].</li>
+              <li><strong>Stopping is a valid end.</strong> "All caught up" is a positive end state, and nothing prompts further work after it.</li>
+            </ol>
+            <h3>9.6 From reward to the next pick</h3>
+            <p>
+              Each presentation ends with a step forward that favors growth, so a reward leads to further work rather
+              than further browsing. Picks in a growing area earn 5 more points (Table 3), and the growth view's next
+              step is the day's explore pick. The week's look-back offers a step up, a challenge that matches the
+              user's skill and stretches it [<a href="#ref-csikszentmihalyi">57</a>, <a href="#ref-ericsson">58</a>]: an open change one size larger than the user's median
+              over 90 days, in an area where they are a Regular or above. A pick shows the most recent lesson kept for its area, so the lesson is in view
+              where it applies. Once a day, the assistant drafts a one-sentence lesson from the
+              day's most effortful finished change of effort 4 or more that has none, in a repository the user works on
+              locally; the user keeps, edits or discards it, so what was learned is put into words [<a href="#ref-distefano">66</a>].
+            </p>
+          </section>
+
+          <section id="serve">
+            <h2>10 Serving context</h2>
+            <p>
+              The context service answers four local reads over the same records: recent work (the summary and focus
+              areas with trends and counts), the day's picks (with their reasons, the step up and lessons), due
+              recaps with their gains, and growth (Table 8). On the home page, the assistant panel opens on what waits
+              for the user and what is running, then the day's picks, recent results, and recent work as a one-line
+              summary with bars per area; a due day recap takes the place of the picks and of that line, and the week's
+              look-back takes the line's place on a new week. Elsewhere the panel opens on its conversation. The assistant chat receives the summary and the three
+              largest areas with each message, and its context tool can look up areas, recent gains, growth and the
+              last 90 days of activity to answer questions such as "what did I finish in this area?", so conversations
+              no longer start without memory. Other outputs, such as a paired phone, read the same context and add no
+              rules of their own.
+            </p>
+            <div class="table-scroll">
+              <table>
+                <caption>Table 8. Parts of the context, with neutral example values.</caption>
+                <thead>
+                  <tr><th>Part</th><th>Contents</th><th>Example</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>Summary</td><td>At most 20 words, from the daily model step</td><td>Reviewing storage plugins; finishing the catalog cache.</td></tr>
+                  <tr><td>Areas</td><td>Name, share, trend and counts by verb</td><td>Storage plugins: 42%, rising; 3 opened, 6 reviewed, 2 merged</td></tr>
+                  <tr><td>Open threads</td><td>Each open item and its state</td><td>owner/repo#12: changes requested</td></tr>
+                  <tr><td>Picks</td><td>Each pick with its reason and why line</td><td>owner/repo#34: asked of you; "riley pushed 3 commits since your review"</td></tr>
+                  <tr><td>Gains</td><td>Recent gains with their kind, effort and facts</td><td>Shipped owner/repo#9: effort 9; 11 days, 3 review rounds, 2 check repairs</td></tr>
+                  <tr><td>Recap</td><td>The recap that is due, if any</td><td>None</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section id="ethics">
+            <h2>11 Ethics and privacy</h2>
+            <p>Table 9 lists the feed patterns this design avoids and what it does instead.</p>
+            <div class="table-scroll">
+              <table>
+                <caption>Table 9. Patterns avoided.</caption>
+                <thead>
+                  <tr><th>Avoided</th><th>Seen in</th><th>Instead</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>Endless feed, autoplay</td><td>Video and music feeds</td><td>A short list that ends; nothing starts by itself</td></tr>
+                  <tr><td>Variable rewards</td><td>The Hook model [<a href="#ref-eyal">7</a>]</td><td>The same explained rules every day</td></tr>
+                  <tr><td>Optimizing time spent</td><td>Engagement feeds [<a href="#ref-kleinberg">73</a>]</td><td>Count finished work; never time in the app</td></tr>
+                  <tr><td>Streaks, nagging</td><td>FTC list [<a href="#ref-ftc">8</a>]; streak studies [<a href="#ref-silverman">63</a>]</td><td>No streaks; a day off loses nothing; picks and rewards send no notifications</td></tr>
+                  <tr><td>Points to chase, leaderboards</td><td>Gamified apps [<a href="#ref-hamari">62</a>]</td><td>Facts about the work, and medals that name the work that earned them; private, never ranked</td></tr>
+                  <tr><td>A reward that becomes the target</td><td>Goodhart's law [<a href="#ref-strathern">65</a>]</td><td>No countdown to a level; levels change only as facts</td></tr>
+                  <tr><td>Fake progress</td><td>Goal-gradient studies [<a href="#ref-kivetz">50</a>]</td><td>Count only real closes; size every gain by its effort</td></tr>
+                  <tr><td>Silent swaps, hidden weights</td><td>Opaque feeds</td><td>Stable lists; the points table is the explanation</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              <strong>Privacy.</strong> The ledger, the profile and the gains are stored only on the user's devices; a
+              paired phone receives the day's picks and summary through the user's private cloud storage. Model calls
+              run under the user's own account with a model provider and send it only bounded parts of these records,
+              such as the summary and the three largest areas with each chat message, and the clipped activity or task
+              messages that a read needs. Nothing is learned across users, so one user's
+              behavior never shapes another's picks. Every number in a rule-made why line or a gain is counted from the
+              user's own records when it is shown. Two why lines are model-written, an explore proposal's reason and an
+              ask's read; they are length-checked and told to add no number. Gains and levels are visible only to the
+              user.
+            </p>
+            <p>
+              <strong>Transparency and control.</strong> In line with the Digital Services Act [<a href="#ref-dsa">74</a>], a
+              plain-language page explains the four reasons and the points, places the controls beside them, lists
+              what was learned, explore rests included, and offers profile-free picks as one switch.
+            </p>
+          </section>
+
+          <section id="evaluation">
+            <h2>12 Evaluation</h2>
+            <h3>12.1 Pilot</h3>
+            <p>
+              One developer on the team used ByteQuay for their own work in November 2026. There was no comparison
+              condition and no other user.
+            </p>
+            <ul>
+              <li><strong>Quiet finishes</strong> (section 5). Over one week before the rule existed, 59 development turns finished: 17 published work, 6 asked a question, and 13 held their work without asking, of which 12 only verified something and had nothing to deliver and 1 needed the user. The other 23 were work turns before the work was published, or turns that changed nothing. The previous rule alerted on every finish; the new rule would have alerted 17 + 6 + 1 = 24 times instead of 59. This is a count over that week, not a run of the rule. It assumes the read would sort each turn as it was sorted for this count; how often the read agrees is not yet measured.</li>
+              <li><strong>Area keys</strong> (section 7.1). On the changed paths stored for the developer's items in eleven repositories, the container rule found the module level in every monorepo, including folders with dozens of sibling modules, and kept flat repositories flat.</li>
+              <li><strong>Focus</strong> (section 7.2). Over a 14-day window, the top-ranked areas matched the developer's own description of their focus, although no rule named those areas.</li>
+            </ul>
+            <p>
+              The pilot shows that the area and focus rules behave as described on real data, and how often the
+              finish rule would have alerted. It does not show that the rules help; section 12.2 describes how that is
+              to be measured.
+            </p>
+            <h3>12.2 Plan</h3>
+            <p>The plan measures finished work and its worth to the user, not attention:</p>
+            <ul>
+              <li><strong>Acceptance:</strong> the share of displayed picks opened or started, by slot and reason.</li>
+              <li><strong>Completion:</strong> the share of opened picks closed within two days.</li>
+              <li><strong>Up next uptake:</strong> the share of finishes followed by the suggested next pick.</li>
+              <li><strong>Time to next pick:</strong> a health check only; shorter is not always better, since rushing increases stress [<a href="#ref-mark">44</a>].</li>
+              <li><strong>Ask latency:</strong> hours from another person's ask to the user's response; a guardrail that must not rise.</li>
+              <li><strong>Negative signals:</strong> deferral and "Less like this" rates by reason, and bounces (opened, with no action within 20 seconds).</li>
+              <li><strong>Exploration retention:</strong> the share of explored areas that receive the user's own actions within 14 days.</li>
+              <li><strong>Caught-up days:</strong> days that end with nothing open.</li>
+              <li><strong>Perceived worth:</strong> the share of daily ratings marked worthwhile, the reward's own measure.</li>
+              <li><strong>Return to growth:</strong> the share of gains followed by the user's own action in the same area within three days.</li>
+              <li><strong>Effortful work:</strong> the share of finished changes with effort 6 or more; a guardrail that rewards do not shift users toward easy work.</li>
+              <li><strong>Lessons:</strong> lessons kept per week, including kept drafts.</li>
+              <li><strong>After-hours work:</strong> the share of actions outside the user's usual hours; a guardrail that must not rise.</li>
+            </ul>
+            <p>
+              Time in the app, assistant opens, streaks and levels reached are never measured as goals. The baseline is
+              the earlier daily plan's stored days. Points change only after a measure moves the wrong way for two
+              weeks, and new weights are first replayed on logged candidates and their points, as Instagram tunes weights on past data
+              [<a href="#ref-meta-scaling">18</a>]. All measures are to be computed and kept on the user's device; none is computed yet,
+              and the day's candidates and points are not yet kept (section 13).
+            </p>
+          </section>
+
+          <section id="status">
+            <h2>13 Status and future work</h2>
+            <p>
+              <strong>Implemented.</strong> Everything sections 5 to 11 describe is implemented in ByteQuay: quiet
+              finishes and quiet asks, the ledger and its collectors, generic area keys, the focus profile and its daily model step,
+              the context in the assistant panel and chat, picks with their controls, and gains with effort, mastery,
+              levels, medals, done cards, recaps, stories and the growth view.
+            </p>
+            <p><strong>Future work</strong>, each part evaluated on its own:</p>
+            <ol>
+              <li>Computing the measures of section 12 on the device, then tuning the points from them after two to four weeks of use.</li>
+              <li>Keeping each day's candidates and their points, so that new weights can be replayed on them before they change.</li>
+              <li>Quiet asks for failing checks, which need the check logs read in the background.</li>
+              <li>The read's suggested actions as buttons on each ask, the most likely first: a drafted reply, shown in full and editable, that posts only on the user's click; a review; a task; and new suggestions to resolve a thread, rerun failed checks or keep the ask for the next day.</li>
+              <li>Quiet asks for review requests sent to a team the user belongs to, which need the user's team memberships.</li>
+              <li>Agents paused on the user's answer, and idle agent tasks with a result, as picks; currently they reach the user only as decision cards and results (section 5).</li>
+              <li>A daily model step that merges near-duplicate areas, such as a test folder and the code it tests, and groups the titles of items without paths into areas.</li>
+              <li>Stored daily profiles, so that changes in focus can be inspected over time.</li>
+              <li>A setting for a fixed end of the working day, for the day recap.</li>
+              <li>A one-time import of the past year of merged changes and reviews through the host's search.</li>
+            </ol>
+          </section>
+
+          <section id="limits">
+            <h2>14 Limitations</h2>
+            <ul>
+              <li>Changed file paths are stored only for pull requests whose details were opened or read in the background, which covers the newest of each repository, so older items fall back to a matching label, a title tag or the whole repository.</li>
+              <li>Review requests, check repairs and pick feedback count only from the time the application began recording them; earlier history adds only merged changes and the merged changes the user reviewed.</li>
+              <li>Actions taken directly on the host are known only from the daily summary of finished work and the stored pull requests; a comment or edit made there leaves no record.</li>
+              <li>An assigned issue is read once, from its title, labels and description, because its comments are not retrieved in the background; later comments on it are not read, and its read stays while the issue is open.</li>
+              <li>The reads of finishes and asks are model judgments. A read that passes its checks can still misjudge a turn or an ask and keep quiet something that needs the user; how often this happens is not yet measured.</li>
+              <li>The points are initial values drawn from published practice and a pilot, not from a controlled study.</li>
+              <li>The pilot covered one developer; behavior for teams, other hosts and other roles is untested.</li>
+              <li>The pilot developer is on the team and there was no comparison, so the pilot cannot show that the rules help.</li>
+              <li>Without learning across users, a new user's first days rely on asks and watched repositories.</li>
+              <li>Effort is estimated from size, review rounds, duration and repairs. A long-open change may be stalled rather than difficult, and some effortful work, such as design discussion or reading, leaves no trace in the ledger.</li>
+              <li>Level thresholds and effort buckets are initial values; whether presenting gains changes what users choose to work on is untested.</li>
+              <li>The new-medal card departs from quiet presentation on purpose. Whether it draws work toward easy milestones is to be watched through the effortful-work guardrail (section 12), which is not computed yet.</li>
+              <li>A story is written by a model from bounded facts, so it can omit or misweigh a moment; it stays a draft until the user keeps it.</li>
+            </ul>
+          </section>
+
+          <section id="conclusion">
+            <h2>15 Conclusion</h2>
+            <p>
+              Developer assistants should restore the context their speed removes. Recording actions locally, learning
+              focus without configuration and serving one explained context let an assistant state what was done, what
+              is in progress and why the next item deserves attention. Adopting the mechanics of consumer feeds without
+              their manipulative patterns is designed to give a finite list a user can work through and close.
+              Presenting each gain in proportion to its effort and linking it to the next step is meant to close the
+              motivational loop that most tools leave open; section 12 describes how this will be tested.
+            </p>
+          </section>
+
+          <section id="parameters">
+            <h2>Appendix A. Parameters</h2>
+            <p>
+              Table 10 lists every tunable value and its initial setting. Each changes only through the procedure in
+              section 12.2.
+            </p>
+            <div class="table-scroll">
+              <table>
+                <caption>Table 10. Parameters and their initial values.</caption>
+                <thead>
+                  <tr><th>Part</th><th>Parameter</th><th>Value</th><th>Section</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>Quiet finishes</td><td>Read window after a finish</td><td>1 hour</td><td>5</td></tr>
+                  <tr><td></td><td>Suggested answers</td><td>At most 3, the recommended one first</td><td>5</td></tr>
+                  <tr><td>Ledger</td><td>Retention</td><td>90 days</td><td>6</td></tr>
+                  <tr><td>Areas</td><td>Container threshold</td><td>5 sibling folders</td><td>7.1</td></tr>
+                  <tr><td>Focus</td><td>Half-life <var>h</var>; window <var>W</var></td><td>5 days; 14 days</td><td>7.2</td></tr>
+                  <tr><td></td><td>Areas per item; profile size</td><td>The 3 most-changed; the 6 largest areas</td><td>7.2, 7.3</td></tr>
+                  <tr><td></td><td>Trend</td><td>The last 7 days against the 7 before; rising above 1.25 times, fading below 0.8</td><td>7.2</td></tr>
+                  <tr><td></td><td>Summary; exploration proposals</td><td>At most 20 words; at most 2 a day, each with a reason of at most 12 words</td><td>7.3</td></tr>
+                  <tr><td></td><td>Less like this; pin</td><td>−20 points for the area's picks for 14 days; +10 points</td><td>7.4</td></tr>
+                  <tr><td></td><td>Cold start</td><td>Under 20 actions or under 2 areas; focus from the 3 busiest watched areas at half the area points</td><td>7.4</td></tr>
+                  <tr><td>Picks</td><td>Explore links</td><td>A faded area: last worked in 14 to 90 days ago, at Contributor or above; an author: changes the user's reviews unblocked 3 or more times in 90 days</td><td>8.1</td></tr>
+                  <tr><td></td><td>Bar</td><td>30 points</td><td>8.2</td></tr>
+                  <tr><td></td><td>Open picks</td><td>5 with 4 or more free hours; 3 with 2 to 4; 2 with less; asks only on a day off</td><td>8.3</td></tr>
+                  <tr><td></td><td>Free hours</td><td>Calendar gaps of 30 minutes or more between 9:00 and 18:00</td><td>8.3</td></tr>
+                  <tr><td></td><td>Caps</td><td>2 per area, 3 per repository, 1 per author among open focus picks</td><td>8.3</td></tr>
+                  <tr><td></td><td>Exploration</td><td>At most 1 a day; an area rests while 2 unfinished explore picks fall within 14 days</td><td>8.3</td></tr>
+                  <tr><td></td><td>Refill</td><td>On a finish, a mark or Got it; otherwise at most every 10 minutes</td><td>8.4</td></tr>
+                  <tr><td></td><td>Up next</td><td>+10 for the same area or repository, unless an ask waited over a day</td><td>8.4</td></tr>
+                  <tr><td></td><td>Set aside for the next day</td><td>+40 points on the next day's list</td><td>8.6</td></tr>
+                  <tr><td>Gains</td><td>Effort of a change; of a review</td><td>1 to 14; 2 to 5</td><td>9.2</td></tr>
+                  <tr><td></td><td>Shown as</td><td>A line up to 3; a done card from 4, for the first hour; with its history and a story from 9</td><td>9.2</td></tr>
+                  <tr><td></td><td>Levels</td><td>Mastery 10, 40 and 120; Go-to also needs requests from 3 people in 90 days</td><td>9.3</td></tr>
+                  <tr><td></td><td>Stretch</td><td>3 or more finished picks, then a 30-minute pause</td><td>9.4</td></tr>
+                  <tr><td></td><td>Usual end of day</td><td>The 80th percentile of the last action's time over the last 14 days with actions, from at least 5</td><td>9.4</td></tr>
+                  <tr><td></td><td>Recap lines</td><td>At most 5 in a day's recap, the hardest first</td><td>9.4</td></tr>
+                  <tr><td></td><td>Stories</td><td>Changes of effort 9 or more merged within 3 days, one draft per pass; up to 30 selected items; a model-written timeline of at most 12 moments</td><td>9.4</td></tr>
+                  <tr><td></td><td>Growth view</td><td>Up to 26 weeks; the top 6 areas</td><td>9.4</td></tr>
+                  <tr><td></td><td>Growth bonus; step up</td><td>+5 points; one size above the user's median in the area over 90 days</td><td>9.6</td></tr>
+                  <tr><td></td><td>Lesson draft</td><td>At most 1 a day, from the day's hardest finished change of effort 4 or more</td><td>9.6</td></tr>
+                  <tr><td>Model</td><td>Calls</td><td>One bounded read per finish that asked nothing, within an hour of the finish, and again if its pull request changes in that hour; one per new event on the user's items, at most 10 a pass and 150 reads a day; one naming step and one lesson draft a day, retried hourly after a failure; one call per story</td><td>5, 7.3, 9.4, 9.6</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section id="references" class="paper-references">
+            <h2>References</h2>
+            <ol>
+              <li id="ref-peng">S. Peng, E. Kalliamvakou, P. Cihon, and M. Demirer, "The Impact of AI on Developer Productivity: Evidence from GitHub Copilot," 2023, <a href="https://arxiv.org/abs/2302.06590">arXiv:2302.06590</a>.</li>
+              <li id="ref-becker">J. Becker, N. Rush, E. Barnes, and D. Rein, "Measuring the Impact of Early-2025 AI on Experienced Open-Source Developer Productivity," 2025, <a href="https://arxiv.org/abs/2507.09089">arXiv:2507.09089</a>.</li>
+              <li id="ref-parnin">C. Parnin and S. Rugaber, "Resumption Strategies for Interrupted Programming Tasks," in <i>Proc. IEEE ICPC</i>, 2009. [Online]. Available: <a href="https://sites.cc.gatech.edu/reverse/repository/resumptionstrategies.pdf">https://sites.cc.gatech.edu/reverse/repository/resumptionstrategies.pdf</a></li>
+              <li id="ref-tiktok">TikTok, "How TikTok recommends videos #ForYou," <i>TikTok Newsroom</i>, 2020. [Online]. Available: <a href="https://newsroom.tiktok.com/en-us/how-tiktok-recommends-videos-for-you">https://newsroom.tiktok.com/en-us/how-tiktok-recommends-videos-for-you</a></li>
+              <li id="ref-covington">P. Covington, J. Adams, and E. Sargin, "Deep Neural Networks for YouTube Recommendations," in <i>Proc. ACM RecSys</i>, 2016. [Online]. Available: <a href="https://research.google/pubs/deep-neural-networks-for-youtube-recommendations/">https://research.google/pubs/deep-neural-networks-for-youtube-recommendations/</a></li>
+              <li id="ref-meta-explore">I. Medvedev, H. Wu, and T. Gordon, "Powered by AI: Instagram's Explore recommender system," <i>Meta AI Blog</i>, 2019. [Online]. Available: <a href="https://ai.meta.com/blog/powered-by-ai-instagrams-explore-recommender-system/">https://ai.meta.com/blog/powered-by-ai-instagrams-explore-recommender-system/</a></li>
+              <li id="ref-eyal">N. Eyal, "Want to Hook Your Users? Drive Them Crazy," <i>Nir and Far</i>, 2012. [Online]. Available: <a href="https://www.nirandfar.com/2012/03want-to-hook-your-users-drive-them-crazy.html">https://www.nirandfar.com/2012/03want-to-hook-your-users-drive-them-crazy.html</a></li>
+              <li id="ref-ftc">Federal Trade Commission, "Bringing Dark Patterns to Light," Staff Report, 2022. [Online]. Available: <a href="https://www.ftc.gov/reports/bringing-dark-patterns-light">https://www.ftc.gov/reports/bringing-dark-patterns-light</a></li>
+              <li id="ref-schultz">W. Schultz, P. Dayan, and P. R. Montague, "A Neural Substrate of Prediction and Reward," <i>Science</i>, vol. 275, no. 5306, pp. 1593–1599, 1997, doi: <a href="https://doi.org/10.1126/science.275.5306.1593">10.1126/science.275.5306.1593</a>.</li>
+              <li id="ref-ferster">C. B. Ferster and B. F. Skinner, <i>Schedules of Reinforcement</i>. New York, NY, USA: Appleton-Century-Crofts, 1957.</li>
+              <li id="ref-inzlicht">M. Inzlicht, A. Shenhav, and C. Y. Olivola, "The Effort Paradox: Effort Is Both Costly and Valued," <i>Trends in Cognitive Sciences</i>, vol. 22, no. 4, pp. 337–349, 2018, doi: <a href="https://doi.org/10.1016/j.tics.2018.01.007">10.1016/j.tics.2018.01.007</a>.</li>
+              <li id="ref-norton">M. I. Norton, D. Mochon, and D. Ariely, "The IKEA Effect: When Labor Leads to Love," <i>Journal of Consumer Psychology</i>, vol. 22, no. 3, pp. 453–460, 2012, doi: <a href="https://doi.org/10.1016/j.jcps.2011.08.002">10.1016/j.jcps.2011.08.002</a>.</li>
+              <li id="ref-bandura">A. Bandura, "Self-Efficacy: Toward a Unifying Theory of Behavioral Change," <i>Psychological Review</i>, vol. 84, no. 2, pp. 191–215, 1977, doi: <a href="https://doi.org/10.1037/0033-295X.84.2.191">10.1037/0033-295X.84.2.191</a>.</li>
+              <li id="ref-tiktok-why">TikTok, "Learn why a video is recommended For You," <i>TikTok Newsroom</i>, 2022. [Online]. Available: <a href="https://newsroom.tiktok.com/learn-why-a-video-is-recommended-for-you?lang=en">https://newsroom.tiktok.com/learn-why-a-video-is-recommended-for-you?lang=en</a></li>
+              <li id="ref-tiktok-refresh">TikTok, "Introducing a way to refresh your For You feed on TikTok," <i>TikTok Newsroom</i>, 2023. [Online]. Available: <a href="https://newsroom.tiktok.com/en-us/introducing-a-way-to-refresh-your-for-you-feed-on-tiktok">https://newsroom.tiktok.com/en-us/introducing-a-way-to-refresh-your-for-you-feed-on-tiktok</a></li>
+              <li id="ref-monolith">Z. Liu et al., "Monolith: Real Time Recommendation System With Collisionless Embedding Table," 2022, <a href="https://arxiv.org/abs/2209.07663">arXiv:2209.07663</a>.</li>
+              <li id="ref-youtube-blog">C. Goodrow, "On YouTube's recommendation system," <i>YouTube Official Blog</i>, 2021. [Online]. Available: <a href="https://blog.youtube/inside-youtube/on-youtubes-recommendation-system/">https://blog.youtube/inside-youtube/on-youtubes-recommendation-system/</a></li>
+              <li id="ref-meta-scaling">V. Vorotilov and I. Shugaepov, "Scaling the Instagram Explore recommendations system," <i>Engineering at Meta</i>, 2023. [Online]. Available: <a href="https://engineering.fb.com/2023/08/09/ml-applications/scaling-instagram-explore-recommendations-system/">https://engineering.fb.com/2023/08/09/ml-applications/scaling-instagram-explore-recommendations-system/</a></li>
+              <li id="ref-caught-up">Instagram, "Introducing 'You're All Caught Up' in Feed," <i>Instagram Blog</i>, 2018. [Online]. Available: <a href="https://about.instagram.com/blog/announcements/introducing-youre-all-caught-up-in-feed">https://about.instagram.com/blog/announcements/introducing-youre-all-caught-up-in-feed</a></li>
+              <li id="ref-discover-weekly">Spotify Engineering, "What made Discover Weekly one of our most successful feature launches to date?" <i>Spotify Engineering Blog</i>, 2015. [Online]. Available: <a href="https://engineering.atspotify.com/2015/11/what-made-discover-weekly-one-of-our-most-successful-feature-launches-to-date">https://engineering.atspotify.com/2015/11/what-made-discover-weekly-one-of-our-most-successful-feature-launches-to-date</a></li>
+              <li id="ref-dw-personal">Spotify, "Five Ways to Make Your Discover Weekly Playlists Even More Personalized," <i>Spotify Newsroom</i>, 2019. [Online]. Available: <a href="https://newsroom.spotify.com/2019-05-02/five-ways-to-make-your-discover-weekly-playlists-even-more-personalized/">https://newsroom.spotify.com/2019-05-02/five-ways-to-make-your-discover-weekly-playlists-even-more-personalized/</a></li>
+              <li id="ref-bart">J. McInerney et al., "Explore, Exploit, and Explain: Personalizing Explainable Recommendations with Bandits," in <i>Proc. ACM RecSys</i>, 2018, doi: <a href="https://doi.org/10.1145/3240323.3240354">10.1145/3240323.3240354</a>.</li>
+              <li id="ref-anderson">A. Anderson, L. Maystre, I. Anderson, R. Mehrotra, and M. Lalmas, "Algorithmic Effects on the Diversity of Consumption on Spotify," in <i>Proc. The Web Conference</i>, 2020. [Online]. Available: <a href="https://www.cs.utoronto.ca/~ashton/pubs/alg-effects-spotify-www2020.pdf">https://www.cs.utoronto.ca/~ashton/pubs/alg-effects-spotify-www2020.pdf</a></li>
+              <li id="ref-netflix">C. A. Gomez-Uribe and N. Hunt, "The Netflix Recommender System: Algorithms, Business Value, and Innovation," <i>ACM Transactions on Management Information Systems</i>, vol. 6, no. 4, art. no. 13, 2015, doi: <a href="https://doi.org/10.1145/2843948">10.1145/2843948</a>.</li>
+              <li id="ref-steck">H. Steck, "Calibrated Recommendations," in <i>Proc. ACM RecSys</i>, 2018, doi: <a href="https://doi.org/10.1145/3240323.3240372">10.1145/3240323.3240372</a>.</li>
+              <li id="ref-pinnersage">A. Pal, C. Eksombatchai, Y. Zhou, B. Zhao, C. Rosenberg, and J. Leskovec, "PinnerSage: Multi-Modal User Embedding Framework for Recommendations at Pinterest," in <i>Proc. ACM KDD</i>, 2020, <a href="https://arxiv.org/abs/2007.03634">arXiv:2007.03634</a>.</li>
+              <li id="ref-pixie">C. Eksombatchai et al., "Pixie: A System for Recommending 3+ Billion Items to 200+ Million Users in Real-Time," in <i>Proc. The Web Conference</i>, 2018, <a href="https://arxiv.org/abs/1711.07601">arXiv:1711.07601</a>.</li>
+              <li id="ref-x-2023">Twitter, "the-algorithm and the-algorithm-ml (For You home timeline)," GitHub repository, 2023. [Online]. Available: <a href="https://github.com/twitter/the-algorithm">https://github.com/twitter/the-algorithm</a></li>
+              <li id="ref-x-2026">xAI, "X For You Feed Algorithm (x-algorithm)," GitHub repository, 2026. [Online]. Available: <a href="https://github.com/xai-org/x-algorithm">https://github.com/xai-org/x-algorithm</a></li>
+              <li id="ref-amazon">G. Linden, B. Smith, and J. York, "Amazon.com Recommendations: Item-to-Item Collaborative Filtering," <i>IEEE Internet Computing</i>, vol. 7, no. 1, pp. 76–80, 2003. [Online]. Available: <a href="https://www.cs.umd.edu/~samir/498/Amazon-Recommendations.pdf">https://www.cs.umd.edu/~samir/498/Amazon-Recommendations.pdf</a></li>
+              <li id="ref-li">L. Li, W. Chu, J. Langford, and R. E. Schapire, "A Contextual-Bandit Approach to Personalized News Article Recommendation," in <i>Proc. WWW</i>, 2010, <a href="https://arxiv.org/abs/1003.0146">arXiv:1003.0146</a>.</li>
+              <li id="ref-chapelle">O. Chapelle and L. Li, "An Empirical Evaluation of Thompson Sampling," in <i>Proc. NeurIPS</i>, 2011. [Online]. Available: <a href="https://papers.nips.cc/paper/2011/hash/e53a0a2978c28872a4505bdb51db06dc-Abstract.html">https://papers.nips.cc/paper/2011/hash/e53a0a2978c28872a4505bdb51db06dc-Abstract.html</a></li>
+              <li id="ref-su">Y. Su et al., "Long-Term Value of Exploration: Measurements, Findings and Algorithms," in <i>Proc. ACM WSDM</i>, 2024, <a href="https://arxiv.org/abs/2305.07764">arXiv:2305.07764</a>.</li>
+              <li id="ref-chen">M. Chen et al., "Values of User Exploration in Recommender Systems," in <i>Proc. ACM RecSys</i>, 2021. [Online]. Available: <a href="https://research.google/pubs/values-of-exploration-in-recommender-systems/">https://research.google/pubs/values-of-exploration-in-recommender-systems/</a></li>
+              <li id="ref-gru4rec">B. Hidasi, A. Karatzoglou, L. Baltrunas, and D. Tikk, "Session-based Recommendations with Recurrent Neural Networks," in <i>Proc. ICLR</i>, 2016, <a href="https://arxiv.org/abs/1511.06939">arXiv:1511.06939</a>.</li>
+              <li id="ref-sasrec">W.-C. Kang and J. McAuley, "Self-Attentive Sequential Recommendation," in <i>Proc. IEEE ICDM</i>, 2018, <a href="https://arxiv.org/abs/1808.09781">arXiv:1808.09781</a>.</li>
+              <li id="ref-bert4rec">F. Sun et al., "BERT4Rec: Sequential Recommendation with Bidirectional Encoder Representations from Transformer," in <i>Proc. ACM CIKM</i>, 2019, <a href="https://arxiv.org/abs/1904.06690">arXiv:1904.06690</a>.</li>
+              <li id="ref-ludewig">M. Ludewig and D. Jannach, "Evaluation of Session-based Recommendation Algorithms," <i>User Modeling and User-Adapted Interaction</i>, vol. 28, 2018, <a href="https://arxiv.org/abs/1803.09587">arXiv:1803.09587</a>.</li>
+              <li id="ref-dacrema">M. Ferrari Dacrema, P. Cremonesi, and D. Jannach, "Are We Really Making Much Progress? A Worrying Analysis of Recent Neural Recommendation Approaches," in <i>Proc. ACM RecSys</i>, 2019, <a href="https://arxiv.org/abs/1907.06902">arXiv:1907.06902</a>.</li>
+              <li id="ref-joachims">T. Joachims, A. Swaminathan, and T. Schnabel, "Unbiased Learning-to-Rank with Biased Feedback," in <i>Proc. ACM WSDM</i>, 2017, <a href="https://arxiv.org/abs/1608.04468">arXiv:1608.04468</a>.</li>
+              <li id="ref-agarwal">A. Agarwal, I. Zaitsev, X. Wang, C. Li, M. Najork, and T. Joachims, "Estimating Position Bias without Intrusive Interventions," in <i>Proc. ACM WSDM</i>, 2019, <a href="https://arxiv.org/abs/1812.05161">arXiv:1812.05161</a>.</li>
+              <li id="ref-mmr">J. Carbonell and J. Goldstein, "The Use of MMR, Diversity-Based Reranking for Reordering Documents and Producing Summaries," in <i>Proc. ACM SIGIR</i>, 1998. [Online]. Available: <a href="https://people.eng.unimelb.edu.au/ammoffat/sigir98/abstracts/carbonell.html">https://people.eng.unimelb.edu.au/ammoffat/sigir98/abstracts/carbonell.html</a></li>
+              <li id="ref-kaminskas">M. Kaminskas and D. Bridge, "Diversity, Serendipity, Novelty, and Coverage: A Survey and Empirical Analysis of Beyond-Accuracy Objectives in Recommender Systems," <i>ACM Transactions on Interactive Intelligent Systems</i>, vol. 7, no. 1, art. no. 2, 2016. [Online]. Available: <a href="https://research.ucc.ie/en/publications/diversity-serendipity-novelty-and-coverage-a-survey-and-empirical/">https://research.ucc.ie/en/publications/diversity-serendipity-novelty-and-coverage-a-survey-and-empirical/</a></li>
+              <li id="ref-mark">G. Mark, D. Gudith, and U. Klocke, "The Cost of Interrupted Work: More Speed and Stress," in <i>Proc. ACM CHI</i>, 2008. [Online]. Available: <a href="https://interruptions.net/literature/Mark-CHI08.pdf">https://interruptions.net/literature/Mark-CHI08.pdf</a></li>
+              <li id="ref-horvitz">E. Horvitz, "Principles of Mixed-Initiative User Interfaces," in <i>Proc. ACM CHI</i>, 1999, pp. 159–166, doi: <a href="https://doi.org/10.1145/302979.303030">10.1145/302979.303030</a>.</li>
+              <li id="ref-iqbal">S. T. Iqbal and B. P. Bailey, "Effects of Intelligent Notification Management on Users and Their Tasks," in <i>Proc. ACM CHI</i>, 2008, pp. 93–102, doi: <a href="https://doi.org/10.1145/1357054.1357070">10.1145/1357054.1357070</a>.</li>
+              <li id="ref-amabile">T. M. Amabile and S. J. Kramer, "The Power of Small Wins," <i>Harvard Business Review</i>, 2011. [Online]. Available: <a href="https://hbr.org/2011/05/the-power-of-small-wins">https://hbr.org/2011/05/the-power-of-small-wins</a></li>
+              <li id="ref-meyer">A. N. Meyer, E. T. Barr, C. Bird, and T. Zimmermann, "Today Was a Good Day: The Daily Life of Software Developers," <i>IEEE Transactions on Software Engineering</i>, vol. 47, no. 5, pp. 863–880, 2021. [Online]. Available: <a href="https://discovery.ucl.ac.uk/10090507/1/Barr_Today%20was%20a%20Good%20Day.%20The%20Daily%20Life%20of%20Software%20Developers_AAM2.pdf">https://discovery.ucl.ac.uk/10090507/1/Barr_Today%20was%20a%20Good%20Day.%20The%20Daily%20Life%20of%20Software%20Developers_AAM2.pdf</a></li>
+              <li id="ref-ryan">R. M. Ryan and E. L. Deci, "Self-Determination Theory and the Facilitation of Intrinsic Motivation, Social Development, and Well-Being," <i>American Psychologist</i>, vol. 55, no. 1, pp. 68–78, 2000. [Online]. Available: <a href="https://selfdeterminationtheory.org/SDT/documents/2000_RyanDeci_SDT.pdf">https://selfdeterminationtheory.org/SDT/documents/2000_RyanDeci_SDT.pdf</a></li>
+              <li id="ref-kivetz">R. Kivetz, O. Urminsky, and Y. Zheng, "The Goal-Gradient Hypothesis Resurrected: Purchase Acceleration, Illusionary Goal Progress, and Customer Retention," <i>Journal of Marketing Research</i>, vol. 43, no. 1, pp. 39–58, 2006. [Online]. Available: <a href="https://business.columbia.edu/sites/default/files-efs/pubfiles/1200/goalgradient.pdf">https://business.columbia.edu/sites/default/files-efs/pubfiles/1200/goalgradient.pdf</a></li>
+              <li id="ref-iyengar">S. S. Iyengar and M. R. Lepper, "When Choice is Demotivating: Can One Desire Too Much of a Good Thing?" <i>Journal of Personality and Social Psychology</i>, vol. 79, no. 6, pp. 995–1006, 2000. [Online]. Available: <a href="https://faculty.washington.edu/jdb/345/345%20Articles/Iyengar%20&amp;%20Lepper%20%282000%29.pdf">https://faculty.washington.edu/jdb/345/345%20Articles/Iyengar%20&amp;%20Lepper%20%282000%29.pdf</a></li>
+              <li id="ref-scheibehenne">B. Scheibehenne, R. Greifeneder, and P. M. Todd, "Can There Ever Be Too Many Options? A Meta-Analytic Review of Choice Overload," <i>Journal of Consumer Research</i>, vol. 37, no. 3, pp. 409–425, 2010. [Online]. Available: <a href="https://edoc.unibas.ch/20586">https://edoc.unibas.ch/20586</a></li>
+              <li id="ref-chernev">A. Chernev, U. Böckenholt, and J. Goodman, "Choice Overload: A Conceptual Review and Meta-Analysis," <i>Journal of Consumer Psychology</i>, vol. 25, no. 2, pp. 333–358, 2015. [Online]. Available: <a href="https://www.kellogg.northwestern.edu/academics-research/research/detail/2015/when-product-assortment-leads-to-choice-overload-a-conceptual/">https://www.kellogg.northwestern.edu/academics-research/research/detail/2015/when-product-assortment-leads-to-choice-overload-a-conceptual/</a></li>
+              <li id="ref-ghibellini">R. Ghibellini and B. Meier, "Interruption, Recall and Resumption: A Meta-Analysis of the Zeigarnik and Ovsiankina Effects," <i>Humanities and Social Sciences Communications</i>, vol. 12, art. no. 962, 2025. [Online]. Available: <a href="https://ideas.repec.org/a/pal/palcom/v12y2025i1d10.1057_s41599-025-05000-w.html">https://ideas.repec.org/a/pal/palcom/v12y2025i1d10.1057_s41599-025-05000-w.html</a></li>
+              <li id="ref-masicampo">E. J. Masicampo and R. F. Baumeister, "Consider It Done! Plan Making Can Eliminate the Cognitive Effects of Unfulfilled Goals," <i>Journal of Personality and Social Psychology</i>, vol. 101, no. 4, pp. 667–683, 2011, doi: <a href="https://doi.org/10.1037/a0024192">10.1037/a0024192</a>.</li>
+              <li id="ref-ryan-games">R. M. Ryan, C. S. Rigby, and A. Przybylski, "The Motivational Pull of Video Games: A Self-Determination Theory Approach," <i>Motivation and Emotion</i>, vol. 30, no. 4, 2006, doi: <a href="https://doi.org/10.1007/s11031-006-9051-8">10.1007/s11031-006-9051-8</a>.</li>
+              <li id="ref-csikszentmihalyi">M. Csikszentmihalyi, <i>Flow: The Psychology of Optimal Experience</i>. New York, NY, USA: Harper &amp; Row, 1990.</li>
+              <li id="ref-ericsson">K. A. Ericsson, R. T. Krampe, and C. Tesch-Römer, "The Role of Deliberate Practice in the Acquisition of Expert Performance," <i>Psychological Review</i>, vol. 100, no. 3, pp. 363–406, 1993, doi: <a href="https://doi.org/10.1037/0033-295X.100.3.363">10.1037/0033-295X.100.3.363</a>.</li>
+              <li id="ref-locke">E. A. Locke and G. P. Latham, "Building a Practically Useful Theory of Goal Setting and Task Motivation: A 35-Year Odyssey," <i>American Psychologist</i>, vol. 57, no. 9, pp. 705–717, 2002, doi: <a href="https://doi.org/10.1037/0003-066X.57.9.705">10.1037/0003-066X.57.9.705</a>.</li>
+              <li id="ref-deci">E. L. Deci, R. Koestner, and R. M. Ryan, "A Meta-Analytic Review of Experiments Examining the Effects of Extrinsic Rewards on Intrinsic Motivation," <i>Psychological Bulletin</i>, vol. 125, no. 6, pp. 627–668, 1999, doi: <a href="https://doi.org/10.1037/0033-2909.125.6.627">10.1037/0033-2909.125.6.627</a>.</li>
+              <li id="ref-kluger">A. N. Kluger and A. DeNisi, "The Effects of Feedback Interventions on Performance: A Historical Review, a Meta-Analysis, and a Preliminary Feedback Intervention Theory," <i>Psychological Bulletin</i>, vol. 119, no. 2, pp. 254–284, 1996, doi: <a href="https://doi.org/10.1037/0033-2909.119.2.254">10.1037/0033-2909.119.2.254</a>.</li>
+              <li id="ref-hamari">J. Hamari, J. Koivisto, and H. Sarsa, "Does Gamification Work? A Literature Review of Empirical Studies on Gamification," in <i>Proc. HICSS</i>, 2014, pp. 3025–3034, doi: <a href="https://doi.org/10.1109/HICSS.2014.377">10.1109/HICSS.2014.377</a>.</li>
+              <li id="ref-silverman">J. Silverman and A. Barasch, "On or Off Track: How (Broken) Streaks Affect Consumer Decisions," <i>Journal of Consumer Research</i>, vol. 49, no. 6, pp. 1095–1117, 2023, doi: <a href="https://doi.org/10.1093/jcr/ucac029">10.1093/jcr/ucac029</a>.</li>
+              <li id="ref-moldon">L. Moldon, M. Strohmaier, and J. Wachs, "How Gamification Affects Software Developers: Cautionary Evidence from a Natural Experiment on GitHub," in <i>Proc. IEEE/ACM ICSE</i>, 2021, pp. 549–561, <a href="https://arxiv.org/abs/2006.02371">arXiv:2006.02371</a>.</li>
+              <li id="ref-strathern">M. Strathern, "'Improving Ratings': Audit in the British University System," <i>European Review</i>, vol. 5, no. 3, pp. 305–321, 1997.</li>
+              <li id="ref-distefano">G. Di Stefano, F. Gino, G. P. Pisano, and B. R. Staats, "Learning by Thinking: How Reflection Can Spur Progress Along the Learning Curve," Harvard Business School, Working Paper 14-093, 2014. [Online]. Available: <a href="https://papers.ssrn.com/abstract=2414478">https://papers.ssrn.com/abstract=2414478</a></li>
+              <li id="ref-roediger">H. L. Roediger and J. D. Karpicke, "Test-Enhanced Learning: Taking Memory Tests Improves Long-Term Retention," <i>Psychological Science</i>, vol. 17, no. 3, pp. 249–255, 2006, doi: <a href="https://doi.org/10.1111/j.1467-9280.2006.01693.x">10.1111/j.1467-9280.2006.01693.x</a>.</li>
+              <li id="ref-li-informatics">I. Li, A. Dey, and J. Forlizzi, "A Stage-Based Model of Personal Informatics Systems," in <i>Proc. ACM CHI</i>, 2010. [Online]. Available: <a href="https://ianli.owlstown.net/publications/17-a-stage-based-model-of-personal-informatics-systems">https://ianli.owlstown.net/publications/17-a-stage-based-model-of-personal-informatics-systems</a></li>
+              <li id="ref-meyer-self">A. N. Meyer, G. C. Murphy, T. Zimmermann, and T. Fritz, "Design Recommendations for Self-Monitoring in the Workplace: Studies in Software Development," <i>Proceedings of the ACM on Human-Computer Interaction</i>, vol. 1, no. CSCW, 2017, doi: <a href="https://doi.org/10.1145/3134714">10.1145/3134714</a>.</li>
+              <li id="ref-kahneman">D. Kahneman, B. L. Fredrickson, C. A. Schreiber, and D. A. Redelmeier, "When More Pain Is Preferred to Less: Adding a Better End," <i>Psychological Science</i>, vol. 4, no. 6, pp. 401–405, 1993, doi: <a href="https://doi.org/10.1111/j.1467-9280.1993.tb00589.x">10.1111/j.1467-9280.1993.tb00589.x</a>.</li>
+              <li id="ref-tintarev">N. Tintarev and J. Masthoff, "A Survey of Explanations in Recommender Systems," in <i>Proc. IEEE ICDE Workshops</i>, 2007.</li>
+              <li id="ref-zhong">J. Zhong and E. Negre, "Fuzzy Synthetic Method for Evaluating Explanations in Recommender Systems," 2024, <a href="https://arxiv.org/abs/2407.02065">arXiv:2407.02065</a>.</li>
+              <li id="ref-kleinberg">J. Kleinberg, S. Mullainathan, and M. Raghavan, "The Challenge of Understanding What Users Want: Inconsistent Preferences and Engagement Optimization," 2022, <a href="https://arxiv.org/abs/2202.11776">arXiv:2202.11776</a>.</li>
+              <li id="ref-dsa">European Union, "Regulation (EU) 2022/2065 (Digital Services Act), Articles 25, 27 and 38," <i>Official Journal of the European Union</i>, L 277, 2022. [Online]. Available: <a href="https://eur-lex.europa.eu/eli/reg/2022/2065/oj">https://eur-lex.europa.eu/eli/reg/2022/2065/oj</a></li>
+              <li id="ref-rixen">J. O. Rixen et al., "The Loop and Reasons to Break It: Investigating Infinite Scrolling Behaviour in Social Media Applications and Reasons to Stop," <i>Proceedings of the ACM on Human-Computer Interaction</i>, vol. 7, no. MHCI (MobileHCI), art. no. 228, 2023. [Online]. Available: <a href="https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.100/1-hci/hci-paper/2023/4-TheLoopAndHowToBreakIT.pdf">https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.100/1-hci/hci-paper/2023/4-TheLoopAndHowToBreakIT.pdf</a></li>
+              <li id="ref-deepseek">DeepSeek, "dsh-superagent: Research prototype and design documents," GitHub repository, 2026. [Online]. Available: <a href="https://github.com/deepseek-ai/dsh-superagent-prototype">https://github.com/deepseek-ai/dsh-superagent-prototype</a></li>
+              <li id="ref-kersten">M. Kersten and G. C. Murphy, "Using Task Context to Improve Programmer Productivity," in <i>Proc. ACM SIGSOFT FSE</i>, 2006, pp. 1–11, doi: <a href="https://doi.org/10.1145/1181775.1181777">10.1145/1181775.1181777</a>.</li>
+              <li id="ref-fritz">T. Fritz, J. Ou, G. C. Murphy, and E. Murphy-Hill, "A Degree-of-Knowledge Model to Capture Source Code Familiarity," in <i>Proc. IEEE/ACM ICSE</i>, 2010, pp. 385–394, doi: <a href="https://doi.org/10.1145/1806799.1806856">10.1145/1806799.1806856</a>.</li>
+              <li id="ref-mockus">A. Mockus and J. D. Herbsleb, "Expertise Browser: A Quantitative Approach to Identifying Expertise," in <i>Proc. IEEE/ACM ICSE</i>, 2002, pp. 503–512, doi: <a href="https://doi.org/10.1145/581339.581401">10.1145/581339.581401</a>.</li>
+            </ol>
+          </section>
+        </div>
+      </div>
+    </main>
+    <footer class="footer wrap">
+      <a class="brand" href="index.html"
+        ><img src="assets/logo.svg" width="26" height="26" alt="" />ByteQuay</a
+      >
+      <p>Review is all you need.</p>
+      <nav aria-label="Footer navigation">
+        <a href="lab.html">Lab</a><a href="documentation.html">Docs</a
+        ><a href="design.html">Design</a
+        ><a href="https://github.com/shifting-labs/bytequay">Source</a
+        ><a href="https://github.com/shifting-labs/bytequay/blob/main/LICENSE"
+          >Apache 2.0</a
+        >
+      </nav>
+    </footer>
+  </body>
+</html>

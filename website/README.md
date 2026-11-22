@@ -50,7 +50,7 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory website/dist
 ```
 
 Open `http://127.0.0.1:4173/`. Check the landing page, Docs index, seven topic
-guides, design page, both Lab pages, and `404.html`; also check navigation,
+guides, design page, the design paper and its Save as PDF print layout, both Lab pages, and `404.html`; also check navigation,
 topic links, section reveals, the still cursor under reduced motion, and
 narrow layouts after edits. GitHub Pages serves `404.html` for missing pages;
 its relative links resolve for missing top-level pages only. The user guide lives in [`documentation.md`](documentation.md) and
