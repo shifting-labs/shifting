@@ -64,7 +64,6 @@ struct ConversationView: View {
     }
     .background(BQ.page)
     .toolbar(.hidden, for: .navigationBar)
-    .hidesTabBar()
     .modifier(ReadPolling(addresses: [ReadAddress(macID: route.macID, query: .messages(conversationID: route.conversationID, limit: 50))], interval: .seconds(20)))
     .onAppear {
       if shown {
@@ -329,7 +328,7 @@ struct InlineTaskCard: View {
 
   var body: some View {
     if let decision = feed.decisions.first(where: { $0.task?.id == task.id && $0.mac.id == task.macID }) {
-      DecisionCard(decision: decision)
+      TaskDecisionCard(decision: decision)
     } else if let result = feed.results.first(where: { $0.run.task.id == task.id && $0.run.mac.id == task.macID }) {
       ResultCard(result: result)
     } else {

@@ -196,6 +196,30 @@ struct RemoteOutboxTests {
     #expect(outbox.visibleEntries.first { $0.id == linked }?.state(now: f.now) == .completed)
   }
 
+  /// Cancel takes back a Home answer its Mac hasn't picked up: dropped here, and removed from iCloud when it went there; one the
+  /// Mac has answered stays.
+  @Test func anUnansweredHomeAnswerCanBeTakenBack() async throws {
+    let f = try OutboxFixture()
+    defer { f.clean() }
+    let outbox = f.outbox()
+    let local = try outbox.enqueue(.homeAction(card: "decision:1", option: "allowOnce"), grant: f.grant, phone: f.phone, now: f.now)
+    try await outbox.withdraw(local, via: f.cloud)
+    let none = await f.cloud.removals
+    #expect(outbox.visibleEntries.isEmpty && none.isEmpty)
+    let sent = try outbox.enqueue(.homeAction(card: "decision:1", option: "allowOnce"), grant: f.grant, phone: f.phone, now: f.now)
+    await outbox.deliver(sent, via: f.cloud, grant: f.grant, now: f.now)
+    try await outbox.withdraw(sent, via: f.cloud)
+    let removed = await f.cloud.removals
+    #expect(outbox.visibleEntries.isEmpty && removed == [CloudDocument.key(.remoteRequest, id: sent)])
+    let answered = try outbox.enqueue(.homeAction(card: "decision:1", option: "deny"), grant: f.grant, phone: f.phone, now: f.now)
+    await outbox.deliver(answered, via: f.cloud, grant: f.grant, now: f.now)
+    let entry = try #require(outbox.visibleEntries.first { $0.id == answered })
+    try await f.publish(entry, status: .accepted)
+    await outbox.refresh(via: f.cloud, now: f.now)
+    await #expect(throws: (any Error).self) { try await outbox.withdraw(answered, via: f.cloud) }
+    #expect(f.outbox().visibleEntries.contains { $0.id == answered })
+  }
+
   @Test func persistsBeforeDeliveryAndRetainsUnknownOutcomeAfterLostReply() async throws {
     let f = try OutboxFixture()
     defer { f.clean() }
@@ -444,6 +468,7 @@ private actor OutboxCloud: CompanionCloud {
   private var blocked: CheckedContinuation<Void, Never>?
   private var waiter: CheckedContinuation<Void, Never>?
   private(set) var writes: [CloudDocument] = []
+  private(set) var removals: [String] = []
 
   func ensureChangeSubscription(accountScope _: String) {}
 
@@ -451,7 +476,9 @@ private actor OutboxCloud: CompanionCloud {
     String(repeating: "a", count: 64)
   }
 
-  func removeDocument(_: String, accountScope _: String, matchingPayload _: Data?) async throws {}
+  func removeDocument(_ key: String, accountScope _: String, matchingPayload _: Data?) async throws {
+    removals.append(key)
+  }
 
   func contentBytes(accountScope _: String) -> Int64? {
     4096

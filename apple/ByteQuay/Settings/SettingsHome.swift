@@ -33,7 +33,7 @@ struct SettingsHome: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 16) {
         Text("Settings").bqFont(34, 41, weight: .bold, relativeTo: .largeTitle).foregroundStyle(BQ.fg)
-          .padding(.horizontal, 4).padding(.top, -BQ.headerLift + 6).accessibilityAddTraits(.isHeader)
+          .padding(.horizontal, 4).padding(.top, 6).accessibilityAddTraits(.isHeader)
         if !notificationsOn, sync.isEnabled, !store.isPreview, !sync.paired.isEmpty {
           NoticeRow(icon: "bell-off", text: String(localized: "Notifications are off"), tone: .warn, action: String(localized: "Turn on")) {
             if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
@@ -134,7 +134,10 @@ struct SettingsHome: View {
           .buttonStyle(.plain)
         }
       }
-      .padding(.horizontal, 16).padding(.bottom, 120)
+      .padding(.horizontal, 16).padding(.bottom, 24)
+    }
+    .safeAreaInset(edge: .top, spacing: 0) {
+      TopBar(area: .settings) { EmptyView() } trailing: { EmptyView() }.background(BQ.grouped)
     }
     .background(BQ.grouped)
     .toolbar(.hidden, for: .navigationBar)
@@ -170,7 +173,7 @@ private struct SettingsPage<Content: View>: View {
       NavHeader(title: title) { BackButton() } trailing: { EmptyView() }
       ScrollView {
         VStack(alignment: .leading, spacing: 16) { content }
-          .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 120)
+          .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24)
       }
     }
     .background(BQ.grouped)
@@ -320,7 +323,6 @@ private struct PairPage: View {
     }
     .background(BQ.page)
     .toolbar(.hidden, for: .navigationBar)
-    .hidesTabBar()
     .task {
       pairedBefore = Set(sync.paired.map(\.id))
       guard sync.isEnabled, !store.isPreview else { return }

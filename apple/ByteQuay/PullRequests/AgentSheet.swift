@@ -274,7 +274,7 @@ struct AgentSheet: View {
           .bqFont(15.5, 21, relativeTo: .callout).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
       }
       if let decision = feed.decisions.first(where: { $0.task?.id == task.id && $0.mac.id == task.macID }) {
-        DecisionCard(decision: decision)
+        TaskDecisionCard(decision: decision)
       }
       if task.status == .completed, let result = run.detail?.latestResult {
         TaskScreen.resultCard(result)

@@ -24,7 +24,7 @@ final class AssistantUITests: XCTestCase {
       let suffix = dark ? "Dark · Large text" : "Light"
       XCTAssertTrue(app.buttons["tab-assistant"].waitForExistence(timeout: 10))
       XCTAssertTrue(app.buttons["tab-work"].exists && app.buttons["tab-settings"].exists)
-      XCTAssertTrue(app.staticTexts["Decision"].waitForExistence(timeout: 5))
+      XCTAssertTrue(app.staticTexts["Needs you"].waitForExistence(timeout: 5))
       capture("Assistant home · \(suffix)")
 
       app.buttons["Chats"].firstMatch.tap()
@@ -44,61 +44,55 @@ final class AssistantUITests: XCTestCase {
   func testComposerKeepsEachMacsDraft() {
     continueAfterFailure = false
     let app = launch(["--ui-sample"])
-    let field = app.textViews["Message the Assistant"].exists ? app.textViews["Message the Assistant"] : app.textFields["Message the Assistant"]
+    let field = homeField(app)
     XCTAssertTrue(field.waitForExistence(timeout: 10))
-    let pill = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Send to ")).firstMatch
-    let first = pill.label.replacingOccurrences(of: "Send to ", with: "")
-    let other = first == "Studio Mac" ? "Travel Mac" : "Studio Mac"
-    // The menu draws over the page, whose cards also start with Mac names: its option is the last match.
-    func pick(_ name: String) {
-      let options = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name))
-      options.element(boundBy: options.count - 1).tap()
+    XCTAssertEqual(field.placeholderValue, "Ask Studio Mac")
+    // "+" offers New task, the "@" shortcuts and, with two Macs, Choose Mac.
+    func choose(_ name: String) {
+      app.buttons["New task, attach, choose Mac"].tap()
+      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Choose Mac")).firstMatch.tap()
+      // The sheet's row says whether the Mac is online; the header's Mac button is only its name.
+      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", name, "Online")).firstMatch.tap()
     }
     field.tap()
     field.typeText("Keep this draft")
-    pill.tap()
-    pick(other)
-    XCTAssertTrue(app.buttons["Send to \(other)"].waitForExistence(timeout: 5))
-    XCTAssertNotEqual(field.value as? String, "Keep this draft")
-    app.buttons["Send to \(other)"].tap()
-    pick(first)
-    XCTAssertTrue(app.buttons["Send to \(first)"].waitForExistence(timeout: 5))
-    XCTAssertEqual(field.value as? String, "Keep this draft")
+    choose("Travel Mac")
+    XCTAssertTrue(homeField(app).waitForExistence(timeout: 5))
+    XCTAssertNotEqual(homeField(app).value as? String, "Keep this draft")
+    XCTAssertEqual(homeField(app).placeholderValue, "Ask Travel Mac")
+    choose("Studio Mac")
+    XCTAssertEqual(homeField(app).value as? String, "Keep this draft")
   }
 
   @MainActor
   func testTappingTheTalkButtonExplainsHolding() {
-    let app = launch(["--ui-sample"])
+    let app = launch(["--ui-sample", "--ui-screen", "chat"])
     let talk = app.buttons["Hold to talk"].firstMatch
     XCTAssertTrue(talk.waitForExistence(timeout: 10))
     talk.tap()
     XCTAssertTrue(app.staticTexts["Hold to talk"].waitForExistence(timeout: 3))
   }
 
-  /// The "@" shortcuts are folded behind the @ button; a pick fills the composer with a command, then a repository, and the
-  /// button beside Hold to talk sends it, for a keyboard without a send key.
+  /// "+" opens the "@" shortcuts; a pick fills the composer with a command, then a repository, and the send button appears
+  /// beside the text, for a keyboard without a send key.
   @MainActor
   func testShortcutThenRepositoryThenSendButton() {
     let app = launch(["--ui-sample"])
-    let at = app.buttons["Shortcuts"]
-    XCTAssertTrue(at.waitForExistence(timeout: 10))
+    let plus = app.buttons["New task, attach, choose Mac"]
+    XCTAssertTrue(plus.waitForExistence(timeout: 10))
     let contribute = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "@contribute")).firstMatch
     XCTAssertFalse(contribute.exists)
     let send = app.buttons.matching(identifier: "sendTyped").firstMatch
     XCTAssertFalse(send.exists)
-    // The button opens and closes the panel.
-    at.tap()
+    plus.tap()
+    app.buttons["Attach an issue or pull request"].tap()
     XCTAssertTrue(contribute.waitForExistence(timeout: 3))
     capture("Shortcuts open")
-    at.tap()
-    XCTAssertFalse(contribute.waitForExistence(timeout: 1))
-    at.tap()
     contribute.tap()
     let repository = app.buttons["sample/app"]
     XCTAssertTrue(repository.waitForExistence(timeout: 5))
     repository.tap()
-    let field = app.textViews["Message the Assistant"].exists ? app.textViews["Message the Assistant"] : app.textFields["Message the Assistant"]
-    XCTAssertEqual(field.value as? String, "@contribute sample/app ")
+    XCTAssertEqual(homeField(app).value as? String, "@contribute sample/app ")
     send.tap()
     XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
   }
@@ -108,9 +102,10 @@ final class AssistantUITests: XCTestCase {
   @MainActor
   func testReviewSuggestsPullRequestsAndFillsTheLink() {
     let app = launch(["--ui-sample"])
-    let at = app.buttons["Shortcuts"]
-    XCTAssertTrue(at.waitForExistence(timeout: 10))
-    at.tap()
+    let plus = app.buttons["New task, attach, choose Mac"]
+    XCTAssertTrue(plus.waitForExistence(timeout: 10))
+    plus.tap()
+    app.buttons["Attach an issue or pull request"].tap()
     let review = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "@review")).firstMatch
     XCTAssertTrue(review.waitForExistence(timeout: 3))
     review.tap()
@@ -122,46 +117,28 @@ final class AssistantUITests: XCTestCase {
     XCTAssertTrue(item.waitForExistence(timeout: 5))
     capture("Review suggestions")
     item.tap()
-    let field = app.textViews["Message the Assistant"].exists ? app.textViews["Message the Assistant"] : app.textFields["Message the Assistant"]
+    let field = homeField(app)
     // The pull request reads as its title and number, as on the Mac.
     let text = field.value as? String ?? ""
     XCTAssertTrue(text.hasPrefix("@review sample/app ") && text.range(of: #" #\d+ $"#, options: .regularExpression) != nil, text)
   }
 
-  /// A result's Continue offers the Assistant's next steps, recommended first; a tap sends that text.
-  @MainActor
-  func testContinueOffersTheAssistantsNextSteps() {
-    let app = launch(["--ui-sample"])
-    XCTAssertTrue(app.staticTexts["The date picker test now uses a frozen clock; committed, not pushed."].waitForExistence(timeout: 15))
-    let continues = app.buttons.matching(NSPredicate(format: "label == %@", "Continue this work"))
-    let recommended = app.buttons["Update the PR description with the final numbers"]
-    for index in 0 ..< continues.count {
-      continues.element(boundBy: index).tap()
-      if recommended.waitForExistence(timeout: 3) {
-        break
-      }
-      app.buttons["Cancel"].firstMatch.tap()
-    }
-    XCTAssertTrue(recommended.exists && app.buttons["Push the branch"].exists && app.buttons["Leave it as is"].exists)
-    XCTAssertEqual(recommended.value as? String, "Recommended")
-    capture("Continue with next steps")
-    // It goes the way typed text does; sample data sends nothing and says so.
-    recommended.tap()
-    XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
-  }
-
-  /// Home, a chat and a task start their composers at three lines and grow them with the text, up to half the screen.
+  /// Home's composer rests at one line, a chat's and a task's at three; each grows with the text, up to half the screen.
   @MainActor
   func testComposersStartAtThreeLinesAndGrowToHalfTheScreen() {
     let long = "Look at the failing integration-tests check on #147. It times out on the fifth retry because the backoff adds up to "
       + "31 seconds and the provider gives up at 30. Cap the total delay at 25 seconds, keep the idempotency key on every attempt, "
       + "log the final failure reason with the delivery ID, and add a test for a 410 Gone response."
-    for (screen, label) in [(nil, "Message the Assistant"), ("chat", "Message"), ("task", "Guide this task")] as [(String?, String)] {
+    for (screen, label) in [(nil, "Message, or press and hold to talk"), ("chat", "Message"), ("task", "Guide this task")] as [(String?, String)] {
       let app = launch(["--ui-sample"] + (screen.map { ["--ui-screen", $0] } ?? []))
       let field = app.textViews[label].exists ? app.textViews[label] : app.textFields[label]
       XCTAssertTrue(field.waitForExistence(timeout: 10), label)
-      // Three lines of 17-point text.
-      XCTAssertGreaterThanOrEqual(field.frame.height, 60, label)
+      // One line of 17-point text on Home, as the design draws it; three elsewhere.
+      if screen == nil {
+        XCTAssertLessThan(field.frame.height, 50, label)
+      } else {
+        XCTAssertGreaterThanOrEqual(field.frame.height, 60, label)
+      }
       let empty = field.frame.height
       field.tap()
       field.typeText(long)
@@ -174,36 +151,13 @@ final class AssistantUITests: XCTestCase {
     }
   }
 
-  /// A Today to-do's Start task opens New task with the to-do written in, rather than only switching to Work.
   @MainActor
-  func testTodayToDoStartsANewTaskWithItsText() {
-    let app = launch(["--ui-sample"])
-    let today = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Today, ")).firstMatch
-    XCTAssertTrue(today.waitForExistence(timeout: 10))
-    today.tap()
-    // The row's own button, not its checkbox: its label carries the kind.
-    let todo = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Write release notes for 2.9", "To-do")).firstMatch
-    for _ in 0 ..< 4 where !todo.isHittable {
-      app.swipeUp()
-    }
-    todo.tap()
-    let start = app.buttons["Start task"]
-    XCTAssertTrue(start.waitForExistence(timeout: 3))
-    start.tap()
-    XCTAssertTrue(app.staticTexts["New task"].waitForExistence(timeout: 5))
-    let prompt = app.textViews["Prompt"].exists ? app.textViews["Prompt"] : app.textFields["Prompt"]
-    XCTAssertEqual(prompt.value as? String, "Write release notes for 2.9")
-  }
-
-  @MainActor
-  func testConnectedTodayAndConversationFromSignedRecords() {
+  func testConnectedHomeAndConversationFromSignedRecords() {
     continueAfterFailure = false
     let app = launch(["--assistant-ui-fixture", "loaded"])
-    let today = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Today, ")).firstMatch
-    XCTAssertTrue(today.waitForExistence(timeout: 10))
-    today.tap()
-    XCTAssertTrue(app.staticTexts["Prepare search improvements"].waitForExistence(timeout: 5))
-    XCTAssertFalse(app.staticTexts["Decision"].exists)
+    XCTAssertTrue(app.staticTexts["Needs you"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.staticTexts["Claude wants to run the catalog tests before pushing."].exists)
+    XCTAssertTrue(app.staticTexts["Start now"].exists || app.staticTexts["Going on"].exists)
     capture("Connected home")
     app.buttons["Chats"].firstMatch.tap()
     app.buttons["Example conversation, Fixture Mac"].tap()
@@ -216,7 +170,7 @@ final class AssistantUITests: XCTestCase {
   func testSendingFromHomeOpensTheNewConversationsReply() {
     continueAfterFailure = false
     let app = launch(["--assistant-ui-fixture", "reply"])
-    let field = app.textViews["Message the Assistant"].exists ? app.textViews["Message the Assistant"] : app.textFields["Message the Assistant"]
+    let field = homeField(app)
     XCTAssertTrue(field.waitForExistence(timeout: 10))
     field.tap()
     field.typeText("Fixture reply check.\n")
@@ -229,10 +183,18 @@ final class AssistantUITests: XCTestCase {
     let app = launch(["--assistant-ui-fixture", "empty"])
     XCTAssertTrue(app.buttons["Chats"].firstMatch.waitForExistence(timeout: 10))
     _ = XCTWaiter.wait(for: [XCTestExpectation(description: "The fixture's empty Mac data arrives")], timeout: 3)
-    for title in ["Decision", "Today", "Running", "Results", "My work"] {
+    // One Mac and nothing from it yet: its name and Connected, no headers and no zeros.
+    XCTAssertTrue(app.staticTexts["Connected"].waitForExistence(timeout: 5))
+    for title in ["Needs you", "Going on", "Done", "Start now"] {
       XCTAssertFalse(app.staticTexts[title].exists, title)
     }
     capture("Connected empty home")
+  }
+
+  @MainActor
+  private func homeField(_ app: XCUIApplication) -> XCUIElement {
+    let label = "Message, or press and hold to talk"
+    return app.textViews[label].exists ? app.textViews[label] : app.textFields[label]
   }
 
   @MainActor

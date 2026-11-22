@@ -17,16 +17,17 @@ import Testing
 
 @MainActor
 struct ShellAlertTests {
-  @Test func tappedAlertsOpenTheirQuestionOrTheirSection() {
+  /// A tapped alert lands on its Home card: a decision's or a delivered result's; a stopped task's on Home itself.
+  @Test func tappedAlertsOpenTheirCard() {
     let shell = Shell()
     shell.area = .work
     shell.drawerOpen = true
     shell.open(alert: "Q-1")
-    #expect(shell.area == .assistant && !shell.drawerOpen && shell.jump == "decision-q-1")
+    #expect(shell.area == .assistant && !shell.drawerOpen && shell.jump == "decision:q-1")
     shell.open(alert: "result-turn-1")
-    #expect(shell.jump == "section-results")
+    #expect(shell.jump == "result:turn-1")
     shell.open(alert: "stopped-task-1-1700000000000")
-    #expect(shell.jump == "section-running")
+    #expect(shell.area == .assistant && shell.jump == nil)
   }
 
   /// A page opens on top of the tab showing, so Back returns there; from Settings it opens in Work.

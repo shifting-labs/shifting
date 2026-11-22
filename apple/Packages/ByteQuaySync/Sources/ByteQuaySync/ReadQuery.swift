@@ -17,7 +17,7 @@ import Foundation
 public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
   case catalog
   case conversations
-  case assistantToday
+  case assistantHome
   case messages(conversationID: String, limit: Int)
   case pullRequests(workspaceID: String, page: Int, pageSize: Int)
   case pullRequest(workspaceID: String, number: Int)
@@ -31,14 +31,14 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
   case pullRequestReview(workspaceID: String, number: Int, expectedHead: String, page: Int, pageSize: Int)
 
   private enum Field: String, CodingKey { case kind, conversationID, limit, workspaceID, page, pageSize, number, taskID, expectedHead, path, workItemID }
-  private enum Kind: String, Codable { case catalog, conversations, assistantToday, messages, pullRequests, pullRequest, workItems, workItem, taskResults, task, pullRequestDiscussion, pullRequestFiles, pullRequestPatch, pullRequestReview }
+  private enum Kind: String, Codable { case catalog, conversations, assistantHome, messages, pullRequests, pullRequest, workItems, workItem, taskResults, task, pullRequestDiscussion, pullRequestFiles, pullRequestPatch, pullRequestReview }
 
   public init(from decoder: any Decoder) throws {
     let v = try decoder.container(keyedBy: Field.self)
     switch try v.decode(Kind.self, forKey: .kind) {
     case .catalog: self = .catalog
     case .conversations: self = .conversations
-    case .assistantToday: self = .assistantToday
+    case .assistantHome: self = .assistantHome
     case .messages: self = try .messages(conversationID: v.decode(String.self, forKey: .conversationID), limit: v.decode(Int.self, forKey: .limit))
     case .pullRequests: self = try .pullRequests(workspaceID: v.decode(String.self, forKey: .workspaceID), page: v.decode(Int.self, forKey: .page), pageSize: v.decode(Int.self, forKey: .pageSize))
     case .pullRequest: self = try .pullRequest(workspaceID: v.decode(String.self, forKey: .workspaceID), number: v.decode(Int.self, forKey: .number))
@@ -68,7 +68,7 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
     switch self {
     case .catalog: try v.encode(Kind.catalog, forKey: .kind)
     case .conversations: try v.encode(Kind.conversations, forKey: .kind)
-    case .assistantToday: try v.encode(Kind.assistantToday, forKey: .kind)
+    case .assistantHome: try v.encode(Kind.assistantHome, forKey: .kind)
     case let .messages(id, limit):
       try v.encode(Kind.messages, forKey: .kind)
       try v.encode(id, forKey: .conversationID)
@@ -128,7 +128,7 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
 
   public func validate() throws {
     switch self {
-    case .catalog, .conversations, .assistantToday: break
+    case .catalog, .conversations, .assistantHome: break
     case let .messages(id, limit):
       guard UUID(uuidString: id) != nil, (1 ... 50).contains(limit) else { throw PairingError.invalidData }
     case let .pullRequests(id, page, pageSize):

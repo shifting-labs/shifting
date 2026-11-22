@@ -115,17 +115,17 @@ import Testing
   }
 }
 
-@Test func assistantTodayIsARecipientScopedReadWithoutActionParameters() throws {
+@Test func assistantHomeIsARecipientScopedReadWithoutActionParameters() throws {
   let f = try ReadFixture()
-  let interest = try f.interest(.assistantToday)
-  #expect(try String(decoding: interest.query.encoded(), as: UTF8.self) == "{\"kind\":\"assistantToday\"}")
+  let interest = try f.interest(.assistantHome)
+  #expect(try String(decoding: interest.query.encoded(), as: UTF8.self) == "{\"kind\":\"assistantHome\"}")
   let signed = try f.phone.sign(interest: interest)
-  #expect(try signed.verifiedReadInterest(grant: f.grant, accountScope: f.scope, destinationMacID: f.mac.id, now: f.now).query == .assistantToday)
+  #expect(try signed.verifiedReadInterest(grant: f.grant, accountScope: f.scope, destinationMacID: f.mac.id, now: f.now).query == .assistantHome)
   #expect(try interest.cacheID != f.interest(.conversations).cacheID)
   #expect(try interest.cacheID != interest.query.cacheID(accountScope: f.scope, macID: UUID(), phoneID: f.phone.id))
   #expect(try interest.cacheID != interest.query.cacheID(accountScope: f.scope, macID: f.mac.id, phoneID: UUID()))
   var fields = try #require(JSONSerialization.jsonObject(with: interest.encoded()) as? [String: Any])
-  fields["query"] = ["kind": "assistantToday", "operation": "execute"]
+  fields["query"] = ["kind": "assistantHome", "operation": "execute"]
   let unknown = try JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys, .withoutEscapingSlashes])
   #expect(throws: PairingError.invalidData) { try ReadInterest.decode(unknown) }
 }

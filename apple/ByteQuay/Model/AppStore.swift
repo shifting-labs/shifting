@@ -262,9 +262,9 @@ final class AppStore {
     }
   }
 
-  func enterPreview(now: Date = .now) {
+  func enterPreview(now: Date = .now, board: SampleHome.Board? = SampleData.fixtureBoard) {
     guard !isPreview else { return }
-    adopt(SampleData.snapshots(now: now), now: now)
+    adopt(SampleData.snapshots(now: now, board: board), now: now)
     macFacts = SampleData.facts
     workItems = SampleData.workItems(now: now)
     pullRequests = SampleData.pullRequests(now: now)
@@ -325,6 +325,10 @@ final class AppStore {
 
   /// Each Mac's latest presence mark. Status is republished only when it changes, so this shows a quiet Mac is running.
   var presence: [UUID: Date] = [:]
+  /// Macs whose latest status said they were going to sleep.
+  private(set) var sleeping: Set<UUID> = []
+  /// Sample data's Mac states, since its Macs never sleep or go away on their own.
+  var previewMacStates: [UUID: MacState] = [:]
 
   func replaceConnectedSnapshots(_ snapshots: [MacSnapshot], now: Date = .now) {
     guard !isPreview else { return }
@@ -341,6 +345,7 @@ final class AppStore {
   private func adopt(_ current: [MacSnapshot], now: Date) {
     let millis = Int64(now.timeIntervalSince1970 * 1000)
     assign(\.attentionNow, Dictionary(uniqueKeysWithValues: current.map { ($0.macID, $0.snapshot.attention) }))
+    assign(\.sleeping, Set(current.filter { $0.sleepingSince != nil }.map(\.macID)))
     assign(\.macs, current.map {
       CompanionMac(id: $0.macID, name: $0.macName, accountLabel: "iCloud",
                    lastContact: max(Date(milliseconds: $0.publishedAt), presence[$0.macID] ?? .distantPast))

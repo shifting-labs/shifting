@@ -295,6 +295,23 @@ final class RemoteOutbox {
     try save(entries.filter { $0.id != id })
   }
 
+  /// Takes back a request its Mac hasn't answered: removed from iCloud if it went there, then dropped here.
+  // ponytail: a Mac that fetched it just before the removal still runs it, and this phone never reads that receipt; a Mac
+  // that is asleep or away, the only time Cancel shows, can't fetch it.
+  func withdraw(_ id: UUID, via cloud: any CompanionCloud) async throws {
+    guard let entry = entries.first(where: { $0.id == id }), entry.request.accountScope == activeScope, entry.receipt == nil, !busy.contains(id) else {
+      throw OutboxError.unavailable
+    }
+    busy.insert(id)
+    defer { busy.remove(id) }
+    let current = generation
+    if entry.delivery != .localUnsent {
+      try await cloud.removeDocument(CloudDocument.key(.remoteRequest, id: id), accountScope: entry.request.accountScope, matchingPayload: nil)
+      try check(current)
+    }
+    try save(entries.filter { $0.id != id })
+  }
+
   /// This local note never settles the receipt, releases protection, or changes delivery eligibility.
   func markReviewed(_ observed: OutboxEntry, now: Date = .now) throws {
     guard let entry = entries.first(where: { $0.id == observed.id }), entry.request.accountScope == activeScope, !busy.contains(entry.id),

@@ -111,7 +111,7 @@ struct PullRequestList: View {
               .task(id: search.rows.count) { await search.loadMore() }
           }
         }
-        .padding(.top, 8).padding(.bottom, 120)
+        .padding(.top, 8).padding(.bottom, 24)
       }
       .scrollDismissesKeyboard(.interactively)
       .refreshable { await load(force: true) }

@@ -14,7 +14,7 @@
 import SwiftUI
 import UIKit
 
-/// The app: Assistant, Work and Settings under a floating tab bar, with the drawer and every overlay above them.
+/// The app: Assistant, Work and Settings, each with the areas as tabs in its header, and the drawer and every overlay above them.
 struct RootView: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
@@ -22,6 +22,7 @@ struct RootView: View {
   @State private var shell = Shell()
   @State private var overlays = Overlays()
   @State private var talk = Talk()
+  @State private var memory = HomeMemory()
   /// Tabs opened so far; one is built on its first visit and kept from then on.
   @State private var visited: Set<Area> = []
   var background: CompanionBackgroundRefresh?
@@ -35,7 +36,7 @@ struct RootView: View {
         ZStack {
           tab(.assistant) {
             NavigationStack(path: $shell.assistantPath) {
-              AssistantHome().inTab().navigationDestination(for: ChatRoute.self) { ConversationView(route: $0).inTab() }
+              HomeRoot().inTab().navigationDestination(for: ChatRoute.self) { ConversationView(route: $0).inTab() }
                 .modifier(DetailPages())
             }
           }
@@ -59,23 +60,16 @@ struct RootView: View {
           }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        if shell.showsTabBar {
-          FloatingTabBar()
-            .padding(.bottom, 24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            .ignoresSafeArea(.container, edges: .bottom)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-        }
         if shell.drawerOpen {
           ChatsDrawer().transition(.identity)
         }
       }
-      .animation(.easeOut(duration: 0.14), value: shell.showsTabBar)
       .background(BQ.page)
     }
     .environment(shell)
     .environment(overlays)
     .environment(talk)
+    .environment(memory)
     // A tapped link to a pull request in a repository a Mac knows opens on this iPhone; any other link opens in the browser.
     .environment(\.openURL, OpenURLAction { url in
       guard let pull = pullRequest(at: url) else { return .systemAction }
@@ -87,6 +81,7 @@ struct RootView: View {
     .onChange(of: "\(store.isPreview)-\(sync.navigationID)") {
       self.shell = Shell()
       overlays = Overlays()
+      memory = HomeMemory()
       talk.end()
     }
     .background(TapOutsideEndsEditing())
@@ -102,7 +97,10 @@ struct RootView: View {
       }
     }
     #if DEBUG
-    .onAppear { UIScreenState.apply(to: shell, talk: talk) }
+    .onAppear {
+      UIScreenState.apply(to: shell, talk: talk)
+      HomeFixture.apply(memory: memory, store: store, shell: shell)
+    }
     #endif
     .task(id: scenePhase == .active && !store.isPreview) {
       guard scenePhase == .active, !store.isPreview else { return }
@@ -250,7 +248,6 @@ extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
         let routes: [String: SettingsRoute] = ["mac": .mac(SampleData.studio), "pair": .pair, "notifications": .notifications, "recent": .recent,
                                                "icloud": .icloud, "requests": .requests, "account": .account(.gitlab), "voice": .voice]
         shell.settingsPath = NavigationPath([routes[requested ?? ""] ?? .pair])
-      case let section? where section.hasPrefix("section-"): shell.jump = section
       default: break
       }
     }

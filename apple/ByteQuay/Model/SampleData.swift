@@ -74,8 +74,30 @@ enum SampleData {
 
   // MARK: Snapshots
 
-  static func snapshots(now: Date) -> [MacSnapshot] {
+  /// A design board the UI fixtures draw instead of the usual sample: its Macs with no tasks of their own, and its Home reads.
+  nonisolated(unsafe) static var fixtureBoard: SampleHome.Board?
+
+  private static func boardMacs(_ board: SampleHome.Board) -> [(UUID, String)] {
+    [.stressA, .stressB].contains(board) ? [(studio, SampleHome.studioName), (travel, SampleHome.travelName)] : [(studio, SampleHome.studioName)]
+  }
+
+  private static func homeReads(_ board: SampleHome.Board, now: Date) -> [(ReadAddress, ReadData)] {
+    boardMacs(board).compactMap { mac, _ in
+      guard let data = try? JSONSerialization.data(withJSONObject: SampleHome.home(board, travel: mac == travel, now: now)),
+            let value = try? ReadData.decode(data, query: .assistantHome) else { return nil }
+      return (ReadAddress(macID: mac, query: .assistantHome), value)
+    }
+  }
+
+  static func snapshots(now: Date, board: SampleHome.Board? = fixtureBoard) -> [MacSnapshot] {
     let millis = ms(now)
+    if let board {
+      return boardMacs(board).compactMap { mac, name in
+        guard let projection = try? SnapshotProjection(tasks: [], truncated: false) else { return nil }
+        return try? MacSnapshot(source: SourceRevision(epoch: mac, revision: 0), macID: mac, accountScope: scope, macName: name, publishedAt: millis,
+                                expiresAt: millis + 8 * 86_400_000, snapshot: projection)
+      }
+    }
     let finished = [id(4): at(8, 53, now: now), id(5): at(7, 40, now: now)]
     return [(studio, "Studio Mac"), (travel, "Travel Mac")].compactMap { mac, name in
       let rows = tasks.filter { $0.mac == mac }.compactMap { task in
@@ -118,13 +140,16 @@ enum SampleData {
   // MARK: Reads
 
   /// Every read the sample Macs answer, decoded and checked like a Mac's.
-  static func reads(now: Date) -> [(ReadAddress, ReadData)] {
+  static func reads(now: Date, board: SampleHome.Board? = fixtureBoard) -> [(ReadAddress, ReadData)] {
     var reads: [(ReadAddress, [String: Any])] = []
     for task in tasks where task.kind != .review {
       reads.append((ReadAddress(macID: task.mac, query: .task(workspaceID: task.workspace, taskID: task.id)), taskDetail(task, now: now)))
     }
-    reads.append((ReadAddress(macID: studio, query: .assistantToday), today(now: now)))
-    reads.append((ReadAddress(macID: travel, query: .assistantToday), emptyToday(now: now)))
+    if let board {
+      return homeReads(board, now: now)
+    }
+    reads.append((ReadAddress(macID: studio, query: .assistantHome), SampleHome.home(.busy, travel: false, now: now)))
+    reads.append((ReadAddress(macID: travel, query: .assistantHome), SampleHome.home(.first, travel: true, now: now)))
     for (mac, chats) in Dictionary(grouping: chats(now: now), by: \.mac) {
       reads.append((ReadAddress(macID: mac, query: .conversations), [
         "version": 1, "generatedAt": ms(now), "truncated": false,
@@ -239,37 +264,6 @@ enum SampleData {
     result["summary"] = summary
     result["suggestions"] = suggestions
     return result
-  }
-
-  private static func today(now: Date) -> [String: Any] {
-    func item(_ number: Int, _ title: String, reason: String, done: Bool, reference: [String: Any]?) -> [String: Any] {
-      ["id": "today-\(number)", "title": title, "action": "", "reason": reason, "status": done ? "done" : "open", "doneText": NSNull(),
-       "reference": reference ?? NSNull(), "truncated": false]
-    }
-    func pull(_ number: Int, _ title: String) -> [String: Any] {
-      ["kind": "pullRequest", "workspaceID": "app", "hostingAccountID": 1, "hostingRepositoryID": 1, "taskID": NSNull(), "workItemID": NSNull(), "number": number,
-       "title": title, "state": "OPEN"]
-    }
-    return [
-      "version": 1, "generatedAt": ms(now), "day": day(now), "state": "READY", "enabled": true, "agendaGeneratedAt": ms(at(8, 0, now: now)),
-      "summary": NSNull(), "failure": NSNull(), "attention": [], "truncated": false,
-      "items": [
-        item(1, "Review sample/app #142", reason: "Requested by riley", done: false,
-             reference: pull(142, "Cache tax rates per region so the cart stops calling the rates service on every update")),
-        item(2, "Answer the migration guide question", reason: "Studio Mac", done: false, reference: reference(kind: "task", taskID: id(3))),
-        item(3, "Merge sample/app #145", reason: "Approved by jules", done: true, reference: pull(145, "Show the order number on the receipt page")),
-        item(4, "Finish the webhook retry task", reason: "Running · 12 min", done: false, reference: reference(kind: "task", taskID: id(1))),
-        item(5, "Triage sample/mobile #31", reason: "Crash on first launch", done: true,
-             reference: ["kind": "workItem", "workspaceID": "mobile", "hostingAccountID": NSNull(), "hostingRepositoryID": NSNull(), "taskID": NSNull(),
-                         "workItemID": "item-31", "number": NSNull(), "title": "Crash when the order list is empty on first launch", "state": NSNull()]),
-        item(6, "Write release notes for 2.9", reason: "sample/docs", done: false, reference: nil),
-      ],
-    ]
-  }
-
-  private static func emptyToday(now: Date) -> [String: Any] {
-    ["version": 1, "generatedAt": ms(now), "day": day(now), "state": "READY", "enabled": true, "agendaGeneratedAt": NSNull(), "summary": NSNull(),
-     "failure": NSNull(), "items": [], "attention": [], "truncated": false]
   }
 
   static func day(_ date: Date) -> String {

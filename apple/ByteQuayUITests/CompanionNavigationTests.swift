@@ -21,7 +21,8 @@ final class CompanionNavigationTests: XCTestCase {
     app.launch()
     for (tab, title) in [("assistant", "Assistant"), ("work", "Work"), ("settings", "Settings")] {
       app.buttons["tab-\(tab)"].tap()
-      XCTAssertTrue(app.staticTexts[title].firstMatch.waitForExistence(timeout: 5))
+      // The areas are tabs at the top; the one showing is selected.
+      XCTAssertTrue(app.buttons["tab-\(tab)"].waitForExistence(timeout: 5) && app.buttons["tab-\(tab)"].isSelected, title)
       capture("\(title) · Dark default")
     }
   }
@@ -36,13 +37,14 @@ final class CompanionNavigationTests: XCTestCase {
     reveal(app.buttons["Explore with sample data"], in: app)
     app.buttons["Explore with sample data"].tap()
     // Sample data starts a fresh shell on the Assistant home.
-    XCTAssertTrue(app.staticTexts["Decision"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["Needs you"].waitForExistence(timeout: 5))
     app.buttons["tab-work"].tap()
     XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pull requests")).firstMatch.waitForExistence(timeout: 5))
     capture("Work")
 
     app.buttons["tab-settings"].tap()
-    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Studio Mac")).firstMatch.tap()
+    // Settings' row, not Home's Mac button in the area kept behind it.
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Studio Mac")).allElementsBoundByIndex.first { $0.isHittable }?.tap()
     XCTAssertTrue(app.staticTexts["Payments"].waitForExistence(timeout: 5))
     capture("Mac")
     app.buttons["Back"].firstMatch.tap()
@@ -71,7 +73,7 @@ final class CompanionNavigationTests: XCTestCase {
     app.buttons["Back"].firstMatch.tap()
     reveal(app.buttons["Explore with sample data"], in: app)
     app.buttons["Explore with sample data"].tap()
-    XCTAssertTrue(app.staticTexts["Decision"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["Needs you"].waitForExistence(timeout: 5))
     app.buttons["tab-settings"].tap()
     reveal(app.buttons["settingsCloud"], in: app)
     app.buttons["settingsCloud"].tap()
@@ -96,10 +98,8 @@ final class CompanionNavigationTests: XCTestCase {
 
   @MainActor
   private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
-    // The floating tab bar covers the bottom rows, so a row counts once it is above it.
-    let bar = app.descendants(matching: .any)["tabBar"]
     for _ in 0 ..< 8 {
-      if element.exists, element.isHittable, !bar.exists || element.frame.maxY <= bar.frame.minY {
+      if element.exists, element.isHittable {
         return
       }
       app.swipeUp()

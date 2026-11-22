@@ -38,7 +38,7 @@ ByteQuay is a free, open-source Mac app for pull requests and coding agents.
 Pair this iPhone with ByteQuay on your Macs, then:
 
 • Talk to the Assistant on any of your Macs, typing or holding to talk
-• See decisions, today's plan, running tasks, and results on one page
+• See what needs you, what's running, what got done and what to start next
 • Answer an agent's question or approve a command from a notification
 • Start, guide, follow up on, or stop tasks
 • Read pull requests with their checks, discussion, and diffs
@@ -77,9 +77,11 @@ requests, and settings.
 With a real Mac, the phone pairs using a six-digit code shown on the Mac, then
 both use the user's own private iCloud database (CloudKit). Pull requests load
 from GitHub or GitLab with a personal access token the user adds in Settings;
-it stays in the Keychain. Notifications name only the Mac and the kind, such as
-"Travel Mac · Approval". The microphone and speech recognition are used only
-for on-device dictation while the user holds the talk button; dictated text
+it stays in the Keychain. Notifications carry only the Mac and the kind, such as
+"Travel Mac · Approval"; on an unlocked phone a notification service extension
+adds what happened, read from the Mac's signed status in the user's iCloud.
+The microphone and speech recognition are used only
+for on-device dictation while the user holds the message to talk; dictated text
 sends after a 3-second countdown the user can cancel or edit.
 
 ## App Privacy

@@ -41,7 +41,8 @@ final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
     super.init()
     #if DEBUG
       // Screenshots and design comparisons start in "Explore with sample data".
-      if ProcessInfo.processInfo.arguments.contains("--ui-sample") {
+      SampleData.fixtureBoard = HomeFixture.board ?? (HomeFixture.catalog != nil ? .first : nil)
+      if ProcessInfo.processInfo.arguments.contains("--ui-sample") || SampleData.fixtureBoard != nil {
         sync.enterSample(store: store)
       }
     #endif

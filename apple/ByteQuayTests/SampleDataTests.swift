@@ -26,7 +26,7 @@ struct SampleDataTests {
       #expect(try SampleData.snapshots(now: #require(Calendar.current.date(bySettingHour: hour, minute: 28, second: 0, of: now))).count == 2)
     }
     let reads = SampleData.reads(now: now)
-    // Six task reads, two Today reads, two conversation lists and six chats.
+    // Six task reads, two Home reads, two conversation lists and six chats.
     #expect(reads.count == 6 + 2 + 2 + 6)
   }
 
@@ -43,9 +43,14 @@ struct SampleDataTests {
     #expect(feed.results.map(\.subject.repository) == ["sample/app", "sample/engine"])
     #expect(feed.results.map { $0.facts.map(\.text) } == [["Ready", "2 turns", "48 min", "#148 Freeze the clock in the date picker test"], ["Ready", "1 turn", "1 h"]])
     #expect(feed.results.first?.line == "Ready · 2 turns · #148 Freeze the clock in the date picker test")
-    #expect(feed.today.map { "\($0.done)/\($0.items.count)" } == "2/6")
+    // The busy morning from the design on Studio Mac, with each sample Mac's pending decision answered from its status.
+    let home = feed.home(memory: HomeMemory())
+    #expect(home.needs.map(\.card.kind) == [.approval, .approval, .approval, .question, .question, .stuck])
+    #expect(home.needs.first?.card.verdict == "Claude wants to run the catalog tests before pushing.")
+    #expect(home.rows.count == 3 && home.results.count == 1 && home.focus?.value.kind == "Re-review")
+    #expect(home.picksDone == 1 && home.picksTotal == 5 && home.waiting == 6)
     sync.exitSample(store: store)
-    #expect(store.macs.isEmpty && Feed(store: store, sync: sync, now: now).today == nil)
+    #expect(store.macs.isEmpty && Feed(store: store, sync: sync, now: now).home(memory: HomeMemory()).needs.isEmpty)
   }
 
   /// A Today row or a link opens its pull request even when no list on this iPhone has it; only an unknown repository has nowhere

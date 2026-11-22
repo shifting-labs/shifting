@@ -194,11 +194,17 @@ private func fixture(replacing old: String = "", with new: String = "") throws -
   for commits in [[range[0], range[0]], ["main"], Array(repeating: range[0], count: 251)] {
     #expect(throws: RequestError.invalidField("commits")) { try request(.startReview(target: target, commits: commits)) }
   }
-  let tick = try request(.markToday(day: "2027-01-15", item: "pr:sample/app#142", done: true))
-  #expect(try RemoteRequest.decode(tick.encoded()).operation == .markToday(day: "2027-01-15", item: "pr:sample/app#142", done: true))
-  #expect(tick.operation.maximumLifetime == 300)
-  #expect(throws: RequestError.invalidField("day")) { try request(.markToday(day: "today", item: "pr:sample/app#142", done: true)) }
-  #expect(throws: RequestError.invalidField("item")) { try request(.markToday(day: "2027-01-15", item: "two words", done: true)) }
+  let tap = try request(.homeAction(card: "decision:0b7e9a52-6d4c-4b8e-9a51-2f0c6e1d3a77", option: "allowOnce"))
+  #expect(try RemoteRequest.decode(tap.encoded()).operation == .homeAction(card: "decision:0b7e9a52-6d4c-4b8e-9a51-2f0c6e1d3a77", option: "allowOnce"))
+  #expect(try String(decoding: JSONEncoder().encode(tap.operation), as: UTF8.self).contains("\"undo\":false"))
+  #expect(tap.operation.maximumLifetime == 86400)
+  let reply = try request(.homeAction(card: "notice:replies-1", option: "post", text: "Yes, I'll read it from storage.retry.max.", undo: false))
+  #expect(try RemoteRequest.decode(reply.encoded()).operation == .homeAction(card: "notice:replies-1", option: "post", text: "Yes, I'll read it from storage.retry.max."))
+  #expect(try RemoteRequest.decode(request(.homeAction(card: "pick:pr:owner/repo#41", option: "done", undo: true)).encoded()).operation
+    == .homeAction(card: "pick:pr:owner/repo#41", option: "done", undo: true))
+  #expect(throws: RequestError.invalidField("card")) { try request(.homeAction(card: "two words", option: "done")) }
+  #expect(throws: RequestError.invalidField("option")) { try request(.homeAction(card: "pick:1", option: "do it")) }
+  #expect(throws: RequestError.invalidField("text")) { try request(.homeAction(card: "pick:1", option: "answer", text: " ")) }
   let key = P256.KeyAgreement.PrivateKey().publicKey.derRepresentation.base64EncodedString()
   let share = try request(.shareSignIn(publicKey: key, provider: "GITLAB"))
   #expect(try RemoteRequest.decode(share.encoded()).operation == .shareSignIn(publicKey: key, provider: "GITLAB"))

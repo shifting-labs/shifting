@@ -175,16 +175,17 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
   case stop(target: ExecutionTarget)
   case steer(target: ExecutionTarget, text: String)
   case replyToDecision(decisionID: String, taskID: String, turnID: String, sourceDeadline: Int64, answer: DecisionAnswer)
-  /// Ticks off one of the Mac's Today items, or clears the tick; `day` is the agenda day the phone showed, as `yyyy-MM-dd`.
-  case markToday(day: String, item: String, done: Bool)
+  /// Runs one of the options a Mac offered on its Assistant Home: a card's, a row's, the focus card's or the recap's. The Mac
+  /// checks the option is still offered; `text` is the user's words (an edited draft reply, an answer); `undo` reverses it.
+  case homeAction(card: String, option: String, text: String? = nil, undo: Bool = false)
   /// Asks the Mac for its sign-ins on one host, `GITHUB` or `GITLAB`, sealed to this one-time key (base64 X.509 DER); see ``SignIn``.
   case shareSignIn(publicKey: String, provider: String)
 
   private enum CodingKeys: String, CodingKey {
-    case kind, conversationID, text, context, workspaceID, prompt, action, target, decisionID, taskID, turnID, sourceDeadline, answer, expectedTaskVersion, workItemID, expectedRevision, source, commits, day, item, done, publicKey, provider
+    case kind, conversationID, text, context, workspaceID, prompt, action, target, decisionID, taskID, turnID, sourceDeadline, answer, expectedTaskVersion, workItemID, expectedRevision, source, commits, card, option, undo, publicKey, provider
   }
 
-  private enum Kind: String, Codable { case assistantMessage, startTask, startWorkItem, continueTask, startReview, stop, steer, replyToDecision, markToday, shareSignIn }
+  private enum Kind: String, Codable { case assistantMessage, startTask, startWorkItem, continueTask, startReview, stop, steer, replyToDecision, homeAction, shareSignIn }
 
   public init(from decoder: any Decoder) throws {
     let v = try decoder.container(keyedBy: CodingKeys.self)
@@ -209,8 +210,9 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
     case .replyToDecision:
       self = try .replyToDecision(decisionID: v.decode(String.self, forKey: .decisionID), taskID: v.decode(String.self, forKey: .taskID), turnID: v.decode(String.self, forKey: .turnID),
                                   sourceDeadline: v.decode(Int64.self, forKey: .sourceDeadline), answer: v.decode(DecisionAnswer.self, forKey: .answer))
-    case .markToday:
-      self = try .markToday(day: v.decode(String.self, forKey: .day), item: v.decode(String.self, forKey: .item), done: v.decode(Bool.self, forKey: .done))
+    case .homeAction:
+      self = try .homeAction(card: v.decode(String.self, forKey: .card), option: v.decode(String.self, forKey: .option),
+                             text: v.decodeIfPresent(String.self, forKey: .text), undo: v.decode(Bool.self, forKey: .undo))
     case .shareSignIn:
       self = try .shareSignIn(publicKey: v.decode(String.self, forKey: .publicKey), provider: v.decode(String.self, forKey: .provider))
     }
@@ -259,11 +261,12 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       try v.encode(turnID, forKey: .turnID)
       try v.encode(sourceDeadline, forKey: .sourceDeadline)
       try v.encode(answer, forKey: .answer)
-    case let .markToday(day, item, done):
-      try v.encode(Kind.markToday, forKey: .kind)
-      try v.encode(day, forKey: .day)
-      try v.encode(item, forKey: .item)
-      try v.encode(done, forKey: .done)
+    case let .homeAction(card, option, text, undo):
+      try v.encode(Kind.homeAction, forKey: .kind)
+      try v.encode(card, forKey: .card)
+      try v.encode(option, forKey: .option)
+      try v.encodeIfPresent(text, forKey: .text)
+      try v.encode(undo, forKey: .undo)
     case let .shareSignIn(publicKey, provider):
       try v.encode(Kind.shareSignIn, forKey: .kind)
       try v.encode(publicKey, forKey: .publicKey)
@@ -273,8 +276,9 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
 
   public var maximumLifetime: TimeInterval {
     switch self {
-    case .assistantMessage, .startTask: 24 * 60 * 60
-    case .startWorkItem, .continueTask, .startReview, .stop, .steer, .replyToDecision, .markToday, .shareSignIn: 5 * 60
+    // A Home answer waits on the phone while its Mac sleeps; the Mac still refuses one its card no longer offers.
+    case .assistantMessage, .startTask, .homeAction: 24 * 60 * 60
+    case .startWorkItem, .continueTask, .startReview, .stop, .steer, .replyToDecision, .shareSignIn: 5 * 60
     }
   }
 
@@ -319,9 +323,12 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       else {
         throw RequestError.invalidExpiry
       }
-    case let .markToday(day, item, _):
-      guard day.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil else { throw RequestError.invalidField("day") }
-      try validateID(item, field: "item")
+    case let .homeAction(card, option, text, _):
+      try validateID(card, field: "card")
+      guard option.range(of: "^[A-Za-z0-9_.:-]{1,64}$", options: .regularExpression) != nil else { throw RequestError.invalidField("option") }
+      if let text {
+        try validateText(text, field: "text")
+      }
     case let .shareSignIn(publicKey, provider):
       guard publicKey.utf8.count <= 256, let der = Data(base64Encoded: publicKey),
             (try? P256.KeyAgreement.PublicKey(derRepresentation: der)) != nil else { throw RequestError.invalidField("publicKey") }

@@ -16,7 +16,7 @@ import Foundation
 
 /// Cached display values never grant action authority. Their signed outer projection supplies Mac and account identity.
 enum ReadData: Equatable, Sendable {
-  case assistantToday(ReadAssistantToday)
+  case assistantHome(ReadAssistantHome)
   case catalog(ReadCatalog)
   case conversations(ReadConversations)
   case messages(ReadMessages)
@@ -36,10 +36,10 @@ enum ReadData: Equatable, Sendable {
     try query.validate()
     let decoder = JSONDecoder()
     switch query {
-    case .assistantToday:
-      let value = try decoder.decode(ReadAssistantToday.self, from: data)
+    case .assistantHome:
+      let value = try decoder.decode(ReadAssistantHome.self, from: data)
       try value.validate()
-      return .assistantToday(value)
+      return .assistantHome(value)
     case .catalog:
       let value = try decoder.decode(ReadCatalog.self, from: data)
       try value.validate()

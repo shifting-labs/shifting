@@ -100,7 +100,7 @@ struct IssueList: View {
               .task(id: search.rows.count) { await search.loadMore() }
           }
         }
-        .padding(.top, 8).padding(.bottom, 120)
+        .padding(.top, 8).padding(.bottom, 24)
       }
       .scrollDismissesKeyboard(.interactively)
       .refreshable {
@@ -370,7 +370,6 @@ struct IssueScreen: View {
     }
     .background(BQ.page)
     .toolbar(.hidden, for: .navigationBar)
-    .hidesTabBar()
     .overlay(alignment: .bottom) {
       if let detail, detail.startAvailability == .available {
         Button { overlays.sheet { StartTaskSheet(start: .workItem(route), title: detail.title, repository: summary?.repository ?? "", mac: mac) } } label: {
@@ -506,7 +505,6 @@ struct HostIssueScreen: View {
     }
     .background(BQ.page)
     .toolbar(.hidden, for: .navigationBar)
-    .hidesTabBar()
     .overlay(alignment: .bottom) {
       if let detail {
         HStack(spacing: 8) {

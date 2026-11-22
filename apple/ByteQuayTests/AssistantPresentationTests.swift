@@ -34,23 +34,41 @@ struct AssistantPresentationTests {
     }
   }
 
-  @Test func todayReadsAuthoritativeStatesAndBoundedReferences() throws {
-    let data = Data(today.utf8)
-    guard case let .assistantToday(value) = try ReadData.decode(data, query: .assistantToday) else { Issue.record("Expected Today"); return }
-    #expect(value.items.first?.status == "dismissed")
-    #expect(value.items.first?.reference?.workItemID == "work-1")
-    #expect(value.attention.first?.state == "ANSWER_REQUIRED")
-    #expect(value.attention.first?.reference?.taskID == taskID)
-    #expect(value.truncated)
+  @Test func homeReadsEveryPartOfTheDesign() throws {
+    for board in SampleHome.Board.allCases {
+      let data = try JSONSerialization.data(withJSONObject: SampleHome.home(board, travel: false, now: Date(timeIntervalSince1970: 2_000_000_000)))
+      guard case let .assistantHome(value) = try ReadData.decode(data, query: .assistantHome) else { Issue.record("Expected Home"); return }
+      if board == .busy {
+        #expect(value.cards.map(\.kind) == [.approval, .approval, .question, .stuck, .delivered])
+        #expect(value.cards[0].options.map(\.label) == ["Allow once", "Allow for this task", "Deny"])
+        #expect(value.cards[0].options[1].undoable && !value.cards[0].options[0].undoable)
+        #expect(value.cards[1].facts.map(\.tone) == [.risk, .neutral])
+        #expect(value.rows.count == 3 && value.focus?.kind == "Re-review" && value.picks.last?.upNext == true)
+        #expect(value.picksDone == 1 && value.picksTotal == 5 && value.doneToday == 2)
+      }
+    }
   }
 
-  @Test func rejectsMalformedReferenceScopeAndUnboundedCards() throws {
-    #expect(throws: (any Error).self) { try ReadData.decode(Data(today.replacingOccurrences(of: "\"hostingRepositoryID\":2", with: "\"hostingRepositoryID\":null").utf8), query: .assistantToday) }
-    #expect(throws: (any Error).self) { try ReadData.decode(Data(today.replacingOccurrences(of: "ANSWER_REQUIRED", with: "invented").utf8), query: .assistantToday) }
-    var object = try #require(JSONSerialization.jsonObject(with: Data(today.utf8)) as? [String: Any])
-    let items = try #require(object["items"] as? [[String: Any]])
-    object["items"] = (0 ..< 21).map { index in var item = items[0]; item["id"] = "work-\(index)"; return item }
-    #expect(throws: (any Error).self) { try ReadData.decode(JSONSerialization.data(withJSONObject: object), query: .assistantToday) }
+  @Test func homeRejectsUnboundedOrUnknownParts() throws {
+    var object = SampleHome.home(.busy, travel: false, now: Date(timeIntervalSince1970: 2_000_000_000))
+    func decode(_ change: (inout [String: Any]) -> Void) throws {
+      var copy = object
+      change(&copy)
+      _ = try ReadData.decode(JSONSerialization.data(withJSONObject: copy), query: .assistantHome)
+    }
+    #expect(throws: Never.self) { try decode { _ in } }
+    var cards = try #require(object["cards"] as? [[String: Any]])
+    #expect(throws: (any Error).self) { try decode { $0["cards"] = [cards[0].merging(["kind": "invented"]) { $1 }] } }
+    let options = try #require(cards[0]["options"] as? [[String: Any]])
+    #expect(throws: (any Error).self) { try decode { $0["cards"] = [cards[0].merging(["options": options + [options[0].merging(["id": "option.9"]) { $1 }]]) { $1 }] } }
+    #expect(throws: (any Error).self) { try decode { $0["cards"] = [cards[0].merging(["options": [options[0].merging(["id": "two words"]) { $1 }]]) { $1 }] } }
+    let facts = try #require(cards[1]["facts"] as? [[String: Any]])
+    #expect(throws: (any Error).self) { try decode { $0["cards"] = [cards[1].merging(["facts": facts + facts]) { $1 }] } }
+    #expect(throws: (any Error).self) { try decode { $0["picksDone"] = 6 } }
+    #expect(throws: (any Error).self) { try decode { $0["cards"] = [cards[0], cards[0]] } }
+    cards[0]["verdict"] = String(repeating: "v", count: 401)
+    object["cards"] = cards
+    #expect(throws: (any Error).self) { try decode { _ in } }
   }
 
   @Test func messagesKeepProposalResultFailureAndOriginalOrder() throws {
@@ -70,14 +88,6 @@ struct AssistantPresentationTests {
 
   private var taskID: String {
     "00000000-0000-4000-8000-000000000001"
-  }
-
-  private var today: String {
-    """
-    {"version":1,"generatedAt":2000000000000,"day":"2033-05-18","state":"READY","enabled":true,"agendaGeneratedAt":2000000000000,"summary":"Stored agenda","failure":null,"truncated":true,
-     "items":[{"id":"work:work-1","title":"Plan","action":"Review","reason":"Stored reason","status":"dismissed","doneText":null,"truncated":false,"reference":{"kind":"workItem","workspaceID":"workspace","hostingAccountID":1,"hostingRepositoryID":2,"workItemID":"work-1","title":"Plan"}}],
-     "attention":[{"id":"question:1","title":"Question","message":"Choose a scope","state":"ANSWER_REQUIRED","occurredAt":2000000000000,"expiresAt":2000000300000,"truncated":false,"reference":{"kind":"task","workspaceID":"workspace","hostingAccountID":1,"hostingRepositoryID":2,"taskID":"\(taskID)","title":"Task"}}]}
-    """
   }
 
   /// The composer's "@" follows the Mac: shortcuts when empty, then commands, the Mac's repositories, and @contribute's focus.

@@ -38,7 +38,7 @@ private struct InTab: ViewModifier {
   }
 }
 
-/// Which area is showing, the drawer, and whether the floating tab bar has room.
+/// Which area is showing, the drawer, and what each area's stack has open.
 @MainActor @Observable
 final class Shell {
   var area = Area.assistant
@@ -56,10 +56,8 @@ final class Shell {
   var pullRequestOrigins: [String: String] = [:]
   /// The Assistant composer's "@" shortcuts panel, which its @ button opens; a pick, the button again or a tap elsewhere closes it.
   var shortcutsOpen = false
-  /// A home section or card to scroll to, such as `section-decision` or `decision-‹id›`; the home clears it once there.
+  /// A Home card to scroll to and light up, such as `decision:‹id›`; Home clears it once there.
   var jump: String?
-  /// Detail screens with their own bottom bar, such as a pull request's actions.
-  private(set) var barOwners = 0
   /// A result just dismissed, which stays as "Dismissed · Undo" for five seconds.
   var undo: Undo? {
     didSet {
@@ -103,16 +101,13 @@ final class Shell {
     }
   }
 
-  /// A tapped alert: the Assistant home at its question's card, or at Results or Running for a result or a stopped task.
+  /// A tapped alert: the Assistant home at its card, a decision's or a delivered result's; a stopped task's opens Home itself.
   func open(alert: String) {
     area = .assistant
     drawerOpen = false
     assistantPath = NavigationPath()
-    jump = alert.hasPrefix("result-") ? "section-results" : alert.hasPrefix("stopped-") ? "section-running" : "decision-\(alert.lowercased())"
-  }
-
-  var showsTabBar: Bool {
-    !keyboardVisible && !drawerOpen && barOwners == 0
+    let id = alert.lowercased()
+    jump = id.hasPrefix("stopped-") ? nil : id.hasPrefix("result-") ? "result:\(id.dropFirst("result-".count))" : "decision:\(id)"
   }
 
   func select(_ next: Area) {
@@ -125,14 +120,6 @@ final class Shell {
     }
     area = next
     drawerOpen = false
-  }
-
-  func claimBar() {
-    barOwners += 1
-  }
-
-  func releaseBar() {
-    barOwners = max(0, barOwners - 1)
   }
 }
 
@@ -167,84 +154,63 @@ struct ChatRoute: Hashable, Identifiable {
   }
 }
 
-extension View {
-  /// For a screen with its own bottom bar: the floating tab bar steps aside while it shows.
-  func hidesTabBar() -> some View {
-    modifier(HidesTabBar())
-  }
-}
-
-private struct HidesTabBar: ViewModifier {
-  @Environment(Shell.self) private var shell
-  @Environment(\.isShownTab) private var shown
-  @State private var claimed = false
-
-  /// A screen in a hidden tab gives the bar back, so the tab showing can have it.
-  func body(content: Content) -> some View {
-    content
-      .onAppear { claim(shown) }
-      .onDisappear { claim(false) }
-      .onChange(of: shown) { _, now in claim(now) }
-  }
-
-  private func claim(_ wanted: Bool) {
-    guard wanted != claimed else { return }
-    claimed = wanted
-    if wanted {
-      shell.claimBar()
-    } else {
-      shell.releaseBar()
-    }
-  }
-}
-
-/// The floating capsule: Assistant · Work · Settings, with the pending decisions on Assistant.
-struct FloatingTabBar: View {
-  @Environment(Shell.self) private var shell
-  @Environment(AppStore.self) private var store
-
-  /// Counted here, so a new decision redraws only the bar.
-  private var decisions: Int {
-    let now = Date.now
-    return store.attentionNow.values.reduce(0) { $0 + $1.count { Feed.isPending($0, now: now) } }
-  }
+/// The header's three areas as a segmented control between a leading and a trailing round button, as every area's home shows it.
+struct TopBar<Leading: View, Trailing: View>: View {
+  let area: Area
+  @ViewBuilder var leading: Leading
+  @ViewBuilder var trailing: Trailing
 
   var body: some View {
-    HStack(spacing: 0) {
-      tab(.assistant, "Assistant", "message-circle")
-      tab(.work, "Work", "layers")
-      tab(.settings, "Settings", "settings")
+    HStack(spacing: 8) {
+      // The design's round buttons are 44 points inside a half-point border, so 45 across.
+      leading.padding(0.5).frame(minWidth: 45, alignment: .leading)
+      AreaTabs(area: area).frame(maxWidth: .infinity)
+      trailing.padding(0.5).frame(minWidth: 45, alignment: .trailing)
     }
-    .padding(4)
-    .frame(height: 62)
-    .glass(in: Capsule())
-    .padding(.horizontal, 16)
+    .padding(.horizontal, 12).padding(.top, -BQ.headerLift).padding(.bottom, 4)
+  }
+}
+
+/// Assistant · Work · Settings: the selected one on a raised pill.
+struct AreaTabs: View {
+  @Environment(Shell.self) private var shell
+  @Environment(\.isShownTab) private var shown
+  let area: Area
+
+  var body: some View {
+    HStack(spacing: 2) {
+      tab(.assistant, "Assistant")
+      tab(.work, "Work")
+      tab(.settings, "Settings")
+    }
+    .padding(3)
+    .frame(maxWidth: 264, minHeight: 40)
+    .background(BQ.pill, in: Capsule())
+    // Three areas share 264 points; past this size their names would no longer fit.
+    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     .accessibilityElement(children: .contain)
-    .accessibilityIdentifier("tabBar")
+    .accessibilityLabel("Areas")
+    .accessibilityIdentifier(shown ? "tabBar" : "")
+    // Each area kept alive behind the one showing has its own copy, which must not answer for it.
+    .accessibilityHidden(!shown)
   }
 
-  private func tab(_ area: Area, _ title: String, _ icon: String) -> some View {
-    let selected = shell.area == area
-    return Button { shell.select(area) } label: {
-      VStack(spacing: 2) {
-        DesignIcon(icon, size: 22)
-        Text(title).font(.system(size: 11, weight: .semibold)).lineLimit(1)
-      }
-      .foregroundStyle(selected ? BQ.brandText : BQ.fg)
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .background(selected ? BQ.pill : .clear, in: RoundedRectangle(cornerRadius: 27))
-      .overlay(alignment: .top) {
-        if area == .assistant, decisions > 0 {
-          Text(String(decisions)).font(.system(size: 11, weight: .bold)).foregroundStyle(BQ.warn)
-            .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18).background(BQ.warnTint, in: Capsule())
-            .offset(x: 16, y: 5)
+  private func tab(_ tab: Area, _ title: LocalizedStringKey) -> some View {
+    let selected = tab == area
+    return Button { shell.select(tab) } label: {
+      Text(title).lineLimit(1).minimumScaleFactor(0.8)
+        .bqFont(14, 18, weight: selected ? .semibold : .medium, relativeTo: .subheadline)
+        .foregroundStyle(selected ? BQ.fg : BQ.fg2)
+        .frame(maxWidth: .infinity, minHeight: 34)
+        .background {
+          if selected {
+            Capsule().fill(HomeInk.selectedTab).shadow(color: .black.opacity(0.12), radius: 1.5, y: 1)
+          }
         }
-      }
-      .contentShape(RoundedRectangle(cornerRadius: 27))
+        .contentShape(Capsule())
     }
     .buttonStyle(.plain)
-    .accessibilityLabel(area == .assistant && decisions > 0 ? String(localized: "\(title), \(decisions) decisions") : title)
-    .accessibilityAddTraits(selected ? .isSelected : [])
-    .accessibilityIdentifier("tab-\(area.rawValue)")
+    .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+    .accessibilityIdentifier(shown ? "tab-\(tab.rawValue)" : "")
   }
 }

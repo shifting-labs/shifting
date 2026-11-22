@@ -14,95 +14,74 @@
 import ByteQuaySync
 import SwiftUI
 
-/// The app's first screen: the logo, Today, then Decision, Running, Results and My work, with the composer floating at the bottom.
+/// The app's first screen, one scroll: where things stand, what needs the user, what is going on, what got done and what to start
+/// now. A part with nothing in it is gone, header and all. The composer floats at the bottom.
 struct AssistantHome: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   @Environment(Shell.self) private var shell
   @Environment(Overlays.self) private var overlays
+  @Environment(HomeMemory.self) private var memory
   @State private var destination: UUID?
   @State private var notificationsOff = false
-  /// When a jump to a question's card started waiting for the Mac's snapshot to show it.
+  /// When a jump to a notification's card started waiting for its Mac to show it.
   @State private var waitingSince: Date?
-  /// The screen's bottom inset: the home indicator, or the keyboard while typing.
-  @State private var bottomInset: CGFloat = 0
 
   var body: some View {
     let feed = Feed(store: store, sync: sync)
+    let home = feed.home(memory: memory)
+    let actions = HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory)
     VStack(spacing: 0) {
-      header
+      TopBar(area: .assistant) {
+        GlassButton(icon: "messages-square", label: "Chats") { shell.drawerOpen = true }
+      } trailing: {
+        MacButton(home: home, feed: feed)
+      }
       ScrollViewReader { scroller in
         ScrollView {
-          // Not lazy: a tapped alert scrolls to a card inside a section, which a lazy stack cannot find; every list here is capped.
-          VStack(alignment: .leading, spacing: 14) {
+          // Not lazy: a tapped notification scrolls to a card, which a lazy stack may not have made yet; every list here is capped.
+          VStack(alignment: .leading, spacing: 12) {
             notices
             if feed.isWaitingForMacs {
               LoadingCards().padding(.top, 8)
             } else if feed.macs.isEmpty {
               NoMacs()
             } else {
-              Logo().frame(maxWidth: .infinity).padding(.top, 10).padding(.bottom, 4)
-              // An opened row scrolls clear of the composer, whose glass would take the tap meant for its button.
-              HomeSections(feed: feed) { id in withAnimation { scroller.scrollTo(id, anchor: .center) } }
+              @Bindable var memory = memory
+              HomeBlocks(home: home, actions: actions, moreOpen: $memory.moreOpen, hidesStatus: memory.hidesStatus)
             }
           }
-          .padding(.horizontal, 16)
-          .padding(.bottom, 16)
+          .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 16)
         }
         .scrollDismissesKeyboard(.interactively)
-        // A tap anywhere above the composer closes its "@" shortcuts.
         .simultaneousGesture(TapGesture().onEnded { shell.shortcutsOpen = false })
-        // Floats above the tab bar, which sits 86 points above the screen's bottom edge, and above the keyboard while typing in
-        // it; typing in a card's field, it steps aside.
         .safeAreaInset(edge: .bottom, spacing: 0) {
           if !feed.isWaitingForMacs, !feed.macs.isEmpty, !shell.keyboardVisible || shell.editingField == HomeComposer.fieldID {
             HomeComposer(destination: currentDestination(feed))
-              .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, shell.showsTabBar ? max(8, 94 - bottomInset) : 8)
-              .background(LinearGradient(stops: [.init(color: BQ.page, location: 0.28), .init(color: BQ.page.opacity(0), location: 1)],
+              // 30 points above the screen's edge, as the design draws it; just above the keyboard while typing.
+              .padding(.horizontal, 12).padding(.top, 14).padding(.bottom, shell.keyboardVisible ? 8 : -4)
+              .background(LinearGradient(stops: [.init(color: BQ.page, location: 0.6), .init(color: BQ.page.opacity(0), location: 1)],
                                          startPoint: .bottom, endPoint: .top))
           }
         }
         .onChange(of: shell.jump, initial: true) {
           waitingSince = nil
-          scroll(feed, with: scroller)
+          land(home, with: scroller)
         }
-        .onChange(of: feed.decisions.map(\.id)) { scroll(feed, with: scroller) }
+        .onChange(of: home.needs.map(\.id) + home.results.map(\.id)) { land(home, with: scroller) }
         .modifier(KeepsEditingFieldVisible(scroller: scroller))
       }
     }
     .background(BQ.page)
-    .onGeometryChange(for: CGFloat.self, of: \.safeAreaInsets.bottom) { bottomInset = $0 }
     .toolbar(.hidden, for: .navigationBar)
-    // What can change any moment every 20 seconds, the rest every minute, and My work's pull requests every two, since GitHub is
-    // asked each time.
-    .modifier(ReadPolling(addresses: liveAddresses(feed), interval: .seconds(20)))
-    .modifier(ReadPolling(addresses: addresses(feed), background: true))
-    .modifier(ReadPolling(addresses: store.repositories.filter { $0.isVisible && store.canRead($0) }.map(PullRequestList.firstPage), interval: .seconds(120)))
+    // The Home reads change any moment, so every 20 seconds; conversations and the catalog every minute.
+    .modifier(ReadPolling(addresses: feed.macs.map { ReadAddress(macID: $0.id, query: .assistantHome) }, interval: .seconds(20)))
+    .modifier(ReadPolling(addresses: feed.macs.flatMap { [ReadAddress(macID: $0.id, query: .conversations), ReadAddress(macID: $0.id, query: .catalog)] },
+                          background: true))
     .task {
       let denied = await DecisionAlertPermission.isDenied()
       notificationsOff = denied && sync.isEnabled && !store.isPreview && !sync.paired.isEmpty
     }
-  }
-
-  private var header: some View {
-    HStack(spacing: 8) {
-      GlassButton(icon: "messages-square", label: "Chats") { shell.drawerOpen = true }
-      VStack(spacing: 1) {
-        Text("Assistant").bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg).accessibilityAddTraits(.isHeader)
-        if let sync = Feed(store: store, sync: sync).syncLine {
-          HStack(spacing: 6) {
-            DesignIcon(sync.icon, size: 13)
-            Text(sync.text)
-          }
-          .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
-        }
-      }
-      .frame(maxWidth: .infinity)
-      Color.clear.frame(width: 44, height: 44)
-    }
-    .padding(.horizontal, 12)
-    .padding(.top, -BQ.headerLift)
-    .padding(.bottom, 2)
   }
 
   @ViewBuilder private var notices: some View {
@@ -120,114 +99,758 @@ struct AssistantHome: View {
     Binding(get: { destination.flatMap { id in feed.macs.contains { $0.id == id } ? id : nil } ?? feed.macs.first?.id }, set: { destination = $0 })
   }
 
-  /// Scrolls to a section, or to a question's card once the snapshot has it: until then at Decision, giving up after a minute.
-  private func scroll(_ feed: Feed, with scroller: ScrollViewProxy) {
+  /// A tapped notification: scrolls to its card and lights it for 2 s once a Mac shows it, waiting at the top for up to a minute.
+  private func land(_ home: HomeModel, with scroller: ScrollViewProxy) {
     guard let jump = shell.jump else { return }
-    let found = !jump.hasPrefix("decision-") || feed.decisions.contains { jump == "decision-\($0.id.lowercased())" }
-    if found {
-      withAnimation { scroller.scrollTo(jump, anchor: .top) }
+    let cards = home.needs + home.results
+    if let card = cards.first(where: { $0.card.id == jump }) {
+      if home.needs.prefix(3).allSatisfy({ $0.id != card.id }), home.needs.contains(where: { $0.id == card.id }) {
+        memory.moreOpen = true
+      }
+      // The first card keeps its section's header above it.
+      let target = home.needs.first?.id == card.id ? "needs-header" : home.results.first?.id == card.id ? "done-header" : card.id
+      Task { @MainActor in
+        // Once the expanded list has laid out.
+        try? await Task.sleep(for: .milliseconds(60))
+        withAnimation { scroller.scrollTo(target, anchor: .top) }
+        memory.highlighted = card.id
+      }
     } else if let since = waitingSince {
       guard Date.now.timeIntervalSince(since) > 60 else { return }
     } else {
       waitingSince = .now
-      withAnimation { scroller.scrollTo("section-decision", anchor: .top) }
       return
     }
     waitingSince = nil
     shell.jump = nil
   }
+}
 
-  /// The task reads behind open decisions and running work.
-  private func liveAddresses(_ feed: Feed) -> [ReadAddress] {
-    unique(feed.decisions.map(\.read) + taskAddresses(feed.running.prefix(6).map(\.task)))
-  }
+/// Sends a card's answers, opens what a card is about, and plays the answers out on sample data.
+@MainActor
+struct HomeActions {
+  let store: AppStore
+  let sync: CompanionSyncService
+  let overlays: Overlays
+  let shell: Shell
+  let memory: HomeMemory
 
-  /// The Macs' Today and conversations, and the task reads behind results, less any already polled as live.
-  private func addresses(_ feed: Feed) -> [ReadAddress] {
-    let live = Set(liveAddresses(feed))
-    // The repository lists say which pull requests My work reads.
-    let today = feed.macs.flatMap {
-      [ReadAddress(macID: $0.id, query: .assistantToday), ReadAddress(macID: $0.id, query: .conversations), ReadAddress(macID: $0.id, query: .catalog)]
+  func send(card: String, option: String, text: String? = nil, undo: Bool = false, mac: MacBadge) {
+    let key = "\(mac.id.uuidString.lowercased())/\(card)"
+    if store.isPreview {
+      play(key, option: option, undo: undo, mac: mac)
+      return
     }
-    return unique(today + taskAddresses(feed.results.prefix(6).map(\.run.task))).filter { !live.contains($0) }
+    Task {
+      if await sync.send(.homeAction(card: card, option: option, text: text, undo: undo), macID: mac.id, store: store) == nil, let message = sync.message {
+        overlays.show(toast: message)
+      }
+    }
   }
 
-  private func taskAddresses(_ tasks: [TaskSummary]) -> [ReadAddress] {
-    tasks.compactMap { task in task.workspaceID.map { ReadAddress(macID: task.macID, query: .task(workspaceID: $0, taskID: task.id)) } }
+  /// Sample data shows what would happen: sending, then the receipt, or queued while its Mac sleeps.
+  private func play(_ key: String, option: String, undo: Bool, mac: MacBadge) {
+    guard !undo else {
+      memory.previewPhases[key] = nil
+      return
+    }
+    memory.previewPhases[key] = .sending(option: option)
+    let away = macState(mac).isAway
+    Task { @MainActor in
+      try? await Task.sleep(for: .milliseconds(1100))
+      guard memory.previewPhases[key] == .sending(option: option) else { return }
+      memory.previewPhases[key] = away ? .queued(option: option) : .sent(option: option, at: .now)
+    }
   }
 
-  private func unique(_ addresses: [ReadAddress]) -> [ReadAddress] {
-    Array(NSOrderedSet(array: addresses).array.compactMap { $0 as? ReadAddress })
+  func cancel(_ item: HomeModel.Card) {
+    if store.isPreview {
+      memory.previewPhases[item.id] = nil
+      return
+    }
+    guard let answer = item.answer else { return }
+    Task {
+      if await !(sync.withdraw(answer.id)) {
+        overlays.show(toast: String(localized: "Couldn’t take it back. \(item.mac.name) may already have it."))
+      }
+    }
+  }
+
+  func macState(_ mac: MacBadge) -> MacState {
+    Feed(store: store, sync: sync).macState(mac)
+  }
+
+  func openTask(_ id: String, mac: MacBadge) {
+    shell.show(TaskRoute(macID: mac.id, taskID: id))
+  }
+
+  /// The card's pull request, issue or task, on this iPhone.
+  func open(_ subject: HomeSubject, mac: MacBadge) {
+    switch subject.kind {
+    case .task:
+      if let id = subject.taskID {
+        openTask(id, mac: mac)
+      }
+    case .pullRequest:
+      if let workspace = subject.workspaceID, let number = subject.number,
+         let pull = sync.pullRequest(macID: mac.id, workspaceID: workspace, number: number, store: store)
+      {
+        shell.open(pullRequest: pull)
+      }
+    case .issue:
+      guard let workspace = subject.workspaceID else { return }
+      if let id = subject.workItemID {
+        shell.show(IssueRoute(macID: mac.id, workspaceID: workspace, id: id))
+      } else if let number = subject.number, let repository = store.repositoryName(macID: mac.id, workspaceID: workspace) {
+        shell.show(HostIssueRoute(macID: mac.id, workspaceID: workspace, repository: repository, number: number))
+      }
+    }
   }
 }
 
-/// The animated mark: a light sweeps across it and its strokes glow in turn three times when it first shows, then it rests; still
-/// with Reduce Motion.
-struct Logo: View {
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @Environment(\.isShownTab) private var shown
-  @State private var visible = true
-  @State private var resting = false
+/// The five parts in order, or All caught up, or the first run.
+private struct HomeBlocks: View {
+  let home: HomeModel
+  let actions: HomeActions
+  @Binding var moreOpen: Bool
+  var hidesStatus = false
 
   var body: some View {
-    let still = reduceMotion || resting
-    // 30 frames a second is plenty for a slow glow, and it stops while scrolled away or behind another tab.
-    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: still || !visible || !shown)) { context in
-      let time = still ? 0 : context.date.timeIntervalSinceReferenceDate
-      ZStack {
-        RoundedRectangle(cornerRadius: 17)
-          .fill(LinearGradient(stops: [.init(color: Color(red: 0x7C / 255, green: 0x3A / 255, blue: 0xED / 255), location: 0),
-                                       .init(color: Color(red: 0x9A / 255, green: 0x2E / 255, blue: 0xBE / 255), location: 0.52),
-                                       .init(color: Color(red: 0xB9 / 255, green: 0x2C / 255, blue: 0x90 / 255), location: 1)],
-                               startPoint: UnitPoint(x: 0.158, y: -0.092), endPoint: UnitPoint(x: 0.842, y: 1.092)))
-        Circle().stroke(.white, lineWidth: 2.3).frame(width: 48.3, height: 48.3)
-        Canvas { context, size in
-          let scale = size.width / 100
-          for (index, stroke) in [(37.1, 43.2, Color.white), (47, 53, Color(red: 0xFA / 255, green: 0xCC / 255, blue: 0x15 / 255)), (56.8, 62.9, Color.white)].enumerated() {
-            var path = Path()
-            path.move(to: CGPoint(x: stroke.0 * scale, y: 37.9 * scale))
-            path.addLine(to: CGPoint(x: stroke.1 * scale, y: 62.1 * scale))
-            context.stroke(path, with: .color(stroke.2.opacity(still ? 1 : Logo.glow(time - Double(index) * 0.3))),
-                           style: StrokeStyle(lineWidth: 3.8 * scale, lineCap: .round))
+    if home.firstRun, home.macs.count == 1, let mac = home.macs.first {
+      FirstRun(mac: mac)
+    } else {
+      if home.caughtUp {
+        CaughtUp(home: home)
+      } else if !hidesStatus {
+        StatusBlock(home: home)
+      }
+      Group {
+        needs
+        if !home.rows.isEmpty {
+          HomeHeader(title: "Going on")
+          GoingOn(rows: home.rows, showsMac: home.showsMacNames, actions: actions)
+        }
+        if home.recap != nil || !home.results.isEmpty || !home.lines.isEmpty {
+          HomeHeader(title: "Done").id("done-header")
+          if let recap = home.recap {
+            RecapCard(item: recap, actions: actions)
+          }
+          ForEach(home.results) { AssistantCard(item: $0, showsMac: home.showsMacNames, actions: actions).id($0.id) }
+          if !home.lines.isEmpty {
+            DoneLines(lines: home.lines)
           }
         }
-        if !still {
-          LinearGradient(stops: [.init(color: .white.opacity(0), location: 0.3), .init(color: .white.opacity(0.55), location: 0.48), .init(color: .white.opacity(0), location: 0.64)],
-                         startPoint: .leading, endPoint: .trailing)
-            .rotationEffect(.degrees(15))
-            .offset(x: Logo.sheen(time) * 76)
+        if home.focus != nil || !home.picks.isEmpty {
+          HomeHeader(title: "Start now")
+          if let focus = home.focus {
+            FocusCard(item: focus, actions: actions)
+          }
+          if !home.picks.isEmpty {
+            Picks(picks: home.picks, actions: actions)
+          }
         }
       }
-      .frame(width: 76, height: 76)
-      .clipShape(RoundedRectangle(cornerRadius: 17))
-      .drawingGroup()
-      .shadow(color: Color(red: 124 / 255, green: 58 / 255, blue: 237 / 255).opacity(0.35), radius: 15, y: 10)
+      .opacity(home.dimmed ? 0.55 : 1)
+      .grayscale(home.dimmed ? 1 : 0)
     }
-    .background {
-      if #available(iOS 18, *) {
-        Color.clear.onScrollVisibilityChange { visible = $0 }
+  }
+
+  @ViewBuilder private var needs: some View {
+    if !home.needs.isEmpty {
+      HomeHeader(title: "Needs you").id("needs-header")
+      ForEach(moreOpen ? home.needs : Array(home.needs.prefix(3))) { AssistantCard(item: $0, showsMac: home.showsMacNames, actions: actions).id($0.id) }
+      if home.needs.count > 3 {
+        Button { moreOpen.toggle() } label: {
+          HStack(spacing: 6) {
+            Text(moreOpen ? String(localized: "Show less") : String(localized: "+\(home.needs.count - 3) more")).monospacedDigit()
+            DesignIcon("chevron-down", size: 15).rotationEffect(.degrees(moreOpen ? 180 : 0))
+          }
+          .bqFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+          .frame(maxWidth: .infinity, minHeight: 44)
+          .background(BQ.pill, in: RoundedRectangle(cornerRadius: 14))
+          .contentShape(RoundedRectangle(cornerRadius: 14))
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(moreOpen ? String(localized: "Expanded") : String(localized: "Collapsed"))
       }
     }
-    // Three sweeps of three seconds.
-    .task {
-      do { try await Task.sleep(for: .seconds(9)) } catch { return }
-      resting = true
+  }
+}
+
+private struct HomeHeader: View {
+  let title: LocalizedStringKey
+
+  var body: some View {
+    Text(title).bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
+      .padding(.horizontal, 4).padding(.top, 14)
+      .accessibilityAddTraits(.isHeader)
+  }
+}
+
+/// Today's picks as segments, done of total.
+private struct Segments: View {
+  let done: Int
+  let total: Int
+  var height: CGFloat = 6
+
+  var body: some View {
+    HStack(spacing: 4) {
+      ForEach(0 ..< max(total, 0), id: \.self) { index in
+        RoundedRectangle(cornerRadius: 3).fill(index < done ? BQ.fg : HomeInk.segmentOff).frame(height: height)
+      }
     }
-    .accessibilityElement().accessibilityLabel("ByteQuay").accessibilityAddTraits(.isImage)
+    .accessibilityElement().accessibilityLabel("\(done) of \(total) picks done today").accessibilityAddTraits(.isImage)
+  }
+}
+
+/// Where we stand: today's picks, the counts with zeros hidden, the Mac when it isn't normal, and the assistant's summary.
+private struct StatusBlock: View {
+  let home: HomeModel
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      if home.picksTotal > 0 {
+        HStack(spacing: 12) {
+          Segments(done: home.picksDone, total: home.picksTotal)
+          Text(verbatim: "\(home.picksDone)/\(home.picksTotal)").bqFont(15, 20, weight: .medium, relativeTo: .subheadline).monospacedDigit().foregroundStyle(BQ.fg)
+            .accessibilityHidden(true)
+        }
+      }
+      TrailingWrap(spacing: 16, lineSpacing: 6) {
+        FlowRow(spacing: 16, lineSpacing: 6) {
+          count("hand", home.waiting, .amber, String(localized: "\(home.waiting) need you"))
+          count("activity", home.rows.count, .amber, String(localized: "\(home.rows.count) running"))
+          count("check", home.doneToday, .green, String(localized: "\(home.doneToday) done today"))
+        }
+        if let (mac, state) = home.macState, let chip = MacStateChip.make(mac: mac, state: state) {
+          chip
+        }
+      }
+      .frame(minHeight: 26)
+      if let summary = home.summary {
+        Text(summary).bqFont(15, 21, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+      }
+    }
+    .padding(.horizontal, 16).padding(.vertical, 14)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(BQ.raised, in: RoundedRectangle(cornerRadius: 20))
   }
 
-  /// Opacity 0.45 → 1 at 40% → 0.45 over 1.8 s.
-  static func glow(_ time: Double) -> Double {
-    let phase = (time.truncatingRemainder(dividingBy: 1.8) + 1.8).truncatingRemainder(dividingBy: 1.8) / 1.8
-    let rise = phase < 0.4 ? phase / 0.4 : (1 - phase) / 0.6
-    return 0.45 + 0.55 * (0.5 - 0.5 * cos(.pi * rise))
+  @ViewBuilder private func count(_ icon: String, _ value: Int, _ hue: Hue, _ label: String) -> some View {
+    if value > 0 {
+      HStack(spacing: 5) {
+        DesignIcon(icon, size: 16).foregroundStyle(hue.color)
+        Text(verbatim: "\(value)").monospacedDigit()
+      }
+      .bqFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+      .accessibilityElement().accessibilityLabel(label)
+    }
+  }
+}
+
+/// The counts, then the Mac's chip at the end of their line, or at the end of the next one when it doesn't fit.
+private struct TrailingWrap: Layout {
+  var spacing: CGFloat
+  var lineSpacing: CGFloat
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+    let width = proposal.width ?? 10000
+    let frames = arrange(width: width, subviews: subviews)
+    return CGSize(width: width, height: frames.map(\.maxY).max() ?? 0)
   }
 
-  /// The sweep crosses from −130% to 130% in the first 55% of each 3 s, then rests.
-  static func sheen(_ time: Double) -> Double {
-    let phase = time.truncatingRemainder(dividingBy: 3) / 3
-    let progress = min(1, phase / 0.55)
-    return -1.3 + 2.6 * (0.5 - 0.5 * cos(.pi * progress))
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+    for (index, frame) in arrange(width: proposal.width ?? bounds.width, subviews: subviews).enumerated() {
+      subviews[index].place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(frame.size))
+    }
+  }
+
+  private func arrange(width: CGFloat, subviews: Subviews) -> [CGRect] {
+    guard let first = subviews.first else { return [] }
+    let chip = subviews.count > 1 ? subviews[1].sizeThatFits(.unspecified) : nil
+    let counts = first.sizeThatFits(ProposedViewSize(width: width, height: nil))
+    guard let chip else { return [CGRect(origin: .zero, size: counts)] }
+    if counts.width + spacing + chip.width <= width {
+      let height = max(counts.height, chip.height)
+      return [CGRect(x: 0, y: (height - counts.height) / 2, width: counts.width, height: counts.height),
+              CGRect(x: width - chip.width, y: (height - chip.height) / 2, width: chip.width, height: chip.height)]
+    }
+    let chipWidth = min(chip.width, width)
+    return [CGRect(origin: .zero, size: counts), CGRect(x: width - chipWidth, y: counts.height + lineSpacing, width: chipWidth, height: chip.height)]
+  }
+}
+
+/// The Mac's state when it isn't the normal one: asleep, offline since a time, or how old this phone's data is.
+private struct MacStateChip: View {
+  let icon: String
+  let text: String
+  let hue: Hue
+
+  static func make(mac: MacBadge, state: MacState) -> MacStateChip? {
+    switch state {
+    case .normal: nil
+    case .asleep: MacStateChip(icon: "moon", text: String(localized: "\(mac.name) asleep"), hue: .amber)
+    case let .offline(since): MacStateChip(icon: "wifi-off", text: String(localized: "\(mac.name) offline · \(Feed.clock(since))"), hue: .red)
+    case let .stale(since): MacStateChip(icon: "clock", text: String(localized: "Updated \(Feed.span(Date.now.timeIntervalSince(since))) ago"), hue: .grey)
+    }
+  }
+
+  var body: some View {
+    HStack(spacing: 5) {
+      DesignIcon(icon, size: 13)
+      Text(text).lineLimit(1)
+    }
+    .bqFont(13, 17, weight: .medium, relativeTo: .footnote).foregroundStyle(hue.color)
+    .padding(.horizontal, 10).frame(minHeight: 26)
+    .background(hue.tint(0.17), in: Capsule())
+    .fixedSize()
+  }
+}
+
+/// The end of the day: a calm check, the full segments and the summary.
+private struct CaughtUp: View {
+  let home: HomeModel
+
+  var body: some View {
+    VStack(spacing: 12) {
+      DesignIcon("check", size: 26).foregroundStyle(Hue.green.color)
+        .frame(width: 52, height: 52).background(HomeInk.caughtTile, in: RoundedRectangle(cornerRadius: 16))
+      Text("All caught up").bqFont(22, 28, weight: .medium, relativeTo: .title2).foregroundStyle(BQ.fg)
+        .accessibilityAddTraits(.isHeader)
+      Segments(done: home.picksTotal, total: home.picksTotal, height: 5).frame(width: 140)
+      if let summary = home.summary {
+        Text(summary).bqFont(15, 21, relativeTo: .subheadline).foregroundStyle(BQ.fg2).multilineTextAlignment(.center).frame(maxWidth: 280)
+      }
+    }
+    .padding(.horizontal, 16).padding(.top, 30).padding(.bottom, 22)
+    .frame(maxWidth: .infinity)
+    .background(BQ.raised, in: RoundedRectangle(cornerRadius: 20))
+  }
+}
+
+/// One Mac paired and nothing from it yet.
+private struct FirstRun: View {
+  let mac: MacBadge
+
+  var body: some View {
+    VStack(spacing: 10) {
+      DesignIcon(mac.icon, size: 28).foregroundStyle(BQ.fg)
+        .frame(width: 56, height: 56).background(BQ.pill, in: RoundedRectangle(cornerRadius: 17))
+      Text(mac.name).bqFont(22, 28, weight: .medium, relativeTo: .title2).foregroundStyle(BQ.fg)
+      HStack(spacing: 6) {
+        Circle().fill(Hue.green.color).frame(width: 8, height: 8)
+        Text("Connected")
+      }
+      .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+    }
+    .frame(maxWidth: .infinity)
+    .padding(.top, 120).padding(.horizontal, 16)
+  }
+}
+
+/// Running work as slim rows on a warm tint, longest running first. A row that looks stuck turns amber and offers its one action.
+private struct GoingOn: View {
+  let rows: [HomeModel.Row]
+  let showsMac: Bool
+  let actions: HomeActions
+
+  var body: some View {
+    VStack(spacing: 0) {
+      ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+        // A row's half-point top border adds to its height, as the design's does.
+        GoingOnRow(row: row, showsMac: showsMac, actions: actions)
+          .padding(.top, index > 0 ? 0.5 : 0)
+          .overlay(alignment: .top) {
+            if index > 0 {
+              Rectangle().fill(HomeInk.workingLine).frame(height: 0.5)
+            }
+          }
+      }
+    }
+    .padding(1)
+    .background(HomeInk.working, in: RoundedRectangle(cornerRadius: 18))
+    .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(HomeInk.workingLine, lineWidth: 1) }
+    .clipShape(RoundedRectangle(cornerRadius: 18))
+  }
+}
+
+private struct GoingOnRow: View {
+  let row: HomeModel.Row
+  let showsMac: Bool
+  let actions: HomeActions
+
+  var body: some View {
+    let stuck = row.row.stuck != nil
+    let restarted = if case .sent = row.phase {
+      true
+    } else {
+      false
+    }
+    let still = stuck && !restarted
+    HStack(spacing: 12) {
+      Button { actions.openTask(row.row.taskID, mac: row.mac) } label: {
+        HStack(spacing: 12) {
+          Group {
+            if still {
+              DesignIcon("hourglass", size: 16)
+            } else {
+              Pulse()
+            }
+          }
+          .foregroundStyle(Hue.amber.color)
+          .frame(width: 30, height: 30).background(Hue.amber.tint(still ? 0.24 : 0.17), in: RoundedRectangle(cornerRadius: 9))
+          VStack(alignment: .leading, spacing: 1) {
+            Text(row.row.title).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg).lineLimit(1)
+            Text(step).bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(still ? Hue.amber.color : BQ.fg2).lineLimit(1)
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          if !stuck {
+            Text(Feed.elapsed(Date(milliseconds: row.row.startedAt))).bqFont(13.5, 18, relativeTo: .footnote).monospacedDigit().foregroundStyle(BQ.fg2)
+          }
+        }
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel("\(row.row.title), \(row.row.step ?? ""), \(Feed.elapsed(Date(milliseconds: row.row.startedAt)))")
+      .accessibilityAddTraits(.isButton)
+      if still, let action = row.row.stuck?.action {
+        Button { actions.send(card: row.row.id, option: action.id, mac: row.mac) } label: {
+          Text(action.label).bqFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+            .padding(.horizontal, 15).frame(minHeight: 46)
+            .background(BQ.surface, in: Capsule()).overlay { Capsule().strokeBorder(HomeInk.stuckButtonLine, lineWidth: 1) }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(row.phase != .idle)
+        .fixedSize()
+      }
+    }
+    // The design's row is at least 58 tall inside its 8-point padding (CSS content-box), so 74 in all.
+    .frame(minHeight: 58)
+    .padding(.horizontal, 12).padding(.vertical, 8)
+    .background(still ? HomeInk.stuckRow : .clear)
+    .accessibilityElement(children: .contain)
+  }
+
+  private var step: String {
+    if case .sent = row.phase {
+      return row.row.stuck?.action?.done ?? ""
+    }
+    let text = row.row.step ?? ""
+    return showsMac ? "\(row.mac.name) · \(text)" : text
+  }
+}
+
+/// The running tile's activity mark, fading in and out; still with Reduce Motion.
+private struct Pulse: View {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var dim = false
+
+  var body: some View {
+    DesignIcon("activity", size: 16).opacity(dim ? 0.3 : 1)
+      .onAppear {
+        guard !reduceMotion else { return }
+        withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) { dim = true }
+      }
+  }
+}
+
+/// The day's recap: what shipped, was reviewed, unblocked or learned, and its one button.
+private struct RecapCard: View {
+  let item: HomeModel.Item<HomeRecap>
+  let actions: HomeActions
+
+  var body: some View {
+    let recap = item.value
+    let done = if case .sent = item.phase {
+      true
+    } else {
+      false
+    }
+    VStack(alignment: .leading, spacing: 12) {
+      HStack(spacing: 10) {
+        DesignIcon("calendar-check", size: 16).foregroundStyle(BQ.fg)
+          .frame(width: 30, height: 30).background(BQ.pill, in: RoundedRectangle(cornerRadius: 9))
+        Text(recap.title).bqFont(16, 21, weight: .medium, relativeTo: .callout).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
+        Text(Feed.clock(Date(milliseconds: recap.at))).bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+      }
+      VStack(alignment: .leading, spacing: 8) {
+        ForEach(Array(recap.lines.enumerated()), id: \.offset) { _, line in
+          HStack(alignment: .firstTextBaseline, spacing: 10) {
+            DesignIcon(line.kind.look.icon, size: 16).foregroundStyle(line.kind.look.hue.color).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 4 }
+            Text(line.text).frame(maxWidth: .infinity, alignment: .leading)
+          }
+          .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+        }
+      }
+      Button {
+        actions.send(card: recap.id, option: recap.button.id, undo: done, mac: item.mac)
+      } label: {
+        HStack(spacing: 8) {
+          DesignIcon(done ? "check" : "arrow-right", size: 17)
+          Text(done ? recap.button.done : recap.button.label)
+        }
+        .bqFont(16, 21, weight: .medium, relativeTo: .callout).foregroundStyle(done ? BQ.fg : BQ.inverse)
+        .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 48)
+        .background(done ? BQ.pill : BQ.fg, in: RoundedRectangle(cornerRadius: 14))
+        .contentShape(RoundedRectangle(cornerRadius: 14))
+      }
+      .buttonStyle(.plain)
+      // Tapped again, it takes the carry back, where the Mac can.
+      .disabled(done && !recap.button.undoable)
+    }
+    .padding(15)
+    .background(BQ.surface, in: RoundedRectangle(cornerRadius: 20))
+    .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(BQ.line, lineWidth: 1) }
+  }
+}
+
+extension HomeRecap.Line.Kind {
+  var look: (icon: String, hue: Hue) {
+    switch self {
+    case .shipped: ("rocket", .green)
+    case .reviewed: ("eye", .blue)
+    case .unblocked: ("lock-open", .blue)
+    case .learned: ("lightbulb", .amber)
+    case .closed: ("archive", .grey)
+    }
+  }
+}
+
+extension HomeLine.Kind {
+  var look: (icon: String, hue: Hue) {
+    switch self {
+    case .shipped: ("rocket", .green)
+    case .unblocked: ("lock-open", .blue)
+    case .learned: ("lightbulb", .amber)
+    case .closed: ("archive", .grey)
+    case .fyi: ("message-circle", .grey)
+    }
+  }
+}
+
+/// What finished, one line each with its fact, the largest effort first and FYI lines last.
+private struct DoneLines: View {
+  let lines: [HomeModel.Item<HomeLine>]
+
+  var body: some View {
+    VStack(spacing: 0) {
+      ForEach(Array(lines.enumerated()), id: \.element.id) { index, item in
+        let line = item.value
+        HStack(alignment: .top, spacing: 12) {
+          DesignIcon(line.kind.look.icon, size: 18).foregroundStyle(line.kind.look.hue.color).padding(.top, 2)
+          VStack(alignment: .leading, spacing: 2) {
+            Text(line.text).bqFont(16, 21, relativeTo: .callout).foregroundStyle(line.kind == .fyi ? BQ.fg2 : BQ.fg).lineLimit(2)
+            if let fact = line.fact {
+              Text(fact).bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+            }
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 11)
+        .frame(minHeight: 52, alignment: .top)
+        // The design's half-point border adds height once a line with its fact outgrows the 52-point minimum.
+        .padding(.top, index > 0 && line.fact != nil ? 0.5 : 0)
+        .overlay(alignment: .top) {
+          if index > 0 {
+            Rectangle().fill(BQ.sep).frame(height: 0.5)
+          }
+        }
+        .accessibilityElement(children: .combine)
+      }
+    }
+    .padding(1)
+    .background(BQ.surface, in: RoundedRectangle(cornerRadius: 18))
+    .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(BQ.line, lineWidth: 1) }
+    .clipShape(RoundedRectangle(cornerRadius: 18))
+  }
+}
+
+/// The pick to start now: what kind, what it's about and how long it waited, its title and why, and the recommended action.
+private struct FocusCard: View {
+  let item: HomeModel.Item<HomeFocus>
+  let actions: HomeActions
+
+  var body: some View {
+    let focus = item.value
+    VStack(alignment: .leading, spacing: 10) {
+      LineOne(spacing: 8, lineSpacing: 6) {
+        KindBadge(label: focus.kind, icon: "target")
+        SubjectRef(subject: focus.subject)
+        HStack(spacing: 4) {
+          DesignIcon("clock", size: 13)
+          Text(Feed.waited(Date(milliseconds: focus.since))).monospacedDigit()
+        }
+        .bqFont(13, 17, relativeTo: .footnote).foregroundStyle(BQ.fg2).fixedSize()
+      }
+      Text(focus.title).bqFont(17, 23, weight: .medium, relativeTo: .body).foregroundStyle(BQ.fg).lineLimit(2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      Text(focus.why).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+      switch item.phase {
+      case .sending:
+        HStack(spacing: 8) {
+          Spinner(size: 17, icon: "loader-circle")
+          Text("Starting")
+        }
+        .bqFont(16, 21, weight: .medium, relativeTo: .callout).foregroundStyle(BQ.inverse)
+        .frame(maxWidth: .infinity, minHeight: 48).background(BQ.fg, in: RoundedRectangle(cornerRadius: 14)).opacity(0.7)
+        .padding(.top, 2)
+      case let .sent(_, at):
+        HStack(spacing: 8) {
+          DesignIcon("check", size: 17).foregroundStyle(Hue.green.color)
+          Text("\(focus.button.done) · \(Feed.clock(at))")
+        }
+        .bqFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg).frame(minHeight: 44)
+        .accessibilityElement(children: .combine)
+      default:
+        Button {
+          if focus.button.opens {
+            actions.open(focus.subject, mac: item.mac)
+          } else {
+            actions.send(card: focus.id, option: focus.button.id, mac: item.mac)
+          }
+        } label: {
+          HStack(spacing: 8) {
+            DesignIcon(DesignIcon.bundled(focus.icon), size: 17)
+            Text(focus.button.label)
+          }
+          .bqFont(16, 21, weight: .medium, relativeTo: .callout).foregroundStyle(BQ.inverse)
+          .frame(maxWidth: .infinity, minHeight: 48).background(BQ.fg, in: RoundedRectangle(cornerRadius: 14))
+          .contentShape(RoundedRectangle(cornerRadius: 14))
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 2)
+      }
+    }
+    .padding(15)
+    .background(BQ.surface, in: RoundedRectangle(cornerRadius: 20))
+    .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(BQ.line, lineWidth: 1) }
+    .background { RoundedRectangle(cornerRadius: 20).fill(BQ.surface).shadow(color: .black.opacity(0.05), radius: 1.5, y: 1) }
+    .contextMenu { tick(id: focus.id) }
+  }
+
+  @ViewBuilder private func tick(id: String) -> some View {
+    if case .sent = item.phase {
+      Button("Not done") { actions.send(card: id, option: "done", undo: true, mac: item.mac) }
+    } else {
+      Button("Mark done") { actions.send(card: id, option: "done", mac: item.mac) }
+    }
+  }
+}
+
+/// The other picks in the Mac's order; a finished one shows its Up next. Each opens what it is about; press and hold to tick it off.
+private struct Picks: View {
+  let picks: [HomeModel.Item<HomePick>]
+  let actions: HomeActions
+
+  var body: some View {
+    VStack(spacing: 0) {
+      ForEach(Array(picks.enumerated()), id: \.element.id) { index, item in
+        let pick = item.value
+        let look = pick.upNext ? ("corner-down-right", Hue.accent) : pick.subject?.look ?? ("list-todo", .grey)
+        let ticked = if case .sent = item.phase {
+          true
+        } else {
+          false
+        }
+        Button {
+          if let subject = pick.subject {
+            actions.open(subject, mac: item.mac)
+          }
+        } label: {
+          HStack(spacing: 12) {
+            DesignIcon(ticked ? "circle-check" : look.0, size: 18).foregroundStyle(ticked ? Hue.green.color : look.1.color)
+            VStack(alignment: .leading, spacing: 1) {
+              Text(pick.title).bqFont(16, 21, relativeTo: .callout).foregroundStyle(ticked ? BQ.fg2 : BQ.fg).strikethrough(ticked, color: BQ.fg2).lineLimit(1)
+              Text(pick.upNext ? String(localized: "Up next · \(pick.why)") : "\(pick.kind) · \(pick.why)")
+                .bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(pick.upNext ? Hue.accent.color : BQ.fg2).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            DesignIcon("chevron-right", size: 17).foregroundStyle(BQ.fg3)
+          }
+          .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 8)
+          .frame(minHeight: 58)
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .top) {
+          if index > 0 {
+            Rectangle().fill(BQ.sep).frame(height: 0.5)
+          }
+        }
+        .accessibilityLabel(pick.upNext ? String(localized: "Up next: \(pick.title)") : "\(pick.kind): \(pick.title). \(pick.why)")
+        .contextMenu {
+          if !pick.upNext {
+            if ticked {
+              Button("Not done") { actions.send(card: pick.id, option: "done", undo: true, mac: item.mac) }
+            } else {
+              Button("Mark done") { actions.send(card: pick.id, option: "done", mac: item.mac) }
+            }
+          }
+        }
+      }
+    }
+    .padding(1)
+    .background(BQ.surface, in: RoundedRectangle(cornerRadius: 18))
+    .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(BQ.line, lineWidth: 1) }
+    .clipShape(RoundedRectangle(cornerRadius: 18))
+  }
+}
+
+/// The header's Mac button: its glyph with a dot, green when normal, amber asleep, red offline. It opens the Mac's settings.
+private struct MacButton: View {
+  @Environment(Shell.self) private var shell
+  let home: HomeModel
+  let feed: Feed
+
+  var body: some View {
+    if let mac = home.macState?.mac ?? home.macs.first {
+      let state = feed.macState(mac)
+      let dot: Hue = switch state {
+      case .asleep: .amber
+      case .offline: .red
+      case .normal, .stale: .green
+      }
+      Button {
+        shell.select(.settings)
+        shell.settingsPath = NavigationPath([SettingsRoute.mac(mac.id)])
+      } label: {
+        DesignIcon(mac.icon, size: 20).foregroundStyle(BQ.fg)
+          .frame(width: 44, height: 44)
+          .glass(in: Circle())
+          .overlay(alignment: .bottomTrailing) {
+            Circle().fill(dot.color).frame(width: 9, height: 9)
+              .overlay { Circle().stroke(BQ.surface, lineWidth: 2) }
+              .padding(.trailing, 9).padding(.bottom, 10)
+          }
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel(mac.name)
+    } else {
+      Color.clear.frame(width: 44, height: 44)
+    }
+  }
+}
+
+extension Feed {
+  /// "25m", "3h", "12d": how long something has waited, as Home's cards say it.
+  nonisolated static func waited(_ since: Date, now: Date = .now) -> String {
+    let minutes = max(0, Int(now.timeIntervalSince(since) / 60))
+    return switch minutes {
+    case ..<60: String(localized: "\(minutes)m")
+    case ..<(24 * 60): String(localized: "\(minutes / 60)h")
+    default: String(localized: "\(minutes / (24 * 60))d")
+    }
+  }
+
+  /// "8m", "1h 42m": how long a task has run.
+  nonisolated static func elapsed(_ start: Date, now: Date = .now) -> String {
+    let minutes = max(0, Int(now.timeIntervalSince(start) / 60))
+    if minutes < 60 {
+      return String(localized: "\(minutes)m")
+    }
+    return minutes % 60 == 0 ? String(localized: "\(minutes / 60)h") : String(format: "%dh %02dm", minutes / 60, minutes % 60)
   }
 }
 
@@ -267,5 +890,20 @@ struct LoadingCards: View {
 
   private func bar(_ width: CGFloat, _ height: CGFloat) -> some View {
     GeometryReader { proxy in Capsule().fill(BQ.pill).frame(width: proxy.size.width * width) }.frame(height: height)
+  }
+}
+
+/// The Assistant tab's first screen: Home, or a debug build's card catalog.
+struct HomeRoot: View {
+  var body: some View {
+    #if DEBUG
+      if let key = HomeFixture.catalog {
+        CardCatalog(key: key)
+      } else {
+        AssistantHome()
+      }
+    #else
+      AssistantHome()
+    #endif
   }
 }

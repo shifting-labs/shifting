@@ -142,6 +142,11 @@ struct DesignIcon: View {
     self.size = size
   }
 
+  /// A name a Mac sent, if this app bundles that icon; otherwise a neutral one, so a newer Mac's icon never draws blank.
+  static func bundled(_ name: String) -> String {
+    UIImage(named: "Design-\(name)") == nil ? "info" : name
+  }
+
   var body: some View {
     Image("Design-\(name)")
       .resizable()
@@ -154,11 +159,12 @@ struct DesignIcon: View {
 /// The design's turning loader; it stands still with Reduce Motion.
 struct Spinner: View {
   var size: CGFloat = 16
+  var icon = "loader"
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var turning = false
 
   var body: some View {
-    DesignIcon("loader", size: size)
+    DesignIcon(icon, size: size)
       .rotationEffect(.degrees(turning ? 360 : 0))
       .animation(reduceMotion ? nil : .linear(duration: 0.9).repeatForever(autoreverses: false), value: turning)
       .onAppear { turning = !reduceMotion }

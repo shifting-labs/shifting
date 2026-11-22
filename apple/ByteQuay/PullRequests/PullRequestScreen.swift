@@ -98,7 +98,6 @@ struct PullRequestScreen: View {
     }
     .background(BQ.canvas)
     .toolbar(.hidden, for: .navigationBar)
-    .hidesTabBar()
     .overlay(alignment: .bottom) {
       if let detail, detail.state.lowercased() == "open" {
         actionBar(detail)

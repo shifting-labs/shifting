@@ -108,7 +108,7 @@ extension OutboxEntry {
       case let .task(task, _): taskInspection(task)
       }
     case let .replyToDecision(_, task, _, _, _): taskInspection(task)
-    case .markToday: .assistantToday
+    case .homeAction: .assistantHome
     case .shareSignIn: nil
     }
     guard let query, (try? query.validate()) != nil else { return nil }

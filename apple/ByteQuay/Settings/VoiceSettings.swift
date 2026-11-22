@@ -44,7 +44,7 @@ struct VoiceSettings: View {
             }
           }
         }
-        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 120)
+        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24)
       }
     }
     .background(BQ.grouped)

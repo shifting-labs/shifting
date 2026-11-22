@@ -252,7 +252,6 @@ struct TaskScreen: View {
       .safeAreaInset(edge: .bottom, spacing: 0) { TaskComposer(task: task, mac: mac, run: run) }
       .background(BQ.page)
       .toolbar(.hidden, for: .navigationBar)
-      .hidesTabBar()
       .modifier(ReadPolling(addresses: store.isPreview ? [] : (task.workspaceID.map { [ReadAddress(macID: task.macID, query: .task(workspaceID: $0, taskID: task.id))] } ?? [])
           + (pull.map { TaskPullRequestView.addresses($0, detail: detail, sync: sync) } ?? []),
         interval: .seconds(task.status == .running || task.status == .needsInput ? 20 : 60)))
@@ -262,7 +261,7 @@ struct TaskScreen: View {
         Text("This task is no longer on \(mac.name).").bqFont(17, 22).foregroundStyle(BQ.fg2).padding(.top, 80)
         Spacer()
       }
-      .background(BQ.page).toolbar(.hidden, for: .navigationBar).hidesTabBar()
+      .background(BQ.page).toolbar(.hidden, for: .navigationBar)
     }
   }
 
@@ -351,7 +350,7 @@ struct TaskScreen: View {
       ActivityList(steps: steps, count: max(turn.activityCount ?? 0, steps.count), mac: mac)
     }
     if let decision = feed.decisions.first(where: { $0.task?.id == task.id && $0.mac.id == task.macID }) {
-      DecisionCard(decision: decision)
+      TaskDecisionCard(decision: decision)
     }
     if task.status == .completed, let result = run.detail?.latestResult {
       Self.resultCard(result)

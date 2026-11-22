@@ -1,0 +1,72 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+@testable import ByteQuay
+import ByteQuaySync
+import Foundation
+import Testing
+
+@MainActor
+struct HomeFeedTests {
+  private let now = Calendar.current.date(bySettingHour: 9, minute: 41, second: 0, of: .now)!
+
+  private func sample(_ board: SampleHome.Board) throws -> (AppStore, CompanionSyncService) {
+    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "home-\(UUID())")), recentFile: nil, attentionFile: nil)
+    let sync = CompanionSyncService(isEnabled: false)
+    sync.enterSample(store: store, now: now, board: board)
+    return (store, sync)
+  }
+
+  /// Countdowns first, the least time left first, then the longest waiting; Mac names only with two Macs.
+  @Test func needsYouPutsTheMostUrgentFirst() throws {
+    let (store, sync) = try sample(.stressA)
+    let home = Feed(store: store, sync: sync, now: now).home(memory: HomeMemory())
+    #expect(home.needs.map { String($0.card.verdict.prefix(24)) } == ["Claude wants to run the ", "Claude wants to delete a", "Should the manifest read",
+                                                                      "The branch is 14 commits", "No output for 47 minutes", "Checks failed: ManifestR"])
+    #expect(home.showsMacNames && home.macs.map(\.name) == ["Studio Mac", "Travel MacBook Pro"])
+  }
+
+  /// A part with nothing in it is left out; the day's end shows All caught up; a Mac with nothing yet is the first run.
+  @Test func emptyPartsGoAndTheDayCanBeCaughtUp() throws {
+    let (quietStore, quietSync) = try sample(.quiet)
+    let quiet = Feed(store: quietStore, sync: quietSync, now: now).home(memory: HomeMemory())
+    #expect(quiet.needs.isEmpty && quiet.rows.count == 1 && quiet.lines.map(\.value.kind) == [.shipped, .unblocked, .learned, .closed, .fyi])
+    #expect(!quiet.caughtUp && !quiet.firstRun)
+    let (caughtStore, caughtSync) = try sample(.caught)
+    let caught = Feed(store: caughtStore, sync: caughtSync, now: now).home(memory: HomeMemory())
+    #expect(caught.caughtUp && caught.recap?.value.lines.count == 4)
+    let (firstStore, firstSync) = try sample(.first)
+    #expect(Feed(store: firstStore, sync: firstSync, now: now).home(memory: HomeMemory()).firstRun)
+  }
+
+  /// An answered card stops counting as waiting; a queued one still does; one whose receipt folded leaves.
+  @Test func answeredCardsLeaveTheCountAndFold() throws {
+    let (store, sync) = try sample(.busy)
+    let memory = HomeMemory()
+    let mac = SampleData.studio.uuidString.lowercased()
+    memory.previewPhases["\(mac)/\(SampleHome.cardID("a1"))"] = .sent(option: "option.0", at: now)
+    memory.previewPhases["\(mac)/\(SampleHome.cardID("a2"))"] = .queued(option: "option.0")
+    var home = Feed(store: store, sync: sync, now: now).home(memory: memory)
+    #expect(home.needs.count == 4 && home.waiting == 3)
+    memory.fold(nil, card: "\(mac)/\(SampleHome.cardID("a1"))")
+    home = Feed(store: store, sync: sync, now: now).home(memory: memory)
+    #expect(home.needs.count == 3 && home.needs.first?.phase == .queued(option: "option.0"))
+  }
+
+  @Test func elapsedReadsLikeTheDesign() {
+    #expect(Feed.elapsed(now.addingTimeInterval(-8 * 60), now: now) == "8m")
+    #expect(Feed.elapsed(now.addingTimeInterval(-102 * 60), now: now) == "1h 42m")
+    #expect(Feed.elapsed(now.addingTimeInterval(-125 * 60), now: now) == "2h 05m")
+    #expect(Feed.elapsed(now.addingTimeInterval(-120 * 60), now: now) == "2h")
+  }
+}

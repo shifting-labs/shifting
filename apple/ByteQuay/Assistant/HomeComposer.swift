@@ -14,8 +14,8 @@
 import ByteQuaySync
 import SwiftUI
 
-/// The home composer, floating above the tab bar: the "@" task commands, the message, the destination Mac, and the full-width
-/// hold-to-talk bar. The keyboard's send key starts a chat.
+/// The home composer, one line floating at the bottom: "+" for a new task, the "@" shortcuts or another Mac, then the message,
+/// which a hold turns into talking. The keyboard's send key starts a chat.
 struct HomeComposer: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
@@ -34,7 +34,7 @@ struct HomeComposer: View {
       if talk.target != "home", let macID = destination {
         TaskCommandSuggestions(draft: draft, macID: macID) { focused = true }
       }
-      card(feed: feed, mac: mac)
+      pill(feed: feed, mac: mac)
     }
     .onChange(of: focused) { _, now in
       if now {
@@ -44,23 +44,28 @@ struct HomeComposer: View {
     .onDisappear { shell.shortcutsOpen = false }
   }
 
-  private func card(feed: Feed, mac: MacBadge?) -> some View {
-    VStack(alignment: .leading, spacing: 0) {
-      VStack(alignment: .leading, spacing: 0) {
+  private func pill(feed: Feed, mac: MacBadge?) -> some View {
+    HStack(alignment: .bottom, spacing: 2) {
+      Button { more(feed) } label: {
+        DesignIcon("plus", size: 22).foregroundStyle(BQ.fg).frame(width: 44, height: 44).contentShape(Circle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel("New task, attach, choose Mac")
+      Group {
         if talk.target == "home" {
-          TalkPanel(verb: "Sending", now: "Send").padding(.vertical, 6).padding(.trailing, 6)
+          TalkPanel(verb: "Sending", now: "Send").padding(.vertical, 4)
         } else {
-          if talk.reviewing == "home", !draft.wrappedValue.isEmpty {
-            DictatedLabel().padding(.top, 6)
-          }
-          TextField("Message the Assistant", text: draft.sendingOnReturn(send), axis: .vertical)
-            .composerLines()
+          // One line at rest, as the design draws it; typing gets the composers' usual three lines and more.
+          TextField(String(localized: "Ask \(mac?.name ?? "your Mac")"), text: draft.sendingOnReturn(send),
+                    prompt: Text("Ask \(mac?.name ?? "your Mac")").foregroundStyle(BQ.fg3), axis: .vertical)
+            .lineLimit(focused || !draft.wrappedValue.isEmpty ? 3 ... 12 : 1 ... 12)
             .bqFont(17, 22).foregroundStyle(BQ.fg)
-            .padding(.trailing, 6).padding(.top, 8).padding(.bottom, 4)
+            .padding(.vertical, 11)
             .focused($focused).submitLabel(.send)
-            .accessibilityLabel("Message the Assistant")
+            .accessibilityLabel("Message, or press and hold to talk")
         }
       }
+      .frame(maxWidth: .infinity, alignment: .leading)
       .contentShape(Rectangle())
       // As the design has it, holding the message talks; a tap types. While typing, touches are the field's.
       .modifier(TalkHold(target: "home", delay: .milliseconds(450), active: destination != nil && !focused && (talk.target != "home" || talk.isRecording),
@@ -73,30 +78,26 @@ struct HomeComposer: View {
                            store.setDraft(text, for: macID)
                            focused = true
                          }))
-      HStack(spacing: 6) {
-        if let mac {
-          MacPill(mac: mac) { pickDestination(feed) }
-        }
-        if destination != nil {
-          ShortcutsButton()
-        }
-        if let macID = destination {
-          HoldToTalkButton(target: "home") { text in
-            store.setDraft(text, for: macID)
-            send()
-          } edit: { text in
-            store.setDraft(text, for: macID)
-            focused = true
-          }
-          SendButton(text: draft.wrappedValue, action: send)
-        }
+      if talk.target != "home", !draft.wrappedValue.isEmpty {
+        SendButton(text: draft.wrappedValue, action: send)
       }
-      .frame(minHeight: 44)
     }
-    .padding(EdgeInsets(top: 6, leading: 14, bottom: 6, trailing: 6))
-    .background(BQ.surface, in: RoundedRectangle(cornerRadius: 26))
-    .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(BQ.line, lineWidth: 1) }
+    .padding(.leading, 5).padding(.trailing, 19).padding(.vertical, 5)
+    .frame(minHeight: 54)
+    .background(BQ.surface, in: RoundedRectangle(cornerRadius: 27))
+    .overlay { RoundedRectangle(cornerRadius: 27).strokeBorder(BQ.line, lineWidth: 1) }
     .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
+  }
+
+  /// "+": a new task, the "@" shortcuts, or another Mac to send to.
+  private func more(_ feed: Feed) {
+    focused = false
+    var actions = [Overlays.Action(title: String(localized: "New task"), icon: "square-plus") { NewTaskSheet.present(overlays: overlays, feed: feed, store: store) },
+                   Overlays.Action(title: String(localized: "Attach an issue or pull request"), icon: "at-sign") { shell.shortcutsOpen = true }]
+    if feed.macs.count > 1 {
+      actions.append(Overlays.Action(title: String(localized: "Choose Mac"), icon: "laptop", detail: destination.map { feed.mac($0).name }) { pickDestination(feed) })
+    }
+    overlays.alert(String(localized: "Ask"), actions: actions)
   }
 
   private var draft: Binding<String> {

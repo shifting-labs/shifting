@@ -23,11 +23,7 @@ struct WorkHome: View {
   var body: some View {
     let feed = Feed(store: store, sync: sync)
     VStack(spacing: 0) {
-      HStack {
-        Spacer()
-        MacFilterButton(pill: true)
-      }
-      .padding(.horizontal, 12).padding(.top, -BQ.headerLift)
+      TopBar(area: .work) { EmptyView() } trailing: { MacFilterButton(pill: true) }
       ScrollView {
         VStack(alignment: .leading, spacing: 8) {
           Text("Work").bqFont(34, 41, weight: .bold, relativeTo: .largeTitle).foregroundStyle(BQ.fg)
@@ -48,7 +44,7 @@ struct WorkHome: View {
             content(feed)
           }
         }
-        .padding(.horizontal, 16).padding(.bottom, 120)
+        .padding(.horizontal, 16).padding(.bottom, 88)
       }
     }
     .background(BQ.grouped)
@@ -65,10 +61,8 @@ struct WorkHome: View {
           .glass(in: Capsule())
         }
         .buttonStyle(.plain)
-        // 98 points above the screen's bottom edge, clear of the floating tab bar.
-        .padding(.trailing, 16).padding(.bottom, 98)
+        .padding(.trailing, 16).padding(.bottom, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-        .ignoresSafeArea(.container, edges: .bottom)
       }
     }
     .modifier(ReadPolling(addresses: feed.macs.map { ReadAddress(macID: $0.id, query: .catalog) }))

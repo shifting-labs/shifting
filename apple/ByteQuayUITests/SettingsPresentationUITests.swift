@@ -23,7 +23,8 @@ final class SettingsPresentationUITests: XCTestCase {
       XCTAssertTrue(app.staticTexts["Settings"].firstMatch.waitForExistence(timeout: 5))
       capture("Settings", largeText: largeText)
 
-      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Studio Mac")).firstMatch.tap()
+      // Settings' row, not Home's Mac button in the area kept behind it.
+      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Studio Mac")).allElementsBoundByIndex.first { $0.isHittable }?.tap()
       XCTAssertTrue(app.staticTexts["Mac Studio"].waitForExistence(timeout: 5))
       reveal(app.staticTexts["Payments"], in: app)
       capture("Mac", largeText: largeText)
@@ -96,10 +97,8 @@ final class SettingsPresentationUITests: XCTestCase {
 
   @MainActor
   private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
-    // The floating tab bar covers the bottom rows, so a row counts once it is above it.
-    let bar = app.descendants(matching: .any)["tabBar"]
     for _ in 0 ..< 10 {
-      if element.exists, element.isHittable, !bar.exists || element.frame.maxY <= bar.frame.minY {
+      if element.exists, element.isHittable {
         return
       }
       app.swipeUp()

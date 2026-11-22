@@ -113,7 +113,6 @@ struct PatchView: View {
     }
     .background(BQ.page)
     .toolbar(.hidden, for: .navigationBar)
-    .hidesTabBar()
     .modifier(ReadPolling(addresses: store.isPreview ? [] : [ReadAddress(macID: file.pullRequest.macID, query: query),
                                                              ReadAddress(macID: file.pullRequest.macID, query: discussion)]))
   }

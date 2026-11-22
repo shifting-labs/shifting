@@ -99,6 +99,19 @@ private func statusTask(id: String = "task", title: String = "Example task", rep
                               kind: .task, targetID: "task", status: .running, startedAt: 900_000, agent: "Codex")
 }
 
+/// A status republished on the way to sleep says since when; an awake one carries nothing, as before.
+@Test func aSleepingMacSaysSoInItsStatus() throws {
+  let awake = try statusSnapshot(mac: UUID())
+  #expect(try !String(decoding: awake.encoded(), as: UTF8.self).contains("sleepingSince"))
+  let asleep = try MacSnapshot(source: awake.source, macID: awake.macID, accountScope: awake.accountScope, macName: awake.macName,
+                               publishedAt: awake.publishedAt, expiresAt: awake.expiresAt, snapshot: awake.snapshot, sleepingSince: awake.publishedAt)
+  #expect(try MacSnapshot.decode(asleep.encoded()).sleepingSince == awake.publishedAt)
+  #expect(throws: PairingError.invalidData) {
+    try MacSnapshot(source: awake.source, macID: awake.macID, accountScope: awake.accountScope, macName: awake.macName,
+                    publishedAt: awake.publishedAt, expiresAt: awake.expiresAt, snapshot: awake.snapshot, sleepingSince: awake.publishedAt + 1)
+  }
+}
+
 private func statusSnapshot(mac: UUID) throws -> MacSnapshot {
   try MacSnapshot(source: SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), macID: mac, accountScope: String(repeating: "a", count: 64), macName: "Example Mac",
                   publishedAt: 1_000_000, expiresAt: 2_000_000, snapshot: SnapshotProjection(tasks: [statusTask()], truncated: false))

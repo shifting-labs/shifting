@@ -107,9 +107,11 @@ public struct MacSnapshot: Codable, Equatable, Sendable {
   public let expiresAt: Int64
   public let snapshot: SnapshotProjection
   public let source: SourceRevision
+  /// Set when the Mac republished its status on its way to sleep; the next status after it wakes has none.
+  public let sleepingSince: Int64?
 
   public init(source: SourceRevision, version: Int = 1, macID: UUID, accountScope: String, macName: String, publishedAt: Int64,
-              expiresAt: Int64, snapshot: SnapshotProjection) throws
+              expiresAt: Int64, snapshot: SnapshotProjection, sleepingSince: Int64? = nil) throws
   {
     try PairingValidation.version(version)
     try PairingValidation.account(accountScope)
@@ -127,19 +129,21 @@ public struct MacSnapshot: Codable, Equatable, Sendable {
     self.publishedAt = publishedAt
     self.expiresAt = expiresAt
     self.snapshot = snapshot
+    guard sleepingSince.map({ $0 >= 0 && $0 <= publishedAt }) ?? true else { throw PairingError.invalidData }
+    self.sleepingSince = sleepingSince
     try source.validate()
     self.source = source
     guard try PairingCodec.encode(self).count <= SignedPayload.maximumPayloadBytes else { throw PairingError.invalidData }
   }
 
-  private enum CodingKeys: String, CodingKey { case version, macID, accountScope, macName, publishedAt, expiresAt, snapshot, source }
+  private enum CodingKeys: String, CodingKey { case version, macID, accountScope, macName, publishedAt, expiresAt, snapshot, source, sleepingSince }
 
   public init(from decoder: any Decoder) throws {
     let v = try decoder.container(keyedBy: CodingKeys.self)
     try self.init(source: v.decode(SourceRevision.self, forKey: .source), version: v.decode(Int.self, forKey: .version), macID: v.decode(UUID.self, forKey: .macID),
                   accountScope: v.decode(String.self, forKey: .accountScope), macName: v.decode(String.self, forKey: .macName),
                   publishedAt: v.decode(Int64.self, forKey: .publishedAt), expiresAt: v.decode(Int64.self, forKey: .expiresAt),
-                  snapshot: v.decode(SnapshotProjection.self, forKey: .snapshot))
+                  snapshot: v.decode(SnapshotProjection.self, forKey: .snapshot), sleepingSince: v.decodeIfPresent(Int64.self, forKey: .sleepingSince))
   }
 
   public func encoded() throws -> Data {

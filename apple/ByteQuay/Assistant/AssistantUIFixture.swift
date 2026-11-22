@@ -83,9 +83,9 @@
         }
       }
       if scenario == .stale || scenario == .offline {
-        for _ in 0 ..< 20 where sync.reads.state(.assistantToday, macID: grant.macID).data == nil {
-          await sync.reads.load(.assistantToday, grant: grant, phone: phone, via: cloud)
-          if sync.reads.state(.assistantToday, macID: grant.macID).data == nil {
+        for _ in 0 ..< 20 where sync.reads.state(.assistantHome, macID: grant.macID).data == nil {
+          await sync.reads.load(.assistantHome, grant: grant, phone: phone, via: cloud)
+          if sync.reads.state(.assistantHome, macID: grant.macID).data == nil {
             try? await Task.sleep(for: .milliseconds(50))
           }
         }
@@ -93,7 +93,7 @@
         if scenario == .offline {
           await cloud.goOffline(); await sync.refresh(store: store)
         }
-        await sync.reads.load(.assistantToday, grant: grant, phone: phone, via: cloud, now: .now.addingTimeInterval(21))
+        await sync.reads.load(.assistantHome, grant: grant, phone: phone, via: cloud, now: .now.addingTimeInterval(21))
       }
     }
   }
@@ -199,7 +199,7 @@
       let interest = try ReadInterest.decode(signed.payload)
       guard interest.phoneID == grant.phoneID, interest.grantID == grant.grantID,
             interest.destinationMacID == mac.id, interest.accountScope == grant.accountScope else { throw PairingError.wrongDevice }
-      if interest.query == .assistantToday {
+      if interest.query == .assistantHome {
         if scenario == .failure || todayFails {
           throw CloudKitConnectionError.connectionFailed
         }
@@ -240,25 +240,10 @@
       case .catalog:
         return envelope(["workspaces": [["id": "fixture-workspace", "name": "Example project", "repository": "sample/app", "watched": true,
                                          "hostingAccountID": 1, "hostingRepositoryID": 2, "provider": "GITHUB", "serverHost": "github.com"]], "mac": ["model": "Mac Studio", "version": "0.6.0"], "circles": []])
-      case .assistantToday:
-        let empty = scenario == .empty
-        var attention: [[String: Any]] = empty ? [] : [["id": "fixture-attention", "title": "Cache question", "message": "Review the task's exact question before answering.",
-                                                        "state": "ANSWER_REQUIRED", "occurredAt": now - 30000, "reference": reference("task", title: "Improve repository cache"), "truncated": false]]
-        if scenario == .dense {
-          attention.append(["id": "fixture-running", "title": "Search task running", "message": "The Mac is checking keyboard navigation.",
-                            "state": "PROGRESS", "occurredAt": now - 60000, "reference": reference("task", title: "Improve repository cache"), "truncated": false])
-          attention += (1 ... 17).map { index in
-            ["id": "fixture-result-\(index)", "title": "Completed result \(index)", "message": "The task result is ready to inspect.",
-             "state": "RESULT_READY", "occurredAt": now - Int64(index * 60000), "reference": reference("task", title: "Improve repository cache"), "truncated": false]
-          }
-        }
-        return envelope(["day": "2026-11-10", "state": "READY", "enabled": true, "agendaGeneratedAt": now,
-                         "summary": empty ? "No items in this Mac's agenda." : "Review the cache question and prepare the search improvements.",
-                         "items": empty ? [] : [["id": "fixture-today-work", "title": "Prepare search improvements", "action": "Review work item",
-                                                 "reason": "The acceptance criteria are ready to review.", "status": "open", "reference": reference("workItem", title: "Improve search"), "truncated": false],
-                                                ["id": "fixture-today-pr", "title": "Review pagination", "action": "Open pull request",
-                                                 "reason": "The Mac included this PR in Today.", "status": "open", "reference": reference("pullRequest", title: "Keep filters on next page"), "truncated": false]],
-                         "attention": attention])
+      case .assistantHome:
+        // The design's boards: the busy morning, its long-text stress test when dense, the first run when empty.
+        let board: SampleHome.Board = scenario == .empty ? .first : scenario == .dense ? .stressA : .busy
+        return SampleHome.home(board, travel: false, now: Date(milliseconds: now)).merging(["generatedAt": now]) { _, new in new }
       case .conversations:
         if scenario == .reply {
           return envelope(["conversations": repliedConversations.sorted().map { ["id": $0, "title": "Fixture conversation", "updatedAt": now, "expiresAt": now + 604_800_000] as [String: Any] }])
