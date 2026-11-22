@@ -13,7 +13,7 @@
  */
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  BookMarked, Bot, ChevronDown, ChevronLeft, ChevronRight, CircleDot, CircleUser, FileText, FlaskConical, GitBranch, Globe, History, House, KeyRound,
+  BookMarked, Bot, Calendar, ChevronDown, ChevronLeft, ChevronRight, CircleDot, CircleUser, FileText, FlaskConical, GitBranch, Globe, History, House, KeyRound,
   Keyboard, LayoutDashboard, LayoutGrid, ListChecks, LoaderCircle, PanelLeft, ScrollText, Search, Settings, SquareCheck, SquareLibrary,
   Pin, Plug, Smartphone, Sparkles, Sun, Tags, ToggleRight, TriangleAlert, Users,
 } from 'lucide-react';
@@ -90,7 +90,7 @@ export function WindowControls() {
 }
 
 /** `work` is All my work, which opens from Home and keeps Home marked in the sidebar. */
-export type AppPage = 'home' | 'work' | 'recent' | 'pulls' | 'workspaces' | 'teams' | 'jira' | 'google' | 'settings';
+export type AppPage = 'home' | 'work' | 'recent' | 'calendar' | 'pulls' | 'workspaces' | 'teams' | 'jira' | 'google' | 'settings';
 
 type NavItem = { page: AppPage; label: string; icon: ReactNode };
 
@@ -99,6 +99,7 @@ const GLOBAL_NAV_ITEMS: NavItem[] = [
   { page: 'workspaces', label: 'Workspaces', icon: <LayoutGrid size={16} strokeWidth={1.7} aria-hidden="true" /> },
   { page: 'teams', label: 'Circles', icon: <Users size={16} strokeWidth={1.7} aria-hidden="true" /> },
   { page: 'recent', label: 'Recent', icon: <History size={16} strokeWidth={1.7} aria-hidden="true" /> },
+  { page: 'calendar', label: 'Calendar', icon: <Calendar size={16} strokeWidth={1.7} aria-hidden="true" /> },
 ];
 
 const APP_NAV_ITEMS: NavItem[] = [

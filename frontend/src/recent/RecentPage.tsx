@@ -13,7 +13,7 @@
  */
 import { clock } from '@bytequay/ui/displayText';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Activity, ArrowUpRight, Calendar as CalendarIcon, Check, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, Copy, Layers, Search } from 'lucide-react';
+import { ArrowUpRight, Calendar as CalendarIcon, Check, ChevronDown, Copy, Layers, Search } from 'lucide-react';
 import Avatar from '../Avatar';
 import { getCached } from '../dataCache';
 import { ATTENTION_SEED } from '../home/attention';
@@ -26,29 +26,21 @@ import type {
   UserProfileDto,
   WorkspaceDto,
 } from '../types';
-import { DoneBar, DoneList, useDone } from './DoneView';
 import {
-  calendarCells,
   dayParts,
   isoDay,
   mayLoad,
-  parseDay,
   RANGE_OPTIONS,
   rangeWindow,
   RETENTION_DAYS,
   roleTone,
   rowMarkdown,
-  shiftDay,
   splitRepo,
   streamErrorMessage,
   TYPE_ICON,
   type RangeKey,
 } from './model';
 import '../css/recent.css';
-
-type View = 'activity' | 'done';
-
-const VIEW_KEY = 'bytequay.recent.view';
 
 /** What the user did, as the word a row leads with. */
 const VERBS: Record<RecentReason, string> = {
@@ -59,11 +51,6 @@ const VERBS: Record<RecentReason, string> = {
 const KIND_OPTIONS: Array<{ type: RecentItemType | null; label: string }> = [
   { type: null, label: 'All' }, { type: 'PULL_REQUEST', label: 'PRs' }, { type: 'ISSUE', label: 'Issues' }, { type: 'JIRA', label: 'Tickets' },
 ];
-
-function storedView(): View {
-  try { return window.localStorage.getItem(VIEW_KEY) === 'done' ? 'done' : 'activity'; }
-  catch { return 'activity'; }
-}
 
 type LoadedDay = { day: string; rows: RecentRowDto[] };
 
@@ -79,11 +66,6 @@ const ACTION_OPTIONS: Array<{ value: RecentReason | ''; label: string }> = [
   { value: 'PROMPTED', label: 'You prompted' },
 ];
 
-const MONTH_NAMES = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
-];
-
 export default function RecentPage({ active = true, onOpenRow }: {
   active?: boolean;
   onOpenRow: (row: RecentRowDto) => void;
@@ -97,7 +79,6 @@ export default function RecentPage({ active = true, onOpenRow }: {
   const [narrow, setNarrow] = useState('');
   const [query, setQuery] = useState('');
   const [days, setDays] = useState<LoadedDay[]>([]);
-  const [activeDays, setActiveDays] = useState<string[]>([]);
   const [retentionDays, setRetentionDays] = useState(RETENTION_DAYS);
   const [cursor, setCursor] = useState<string | null>(null);
   const [ended, setEnded] = useState(false);
@@ -109,13 +90,9 @@ export default function RecentPage({ active = true, onOpenRow }: {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [changes, setChanges] = useState<Record<string, RecentChangeDto>>({});
   const [workspaces, setWorkspaces] = useState<WorkspaceDto[]>([]);
-  const [menu, setMenu] = useState<'range' | 'calendar' | 'workspace' | 'action' | null>(null);
-  const [calendarMonth, setCalendarMonth] = useState(today);
-  const [scrollTo, setScrollTo] = useState<string | null>(null);
-  const [view, setView] = useState<View>(storedView);
+  const [menu, setMenu] = useState<'range' | 'workspace' | 'action' | null>(null);
   // The signed-in account Home last read, so your own rows show your face beside "you"; read on each render, since Recent mounts first.
   const me = getCached<UserProfileDto>(ATTENTION_SEED.profile) ?? null;
-  const done = useDone(active && view === 'done', query, workspace);
 
   const streamRef = useRef<HTMLDivElement>(null);
   const request = useRef(0);
@@ -179,7 +156,6 @@ export default function RecentPage({ active = true, onOpenRow }: {
           .map(fetchDay)));
       }
       if (request.current !== current) return;
-      setActiveDays(page.activeDays);
       setRetentionDays(page.retentionDays);
       const last = pages[pages.length - 1];
       setCursor(last.nextCursor);
@@ -242,7 +218,7 @@ export default function RecentPage({ active = true, onOpenRow }: {
   // than spin once the window is spent.
   useEffect(() => {
     const node = streamRef.current;
-    if (!active || view !== 'activity' || !node || ended || loading || error) return;
+    if (!active || !node || ended || loading || error) return;
     const onScroll = () => {
       if (node.scrollTop + node.clientHeight >= node.scrollHeight - 120 && cursor) {
         void load(cursor, false);
@@ -251,45 +227,15 @@ export default function RecentPage({ active = true, onOpenRow }: {
     node.addEventListener('scroll', onScroll);
     onScroll();
     return () => node.removeEventListener('scroll', onScroll);
-  }, [active, view, cursor, ended, error, load, loading]);
-
-  // Jumping to a date scrolls the stream to it; the days either side stay reachable.
-  useEffect(() => {
-    if (!active || !scrollTo || loading || error || inFlight.current) return;
-    const target = document.getElementById(`rc-day-${scrollTo}`);
-    if (target) {
-      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      setScrollTo(null);
-      return;
-    }
-    if (ended || !cursor) {
-      // The day fell outside what the current filters keep; stop hunting for it.
-      setScrollTo(null);
-      return;
-    }
-    void load(cursor, false);
-  }, [active, cursor, days, ended, error, load, loading, scrollTo]);
+  }, [active, cursor, ended, error, load, loading]);
 
   // Picking the type that is already showing goes back to All, so the filters
   // never dead-end on a selection you cannot leave.
   const pickType = (next: RecentItemType | null) =>
     setType(current => (current === next ? null : next));
 
-  const pickView = (next: View) => {
-    setMenu(null);
-    setView(next);
-    try { window.localStorage.setItem(VIEW_KEY, next); } catch { /* the view still switches for this visit */ }
-  };
-
-  const pickDay = (day: string) => {
-    pickView('activity');
-    setRange('last14');
-    setScrollTo(day);
-  };
-
-  const windowStart = shiftDay(today, -(retentionDays - 1));
   const menuButton = (id: 'range' | 'workspace', icon: ReactNode, label: string, extra?: string) => (
-    <button type="button" className={`rc-tool${extra ? ` ${extra}` : ''}`} aria-haspopup="menu" aria-expanded={id === 'range' ? menu === 'range' || menu === 'calendar' : menu === id}
+    <button type="button" className={`rc-tool${extra ? ` ${extra}` : ''}`} aria-haspopup="menu" aria-expanded={menu === id}
       onClick={() => setMenu(menu === null ? id : null)}>
       {icon}{label}<ChevronDown size={13} className="rc-tool__chevron" aria-hidden="true" />
     </button>
@@ -314,21 +260,7 @@ export default function RecentPage({ active = true, onOpenRow }: {
                       {option.label}
                     </button>
                   ))}
-                  <div className="rc-menu__rule" />
-                  <button type="button" role="menuitem" onClick={() => { setCalendarMonth(today); setMenu('calendar'); }}>
-                    <span className="rc-menu__check" />Jump to a date…
-                  </button>
                 </div>
-              )}
-              {menu === 'calendar' && (
-                <Calendar
-                  month={calendarMonth}
-                  today={today}
-                  windowStart={windowStart}
-                  activeDays={activeDays}
-                  onMonth={setCalendarMonth}
-                  onPick={pickDay}
-                />
               )}
             </span>
             <span className="rc-menu-anchor">
@@ -356,15 +288,6 @@ export default function RecentPage({ active = true, onOpenRow }: {
           </div>
         </div>
         <div className="rc-filters">
-          <span className="rc-seg is-view" role="tablist" aria-label="Recent view">
-            <button type="button" role="tab" aria-selected={view === 'activity'} className="rc-seg__item" onClick={() => pickView('activity')}>
-              <Activity size={13} aria-hidden="true" />Activity
-            </button>
-            <button type="button" role="tab" aria-selected={view === 'done'} className="rc-seg__item" onClick={() => pickView('done')}>
-              <CircleCheck size={13} aria-hidden="true" />Done
-            </button>
-          </span>
-          {view === 'done' ? <DoneBar done={done} /> : <>
             <span className="rc-seg" role="tablist" aria-label="Kind">
               {KIND_OPTIONS.map(option => (
                 <button key={option.label} type="button" role="tab" aria-selected={type === option.type} className="rc-seg__item"
@@ -392,11 +315,10 @@ export default function RecentPage({ active = true, onOpenRow }: {
               onClick={() => setChangedOnly(value => !value)}>
               <span className="rc-check" aria-hidden="true">{changedOnly && <Check size={10} />}</span>Changed since I looked
             </button>
-          </>}
         </div>
       </header>
 
-      <div className="rc-stream" ref={streamRef} hidden={view !== 'activity'}>
+      <div className="rc-stream" ref={streamRef}>
         {error && <div className="rc-empty" role="alert">
           {error.message}{' '}
           <button type="button" className="bq-button"
@@ -434,8 +356,8 @@ export default function RecentPage({ active = true, onOpenRow }: {
         {ended && days.length > 0 && (
           <div className="rc-foot is-end">Nothing older — {retentionDays} days is everything kept.</div>
         )}
+        {!loading && <div className="rc-note">Finished work and earlier days are in <a href="#/calendar">Calendar</a>.</div>}
       </div>
-      {view === 'done' && <div className="rc-stream"><DoneList done={done} /></div>}
     </div>
   );
 }
@@ -537,53 +459,5 @@ export function Row({ row, change, me = null, open, onToggle, onOpen }: {
         </div>
       )}
     </>
-  );
-}
-
-/**
- * Days outside the kept window are greyed and unpickable, so retention
- * explains itself without a sentence.
- */
-function Calendar({ month, today, windowStart, activeDays, onMonth, onPick }: {
-  month: string;
-  today: string;
-  windowStart: string;
-  activeDays: string[];
-  onMonth: (month: string) => void;
-  onPick: (day: string) => void;
-}) {
-  const cells = calendarCells(month, activeDays, windowStart, today);
-  const date = parseDay(month);
-  return (
-    <div className="rc-menu rc-cal" role="dialog" aria-label="Jump to a date">
-      <div className="rc-cal__title">
-        <button type="button" aria-label="Previous month"
-          onClick={() => onMonth(isoDay(new Date(date.getFullYear(), date.getMonth() - 1, 1)))}><ChevronLeft size={14} aria-hidden="true" /></button>
-        <span>{MONTH_NAMES[date.getMonth()]} {date.getFullYear()}</span>
-        <button type="button" aria-label="Next month"
-          onClick={() => onMonth(isoDay(new Date(date.getFullYear(), date.getMonth() + 1, 1)))}><ChevronRight size={14} aria-hidden="true" /></button>
-      </div>
-      <div className="rc-cal__grid is-head">
-        {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((label, index) => (
-          <span key={index} className="rc-cal__weekday">{label}</span>
-        ))}
-      </div>
-      <div className="rc-cal__grid">
-        {cells.map((cell, index) => cell === null
-          ? <span key={`pad-${index}`} />
-          : (
-            <button
-              key={cell.iso}
-              type="button"
-              className={`rc-cal__day${cell.active ? ' has-activity' : ''}${cell.iso === today ? ' is-today' : ''}`}
-              disabled={!cell.inWindow || !cell.active}
-              onClick={() => onPick(cell.iso)}
-            >
-              {cell.day}
-              <span className="rc-cal__mark" />
-            </button>
-          ))}
-      </div>
-    </div>
   );
 }

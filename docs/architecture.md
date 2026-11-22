@@ -774,6 +774,14 @@ that it changed most. An item without stored paths goes by a label naming
 exactly one folder the paths show, since most labels name a review state
 instead, then by a title tag.
 
+The Calendar page reads any span of up to six weeks from stored data: the
+ledger's finished work, with the stored change's author and size and a task's
+agent and run time; for days older than the ledger, the gains and kept lessons;
+other people's reviews, comments and merges on the user's own pull requests and
+issues, from the team activity facts; and a past day's recap from that day's
+gains, lesson draft and "Worth it?" answer. Only today also reads the
+finished-work summary from the host, since the ledger takes it once a day.
+
 The focus profile is computed on read from the ledger's last 14 days: each
 area's share, trend and counts by action. Once a day one model call names the
 areas, writes a summary of at most 20 words, and may propose two areas to
@@ -879,7 +887,9 @@ selected account's cache and bind consent to that account. Their ordinary task
 conversation retention still applies to shared content. The daily agenda, when the
 user turns its calendar on, reads that account's busy times for today directly in
 a background job, never while Today is read, without replacing the cached view,
-and keeps start and end times only. Its consent
+and keeps start and end times only. The Calendar page reads the busy times of
+today and the coming days it shows in one read when it asks, kept in memory for
+ten minutes, again as times only. Its consent
 is saved apart from task access because it runs while nobody is there to approve.
 
 The extension owns OAuth and token refresh. ByteQuay isolates its credential

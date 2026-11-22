@@ -73,6 +73,7 @@ public record AgendaView(String day, Instant generatedAt, List<Item> items, Opti
      * @param explore what links an explore pick to the user's work: sibling, author or faded
      * @param running what runs on an open pick right now, such as its checks
      * @param note what holds an open pick, such as a paused CI Autofix
+     * @param author who opened the change the pick is about
      */
     public record Item(
             String ref,
@@ -94,5 +95,6 @@ public record AgendaView(String day, Instant generatedAt, List<Item> items, Opti
             Optional<Finishes.Finish> finish,
             Optional<String> explore,
             Optional<String> running,
-            Optional<String> note) {}
+            Optional<String> note,
+            Optional<String> author) {}
 }

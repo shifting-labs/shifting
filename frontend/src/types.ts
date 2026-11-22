@@ -484,6 +484,52 @@ export type DoneItemDto = {
 /** Newest first; complete is false when part of GitHub could not be read. */
 export type DoneActivityDto = { items: DoneItemDto[]; complete: boolean };
 
+/** One finished thing on a Calendar day, from the activity ledger, or from gains and lessons on a day older than it. */
+export type CalendarFinishedDto = {
+  kind: 'merged' | 'approved' | 'changes' | 'reviewed' | 'opened' | 'closed' | 'task' | 'work' | 'pick' | 'lesson' | 'finished';
+  title: string;
+  /** What the row opens: owner/repo#number, task:id, work:id or memory:id. */
+  subject: string | null;
+  repository: string | null;
+  workspaceId: string | null;
+  /** The change's author: the other person for a review, the viewer for their own change. */
+  author: string | null;
+  additions: number | null;
+  deletions: number | null;
+  /** The size of a change on a day older than the ledger, which keeps no additions and deletions. */
+  changedLines: number | null;
+  /** Claude or Codex, for a task. */
+  agent: string | null;
+  minutes: number | null;
+  at: string | null;
+};
+
+/** What another person did on one of the viewer's own pull requests or issues. */
+export type CalendarEventDto = {
+  kind: 'reviewed' | 'comment' | 'merged' | 'closed';
+  actor: string;
+  title: string;
+  subject: string;
+  repository: string;
+  issue: boolean;
+  at: string;
+};
+
+export type CalendarDayDto = {
+  day: string;
+  /** Older than the activity ledger: only finished work with its size, and lessons, are known. */
+  old: boolean;
+  finished: CalendarFinishedDto[];
+  events: CalendarEventDto[];
+  /** A past day's recap: the areas it grew by the effort it added, its lesson, and the "Worth it?" answer. */
+  recap: { grew: { area: string; added: number }[]; lesson: string | null; worth: boolean | null } | null;
+};
+
+export type CalendarRangeDto = { today: string; days: CalendarDayDto[] };
+
+/** Each day's busy times from today on, by yyyy-MM-dd. */
+export type CalendarBusyDto = { days: Record<string, AgendaCalendarDto> };
+
 export type AuthoredIssueDto = {
   repo: string;
   number: number;
@@ -1645,6 +1691,8 @@ export type AgendaItemDto = {
   running?: string | null;
   /** What holds an open pick, such as a paused CI Autofix. */
   note?: string | null;
+  /** Who opened the change the pick is about. */
+  author?: string | null;
 };
 
 /** The finish of a merged change: its effort and what it gave. */
@@ -2051,6 +2099,10 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   fetchAuthoredIssues: () => Promise<AuthoredIssueDto[]>;
   /** What the viewer finished between two local days, inclusive, as yyyy-MM-dd. */
   fetchDone: (from: string, to: string) => Promise<DoneActivityDto>;
+  /** The Calendar's days between two local days, inclusive, as yyyy-MM-dd; at most six weeks. */
+  getCalendarDays: (from: string, to: string) => Promise<CalendarRangeDto>;
+  /** Busy times of the days from today on in a span, read from the user's calendar when it is turned on. */
+  getCalendarBusy: (from: string, to: string) => Promise<CalendarBusyDto>;
   /** Drafts one story page in Artifacts from finished items, such as "owner/repo#12", and says where it is kept. */
   makeStory: (subjects: string[]) => Promise<{ workspaceId: string; artifactId: string }>;
   lookupPullRequest: (repo: string, number: number, route?: PullRequestRoute) => Promise<PullRequestDto>;

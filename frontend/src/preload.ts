@@ -86,6 +86,8 @@ const bridge: Bridge = {
   findStoredPullRequest: invoke('prs:stored'),
   fetchAuthoredIssues: invoke('issues:authored'),
   fetchDone: invoke('done:list'),
+  getCalendarDays: invoke('calendar:days'),
+  getCalendarBusy: invoke('calendar:busy'),
   makeStory: invoke('stories:make'),
   findStoredPullRequestDescription: invoke('prs:stored:description'),
   setPrMonitored: invoke('prs:monitor'),

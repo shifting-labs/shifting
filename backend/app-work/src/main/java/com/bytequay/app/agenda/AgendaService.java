@@ -453,7 +453,7 @@ public class AgendaService
         AgendaItem.Action action = live.openOnly() ? AgendaItem.Action.OPEN : item.action();
         return new AgendaView.Item(item.ref(), lower(item.reason().name()), lower(action.name()), item.title(), item.why(), item.at(), item.workspaceId(),
                 item.target(), item.where(), item.area(), item.size().map(Enum::name), item.upNextOf(), lower(status.state().name()), status.byYou(), status.text(),
-                status.at(), finish, item.explore().map(kind -> lower(kind.name())), live.running(), live.note());
+                status.at(), finish, item.explore().map(kind -> lower(kind.name())), live.running(), live.note(), item.author());
     }
 
     private static String lower(String value)

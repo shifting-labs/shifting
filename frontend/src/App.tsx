@@ -41,6 +41,7 @@ import { AgentAvailabilityProvider, useAgentAvailability } from './agents/availa
 import { useTaskAttention } from './agents/attention';
 import TaskOverview from './agents/TaskOverview';
 import PullsScreen from './pulls/PullsScreen';
+import CalendarPage from './calendar/CalendarPage';
 import RecentPage from './recent/RecentPage';
 import RecentPalette, { scrollToWrittenText } from './recent/RecentPalette';
 import { recentItemTarget } from './recent/routes';
@@ -88,7 +89,7 @@ function layerKey(layer: ZoomedReference): string {
 function pageFromRoute(hash: string): AppPage {
   if (hash === '#/jira' || hash.startsWith('#/jira?')) return 'jira';
   if (settingsLocationFromRoute(hash) !== null) return 'settings';
-  const match = /^#\/(home|work|recent|pulls|workspaces|teams|google)$/.exec(hash);
+  const match = /^#\/(home|work|recent|calendar|pulls|workspaces|teams|google)$/.exec(hash);
   return match ? match[1] as AppPage : 'home';
 }
 
@@ -825,6 +826,7 @@ function AppContent() {
             />
           )}
           <RecentPage active={page === 'recent'} onOpenRow={openRecentRow} />
+          {page === 'calendar' && <CalendarPage />}
           {page === 'jira' && <JiraScreen />}
           {page === 'google' && <GoogleScreen />}
           {page === 'teams' && <TeamsPage />}

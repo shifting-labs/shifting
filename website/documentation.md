@@ -287,10 +287,14 @@ list uses no model. It never writes to GitHub or starts work on its own.
   item told in a story shows **Story** on its done card or line, in the
   recaps, on the medal it earned, and on its concluded Epic.
 
-**Recent → Done** lists what you finished: pull requests merged or reviewed,
-issues closed, and tasks and work items done, over a day or a week. **Copy
-summary** takes it as stand-up notes with links. Tick finished rows and choose
-**Make a story** to have them told as one story.
+**Calendar** opens any day, week or month of your work. A week lists what you
+finished each day, today's picks placed in the free time your calendar leaves
+when **Use my calendar's busy times** is on, and what comes back on the days
+ahead. **Copy report** takes the week as Markdown you can share as it is, and
+**Make a story** tells the week's work as one story. A day shows what you
+finished, what others did on your pull requests and issues, and its recap; a
+month shades each day by how much you finished. Days older than 90 days keep
+only finished work with its size, and lessons.
 
 <a id="assistant"></a>
 

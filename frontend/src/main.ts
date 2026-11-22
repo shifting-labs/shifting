@@ -1856,6 +1856,10 @@ function registerIpc(): void {
   ipcMain.handle('issues:authored', () => backendJson(`${backendBase()}/issues/authored`));
   ipcMain.handle('done:list', (_event, from: unknown, to: unknown) =>
     backendJson(`${backendBase()}/api/done?${new URLSearchParams({ from: String(from), to: String(to) })}`));
+  ipcMain.handle('calendar:days', (_event, from: unknown, to: unknown) =>
+    backendJson(`${backendBase()}/api/calendar?${new URLSearchParams({ from: String(from), to: String(to) })}`));
+  ipcMain.handle('calendar:busy', (_event, from: unknown, to: unknown) =>
+    backendJson(`${backendBase()}/api/calendar/busy?${new URLSearchParams({ from: String(from), to: String(to) })}`));
   // One model call writes the page, which can take minutes; the button says so while it waits.
   ipcMain.handle('stories:make', (_event, subjects: unknown) => backendJson(`${backendBase()}/api/stories`,
     { ...jsonInit('POST', { subjects: Array.isArray(subjects) ? subjects.filter((subject): subject is string => typeof subject === 'string') : [] }, agentHeaders()),

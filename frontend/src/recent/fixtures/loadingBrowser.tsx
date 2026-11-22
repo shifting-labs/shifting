@@ -18,7 +18,7 @@ import { createRoot } from 'react-dom/client';
 import type { RecentFilterQuery, RecentRowDto } from '../../types';
 import RecentPage from '../RecentPage';
 import RecentPalette from '../RecentPalette';
-import { isoDay, parseDay, shiftDay } from '../model';
+import { isoDay, shiftDay } from '../model';
 import { recentItemTarget } from '../routes';
 import { useRecentTouch } from '../useRecentTouch';
 import { assert, changeInput, settle, element } from '../../fixtures/harness';
@@ -242,26 +242,6 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     await view.resolve(2, dayPage(yesterday, 2));
     await view.resolve(1, dayPage(today, 20));
     assert(view.host.querySelectorAll('.rc-row').length === 2 && view.host.textContent?.includes(`Activity ${yesterday}`) === true, 'An earlier filter response must not replace the newest rows');
-  });
-  await check('continues a date jump after widening a completed range', async view => {
-    const target = shiftDay(today, -8);
-    await view.resolve(0, { ...dayPage(today), activeDays: [today, target] });
-    view.host.querySelector<HTMLButtonElement>('.rc-range')?.click();
-    await settle();
-    await view.click('Jump to a date…');
-    if (parseDay(target).getMonth() !== parseDay(today).getMonth()) {
-      view.host.querySelector<HTMLButtonElement>('[aria-label="Previous month"]')?.click();
-      await settle();
-    }
-    const date = [...view.host.querySelectorAll<HTMLButtonElement>('.rc-cal__day')].find(item => item.textContent?.trim() === String(parseDay(target).getDate()));
-    assert(date !== undefined && !date.disabled, 'The earlier retained day must be selectable');
-    date.click();
-    await settle();
-    assert(view.requestCount() === 2 && view.requests[1].query.from === shiftDay(today, -13), 'A date jump should widen the range');
-    await view.resolve(1, dayPage(today, 20, target));
-    assert(view.requestCount() === 3 && view.requests[2].query.cursor === target, 'The date jump must survive the range reset and load the older day despite an overflowing viewport');
-    await view.resolve(2, dayPage(target, 2));
-    assert(view.host.querySelector(`#rc-day-${target}`) !== null, 'The requested day should remain in the stream');
   });
   await check('restores filters, loaded days and scroll immediately while quietly refreshing the loaded span', async view => {
     assert(view.requestCount() === 0 && view.metadataReads.length === 0, 'An unvisited hidden page must not make API calls');

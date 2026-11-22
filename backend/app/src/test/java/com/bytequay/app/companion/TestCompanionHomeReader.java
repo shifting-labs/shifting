@@ -621,7 +621,7 @@ class TestCompanionHomeReader
     {
         return new AgendaView.Item(ref, reason, action, "Manifest reads time out", "reported twice this week", Optional.of(NOW.minusSeconds(2 * 86400 + 60)),
                 Optional.of("workspace"), target, Optional.empty(), Optional.empty(), Optional.empty(), upNextOf, status, true, Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     private static final class Settings

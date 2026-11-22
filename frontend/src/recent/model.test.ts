@@ -14,7 +14,6 @@
 import { clock } from '@bytequay/ui/displayText';
 import { describe, expect, it } from 'vitest';
 import {
-  calendarCells,
   dayParts,
   groupForPalette,
   highlightParts,
@@ -118,16 +117,6 @@ describe('copy forms', () => {
       htmlUrl: 'https://github.com/owner/repository/pull/30304',
     } as RecentRowDto;
     expect(rowMarkdown(row)).toBe('[Support sorted by nested fields #30304](https://github.com/owner/repository/pull/30304)');
-  });
-});
-
-describe('jump-to-a-date calendar', () => {
-  it('pads to the first weekday and marks the kept window', () => {
-    const cells = calendarCells('2026-08-01', ['2026-08-26'], '2026-08-15', TODAY);
-    expect(cells.slice(0, 6)).toEqual([null, null, null, null, null, null]);
-    expect(cells[6]).toMatchObject({ day: 1, inWindow: false, active: false });
-    expect(cells.find(cell => cell?.day === 26)).toMatchObject({ inWindow: true, active: true });
-    expect(cells.find(cell => cell?.day === 29)).toMatchObject({ inWindow: false });
   });
 });
 

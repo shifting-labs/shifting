@@ -132,32 +132,6 @@ export function rowMarkdown(row: RecentRowDto): string {
   return row.htmlUrl ? `[${row.title}${number}](${row.htmlUrl})` : `${row.title}${number}`;
 }
 
-type CalendarCell = { iso: string; day: number; active: boolean; inWindow: boolean };
-
-/** One month of squares. Days outside the kept window cannot be picked, which is how retention explains itself. */
-export function calendarCells(
-  month: string,
-  activeDays: string[],
-  windowStart: string,
-  today: string,
-): Array<CalendarCell | null> {
-  const first = parseDay(month);
-  first.setDate(1);
-  const cells: Array<CalendarCell | null> = new Array(first.getDay()).fill(null);
-  const active = new Set(activeDays);
-  const daysInMonth = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
-  for (let day = 1; day <= daysInMonth; day++) {
-    const iso = isoDay(new Date(first.getFullYear(), first.getMonth(), day));
-    cells.push({
-      iso,
-      day,
-      active: active.has(iso),
-      inWindow: iso >= windowStart && iso <= today,
-    });
-  }
-  return cells;
-}
-
 /**
  * Whether a stream fetch may start. Paging is dropped while a request is
  * already out, or scrolling would stack loads and race past the day being
