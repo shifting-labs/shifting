@@ -1188,12 +1188,13 @@ on each Mac. Keep each Mac awake with ByteQuay running to receive requests and
 send updates. A Mac shows **Online** in **Settings** only while it has been in
 touch in the last few minutes.
 
-Allow notifications when the phone asks. A notification names only the Mac and
-the kind, such as **Travel Mac · Approval**; tap it to open the decision.
-**Settings → Notifications** chooses **Decisions**, **Results**, and **Stopped
-tasks**. A result notifies only when it would reach you on the Mac: delivered
-work, or a finish the Assistant found needs you. **Continue** on a result offers
-its suggested next messages, the recommended one first, or type your own. If
+Allow notifications when the phone asks. On a locked phone a notification names
+only the Mac and the kind, such as **Travel Mac · Approval**; on an unlocked
+phone it also says what happened. Press and hold it to see the command and the
+facts behind it, and to answer with the recommended option. Tap it to open
+Home at its card. **Settings → Notifications** chooses **Decisions**,
+**Results**, and **Stopped tasks**. A result notifies only when it would reach
+you on the Mac: delivered work, or a finish the Assistant found needs you. If
 notifications are off, **Assistant** and **Settings** show **Turn on**.
 
 ### Sign in to GitHub or GitLab
@@ -1207,14 +1208,18 @@ as the account your Mac uses. The token stays in the phone's Keychain.
 
 ### Work from your phone
 
-The tab bar holds **Assistant**, **Work**, and **Settings**. Work stays on the
-Mac it came from; the Mac filter in **Work** narrows what you see.
+**Assistant**, **Work**, and **Settings** sit at the top of each page. Work stays
+on the Mac it came from; the Mac filter in **Work** narrows what you see.
 
-- **Assistant:** type to the Assistant, or hold the round button to talk. The
-  pill under the text chooses which Mac gets a new message. The page lists
-  **Decision**, **Today**, **Running**, **Results**, and **My work**; answer,
-  guide, stop, continue, or dismiss each card where it is, and tick off Today's
-  items. **Chats** at the top left opens earlier conversations.
+- **Assistant:** type to the Assistant, or press and hold the message to talk;
+  **+** starts a task, attaches an issue or pull request, or picks another Mac.
+  Home shows where things stand, then **Needs you**, **Going on**, **Done**,
+  and **Start now**. Each card says what happened, the facts that matter, and
+  two or three options with their reasons, the recommended one first; tap one
+  to act, and **Undo** appears where the Mac can take it back. An answer waits
+  on the phone while its Mac sleeps, and **Cancel** takes it back. Press and
+  hold a pick to tick it off. **Chats** at the top left opens earlier
+  conversations.
 - **Work:** **Pull requests**, **Issues**, and **Tasks** open their lists;
   a repository opens its pull requests; **Recent** shows what you opened on
   this phone. **New task** picks a Mac, a repository, and a prompt.

@@ -8,6 +8,10 @@
 /* Begin PBXBuildFile section */
 		A10000000000000000000001 /* ByteQuaySync in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000002 /* ByteQuaySync */; };
 		B10000000000000000000001 /* ByteQuaySync in Frameworks */ = {isa = PBXBuildFile; productRef = B10000000000000000000002 /* ByteQuaySync */; };
+		C10000000000000000000001 /* ByteQuaySync in Frameworks */ = {isa = PBXBuildFile; productRef = C10000000000000000000002 /* ByteQuaySync */; };
+		C10000000000000000000011 /* ByteQuaySync in Frameworks */ = {isa = PBXBuildFile; productRef = C10000000000000000000012 /* ByteQuaySync */; };
+		C10000000000000000000021 /* ByteQuayNotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C10000000000000000000003 /* ByteQuayNotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C10000000000000000000022 /* ByteQuayNotificationContent.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C10000000000000000000013 /* ByteQuayNotificationContent.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -18,7 +22,33 @@
 			remoteGlobalIDString = A10000000000000000000005;
 			remoteInfo = ByteQuay;
 		};
+		C10000000000000000000023 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000000000000000000004 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C10000000000000000000006;
+			remoteInfo = ByteQuayNotificationService;
+		};
+		C10000000000000000000025 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000000000000000000004 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C10000000000000000000016;
+			remoteInfo = ByteQuayNotificationContent;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		C10000000000000000000020 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (C10000000000000000000021 /* ByteQuayNotificationService.appex in Embed Foundation Extensions */, C10000000000000000000022 /* ByteQuayNotificationContent.appex in Embed Foundation Extensions */,);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		A10000000000000000000006 /* ByteQuay.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ByteQuay.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -30,6 +60,11 @@
 		B10000000000000000000004 /* iPhone.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = iPhone.entitlements; sourceTree = "<group>"; };
 		B10000000000000000000005 /* MacHelper.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MacHelper.entitlements; sourceTree = "<group>"; };
 		B1000000000000000000000E /* CompanionInfo.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = CompanionInfo.plist; sourceTree = "<group>"; };
+		C10000000000000000000003 /* ByteQuayNotificationService.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ByteQuayNotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		C10000000000000000000013 /* ByteQuayNotificationContent.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ByteQuayNotificationContent.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		C1000000000000000000000C /* NotificationService.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = NotificationService.entitlements; sourceTree = "<group>"; };
+		C1000000000000000000000D /* NotificationServiceInfo.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = NotificationServiceInfo.plist; sourceTree = "<group>"; };
+		C1000000000000000000001D /* NotificationContentInfo.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = NotificationContentInfo.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -51,6 +86,16 @@
 		B10000000000000000000006 /* ByteQuayMacHelper */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = ByteQuayMacHelper;
+			sourceTree = "<group>";
+		};
+		C10000000000000000000004 /* ByteQuayNotificationService */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = ByteQuayNotificationService;
+			sourceTree = "<group>";
+		};
+		C10000000000000000000014 /* ByteQuayNotificationContent */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = ByteQuayNotificationContent;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -80,6 +125,18 @@
 			files = (B10000000000000000000001 /* ByteQuaySync in Frameworks */,);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C10000000000000000000005 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (C10000000000000000000001 /* ByteQuaySync in Frameworks */,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C10000000000000000000015 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (C10000000000000000000011 /* ByteQuaySync in Frameworks */,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -88,6 +145,8 @@
 			children = (
 				A10000000000000000000009 /* ByteQuay */,
 				B10000000000000000000006 /* ByteQuayMacHelper */,
+				C10000000000000000000004 /* ByteQuayNotificationService */,
+				C10000000000000000000014 /* ByteQuayNotificationContent */,
 				A1000000000000000000000A /* ByteQuayTests */,
 				A10000000000000000000021 /* ByteQuayUITests */,
 				A1000000000000000000000E /* Config */,
@@ -97,7 +156,7 @@
 		};
 		A1000000000000000000000E /* Config */ = {
 			isa = PBXGroup;
-			children = (A10000000000000000000008 /* Shared.xcconfig */, B10000000000000000000004 /* iPhone.entitlements */, B10000000000000000000005 /* MacHelper.entitlements */, B1000000000000000000000E /* CompanionInfo.plist */, B1000000000000000000000F /* iPhoneInfo.plist */,);
+			children = (A10000000000000000000008 /* Shared.xcconfig */, B10000000000000000000004 /* iPhone.entitlements */, B10000000000000000000005 /* MacHelper.entitlements */, B1000000000000000000000E /* CompanionInfo.plist */, B1000000000000000000000F /* iPhoneInfo.plist */, C1000000000000000000000C /* NotificationService.entitlements */, C1000000000000000000000D /* NotificationServiceInfo.plist */, C1000000000000000000001D /* NotificationContentInfo.plist */,);
 			path = Config;
 			sourceTree = "<group>";
 		};
@@ -106,6 +165,8 @@
 			children = (
 				A10000000000000000000006 /* ByteQuay.app */,
 				B10000000000000000000003 /* ByteQuayMacHelper.app */,
+				C10000000000000000000003 /* ByteQuayNotificationService.appex */,
+				C10000000000000000000013 /* ByteQuayNotificationContent.appex */,
 				A10000000000000000000007 /* ByteQuayTests.xctest */,
 				A10000000000000000000020 /* ByteQuayUITests.xctest */,
 			);
@@ -122,9 +183,10 @@
 				A10000000000000000000011 /* Sources */,
 				A1000000000000000000000B /* Frameworks */,
 				A10000000000000000000012 /* Resources */,
+				C10000000000000000000020 /* Embed Foundation Extensions */,
 			);
 			buildRules = ();
-			dependencies = ();
+			dependencies = (C10000000000000000000024 /* PBXTargetDependency */, C10000000000000000000026 /* PBXTargetDependency */,);
 			fileSystemSynchronizedGroups = (A10000000000000000000009 /* ByteQuay */,);
 			name = ByteQuay;
 			packageProductDependencies = (A10000000000000000000002 /* ByteQuaySync */,);
@@ -183,6 +245,40 @@
 			productReference = B10000000000000000000003 /* ByteQuayMacHelper.app */;
 			productType = "com.apple.product-type.application";
 		};
+		C10000000000000000000006 /* ByteQuayNotificationService */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C10000000000000000000007 /* Build configuration list for PBXNativeTarget "ByteQuayNotificationService" */;
+			buildPhases = (
+				C1000000000000000000000A /* Sources */,
+				C10000000000000000000005 /* Frameworks */,
+				C1000000000000000000000B /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (C10000000000000000000004 /* ByteQuayNotificationService */,);
+			name = ByteQuayNotificationService;
+			packageProductDependencies = (C10000000000000000000002 /* ByteQuaySync */,);
+			productName = ByteQuayNotificationService;
+			productReference = C10000000000000000000003 /* ByteQuayNotificationService.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		C10000000000000000000016 /* ByteQuayNotificationContent */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C10000000000000000000017 /* Build configuration list for PBXNativeTarget "ByteQuayNotificationContent" */;
+			buildPhases = (
+				C1000000000000000000001A /* Sources */,
+				C10000000000000000000015 /* Frameworks */,
+				C1000000000000000000001B /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (C10000000000000000000014 /* ByteQuayNotificationContent */,);
+			name = ByteQuayNotificationContent;
+			packageProductDependencies = (C10000000000000000000012 /* ByteQuaySync */,);
+			productName = ByteQuayNotificationContent;
+			productReference = C10000000000000000000013 /* ByteQuayNotificationContent.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -197,6 +293,7 @@
 							com.apple.iCloud = {enabled = 1; };
 							com.apple.Push = {enabled = 1; };
 							com.apple.BackgroundModes = {enabled = 1; };
+							com.apple.ApplicationGroups.iOS = {enabled = 1; };
 						};
 					};
 					B10000000000000000000008 = {
@@ -210,6 +307,16 @@
 					A10000000000000000000013 = {
 						CreatedOnToolsVersion = 16.0;
 						TestTargetID = A10000000000000000000005;
+					};
+					C10000000000000000000006 = {
+						CreatedOnToolsVersion = 16.0;
+						SystemCapabilities = {
+							com.apple.iCloud = {enabled = 1; };
+							com.apple.ApplicationGroups.iOS = {enabled = 1; };
+						};
+					};
+					C10000000000000000000016 = {
+						CreatedOnToolsVersion = 16.0;
 					};
 					A10000000000000000000023 = {
 						CreatedOnToolsVersion = 16.0;
@@ -231,6 +338,8 @@
 			targets = (
 				A10000000000000000000005 /* ByteQuay */,
 				B10000000000000000000008 /* ByteQuayMacHelper */,
+				C10000000000000000000006 /* ByteQuayNotificationService */,
+				C10000000000000000000016 /* ByteQuayNotificationContent */,
 				A10000000000000000000013 /* ByteQuayTests */,
 				A10000000000000000000023 /* ByteQuayUITests */,
 			);
@@ -257,6 +366,18 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		B1000000000000000000000B = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C1000000000000000000000B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C1000000000000000000001B /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = ();
@@ -289,6 +410,18 @@
 			files = ();
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C1000000000000000000000A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C1000000000000000000001A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -301,6 +434,16 @@
 			isa = PBXTargetDependency;
 			target = A10000000000000000000005 /* ByteQuay */;
 			targetProxy = A10000000000000000000003 /* PBXContainerItemProxy */;
+		};
+		C10000000000000000000024 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C10000000000000000000006 /* ByteQuayNotificationService */;
+			targetProxy = C10000000000000000000023 /* PBXContainerItemProxy */;
+		};
+		C10000000000000000000026 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C10000000000000000000016 /* ByteQuayNotificationContent */;
+			targetProxy = C10000000000000000000025 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -486,6 +629,80 @@
 			};
 			name = Release;
 		};
+		C10000000000000000000008 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/NotificationService.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/NotificationServiceInfo.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = ByteQuay;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks",);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "io.github.shifting-labs.bytequay.iphone.notification-service";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		C10000000000000000000009 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/NotificationService.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/NotificationServiceInfo.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = ByteQuay;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks",);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "io.github.shifting-labs.bytequay.iphone.notification-service";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		C10000000000000000000018 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/NotificationContentInfo.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = ByteQuay;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks",);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "io.github.shifting-labs.bytequay.iphone.notification-content";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		C10000000000000000000019 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/NotificationContentInfo.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = ByteQuay;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks",);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "io.github.shifting-labs.bytequay.iphone.notification-content";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -519,6 +736,18 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		C10000000000000000000007 /* Build configuration list for PBXNativeTarget "ByteQuayNotificationService" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (C10000000000000000000008 /* Debug */, C10000000000000000000009 /* Release */,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C10000000000000000000017 /* Build configuration list for PBXNativeTarget "ByteQuayNotificationContent" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (C10000000000000000000018 /* Debug */, C10000000000000000000019 /* Release */,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -535,6 +764,16 @@
 			productName = ByteQuaySync;
 		};
 		B10000000000000000000002 /* ByteQuaySync */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10000000000000000000019 /* XCLocalSwiftPackageReference "Packages/ByteQuaySync" */;
+			productName = ByteQuaySync;
+		};
+		C10000000000000000000002 /* ByteQuaySync */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10000000000000000000019 /* XCLocalSwiftPackageReference "Packages/ByteQuaySync" */;
+			productName = ByteQuaySync;
+		};
+		C10000000000000000000012 /* ByteQuaySync */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = A10000000000000000000019 /* XCLocalSwiftPackageReference "Packages/ByteQuaySync" */;
 			productName = ByteQuaySync;

@@ -50,6 +50,12 @@ import Testing
   info.desiredKeys = ["expiresAt"]
   subscription.notificationInfo = info
   #expect(!CloudChangeClient.phoneAlerts.matches(subscription, alerts: kinds))
+  // The notification service may add the verdict, and the long-press its category's view; one saved without them is replaced.
+  info.desiredKeys = nil
+  #expect(info.shouldSendMutableContent && info.category == AlertContent.category)
+  info.shouldSendMutableContent = false
+  subscription.notificationInfo = info
+  #expect(!CloudChangeClient.phoneAlerts.matches(subscription, alerts: kinds))
   #expect(!CloudChangeClient.phoneAlerts.matches(CloudChangeClient.phone.subscription(), alerts: kinds))
   #expect(!CloudChangeClient.phone.matches(CloudChangeClient.phoneAlerts.subscription(alerts: kinds)))
 }

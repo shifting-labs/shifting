@@ -1,0 +1,51 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import ByteQuaySync
+import UserNotifications
+
+/// Turns "Mac · kind" into "Mac · kind" over the verdict, when the phone is unlocked: the verdict comes from the Mac's signed
+/// status in the private iCloud zone, checked against the Mac's key. A locked phone can't open the keys, so its notification
+/// stays as the push sent it.
+final class NotificationService: UNNotificationServiceExtension {
+  private var content: UNMutableNotificationContent?
+  private var deliver: ((UNNotificationContent) -> Void)?
+
+  override func didReceive(_ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
+    guard let copy = request.content.mutableCopy() as? UNMutableNotificationContent else { return contentHandler(request.content) }
+    self.content = copy
+    deliver = contentHandler
+    // The system hands both to one call and waits for the handler; nothing else touches them meanwhile.
+    nonisolated(unsafe) let handler = contentHandler
+    nonisolated(unsafe) let content = copy
+    nonisolated(unsafe) let userInfo = request.content.userInfo
+    Task {
+      if let alert = PhoneAlerts.alert(fromNotification: userInfo), let keys = AlertKeys.load(),
+         let found = await CloudKitConnection().alertContent(macID: alert.macID, alertID: alert.alertID, keys: keys,
+                                                             now: Int64(Date.now.timeIntervalSince1970 * 1000)),
+         let encoded = try? JSONEncoder().encode(found)
+      {
+        content.title = content.body
+        content.body = found.verdict
+        content.userInfo[AlertContent.userInfoKey] = encoded.base64EncodedString()
+      }
+      handler(content)
+    }
+  }
+
+  override func serviceExtensionTimeWillExpire() {
+    if let content, let deliver {
+      deliver(content)
+    }
+  }
+}

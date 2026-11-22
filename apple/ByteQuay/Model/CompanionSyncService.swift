@@ -1301,6 +1301,13 @@ final class CompanionSyncService {
     if let data = try? JSONEncoder().encode(SavedPairings(scope: savedScope, pending: pending, paired: paired)), data.count <= 128 * 1024 {
       defaults.set(data, forKey: "companionPairings")
     }
+    // The notification service checks a Mac's status against these keys; with none, its notifications stay "Mac · kind".
+    let active = paired.filter { $0.grant.status == .active }
+    if isEnabled, let scope = savedScope, !active.isEmpty {
+      try? AlertKeys(accountScope: scope, macs: active.map { AlertKeys.Mac(id: $0.id, publicKey: $0.grant.macPublicKey) }).save()
+    } else if isEnabled {
+      AlertKeys.remove()
+    }
   }
 
   private static var now: Int64 {

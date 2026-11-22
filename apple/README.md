@@ -166,11 +166,14 @@ record cannot approve a phone. Disable or revoke withdraws local authority immed
 retries cloud cleanup if offline. Task views carry their Mac and freshness.
 
 On iPhone, the Assistant page gathers decisions and results from every paired
-Mac; each card names its source Mac, and **Tasks** in **Work** lists them by
-state. A saved card does not establish that its Mac is online. Notifications
-name only the Mac and the kind, such as "Travel Mac · Approval"; **Settings →
-Notifications** chooses decisions, results, and stopped tasks. They never carry
-result bodies or approval/question contents. Live multi-Mac and physical
+Mac; with two or more Macs each card names its source Mac, and **Tasks** in
+**Work** lists them by state. A saved card does not establish that its Mac is
+online. Notifications name only the Mac and the kind, such as "Travel Mac ·
+Approval"; **Settings → Notifications** chooses decisions, results, and stopped
+tasks. The push never carries result bodies or approval/question contents: on
+an unlocked phone the notification service extension reads the verdict from
+the Mac's signed snapshot in the private zone, checked against the Mac's key,
+and a locked phone, which can't open the keys file, keeps "‹Mac› · ‹kind›". Live multi-Mac and physical
 notification checks are tracked in the checklist.
 
 To develop with CloudKit enabled, set `DEVELOPMENT_TEAM` in
@@ -292,7 +295,16 @@ and [background-delivery limits](https://developer.apple.com/documentation/usern
 These silent updates show nothing. Decisions, results, and stopped tasks instead
 raise a visible alert through a separate subscription on its own record type,
 filtered by the kinds chosen in **Settings → Notifications**. The alert reads
-"‹Mac› · ‹kind›" and opens the Assistant's Decision section when tapped.
+"‹Mac› · ‹kind›" and opens the Assistant's Home at its card when tapped.
+
+The app embeds two notification extensions: a service extension that adds the
+verdict, and a content extension for the long-press view and its answer. The
+app and the service extension share the App Group
+`group.io.github.shifting-labs.bytequay`, where the app keeps the paired Macs'
+public keys with complete file protection; the service extension also needs
+the CloudKit container. With automatic signing, Xcode registers the group and
+the `.notification-service` and `.notification-content` identifiers on the
+first signed build.
 
 The targets include the platform APNs entitlement and the iPhone remote
 notification background mode. Existing development profiles may need Xcode's

@@ -27,7 +27,7 @@ public enum PhoneAlerts {
     /// One per event, so raising it again only updates its record, which the subscription does not announce.
     public let id: String
     public let kind: Kind
-    /// Approval, Question, Result or Stopped.
+    /// Approval, Question, Delivered or Stopped.
     public let label: String
     public let expiresAt: Int64
   }
@@ -66,7 +66,7 @@ public enum PhoneAlerts {
     let day: Int64 = 86_400_000
     let results = Set(previous.attention.filter { $0.kind == .result }.map(\.id))
     alerts += projection.attention.filter { $0.kind == .result && !results.contains($0.id) }
-      .map { Alert(id: "result-\($0.id)", kind: .result, label: "Result", expiresAt: now + day) }
+      .map { Alert(id: "result-\($0.id)", kind: .result, label: "Delivered", expiresAt: now + day) }
     let stopped = Set(previous.tasks.compactMap(stopKey))
     alerts += projection.tasks.compactMap(stopKey).filter { !stopped.contains($0) }
       .map { Alert(id: "stopped-\($0)", kind: .stopped, label: "Stopped", expiresAt: now + day) }

@@ -57,7 +57,7 @@ private func run(_ status: SnapshotProjection.Task.Status, startedAt: Int64 = no
   let after = try SnapshotProjection(tasks: [run(.stopped)], truncated: false, attention: [old, fresh])
   #expect(PhoneAlerts.alerts(in: after, previous: nil, now: now).isEmpty)
   let alerts = PhoneAlerts.alerts(in: after, previous: before, now: now)
-  #expect(alerts.map(\.kind) == [.result, .stopped] && alerts.map(\.label) == ["Result", "Stopped"])
+  #expect(alerts.map(\.kind) == [.result, .stopped] && alerts.map(\.label) == ["Delivered", "Stopped"])
   #expect(alerts.first?.id == "result-\(fresh.id)" && alerts.allSatisfy { $0.expiresAt == now + 86_400_000 })
   #expect(PhoneAlerts.alerts(in: after, previous: after, now: now).isEmpty)
   let failedAgain = try SnapshotProjection(tasks: [run(.failed, startedAt: now - 1000)], truncated: false, attention: [old, fresh])
