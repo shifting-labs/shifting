@@ -441,6 +441,8 @@
   color: var(--text-1);
   letter-spacing: -0.1px;
 }
+/* The whole head reads as the field, so the input takes no ring; base.css's global ring loads later and would win on order. */
+.rc-palette__input:focus-visible { outline: none; }
 
 .rc-modes {
   display: inline-flex;
