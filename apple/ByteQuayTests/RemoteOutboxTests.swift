@@ -220,6 +220,21 @@ struct RemoteOutboxTests {
     #expect(f.outbox().visibleEntries.contains { $0.id == answered })
   }
 
+  /// The Home shows a card's newest answer: an Undo after it puts the card back, and answering again shows that answer.
+  @Test func aHomeCardShowsItsNewestAnswer() throws {
+    let f = try OutboxFixture()
+    defer { f.clean() }
+    let outbox = f.outbox()
+    let card = "pick:pr:owner/repo#41"
+    _ = try outbox.enqueue(.homeAction(card: card, option: "tomorrow"), grant: f.grant, phone: f.phone, now: f.now)
+    let mac = try #require(outbox.visibleEntries.first).request.destinationMacID
+    #expect(Feed.latestAnswer(in: outbox.visibleEntries, mac: mac, card: card) != nil)
+    _ = try outbox.enqueue(.homeAction(card: card, option: "tomorrow", undo: true), grant: f.grant, phone: f.phone, now: f.now + 1)
+    #expect(Feed.latestAnswer(in: outbox.visibleEntries, mac: mac, card: card) == nil)
+    let again = try outbox.enqueue(.homeAction(card: card, option: "tomorrow"), grant: f.grant, phone: f.phone, now: f.now + 2)
+    #expect(Feed.latestAnswer(in: outbox.visibleEntries, mac: mac, card: card)?.id == again)
+  }
+
   @Test func persistsBeforeDeliveryAndRetainsUnknownOutcomeAfterLostReply() async throws {
     let f = try OutboxFixture()
     defer { f.clean() }

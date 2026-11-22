@@ -277,7 +277,12 @@ extension Feed {
 
   /// The newest answer to a card, unless an Undo or Cancel came after it.
   func latestAnswer(mac: MacBadge, card: String) -> OutboxEntry? {
-    for entry in sync.outbox.visibleEntries.reversed() where entry.request.destinationMacID == mac.id {
+    Self.latestAnswer(in: sync.outbox.visibleEntries, mac: mac.id, card: card)
+  }
+
+  /// `entries` newest first, as the outbox lists them.
+  static func latestAnswer(in entries: [OutboxEntry], mac: UUID, card: String) -> OutboxEntry? {
+    for entry in entries where entry.request.destinationMacID == mac {
       guard case let .homeAction(id, _, _, undo) = entry.request.operation, id == card else { continue }
       return undo ? nil : entry
     }
