@@ -49,12 +49,15 @@ import com.bytequay.app.assistant.AssistantDecisions.Level;
 import com.bytequay.app.notices.AppNoticeService;
 import com.bytequay.app.service.InMemoryAppSettingsStore;
 import com.bytequay.app.service.ai.TextOnlyHelper;
+import com.bytequay.app.service.settings.AgentSkillScope;
+import com.bytequay.app.service.settings.AgentSkillService;
 import com.bytequay.app.service.settings.SetupPreferences;
 import com.bytequay.app.service.settings.SetupSettingsService;
 import com.bytequay.core.domain.DelegatedPick;
 import com.bytequay.core.domain.DelegatedPick.Kind;
 import com.bytequay.core.domain.DelegatedPick.Pick;
 import com.bytequay.core.domain.RuleAuthorization;
+import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.store.DelegatedPickStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
@@ -111,10 +114,11 @@ class TestAssistantDecisions
     private final SetupSettingsService setup = mock(SetupSettingsService.class);
     private final InMemoryAppSettingsStore stored = new InMemoryAppSettingsStore();
     private final AssistantSettings settings = new AssistantSettings(stored, new ObjectMapper().findAndRegisterModules());
+    private final AgentSkillService skills = new AgentSkillService(stored, new ObjectMapper(), mock(AgentReviewStore.class));
     private final AgentTask task = mock(AgentTask.class, withSettings().mockMaker(INLINE));
     private final AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(INLINE));
     private final AssistantDecisions decisions = new AssistantDecisions(tasks, turns, logs, approvals, picks, approvalService, turnService, notices,
-            mock(LaneAgents.class), textOnly, settings, setup, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC));
+            mock(LaneAgents.class), textOnly, settings, skills, setup, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void setUp()
@@ -147,6 +151,9 @@ class TestAssistantDecisions
     {
         reading("{\"pick\":\"ALLOW\",\"answers\":{},\"because\":\"You asked to rebase onto the merged fix.\",\"confident\":true}");
         ApprovalRequest push = card(TaskPublicationBridge.PUSH_TOOL_NAME, "Push task branch", "Push bbbbbbbbbbbb to contributor/repo:fix-retry, moving it from cccccccccccc");
+        skills.add("Pushing", "Never force-push a branch someone else pushed to.", AgentSkillScope.GLOBAL, true);
+        skills.add("Tests", "Run the whole suite before a commit.", AgentSkillScope.DEVELOPMENT, true);
+        skills.add("Old habit", "Squash every branch to one commit.", AgentSkillScope.GLOBAL, false);
 
         decisions.decide(push);
 
@@ -156,7 +163,9 @@ class TestAssistantDecisions
         verify(textOnly).answer(eq(new AgentLaneId("claude")), eq(Optional.of("sonnet")), eq(Optional.empty()), prompt.capture(), eq(AssistantDecisions.INSTRUCTIONS),
                 any(), eq(Duration.ofMinutes(2)));
         assertThat(prompt.getValue()).contains("Fix the flaky retry test", "- The fix is merged on main now, so yes, rebase it.", "Push task branch",
-                "moving it from cccccccccccc");
+                "moving it from cccccccccccc", "which count as their requests:\n## Pushing\nNever force-push a branch someone else pushed to.")
+                // Only the user's enabled Global skills: implementation and review skills are about other work.
+                .doesNotContain("Run the whole suite", "Squash every branch");
     }
 
     @Test

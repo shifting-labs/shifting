@@ -26,6 +26,7 @@ import org.springframework.stereotype.Service;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static com.bytequay.agent.spi.AgentPermissionPolicy.CHERRY_PICK;
@@ -113,6 +114,19 @@ public class AgentSkillService
             return instructions(REVIEW);
         }
         return instructions(task.interactive() || task.permissionPolicy() == CI_AUTOFIX || task.permissionPolicy() == CHERRY_PICK ? DEVELOPMENT : GLOBAL);
+    }
+
+    /**
+     * The user's enabled Global skills in their own words, for the Assistant to follow when it acts or decides for them: without ByteQuay's
+     * task guidance, which is about work in a worktree.
+     */
+    public Optional<String> userInstructions()
+    {
+        String global = list().stream()
+                .filter(skill -> skill.enabled() && skill.scope() == GLOBAL)
+                .map(skill -> "## " + skill.name() + "\n" + skill.instructions())
+                .collect(joining("\n\n"));
+        return global.isEmpty() ? Optional.empty() : Optional.of(global);
     }
 
     private String instructions(AgentSkillScope scope)

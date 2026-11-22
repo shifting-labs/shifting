@@ -45,6 +45,7 @@ import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.agent.runtime.ReviewFixTurns;
 import com.bytequay.app.notices.AppNoticeService;
 import com.bytequay.app.service.ai.TextOnlyHelper;
+import com.bytequay.app.service.settings.AgentSkillService;
 import com.bytequay.app.service.settings.SetupSettingsService;
 import com.bytequay.core.domain.DelegatedPick;
 import com.bytequay.core.domain.DelegatedPick.Kind;
@@ -77,6 +78,7 @@ import java.util.concurrent.Executors;
 import static com.bytequay.agent.core.AgentEventPayload.ApprovalOutcome.ALLOWED;
 import static com.bytequay.agent.core.AgentEventPayload.ApprovalOutcome.DENIED;
 import static com.bytequay.app.utils.ContextText.clip;
+import static com.bytequay.app.utils.ContextText.ellipsize;
 import static com.bytequay.app.utils.ContextText.unfence;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
@@ -143,6 +145,7 @@ public class AssistantDecisions
     private final LaneAgents lanes;
     private final TextOnlyHelper textOnly;
     private final AssistantSettings settings;
+    private final AgentSkillService skills;
     private final SetupSettingsService setup;
     private final ObjectMapper mapper;
     private final Clock clock;
@@ -150,7 +153,7 @@ public class AssistantDecisions
 
     public AssistantDecisions(AgentTaskStore tasks, AgentTurnStore turns, TaskLogStore logs, AgentApprovalStore approvals, DelegatedPickStore picks,
             AgentApprovalService approvalService, AgentTurnService turnService, AppNoticeService notices, LaneAgents lanes, TextOnlyHelper textOnly,
-            AssistantSettings settings, SetupSettingsService setup, ObjectMapper mapper, Clock clock)
+            AssistantSettings settings, AgentSkillService skills, SetupSettingsService setup, ObjectMapper mapper, Clock clock)
     {
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.turns = requireNonNull(turns, "turns is null");
@@ -163,6 +166,7 @@ public class AssistantDecisions
         this.lanes = requireNonNull(lanes, "lanes is null");
         this.textOnly = requireNonNull(textOnly, "textOnly is null");
         this.settings = requireNonNull(settings, "settings is null");
+        this.skills = requireNonNull(skills, "skills is null");
         this.setup = requireNonNull(setup, "setup is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
@@ -577,7 +581,10 @@ public class AssistantDecisions
                 default -> {}
             }
         }
+        // ponytail: a long skill list is clipped like the user's messages; give it its own room if users keep many Global skills.
         return "Task: " + clip(task.title(), 200)
+                + skills.userInstructions().map(text -> "\n\nThe user's standing instructions, their Global skills in Settings, which count as their requests:\n"
+                        + ellipsize(text, USER_CHARACTERS)).orElse("")
                 + "\n\nThe user's messages in this task, newest first:\n" + (user.isEmpty() ? "(none kept)\n" : user)
                 + "\nThe agent's messages, newest first:\n" + (agent.isEmpty() ? "(none kept)\n" : agent);
     }

@@ -27,6 +27,7 @@ import com.bytequay.app.service.rules.AgentRule;
 import com.bytequay.app.service.rules.AgentRuleService;
 import com.bytequay.app.service.rules.RuleText;
 import com.bytequay.app.service.settings.AgentModelSetting;
+import com.bytequay.app.service.settings.AgentSkillService;
 import com.bytequay.app.service.settings.SetupSettingsService;
 import com.bytequay.core.discussion.DiscussionSession;
 import com.bytequay.core.domain.AgendaTarget;
@@ -153,6 +154,7 @@ public class AssistantService
     private final AssistantFollowing following;
     private final AgentRuleService rules;
     private final AssistantRules ruleOffers;
+    private final AgentSkillService skills;
     private final LaneAgents agents;
     private final ObjectMapper mapper;
     private final Clock clock;
@@ -163,7 +165,7 @@ public class AssistantService
     private final Map<String, Run> running = new ConcurrentHashMap<>();
 
     AssistantService(AssistantStore store, AssistantReader reader, AssistantActions actions, AssistantShow show, AssistantRows rows, AssistantWork work,
-            AssistantFollowing following, AgentRuleService rules, AssistantRules ruleOffers, SetupSettingsService setup,
+            AssistantFollowing following, AgentRuleService rules, AssistantRules ruleOffers, AgentSkillService skills, SetupSettingsService setup,
             LaneAgents agents, AgentProperties properties, ObjectMapper mapper,
             Clock clock, @Qualifier(IO_EXECUTOR) ExecutorService executor)
     {
@@ -176,6 +178,7 @@ public class AssistantService
         this.following = requireNonNull(following, "following is null");
         this.rules = requireNonNull(rules, "rules is null");
         this.ruleOffers = requireNonNull(ruleOffers, "ruleOffers is null");
+        this.skills = requireNonNull(skills, "skills is null");
         this.setup = requireNonNull(setup, "setup is null");
         this.agents = requireNonNull(agents, "agents is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
@@ -770,6 +773,8 @@ public class AssistantService
         prompt.append("\nActive user-authorized rules (scope remains enforced by the app):\n");
         rules.list().stream().filter(rule -> rule.mode() == AgentRule.Mode.AUTO && !rule.paused()).limit(20)
                 .forEach(rule -> prompt.append(clip(rule.text(), 1200)).append('\n'));
+        skills.userInstructions().ifPresent(text -> prompt.append("\nThe user's standing instructions, their Global skills in Settings; follow them unless their message says otherwise:\n")
+                .append(text).append("\n\n"));
         prompt.append("Local time: ").append(LOCAL_TIME.format(clock.instant().atZone(ZoneId.systemDefault()))).append('\n');
         reader.recentWork().ifPresent(work -> prompt.append("Recent work (14 days): ").append(work).append('\n'));
         prompt.append("On screen: ").append(message.onScreen().orElse("nothing with a ref")).append('\n');

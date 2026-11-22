@@ -32,6 +32,7 @@ import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.rules.AgentRuleService;
 import com.bytequay.app.service.settings.AgentModelSetting;
 import com.bytequay.app.service.settings.AgentModelType;
+import com.bytequay.app.service.settings.AgentSkillService;
 import com.bytequay.app.service.settings.AppSettingsService;
 import com.bytequay.app.service.settings.ModelSettingsService;
 import com.bytequay.app.service.settings.SetupPreferences;
@@ -137,6 +138,7 @@ class TestAssistantConversation
     private final AssistantFollowing following = mock(AssistantFollowing.class);
     private final AgentRuleService rules = mock(AgentRuleService.class);
     private final AssistantRules ruleOffers = mock(AssistantRules.class);
+    private final AgentSkillService skills = mock(AgentSkillService.class);
     private final ModelSettingsService models = mock(ModelSettingsService.class);
     private final FakeAgent agent = new FakeAgent("claude");
     private final AgentResourceService resources = mock(AgentResourceService.class);
@@ -211,7 +213,7 @@ class TestAssistantConversation
                 temporaryDirectory.resolve("claude-home"));
         LaneAgents agents = LaneFixtures.lanes(properties, resources, LaneFixtures.lane(LANE, agent));
         setup = new SetupSettingsService(settings, mock(AppSettingsService.class), models, agents, AgendaFixtures.mapper());
-        assistant = new AssistantService(store, reader, actions, show, rows, work, following, rules, ruleOffers, setup, agents,
+        assistant = new AssistantService(store, reader, actions, show, rows, work, following, rules, ruleOffers, skills, setup, agents,
                 properties, AgendaFixtures.mapper(), clock, executor);
     }
 
@@ -248,6 +250,7 @@ class TestAssistantConversation
     {
         now.set(local("2026-10-17T23:30"));
         when(reader.recentWork()).thenReturn(Optional.of("Largest areas: Storage plugins 42% rising."));
+        when(skills.userInstructions()).thenReturn(Optional.of("## Branches\nRebase onto main; never merge main into a branch."));
         String first = assistant.send(C1, "what's waiting on me?", ImmutableList.of("approval:a1"), Optional.of("pr:owner/repository#31402"), "key-1");
         waitForReply();
         // A conversation goes on past midnight in the same session.
@@ -274,6 +277,8 @@ class TestAssistantConversation
         assertThat(agent.opened().get(1).resumed()).contains(new SessionRef("claude", "1:session-1"));
         assertThat(prompts.getFirst())
                 .contains("Recent work (14 days): Largest areas: Storage plugins 42% rising.", "On screen: pr:owner/repository#31402",
+                        "The user's standing instructions, their Global skills in Settings; follow them unless their message says otherwise:\n"
+                                + "## Branches\nRebase onto main; never merge main into a branch.\n",
                         "- approval:a1: Retry Iceberg commit · Allow Claude Bash", "The user's message:\nwhat's waiting on me?")
                 .doesNotContain("Earlier in this conversation");
         assertThat(prompts.get(1)).contains("Cards on screen: none").doesNotContain("Earlier in this conversation");
