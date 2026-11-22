@@ -176,7 +176,8 @@ export default function CalendarPage() {
         {error !== null && data === null && <div className="cal-note" role="alert">{error}</div>}
         <CalendarBody view={view} cursor={cursor} from={from} data={data} copied={copied} report={report} selected={selected} onCloseCopied={() => setCopied(false)}
           onOpenDay={openDay} onSelect={day => {
-            if (!sameMonth(day, cursor)) setCursor(day);
+            // The picked day becomes the one Day and Week open on.
+            setCursor(day);
             setSelected(day);
           }} onMark={markPick} />
       </div>
