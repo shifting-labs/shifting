@@ -232,9 +232,10 @@ the 512 KiB frame bound. Their public
 fields are explicitly selected before serialization; neither receives the
 desktop session secret or an arbitrary route supplied by the phone.
 
-Successful synchronization can return `moreChanges: true`. The host yields
-between bounded catch-up rounds and processes received requests between them;
-it stops continuation on failure, throttling, shutdown, or a full inbox. A
+Successful synchronization can return `moreChanges: true`, also when requests
+waited past the turn's two. The host yields between bounded catch-up rounds and
+processes received requests between them; it stops continuation on failure, a
+request the backend could not accept, throttling, shutdown, or a full inbox. A
 `retryAfterSeconds` value preserves the service's cooldown across helper calls.
 
 While iPhone access is on and a phone is paired, the helper also serves a

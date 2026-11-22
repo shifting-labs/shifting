@@ -391,7 +391,8 @@ export class CompanionHost {
         this.publish({ availability: state.enabled ? 'ready' : 'disabled', lastSyncedAt: Date.now(), contentBytes: reply.contentBytes ?? null,
           message: requestMessage ?? limited ?? statusMessage ?? reply.message ?? null });
         // A drained cloud cursor can still leave reads waiting in the helper's bounded inbox.
-        moreChanges = reply.moreChanges === true || readHandled;
+        // Another turn at once only after a clean one: a request the Mac couldn't accept waits, rather than retrying in a loop.
+        moreChanges = reply.moreChanges === true && requestMessage === null || readHandled;
         completed = true;
       }
       catch (failure) { if (this.current(generation)) await this.failed(failure); }

@@ -971,3 +971,31 @@ it('takes a burst of link requests turn after turn until the helper has none lef
   await vi.waitFor(() => expect(helper.request.mock.calls.filter(([operation]) => operation === 'linkInbox').length).toBe(3));
   await vi.waitFor(() => expect(backend.mock.calls.filter(([path]) => path === '/requests').length).toBeGreaterThanOrEqual(5));
 });
+
+it('runs iCloud turns back to back while requests wait past a turn, and stops when the Mac refuses one', async () => {
+  vi.useFakeTimers();
+  const { host, helper, backend } = commandFixture();
+  const normal = backend.getMockImplementation();
+  if (!normal) throw new Error('Missing backend fixture.');
+  let waiting = 3;
+  helper.request.mockImplementation(async operation => {
+    if (operation === 'publishReceipts') return { id, status: 'ok', publishedReceipts: [acknowledgement] };
+    if (operation !== 'synchronize') return { id, status: 'ok' };
+    waiting -= 1;
+    return { id, status: 'ok', requests: [signed], contentBytes: 0, moreChanges: waiting > 0 };
+  });
+  const syncs = () => helper.request.mock.calls.filter(([operation]) => operation === 'synchronize').length;
+  await host.start();
+  await vi.advanceTimersByTimeAsync(10);
+  expect(syncs()).toBe(3);
+  // A request the backend refuses ends the run of turns rather than retrying it in a loop; the 20-second check comes back to it.
+  waiting = 5;
+  backend.mockImplementation(async path => {
+    if (path === '/requests') throw new Error('The Mac is busy.');
+    return normal(path);
+  });
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(syncs()).toBe(4);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(syncs()).toBe(4);
+});

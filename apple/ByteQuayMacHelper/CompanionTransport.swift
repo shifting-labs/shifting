@@ -485,8 +485,12 @@ actor CompanionTransport {
     inbox = checkpoint
     var requests: [SignedPayload] = []
     var reads: [HelperReadRequest] = []
+    // A turn takes two requests. One skipped for that stays pending, and Electron runs the next turn at once rather than at the
+    // next push or its 20-second check; one held back for another reason, such as a fast phone clock, waits as before.
+    var skipped = false
     for key in checkpoint.candidateKeys() {
       if key.hasPrefix("request-"), requests.count == 2 {
+        skipped = true
         continue
       }
       let found: CloudDocument?
@@ -531,7 +535,7 @@ actor CompanionTransport {
       }
     }
     try saveInbox(checkpoint)
-    return (requests, reads, moreChanges && checkpoint.nextPageLimit() > 0)
+    return (requests, reads, moreChanges && checkpoint.nextPageLimit() > 0 || skipped)
   }
 
   private func verifyRequest(_ signed: SignedPayload, state: HelperState, identity: DeviceIdentity, scope: String) throws -> RemoteRequest {
