@@ -134,7 +134,11 @@ private final class HelperApplication: NSObject, NSApplicationDelegate {
   }
 
   func application(_ application: NSApplication, didReceiveRemoteNotification userInfo: [String: Any]) {
-    guard CloudKitConnection.acceptsChangeNotification(userInfo, client: .mac) else { return }
+    let accepted = CloudKitConnection.acceptsChangeNotification(userInfo, client: .mac)
+    // Times only: how often pushes reach this Mac, against its 20-second check.
+    Logger(subsystem: "io.github.shifting-labs.bytequay.companion", category: "Timing")
+      .notice("Push arrived, \(accepted ? "a change for this Mac" : "not for this Mac", privacy: .public)")
+    guard accepted else { return }
     Task {
       do { try await output.changeHint() }
       catch { application.terminate(nil) }
