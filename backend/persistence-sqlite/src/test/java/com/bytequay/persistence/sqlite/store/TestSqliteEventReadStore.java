@@ -14,8 +14,10 @@
 package com.bytequay.persistence.sqlite.store;
 
 import com.bytequay.core.domain.EventRead;
+import com.bytequay.persistence.sqlite.NativeSql;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -31,6 +33,9 @@ class TestSqliteEventReadStore
 
     @Autowired
     private SqliteEventReadStore store;
+
+    @Autowired
+    private EntityManager entityManager;
 
     @Test
     void keepsTheNewestReadOfEachSubjectUntilItAgesOut()
@@ -52,11 +57,24 @@ class TestSqliteEventReadStore
         assertThat(store.find(ImmutableList.of("pr:owner/repo#34"))).isEmpty();
     }
 
+    @Test
+    void readsARowSavedBeforeItsRulesVersion()
+    {
+        EventRead read = read("pr:owner/repo#12", MONDAY, true);
+        store.save(read);
+        entityManager.flush();
+        NativeSql.update(entityManager, "UPDATE event_read SET event_read = json_remove(event_read, '$.rules')");
+        entityManager.clear();
+
+        // Such a read counts as made under the first rules, so the reader reads it again.
+        assertThat(store.find(ImmutableList.of("pr:owner/repo#12")).get("pr:owner/repo#12").rules()).isZero();
+    }
+
     private static EventRead read(String subject, Instant at, boolean needsYou)
     {
         return new EventRead(subject, at.minusSeconds(60), at, needsYou, "riley asks whether the retry limit also covers deletes.",
                 needsYou ? "It answers your review comment." : "Only thanks; nothing is asked of you.",
                 needsYou ? ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REPLY, Optional.of("Yes, deletes take the same path.")),
-                        new EventRead.Action(EventRead.Action.Kind.REVIEW, Optional.empty())) : ImmutableList.of());
+                        new EventRead.Action(EventRead.Action.Kind.REVIEW, Optional.empty())) : ImmutableList.of(), 1);
     }
 }

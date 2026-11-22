@@ -33,8 +33,9 @@ import static java.util.Objects.requireNonNull;
  * @param needsYou false for activity that only informs the user, such as thanks or a mention that refers to their earlier work
  * @param happening what is happening, in one sentence
  * @param why why it needs the user, or why it doesn't, in one sentence
+ * @param rules the version of the reader's rules that made it, so a read made under older rules can be read again
  */
-public record EventRead(String subject, Instant newest, Instant at, boolean needsYou, String happening, String why, List<Action> actions)
+public record EventRead(String subject, Instant newest, Instant at, boolean needsYou, String happening, String why, List<Action> actions, int rules)
 {
     public static final int TEXT_CHARACTERS = 300;
     public static final int REPLY_CHARACTERS = 1000;
@@ -47,6 +48,7 @@ public record EventRead(String subject, Instant newest, Instant at, boolean need
         checkText(happening, "happening", TEXT_CHARACTERS);
         checkText(why, "why", TEXT_CHARACTERS);
         actions = ImmutableList.copyOf(actions);
+        checkArgument(rules >= 0, "rules is negative");
     }
 
     /**

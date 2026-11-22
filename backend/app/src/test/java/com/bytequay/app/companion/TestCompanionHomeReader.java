@@ -396,7 +396,7 @@ class TestCompanionHomeReader
         AgendaView.Item done = item("issue:owner/repo#60", "focus", "start", AgendaTarget.issue("owner/repo", 60, "workspace"), "done", Optional.empty());
         AgendaView.Item fyi = item("pr:owner/repo#58", "asked", "open", AgendaTarget.pull(8, "owner/repo", 58, Optional.of("workspace")), "fyi", Optional.empty());
         EventRead read = new EventRead("pr:owner/repo#47", NOW, NOW, true, "riley asks you to review the storage retry change before Friday.",
-                "You reviewed the first version.", ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REVIEW, Optional.empty())));
+                "You reviewed the first version.", ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REVIEW, Optional.empty())), 1);
         when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(ask, done, issue, next, fyi), ImmutableMap.of(ask.ref(), read)));
 
         Home home = reader.home();
@@ -429,7 +429,7 @@ class TestCompanionHomeReader
         AgendaView.Item ask = item("pr:owner/repo#41", "asked", "reply", pr, "open", Optional.empty());
         Instant newest = NOW.minusSeconds(3600);
         EventRead read = new EventRead(ask.ref(), newest, NOW, true, "riley asked whether the retry limit should be configurable.", "It is a question to you.",
-                ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REPLY, Optional.of("Yes, I’ll read it from storage.retry.max."))));
+                ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REPLY, Optional.of("Yes, I’ll read it from storage.retry.max."))), 1);
         when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(ask), ImmutableMap.of(ask.ref(), read)));
         PrTimelineComment root = comment(881L, null, NOW.minusSeconds(7200));
         PrTimelineComment latest = comment(882L, 881L, newest);

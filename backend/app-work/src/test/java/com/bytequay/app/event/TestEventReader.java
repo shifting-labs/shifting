@@ -21,6 +21,8 @@ import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.service.settings.ModelSettingsService;
 import com.bytequay.app.workspace.WorkspaceHostingService;
+import com.bytequay.core.domain.AgendaDay;
+import com.bytequay.core.domain.AgendaItem;
 import com.bytequay.core.domain.EventRead;
 import com.bytequay.core.domain.PrDetailFreshness;
 import com.bytequay.core.domain.PrRawDetail;
@@ -34,6 +36,7 @@ import com.bytequay.core.domain.RepositoryIssuePage;
 import com.bytequay.core.domain.StoredPrDetail;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.hosting.HostingServer;
+import com.bytequay.core.store.AgendaStore;
 import com.bytequay.core.store.AppSettingsStore;
 import com.bytequay.core.store.EventReadStore;
 import com.bytequay.core.store.PrDetailStore;
@@ -50,6 +53,8 @@ import org.mockito.MockMakers;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
@@ -83,7 +88,8 @@ class TestEventReader
     private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
     private final WorkspaceHostingService hosting = mock(WorkspaceHostingService.class);
     private final IssueDevelopmentService issues = mock(IssueDevelopmentService.class);
-    private final EventReader reader = spy(new EventReader(rows, pullRequests, details, workspaces, hosting, issues, reads,
+    private final AgendaStore agendas = mock(AgendaStore.class);
+    private final EventReader reader = spy(new EventReader(rows, pullRequests, details, workspaces, hosting, issues, reads, agendas,
             new PickSettingsService(settings, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC)), settings, credentials, mock(ModelSettingsService.class),
             mock(LaneAgents.class), mock(TextOnlyHelper.class), new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC)));
 
@@ -202,7 +208,10 @@ class TestEventReader
         assertThat(reader.parse("{\"needsYou\": false, \"happening\": \"riley thanked you.\", \"why\": \"Only thanks.\", \"actions\": [{\"kind\": \"REVIEW\"}, "
                 + "{\"kind\": \"OPEN\"}]}", "s", T2, NOW)).hasValueSatisfying(value -> assertThat(value.actions()).extracting(EventRead.Action::kind)
                 .containsExactly(EventRead.Action.Kind.OPEN));
-        assertThat(reader.parse("{\"happening\": \"" + "word ".repeat(30) + "\", \"why\": \"Too long.\"}", "s", T2, NOW)).isEmpty();
+        // The phone card shows 90 characters of what is happening.
+        assertThat(reader.parse("{\"happening\": \"" + "x".repeat(90) + "\", \"why\": \"Fits.\"}", "s", T2, NOW)).isPresent();
+        assertThat(reader.parse("{\"happening\": \"" + "x".repeat(91) + "\", \"why\": \"Too long.\"}", "s", T2, NOW)).isEmpty();
+        assertThat(reader.parse("{\"happening\": \"Adds retries.\", \"why\": \"" + "word ".repeat(21) + "\"}", "s", T2, NOW)).isEmpty();
         assertThat(reader.parse("not json", "s", T2, NOW)).isEmpty();
     }
 
@@ -230,13 +239,45 @@ class TestEventReader
     }
 
     @Test
+    void readsAgainOnceUnderNewRulesWhatIsPickedToday()
+    {
+        watch(open(1, 12), open(2, 13));
+        StoredPrDetail asked = detail(event("commented", "riley", T2, "@me can you take a look?"));
+        when(details.find(1)).thenReturn(Optional.of(asked));
+        when(details.find(2)).thenReturn(Optional.of(asked));
+        when(reads.find(any())).thenReturn(ImmutableMap.of(
+                "pr:owner/repo#12", new EventRead("pr:owner/repo#12", T2, T2, true, "riley asks you, sam and alex to look.", "Asked.", ImmutableList.of(), 0),
+                "pr:owner/repo#13", new EventRead("pr:owner/repo#13", T2, T2, true, "riley asks you, sam and alex to look.", "Asked.", ImmutableList.of(), 0)));
+        AgendaItem picked = mock(AgendaItem.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(picked.ref()).thenReturn("pr:owner/repo#12");
+        AgendaDay today = mock(AgendaDay.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(today.items()).thenReturn(ImmutableList.of(picked));
+        when(today.stepUp()).thenReturn(Optional.empty());
+        when(agendas.find(LocalDate.ofInstant(NOW, ZoneId.systemDefault()))).thenReturn(Optional.of(today));
+        doReturn("{\"needsYou\": true, \"happening\": \"Adds retries to failed deletes; your review is asked.\", \"why\": \"riley asked you.\"}")
+                .when(reader).ask(anyString());
+
+        reader.readNew();
+
+        // Only today's pick is read again; the other waits for newer activity.
+        ArgumentCaptor<EventRead> saved = ArgumentCaptor.captor();
+        verify(reads).save(saved.capture());
+        assertThat(saved.getValue().subject()).isEqualTo("pr:owner/repo#12");
+        assertThat(saved.getValue().rules()).isEqualTo(EventReader.RULES);
+        when(reads.find(any())).thenReturn(ImmutableMap.of("pr:owner/repo#12", saved.getValue(),
+                "pr:owner/repo#13", new EventRead("pr:owner/repo#13", T2, T2, true, "riley asks you, sam and alex to look.", "Asked.", ImmutableList.of(), 0)));
+        reader.readNew();
+        verify(reader, times(1)).ask(anyString());
+    }
+
+    @Test
     void dropsAReadOnceTheUserAnswers()
     {
         watch(open(1, 12));
         StoredPrDetail answered = detail(event("commented", "riley", T1, "@me can you take a look?"), event("commented", "me", T2, "Looking now."));
         when(details.find(1)).thenReturn(Optional.of(answered));
         when(reads.find(any())).thenReturn(ImmutableMap.of("pr:owner/repo#12", new EventRead("pr:owner/repo#12", T1, T1, true, "riley asks you to look at the change.",
-                "You are asked directly.", ImmutableList.of())));
+                "You are asked directly.", ImmutableList.of(), EventReader.RULES)));
 
         reader.readNew();
 
