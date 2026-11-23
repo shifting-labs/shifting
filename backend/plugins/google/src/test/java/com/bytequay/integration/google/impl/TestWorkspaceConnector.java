@@ -36,8 +36,11 @@ class TestWorkspaceConnector
             throws Exception
     {
         Path entry = temporary.resolve("index.js");
-        String original = "console.log(\"gemini-cli-workspace-oauth\", [\"userinfo.profile\"], __dirname, process.env.GEMINI_API_KEY || 'no-key')";
+        String original = "(async () => console.log(\"gemini-cli-workspace-oauth\", [\"userinfo.profile\"], __dirname, process.env.GEMINI_API_KEY || 'no-key', "
+                + "(await import(\"keytar\")).marker))()";
         Files.writeString(entry, original);
+        Files.createDirectories(temporary.resolve("node_modules/keytar"));
+        Files.writeString(temporary.resolve("node_modules/keytar/index.js"), "exports.marker = 'installed-keytar'");
         String profile = "00000000-0000-0000-0000-000000000001";
         ProcessBuilder builder = WorkspaceConnector.command(ImmutableList.of("node", "-e", WorkspaceConnector.PROFILE_BOOTSTRAP,
                 entry.toString(), temporary.resolve("profile").toString(), profile), System.getenv());
@@ -46,7 +49,7 @@ class TestWorkspaceConnector
         assertThat(process.waitFor(5, TimeUnit.SECONDS)).isTrue();
         assertThat(process.exitValue()).isZero();
         assertThat(new String(process.getInputStream().readAllBytes(), UTF_8))
-                .contains("com.bytequay.google." + profile, "profile/workspace-server/dist", "userinfo.email", "no-key").doesNotContain("must-not-inherit");
+                .contains("com.bytequay.google." + profile, "profile/workspace-server/dist", "userinfo.email", "no-key", "installed-keytar").doesNotContain("must-not-inherit");
         assertThat(Files.readString(entry)).isEqualTo(original);
         Files.writeString(entry, "console.log('unsupported')");
         Process unsupported = builder.start();

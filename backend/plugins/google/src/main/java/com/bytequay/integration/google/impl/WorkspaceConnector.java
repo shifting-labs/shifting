@@ -78,6 +78,7 @@ public class WorkspaceConnector
     }
 
     // The upstream extension hard-codes one credential namespace. Isolate both Keychain and its encrypted-file fallback without editing the installation.
+    // Its import() of keytar would resolve from the profile path and miss, dropping to the fallback, whose key includes the hostname, which changes with the network.
     static final String PROFILE_BOOTSTRAP = """
             const fs = require('node:fs'), path = require('node:path'), Module = require('node:module');
             const [entry, root, profile] = process.argv.slice(1);
@@ -90,7 +91,7 @@ public class WorkspaceConnector
             source = source.replace(marker, JSON.stringify('com.bytequay.google.' + profile));
             const emailScope = '"userinfo.profile"';
             if (source.split(emailScope).length !== 2) throw new Error('Unsupported Workspace connector identity scope layout. Repair connector.');
-            source = source.replace(emailScope, '"userinfo.profile","userinfo.email"');
+            source = source.replace(emailScope, '"userinfo.profile","userinfo.email"').replace('import("keytar")', 'require("keytar")');
             const filename = path.join(root, 'workspace-server/dist/index.js');
             fs.mkdirSync(path.dirname(filename), { recursive: true, mode: 0o700 });
             fs.writeFileSync(path.join(root, 'gemini-extension.json'), '{}', { mode: 0o600 });
