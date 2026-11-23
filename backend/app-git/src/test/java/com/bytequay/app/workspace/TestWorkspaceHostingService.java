@@ -218,15 +218,15 @@ class TestWorkspaceHostingService
         PullRequest github = new PullRequest(12, summary.repo(), summary.number(), "Old title", summary.author(), summary.htmlUrl(), NOW, NOW,
                 OTHER, ImmutableList.of(), ImmutableMap.of(), false, null, null, null, ImmutableList.of(), null, 4, 2, 3, "open", null, null,
                 null, null, null, "topic", NOW, null, null, null);
-        when(snapshots.findPage(20, 31, CONNECTED_ACCOUNT, 2, 25)).thenReturn(new PullRequestListPage(ImmutableList.of(summary), true));
+        when(snapshots.findPage(20, 31, CONNECTED_ACCOUNT, 1, 100)).thenReturn(new PullRequestListPage(ImmutableList.of(summary), true));
+        when(snapshots.findPage(20, 31, CONNECTED_ACCOUNT, 2, 100)).thenReturn(new PullRequestListPage(ImmutableList.of(), false));
         when(legacy.findByHostingRepository(31, ImmutableSet.of(7))).thenReturn(hasProjection ? ImmutableMap.of(7, github) : ImmutableMap.of());
         if (!hasProjection) {
             when(legacy.saveHosted(31, summary)).thenReturn(github);
         }
 
-        assertThat(service.cachedPullRequests("workspace", 2, 25))
-                .isEqualTo(new WorkspacePullRequestPage(ImmutableList.of(new WorkspacePullRequestRow(summary, github)), true));
-        verify(snapshots).findPage(20, 31, CONNECTED_ACCOUNT, 2, 25);
+        assertThat(service.cachedAttention("workspace")).containsExactly(github);
+        verify(snapshots).findPage(20, 31, CONNECTED_ACCOUNT, 2, 100);
         verify(legacy, times(hasProjection ? 0 : 1)).saveHosted(31, summary);
         verify(legacy, never()).findByHostingRepository(anyLong(), anyInt());
         verifyNoInteractions(identities, credentials, repositories, requests);
@@ -263,7 +263,7 @@ class TestWorkspaceHostingService
         when(credentials.find(40)).thenReturn(Optional.empty());
         clearInvocations(identities, credentials, repositories, requests);
         FetchedPullRequest summary = fetched().pullRequest().orElseThrow();
-        when(snapshots.findPage(40, 60, CONNECTED_ACCOUNT, 1, 50)).thenReturn(new PullRequestListPage(ImmutableList.of(summary), false));
+        when(snapshots.findPage(40, 60, CONNECTED_ACCOUNT, 1, 100)).thenReturn(new PullRequestListPage(ImmutableList.of(summary), false));
 
         PullRequest projected = projected(summary);
         when(legacy.findByHostingRepository(60, ImmutableSet.of(summary.number()))).thenReturn(hasProjection ? ImmutableMap.of(summary.number(), projected) : ImmutableMap.of());
@@ -271,7 +271,7 @@ class TestWorkspaceHostingService
             when(legacy.saveHosted(60, summary)).thenReturn(projected);
         }
 
-        assertThat(service.cachedPullRequests(workspace.id(), 1, 50).items()).containsExactly(new WorkspacePullRequestRow(summary, projected));
+        assertThat(service.cachedAttention(workspace.id())).containsExactly(projected);
         verify(legacy).findByHostingRepository(60, ImmutableSet.of(summary.number()));
         verify(legacy, times(hasProjection ? 0 : 1)).saveHosted(60, summary);
         verifyNoInteractions(identities, credentials, repositories, requests);
@@ -311,10 +311,8 @@ class TestWorkspaceHostingService
     @Test
     void returnsEmptyBeforeTheFirstRefreshWithoutResolvingCredentials()
     {
-        assertThat(service.cachedPullRequests("workspace", 1, 50)).isEqualTo(new WorkspacePullRequestPage(ImmutableList.of(), false));
+        assertThat(service.cachedAttention("workspace")).isEmpty();
         assertThat(service.cachedPullRequest("workspace", 7)).isEmpty();
-        assertThatThrownBy(() -> service.cachedPullRequests("workspace", 0, 50)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.cachedPullRequests("workspace", 1, 101)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.cachedPullRequest("workspace", 0)).isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(identities, credentials, repositories, requests, snapshots, legacy);
     }

@@ -39,13 +39,11 @@ import org.springframework.stereotype.Service;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.IntStream;
 
 import static com.bytequay.app.git.command.RepositoryUrls.isPlainHttps;
 import static com.bytequay.app.workspace.WorkspaceException.requireWorkspace;
@@ -53,7 +51,6 @@ import static com.bytequay.core.hosting.HostingFailure.Kind.MISSING_OR_INACCESSI
 import static com.bytequay.core.hosting.HostingProvider.GITLAB;
 import static com.bytequay.core.hosting.HostingPullRequestSnapshot.CONNECTED_ACCOUNT;
 import static com.google.common.base.Preconditions.checkArgument;
-import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
 /** Binds existing workspace routing to an explicitly selected hosting account, without moving its credentials. */
@@ -230,23 +227,6 @@ public class WorkspaceHostingService
         return account;
     }
 
-    public WorkspacePullRequestPage cachedPullRequests(String workspaceId, int page, int pageSize)
-    {
-        checkArgument(page > 0, "page must be positive");
-        checkArgument(pageSize > 0 && pageSize <= 100, "pageSize must be between 1 and 100");
-        requireWorkspace(workspaces, workspaceId);
-        Optional<HostingCacheTarget> target = cacheTarget(workspaceId);
-        PullRequestListPage found = target.map(value -> requests.cachedPage(value, page, pageSize))
-                .orElseGet(() -> new PullRequestListPage(ImmutableList.of(), false));
-        if (found.items().isEmpty()) {
-            return new WorkspacePullRequestPage(ImmutableList.of(), found.hasNext());
-        }
-        List<PullRequest> stored = rows.findOrCreate(target.orElseThrow().repositoryId(), found.items());
-        return new WorkspacePullRequestPage(IntStream.range(0, stored.size())
-                .mapToObj(index -> new WorkspacePullRequestRow(found.items().get(index), stored.get(index)))
-                .collect(toImmutableList()), found.hasNext());
-    }
-
     public Optional<Long> cachedRepositoryId(String workspaceId)
     {
         requireWorkspace(workspaces, workspaceId);
@@ -261,12 +241,19 @@ public class WorkspaceHostingService
 
     public List<PullRequest> cachedAttention(String workspaceId)
     {
-        List<PullRequest> rows = new ArrayList<>();
+        requireWorkspace(workspaces, workspaceId);
+        Optional<HostingCacheTarget> target = cacheTarget(workspaceId);
+        if (target.isEmpty()) {
+            return ImmutableList.of();
+        }
+        ImmutableList.Builder<PullRequest> attention = ImmutableList.builder();
         for (int page = 1; ; page++) {
-            WorkspacePullRequestPage found = cachedPullRequests(workspaceId, page, 100);
-            found.items().forEach(row -> rows.add(row.pullRequest()));
+            PullRequestListPage found = requests.cachedPage(target.orElseThrow(), page, 100);
+            if (!found.items().isEmpty()) {
+                attention.addAll(rows.findOrCreate(target.orElseThrow().repositoryId(), found.items()));
+            }
             if (!found.hasNext()) {
-                return ImmutableList.copyOf(rows);
+                return attention.build();
             }
         }
     }
