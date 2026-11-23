@@ -113,7 +113,8 @@ class TestAgendaRecaps
     @Test
     void theFirstDayOfAWeekWithAListLooksBackOnTheWeekBefore()
     {
-        today("2026-11-16", pick(41, "open", Optional.empty()));
+        Lessons.Kept kept = new Lessons.Kept("Close every reader you open.", Optional.of("#12"), instant("2026-11-12T10:00"));
+        today("2026-11-16", ImmutableMap.of(STORAGE, kept), pick(40, "done", Optional.empty()), pick(41, "open", Optional.empty()), pick(42, "open", Optional.empty()));
         when(days.recent(7)).thenReturn(ImmutableList.of(day("2026-11-16"), day("2026-11-13")));
         when(days.find(any())).thenReturn(Optional.empty());
         when(gains.all()).thenReturn(ImmutableList.of(
@@ -121,7 +122,6 @@ class TestAgendaRecaps
                 record("owner/repo", Gain.Kind.CLOSED, "work:w8", "2026-11-10T10:00", 1),
                 record(CATALOG, Gain.Kind.UNBLOCKED, "owner/repo#34", "2026-11-11T10:00", 5),
                 record("owner/repo", Gain.Kind.LEARNED, "memory:1", "2026-11-12T10:00", 1),
-                // A first step is learned too, but it has no lesson to show.
                 record("owner/repo", Gain.Kind.LEARNED, "owner/repo#40", "2026-11-12T11:00", 1),
                 record(STORAGE, Gain.Kind.SHIPPED, "owner/repo#12", "2026-11-13T10:00", 9),
                 record(STORAGE, Gain.Kind.SHIPPED, "owner/repo#13", "2026-11-16T10:00", 3)));
@@ -135,8 +135,11 @@ class TestAgendaRecaps
                 tuple(STORAGE, "regular"), tuple(CATALOG, "new"), tuple("owner/repo", "new"));
         assertThat(week.milestones()).extracting(AgendaRecaps.Milestone::kind, AgendaRecaps.Milestone::area).containsExactly(
                 tuple("regular", STORAGE), tuple("story", STORAGE), tuple("first-gain", CATALOG), tuple("first-gain", "owner/repo"));
-        assertThat(week.lesson()).map(AgendaRecaps.Lesson::ref).contains("pr:owner/repo#41");
-        assertThat(week.lesson()).map(AgendaRecaps.Lesson::text).contains("Title of memory:1");
+        // The lesson kept in the open picks' folder, in its own words, names the first open pick there.
+        assertThat(week.lesson()).contains(new AgendaRecaps.Lesson("Close every reader you open.", kept.at(), "pr:owner/repo#41"));
+        // A lesson kept elsewhere in the same repository touches no open pick.
+        today("2026-11-16", ImmutableMap.of(), pick(41, "open", Optional.empty()));
+        assertThat(recaps("2026-11-16T09:00").recap().week().orElseThrow().lesson()).isEmpty();
 
         // A later day of the same week has looked back already; the week so far holds what it finished up to now.
         today("2026-11-17", pick(41, "open", Optional.empty()));
@@ -158,8 +161,13 @@ class TestAgendaRecaps
 
     private void today(String day, AgendaView.Item... items)
     {
+        today(day, ImmutableMap.of(), items);
+    }
+
+    private void today(String day, Map<String, Lessons.Kept> lessons, AgendaView.Item... items)
+    {
         when(agenda.today(Optional.empty())).thenReturn(new AgendaView(day, instant(day + "T08:00"), ImmutableList.copyOf(items), Optional.empty(), Optional.empty(),
-                Optional.empty(), ImmutableMap.of(), ImmutableMap.of(), ImmutableMap.of()));
+                Optional.empty(), lessons, ImmutableMap.of(), ImmutableMap.of()));
     }
 
     private static AgendaView.Item pick(int number, String status, Optional<Finishes.Finish> finish)

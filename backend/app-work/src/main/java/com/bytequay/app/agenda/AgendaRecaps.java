@@ -25,7 +25,6 @@ import com.bytequay.core.domain.GainRecord;
 import com.bytequay.core.store.ActivityStore;
 import com.bytequay.core.store.AgendaStore;
 import com.bytequay.core.store.GainStore;
-import com.google.common.collect.Lists;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -132,7 +131,7 @@ public class AgendaRecaps
      * @param to the week's last working day
      * @param areas the finished and closed work of the areas with the most effort, the most first
      * @param milestones the levels and firsts reached that week, the newest first
-     * @param lesson the newest kept lesson from a repository where a pick is open today
+     * @param lesson the newest lesson kept in the folder of a pick open today
      */
     public record Week(String from, String to, int shipped, int unblocked, int closed, List<WeekArea> areas, List<Milestone> milestones, Optional<Lesson> lesson) {}
 
@@ -260,19 +259,16 @@ public class AgendaRecaps
         LocalDate from = working.isEmpty() ? monday : working.getFirst();
         LocalDate to = working.isEmpty() ? monday.plusDays(6) : working.getLast();
         return Optional.of(new Week(from.toString(), to.toString(), count(finished, Gain.Kind.SHIPPED), count(finished, Gain.Kind.UNBLOCKED),
-                count(finished, Gain.Kind.CLOSED), rows, milestones, lesson(today, records)));
+                count(finished, Gain.Kind.CLOSED), rows, milestones, lesson(today)));
     }
 
-    /** The newest kept lesson from a repository where a pick is open today. */
-    private static Optional<Lesson> lesson(AgendaView today, List<GainRecord> records)
+    /** The newest lesson kept in the folder of a pick open today, with the first such pick; a repository alone is too broad a match. */
+    private static Optional<Lesson> lesson(AgendaView today)
     {
-        Map<String, String> open = new HashMap<>();
-        today.items().stream().filter(item -> item.status().equals("open")).forEach(item -> item.target().repo().ifPresent(repo -> open.putIfAbsent(repo, item.ref())));
-        return Lists.reverse(records).stream()
-                // A first step in an area is learned too, but only a kept lesson has words to show.
-                .filter(record -> record.gain().kind() == Gain.Kind.LEARNED && record.gain().subject().startsWith("memory:"))
-                .flatMap(record -> record.gain().repository().map(open::get).map(ref -> new Lesson(record.gain().title(), record.gain().at(), ref)).stream())
-                .findFirst();
+        return today.items().stream()
+                .filter(item -> item.status().equals("open"))
+                .flatMap(item -> item.area().map(today.lessons()::get).map(kept -> new Lesson(kept.text(), kept.at(), item.ref())).stream())
+                .max(comparing(Lesson::at));
     }
 
     /** The 80th percentile of the last action's time over the last 14 days with any before today; worked out once a day. */
