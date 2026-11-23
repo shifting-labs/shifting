@@ -124,8 +124,7 @@ class TestCommitHistoryRefresh
 
         readyWorkspace();
         when(workspaces.getWorkspace(WORKSPACE_ID)).thenReturn(summary(HostingServer.GITHUB_COM));
-        when(provisioning.synchronizeCode(WORKSPACE_ID))
-                .thenReturn(new WorkspaceCodeSyncResult(WORKSPACE_ID, true, Optional.of(NOW), ImmutableSet.of()));
+        when(provisioning.synchronizeCode(WORKSPACE_ID)).thenReturn(new WorkspaceCodeSyncResult(true, ImmutableSet.of()));
         when(hosting.repositoryTarget(WORKSPACE_ID, SELECTED.fullName())).thenReturn(TARGET);
     }
 
@@ -251,7 +250,7 @@ class TestCommitHistoryRefresh
             else {
                 secondStarted.countDown();
             }
-            return new WorkspaceCodeSyncResult(WORKSPACE_ID, true, Optional.of(NOW), ImmutableSet.of());
+            return new WorkspaceCodeSyncResult(true, ImmutableSet.of());
         });
         List<CommitHistoryRef> refs = ImmutableList.of(new CommitHistoryRef(Source.WORKSPACE, "main"));
         ExecutorService executor = Executors.newFixedThreadPool(2);
@@ -307,14 +306,12 @@ class TestCommitHistoryRefresh
     @Test
     void failedGitFetchAndPersistenceProduceRetryableFailedState()
     {
-        when(provisioning.synchronizeCode(WORKSPACE_ID))
-                .thenReturn(new WorkspaceCodeSyncResult(WORKSPACE_ID, false, Optional.empty(), ImmutableSet.of()));
+        when(provisioning.synchronizeCode(WORKSPACE_ID)).thenReturn(new WorkspaceCodeSyncResult(false, ImmutableSet.of()));
         service.refresh(WORKSPACE_ID, ImmutableList.of(new CommitHistoryRef(Source.WORKSPACE, "main")));
         assertThat(service.getRefreshStatus(WORKSPACE_ID).state()).isEqualTo(FAILED);
 
         store.failUpsert = true;
-        when(provisioning.synchronizeCode(WORKSPACE_ID))
-                .thenReturn(new WorkspaceCodeSyncResult(WORKSPACE_ID, true, Optional.of(NOW), ImmutableSet.of()));
+        when(provisioning.synchronizeCode(WORKSPACE_ID)).thenReturn(new WorkspaceCodeSyncResult(true, ImmutableSet.of()));
         successfulEmptyBranch("main");
         service.refresh(WORKSPACE_ID, ImmutableList.of(new CommitHistoryRef(Source.WORKSPACE, "main")));
         assertThat(service.getRefreshStatus(WORKSPACE_ID).state()).isEqualTo(FAILED);
@@ -324,7 +321,7 @@ class TestCommitHistoryRefresh
     void selectedCustomRemoteFetchFailureMarksRefreshFailed()
     {
         readyWorkspace(unidentifiedRemote("oss"));
-        when(provisioning.synchronizeCode(WORKSPACE_ID)).thenReturn(new WorkspaceCodeSyncResult(WORKSPACE_ID, true, Optional.of(NOW), ImmutableSet.of("oss")));
+        when(provisioning.synchronizeCode(WORKSPACE_ID)).thenReturn(new WorkspaceCodeSyncResult(true, ImmutableSet.of("oss")));
 
         service.refresh(WORKSPACE_ID, ImmutableList.of(new CommitHistoryRef(Source.REMOTE, "main", Optional.of("oss"))));
 

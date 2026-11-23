@@ -68,7 +68,7 @@ public class WorkspaceProvisioningService
      * fail without deletion.</p>
      *
      * @param workspaceId saved workspace to synchronize
-     * @return success, the last successful synchronization time, and failed optional remotes
+     * @return success and the optional remotes that failed
      */
     public WorkspaceCodeSyncResult synchronizeCode(String workspaceId)
     {
@@ -88,12 +88,12 @@ public class WorkspaceProvisioningService
                 }
                 Instant now = clock.instant();
                 Workspace latest = mergeRouting(requireWorkspace(store, workspaceId), currentRouting, now);
-                Workspace synced = store.save(latest.withCodeSyncAt(Optional.of(now), now));
-                return WorkspaceCodeSyncResult.success(synced, failedRemoteSources);
+                store.save(latest.withCodeSyncAt(Optional.of(now), now));
+                return WorkspaceCodeSyncResult.success(failedRemoteSources);
             }
             catch (RuntimeException failure) {
                 log.warn("Workspace {} code synchronization failed: {}", workspace.id(), failure.getMessage());
-                return WorkspaceCodeSyncResult.failure(requireWorkspace(store, workspaceId));
+                return WorkspaceCodeSyncResult.failure();
             }
         });
     }

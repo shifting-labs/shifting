@@ -205,8 +205,8 @@ class TestBackportChainService
         });
         when(executionStore.findByIdempotencyKey(anyString())).thenAnswer(call -> Optional.ofNullable(children.get(call.getArgument(0))));
         when(remotes.list(anyString())).thenReturn(ImmutableList.of(
-                new WorkspaceRemoteSourceService.WorkspaceRemote("p4", workspace(4).originCloneUrl(), WorkspaceRemoteSourceService.WorkspaceRemote.Role.CUSTOM),
-                new WorkspaceRemoteSourceService.WorkspaceRemote("p3", workspace(3).originCloneUrl(), WorkspaceRemoteSourceService.WorkspaceRemote.Role.CUSTOM)));
+                new WorkspaceRemoteSourceService.WorkspaceRemote("p4", workspace(4).originCloneUrl()),
+                new WorkspaceRemoteSourceService.WorkspaceRemote("p3", workspace(3).originCloneUrl())));
         when(previews.preview(any(), any())).thenAnswer(call -> {
             PreviewCherryPickRangeCommand request = call.getArgument(0);
             return new CherryPickPreview("preview:" + request.workspaceId(), request.workspaceId(), workspaceData.get(request.workspaceId()).monitoredRepository(),

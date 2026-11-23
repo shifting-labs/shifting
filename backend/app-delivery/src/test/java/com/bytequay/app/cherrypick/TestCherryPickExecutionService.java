@@ -39,7 +39,6 @@ import com.bytequay.app.workspace.WorkspacePaths;
 import com.bytequay.app.workspace.WorkspaceRelationships;
 import com.bytequay.app.workspace.WorkspaceRemoteSourceService;
 import com.bytequay.app.workspace.WorkspaceRemoteSourceService.WorkspaceRemote;
-import com.bytequay.app.workspace.WorkspaceRemoteSourceService.WorkspaceRemote.Role;
 import com.bytequay.app.workspace.WorkspaceRepositoryContext;
 import com.bytequay.app.workspace.WorkspaceRepositoryService;
 import com.bytequay.core.cherrypick.CherryPickConflictException;
@@ -153,8 +152,8 @@ class TestCherryPickExecutionService
                 .thenReturn(ImmutableMap.of());
         WorkspaceRemoteSourceService remoteSources = mock(WorkspaceRemoteSourceService.class);
         when(remoteSources.list(WORKSPACE_ID)).thenReturn(ImmutableList.of(
-                new WorkspaceRemote("origin", "https://github.com/owner/repository.git", Role.ORIGIN),
-                new WorkspaceRemote("downstream", "https://github.com/downstream/repository.git", Role.CUSTOM)));
+                new WorkspaceRemote("origin", "https://github.com/owner/repository.git"),
+                new WorkspaceRemote("downstream", "https://github.com/downstream/repository.git")));
         previews = new CherryPickPreviewService(GIT, new CherryPickConflictScout(GIT), mock(CommitHistoryStore.class), credentials, remoteSources,
                 mock(WorkspaceHostingService.class), CLOCK, relationships);
         agent = new ScriptedCherryPickAgent(new TestWorktreeService(clone, worktreeParent));

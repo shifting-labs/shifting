@@ -224,7 +224,7 @@ class TestCompanionCommandIntegration
                 now, now, HostingServer.GITHUB_COM);
         workspaces.createHosted(workspace, accountId, hosted.id(), Optional.empty());
         Files.writeString(paths.workspace(WORKSPACE).resolve(".bytequay-workspace"), WORKSPACE + "\n101\n");
-        when(provisioning.synchronizeCode(WORKSPACE)).thenReturn(WorkspaceCodeSyncResult.success(workspace, ImmutableSet.of()));
+        when(provisioning.synchronizeCode(WORKSPACE)).thenReturn(WorkspaceCodeSyncResult.success(ImmutableSet.of()));
         models.refreshCatalogs();
         models.setWorkspaceOverride(WORKSPACE, AgentModelType.DEVELOPMENT, AgentLaneId.CODEX_CLI.value(), "test-model", Optional.of("high"));
         models.setWorkspaceOverride(WORKSPACE, AgentModelType.REVIEW, AgentLaneId.CODEX_CLI.value(), "test-model", Optional.of("high"));

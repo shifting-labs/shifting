@@ -289,7 +289,7 @@ abstract class AbstractTestAgentHttpApi
                 0,
                 now,
                 now, HostingServer.GITHUB_COM), "contributor");
-        when(provisioning.synchronizeCode(workspaceId)).thenReturn(new WorkspaceCodeSyncResult(workspaceId, true, Optional.of(now), ImmutableSet.of()));
+        when(provisioning.synchronizeCode(workspaceId)).thenReturn(new WorkspaceCodeSyncResult(true, ImmutableSet.of()));
     }
 
     protected void useWorkspaceHosting(String login)

@@ -374,10 +374,7 @@ class TestCiAutofixRestartEndToEnd
                     WorkspaceProvisioningService.class,
                     () -> {
                         WorkspaceProvisioningService provisioning = mock(WorkspaceProvisioningService.class);
-                        when(provisioning.synchronizeCode(anyString())).thenAnswer(invocation -> {
-                            WorkspaceStore store = context.getBean(WorkspaceStore.class);
-                            return WorkspaceCodeSyncResult.success(store.findById(invocation.getArgument(0)).orElseThrow(), ImmutableSet.of());
-                        });
+                        when(provisioning.synchronizeCode(anyString())).thenReturn(WorkspaceCodeSyncResult.success(ImmutableSet.of()));
                         return provisioning;
                     },
                     bean -> bean.setPrimary(true));

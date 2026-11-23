@@ -522,7 +522,7 @@ class TestAgentTurnHttpApi
 
         ResponseEntity<JsonNode> first = post("/agent/tasks", request, null);
         verify(provisioning).synchronizeCode(workspaceId);
-        when(provisioning.synchronizeCode(workspaceId)).thenReturn(new WorkspaceCodeSyncResult(workspaceId, false, Optional.empty(), ImmutableSet.of()));
+        when(provisioning.synchronizeCode(workspaceId)).thenReturn(new WorkspaceCodeSyncResult(false, ImmutableSet.of()));
         ResponseEntity<JsonNode> replay = post("/agent/tasks", request, null);
 
         assertThat(first.getStatusCode()).isEqualTo(HttpStatus.CREATED);

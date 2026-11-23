@@ -13,7 +13,6 @@
  */
 package com.bytequay.app.workspace;
 
-import com.bytequay.app.workspace.WorkspaceRemoteSourceService.WorkspaceRemote.Role;
 import com.bytequay.core.domain.RemoteSource;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.store.RemoteSourceStore;
@@ -92,11 +91,11 @@ public class WorkspaceRemoteSourceService
     private List<WorkspaceRemote> remotes(Workspace workspace)
     {
         ImmutableList.Builder<WorkspaceRemote> remotes = ImmutableList.builder();
-        remotes.add(new WorkspaceRemote("origin", workspace.originCloneUrl(), Role.ORIGIN));
+        remotes.add(new WorkspaceRemote("origin", workspace.originCloneUrl()));
         workspace.upstreamCloneUrl().ifPresent(url ->
-                remotes.add(new WorkspaceRemote("upstream", url, Role.UPSTREAM)));
+                remotes.add(new WorkspaceRemote("upstream", url)));
         store.findByWorkspace(workspace.id()).forEach(source ->
-                remotes.add(new WorkspaceRemote(source.name(), source.url(), Role.CUSTOM)));
+                remotes.add(new WorkspaceRemote(source.name(), source.url())));
         return remotes.build();
     }
 
@@ -130,11 +129,5 @@ public class WorkspaceRemoteSourceService
         return trimmed;
     }
 
-    public record WorkspaceRemote(String name, String url, Role role)
-    {
-        public enum Role
-        {
-            ORIGIN, UPSTREAM, CUSTOM
-        }
-    }
+    public record WorkspaceRemote(String name, String url) {}
 }

@@ -36,7 +36,6 @@ import com.bytequay.app.workspace.WorkspacePaths;
 import com.bytequay.app.workspace.WorkspaceRelationships;
 import com.bytequay.app.workspace.WorkspaceRemoteSourceService;
 import com.bytequay.app.workspace.WorkspaceRemoteSourceService.WorkspaceRemote;
-import com.bytequay.app.workspace.WorkspaceRemoteSourceService.WorkspaceRemote.Role;
 import com.bytequay.app.workspace.WorkspaceRepositoryContext;
 import com.bytequay.app.workspace.WorkspaceRepositoryService;
 import com.bytequay.core.cherrypick.CherryPickExecution;
@@ -145,7 +144,7 @@ class TestMergedPullRequestResolver
                 WORKSPACE, clone, 2, RepoRef.of("internal", "p2"), OptionalLong.empty(), RepoRef.of("internal", "p2"),
                 "origin", "origin", "main", ImmutableList.of(new RemoteSource(WORKSPACE, "source", SOURCE_URL).withRepositoryIdentity(3, RepoRef.of("internal", "p3")))));
         remotes = mock(WorkspaceRemoteSourceService.class);
-        when(remotes.list(WORKSPACE)).thenReturn(ImmutableList.of(new WorkspaceRemote("source", SOURCE_URL, Role.CUSTOM), new WorkspaceRemote("origin", TARGET_URL, Role.ORIGIN)));
+        when(remotes.list(WORKSPACE)).thenReturn(ImmutableList.of(new WorkspaceRemote("source", SOURCE_URL), new WorkspaceRemote("origin", TARGET_URL)));
         credentials = mock(CredentialService.class);
         when(credentials.gitAuthenticationEnvironment(anyString(), anyCollection())).thenReturn(ImmutableMap.of());
         hosting = mock(WorkspaceHostingService.class);

@@ -20,7 +20,6 @@ import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.app.workspace.WorkspaceRelationships;
 import com.bytequay.app.workspace.WorkspaceRemoteSourceService;
 import com.bytequay.app.workspace.WorkspaceRemoteSourceService.WorkspaceRemote;
-import com.bytequay.app.workspace.WorkspaceRemoteSourceService.WorkspaceRemote.Role;
 import com.bytequay.core.cherrypick.CherryPickConflictException;
 import com.bytequay.core.domain.CommitEnrichment;
 import com.bytequay.core.domain.CommitEnrichmentSnapshot;
@@ -103,8 +102,8 @@ class TestCherryPickPreviewService
                 .thenReturn(ImmutableMap.of());
         WorkspaceRemoteSourceService remoteSources = mock(WorkspaceRemoteSourceService.class);
         when(remoteSources.list("workspace-id")).thenReturn(ImmutableList.of(
-                new WorkspaceRemote("origin", upstream.toString(), Role.ORIGIN),
-                new WorkspaceRemote("fork", fork.toString(), Role.CUSTOM)));
+                new WorkspaceRemote("origin", upstream.toString()),
+                new WorkspaceRemote("fork", fork.toString())));
         service = new CherryPickPreviewService(GIT, new CherryPickConflictScout(GIT), enrichment, credentials, remoteSources, hosting, clock, relationships);
     }
 
@@ -271,8 +270,8 @@ class TestCherryPickPreviewService
         GitCommandRunner boundedGit = gitWithBoundedTargetHistory();
         WorkspaceRemoteSourceService remoteSources = mock(WorkspaceRemoteSourceService.class);
         when(remoteSources.list("workspace-id")).thenReturn(ImmutableList.of(
-                new WorkspaceRemote("origin", upstream.toString(), Role.ORIGIN),
-                new WorkspaceRemote("fork", target.toString(), Role.CUSTOM)));
+                new WorkspaceRemote("origin", upstream.toString()),
+                new WorkspaceRemote("fork", target.toString())));
         service = new CherryPickPreviewService(boundedGit, new CherryPickConflictScout(boundedGit), enrichment, credentials, remoteSources, hosting, clock, relationships);
 
         CherryPickPreview preview = service.preview(command(base, "main"));

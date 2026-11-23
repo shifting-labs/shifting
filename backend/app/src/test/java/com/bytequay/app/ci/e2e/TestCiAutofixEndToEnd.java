@@ -984,11 +984,10 @@ class TestCiAutofixEndToEnd
 
         @Bean
         @Primary
-        WorkspaceProvisioningService e2eWorkspaceProvisioningService(WorkspaceStore store)
+        WorkspaceProvisioningService e2eWorkspaceProvisioningService()
         {
             WorkspaceProvisioningService provisioning = mock(WorkspaceProvisioningService.class);
-            when(provisioning.synchronizeCode(anyString())).thenAnswer(invocation ->
-                    WorkspaceCodeSyncResult.success(store.findById(invocation.getArgument(0)).orElseThrow(), ImmutableSet.of()));
+            when(provisioning.synchronizeCode(anyString())).thenReturn(WorkspaceCodeSyncResult.success(ImmutableSet.of()));
             return provisioning;
         }
     }

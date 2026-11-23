@@ -277,8 +277,8 @@ class TestWorkspaceRepositoryService
         Workspace unsynced = watch(service, 100);
         reset(provisioning);
         when(provisioning.synchronizeCode(unsynced.id())).thenAnswer(ignored -> {
-            Workspace synced = store.save(unsynced.withCodeSyncAt(Optional.of(NOW), NOW));
-            return WorkspaceCodeSyncResult.success(synced, ImmutableSet.of());
+            store.save(unsynced.withCodeSyncAt(Optional.of(NOW), NOW));
+            return WorkspaceCodeSyncResult.success(ImmutableSet.of());
         });
 
         assertThat(service.requireReadyRepository(unsynced.id()).repository())
@@ -431,7 +431,7 @@ class TestWorkspaceRepositoryService
         when(provisioning.synchronizeCode(anyString())).thenAnswer(invocation -> {
             Workspace saved = store.findById(invocation.getArgument(0)).orElseThrow();
             observed.set(saved.lastCodeSyncAt());
-            return WorkspaceCodeSyncResult.success(saved, ImmutableSet.of());
+            return WorkspaceCodeSyncResult.success(ImmutableSet.of());
         });
         WorkspaceRepositoryService service = new WorkspaceRepositoryService(
                 store,

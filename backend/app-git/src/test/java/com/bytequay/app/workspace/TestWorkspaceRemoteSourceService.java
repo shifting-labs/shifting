@@ -14,7 +14,6 @@
 package com.bytequay.app.workspace;
 
 import com.bytequay.app.workspace.WorkspaceRemoteSourceService.WorkspaceRemote;
-import com.bytequay.app.workspace.WorkspaceRemoteSourceService.WorkspaceRemote.Role;
 import com.bytequay.core.domain.RemoteSource;
 import com.bytequay.core.domain.RepoRef;
 import com.bytequay.core.domain.Workspace;
@@ -67,9 +66,9 @@ class TestWorkspaceRemoteSourceService
         List<WorkspaceRemote> remotes = service.list("ws-1");
 
         assertThat(remotes).containsExactly(
-                new WorkspaceRemote("origin", "https://github.com/contributor/repository.git", Role.ORIGIN),
-                new WorkspaceRemote("upstream", "https://github.com/owner/repository.git", Role.UPSTREAM),
-                new WorkspaceRemote("oss", "https://github.com/mirror/repository.git", Role.CUSTOM));
+                new WorkspaceRemote("origin", "https://github.com/contributor/repository.git"),
+                new WorkspaceRemote("upstream", "https://github.com/owner/repository.git"),
+                new WorkspaceRemote("oss", "https://github.com/mirror/repository.git"));
     }
 
     @Test

@@ -13,32 +13,25 @@
  */
 package com.bytequay.app.workspace;
 
-import com.bytequay.core.domain.Workspace;
 import com.google.common.collect.ImmutableSet;
 
-import java.time.Instant;
-import java.util.Optional;
 import java.util.Set;
 
-import static java.util.Objects.requireNonNull;
-
 /** Result of fetching a managed repository's configured remotes. */
-public record WorkspaceCodeSyncResult(String workspaceId, boolean successful, Optional<Instant> lastCodeSyncAt, Set<String> failedRemoteSources)
+public record WorkspaceCodeSyncResult(boolean successful, Set<String> failedRemoteSources)
 {
     public WorkspaceCodeSyncResult
     {
-        requireNonNull(workspaceId, "workspaceId is null");
-        requireNonNull(lastCodeSyncAt, "lastCodeSyncAt is null");
-        failedRemoteSources = ImmutableSet.copyOf(requireNonNull(failedRemoteSources, "failedRemoteSources is null"));
+        failedRemoteSources = ImmutableSet.copyOf(failedRemoteSources);
     }
 
-    public static WorkspaceCodeSyncResult success(Workspace workspace, Set<String> failedRemoteSources)
+    public static WorkspaceCodeSyncResult success(Set<String> failedRemoteSources)
     {
-        return new WorkspaceCodeSyncResult(workspace.id(), true, workspace.lastCodeSyncAt(), failedRemoteSources);
+        return new WorkspaceCodeSyncResult(true, failedRemoteSources);
     }
 
-    public static WorkspaceCodeSyncResult failure(Workspace workspace)
+    public static WorkspaceCodeSyncResult failure()
     {
-        return new WorkspaceCodeSyncResult(workspace.id(), false, workspace.lastCodeSyncAt(), ImmutableSet.of());
+        return new WorkspaceCodeSyncResult(false, ImmutableSet.of());
     }
 }

@@ -519,7 +519,7 @@ class TestAgentTaskHttpApi
     void rejectsTaskCreationWhenRepositorySynchronizationFails()
             throws Exception
     {
-        when(provisioning.synchronizeCode(workspaceId)).thenReturn(new WorkspaceCodeSyncResult(workspaceId, false, Optional.of(Instant.now()), ImmutableSet.of()));
+        when(provisioning.synchronizeCode(workspaceId)).thenReturn(new WorkspaceCodeSyncResult(false, ImmutableSet.of()));
 
         ResponseEntity<JsonNode> response = post("/agent/tasks", createTaskBody("codex"), null);
 

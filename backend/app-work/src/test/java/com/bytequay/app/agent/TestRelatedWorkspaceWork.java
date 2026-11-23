@@ -184,7 +184,7 @@ class TestRelatedWorkspaceWork
         var ready = new AgentProviderStatus(AgentLaneId.CLAUDE_CLI, AgentProviderStatus.Readiness.READY, Optional.of("test"), "Ready", AgentCapabilities.none());
         when(lanes.status(eq(AgentLaneId.CLAUDE_CLI), any())).thenReturn(ready);
         var provisioning = mock(WorkspaceProvisioningService.class);
-        when(provisioning.synchronizeCode("iceberg")).thenReturn(new WorkspaceCodeSyncResult("iceberg", true, Optional.of(Instant.EPOCH), ImmutableSet.of()));
+        when(provisioning.synchronizeCode("iceberg")).thenReturn(new WorkspaceCodeSyncResult(true, ImmutableSet.of()));
         var localRepository = repositories.requireLocalRepository("iceberg");
         when(repositories.requireReadyRepository("iceberg")).thenReturn(localRepository);
         var hosting = mock(WorkspaceHostingService.class);

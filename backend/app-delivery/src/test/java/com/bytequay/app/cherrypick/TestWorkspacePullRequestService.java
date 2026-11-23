@@ -451,7 +451,7 @@ class TestWorkspacePullRequestService
         when(provisioning.synchronizeCode("workspace")).thenAnswer(ignored -> {
             Workspace synced = storedWorkspace.get().withCodeSyncAt(Optional.of(NOW), NOW);
             storedWorkspace.set(synced);
-            return WorkspaceCodeSyncResult.success(synced, ImmutableSet.of());
+            return WorkspaceCodeSyncResult.success(ImmutableSet.of());
         });
         HostingAccess access = new HostingAccess(new HostingInstance(1, GITHUB_COM.provider(), GITHUB_COM.webBaseUrl(), GITHUB_COM.apiBaseUrl()), "token");
         WorkspaceHostingRead read = new WorkspaceHostingRead(new HostingReadSession(2, "workspace", access),

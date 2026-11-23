@@ -121,8 +121,7 @@ class TestInteractiveAgentTaskCreator
         workspaces = mock(WorkspaceRepositoryService.class);
         provisioning = mock(WorkspaceProvisioningService.class);
         worktrees = mock(ManagedWorktreeService.class, withSettings().mockMaker(INLINE));
-        when(provisioning.synchronizeCode("workspace-1"))
-                .thenReturn(new WorkspaceCodeSyncResult("workspace-1", true, Optional.of(Instant.now()), ImmutableSet.of()));
+        when(provisioning.synchronizeCode("workspace-1")).thenReturn(new WorkspaceCodeSyncResult(true, ImmutableSet.of()));
         git = mock(GitCommandRunner.class);
         when(tasks.getInteractive(eq("workspace-1"), any())).thenAnswer(invocation -> {
             throw new AgentTaskNotFoundException(invocation.getArgument(1));
@@ -300,8 +299,7 @@ class TestInteractiveAgentTaskCreator
     @Test
     void failedFetchDoesNotUsePreviouslySynchronizedRefOrCreateTask()
     {
-        when(provisioning.synchronizeCode("workspace-1"))
-                .thenReturn(new WorkspaceCodeSyncResult("workspace-1", false, Optional.of(Instant.now().minusSeconds(300)), ImmutableSet.of()));
+        when(provisioning.synchronizeCode("workspace-1")).thenReturn(new WorkspaceCodeSyncResult(false, ImmutableSet.of()));
 
         assertThatThrownBy(() -> create(defaults()))
                 .isInstanceOf(AgentUnavailableException.class)

@@ -273,7 +273,7 @@ class TestCiAutofixService
         when(lanes.capabilities(AgentLaneId.CLAUDE_CLI)).thenReturn(capabilities);
         when(lanes.status(eq(AgentLaneId.CLAUDE_CLI), any())).thenReturn(providerStatus);
         when(workspaces.requireReadyRepository("workspace-1")).thenReturn(workspaceContext());
-        when(provisioning.synchronizeCode("workspace-1")).thenReturn(new WorkspaceCodeSyncResult("workspace-1", true, Optional.of(NOW), ImmutableSet.of()));
+        when(provisioning.synchronizeCode("workspace-1")).thenReturn(WorkspaceCodeSyncResult.success(ImmutableSet.of()));
         when(ci.inspect(any(), anyInt())).thenReturn(snapshot);
         when(contents.identity(any(), anyInt())).thenAnswer(_ -> identity(snapshot));
         when(ciLogs.read(any(), any(), any())).thenReturn(new BoundedCiLog(Optional.of(new com.bytequay.agent.core.BlobRef(
