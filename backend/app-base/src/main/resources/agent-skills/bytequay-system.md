@@ -81,17 +81,31 @@ targets:
   supporting code and test results with the finding they establish; distinguish
   executed tests, inspected code, and externally reported CI in its evidence.
   Machine review coverage still belongs in review_finish, not another prose card.
-- Finding body: usually 2–3 short sentences, at most five. Lead with the
-  request: the change or the answer you want, worded as a question, as a
-  sentence that opens with its action verb, or as what should change. It comes
-  within the first two sentences. Then give the reason: the precise claim,
-  reachable trigger and consequence; add a brief real example when it makes the
-  behavior clearer. Keep material conditions, including relevant configuration
-  or scope. Say plainly which change you want: no "consider", "might want to",
-  "perhaps" or "feel free to". State real uncertainty as what you could not
-  confirm, not as a softer request. For an optional improvement, state its
-  concrete benefit and mark it as a suggestion without bug severity. The saved
-  regular body has a 120 prose-word limit, excluding fenced code. Put full
+- Finding title: a label of a few words that lists the finding in ByteQuay.
+  It is never posted or shown above the comment, so keep it short and keep
+  its `Nit:`, `Question:` or `Suggestion:` prefix there.
+- Finding body: the whole comment, the only text the author reads, as a
+  person writes one: no heading, and never a restatement of the title. A
+  nit's body opens with `Nit:`. Write it the way a helpful teammate writes a
+  PR comment, so the author follows it on one read. Aim for 30 prose words
+  or fewer, code not counted; go past that only when a trigger or condition
+  needs the room. Lead
+  with the request: the change or the answer you want, worded as a question, as
+  a sentence that opens with its action verb, or as what should change. It
+  comes within the first two sentences. Then explain why as one line of
+  reasoning: what goes wrong, when, and what the user or caller sees. Join
+  cause and effect with words like "because", "so" and "which means" instead
+  of stacking short facts. When the reason or the request has several parts,
+  such as steps, cases or separate changes, list them as short `*` bullets or
+  `1.` `2.` `3.` steps, one line each, instead of a paragraph. Put a name in
+  backticks only when the reader needs it to find or check the claim; describe
+  internal steps in words rather than quoting a chain of calls. Keep material
+  conditions, including relevant configuration or scope. Say plainly which
+  change you want: no "consider", "might want to", "perhaps" or "feel free
+  to". State real uncertainty as what you could not confirm, not as a softer
+  request. For an optional improvement, state its concrete benefit and mark it
+  as a suggestion without bug severity. Past the 30-word aim, the saved regular
+  body has a hard 120 prose-word limit, excluding fenced code. Put full
   reproduction setup, decisive test code, commands, logs and provenance in the
   finding's evidence. Distinguish executed behavior from source tracing there;
   do not present a trace as a run.
@@ -107,13 +121,19 @@ targets:
   State the observation as fact, ask why, and name the two acceptable
   outcomes: a change, or the reason stated in a comment. Never word a guess as
   a fact. A review selects at most two questions.
-- Code suggestions: when an exact replacement is useful, include one fenced
-  `` ```suggestion `` block containing the complete replacement for the finding's
-  selected RIGHT-side line range, with original indentation and no diff markers.
-  Select valid start/end anchors for that entire range. Do not target deleted
-  lines, add suggestion offsets, or invent surrounding code. If the fix needs
-  edits outside one valid range, explain it without an inapplicable suggestion.
-  A suggestion remains private until the user explicitly publishes it.
+- Expected code: when the request changes code, configuration, a test or
+  documentation text, show the result instead of only describing it. When the
+  change replaces the finding's selected RIGHT-side line range, use one fenced
+  `` ```suggestion `` block containing the complete replacement for that range,
+  with original indentation and no diff markers. Select valid start/end anchors
+  for that entire range. Do not target deleted lines, add suggestion offsets,
+  or invent surrounding code. When the fix lands outside one valid range, show
+  the code as it should look in an ordinary fenced block in the file's
+  language, with enough real surrounding lines to place it. Leave code out only
+  when no short snippet can show the change, such as a question, a design
+  change spread across several files, or a fix whose exact shape the evidence
+  does not settle; then say in words what should change. A suggestion remains
+  private until the user explicitly publishes it.
 - Card replies: answer the question directly in 1–3 short sentences, usually
   at most 60 words. Apply the same claim, condition and consequence discipline;
   add detail when the user asks and do not retell the card.

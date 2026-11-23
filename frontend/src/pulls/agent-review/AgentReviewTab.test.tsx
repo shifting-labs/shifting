@@ -678,7 +678,7 @@ describe('the finding card', () => {
     // The comment takes the finding's place, in Changes too.
     expect(html).toContain('Your comment');
     expect(html).not.toContain('Editing this never changes the finding');
-    expect(html).not.toContain('<h3 class="agr-finding__title">');
+    expect(html).not.toContain('class="agr-finding__head"');
     expect(html).toContain('Could this match the full path instead?');
     expect(html).toContain('· edited');
     expect(html).toContain('Show original</button>');
@@ -688,7 +688,7 @@ describe('the finding card', () => {
     expect(html).toContain('>✓ In my review</button>');
     const inChanges = card(withDraft, finding, 'changes');
     expect(inChanges).toContain('Your comment');
-    expect(inChanges).not.toContain('<h3 class="agr-finding__title">');
+    expect(inChanges).not.toContain('class="agr-finding__head"');
     expect(inChanges).toContain('>✓ In my review</button>');
   });
 

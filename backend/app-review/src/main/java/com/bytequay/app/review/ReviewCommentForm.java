@@ -40,6 +40,8 @@ final class ReviewCommentForm
     // A full stop after these does not end a sentence.
     private static final Pattern ABBREVIATION = Pattern.compile("\\b(?:e\\.g|i\\.e|vs|etc|cf|approx)\\.", Pattern.CASE_INSENSITIVE);
     private static final Pattern SENTENCE_END = Pattern.compile("(?<=[.?!])[\"')\\]]*\\s+|\\n\\s*\\n");
+    // A list item is one sentence: its marker starts a new one, and the dot of "1." ends none.
+    private static final Pattern LIST_MARKER = Pattern.compile("^[ \\t]*(?:[*+-]|\\d{1,2}[.)])[ \\t]+", Pattern.MULTILINE);
     private static final Pattern CLAUSE_BREAK = Pattern.compile(":\\s+");
     private static final Pattern LEAD_IN = Pattern.compile("^[\\s\"'(\\[*_>#-]*(?:(?:please|then|also|instead|otherwise|here|so|and|or),?\\s+)*", Pattern.CASE_INSENSITIVE);
     private static final Pattern STATED_CHANGE = Pattern.compile("\\b(?:should|must|needs? to|has to|have to|ought to)\\b", Pattern.CASE_INSENSITIVE);
@@ -132,7 +134,8 @@ final class ReviewCommentForm
 
     private static List<String> sentences(String prose)
     {
-        String guarded = ABBREVIATION.matcher(prose).replaceAll(match -> match.group().replace('.', '\u0000'));
+        String items = LIST_MARKER.matcher(prose).replaceAll("\n\n");
+        String guarded = ABBREVIATION.matcher(items).replaceAll(match -> match.group().replace('.', '\u0000'));
         return SENTENCE_END.splitAsStream(guarded).map(sentence -> sentence.replace('\u0000', '.').strip()).filter(sentence -> !sentence.isEmpty()).toList();
     }
 

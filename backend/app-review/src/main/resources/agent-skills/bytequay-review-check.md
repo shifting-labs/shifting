@@ -39,9 +39,16 @@ new finding only for a new root cause.
 
 ## The finding
 
-Write it as validation would. Lead with the request within the first two
-sentences, without hedging. A regular body has at most 120 prose words and five
-sentences, a `Nit:` at most 35 words and two. Defects carry Critical, High,
+Write it as validation would, the way a teammate explains a problem to the
+author. Only the body is posted: the title is a short label for lists, and the
+body never repeats it. Lead with the request within the first two sentences, without hedging,
+then say why in plain connected sentences. When the request changes code, show
+the expected code: a `suggestion` block replacing the anchored lines, or a
+fenced block of the code as it should look. Aim for 30 prose words or fewer,
+and list several steps, cases or changes as short `*` bullets or `1.` `2.` `3.`
+steps. The hard limits: a regular body has at most 120 prose words and five
+sentences, a `Nit:` at most 35 words and two; each list item counts as a
+sentence. Defects carry Critical, High,
 Medium or Low; a suggestion starts with `Suggestion:` and a nit with `Nit:`,
 both without severity. Every finding about lines, apart from a `Nit:`, carries
 a walkthrough: one concrete input followed step by step through the code, each

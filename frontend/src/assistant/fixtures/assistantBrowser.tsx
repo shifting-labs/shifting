@@ -845,7 +845,7 @@ async function editsAFindingBeforePostingIt(): Promise<void> {
     const text = () => box.querySelector<HTMLTextAreaElement>('textarea[aria-label="Outgoing comment text"]');
     buttonIn(box, 'Post as comment')?.click();
     await settle();
-    assert(text()?.value.startsWith('Statistics go stale after a write\n\nA write does not drop the cached statistics') === true && box.querySelector('.assistant-finding__actions') === null
+    assert(text()?.value.startsWith('A write does not drop the cached statistics') === true && box.querySelector('.assistant-finding__actions') === null
       && box.querySelector('.agr-composer__outgoing')?.textContent === 'Posts a review comment on cache.ts:142' && edited.length + published.length === 0,
       `Post as comment opens the comment to edit, says where it goes, and sends nothing yet: ${box.textContent}`);
     buttonIn(box, 'Cancel')?.click();

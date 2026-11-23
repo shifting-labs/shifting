@@ -404,8 +404,9 @@ export function queued(review: AgentReviewDto, message: ReviewMessageDto): boole
   return message.queuedInputId !== null && review.queuedInputIds.includes(message.queuedInputId);
 }
 
+// A posted comment is one text, as a person writes it; the title only labels the finding in lists.
 export function findingReviewText(finding: ReviewFindingDto): string {
-  return `${finding.title.trim()}\n\n${finding.body.trim()}`;
+  return finding.body.trim();
 }
 
 export function draftItemFor(draft: ReviewDraftDto | null, findingId: string): ReviewDraftItemDto | null {

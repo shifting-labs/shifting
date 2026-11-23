@@ -196,6 +196,7 @@ class TestReviewPrompts
     {
         assertThat(ReviewPrompts.INSTRUCTION).contains("the request, the change or the answer you want, within the first two", "at most 120 prose words and five sentences",
                 "at most 35 words and two sentences", "A hedged request", "state real uncertainty as what you could not confirm");
+        assertThat(ReviewPrompts.INSTRUCTION).contains("changes code, show the expected code as the shared expected-code rule");
     }
 
     private static ReviewRun run(ReviewStep.Kind kind)

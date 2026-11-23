@@ -73,6 +73,14 @@ class TestReviewCommentForm
                 + "The same applies below. Nothing else changes.\n```java\nOne. Two. Three. Four. Five. Six.\n```");
     }
 
+    @Test
+    void countsEachListItemAsOneSentence()
+    {
+        ReviewCommentForm.check("Unchecked input", "Two changes are needed:\n1. Use `openlineage` as the name.\n2. Set the transport.\n3. Drop the old key.");
+        ReviewCommentForm.check("Unchecked input", "Fix the example:\n* use `openlineage`\n* set the transport\n- drop the old key");
+        refused("Unchecked input", "Fix the example:\n1. One.\n2. Two.\n3. Three.\n4. Four.\n5. Five.", "6 sentences exceeds 5");
+    }
+
     private static void refused(String title, String body, String message)
     {
         assertThatThrownBy(() -> ReviewCommentForm.check(title, body)).isInstanceOf(ReviewInvalidRequestException.class).hasMessageContaining(message);

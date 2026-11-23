@@ -94,8 +94,9 @@ describe('finding suggestions', () => {
       // The diff rows above show the code, as for GitHub threads there.
       expect(html).not.toContain('is-excerpt');
     }
-    // One title on every surface.
+    // One title on every surface, and the finding reads as one comment with no heading of its own.
     expect(html).toContain(`<code class="lrc__title" title="${finding.path}">`);
+    expect(html).not.toContain(`>${finding.title}<`);
     expect(html).toContain('<span class="lrc__range">R118–R119</span>');
     expect(html.match(/class="md-suggestion"/g)).toHaveLength(1);
     expect(html).toContain('<td class="md-suggestion__number">118</td><td class="md-suggestion__code"><span>−</span>    Value result = input.get();</td>');
@@ -115,7 +116,7 @@ describe('finding suggestions', () => {
     expect(html).toContain('data-review-comment-label="Developer" data-review-comment-preview="Fixed in abc1234."');
     expect(html).toContain('<strong>Developer</strong>');
     // Only the reviewer's own messages carry the reviewer's logo: its answer, not the developer's reply.
-    // The finding itself names its author beside its title instead.
+    // The finding itself names its author above its comment instead.
     expect(html.match(/class="provider-avatar"/g)).toHaveLength(1);
     expect(html).toContain('data-brand="openai"');
     expect(html).toMatch(/<span class="agr-finding__by"><svg class="provider-icon" data-brand="openai"[^>]*><path [^>]*><\/path><\/svg> Agent · <time>/);

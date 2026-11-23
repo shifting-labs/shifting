@@ -184,7 +184,6 @@ export default function ReviewFindingCard({
   );
 
   const indexTarget = commentIndexTarget('agent', `Agent review · ${finding.label} · ${finding.state.toLowerCase()} · ${finding.outdated ? 'Outdated · ' : ''}${finding.title}`, finding.body);
-  const title = <h3 className="agr-finding__title">{finding.title}</h3>;
   const body = <MarkdownBody body={finding.body} repository={review.repo} suggestion={suggestion} />;
   const details = (
     <div className="agr-finding__details">
@@ -366,8 +365,8 @@ export default function ReviewFindingCard({
           {error && <span className="lrc__error" role="alert">{error}</span>}
         </footer>}>
         <div className="lrc-message agr-finding__message" {...indexTarget}>
-          {!replaced && <div className="agr-finding__head">{title}{provisionalPill}
-            <span className="agr-finding__by"><ProviderIcon id={review.task.laneId} size={12} /> Agent · <time>{relativeTime(finding.updatedAt)}</time></span></div>}
+          {!replaced && <div className="agr-finding__head">
+            <span className="agr-finding__by"><ProviderIcon id={review.task.laneId} size={12} /> Agent · <time>{relativeTime(finding.updatedAt)}</time></span>{provisionalPill}</div>}
           {!replaced && body}
           {details}
         </div>

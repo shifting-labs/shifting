@@ -163,7 +163,7 @@ public class ReviewPublicationService
             }
             requirePromotable(finding);
             requireAcceptedReview(route, finding);
-            String text = body(finding.title().strip() + "\n\n" + finding.body().strip());
+            String text = body(finding.body().strip());
             if (finding.anchor().isEmpty()) {
                 // A finding about the whole pull request has no line to comment on, so it joins the review's own text, which the user edits before submitting.
                 if (draft.body().contains(body(finding.body()))) {

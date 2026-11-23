@@ -698,6 +698,10 @@ code left out and inline code counted only as words:
 | The request | within the first 2 sentences | within the first 2 sentences |
 | Hedged requests | refused | refused |
 
+Each `*`, `-` or `1.` list item counts as one sentence; its marker is not a
+sentence end. The prompts aim for 30 prose words; only the limits above are
+checked.
+
 A sentence makes a request when it is a question, when a clause of it opens with
 one of a fixed list of action verbs, or when it says what should or must change.
 Hedged requests are a short list of phrases such as "consider" at the start of a

@@ -130,7 +130,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
           const draft: NonNullable<AgentReviewDto['draft']> = reviewDraftFixture({ repo: current.repo,
             updatedAt: finding.updatedAt, items: [{ id: 'outgoing', source: 'AGENT_FINDING', findingId: finding.id, findingRevision: finding.revision,
               commitId: finding.validatedHeadSha, path: finding.path, side: finding.side, line: finding.endLine, startLine: finding.startLine,
-              body: `${finding.title}\n\n${finding.body}`, included: true, published: false, publication: null }] });
+              body: finding.body, included: true, published: false, publication: null }] });
           current = { ...current, draft };
           return draft;
         },
@@ -161,8 +161,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       button('Cancel').click(); await settle();
       assert(button('Edit').disabled && button('Remove').disabled && !button('Ask reviewer').disabled,
         'Uncertain outgoing comments must retain their text and private discussion');
-      assert(posts === 1 && host.querySelector('.agr-draft__body')?.textContent?.includes(current.findings[0].title)
-        && current.draft?.items[0].body === `${current.findings[0].title}\n\n${current.findings[0].body}`,
+      assert(posts === 1 && host.querySelector('.agr-draft__body')?.textContent?.includes('descends by the first path segment')
+        && current.draft?.items[0].body === current.findings[0].body,
         'Failure must preserve the outgoing text without retrying the GitHub write');
     });
     await scenario('Published and withdrawn findings keep their private reviewer conversation open', async () => {

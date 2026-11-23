@@ -204,14 +204,14 @@ class TestReviewPublicationService
 
         ReviewDraft first = service.addFinding(ROUTE, 0, REVIEW_ID, "f-whole");
         assertThat(first.items()).isEmpty();
-        assertThat(first.body()).isEqualTo("Nit: commit subject\n\nCommit message: name the behavior, not the file.");
+        assertThat(first.body()).isEqualTo("Commit message: name the behavior, not the file.");
         assertThatThrownBy(() -> service.addFinding(ROUTE, first.version(), REVIEW_ID, "f-whole"))
                 .isInstanceOf(ReviewConflictException.class).hasMessageContaining("already in your review");
 
         // It follows text the user already wrote, and a finding with lines still becomes an inline comment.
         ReviewDraft written = service.saveReview(ROUTE, first.version(), "Thanks for the fix.", "COMMENT");
         ReviewDraft second = service.addFinding(ROUTE, written.version(), REVIEW_ID, "f-whole");
-        assertThat(second.body()).isEqualTo("Thanks for the fix.\n\nNit: commit subject\n\nCommit message: name the behavior, not the file.");
+        assertThat(second.body()).isEqualTo("Thanks for the fix.\n\nCommit message: name the behavior, not the file.");
         assertThat(service.addFinding(ROUTE, second.version(), REVIEW_ID, FINDING_ID).items()).hasSize(1);
         verifyNoMoreInteractions(ignoreStubs(pullRequests));
     }
@@ -228,7 +228,7 @@ class TestReviewPublicationService
         ReviewDraft added = service.addFinding(ROUTE, 0, REVIEW_ID, "f-whole");
         added = service.addFinding(ROUTE, added.version(), REVIEW_ID, "f-removed");
         // The user deletes the second finding's text before submitting, so only the first one goes out.
-        ReviewDraft edited = service.saveReview(ROUTE, added.version(), "Nit: commit subject\n\nCommit message: name the behavior.", "COMMENT");
+        ReviewDraft edited = service.saveReview(ROUTE, added.version(), "Commit message: name the behavior.", "COMMENT");
         when(pullRequests.getPullRequestDetail(ROUTE)).thenReturn(detail());
         when(pullRequests.submitReview(eq(ROUTE), eq(PR_ID), eq("COMMENT"), eq(edited.body()), any(), anyString())).thenReturn(posted());
 
@@ -241,7 +241,7 @@ class TestReviewPublicationService
         assertThat(reviews.findFinding("f-removed")).map(ReviewFinding::state).contains(ReviewFinding.State.OPEN);
         assertThatThrownBy(() -> service.addFinding(ROUTE, submitted.version(), REVIEW_ID, "f-whole"))
                 .isInstanceOf(ReviewConflictException.class).hasMessageContaining("already posted to the remote");
-        assertThat(service.addFinding(ROUTE, submitted.version(), REVIEW_ID, "f-removed").body()).isEqualTo("Nit: description\n\nDescribe the migration.");
+        assertThat(service.addFinding(ROUTE, submitted.version(), REVIEW_ID, "f-removed").body()).isEqualTo("Describe the migration.");
     }
 
     @Test
@@ -260,7 +260,7 @@ class TestReviewPublicationService
         assertThat(item.side()).isEqualTo("RIGHT");
         assertThat(item.line()).isEqualTo(131);
         assertThat(item.startLine()).hasValue(118);
-        assertThat(item.body()).isEqualTo("Finding 1\n\nGuard the null case");
+        assertThat(item.body()).isEqualTo("Guard the null case");
         assertThat(item.included()).isTrue();
         assertThat(item.publication()).isEmpty();
         assertThat(reviews.findFinding(FINDING_ID)).contains(open);
@@ -332,7 +332,7 @@ class TestReviewPublicationService
 
         ReviewDraft promoted = service.addFinding(ROUTE, 0, REVIEW_ID, FINDING_ID);
         assertThat(promoted.items().getFirst().findingRevision()).hasValue(2);
-        assertThat(promoted.items().getFirst().body()).isEqualTo("Finding 1\n\nClarified after discussion");
+        assertThat(promoted.items().getFirst().body()).isEqualTo("Clarified after discussion");
         ReviewDraft edited = service.editItem(ROUTE, promoted.version(), lastItemId(promoted), "My own wording", true);
         reviews.put(revised.revised(revised.title(), "Another clarification", Optional.empty(), revised.severity(), revised.anchor(), revised.evidence(), REVIEWED_HEAD, NOW));
 
@@ -470,8 +470,8 @@ class TestReviewPublicationService
         ArgumentCaptor<List<InlineReviewComment>> sent = ArgumentCaptor.captor();
         verify(pullRequests).submitReview(eq(ROUTE), eq(PR_ID), eq("COMMENT"), eq(""), sent.capture(), anyString());
         assertThat(sent.getValue()).extracting(InlineReviewComment::body)
-                .containsExactly("Still fine", "Finding 1\n\nResolved later", "Finding 2\n\nWithdrawn later", "Finding 3\n\nOutdated later",
-                        "Finding 4\n\nRevised later", "Finding 5\n\nRemoved later");
+                .containsExactly("Still fine", "Resolved later", "Withdrawn later", "Outdated later",
+                        "Revised later", "Removed later");
     }
 
     @Test
@@ -624,7 +624,7 @@ class TestReviewPublicationService
         verify(pullRequests).createReviewComment(eq(ROUTE), sent.capture());
         InlineReviewComment comment = sent.getValue();
         assertThat(comment.path()).isEqualTo("src/Service.java");
-        assertThat(comment.body()).isEqualTo("Finding 1\n\nGuard the null case");
+        assertThat(comment.body()).isEqualTo("Guard the null case");
         assertThat(comment.side()).isEqualTo("RIGHT");
         assertThat(comment.startSide()).isEqualTo("RIGHT");
         assertThat(comment.line()).isEqualTo(131);
@@ -676,7 +676,7 @@ class TestReviewPublicationService
         ArgumentCaptor<InlineReviewComment> sent = ArgumentCaptor.captor();
         verify(pullRequests).createReviewComment(eq(ROUTE), sent.capture());
         assertThat(sent.getValue().commitId()).isEqualTo(REVIEWED_HEAD);
-        assertThat(sent.getValue().body()).isEqualTo("Finding 1\n\nGuard the null case");
+        assertThat(sent.getValue().body()).isEqualTo("Guard the null case");
         assertThat(sent.getValue().line()).isEqualTo(131);
     }
 
@@ -691,7 +691,7 @@ class TestReviewPublicationService
                 ```""";
         reviews.put(finding(FINDING_ID, 1, "src/Service.java", 118, 119, body));
         ReviewDraft draft = service.addFinding(ROUTE, 0, REVIEW_ID, FINDING_ID);
-        assertThat(draft.items().getFirst().body()).isEqualTo("Finding 1\n\n" + body);
+        assertThat(draft.items().getFirst().body()).isEqualTo(body);
         verifyNoMoreInteractions(ignoreStubs(pullRequests));
         when(pullRequests.findHeadSha(ROUTE)).thenReturn(Optional.of(REVIEWED_HEAD));
         when(pullRequests.getPullRequestDetail(ROUTE)).thenReturn(detail());
@@ -702,7 +702,7 @@ class TestReviewPublicationService
         ArgumentCaptor<List<InlineReviewComment>> sent = ArgumentCaptor.captor();
         verify(pullRequests).submitReview(eq(ROUTE), eq(PR_ID), eq("COMMENT"), eq("Suggested fix"), sent.capture(), anyString());
         assertThat(sent.getValue()).singleElement().satisfies(comment -> {
-            assertThat(comment.body()).isEqualTo("Finding 1\n\n" + body);
+            assertThat(comment.body()).isEqualTo(body);
             assertThat(comment.path()).isEqualTo("src/Service.java");
             assertThat(comment.startLine()).isEqualTo(118);
             assertThat(comment.line()).isEqualTo(119);
@@ -862,7 +862,7 @@ class TestReviewPublicationService
         ReviewDraft after = service.draft(ROUTE);
         assertThat(after.items().getFirst().publication().orElseThrow().state()).isEqualTo(ReviewPublication.State.UNCERTAIN);
         assertThat(after.items().getFirst().published()).isFalse();
-        assertThat(after.items().getFirst().body()).isEqualTo("Finding 1\n\nRename this");
+        assertThat(after.items().getFirst().body()).isEqualTo("Rename this");
         assertThat(reviews.findFinding(FINDING_ID)).map(ReviewFinding::state).contains(ReviewFinding.State.OPEN);
         // A send whose outcome is unknown is never retried from here; the refusal is what keeps a duplicate comment off GitHub.
         assertThatThrownBy(() -> service.publishItem(ROUTE, after.version(), itemId)).hasMessageContaining("unknown outcome");
@@ -949,7 +949,7 @@ class TestReviewPublicationService
 
         assertThat(after.reviewPublication()).isEmpty();
         assertThat(after.body()).isEmpty();
-        assertThat(service.addFinding(ROUTE, after.version(), REVIEW_ID, "f-whole").body()).isEqualTo("Nit: commit subject\n\nCommit message: name the behavior.");
+        assertThat(service.addFinding(ROUTE, after.version(), REVIEW_ID, "f-whole").body()).isEqualTo("Commit message: name the behavior.");
     }
 
     @Test

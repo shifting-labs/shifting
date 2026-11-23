@@ -276,12 +276,21 @@ retain the saved explanation.
    already started: its verdict carries the follow-up. A thread that came from
    one of this review's findings gets the same conclusion as that finding's
    reassessment.
-7. Before saving, reread the finding as a standalone GitHub comment. Lead with
+7. Before saving, reread the finding as a standalone GitHub comment, the way
+   its author will read it: it should sound like a teammate explaining a
+   problem, not a list of facts. Only the body is posted; the title is a short
+   label for ByteQuay's lists, so the body never repeats it. Lead with
    the request, the change or the answer you want, within the first two
    sentences; then give the specific claim, reachable trigger and consequence
-   that justify it. Keep every material condition; the worked example belongs
-   in the walkthrough, not the comment.
-   A regular body has at most 120 prose words and five sentences, a `Nit:` body
+   that justify it as one connected line of reasoning. When the request
+   changes code, show the expected code as the shared expected-code rule
+   describes: a suggestion block for the anchored range, or else a fenced
+   block of the code as it should look. Keep every material condition; the
+   worked example belongs in the walkthrough, not the comment.
+   Aim for 30 prose words or fewer, and list several steps, cases or changes
+   as short `*` bullets or `1.` `2.` `3.` steps rather than a paragraph; each
+   list item counts as a sentence. Past that aim, the hard limits apply:
+   a regular body has at most 120 prose words and five sentences, a `Nit:` body
    at most 35 words and two sentences; fenced code is excluded. A hedged request
    such as "consider" or "might want to" is refused: say which change you want,
    and state real uncertainty as what you could not confirm. The evidence carries the full
