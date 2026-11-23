@@ -2008,6 +2008,14 @@ async function docksOnHome(): Promise<void> {
     await settle();
     assert(edge.getAttribute('aria-valuenow') === '730', 'The arrow keys size it too');
     window.localStorage.removeItem('bytequay.assistant.dock-width');
+    // Only its close button folds it: Esc and opening a notice's task leave it open for the way back to Home.
+    press(element<HTMLElement>('.assistant-float', panel, 'The dock has its body'), 'Escape');
+    pill(view.host, 'finished')?.click();
+    await settle();
+    buttonIn(top(view.host), 'Open task')?.click();
+    await settle();
+    assert(JSON.stringify(view.calls.opened) === '["finished:turn-2"]' && view.calls.closed === 0 && view.host.querySelector('.assistant-panel.is-docked') !== null,
+      `Esc and opening a task leave the dock open: ${JSON.stringify(view.calls.opened)} ${view.calls.closed}`);
     element<HTMLButtonElement>('button[aria-label="Close the Assistant (⌘J)"]', panel, 'The dock closes from beside its pills').click();
     assert(Number(view.calls.closed) === 1, 'Its close button closes it');
     view.render(false);

@@ -394,7 +394,7 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
     setAnswered(current => new Set(current).add(id));
     refresh();
   };
-  const openNotice = (id: string) => noticeAction(window.bridge.openAppNotice(id), 'Unable to open this task.', onClose);
+  const openNotice = (id: string) => noticeAction(window.bridge.openAppNotice(id), 'Unable to open this task.', docked ? undefined : onClose);
   const clearNotice = (id: string) => noticeAction(window.bridge.removeAppNotice(id), 'Unable to clear this notice.');
   // Only a task's latest report takes a reply; the earlier ones are its history.
   const latestReports = new Map<string, string>();
@@ -582,7 +582,8 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
           if (event.key === 'Escape') {
             event.preventDefault();
             if (history) setHistory(false);
-            else onClose();
+            // The dock folds only from its own close button or ⌘J.
+            else if (!docked) onClose();
           }
           else if (chatEnabled && newShortcut(event)) {
             event.preventDefault();
