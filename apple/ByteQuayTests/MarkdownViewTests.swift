@@ -69,6 +69,14 @@ struct MarkdownViewTests {
     #expect(try MarkdownView.short(#require(URL(string: "https://example.com/example/project/commit/\(sha)")), repository: "example/project") == nil)
   }
 
+  /// Columns that fit keep their width and the rest share what is left, so no cell is cut to one line and the table is as tall
+  /// as it draws.
+  @Test func tableColumnsShareTheWidth() {
+    #expect(MarkdownView.TableLayout.widths([40, 60], fitting: 300) == [40, 60])
+    #expect(MarkdownView.TableLayout.widths([40, 500, 900], fitting: 300) == [40, 130, 130])
+    #expect(MarkdownView.TableLayout.widths([400, 500], fitting: 300) == [150, 150])
+  }
+
   /// Titles show backtick spans as code and keep everything else, an unpaired backtick and Markdown marks included, as typed.
   @Test func titlesShowOnlyBacktickSpansAsCode() {
     let title = MarkdownView.title("Support `AS OF` on *views* `x")

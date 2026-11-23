@@ -81,17 +81,13 @@ struct MarkdownView: View {
         }
         .bqFont(size, size + 7).padding(.leading, CGFloat(depth) * 18)
       case let .table(columns):
-        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+        TableLayout(columns: columns) {
           ForEach(block.rows.indices, id: \.self) { row in
-            GridRow {
-              ForEach(0 ..< columns, id: \.self) { column in
-                Text(column < block.rows[row].count ? block.rows[row][column] : "").fontWeight(row == 0 ? .semibold : .regular)
-              }
-            }
-            if row == 0 {
-              Rectangle().fill(BQ.line).frame(height: 1).gridCellUnsizedAxes(.horizontal)
+            ForEach(0 ..< columns, id: \.self) { column in
+              Text(column < block.rows[row].count ? block.rows[row][column] : "").fontWeight(row == 0 ? .semibold : .regular)
             }
           }
+          Rectangle().fill(BQ.line)
         }
         .bqFont(size - 2, size + 3, relativeTo: .subheadline)
       }
@@ -100,6 +96,67 @@ struct MarkdownView: View {
       content.foregroundStyle(BQ.fg2).padding(.leading, 12).overlay(alignment: .leading) { Rectangle().fill(BQ.line).frame(width: 3) }
     } else {
       content
+    }
+  }
+
+  /// A table's cells, row by row, then the rule under the header. Columns that fit keep their width and the others share
+  /// what is left, and every cell wraps, so the table is as tall as it draws. SwiftUI's Grid measured wrapped cells but drew
+  /// them on one line, and the comment card around it kept the difference as blank space.
+  struct TableLayout: Layout {
+    let columns: Int
+    var spacing: CGFloat = 12
+    var rowSpacing: CGFloat = 6
+
+    /// Each column's width within `width`: its widest cell's when that fits an equal share, else an equal share of the rest.
+    static func widths(_ ideal: [CGFloat], fitting width: CGFloat) -> [CGFloat] {
+      var widths = ideal
+      var open = Array(ideal.indices)
+      var left = width
+      while !open.isEmpty {
+        let share = left / CGFloat(open.count)
+        let fitting = open.filter { ideal[$0] <= share }
+        guard !fitting.isEmpty else {
+          open.forEach { widths[$0] = max(0, share) }
+          break
+        }
+        fitting.forEach { left -= ideal[$0] }
+        open.removeAll(where: fitting.contains)
+      }
+      return widths
+    }
+
+    private func measure(_ subviews: Subviews, width: CGFloat?) -> (widths: [CGFloat], heights: [CGFloat]) {
+      let rows = (subviews.count - 1) / columns
+      let cell = { (row: Int, column: Int) in subviews[row * columns + column] }
+      let ideal = (0 ..< columns).map { column in (0 ..< rows).map { cell($0, column).sizeThatFits(.unspecified).width }.max() ?? 0 }
+      let widths = width.map { Self.widths(ideal, fitting: $0 - spacing * CGFloat(columns - 1)) } ?? ideal
+      let heights = (0 ..< rows).map { row in
+        (0 ..< columns).map { cell(row, $0).sizeThatFits(ProposedViewSize(width: widths[$0], height: nil)).height }.max() ?? 0
+      }
+      return (widths, heights)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+      let (widths, heights) = measure(subviews, width: proposal.width)
+      // The rule sits under the header, with row spacing on both sides.
+      return CGSize(width: widths.reduce(0, +) + spacing * CGFloat(columns - 1), height: heights.reduce(0, +) + rowSpacing * CGFloat(heights.count) + 1)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+      let (widths, heights) = measure(subviews, width: bounds.width)
+      var y = bounds.minY
+      for (row, height) in heights.enumerated() {
+        var x = bounds.minX
+        for (column, width) in widths.enumerated() {
+          subviews[row * columns + column].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: width, height: height))
+          x += width + spacing
+        }
+        y += height + rowSpacing
+        if row == 0 {
+          subviews[subviews.count - 1].place(at: CGPoint(x: bounds.minX, y: y), proposal: ProposedViewSize(width: bounds.width, height: 1))
+          y += 1 + rowSpacing
+        }
+      }
     }
   }
 
