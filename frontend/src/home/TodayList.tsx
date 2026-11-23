@@ -13,8 +13,8 @@
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import {
-  AlarmClock, ArrowUpRight, Check, CircleCheck, CircleHelp, CircleMinus, CirclePause, Compass, CornerDownRight, Ellipsis, Eye, GitMerge, GitPullRequestArrow, Info, Lightbulb,
-  LoaderCircle, MessageSquareReply, Play, RefreshCw, TriangleAlert, Undo2, UserRoundCheck, type LucideIcon,
+  AlarmClock, ArrowUpRight, Check, CircleCheck, CircleHelp, CirclePause, Compass, CornerDownRight, Eye, GitMerge, GitPullRequestArrow, Info, Lightbulb,
+  LoaderCircle, MessageSquareReply, Play, RefreshCw, ThumbsDown, TriangleAlert, Undo2, UserRoundCheck, type LucideIcon,
 } from 'lucide-react';
 import { useRunningTasks } from '../agents/RunningTasks';
 import { StoryButton, storyOf } from '../artifacts/StoryButton';
@@ -352,7 +352,7 @@ export function PickCard({ item, scope, now, after, label, lesson, read, focused
                 onClick={() => onGotIt(item.ref)}>Got it</button>
             )}
             <button type="button" className="assistant-text-button is-icon" aria-label="Less like this" title="Less like this: fewer picks like it from now on"
-              onClick={() => onMark(item.ref, 'LESS')}><Ellipsis size={15} aria-hidden="true" /></button>
+              onClick={() => onMark(item.ref, 'LESS')}><ThumbsDown size={14} aria-hidden="true" /></button>
           </>} />
       </div>
     </div>
@@ -408,7 +408,7 @@ function PickLine({ item, scope, onMark, onOpen, story }: {
   const key = shortKey(pickKey(item.target, scope, item.where));
   const merged = item.status === 'done' && (item.doneText ?? '').startsWith('Merged');
   const finish = item.status === 'done' ? item.finish : null;
-  const Icon = item.status === 'tomorrow' ? AlarmClock : item.status === 'less' ? CircleMinus : item.status === 'seen' ? Check : merged ? GitMerge : CircleCheck;
+  const Icon = item.status === 'tomorrow' ? AlarmClock : item.status === 'less' ? ThumbsDown : item.status === 'seen' ? Check : merged ? GitMerge : CircleCheck;
   const lead = item.status === 'tomorrow' ? 'Tomorrow' : item.status === 'less' ? 'Less like this'
     : finish !== null ? (finish.kind === 'review' ? 'Review merged' : 'Merged') : doneText(item);
   const tip = item.status === 'tomorrow' ? `Set aside until tomorrow: ${item.title}. It keeps its place.`

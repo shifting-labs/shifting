@@ -13,7 +13,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronRight, CircleHelp, CircleMinus, Compass, EyeOff, Pin, RotateCcw, Sparkles, TriangleAlert, Undo2, X } from 'lucide-react';
+import { Check, ChevronRight, CircleHelp, Compass, EyeOff, Pin, RotateCcw, Sparkles, ThumbsDown, TriangleAlert, Undo2, X } from 'lucide-react';
 import { IconButton } from '../cards/Card';
 import { errorMessage } from '../errorMessage';
 import { areaFolder, shortKey } from './today';
@@ -139,7 +139,7 @@ export default function PicksSheet({ onClose, onChanged }: { onClose: () => void
           {picks !== null && picks.less.length === 0 && picks.resting.length === 0 && <span className="picks-sheet__none">None marked</span>}
           {picks?.less.map(less => (
             <div key={less.ref} className="picks-sheet__less" title={`${less.ref.replace(/^pr:/, '')} · ${less.title}`}>
-              <CircleMinus size={13} aria-hidden="true" />
+              <ThumbsDown size={13} aria-hidden="true" />
               <span className="picks-sheet__less-title">{less.title}</span>
               <span className="picks-sheet__less-key">{shortKey(less.ref)}</span>
               <button type="button" className="assistant-text-button" onClick={() => change(() => window.bridge.undoLess(less.ref))}>
