@@ -300,6 +300,8 @@ public class GitHubPullRequestReadClient
 
     private record PublicationUser(String login) {}
 
+    private record GitHubTeam(String slug) {}
+
     public List<RepoUser> fetchAssignableUsers(String pat, RepoRef repo)
     {
         return fetchAssignableRepositoryUsers(pat, repo).stream()
@@ -323,8 +325,8 @@ public class GitHubPullRequestReadClient
     {
         requirePat(pat);
         try {
-            return paginator.paginate(pat, "/orgs/{org}/teams", new ParameterizedTypeReference<List<GitHubPullRequestDetailResponse.Team>>() {}, organization).stream()
-                    .map(GitHubPullRequestDetailResponse.Team::slug)
+            return paginator.paginate(pat, "/orgs/{org}/teams", new ParameterizedTypeReference<List<GitHubTeam>>() {}, organization).stream()
+                    .map(GitHubTeam::slug)
                     .filter(slug -> slug != null && !slug.isBlank())
                     .map(slug -> organization + "/" + slug)
                     .collect(toImmutableList());
