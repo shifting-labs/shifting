@@ -857,6 +857,8 @@ struct AnswerToast: ViewModifier {
     /// When its Mac took it; nil while it sends.
     let at: Date?
     let saving: Bool
+    /// The Mac's words when it refused the answer's Undo, so the answer stands.
+    var refused: String?
   }
 
   func body(content: Content) -> some View {
@@ -871,7 +873,11 @@ struct AnswerToast: ViewModifier {
   private var wanted: Wanted? {
     _ = checked
     guard let answer = memory.answer else { return nil }
-    return switch Feed(store: store, sync: sync).phase(of: answer, memory: memory) {
+    let feed = Feed(store: store, sync: sync)
+    if !store.isPreview, let refused = Feed.refusedUndo(in: sync.outbox.visibleEntries, mac: answer.mac, card: answer.card, now: feed.now) {
+      return Wanted(answer: answer, at: nil, saving: false, refused: refused)
+    }
+    return switch feed.phase(of: answer, memory: memory) {
     case .sending: Wanted(answer: answer, at: nil, saving: memory.saving[answer.key] != nil)
     case let .sent(_, at): Wanted(answer: answer, at: at, saving: false)
     default: nil
@@ -883,6 +889,11 @@ struct AnswerToast: ViewModifier {
       if let shown {
         overlays.hide(toast: shown)
       }
+      return
+    }
+    if let refused = wanted.refused {
+      AccessibilityNotification.Announcement(refused).post()
+      shown = overlays.show(toast: refused, for: memory.frozen ? nil : .seconds(4))
       return
     }
     let actions = HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory)

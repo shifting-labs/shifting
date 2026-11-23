@@ -196,7 +196,7 @@ extension Feed {
     for (id, kept) in memory.kept where !shown.contains(id) {
       guard let item = homeCard(mac: mac(kept.mac), card: kept.card, memory: memory) else { continue }
       if item.phase == .idle, memory.saving[id] != .undo,
-         Self.newestRequest(in: sync.outbox.visibleEntries, mac: kept.mac, card: kept.card.id)?.undo != true
+         Self.newestRequest(in: sync.outbox.visibleEntries, mac: kept.mac, card: kept.card.id, now: now)?.undo != true
       {
         continue
       }
@@ -302,18 +302,32 @@ extension Feed {
 
   /// The newest answer to a card, unless an Undo or Cancel came after it.
   func latestAnswer(mac: MacBadge, card: String) -> OutboxEntry? {
-    Self.latestAnswer(in: sync.outbox.visibleEntries, mac: mac.id, card: card)
+    Self.latestAnswer(in: sync.outbox.visibleEntries, mac: mac.id, card: card, now: now)
   }
 
-  static func latestAnswer(in entries: [OutboxEntry], mac: UUID, card: String) -> OutboxEntry? {
-    newestRequest(in: entries, mac: mac, card: card).flatMap { $0.undo ? nil : $0.entry }
+  static func latestAnswer(in entries: [OutboxEntry], mac: UUID, card: String, now: Date = .now) -> OutboxEntry? {
+    newestRequest(in: entries, mac: mac, card: card, now: now).flatMap { $0.undo ? nil : $0.entry }
   }
 
-  /// The newest request about a card: an answer, or an Undo of one. `entries` newest first, as the outbox lists them.
-  static func newestRequest(in entries: [OutboxEntry], mac: UUID, card: String) -> (entry: OutboxEntry, undo: Bool)? {
+  /// The newest request about a card: an answer, or an Undo of one. An Undo the Mac refused, or one that never left this phone,
+  /// doesn't count, so its answer still stands. `entries` newest first, as the outbox lists them.
+  static func newestRequest(in entries: [OutboxEntry], mac: UUID, card: String, now: Date = .now) -> (entry: OutboxEntry, undo: Bool)? {
     for entry in entries where entry.request.destinationMacID == mac {
       if case let .homeAction(id, _, _, undo) = entry.request.operation, id == card {
+        if undo, [.rejected, .expiredUnsent].contains(entry.state(now: now)) {
+          continue
+        }
         return (entry, undo)
+      }
+    }
+    return nil
+  }
+
+  /// The Mac's words when it refused the card's newest request, an Undo; nil otherwise.
+  static func refusedUndo(in entries: [OutboxEntry], mac: UUID, card: String, now: Date = .now) -> String? {
+    for entry in entries where entry.request.destinationMacID == mac {
+      if case let .homeAction(id, _, _, undo) = entry.request.operation, id == card {
+        return undo && entry.state(now: now) == .rejected ? entry.receipt?.message ?? String(localized: "That can no longer be taken back") : nil
       }
     }
     return nil

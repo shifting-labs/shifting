@@ -146,16 +146,14 @@ struct HomeActions {
     save(item.id, .answer(option: option)) { await deliver(card: item.card.id, option: option, text: text, mac: item.mac) }
   }
 
-  /// The toast's Undo: the card comes back at once.
+  /// The toast's Undo: the card comes back at once. The answer stays the toast's, so a Mac that refuses the Undo says so.
   func undo(_ answer: HomeMemory.Answer) {
-    if memory.answer == answer {
-      memory.answer = nil
-    }
     let mac = Feed(store: store, sync: sync).mac(answer.mac)
     save(answer.key, .undo) { await deliver(card: answer.card, option: answer.option, undo: true, mac: mac) }
   }
 
-  /// The toast's Cancel while its answer sends; when its Mac already has it, says so, and the toast's Undo follows.
+  /// The toast's Cancel while its answer sends; when its Mac already has it, says so, and the toast's Undo follows. The answer
+  /// stays the toast's, so one its Mac ran after all shows as Answered, with Undo.
   func cancel(_ answer: HomeMemory.Answer) async {
     if store.isPreview {
       memory.previewPhases[answer.key] = nil
@@ -166,11 +164,7 @@ struct HomeActions {
     let mac = feed.mac(answer.mac)
     guard memory.answer == answer, let entry = feed.latestAnswer(mac: mac, card: answer.card) else { return }
     memory.answer?.cancelling = true
-    if await sync.withdraw(entry.id) {
-      if memory.answer?.key == answer.key {
-        memory.answer = nil
-      }
-    } else {
+    if await !(sync.withdraw(entry.id)) {
       overlays.show(toast: String(localized: "Couldn’t take it back. \(mac.name) may already have it."))
     }
   }
