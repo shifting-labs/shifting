@@ -271,6 +271,10 @@
 
 .recap-block.is-unblocked { background: repeating-linear-gradient(135deg, var(--heatmap-4) 0 2px, transparent 2px 4px); }
 .recap-block.is-closed { border: 1px solid var(--fg-muted); background: transparent; }
+/* The Key's samples of those bars: a short and a long one for effort, then one per kind. */
+.recap-key-blocks { display: inline-flex; width: 26px; gap: 2px; }
+.recap-key-blocks > .recap-block + .recap-block { flex-grow: 2; }
+.recap-key-block { width: 16px; flex: none; }
 
 .recap-milestone {
   display: flex;
