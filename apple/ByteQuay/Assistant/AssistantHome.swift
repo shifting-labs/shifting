@@ -581,12 +581,13 @@ private struct GoingOnRow: View {
 }
 
 /// The running tile's activity mark, fading in and out; still with Reduce Motion.
-private struct Pulse: View {
+struct Pulse: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  var size: CGFloat = 16
   @State private var dim = false
 
   var body: some View {
-    DesignIcon("activity", size: 16).opacity(dim ? 0.3 : 1)
+    DesignIcon("activity", size: size).opacity(dim ? 0.3 : 1)
       .onAppear {
         guard !reduceMotion else { return }
         withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) { dim = true }
@@ -937,6 +938,8 @@ struct HomeRoot: View {
     #if DEBUG
       if let key = HomeFixture.catalog {
         CardCatalog(key: key)
+      } else if TalkFixture.state == "steps" {
+        TalkCatalog()
       } else {
         AssistantHome()
       }

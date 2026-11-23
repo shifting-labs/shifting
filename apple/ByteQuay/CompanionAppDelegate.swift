@@ -42,7 +42,7 @@ final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
     #if DEBUG
       // Screenshots and design comparisons start in "Explore with sample data".
       SampleData.fixtureBoard = HomeFixture.board ?? (HomeFixture.catalog != nil ? .first : nil)
-      if ProcessInfo.processInfo.arguments.contains("--ui-sample") || SampleData.fixtureBoard != nil {
+      if ProcessInfo.processInfo.arguments.contains("--ui-sample") || SampleData.fixtureBoard != nil || TalkFixture.state != nil {
         sync.enterSample(store: store)
       }
     #endif

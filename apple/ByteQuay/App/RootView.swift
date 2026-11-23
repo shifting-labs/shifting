@@ -101,6 +101,7 @@ struct RootView: View {
     .onAppear {
       UIScreenState.apply(to: shell, talk: talk)
       HomeFixture.apply(memory: memory, store: store, shell: shell)
+      TalkFixture.apply(store: store, shell: shell)
     }
     #endif
     .task(id: scenePhase == .active && !store.isPreview) {

@@ -25,12 +25,20 @@ struct MarkdownView: View {
   var repository: String?
   /// A folded section's blocks, shown instead of `text`'s.
   var folded: [Block]?
+  var style = Style.github
+  @ScaledMetric(relativeTo: .subheadline) private var inlineCode: CGFloat = 14
+
+  /// GitHub's look for pull requests and comments; a conversation's reply sets blocks closer, inline code smaller, and code
+  /// blocks under their language with a copy button, scrolling sideways inside themselves.
+  enum Style {
+    case github, conversation
+  }
 
   var body: some View {
     let blocks = folded ?? Self.blocks(text, repository: repository)
     VStack(alignment: .leading, spacing: 0) {
       ForEach(blocks.indices, id: \.self) { index in
-        block(blocks[index]).padding(.top, index == 0 ? 0 : blocks[index].gap(after: blocks[index - 1]))
+        block(blocks[index]).padding(.top, index == 0 ? 0 : blocks[index].gap(after: blocks[index - 1], style: style))
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -53,12 +61,14 @@ struct MarkdownView: View {
     /// Table rows, the header first.
     var rows: [[AttributedString]] = []
     var children: [Block] = []
+    /// A code block's language, as its fence names it.
+    var language: String?
 
-    func gap(after previous: Self) -> CGFloat {
+    func gap(after previous: Self, style: Style = .github) -> CGFloat {
       if case .item = kind, case .item = previous.kind {
         return 6
       }
-      return 12
+      return style == .conversation ? 10 : 12
     }
   }
 
@@ -66,24 +76,26 @@ struct MarkdownView: View {
     let content = Group {
       switch block.kind {
       case .paragraph:
-        Text(block.text).bqFont(size, size + 7)
+        Text(styled(block.text)).bqFont(size, size + 7)
       case let .heading(level):
         let heading: CGFloat = level == 1 ? size + 5 : level == 2 ? size + 3 : level == 3 ? size + 1 : size
         Text(block.text).bqFont(heading, heading + 6, weight: .semibold, relativeTo: .headline).padding(.top, 4)
+      case .code where style == .conversation:
+        CodeBlock(code: String(block.text.characters), language: block.language)
       case .code:
         Text(block.text).font(.system(size: size - 3, design: .monospaced)).lineSpacing(3)
           .padding(12).frame(maxWidth: .infinity, alignment: .leading).background(BQ.raised, in: RoundedRectangle(cornerRadius: 10))
       case .rule:
         Rectangle().fill(BQ.line).frame(height: 1).padding(.vertical, 4)
       case let .item(marker, depth, task):
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: style == .conversation ? 10 : 8) {
           if let task {
             DesignIcon(task ? "square-check" : "square", size: size - 1).foregroundStyle(task ? BQ.ok : BQ.fg2)
               .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
           } else {
-            Text(marker).monospacedDigit().foregroundStyle(BQ.fg2).frame(minWidth: 14, alignment: .leading)
+            Text(marker).monospacedDigit().foregroundStyle(BQ.fg2).frame(minWidth: style == .conversation && marker == "•" ? 0 : 14, alignment: .leading)
           }
-          Text(block.text)
+          Text(styled(block.text))
         }
         .bqFont(size, size + 7).padding(.leading, CGFloat(depth) * 18)
       case let .table(columns):
@@ -166,6 +178,16 @@ struct MarkdownView: View {
         }
       }
     }
+  }
+
+  /// A conversation's inline code is set a step smaller than the words around it.
+  private func styled(_ text: AttributedString) -> AttributedString {
+    guard style == .conversation else { return text }
+    var styled = text
+    for run in styled.runs where run.inlinePresentationIntent?.contains(.code) == true {
+      styled[run.range].font = .system(size: inlineCode, design: .monospaced)
+    }
+    return styled
   }
 
   /// Inline code on a tinted background, padded by narrow spaces that keep it on one piece of the line.
@@ -455,7 +477,9 @@ struct MarkdownView: View {
       if let first = components.first {
         switch first.kind {
         case let .header(level): block.kind = .heading(level)
-        case .codeBlock: block.kind = .code
+        case let .codeBlock(language):
+          block.kind = .code
+          block.language = language.flatMap { $0.isEmpty ? nil : $0 }
         case .thematicBreak: block.kind = .rule
         default: break
         }
@@ -518,5 +542,33 @@ private struct Disclosure: View {
         MarkdownView(text: "", size: size, folded: block.children)
       }
     }
+  }
+}
+
+/// A conversation's code block: its language and a copy button on top, the code below, scrolling sideways inside itself.
+private struct CodeBlock: View {
+  let code: String
+  let language: String?
+  @Environment(Overlays.self) private var overlays
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(spacing: 0) {
+        Text(language ?? "code").bqFont(12.5, 17, relativeTo: .caption).foregroundStyle(BQ.fg2).frame(maxWidth: .infinity, alignment: .leading)
+        Button {
+          UIPasteboard.general.string = code
+          overlays.show(toast: String(localized: "Copied"))
+        } label: {
+          DesignIcon("copy", size: 15).foregroundStyle(BQ.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).accessibilityLabel("Copy code").padding(.vertical, -4)
+      }
+      .padding(.leading, 12).frame(minHeight: 36)
+      ScrollView(.horizontal, showsIndicators: false) {
+        Text(verbatim: code).bqFont(13, 19, mono: true, relativeTo: .footnote).fixedSize().padding(.horizontal, 12).padding(.bottom, 10)
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(BQ.raised, in: RoundedRectangle(cornerRadius: 12))
   }
 }

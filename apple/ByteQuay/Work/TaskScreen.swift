@@ -1,0 +1,385 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import ByteQuaySync
+import SwiftUI
+
+/// A task as a conversation: each turn's request, its steps, the agent's final message and what it delivered, oldest first and
+/// opened at the latest; the Home card it waits on or finished with at the end; a dock while it runs; the composer to steer or
+/// follow up.
+struct TaskScreen: View {
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  @Environment(Overlays.self) private var overlays
+  @Environment(Shell.self) private var shell
+  @Environment(HomeMemory.self) private var memory
+  @Environment(\.dismiss) private var dismiss
+  let route: TaskRoute
+  /// The turns before which earlier pages were asked for, oldest last.
+  @State private var earlier: [String] = []
+  /// Failed sends whose banner was closed.
+  @State private var closed: Set<UUID> = []
+  /// How tall the banner, dock and composer float over the page's end.
+  @State private var chrome: CGFloat = 98
+
+  var body: some View {
+    let feed = Feed(store: store, sync: sync)
+    let mac = feed.mac(route.macID)
+    if let task = store.tasks.first(where: { $0.macID == route.macID && $0.id == route.taskID }) {
+      let page = TaskPage(task: task, feed: feed, sync: sync, memory: memory, earlier: earlier)
+      let items = items(page, task: task, mac: mac)
+      let bottom = ConversationColumn.end(chrome: chrome, dock: page.running && page.offline == nil, plan: page.detail?.currentTurn?.plan != nil,
+                                          banner: page.failed.contains { !closed.contains($0.id) } || Self.fixtureFailed(store))
+      ScrollViewReader { scroller in
+        ScrollView {
+          ConversationColumn(items: items, dimmed: page.offline != nil, viewChanges: page.pull.map { pull in { shell.show(pull) } }, bottom: bottom,
+                             initiallyOpen: Self.fixtureOpen(store))
+            .padding(.horizontal, 16).padding(.top, 8)
+        }
+        .modifier(OpensAtTheEnd())
+        .scrollDismissesKeyboard(.interactively)
+        .modifier(KeepsEditingFieldVisible(scroller: scroller))
+        .showsTheEnd(scroller, loaded: !items.isEmpty, bottom: bottom)
+      }
+      .safeAreaInset(edge: .top, spacing: 0) {
+        ConversationHeader(back: back, title: task.title) { status(page, task: task, mac: mac, feed: feed) } more: { more(task, page: page, mac: mac) }
+          .background(BQ.page)
+      }
+      .overlay(alignment: .bottom) {
+        VStack(spacing: 0) {
+          if let failed = page.failed.first(where: { !closed.contains($0.id) }) {
+            SendBanner(text: failed.state() == .rejected ? failed.receipt.map { String(localized: "Not sent · \($0.message)") } ?? String(localized: "Not sent")
+              : String(localized: "Not sent · \(mac.name) didn’t respond")) { retry(failed, task: task) } dismiss: { closed.insert(failed.id) }
+              .padding(.horizontal, 12).padding(.bottom, 8)
+          } else if Self.fixtureFailed(store) {
+            SendBanner(text: String(localized: "Not sent · \(mac.name) didn’t respond")) {} dismiss: {}
+              .padding(.horizontal, 12).padding(.bottom, 8)
+          }
+          if page.running, page.offline == nil, let step = page.liveStep {
+            LiveDock(plan: page.detail?.currentTurn?.plan, verb: step.verb, target: step.shownTarget, since: step.startedAt, stuck: page.stuck != nil,
+                     open: Self.fixtureDockOpen(store))
+              .padding(.horizontal, 12).padding(.bottom, 8)
+          }
+          TaskComposer(task: task, mac: mac, run: page.run, prompts: (running: String(localized: "Running · type to steer"), idle: String(localized: "Message the task")),
+                       away: page.offline != nil)
+            .padding(.top, -14)
+        }
+        .padding(.top, 14)
+        .background(LinearGradient(stops: [.init(color: BQ.page, location: 0.64), .init(color: BQ.page.opacity(0), location: 1)], startPoint: .bottom, endPoint: .top))
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { chrome = $0 }
+      }
+      .background(BQ.page)
+      .toolbar(.hidden, for: .navigationBar)
+      .modifier(ReadPolling(addresses: store.isPreview ? [] : page.addresses, interval: .seconds(page.running || page.waiting ? 20 : 60)))
+      // Home's card for the task closes the page; Home reads it often enough, so here it is a background read.
+      .modifier(ReadPolling(addresses: store.isPreview ? [] : [ReadAddress(macID: task.macID, query: .assistantHome)], interval: .seconds(60), background: true))
+    } else {
+      VStack(spacing: 0) {
+        NavHeader(title: "Task") { BackButton() } trailing: { EmptyView() }
+        Text("This task is no longer on \(mac.name).").bqFont(17, 22).foregroundStyle(BQ.fg2).padding(.top, 80)
+        Spacer()
+      }
+      .background(BQ.page).toolbar(.hidden, for: .navigationBar)
+    }
+  }
+
+  /// Where the back pill goes: the pull request it came from, else the area's home.
+  private var back: String {
+    if let number = route.fromPullRequest {
+      return "#\(number)"
+    }
+    return shell.area == .work ? String(localized: "Work") : String(localized: "Home")
+  }
+
+  private func items(_ page: TaskPage, task: TaskSummary, mac: MacBadge) -> [TalkItem] {
+    var items: [TalkItem] = []
+    if page.hasEarlier {
+      items.append(.earlier(loading: page.loadingEarlier) {
+        if let oldest = page.turns.first?.turnID, !earlier.contains(oldest) {
+          earlier.append(oldest)
+        }
+      })
+    }
+    for (index, piece) in page.pieces.enumerated() {
+      switch piece {
+      case let .bubble(text, generated): items.append(.bubble(id: "bubble-\(index)", text: text, generated: generated))
+      case let .steps(turnID, steps): items += steps.map { .step(page.row($0, turnID: turnID)) }
+      case let .fold(turnID, text, tone, steps): items.append(.fold(id: "fold-\(turnID)", text: text, tone: tone, steps: steps.map { page.row($0, turnID: turnID) }))
+      case let .reply(turnID, markdown): items.append(.reply(id: "reply-\(turnID)", markdown: markdown))
+      case let .meta(turnID, text):
+        let answer = page.turns.first { $0.turnID == turnID }?.answer ?? ""
+        items.append(.meta(id: "meta-\(turnID)", text: text, copy: answer, fold: "fold-\(turnID)"))
+      case let .files(turnID, files, count): items.append(.files(id: "files-\(turnID)", files: files, count: count))
+      case let .pullRequest(turnID, pull):
+        let summary = page.pull
+        let checks = summary?.checks.map { (passed: $0.passed, total: $0.total) }
+          ?? page.detail?.latestResult?.checks.map { (passed: $0.passed, total: $0.total) }
+        items.append(.pullRequest(id: "pr-\(turnID)", ref: "\(pull.repository)#\(pull.number)", title: pull.title, draft: summary?.draft ?? false, checks: checks) {
+          if let summary {
+            shell.show(summary)
+          }
+        })
+      case let .quiet(icon, text): items.append(.quiet(id: "quiet-\(index)", icon: icon, text: text))
+      }
+    }
+    for entry in page.queued {
+      let offline = page.offline != nil || entry.state() == .localUnsent
+      items.append(.queued(id: "queued-\(entry.id)", text: page.text(of: entry),
+                           status: offline ? String(localized: "Queued · sends when \(mac.name) is back") : String(localized: "Queued · after this step"),
+                           sendNow: nil) {
+        Task { await sync.withdraw(entry.id) }
+      })
+    }
+    for (index, fixture) in Self.fixtureQueued(store).enumerated() {
+      items.append(.queued(id: "fixture-\(index)", text: fixture.text,
+                           status: fixture.offline ? String(localized: "Queued · sends when \(mac.name) is back") : String(localized: "Queued · after this step"),
+                           sendNow: nil) {})
+    }
+    if let decision = page.decision {
+      items.append(.card(id: "decision-\(decision.id)", AnyView(TaskDecisionCard(decision: decision))))
+    } else if let card = page.card {
+      items.append(.card(id: card.id, AnyView(AssistantCard(item: card, showsMac: page.feedShowsMacs,
+                                                              actions: HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory)))))
+    }
+    return items
+  }
+
+  @ViewBuilder private func status(_ page: TaskPage, task: TaskSummary, mac: MacBadge, feed: Feed) -> some View {
+    let (icon, hue, text) = page.status
+    CentredWrap(spacing: 8) {
+      if page.feedShowsMacs {
+        Text(mac.name).lineLimit(1)
+      }
+      HStack(spacing: 4) {
+        Group {
+          if page.running, page.stuck == nil, page.offline == nil {
+            Pulse(size: 12)
+          } else {
+            DesignIcon(icon, size: 12)
+          }
+        }
+        .foregroundStyle(hue.color)
+        Text(text).lineLimit(1)
+      }
+      .fixedSize()
+      if let pull = page.pull {
+        Button { shell.show(pull) } label: {
+          HStack(spacing: 3) {
+            DesignIcon(pull.draft ? "git-pull-request-draft" : "git-pull-request", size: 12).foregroundStyle((pull.draft ? Hue.grey : Hue.green).color)
+            Text(verbatim: "#\(pull.number)").fontWeight(.medium).foregroundStyle(Hue.accent.color)
+            if let checks = pull.checks, checks.total > 0 {
+              DesignIcon("check", size: 12).foregroundStyle(Hue.green.color).padding(.leading, 3)
+              Text(verbatim: "\(checks.passed)/\(checks.total)").monospacedDigit()
+            }
+          }
+          .padding(.horizontal, 6).frame(minHeight: 44).contentShape(Rectangle()).padding(.vertical, -14).padding(.horizontal, -6)
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .accessibilityLabel(pull.checks.map { String(localized: "Pull request \(pull.repository)#\(pull.number), \($0.passed) of \($0.total) checks pass") }
+          ?? String(localized: "Pull request \(pull.repository)#\(pull.number)"))
+      }
+    }
+    .bqFont(13, 17, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+  }
+
+  private func more(_ task: TaskSummary, page: TaskPage, mac: MacBadge) {
+    var actions: [Overlays.Action] = []
+    if page.running, let turn = page.detail?.currentTurn {
+      actions.append(.init(title: String(localized: "Stop"), destructive: true, icon: "circle-stop") {
+        Task { await CardSender(store: store, sync: sync, overlays: overlays).send(.stop(target: .task(taskID: task.id, turnID: turn.turnID)), to: task.macID) }
+      })
+    }
+    if let pull = page.pull, let link = URL(string: "https://\(pull.serverHost)/\(pull.repository)/\(pull.provider == "GITLAB" ? "-/merge_requests" : "pull")/\(pull.number)") {
+      actions.append(.init(title: String(localized: "Copy link"), icon: "link") {
+        UIPasteboard.general.url = link
+        overlays.show(toast: String(localized: "Link copied"))
+      })
+    }
+    overlays.alert("\(task.title) · \(mac.name)", actions: actions)
+  }
+
+  // MARK: Design fixtures
+
+  private static func fixtureQueued(_ store: AppStore) -> [(text: String, offline: Bool)] {
+    #if DEBUG
+      store.isPreview ? TalkFixture.queued : []
+    #else
+      []
+    #endif
+  }
+
+  private static func fixtureFailed(_ store: AppStore) -> Bool {
+    #if DEBUG
+      store.isPreview && TalkFixture.failedSend
+    #else
+      false
+    #endif
+  }
+
+  private static func fixtureDockOpen(_ store: AppStore) -> Bool {
+    #if DEBUG
+      store.isPreview && TalkFixture.dockOpen
+    #else
+      false
+    #endif
+  }
+
+  private static func fixtureOpen(_ store: AppStore) -> Set<String> {
+    #if DEBUG
+      store.isPreview ? TalkFixture.openRows : []
+    #else
+      []
+    #endif
+  }
+
+  private func retry(_ entry: OutboxEntry, task: TaskSummary) {
+    closed.insert(entry.id)
+    Task { await CardSender(store: store, sync: sync, overlays: overlays).send(entry.request.operation, to: task.macID) }
+  }
+}
+
+/// What the task page shows, worked out once per render from the task, its reads and this phone's requests.
+@MainActor
+struct TaskPage {
+  let task: TaskSummary
+  let run: Feed.Run
+  let detail: ReadTaskDetail?
+  let turns: [ReadTaskTurn]
+  let hasEarlier: Bool
+  let loadingEarlier: Bool
+  let pieces: [TalkPiece]
+  let decision: Feed.Decision?
+  let card: HomeModel.Card?
+  /// A Going on row that says the task looks stuck.
+  let stuck: HomeModel.Row?
+  let pull: PullRequestSummary?
+  let queued: [OutboxEntry]
+  let failed: [OutboxEntry]
+  /// When its Mac went offline.
+  let offline: Date?
+  let feedShowsMacs: Bool
+  let addresses: [ReadAddress]
+
+  init(task: TaskSummary, feed: Feed, sync: CompanionSyncService, memory: HomeMemory, earlier: [String]) {
+    self.task = task
+    run = feed.run(task)
+    detail = run.detail
+    let workspace = task.workspaceID
+    var pages: [ReadTaskTurns] = []
+    var waiting = false
+    for before in [nil] + earlier.map(Optional.some) {
+      guard let workspace else { break }
+      if case let .taskTurns(page) = sync.reads.state(.taskTurns(workspaceID: workspace, taskID: task.id, before: before), macID: task.macID).data {
+        pages.append(page)
+      } else if before != nil {
+        waiting = true
+      }
+    }
+    var seen = Set<String>()
+    turns = pages.flatMap(\.turns).filter { seen.insert($0.turnID).inserted }.sorted { $0.startedAt < $1.startedAt }
+    // The oldest page asked for says whether more come before it.
+    hasEarlier = (earlier.isEmpty ? pages.first?.earlier : pages.last?.earlier) ?? false || waiting
+    loadingEarlier = waiting
+    pieces = pages.isEmpty ? detail.map(TalkPiece.fallback) ?? [] : TalkPiece.of(turns, result: detail?.latestResult)
+    decision = feed.decisions.first { $0.task?.id == task.id && $0.mac.id == task.macID }
+    let home = feed.home(memory: memory)
+    card = (home.needs + home.results).first { $0.mac.id == task.macID && ($0.card.taskID ?? $0.card.subject.taskID) == task.id }
+    stuck = home.rows.first { $0.mac.id == task.macID && $0.row.taskID == task.id && $0.row.stuck != nil }
+    pull = task.pullRequestNumber.flatMap { number in workspace.flatMap { sync.pullRequest(macID: task.macID, workspaceID: $0, number: number, store: feed.store) } }
+    let entries = sync.outbox.visibleEntries.filter { entry in
+      guard entry.request.destinationMacID == task.macID else { return false }
+      return switch entry.request.operation {
+      case let .steer(.task(taskID, _), _): taskID == task.id
+      case let .continueTask(_, taskID, _, _): taskID == task.id
+      default: false
+      }
+    }
+    queued = entries.filter { [.localUnsent, .deliveryUnconfirmed, .cloudSubmitted].contains($0.state()) }
+    // A send that failed in the last ten minutes; an older one no longer needs a banner.
+    failed = entries.filter { [.rejected, .expiredUnsent, .uncertain, .outcomeUnknown].contains($0.state()) && feed.now.timeIntervalSince($0.request.createdAt) < 600 }
+      .reversed()
+    let mac = feed.mac(task.macID)
+    if case let .offline(since) = feed.macState(mac) {
+      offline = since
+    } else {
+      offline = nil
+    }
+    feedShowsMacs = feed.macs.count > 1
+    var addresses: [ReadAddress] = []
+    if let workspace {
+      addresses = [.init(macID: task.macID, query: .task(workspaceID: workspace, taskID: task.id)),
+                   .init(macID: task.macID, query: .taskTurns(workspaceID: workspace, taskID: task.id, before: nil))]
+        + earlier.map { .init(macID: task.macID, query: .taskTurns(workspaceID: workspace, taskID: task.id, before: $0)) }
+    }
+    self.addresses = addresses
+  }
+
+  var running: Bool {
+    task.status == .running && detail?.currentTurn != nil && decision == nil
+  }
+
+  var waiting: Bool {
+    decision != nil
+  }
+
+  /// The running turn's newest step, which the dock times.
+  var liveStep: StepRowModel? {
+    guard let turn = turns.last(where: { $0.state == .running }), let step = turn.steps.last(where: { $0.state == .running }) ?? turn.steps.last else {
+      return detail?.currentTurn?.activity?.first.map { step in
+        row(ReadTaskStepRow(id: 1, kind: step.rowKind, tool: nil, target: step.target, state: step.state.rowState, at: step.at, durationMs: nil, added: nil, removed: nil),
+            turnID: detail?.currentTurn?.turnID ?? "")
+      }
+    }
+    return row(step, turnID: turn.turnID)
+  }
+
+  func row(_ step: ReadTaskStepRow, turnID: String) -> StepRowModel {
+    let details = task.workspaceID.flatMap { workspace in
+      turns.contains { $0.turnID == turnID } ? ReadAddress(macID: task.macID, query: .taskStep(workspaceID: workspace, taskID: task.id, turnID: turnID, step: step.id)) : nil
+    }
+    let live = turns.last { $0.state == .running }?.steps.last { $0.state == .running }
+    return StepRowModel(id: "\(turnID)/\(step.id)", kind: step.kind, tool: step.tool, target: step.target, state: step.state, still: offline != nil,
+                        stuck: stuck != nil && live?.id == step.id && step.state == .running, startedAt: Date(milliseconds: step.at),
+                        duration: step.durationMs.map { Double($0) / 1000 }, added: step.added, removed: step.removed, detail: details)
+  }
+
+  /// The header's state: its icon and colour, and words such as "Running 4 min" or "Done · 12 min".
+  var status: (icon: String, hue: Hue, text: String) {
+    if let offline {
+      return ("wifi-off", .red, String(localized: "Offline · \(Feed.clock(offline))"))
+    }
+    if let stuck = stuck?.row.stuck {
+      return ("hourglass", .amber, String(localized: "Looks stuck · \(Talk.span(Date.now.timeIntervalSince(Date(milliseconds: stuck.since))))"))
+    }
+    if let decision {
+      return ("hand", .accent, String(localized: "Waiting on you · \(Talk.span(Date.now.timeIntervalSince(Date(milliseconds: decision.entry.occurredAt))))"))
+    }
+    let finished = detail?.latestResult.map { Date(milliseconds: $0.updatedAt) }
+    let span = Talk.span(Double(task.runSeconds(finishedAt: finished)))
+    return switch task.status {
+    case .running, .needsInput:
+      ("activity", .amber, String(localized: "Running \(detail?.currentTurn.map { Talk.span(Double($0.elapsedMilliseconds) / 1000) } ?? span)"))
+    case .completed: ("circle-check", .green, String(localized: "Done · \(span)"))
+    case .failed: ("circle-x", .red, String(localized: "Failed · \(span)"))
+    case .stopped: ("circle-stop", .grey, String(localized: "Stopped · \(span)"))
+    }
+  }
+
+  func text(of entry: OutboxEntry) -> String {
+    switch entry.request.operation {
+    case let .steer(_, text), let .continueTask(_, _, _, text): text
+    default: ""
+    }
+  }
+}

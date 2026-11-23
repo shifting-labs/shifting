@@ -1,0 +1,140 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import Foundation
+
+/// A task's conversation as the design lays it out, worked out from the Mac's reads before any view draws it: each turn's request,
+/// its steps (rows while it runs or after it failed, one fold once it finished), the final message, the meta line, and the one
+/// thing it delivered.
+enum TalkPiece: Equatable {
+  case bubble(text: String, generated: String?)
+  case steps(turnID: String, [ReadTaskStepRow])
+  case fold(turnID: String, text: String, tone: Tone, [ReadTaskStepRow])
+  case reply(turnID: String, markdown: String)
+  case meta(turnID: String, text: String)
+  case files(turnID: String, [ReadTaskTurn.File], count: Int)
+  case pullRequest(turnID: String, ReadTaskLatestResult.PullRequest)
+  case quiet(icon: String, text: String)
+
+  enum Tone: Equatable {
+    case done, stopped, failed
+  }
+
+  /// The pieces of these turns, oldest first. `result` is the task's latest result, whose turn carries the pull request it opened.
+  static func of(_ turns: [ReadTaskTurn], result: ReadTaskLatestResult?) -> [TalkPiece] {
+    turns.flatMap { turn -> [TalkPiece] in
+      var pieces: [TalkPiece] = []
+      if let request = turn.request {
+        pieces.append(request.label.map { .bubble(text: "\($0.action) · \($0.topic)", generated: generatedIcon($0.action)) }
+          ?? .bubble(text: request.text, generated: nil))
+      }
+      if !turn.steps.isEmpty {
+        switch turn.state {
+        // A running turn's rows show what it does now; a failed one's say where it failed.
+        case .running, .failed: pieces.append(.steps(turnID: turn.turnID, turn.steps))
+        case .completed: pieces.append(.fold(turnID: turn.turnID, text: foldText(String(localized: "Completed"), turn), tone: .done, turn.steps))
+        case .stopped: pieces.append(.fold(turnID: turn.turnID, text: foldText(String(localized: "Stopped"), turn), tone: .stopped, turn.steps))
+        }
+      }
+      if let answer = turn.answer, !answer.isEmpty {
+        pieces.append(.reply(turnID: turn.turnID, markdown: answer))
+      }
+      if turn.state == .stopped {
+        pieces.append(.quiet(icon: "circle-stop", text: String(localized: "Stopped")))
+      } else if turn.state != .running, let ended = turn.endedAt {
+        pieces.append(.meta(turnID: turn.turnID, text: "\(Talk.duration(Double(ended - turn.startedAt) / 1000)) · \(steps(turn.stepCount))"))
+      }
+      // Only a turn that completed delivered something.
+      if turn.state == .completed {
+        if let pull = result?.pullRequest, result?.turnID == turn.turnID {
+          pieces.append(.pullRequest(turnID: turn.turnID, pull))
+        } else if !turn.files.isEmpty {
+          pieces.append(.files(turnID: turn.turnID, turn.files, count: turn.fileCount))
+        }
+      }
+      return pieces
+    }
+  }
+
+  /// "Completed · 5 steps · 2 files changed", zeros left out.
+  static func foldText(_ state: String, _ turn: ReadTaskTurn) -> String {
+    var parts = [state, steps(turn.stepCount)]
+    if turn.fileCount > 0 {
+      parts.append(turn.fileCount == 1 ? String(localized: "1 file changed") : String(localized: "\(turn.fileCount) files changed"))
+    }
+    return parts.joined(separator: " · ")
+  }
+
+  static func steps(_ count: Int) -> String {
+    count == 1 ? String(localized: "1 step") : String(localized: "\(count) steps")
+  }
+
+  /// The accent icon for a request the Mac generated: a merge for a conflict fix, an eye for a review.
+  static func generatedIcon(_ action: String) -> String {
+    let lowered = action.lowercased()
+    if lowered.contains("conflict") || lowered.contains("rebase") {
+      return "git-merge"
+    }
+    if lowered.contains("address") {
+      return "message-square"
+    }
+    return lowered.contains("review") ? "eye" : "sparkles"
+  }
+
+  /// A Mac without turns: the first request, the running turn's newest steps, and the latest result's words.
+  static func fallback(_ detail: ReadTaskDetail) -> [TalkPiece] {
+    var pieces: [TalkPiece] = []
+    if let original = detail.originalRequest {
+      pieces.append(original.label.map { .bubble(text: "\($0.action) · \($0.topic)", generated: generatedIcon($0.action)) }
+        ?? .bubble(text: original.text, generated: nil))
+    }
+    if let turn = detail.currentTurn, let activity = turn.activity, !activity.isEmpty {
+      pieces.append(.steps(turnID: turn.turnID, activity.reversed().enumerated().map { index, step in
+        ReadTaskStepRow(id: Int64(index + 1), kind: step.rowKind, tool: nil, target: step.target, state: step.state.rowState, at: step.at, durationMs: nil,
+                        added: nil, removed: nil)
+      }))
+    } else if let result = detail.latestResult, !result.text.isEmpty {
+      pieces.append(.reply(turnID: result.turnID ?? "result", markdown: result.text))
+      if let pull = result.pullRequest {
+        pieces.append(.pullRequest(turnID: result.turnID ?? "result", pull))
+      }
+    }
+    return pieces
+  }
+}
+
+extension ReadTaskActivityStep {
+  var rowKind: ReadTaskStepRow.Kind {
+    switch kind {
+    case .read: .read
+    case .list: .list
+    case .search: .search
+    case .edit: .edit
+    case .add: .create
+    case .delete: .delete
+    case .rename: .rename
+    case .run: .run
+    case .tool: .tool
+    }
+  }
+}
+
+extension ReadTaskActivityStep.State {
+  var rowState: ReadTaskStepRow.State {
+    switch self {
+    case .running: .running
+    case .done: .done
+    case .failed: .failed
+    }
+  }
+}

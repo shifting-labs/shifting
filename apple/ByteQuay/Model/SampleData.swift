@@ -90,6 +90,11 @@ enum SampleData {
   }
 
   static func snapshots(now: Date, board: SampleHome.Board? = fixtureBoard) -> [MacSnapshot] {
+    #if DEBUG
+      if TalkFixture.state != nil {
+        return TalkFixture.snapshots(now: now)
+      }
+    #endif
     let millis = ms(now)
     if let board {
       return boardMacs(board).compactMap { mac, name in
@@ -142,6 +147,18 @@ enum SampleData {
   /// Every read the sample Macs answer, decoded and checked like a Mac's.
   static func reads(now: Date, board: SampleHome.Board? = fixtureBoard) -> [(ReadAddress, ReadData)] {
     var reads: [(ReadAddress, [String: Any])] = []
+    #if DEBUG
+      if TalkFixture.state != nil {
+        reads = TalkFixture.reads(now: now)
+        return reads.compactMap { address, value in
+          guard let data = try? JSONSerialization.data(withJSONObject: value), let decoded = try? ReadData.decode(data, query: address.query) else {
+            assertionFailure("Task fixture read \(address.query) does not decode")
+            return nil
+          }
+          return (address, decoded)
+        }
+      }
+    #endif
     for task in tasks where task.kind != .review {
       reads.append((ReadAddress(macID: task.mac, query: .task(workspaceID: task.workspace, taskID: task.id)), taskDetail(task, now: now)))
     }
@@ -326,6 +343,11 @@ extension SampleData {
   ]
 
   static func pullRequests(now: Date) -> [PullRequestSummary] {
+    #if DEBUG
+      if TalkFixture.state != nil {
+        return TalkFixture.pullRequests(now: now)
+      }
+    #endif
     func pr(_ number: Int, _ mac: UUID, _ repo: String, _ title: String, by author: String, asked: Bool = false, state: PullRequestState = .open, draft: Bool = false,
             checks: (Int, Int, Int), comments: Int, at: Date, head: String) -> PullRequestSummary
     {

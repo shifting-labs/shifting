@@ -57,12 +57,14 @@ final class IssuesAndTasksUITests: XCTestCase {
         app.swipeUp()
       }
       running.tap()
-      XCTAssertTrue(app.staticTexts["Running the webhook tests"].waitForExistence(timeout: 5))
+      // The task opens as its conversation: your request as a bubble, the running turn's steps, and the composer to steer.
+      XCTAssertTrue(app.staticTexts["Retry failed webhook deliveries up to five times with exponential backoff. Keep the existing idempotency key."]
+        .waitForExistence(timeout: 5))
       let label = "Message, or press and hold to talk"
       let field = app.textViews[label].exists ? app.textViews[label] : app.textFields[label]
-      XCTAssertTrue(app.buttons["Stop"].exists && field.placeholderValue == "Guide this task")
+      XCTAssertTrue(app.buttons["Stop"].exists && field.placeholderValue == "Running · type to steer")
       capture("Task · \(suffix)")
-      app.buttons["Back"].firstMatch.tap()
+      app.buttons["Back to Work"].firstMatch.tap()
 
       let result = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Ready · 2 turns")).firstMatch
       for _ in 0 ..< 8 where !result.exists || !result.isHittable {
@@ -87,43 +89,17 @@ final class IssuesAndTasksUITests: XCTestCase {
     }
   }
 
-  /// A task with a pull request shows its summary under the state; the Pull request switch shows its checks in place, its files
-  /// and its conversation, and the card opens the pull request. A task without one shows neither.
+  /// A task's pull request sits in its header's status line, with its checks, and opens the pull request's page.
   @MainActor
-  func testTaskShowsItsPullRequest() {
+  func testTaskHeaderOpensItsPullRequest() {
     let app = XCUIApplication()
     app.launchArguments = ["--ui-sample", "--ui-screen", "task-pr"]
     app.launch()
-    let card = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "pull request sample/mobile number 61")).firstMatch
-    XCTAssertTrue(card.waitForExistence(timeout: 10))
-    XCTAssertTrue((card.value as? String ?? "").contains("Blocked"))
+    let chip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pull request sample/mobile#61, 7 of 8 checks pass")).firstMatch
+    XCTAssertTrue(chip.waitForExistence(timeout: 10))
     capture("Task with its PR")
-    // Several pull requests: chips switch the summary, as the Mac's switcher does.
-    let other = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pull request sample/mobile number 57")).firstMatch
-    XCTAssertTrue(other.exists)
-    other.tap()
-    XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "pull request sample/mobile number 57")).firstMatch.waitForExistence(timeout: 5))
-    capture("Task's PR chips")
-    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pull request sample/mobile number 61")).firstMatch.tap()
-    XCTAssertTrue(card.waitForExistence(timeout: 5))
-    app.buttons["Pull request"].tap()
-    let failing = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "build")).firstMatch
-    XCTAssertTrue(failing.waitForExistence(timeout: 5))
-    failing.tap()
-    let log = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Log")).firstMatch
-    XCTAssertTrue(log.waitForExistence(timeout: 5))
-    XCTAssertTrue((log.value as? String ?? "").contains("FAIL"))
-    capture("Task's PR checks")
-    app.buttons["Files"].tap()
-    XCTAssertTrue(app.buttons["ios/Orders/OrderListCache.swift, 120 additions, 0 deletions"].waitForExistence(timeout: 5))
-    card.tap()
+    chip.tap()
     XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Cache the order list")).firstMatch.waitForExistence(timeout: 5))
-    app.terminate()
-
-    app.launchArguments = ["--ui-sample", "--ui-screen", "task-result"]
-    app.launch()
-    XCTAssertTrue(app.staticTexts["Task"].waitForExistence(timeout: 10))
-    XCTAssertFalse(app.buttons["Pull request"].exists)
   }
 
   @MainActor
