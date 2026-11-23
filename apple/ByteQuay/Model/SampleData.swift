@@ -679,11 +679,12 @@ extension SampleData {
       }
       if pull.number == 147 {
         // Its Reviewer finished with three findings still open.
-        let findings = ["Cap the total backoff below the provider's 30 seconds", "Keep the idempotency key on the final retry",
-                        "Log the delivery ID when giving up"].enumerated().map { index, title in
-          ReadPRFinding(id: "finding-\(index + 1)", title: title, body: title + ".", severity: index == 0 ? "high" : "medium", state: "OPEN",
+        let findings = [("Cap the total backoff below the provider's 30 seconds", "const delay = Math.min(base * 2 ** attempt, limit)"),
+                        ("Keep the idempotency key on the final retry", "headers: { ...headers, 'Idempotency-Key': undefined }"),
+                        ("Log the delivery ID when giving up", nil)].enumerated().map { index, finding in
+          ReadPRFinding(id: "finding-\(index + 1)", title: finding.0, body: finding.0 + ".", severity: index == 0 ? "high" : "medium", state: "OPEN",
                         validatedHead: head, outdated: false, path: "src/webhooks/retry.ts", side: "RIGHT", startLine: 31 + index * 9, endLine: 31 + index * 9,
-                        truncated: false)
+                        truncated: false, code: finding.1)
         }
         let review = ReadPRReview(version: 1, generatedAt: generated, workspaceID: pull.workspaceID, hostingAccountID: 1, hostingRepositoryID: 1,
                                   number: pull.number, expectedHead: head, validatedAt: generated, stale: false, page: 1, pageSize: 20,

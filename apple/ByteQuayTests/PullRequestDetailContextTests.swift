@@ -111,6 +111,26 @@ struct PullRequestDetailContextTests {
     review["taskID"] = fixture.taskID
     #expect(try !link.matches(decoded()))
   }
+
+  /// A finding's card shows the code line its Mac sends; an older Mac sends none and the card goes without.
+  @Test func aFindingReadsItsCodeLineWhenItsMacSendsOne() throws {
+    let query = ReadQuery.pullRequestReview(workspaceID: "workspace", number: 12, expectedHead: fixture.head, page: 1, pageSize: 20)
+    let finding: [String: Any] = ["id": "finding", "title": "Cache key ignores currency", "body": "Add it.", "severity": "medium", "state": "OPEN",
+                                  "validatedHead": fixture.head, "outdated": false, "path": "src/tax/cache.ts", "side": "RIGHT", "startLine": 42, "endLine": 42,
+                                  "truncated": false]
+    func code(_ finding: [String: Any]) throws -> String? {
+      let review: [String: Any] = ["id": "review", "taskID": fixture.reviewTaskID, "state": "OPEN", "updatedAt": fixture.milliseconds, "observedHead": fixture.head,
+                                   "active": false]
+      let value: [String: Any] = ["version": 1, "generatedAt": fixture.milliseconds, "workspaceID": "workspace", "hostingAccountID": 2, "hostingRepositoryID": 9,
+                                  "number": 12, "expectedHead": fixture.head, "validatedAt": fixture.milliseconds, "stale": false,
+                                  "page": 1, "pageSize": 20, "review": review, "findings": [finding], "hasNext": false, "truncated": false]
+      guard case let .pullRequestReview(result) = try ReadData.decode(JSONSerialization.data(withJSONObject: value), query: query) else { throw PairingError.invalidData }
+      return result.findings.first?.code
+    }
+    #expect(try code(finding.merging(["code": "const key = region.code"]) { $1 }) == "const key = region.code")
+    #expect(try code(finding) == nil)
+    #expect(throws: PairingError.self) { try code(finding.merging(["code": String(repeating: "x", count: 513)]) { $1 }) }
+  }
 }
 
 struct PRDetailFixture {

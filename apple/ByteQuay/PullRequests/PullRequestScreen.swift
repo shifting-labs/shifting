@@ -468,7 +468,7 @@ struct PullRequestScreen: View {
     .clipShape(RoundedRectangle(cornerRadius: 14))
     .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
     if let head = detail.expectedHead {
-      PrivateReviewCard(request: request, head: head, read: section(reviewQuery(head)), mac: mac)
+      PrivateReviewCard(request: request, head: head, read: section(reviewQuery(head)), mac: mac, paths: (changedFiles(head) ?? []).map(\.path))
     }
     if detail.state.lowercased() == "merged" {
       mergedBanner(detail)
@@ -1469,6 +1469,8 @@ struct PrivateReviewCard: View {
   let head: String
   let read: ReadData?
   let mac: MacBadge
+  /// The changed files, so a finding's short file name gains its folder when two share it.
+  var paths: [String] = []
 
   var body: some View {
     let review: ReadPRReview? = if case let .pullRequestReview(value) = read {
@@ -1491,7 +1493,9 @@ struct PrivateReviewCard: View {
           }
         }
         if let summary = review?.review, !summary.active {
-          ForEach(review?.findings ?? [], id: \.id) { finding in
+          let findings = review?.findings ?? []
+          let named = paths + findings.compactMap(\.path)
+          ForEach(findings, id: \.id) { finding in
             VStack(alignment: .leading, spacing: 5) {
               HStack(spacing: 8) {
                 let severity = (finding.severity ?? "Low").capitalized
@@ -1499,13 +1503,21 @@ struct PrivateReviewCard: View {
                   .foregroundStyle(severity == "Low" ? BQ.fg2 : severity == "High" ? BQ.bad : BQ.warn)
                   .padding(.horizontal, 8).padding(.vertical, 1)
                   .background(severity == "Low" ? BQ.pill : severity == "High" ? BQ.badTint : BQ.warnTint, in: Capsule())
-                Text(finding.title).bqFont(15, 20, weight: .semibold, relativeTo: .subheadline)
+                Text(finding.title).bqFont(15, 20, weight: .medium, relativeTo: .subheadline)
               }
               if let path = finding.path {
-                Text(finding.startLine.map { "\(path):\($0)" } ?? path).bqFont(12.5, 17, mono: true, relativeTo: .caption).foregroundStyle(BQ.fg2)
+                Text(PullRequestScreen.place(path, line: finding.startLine, among: named)).bqFont(12.5, 17, mono: true, relativeTo: .caption).foregroundStyle(BQ.fg2)
+                  .accessibilityLabel(finding.startLine.map { "\(path):\($0)" } ?? path)
+              }
+              if let code = finding.code {
+                // The drawn code box: one line of the code it is about, wrapping rather than scrolling.
+                Text(verbatim: code).bqFont(12.5, 17, mono: true, relativeTo: .caption).foregroundStyle(BQ.fg)
+                  .padding(.horizontal, 8).padding(.vertical, 5).frame(maxWidth: .infinity, alignment: .leading)
+                  .background(BQ.page, in: RoundedRectangle(cornerRadius: 6))
+                  .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(BQ.line, lineWidth: 1) }
               }
               if !finding.body.isEmpty {
-                Text(finding.body).bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(4)
+                Text(finding.body).bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(2)
               }
             }
             .padding(.horizontal, 12).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)

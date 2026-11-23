@@ -280,11 +280,16 @@ struct ReadPRFinding: Decodable, Equatable, Sendable {
   let startLine: Int?
   let endLine: Int?
   let truncated: Bool
+  /// The first line of code it is about; an older Mac sends none.
+  var code: String?
 
   fileprivate func validate() throws {
     try ReadBounds.id(id)
     try ReadBounds.text(title, 2000)
     try ReadBounds.text(body, 8192)
+    if let code {
+      try ReadBounds.text(code, 512)
+    }
     if let severity {
       try ReadBounds.text(severity, 32)
     }
