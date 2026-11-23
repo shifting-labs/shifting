@@ -21,7 +21,9 @@ import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
 import java.util.Optional;
 
 import static com.bytequay.app.companion.CompanionRequestsFixture.ACCOUNT;
@@ -33,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -260,6 +263,63 @@ class TestCompanionRequestService
                 .getBytes(StandardCharsets.UTF_8);
         assertThatThrownBy(() -> test.ledger.decode(fractional, Request.class)).isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(test.commands);
+    }
+
+    @Test
+    void anUndoThatArrivesBeforeItsAnswerRanTakesTheAnswerBackThere()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        test.service.accept(CompanionRequestsFixture.signed(home(1, "pick:pr:owner/repo#41", "tomorrow", false)));
+        test.service.accept(CompanionRequestsFixture.signed(home(2, "pick:pr:owner/repo#41", "tomorrow", true)));
+        test.service.recover();
+        test.service.dispatch();
+
+        assertThat(test.rows.get(id(1)).state()).isEqualTo(CompanionRequest.State.REJECTED);
+        assertThat(test.rows.get(id(1)).message()).isEqualTo("Taken back before the Mac ran it");
+        assertThat(test.rows.get(id(2)).state()).isEqualTo(CompanionRequest.State.COMPLETED);
+        assertThat(test.rows.get(id(2)).message()).isEqualTo("Taken back");
+        verifyNoInteractions(test.commands);
+    }
+
+    @Test
+    void homeAnswersToOneCardRunInOrderSoAnUndoWaitsForItsRunningAnswer()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        List<Runnable> started = new ArrayList<>();
+        doAnswer(call -> started.add(call.getArgument(0))).when(test.executor).execute(any());
+        when(test.commands.execute(any(), any())).thenReturn(new CompanionCommandExecutor.Outcome("Kept for tomorrow",
+                new CompanionRequest.Result("homeAction", "pick:pr:owner/repo#41", Optional.empty()), false));
+        test.service.recover();
+        test.service.accept(CompanionRequestsFixture.signed(home(1, "pick:pr:owner/repo#41", "tomorrow", false)));
+        test.service.dispatch();
+        assertThat(started).hasSize(1);
+
+        // While the answer runs, its Undo waits; an answer to another card does not.
+        test.service.accept(CompanionRequestsFixture.signed(home(2, "pick:pr:owner/repo#41", "tomorrow", true)));
+        test.service.accept(CompanionRequestsFixture.signed(home(3, "pick:pr:owner/repo#42", "tomorrow", false)));
+        test.service.dispatch();
+        assertThat(started).hasSize(2);
+        assertThat(test.rows.get(id(2)).state()).isEqualTo(CompanionRequest.State.ACCEPTED);
+
+        started.get(0).run();
+        assertThat(test.rows.get(id(1)).state()).isEqualTo(CompanionRequest.State.COMPLETED);
+        test.service.dispatch();
+        assertThat(started).hasSize(3);
+        started.get(2).run();
+        assertThat(test.rows.get(id(2)).state()).isEqualTo(CompanionRequest.State.COMPLETED);
+        verify(test.commands, times(2)).execute(any(), any());
+    }
+
+    private static Request home(int index, String card, String option, boolean undo)
+    {
+        return new Request(1, id(index), PHONE, MAC, ACCOUNT, NOW + index, NOW + 60_000, new CompanionRequestContract.HomeAction(card, option, Optional.empty(), undo));
+    }
+
+    private static String id(int index)
+    {
+        return String.format("bbbbbbbb-0000-0000-0000-%012d", index);
     }
 
     private static Request startTask(int index)

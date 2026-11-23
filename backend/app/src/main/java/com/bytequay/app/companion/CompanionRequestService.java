@@ -14,6 +14,7 @@
 package com.bytequay.app.companion;
 
 import com.bytequay.app.companion.CompanionRequestContract.Authorization;
+import com.bytequay.app.companion.CompanionRequestContract.HomeAction;
 import com.bytequay.app.companion.CompanionRequestContract.Receipt;
 import com.bytequay.app.companion.CompanionRequestContract.Receipts;
 import com.bytequay.app.companion.CompanionRequestContract.Request;
@@ -38,6 +39,9 @@ import java.security.GeneralSecurityException;
 import java.security.Signature;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -132,15 +136,66 @@ public class CompanionRequestService
             return;
         }
         store.deleteSettledBefore(clock.millis() - RECEIPT_LIFETIME, clock.millis());
-        for (CompanionRequest value : store.pending(128)) {
-            if (value.state() == CompanionRequest.State.ACCEPTED && running.size() < 16 && running.add(value.id())) {
-                try {
-                    executor.execute(() -> execute(value.id()));
-                }
-                catch (RuntimeException rejected) {
-                    running.remove(value.id());
-                }
+        List<CompanionRequest> pending = store.pending(128).stream().sorted(Comparator.comparingLong(CompanionRequest::acceptedAt)).toList();
+        // Home answers to one card run one at a time, in the order they came, so an Undo never overtakes the answer it takes back. An Undo
+        // that arrives while its answer still waits takes it back here, before it runs.
+        Set<String> busy = new HashSet<>();
+        for (CompanionRequest value : pending) {
+            if (value.state() != CompanionRequest.State.ACCEPTED || running.contains(value.id())) {
+                home(value).ifPresent(action -> busy.add(action.card()));
             }
+        }
+        Map<String, CompanionRequest> next = new LinkedHashMap<>();
+        for (CompanionRequest value : pending) {
+            if (value.state() != CompanionRequest.State.ACCEPTED || running.contains(value.id())) {
+                continue;
+            }
+            Optional<HomeAction> action = home(value);
+            if (action.isEmpty()) {
+                start(value);
+                continue;
+            }
+            String card = action.orElseThrow().card();
+            if (busy.contains(card)) {
+                continue;
+            }
+            if (!next.containsKey(card)) {
+                next.put(card, value);
+                continue;
+            }
+            CompanionRequest first = next.get(card);
+            HomeAction answer = home(first).orElseThrow();
+            HomeAction undo = action.orElseThrow();
+            if (undo.undo() && !answer.undo() && answer.option().equals(undo.option())) {
+                ledger.settle(first.id(), CompanionRequest.State.REJECTED, "Taken back before the Mac ran it", Optional.empty());
+                ledger.settle(value.id(), CompanionRequest.State.COMPLETED, "Taken back", Optional.of(new CompanionRequest.Result("homeAction", card, Optional.empty())));
+                next.remove(card);
+                busy.add(card);
+            }
+        }
+        next.values().forEach(this::start);
+    }
+
+    private void start(CompanionRequest value)
+    {
+        if (running.size() < 16 && running.add(value.id())) {
+            try {
+                executor.execute(() -> execute(value.id()));
+            }
+            catch (RuntimeException rejected) {
+                running.remove(value.id());
+            }
+        }
+    }
+
+    /** The Home answer a request carries; a request that can't be read runs as any other, and its run settles it. */
+    private Optional<HomeAction> home(CompanionRequest value)
+    {
+        try {
+            return ledger.request(value).operation() instanceof HomeAction action ? Optional.of(action) : Optional.empty();
+        }
+        catch (RuntimeException unreadable) {
+            return Optional.empty();
         }
     }
 
