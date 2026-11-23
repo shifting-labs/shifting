@@ -31,8 +31,8 @@ struct HomeFeedTests {
   @Test func needsYouPutsTheMostUrgentFirst() throws {
     let (store, sync) = try sample(.stressA)
     let home = Feed(store: store, sync: sync, now: now).home(memory: HomeMemory())
-    #expect(home.needs.map { String($0.card.verdict.prefix(24)) } == ["Claude wants to run the ", "Claude wants to delete a", "Should the manifest read",
-                                                                      "The branch is 14 commits", "No output for 47 minutes", "Checks failed: ManifestR"])
+    #expect(home.needs.map { String($0.card.verdict.prefix(24)) } == ["Claude wants to run the ", "Claude wants to delete a", "Should the reader keep r",
+                                                                      "14 commits behind main; ", "No output for 47 minutes", "ManifestReaderIT times o"])
     #expect(home.showsMacNames && home.macs.map(\.name) == ["Studio Mac", "Travel MacBook Pro"])
   }
 

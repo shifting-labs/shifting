@@ -39,7 +39,7 @@ private func approval(verdict: String?) throws -> SnapshotProjection {
   #expect(content.verdict == "Claude wants to run the catalog tests before pushing.")
   #expect(content.command == "./mvnw test -pl :catalog")
   #expect(content.facts == [AlertContent.Fact(icon: "globe", text: "network: repo.example.org", tone: .warn), AlertContent.Fact(icon: "timer", text: "0:45 left", tone: .risk)])
-  #expect(content.option == AlertContent.Option(id: "allowOnce", label: "Allow once", reason: "only this command; asks again next time"))
+  #expect(content.option == AlertContent.Option(id: "allowOnce", label: "Allow once"))
   #expect(content.card == "decision:\(decisionID)")
 }
 

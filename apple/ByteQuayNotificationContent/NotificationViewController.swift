@@ -81,9 +81,6 @@ private struct AlertCard: View {
             }
           }
         }
-        if let reason = content.option?.reason, let label = content.option?.label {
-          Text("\(label): \(reason)").font(.system(size: 13)).foregroundStyle(.secondary)
-        }
       }
     }
     .foregroundStyle(Color(red: 0x1F / 255, green: 0x23 / 255, blue: 0x28 / 255))

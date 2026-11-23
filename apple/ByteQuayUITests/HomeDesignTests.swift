@@ -56,6 +56,19 @@ final class HomeDesignTests: XCTestCase {
     }
   }
 
+  /// The design's two catalog boards: every kind idle, and every kind with Context open.
+  @MainActor
+  func testEveryKindIdleAndWithContextOpen() {
+    for key in ["all", "all-ctx"] {
+      for dark in [false, true] {
+        let app = launch(["--ui-cards", key, "--ui-frozen"], dark: dark)
+        XCTAssertTrue(app.staticTexts["Result · findings"].waitForExistence(timeout: 10) || app.staticTexts["Approval · outside sandbox"].exists, key)
+        capture(app, "catalog-\(key)-\(dark ? "dark" : "light")")
+        app.terminate()
+      }
+    }
+  }
+
   /// At the largest text size, line 1 wraps with the badge and timer whole, options and chips wrap, and nothing scrolls sideways.
   @MainActor
   func testTheLargestTextWrapsWithoutScrollingSideways() {
@@ -76,7 +89,7 @@ final class HomeDesignTests: XCTestCase {
   @MainActor
   func testAnOptionSendsThenShowsItsReceiptAndFolds() {
     let app = launch(["--ui-home", "busy"], dark: false)
-    let allow = app.buttons["Allow once. only this command; asks again next time"]
+    let allow = app.buttons["Allow once"].firstMatch
     XCTAssertTrue(allow.waitForExistence(timeout: 10))
     allow.tap()
     XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Allowed once · ")).firstMatch.waitForExistence(timeout: 5))
@@ -93,14 +106,14 @@ final class HomeDesignTests: XCTestCase {
     XCTAssertTrue(app.buttons["Sending Keep 3"].exists)
     cancel.tap()
     // Back to its options, as before the tap.
-    XCTAssertTrue(app.buttons["Keep 3. matches the other storage plugins"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Keep 3"].waitForExistence(timeout: 5))
     XCTAssertFalse(app.buttons["Sending Keep 3"].exists)
   }
 
   @MainActor
   func testARiskyOptionAsksInlineFirst() {
     let app = launch(["--ui-cards", "n1"], dark: false)
-    let force = app.buttons["Rebase and force-push. cleaner history; rewrites 3 pushed commits"].firstMatch
+    let force = app.buttons["Rebase and force-push"].firstMatch
     XCTAssertTrue(force.waitForExistence(timeout: 10))
     force.tap()
     XCTAssertTrue(app.staticTexts["Force-push rewrites 3 commits on plugin/storage. riley has them checked out."].firstMatch.waitForExistence(timeout: 5))

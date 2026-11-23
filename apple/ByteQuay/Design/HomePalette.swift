@@ -51,8 +51,8 @@ enum Hue: CaseIterable {
 enum HomeInk {
   /// A progress segment not yet done.
   static let segmentOff = BQ.color(0xDDE1E6, 0x3A4049)
-  /// The recommended option's reason, over its ink fill.
-  static let primaryReason = BQ.color(0xC9CFD6, 0x4B525C)
+  /// A card's verdict under its subject's title, a step back from the title's ink.
+  static let verdictUnderTitle = BQ.color(0x424A53, 0xC5CCD5)
   /// The inline confirm's tinted box and its red button.
   static let confirmBox = BQ.color(0xF9E5E6, 0x4D3C43)
   /// The Going on block: a warm "working" tint, its border, a stuck row and its action button's border.

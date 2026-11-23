@@ -15,7 +15,7 @@
   import SwiftUI
 
   /// `--ui-home <board>` draws one of the Assistant Home design's boards on sample data; `--ui-cards <kind>` draws one card kind
-  /// in each of its states, as the design's catalog does. Times read 09:41 like the design's. `--ui-frozen` holds receipts and the
+  /// in each of its states, and `--ui-cards all` (or `all-ctx`) every kind idle (or with Context open), as the design's catalogs do. Times read 09:41 like the design's. `--ui-frozen` holds receipts and the
   /// landing highlight still for screenshots.
   enum HomeFixture {
     static func argument(_ name: String) -> String? {
@@ -74,7 +74,17 @@
       let actions = HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory)
       ScrollView {
         VStack(alignment: .leading, spacing: 12) {
-          if let card = SampleHome.card(key, now: .now) {
+          if key == "all" || key == "all-ctx" {
+            // The design's "Every card kind" boards: each kind idle, or with Context open.
+            ForEach(SampleHome.catalog, id: \.id) { entry in
+              if let card = SampleHome.card(entry.id, now: .now) {
+                Text(entry.label).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.brandText)
+                  .padding(.horizontal, 4).padding(.top, 6)
+                AssistantCard(item: HomeModel.Card(mac: feed.mac(SampleData.studio), card: card, answer: nil, phase: .idle), actions: actions,
+                              contextOpen: key == "all-ctx")
+              }
+            }
+          } else if let card = SampleHome.card(key, now: .now) {
             let mac = feed.mac(SampleData.studio)
             let confirm = card.options.firstIndex { $0.confirm != nil }
             ForEach(Array(states(confirm: confirm).enumerated()), id: \.offset) { index, state in

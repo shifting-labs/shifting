@@ -73,8 +73,8 @@ extension HomeSubject {
   }
 }
 
-/// The decision card: a kind badge with what it is about and how long it can wait, the verdict, the facts that could change the
-/// answer, two or three options with their reasons, and Context, View conversation and Dismiss. After a tap it shows its receipt,
+/// The decision card: a kind badge with what it is about and how long it has waited, the subject's title, the verdict, the facts
+/// that could change the answer, two or three options as labels, and Context, the Mac and Dismiss. After a tap it shows its receipt,
 /// which folds away after 6 s. Home, conversations and the task page all draw these cards with this one view.
 struct AssistantCard: View {
   @Environment(\.dynamicTypeSize) private var typeSize
@@ -107,7 +107,7 @@ struct AssistantCard: View {
 
   var body: some View {
     let highlighted = lit && item.phase == .idle
-    VStack(alignment: .leading, spacing: 12) {
+    VStack(alignment: .leading, spacing: 8) {
       switch item.phase {
       case .idle, .sending: full
       case let .sent(option, at): receipt(.sent(option: option, at: at))
@@ -115,17 +115,17 @@ struct AssistantCard: View {
       case let .failed(option, message): receipt(.failed(option: option, message: message))
       }
     }
-    // The design's 14-point padding inside its 1-point border.
-    .padding(15)
+    // The design's 12-point padding inside its 1-point border; 4 at the bottom, under the footer's 44-point targets.
+    .padding(.top, 13).padding(.horizontal, 13).padding(.bottom, 5)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(highlighted ? HomeInk.highlight : card.kind == .stuck ? HomeInk.stuckCard : BQ.surface, in: RoundedRectangle(cornerRadius: 20))
-    .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(highlighted ? HomeInk.highlightLine : BQ.line, lineWidth: 1) }
+    .background(highlighted ? HomeInk.highlight : card.kind == .stuck ? HomeInk.stuckCard : BQ.surface, in: RoundedRectangle(cornerRadius: 18))
+    .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(highlighted ? HomeInk.highlightLine : BQ.line, lineWidth: 1) }
     .background {
       if highlighted {
-        RoundedRectangle(cornerRadius: 20).stroke(Color(red: 124 / 255, green: 58 / 255, blue: 237 / 255).opacity(0.22), lineWidth: 8)
+        RoundedRectangle(cornerRadius: 18).stroke(Color(red: 124 / 255, green: 58 / 255, blue: 237 / 255).opacity(0.22), lineWidth: 8)
           .shadow(color: Color(red: 124 / 255, green: 58 / 255, blue: 237 / 255).opacity(0.14), radius: 12, y: 8)
       } else {
-        RoundedRectangle(cornerRadius: 20).fill(BQ.surface).shadow(color: .black.opacity(0.05), radius: 1.5, y: 1)
+        RoundedRectangle(cornerRadius: 18).fill(BQ.surface).shadow(color: .black.opacity(0.05), radius: 1.5, y: 1)
       }
     }
     .accessibilityElement(children: .contain)
@@ -160,20 +160,28 @@ struct AssistantCard: View {
   // MARK: The full card
 
   @ViewBuilder private var full: some View {
-    LineOne(spacing: 8, lineSpacing: 6) {
+    LineOne(spacing: 8, lineSpacing: 4, subjectBasis: 60) {
       KindBadge(label: card.kind.label, icon: card.kind.icon, hue: card.kind.hue)
-      SubjectRef(subject: card.subject)
-      if showsMac {
-        HStack(spacing: 4) {
-          DesignIcon("laptop", size: 13)
-          Text(item.mac.name).lineLimit(1)
-        }
-        .bqFont(13, 17, relativeTo: .footnote).foregroundStyle(BQ.fg2)
-      }
+      SubjectLink(subject: card.subject, title: title) { actions.open(card.subject, mac: item.mac) }
       WaitChip(deadline: card.deadline.map { Date(milliseconds: $0) }, since: Date(milliseconds: card.since))
     }
+    .frame(minHeight: 24)
+    if let title {
+      // The title opens what the ref opens; the ref above reads both to VoiceOver.
+      Button { actions.open(card.subject, mac: item.mac) } label: {
+        Text(title)
+          .bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
+          .lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
+          .multilineTextAlignment(.leading)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .contentShape(Rectangle().inset(by: -10))
+      }
+      .buttonStyle(PressedFade())
+      .padding(.top, -1)
+      .accessibilityHidden(true)
+    }
     Text(card.verdict)
-      .bqFont(17, 23, relativeTo: .body).foregroundStyle(BQ.fg)
+      .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(title == nil ? BQ.fg : HomeInk.verdictUnderTitle)
       .lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
       .frame(maxWidth: .infinity, alignment: .leading)
     if card.command != nil || !card.facts.isEmpty {
@@ -192,13 +200,14 @@ struct AssistantCard: View {
     if card.draft != nil {
       DraftField(text: $draft)
     }
-    VStack(spacing: 8) {
+    OptionFlow(spacing: 6, onePerRow: typeSize.isAccessibilitySize) {
       ForEach(Array(card.options.enumerated()), id: \.element.id) { index, option in
         if confirming == option.id, let confirm = option.confirm {
           ConfirmBox(confirm: confirm, cancel: { confirming = nil }) {
             confirming = nil
             send(option)
           }
+          .layoutValue(key: OptionFlow.FullRow.self, value: true)
         } else {
           OptionButton(option: option, primary: index == 0, phase: item.phase) { tap(option) }
         }
@@ -206,8 +215,14 @@ struct AssistantCard: View {
     }
     footer
     if contextOpen, !isSending {
-      ContextBox(lines: card.context, ownWords: card.kind == .question ? ownWordsField : nil)
+      ContextBox(lines: card.context, ownWords: card.kind == .question ? ownWordsField : nil,
+                 conversation: card.taskID.map { task in { actions.openTask(task, mac: item.mac) } })
     }
+  }
+
+  /// A pull request's or issue's title; a task's ref already is its title.
+  private var title: String? {
+    card.subject.kind == .task ? nil : card.subject.title.flatMap { $0.isEmpty ? nil : $0 }
   }
 
   private var isSending: Bool {
@@ -217,29 +232,37 @@ struct AssistantCard: View {
     return false
   }
 
-  /// One line when it fits; at large text sizes the buttons wrap, as the design's wrapping row does.
+  /// Context when the card has some, else View conversation; the Mac when 2 or more are paired; then Dismiss, or Cancel while an
+  /// answer sends. At large text sizes the buttons wrap, as the design's wrapping row does.
   private var footer: some View {
     ViewThatFits(in: .horizontal) {
       HStack(spacing: 2) { footerButtons(spaced: true) }
       FlowRow(spacing: 2, lineSpacing: 0) { footerButtons(spaced: false) }
     }
-    .padding(.horizontal, -8).padding(.top, -6).padding(.bottom, -8)
+    .padding(.horizontal, -6)
+  }
+
+  private var hasContext: Bool {
+    !card.context.isEmpty || card.kind == .question
   }
 
   @ViewBuilder private func footerButtons(spaced: Bool) -> some View {
-    if !card.context.isEmpty || card.kind == .question {
-      Button { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) { contextOpen.toggle() } } label: {
-        HStack(spacing: 4) {
-          Text("Context")
-          DesignIcon("chevron-down", size: 15).rotationEffect(.degrees(contextOpen ? 180 : 0))
-        }
-        .footerButton()
+    if hasContext {
+      ContextPill(open: contextOpen) { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) { contextOpen.toggle() } }
+    } else if let task = card.taskID {
+      Button { actions.openTask(task, mac: item.mac) } label: {
+        Text("View conversation").bqFont(14, 18, relativeTo: .subheadline).foregroundStyle(BQ.fg2).footerTarget()
       }
       .buttonStyle(.plain)
-      .accessibilityValue(contextOpen ? String(localized: "Expanded") : String(localized: "Collapsed"))
     }
-    if let task = card.taskID {
-      Button { actions.openTask(task, mac: item.mac) } label: { Text("View conversation").footerButton() }.buttonStyle(.plain)
+    if showsMac {
+      HStack(spacing: 4) {
+        DesignIcon("laptop", size: 13)
+        Text(item.mac.name).lineLimit(1).truncationMode(.tail)
+      }
+      .bqFont(13, 17, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+      .padding(.horizontal, 4)
+      .layoutPriority(-1)
     }
     if spaced {
       Spacer(minLength: 0)
@@ -247,14 +270,14 @@ struct AssistantCard: View {
     if case let .sending(sending) = item.phase {
       // While an answer waits for its Mac, the dismiss's place takes it back.
       let label = card.options.first { $0.id == sending }?.label ?? card.dismiss.label
-      Button { cancel() } label: { Text("Cancel").footerButton() }
+      Button { cancel() } label: { Text("Cancel").bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).footerTarget() }
         .buttonStyle(.plain)
         .opacity(cancelling ? 0.4 : 1)
         .allowsHitTesting(!cancelling)
         .accessibilityLabel(String(localized: "Cancel \(label)"))
     } else {
       Button { actions.send(card: card.id, option: card.dismiss.id, mac: item.mac) } label: {
-        Text(card.dismiss.label).footerButton()
+        Text(card.dismiss.label).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).footerTarget()
       }
       .buttonStyle(.plain)
     }
@@ -335,19 +358,26 @@ extension OutboxEntry {
 }
 
 private extension View {
-  func footerButton() -> some View {
-    bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
-      .padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
+  /// A footer button's 44-point target around its words.
+  func footerTarget() -> some View {
+    padding(.horizontal, 6).frame(minHeight: 44).contentShape(Rectangle())
   }
 }
 
-/// The first line, laid out as the design's wrapping flex row: the subject starts at 80 points, the badge, Mac and timer at their
-/// own width; whatever doesn't fit on a line moves to the next, then the subject grows to fill its line and ends in an ellipsis.
-/// The badge and timer never shrink.
+/// A link's pressed look: 55% opacity, no underline, chevron or box.
+struct PressedFade: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label.opacity(configuration.isPressed ? 0.55 : 1)
+  }
+}
+
+/// The first line, laid out as the design's wrapping flex row: the subject starts at `subjectBasis` points, the badge, Mac and
+/// timer at their own width; whatever doesn't fit on a line moves to the next, then the subject grows to fill its line and ends in
+/// an ellipsis. The badge and timer never shrink.
 struct LineOne: Layout {
   var spacing: CGFloat
   var lineSpacing: CGFloat
-  static let subjectBasis: CGFloat = 80
+  var subjectBasis: CGFloat = 80
 
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
     let width = proposal.width ?? 10000
@@ -364,7 +394,7 @@ struct LineOne: Layout {
   /// The second subview is the subject.
   private func arrange(width: CGFloat, subviews: Subviews) -> [CGRect] {
     let basis = subviews.indices.map { index in
-      index == 1 ? Self.subjectBasis : min(subviews[index].sizeThatFits(.unspecified).width, width)
+      index == 1 ? subjectBasis : min(subviews[index].sizeThatFits(.unspecified).width, width)
     }
     var lines: [[Int]] = []
     var used: CGFloat = 0
@@ -430,6 +460,64 @@ struct SubjectRef: View {
   }
 }
 
+/// A card's link to what it is about: the state icon and the ref, the card's only accent text. It and the title open the subject,
+/// and VoiceOver reads them as one. The number is never cut: a long ref drops its owner, then shortens the repository in the middle.
+struct SubjectLink: View {
+  let subject: HomeSubject
+  let title: String?
+  let open: () -> Void
+
+  var body: some View {
+    let look = subject.look
+    Button(action: open) {
+      HStack(spacing: 5) {
+        DesignIcon(look.icon, size: 15).foregroundStyle(look.hue.color)
+        if subject.kind == .task {
+          Text(subject.ref).lineLimit(1).truncationMode(.tail)
+        } else {
+          ViewThatFits(in: .horizontal) {
+            ForEach(Self.fits(subject.ref), id: \.self) { Text($0).lineLimit(1).fixedSize() }
+            // At the largest text sizes even the number alone can be wider than the card.
+            Text(Self.fits(subject.ref).last ?? subject.ref).lineLimit(1)
+          }
+        }
+      }
+      .bqFont(14, 19, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.brandText)
+      .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(PressedFade())
+    .padding(.vertical, -10)
+    .accessibilityLabel(label)
+  }
+
+  private var label: String {
+    let what = switch subject.kind {
+    case .pullRequest: String(localized: "pull request")
+    case .issue: String(localized: "issue")
+    case .task: String(localized: "task")
+    }
+    return String(localized: "Open \(what) \(subject.ref)") + (title.map { ", \($0)" } ?? "")
+  }
+
+  /// The ref, then shorter forms that keep its number: owner/repository#12350 → repository#12350 → repos…tory#12350, one
+  /// letter fewer each time, then the number alone.
+  static func fits(_ ref: String) -> [String] {
+    guard let hash = ref.lastIndex(of: "#") else { return [ref] }
+    let number = String(ref[hash...])
+    let path = String(ref[..<hash])
+    let repository = path.split(separator: "/").last.map(String.init) ?? path
+    var forms = [ref]
+    if repository != path {
+      forms.append(repository + number)
+    }
+    for kept in stride(from: repository.count - 1, through: 2, by: -1) {
+      forms.append(String(repository.prefix((kept + 1) / 2)) + "…" + String(repository.suffix(kept / 2)) + number)
+    }
+    return forms + [number]
+  }
+}
+
 /// "0:45 left" while an answer has a deadline, amber, then red under a minute; otherwise how long it has waited, plain.
 struct WaitChip: View {
   @Environment(HomeMemory.self) private var memory
@@ -472,11 +560,11 @@ struct CommandBox: View {
   var body: some View {
     Button { open.toggle() } label: {
       (Text(verbatim: "›_ ").foregroundStyle(BQ.fg2) + Text(command).foregroundStyle(BQ.fg))
-        .bqFont(13.5, 19, mono: true, relativeTo: .footnote)
+        .bqFont(13, 18, mono: true, relativeTo: .footnote)
         .lineLimit(open ? nil : 2)
         .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 11).padding(.vertical, 9)
+        .padding(.horizontal, 11).padding(.vertical, 7)
         .frame(minHeight: 44)
         .background(BQ.raised, in: RoundedRectangle(cornerRadius: 10))
         .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(BQ.line, lineWidth: 1) }
@@ -502,17 +590,17 @@ struct FactChip: View {
     case .neutral: nil
     }
     HStack(alignment: .firstTextBaseline, spacing: 5) {
-      DesignIcon(DesignIcon.bundled(fact.icon), size: 14).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
-      Text(fact.text).bqFont(13.5, 18, mono: fact.mono, relativeTo: .footnote)
+      DesignIcon(DesignIcon.bundled(fact.icon), size: 13).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
+      Text(fact.text).bqFont(13, 18, mono: fact.mono, relativeTo: .footnote)
     }
     .foregroundStyle(hue?.color ?? BQ.fg)
-    .padding(.horizontal, 10).padding(.vertical, 4)
-    .frame(minHeight: 28)
-    .background(hue?.tint(0.17) ?? BQ.pill, in: RoundedRectangle(cornerRadius: 14))
+    .padding(.horizontal, 9).padding(.vertical, 3)
+    .frame(minHeight: 26)
+    .background(hue?.tint(0.17) ?? BQ.pill, in: RoundedRectangle(cornerRadius: 13))
   }
 }
 
-/// An option: its label and the reason under it. The first is the recommendation, in ink; one that deletes, force-pushes or merges
+/// An option: its label, saying what it does. The first is the recommendation, in ink; one that deletes, force-pushes or merges
 /// has a red label and asks first. While one sends, it spins and the others fade.
 struct OptionButton: View {
   let option: HomeOption
@@ -528,33 +616,82 @@ struct OptionButton: View {
       false
     }
     Button(action: tap) {
-      VStack(alignment: .leading, spacing: 2) {
-        HStack(spacing: 8) {
-          if sending {
-            Spinner(size: 17, icon: "loader-circle")
-          }
-          Text(sending ? String(localized: "Sending") : option.label)
+      HStack(spacing: 6) {
+        if sending {
+          Spinner(size: 17, icon: "loader-circle")
         }
-        .bqFont(16, 21, weight: .medium, relativeTo: .callout)
-        .foregroundStyle(primary ? BQ.inverse : option.confirm != nil ? Hue.red.color : BQ.fg)
-        if let reason = option.reason, !sending {
-          Text(reason).bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(primary ? HomeInk.primaryReason : BQ.fg2)
-        }
+        Text(sending ? String(localized: "Sending") : option.label)
       }
-      .multilineTextAlignment(.leading)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(.horizontal, 15).padding(.vertical, 10)
-      .frame(minHeight: 52)
-      .background(primary ? BQ.fg : .clear, in: RoundedRectangle(cornerRadius: 14))
-      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(primary ? .clear : BQ.line, lineWidth: 1) }
-      .contentShape(RoundedRectangle(cornerRadius: 14))
+      .bqFont(15, 20, weight: .medium, relativeTo: .subheadline)
+      .foregroundStyle(primary ? BQ.inverse : option.confirm != nil ? Hue.red.color : BQ.fg)
+      .multilineTextAlignment(.center)
+      // The design's 6 × 14 padding inside its 1-point border.
+      .padding(.horizontal, 15).padding(.vertical, 7)
+      .frame(maxWidth: .infinity, minHeight: 44, maxHeight: .infinity)
+      .background(primary ? BQ.fg : .clear, in: RoundedRectangle(cornerRadius: 12))
+      .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(primary ? .clear : BQ.line, lineWidth: 1) }
+      .contentShape(RoundedRectangle(cornerRadius: 12))
     }
     .buttonStyle(.plain)
     .opacity(busy && !sending ? 0.4 : 1)
     .animation(.easeOut(duration: 0.16), value: busy)
     // Not `disabled`, which would also dim the option that is sending.
     .allowsHitTesting(!busy)
-    .accessibilityLabel(sending ? String(localized: "Sending \(option.label)") : option.reason.map { "\(option.label). \($0)" } ?? option.label)
+    .accessibilityLabel(sending ? String(localized: "Sending \(option.label)") : option.label)
+  }
+}
+
+/// The options as the design's wrapping row: each at its own width, a line broken where the next doesn't fit, then every option on
+/// a line grows by an equal share of what's left and takes the line's height, so short ones sit side by side and fill the card. A
+/// confirm box takes a line of its own, and at accessibility sizes every option does.
+struct OptionFlow: Layout {
+  struct FullRow: LayoutValueKey {
+    static let defaultValue = false
+  }
+
+  var spacing: CGFloat
+  var onePerRow: Bool
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+    let width = proposal.width ?? 10000
+    return CGSize(width: width, height: arrange(width: width, subviews: subviews).map(\.maxY).max() ?? 0)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+    for (index, frame) in arrange(width: proposal.width ?? bounds.width, subviews: subviews).enumerated() {
+      subviews[index].place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(frame.size))
+    }
+  }
+
+  private func arrange(width: CGFloat, subviews: Subviews) -> [CGRect] {
+    let natural = subviews.map { min($0.sizeThatFits(.unspecified).width, width) }
+    let alone = subviews.map { onePerRow || $0[FullRow.self] }
+    var lines: [[Int]] = []
+    var used: CGFloat = 0
+    for index in subviews.indices {
+      if let last = lines.last?.last, !alone[index], !alone[last], used + spacing + natural[index] <= width {
+        lines[lines.count - 1].append(index)
+        used += spacing + natural[index]
+      } else {
+        lines.append([index])
+        used = natural[index]
+      }
+    }
+    var frames = Array(repeating: CGRect.zero, count: subviews.count)
+    var y: CGFloat = 0
+    for line in lines {
+      let taken = line.reduce(0) { $0 + natural[$1] } + spacing * CGFloat(line.count - 1)
+      let share = max(0, width - taken) / CGFloat(line.count)
+      let widths = line.map { natural[$0] + share }
+      let height = zip(line, widths).map { subviews[$0].sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }.max() ?? 0
+      var x: CGFloat = 0
+      for (position, index) in line.enumerated() {
+        frames[index] = CGRect(x: x, y: y, width: widths[position], height: height)
+        x += widths[position] + spacing
+      }
+      y += height + spacing
+    }
+    return frames
   }
 }
 
@@ -565,23 +702,26 @@ struct ConfirmBox: View {
   let confirmed: () -> Void
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
+    VStack(alignment: .leading, spacing: 8) {
       Text(confirm.question).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg)
         .frame(maxWidth: .infinity, alignment: .leading)
-      HStack(spacing: 8) {
+      HStack(spacing: 6) {
         Button(action: cancel) {
           Text("Cancel").frame(maxWidth: .infinity, minHeight: 44)
-            .background(BQ.surface, in: Capsule()).overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }.contentShape(Capsule())
+            .background(BQ.surface, in: RoundedRectangle(cornerRadius: 12))
+            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(BQ.line, lineWidth: 1) }
+            .contentShape(RoundedRectangle(cornerRadius: 12))
         }
         Button(action: confirmed) {
-          Text(confirm.button).foregroundStyle(BQ.inverse).frame(maxWidth: .infinity, minHeight: 44).background(Hue.red.color, in: Capsule()).contentShape(Capsule())
+          Text(confirm.button).foregroundStyle(BQ.inverse).frame(maxWidth: .infinity, minHeight: 44)
+            .background(Hue.red.color, in: RoundedRectangle(cornerRadius: 12)).contentShape(RoundedRectangle(cornerRadius: 12))
         }
       }
       .buttonStyle(.plain)
       .bqFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg)
     }
-    .padding(12)
-    .background(HomeInk.confirmBox, in: RoundedRectangle(cornerRadius: 14))
+    .padding(10)
+    .background(HomeInk.confirmBox, in: RoundedRectangle(cornerRadius: 12))
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Confirm \(confirm.button)")
   }
@@ -592,16 +732,16 @@ struct DraftField: View {
   @Binding var text: String
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(alignment: .leading, spacing: 4) {
       HStack(spacing: 5) {
         DesignIcon("pencil-line", size: 13)
         Text("Draft reply")
       }
       .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
       TextField("Draft reply", text: $text, axis: .vertical)
-        .bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
-        .padding(.horizontal, 13).padding(.vertical, 11)
-        .frame(minHeight: 66, alignment: .topLeading)
+        .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .frame(minHeight: 44, alignment: .topLeading)
         .background(BQ.raised, in: RoundedRectangle(cornerRadius: 12))
         .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(BQ.line, lineWidth: 1) }
         .accessibilityLabel("Draft reply")
@@ -609,13 +749,38 @@ struct DraftField: View {
   }
 }
 
-/// The assistant's explanation, opened in place: a few lines that scroll inside after 132 points of text.
+/// The Context control: a filled 30-point pill (info · Context · chevron) in a 44-point target, so it reads as a control; open, it
+/// takes the accent tint and its chevron turns up.
+struct ContextPill: View {
+  let open: Bool
+  let toggle: () -> Void
+
+  var body: some View {
+    Button(action: toggle) {
+      HStack(spacing: 5) {
+        DesignIcon("info", size: 14)
+        Text("Context")
+        DesignIcon("chevron-down", size: 14).rotationEffect(.degrees(open ? 180 : 0))
+      }
+      .bqFont(14, 18, weight: .medium, relativeTo: .subheadline).foregroundStyle(open ? BQ.brandText : BQ.fg)
+      .padding(.leading, 8).padding(.trailing, 9).frame(minHeight: 30)
+      .background(open ? Hue.accent.tint(0.16) : BQ.pill, in: Capsule())
+      .padding(.horizontal, 6).frame(minHeight: 44).contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
+  }
+}
+
+/// The assistant's explanation, opened in place under the footer: lines that scroll inside after 120 points, then View
+/// conversation when the card has one.
 struct ContextBox: View {
   let lines: [String]
   var ownWords: AnyView?
+  var conversation: (() -> Void)?
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(alignment: .leading, spacing: 4) {
       if !lines.isEmpty {
         ScrollView {
           VStack(alignment: .leading, spacing: 6) {
@@ -623,18 +788,29 @@ struct ContextBox: View {
               Text(line).frame(maxWidth: .infinity, alignment: .leading)
             }
           }
-          .bqFont(15, 21, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+          .bqFont(14, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg)
         }
-        // The design caps the content at 132 inside its padding (CSS content-box).
-        .frame(maxHeight: 132)
+        .frame(maxHeight: 120)
         .fixedSize(horizontal: false, vertical: true)
       }
       ownWords
+      if let conversation {
+        Button(action: conversation) {
+          HStack(spacing: 4) {
+            Text("View conversation")
+            DesignIcon("chevron-right", size: 14)
+          }
+          .bqFont(14, 18, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.brandText)
+          .padding(.horizontal, 4).frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, -4)
+      }
     }
-    .padding(.horizontal, 12).padding(.vertical, 10)
+    .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, conversation == nil ? 8 : 0)
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(BQ.raised, in: RoundedRectangle(cornerRadius: 12))
-    .padding(.top, -4)
+    .padding(.top, -6).padding(.bottom, 8)
   }
 }
 
@@ -716,7 +892,7 @@ struct ReceiptRow: View {
       }
     }
     .frame(minHeight: 44)
-    .padding(.vertical, -4)
+    .padding(.top, -4).padding(.bottom, 4)
     .accessibilityElement(children: .contain)
   }
 }

@@ -345,14 +345,14 @@ extension Feed {
   /// A pending decision as a card, from the Mac's signed snapshot alone: enough to answer it before its Home read arrives.
   static func card(_ decision: Decision) -> HomeCard {
     let agent = decision.task?.agent ?? "The agent"
-    let subject = HomeSubject(kind: .task, state: .waiting, ref: decision.task?.title ?? decision.entry.title, workspaceID: decision.entry.workspaceID,
+    let subject = HomeSubject(kind: .task, state: .waiting, ref: decision.task?.title ?? decision.entry.title, title: nil, workspaceID: decision.entry.workspaceID,
                               number: nil, taskID: decision.entry.taskID, workItemID: nil)
     let id = "decision:\(decision.id.lowercased())"
     if let question = decision.question {
       return HomeCard(id: id, kind: .question, subject: subject, taskID: decision.entry.taskID, deadline: decision.entry.deadline,
                       since: decision.entry.occurredAt, verdict: question.text, command: nil, facts: [],
                       options: question.options.prefix(3).enumerated().map { index, label in
-                        HomeOption(id: "choice.\(index)", label: label, reason: nil, done: String(localized: "Answered: \(label)"), confirm: nil, undoable: false, opens: false)
+                        HomeOption(id: "choice.\(index)", label: label, done: String(localized: "Answered: \(label)"), confirm: nil, undoable: false, opens: false)
                       }, context: [], draft: nil, dismiss: dismiss)
     }
     let approval = decision.approval
@@ -363,13 +363,13 @@ extension Feed {
     return HomeCard(id: id, kind: .approval, subject: subject, taskID: decision.entry.taskID, deadline: decision.entry.deadline, since: decision.entry.occurredAt,
                     verdict: approval?.command == nil ? decision.title : String(localized: "\(agent) wants to run a command."), command: approval?.command, facts: facts,
                     options: [
-                      HomeOption(id: "allowOnce", label: String(localized: "Allow once"), reason: String(localized: "only this command; asks again next time"),
+                      HomeOption(id: "allowOnce", label: String(localized: "Allow once"),
                                  done: String(localized: "Allowed once"), confirm: nil, undoable: false, opens: false),
-                      HomeOption(id: "deny", label: String(localized: "Deny"), reason: String(localized: "\(agent) looks for another way"),
+                      HomeOption(id: "deny", label: String(localized: "Deny"),
                                  done: String(localized: "Denied"), confirm: nil, undoable: false, opens: false),
                     ], context: [], draft: nil, dismiss: dismiss)
   }
 
-  private static let dismiss = HomeOption(id: "dismiss", label: String(localized: "Dismiss"), reason: nil, done: String(localized: "Dismissed"), confirm: nil,
+  private static let dismiss = HomeOption(id: "dismiss", label: String(localized: "Dismiss"), done: String(localized: "Dismissed"), confirm: nil,
                                           undoable: true, opens: false)
 }

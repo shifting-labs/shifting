@@ -56,6 +56,8 @@ struct HomeSubject: Decodable, Hashable, Sendable {
   let kind: Kind
   let state: State
   let ref: String
+  /// A pull request's or issue's title; a task's ref already is its title.
+  let title: String?
   let workspaceID: String?
   let number: Int?
   let taskID: String?
@@ -63,6 +65,7 @@ struct HomeSubject: Decodable, Hashable, Sendable {
 
   func validate() throws {
     try ReadBounds.text(ref, 512)
+    try ReadBounds.text(title ?? "", 2000)
     if let workspaceID {
       try ReadBounds.id(workspaceID)
     }
@@ -99,7 +102,6 @@ struct HomeOption: Decodable, Hashable, Sendable {
 
   let id: String
   let label: String
-  let reason: String?
   /// The receipt's words once done, such as "Allowed once".
   let done: String
   /// Asked inline before a delete, force-push or merge runs.
@@ -112,7 +114,6 @@ struct HomeOption: Decodable, Hashable, Sendable {
   func validate() throws {
     guard id.range(of: "^[A-Za-z0-9_.:-]{1,64}$", options: .regularExpression) != nil else { throw PairingError.invalidData }
     try ReadBounds.text(label, 200)
-    try ReadBounds.text(reason ?? "", 300)
     try ReadBounds.text(done, 200)
     try ReadBounds.text(confirm?.question ?? "", 600)
     try ReadBounds.text(confirm?.button ?? "", 80)

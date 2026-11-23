@@ -27,7 +27,6 @@ public struct AlertContent: Codable, Equatable, Sendable {
   public struct Option: Codable, Equatable, Sendable {
     public let id: String
     public let label: String
-    public let reason: String?
   }
 
   /// Where the notification service leaves the content for the long-press view and the app.
@@ -63,12 +62,12 @@ public struct AlertContent: Codable, Equatable, Sendable {
     let card = "decision:\(entry.id)"
     if let question = entry.question {
       return AlertContent(verdict: entry.verdict ?? question.text, command: nil, facts: facts,
-                          option: question.options.first.map { Option(id: "choice.0", label: $0, reason: nil) }, card: card)
+                          option: question.options.first.map { Option(id: "choice.0", label: $0) }, card: card)
     }
     let agent = snapshot.tasks.first { $0.id.lowercased() == entry.taskID }?.agent ?? "The agent"
     return AlertContent(verdict: entry.verdict ?? (entry.approval?.command == nil ? entry.title : "\(agent) wants to run a command."),
                         command: entry.approval?.command, facts: facts,
-                        option: Option(id: "allowOnce", label: "Allow once", reason: "only this command; asks again next time"), card: card)
+                        option: Option(id: "allowOnce", label: "Allow once"), card: card)
   }
 }
 
