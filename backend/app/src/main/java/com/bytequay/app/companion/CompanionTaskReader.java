@@ -82,10 +82,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
@@ -145,11 +143,8 @@ public class CompanionTaskReader
 
     public Detail detail(String workspaceId, String taskId)
     {
-        checkArgument(identity(workspaceId), "Invalid workspace ID");
-        catalog.watchedWorkspace(workspaceId);
-        TaskId id = TaskId.valueOf(CompanionRequestContract.uuid(taskId));
-        AgentTask task = tasks.find(id).filter(value -> value.workspaceId().filter(workspaceId::equals).isPresent())
-                .orElseThrow(() -> new CompanionReadUnavailable(HttpStatus.NOT_FOUND, "Task was not found in this workspace"));
+        AgentTask task = task(workspaceId, taskId);
+        TaskId id = task.id();
         Optional<AgentTurn> active = turns.findActive(id).filter(turn -> turn.taskId().equals(id) && turn.state().active());
         // To the phone, interactive means it takes follow-ups: an open review does, through its Reviewer composer.
         boolean openReview = CompanionTaskInput.openReview(reviews, task).isPresent();
@@ -248,6 +243,16 @@ public class CompanionTaskReader
         }
     }
 
+    /** A task of a watched workspace, as the phone may read it. */
+    AgentTask task(String workspaceId, String taskId)
+    {
+        checkArgument(identity(workspaceId), "Invalid workspace ID");
+        catalog.watchedWorkspace(workspaceId);
+        TaskId id = TaskId.valueOf(CompanionRequestContract.uuid(taskId));
+        return tasks.find(id).filter(value -> value.workspaceId().filter(workspaceId::equals).isPresent())
+                .orElseThrow(() -> new CompanionReadUnavailable(HttpStatus.NOT_FOUND, "Task was not found in this workspace"));
+    }
+
     /**
      * The pull requests the Mac's task panel switcher lists, in its order, read from stored rows only. The list is a convenience; a read that
      * fails leaves it out rather than the task.
@@ -321,8 +326,8 @@ public class CompanionTaskReader
     private record Steps(List<ActivityStep> newest, int count) {}
 
     /**
-     * The turn's own steps in the newest page of its log, newest first, each named once by its first event and given its latest
-     * state, as a task card's step line names it: what it read, searched, edited or ran.
+     * The turn's own steps in the newest page of its log, newest first, as a task card's step line names them: what it read,
+     * searched, edited or ran.
      */
     private Steps steps(AgentTurn turn)
     {
@@ -334,73 +339,26 @@ public class CompanionTaskReader
             // The steps are a convenience; a damaged log leaves them out rather than the task.
             return new Steps(ImmutableList.of(), 0);
         }
-        Map<String, ActivityStep> byItem = new LinkedHashMap<>();
-        for (AgentEventEnvelope event : events) {
-            if (event.turnId().filter(turn.id()::equals).isEmpty() || event.source().parentProviderThreadId().isPresent()) {
-                continue;
-            }
-            String item = event.source().providerThreadId().orElse("") + "\n" + event.source().providerItemId().orElse(event.eventId().toString());
-            step(event).ifPresent(step -> byItem.merge(item, step, (first, later) -> new ActivityStep(first.kind(), first.target(), later.state(), first.at())));
-        }
-        List<ActivityStep> all = ImmutableList.copyOf(byItem.values()).reverse();
+        List<ActivityStep> all = CompanionTaskSteps.of(events, turn.id()).stream().map(CompanionTaskSteps.Found::step)
+                .filter(step -> !step.kind().equals("retry")).map(CompanionTaskReader::activity).collect(toImmutableList()).reverse();
         return new Steps(all.stream().limit(8).collect(toImmutableList()), all.size());
     }
 
-    private static Optional<ActivityStep> step(AgentEventEnvelope event)
+    /** A step in the task read's older terms, which phones decode strictly. */
+    private static ActivityStep activity(CompanionTaskTurnContract.Step step)
     {
-        long at = event.occurredAt().toEpochMilli();
-        return switch (event.payload()) {
-            case AgentEventPayload.CommandActivity command -> Optional.of(command(command, at));
-            case AgentEventPayload.FileActivity file -> Optional.of(new ActivityStep(switch (file.change()) {
-                case ADDED -> "add";
-                case MODIFIED -> "edit";
-                case DELETED -> "delete";
-                case RENAMED -> "rename";
-            }, target(file.relativePath()), state(file.state()), at));
-            case AgentEventPayload.ToolActivity tool when !AgentEventPayload.CONTEXT_COMPACTION.equals(tool.name()) -> Optional.of(new ActivityStep(switch (tool.name()) {
-                case "Read" -> "read";
-                case "Grep", "Web search", "WebSearch", "WebFetch" -> "search";
-                case "Glob" -> "list";
-                default -> "tool";
-            }, target(tool.summary().isBlank() ? tool.name() : tool.summary()), state(tool.state()), at));
-            default -> Optional.empty();
+        String kind = switch (step.kind()) {
+            case "create" -> "add";
+            case "fetch" -> "search";
+            case "subagent" -> "tool";
+            default -> step.kind();
         };
-    }
-
-    /** A command named as the desktop names it: what it parsed as reading, listing or searching, else its own label or command line. */
-    private static ActivityStep command(AgentEventPayload.CommandActivity command, long at)
-    {
-        String state = state(command.state());
-        Optional<AgentEventPayload.CommandAction> parsed = command.description().isPresent() ? Optional.empty()
-                : command.actions().stream().filter(action -> action.kind() != AgentEventPayload.CommandActionKind.OTHER).findFirst();
-        if (parsed.isPresent()) {
-            AgentEventPayload.CommandAction action = parsed.orElseThrow();
-            return switch (action.kind()) {
-                case READ -> new ActivityStep("read", target(action.name().or(action::path).orElse("file")), state, at);
-                case LIST_FILES -> new ActivityStep("list", target(action.name().or(action::path).orElse("files")), state, at);
-                case SEARCH -> new ActivityStep("search", target(action.query().or(action::name).orElse("files") + action.path().map(path -> " in " + path).orElse("")), state, at);
-                case OTHER -> throw new IllegalStateException("A parsed action is never OTHER");
-            };
-        }
-        List<String> argv = command.argv();
-        // A login shell's command line is the command inside it.
-        String line = argv.size() == 3 && argv.get(0).matches("\\S*/(ba|z)?sh") && argv.get(1).matches("-l?c") ? argv.get(2) : String.join(" ", argv);
-        return new ActivityStep("run", target(command.description().orElse(line.isBlank() ? "command" : line)), state, at);
-    }
-
-    private static String target(String value)
-    {
-        String line = value.strip().lines().findFirst().orElse("");
-        return text(line.isEmpty() ? "…" : line, 300);
-    }
-
-    private static String state(AgentEventPayload.ActivityState state)
-    {
-        return switch (state) {
-            case STARTED, PROGRESS -> "running";
-            case COMPLETED -> "done";
-            case FAILED -> "failed";
+        String state = switch (step.state()) {
+            case "waiting" -> "running";
+            case "rejected" -> "failed";
+            default -> step.state();
         };
+        return new ActivityStep(kind, step.target(), state, step.at());
     }
 
     private Optional<OriginalRequest> originalRequest(TaskId taskId)
