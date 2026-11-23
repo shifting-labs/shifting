@@ -447,7 +447,8 @@ class TestCompanionHomeReader
 
         Home home = reader.home();
         Card review = home.cards().getFirst();
-        assertThat(review.kind()).isEqualTo("review");
+        // A re-review has its own kind, so the phone badges it Re-review.
+        assertThat(review.kind()).isEqualTo("rereview");
         assertThat(review.subject().title()).contains("Reader");
         assertThat(review.options()).extracting(Option::id).containsExactly("review", "tomorrow");
         assertThat(review.options()).allSatisfy(option -> assertThat(option.opens()).isFalse());

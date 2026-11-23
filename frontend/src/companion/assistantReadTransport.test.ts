@@ -48,6 +48,11 @@ it('routes Home through one fixed read and strips what an option does and future
   expect(JSON.parse(Buffer.from(encoded, 'base64').toString())).toEqual(home);
 });
 
+it('passes a re-review card through', () => {
+  const rereview = { ...home, cards: [{ ...card, kind: 'rereview' }] };
+  expect(JSON.parse(Buffer.from(readProjection({ kind: 'assistantHome' }, rereview), 'base64').toString())).toEqual(rereview);
+});
+
 it('rejects excessive cards, unknown kinds and tones, unsafe option ids and over-long text', () => {
   for (const patch of [{ cards: Array(25).fill(card) }, { picks: Array(13).fill(home.picks[0]) }, { rows: Array(21).fill(home.rows[0]) },
     { cards: [{ ...card, kind: 'guess' }] }, { cards: [{ ...card, facts: [{ ...card.facts[0], tone: 'loud' }] }] },

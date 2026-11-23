@@ -895,7 +895,7 @@ public class CompanionHomeReader
         AgendaTarget target = item.target();
         boolean pull = target.kind() == AgendaTarget.Kind.PULL && target.workspaceId().isPresent();
         Optional<EventRead.Action> reply = read.actions().stream().filter(action -> action.kind() == EventRead.Action.Kind.REPLY).findFirst();
-        String kind = item.action().equals("review") || item.action().equals("re_review") ? "review" : reply.isPresent() ? "reply" : "mention";
+        String kind = item.action().equals("re_review") ? "rereview" : item.action().equals("review") ? "review" : reply.isPresent() ? "reply" : "mention";
         List<Option> options = new ArrayList<>();
         for (EventRead.Action action : read.actions()) {
             Optional<Option> option = switch (action.kind()) {
@@ -922,7 +922,7 @@ public class CompanionHomeReader
                 Optional.of(new Mark(ImmutableList.of(item.ref()), Optional.of(AgendaDay.Mark.TOMORROW)))));
         // How long it has waited shows once, on line 1; the facts are what could change the answer.
         // Only a review's chips change the answer; a reply or a mention has none, as the design draws them.
-        List<Fact> facts = target.kind() == AgendaTarget.Kind.PULL && kind.equals("review") ? reviewFacts(item) : ImmutableList.of();
+        List<Fact> facts = target.kind() == AgendaTarget.Kind.PULL && (kind.equals("review") || kind.equals("rereview")) ? reviewFacts(item) : ImmutableList.of();
         Subject subject = subject(item);
         return card(id, kind, subject, subject.taskId(), Optional.empty(), item.at().orElse(listed), read.happening(), Optional.empty(), facts, shown,
                 ImmutableList.of(read.why()), reply.flatMap(EventRead.Action::text).filter(_ -> pull), gotIt(id), Optional.empty());

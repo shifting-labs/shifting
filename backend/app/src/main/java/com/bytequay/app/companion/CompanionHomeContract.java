@@ -52,7 +52,8 @@ public final class CompanionHomeContract
     /**
      * One card: a decision or ask that needs the user, or delivered work with a next step.
      *
-     * @param kind approval, question, needs, failed, stuck, review, reply, mention or delivered
+     * @param kind approval, question, needs, failed, stuck, review, rereview, reply, mention or delivered; a phone leaves out a card whose kind
+     *     it doesn't know
      * @param since how long it has waited
      * @param options the recommended one first
      * @param dismiss Dismiss or Got it, with what it does on the Mac
