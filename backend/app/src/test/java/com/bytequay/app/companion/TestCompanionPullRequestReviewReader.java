@@ -23,6 +23,7 @@ import com.bytequay.core.hosting.HostingPullRequestSnapshot;
 import com.bytequay.core.hosting.WorkspaceHostingBinding;
 import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
+import com.bytequay.core.review.ReviewAnchor;
 import com.bytequay.core.review.ReviewFinding;
 import com.bytequay.core.store.PrDetailStore;
 import com.bytequay.core.store.PullRequestStore;
@@ -123,6 +124,20 @@ class TestCompanionPullRequestReviewReader
         assertThat(MAPPER.writeValueAsString(result)).doesNotContain("private-investigation", "private-memory", "walkthrough", "evidence");
         verify(reviews, never()).listFindings("review");
         verify(reviews, never()).listRuns("review");
+    }
+
+    @Test
+    void findingCarriesTheFirstLineOfItsCode()
+    {
+        AgentReview review = new AgentReview("review", "workspace", "example/project", OptionalInt.of(7), OptionalLong.of(42), "task", Optional.empty(),
+                AgentReview.State.OPEN, false, Optional.empty(), Optional.of(HEAD), Optional.of(HEAD), 0, NOW, NOW, Optional.empty(), Optional.empty());
+        when(reviews.findOpenReview("workspace", "example/project", 7)).thenReturn(Optional.of(review));
+        ReviewAnchor anchor = new ReviewAnchor("src/tax/cache.ts", "RIGHT", 41, 43, ImmutableList.of("", "    const key = region.code", "    return key"), ImmutableList.of(42));
+        when(reviews.pageFindings("review", 0, 2)).thenReturn(ImmutableList.of(new ReviewFinding("finding", "review", "run", 1, "Cache key ignores currency", "Body",
+                Optional.empty(), Optional.of("medium"), Optional.of(anchor), ImmutableList.of(), 1, ReviewFinding.State.OPEN, Optional.empty(),
+                HEAD, false, 0, NOW, NOW, ImmutableList.of(), ReviewFinding.Origin.AUTOMATIC, Optional.empty())));
+        assertThat(reader.review("workspace", 7, HEAD, 1, 2).findings()).singleElement()
+                .satisfies(finding -> assertThat(finding.code()).contains("const key = region.code"));
     }
 
     private HostingPullRequestSnapshot snapshot(long account)

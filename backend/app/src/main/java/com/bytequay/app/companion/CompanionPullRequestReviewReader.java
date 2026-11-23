@@ -149,9 +149,10 @@ public class CompanionPullRequestReviewReader
         String title = text(value.title(), 2000);
         String body = text(value.body(), 8192);
         Optional<ReviewAnchor> anchor = value.anchor().filter(item -> path(item.path()));
+        Optional<String> code = anchor.flatMap(item -> item.excerpt().stream().map(String::strip).filter(line -> !line.isEmpty()).findFirst()).map(line -> text(line, 512));
         return new Finding(value.id(), title, body, value.severity().map(severity -> text(severity, 32)), value.state().name(), value.validatedHeadSha(),
                 value.outdated() || !head.equals(value.validatedHeadSha()), anchor.map(ReviewAnchor::path), anchor.map(ReviewAnchor::side), anchor.map(ReviewAnchor::startLine),
-                anchor.map(ReviewAnchor::endLine), !title.equals(value.title()) || !body.equals(value.body()) || anchor.isEmpty() && value.anchor().isPresent());
+                anchor.map(ReviewAnchor::endLine), code, !title.equals(value.title()) || !body.equals(value.body()) || anchor.isEmpty() && value.anchor().isPresent());
     }
 
     private static Review review(Source s, int page, int size, Optional<ReviewSummary> review, List<Finding> findings, boolean hasNext, boolean truncated)

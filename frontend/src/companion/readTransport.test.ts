@@ -73,10 +73,12 @@ const section = { version: 1, generatedAt: 2, truncated: false, workspaceID: 'wo
 it('bounds private review pagination and never includes investigation fields', () => {
   const query = { kind: 'pullRequestReview' as const, workspaceID: 'workspace', number: 7, expectedHead, page: 2, pageSize: 1 };
   const finding = { id: 'finding', title: 'Check retry', body: 'A bounded finding', severity: 'P2', state: 'OPEN', validatedHead: expectedHead,
-    outdated: false, path: null, side: null, startLine: null, endLine: null, truncated: false, walkthrough: 'private', memories: ['private'] };
+    outdated: false, path: 'src/retry.ts', side: 'RIGHT', startLine: 4, endLine: 4, code: 'retry(3)', truncated: false, walkthrough: 'private', memories: ['private'] };
   const value = { ...section, page: 2, pageSize: 1, hasNext: false, review: { id: 'review', state: 'OPEN', taskID: 'task', updatedAt: 1,
     observedHead: expectedHead, active: false, runState: 'COMPLETED' }, findings: [finding] };
   expect(Buffer.from(readProjection(query, value), 'base64').toString()).not.toContain('private');
+  // The finding card shows its code line.
+  expect(Buffer.from(readProjection(query, value), 'base64').toString()).toContain('"code":"retry(3)"');
   expect(() => readProjection(query, { ...value, page: 1 })).toThrow();
   expect(() => readProjection(query, { ...value, findings: [finding, { ...finding, id: 'second' }] })).toThrow();
   expect(() => readRequests([{ request: signed, query: { ...query, pageSize: 51 } }])).toThrow();

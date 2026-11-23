@@ -64,8 +64,13 @@ public final class CompanionReadContract
 
     public record ReviewSummary(String id, String state, String taskID, long updatedAt, Optional<String> observedHead, boolean active, Optional<String> runState) {}
 
+    /**
+     * One private review finding as the phone's card shows it.
+     *
+     * @param code the first line of code the finding is about, trimmed
+     */
     public record Finding(String id, String title, String body, Optional<String> severity, String state, String validatedHead, boolean outdated,
-            Optional<String> path, Optional<String> side, Optional<Integer> startLine, Optional<Integer> endLine, boolean truncated) {}
+            Optional<String> path, Optional<String> side, Optional<Integer> startLine, Optional<Integer> endLine, Optional<String> code, boolean truncated) {}
 
     public record Conversations(int version, long generatedAt, List<Conversation> conversations, boolean truncated)
     {

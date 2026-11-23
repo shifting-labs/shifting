@@ -115,7 +115,7 @@ function path(value: unknown): string {
 }
 const reviewSummary = fields({ id, state: text(32), taskID: id, updatedAt: number, observedHead: nullable(head), active: boolean, runState: nullable(text(32)) });
 const finding = fields({ id, title: text(2000), body: text(8192), severity: nullable(text(32)), state: text(32), validatedHead: head, outdated: boolean,
-  path: nullable(path), side: nullable(text(5)), startLine: nullable(positive), endLine: nullable(positive), truncated: boolean });
+  path: nullable(path), side: nullable(text(5)), startLine: nullable(positive), endLine: nullable(positive), code: nullable(text(512)), truncated: boolean });
 const schemas: Record<ReadQuery['kind'], Parse> = {
   assistantHome: parseAssistantHome,
   task: parseTaskRead,
