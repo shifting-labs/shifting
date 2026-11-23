@@ -50,6 +50,37 @@ struct ReadAssistantHome: Decodable, Equatable, Sendable {
   }
 }
 
+extension ReadAssistantHome {
+  private enum CodingKeys: String, CodingKey { case version, generatedAt, day, summary, picksDone, picksTotal, doneToday, cards, rows, recap, lines, focus, picks }
+
+  init(from decoder: any Decoder) throws {
+    let v = try decoder.container(keyedBy: CodingKeys.self)
+    version = try v.decode(Int.self, forKey: .version)
+    generatedAt = try v.decode(Int64.self, forKey: .generatedAt)
+    day = try v.decode(String.self, forKey: .day)
+    summary = try v.decodeIfPresent(String.self, forKey: .summary)
+    picksDone = try v.decode(Int.self, forKey: .picksDone)
+    picksTotal = try v.decode(Int.self, forKey: .picksTotal)
+    doneToday = try v.decode(Int.self, forKey: .doneToday)
+    // A card this build can't read, such as a kind or a value a newer Mac added, is left out rather than failing the whole Home.
+    cards = try v.decode([Readable<HomeCard>].self, forKey: .cards).compactMap(\.value)
+    rows = try v.decode([HomeRow].self, forKey: .rows)
+    recap = try v.decodeIfPresent(HomeRecap.self, forKey: .recap)
+    lines = try v.decode([HomeLine].self, forKey: .lines)
+    focus = try v.decodeIfPresent(HomeFocus.self, forKey: .focus)
+    picks = try v.decode([HomePick].self, forKey: .picks)
+  }
+}
+
+/// One item of a list, or nil when this build can't decode it.
+private struct Readable<Value: Decodable>: Decodable {
+  let value: Value?
+
+  init(from decoder: any Decoder) throws {
+    value = try? Value(from: decoder)
+  }
+}
+
 struct HomeSubject: Decodable, Hashable, Sendable {
   enum Kind: String, Decodable, Sendable { case pullRequest, issue, task }
   enum State: String, Decodable, Sendable { case open, draft, merged, closed, running, waiting, failed, done }
@@ -122,7 +153,7 @@ struct HomeOption: Decodable, Hashable, Sendable {
 }
 
 struct HomeCard: Decodable, Hashable, Sendable {
-  enum Kind: String, Decodable, Sendable { case approval, question, needs, failed, stuck, review, reply, mention, delivered }
+  enum Kind: String, Decodable, Sendable { case approval, question, needs, failed, stuck, review, rereview, reply, mention, delivered }
   let id: String
   let kind: Kind
   let subject: HomeSubject

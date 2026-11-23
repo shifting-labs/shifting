@@ -23,6 +23,7 @@ extension HomeCard.Kind {
     case .failed: String(localized: "Failed")
     case .stuck: String(localized: "Looks stuck")
     case .review: String(localized: "Review requested")
+    case .rereview: String(localized: "Re-review")
     case .reply: String(localized: "Reply")
     case .mention: String(localized: "Mention")
     case .delivered: String(localized: "Delivered")
@@ -36,7 +37,7 @@ extension HomeCard.Kind {
     case .needs: "hand"
     case .failed: "circle-x"
     case .stuck: "hourglass"
-    case .review: "eye"
+    case .review, .rereview: "eye"
     case .reply: "reply"
     case .mention: "at-sign"
     case .delivered: "package-check"
@@ -49,7 +50,7 @@ extension HomeCard.Kind {
     case .question, .reply: .blue
     case .needs, .stuck: .amber
     case .failed: .red
-    case .review, .delivered: .green
+    case .review, .rereview, .delivered: .green
     case .mention: .grey
     }
   }

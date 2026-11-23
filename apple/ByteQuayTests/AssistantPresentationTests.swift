@@ -49,7 +49,7 @@ struct AssistantPresentationTests {
     }
   }
 
-  @Test func homeRejectsUnboundedOrUnknownParts() throws {
+  @Test func homeRejectsUnboundedPartsAndLeavesOutUnknownCards() throws {
     var object = SampleHome.home(.busy, travel: false, now: Date(timeIntervalSince1970: 2_000_000_000))
     func decode(_ change: (inout [String: Any]) -> Void) throws {
       var copy = object
@@ -58,7 +58,14 @@ struct AssistantPresentationTests {
     }
     #expect(throws: Never.self) { try decode { _ in } }
     var cards = try #require(object["cards"] as? [[String: Any]])
-    #expect(throws: (any Error).self) { try decode { $0["cards"] = [cards[0].merging(["kind": "invented"]) { $1 }] } }
+    // A kind this build doesn't know leaves its card out; a card out of bounds still fails the read.
+    var invented = object
+    invented["cards"] = [cards[0].merging(["kind": "invented"]) { $1 }]
+    guard case let .assistantHome(home) = try ReadData.decode(JSONSerialization.data(withJSONObject: invented), query: .assistantHome) else {
+      Issue.record("Expected the Home read")
+      return
+    }
+    #expect(home.cards.isEmpty)
     let options = try #require(cards[0]["options"] as? [[String: Any]])
     #expect(throws: (any Error).self) { try decode { $0["cards"] = [cards[0].merging(["options": options + [options[0].merging(["id": "option.9"]) { $1 }]]) { $1 }] } }
     #expect(throws: (any Error).self) { try decode { $0["cards"] = [cards[0].merging(["options": [options[0].merging(["id": "two words"]) { $1 }]]) { $1 }] } }

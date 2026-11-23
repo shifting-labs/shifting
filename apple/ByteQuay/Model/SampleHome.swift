@@ -60,7 +60,7 @@ enum SampleHome {
        "subject": SampleHome.subject(subject.kind, subject.state, subject.ref, title: title), "verdict": verdict, "command": command ?? NSNull(),
        "facts": facts.map { ["icon": $0.icon, "text": $0.text, "tone": $0.tone, "mono": $0.mono] },
        "options": options.enumerated().map { $1.json($0) }, "context": context, "draft": draft ?? NSNull(),
-       "dismiss": ["review", "reply", "mention", "delivered"].contains(kind)
+       "dismiss": ["review", "rereview", "reply", "mention", "delivered"].contains(kind)
          ? ["id": "dismiss", "label": "Got it", "done": "Got it", "undoable": true, "opens": false, "confirm": NSNull()]
          : ["id": "dismiss", "label": "Dismiss", "done": "Dismissed", "undoable": true, "opens": false, "confirm": NSNull()]]
     }
@@ -176,8 +176,7 @@ enum SampleHome {
                            ("file-diff", "+4,210 −3,980 · 41 files", "neutral", false)],
                    options: [Option(label: "Start review", done: "Review started"), Option(label: "Ask riley to split it in two", done: "Asked riley to split"), tomorrow],
                    context: r1.context)
-    // A re-review: the design badges it "Re-review", which the Mac can't send yet without breaking older phones; it reads "Review requested".
-    let rr1L = Card(kind: "review", subject: ("pullRequest", "open", "\(long)12352"),
+    let rr1L = Card(kind: "rereview", subject: ("pullRequest", "open", "\(long)12352"),
                     title: "Retry storage reads with jittered backoff and a per-table budget configured from the catalog", travel: true, wait: 12 * day,
                     verdict: "riley answered all 14 of your comments and asks for another look.",
                     facts: [("git-commit-horizontal", "9 commits since your review", "neutral", false), ("circle-check", "24/24", "ok", false),
