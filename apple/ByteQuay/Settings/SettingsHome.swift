@@ -72,11 +72,20 @@ struct SettingsHome: View {
                 DesignIcon(mac.icon, size: 18).foregroundStyle(mac.color).frame(width: 30, height: 30).background(BQ.raised, in: RoundedRectangle(cornerRadius: 8))
                 VStack(alignment: .leading, spacing: 1) {
                   Text(mac.name).bqFont(17, 22).foregroundStyle(BQ.fg)
+                  // While online, how this iPhone reaches it: the same-Wi-Fi link, or iCloud.
+                  let wifi: Bool? = mac.online && !mac.needsUpdate ? sync.link.linkedMacs.contains(mac.id) : nil
                   HStack(spacing: 5) {
                     Circle().fill(mac.dot).frame(width: 7, height: 7)
                     Text(mac.label())
+                    if let wifi {
+                      Text(verbatim: "·")
+                      DesignIcon(wifi ? "wifi" : "cloud", size: 13)
+                      Text(wifi ? "Wi-Fi" : "iCloud")
+                    }
                   }
                   .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(mac.needsUpdate ? BQ.warn : BQ.fg2)
+                  .accessibilityElement(children: .ignore)
+                  .accessibilityLabel(wifi.map { $0 ? String(localized: "Online, over Wi-Fi") : String(localized: "Online, through iCloud") } ?? mac.label())
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 DesignIcon("chevron-right", size: 17).foregroundStyle(BQ.fg3)
@@ -652,6 +661,19 @@ private struct CloudPage: View {
   @Environment(CloudConnectionService.self) private var connection
   @Environment(Shell.self) private var shell
 
+  /// Off without Local Network; otherwise whether a Mac is reached directly, naming which when more than one is paired.
+  private var linkStatus: String {
+    if sync.link.isDenied {
+      return String(localized: "Off")
+    }
+    let macs = Feed(store: store, sync: sync).macs
+    let linked = macs.filter { sync.link.linkedMacs.contains($0.id) }
+    if linked.isEmpty {
+      return String(localized: "Not connected")
+    }
+    return macs.count > 1 ? String(localized: "Connected to \(ListFormatter.localizedString(byJoining: linked.map(\.name)))") : String(localized: "Connected")
+  }
+
   var body: some View {
     SettingsPage(title: String(localized: "iCloud")) {
       ICloudNotice()
@@ -666,10 +688,11 @@ private struct CloudPage: View {
         }
         .buttonStyle(.plain)
       }
-      if sync.link.isDenied, !store.isPreview {
-        GroupedSection(footer: String(localized: "Turn on Local Network for ByteQuay in Settings to reach your Mac directly on the same Wi-Fi. Until then, everything goes through iCloud.")) {
-          GroupedRow(title: String(localized: "Same Wi-Fi link"), value: String(localized: "Off"))
-        }
+      let denied = sync.link.isDenied && !store.isPreview
+      GroupedSection(footer: denied ? String(localized: "Turn on Local Network for ByteQuay in Settings to reach your Mac directly on the same Wi-Fi. Until then, everything goes through iCloud.") : nil) {
+        GroupedRow(title: String(localized: "Same Wi-Fi link"), value: linkStatus)
+      }
+      if denied {
         OpenSettingsButton()
       }
       if !store.isPreview {
