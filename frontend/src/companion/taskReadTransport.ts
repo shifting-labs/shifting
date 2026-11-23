@@ -150,3 +150,45 @@ export function parseTaskRead(value: unknown): unknown {
   if (Buffer.byteLength(JSON.stringify(parsed)) > 128 * 1024) throw new Error('Task display exceeds its limit.');
   return parsed;
 }
+
+// The conversation's turns: each request, its step rows, the final message and the files changed, bounded as the phone shows them.
+const stepKind = oneOf('run', 'edit', 'create', 'delete', 'rename', 'read', 'list', 'search', 'fetch', 'subagent', 'tool', 'retry');
+const stepState = oneOf('running', 'done', 'failed', 'rejected', 'waiting');
+const sequence: Parse = value => {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) throw new Error('Invalid task step.');
+  return value;
+};
+const turnStep = fields({ id: sequence, kind: stepKind, tool: nullable(text(64)), target: text(300), state: stepState, at: time, durationMs: nullable(time),
+  added: nullable(count), removed: nullable(count) });
+const fileChange = fields({ path: text(1024), added: count, removed: count });
+const turn = fields({ turnID: id, state: oneOf('running', 'completed', 'failed', 'stopped'), startedAt: time, endedAt: nullable(time),
+  request: nullable(fields({ text: text(8192), label: nullable(requestLabel) })), steps: list(turnStep, 20), stepCount: count, answer: nullable(text(16384)),
+  files: list(fileChange, 20), fileCount: count, truncated: flag });
+const turns = fields({ version, generatedAt: time, workspaceID: id, taskID: id, turns: list(turn, 5), earlier: flag, truncated: flag });
+
+/** A page of a task's turns; counts never fall below what is shown. */
+export function parseTaskTurns(value: unknown): unknown {
+  const parsed = object(turns(value));
+  for (const entry of parsed.turns as unknown[]) {
+    const row = object(entry);
+    if ((row.stepCount as number) < (row.steps as unknown[]).length || (row.fileCount as number) < (row.files as unknown[]).length) throw new Error('Invalid task turn counts.');
+  }
+  if (new Set((parsed.turns as unknown[]).map(entry => object(entry).turnID)).size !== (parsed.turns as unknown[]).length) throw new Error('Duplicate task turn.');
+  return parsed;
+}
+
+const lineNumber: Parse = value => {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value > 10_000_000) throw new Error('Invalid line number.');
+  return value;
+};
+const detailLine = fields({ kind: oneOf('out', 'err', 'add', 'del', 'ctx', 'hunk'), number: nullable(lineNumber), text: text(800) });
+const stepDetail = fields({ version, generatedAt: time, workspaceID: id, taskID: id, turnID: id, step: sequence, kind: stepKind, state: stepState, head: text(4096),
+  lines: list(detailLine, 40), numbered: flag, earlier: count, later: count, exitCode: nullable(value => {
+    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < -2_147_483_648 || value > 2_147_483_647) throw new Error('Invalid exit code.');
+    return value;
+  }), durationMs: nullable(time), added: nullable(count), removed: nullable(count), deniedAt: nullable(time) });
+
+/** One step's details, fetched when the phone opens its row. */
+export function parseTaskStep(value: unknown): unknown {
+  return stepDetail(value);
+}

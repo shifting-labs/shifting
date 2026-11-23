@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { expect, it } from 'vitest';
-import { parseTaskRead } from './taskReadTransport';
+import { parseTaskRead, parseTaskStep, parseTaskTurns } from './taskReadTransport';
 
 const task = { version: 1, generatedAt: 2, workspaceID: 'workspace', taskID: 'task', title: 'Task', repository: 'example/project', agent: 'Codex', state: 'OPEN', updatedAt: 1,
   taskVersion: 3, interactive: true, followUpAvailability: 'running',
@@ -157,4 +157,25 @@ it('relays the related pull requests in the Mac\'s order and rejects unknown rel
   expect(parseTaskRead({ ...task, relatedPullRequests: Array(30).fill(own) })).toEqual({ ...task, relatedPullRequests: Array(30).fill(own) });
   expect(() => parseTaskRead({ ...task, relatedPullRequests: Array(31).fill(own) })).toThrow();
   expect(() => parseTaskRead({ ...task, relatedPullRequests: undefined })).toThrow();
+});
+
+const turn = { turnID: 'turn', state: 'completed', startedAt: 1, endedAt: 2, request: { text: 'Add a benchmark', label: null },
+  steps: [{ id: 4, kind: 'edit', tool: null, target: 'src/CatalogCache.java', state: 'done', at: 1, durationMs: null, added: 7, removed: 3 }], stepCount: 5,
+  answer: 'Reads now run in parallel.', files: [{ path: 'src/CatalogCache.java', added: 7, removed: 3 }], fileCount: 1, truncated: false };
+const turns = { version: 1, generatedAt: 2, workspaceID: 'workspace', taskID: 'task', turns: [turn], earlier: true, truncated: false };
+
+it('relays a page of turns and drops fields it does not know', () => {
+  expect(parseTaskTurns({ ...turns, privatePath: '/private', turns: [{ ...turn, session: 'private' }] })).toEqual(turns);
+  expect(() => parseTaskTurns({ ...turns, turns: [{ ...turn, stepCount: 0 }] })).toThrow();
+  expect(() => parseTaskTurns({ ...turns, turns: [turn, turn] })).toThrow();
+  expect(() => parseTaskTurns({ ...turns, turns: [{ ...turn, steps: [{ ...turn.steps[0], kind: 'secret' }] }] })).toThrow();
+});
+
+it('relays the details of one step within the drawn cut', () => {
+  const step = { version: 1, generatedAt: 2, workspaceID: 'workspace', taskID: 'task', turnID: 'turn', step: 4, kind: 'run', state: 'failed', head: './mvnw verify',
+    lines: [{ kind: 'err', number: null, text: '[ERROR] Missing a Javadoc comment.' }], numbered: false, earlier: 211, later: 0, exitCode: 1, durationMs: 64000,
+    added: null, removed: null, deniedAt: null };
+  expect(parseTaskStep({ ...step, cwd: '/private/worktree' })).toEqual(step);
+  expect(() => parseTaskStep({ ...step, lines: Array(41).fill(step.lines[0]) })).toThrow();
+  expect(() => parseTaskStep({ ...step, lines: [{ kind: 'out', number: null, text: 'x'.repeat(801) }] })).toThrow();
 });

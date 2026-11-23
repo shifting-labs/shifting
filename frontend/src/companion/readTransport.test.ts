@@ -122,3 +122,18 @@ it('names this Mac in the catalog and keeps an unknown model empty', () => {
   expect(() => readProjection({ kind: 'catalog' }, { ...data, mac: { model: 'x'.repeat(65), version: '0.6.0' } })).toThrow();
   expect(() => readProjection({ kind: 'catalog' }, { ...data, mac: undefined })).toThrow();
 });
+
+it('routes the conversation reads of a task to their fixed backend paths', () => {
+  const task = '0b4e4d7c-0d5c-4c5e-9d0a-3b1a2f6e7d81';
+  const turn = '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b';
+  const [turns, earlier, step] = readRequests([
+    { request: signed, query: { kind: 'taskTurns', workspaceID: 'workspace', taskID: task } },
+    { request: signed, query: { kind: 'taskTurns', workspaceID: 'workspace', taskID: task, before: turn } },
+    { request: signed, query: { kind: 'taskStep', workspaceID: 'workspace', taskID: task, turnID: turn, step: 42 } },
+  ]);
+  expect(readRoute(turns.query)).toBe(`/read/workspaces/workspace/tasks/${task}/turns`);
+  expect(readRoute(earlier.query)).toBe(`/read/workspaces/workspace/tasks/${task}/turns?before=${turn}`);
+  expect(readRoute(step.query)).toBe(`/read/workspaces/workspace/tasks/${task}/turns/${turn}/steps/42`);
+  expect(() => readRequests([{ request: signed, query: { kind: 'taskStep', workspaceID: 'workspace', taskID: task, turnID: turn, step: 0 } }])).toThrow();
+  expect(() => readRequests([{ request: signed, query: { kind: 'taskTurns', workspaceID: 'workspace', taskID: task, before: '../x' } }])).toThrow();
+});

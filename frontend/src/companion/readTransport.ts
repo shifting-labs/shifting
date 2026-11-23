@@ -13,7 +13,7 @@
  */
 import { fields, nullable, object, UUID, type Parse } from './contracts';
 import { parseAssistantDetails, parseAssistantHome } from './assistantReadTransport';
-import { parseTaskRead } from './taskReadTransport';
+import { parseTaskRead, parseTaskStep, parseTaskTurns } from './taskReadTransport';
 import { parseWorkItemRead } from './workItemReadTransport';
 import { signedRequests, type SignedRequest } from './requestTransport';
 
@@ -22,6 +22,8 @@ export type ReadQuery = { kind: 'catalog' | 'conversations' | 'assistantHome' }
   | { kind: 'messages'; conversationID: string; limit: number }
   | { kind: 'workItems' | 'taskResults'; workspaceID: string }
   | { kind: 'task'; workspaceID: string; taskID: string }
+  | { kind: 'taskTurns'; workspaceID: string; taskID: string; before: string | null }
+  | { kind: 'taskStep'; workspaceID: string; taskID: string; turnID: string; step: number }
   | { kind: 'workItem'; workspaceID: string; workItemID: string }
   // The phone reads pull requests from GitHub or GitLab itself; only a private review's findings come from this Mac.
   | { kind: 'pullRequestReview'; workspaceID: string; number: number; expectedHead: string; page: number; pageSize: number };
@@ -119,6 +121,8 @@ const finding = fields({ id, title: text(2000), body: text(8192), severity: null
 const schemas: Record<ReadQuery['kind'], Parse> = {
   assistantHome: parseAssistantHome,
   task: parseTaskRead,
+  taskTurns: parseTaskTurns,
+  taskStep: parseTaskStep,
   workItem: parseWorkItemRead,
   pullRequestReview: fields({ ...envelope, workspaceID: id, hostingAccountID: positive, hostingRepositoryID: positive, number: positive, expectedHead: head,
     validatedAt: nullable(number), stale: boolean, page: positive, pageSize: positive, hasNext: boolean, review: nullable(reviewSummary), findings: list(finding, 50) }),
@@ -143,6 +147,18 @@ function query(value: unknown): ReadQuery {
       const taskID = id(row.taskID);
       if (!UUID.test(taskID)) throw new Error('Invalid companion task.');
       return { kind: row.kind, workspaceID: id(row.workspaceID), taskID };
+    }
+    case 'taskTurns': {
+      const taskID = id(row.taskID);
+      const before = row.before === undefined || row.before === null ? null : id(row.before);
+      if (!UUID.test(taskID) || before !== null && !UUID.test(before)) throw new Error('Invalid companion task.');
+      return { kind: row.kind, workspaceID: id(row.workspaceID), taskID, before };
+    }
+    case 'taskStep': {
+      const taskID = id(row.taskID);
+      const turnID = id(row.turnID);
+      if (!UUID.test(taskID) || !UUID.test(turnID)) throw new Error('Invalid companion task.');
+      return { kind: row.kind, workspaceID: id(row.workspaceID), taskID, turnID, step: integer(row.step, 1) };
     }
     case 'pullRequestReview':
       return { kind: row.kind, workspaceID: id(row.workspaceID), number: integer(row.number, 1, 2_147_483_647), expectedHead: head(row.expectedHead),
@@ -170,6 +186,10 @@ export function readRoute(query: ReadQuery): string {
     case 'messages': return `/conversations/${encodeURIComponent(query.conversationID)}?limit=${query.limit}`;
     case 'workItem': return `/read/workspaces/${encodeURIComponent(query.workspaceID)}/work-items/${encodeURIComponent(query.workItemID)}`;
     case 'task': return `/read/workspaces/${encodeURIComponent(query.workspaceID)}/tasks/${encodeURIComponent(query.taskID)}`;
+    case 'taskTurns': return `/read/workspaces/${encodeURIComponent(query.workspaceID)}/tasks/${encodeURIComponent(query.taskID)}/turns${query.before === null ? ''
+      : `?${new URLSearchParams({ before: query.before })}`}`;
+    case 'taskStep': return `/read/workspaces/${encodeURIComponent(query.workspaceID)}/tasks/${encodeURIComponent(query.taskID)}/turns/${encodeURIComponent(query.turnID)}`
+      + `/steps/${query.step}`;
     case 'pullRequestReview': return `/pull-requests/${query.number}/review?${new URLSearchParams({ workspaceID: query.workspaceID,
       expectedHead: query.expectedHead, page: String(query.page), pageSize: String(query.pageSize) })}`;
     case 'workItems': return `/work-items?${new URLSearchParams({ workspaceID: query.workspaceID })}`;
@@ -185,7 +205,8 @@ export function readProjection(query: ReadQuery, value: unknown): string {
     || 'number' in query && projection.number !== query.number
     || 'expectedHead' in query && projection.expectedHead !== query.expectedHead
     || 'page' in query && (projection.page !== query.page || projection.pageSize !== query.pageSize)
-    || query.kind === 'task' && projection.taskID !== query.taskID
+    || (query.kind === 'task' || query.kind === 'taskTurns' || query.kind === 'taskStep') && projection.taskID !== query.taskID
+    || query.kind === 'taskStep' && (projection.turnID !== query.turnID || projection.step !== query.step)
     || query.kind === 'workItem' && projection.workItemID !== query.workItemID) throw new Error('The projection does not match the selected query.');
   if (query.kind === 'messages' && (projection.messages as unknown[]).length > query.limit
     || query.kind === 'pullRequestReview' && (projection.findings as unknown[]).length > query.pageSize) throw new Error('The projection exceeds the selected page.');
