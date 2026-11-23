@@ -76,8 +76,9 @@ public final class CompanionHomeContract
      * @param kind pullRequest, issue or task
      * @param state open, draft, merged or closed for a pull request; open or closed for an issue; running, waiting, failed or done for a task
      * @param ref "owner/repo#41", or the task's title
+     * @param title the pull request's or issue's title; a task's ref already is its title
      */
-    public record Subject(String kind, String state, String ref, @JsonProperty("workspaceID") Optional<String> workspaceId, Optional<Integer> number,
+    public record Subject(String kind, String state, String ref, Optional<String> title, @JsonProperty("workspaceID") Optional<String> workspaceId, Optional<Integer> number,
             @JsonProperty("taskID") Optional<String> taskId, @JsonProperty("workItemID") Optional<String> workItemId) {}
 
     /**
@@ -92,7 +93,7 @@ public final class CompanionHomeContract
      * @param opens the phone opens the subject itself and sends nothing
      * @param act what the Mac does on the tap; never sent
      */
-    public record Option(String id, String label, Optional<String> reason, String done, Optional<Confirm> confirm, boolean undoable, boolean opens,
+    public record Option(String id, String label, String done, Optional<Confirm> confirm, boolean undoable, boolean opens,
             @JsonIgnore Optional<Act> act)
     {
         public Option

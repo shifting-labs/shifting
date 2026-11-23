@@ -66,6 +66,7 @@ import com.bytequay.core.domain.AssistantReport;
 import com.bytequay.core.domain.DelegatedPick;
 import com.bytequay.core.domain.EventRead;
 import com.bytequay.core.domain.Gain;
+import com.bytequay.core.domain.PrCommitLine;
 import com.bytequay.core.domain.PrTimelineComment;
 import com.bytequay.core.domain.PrTimelineEvent;
 import com.bytequay.core.domain.PrTimelinePayload;
@@ -179,7 +180,6 @@ class TestCompanionHomeReader
         assertThat(shown.facts()).extracting(Fact::icon).containsExactly("shield-off", "trash-2", "globe");
         assertThat(shown.facts()).extracting(Fact::tone).containsExactly("risk", "risk", "warn");
         assertThat(shown.options()).extracting(Option::id).containsExactly("allowOnce", "deny", "allowForTask");
-        assertThat(shown.options().getFirst().reason()).contains("you asked to rebuild the cache");
         assertThat(shown.options().getFirst().confirm()).isPresent();
         assertThat(shown.options()).allSatisfy(option -> assertThat(option.undoable()).isFalse());
         assertThat(shown.options().get(2).act()).contains(new Decide(ApprovalId.valueOf(APPROVAL).toString(), true, true, ImmutableMap.of()));
@@ -201,8 +201,6 @@ class TestCompanionHomeReader
 
         List<Option> offered = reader.offered("decision:" + APPROVAL.toLowerCase()).orElseThrow();
         assertThat(offered).extracting(Option::id).containsExactly("choice.1", "choice.0", "dismiss", "answer");
-        assertThat(offered.getFirst().reason()).contains("you asked for fewer flaky runs");
-        assertThat(offered.get(1).reason()).contains("matches the other plugins");
         assertThat(offered.getLast().act()).contains(new Decide(ApprovalId.valueOf(APPROVAL).toString(), true, false, ImmutableMap.of("Keep the retry limit at 3?", "")));
         // A decision the Mac no longer waits on is gone.
         when(turn.state()).thenReturn(TurnState.COMPLETED);
@@ -222,6 +220,8 @@ class TestCompanionHomeReader
         Home home = reader.home();
         Card question = home.cards().getFirst();
         assertThat(question.kind()).isEqualTo("question");
+        // A task's ref already is its title.
+        assertThat(question.subject().title()).isEmpty();
         assertThat(question.options()).extracting(Option::id).containsExactly("choice.0", "choice.1");
         assertThat(question.options().getFirst().act()).contains(new Words("workspace", TASK, Optional.of("Rebase now")));
         assertThat(reader.offered(question.id()).orElseThrow().getLast().act()).contains(new Words("workspace", TASK, Optional.empty()));
@@ -283,7 +283,7 @@ class TestCompanionHomeReader
         assertThat(checks.kind()).isEqualTo("failed");
         assertThat(checks.verdict()).isEqualTo("Checks failed on #52: ManifestReaderIT.");
         assertThat(reader.resultVerdict(finished)).isEqualTo(checks.verdict());
-        assertThat(checks.facts()).containsExactly(new Fact("circle-x", "1 check failing", "risk", false), new Fact("file-diff", "+420 −30 · 6 files", "neutral", true));
+        assertThat(checks.facts()).containsExactly(new Fact("circle-x", "1 check failing", "risk", false), new Fact("file-diff", "+420 −30 · 6 files", "neutral", false));
         assertThat(checks.options()).extracting(Option::id).containsExactly("fixChecks", "rerunChecks");
         assertThat(((Words) checks.options().getFirst().act().orElseThrow()).text().orElseThrow()).contains("ManifestReaderIT (https://ci.example.com/1)");
         assertThat(checks.options().get(1).act()).contains(new Pull("rerun", "workspace", "owner/repo", 52, Optional.empty()));
@@ -346,14 +346,13 @@ class TestCompanionHomeReader
         Option ask = reader.home().cards().getFirst().options().getFirst();
         assertThat(ask.id()).isEqualTo("requestReview:riley");
         assertThat(ask.label()).isEqualTo("Ask riley to review");
-        assertThat(ask.reason()).contains("reviewed 2 of your recent changes here");
         assertThat(ask.undoable()).isTrue();
         assertThat(ask.act()).contains(new RequestReview("workspace", "owner/repo", 58, "riley", true));
         assertThat(reader.undo("result:" + TURN, "requestReview:riley")).contains(new RequestReview("workspace", "owner/repo", 58, "riley", false));
 
         // Someone who reviewed this change before comes first.
         when(pullService.findPullRequestDetail("owner/repo", 58)).thenReturn(Optional.of(before));
-        assertThat(reader.home().cards().getFirst().options().getFirst().reason()).contains("reviewed this pull request before");
+        assertThat(reader.home().cards().getFirst().options().getFirst().id()).isEqualTo("requestReview:sam");
     }
 
     private static PullRequestDetail reviewed(String... logins)
@@ -421,6 +420,71 @@ class TestCompanionHomeReader
         assertThat(home.picksTotal()).isEqualTo(4);
         assertThat(home.lines()).singleElement().satisfies(line -> assertThat(line.kind()).isEqualTo("fyi"));
         assertThat(home.summary()).contains("Storage reader work is close: one review left, then the manifest change can ship today for sure once riley approves");
+    }
+
+    @Test
+    void reviewAskNamesItsTitleAndWhatCouldChangeTheReviewButNeverOffersOpen()
+    {
+        AgendaTarget target = AgendaTarget.pull(47, "owner/repo", 47, Optional.of("workspace"));
+        AgendaView.Item reReview = item("pr:owner/repo#47", "asked", "re_review", target, "open", Optional.empty());
+        AgendaView.Item issue = item("issue:owner/repo#61", "asked", "open", AgendaTarget.issue("owner/repo", 61, "workspace"), "open", Optional.empty());
+        List<EventRead.Action> actions = ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.OPEN, Optional.empty()),
+                new EventRead.Action(EventRead.Action.Kind.REVIEW, Optional.empty()));
+        Map<String, EventRead> reads = ImmutableMap.of(reReview.ref(), new EventRead(reReview.ref(), NOW, NOW, true, "riley pushed fixes for your review.",
+                "You asked for these changes.", actions, 1), issue.ref(), new EventRead(issue.ref(), NOW, NOW, true, "sam mentions you on the timeout report.",
+                "It names your change.", ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.OPEN, Optional.empty())), 1));
+        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(reReview, issue), reads));
+        when(credentials.cachedLogin()).thenReturn(Optional.of("sample-user"));
+        PullRequest pr = stored(47, false, "clean", 4210, 3980);
+        when(pullRequests.findIdByRepoAndNumber("owner/repo", 47)).thenReturn(Optional.of(pr.id()));
+        when(pullRequests.findById(pr.id())).thenReturn(Optional.of(pr));
+        PrCommitLine commit = new PrCommitLine("a".repeat(40), "Retry reads", Optional.of("riley"), NOW);
+        when(pullService.findCachedCommitsSinceReview(ImmutableList.of(pr))).thenReturn(ImmutableMap.of(pr.id(), ImmutableList.of(commit, commit)));
+        // The user's own verdict never counts.
+        PullRequestDetail detail = detail(ImmutableList.of(check("failing"), check("successful")), 41, ImmutableMap.of("riley", "CHANGES_REQUESTED", "sam", "APPROVED",
+                "sample-user", "APPROVED"));
+        when(pullService.findPullRequestDetail("owner/repo", 47)).thenReturn(Optional.of(detail));
+
+        Home home = reader.home();
+        Card review = home.cards().getFirst();
+        assertThat(review.kind()).isEqualTo("review");
+        assertThat(review.subject().title()).contains("Reader");
+        assertThat(review.options()).extracting(Option::id).containsExactly("review", "tomorrow");
+        assertThat(review.options()).allSatisfy(option -> assertThat(option.opens()).isFalse());
+        assertThat(review.facts()).containsExactly(new Fact("git-commit-horizontal", "2 commits since your review", "neutral", false),
+                new Fact("circle-x", "1 check failing", "risk", false), new Fact("git-pull-request-closed", "changes requested", "warn", false));
+        Card mention = home.cards().get(1);
+        assertThat(mention.kind()).isEqualTo("mention");
+        assertThat(mention.subject().title()).contains("Manifest reads time out");
+        assertThat(mention.options()).extracting(Option::id).containsExactly("tomorrow");
+
+        // A first review has no commits to count; passing checks count, others' approvals count without the user's own changes requested.
+        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(item("pr:owner/repo#47", "asked", "review", target, "open", Optional.empty())), reads));
+        PullRequestDetail passing = detail(ImmutableList.of(check("successful"), check("skipped")), 41, ImmutableMap.of("sam", "APPROVED", "sample-user",
+                "CHANGES_REQUESTED"));
+        when(pullService.findPullRequestDetail("owner/repo", 47)).thenReturn(Optional.of(passing));
+        assertThat(reader.home().cards().getFirst().facts()).containsExactly(new Fact("circle-check", "2/2", "ok", false), new Fact("user-check", "1 approved", "neutral", false),
+                new Fact("file-diff", "+4,210 −3,980 · 41 files", "neutral", false));
+
+        // Running checks, no verdicts and no stored file count leave the size alone.
+        PullRequestDetail running = detail(ImmutableList.of(check("successful"), check(null)), 0, ImmutableMap.of());
+        when(pullService.findPullRequestDetail("owner/repo", 47)).thenReturn(Optional.of(running));
+        assertThat(reader.home().cards().getFirst().facts()).containsExactly(new Fact("file-diff", "+4,210 −3,980", "neutral", false));
+    }
+
+    private static PullRequestDetail.CheckRun check(String category)
+    {
+        return new PullRequestDetail.CheckRun(1L, "check-" + category, "completed", null, null, null, category, null, null);
+    }
+
+    private static PullRequestDetail detail(List<PullRequestDetail.CheckRun> checks, int files, Map<String, String> verdicts)
+    {
+        PullRequestDetail detail = mock(PullRequestDetail.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(detail.checkRuns()).thenReturn(checks);
+        when(detail.changedFiles()).thenReturn(files);
+        when(detail.reviewers()).thenReturn(verdicts.entrySet().stream().map(entry -> new PullRequestDetail.Reviewer(entry.getKey(), null, entry.getValue()))
+                .collect(toImmutableList()));
+        return detail;
     }
 
     @Test
@@ -608,9 +672,14 @@ class TestCompanionHomeReader
 
     private static PullRequest stored(int number, boolean draft, String mergeableState)
     {
+        return stored(number, draft, mergeableState, 10, 2);
+    }
+
+    private static PullRequest stored(int number, boolean draft, String mergeableState, int additions, int deletions)
+    {
         return new PullRequest(number, "owner/repo", number, "Reader", "sample-user", "https://github.com/owner/repo/pull/" + number, NOW.minusSeconds(86400), NOW,
-                PullRequest.Origin.AUTHORED, ImmutableList.of(), ImmutableMap.of(), draft, null, null, null, ImmutableList.of(), null, 10, 2, 0, "open", null, null, true,
-                mergeableState, null, "plugin/storage", null, NOW.minusSeconds(3600), null, null);
+                PullRequest.Origin.AUTHORED, ImmutableList.of(), ImmutableMap.of(), draft, null, null, null, ImmutableList.of(), null, additions, deletions, 0, "open", null, null,
+                true, mergeableState, null, "plugin/storage", null, NOW.minusSeconds(3600), null, null);
     }
 
     private static AgendaView day(List<AgendaView.Item> items, Map<String, EventRead> reads)

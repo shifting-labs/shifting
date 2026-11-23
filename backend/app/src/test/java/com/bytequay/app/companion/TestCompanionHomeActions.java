@@ -117,7 +117,7 @@ class TestCompanionHomeActions
         assertThatThrownBy(() -> run(CARD, "deny", Optional.empty(), false)).isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessage("This card has changed");
         when(home.offered("decision:gone")).thenReturn(Optional.empty());
         assertThatThrownBy(() -> run("decision:gone", "allowOnce", Optional.empty(), false)).hasMessage("This card has changed");
-        offers("pick:pr:owner/repo#12", new Option("open", "Open", Optional.empty(), "Opened", Optional.empty(), false, true, Optional.empty()));
+        offers("pick:pr:owner/repo#12", new Option("open", "Open", "Opened", Optional.empty(), false, true, Optional.empty()));
         assertThatThrownBy(() -> run("pick:pr:owner/repo#12", "open", Optional.empty(), false)).hasMessage("That opens on the phone");
         assertThat(authorized).hasValue(0);
         verifyNoInteractions(decisions, agenda);
@@ -296,7 +296,7 @@ class TestCompanionHomeActions
 
     private static Option option(String id, Act act)
     {
-        return new Option(id, id, Optional.empty(), "Done " + id, Optional.empty(), false, false, Optional.of(act));
+        return new Option(id, id, "Done " + id, Optional.empty(), false, false, Optional.of(act));
     }
 
     private void pending(List<ProviderApprovalRequest.Decision> offered)

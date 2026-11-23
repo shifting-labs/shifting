@@ -91,10 +91,11 @@ const optionID: Parse = value => {
   if (!/^[a-zA-Z0-9_.:-]+$/.test(result)) throw new Error('Invalid Assistant option.');
   return result;
 };
-const option = fields({ id: optionID, label: text(200), reason: nullable(text(300)), done: text(200),
-  confirm: nullable(fields({ question: text(600), button: text(80) })), undoable: flag, opens: flag });
+const option = fields({ id: optionID, label: text(200), done: text(200), confirm: nullable(fields({ question: text(600), button: text(80) })), undoable: flag,
+  opens: flag });
 const subject = fields({ kind: oneOf('pullRequest', 'issue', 'task'), state: oneOf('open', 'draft', 'merged', 'closed', 'running', 'waiting', 'failed', 'done'),
-  ref: text(512), workspaceID: nullable(id), number: nullable(integer(1, 2147483647)), taskID: nullable(taskID), workItemID: nullable(id) });
+  ref: text(512), title: nullable(text(400)), workspaceID: nullable(id), number: nullable(integer(1, 2147483647)), taskID: nullable(taskID),
+  workItemID: nullable(id) });
 const card = fields({ id, kind: oneOf('approval', 'question', 'needs', 'failed', 'stuck', 'review', 'reply', 'mention', 'delivered'), subject, taskID: nullable(taskID),
   deadline: nullable(time), since: time, verdict: text(400), command: nullable(text(4096)),
   facts: list(fields({ icon: text(40), text: text(300), tone: oneOf('risk', 'warn', 'neutral', 'ok'), mono: flag }), 3),
