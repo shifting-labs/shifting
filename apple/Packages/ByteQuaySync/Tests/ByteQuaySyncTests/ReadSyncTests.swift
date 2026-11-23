@@ -102,6 +102,23 @@ import Testing
   #expect(!document.retainWhileActive)
 }
 
+@Test func taskConversationReadsNameTheirTaskTurnAndStep() throws {
+  let task = UUID().uuidString.lowercased()
+  let turn = UUID().uuidString.lowercased()
+  for query in [ReadQuery.taskTurns(workspaceID: "workspace", taskID: task, before: nil), .taskTurns(workspaceID: "workspace", taskID: task, before: turn),
+                .taskStep(workspaceID: "workspace", taskID: task, turnID: turn, step: 42)]
+  {
+    #expect(try JSONDecoder().decode(ReadQuery.self, from: query.encoded()) == query)
+    #expect(query.isAnsweredByMac)
+  }
+  #expect(try String(decoding: ReadQuery.taskTurns(workspaceID: "workspace", taskID: task, before: nil).encoded(), as: UTF8.self).contains("before") == false)
+  for unsafe in [ReadQuery.taskTurns(workspaceID: "workspace", taskID: task, before: "../x"), .taskStep(workspaceID: "workspace", taskID: task, turnID: turn, step: 0),
+                 .taskStep(workspaceID: "workspace", taskID: "task", turnID: turn, step: 1)]
+  {
+    #expect(throws: (any Error).self) { try unsafe.encoded() }
+  }
+}
+
 @Test func failedReadsAreAuthenticatedBoundedAndNeverCarryFreshData() throws {
   let f = try ReadFixture()
   let interest = try f.interest(.catalog)

@@ -516,6 +516,166 @@ struct ReadTaskOption: Decodable, Equatable, Sendable {
   }
 }
 
+/// A page of a task's turns as its conversation shows them, oldest first; `earlier` says older ones come before.
+struct ReadTaskTurns: Decodable, Equatable, Sendable {
+  let version: Int
+  let generatedAt: Int64
+  let workspaceID: String
+  let taskID: String
+  let turns: [ReadTaskTurn]
+  let earlier: Bool
+  let truncated: Bool
+
+  func validate() throws {
+    try ReadBounds.envelope(version, generatedAt)
+    try ReadBounds.id(workspaceID)
+    try taskUUID(taskID)
+    try ReadBounds.count(turns, 5)
+    try ReadBounds.unique(turns.map(\.turnID))
+    try turns.forEach { try $0.validate() }
+  }
+}
+
+/// One turn: what was asked, its step rows, the final message as Markdown, and the files it changed.
+struct ReadTaskTurn: Decodable, Equatable, Sendable, Identifiable {
+  enum State: String, Decodable, Sendable {
+    case running, completed, failed, stopped
+  }
+
+  struct Request: Decodable, Equatable, Sendable {
+    let text: String
+    let label: ReadTaskOriginalRequest.Label?
+  }
+
+  struct File: Decodable, Equatable, Sendable {
+    let path: String
+    let added: Int
+    let removed: Int
+  }
+
+  let turnID: String
+  let state: State
+  let startedAt: Int64
+  let endedAt: Int64?
+  let request: Request?
+  /// Its newest steps, oldest first; `stepCount` counts them all.
+  let steps: [ReadTaskStepRow]
+  let stepCount: Int
+  let answer: String?
+  let files: [File]
+  let fileCount: Int
+  let truncated: Bool
+
+  var id: String { turnID }
+
+  fileprivate func validate() throws {
+    try taskUUID(turnID)
+    try ReadBounds.time(startedAt)
+    try ReadBounds.optionalTime(endedAt)
+    if let request {
+      try ReadBounds.text(request.text, 8192)
+      if let label = request.label {
+        try ReadBounds.text(label.action, 100)
+        try ReadBounds.text(label.topic, 512)
+      }
+    }
+    try ReadBounds.count(steps, 20)
+    try ReadBounds.unique(steps.map(\.id))
+    try steps.forEach { try $0.validate() }
+    try ReadBounds.text(answer ?? "", 16 * 1024)
+    try ReadBounds.count(files, 20)
+    for file in files {
+      try ReadBounds.text(file.path, 1024)
+      guard file.added >= 0, file.removed >= 0 else { throw PairingError.invalidData }
+    }
+    guard stepCount >= steps.count, fileCount >= files.count else { throw PairingError.invalidData }
+  }
+}
+
+/// A step as one row: what the agent ran, edited, read or searched, never its output.
+struct ReadTaskStepRow: Decodable, Equatable, Sendable, Identifiable {
+  enum Kind: String, Decodable, Sendable {
+    case run, edit, create, delete, rename, read, list, search, fetch, subagent, tool, retry
+  }
+
+  enum State: String, Decodable, Sendable {
+    case running, done, failed, rejected, waiting
+  }
+
+  /// The sequence of its first event in the task's log, which a details read names.
+  let id: Int64
+  let kind: Kind
+  /// A tool step's own name.
+  let tool: String?
+  let target: String
+  let state: State
+  let at: Int64
+  let durationMs: Int64?
+  let added: Int?
+  let removed: Int?
+
+  fileprivate func validate() throws {
+    guard id > 0, (added ?? 0) >= 0, (removed ?? 0) >= 0 else { throw PairingError.invalidData }
+    try ReadBounds.text(tool ?? "", 64)
+    try ReadBounds.text(target, 300)
+    try ReadBounds.time(at)
+    try ReadBounds.optionalTime(durationMs)
+  }
+}
+
+/// One step's details, bounded as the phone shows them before its cut: a command's output tail, an edit's first diff lines, the
+/// lines read, or the first matches.
+struct ReadTaskStep: Decodable, Equatable, Sendable {
+  struct Line: Decodable, Equatable, Sendable {
+    enum Kind: String, Decodable, Sendable {
+      case out, err, add, del, ctx, hunk
+    }
+
+    let kind: Kind
+    /// Its line in the file, for lines read and diff lines.
+    let number: Int?
+    let text: String
+  }
+
+  let version: Int
+  let generatedAt: Int64
+  let workspaceID: String
+  let taskID: String
+  let turnID: String
+  let step: Int64
+  let kind: ReadTaskStepRow.Kind
+  let state: ReadTaskStepRow.State
+  /// The command, path, query or address.
+  let head: String
+  let lines: [Line]
+  let numbered: Bool
+  /// Lines before the first shown, and after the last.
+  let earlier: Int
+  let later: Int
+  let exitCode: Int?
+  let durationMs: Int64?
+  let added: Int?
+  let removed: Int?
+  /// When the user refused it.
+  let deniedAt: Int64?
+
+  func validate() throws {
+    try ReadBounds.envelope(version, generatedAt)
+    try ReadBounds.id(workspaceID)
+    try taskUUID(taskID)
+    try taskUUID(turnID)
+    try ReadBounds.text(head, 4096)
+    try ReadBounds.count(lines, 40)
+    for line in lines {
+      try ReadBounds.text(line.text, 800)
+      guard (line.number ?? 0) >= 0 else { throw PairingError.invalidData }
+    }
+    guard step > 0, earlier >= 0, later >= 0, (added ?? 0) >= 0, (removed ?? 0) >= 0 else { throw PairingError.invalidData }
+    try ReadBounds.optionalTime(durationMs)
+    try ReadBounds.optionalTime(deniedAt)
+  }
+}
+
 private func taskUUID(_ value: String) throws {
   guard UUID(uuidString: value) != nil else { throw PairingError.invalidData }
 }

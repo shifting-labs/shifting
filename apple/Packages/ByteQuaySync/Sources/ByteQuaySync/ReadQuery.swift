@@ -25,13 +25,17 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
   case workItem(workspaceID: String, workItemID: String)
   case taskResults(workspaceID: String)
   case task(workspaceID: String, taskID: String)
+  /// A task's newest turns, or those just before `before`, as its conversation shows them.
+  case taskTurns(workspaceID: String, taskID: String, before: String?)
+  /// One step's details, read when its row opens.
+  case taskStep(workspaceID: String, taskID: String, turnID: String, step: Int64)
   case pullRequestDiscussion(workspaceID: String, number: Int, expectedHead: String, page: Int, pageSize: Int)
   case pullRequestFiles(workspaceID: String, number: Int, expectedHead: String, page: Int, pageSize: Int)
   case pullRequestPatch(workspaceID: String, number: Int, expectedHead: String, path: String)
   case pullRequestReview(workspaceID: String, number: Int, expectedHead: String, page: Int, pageSize: Int)
 
-  private enum Field: String, CodingKey { case kind, conversationID, limit, workspaceID, page, pageSize, number, taskID, expectedHead, path, workItemID }
-  private enum Kind: String, Codable { case catalog, conversations, assistantHome, messages, pullRequests, pullRequest, workItems, workItem, taskResults, task, pullRequestDiscussion, pullRequestFiles, pullRequestPatch, pullRequestReview }
+  private enum Field: String, CodingKey { case kind, conversationID, limit, workspaceID, page, pageSize, number, taskID, expectedHead, path, workItemID, before, turnID, step }
+  private enum Kind: String, Codable { case catalog, conversations, assistantHome, messages, pullRequests, pullRequest, workItems, workItem, taskResults, task, taskTurns, taskStep, pullRequestDiscussion, pullRequestFiles, pullRequestPatch, pullRequestReview }
 
   public init(from decoder: any Decoder) throws {
     let v = try decoder.container(keyedBy: Field.self)
@@ -46,6 +50,12 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
     case .workItem: self = try .workItem(workspaceID: v.decode(String.self, forKey: .workspaceID), workItemID: v.decode(String.self, forKey: .workItemID))
     case .taskResults: self = try .taskResults(workspaceID: v.decode(String.self, forKey: .workspaceID))
     case .task: self = try .task(workspaceID: v.decode(String.self, forKey: .workspaceID), taskID: v.decode(String.self, forKey: .taskID))
+    case .taskTurns:
+      self = try .taskTurns(workspaceID: v.decode(String.self, forKey: .workspaceID), taskID: v.decode(String.self, forKey: .taskID),
+                            before: v.decodeIfPresent(String.self, forKey: .before))
+    case .taskStep:
+      self = try .taskStep(workspaceID: v.decode(String.self, forKey: .workspaceID), taskID: v.decode(String.self, forKey: .taskID),
+                           turnID: v.decode(String.self, forKey: .turnID), step: v.decode(Int64.self, forKey: .step))
     case .pullRequestDiscussion:
       self = try .pullRequestDiscussion(workspaceID: v.decode(String.self, forKey: .workspaceID), number: v.decode(Int.self, forKey: .number),
                                         expectedHead: v.decode(String.self, forKey: .expectedHead), page: v.decode(Int.self, forKey: .page), pageSize: v.decode(Int.self, forKey: .pageSize))
@@ -96,6 +106,17 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
       try v.encode(Kind.task, forKey: .kind)
       try v.encode(id, forKey: .workspaceID)
       try v.encode(taskID, forKey: .taskID)
+    case let .taskTurns(id, taskID, before):
+      try v.encode(Kind.taskTurns, forKey: .kind)
+      try v.encode(id, forKey: .workspaceID)
+      try v.encode(taskID, forKey: .taskID)
+      try v.encodeIfPresent(before, forKey: .before)
+    case let .taskStep(id, taskID, turnID, step):
+      try v.encode(Kind.taskStep, forKey: .kind)
+      try v.encode(id, forKey: .workspaceID)
+      try v.encode(taskID, forKey: .taskID)
+      try v.encode(turnID, forKey: .turnID)
+      try v.encode(step, forKey: .step)
     case let .pullRequestDiscussion(id, number, head, page, pageSize), let .pullRequestFiles(id, number, head, page, pageSize),
          let .pullRequestReview(id, number, head, page, pageSize):
       let kind: Kind = switch self {
@@ -144,6 +165,12 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
     case let .task(id, taskID):
       try readID(id)
       guard UUID(uuidString: taskID) != nil else { throw PairingError.invalidData }
+    case let .taskTurns(id, taskID, before):
+      try readID(id)
+      guard UUID(uuidString: taskID) != nil, before.map({ UUID(uuidString: $0) != nil }) ?? true else { throw PairingError.invalidData }
+    case let .taskStep(id, taskID, turnID, step):
+      try readID(id)
+      guard UUID(uuidString: taskID) != nil, UUID(uuidString: turnID) != nil, step > 0 else { throw PairingError.invalidData }
     case let .pullRequestDiscussion(id, number, head, page, pageSize), let .pullRequestFiles(id, number, head, page, pageSize),
          let .pullRequestReview(id, number, head, page, pageSize):
       try readPullRequest(id, number: number, head: head)
