@@ -526,6 +526,8 @@ final class CompanionSyncService {
   func startLink(store: AppStore) async {
     guard isEnabled, !store.isPreview, accountVerified, paired.contains(where: { $0.grant.status == .active }),
           let phone = try? await identity() else { return link.stop() }
+    // The app left the foreground while the key loaded; the link stays down.
+    guard !Task.isCancelled else { return }
     // What a linked Mac sends besides answers: a later receipt, such as a request completing, or a changed snapshot.
     link.onMessage = { [weak self, weak store] macID, message in
       guard let self, let store else { return }

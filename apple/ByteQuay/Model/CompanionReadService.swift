@@ -238,8 +238,11 @@ final class CompanionReadService {
       }
       guard var record = pending[address] else { return }
       var linked: SignedPayload?
-      // The link first; a read it doesn't answer in time goes to iCloud as before, and one already in iCloud stays there.
-      if !record.submitted, let viaLink {
+      // The link first; a read it doesn't answer in time goes to iCloud and stays there. One sent to iCloud before the link was
+      // up, as at launch, is offered to the link once, so a linked Mac answers it in moments rather than iCloud in a minute.
+      if !record.submitted || !record.linkTried, let viaLink {
+        record.linkTried = true
+        pending[address] = record
         linked = await viaLink(.interest(record.signed), record.interest.requestID)
         guard generation == current, sources[grant.macID] == source, active.contains(address), pending[address]?.interest.requestID == record.interest.requestID else { return }
       }
@@ -291,6 +294,10 @@ final class CompanionReadService {
       scheduleExpiry(for: states[address])
       record.completedAt = now
       pending[address] = record
+      // Answered by the link while iCloud still holds it: withdrawn there, so the Mac doesn't answer it twice.
+      if linked != nil, record.submitted, let bytes = try? record.signed.encoded() {
+        try? await cloud.removeDocument(CloudDocument.key(.readInterest, id: id), accountScope: grant.accountScope, matchingPayload: bytes)
+      }
     } catch {
       guard generation == current, active.contains(address) else { return }
       states[address]?.isWaiting = false
@@ -442,6 +449,7 @@ final class CompanionReadService {
     let interest: ReadInterest
     let signed: SignedPayload
     var submitted = false
+    var linkTried = false
     var completedAt: Date?
     var background = false
   }

@@ -270,6 +270,34 @@ struct CompanionReadServiceTests {
     #expect(await f.cloud.writes.count == 1)
   }
 
+  @Test func aReadSentToICloudBeforeTheLinkCameUpIsAnsweredByItOnce() async throws {
+    let f = try ReadServiceFixture()
+    defer { f.clean() }
+    let service = f.service()
+    // At launch the first reads go to iCloud, where the Mac hasn't answered yet.
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    await service.load(.conversations, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    #expect(await f.cloud.writes.count == 2 && service.state(.catalog, macID: f.mac.id).isWaiting)
+    // The link comes up: the next look asks the Mac over it, and the copy in iCloud is withdrawn.
+    let answered = f.now.addingTimeInterval(3)
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: answered) { message, _ in
+      guard case let .interest(signed) = message else { return nil }
+      return try? f.answer(signed, now: answered).2
+    }
+    #expect(!service.state(.catalog, macID: f.mac.id).isWaiting && service.state(.catalog, macID: f.mac.id).generatedAt == answered)
+    let catalogInterest = try CloudDocument.key(.readInterest, id: ReadQuery.catalog.cacheID(accountScope: f.scope, macID: f.mac.id, phoneID: f.phone.id))
+    let documents = await f.cloud.documents
+    #expect(documents[catalogInterest] == nil && documents.count == 1)
+    // A link that doesn't answer in time leaves the read in iCloud, and isn't asked again.
+    await service.load(.conversations, grant: f.grant, phone: f.phone, via: f.cloud, now: answered) { _, _ in nil }
+    await service.load(.conversations, grant: f.grant, phone: f.phone, via: f.cloud, now: answered.addingTimeInterval(3)) { _, _ in
+      Issue.record("A read the link already left unanswered is not offered to it again")
+      return nil
+    }
+    #expect(await f.cloud.writes.count == 2)
+    #expect(await f.cloud.documents.count == 1)
+  }
+
   @Test func manualRefreshBypassesCompletedThrottleButKeepsThePendingRequest() async throws {
     let f = try ReadServiceFixture()
     defer { f.clean() }

@@ -39,8 +39,11 @@ struct ReadPolling: ViewModifier {
       .task(id: current) {
         let requested = current
         guard !requested.isEmpty else { return }
+        let macs = Set(requested.map(\.macID))
         var quick = 0
         while !Task.isCancelled {
+          // Taken before the reads, so a link that comes up while they wait in iCloud wakes the pause below.
+          let linked = sync.link.linkedMacs.intersection(macs)
           // Up to four reads at once, so the last section doesn't wait for every one before it.
           await withTaskGroup(of: Void.self) { group in
             for (index, address) in requested.enumerated() where !Task.isCancelled {
@@ -55,13 +58,14 @@ struct ReadPolling: ViewModifier {
           quick = waiting ? quick + 1 : 0
           let wait = waiting && quick <= 10 ? Duration.seconds(3) : interval
           // A linked Mac pushes its snapshot when something changes there, so these views read again then, over the link,
-          // rather than an interval later.
+          // rather than an interval later; and again as soon as one of their Macs links, as at launch, where iCloud is slow.
           let seen = requested.map { sync.snapshots[$0.macID]?.publishedAt }
           let deadline = ContinuousClock.now + wait
           do {
             repeat {
-              try await Task.sleep(for: requested.contains { sync.link.linkedMacs.contains($0.macID) } ? min(.seconds(1), wait) : wait)
+              try await Task.sleep(for: min(.seconds(1), wait))
             } while ContinuousClock.now < deadline && requested.map({ sync.snapshots[$0.macID]?.publishedAt }) == seen
+              && sync.link.linkedMacs.intersection(macs).isSubset(of: linked)
           } catch { break }
         }
         for address in requested {

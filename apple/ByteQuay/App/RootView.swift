@@ -118,6 +118,12 @@ struct RootView: View {
       // The link is for the open app only.
       sync.link.stop()
     }
+    // The link starts once the account checks out, beside the rest of that refresh, whose iCloud legs take many seconds at
+    // launch; so Home's first read can already go by the link.
+    .task(id: scenePhase == .active && !store.isPreview && sync.accountVerified) {
+      guard scenePhase == .active, !store.isPreview, sync.accountVerified else { return }
+      await sync.startLink(store: store)
+    }
   }
 
   /// The pull request a link points to, when one of the Macs' repositories is on that host.
