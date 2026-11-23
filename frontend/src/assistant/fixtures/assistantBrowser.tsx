@@ -611,8 +611,8 @@ async function showsRunningTasksAndAll(): Promise<void> {
     const sections = headers(view.host);
     assert(JSON.stringify(sections) === '["Decision · 1 waiting","Running · 1","Next step · 1","FYI · 3"]', `All is one scroll in groups, decisions first: ${JSON.stringify(sections)}`);
     const today = view.host.querySelector('.assistant-today');
-    assert(today !== null && today.compareDocumentPosition(view.host.querySelectorAll('.assistant-section')[2]) === Node.DOCUMENT_POSITION_FOLLOWING,
-      'Today\'s picks sit between what runs and the results');
+    assert(today !== null && today.compareDocumentPosition(view.host.querySelectorAll('.assistant-section')[3]) === Node.DOCUMENT_POSITION_PRECEDING,
+      'Today\'s picks follow what runs and the results');
     const outsideToday = cards(view.host).filter(each => each.closest('.assistant-today') === null).length;
     assert(view.host.querySelector('.assistant-fold') === null && outsideToday === 6 && view.host.querySelectorAll('.assistant-today .assistant-card').length === 1
       && view.host.querySelectorAll('.assistant-today .pick-row').length === 1,
@@ -2182,17 +2182,17 @@ async function recapsTheDayAndTheWeek(): Promise<void> {
     await settle();
     pill(week.host, 'all')?.click();
     await settle();
-    const look = element<HTMLElement>('.recap', week.host, 'The look-back shows on its first day');
-    assert((look.compareDocumentPosition(element('.today-picks', week.host, 'The picks follow')) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
-      'The look-back sits above the picks');
-    // It ends in one step up, between it and the picks, with no Tomorrow.
-    const step = element<HTMLElement>('[data-pick="pr:owner/repository#31390"]', week.host, 'The look-back ends in a step up').closest('.today-pick') as HTMLElement;
+    // Home shows the look-back; All keeps its one step up under the picks, with no Tomorrow.
+    assert(week.host.querySelector('.recap') === null, 'The look-back is on Home, not All');
+    const step = element<HTMLElement>('[data-pick="pr:owner/repository#31390"]', week.host, 'The first look has a step up').closest('.today-pick') as HTMLElement;
     assert(step.querySelector('.today-pick__label-name')?.textContent === 'Step up' && step.querySelector('.today-pick__label-note')?.textContent === 'plugin/storage',
       `Its label names the area: ${step.querySelector('.today-pick__label')?.textContent}`);
-    assert((look.compareDocumentPosition(step) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
-      && (step.compareDocumentPosition(element('.today-picks', week.host, 'The picks follow')) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0, 'between the look-back and the picks');
+    assert((step.compareDocumentPosition(element('.today-picks', week.host, 'The picks lead')) & Node.DOCUMENT_POSITION_PRECEDING) !== 0, 'under the picks');
     assert(![...step.querySelectorAll('button')].some(button => button.textContent === 'Tomorrow'), 'A step up has no Tomorrow');
     assert(week.host.querySelector('.lately-card') === null, 'and takes the place of Lately');
+    week.render(true, { view: 'week' });
+    await settle();
+    const look = element<HTMLElement>('.recap', week.host, 'The week door opens the look-back');
     assert(look.querySelector('.recap-card__title')?.textContent === 'Last week · 5–9 Oct', `The week's working days: ${look.querySelector('.recap-card__title')?.textContent}`);
     const body = element<HTMLElement>('.assistant-body', week.host, 'The panel has a body');
     assert(body.scrollWidth <= body.clientWidth, `Nothing is wider than the panel: ${body.scrollWidth} > ${body.clientWidth}`);

@@ -41,7 +41,7 @@ import type { AgendaItemDto, AgendaTargetDto, AssistantItemDto, AssistantReceipt
 import AssistantList from './AssistantList';
 import { ApprovalCard, NoticeCard, RunningCard, RunningFold, StopButton } from './Cards';
 import DraftCard from './DraftCard';
-import { GrowthBlock, MilestoneList } from './Growth';
+import { GrowthBlock, HomeGrowth, MilestoneList } from './Growth';
 import { LatelyBlock } from './Lately';
 import PreferenceOfferCard from './PreferenceOfferCard';
 import RuleOfferCard from './RuleOfferCard';
@@ -701,6 +701,7 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
   const [read, setRead] = useState<WorkItem[]>([]);
   const lately = useLately();
   const { recap, rate } = useRecap(waiting.today.agenda);
+  const { growth } = useGrowth();
   const work = shown ?? read;
   const [opened, setOpened] = useState<string | null>(null);
   const { cards } = waiting;
@@ -757,6 +758,11 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
   const needed = cards.some(each => each.group !== 'running' && counted(each)) || needsWork > 0;
 
   const today = <div className="assistant-today"><TodayList today={waiting.today} scope="global" onOpen={onShow} /></div>;
+  // Home's medal pop-up flies its medals to this card's slots, so nothing waits here to land.
+  const growthCard = growth !== null && (
+    <HomeGrowth growth={growth} next={waiting.today.agenda?.items.find(item => item.reason === 'explore' && item.status === 'open')} pending={[]} popped={[]}
+      onOpen={kind => { onMedal(kind ?? null); onView('growth'); }} />
+  );
   let body: ReactNode;
   switch (view) {
     case 'conversation':
@@ -785,20 +791,21 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
       body = <>{back('Results')}<ResultGroups cards={cards} host={host} section={section} /></>;
       break;
     case 'all':
-      // What waits on the user first, then today's picks, results, and what they have been doing lately. A due recap takes the place
-      // of the picks and Lately; the week's look-back sits above the picks on its first day.
+      // What waits on the user and what came back first, then today's picks, then the rest: the week's step up on its first day, Growth,
+      // and what they have been doing lately. A due recap takes the place of the picks and Lately.
       body = recap?.day != null ? <>
         {decisionGroup}
         {runningGroup}
-        <DayRecap day={recap.day} today={waiting.today} work={work} onRate={rate} onOpen={onShow} stories={recap.stories} />
         <AllResults cards={cards} host={host} section={section} running={null} />
+        <DayRecap day={recap.day} today={waiting.today} work={work} onRate={rate} onOpen={onShow} stories={recap.stories} />
+        {growthCard}
       </> : <>
         {decisionGroup}
         {runningGroup}
-        {recap?.week != null && <WeekRecap week={recap.week} items={waiting.today.agenda?.items ?? []} onOpen={onShow} stories={recap.stories} />}
-        {recap?.week != null && <StepUp today={waiting.today} onShow={onShow} />}
-        {today}
         <AllResults cards={cards} host={host} section={section} running={null} />
+        {today}
+        {recap?.week != null && <StepUp today={waiting.today} onShow={onShow} />}
+        {growthCard}
         {recap?.week == null && lately !== null && <LatelyBlock lately={lately} onGrowth={() => onView('growth')} threads={[
           { kind: 'reviews', count: reviewsWaiting(waiting.today.agenda), onOpen: () => onView('today') },
           { kind: 'running', count: running.length, onOpen: () => onView('running') },

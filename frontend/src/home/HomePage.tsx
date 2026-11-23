@@ -17,7 +17,7 @@ import AddRepoModal from '../AddRepoModal';
 import AttentionList from './AttentionList';
 import HomeComposer from '../assistant/HomeComposer';
 import { openAssistant } from '../assistant/model';
-import { HomeGrowth, useMedalMoment } from '../assistant/Growth';
+import { useMedalMoment } from '../assistant/Growth';
 import { useGrowth } from '../assistant/useGrowth';
 import { useLately } from '../assistant/useLately';
 import { useRecap } from '../assistant/useRecap';
@@ -29,6 +29,8 @@ import {
   type AttentionItem,
 } from './attention';
 import AssistantDoors from './AssistantDoors';
+import { WeekRecap } from './Recaps';
+import { openTarget } from './TodayList';
 import { AllMyWork } from './MyWork';
 import { publishShownWork, useMyWork } from './useMyWork';
 import { isOwnWork } from './work';
@@ -72,7 +74,8 @@ function HomePage({
   const { recap } = useRecap(today.agenda);
   const { growth, see } = useGrowth();
   const moment = useMedalMoment(growth, see, medal => openAssistant({ view: 'growth', medal }));
-  const growNext = today.agenda?.items.find(item => item.reason === 'explore' && item.status === 'open');
+  // Last week on its first look, else this week so far, as the Assistant's week view shows it.
+  const week = recap?.week ?? recap?.thisWeek ?? null;
   const onToday = useMemo(() => todayKeys(today.agenda), [today.agenda]);
 
   const login = profile?.login;
@@ -101,8 +104,7 @@ function HomePage({
       <main className="home-main">
       {jiraError && <div className="ws-error" role="alert">{jiraError}</div>}
       <div className="mw-home">
-        {growth !== null && <HomeGrowth growth={growth} next={growNext} pending={moment.pending} popped={moment.popped}
-          onOpen={medal => openAssistant({ view: 'growth', medal })} />}
+        {week !== null && <WeekRecap week={week} soFar={recap?.week == null} items={today.agenda?.items ?? []} onOpen={openTarget} stories={recap?.stories ?? {}} />}
         {moment.node}
         <AssistantDoors lately={lately} agenda={today.agenda} work={work} recap={recap} />
         {assistantChat && <HomeComposer />}
