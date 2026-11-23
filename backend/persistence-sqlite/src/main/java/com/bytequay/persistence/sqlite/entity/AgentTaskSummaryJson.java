@@ -39,9 +39,6 @@ final class AgentTaskSummaryJson
         Optional<WorktreeSnapshot> worktree = summary.worktree();
         SummaryValue value = new SummaryValue(
                 summary.finalResponse(),
-                worktree.map(snapshot -> snapshot.worktree().canonicalWorktree().toString()).orElse(null),
-                worktree.map(snapshot -> snapshot.worktree().physicalRepository().toString()).orElse(null),
-                worktree.map(snapshot -> snapshot.worktree().generatedBranch()).orElse(null),
                 worktree.map(WorktreeSnapshot::head).orElse(null),
                 worktree.map(WorktreeSnapshot::dirty).orElse(false),
                 worktree.map(WorktreeSnapshot::gitOperationInProgress).orElse(false),
@@ -84,9 +81,6 @@ final class AgentTaskSummaryJson
     @JsonIgnoreProperties(ignoreUnknown = true)
     private record SummaryValue(
             String finalResponse,
-            String worktree,
-            String repository,
-            String branch,
             String head,
             boolean dirty,
             Boolean gitOperationInProgress,
