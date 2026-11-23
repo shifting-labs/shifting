@@ -12,6 +12,8 @@
  * limitations under the License.
  */
 
+// First, so it runs before React loads.
+import './reactRenderLog';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import './index.css';

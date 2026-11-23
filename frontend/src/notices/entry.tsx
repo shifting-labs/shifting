@@ -11,6 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+// First, so it runs before React loads.
+import '../reactRenderLog';
 import { createRoot } from 'react-dom/client';
 import NoticeStack from './NoticeStack';
 import '../css/base.css';
