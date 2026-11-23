@@ -99,19 +99,11 @@ const question = fields({ id, text: text(65536), header: text(65536), multiSelec
 const decision = fields({ decisionID: id, taskID: id, turnID: id, kind: oneOf('approval', 'question'), title: text(65536), detail: text(65536),
   requestedPermissions: list(text(65536), 32), scope: nullable(scope), sandboxed: flag, command: nullable(text(65536)),
   availableDecisions: list(oneOf('allowOnce', 'deny'), 2), sourceDeadline: time, questions: list(question, 16) });
-const prNumber: Parse = value => {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1 || value > 2_147_483_647) throw new Error('Invalid pull request number.');
-  return value;
-};
-// The pull requests the Mac's task panel switcher lists; a started task that has not opened one has no number or state.
-const relatedPullRequest = fields({ relation: oneOf('THIS', 'STARTED_FROM_HERE', 'STARTED_THIS', 'MENTIONED', 'LINKED'), repository: text(1600),
-  number: nullable(prNumber), title: text(2000), state: nullable(oneOf('open', 'closed', 'merged', 'unknown')), draft: flag,
-  taskID: nullable(id), taskWorkspaceID: nullable(id), taskState: nullable(text(32)) });
 const detail = fields({ version, generatedAt: time, workspaceID: id, taskID: id, title: text(2000), repository: text(1600), agent: text(64), state: oneOf('OPEN', 'COMPLETED', 'FAILED'),
   taskVersion, interactive: flag, followUpAvailability: oneOf('available', 'nonInteractive', 'terminal', 'running', 'queued', 'automation', 'worktreeBusy'),
   updatedAt: time, originalRequest: nullable(originalRequest), currentTurn: nullable(currentTurn), latestResult: nullable(result),
   queuedInputs: list(queued, 32), queueTruncated: flag, subagents: list(subagent, 32), subagentsTruncated: flag,
-  decisions: list(decision, 16), decisionsUnavailable: flag, truncated: flag, relatedPullRequests: list(relatedPullRequest, 30) });
+  decisions: list(decision, 16), decisionsUnavailable: flag, truncated: flag });
 
 /** Reconstruct the public contract and reject incomplete or differently scoped authorization cards before cloud publication. */
 export function parseTaskRead(value: unknown): unknown {
@@ -188,6 +180,14 @@ const stepDetail = fields({ version, generatedAt: time, workspaceID: id, taskID:
     return value;
   }), durationMs: nullable(time), added: nullable(count), removed: nullable(count), deniedAt: nullable(time), rows: list(turnStep, 20), rowCount: count,
   attempt: nullable(count), attempts: nullable(count), nextAt: nullable(time) });
+
+const turnFile = fields({ version, generatedAt: time, workspaceID: id, taskID: id, turnID: id, path: text(1024), added: count, removed: count,
+  lines: list(detailLine, 400), later: count });
+
+/** One file's diff over a turn, read when the phone opens View changes. */
+export function parseTaskTurnFile(value: unknown): unknown {
+  return turnFile(value);
+}
 
 /** One step's details, fetched when the phone opens its row; a subagent's row count never falls below its rows. */
 export function parseTaskStep(value: unknown): unknown {

@@ -136,4 +136,9 @@ it('routes the conversation reads of a task to their fixed backend paths', () =>
   expect(readRoute(step.query)).toBe(`/read/workspaces/workspace/tasks/${task}/turns/${turn}/steps/42`);
   expect(() => readRequests([{ request: signed, query: { kind: 'taskStep', workspaceID: 'workspace', taskID: task, turnID: turn, step: 0 } }])).toThrow();
   expect(() => readRequests([{ request: signed, query: { kind: 'taskTurns', workspaceID: 'workspace', taskID: task, before: '../x' } }])).toThrow();
+  const [file] = readRequests([{ request: signed, query: { kind: 'taskTurnFile', workspaceID: 'workspace', taskID: task, turnID: turn, path: 'src/Cache Reader.java' } }]);
+  expect(readRoute(file.query)).toBe(`/read/workspaces/workspace/tasks/${task}/turns/${turn}/file?path=src%2FCache+Reader.java`);
+  for (const path of ['', '/etc/hosts', 'src/../../secret', 'a\u0000b']) {
+    expect(() => readRequests([{ request: signed, query: { kind: 'taskTurnFile', workspaceID: 'workspace', taskID: task, turnID: turn, path } }])).toThrow();
+  }
 });

@@ -21,7 +21,7 @@ const task = { version: 1, generatedAt: 2, workspaceID: 'workspace', taskID: 'ta
   latestResult: { turnID: 'previous', text: 'Earlier result', readyForDelivery: true, updatedAt: 1, expiresAt: 86400000, truncated: false,
     checks: { passed: 3, failed: 0, total: 3 }, lines: { added: 42, removed: 11 }, commits: 1, pullRequest: { repository: 'owner/repo', number: 62, title: 'Fix the test' },
     turns: 2, findings: null, summary: 'The test now passes.', suggestions: ['Open a pull request', 'Add a changelog line'] }, queuedInputs: [], queueTruncated: false,
-  subagents: [], subagentsTruncated: false, decisions: [], decisionsUnavailable: false, truncated: false, relatedPullRequests: [] };
+  subagents: [], subagentsTruncated: false, decisions: [], decisionsUnavailable: false, truncated: false };
 const decision = { decisionID: 'decision', taskID: 'task', turnID: 'current', kind: 'approval', title: 'Run command', detail: 'Exact authorization',
   requestedPermissions: ['command'], scope: null, sandboxed: true, command: 'true', availableDecisions: ['allowOnce', 'deny'], sourceDeadline: 3000, questions: [] };
 
@@ -142,21 +142,6 @@ it('passes a running turn\'s step titles and rejects unknown kinds or too many s
     .toEqual({ ...running, currentTurn: { ...running.currentTurn, activity: [step] } });
   expect(() => parseTaskRead({ ...running, currentTurn: { ...running.currentTurn, activity: [{ ...step, kind: 'shell' }] } })).toThrow();
   expect(() => parseTaskRead({ ...running, currentTurn: { ...running.currentTurn, activity: Array(9).fill(step) } })).toThrow();
-});
-
-it('relays the related pull requests in the Mac\'s order and rejects unknown relations, states, bounds or rows', () => {
-  const own = { relation: 'THIS', repository: 'example/project', number: 12, title: 'Fix the parser', state: 'merged', draft: false,
-    taskID: null, taskWorkspaceID: null, taskState: null };
-  const started = { relation: 'STARTED_FROM_HERE', repository: 'example/client', number: null, title: 'Update the client', state: null, draft: false,
-    taskID: 'started', taskWorkspaceID: 'client', taskState: 'RUNNING' };
-  expect(parseTaskRead({ ...task, relatedPullRequests: [own, { ...started, direction: 'UPSTREAM' }] })).toEqual({ ...task, relatedPullRequests: [own, started] });
-  for (const changed of [{ relation: 'OTHER' }, { state: 'opened' }, { number: 0 }, { number: 1.5 }, { title: 'x'.repeat(2001) }, { repository: 'x'.repeat(1601) },
-    { taskID: 'has space' }, { taskWorkspaceID: '' }, { taskState: 'x'.repeat(33) }, { taskState: undefined }, { draft: null }]) {
-    expect(() => parseTaskRead({ ...task, relatedPullRequests: [{ ...own, ...changed }] })).toThrow();
-  }
-  expect(parseTaskRead({ ...task, relatedPullRequests: Array(30).fill(own) })).toEqual({ ...task, relatedPullRequests: Array(30).fill(own) });
-  expect(() => parseTaskRead({ ...task, relatedPullRequests: Array(31).fill(own) })).toThrow();
-  expect(() => parseTaskRead({ ...task, relatedPullRequests: undefined })).toThrow();
 });
 
 const turn = { turnID: 'turn', state: 'completed', startedAt: 1, endedAt: 2, request: { text: 'Add a benchmark', label: null },

@@ -13,7 +13,7 @@
  */
 import { fields, nullable, object, UUID, type Parse } from './contracts';
 import { parseAssistantDetails, parseAssistantHome } from './assistantReadTransport';
-import { parseTaskRead, parseTaskStep, parseTaskTurns } from './taskReadTransport';
+import { parseTaskRead, parseTaskStep, parseTaskTurnFile, parseTaskTurns } from './taskReadTransport';
 import { parseWorkItemRead } from './workItemReadTransport';
 import { signedRequests, type SignedRequest } from './requestTransport';
 
@@ -24,6 +24,7 @@ export type ReadQuery = { kind: 'catalog' | 'conversations' | 'assistantHome' }
   | { kind: 'task'; workspaceID: string; taskID: string }
   | { kind: 'taskTurns'; workspaceID: string; taskID: string; before: string | null }
   | { kind: 'taskStep'; workspaceID: string; taskID: string; turnID: string; step: number }
+  | { kind: 'taskTurnFile'; workspaceID: string; taskID: string; turnID: string; path: string }
   | { kind: 'workItem'; workspaceID: string; workItemID: string }
   // The phone reads pull requests from GitHub or GitLab itself; only a private review's findings come from this Mac.
   | { kind: 'pullRequestReview'; workspaceID: string; number: number; expectedHead: string; page: number; pageSize: number };
@@ -123,6 +124,7 @@ const schemas: Record<ReadQuery['kind'], Parse> = {
   task: parseTaskRead,
   taskTurns: parseTaskTurns,
   taskStep: parseTaskStep,
+  taskTurnFile: parseTaskTurnFile,
   workItem: parseWorkItemRead,
   pullRequestReview: fields({ ...envelope, workspaceID: id, hostingAccountID: positive, hostingRepositoryID: positive, number: positive, expectedHead: head,
     validatedAt: nullable(number), stale: boolean, page: positive, pageSize: positive, hasNext: boolean, review: nullable(reviewSummary), findings: list(finding, 50) }),
@@ -160,6 +162,15 @@ function query(value: unknown): ReadQuery {
       if (!UUID.test(taskID) || !UUID.test(turnID)) throw new Error('Invalid companion task.');
       return { kind: row.kind, workspaceID: id(row.workspaceID), taskID, turnID, step: integer(row.step, 1) };
     }
+    case 'taskTurnFile': {
+      const taskID = id(row.taskID);
+      const turnID = id(row.turnID);
+      const path = row.path;
+      // A repository path the turn changed: relative, without parent steps or control characters.
+      if (!UUID.test(taskID) || !UUID.test(turnID) || typeof path !== 'string' || path.length === 0 || path.length > 1024 || path.startsWith('/')
+        || path.split('/').includes('..') || /\p{Cc}/u.test(path)) throw new Error('Invalid companion task file.');
+      return { kind: row.kind, workspaceID: id(row.workspaceID), taskID, turnID, path };
+    }
     case 'pullRequestReview':
       return { kind: row.kind, workspaceID: id(row.workspaceID), number: integer(row.number, 1, 2_147_483_647), expectedHead: head(row.expectedHead),
         page: integer(row.page, 1, 10000), pageSize: integer(row.pageSize, 1, 50) };
@@ -190,6 +201,8 @@ export function readRoute(query: ReadQuery): string {
       : `?${new URLSearchParams({ before: query.before })}`}`;
     case 'taskStep': return `/read/workspaces/${encodeURIComponent(query.workspaceID)}/tasks/${encodeURIComponent(query.taskID)}/turns/${encodeURIComponent(query.turnID)}`
       + `/steps/${query.step}`;
+    case 'taskTurnFile': return `/read/workspaces/${encodeURIComponent(query.workspaceID)}/tasks/${encodeURIComponent(query.taskID)}/turns/`
+      + `${encodeURIComponent(query.turnID)}/file?${new URLSearchParams({ path: query.path })}`;
     case 'pullRequestReview': return `/pull-requests/${query.number}/review?${new URLSearchParams({ workspaceID: query.workspaceID,
       expectedHead: query.expectedHead, page: String(query.page), pageSize: String(query.pageSize) })}`;
     case 'workItems': return `/work-items?${new URLSearchParams({ workspaceID: query.workspaceID })}`;
@@ -205,8 +218,9 @@ export function readProjection(query: ReadQuery, value: unknown): string {
     || 'number' in query && projection.number !== query.number
     || 'expectedHead' in query && projection.expectedHead !== query.expectedHead
     || 'page' in query && (projection.page !== query.page || projection.pageSize !== query.pageSize)
-    || (query.kind === 'task' || query.kind === 'taskTurns' || query.kind === 'taskStep') && projection.taskID !== query.taskID
+    || (query.kind === 'task' || query.kind === 'taskTurns' || query.kind === 'taskStep' || query.kind === 'taskTurnFile') && projection.taskID !== query.taskID
     || query.kind === 'taskStep' && (projection.turnID !== query.turnID || projection.step !== query.step)
+    || query.kind === 'taskTurnFile' && (projection.turnID !== query.turnID || projection.path !== query.path)
     || query.kind === 'workItem' && projection.workItemID !== query.workItemID) throw new Error('The projection does not match the selected query.');
   if (query.kind === 'messages' && (projection.messages as unknown[]).length > query.limit
     || query.kind === 'pullRequestReview' && (projection.findings as unknown[]).length > query.pageSize) throw new Error('The projection exceeds the selected page.');
