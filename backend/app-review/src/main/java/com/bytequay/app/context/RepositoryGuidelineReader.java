@@ -14,7 +14,6 @@
 package com.bytequay.app.context;
 
 import com.bytequay.agent.core.AgentTask;
-import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.ReviewTurnInputResolver;
 import com.bytequay.agent.core.ReviewTurnInputResolver.Reference;
 import com.bytequay.agent.core.TaskWorktree;
@@ -73,7 +72,7 @@ public final class RepositoryGuidelineReader
     }
 
     /** Never fails the turn: guidelines that cannot be read are left out. */
-    public Reference read(AgentTask task, AgentTurn turn)
+    public Reference read(AgentTask task)
     {
         try {
             Optional<ReviewRun> run = reviews.findReviewByTask(task.id().toString())

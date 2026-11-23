@@ -321,7 +321,7 @@ public class AgentConfiguration
                     @Override
                     public Reference reference(AgentTask task, AgentTurn turn)
                     {
-                        return guidelineReader.read(task, turn)
+                        return guidelineReader.read(task)
                                 .plus(turn.developmentOrigin().isPresent() ? Reference.NONE : memoryDelivery.reference(task, turn));
                     }
 

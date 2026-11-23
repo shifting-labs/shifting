@@ -18,7 +18,6 @@ import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskDefaults;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnSettings;
-import com.bytequay.agent.core.DevelopmentTurnOrigin;
 import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.ReviewTurnInputResolver.Reference;
 import com.bytequay.agent.core.TaskId;
@@ -91,7 +90,7 @@ final class TestRepositoryGuidelineReader
         commit();
         write("CONTRIBUTING.md", "Uncommitted edit.\n");
 
-        Reference guidelines = reader.read(task(start), turn("user"));
+        Reference guidelines = reader.read(task(start));
 
         // Root files come before .github, and the symlinked AGENTS.md is left out rather than read twice.
         assertThat(guidelines.guidelines()).containsExactly("CONTRIBUTING.md", ".github/DEVELOPMENT.md");
@@ -113,7 +112,7 @@ final class TestRepositoryGuidelineReader
         write("DEVELOPMENT.md", "d".repeat(10 * 1024));
         write(".github/CONTRIBUTING.md", "Never reached.\n");
 
-        Reference guidelines = reader.read(task(commit()), turn("user"));
+        Reference guidelines = reader.read(task(commit()));
 
         assertThat(guidelines.guidelines()).containsExactly("AGENTS.md", "CONTRIBUTING.md", "DEVELOPMENT.md");
         // 16 KiB of the first file, all 15 KiB of the second, and the last 1 KiB of the 32 KiB budget for the third.
@@ -140,7 +139,7 @@ final class TestRepositoryGuidelineReader
         when(reviews.findReviewByTask(taskId.toString())).thenReturn(Optional.of(review));
         when(reviews.listRuns("review")).thenReturn(ImmutableList.of(run(1, base, head, "CONTRIBUTING.md"), run(2, base, head, "plugin/delta/src/Writer.java")));
 
-        Reference guidelines = reader.read(task(head), turn("user"));
+        Reference guidelines = reader.read(task(head));
 
         assertThat(guidelines.guidelines()).containsExactly("CONTRIBUTING.md", "plugin/delta/AGENTS.md");
         assertThat(guidelines.text()).contains("at commit " + base).contains("Base rules.").contains("Delta rules.")
@@ -150,7 +149,7 @@ final class TestRepositoryGuidelineReader
     @Test
     void guidelinesThatCannotBeReadLeaveTheTurnInputUnchanged()
     {
-        Reference guidelines = reader.read(task("f".repeat(40)), turn("user"));
+        Reference guidelines = reader.read(task("f".repeat(40)));
 
         assertThat(guidelines).isEqualTo(Reference.NONE);
         assertThat(guidelines.append("Fix the flaky test")).isEqualTo("Fix the flaky test");
@@ -176,30 +175,28 @@ final class TestRepositoryGuidelineReader
         AgentTask fresh = task(base);
         AgentTask resumed = fresh.withSessionReference(new AgentSessionRef(AgentLaneId.CODEX_CLI, 1, "conversation"), Instant.EPOCH);
         AgentTurn first = turn("review-step:first");
-        AgentTurn next = turn("review-step:next");
         AgentReview review = pullRequestReview("review", "workspace", "example/project", 7, taskId.toString(), Instant.EPOCH)
                 .withPullRequest(7, OptionalLong.of(1), Instant.EPOCH);
         when(reviews.findReviewByTask(taskId.toString())).thenReturn(Optional.of(review));
         ReviewRun firstRun = run(1, base, base, "README.md").withTurn(first.id().toString(), Instant.EPOCH);
         when(reviews.listRuns("review")).thenReturn(ImmutableList.of(firstRun));
 
-        assertThat(reader.read(fresh, first).guidelines()).containsExactly("AGENTS.md");
+        assertThat(reader.read(fresh).guidelines()).containsExactly("AGENTS.md");
         AgentTurn sent = first.withReference(ImmutableList.of("AGENTS.md"), ImmutableList.of()).markDeliveryStarted(Instant.EPOCH);
         when(turns.list(taskId)).thenReturn(ImmutableList.of(sent));
         // Recording a send is not an acknowledgement; delivery may have failed or be uncertain.
-        assertThat(reader.read(resumed, next).guidelines()).containsExactly("AGENTS.md");
+        assertThat(reader.read(resumed).guidelines()).containsExactly("AGENTS.md");
         when(turns.list(taskId)).thenReturn(ImmutableList.of(sent.running(new ProviderTurnRef("first"), Optional.empty())));
-        assertThat(reader.read(resumed, next)).isEqualTo(Reference.NONE);
-        assertThat(reader.read(fresh, next).guidelines()).containsExactly("AGENTS.md");
-        assertThat(reader.read(resumed, turn("user-followup"))).isEqualTo(Reference.NONE);
+        assertThat(reader.read(resumed)).isEqualTo(Reference.NONE);
+        assertThat(reader.read(fresh).guidelines()).containsExactly("AGENTS.md");
 
         ReviewRun changedScope = run(2, base, base, "plugin/delta/Writer.java");
         when(reviews.listRuns("review")).thenReturn(ImmutableList.of(firstRun, changedScope));
-        assertThat(reader.read(resumed, next).guidelines()).containsExactly("AGENTS.md", "plugin/delta/AGENTS.md");
+        assertThat(reader.read(resumed).guidelines()).containsExactly("AGENTS.md", "plugin/delta/AGENTS.md");
         write("AGENTS.md", "Updated base rules.\n");
         String updatedBase = commit();
         when(reviews.listRuns("review")).thenReturn(ImmutableList.of(firstRun, run(2, updatedBase, updatedBase, "README.md")));
-        assertThat(reader.read(resumed, next).text()).contains("Updated base rules.");
+        assertThat(reader.read(resumed).text()).contains("Updated base rules.");
     }
 
     @Test
@@ -210,15 +207,14 @@ final class TestRepositoryGuidelineReader
         AgentTask fresh = task(commit());
         AgentTask resumed = fresh.withSessionReference(new AgentSessionRef(AgentLaneId.CODEX_CLI, 1, "conversation"), Instant.EPOCH);
         AgentTurn source = turn("user");
-        AgentTurn generated = turn("development:commit").withDevelopmentOrigin(new DevelopmentTurnOrigin(DevelopmentTurnOrigin.Kind.AUTO_COMMIT, source.id()));
         when(turns.list(taskId)).thenReturn(ImmutableList.of(source.markDeliveryStarted(Instant.EPOCH).running(new ProviderTurnRef("source"), Optional.empty())));
-        assertThat(reader.read(resumed, generated).guidelines()).containsExactly("AGENTS.md");
+        assertThat(reader.read(resumed).guidelines()).containsExactly("AGENTS.md");
 
         AgentTurn delivered = source.withReference(ImmutableList.of("AGENTS.md"), ImmutableList.of()).markDeliveryStarted(Instant.EPOCH)
                 .running(new ProviderTurnRef("source"), Optional.empty());
         when(turns.list(taskId)).thenReturn(ImmutableList.of(delivered));
-        assertThat(reader.read(resumed, generated)).isEqualTo(Reference.NONE);
-        assertThat(reader.read(fresh, generated).guidelines()).containsExactly("AGENTS.md");
+        assertThat(reader.read(resumed)).isEqualTo(Reference.NONE);
+        assertThat(reader.read(fresh).guidelines()).containsExactly("AGENTS.md");
     }
 
     @Test
@@ -231,13 +227,13 @@ final class TestRepositoryGuidelineReader
                 .running(new ProviderTurnRef("first"), Optional.empty());
         AgentTurn later = turn("later").markDeliveryStarted(Instant.EPOCH).running(new ProviderTurnRef("later"), Optional.empty());
         when(turns.list(taskId)).thenReturn(ImmutableList.of(delivered, later));
-        assertThat(reader.read(resumed, turn("next"))).isEqualTo(Reference.NONE);
+        assertThat(reader.read(resumed)).isEqualTo(Reference.NONE);
 
         // A compaction may have summarized the guidelines away, whether in the turn that carried them or after it.
         when(turns.list(taskId)).thenReturn(ImmutableList.of(delivered, later.withMetrics(compacted())));
-        assertThat(reader.read(resumed, turn("next")).guidelines()).containsExactly("AGENTS.md");
+        assertThat(reader.read(resumed).guidelines()).containsExactly("AGENTS.md");
         when(turns.list(taskId)).thenReturn(ImmutableList.of(delivered.withMetrics(compacted()), later));
-        assertThat(reader.read(resumed, turn("next")).guidelines()).containsExactly("AGENTS.md");
+        assertThat(reader.read(resumed).guidelines()).containsExactly("AGENTS.md");
     }
 
     private static AgentMetrics compacted()

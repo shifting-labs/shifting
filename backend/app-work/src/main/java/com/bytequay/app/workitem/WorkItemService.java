@@ -610,7 +610,7 @@ public class WorkItemService
                     return true;
                 }
                 WorkItem other = all.get(blocker);
-                return other != null && sharesWork(item, epicId, other, leavingIds);
+                return other != null && sharesWork(epicId, other, leavingIds);
             }).collect(toImmutableList());
             if (!left && blockedBy.equals(item.blockedBy())) {
                 continue;
@@ -629,7 +629,7 @@ public class WorkItemService
     }
 
     /** Whether waiting on {@code blocker} is still allowed once the leaving work is out of its Epic. */
-    private static boolean sharesWork(WorkItem item, Optional<String> epicId, WorkItem blocker, Set<String> leavingIds)
+    private static boolean sharesWork(Optional<String> epicId, WorkItem blocker, Set<String> leavingIds)
     {
         Optional<String> blockerEpic = leavingIds.contains(blocker.id()) ? Optional.empty() : blocker.epicId();
         return epicId.isPresent() && epicId.equals(blockerEpic);
