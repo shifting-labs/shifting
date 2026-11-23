@@ -16,7 +16,7 @@ import { describe, expect, it } from 'vitest';
 import type { AttentionItem, Handled } from '../home/attention';
 import type { AgendaDto, AgendaItemDto, CalendarDayDto, CalendarFinishedDto } from '../types';
 import {
-  chips, datedDays, datedVerb, duration, placePicks, planSegments, shade, showsToday, stepCursor, viewSpan, viewTitle, weekAreas,
+  chips, datedDays, datedVerb, duration, placePicks, planSegments, shade, showsToday, stepCursor, storySubjects, viewSpan, viewTitle, weekAreas,
 } from './model';
 
 const finished = (kind: CalendarFinishedDto['kind'], title: string, extra: Partial<CalendarFinishedDto> = {}): CalendarFinishedDto => ({
@@ -71,6 +71,24 @@ describe('calendar counts and the week report', () => {
     expect(chips(days[0].finished).map(chip => `${chip.n} ${chip.word}`)).toEqual(['1 merged', '1 reviewed', '1 tasks done', '1 lessons']);
     expect(chips(days[1].finished).map(chip => chip.tip)).toEqual(['1 review (approved, changes requested or commented)']);
     expect(chips([])).toEqual([]);
+  });
+
+  it('tells the week as a story from its biggest finished items, as many as a story takes', () => {
+    const change = (kind: CalendarFinishedDto['kind'], number: number) => finished(kind, `Change ${number}`, { subject: `owner/repo#${number}`, additions: number, deletions: 0 });
+    const busy: CalendarDayDto[] = [
+      { day: '2026-11-16', old: false, events: [], recap: null, finished: Array.from({ length: 20 }, (_, index) => change('merged', index)) },
+      { day: '2026-11-17', old: false, events: [], recap: null, finished: [...Array.from({ length: 20 }, (_, index) => change('approved', 100 + index)),
+        finished('lesson', 'Keep the migration small', { subject: 'memory:1' }), change('merged', 3)] },
+      { day: '2026-11-20', old: false, events: [], recap: null, finished: [change('merged', 999)] },
+    ];
+    const subjects = storySubjects(busy, '2026-11-19');
+    expect(subjects).toHaveLength(30);
+    expect(subjects[0]).toBe('owner/repo#119');
+    expect(new Set(subjects).size).toBe(30);
+    // A coming day's and a lesson's rows are no story's items.
+    expect(subjects).not.toContain('owner/repo#999');
+    expect(subjects).not.toContain('memory:1');
+    expect(storySubjects([], '2026-11-19')).toEqual([]);
   });
 
   it('names the top areas of the week by folder', () => {

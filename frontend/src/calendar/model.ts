@@ -160,6 +160,15 @@ export const size = (row: CalendarFinishedDto): number => row.changedLines ?? (r
 export const bySize = (rows: CalendarFinishedDto[]): CalendarFinishedDto[] =>
   [...rows].sort((a, b) => Number(a.kind === 'lesson') - Number(b.kind === 'lesson') || size(b) - size(a));
 
+/** The most finished items a story takes, as the story writer accepts them. */
+export const STORY_ITEMS = 30;
+
+/** What a week's story is told from: its finished changes, tasks and work up to today, the biggest first, as many as a story takes. */
+export function storySubjects(days: CalendarDayDto[], today: string): string[] {
+  const rows = bySize(days.filter(day => daysAfter(day.day, today) <= 0).flatMap(day => day.finished));
+  return [...new Set(rows.flatMap(row => row.subject !== null && row.kind !== 'lesson' ? [row.subject] : []))].slice(0, STORY_ITEMS);
+}
+
 /** The week's top three areas by the effort its days added, named by folder. */
 export function weekAreas(days: CalendarDayDto[], today: string): { area: string; name: string; added: number }[] {
   const totals = new Map<string, number>();

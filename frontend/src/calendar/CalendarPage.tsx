@@ -29,7 +29,7 @@ import type {
 import {
   DAY_END, DAY_START, EVENTS, KINDS, WEEKDAY_SHORT, busyBlocks, bySize, chips, clock12, datedDays, datedVerb, dayLabel, daysAfter, duration, estimate, hourText,
   peekLabel, placePicks, planPicks, planSegments, refShort, sameMonth, shade, shortDate, showsToday, stepCursor, trackAt, viewSpan, viewTitle, weekAreas,
-  weekday, weekdayDate, type Block, type CalendarView, type Chip, type Dated, type Placed, type Tone,
+  storySubjects, weekday, weekdayDate, type Block, type CalendarView, type Chip, type Dated, type Placed, type Tone,
 } from './model';
 import { askedReport, onReportAsked, reportButton, takeAskedReport, type ReportButton } from './report';
 import ReportSheet, { Spinner } from './ReportSheet';
@@ -195,9 +195,8 @@ export default function CalendarPage() {
     }, (failure: unknown) => setReportError(errorMessage(failure)));
   };
   const shownReport = view === 'week' && sheet ? reports.report : null;
+  const subjects = storySubjects(weekDays, today);
   const makeStory = () => {
-    const subjects = [...new Set(weekDays.filter(day => daysAfter(day.day, today) <= 0).flatMap(day => day.finished)
-      .flatMap(row => row.subject !== null && row.kind !== 'lesson' ? [row.subject] : []))];
     if (subjects.length === 0) return;
     setMaking(true);
     setStoryError(null);
@@ -215,8 +214,9 @@ export default function CalendarPage() {
               {daysAfter(from, today) <= 0 && <button type="button" className="cal-primary" title={button.title} onClick={() => { if (data !== null) openReport(from); }}>
                 <ReportIcon button={button} size={14} />{button.label}
               </button>}
-              <button type="button" className="cal-secondary" disabled={making}
-                title="Draft a story page in Artifacts from the week's work: its timeline, what you asked and decided, and what you learned" onClick={makeStory}>
+              <button type="button" className="cal-secondary" disabled={making || subjects.length === 0}
+                title={subjects.length === 0 ? 'Nothing finished this week to tell yet'
+                  : 'Draft a story page in Artifacts from the week\'s work: its timeline, what you asked and decided, and what you learned'} onClick={makeStory}>
                 <Clapperboard size={14} className="cal-secondary__icon" aria-hidden="true" />{making ? 'Writing the story…' : 'Make a story'}
               </button>
             </div>
