@@ -392,11 +392,13 @@ class TestDefaultAgentCompletionService
         worktrees.ignoredFiles = true;
         worktrees.uncommitted = true;
         DefaultAgentCompletionService service = service(Clock.fixed(NOW, ZoneOffset.UTC));
+        AgentTask before = stores.find(taskId).orElseThrow();
 
         assertThatThrownBy(() -> service.complete(new CompleteAgentTaskCommand(taskId, Optional.empty())))
                 .isInstanceOf(AgentConflictException.class)
                 .hasMessageContaining("not clean");
-        assertThat(stores.find(taskId).orElseThrow().state()).isEqualTo(TaskState.OPEN);
+        // Refused before its claim is written, so a retry cannot change the task's version under the user's next action.
+        assertThat(stores.find(taskId)).contains(before);
 
         worktrees.uncommitted = false;
         service.complete(new CompleteAgentTaskCommand(taskId, Optional.empty()));

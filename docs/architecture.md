@@ -972,7 +972,8 @@ or closed on GitHub, as read from the stored pull requests at startup, after
 each list refresh, and when one pull request's refresh finds it merged or
 closed; an open review of the task's own changes ends first, as End does. Completion keeps its refusals, so a running turn, queued input,
 uncommitted changes or a review that cannot end yet keep the task open until a
-later refresh.
+later refresh. A refused try writes nothing to the task, so these retries never
+change its version under the user's own next action, such as archiving it.
 
 Interactive creation uses a prompt-derived title and a unique local branch immediately.
 An optional naming session runs after the first turn is accepted; its title can replace

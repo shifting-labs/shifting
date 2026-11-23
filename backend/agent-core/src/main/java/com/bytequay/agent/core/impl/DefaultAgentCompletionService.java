@@ -121,7 +121,8 @@ public final class DefaultAgentCompletionService
         closeAutomatedBorrowers(command.taskId());
         runtimeRegistry.retireIdleSessions(command.taskId(), true);
         drainPending(outboxStore, eventService, command.taskId());
-        AgentTask task = claimCompletion(command.taskId());
+        ClaimedCompletion claimed = claimCompletion(command.taskId());
+        AgentTask task = claimed.task();
         if (task.state() == TaskState.COMPLETED) {
             return completion(task);
         }
@@ -129,7 +130,7 @@ public final class DefaultAgentCompletionService
 
         try {
             runtimeRegistry.closeSession(task.id());
-            TaskSummary summary = summarize(task, command.notes());
+            TaskSummary summary = summarize(task, claimed.worktree(), command.notes());
             AgentTask completed = persistCompletion(task.id(), claim, summary);
             drainPending(outboxStore, eventService, task.id());
             return completion(completed);
@@ -140,12 +141,12 @@ public final class DefaultAgentCompletionService
         }
     }
 
-    private AgentTask claimCompletion(TaskId taskId)
+    private ClaimedCompletion claimCompletion(TaskId taskId)
     {
         synchronized (runtimeRegistry.taskLock(taskId)) {
             AgentTask task = taskStore.require(taskId);
             if (task.state() == TaskState.COMPLETED) {
-                return task;
+                return new ClaimedCompletion(task, Optional.empty());
             }
             if (task.state() != TaskState.OPEN) {
                 throw new AgentConflictException("Task cannot complete in state " + task.state());
@@ -165,18 +166,22 @@ public final class DefaultAgentCompletionService
             queueStore.listQueued(task.id()).stream().filter(input -> input.state().live()).findFirst().ifPresent(input -> {
                 throw new AgentConflictException("Task still has queued input: " + input.id());
             });
+            // Inspected before the claim is written: a completion refused for unfinished work, such as one retried after the task's pull
+            // request ended, then leaves the task as it was instead of changing its version under the user's next action.
+            Optional<WorktreeSnapshot> worktree = cleanWorktree(prepared);
             Instant claimedAt = Instant.now(clock);
             WorktreeMutationClaim claim = new WorktreeMutationClaim(WorktreeMutationClaim.Kind.COMPLETION, UUID.randomUUID().toString(), claimedAt);
-            return taskStore.update(prepared.claimWorktreeMutation(claim, claimedAt));
+            return new ClaimedCompletion(taskStore.update(prepared.claimWorktreeMutation(claim, claimedAt)), worktree);
         }
     }
 
-    private TaskSummary summarize(AgentTask task, Optional<String> notes)
+    private record ClaimedCompletion(AgentTask task, Optional<WorktreeSnapshot> worktree) {}
+
+    /** The idle worktree the summary keeps, none for a borrowed checkout; refused while it holds uncommitted work or a git operation. */
+    private Optional<WorktreeSnapshot> cleanWorktree(AgentTask task)
     {
-        AgentMetrics metrics = metricsService.taskTotals(task.id());
-        AgentFinalResponseReader.FinalResponse finalResponse = finalResponseReader.read(task.id());
         if (!task.ownsWorktree() && task.taskWorktree().isPresent()) {
-            return new TaskSummary(finalResponse.response(), Optional.empty(), metrics, notes, finalResponse.children());
+            return Optional.empty();
         }
         WorktreeSnapshot worktree = worktreeService.inspect(task.taskWorktree()
                 .orElseThrow(() -> new AgentConflictException("Task has no managed worktree: " + task.id())));
@@ -184,7 +189,14 @@ public final class DefaultAgentCompletionService
         if (worktree.uncommitted() || worktree.gitOperationInProgress()) {
             throw new AgentConflictException("Task worktree is not clean: " + task.id());
         }
-        return new TaskSummary(finalResponse.response(), Optional.of(worktree), metrics, notes, finalResponse.children());
+        return Optional.of(worktree);
+    }
+
+    private TaskSummary summarize(AgentTask task, Optional<WorktreeSnapshot> worktree, Optional<String> notes)
+    {
+        AgentMetrics metrics = metricsService.taskTotals(task.id());
+        AgentFinalResponseReader.FinalResponse finalResponse = finalResponseReader.read(task.id());
+        return new TaskSummary(finalResponse.response(), worktree, metrics, notes, finalResponse.children());
     }
 
     private AgentTask persistCompletion(TaskId taskId, WorktreeMutationClaim claim, TaskSummary summary)
