@@ -720,7 +720,9 @@ Keys are stored encrypted on your Mac.
    keeps the server private to Settings. Save the server, then choose
    **Authenticate** or **Connect** when prompted.
 4. Once connected, choose **Use in composer**, or open **MCP** in a new or
-   existing task. Select the server for that conversation and send your request
+   existing task. A server that needs sign-in or failed to connect offers
+   **Sign in** or **Retry** in that list. Select the server for that
+   conversation and send your request
    with Claude Code, Codex, or a DeepSeek API key. Each tool call shows the server,
    tool, and arguments for you to approve or deny.
 

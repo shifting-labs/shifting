@@ -25,12 +25,19 @@ export async function run() {
   let scope: string | undefined;
   let chosen: string[] = [];
   const bridge: Partial<Bridge> = {
-    getMcpServers: async workspaceId => { scope = workspaceId; return servers; },
+    // IPC hands back fresh rows on every read.
+    getMcpServers: async workspaceId => { scope = workspaceId; return servers.map(row => ({ ...row })); },
     saveMcpServer: async (_id, input) => {
       servers = [{ ...input, id: 'sample', hasEnvironment: false, error: null, status: 'AUTH_REQUIRED', tools: [] }];
       return servers;
     },
     authenticateMcpServer: async () => { servers[0] = { ...servers[0], status: 'CONNECTED', tools: ['find_notes'] }; },
+    // Connecting finishes in the backend after the request returns, as a real reconnect does.
+    changeMcpConnection: async () => {
+      servers[0] = { ...servers[0], status: 'CONNECTING', tools: [] };
+      window.setTimeout(() => { servers[0] = { ...servers[0], status: 'CONNECTED', tools: ['find_notes'] }; }, 100);
+      return servers;
+    },
   };
   Object.defineProperty(window, 'bridge', { value: bridge, configurable: true });
   function View() {
@@ -56,5 +63,27 @@ export async function run() {
   assert(chosen.join() === 'sample', 'A connected server can be enabled for this conversation');
   element<HTMLInputElement>('input[type=checkbox]', picker).click(); await settle();
   assert(chosen.length === 0, 'Removing the last grant returns an explicit empty selection');
+
+  // A failed or signed-out server is fixed from the picker, without a trip to Settings.
+  const picker2 = () => element('[aria-label="MCP servers for this conversation"]');
+  const reopen = async () => {
+    button('MCP servers, 0 selected').click(); await settle();
+    button('MCP servers, 0 selected').click(); await settle();
+  };
+  servers[0] = { ...servers[0], status: 'ERROR', tools: [] };
+  await reopen();
+  button('Retry Notes', picker2()).click();
+  await waitFor(() => element<HTMLInputElement>('input[type=checkbox]', picker2()).disabled === false, 'Retry keeps reading until the server connects');
+  servers[0] = { ...servers[0], status: 'AUTH_REQUIRED', tools: [] };
+  await reopen();
+  button('Sign in Notes', picker2()).click();
+  await waitFor(() => element<HTMLInputElement>('input[type=checkbox]', picker2()).disabled === false, 'Signing in from the picker enables the server');
+  document.body.click();
+
   return true;
+}
+
+async function waitFor(condition: () => boolean, message: string) {
+  for (const started = Date.now(); !condition() && Date.now() - started < 5000;) await new Promise(resolve => window.setTimeout(resolve, 50));
+  assert(condition(), message);
 }

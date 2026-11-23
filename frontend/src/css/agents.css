@@ -4587,3 +4587,6 @@ button.agt-disc-mark:hover {
 .agt-mcp-picker .agt-picker__row { cursor: pointer; }
 .agt-mcp-picker .agt-picker__row small { display: block; color: var(--text-3); }
 .agt-mcp-picker .agt-mcp-note, .agt-mcp-picker > .agt-action { display: block; padding: 6px 9px; font-size: 12px; }
+.agt-mcp-row { display: flex; align-items: center; gap: 6px; padding-right: 8px; }
+.agt-mcp-row .agt-picker__row { flex: 1; min-width: 0; }
+.agt-mcp-row > .agt-action { flex: none; padding: 2px 8px; font-size: 12px; }
