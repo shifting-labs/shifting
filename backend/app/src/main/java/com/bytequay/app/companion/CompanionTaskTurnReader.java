@@ -23,8 +23,10 @@ import com.bytequay.agent.core.InvalidAgentRequestException;
 import com.bytequay.agent.core.LogMark;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
+import com.bytequay.agent.core.TurnState;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.TaskLogStore;
+import com.bytequay.app.agent.TurnSnapshots;
 import com.bytequay.app.companion.CompanionTaskSteps.Found;
 import com.bytequay.app.companion.CompanionTaskTurnContract.FileChange;
 import com.bytequay.app.companion.CompanionTaskTurnContract.Line;
@@ -34,22 +36,28 @@ import com.bytequay.app.companion.CompanionTaskTurnContract.StepDetail;
 import com.bytequay.app.companion.CompanionTaskTurnContract.Turn;
 import com.bytequay.app.companion.CompanionTaskTurnContract.Turns;
 import com.bytequay.app.process.SecretRedactor;
+import com.bytequay.core.domain.TurnSnapshot;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
@@ -79,6 +87,7 @@ public class CompanionTaskTurnReader
     // A turn's steps come from at most this many of its events; a details read looks further.
     private static final int TURN_EVENTS = 5_000;
     private static final int DETAIL_EVENTS = 20_000;
+    private static final Set<String> FILE_KINDS = ImmutableSet.of("edit", "create", "delete", "rename");
     // ponytail: output carries no stream, so a line reads as an error by its words; good enough to tint a build's failures.
     private static final Pattern ERROR = Pattern.compile("\\[ERROR]|^\\s*(?i:error|fatal)\\b|Exception\\b|^\\s+at \\S+\\(|^\\s*(?i:could not)\\b|status code [45]\\d\\d");
     private static final Pattern NUMBERED = Pattern.compile("^\\s*(\\d{1,7})[\\t→](.*)$");
@@ -90,9 +99,12 @@ public class CompanionTaskTurnReader
     private final TaskLogStore logs;
     private final ObjectMapper mapper;
     private final Clock clock;
+    private final TurnSnapshots snapshots;
 
-    public CompanionTaskTurnReader(CompanionTaskReader tasks, CompanionResultEvidence evidence, AgentTurnStore turns, TaskLogStore logs, ObjectMapper mapper, Clock clock)
+    public CompanionTaskTurnReader(CompanionTaskReader tasks, CompanionResultEvidence evidence, AgentTurnStore turns, TaskLogStore logs, ObjectMapper mapper, Clock clock,
+            TurnSnapshots snapshots)
     {
+        this.snapshots = requireNonNull(snapshots, "snapshots is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.evidence = requireNonNull(evidence, "evidence is null");
         this.turns = requireNonNull(turns, "turns is null");
@@ -111,7 +123,7 @@ public class CompanionTaskTurnReader
                 .orElseThrow(() -> new CompanionReadUnavailable(HttpStatus.NOT_FOUND, "Turn was not found in this task"))).orElse(all.size());
         Map<TurnId, Marks> marks = marks(task.id());
         List<Turn> shown = new ArrayList<>(all.subList(Math.max(0, end - PAGE_TURNS), end).stream()
-                .map(turn -> turn(task.id(), turn, marks.getOrDefault(turn.id(), Marks.NONE))).toList());
+                .map(turn -> turn(task, turn, marks.getOrDefault(turn.id(), Marks.NONE))).toList());
         boolean earlier = end > shown.size();
         boolean truncated = shown.stream().anyMatch(Turn::truncated);
         long now = clock.millis();
@@ -132,7 +144,7 @@ public class CompanionTaskTurnReader
             shown.set(0, only.answer().filter(answer -> !answer.isEmpty())
                     .map(answer -> withAnswer(only, text(answer, answer.length() / 2)))
                     .orElseGet(() -> new Turn(only.turnId(), only.state(), only.startedAt(), only.endedAt(), only.request(), only.steps().subList(1, only.steps().size()),
-                            only.stepCount(), only.answer(), only.files(), only.fileCount(), true)));
+                            only.stepCount(), only.answer(), only.files(), only.fileCount(), true, only.stoppedByYou())));
         }
     }
 
@@ -141,43 +153,105 @@ public class CompanionTaskTurnReader
     {
         AgentTask task = tasks.task(workspaceId, taskId);
         TurnId id = TurnId.valueOf(CompanionRequestContract.uuid(turnId));
-        turns.find(id).filter(turn -> turn.taskId().equals(task.id()))
+        AgentTurn owner = turns.find(id).filter(turn -> turn.taskId().equals(task.id()))
                 .orElseThrow(() -> new CompanionReadUnavailable(HttpStatus.NOT_FOUND, "Turn was not found in this task"));
         checkArgument(step > 0, "Invalid step");
         Marks marks = marks(task.id()).getOrDefault(id, Marks.NONE);
-        Found found = CompanionTaskSteps.of(span(task.id(), step - 1, marks.end(), DETAIL_EVENTS), id).stream().filter(candidate -> candidate.step().id() == step)
+        List<AgentEventEnvelope> events = span(task.id(), step - 1, marks.end(), DETAIL_EVENTS);
+        Found found = CompanionTaskSteps.of(events, id).stream().filter(candidate -> candidate.step().id() == step)
                 .findFirst().orElseThrow(() -> new CompanionReadUnavailable(HttpStatus.NOT_FOUND, "Step was not found in this turn"));
         SecretRedactor redactor = SecretRedactor.fromEnvironment(System.getenv());
-        Step row = found.step();
+        Step row = owner.state().terminal() && (found.step().state().equals("running") || found.step().state().equals("waiting"))
+                ? withState(found.step(), "done") : found.step();
+        // Claude reports no diff of its own: its edits read the file's diff over the turn from the turn's snapshots.
+        boolean reported = found.events().stream().anyMatch(event -> event.payload() instanceof AgentEventPayload.FileActivity file && file.diff().isPresent());
+        Optional<String> changed = FILE_KINDS.contains(row.kind()) && !reported ? path(task, found) : Optional.empty();
+        Optional<String> turnDiff = changed.flatMap(path -> snapshots.find(owner).flatMap(frozen -> snapshots.diff(task, frozen, path)));
         Cut cut = switch (found.events().getFirst().payload()) {
             case AgentEventPayload.CommandActivity command -> output(found, row.kind(), redactor);
             case AgentEventPayload.FileActivity file -> file.diff().map(diff -> diff(diff, redactor)).orElse(Cut.EMPTY);
             case AgentEventPayload.ToolActivity ignored -> summary(found, row.kind(), redactor);
-            case AgentEventPayload.Lifecycle lifecycle -> first(lifecycle.message(), OUTPUT_LINES, redactor);
             default -> Cut.EMPTY;
         };
+        cut = turnDiff.map(diff -> diff(diff, redactor)).orElse(cut);
         String head = switch (found.events().getFirst().payload()) {
             case AgentEventPayload.CommandActivity command when row.kind().equals("run") -> CompanionTaskSteps.commandLine(command);
             case AgentEventPayload.FileActivity file -> file.relativePath();
             case AgentEventPayload.Lifecycle ignored -> "";
-            default -> row.target();
+            default -> changed.orElse(row.target());
         };
+        Optional<Counts> counts = turnDiff.map(CompanionTaskTurnReader::counts);
+        List<Step> rows = ImmutableList.of();
+        int rowCount = 0;
+        if (row.kind().equals("subagent")) {
+            // Its own steps, without the progress reports it files about itself.
+            List<Step> all = CompanionTaskSteps.childThread(found, events).map(thread -> CompanionTaskSteps.of(events, id, Optional.of(thread))).orElse(ImmutableList.of())
+                    .stream().map(Found::step).filter(child -> !child.kind().equals("subagent"))
+                    .map(child -> owner.state().terminal() && child.state().equals("running") ? withState(child, "done") : child).toList();
+            rows = all.subList(Math.max(0, all.size() - TURN_STEPS), all.size());
+            rowCount = all.size();
+        }
+        Optional<CompanionTaskSteps.Retry> retry = row.kind().equals("retry") ? found.events().reversed().stream()
+                .filter(event -> event.payload() instanceof AgentEventPayload.Lifecycle).findFirst().map(CompanionTaskSteps::retry) : Optional.empty();
+        Optional<Long> nextAt = retry.flatMap(CompanionTaskSteps.Retry::delayMs)
+                .map(delay -> found.events().reversed().stream().filter(event -> event.payload() instanceof AgentEventPayload.Lifecycle).findFirst().orElseThrow()
+                        .occurredAt().toEpochMilli() + delay)
+                .filter(at -> !owner.state().terminal());
         Optional<Integer> exitCode = found.events().stream().map(AgentEventEnvelope::payload).filter(AgentEventPayload.CommandActivity.class::isInstance)
                 .map(AgentEventPayload.CommandActivity.class::cast).map(AgentEventPayload.CommandActivity::exitCode).flatMap(Optional::stream).reduce((first, last) -> last);
         return new StepDetail(1, clock.millis(), workspaceId, taskId, turnId, step, row.kind(), row.state(), text(redactor.redact(head), 4096),
-                cut.lines(), cut.numbered(), cut.earlier(), cut.later(), exitCode, row.durationMs(), row.added(), row.removed(), found.deniedAt());
+                cut.lines(), cut.numbered(), cut.earlier(), cut.later(), exitCode, row.durationMs(), row.added().or(() -> counts.map(Counts::added)),
+                row.removed().or(() -> counts.map(Counts::removed)), found.deniedAt(), rows, rowCount, retry.flatMap(CompanionTaskSteps.Retry::attempt),
+                retry.flatMap(CompanionTaskSteps.Retry::attempts), nextAt);
     }
 
-    private Turn turn(TaskId taskId, AgentTurn turn, Marks marks)
+    private record Counts(int added, int removed) {}
+
+    private static Counts counts(String diff)
     {
+        List<String> body = diff.lines().dropWhile(line -> !line.startsWith("@@")).toList();
+        return new Counts((int) body.stream().filter(line -> line.startsWith("+")).count(), (int) body.stream().filter(line -> line.startsWith("-")).count());
+    }
+
+    /** The repository path a file step changed: Codex names it, Claude's receipt names it absolutely. */
+    private static Optional<String> path(AgentTask task, Found found)
+    {
+        Optional<Path> root = Optional.of(task.worktree());
+        for (AgentEventEnvelope event : found.events()) {
+            if (event.payload() instanceof AgentEventPayload.FileActivity file) {
+                return Optional.of(file.relativePath());
+            }
+            Optional<String> absolute = event.payload() instanceof AgentEventPayload.ToolActivity tool ? CompanionTaskSteps.receiptPath(tool) : Optional.empty();
+            if (absolute.isPresent() && root.isPresent()) {
+                try {
+                    Path file = Path.of(absolute.orElseThrow()).normalize();
+                    if (file.isAbsolute() && file.startsWith(root.orElseThrow()) && !file.equals(root.orElseThrow())) {
+                        return Optional.of(root.orElseThrow().relativize(file).toString());
+                    }
+                }
+                catch (InvalidPathException ignored) {
+                    // Not a path this Mac can name.
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    private Turn turn(AgentTask task, AgentTurn turn, Marks marks)
+    {
+        TaskId taskId = task.id();
         List<Found> steps = marks.start().isPresent() ? CompanionTaskSteps.of(events(taskId, marks), turn.id()) : ImmutableList.of();
         if (turn.state().terminal()) {
             // A finished turn runs nothing: a step whose last report the log never got ended with it.
             steps = steps.stream().map(found -> found.step().state().equals("running") || found.step().state().equals("waiting")
                     ? new Found(withState(found.step(), "done"), found.events(), found.deniedAt()) : found).collect(toImmutableList());
         }
+        Optional<TurnSnapshot> snapshot = snapshots.find(turn).filter(frozen -> frozen.endTree().isPresent());
+        if (snapshot.isPresent()) {
+            steps = counted(task, steps, snapshot.orElseThrow());
+        }
         Map<String, FileChange> files = new LinkedHashMap<>();
-        for (Found found : steps) {
+        for (Found found : snapshot.isPresent() ? ImmutableList.<Found>of() : steps) {
             Step step = found.step();
             if (found.events().getFirst().payload() instanceof AgentEventPayload.FileActivity file && step.added().isPresent()) {
                 files.merge(file.relativePath(), new FileChange(text(file.relativePath(), 1024), step.added().orElseThrow(), step.removed().orElse(0)),
@@ -193,7 +267,34 @@ public class CompanionTaskTurnReader
         return new Turn(turn.id().toString(), state(turn), turn.startedAt().orElse(turn.createdAt()).toEpochMilli(), turn.endedAt().map(Instant::toEpochMilli),
                 shownRequest.map(words -> new Request(words, evidence.label(taskId, turn.id().toString(), request.orElseThrow()))),
                 rows.subList(Math.max(0, rows.size() - TURN_STEPS), rows.size()), rows.size(), shownAnswer,
-                files.values().stream().limit(TURN_FILES).collect(toImmutableList()), files.size(), truncated);
+                snapshot.map(frozen -> frozen.files().stream().limit(TURN_FILES).map(file -> new FileChange(text(file.path(), 1024), file.added(), file.removed()))
+                        .collect(toImmutableList())).orElseGet(() -> files.values().stream().limit(TURN_FILES).collect(toImmutableList())),
+                snapshot.map(TurnSnapshot::fileCount).orElse(files.size()), truncated, turn.state() == TurnState.CANCELLED);
+    }
+
+    /** Edits without a diff of their own take their file's counts over the turn, on the file's last edit. */
+    private static List<Found> counted(AgentTask task, List<Found> steps, TurnSnapshot frozen)
+    {
+        Map<String, TurnSnapshot.File> files = new HashMap<>();
+        frozen.files().forEach(file -> files.putIfAbsent(file.path(), file));
+        Map<String, Integer> last = new HashMap<>();
+        for (int index = 0; index < steps.size(); index++) {
+            Found found = steps.get(index);
+            if (FILE_KINDS.contains(found.step().kind()) && found.step().added().isEmpty()) {
+                Optional<String> path = path(task, found).filter(files::containsKey);
+                if (path.isPresent()) {
+                    last.put(path.orElseThrow(), index);
+                }
+            }
+        }
+        List<Found> counted = new ArrayList<>(steps);
+        last.forEach((path, index) -> {
+            Step step = counted.get(index).step();
+            TurnSnapshot.File file = files.get(path);
+            counted.set(index, new Found(new Step(step.id(), step.kind(), step.tool(), step.target(), step.state(), step.at(), step.durationMs(), Optional.of(file.added()),
+                    Optional.of(file.removed())), counted.get(index).events(), counted.get(index).deniedAt()));
+        });
+        return ImmutableList.copyOf(counted);
     }
 
     /**
@@ -231,7 +332,7 @@ public class CompanionTaskTurnReader
     private static Turn withAnswer(Turn turn, String answer)
     {
         return new Turn(turn.turnId(), turn.state(), turn.startedAt(), turn.endedAt(), turn.request(), turn.steps(), turn.stepCount(), Optional.of(answer), turn.files(),
-                turn.fileCount(), true);
+                turn.fileCount(), true, turn.stoppedByYou());
     }
 
     private static String state(AgentTurn turn)

@@ -50,6 +50,24 @@ final class TaskDesignTests: XCTestCase {
     shot("donePR-step-open")
   }
 
+  /// A subagent's row opens to the steps it took, a retry's to its attempt and next try, and a turn someone stopped says who and when.
+  @MainActor
+  func testASubagentListsItsStepsARetryItsAttemptAndAStopWhoStoppedIt() {
+    let app = launch(["--ui-task", "runNoPlan"], dark: false)
+    let subagent = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Subagent, Compare CI and local JVM flags")).firstMatch
+    XCTAssertTrue(subagent.waitForExistence(timeout: 10))
+    subagent.tap()
+    XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", ".mvn/jvm.config")).firstMatch.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Running · ")).firstMatch.exists)
+    let retry = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Retrying, 2/5")).firstMatch
+    retry.tap()
+    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Attempt 2 of 5 · next in")).firstMatch.waitForExistence(timeout: 5))
+    shot("runNoPlan-sub-retry-open")
+    app.terminate()
+    let stopped = launch(["--ui-task", "stopped"], dark: false)
+    XCTAssertTrue(stopped.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Stopped by you · ")).firstMatch.waitForExistence(timeout: 10))
+  }
+
   /// A long conversation opens at its latest turn; Earlier turns at the top pages in the ones before.
   @MainActor
   func testEarlierTurnsPageIn() {

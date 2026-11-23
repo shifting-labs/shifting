@@ -565,6 +565,8 @@ struct ReadTaskTurn: Decodable, Equatable, Sendable, Identifiable {
   let files: [File]
   let fileCount: Int
   let truncated: Bool
+  /// Someone stopped it, on the Mac or the phone, rather than the Mac ending it.
+  let stoppedByYou: Bool
 
   var id: String { turnID }
 
@@ -658,6 +660,13 @@ struct ReadTaskStep: Decodable, Equatable, Sendable {
   let removed: Int?
   /// When the user refused it.
   let deniedAt: Int64?
+  /// A subagent's own steps, its newest; `rowCount` counts them all.
+  let rows: [ReadTaskStepRow]
+  let rowCount: Int
+  /// A retry's attempt, of `attempts` when the Mac knows how many, and when the next starts.
+  let attempt: Int?
+  let attempts: Int?
+  let nextAt: Int64?
 
   func validate() throws {
     try ReadBounds.envelope(version, generatedAt)
@@ -673,6 +682,11 @@ struct ReadTaskStep: Decodable, Equatable, Sendable {
     guard step > 0, earlier >= 0, later >= 0, (added ?? 0) >= 0, (removed ?? 0) >= 0 else { throw PairingError.invalidData }
     try ReadBounds.optionalTime(durationMs)
     try ReadBounds.optionalTime(deniedAt)
+    try ReadBounds.count(rows, 20)
+    try ReadBounds.unique(rows.map(\.id))
+    try rows.forEach { try $0.validate() }
+    guard rowCount >= rows.count, (attempt ?? 1) > 0, (attempts ?? 1) > 0 else { throw PairingError.invalidData }
+    try ReadBounds.optionalTime(nextAt)
   }
 }
 

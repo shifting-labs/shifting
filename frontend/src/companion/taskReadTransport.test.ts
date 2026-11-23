@@ -161,7 +161,7 @@ it('relays the related pull requests in the Mac\'s order and rejects unknown rel
 
 const turn = { turnID: 'turn', state: 'completed', startedAt: 1, endedAt: 2, request: { text: 'Add a benchmark', label: null },
   steps: [{ id: 4, kind: 'edit', tool: null, target: 'src/CatalogCache.java', state: 'done', at: 1, durationMs: null, added: 7, removed: 3 }], stepCount: 5,
-  answer: 'Reads now run in parallel.', files: [{ path: 'src/CatalogCache.java', added: 7, removed: 3 }], fileCount: 1, truncated: false };
+  answer: 'Reads now run in parallel.', files: [{ path: 'src/CatalogCache.java', added: 7, removed: 3 }], fileCount: 1, truncated: false, stoppedByYou: false };
 const turns = { version: 1, generatedAt: 2, workspaceID: 'workspace', taskID: 'task', turns: [turn], earlier: true, truncated: false };
 
 it('relays a page of turns and drops fields it does not know', () => {
@@ -174,8 +174,11 @@ it('relays a page of turns and drops fields it does not know', () => {
 it('relays the details of one step within the drawn cut', () => {
   const step = { version: 1, generatedAt: 2, workspaceID: 'workspace', taskID: 'task', turnID: 'turn', step: 4, kind: 'run', state: 'failed', head: './mvnw verify',
     lines: [{ kind: 'err', number: null, text: '[ERROR] Missing a Javadoc comment.' }], numbered: false, earlier: 211, later: 0, exitCode: 1, durationMs: 64000,
-    added: null, removed: null, deniedAt: null };
+    added: null, removed: null, deniedAt: null, rows: [], rowCount: 0, attempt: null, attempts: null, nextAt: null };
   expect(parseTaskStep({ ...step, cwd: '/private/worktree' })).toEqual(step);
   expect(() => parseTaskStep({ ...step, lines: Array(41).fill(step.lines[0]) })).toThrow();
   expect(() => parseTaskStep({ ...step, lines: [{ kind: 'out', number: null, text: 'x'.repeat(801) }] })).toThrow();
+  const sub = { id: 4, kind: 'search', tool: null, target: '"readAll(" in plugin/storage', state: 'done', at: 1, durationMs: null, added: null, removed: null };
+  expect(parseTaskStep({ ...step, kind: 'subagent', rows: [sub], rowCount: 3 })).toEqual({ ...step, kind: 'subagent', rows: [sub], rowCount: 3 });
+  expect(() => parseTaskStep({ ...step, kind: 'subagent', rows: [sub, sub], rowCount: 1 })).toThrow();
 });

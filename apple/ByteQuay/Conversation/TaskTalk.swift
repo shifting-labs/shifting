@@ -50,7 +50,14 @@ enum TalkPiece: Equatable {
         pieces.append(.reply(turnID: turn.turnID, markdown: answer))
       }
       if turn.state == .stopped {
-        pieces.append(.quiet(icon: "circle-stop", text: String(localized: "Stopped")))
+        let at = turn.endedAt.map { Feed.clock(Date(milliseconds: $0)) }
+        let text = switch (turn.stoppedByYou, at) {
+        case let (true, at?): String(localized: "Stopped by you · \(at)")
+        case (true, nil): String(localized: "Stopped by you")
+        case let (false, at?): String(localized: "Stopped · \(at)")
+        case (false, nil): String(localized: "Stopped")
+        }
+        pieces.append(.quiet(icon: "circle-stop", text: text))
       } else if turn.state != .running, let ended = turn.endedAt {
         pieces.append(.meta(turnID: turn.turnID, text: "\(Talk.duration(Double(ended - turn.startedAt) / 1000)) · \(steps(turn.stepCount))"))
       }

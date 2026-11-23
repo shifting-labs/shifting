@@ -163,7 +163,7 @@ const turnStep = fields({ id: sequence, kind: stepKind, tool: nullable(text(64))
 const fileChange = fields({ path: text(1024), added: count, removed: count });
 const turn = fields({ turnID: id, state: oneOf('running', 'completed', 'failed', 'stopped'), startedAt: time, endedAt: nullable(time),
   request: nullable(fields({ text: text(8192), label: nullable(requestLabel) })), steps: list(turnStep, 20), stepCount: count, answer: nullable(text(16384)),
-  files: list(fileChange, 20), fileCount: count, truncated: flag });
+  files: list(fileChange, 20), fileCount: count, truncated: flag, stoppedByYou: flag });
 const turns = fields({ version, generatedAt: time, workspaceID: id, taskID: id, turns: list(turn, 5), earlier: flag, truncated: flag });
 
 /** A page of a task's turns; counts never fall below what is shown. */
@@ -186,9 +186,12 @@ const stepDetail = fields({ version, generatedAt: time, workspaceID: id, taskID:
   lines: list(detailLine, 40), numbered: flag, earlier: count, later: count, exitCode: nullable(value => {
     if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < -2_147_483_648 || value > 2_147_483_647) throw new Error('Invalid exit code.');
     return value;
-  }), durationMs: nullable(time), added: nullable(count), removed: nullable(count), deniedAt: nullable(time) });
+  }), durationMs: nullable(time), added: nullable(count), removed: nullable(count), deniedAt: nullable(time), rows: list(turnStep, 20), rowCount: count,
+  attempt: nullable(count), attempts: nullable(count), nextAt: nullable(time) });
 
-/** One step's details, fetched when the phone opens its row. */
+/** One step's details, fetched when the phone opens its row; a subagent's row count never falls below its rows. */
 export function parseTaskStep(value: unknown): unknown {
-  return stepDetail(value);
+  const parsed = object(stepDetail(value));
+  if ((parsed.rowCount as number) < (parsed.rows as unknown[]).length) throw new Error('Invalid subagent step count.');
+  return parsed;
 }

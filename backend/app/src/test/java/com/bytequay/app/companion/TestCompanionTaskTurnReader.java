@@ -41,12 +41,14 @@ import com.bytequay.agent.core.store.TaskLogStore;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.ProviderTurnRef;
+import com.bytequay.app.agent.TurnSnapshots;
 import com.bytequay.app.companion.CompanionTaskContract.RequestLabel;
 import com.bytequay.app.companion.CompanionTaskTurnContract.FileChange;
 import com.bytequay.app.companion.CompanionTaskTurnContract.Line;
 import com.bytequay.app.companion.CompanionTaskTurnContract.StepDetail;
 import com.bytequay.app.companion.CompanionTaskTurnContract.Turn;
 import com.bytequay.app.companion.CompanionTaskTurnContract.Turns;
+import com.bytequay.core.domain.TurnSnapshot;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
@@ -80,7 +82,8 @@ class TestCompanionTaskTurnReader
     private final CompanionResultEvidence evidence = mock(CompanionResultEvidence.class);
     private final AgentTurnStore turns = mock(AgentTurnStore.class);
     private final TaskLogStore logs = mock(TaskLogStore.class);
-    private final CompanionTaskTurnReader reader = new CompanionTaskTurnReader(tasks, evidence, turns, logs, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final TurnSnapshots snapshots = mock(TurnSnapshots.class);
+    private final CompanionTaskTurnReader reader = new CompanionTaskTurnReader(tasks, evidence, turns, logs, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC), snapshots);
     private final TaskId id = TaskId.random();
     private final AgentTask task = created(id, Optional.of("workspace"), true, "Parallelize manifest reads", AgentLaneId.CODEX_CLI,
             RepositoryIdentity.valueOf("owner/repo"), Path.of("/tmp/worktree"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
@@ -269,7 +272,7 @@ class TestCompanionTaskTurnReader
 
         Turn turn = reader.turns("workspace", id.toString(), Optional.empty()).turns().getFirst();
         assertThat(turn.steps()).extracting(row -> row.kind() + " " + row.state() + " " + row.target())
-                .containsExactly("run rejected ./mvnw test -pl :catalog", "retry done Retrying 2/5");
+                .containsExactly("run rejected ./mvnw test -pl :catalog", "retry done 2/5");
         assertThat(reader.step("workspace", id.toString(), done.id().toString(), step).deniedAt()).contains(NOW.plusMillis(denied).toEpochMilli());
     }
 
@@ -322,6 +325,95 @@ class TestCompanionTaskTurnReader
         assertThatThrownBy(() -> reader.step("workspace", id.toString(), first.id().toString(), step)).isInstanceOf(CompanionReadUnavailable.class);
     }
 
+    @Test
+    void claudesEditsTakeTheirFilesCountsAndDiffFromTheTurnsSnapshots()
+    {
+        AgentTurn done = finished(turn(0), TurnState.COMPLETED);
+        when(turns.list(id)).thenReturn(ImmutableList.of(done));
+        when(turns.find(done.id())).thenReturn(Optional.of(done));
+        started(done);
+        long edit = tool(done, "edit-1", "Edit", ActivityState.STARTED, "Edit", Optional.empty());
+        tool(done, "edit-1", "Edit", ActivityState.COMPLETED, "The file /tmp/worktree/plugin/storage/CatalogCache.java has been updated successfully.", Optional.empty());
+        ended(done);
+        TurnSnapshot frozen = TurnSnapshot.started(done.id().toString(), id.toString(), "a".repeat(40)).ended("b".repeat(40),
+                ImmutableList.of(new TurnSnapshot.File("plugin/storage/CatalogCache.java", 2, 1), new TurnSnapshot.File("plugin/catalog/pom.xml", 6, 0)));
+        when(snapshots.find(done)).thenReturn(Optional.of(frozen));
+        when(snapshots.diff(task, frozen, "plugin/storage/CatalogCache.java"))
+                .thenReturn(Optional.of("diff --git a/plugin/storage/CatalogCache.java b/plugin/storage/CatalogCache.java\n@@ -41,3 +41,4 @@\n   a\n-  b\n+  c\n+  d\n"));
+
+        Turn turn = reader.turns("workspace", id.toString(), Optional.empty()).turns().getFirst();
+
+        assertThat(turn.files()).containsExactly(new FileChange("plugin/storage/CatalogCache.java", 2, 1), new FileChange("plugin/catalog/pom.xml", 6, 0));
+        assertThat(turn.fileCount()).isEqualTo(2);
+        assertThat(turn.steps()).singleElement().satisfies(step -> {
+            assertThat(step.target()).isEqualTo("CatalogCache.java");
+            assertThat(step.added()).contains(2);
+            assertThat(step.removed()).contains(1);
+        });
+        StepDetail detail = reader.step("workspace", id.toString(), done.id().toString(), edit);
+        assertThat(detail.head()).isEqualTo("plugin/storage/CatalogCache.java");
+        assertThat(detail.lines()).extracting(Line::kind).containsExactly("hunk", "ctx", "del", "add", "add");
+        assertThat(detail.added()).contains(2);
+    }
+
+    @Test
+    void aSubagentStepListsTheStepsItTookInItsOwnThread()
+    {
+        AgentTurn done = finished(turn(0), TurnState.COMPLETED);
+        when(turns.list(id)).thenReturn(ImmutableList.of(done));
+        when(turns.find(done.id())).thenReturn(Optional.of(done));
+        started(done);
+        long agent = tool(done, "toolu_1", "Agent", ActivityState.STARTED, "Map callers of readAll", Optional.empty());
+        add(done, child("c1"), new AgentEventPayload.ToolActivity("Grep", ActivityState.COMPLETED, "3 matches", Optional.empty(), Optional.of("\"readAll(\" in plugin/storage")));
+        add(done, child("c2"), new AgentEventPayload.ToolActivity("Task", ActivityState.PROGRESS, "Searching", Optional.empty(), Optional.empty()));
+        add(done, child("c3"), new AgentEventPayload.ToolActivity("Read", ActivityState.STARTED, "Read", Optional.empty(), Optional.of("SnapshotScan.java")));
+        tool(done, "toolu_1", "Agent", ActivityState.COMPLETED, "Found 4 callers", Optional.empty());
+        ended(done);
+
+        assertThat(reader.turns("workspace", id.toString(), Optional.empty()).turns().getFirst().steps())
+                .extracting(step -> step.kind() + " " + step.target()).containsExactly("subagent Map callers of readAll");
+        StepDetail detail = reader.step("workspace", id.toString(), done.id().toString(), agent);
+        assertThat(detail.rows()).extracting(step -> step.kind() + " " + step.target() + " " + step.state())
+                .containsExactly("search \"readAll(\" in plugin/storage done", "read SnapshotScan.java done");
+        assertThat(detail.rowCount()).isEqualTo(2);
+    }
+
+    @Test
+    void aTurnsRetriesAreOneRowWithTheLatestAttemptAndWhenTheNextStarts()
+    {
+        AgentTurn running = turn(0);
+        when(turns.list(id)).thenReturn(ImmutableList.of(running));
+        when(turns.find(running.id())).thenReturn(Optional.of(running));
+        started(running);
+        add(running, AgentEventSource.root(), new AgentEventPayload.Lifecycle(LifecyclePhase.RATE_LIMITED, "Claude rate limit: allowed_warning"));
+        long first = add(running, AgentEventSource.root(), new AgentEventPayload.Lifecycle(LifecyclePhase.RETRYING, "Retrying in 10 s (1 of 5)"));
+        long latest = add(running, AgentEventSource.root(), new AgentEventPayload.Lifecycle(LifecyclePhase.RETRYING, "Retrying in 20 s (2 of 5)"));
+
+        assertThat(reader.turns("workspace", id.toString(), Optional.empty()).turns().getFirst().steps())
+                .extracting(step -> step.kind() + " " + step.target()).containsExactly("retry 2/5");
+        StepDetail detail = reader.step("workspace", id.toString(), running.id().toString(), first);
+        assertThat(detail.attempt()).contains(2);
+        assertThat(detail.attempts()).contains(5);
+        assertThat(detail.nextAt()).contains(NOW.plusMillis(latest).toEpochMilli() + 20_000);
+    }
+
+    @Test
+    void aTurnSomeoneStoppedSaysSoAndOneTheMacEndedDoesNot()
+    {
+        AgentTurn stopped = finished(turn(0), TurnState.CANCELLED);
+        AgentTurn interrupted = finished(turn(1), TurnState.INTERRUPTED);
+        when(turns.list(id)).thenReturn(ImmutableList.of(stopped, interrupted));
+
+        assertThat(reader.turns("workspace", id.toString(), Optional.empty()).turns()).extracting(turn -> turn.state() + " " + turn.stoppedByYou())
+                .containsExactly("stopped true", "stopped false");
+    }
+
+    private static AgentEventSource child(String item)
+    {
+        return new AgentEventSource(Optional.of("claude-agent:toolu_1"), Optional.of("root-thread"), Optional.of("Map callers of readAll"), Optional.empty(),
+                Optional.of(item), Optional.empty());
+    }
+
     private AgentTurn turn(int index)
     {
         return AgentTurn.accepted(TurnId.random(), id, "turn-" + index, new AgentTurnSettings(Optional.empty(), Optional.empty(), AgentPermissionPolicy.AUTO,
@@ -331,7 +423,7 @@ class TestCompanionTaskTurnReader
     private static AgentTurn finished(AgentTurn turn, TurnState state)
     {
         return turn.markDeliveryStarted(turn.createdAt().plusSeconds(1)).running(new ProviderTurnRef("provider-turn"), Optional.empty())
-                .finish(state, AgentMetrics.empty(), Optional.empty(), turn.createdAt().plusSeconds(30));
+                .finish(state, AgentMetrics.empty(), state == TurnState.COMPLETED ? Optional.empty() : Optional.of("Stopped"), turn.createdAt().plusSeconds(30));
     }
 
     private void user(AgentTurn turn, String text)

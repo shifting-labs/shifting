@@ -48,9 +48,10 @@ public final class CompanionTaskTurnContract
      * @param answer the agent's final message, as Markdown
      * @param files the files its edits changed, with lines added and removed; {@code fileCount} counts them all
      * @param truncated its request or answer was shortened
+     * @param stoppedByYou someone stopped it, on the Mac or the phone, rather than the Mac ending it
      */
     public record Turn(@JsonProperty("turnID") String turnId, String state, long startedAt, Optional<Long> endedAt, Optional<Request> request, List<Step> steps,
-            int stepCount, Optional<String> answer, List<FileChange> files, int fileCount, boolean truncated)
+            int stepCount, Optional<String> answer, List<FileChange> files, int fileCount, boolean truncated, boolean stoppedByYou)
     {
         public Turn
         {
@@ -89,14 +90,19 @@ public final class CompanionTaskTurnContract
      * @param earlier lines before the first shown
      * @param later lines after the last shown
      * @param deniedAt when the user refused it
+     * @param rows a subagent's own steps, its newest; {@code rowCount} counts them all
+     * @param attempt a retry's attempt, of {@code attempts} when the Mac knows how many
+     * @param nextAt when a retry's next attempt starts
      */
     public record StepDetail(int version, long generatedAt, @JsonProperty("workspaceID") String workspaceId, @JsonProperty("taskID") String taskId,
             @JsonProperty("turnID") String turnId, long step, String kind, String state, String head, List<Line> lines, boolean numbered, int earlier, int later,
-            Optional<Integer> exitCode, Optional<Long> durationMs, Optional<Integer> added, Optional<Integer> removed, Optional<Long> deniedAt)
+            Optional<Integer> exitCode, Optional<Long> durationMs, Optional<Integer> added, Optional<Integer> removed, Optional<Long> deniedAt, List<Step> rows,
+            int rowCount, Optional<Integer> attempt, Optional<Integer> attempts, Optional<Long> nextAt)
     {
         public StepDetail
         {
             lines = ImmutableList.copyOf(lines);
+            rows = ImmutableList.copyOf(rows);
         }
     }
 

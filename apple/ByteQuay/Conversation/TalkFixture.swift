@@ -134,7 +134,7 @@
           "runStuck": ("./gradlew :plugin:storage:integrationTest", [o("> Task :plugin:storage:compileTestJava"), o("> Task :plugin:storage:integrationTest"),
                                                                     o("<=========----> 71% EXECUTING [18m 4s]")], 58, 0, nil, false),
           "rej1": ("rm -rf ~/.m2/repository/io/example", [], 0, 0, nil, false),
-          "retry1": ("", [o("> Task :plugin:storage:compileJava"), e("Could not resolve io.example:catalog-client:2.4.1."),
+          "retry1": ("./gradlew :plugin:storage:test", [o("> Task :plugin:storage:compileJava"), e("Could not resolve io.example:catalog-client:2.4.1."),
                           e("> Received status code 429 from server: Too Many Requests")], 0, 0, nil, false),
           "push": ("git push origin plugin/storage", [o("To example.dev:owner/repo.git"), o("   4f2a91c..b7e03d1  plugin/storage -> plugin/storage")], 0, 0, 0, false),
           "runIT": ("./mvnw test -pl :catalog -Dtest=LargeTableIT", [o("[INFO] Running io.example.catalog.LargeTableIT"),
@@ -176,8 +176,8 @@
                                                               o("Clients may send up to 64 concurrent GET requests per prefix. Requests above the limit get 503 Slow Down and should retry with exponential backoff."),
                                                               o("Limits apply per bucket prefix, not per client.")], 0, 45, nil, false),
           "gh61": ("owner/repo#61", [o("LargeTableIT times out after 60 s on CI for snapshots with more than 40,000 manifests."), o("Locally it passes in about 9 s.")], 0, 20, nil, false),
-          "sub1": ("Map callers of readAll", [o("Search \"readAll(\" in plugin/storage"), o("Read SnapshotScan.java"), o("Read LargeTableIT.java")], 0, 0, nil, false),
-          "subLive": ("Compare CI and local JVM flags", [o("Read .mvn/jvm.config"), o("Read .github/workflows/ci.yml"), o("Run java -XX:+PrintFlagsFinal -version")], 0, 0, nil, false),
+          "sub1": ("Map callers of readAll", [], 0, 0, nil, false),
+          "subLive": ("Compare CI and local JVM flags", [], 0, 0, nil, false),
           "longCmd": ("./gradlew :plugin:storage:integrationTest --tests 'io.example.storage.manifest.*ReaderIT' -Pcatalog.url=https://catalog.staging.example.internal:8443 "
             + "-Dorg.gradle.jvmargs='-Xmx6g -XX:+HeapDumpOnOutOfMemoryError' --info --stacktrace",
             [o("io.example.storage.manifest.ParallelSnapshotListingReaderIT > readsEveryManifestOfAPartitionedSnapshotWithFortyThousandEntries() FAILED"),
@@ -194,6 +194,22 @@
                                                            o("2026-11-23T09:12:41.126Z INFO  scan  done manifests=40000 bytes=731,882,114 took=3.4s")], 48203, 0, 0, false),
         ]
       }()
+
+      /// A subagent's own steps, as its details list them.
+      static let subRows: [String: [(String, String, String)]] = [
+        "sub1": [("search", "\"readAll(\" in plugin/storage", "done"), ("read", "SnapshotScan.java", "done"), ("read", "LargeTableIT.java", "done")],
+        "subLive": [("read", ".mvn/jvm.config", "done"), ("read", ".github/workflows/ci.yml", "done"), ("run", "java -XX:+PrintFlagsFinal -version", "running")],
+      ]
+
+      private static func subRows(_ key: String, now: Date) -> [JSON] {
+        var rows: [JSON] = []
+        for (offset, row) in (subRows[key] ?? []).enumerated() {
+          let id: Int64 = index[key]! * 100 + Int64(offset)
+          rows.append(["id": id, "kind": row.0, "tool": NSNull(), "target": row.1, "state": row.2, "at": SampleData.ms(now.addingTimeInterval(-60)),
+                       "durationMs": NSNull(), "added": NSNull(), "removed": NSNull()])
+        }
+        return rows
+      }
 
       static func row(_ key: String, now: Date) -> JSON {
         let (kind, target, state, seconds, added, removed) = rows[key]!
@@ -215,7 +231,10 @@
                 "earlier": earlier, "later": later, "exitCode": exit ?? NSNull() as Any,
                 "durationMs": state == "running" || seconds == 0 ? NSNull() : Int64(seconds * 1000) as Any,
                 "added": added ?? NSNull() as Any, "removed": removed ?? NSNull() as Any,
-                "deniedAt": state == "rejected" ? SampleData.ms(SampleData.at(9, 32, now: now)) : NSNull() as Any]
+                "deniedAt": state == "rejected" ? SampleData.ms(SampleData.at(9, 32, now: now)) : NSNull() as Any,
+                "rows": subRows(key, now: now), "rowCount": subRows[key]?.count ?? 0,
+                "attempt": key == "retry1" ? 2 : NSNull() as Any, "attempts": key == "retry1" ? 5 : NSNull() as Any,
+                "nextAt": key == "retry1" ? SampleData.ms(now.addingTimeInterval(20)) : NSNull() as Any]
       }
     }
 
@@ -291,12 +310,17 @@
       for (index, turn) in turns.enumerated() {
         let id = turnIDs[index]
         let ended = turn.state == "running" ? nil : start.addingTimeInterval(turn.seconds)
-        json.append(["turnID": id, "state": turn.state, "startedAt": SampleData.ms(start), "endedAt": ended.map(SampleData.ms) ?? NSNull() as Any,
-                     "request": turn.request.map { ["text": $0, "label": NSNull()] as JSON } ?? turn.label.map { ["text": "\($0.0) \($0.1)", "label": ["action": $0.0, "topic": $0.1]] }
-                       ?? NSNull() as Any,
-                     "steps": turn.steps.map { Steps.row($0, now: now) }, "stepCount": turn.stepCount ?? turn.steps.count,
-                     "answer": turn.answer ?? NSNull() as Any, "files": turn.files.map { ["path": $0.0, "added": $0.1, "removed": $0.2] }, "fileCount": turn.files.count,
-                     "truncated": false])
+        let request: Any = turn.request.map { ["text": $0, "label": NSNull()] as JSON }
+          ?? turn.label.map { ["text": "\($0.0) \($0.1)", "label": ["action": $0.0, "topic": $0.1]] as JSON } ?? NSNull()
+        var row: JSON = ["turnID": id, "state": turn.state, "startedAt": SampleData.ms(start), "endedAt": ended.map(SampleData.ms) ?? NSNull() as Any, "request": request]
+        row["steps"] = turn.steps.map { Steps.row($0, now: now) }
+        row["stepCount"] = turn.stepCount ?? turn.steps.count
+        row["answer"] = turn.answer ?? NSNull() as Any
+        row["files"] = turn.files.map { ["path": $0.0, "added": $0.1, "removed": $0.2] as JSON }
+        row["fileCount"] = turn.files.count
+        row["truncated"] = false
+        row["stoppedByYou"] = turn.state == "stopped"
+        json.append(row)
         start = (ended ?? start).addingTimeInterval(600)
       }
       // The long conversation's newest page holds its last four turns; Earlier turns pages in the first.

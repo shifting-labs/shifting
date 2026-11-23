@@ -52,7 +52,7 @@ struct TaskTalkTests {
       .meta(turnID: first, text: "1 min 04 s · 1 step"),
       .bubble(text: "Parallelize manifest reads.", generated: nil),
       .fold(turnID: second, text: "Stopped · 2 steps · 1 file changed", tone: .stopped, turns.turns[1].steps),
-      .quiet(icon: "circle-stop", text: "Stopped"),
+      .quiet(icon: "circle-stop", text: "Stopped by you · \(Feed.clock(Date(milliseconds: 1_030_000)))"),
     ])
   }
 
@@ -99,7 +99,7 @@ struct TaskTalkTests {
   {
     ["turnID": id, "state": state, "startedAt": 1_000_000, "endedAt": state == "running" ? NSNull() as Any : 1_000_000 + seconds * 1000,
      "request": ["text": "Parallelize manifest reads.", "label": NSNull()], "steps": steps, "stepCount": stepCount ?? steps.count, "answer": answer ?? NSNull() as Any,
-     "files": files, "fileCount": files.count, "truncated": false]
+     "files": files, "fileCount": files.count, "truncated": false, "stoppedByYou": state == "stopped"]
   }
 
   private func decode(_ turns: [[String: Any]]) throws -> ReadTaskTurns {

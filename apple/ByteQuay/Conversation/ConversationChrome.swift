@@ -54,6 +54,15 @@ struct StepDetailBox: View {
         .bqFont(12.5, 18, mono: true, relativeTo: .caption).foregroundStyle(BQ.fg)
         .padding(.horizontal, 12).padding(.top, 9).padding(.bottom, 6)
       }
+      if let detail, !detail.rows.isEmpty {
+        VStack(alignment: .leading, spacing: 0) {
+          ForEach(detail.rows) { row in
+            SubagentRow(row: StepRowModel(id: "\(row.id)", kind: row.kind, tool: row.tool, target: row.target, state: row.state, still: step.still,
+                                          startedAt: Date(milliseconds: row.at), duration: nil, added: row.added, removed: row.removed, detail: nil))
+          }
+        }
+        .padding(.horizontal, 12).padding(.top, 6)
+      }
       if let detail {
         let shown = shownLines(detail)
         let hidden = detail.earlier + detail.lines.count - shown.count
@@ -93,7 +102,8 @@ struct StepDetailBox: View {
 
   private var head: String? {
     let text = detail?.head ?? step.target
-    guard !text.isEmpty else { return nil }
+    // A subagent's details are its own steps.
+    guard !text.isEmpty, step.kind != .subagent else { return nil }
     return [.run, .retry].contains(step.kind) || step.state == .rejected ? "$ \(text)" : text
   }
 
@@ -114,10 +124,19 @@ struct StepDetailBox: View {
     case .waiting:
       return String(localized: "Waiting for your approval")
     case .running:
-      return detail.kind == .run ? String(localized: "Running · \(Talk.timer(Date.now.timeIntervalSince(step.startedAt)))") : nil
+      return [.run, .subagent].contains(detail.kind) ? String(localized: "Running · \(Talk.timer(Date.now.timeIntervalSince(step.startedAt)))") : nil
     default: break
     }
     switch detail.kind {
+    case .subagent:
+      let took = (detail.durationMs ?? step.duration.map { Int64($0 * 1000) }).map { Talk.duration(Double($0) / 1000) }
+      let state = detail.state == .failed ? String(localized: "Failed") : String(localized: "Done")
+      return ([state, detail.rowCount > 0 ? String(localized: "\(detail.rowCount) steps") : nil, took] as [String?]).compactMap(\.self).joined(separator: " · ")
+    case .retry:
+      guard let attempt = detail.attempt else { return nil }
+      let count = detail.attempts.map { String(localized: "Attempt \(attempt) of \($0)") } ?? String(localized: "Attempt \(attempt)")
+      let wait = detail.nextAt.map { Date(milliseconds: $0).timeIntervalSinceNow }.flatMap { $0 >= 1 ? $0 : nil }
+      return wait.map { String(localized: "\(count) · next in \(Talk.duration($0.rounded()))") } ?? count
     case .run:
       let parts = [detail.exitCode.map { String(localized: "Exit \($0)") }, (detail.durationMs ?? step.duration.map { Int64($0 * 1000) }).map { Talk.duration(Double($0) / 1000) }]
       let text = parts.compactMap(\.self).joined(separator: " · ")
@@ -146,6 +165,30 @@ struct StepDetailBox: View {
     default:
       nil
     }
+  }
+}
+
+/// One of a subagent's own steps: a 32-point row with a 14-point icon, its verb and its monospace target.
+private struct SubagentRow: View {
+  let row: StepRowModel
+
+  var body: some View {
+    HStack(spacing: 8) {
+      Group {
+        if row.live && !row.still {
+          Pulse(size: 14)
+        } else {
+          DesignIcon(row.icon, size: 14)
+        }
+      }
+      .foregroundStyle(row.live && !row.still ? Hue.amber.color : BQ.fg2).frame(width: 16)
+      Text(row.verb).bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+      // The design names a subagent's files by their paths.
+      Text(verbatim: row.target).bqFont(12.5, 17, mono: true, relativeTo: .caption).foregroundStyle(BQ.fg2).lineLimit(1).truncationMode(.middle)
+      Spacer(minLength: 0)
+    }
+    .frame(minHeight: 32)
+    .accessibilityElement(children: .combine)
   }
 }
 
