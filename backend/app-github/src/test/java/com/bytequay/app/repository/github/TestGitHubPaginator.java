@@ -100,7 +100,7 @@ class TestGitHubPaginator
 
         ConditionalList<Integer> result = paginator.paginateConditional("pat", PATH, TYPE, Optional.of("\"files-1\""));
 
-        assertThat(result.unchanged()).isTrue();
+        assertThat(result.values()).isEmpty();
         assertThat(result.orElse(ImmutableList.of(7))).containsExactly(7);
         assertThat(result.etag()).contains("\"files-2\"");
     }

@@ -200,11 +200,6 @@ public class CiAutofixRunEntity
 
     public CiAutofixRunEntity() {}
 
-    public static CiAutofixRunEntity fromDomain(CiAutofixRun run)
-    {
-        return fromDomain(run, run.scope().activeBranchSlot());
-    }
-
     public static CiAutofixRunEntity fromDomain(CiAutofixRun run, String activeBranchSlot)
     {
         CiAutofixRunEntity entity = new CiAutofixRunEntity();

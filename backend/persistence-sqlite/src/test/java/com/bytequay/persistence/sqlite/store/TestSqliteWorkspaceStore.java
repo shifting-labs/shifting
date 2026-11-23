@@ -440,10 +440,10 @@ class TestSqliteWorkspaceStore
     {
         Workspace workspace = create(direct("workflow", 100, 0));
         CiAutofixRun active = ciRun(workspace.id(), 0);
-        entities.persist(CiAutofixRunEntity.fromDomain(active));
+        entities.persist(CiAutofixRunEntity.fromDomain(active, active.scope().activeBranchSlot()));
         for (int index = 1; index <= 205; index++) {
             CiAutofixRun run = ciRun(workspace.id(), index).finish(CiAutofixRun.FinishReason.CANCELLED, "finished", NOW.plusSeconds(index));
-            entities.persist(CiAutofixRunEntity.fromDomain(run));
+            entities.persist(CiAutofixRunEntity.fromDomain(run, run.scope().activeBranchSlot()));
             CiAutofixAttempt attempt = CiAutofixAttempt.create(
                     CiAutofixAttemptId.random(), run.id(), 1, "a".repeat(40),
                     ImmutableList.of(new CiAutofixAttempt.FailureEvidence("failure", "Failed", 1, 1, 1, 1, Optional.empty())), NOW);

@@ -35,11 +35,6 @@ public record ConditionalList<T>(Optional<List<T>> values, Optional<String> etag
         values = values.map(ImmutableList::copyOf);
     }
 
-    public boolean unchanged()
-    {
-        return values.isEmpty();
-    }
-
     public List<T> orElse(List<T> stored)
     {
         return values.orElse(stored);

@@ -673,7 +673,7 @@ class TestGitHubPullRequestOverviewClient
 
         ConditionalList<DiffFile> result = client.fetchPrDiffFiles("pat", PullRequestRef.of("owner", "repo", 7), storedFiles(1), Optional.of("\"files-1\""));
 
-        assertThat(result.unchanged()).isTrue();
+        assertThat(result.values()).isEmpty();
         assertThat(result.etag()).contains("\"files-1\"");
     }
 
@@ -689,7 +689,7 @@ class TestGitHubPullRequestOverviewClient
 
         ConditionalList<DiffFile> result = client.fetchPrDiffFiles("pat", PullRequestRef.of("owner", "repo", 7), storedFiles(101), Optional.of("\"files-1\""));
 
-        assertThat(result.unchanged()).isFalse();
+        assertThat(result.values()).isPresent();
         assertThat(result.orElse(ImmutableList.of())).extracting(DiffFile::filename).containsExactly("a.txt");
     }
 

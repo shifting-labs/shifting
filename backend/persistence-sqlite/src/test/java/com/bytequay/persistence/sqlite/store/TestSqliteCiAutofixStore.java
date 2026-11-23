@@ -124,7 +124,7 @@ class TestSqliteCiAutofixStore
 
         assertThatThrownBy(() -> failing.insert(run)).isInstanceOf(StorageException.class).hasCause(failure);
 
-        when(runs.findById(run.id().toString())).thenReturn(Optional.of(CiAutofixRunEntity.fromDomain(run)));
+        when(runs.findById(run.id().toString())).thenReturn(Optional.of(CiAutofixRunEntity.fromDomain(run, run.scope().activeBranchSlot())));
         assertThatThrownBy(() -> failing.update(run)).isInstanceOf(StorageException.class).hasCause(failure);
     }
 
@@ -307,7 +307,7 @@ class TestSqliteCiAutofixStore
         persistWorkspace(original, 1L, HostingServer.GITHUB_COM);
         persistWorkspace(sameServer, 2L, HostingServer.GITHUB_COM);
         persistWorkspace(otherServer, 1L, new HostingServer(GITLAB, URI.create("https://git.example.test"), URI.create("https://git.example.test/api/v4")));
-        runRepository.saveAndFlush(CiAutofixRunEntity.fromDomain(original));
+        runRepository.saveAndFlush(CiAutofixRunEntity.fromDomain(original, original.scope().activeBranchSlot()));
 
         store.insert(otherServer);
 
