@@ -27,6 +27,8 @@ struct ConversationView: View {
   @State private var playback = VoicePlaybackService()
   /// Set while a message from this screen waits for its reply, which Read replies aloud then speaks.
   @State private var awaitingReply = false
+  /// How tall the composer floats over the chat's end.
+  @State private var chrome: CGFloat = 98
 
   var body: some View {
     let feed = Feed(store: store, sync: sync)
@@ -37,30 +39,33 @@ struct ConversationView: View {
     let labels = replyLabels
     ScrollViewReader { scroller in
       ScrollView {
-        LazyVStack(alignment: .leading, spacing: 14) {
-          let lastUser = read?.messages.last { $0.kind == "USER" }?.id
-          ForEach(read?.messages ?? [], id: \.id) { message in
-            row(message, feed: feed, label: labels[message.id], running: read?.conversation.runningReplyID == message.id, delivered: message.id == lastUser && pending.isEmpty)
-          }
-          ForEach(pending, id: \.id) { entry in
-            if case let .assistantMessage(_, text, _) = entry.request.operation {
-              UserBubble(text: text, delivery: entry.id == pending.last?.id ? Delivery.of(entry, mac: mac) : nil)
-            }
-          }
-          Color.clear.frame(height: 1).id("end")
-        }
-        .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 20)
+        ConversationColumn(items: items(read, pending: pending, labels: labels, feed: feed, mac: mac), bottom: ConversationColumn.end(chrome: chrome))
+          .padding(.horizontal, 16).padding(.top, 8)
       }
+      .modifier(OpensAtTheEnd())
       .scrollDismissesKeyboard(.interactively)
       // A tap anywhere above the composer closes its "@" shortcuts.
       .simultaneousGesture(TapGesture().onEnded { shell.shortcutsOpen = false })
-      .onChange(of: (read?.messages.count ?? 0) + pending.count) { _, _ in withAnimation { scroller.scrollTo("end", anchor: .bottom) } }
       .modifier(KeepsEditingFieldVisible(scroller: scroller))
-      .onAppear { scroller.scrollTo("end", anchor: .bottom) }
+      .showsTheEnd(scroller, loaded: read != nil, bottom: ConversationColumn.end(chrome: chrome))
+      // A new message, yours or a reply, brings the chat to its end.
+      .onChange(of: (read?.messages.count ?? 0) + pending.count) { withAnimation { scroller.scrollTo(ConversationColumn.end, anchor: .bottom) } }
     }
-    .safeAreaInset(edge: .top, spacing: 0) { header(mac) }
-    .safeAreaInset(edge: .bottom, spacing: 0) {
-      ConversationComposer(route: route, reply: runningReply(read)) { awaitingReply = true }
+    .safeAreaInset(edge: .top, spacing: 0) {
+      ConversationHeader(back: String(localized: "Home"), title: title) {
+        HStack(spacing: 4) {
+          DesignIcon("message-circle", size: 12).foregroundStyle(Hue.grey.color)
+          Text("Assistant")
+        }
+        .bqFont(13, 17, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+      } more: {
+        overlays.alert(title, actions: [.init(title: String(localized: "Chats"), icon: "messages-square") { shell.drawerOpen = true }])
+      }
+      .background(BQ.page)
+    }
+    .overlay(alignment: .bottom) {
+      ConversationComposer(route: route, mac: mac, reply: runningReply(read)) { awaitingReply = true }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { chrome = $0 }
     }
     .background(BQ.page)
     .toolbar(.hidden, for: .navigationBar)
@@ -98,54 +103,70 @@ struct ConversationView: View {
     }
   }
 
-  private func header(_ mac: MacBadge) -> some View {
-    HStack(spacing: 8) {
-      GlassButton(icon: "chevron-left", label: "Assistant") { dismiss() }
-      VStack(spacing: 1) {
-        Text(title).bqFont(16, 21, weight: .semibold, relativeTo: .headline).lineLimit(1).foregroundStyle(BQ.fg)
-        MacLabel(mac: mac).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
-      }
-      .frame(maxWidth: .infinity)
-      GlassButton(icon: "messages-square", label: "Chats") { shell.drawerOpen = true }
-    }
-    .padding(.horizontal, 12).padding(.top, -BQ.headerLift).padding(.bottom, 4)
-    .background(BQ.page)
-  }
-
-  /// A message in the Mac's read reached it; the latest of yours says so.
-  @ViewBuilder private func row(_ message: ReadMessage, feed: Feed, label: (icon: String, text: String)?, running: Bool, delivered: Bool) -> some View {
-    if message.kind == "USER" {
-      UserBubble(text: message.text, delivery: delivered ? Delivery(icon: "check", label: String(localized: "Delivered"), tone: .info) : nil)
-    } else {
-      VStack(alignment: .leading, spacing: 4) {
+  /// The chat as the conversation parts draw it: your bubbles, the Assistant's words unboxed, a meta line after each answer, its
+  /// receipts, and the task and pull request cards it posted.
+  private func items(_ read: ReadMessages?, pending: [OutboxEntry], labels: [String: (icon: String, text: String)], feed: Feed, mac: MacBadge) -> [TalkItem] {
+    var items: [TalkItem] = []
+    let messages = read?.messages ?? []
+    var asked: Int64?
+    for (index, message) in messages.enumerated() {
+      let running = read?.conversation.runningReplyID == message.id
+      switch message.kind {
+      case "USER":
+        asked = message.at
+        items.append(.bubble(id: message.id, text: message.text, generated: nil))
+      case "RECEIPT":
+        items.append(.card(id: message.id, AnyView(ReceiptRow(icon: "check", hue: .green, text: "\(message.text) · \(Feed.clock(Date(milliseconds: message.at)))",
+                                                               sub: String(localized: "Assistant")).modifier(HomeCardFrame()))))
+      default:
         if !message.text.isEmpty {
-          (Text(message.text) + Text(running ? " ▍" : "").foregroundColor(BQ.fg2))
-            .bqFont(17, 24).foregroundStyle(BQ.fg).textSelection(.enabled)
+          items.append(.reply(id: message.id, markdown: message.text + (running ? " ▍" : "")))
         }
-        if let label {
-          HStack(spacing: 5) { DesignIcon(label.icon, size: 13); Text(label.text) }.bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
-        }
-        if !running, let reply = VoicePlaybackService.Reply(message: message, macID: route.macID, conversationID: route.conversationID) {
-          HStack(spacing: 2) {
-            Button {
-              UIPasteboard.general.string = message.text
-              overlays.show(toast: String(localized: "Copied"))
-            } label: { DesignIcon("copy", size: 17).frame(width: 40, height: 40) }
-              .accessibilityLabel("Copy")
-            Button { playback.reply == reply ? playback.stop() : playback.play(reply) } label: {
-              DesignIcon(playback.reply == reply ? "square" : "volume-2", size: 17).frame(minWidth: 40, minHeight: 40)
-            }
-            .accessibilityLabel(playback.reply == reply ? "Stop playback" : "Play reply")
-          }
-          .buttonStyle(.plain).foregroundStyle(BQ.fg2).padding(.leading, -10)
+        if let label = labels[message.id] {
+          items.append(.quiet(id: "\(message.id)-label", icon: label.icon, text: label.text))
         }
       }
-      ForEach(Array((message.references ?? []).enumerated()), id: \.offset) { _, reference in
-        if reference.kind == "task", let id = reference.taskID, let task = store.tasks.first(where: { $0.macID == route.macID && $0.id == id }) {
-          InlineTaskCard(task: task, feed: feed)
+      var cards: [TalkItem] = []
+      for (offset, reference) in (message.references ?? []).enumerated() {
+        let id = "\(message.id)-ref-\(offset)"
+        if reference.kind == "task", let taskID = reference.taskID, let task = store.tasks.first(where: { $0.macID == route.macID && $0.id == taskID }) {
+          cards.append(.card(id: id, AnyView(InlineTaskCard(task: task, feed: feed))))
+        } else if reference.kind == "pullRequest", let number = reference.number {
+          let pull = sync.pullRequest(macID: route.macID, workspaceID: reference.workspaceID, number: number, title: reference.title, store: store)
+          let repository = pull?.repository ?? store.repositories.first { $0.macID == route.macID && $0.id == reference.workspaceID }?.name
+          cards.append(.pullRequest(id: id, ref: repository.map { "\($0)#\(number)" } ?? "#\(number)", title: reference.title,
+                                    draft: pull?.draft ?? (reference.state == "draft"), checks: pull?.checks.map { (passed: $0.passed, total: $0.total) }) {
+            if let pull {
+              shell.show(pull)
+            }
+          })
         }
+      }
+      // An answer ends where the next question starts: how long it took, with copy and read aloud.
+      let next = index + 1 < messages.count ? messages[index + 1] : nil
+      if message.kind == "REPLY", !running, next == nil || next?.kind == "USER", let reply = VoicePlaybackService.Reply(message: message, macID: route.macID,
+                                                                                                                     conversationID: route.conversationID)
+      {
+        let took = asked.map { Talk.duration(Double(message.at - $0) / 1000) } ?? ""
+        let reading = playback.reply == reply
+        items.append(.meta(id: "\(message.id)-meta", text: took, copy: message.text, fold: nil, more: [
+          .init(title: reading ? String(localized: "Stop reading") : String(localized: "Read aloud"), icon: reading ? "square" : "volume-2") {
+            reading ? playback.stop() : playback.play(reply)
+          },
+        ]))
+      }
+      // What an answer delivered follows its meta line.
+      items += cards
+    }
+    for entry in pending {
+      if case let .assistantMessage(_, text, _) = entry.request.operation {
+        let away = Feed(store: store, sync: sync).macState(mac).isAway
+        items.append(away ? .queued(id: entry.id.uuidString, text: text, status: String(localized: "Queued · sends when \(mac.name) is back"), sendNow: nil) {
+          Task { await sync.withdraw(entry.id) }
+        } : .bubble(id: entry.id.uuidString, text: text, generated: nil))
       }
     }
+    return items
   }
 
   private var title: String {
@@ -205,12 +226,13 @@ private struct ConversationComposer: View {
   @Environment(Shell.self) private var shell
   @Environment(Talk.self) private var talk
   let route: ChatRoute
+  let mac: MacBadge
   let reply: String?
   let sent: () -> Void
   @State private var draft = ""
 
   var body: some View {
-    Composer(id: route.id, prompt: reply == nil ? String(localized: "Message the Assistant") : String(localized: "Guide this reply"), draft: $draft,
+    Composer(id: route.id, prompt: reply == nil ? String(localized: "Ask \(mac.name)") : String(localized: "Guide this reply"), draft: $draft,
              more: reply == nil ? (label: "Attach an issue or pull request", action: { shell.shortcutsOpen.toggle() }) : nil,
              commands: reply == nil ? route.macID : nil, stop: reply.map { reply in (label: "Stop reply", action: { stop(reply) }) },
              sendLabel: reply == nil ? "Send" : "Guide this reply") { send(streaming: reply) }
@@ -238,32 +260,23 @@ private struct ConversationComposer: View {
   }
 }
 
-/// Your message: a pill-colored bubble at the right, with its delivery on the latest one.
-struct UserBubble: View {
-  let text: String
-  let delivery: Delivery?
-
-  var body: some View {
-    VStack(alignment: .trailing, spacing: 5) {
-      TrailingFraction {
-        Text(text).bqFont(17, 23).foregroundStyle(BQ.fg).textSelection(.enabled)
-          .padding(.horizontal, 15).padding(.vertical, 10)
-          .background(BQ.pill, in: RoundedRectangle(cornerRadius: 20))
-      }
-      delivery?.chip
-    }
-    .frame(maxWidth: .infinity, alignment: .trailing)
-  }
-}
-
-/// A task card posted in a chat, the same as on the Assistant page.
+/// A task card posted in a chat, as Home draws it: the decision it waits on, else the card its Mac's Home has for it; a running
+/// task with neither shows as Work's run card.
 struct InlineTaskCard: View {
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  @Environment(Overlays.self) private var overlays
+  @Environment(Shell.self) private var shell
+  @Environment(HomeMemory.self) private var memory
   let task: TaskSummary
   let feed: Feed
 
   var body: some View {
+    let home = feed.home(memory: memory)
     if let decision = feed.decisions.first(where: { $0.task?.id == task.id && $0.mac.id == task.macID }) {
       TaskDecisionCard(decision: decision)
+    } else if let card = (home.needs + home.results).first(where: { $0.mac.id == task.macID && ($0.card.taskID ?? $0.card.subject.taskID) == task.id }) {
+      AssistantCard(item: card, showsMac: home.showsMacNames, actions: HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory))
     } else if let result = feed.results.first(where: { $0.run.task.id == task.id && $0.run.mac.id == task.macID }) {
       ResultCard(result: result)
     } else {

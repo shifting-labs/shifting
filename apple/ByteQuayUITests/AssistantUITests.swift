@@ -34,7 +34,7 @@ final class AssistantUITests: XCTestCase {
       XCTAssertTrue(app.staticTexts["Webhook retries"].waitForExistence(timeout: 5))
       XCTAssertFalse(app.buttons["tab-assistant"].exists, "A conversation hides the tab bar")
       capture("Conversation · \(suffix)")
-      app.buttons["Assistant"].firstMatch.tap()
+      app.buttons["Back to Home"].firstMatch.tap()
       XCTAssertTrue(app.buttons["tab-assistant"].waitForExistence(timeout: 5))
       app.terminate()
     }
@@ -130,7 +130,7 @@ final class AssistantUITests: XCTestCase {
     let long = "Look at the failing integration-tests check on #147. It times out on the fifth retry because the backoff adds up to "
       + "31 seconds and the provider gives up at 30. Cap the total delay at 25 seconds, keep the idempotency key on every attempt, "
       + "log the final failure reason with the delivery ID, and add a test for a 410 Gone response."
-    for (screen, prompt) in [(nil, "Ask Studio Mac"), ("chat", "Message the Assistant"), ("task", "Guide this task")] as [(String?, String)] {
+    for (screen, prompt) in [(nil, "Ask Studio Mac"), ("chat", "Ask Studio Mac"), ("task", "Running · type to steer")] as [(String?, String)] {
       let app = launch(["--ui-sample"] + (screen.map { ["--ui-screen", $0] } ?? []))
       let label = "Message, or press and hold to talk"
       XCTAssertTrue(app.descendants(matching: .any)[label].waitForExistence(timeout: 10), prompt)

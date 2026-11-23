@@ -114,20 +114,7 @@ struct AssistantCard: View {
       default: full
       }
     }
-    // The design's 12-point padding inside its 1-point border; 4 at the bottom, under the footer's 44-point targets.
-    .padding(.top, 13).padding(.horizontal, 13).padding(.bottom, 5)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background(highlighted ? HomeInk.highlight : card.kind == .stuck ? HomeInk.stuckCard : BQ.surface, in: RoundedRectangle(cornerRadius: 18))
-    .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(highlighted ? HomeInk.highlightLine : BQ.line, lineWidth: 1) }
-    .background {
-      if highlighted {
-        RoundedRectangle(cornerRadius: 18).stroke(Color(red: 124 / 255, green: 58 / 255, blue: 237 / 255).opacity(0.22), lineWidth: 8)
-          .shadow(color: Color(red: 124 / 255, green: 58 / 255, blue: 237 / 255).opacity(0.14), radius: 12, y: 8)
-      } else {
-        RoundedRectangle(cornerRadius: 18).fill(BQ.surface).shadow(color: .black.opacity(0.05), radius: 1.5, y: 1)
-      }
-    }
-    .accessibilityElement(children: .contain)
+    .modifier(HomeCardFrame(highlighted: highlighted, stuck: card.kind == .stuck))
     .task(id: memory.highlighted == item.id) {
       guard memory.highlighted == item.id else { return }
       lit = true
@@ -815,8 +802,8 @@ struct ReceiptRow: View {
   let hue: Hue
   let text: String
   let sub: String
-  let action: String
-  let act: () -> Void
+  var action: String?
+  var act: (() -> Void)?
 
   var body: some View {
     HStack(spacing: 10) {
@@ -827,16 +814,42 @@ struct ReceiptRow: View {
         Text(sub).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).lineLimit(1)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
-      Button(action: act) {
-        Text(action).bqFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg)
-          .padding(.horizontal, 14).frame(minHeight: 44).background(BQ.pill, in: Capsule()).contentShape(Capsule())
+      if let action, let act {
+        Button(action: act) {
+          Text(action).bqFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+            .padding(.horizontal, 14).frame(minHeight: 44).background(BQ.pill, in: Capsule()).contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
       }
-      .buttonStyle(.plain)
-      .fixedSize()
     }
     .frame(minHeight: 44)
     .padding(.top, -4).padding(.bottom, 4)
     .accessibilityElement(children: .contain)
+  }
+}
+
+/// A Home card's frame: the design's 12-point padding inside its 1-point border, 4 at the bottom under the footer's 44-point
+/// targets; a soft shadow, or the purple ring while a notification's landing lights it.
+struct HomeCardFrame: ViewModifier {
+  var highlighted = false
+  var stuck = false
+
+  func body(content: Content) -> some View {
+    content
+      .padding(.top, 13).padding(.horizontal, 13).padding(.bottom, 5)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background(highlighted ? HomeInk.highlight : stuck ? HomeInk.stuckCard : BQ.surface, in: RoundedRectangle(cornerRadius: 18))
+      .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(highlighted ? HomeInk.highlightLine : BQ.line, lineWidth: 1) }
+      .background {
+        if highlighted {
+          RoundedRectangle(cornerRadius: 18).stroke(Color(red: 124 / 255, green: 58 / 255, blue: 237 / 255).opacity(0.22), lineWidth: 8)
+            .shadow(color: Color(red: 124 / 255, green: 58 / 255, blue: 237 / 255).opacity(0.14), radius: 12, y: 8)
+        } else {
+          RoundedRectangle(cornerRadius: 18).fill(BQ.surface).shadow(color: .black.opacity(0.05), radius: 1.5, y: 1)
+        }
+      }
+      .accessibilityElement(children: .contain)
   }
 }
 
