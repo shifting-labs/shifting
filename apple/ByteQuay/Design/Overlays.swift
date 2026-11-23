@@ -35,8 +35,16 @@ final class Overlays {
     let perform: () -> Void
   }
 
+  /// A line above the composer, with at most one action. `tail`, such as a time, stays whole when `text` has to shorten.
+  struct Toast: Identifiable {
+    let id = UUID()
+    let text: String
+    var tail: String?
+    var action: Action?
+  }
+
   private(set) var current: Item?
-  private(set) var toast: String?
+  private(set) var toast: Toast?
   @ObservationIgnored private var toastTask: Task<Void, Never>?
 
   func sheet(@ViewBuilder _ content: () -> some View) {
@@ -67,13 +75,25 @@ final class Overlays {
     top.present(UIActivityViewController(activityItems: [url], applicationActivities: nil), animated: true)
   }
 
-  func show(toast text: String) {
-    toast = text
+  /// Replaces any toast showing; one shown `for` nil stays until `hide(toast:)` or another toast takes its place.
+  @discardableResult func show(toast text: String, tail: String? = nil, action: Action? = nil, for duration: Duration? = .seconds(2)) -> UUID {
+    let shown = Toast(text: text, tail: tail, action: action)
+    toast = shown
     toastTask?.cancel()
-    toastTask = Task { [weak self] in
-      try? await Task.sleep(for: .seconds(2))
-      guard !Task.isCancelled else { return }
-      self?.toast = nil
+    if let duration {
+      toastTask = Task { [weak self] in
+        try? await Task.sleep(for: duration)
+        guard !Task.isCancelled else { return }
+        self?.toast = nil
+      }
+    }
+    return shown.id
+  }
+
+  func hide(toast id: UUID) {
+    if toast?.id == id {
+      toast = nil
+      toastTask?.cancel()
     }
   }
 }
@@ -81,6 +101,7 @@ final class Overlays {
 /// Hosts the current overlay above `content`.
 struct OverlayHost<Content: View>: View {
   @Environment(Overlays.self) private var overlays
+  @Environment(\.colorScheme) private var scheme
   @ViewBuilder var content: Content
 
   var body: some View {
@@ -107,14 +128,34 @@ struct OverlayHost<Content: View>: View {
         }
       }
       if let toast = overlays.toast {
-        Text(toast).bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.inverse)
-          .padding(.horizontal, 16).frame(minHeight: 40).background(BQ.fg, in: Capsule())
-          .frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 104)
-          .transition(.opacity).accessibilityAddTraits(.updatesFrequently)
+        HStack(spacing: 14) {
+          HStack(spacing: 0) {
+            Text(toast.text).lineLimit(1)
+            if let tail = toast.tail {
+              Text(tail).fixedSize()
+            }
+          }
+          .accessibilityElement(children: .ignore).accessibilityLabel(toast.text + (toast.tail ?? ""))
+          .accessibilityAddTraits([.isStaticText, .updatesFrequently])
+          if let action = toast.action {
+            Button(action: action.perform) {
+              // The design's Undo colour, read on the toast's inverted fill.
+              Text(action.title).foregroundStyle(BQ.brandText).environment(\.colorScheme, scheme == .dark ? .light : .dark)
+                .fixedSize().contentShape(Rectangle().inset(by: -12))
+            }
+            .buttonStyle(.plain)
+            .disabled(action.disabled).opacity(action.disabled ? 0.4 : 1)
+          }
+        }
+        .bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.inverse)
+        .padding(.horizontal, 16).frame(minHeight: 40).background(BQ.fg, in: Capsule())
+        .padding(.horizontal, 16)
+        .frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 104)
+        .transition(.opacity)
       }
     }
     .animation(.spring(duration: 0.3), value: overlays.current?.id)
-    .animation(.easeOut(duration: 0.14), value: overlays.toast)
+    .animation(.easeOut(duration: 0.14), value: overlays.toast?.id)
   }
 }
 

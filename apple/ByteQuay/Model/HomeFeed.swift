@@ -106,37 +106,44 @@ struct HomeModel {
       && summary == nil && doneToday == 0
   }
 
-  /// Needs you less the cards already answered.
-  var waiting: Int {
-    needs.count {
-      if case .sent = $0.phase {
-        false
-      } else {
-        true
-      }
-    }
-  }
-
   var showsMacNames: Bool {
     macs.count > 1
   }
 }
 
-/// Answers kept on screen after their Mac's next read drops the card, until the receipt folds; and the ones folded.
+/// What Home holds between reads: the cards answered here, the newest answer for its toast, and the taps not saved yet.
 @MainActor @Observable
 final class HomeMemory {
-  /// Cards whose receipt is still showing, by `HomeModel.Card.id`.
+  /// The newest answer tapped on a card, which the toast above the composer follows.
+  struct Answer: Equatable {
+    /// The card's `HomeModel.Card.id`.
+    let key: String
+    let mac: UUID
+    let card: String
+    let option: String
+    let label: String
+    let undoable: Bool
+    var cancelling = false
+  }
+
+  /// A tap whose request isn't saved yet: an answer, which already counts as sending, or an Undo.
+  enum Saving: Equatable {
+    case answer(option: String)
+    case undo
+  }
+
+  /// Cards answered here, by `HomeModel.Card.id`, so an Undo puts one back at once even after its Mac's read dropped it.
   private(set) var kept: [String: (mac: UUID, card: HomeCard)] = [:]
-  /// Answers whose receipt has folded away, by request id.
-  private(set) var folded: Set<UUID> = []
-  /// Sample data's answers, played out here since nothing is sent; and its folded cards.
+  var answer: Answer?
+  /// Taps whose request isn't saved yet, by `HomeModel.Card.id`.
+  var saving: [String: Saving] = [:]
+  /// Sample data's answers, played out here since nothing is sent.
   var previewPhases: [String: CardPhase] = [:]
-  private(set) var previewFolded: Set<String> = []
   /// A card a notification landed on, highlighted for 2 s.
   var highlighted: String?
   /// Needs you shows all its cards, not just three.
   var moreOpen = false
-  /// Design captures hold the landing highlight and every receipt still, and leave out the status block where the design does.
+  /// Design captures hold the landing highlight and the answer's toast still, and leave out the status block where the design does.
   var frozen = false {
     didSet { frozenAt = frozen ? .now : nil }
   }
@@ -147,19 +154,6 @@ final class HomeMemory {
 
   func keep(_ card: HomeModel.Card) {
     kept[card.id] = (card.mac.id, card.card)
-  }
-
-  func fold(_ request: UUID?, card: String) {
-    if let request {
-      folded.insert(request)
-    } else {
-      previewFolded.insert(card)
-    }
-    kept[card] = nil
-  }
-
-  func unfold(card: String) {
-    kept[card] = nil
   }
 }
 
@@ -197,14 +191,14 @@ extension Feed {
         needs.append(item)
       }
     }
-    // A card answered moments ago keeps its receipt until it folds, even once its Mac stops offering it; an Undo puts it back at
-    // once, before its Mac's next read shows it again.
+    // A card answered here comes back at once on an Undo, before its Mac's next read offers it again; and with its Cancel or Retry
+    // while its answer waits or failed, even once its Mac stopped offering it.
     for (id, kept) in memory.kept where !shown.contains(id) {
       guard let item = homeCard(mac: mac(kept.mac), card: kept.card, memory: memory) else { continue }
-      switch item.phase {
-      case .sent: break
-      case .idle where Self.newestRequest(in: sync.outbox.visibleEntries, mac: kept.mac, card: kept.card.id)?.undo == true: break
-      default: continue
+      if item.phase == .idle, memory.saving[id] != .undo,
+         Self.newestRequest(in: sync.outbox.visibleEntries, mac: kept.mac, card: kept.card.id)?.undo != true
+      {
+        continue
       }
       if kept.card.kind == .delivered {
         results.append(item)
@@ -259,30 +253,41 @@ extension Feed {
     }
   }
 
-  /// A card, unless its answer's receipt has folded away.
+  /// A card, unless its answer is sending or its Mac took it: an answered card leaves the page at once, and its toast follows it.
   /// `day`: the day of the Mac's read that offers the card, when it comes from one.
   private func homeCard(mac: MacBadge, card: HomeCard, memory: HomeMemory, day: String? = nil) -> HomeModel.Card? {
-    if store.isPreview {
-      let key = "\(mac.id.uuidString.lowercased())/\(card.id)"
-      return memory.previewFolded.contains(key) ? nil : HomeModel.Card(mac: mac, card: card, answer: nil, phase: memory.previewPhases[key] ?? .idle)
+    let answer = store.isPreview ? nil : latestAnswer(mac: mac, card: card.id).flatMap { found in day.map { Self.answer(found, appliesOn: $0) } ?? found }
+    let phase = cardPhase("\(mac.id.uuidString.lowercased())/\(card.id)", answer: answer, mac: mac, memory: memory)
+    switch phase {
+    case .sending, .sent: return nil
+    default: return HomeModel.Card(mac: mac, card: card, answer: answer, phase: phase)
     }
-    let answer = latestAnswer(mac: mac, card: card.id).flatMap { found in day.map { Self.answer(found, appliesOn: $0) } ?? found }
-    if let answer, memory.folded.contains(answer.id) {
-      return nil
+  }
+
+  /// Where the toast's answer stands.
+  func phase(of answer: HomeMemory.Answer, memory: HomeMemory) -> CardPhase {
+    let mac = mac(answer.mac)
+    return cardPhase(answer.key, answer: store.isPreview ? nil : latestAnswer(mac: mac, card: answer.card), mac: mac, memory: memory)
+  }
+
+  /// A tap not saved yet already counts as sending, or queued while its Mac is away; then its request decides.
+  private func cardPhase(_ key: String, answer: OutboxEntry?, mac: MacBadge, memory: HomeMemory) -> CardPhase {
+    switch memory.saving[key] {
+    case let .answer(option): macState(mac).isAway ? .queued(option: option) : .sending(option: option)
+    case .undo: .idle
+    case nil: store.isPreview ? memory.previewPhases[key] ?? .idle : phase(answer, mac: mac)
     }
-    return HomeModel.Card(mac: mac, card: card, answer: answer, phase: phase(answer, mac: mac))
   }
 
   private func phase(mac: MacBadge, card: String, memory: HomeMemory) -> CardPhase {
     if store.isPreview {
       return memory.previewPhases["\(mac.id.uuidString.lowercased())/\(card)"] ?? .idle
     }
-    guard let answer = latestAnswer(mac: mac, card: card), !memory.folded.contains(answer.id) else { return .idle }
-    return phase(answer, mac: mac)
+    return phase(latestAnswer(mac: mac, card: card), mac: mac)
   }
 
   /// An answer from before the day of the Mac's read no longer applies: a card offered again on a new day, such as a pick kept for
-  /// tomorrow, shows again instead of staying hidden behind yesterday's receipt.
+  /// tomorrow, shows again instead of staying hidden behind yesterday's answer.
   static func answer(_ answer: OutboxEntry, appliesOn day: String) -> OutboxEntry? {
     dayFormat.string(from: answer.request.createdAt) < day ? nil : answer
   }

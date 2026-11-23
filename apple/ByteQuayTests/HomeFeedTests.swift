@@ -49,18 +49,23 @@ struct HomeFeedTests {
     #expect(Feed(store: firstStore, sync: firstSync, now: now).home(memory: HomeMemory()).firstRun)
   }
 
-  /// An answered card stops counting as waiting; a queued one still does; one whose receipt folded leaves.
-  @Test func answeredCardsLeaveTheCountAndFold() throws {
+  /// An answered card leaves the page at once, from the tap until its Mac took it; a queued or failed one stays, with Cancel or
+  /// Retry, and an Undo puts its card back before the Undo is saved.
+  @Test func anAnsweredCardLeavesThePageAtOnce() throws {
     let (store, sync) = try sample(.busy)
     let memory = HomeMemory()
     let mac = SampleData.studio.uuidString.lowercased()
-    memory.previewPhases["\(mac)/\(SampleHome.cardID("a1"))"] = .sent(option: "option.0", at: now)
-    memory.previewPhases["\(mac)/\(SampleHome.cardID("a2"))"] = .queued(option: "option.0")
+    let key = { (card: String) in "\(mac)/\(SampleHome.cardID(card))" }
+    memory.saving[key("a1")] = .answer(option: "option.0")
+    memory.previewPhases[key("q1")] = .sending(option: "option.0")
+    memory.previewPhases[key("s1")] = .sent(option: "option.0", at: now)
+    memory.previewPhases[key("a2")] = .queued(option: "option.0")
     var home = Feed(store: store, sync: sync, now: now).home(memory: memory)
-    #expect(home.needs.count == 4 && home.waiting == 3)
-    memory.fold(nil, card: "\(mac)/\(SampleHome.cardID("a1"))")
+    #expect(home.needs.map(\.id) == [key("a2")] && home.needs.first?.phase == .queued(option: "option.0"))
+    memory.saving[key("s1")] = .undo
+    memory.previewPhases[key("q1")] = .failed(option: "option.0", message: nil)
     home = Feed(store: store, sync: sync, now: now).home(memory: memory)
-    #expect(home.needs.count == 3 && home.needs.first?.phase == .queued(option: "option.0"))
+    #expect(Set(home.needs.map(\.id)) == [key("a2"), key("q1"), key("s1")])
   }
 
   /// A phone that just opened doesn't call its Mac offline from an old mark; one that hasn't synced for five minutes says so

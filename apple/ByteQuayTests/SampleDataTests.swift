@@ -48,7 +48,7 @@ struct SampleDataTests {
     #expect(home.needs.map(\.card.kind) == [.approval, .approval, .approval, .question, .question, .stuck])
     #expect(home.needs.first?.card.verdict == "Claude wants to run the catalog tests before pushing.")
     #expect(home.rows.count == 3 && home.results.count == 1 && home.focus?.value.kind == "Re-review")
-    #expect(home.picksDone == 1 && home.picksTotal == 5 && home.waiting == 6)
+    #expect(home.picksDone == 1 && home.picksTotal == 5 && home.needs.count == 6)
     sync.exitSample(store: store)
     #expect(store.macs.isEmpty && Feed(store: store, sync: sync, now: now).home(memory: HomeMemory()).needs.isEmpty)
   }

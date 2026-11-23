@@ -15,8 +15,8 @@
   import SwiftUI
 
   /// `--ui-home <board>` draws one of the Assistant Home design's boards on sample data; `--ui-cards <kind>` draws one card kind
-  /// in each of its states, and `--ui-cards all` (or `all-ctx`) every kind idle (or with Context open), as the design's catalogs do. Times read 09:41 like the design's. `--ui-frozen` holds receipts and the
-  /// landing highlight still for screenshots.
+  /// in each of its states, and `--ui-cards all` (or `all-ctx`) every kind idle (or with Context open), as the design's catalogs do. Times read 09:41 like the design's. `--ui-frozen` holds the answer's toast and
+  /// the landing highlight still for screenshots.
   enum HomeFixture {
     static func argument(_ name: String) -> String? {
       let arguments = ProcessInfo.processInfo.arguments
@@ -47,6 +47,11 @@
         memory.previewPhases["\(studio)/\(SampleHome.cardID(key))"] = phase
       }
       memory.highlighted = state.highlighted.map { "\(studio)/\(SampleHome.cardID($0))" }
+      // The tapped question's toast; its card and the answered ones are off the page.
+      if board == .acted, let card = SampleHome.card("q1", now: .now), let option = card.options.first {
+        memory.answer = HomeMemory.Answer(key: "\(studio)/\(card.id)", mac: SampleData.studio, card: card.id, option: option.id, label: option.label,
+                                          undoable: option.undoable)
+      }
       // Landing comes from a tapped notification, which scrolls Home to its card.
       shell.jump = state.highlighted.map(SampleHome.cardID)
       memory.moreOpen = state.expanded
@@ -59,8 +64,8 @@
     }
   }
 
-  /// One card kind in each state: idle, Context open, confirm inline when it has one, sending, receipt, failed, and queued while
-  /// its Mac sleeps.
+  /// One card kind in each state it shows: idle, Context open, confirm inline when it has one, failed, and queued while its Mac
+  /// sleeps. A tapped card leaves the page, so sending and answered show only in the toast.
   struct CardCatalog: View {
     @Environment(AppStore.self) private var store
     @Environment(CompanionSyncService.self) private var sync
@@ -106,8 +111,7 @@
       if let confirm {
         states.append(("Confirm inline", .idle, false, confirm))
       }
-      states += [("Tapped · sending", .sending(option: "option.0"), false, nil), ("Receipt", .sent(option: "option.0", at: HomeFixture.receiptTime), false, nil),
-                 ("Failed", .failed(option: "option.0", message: nil), false, nil), ("Queued · Mac asleep", .queued(option: "option.0"), false, nil)]
+      states += [("Failed", .failed(option: "option.0", message: nil), false, nil), ("Queued · Mac asleep", .queued(option: "option.0"), false, nil)]
       return states
     }
   }

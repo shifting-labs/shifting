@@ -136,35 +136,83 @@ struct HomeActions {
   let memory: HomeMemory
 
   func send(card: String, option: String, text: String? = nil, undo: Bool = false, mac: MacBadge) {
-    let key = "\(mac.id.uuidString.lowercased())/\(card)"
+    Task { await deliver(card: card, option: option, text: text, undo: undo, mac: mac) }
+  }
+
+  /// A card's answer: the card leaves the page at once, and the toast above the composer follows the answer.
+  func answer(_ item: HomeModel.Card, option: String, label: String, undoable: Bool, text: String? = nil) {
+    memory.keep(item)
+    memory.answer = HomeMemory.Answer(key: item.id, mac: item.mac.id, card: item.card.id, option: option, label: label, undoable: undoable)
+    save(item.id, .answer(option: option)) { await deliver(card: item.card.id, option: option, text: text, mac: item.mac) }
+  }
+
+  /// The toast's Undo: the card comes back at once.
+  func undo(_ answer: HomeMemory.Answer) {
+    if memory.answer == answer {
+      memory.answer = nil
+    }
+    let mac = Feed(store: store, sync: sync).mac(answer.mac)
+    save(answer.key, .undo) { await deliver(card: answer.card, option: answer.option, undo: true, mac: mac) }
+  }
+
+  /// The toast's Cancel while its answer sends; when its Mac already has it, says so, and the toast's Undo follows.
+  func cancel(_ answer: HomeMemory.Answer) async {
     if store.isPreview {
-      play(key, option: option, undo: undo, mac: mac)
+      memory.previewPhases[answer.key] = nil
+      memory.answer = nil
       return
     }
+    let feed = Feed(store: store, sync: sync)
+    let mac = feed.mac(answer.mac)
+    guard memory.answer == answer, let entry = feed.latestAnswer(mac: mac, card: answer.card) else { return }
+    memory.answer?.cancelling = true
+    if await sync.withdraw(entry.id) {
+      if memory.answer?.key == answer.key {
+        memory.answer = nil
+      }
+    } else {
+      overlays.show(toast: String(localized: "Couldn’t take it back. \(mac.name) may already have it."))
+    }
+  }
+
+  /// Until a tap's request is saved, its card already shows what the tap did.
+  private func save(_ key: String, _ saving: HomeMemory.Saving, _ deliver: @escaping @MainActor () async -> Void) {
+    memory.saving[key] = saving
     Task {
-      if await sync.send(.homeAction(card: card, option: option, text: text, undo: undo), macID: mac.id, store: store) == nil, let message = sync.message {
-        overlays.show(toast: message)
+      await deliver()
+      if memory.saving[key] == saving {
+        memory.saving[key] = nil
       }
     }
   }
 
-  /// Sample data shows what would happen: sending, then the receipt, or queued while its Mac sleeps.
+  private func deliver(card: String, option: String, text: String? = nil, undo: Bool = false, mac: MacBadge) async {
+    if store.isPreview {
+      play("\(mac.id.uuidString.lowercased())/\(card)", option: option, undo: undo, mac: mac)
+    } else if await sync.send(.homeAction(card: card, option: option, text: text, undo: undo), macID: mac.id, store: store) == nil, let message = sync.message {
+      overlays.show(toast: message)
+    }
+  }
+
+  /// Sample data shows what would happen: queued while its Mac sleeps, else sending, then the Mac taking it.
   private func play(_ key: String, option: String, undo: Bool, mac: MacBadge) {
     guard !undo else {
       memory.previewPhases[key] = nil
       return
     }
+    guard !macState(mac).isAway else {
+      memory.previewPhases[key] = .queued(option: option)
+      return
+    }
     memory.previewPhases[key] = .sending(option: option)
-    let away = macState(mac).isAway
     Task { @MainActor in
       try? await Task.sleep(for: .milliseconds(1100))
       guard memory.previewPhases[key] == .sending(option: option) else { return }
-      memory.previewPhases[key] = away ? .queued(option: option) : .sent(option: option, at: .now)
+      memory.previewPhases[key] = .sent(option: option, at: .now)
     }
   }
 
-  /// Takes back the card's answer while it's sending or queued; when its Mac already has it, says so, and the card shows the
-  /// receipt as it lands.
+  /// A queued answer's Cancel; when its Mac already has it, says so.
   func cancel(_ item: HomeModel.Card) async {
     if store.isPreview {
       memory.previewPhases[item.id] = nil
@@ -318,7 +366,7 @@ private struct StatusBlock: View {
       }
       TrailingWrap(spacing: 16, lineSpacing: 6) {
         FlowRow(spacing: 16, lineSpacing: 6) {
-          count("hand", home.waiting, .amber, String(localized: "\(home.waiting) need you"))
+          count("hand", home.needs.count, .amber, String(localized: "\(home.needs.count) need you"))
           count("activity", home.rows.count, .amber, String(localized: "\(home.rows.count) running"))
           count("check", home.doneToday, .green, String(localized: "\(home.doneToday) done today"))
         }

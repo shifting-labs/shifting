@@ -31,7 +31,7 @@ final class HomeDesignTests: XCTestCase {
         default: XCTAssertTrue(app.staticTexts["Needs you"].waitForExistence(timeout: 10), board)
         }
         if board == "acted" {
-          XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Allowed once · ")).firstMatch.exists)
+          XCTAssertTrue(app.staticTexts["Sending: Keep 3"].exists)
           XCTAssertTrue(app.buttons["Retry"].exists)
         }
         if board == "asleep" {
@@ -86,28 +86,79 @@ final class HomeDesignTests: XCTestCase {
     }
   }
 
+  /// A tap takes its card off the page at once and the toast follows: Answered with the time, with Undo, which puts the card
+  /// back; without Undo when the answer can't be undone, gone after 6 s.
   @MainActor
-  func testAnOptionSendsThenShowsItsReceiptAndFolds() {
-    let app = launch(["--ui-home", "busy"], dark: false)
-    let allow = app.buttons["Allow once"].firstMatch
-    XCTAssertTrue(allow.waitForExistence(timeout: 10))
-    allow.tap()
-    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Allowed once · ")).firstMatch.waitForExistence(timeout: 5))
-    // The receipt folds away after 6 s.
-    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Allowed once · ")).firstMatch.waitForNonExistence(timeout: 10))
+  func testAnAnsweredCardLeavesAtOnceAndUndoPutsItBack() {
+    for dark in [false, true] {
+      let mode = dark ? "dark" : "light"
+      let app = launch(["--ui-home", "busy"], dark: dark)
+      let verdict = app.staticTexts["Claude wants to run the catalog tests before pushing."]
+      XCTAssertTrue(verdict.waitForExistence(timeout: 10))
+      shot("flow-\(mode)-1-idle")
+      app.buttons["Allow for this task"].tap()
+      XCTAssertTrue(verdict.waitForNonExistence(timeout: 1))
+      let answered = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Answered: Allow for this task · ")).firstMatch
+      XCTAssertTrue(answered.waitForExistence(timeout: 5))
+      shot("flow-\(mode)-2-answered")
+      app.buttons["Undo"].tap()
+      XCTAssertTrue(verdict.waitForExistence(timeout: 3))
+      XCTAssertFalse(answered.exists)
+      shot("flow-\(mode)-3-undone")
+      app.buttons["Allow once"].firstMatch.tap()
+      XCTAssertTrue(verdict.waitForNonExistence(timeout: 1))
+      let once = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Answered: Allow once · ")).firstMatch
+      XCTAssertTrue(once.waitForExistence(timeout: 5))
+      XCTAssertFalse(app.buttons["Undo"].exists)
+      XCTAssertTrue(once.waitForNonExistence(timeout: 10))
+      XCTAssertFalse(verdict.exists)
+      shot("flow-\(mode)-4-gone")
+      app.terminate()
+    }
   }
 
+  /// While an answer sends, its toast's Cancel puts the card back; a failed answer's card shows Retry, which sends it again.
   @MainActor
-  func testASendingAnswerCanBeCancelled() {
-    let app = launch(["--ui-home", "acted"], dark: false)
-    let cancel = app.buttons["Cancel Keep 3"]
-    XCTAssertTrue(cancel.waitForExistence(timeout: 10))
-    XCTAssertGreaterThanOrEqual(cancel.frame.height, 44)
-    XCTAssertTrue(app.buttons["Sending Keep 3"].exists)
-    cancel.tap()
-    // Back to its options, as before the tap.
-    XCTAssertTrue(app.buttons["Keep 3"].waitForExistence(timeout: 5))
-    XCTAssertFalse(app.buttons["Sending Keep 3"].exists)
+  func testASendingAnswerCanBeCancelledAndAFailedOneRetried() {
+    for dark in [false, true] {
+      let mode = dark ? "dark" : "light"
+      let app = launch(["--ui-home", "acted"], dark: dark)
+      let sending = app.staticTexts["Sending: Keep 3"]
+      XCTAssertTrue(sending.waitForExistence(timeout: 10))
+      XCTAssertFalse(app.buttons["Keep 3"].exists)
+      let retry = app.buttons["Retry"]
+      XCTAssertTrue(retry.exists && app.staticTexts["Not sent — Studio Mac didn’t respond"].exists)
+      shot("flow-\(mode)-5-sending-failed")
+      let cancel = app.buttons["Cancel"]
+      XCTAssertGreaterThanOrEqual(cancel.frame.height, 20)
+      cancel.tap()
+      XCTAssertTrue(app.buttons["Keep 3"].waitForExistence(timeout: 3))
+      XCTAssertFalse(sending.exists)
+      shot("flow-\(mode)-6-cancelled")
+      retry.tap()
+      XCTAssertTrue(retry.waitForNonExistence(timeout: 1))
+      XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Answered: Restart the daemon · ")).firstMatch.waitForExistence(timeout: 5))
+      shot("flow-\(mode)-7-retried")
+      app.terminate()
+    }
+  }
+
+  /// While its Mac sleeps a tapped card stays, as a row that sends when the Mac wakes, with Cancel, and no toast.
+  @MainActor
+  func testATapWhileTheMacSleepsKeepsTheCardQueued() {
+    for dark in [false, true] {
+      let app = launch(["--ui-home", "asleep"], dark: dark)
+      let queued = app.staticTexts.matching(NSPredicate(format: "label == %@", "Studio Mac is asleep — will send when it wakes"))
+      XCTAssertTrue(queued.firstMatch.waitForExistence(timeout: 10))
+      XCTAssertEqual(queued.count, 1)
+      // The first approval already waits; the second's Allow once is the one still offered.
+      app.buttons["Allow once"].firstMatch.tap()
+      XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label == %@", "Cancel")).element(boundBy: 1).waitForExistence(timeout: 3))
+      XCTAssertEqual(queued.count, 2)
+      XCTAssertFalse(app.staticTexts["Sending: Allow once"].exists)
+      shot("flow-\(dark ? "dark" : "light")-8-queued")
+      app.terminate()
+    }
   }
 
   @MainActor
@@ -126,6 +177,12 @@ final class HomeDesignTests: XCTestCase {
     app.launchArguments = arguments + ["--ui-design-capture", "-AppleICUForce24HourTime", "YES"] + (dark ? ["-AppleInterfaceStyle", "Dark", "--ui-dark"] : [])
     app.launch()
     return app
+  }
+
+  /// One screenshot, when `BYTEQUAY_HOME_CAPTURE` names a folder.
+  private func shot(_ name: String) {
+    guard let folder = ProcessInfo.processInfo.environment["BYTEQUAY_HOME_CAPTURE"] else { return }
+    try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name).png"))
   }
 
   /// The first screen, then each further screen of the scroll, until it stops moving.

@@ -75,8 +75,9 @@ extension HomeSubject {
 }
 
 /// The decision card: a kind badge with what it is about and how long it has waited, the subject's title, the verdict, the facts
-/// that could change the answer, two or three options as labels, and Context, the Mac and Dismiss. After a tap it shows its receipt,
-/// which folds away after 6 s. Home, conversations and the task page all draw these cards with this one view.
+/// that could change the answer, two or three options as labels, and Context, the Mac and Dismiss. A tap takes it off the page at
+/// once and the toast follows the answer; it comes back as a row with Cancel while its Mac is away, or with Retry when sending
+/// fails. Home, conversations and the task page all draw these cards with this one view.
 struct AssistantCard: View {
   @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -91,7 +92,6 @@ struct AssistantCard: View {
   @State private var ownWords = false
   @State private var ownText = ""
   @State private var lit = false
-  @State private var cancelling = false
 
   init(item: HomeModel.Card, showsMac: Bool = false, actions: HomeActions, contextOpen: Bool = false, confirming: String? = nil) {
     self.item = item
@@ -110,10 +110,8 @@ struct AssistantCard: View {
     let highlighted = lit && item.phase == .idle
     VStack(alignment: .leading, spacing: 8) {
       switch item.phase {
-      case .idle, .sending: full
-      case let .sent(option, at): receipt(.sent(option: option, at: at))
-      case let .queued(option): receipt(.queued(option: option))
-      case let .failed(option, message): receipt(.failed(option: option, message: message))
+      case .queued, .failed: receipt(item.phase)
+      default: full
       }
     }
     // The design's 12-point padding inside its 1-point border; 4 at the bottom, under the footer's 44-point targets.
@@ -130,17 +128,6 @@ struct AssistantCard: View {
       }
     }
     .accessibilityElement(children: .contain)
-    .onChange(of: item.phase, initial: true) { _, phase in
-      if case .sent = phase {
-        memory.keep(item)
-      }
-    }
-    .task(id: foldKey) {
-      // The receipt folds away after 6 s.
-      guard case .sent = item.phase, !memory.frozen else { return }
-      do { try await Task.sleep(for: .seconds(6)) } catch { return }
-      withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { memory.fold(item.answer?.id, card: item.id) }
-    }
     .task(id: memory.highlighted == item.id) {
       guard memory.highlighted == item.id else { return }
       lit = true
@@ -149,13 +136,6 @@ struct AssistantCard: View {
       withAnimation(reduceMotion ? nil : .easeOut(duration: 0.4)) { lit = false }
       memory.highlighted = nil
     }
-  }
-
-  private var foldKey: String {
-    if case let .sent(_, at) = item.phase {
-      return "\(item.answer?.id.uuidString ?? "")/\(at.timeIntervalSince1970)"
-    }
-    return ""
   }
 
   // MARK: The full card
@@ -206,16 +186,16 @@ struct AssistantCard: View {
         if confirming == option.id, let confirm = option.confirm {
           ConfirmBox(confirm: confirm, cancel: { confirming = nil }) {
             confirming = nil
-            send(option)
+            answer(option.id, text: edited)
           }
           .layoutValue(key: OptionFlow.FullRow.self, value: true)
         } else {
-          OptionButton(option: option, primary: index == 0, phase: item.phase) { tap(option) }
+          OptionButton(option: option, primary: index == 0) { tap(option) }
         }
       }
     }
     footer
-    if contextOpen, !isSending {
+    if contextOpen {
       ContextBox(lines: card.context, ownWords: card.kind == .question ? ownWordsField : nil,
                  conversation: card.taskID.map { task in { actions.openTask(task, mac: item.mac) } })
     }
@@ -226,15 +206,8 @@ struct AssistantCard: View {
     card.subject.kind == .task ? nil : card.subject.title.flatMap { $0.isEmpty ? nil : $0 }
   }
 
-  private var isSending: Bool {
-    if case .sending = item.phase {
-      return true
-    }
-    return false
-  }
-
-  /// Context when the card has some, else View conversation; the Mac when 2 or more are paired; then Dismiss, or Cancel while an
-  /// answer sends. At large text sizes the buttons wrap, as the design's wrapping row does.
+  /// Context when the card has some, else View conversation; the Mac when 2 or more are paired; then Dismiss. At large text sizes
+  /// the buttons wrap, as the design's wrapping row does.
   private var footer: some View {
     ViewThatFits(in: .horizontal) {
       HStack(spacing: 2) { footerButtons(spaced: true) }
@@ -268,33 +241,19 @@ struct AssistantCard: View {
     if spaced {
       Spacer(minLength: 0)
     }
-    if case let .sending(sending) = item.phase {
-      // While an answer waits for its Mac, the dismiss's place takes it back.
-      let label = card.options.first { $0.id == sending }?.label ?? card.dismiss.label
-      Button { cancel() } label: { Text("Cancel").bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).footerTarget() }
-        .buttonStyle(.plain)
-        .opacity(cancelling ? 0.4 : 1)
-        .allowsHitTesting(!cancelling)
-        .accessibilityLabel(String(localized: "Cancel \(label)"))
-    } else {
-      Button { actions.send(card: card.id, option: card.dismiss.id, mac: item.mac) } label: {
-        Text(card.dismiss.label).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).footerTarget()
-      }
-      .buttonStyle(.plain)
+    Button { answer(card.dismiss.id) } label: {
+      Text(card.dismiss.label).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).footerTarget()
     }
+    .buttonStyle(.plain)
   }
 
   private func cancel() {
-    cancelling = true
-    Task {
-      await actions.cancel(item)
-      cancelling = false
-    }
+    Task { await actions.cancel(item) }
   }
 
   private var ownWordsField: AnyView {
     AnyView(OwnWordsField(open: $ownWords, text: $ownText, target: "answer:\(item.id)") { text in
-      actions.send(card: card.id, option: "answer", text: text, mac: item.mac)
+      answer("answer", text: text)
     })
   }
 
@@ -304,14 +263,20 @@ struct AssistantCard: View {
     } else if option.confirm != nil {
       withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) { confirming = option.id }
     } else {
-      send(option)
+      answer(option.id, text: edited)
     }
   }
 
-  private func send(_ option: HomeOption) {
+  /// The draft's words when they were edited.
+  private var edited: String? {
+    card.draft != nil && draft != card.draft ? draft : nil
+  }
+
+  /// An option, Dismiss, or the card's own words, with the label the toast shows.
+  private func answer(_ id: String, text: String? = nil) {
     contextOpen = false
-    let edited = card.draft != nil && draft != card.draft ? draft : nil
-    actions.send(card: card.id, option: option.id, text: edited, mac: item.mac)
+    let option = card.options.first { $0.id == id } ?? (id == card.dismiss.id ? card.dismiss : nil)
+    actions.answer(item, option: id, label: option?.label ?? text ?? id, undoable: option?.undoable == true, text: text)
   }
 
   // MARK: Receipts
@@ -322,12 +287,6 @@ struct AssistantCard: View {
     let short = "\(card.kind.label) · \(card.subject.ref)"
     let mac = item.mac.name
     return switch phase {
-    case let .sent(_, at):
-      ReceiptRow(icon: "check", hue: .green, text: "\(done) · \(Feed.clock(at))", sub: short,
-                 action: option?.undoable == true ? String(localized: "Undo") : nil)
-      {
-        actions.send(card: card.id, option: phase.option ?? "dismiss", undo: true, mac: item.mac)
-      }
     case .queued:
       ReceiptRow(icon: actions.macState(item.mac) == .asleep ? "moon" : "wifi-off", hue: .amber,
                  text: actions.macState(item.mac) == .asleep ? String(localized: "\(mac) is asleep — will send when it wakes")
@@ -335,7 +294,7 @@ struct AssistantCard: View {
                  sub: "\(done) · \(short)", action: String(localized: "Cancel")) { cancel() }
     default:
       ReceiptRow(icon: "circle-alert", hue: .red, text: failedText(phase), sub: "\(done) · \(short)", action: String(localized: "Retry")) {
-        actions.send(card: card.id, option: phase.option ?? "dismiss", text: item.answer.flatMap(\.homeText), mac: item.mac)
+        answer(phase.option ?? card.dismiss.id, text: item.answer.flatMap(\.homeText))
       }
     }
   }
@@ -606,39 +565,22 @@ struct FactChip: View {
 struct OptionButton: View {
   let option: HomeOption
   let primary: Bool
-  let phase: CardPhase
   let tap: () -> Void
 
   var body: some View {
-    let sending = phase == .sending(option: option.id)
-    let busy = if case .sending = phase {
-      true
-    } else {
-      false
-    }
     Button(action: tap) {
-      HStack(spacing: 6) {
-        if sending {
-          Spinner(size: 17, icon: "loader-circle")
-        }
-        Text(sending ? String(localized: "Sending") : option.label)
-      }
-      .bqFont(15, 20, weight: .medium, relativeTo: .subheadline)
-      .foregroundStyle(primary ? BQ.inverse : option.confirm != nil ? Hue.red.color : BQ.fg)
-      .multilineTextAlignment(.center)
-      // The design's 6 × 14 padding inside its 1-point border.
-      .padding(.horizontal, 15).padding(.vertical, 7)
-      .frame(maxWidth: .infinity, minHeight: 44, maxHeight: .infinity)
-      .background(primary ? BQ.fg : .clear, in: RoundedRectangle(cornerRadius: 12))
-      .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(primary ? .clear : BQ.line, lineWidth: 1) }
-      .contentShape(RoundedRectangle(cornerRadius: 12))
+      Text(option.label)
+        .bqFont(15, 20, weight: .medium, relativeTo: .subheadline)
+        .foregroundStyle(primary ? BQ.inverse : option.confirm != nil ? Hue.red.color : BQ.fg)
+        .multilineTextAlignment(.center)
+        // The design's 6 × 14 padding inside its 1-point border.
+        .padding(.horizontal, 15).padding(.vertical, 7)
+        .frame(maxWidth: .infinity, minHeight: 44, maxHeight: .infinity)
+        .background(primary ? BQ.fg : .clear, in: RoundedRectangle(cornerRadius: 12))
+        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(primary ? .clear : BQ.line, lineWidth: 1) }
+        .contentShape(RoundedRectangle(cornerRadius: 12))
     }
     .buttonStyle(.plain)
-    .opacity(busy && !sending ? 0.4 : 1)
-    .animation(.easeOut(duration: 0.16), value: busy)
-    // Not `disabled`, which would also dim the option that is sending.
-    .allowsHitTesting(!busy)
-    .accessibilityLabel(sending ? String(localized: "Sending \(option.label)") : option.label)
   }
 }
 
@@ -865,13 +807,13 @@ struct OwnWordsField: View {
   }
 }
 
-/// A card's receipt: a tinted tile, what happened with its time, what it was about, and Undo, Cancel or Retry.
+/// A queued or failed answer's card: a tinted tile, what is happening, what it was about, and Cancel or Retry.
 struct ReceiptRow: View {
   let icon: String
   let hue: Hue
   let text: String
   let sub: String
-  let action: String?
+  let action: String
   let act: () -> Void
 
   var body: some View {
@@ -883,18 +825,81 @@ struct ReceiptRow: View {
         Text(sub).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).lineLimit(1)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
-      if let action {
-        Button(action: act) {
-          Text(action).bqFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg)
-            .padding(.horizontal, 14).frame(minHeight: 44).background(BQ.pill, in: Capsule()).contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .fixedSize()
+      Button(action: act) {
+        Text(action).bqFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+          .padding(.horizontal, 14).frame(minHeight: 44).background(BQ.pill, in: Capsule()).contentShape(Capsule())
       }
+      .buttonStyle(.plain)
+      .fixedSize()
     }
     .frame(minHeight: 44)
     .padding(.top, -4).padding(.bottom, 4)
     .accessibilityElement(children: .contain)
+  }
+}
+
+/// The toast that follows the newest card answer: "Sending: …" with Cancel, then "Answered: … · 09:41", with Undo when it can be
+/// undone, for 6 s. A newer answer's toast takes its place; a queued or failed answer's card comes back instead.
+struct AnswerToast: ViewModifier {
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  @Environment(Overlays.self) private var overlays
+  @Environment(Shell.self) private var shell
+  @Environment(HomeMemory.self) private var memory
+  @State private var shown: UUID?
+  /// Reads where the answer stands again once it could have timed out, which no read or receipt may announce.
+  @State private var checked = 0
+
+  private struct Wanted: Equatable {
+    let answer: HomeMemory.Answer
+    /// When its Mac took it; nil while it sends.
+    let at: Date?
+    let saving: Bool
+  }
+
+  func body(content: Content) -> some View {
+    content.onChange(of: wanted, initial: true) { _, wanted in show(wanted) }
+      .task(id: wanted) {
+        guard wanted?.at == nil, wanted != nil else { return }
+        do { try await Task.sleep(for: .seconds(Feed.answerTimeout + 1)) } catch { return }
+        checked += 1
+      }
+  }
+
+  private var wanted: Wanted? {
+    _ = checked
+    guard let answer = memory.answer else { return nil }
+    return switch Feed(store: store, sync: sync).phase(of: answer, memory: memory) {
+    case .sending: Wanted(answer: answer, at: nil, saving: memory.saving[answer.key] != nil)
+    case let .sent(_, at): Wanted(answer: answer, at: at, saving: false)
+    default: nil
+    }
+  }
+
+  private func show(_ wanted: Wanted?) {
+    guard let wanted else {
+      if let shown {
+        overlays.hide(toast: shown)
+      }
+      return
+    }
+    let actions = HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory)
+    let answer = wanted.answer
+    let text = wanted.at == nil ? String(localized: "Sending: \(answer.label)") : String(localized: "Answered: \(answer.label)")
+    let tail = wanted.at.map { " · \(Feed.clock($0))" }
+    if overlays.toast.map({ $0.text + ($0.tail ?? "") }) != text + (tail ?? "") {
+      // The card it was on just left the page.
+      AccessibilityNotification.Announcement(text + (tail ?? "")).post()
+    }
+    if wanted.at == nil {
+      // Cancel waits for the request to be saved, and doesn't take a second tap while it takes the answer back.
+      shown = overlays.show(toast: text, action: Overlays.Action(title: String(localized: "Cancel"), disabled: wanted.saving || answer.cancelling) {
+        Task { await actions.cancel(answer) }
+      }, for: nil)
+    } else {
+      shown = overlays.show(toast: text, tail: tail, action: answer.undoable ? Overlays.Action(title: String(localized: "Undo")) { actions.undo(answer) } : nil,
+                            for: memory.frozen ? nil : .seconds(6))
+    }
   }
 }
 
