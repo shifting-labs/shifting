@@ -81,30 +81,6 @@ class TestDefaultAgentMetricsService
     }
 
     @Test
-    void derivesCumulativeUsageFromDurableBaselineAfterServiceRestart()
-    {
-        AgentMetrics previousMetrics = metrics(100, 10, 20, "2.00");
-        AgentTurn previous = AgentTurn.accepted(TurnId.random(), task.id(), "previous", turnSettings(), NOW)
-                .markDeliveryStarted(NOW)
-                .running(new ProviderTurnRef("previous"), Optional.empty())
-                .finish(TurnState.COMPLETED, previousMetrics, Optional.empty(), NOW.plusSeconds(1));
-        stores.insert(previous);
-        stores.put(task.withMetrics(new AgentMetrics(100, 10, 20, previousMetrics.cost(), Duration.ZERO), NOW));
-        AgentTurn current = AgentTurn.accepted(TurnId.random(), task.id(), "current", turnSettings(), NOW.plusSeconds(2));
-        stores.insert(current);
-
-        AgentMetrics first = service.record(task.id(), current.id(), cumulative("usage-1", 130, 12, 25, "2.50"));
-        service = new DefaultAgentMetricsService(stores, stores, logStore, clock);
-        AgentMetrics duplicate = service.record(task.id(), current.id(), cumulative("usage-1", 130, 12, 25, "2.50"));
-        AgentMetrics latest = service.record(task.id(), current.id(), cumulative("usage-2", 150, 15, 30, "2.75"));
-
-        assertThat(first).isEqualTo(metrics(30, 2, 5, "0.50"));
-        assertThat(duplicate).isEqualTo(first);
-        assertThat(latest).isEqualTo(metrics(50, 5, 10, "0.75"));
-        assertThat(service.taskTotals(task.id())).isEqualTo(new AgentMetrics(150, 15, 30, Optional.of(new BigDecimal("2.75")), Duration.ZERO));
-    }
-
-    @Test
     void keepsResumedInvocationUsageWithoutSubtractingEarlierProcessCounters()
     {
         AgentMetrics previousMetrics = new AgentMetrics(59_857, 24_960, 234, Optional.empty(), Duration.ZERO);
@@ -116,12 +92,12 @@ class TestDefaultAgentMetricsService
         AgentTurn current = AgentTurn.accepted(TurnId.random(), task.id(), "resumed", turnSettings(), NOW.plusSeconds(2));
         stores.insert(current);
 
-        AgentMetrics first = service.record(task.id(), current.id(), invocationUsage("usage-1", 20_759, 20_224, 73));
-        service.record(task.id(), current.id(), invocationUsage("usage-2", 42_682, 40_832, 179));
-        AgentMetrics latest = service.record(task.id(), current.id(), invocationUsage("usage-3", 64_844, 62_592, 252));
+        AgentMetrics first = service.record(task.id(), current.id(), invocationUsage(20_759, 20_224, 73));
+        service.record(task.id(), current.id(), invocationUsage(42_682, 40_832, 179));
+        AgentMetrics latest = service.record(task.id(), current.id(), invocationUsage(64_844, 62_592, 252));
         service = new DefaultAgentMetricsService(stores, stores, logStore, clock);
-        AgentMetrics duplicate = service.record(task.id(), current.id(), invocationUsage("usage-3", 64_844, 62_592, 252));
-        AgentMetrics older = service.record(task.id(), current.id(), invocationUsage("usage-2", 42_682, 40_832, 179));
+        AgentMetrics duplicate = service.record(task.id(), current.id(), invocationUsage(64_844, 62_592, 252));
+        AgentMetrics older = service.record(task.id(), current.id(), invocationUsage(42_682, 40_832, 179));
 
         assertThat(first).isEqualTo(new AgentMetrics(20_759, 20_224, 73, Optional.empty(), Duration.ZERO));
         assertThat(latest).isEqualTo(new AgentMetrics(64_844, 62_592, 252, Optional.empty(), Duration.ZERO));
@@ -135,85 +111,11 @@ class TestDefaultAgentMetricsService
     {
         AgentTurn turn = AgentTurn.accepted(TurnId.random(), task.id(), "request", turnSettings(), NOW);
         stores.insert(turn);
-        service.record(task.id(), turn.id(), sample("first", ProviderUsageSample.Semantics.CUMULATIVE_FOR_INVOCATION, 100, 90, 10, "1.00"));
+        service.record(task.id(), turn.id(), sample(100, 90, 10, "1.00"));
 
-        AgentMetrics latest = service.record(task.id(), turn.id(), sample("latest", ProviderUsageSample.Semantics.CUMULATIVE_FOR_INVOCATION, 150, 120, 30, "1.75"));
+        AgentMetrics latest = service.record(task.id(), turn.id(), sample(150, 120, 30, "1.75"));
 
         assertThat(latest).isEqualTo(metrics(150, 120, 30, "1.75"));
-    }
-
-    @Test
-    void addsDeltaAndFinalInvocationUsage()
-    {
-        AgentTurn turn = AgentTurn.accepted(TurnId.random(), task.id(), "request", turnSettings(), NOW);
-        stores.insert(turn);
-
-        service.record(task.id(), turn.id(), sample("delta", ProviderUsageSample.Semantics.DELTA, 4, 1, 2, "0.10"));
-        AgentMetrics result = service.record(task.id(), turn.id(), sample("final", ProviderUsageSample.Semantics.FINAL_FOR_INVOCATION, 6, 0, 3, "0.20"));
-
-        assertThat(result).isEqualTo(metrics(10, 1, 5, "0.30"));
-    }
-
-    @Test
-    void givesEachTurnWhatTheSessionsCostGrewBy()
-    {
-        AgentTurn first = turn("first", sessionCost("result-1", 17_539_675, 17_206_181, 121_018, "14.9625905"));
-        service = new DefaultAgentMetricsService(stores, stores, logStore, clock);
-        AgentTurn second = turn("second", sessionCost("result-2", 24_883_521, 24_722_478, 69_752, "30.6774495"));
-        // Every result of one process carries the total on, so the latest one counts, while each result's tokens are its own.
-        AgentTurn third = turn("third", sessionCost("result-3", 2_005_549, 1_994_258, 8_748, "32.0061485"), sessionCost("result-4", 1_000, 900, 10, "32.5061485"));
-
-        assertThat(first.metrics()).isEqualTo(metrics(17_539_675, 17_206_181, 121_018, "14.9625905"));
-        assertThat(second.metrics()).isEqualTo(metrics(24_883_521, 24_722_478, 69_752, "15.714859"));
-        assertThat(third.metrics()).isEqualTo(metrics(2_006_549, 1_995_158, 8_758, "1.828699"));
-        assertThat(service.taskTotals(task.id())).isEqualTo(metrics(44_429_745, 43_923_817, 199_528, "32.5061485"));
-    }
-
-    @Test
-    void givesWhatAnUnreportedTurnSpentToTheNextTurnThatReports()
-    {
-        turn("first", sessionCost("result-1", 100, 90, 10, "14.9625905"));
-        AgentTurn stopped = turn("stopped");
-        AgentTurn next = turn("next", sessionCost("result-2", 200, 180, 20, "30.6774495"));
-
-        assertThat(stopped.metrics().cost()).isEmpty();
-        assertThat(next.metrics()).isEqualTo(metrics(200, 180, 20, "15.714859"));
-        // The provider did not report every turn, so what the task cost in all is not said.
-        assertThat(service.taskTotals(task.id()).cost()).isEmpty();
-    }
-
-    @Test
-    void readsASessionCostThatDidNotMoveAsNoCostAndALowerOneAsUnknown()
-    {
-        // 24.4694136 is what SQLite hands back for a reported 24.469413599999996.
-        turn("first", sessionCost("result-1", 100, 90, 10, "24.4694136"));
-        AgentTurn unmoved = turn("unmoved", sessionCost("result-2", 0, 0, 0, "24.469413599999996"));
-        AgentTurn restarted = turn("restarted", sessionCost("result-3", 300, 270, 30, "6.2092988"));
-        AgentTurn caughtUp = turn("caught-up", sessionCost("result-4", 400, 360, 40, "30.4694136"));
-        AgentTurn unpriced = turn("unpriced", new ProviderUsageSample(Optional.of("result-5"), ProviderUsageSample.Semantics.FINAL_WITH_SESSION_COST, 5, 4, 1, Optional.empty()));
-
-        assertThat(unmoved.metrics()).isEqualTo(metrics(0, 0, 0, "0"));
-        assertThat(restarted.metrics()).isEqualTo(new AgentMetrics(300, 270, 30, Optional.empty(), Duration.ZERO));
-        assertThat(caughtUp.metrics()).isEqualTo(metrics(400, 360, 40, "6"));
-        assertThat(unpriced.metrics().cost()).isEmpty();
-    }
-
-    @Test
-    void countsASessionFromNothingAfterAnotherProviderRan()
-    {
-        // Stored before turns recorded their provider: it ran on the task's first one, like the turn after it.
-        turn("unrecorded", sessionCost("result-1", 100, 90, 10, "3"));
-        AgentTurn first = turn("first", AgentLaneId.CLAUDE_CLI, sessionCost("result-2", 100, 90, 10, "5"));
-        turn("codex", AgentLaneId.CODEX_CLI);
-        // A change of provider drops the task's session, so the one opened on the way back began its total at nothing.
-        AgentTurn back = turn("back", AgentLaneId.CLAUDE_CLI, sessionCost("result-3", 200, 180, 20, "2"));
-        AgentTurn again = turn("again", AgentLaneId.CLAUDE_CLI, sessionCost("result-4", 300, 270, 30, "6"));
-        AgentTurn account = turn("account", new AgentLaneId("claude-account-work"), sessionCost("result-5", 400, 360, 40, "1.5"));
-
-        assertThat(first.metrics()).isEqualTo(metrics(100, 90, 10, "2"));
-        assertThat(back.metrics()).isEqualTo(metrics(200, 180, 20, "2"));
-        assertThat(again.metrics()).isEqualTo(metrics(300, 270, 30, "4"));
-        assertThat(account.metrics()).isEqualTo(metrics(400, 360, 40, "1.5"));
     }
 
     @Test
@@ -267,55 +169,14 @@ class TestDefaultAgentMetricsService
         return new AgentTurnSettings(Optional.empty(), Optional.empty(), AgentPermissionPolicy.AUTO, Duration.ofMinutes(5), ImmutableList.of(), Optional.empty(), Optional.empty());
     }
 
-    private static ProviderUsageSample cumulative(String eventId, long inputTokens, long cachedInputTokens, long outputTokens, String cost)
+    private static ProviderUsageSample invocationUsage(long inputTokens, long cachedInputTokens, long outputTokens)
     {
-        return sample(eventId, ProviderUsageSample.Semantics.CUMULATIVE, inputTokens, cachedInputTokens, outputTokens, cost);
+        return new ProviderUsageSample(inputTokens, cachedInputTokens, outputTokens, Optional.empty());
     }
 
-    private static ProviderUsageSample sessionCost(String eventId, long inputTokens, long cachedInputTokens, long outputTokens, String cost)
+    private static ProviderUsageSample sample(long inputTokens, long cachedInputTokens, long outputTokens, String cost)
     {
-        return sample(eventId, ProviderUsageSample.Semantics.FINAL_WITH_SESSION_COST, inputTokens, cachedInputTokens, outputTokens, cost);
-    }
-
-    /** A turn of the task that reported these samples and then ended. */
-    private AgentTurn turn(String key, ProviderUsageSample... samples)
-    {
-        return turn(key, turnSettings(), samples);
-    }
-
-    private AgentTurn turn(String key, AgentLaneId lane, ProviderUsageSample... samples)
-    {
-        return turn(key, turnSettings().withLaneId(lane), samples);
-    }
-
-    private AgentTurn turn(String key, AgentTurnSettings settings, ProviderUsageSample... samples)
-    {
-        // The store lists a task's turns by when they were accepted, so each one gets its own moment.
-        clock.advance(Duration.ofSeconds(1));
-        Instant now = clock.instant();
-        AgentTurn started = AgentTurn.accepted(TurnId.random(), task.id(), key, settings, now).markDeliveryStarted(now).running(new ProviderTurnRef(key), Optional.empty());
-        stores.insert(started);
-        for (ProviderUsageSample sample : samples) {
-            service.record(task.id(), started.id(), sample);
-        }
-        AgentTurn reported = stores.require(started.id());
-        return stores.update(reported.finish(TurnState.COMPLETED, reported.metrics(), Optional.empty(), now));
-    }
-
-    private static ProviderUsageSample invocationUsage(String eventId, long inputTokens, long cachedInputTokens, long outputTokens)
-    {
-        return new ProviderUsageSample(
-                Optional.of(eventId),
-                ProviderUsageSample.Semantics.CUMULATIVE_FOR_INVOCATION,
-                inputTokens,
-                cachedInputTokens,
-                outputTokens,
-                Optional.empty());
-    }
-
-    private static ProviderUsageSample sample(String eventId, ProviderUsageSample.Semantics semantics, long inputTokens, long cachedInputTokens, long outputTokens, String cost)
-    {
-        return new ProviderUsageSample(Optional.of(eventId), semantics, inputTokens, cachedInputTokens, outputTokens, Optional.of(new BigDecimal(cost)));
+        return new ProviderUsageSample(inputTokens, cachedInputTokens, outputTokens, Optional.of(new BigDecimal(cost)));
     }
 
     private static AgentMetrics metrics(long inputTokens, long cachedInputTokens, long outputTokens, String cost)

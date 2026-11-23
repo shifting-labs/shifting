@@ -219,8 +219,7 @@ final class AgentTurnEventRouter
     {
         AgentEventAdapter.CanonicalEvent event = adapter.adapt(update).orElseThrow();
         Usage usage = update.usage();
-        ProviderUsageSample sample = new ProviderUsageSample(Optional.empty(), ProviderUsageSample.Semantics.CUMULATIVE_FOR_INVOCATION, usage.inputTokens(),
-                usage.cachedInputTokens(), usage.outputTokens(), usage.cost());
+        ProviderUsageSample sample = new ProviderUsageSample(usage.inputTokens(), usage.cachedInputTokens(), usage.outputTokens(), usage.cost());
         eventCommitter.commit(
                 pendingInline(EventId.random(), taskId, Optional.of(turn.id()), event.source(), event.payload(), Instant.now(clock)),
                 () -> metricsService.record(taskId, turn.id(), sample));

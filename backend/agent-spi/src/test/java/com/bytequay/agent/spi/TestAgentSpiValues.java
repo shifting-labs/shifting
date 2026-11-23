@@ -59,10 +59,10 @@ class TestAgentSpiValues
     @Test
     void costIsOptionalAndNeverNegative()
     {
-        ProviderUsageSample sample = new ProviderUsageSample(Optional.of("usage-1"), ProviderUsageSample.Semantics.CUMULATIVE, 10, 2, 4, Optional.empty());
+        ProviderUsageSample sample = new ProviderUsageSample(10, 2, 4, Optional.empty());
 
         assertThat(sample.cost()).isEmpty();
-        assertThatThrownBy(() -> new ProviderUsageSample(Optional.empty(), ProviderUsageSample.Semantics.DELTA, 0, 0, 0, Optional.of(new BigDecimal("-0.01"))))
+        assertThatThrownBy(() -> new ProviderUsageSample(0, 0, 0, Optional.of(new BigDecimal("-0.01"))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("cost must not be negative");
     }

@@ -24,7 +24,6 @@ import com.bytequay.agent.core.AgentMetricsService;
 import com.bytequay.agent.core.AgentStorageException;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTurn;
-import com.bytequay.agent.core.AgentTurnSettings;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.ToolCounters;
 import com.bytequay.agent.core.TurnId;
@@ -32,7 +31,6 @@ import com.bytequay.agent.core.TurnState;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.TaskLogStore;
-import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.ProviderUsageSample;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
@@ -57,8 +55,6 @@ public final class DefaultAgentMetricsService
 {
     private static final Set<String> EXPLORE_TOOLS = ImmutableSet.of("Read", "Grep", "Glob", "LS", "code_query", "bytequay/code_query", "mcp__bytequay__code_query");
     private static final Set<CommandActionKind> EXPLORE_ACTIONS = ImmutableSet.of(CommandActionKind.READ, CommandActionKind.LIST_FILES, CommandActionKind.SEARCH);
-    // A cost arrives as a JSON double and SQLite keeps fifteen digits of it, so a session total that did not move can come back a hair below what the turns hold.
-    private static final BigDecimal COST_NOISE = new BigDecimal("0.000001");
 
     private final AgentTaskStore taskStore;
     private final AgentTurnStore turnStore;
@@ -84,13 +80,13 @@ public final class DefaultAgentMetricsService
         if (!turn.state().active()) {
             throw new AgentConflictException("Cannot record usage for terminal turn " + turnId);
         }
-        AgentMetrics updated = switch (sample.semantics()) {
-            case CUMULATIVE -> cumulativeMetrics(baselineTotals(taskId, turnId), turn.metrics(), sample);
-            case CUMULATIVE_FOR_INVOCATION -> cumulativeMetrics(AgentMetrics.empty(), turn.metrics(), sample);
-            case DELTA, FINAL_FOR_INVOCATION -> addMetrics(turn.metrics(), sample, turn.metrics().plusCost(sample.cost()));
-            case FINAL_WITH_SESSION_COST -> addMetrics(turn.metrics(), sample, sample.cost().flatMap(sessionCost -> ownCost(taskId, turnId, sessionCost)));
-        };
-        if (updated.equals(turn.metrics())) {
+        AgentMetrics current = turn.metrics();
+        // An invocation's totals only grow, so a lower sample is an earlier one arriving late.
+        if (sample.inputTokens() < current.inputTokens() || sample.cachedInputTokens() < current.cachedInputTokens() || sample.outputTokens() < current.outputTokens()) {
+            return current;
+        }
+        AgentMetrics updated = new AgentMetrics(sample.inputTokens(), sample.cachedInputTokens(), sample.outputTokens(), sample.cost(), current.elapsed());
+        if (updated.equals(current)) {
             return updated;
         }
         // Task totals fold at turn end: writing them here would bump the task's optimistic version
@@ -163,86 +159,6 @@ public final class DefaultAgentMetricsService
         AgentTask task = taskStore.require(taskId);
         AgentMetrics totals = calculateTaskTotals(turnStore.list(taskId));
         taskStore.update(task.withMetrics(totals, Instant.now(clock)));
-    }
-
-    private AgentMetrics baselineTotals(TaskId taskId, TurnId turnId)
-    {
-        return calculateTaskTotals(turnStore.list(taskId).stream()
-                .filter(turn -> !turn.id().equals(turnId))
-                .collect(toImmutableList()));
-    }
-
-    private static AgentMetrics cumulativeMetrics(AgentMetrics baseline, AgentMetrics current, ProviderUsageSample sample)
-    {
-        long inputTokens = subtractFloor(sample.inputTokens(), baseline.inputTokens());
-        long cachedInputTokens = subtractFloor(sample.cachedInputTokens(), baseline.cachedInputTokens());
-        long outputTokens = subtractFloor(sample.outputTokens(), baseline.outputTokens());
-        if (inputTokens < current.inputTokens()
-                || cachedInputTokens < current.cachedInputTokens()
-                || outputTokens < current.outputTokens()) {
-            return current;
-        }
-
-        return new AgentMetrics(inputTokens, cachedInputTokens, outputTokens, cumulativeCost(baseline, sample), current.elapsed());
-    }
-
-    private static Optional<BigDecimal> cumulativeCost(AgentMetrics baseline, ProviderUsageSample sample)
-    {
-        if (sample.cost().isEmpty()) {
-            return Optional.empty();
-        }
-        if (baseline.cost().isPresent()) {
-            BigDecimal difference = sample.cost().orElseThrow().subtract(baseline.cost().orElseThrow());
-            return difference.signum() < 0 ? Optional.empty() : Optional.of(difference);
-        }
-        if (baseline.inputTokens() == 0 && baseline.cachedInputTokens() == 0 && baseline.outputTokens() == 0) {
-            return sample.cost();
-        }
-        return Optional.empty();
-    }
-
-    /**
-     * A turn's own part of a cost its provider counts across the whole session. A task keeps its provider session until a turn runs on another
-     * provider, so the turns since then hold what the session cost before, and the turn gets what the total exceeds that by. A turn that ended without
-     * a report holds nothing: what it spent falls to the next turn that reports.
-     */
-    private Optional<BigDecimal> ownCost(TaskId taskId, TurnId turnId, BigDecimal sessionCost)
-    {
-        List<AgentTurn> turns = turnStore.list(taskId);
-        Optional<AgentLaneId> lane = turns.stream().filter(turn -> turn.id().equals(turnId)).findFirst().flatMap(DefaultAgentMetricsService::lane);
-        BigDecimal before = BigDecimal.ZERO;
-        for (AgentTurn other : turns) {
-            if (other.id().equals(turnId)) {
-                continue;
-            }
-            // A turn stored before turns recorded their provider names none. No task had changed provider by then, so it counts as this session's.
-            boolean otherProvider = lane.isPresent() && lane(other).isPresent() && !lane(other).equals(lane);
-            before = otherProvider ? BigDecimal.ZERO : before.add(other.metrics().cost().orElse(BigDecimal.ZERO));
-        }
-        BigDecimal own = sessionCost.subtract(before);
-        // ponytail: a total below what those turns hold means the provider began counting again inside one session, and nothing stored says from where,
-        // so the cost stays unknown until the total passes them. Keep the session's last total on the turn if that ever has to heal at once.
-        return own.compareTo(COST_NOISE.negate()) < 0 ? Optional.empty() : Optional.of(own.max(BigDecimal.ZERO));
-    }
-
-    private static Optional<AgentLaneId> lane(AgentTurn turn)
-    {
-        return turn.settings().flatMap(AgentTurnSettings::laneId);
-    }
-
-    private static AgentMetrics addMetrics(AgentMetrics current, ProviderUsageSample sample, Optional<BigDecimal> cost)
-    {
-        try {
-            return new AgentMetrics(
-                    Math.addExact(current.inputTokens(), sample.inputTokens()),
-                    Math.addExact(current.cachedInputTokens(), sample.cachedInputTokens()),
-                    Math.addExact(current.outputTokens(), sample.outputTokens()),
-                    cost,
-                    current.elapsed());
-        }
-        catch (ArithmeticException e) {
-            throw new AgentStorageException("Provider token counters overflowed", e);
-        }
     }
 
     /** Counts a turn's finished tool and command activity; child-agent events carry the owning turn and count with it. */
@@ -320,10 +236,5 @@ public final class DefaultAgentMetricsService
         if (!turn.taskId().equals(taskId)) {
             throw new AgentConflictException("Turn does not belong to task " + taskId);
         }
-    }
-
-    private static long subtractFloor(long value, long baseline)
-    {
-        return value < baseline ? 0 : value - baseline;
     }
 }
