@@ -208,7 +208,7 @@ struct GitHubClient: HostingClient {
     query($owner: String!, $name: String!, $number: Int!, $after: String) {
       repository(owner: $owner, name: $name) {
         pullRequest(number: $number) {
-          reviewThreads(first: 100) { nodes { isResolved isOutdated path line diffSide
+          reviewThreads(first: 100) { nodes { id isResolved isOutdated path line diffSide viewerCanResolve viewerCanUnresolve
             opening: comments(first: 1) { nodes { diffHunk } }
             comments(first: 50) { nodes { id body createdAt author { login } } } } }
           timelineItems(first: 30, after: $after, itemTypes: [ISSUE_COMMENT, PULL_REQUEST_REVIEW, REVIEW_REQUESTED_EVENT, MERGED_EVENT, CLOSED_EVENT, REOPENED_EVENT]) {
@@ -300,6 +300,10 @@ struct GitHubClient: HostingClient {
     case let .rerun(job):
       _ = try await send(account.apiBase.appending(path: "repos/\(owner)/\(name)/actions/jobs/\(job)/rerun"), "POST", [:])
       return .rerun
+    case let .resolve(thread, resolved):
+      let field = resolved ? "resolveReviewThread" : "unresolveReviewThread"
+      _ = try await mutate("mutation($thread: ID!) { \(field)(input: { threadId: $thread }) { thread { isResolved } } }", ["thread": thread])
+      return .resolved(resolved)
     case .updateBranch(rebase: false):
       _ = try await send(pull.appending(path: "update-branch"), "PUT", ["expected_head_sha": head])
       return .branchUpdated
@@ -777,7 +781,10 @@ struct GitHubClient: HostingClient {
     struct Thread: Decodable {
       struct Comment: Decodable { let id: String; let body: String?; let createdAt: Date?; let author: Login? }
       struct Opening: Decodable { let diffHunk: String? }
+      let id: String?
       let isResolved: Bool
+      let viewerCanResolve: Bool?
+      let viewerCanUnresolve: Bool?
       let isOutdated: Bool?
       let path: String?
       let line: Int?
@@ -790,12 +797,17 @@ struct GitHubClient: HostingClient {
         opening?.nodes.first??.diffHunk
       }
 
+      /// Whether this sign-in may resolve it, or unresolve it once resolved.
+      var canResolve: Bool {
+        (isResolved ? viewerCanUnresolve : viewerCanResolve) == true
+      }
+
       /// A thread with all its replies; an outdated one keeps no line.
       var thread: HostingThread? {
         guard let path else { return nil }
         return HostingThread(path: path, line: line, resolved: isResolved, outdated: isOutdated ?? false,
                              comments: comments.nodes.compactMap(\.self).map { HostingComment(actor: $0.author?.login ?? "ghost", body: $0.body ?? "", at: $0.createdAt) },
-                             side: diffSide, hunk: hunk)
+                             side: diffSide, hunk: hunk, id: id, canResolve: canResolve)
       }
     }
 
@@ -840,7 +852,8 @@ struct GitHubClient: HostingClient {
             let thread = threads[comment.id]
             return HostingEvent(id: comment.id, event: "review_comment", actor: comment.author?.login, at: submittedAt ?? createdAt, body: "",
                                 thread: HostingThread(path: comment.path, line: comment.line, resolved: thread?.isResolved ?? false, outdated: comment.outdated,
-                                                      comments: [HostingComment(actor: comment.author?.login ?? "ghost", body: comment.body)], hunk: thread?.hunk),
+                                                      comments: [HostingComment(actor: comment.author?.login ?? "ghost", body: comment.body)], hunk: thread?.hunk,
+                                                      id: thread?.id, canResolve: thread?.canResolve ?? false),
                                 subject: comment.id, reactions: Group.reactions(comment.reactionGroups), review: id)
           }
           // The review heads its line comments, as GitHub's "X reviewed · N comments" does.

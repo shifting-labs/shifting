@@ -79,6 +79,22 @@ struct HostingWriteTests {
     #expect(variables["subject"] as? String == "comment-node" && variables["content"] as? String == "HEART")
   }
 
+  /// Resolve and Unresolve go to GitHub's thread mutations by the thread's id; GitLab threads aren't offered and refuse.
+  @Test func reviewThreadsResolveAndUnresolveOnGitHub() async {
+    let token = HostingStub.route { _ in StubResponse(json: #"{"data": {"resolveReviewThread": {"thread": {"isResolved": true}}}}"#) }
+    defer { HostingStub.forget(token) }
+    #expect(await outcome { try await github(token).write(.resolve(thread: "PRRT_1", resolved: true), repository: "example/project", number: 12, head: Self.head) }
+      == .success(.resolved(true)))
+    #expect(await outcome { try await github(token).write(.resolve(thread: "PRRT_1", resolved: false), repository: "example/project", number: 12, head: Self.head) }
+      == .success(.resolved(false)))
+    let sent = HostingStub.requests(token)
+    #expect(sent.count == 2 && sent.allSatisfy { $0.url == "https://api.github.com/graphql" && ($0.json?["variables"] as? [String: Any])?["thread"] as? String == "PRRT_1" })
+    #expect((sent[0].json?["query"] as? String)?.contains("resolveReviewThread") == true && (sent[1].json?["query"] as? String)?.contains("unresolveReviewThread") == true)
+    guard case .failure(.refused) = await outcome({ try await gitlab(token).write(.resolve(thread: "1", resolved: true), repository: "group/project", number: 7, head: Self.head) })
+    else { Issue.record("GitLab resolved a thread"); return }
+    #expect(HostingStub.requests(token).count == 2)
+  }
+
   @Test func gitHubMergeFollowsTheBranchMergeQueue() async throws {
     for (queue, entry, expected) in [("null", "null", HostingWriteResult.merged), (#"{"id": "queue"}"#, "null", .autoMergeEnabled),
                                      (#"{"id": "queue"}"#, #"{"state": "QUEUED"}"#, .mergeQueued)]

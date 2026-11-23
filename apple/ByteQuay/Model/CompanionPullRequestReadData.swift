@@ -199,6 +199,9 @@ struct ReadPRThread: Decodable, Equatable, Sendable {
   let truncated: Bool
   /// The diff from its hunk's header down to the line it is on, read from GitHub on this iPhone.
   var hunk: String?
+  /// GitHub's id for it, and whether this iPhone's sign-in may resolve it, or unresolve it once resolved.
+  var id: String?
+  var canResolve: Bool?
 
   fileprivate func validate() throws {
     try validatePath(path)
@@ -207,6 +210,9 @@ struct ReadPRThread: Decodable, Equatable, Sendable {
     }
     if let hunk {
       try ReadBounds.text(hunk, 64 * 1024)
+    }
+    if let id {
+      try ReadBounds.text(id, 256)
     }
     if let side {
       guard ["LEFT", "RIGHT"].contains(side) else { throw PairingError.invalidData }

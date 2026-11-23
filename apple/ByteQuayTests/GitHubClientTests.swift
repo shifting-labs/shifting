@@ -171,7 +171,8 @@ struct GitHubClientTests {
     let token = HostingStub.route { _ in
       StubResponse(json: """
       {"data": {"repository": {"pullRequest": {
-        "reviewThreads": {"nodes": [{"isResolved": true, "isOutdated": false, "path": "src/App.swift", "line": 10, "diffSide": "RIGHT",
+        "reviewThreads": {"nodes": [{"id": "PRRT_1", "isResolved": true, "isOutdated": false, "path": "src/App.swift", "line": 10, "diffSide": "RIGHT",
+                                     "viewerCanResolve": false, "viewerCanUnresolve": true,
                                      "opening": {"nodes": [{"diffHunk": "@@ -9,2 +9,2 @@\\n keep\\n+let name = 1"}]},
                                      "comments": {"nodes": [{"id": "comment-1", "body": "Rename this", "createdAt": "2033-05-18T03:05:00Z", "author": {"login": "example-user"}},
                                                             {"id": "comment-9", "body": "Renamed", "createdAt": null, "author": null}]}},
@@ -205,6 +206,9 @@ struct GitHubClientTests {
     #expect(page.events[2].subject == "comment-1" && page.events[2].reactions.isEmpty)
     // A line comment carries the lines its thread is on; a thread read without them has none.
     #expect(page.events[2].thread?.hunk == "@@ -9,2 +9,2 @@\n keep\n+let name = 1" && page.events[3].thread?.hunk == nil)
+    // It carries the thread's id and whether this sign-in may change it: a resolved one by Unresolve; a thread read without them can't.
+    #expect(page.events[2].thread?.id == "PRRT_1" && page.events[2].thread?.canResolve == true)
+    #expect(page.events[3].thread?.id == nil && page.events[3].thread?.canResolve == false)
   }
 
   /// One person asking several reviewers at once reads as one line naming them, as on GitHub; a later request stays its own.

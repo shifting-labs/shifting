@@ -224,6 +224,9 @@ struct HostingThread: Equatable, Sendable {
   var side: String?
   /// The diff from its hunk's header down to the line it is on, on GitHub.
   var hunk: String?
+  /// The host's id for it, and whether this sign-in may resolve it, or unresolve it once resolved; GitHub only.
+  var id: String?
+  var canResolve = false
 }
 
 struct HostingEvent: Equatable, Sendable {
@@ -314,10 +317,12 @@ enum HostingWriteAction: Equatable, Sendable {
   case rerun(job: Int64)
   /// Brings the base branch's new commits in, by merge or by rebase.
   case updateBranch(rebase: Bool)
+  /// Resolves a review thread, named by the host's id for it, or unresolves it.
+  case resolve(thread: String, resolved: Bool)
 }
 
 enum HostingWriteResult: Equatable, Sendable {
-  case reviewed(HostingReview), merged, mergeQueued, autoMergeEnabled, closed, branchDeleted, rerun, branchUpdated
+  case reviewed(HostingReview), merged, mergeQueued, autoMergeEnabled, closed, branchDeleted, rerun, branchUpdated, resolved(Bool)
 }
 
 enum HostingWriteError: Error, Equatable {

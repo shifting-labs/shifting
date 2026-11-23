@@ -665,6 +665,40 @@ struct PullRequestScreen: View {
     }
   }
 
+  /// Resolves a review thread, or unresolves it, with this iPhone's sign-in once the pull request reads the same, then reads the
+  /// conversation again; true when GitHub took it.
+  static func resolve(_ thread: String, resolved: Bool, request: PullRequestSummary, sync: CompanionSyncService, store: AppStore, overlays: Overlays) async -> Bool {
+    guard !store.isPreview else {
+      overlays.show(toast: String(localized: "Sample data · nothing was sent"))
+      return false
+    }
+    let query = ReadQuery.pullRequest(workspaceID: request.workspaceID, number: request.number)
+    await sync.load(query, macID: request.macID, store: store, forceRefresh: true)
+    let state = sync.reads.state(query, macID: request.macID)
+    let merged = if case let .pullRequest(detail) = state.data {
+      detail.state.uppercased() == "MERGED"
+    } else {
+      false
+    }
+    guard let grant = sync.activeGrant(request.macID),
+          let context = try? PullRequestActionContext(read: state, request: request, grant: grant, requiresWrite: false, merged: merged)
+    else {
+      overlays.show(toast: state.message ?? String(localized: "Couldn’t read this pull request again. Try again."))
+      return false
+    }
+    let result = await sync.write(.resolve(thread: thread, resolved: resolved), context: context, store: store)
+    if case let .failure(.refused(reason)) = result {
+      overlays.show(toast: reason)
+      return false
+    }
+    await sync.load(discussionQuery(request, head: context.target.expectedHead), macID: request.macID, store: store, forceRefresh: true)
+    guard case .success = result else {
+      overlays.show(toast: String(localized: "The result is unknown; this pull request was read again"))
+      return false
+    }
+    return true
+  }
+
   /// Passed, failed and still running, as rows and tabs count them.
   static func counts(_ checks: [ReadCheck]) -> CheckCounts? {
     guard !checks.isEmpty else { return nil }
@@ -1268,61 +1302,109 @@ struct PullRequestTimeline: View {
 /// A line comment in the conversation: its file and line, which open the diff there, then its replies. A resolved one folds to
 /// a line until tapped.
 private struct ReviewCommentEntry: View {
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  @Environment(Overlays.self) private var overlays
   let event: ReadPREvent
   let request: PullRequestSummary
   let time: String
   let paths: [String]
   let openThread: ((ReadPRThread) -> Void)?
   @State private var unfolded = false
+  /// What a tap just made it, until the conversation is read again.
+  @State private var resolvedNow: Bool?
+  @State private var sending = false
 
   var body: some View {
     let thread = event.thread
+    let resolved = resolvedNow ?? thread?.resolved ?? false
     let place = thread.map { thread in
       (short: PullRequestScreen.place(thread.path, line: thread.line, among: paths), full: thread.line.map { "\(thread.path):\($0)" } ?? thread.path)
     }
-    if let thread, thread.resolved, !unfolded {
-      Button { unfolded = true } label: {
-        HStack(spacing: 8) {
-          DesignIcon("circle-check", size: 15).foregroundStyle(BQ.ok)
-          Text(verbatim: String(localized: "Resolved · \(place?.short ?? "")")).foregroundStyle(BQ.fg2).lineLimit(1).truncationMode(.middle)
-          Spacer(minLength: 0)
-          DesignIcon("chevron-down", size: 15).foregroundStyle(BQ.fg3)
-        }
-        .bqFont(14, 19, relativeTo: .subheadline)
-        .padding(.horizontal, 12).frame(minHeight: 40)
-        // Filled like the comment cards, so the timeline's rail passes behind it.
-        .background(BQ.page, in: RoundedRectangle(cornerRadius: 12))
-        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(BQ.line, lineWidth: 1) }
-        .contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
-      .accessibilityHint("Shows the resolved comment")
-    } else {
-      CommentCard(repository: request.repository, author: event.actor ?? "?", time: time, path: place,
-                  openPath: thread.flatMap { thread in openThread.map { open in { open(thread) } } }, outdated: thread?.outdated == true,
-                  hunk: thread?.hunk.map { PatchView.tail($0) } ?? [], text: thread?.comments.first?.body ?? event.body)
-      {
-        // A thread's replies, as GitLab and GitHub threads carry them.
-        if let replies = thread?.comments.dropFirst(), !replies.isEmpty {
-          VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(replies.enumerated()), id: \.offset) { _, reply in
-              VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                  Avatar(repository: request.repository, login: reply.actor, size: 20)
-                  Text(reply.actor).bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.fg)
-                }
-                MarkdownView(text: reply.body, size: 15, repository: request.repository).textSelection(.enabled)
-              }
-            }
-          }
-          .padding(.top, 4)
-          .overlay(alignment: .top) { Rectangle().fill(BQ.sep).frame(height: 0.5).offset(y: -4) }
-        }
-        if let subject = event.subject {
-          ReactionRow(subject: subject, reactions: event.reactions ?? [], request: request)
-        }
+    Group {
+      if resolved, !unfolded {
+        fold(place?.short ?? "")
+      } else {
+        card(thread, place: place, resolved: resolved)
       }
     }
+    .onChange(of: thread?.resolved) { resolvedNow = nil }
+  }
+
+  private func fold(_ place: String) -> some View {
+    Button { unfolded = true } label: {
+      HStack(spacing: 8) {
+        DesignIcon("circle-check", size: 15).foregroundStyle(BQ.ok)
+        Text(verbatim: String(localized: "Resolved · \(place)")).foregroundStyle(BQ.fg2).lineLimit(1).truncationMode(.middle)
+        Spacer(minLength: 0)
+        DesignIcon("chevron-down", size: 15).foregroundStyle(BQ.fg3)
+      }
+      .bqFont(14, 19, relativeTo: .subheadline)
+      .padding(.horizontal, 12).frame(minHeight: 40)
+      // Filled like the comment cards, so the timeline's rail passes behind it.
+      .background(BQ.page, in: RoundedRectangle(cornerRadius: 12))
+      .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(BQ.line, lineWidth: 1) }
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityHint("Shows the resolved comment")
+  }
+
+  private func card(_ thread: ReadPRThread?, place: (short: String, full: String)?, resolved: Bool) -> some View {
+    CommentCard(repository: request.repository, author: event.actor ?? "?", time: time, path: place,
+                openPath: thread.flatMap { thread in openThread.map { open in { open(thread) } } }, outdated: thread?.outdated == true,
+                hunk: thread?.hunk.map { PatchView.tail($0) } ?? [], text: thread?.comments.first?.body ?? event.body)
+    {
+      // A thread's replies, as GitLab and GitHub threads carry them.
+      if let replies = thread?.comments.dropFirst(), !replies.isEmpty {
+        VStack(alignment: .leading, spacing: 8) {
+          ForEach(Array(replies.enumerated()), id: \.offset) { _, reply in
+            VStack(alignment: .leading, spacing: 4) {
+              HStack(spacing: 6) {
+                Avatar(repository: request.repository, login: reply.actor, size: 20)
+                Text(reply.actor).bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+              }
+              MarkdownView(text: reply.body, size: 15, repository: request.repository).textSelection(.enabled)
+            }
+          }
+        }
+        .padding(.top, 4)
+        .overlay(alignment: .top) { Rectangle().fill(BQ.sep).frame(height: 0.5).offset(y: -4) }
+      }
+      if let subject = event.subject {
+        ReactionRow(subject: subject, reactions: event.reactions ?? [], request: request)
+      }
+      if let id = thread?.id, thread?.canResolve == true {
+        resolveButton(id, resolved: resolved)
+      }
+    }
+  }
+
+  /// GitHub's Resolve conversation, or Unresolve once resolved; it acts on the tap with this iPhone's sign-in, and a resolved
+  /// thread folds.
+  private func resolveButton(_ id: String, resolved: Bool) -> some View {
+    Button {
+      sending = true
+      Task {
+        if await PullRequestScreen.resolve(id, resolved: !resolved, request: request, sync: sync, store: store, overlays: overlays) {
+          resolvedNow = !resolved
+          unfolded = false
+        }
+        sending = false
+      }
+    } label: {
+      HStack(spacing: 6) {
+        if sending {
+          Spinner(size: 14)
+        } else {
+          DesignIcon(resolved ? "circle-dot" : "circle-check", size: 15)
+        }
+        resolved ? Text("Unresolve") : Text("Resolve conversation")
+      }
+      .bqFont(14, 19, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+      .padding(.horizontal, 12).frame(minHeight: 36).background(BQ.pill, in: Capsule())
+    }
+    .buttonStyle(.plain).disabled(sending)
   }
 }
 

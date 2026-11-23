@@ -197,6 +197,9 @@ struct GitLabClient: HostingClient {
       return .branchUpdated
     case .updateBranch(rebase: false):
       throw HostingWriteError.refused(String(localized: "GitLab updates a branch by rebasing."))
+    case .resolve:
+      // ponytail: GitLab threads carry no id here, so nothing offers this there yet.
+      throw HostingWriteError.refused(String(localized: "Resolve this thread on GitLab."))
     }
   }
 
