@@ -69,14 +69,15 @@ struct ConversationColumn: View {
   let items: [TalkItem]
   var dimmed = false
   /// Opens a turn's changes, for View changes.
-  var viewChanges: (() -> Void)?
+  /// Opens a turn's changes: the item's id (a files card's or a step's) and, from a step, its file's path.
+  var viewChanges: ((_ item: String, _ path: String?) -> Void)?
   /// The space after the last item, for what floats over the page's end.
   var bottom: CGFloat = 0
   @State private var open: Set<String>
   @Environment(Overlays.self) private var overlays
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  init(items: [TalkItem], dimmed: Bool = false, viewChanges: (() -> Void)? = nil, bottom: CGFloat = 0, initiallyOpen: Set<String> = []) {
+  init(items: [TalkItem], dimmed: Bool = false, viewChanges: ((_ item: String, _ path: String?) -> Void)? = nil, bottom: CGFloat = 0, initiallyOpen: Set<String> = []) {
     self.items = items
     self.dimmed = dimmed
     self.viewChanges = viewChanges
@@ -101,6 +102,7 @@ struct ConversationColumn: View {
       }
       Color.clear.frame(height: bottom).id(Self.end)
     }
+    .environment(\.answersInPlace, true)
   }
 
   /// The column's end, after the space for what floats over it, which a screen scrolls to when its content first arrives and
@@ -133,7 +135,7 @@ struct ConversationColumn: View {
         UIPasteboard.general.string = copy
         overlays.show(toast: String(localized: "Copied"))
       }, more: more)
-    case let .files(_, files, count): FilesCard(files: files, count: count, viewChanges: viewChanges)
+    case let .files(id, files, count): FilesCard(files: files, count: count, viewChanges: viewChanges.map { open in { open(id, nil) } })
     case let .pullRequest(_, ref, title, draft, checks, open): DeliveredPullRequest(ref: ref, title: title, draft: draft, checks: checks, open: open)
     case let .quiet(_, icon, text): QuietLine(icon: icon, text: text)
     case let .card(_, card): card
@@ -143,7 +145,7 @@ struct ConversationColumn: View {
 
   private func row(_ step: StepRowModel) -> some View {
     StepRow(step: step, open: binding(step.id), details: step.detail == nil ? nil
-      : AnyView(StepDetails(step: step, viewChanges: [.edit, .create, .delete, .rename].contains(step.kind) ? viewChanges : nil)))
+      : AnyView(StepDetails(step: step, viewChanges: [.edit, .create, .delete, .rename].contains(step.kind) ? viewChanges.map { open in { open(step.id, $0) } } : nil)))
   }
 
   private func binding(_ id: String) -> Binding<Bool> {
@@ -186,4 +188,9 @@ extension View {
       }
     }
   }
+}
+
+extension EnvironmentValues {
+  /// Cards sit in a conversation, where an answer stays as a receipt row instead of a toast.
+  @Entry var answersInPlace = false
 }

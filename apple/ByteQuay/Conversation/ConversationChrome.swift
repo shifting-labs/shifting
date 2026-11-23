@@ -18,8 +18,8 @@ import SwiftUI
 struct StepDetails: View {
   @Environment(CompanionSyncService.self) private var sync
   let step: StepRowModel
-  /// Opens the changes, for an edit's View changes.
-  var viewChanges: (() -> Void)?
+  /// Opens the changes, for an edit's View changes, at the file its details name.
+  var viewChanges: ((_ path: String?) -> Void)?
   /// A run shows its last 12 lines until Show more, then all the Mac sent.
   @State private var more = false
 
@@ -30,7 +30,7 @@ struct StepDetails: View {
       }
       return nil
     }
-    StepDetailBox(step: step, detail: detail, more: $more, viewChanges: viewChanges)
+    StepDetailBox(step: step, detail: detail, more: $more, viewChanges: viewChanges.map { open in { open(detail?.head) } })
       .modifier(ReadPolling(addresses: step.detail.map { [$0] } ?? [], interval: .seconds(step.live ? 20 : 3600)))
   }
 }

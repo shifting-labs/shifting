@@ -14,45 +14,6 @@
 import ByteQuaySync
 import Foundation
 
-/// A pull request around a task: its own, one a task it started opened, the one that started it, one it mentions, or one linked
-/// to it by hand. A started task without a pull request yet has no number.
-struct ReadRelatedPullRequest: Decodable, Equatable, Sendable {
-  enum Relation: String, Decodable, Sendable {
-    case this = "THIS", startedFromHere = "STARTED_FROM_HERE", startedThis = "STARTED_THIS", mentioned = "MENTIONED", linked = "LINKED"
-  }
-
-  let relation: Relation
-  let repository: String
-  let number: Int?
-  let title: String
-  /// open, closed, merged or unknown; nil without a pull request.
-  let state: String?
-  let draft: Bool
-  let taskID: String?
-  let taskWorkspaceID: String?
-  let taskState: String?
-
-  func validate() throws {
-    try ReadBounds.text(repository, 1600)
-    try ReadBounds.text(title, 2000)
-    if let number {
-      try ReadBounds.prNumber(number)
-    }
-    if let state {
-      try ReadBounds.text(state, 32)
-    }
-    if let taskID {
-      try ReadBounds.text(taskID, 256)
-    }
-    if let taskWorkspaceID {
-      try ReadBounds.id(taskWorkspaceID)
-    }
-    if let taskState {
-      try ReadBounds.text(taskState, 32)
-    }
-  }
-}
-
 struct ReadTaskDetail: Decodable, Equatable, Sendable {
   let version: Int
   let generatedAt: Int64
@@ -76,13 +37,9 @@ struct ReadTaskDetail: Decodable, Equatable, Sendable {
   let decisions: [ReadTaskDecision]
   let decisionsUnavailable: Bool
   let truncated: Bool
-  /// The pull requests around the task, as the Mac's task panel lists them; nil from a Mac that doesn't send them.
-  var relatedPullRequests: [ReadRelatedPullRequest]?
 
   func validate() throws {
     try ReadBounds.envelope(version, generatedAt)
-    try ReadBounds.count(relatedPullRequests ?? [], 30)
-    try relatedPullRequests?.forEach { try $0.validate() }
     try ReadBounds.id(workspaceID)
     try taskUUID(taskID)
     try ReadBounds.text(title, 2000)
@@ -547,7 +504,7 @@ struct ReadTaskTurn: Decodable, Equatable, Sendable, Identifiable {
     let label: ReadTaskOriginalRequest.Label?
   }
 
-  struct File: Decodable, Equatable, Sendable {
+  struct File: Decodable, Hashable, Sendable {
     let path: String
     let added: Int
     let removed: Int
@@ -687,6 +644,35 @@ struct ReadTaskStep: Decodable, Equatable, Sendable {
     try rows.forEach { try $0.validate() }
     guard rowCount >= rows.count, (attempt ?? 1) > 0, (attempts ?? 1) > 0 else { throw PairingError.invalidData }
     try ReadBounds.optionalTime(nextAt)
+  }
+}
+
+/// One file's diff over a turn, as View changes shows it: its first diff lines, numbered in the file.
+struct ReadTaskTurnFile: Decodable, Equatable, Sendable {
+  let version: Int
+  let generatedAt: Int64
+  let workspaceID: String
+  let taskID: String
+  let turnID: String
+  let path: String
+  let added: Int
+  let removed: Int
+  let lines: [ReadTaskStep.Line]
+  /// Diff lines after the last shown.
+  let later: Int
+
+  func validate() throws {
+    try ReadBounds.envelope(version, generatedAt)
+    try ReadBounds.id(workspaceID)
+    try taskUUID(taskID)
+    try taskUUID(turnID)
+    try ReadBounds.text(path, 1024)
+    try ReadBounds.count(lines, 400)
+    for line in lines {
+      try ReadBounds.text(line.text, 800)
+      guard (line.number ?? 0) >= 0 else { throw PairingError.invalidData }
+    }
+    guard added >= 0, removed >= 0, later >= 0 else { throw PairingError.invalidData }
   }
 }
 

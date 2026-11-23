@@ -276,7 +276,11 @@ struct InlineTaskCard: View {
     if let decision = feed.decisions.first(where: { $0.task?.id == task.id && $0.mac.id == task.macID }) {
       TaskDecisionCard(decision: decision)
     } else if let card = (home.needs + home.results).first(where: { $0.mac.id == task.macID && ($0.card.taskID ?? $0.card.subject.taskID) == task.id }) {
-      AssistantCard(item: card, showsMac: home.showsMacNames, actions: HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory))
+      AssistantCard(item: card, showsMac: home.showsMacNames, actions: HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory,
+                                                                               inPlace: true))
+    } else if let answer = memory.answer, answer.inPlace, answer.mac == task.macID, memory.kept[answer.key] != nil {
+      // Until its Mac has it; then the Mac's receipt joins the chat.
+      AnsweredReceipt(taskID: task.id, macID: task.macID, untilSent: true)
     } else if let result = feed.results.first(where: { $0.run.task.id == task.id && $0.run.mac.id == task.macID }) {
       ResultCard(result: result)
     } else {

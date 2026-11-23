@@ -29,13 +29,15 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
   case taskTurns(workspaceID: String, taskID: String, before: String?)
   /// One step's details, read when its row opens.
   case taskStep(workspaceID: String, taskID: String, turnID: String, step: Int64)
+  /// One file's diff over a turn, read when View changes opens it.
+  case taskTurnFile(workspaceID: String, taskID: String, turnID: String, path: String)
   case pullRequestDiscussion(workspaceID: String, number: Int, expectedHead: String, page: Int, pageSize: Int)
   case pullRequestFiles(workspaceID: String, number: Int, expectedHead: String, page: Int, pageSize: Int)
   case pullRequestPatch(workspaceID: String, number: Int, expectedHead: String, path: String)
   case pullRequestReview(workspaceID: String, number: Int, expectedHead: String, page: Int, pageSize: Int)
 
   private enum Field: String, CodingKey { case kind, conversationID, limit, workspaceID, page, pageSize, number, taskID, expectedHead, path, workItemID, before, turnID, step }
-  private enum Kind: String, Codable { case catalog, conversations, assistantHome, messages, pullRequests, pullRequest, workItems, workItem, taskResults, task, taskTurns, taskStep, pullRequestDiscussion, pullRequestFiles, pullRequestPatch, pullRequestReview }
+  private enum Kind: String, Codable { case catalog, conversations, assistantHome, messages, pullRequests, pullRequest, workItems, workItem, taskResults, task, taskTurns, taskStep, taskTurnFile, pullRequestDiscussion, pullRequestFiles, pullRequestPatch, pullRequestReview }
 
   public init(from decoder: any Decoder) throws {
     let v = try decoder.container(keyedBy: Field.self)
@@ -56,6 +58,9 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
     case .taskStep:
       self = try .taskStep(workspaceID: v.decode(String.self, forKey: .workspaceID), taskID: v.decode(String.self, forKey: .taskID),
                            turnID: v.decode(String.self, forKey: .turnID), step: v.decode(Int64.self, forKey: .step))
+    case .taskTurnFile:
+      self = try .taskTurnFile(workspaceID: v.decode(String.self, forKey: .workspaceID), taskID: v.decode(String.self, forKey: .taskID),
+                               turnID: v.decode(String.self, forKey: .turnID), path: v.decode(String.self, forKey: .path))
     case .pullRequestDiscussion:
       self = try .pullRequestDiscussion(workspaceID: v.decode(String.self, forKey: .workspaceID), number: v.decode(Int.self, forKey: .number),
                                         expectedHead: v.decode(String.self, forKey: .expectedHead), page: v.decode(Int.self, forKey: .page), pageSize: v.decode(Int.self, forKey: .pageSize))
@@ -117,6 +122,12 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
       try v.encode(taskID, forKey: .taskID)
       try v.encode(turnID, forKey: .turnID)
       try v.encode(step, forKey: .step)
+    case let .taskTurnFile(id, taskID, turnID, path):
+      try v.encode(Kind.taskTurnFile, forKey: .kind)
+      try v.encode(id, forKey: .workspaceID)
+      try v.encode(taskID, forKey: .taskID)
+      try v.encode(turnID, forKey: .turnID)
+      try v.encode(path, forKey: .path)
     case let .pullRequestDiscussion(id, number, head, page, pageSize), let .pullRequestFiles(id, number, head, page, pageSize),
          let .pullRequestReview(id, number, head, page, pageSize):
       let kind: Kind = switch self {
@@ -171,6 +182,11 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
     case let .taskStep(id, taskID, turnID, step):
       try readID(id)
       guard UUID(uuidString: taskID) != nil, UUID(uuidString: turnID) != nil, step > 0 else { throw PairingError.invalidData }
+    case let .taskTurnFile(id, taskID, turnID, path):
+      try readID(id)
+      // A repository path the turn changed: relative, without parent steps or control characters.
+      guard UUID(uuidString: taskID) != nil, UUID(uuidString: turnID) != nil, !path.isEmpty, path.utf8.count <= 1024, !path.hasPrefix("/"),
+            !path.split(separator: "/").contains(".."), !path.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { throw PairingError.invalidData }
     case let .pullRequestDiscussion(id, number, head, page, pageSize), let .pullRequestFiles(id, number, head, page, pageSize),
          let .pullRequestReview(id, number, head, page, pageSize):
       try readPullRequest(id, number: number, head: head)

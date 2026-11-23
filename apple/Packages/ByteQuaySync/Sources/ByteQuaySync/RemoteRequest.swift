@@ -182,12 +182,18 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
   case shareSignIn(publicKey: String, provider: String)
   /// Brings a task up on the Mac's screen.
   case openTask(workspaceID: String, taskID: String)
+  /// Queues words to run after the task's current turn, as the Mac's Run next does.
+  case queueTask(workspaceID: String, taskID: String, expectedTaskVersion: Int64, text: String)
+  /// Sends a queued input into the running turn now; `turnID` is the turn the phone showed running.
+  case sendQueuedNow(workspaceID: String, taskID: String, queuedInputID: String, turnID: String)
+  /// Takes a queued input out of the task's queue before it runs.
+  case removeQueued(workspaceID: String, taskID: String, queuedInputID: String)
 
   private enum CodingKeys: String, CodingKey {
-    case kind, conversationID, text, context, workspaceID, prompt, action, target, decisionID, taskID, turnID, sourceDeadline, answer, expectedTaskVersion, workItemID, expectedRevision, source, commits, card, option, undo, publicKey, provider
+    case kind, conversationID, text, context, workspaceID, prompt, action, target, decisionID, taskID, turnID, sourceDeadline, answer, expectedTaskVersion, workItemID, expectedRevision, source, commits, card, option, undo, publicKey, provider, queuedInputID
   }
 
-  private enum Kind: String, Codable { case assistantMessage, startTask, startWorkItem, continueTask, startReview, stop, steer, replyToDecision, homeAction, shareSignIn, openTask }
+  private enum Kind: String, Codable { case assistantMessage, startTask, startWorkItem, continueTask, startReview, stop, steer, replyToDecision, homeAction, shareSignIn, openTask, queueTask, sendQueuedNow, removeQueued }
 
   public init(from decoder: any Decoder) throws {
     let v = try decoder.container(keyedBy: CodingKeys.self)
@@ -219,6 +225,15 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       self = try .shareSignIn(publicKey: v.decode(String.self, forKey: .publicKey), provider: v.decode(String.self, forKey: .provider))
     case .openTask:
       self = try .openTask(workspaceID: v.decode(String.self, forKey: .workspaceID), taskID: v.decode(String.self, forKey: .taskID))
+    case .queueTask:
+      self = try .queueTask(workspaceID: v.decode(String.self, forKey: .workspaceID), taskID: v.decode(String.self, forKey: .taskID),
+                            expectedTaskVersion: v.decode(Int64.self, forKey: .expectedTaskVersion), text: v.decode(String.self, forKey: .text))
+    case .sendQueuedNow:
+      self = try .sendQueuedNow(workspaceID: v.decode(String.self, forKey: .workspaceID), taskID: v.decode(String.self, forKey: .taskID),
+                                queuedInputID: v.decode(String.self, forKey: .queuedInputID), turnID: v.decode(String.self, forKey: .turnID))
+    case .removeQueued:
+      self = try .removeQueued(workspaceID: v.decode(String.self, forKey: .workspaceID), taskID: v.decode(String.self, forKey: .taskID),
+                               queuedInputID: v.decode(String.self, forKey: .queuedInputID))
     }
   }
 
@@ -279,6 +294,23 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       try v.encode(Kind.openTask, forKey: .kind)
       try v.encode(workspaceID, forKey: .workspaceID)
       try v.encode(taskID, forKey: .taskID)
+    case let .queueTask(workspaceID, taskID, expectedTaskVersion, text):
+      try v.encode(Kind.queueTask, forKey: .kind)
+      try v.encode(workspaceID, forKey: .workspaceID)
+      try v.encode(taskID, forKey: .taskID)
+      try v.encode(expectedTaskVersion, forKey: .expectedTaskVersion)
+      try v.encode(text, forKey: .text)
+    case let .sendQueuedNow(workspaceID, taskID, queuedInputID, turnID):
+      try v.encode(Kind.sendQueuedNow, forKey: .kind)
+      try v.encode(workspaceID, forKey: .workspaceID)
+      try v.encode(taskID, forKey: .taskID)
+      try v.encode(queuedInputID, forKey: .queuedInputID)
+      try v.encode(turnID, forKey: .turnID)
+    case let .removeQueued(workspaceID, taskID, queuedInputID):
+      try v.encode(Kind.removeQueued, forKey: .kind)
+      try v.encode(workspaceID, forKey: .workspaceID)
+      try v.encode(taskID, forKey: .taskID)
+      try v.encode(queuedInputID, forKey: .queuedInputID)
     }
   }
 
@@ -286,7 +318,7 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
     switch self {
     // A Home answer waits on the phone while its Mac sleeps; the Mac still refuses one its card no longer offers.
     case .assistantMessage, .startTask, .homeAction: 24 * 60 * 60
-    case .startWorkItem, .continueTask, .startReview, .stop, .steer, .replyToDecision, .shareSignIn: 5 * 60
+    case .startWorkItem, .continueTask, .startReview, .stop, .steer, .replyToDecision, .shareSignIn, .queueTask, .sendQueuedNow, .removeQueued: 5 * 60
     // Opening a task is only worth it while the user is still looking at it.
     case .openTask: 60
     }
@@ -322,7 +354,21 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       try target.validate()
     case let .openTask(workspaceID, taskID):
       try validateID(workspaceID, field: "workspaceID")
-      guard let id = UUID(uuidString: taskID), id.uuidString.caseInsensitiveCompare(taskID) == .orderedSame else { throw RequestError.invalidField("taskID") }
+      try validateUUID(taskID, field: "taskID")
+    case let .queueTask(workspaceID, taskID, expectedTaskVersion, text):
+      try validateID(workspaceID, field: "workspaceID")
+      try validateUUID(taskID, field: "taskID")
+      guard expectedTaskVersion >= 0 else { throw RequestError.invalidField("expectedTaskVersion") }
+      try validateText(text, field: "text")
+    case let .sendQueuedNow(workspaceID, taskID, queuedInputID, turnID):
+      try validateID(workspaceID, field: "workspaceID")
+      try validateUUID(taskID, field: "taskID")
+      try validateUUID(queuedInputID, field: "queuedInputID")
+      try validateUUID(turnID, field: "turnID")
+    case let .removeQueued(workspaceID, taskID, queuedInputID):
+      try validateID(workspaceID, field: "workspaceID")
+      try validateUUID(taskID, field: "taskID")
+      try validateUUID(queuedInputID, field: "queuedInputID")
     case let .steer(target, text):
       try target.validate()
       try validateText(text, field: "text")
@@ -463,6 +509,10 @@ private func validateID(_ value: String, field: String) throws {
   guard !value.isEmpty, value.utf8.count <= 256,
         !value.unicodeScalars.contains(where: { CharacterSet.whitespacesAndNewlines.union(.controlCharacters).contains($0) })
   else { throw RequestError.invalidField(field) }
+}
+
+private func validateUUID(_ value: String, field: String) throws {
+  guard let id = UUID(uuidString: value), id.uuidString.caseInsensitiveCompare(value) == .orderedSame else { throw RequestError.invalidField(field) }
 }
 
 private func validateText(_ value: String, field: String) throws {

@@ -885,7 +885,7 @@ struct AnswerToast: ViewModifier {
 
   private var wanted: Wanted? {
     _ = checked
-    guard let answer = memory.answer else { return nil }
+    guard let answer = memory.answer, !answer.inPlace else { return nil }
     let feed = Feed(store: store, sync: sync)
     if !store.isPreview, let refused = Feed.refusedUndo(in: sync.outbox.visibleEntries, mac: answer.mac, card: answer.card, now: feed.now) {
       return Wanted(answer: answer, at: nil, saving: false, refused: refused)
@@ -936,11 +936,47 @@ struct TaskDecisionCard: View {
   @Environment(Overlays.self) private var overlays
   @Environment(Shell.self) private var shell
   @Environment(HomeMemory.self) private var memory
+  @Environment(\.answersInPlace) private var inPlace
   let decision: Feed.Decision
 
   var body: some View {
     if let item = Feed(store: store, sync: sync).card(for: decision, memory: memory) {
-      AssistantCard(item: item, actions: HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory))
+      AssistantCard(item: item, actions: HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory, inPlace: inPlace))
+    }
+  }
+}
+
+/// In a conversation, a card answered there stays as its receipt: Sending with Cancel, then the answer and its time, with Undo when
+/// it can be undone. A queued or failed answer brings its card back, which shows its own receipt.
+struct AnsweredReceipt: View {
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  @Environment(Overlays.self) private var overlays
+  @Environment(Shell.self) private var shell
+  @Environment(HomeMemory.self) private var memory
+  let taskID: String
+  let macID: UUID
+  /// Until its Mac has it; then the Mac's own receipt in the conversation takes over.
+  var untilSent = false
+
+  var body: some View {
+    if let answer = memory.answer, answer.inPlace, answer.mac == macID, let kept = memory.kept[answer.key],
+       (kept.card.taskID ?? kept.card.subject.taskID) == taskID
+    {
+      let actions = HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory, inPlace: true)
+      let short = "\(kept.card.kind.label) · \(kept.card.subject.ref)"
+      switch Feed(store: store, sync: sync).phase(of: answer, memory: memory) {
+      case .sending:
+        ReceiptRow(icon: "check", hue: .green, text: String(localized: "Sending: \(answer.label)"), sub: short,
+                   action: answer.cancelling ? nil : String(localized: "Cancel")) { Task { await actions.cancel(answer) } }
+          .modifier(HomeCardFrame())
+      case let .sent(_, at) where !untilSent:
+        ReceiptRow(icon: "check", hue: .green, text: "\(answer.label) · \(Feed.clock(at))", sub: short,
+                   action: answer.undoable ? String(localized: "Undo") : nil) { actions.undo(answer) }
+          .modifier(HomeCardFrame())
+      default:
+        EmptyView()
+      }
     }
   }
 }

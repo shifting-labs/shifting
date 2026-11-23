@@ -28,6 +28,7 @@ enum ReadData: Equatable, Sendable {
   case task(ReadTaskDetail)
   case taskTurns(ReadTaskTurns)
   case taskStep(ReadTaskStep)
+  case taskTurnFile(ReadTaskTurnFile)
   case pullRequestDiscussion(ReadPRDiscussion)
   case pullRequestFiles(ReadPRFiles)
   case pullRequestPatch(ReadPRPatch)
@@ -80,6 +81,11 @@ enum ReadData: Equatable, Sendable {
       try value.validate()
       guard value.workspaceID == workspaceID, value.taskID == taskID, value.turnID == turnID, value.step == step else { throw PairingError.invalidData }
       return .taskStep(value)
+    case let .taskTurnFile(workspaceID, taskID, turnID, path):
+      let value = try decoder.decode(ReadTaskTurnFile.self, from: data)
+      try value.validate()
+      guard value.workspaceID == workspaceID, value.taskID == taskID, value.turnID == turnID, value.path == path else { throw PairingError.invalidData }
+      return .taskTurnFile(value)
     case let .pullRequestDiscussion(id, number, head, page, pageSize):
       let value = try decoder.decode(ReadPRDiscussion.self, from: data)
       try value.validate(workspaceID: id, number: number, expectedHead: head, page: page, pageSize: pageSize)

@@ -106,14 +106,17 @@ import Testing
   let task = UUID().uuidString.lowercased()
   let turn = UUID().uuidString.lowercased()
   for query in [ReadQuery.taskTurns(workspaceID: "workspace", taskID: task, before: nil), .taskTurns(workspaceID: "workspace", taskID: task, before: turn),
-                .taskStep(workspaceID: "workspace", taskID: task, turnID: turn, step: 42)]
+                .taskStep(workspaceID: "workspace", taskID: task, turnID: turn, step: 42),
+                .taskTurnFile(workspaceID: "workspace", taskID: task, turnID: turn, path: "src/Cache Reader.java")]
   {
     #expect(try JSONDecoder().decode(ReadQuery.self, from: query.encoded()) == query)
     #expect(query.isAnsweredByMac)
   }
   #expect(try String(decoding: ReadQuery.taskTurns(workspaceID: "workspace", taskID: task, before: nil).encoded(), as: UTF8.self).contains("before") == false)
   for unsafe in [ReadQuery.taskTurns(workspaceID: "workspace", taskID: task, before: "../x"), .taskStep(workspaceID: "workspace", taskID: task, turnID: turn, step: 0),
-                 .taskStep(workspaceID: "workspace", taskID: "task", turnID: turn, step: 1)]
+                 .taskStep(workspaceID: "workspace", taskID: "task", turnID: turn, step: 1),
+                 .taskTurnFile(workspaceID: "workspace", taskID: task, turnID: turn, path: "src/../../secret"),
+                 .taskTurnFile(workspaceID: "workspace", taskID: task, turnID: turn, path: "/etc/hosts")]
   {
     #expect(throws: (any Error).self) { try unsafe.encoded() }
   }

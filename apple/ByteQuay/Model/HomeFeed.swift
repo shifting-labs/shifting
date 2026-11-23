@@ -124,6 +124,8 @@ final class HomeMemory {
     let label: String
     let undoable: Bool
     var cancelling = false
+    /// Answered in a conversation, where it stays as a receipt row instead of a toast.
+    var inPlace = false
   }
 
   /// A tap whose request isn't saved yet: an answer, which already counts as sending, or an Undo.

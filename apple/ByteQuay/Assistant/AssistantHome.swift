@@ -130,6 +130,8 @@ struct HomeActions {
   let overlays: Overlays
   let shell: Shell
   let memory: HomeMemory
+  /// Its cards sit in a conversation: an answer stays there as a receipt row, not a toast.
+  var inPlace = false
 
   func send(card: String, option: String, text: String? = nil, undo: Bool = false, mac: MacBadge) {
     Task { await deliver(card: card, option: option, text: text, undo: undo, mac: mac) }
@@ -138,7 +140,7 @@ struct HomeActions {
   /// A card's answer: the card leaves the page at once, and the toast above the composer follows the answer.
   func answer(_ item: HomeModel.Card, option: String, label: String, undoable: Bool, text: String? = nil) {
     memory.keep(item)
-    memory.answer = HomeMemory.Answer(key: item.id, mac: item.mac.id, card: item.card.id, option: option, label: label, undoable: undoable)
+    memory.answer = HomeMemory.Answer(key: item.id, mac: item.mac.id, card: item.card.id, option: option, label: label, undoable: undoable, inPlace: inPlace)
     save(item.id, .answer(option: option)) { await deliver(card: item.card.id, option: option, text: text, mac: item.mac) }
   }
 
@@ -940,6 +942,8 @@ struct HomeRoot: View {
         CardCatalog(key: key)
       } else if TalkFixture.state == "steps" {
         TalkCatalog()
+      } else if TalkFixture.state == "changes" {
+        NavigationStack { TurnFilePage(route: TalkFixture.changes) }
       } else {
         AssistantHome()
       }

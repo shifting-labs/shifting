@@ -110,7 +110,8 @@ extension OutboxEntry {
     case let .replyToDecision(_, task, _, _, _): taskInspection(task)
     case .homeAction: .assistantHome
     case .shareSignIn: nil
-    case let .openTask(workspace, task): .task(workspaceID: workspace, taskID: task)
+    case let .openTask(workspace, task), let .queueTask(workspace, task, _, _), let .sendQueuedNow(workspace, task, _, _), let .removeQueued(workspace, task, _):
+      .task(workspaceID: workspace, taskID: task)
     }
     guard let query, (try? query.validate()) != nil else { return nil }
     // The Mac emits canonical lowercase UUIDs; the signed command may use either spelling.

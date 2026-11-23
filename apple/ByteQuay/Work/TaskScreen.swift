@@ -42,7 +42,7 @@ struct TaskScreen: View {
                                           banner: page.failed.contains { !closed.contains($0.id) } || Self.fixtureFailed(store))
       ScrollViewReader { scroller in
         ScrollView {
-          ConversationColumn(items: items, dimmed: page.offline != nil, viewChanges: page.pull.map { pull in { shell.show(pull) } }, bottom: bottom,
+          ConversationColumn(items: items, dimmed: page.offline != nil, viewChanges: { item, path in viewChanges(item: item, path: path, page: page, task: task) }, bottom: bottom,
                              initiallyOpen: Self.fixtureOpen(store))
             .padding(.horizontal, 16).padding(.top, 8)
         }
@@ -71,7 +71,7 @@ struct TaskScreen: View {
               .padding(.horizontal, 12).padding(.bottom, 8)
           }
           TaskComposer(task: task, mac: mac, run: page.run, prompts: (running: String(localized: "Running · type to steer"), idle: String(localized: "Message the task")),
-                       away: page.offline != nil)
+                       away: page.offline != nil, queues: true)
             .padding(.top, -14)
         }
         .padding(.top, 14)
@@ -135,21 +135,36 @@ struct TaskScreen: View {
     for entry in page.queued {
       let offline = page.offline != nil || entry.state() == .localUnsent
       items.append(.queued(id: "queued-\(entry.id)", text: page.text(of: entry),
-                           status: offline ? String(localized: "Queued · sends when \(mac.name) is back") : String(localized: "Queued · after this step"),
+                           status: offline ? String(localized: "Queued · sends when \(mac.name) is back") : String(localized: "Queued · after this turn"),
                            sendNow: nil) {
         Task { await sync.withdraw(entry.id) }
       })
     }
+    if let workspace = task.workspaceID {
+      for held in page.held {
+        let turn = page.detail?.currentTurn?.turnID
+        items.append(.queued(id: "held-\(held.inputID)", text: page.text(of: held.entry),
+                             status: page.offline != nil ? String(localized: "Queued · sends when \(mac.name) is back") : String(localized: "Queued · after this turn"),
+                             sendNow: page.offline != nil ? nil : turn.map { turn in {
+                               send(.sendQueuedNow(workspaceID: workspace, taskID: task.id, queuedInputID: held.inputID, turnID: turn), to: task)
+                             } }) {
+          send(.removeQueued(workspaceID: workspace, taskID: task.id, queuedInputID: held.inputID), to: task)
+        })
+      }
+    }
     for (index, fixture) in Self.fixtureQueued(store).enumerated() {
       items.append(.queued(id: "fixture-\(index)", text: fixture.text,
-                           status: fixture.offline ? String(localized: "Queued · sends when \(mac.name) is back") : String(localized: "Queued · after this step"),
-                           sendNow: nil) {})
+                           status: fixture.offline ? String(localized: "Queued · sends when \(mac.name) is back") : String(localized: "Queued · after this turn"),
+                           sendNow: fixture.offline ? nil : {}) {})
     }
     if let decision = page.decision {
       items.append(.card(id: "decision-\(decision.id)", AnyView(TaskDecisionCard(decision: decision))))
     } else if let card = page.card {
       items.append(.card(id: card.id, AnyView(AssistantCard(item: card, showsMac: page.feedShowsMacs,
-                                                              actions: HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory)))))
+                                                              actions: HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory,
+                                                                                   inPlace: true)))))
+    } else if let answer = memory.answer, answer.inPlace, answer.mac == task.macID {
+      items.append(.card(id: "answered-\(answer.key)", AnyView(AnsweredReceipt(taskID: task.id, macID: task.macID))))
     }
     return items
   }
@@ -173,7 +188,8 @@ struct TaskScreen: View {
       }
       .fixedSize()
       if let pull = page.pull {
-        Button { shell.show(pull) } label: {
+        // Opened from this pull request's page, it goes back there.
+        Button { route.fromPullRequest == pull.number ? dismiss() : shell.show(pull) } label: {
           HStack(spacing: 3) {
             DesignIcon(pull.draft ? "git-pull-request-draft" : "git-pull-request", size: 12).foregroundStyle((pull.draft ? Hue.grey : Hue.green).color)
             Text(verbatim: "#\(pull.number)").fontWeight(.medium).foregroundStyle(Hue.accent.color)
@@ -191,6 +207,22 @@ struct TaskScreen: View {
       }
     }
     .bqFont(13, 17, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+  }
+
+  private func send(_ operation: RemoteOperation, to task: TaskSummary) {
+    Task { await CardSender(store: store, sync: sync, overlays: overlays).send(operation, to: task.macID) }
+  }
+
+  /// With a pull request, its Files tab; without one, the turn's file diff from the Mac's snapshots of the turn.
+  private func viewChanges(item: String, path: String?, page: TaskPage, task: TaskSummary) {
+    if let pull = page.pull {
+      shell.show(PullRequestTabRoute(pullRequest: pull, tab: .files))
+      return
+    }
+    // A files card's id is "files-<turn>", a step's "<turn>/<step>".
+    let turnID = item.hasPrefix("files-") ? String(item.dropFirst("files-".count)) : String(item.split(separator: "/").first ?? "")
+    guard let workspace = task.workspaceID, let turn = page.turns.first(where: { $0.turnID == turnID }), let open = path ?? turn.files.first?.path else { return }
+    shell.show(TurnFileRoute(macID: task.macID, workspaceID: workspace, taskID: task.id, turnID: turnID, files: turn.files, path: open))
   }
 
   private func more(_ task: TaskSummary, page: TaskPage, mac: MacBadge) {
@@ -270,6 +302,8 @@ struct TaskPage {
   let stuck: HomeModel.Row?
   let pull: PullRequestSummary?
   let queued: [OutboxEntry]
+  /// Messages the Mac holds as Run next, by their queued input, until they run or are taken back.
+  let held: [(entry: OutboxEntry, inputID: String)]
   let failed: [OutboxEntry]
   /// When its Mac went offline.
   let offline: Date?
@@ -306,11 +340,32 @@ struct TaskPage {
       guard entry.request.destinationMacID == task.macID else { return false }
       return switch entry.request.operation {
       case let .steer(.task(taskID, _), _): taskID == task.id
-      case let .continueTask(_, taskID, _, _): taskID == task.id
+      case let .continueTask(_, taskID, _, _), let .queueTask(_, taskID, _, _): taskID == task.id
+      case let .sendQueuedNow(_, taskID, _, _), let .removeQueued(_, taskID, _): taskID == task.id
       default: false
       }
     }
-    queued = entries.filter { [.localUnsent, .deliveryUnconfirmed, .cloudSubmitted].contains($0.state()) }
+    queued = entries.filter { entry in
+      guard [.localUnsent, .deliveryUnconfirmed, .cloudSubmitted].contains(entry.state()) else { return false }
+      return switch entry.request.operation {
+      case .steer, .continueTask, .queueTask: true
+      default: false
+      }
+    }
+    // Taken back or sent now from here: it leaves at once, unless the Mac refused.
+    let settling = Set(entries.compactMap { entry -> String? in
+      guard ![.rejected, .expiredUnsent].contains(entry.state()) else { return nil }
+      return switch entry.request.operation {
+      case let .sendQueuedNow(_, _, input, _), let .removeQueued(_, _, input): input.lowercased()
+      default: nil
+      }
+    })
+    let held = Set((detail?.queuedInputs ?? []).filter { ["QUEUED", "PAUSED"].contains($0.state) }.map { $0.id.lowercased() })
+    self.held = entries.compactMap { entry in
+      guard case .queueTask = entry.request.operation, entry.state() == .completed, let result = entry.receipt?.result, result.kind == .queued,
+            held.contains(result.id.lowercased()), !settling.contains(result.id.lowercased()) else { return nil }
+      return (entry, result.id)
+    }
     // A send that failed in the last ten minutes; an older one no longer needs a banner.
     failed = entries.filter { [.rejected, .expiredUnsent, .uncertain, .outcomeUnknown].contains($0.state()) && feed.now.timeIntervalSince($0.request.createdAt) < 600 }
       .reversed()
@@ -383,7 +438,7 @@ struct TaskPage {
 
   func text(of entry: OutboxEntry) -> String {
     switch entry.request.operation {
-    case let .steer(_, text), let .continueTask(_, _, _, text): text
+    case let .steer(_, text), let .continueTask(_, _, _, text), let .queueTask(_, _, _, text): text
     default: ""
     }
   }

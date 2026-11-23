@@ -15,6 +15,12 @@ import ByteQuaySync
 import SwiftUI
 
 /// One file's diff, opened from Files.
+/// A pull request opened on one of its tabs, as a task's View changes opens Files.
+struct PullRequestTabRoute: Hashable {
+  let pullRequest: PullRequestSummary
+  let tab: PullRequestScreen.Tab
+}
+
 struct PatchRoute: Hashable {
   let pullRequest: PullRequestSummary
   let head: String
@@ -56,6 +62,11 @@ struct PullRequestScreen: View {
   @State private var message: String?
   /// How many of the conversation's pages to read; "Load more" adds one.
   @State private var timelinePages = 1
+
+  init(request: PullRequestSummary, tab: Tab = Self.firstTab) {
+    self.request = request
+    _tab = State(initialValue: tab)
+  }
 
   var body: some View {
     let feed = Feed(store: store, sync: sync)

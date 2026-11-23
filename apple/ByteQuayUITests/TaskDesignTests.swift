@@ -17,7 +17,7 @@ import XCTest
 /// text. With `BYTEQUAY_TASK_CAPTURE` set to a folder, each is saved there, with its texts' frames, for comparing with the design.
 final class TaskDesignTests: XCTestCase {
   private let states = ["runPlan", "planOpen", "runNoPlan", "waitApproval", "waitQuestion", "donePR", "doneQuiet", "review", "failed", "stuck", "stopped",
-                        "offline", "long", "stress", "chat", "steps"]
+                        "offline", "long", "stress", "chat", "steps", "changes"]
 
   @MainActor
   func testEveryStateInLightAndDark() {
@@ -27,6 +27,7 @@ final class TaskDesignTests: XCTestCase {
         switch state {
         case "chat": XCTAssertTrue(app.staticTexts["Is the storage reader ready to ship?"].waitForExistence(timeout: 10), state)
         case "steps": XCTAssertTrue(app.staticTexts["Fold · opened"].waitForExistence(timeout: 10) || app.staticTexts["Run"].exists, state)
+        case "changes": XCTAssertTrue(app.buttons["Next file"].waitForExistence(timeout: 10), state)
         default: XCTAssertTrue(app.buttons["More"].waitForExistence(timeout: 10), state)
         }
         capture(app, "\(state)-\(dark ? "dark" : "light")")
@@ -66,6 +67,19 @@ final class TaskDesignTests: XCTestCase {
     app.terminate()
     let stopped = launch(["--ui-task", "stopped"], dark: false)
     XCTAssertTrue(stopped.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Stopped by you · ")).firstMatch.waitForExistence(timeout: 10))
+  }
+
+  /// A queued message waits after the turn with Send now and Undo; a turn's file diff pages through the turn's files.
+  @MainActor
+  func testAQueuedMessageWaitsAfterTheTurnAndChangesPageThroughFiles() {
+    let app = launch(["--ui-task", "runPlan"], dark: false)
+    XCTAssertTrue(app.staticTexts["Queued · after this turn"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.buttons["Send now"].exists)
+    app.terminate()
+    let changes = launch(["--ui-task", "changes"], dark: false)
+    XCTAssertTrue(changes.staticTexts["ManifestReader.java"].waitForExistence(timeout: 10))
+    changes.buttons["Next file"].tap()
+    XCTAssertTrue(changes.staticTexts["CatalogCache.java"].waitForExistence(timeout: 5))
   }
 
   /// A long conversation opens at its latest turn; Earlier turns at the top pages in the ones before.

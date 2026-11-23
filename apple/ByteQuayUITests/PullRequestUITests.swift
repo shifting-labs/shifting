@@ -293,7 +293,7 @@ final class PullRequestUITests: XCTestCase {
     let back = app.buttons["Back to #147"]
     XCTAssertTrue(back.waitForExistence(timeout: 5))
     // The task's pull request card returns to the page it came from.
-    app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "pull request sample/app number 147")).firstMatch.tap()
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pull request sample/app#147")).firstMatch.tap()
     XCTAssertTrue(developer.waitForExistence(timeout: 5))
     XCTAssertFalse(back.exists)
     app.terminate()

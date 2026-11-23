@@ -56,6 +56,13 @@ struct TaskTalkTests {
     ])
   }
 
+  @Test func aShortenedAnswerSaysTheMacHasItAll() throws {
+    var value = turn(first, state: "completed", steps: [], seconds: 100)
+    value["truncated"] = true
+    let pieces = TalkPiece.of(try decode([value]).turns, result: nil)
+    #expect(pieces.last == .quiet(icon: "scissors", text: "Shortened · full result on the Mac"))
+  }
+
   @Test func thePullRequestATurnOpenedIsItsOneCard() throws {
     let turns = try decode([turn(first, state: "completed", steps: [step(1, "run")], seconds: 125, files: [["path": "pom.xml", "added": 6, "removed": 0]])])
     let pull = ReadTaskLatestResult.PullRequest(repository: "owner/repo", number: 58, title: "Parallelize manifest reads in storage plugins")

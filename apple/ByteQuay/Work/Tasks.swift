@@ -307,6 +307,8 @@ struct TaskComposer: View {
   var prompts = (running: String(localized: "Guide this task"), idle: String(localized: "Follow up"))
   /// Its Mac is offline: nothing to stop from here, and what is typed waits on this iPhone.
   var away = false
+  /// While the task runs, Send queues the words to run after this turn, as the Mac's Run next does, instead of steering it.
+  var queues = false
   @State private var draft = ""
 
   var body: some View {
@@ -319,9 +321,13 @@ struct TaskComposer: View {
   private func send(_ task: TaskSummary, guiding: Bool) {
     let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty else { return }
-    guard let operation = InlineField.operation(guiding ? .guide : .continue, task: task, text: text, store: store, sync: sync) else {
+    guard var operation = InlineField.operation(guiding ? .guide : .continue, task: task, text: text, store: store, sync: sync) else {
       overlays.show(toast: String(localized: "Refresh the task, then try again"))
       return
+    }
+    // The guidance check above proved the read fresh; the queue holds the words at the task version it read.
+    if queues, guiding, case .steer = operation, let workspace = task.workspaceID, let version = run.detail?.taskVersion {
+      operation = .queueTask(workspaceID: workspace, taskID: task.id, expectedTaskVersion: version, text: text)
     }
     // Taken out as sent, so it can't go twice; back if sending fails.
     draft = ""

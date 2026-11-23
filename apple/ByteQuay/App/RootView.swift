@@ -176,7 +176,11 @@ private struct DetailPages: ViewModifier {
       .navigationDestination(for: PullRequestSummary.self) { pull in
         PullRequestScreen(request: pull).onAppear { store.rememberOpenedPullRequest(pull) }.inTab()
       }
+      .navigationDestination(for: PullRequestTabRoute.self) { route in
+        PullRequestScreen(request: route.pullRequest, tab: route.tab).onAppear { store.rememberOpenedPullRequest(route.pullRequest) }.inTab()
+      }
       .navigationDestination(for: PatchRoute.self) { PatchView(route: $0).inTab() }
+      .navigationDestination(for: TurnFileRoute.self) { TurnFilePage(route: $0).inTab() }
       .navigationDestination(for: IssueRoute.self) { IssueScreen(route: $0).inTab() }
       .navigationDestination(for: HostIssueRoute.self) { HostIssueScreen(route: $0).inTab() }
   }

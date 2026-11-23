@@ -61,6 +61,9 @@ enum TalkPiece: Equatable {
       } else if turn.state != .running, let ended = turn.endedAt {
         pieces.append(.meta(turnID: turn.turnID, text: "\(Talk.duration(Double(ended - turn.startedAt) / 1000)) · \(steps(turn.stepCount))"))
       }
+      if turn.truncated, turn.answer?.isEmpty == false {
+        pieces.append(.quiet(icon: "scissors", text: String(localized: "Shortened · full result on the Mac")))
+      }
       // Only a turn that completed delivered something.
       if turn.state == .completed {
         if let pull = result?.pullRequest, result?.turnID == turn.turnID {

@@ -215,6 +215,14 @@ private func fixture(replacing old: String = "", with new: String = "") throws -
   #expect(try RemoteRequest.decode(open.encoded()).operation == .openTask(workspaceID: "workspace", taskID: "0B4E4D7C-0D5C-4C5E-9D0A-3B1A2F6E7D81"))
   #expect(open.operation.maximumLifetime == 60)
   #expect(throws: RequestError.invalidField("taskID")) { try request(.openTask(workspaceID: "workspace", taskID: "task")) }
+  let task = "0B4E4D7C-0D5C-4C5E-9D0A-3B1A2F6E7D81"
+  let input = "6F1C2A3B-4D5E-4F60-8A7B-9C0D1E2F3A4B"
+  for operation in [RemoteOperation.queueTask(workspaceID: "workspace", taskID: task, expectedTaskVersion: 3, text: "Also report the cache hit rate."),
+                    .sendQueuedNow(workspaceID: "workspace", taskID: task, queuedInputID: input, turnID: "7A2D3B4C-5E6F-4A71-8B8C-9D0E1F2A3B4C"),
+                    .removeQueued(workspaceID: "workspace", taskID: task, queuedInputID: input)] {
+    #expect(try RemoteRequest.decode(request(operation).encoded()).operation == operation)
+  }
+  #expect(throws: RequestError.invalidField("queuedInputID")) { try request(.removeQueued(workspaceID: "workspace", taskID: task, queuedInputID: "next")) }
   #expect(throws: RequestError.invalidField("workspaceID")) {
     try request(.startTask(workspaceID: "", prompt: "Fix the test"))
   }
