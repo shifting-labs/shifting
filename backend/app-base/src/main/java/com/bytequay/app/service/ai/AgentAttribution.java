@@ -49,6 +49,7 @@ public final class AgentAttribution
             + "(?=.*\\b(?:disclos\\w*|declar\\w*|usage|assist\\w*|generat\\w*|tooling|involvement|oversight|statement)\\b)");
     private static final Pattern RULE = Pattern.compile("^(?:-{3,}|\\*{3,}|_{3,})$");
     private static final Pattern MENTION = Pattern.compile("(?i)" + TOOL + "|\\bgenerative\\b|\\b(?:generated|assisted|co-authored)-by\\b");
+    private static final Pattern SIGN_OFF = Pattern.compile("(?i)\\b(?:generated|assisted)-by\\b|\\bco-authored-by\\b.*" + TOOL);
     private static final int BOLD_LABEL = 7;
 
     private static final ObjectMapper MAPPER = JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
@@ -145,6 +146,12 @@ public final class AgentAttribution
             }
         }
         return String.join("\n", kept).strip();
+    }
+
+    /** Whether a short text, such as a next step suggested to the user, asks for an AI disclosure or an AI sign-off. */
+    public static boolean asksForDisclosure(String text)
+    {
+        return AI_SECTION.matcher(text).find() || SIGN_OFF.matcher(text).find();
     }
 
     private record Deletions(List<Integer> delete)

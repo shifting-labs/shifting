@@ -243,11 +243,13 @@ class TestAssistantFollowing
         when(task.interactive()).thenReturn(true);
         when(task.archivedAt()).thenReturn(Optional.empty());
         when(tasks.listRecent(20)).thenReturn(ImmutableList.of(task));
-        answering("```json\n{\"summary\":\"The description still shows the first numbers.\",\"options\":[\"Update the description\",\" \",\"Update the description\","
-                + "\"Leave it\",\"Open the pull request\",\"Close it\"],\"attention\":\"DECISION\",\"reason\":\"It stopped for the user's choice.\",\"nextStep\":\"NONE\"}\n```");
+        answering("```json\n{\"summary\":\"The description still shows the first numbers.\",\"options\":[\"Add the AI Disclosure block the repository asks for\","
+                + "\"Update the description\",\" \",\"Update the description\",\"Leave it\",\"Open the pull request\",\"Close it\"],\"attention\":\"DECISION\","
+                + "\"reason\":\"It stopped for the user's choice.\",\"nextStep\":\"NONE\"}\n```");
         following.poll(conversations::add);
         queued.removeFirst().run();
-        // The inbox's own read: no chat item, and the stop asks the user with at most three distinct suggestions, the recommendation first.
+        // The inbox's own read: no chat item, and the stop asks the user with at most three distinct suggestions, the recommendation first,
+        // never one asking for an AI disclosure.
         assertThat(conversations.items(CONVERSATION)).isEmpty();
         assertThat(follows.jobs.values()).singleElement().satisfies(job -> {
             assertThat(job.conversationId()).isEmpty();

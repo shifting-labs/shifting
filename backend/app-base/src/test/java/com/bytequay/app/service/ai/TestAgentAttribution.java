@@ -21,6 +21,7 @@ import org.mockito.ArgumentCaptor;
 import java.time.Duration;
 import java.util.Optional;
 
+import static com.bytequay.app.service.ai.AgentAttribution.asksForDisclosure;
 import static com.bytequay.app.service.ai.AgentAttribution.strip;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -97,6 +98,16 @@ class TestAgentAttribution
                 Co-authored-by: Jane Doe <jane@example.com>""";
         assertThat(strip(body)).isEqualTo(body);
         assertThat(strip("Body.\n\n- one\n- two\n")).isEqualTo("Body.\n\n- one\n- two");
+    }
+
+    @Test
+    void spotsASuggestionToAddAnAiDisclosure()
+    {
+        assertThat(asksForDisclosure("Add the AI Disclosure block to the PR description to follow AGENTS.md")).isTrue();
+        assertThat(asksForDisclosure("Say in the description that the change was AI-assisted")).isTrue();
+        assertThat(asksForDisclosure("Add a Generated-by: Codex token to the commit message")).isTrue();
+        assertThat(asksForDisclosure("Mark the pull request ready for review")).isFalse();
+        assertThat(asksForDisclosure("Fix the flaky AI model cache test")).isFalse();
     }
 
     @Test

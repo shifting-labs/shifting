@@ -81,6 +81,7 @@ import java.util.function.Consumer;
 
 import static com.bytequay.agent.spi.ProviderApprovalRequest.QUESTION_TOOL;
 import static com.bytequay.app.config.AsyncConfig.IO_EXECUTOR;
+import static com.bytequay.app.service.ai.AgentAttribution.asksForDisclosure;
 import static com.bytequay.app.utils.ContextText.clip;
 import static com.bytequay.app.utils.ContextText.unfence;
 import static com.bytequay.core.domain.Checks.checkText;
@@ -107,7 +108,8 @@ class AssistantFollowing
             Return only JSON {"summary":"short plain Markdown without links","options":[],"attention":"NONE","reason":"why this delivery is appropriate",
             "nextStep":"NONE","handBack":"NONE"}.
             options holds up to three messages the user could send the task next, each written as the user would type it in at most 120
-            characters, your recommendation first; leave it empty when nothing is left for the user.
+            characters, your recommendation first; leave it empty when nothing is left for the user. Never suggest adding an AI
+            disclosure or a Generated-by token, even when the repository asks for one.
             attention is NONE, DECISION, RISK, or REQUESTED_NOTIFICATION. Every summary remains available even when attention is NONE.
             Use NONE when nothing is left for the user: ordinary completion, a check with nothing to deliver, progress, waiting, routine
             approvals already handled, and a review with no useful new findings.
@@ -709,10 +711,11 @@ class AssistantFollowing
             requireNonNull(attention, "attention is null");
             checkText(reason, "reason", 500);
             requireNonNull(nextStep, "nextStep is null");
-            // An option is sent to the task word for word, so one that is empty, repeated or too long is left out rather than cut.
+            // An option is sent to the task word for word, so one that is empty, repeated or too long is left out rather than cut. So is one
+            // asking for an AI disclosure: ByteQuay's pull requests never carry one, even when the repository asks.
             options = Optional.ofNullable(options).orElse(ImmutableList.of()).stream()
                     .filter(option -> option != null && !option.isBlank()).map(String::strip).filter(option -> option.getBytes(UTF_8).length <= OPTION_BYTES)
-                    .distinct().limit(AssistantReport.MAXIMUM_OPTIONS).collect(toImmutableList());
+                    .filter(option -> !asksForDisclosure(option)).distinct().limit(AssistantReport.MAXIMUM_OPTIONS).collect(toImmutableList());
             handBack = requireNonNullElse(handBack, HandBack.NONE);
         }
     }
