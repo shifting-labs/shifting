@@ -227,7 +227,7 @@
 .cal-legend__swatch.is-h3 { background: var(--cal-h3); }
 .cal-legend__swatch.is-h4 { background: var(--cal-h4); }
 .cal-legend__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--cal-blue); margin-left: 14px; }
-.cal-legend__report { flex: none; margin-left: 14px; color: var(--cal-text3); }
+.cal-legend__report { display: inline-flex; align-items: center; gap: 5px; margin-left: 14px; }
 .cal-peek { flex: 1 1 240px; min-width: 0; border: 1px solid var(--cal-border); border-radius: 8px; background: var(--cal-card); overflow: hidden; }
 .cal-peek__head { display: flex; align-items: baseline; gap: 7px; padding: 10px 12px 6px; }
 .cal-peek__label { font-size: 11px; letter-spacing: 0.06em; color: var(--cal-text2); }
@@ -245,7 +245,7 @@
 .cal-peek__open:hover { background: var(--cal-hover); }
 
 /* The week's report beside the page, as the design draws it: over the week on a narrow window, beside it when the page has room. */
-.cal-sheet { position: absolute; top: 0; right: 0; bottom: 0; width: min(560px, 100%); min-width: 0; background: var(--cal-bg); border-left: 1px solid var(--cal-border);
+.cal-sheet { position: absolute; top: 0; right: 0; bottom: 0; box-sizing: content-box; width: min(560px, 100%); min-width: 0; background: var(--cal-bg); border-left: 1px solid var(--cal-border);
   box-shadow: -12px 0 32px var(--cal-shadow); display: flex; flex-direction: column; }
 .cal-sheet__head { flex: none; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px 0 8px; border-bottom: 1px solid var(--cal-border); box-sizing: border-box; }
 .cal-sheet__close { width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--cal-text2); display: grid; place-items: center; cursor: pointer; padding: 0; }

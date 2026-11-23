@@ -729,8 +729,7 @@ function MonthView({ cursor, from, data, selected, reports, onOpenReport, onSele
           <span className="cal-legend__more">More finished</span>
           <span className="cal-legend__dot" />
           <span>Something dated</span>
-          <FileText size={12} className="cal-legend__report" aria-hidden="true" />
-          <span>Report saved</span>
+          <span className="cal-legend__report"><FileText size={12} aria-hidden="true" />Report saved</span>
         </div>
       </div>
       <Peek day={shown} data={data} used={used} onOpen={() => onOpenDay(shown)} />
