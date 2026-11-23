@@ -70,18 +70,14 @@ class TestCiMemoryService
                 .withCiResult(CiResult.FAILED, NOW.plusSeconds(8));
         store.run = run.addAttempt(second, NOW.plusSeconds(8));
 
-        CiMemoryView recent = service.read(new ReadCiMemoryCommand(taskId, Optional.empty()));
-        String memory = recent.markdown();
-        assertThat(service.read(new ReadCiMemoryCommand(taskId, Optional.empty()))).isEqualTo(recent);
+        String memory = service.read(taskId, Optional.empty());
+        assertThat(service.read(taskId, Optional.empty())).isEqualTo(memory);
         assertThat(memory.indexOf("### Attempt 2")).isLessThan(memory.indexOf("### Attempt 1"));
         assertThat(memory).contains("> ## Failure injected", "- Observed CI result: FAILED", "pom.xml");
         assertThat(memory.lines().filter(line -> line.startsWith("## Failure "))).hasSize(2);
-        assertThat(recent.matchedSections()).isEqualTo(2);
-        assertThat(recent.markdown()).startsWith("## Failure compile");
-        assertThat(service.read(new ReadCiMemoryCommand(taskId, Optional.of("OLD COMPILER"))).matchedSections())
-                .isEqualTo(1);
-        assertThat(service.read(new ReadCiMemoryCommand(taskId, Optional.of("not present"))).markdown())
-                .startsWith("No CI memory matched");
+        assertThat(memory).startsWith("## Failure compile");
+        assertThat(service.read(taskId, Optional.of("OLD COMPILER")).lines().filter(line -> line.startsWith("## Failure "))).hasSize(1);
+        assertThat(service.read(taskId, Optional.of("not present"))).startsWith("No CI memory matched");
     }
 
     @Test
@@ -98,10 +94,9 @@ class TestCiMemoryService
         }
         store.run = run;
 
-        CiMemoryView recent = service.read(new ReadCiMemoryCommand(taskId, Optional.empty()));
-        assertThat(recent.matchedSections()).isEqualTo(10);
-        assertThat(recent.truncated()).isTrue();
-        assertThat(recent.markdown().getBytes(StandardCharsets.UTF_8).length).isLessThanOrEqualTo(32 * 1024);
+        String recent = service.read(taskId, Optional.empty());
+        assertThat(recent).startsWith("## Failure signature-0").doesNotContain("## Failure signature-10");
+        assertThat(recent.getBytes(StandardCharsets.UTF_8).length).isLessThanOrEqualTo(32 * 1024);
     }
 
     @Test
@@ -113,7 +108,7 @@ class TestCiMemoryService
         CiAutofixRun current = developmentRun("current-push");
         store.insert(current.addAttempt(attempt(current, 1, PUSHED, ImmutableList.of(failure("test", "current push failure")), NOW.plusSeconds(5)), NOW.plusSeconds(5)));
 
-        assertThat(service.read(new ReadCiMemoryCommand(taskId, Optional.empty())).markdown()).contains("current push failure", "earlier push failure");
+        assertThat(service.read(taskId, Optional.empty())).contains("current push failure", "earlier push failure");
     }
 
     @Test
@@ -121,10 +116,8 @@ class TestCiMemoryService
     {
         store.run = run();
 
-        assertThat(service.read(new ReadCiMemoryCommand(taskId, Optional.empty())).markdown())
-                .startsWith("CI memory is unavailable");
-        assertThat(service.read(new ReadCiMemoryCommand(TaskId.random(), Optional.empty())).markdown())
-                .startsWith("CI memory is unavailable");
+        assertThat(service.read(taskId, Optional.empty())).startsWith("CI memory is unavailable");
+        assertThat(service.read(TaskId.random(), Optional.empty())).startsWith("CI memory is unavailable");
     }
 
     private CiAutofixRun run()

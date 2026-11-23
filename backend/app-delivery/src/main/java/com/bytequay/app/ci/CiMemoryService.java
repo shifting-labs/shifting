@@ -13,12 +13,12 @@
  */
 package com.bytequay.app.ci;
 
+import com.bytequay.agent.core.TaskId;
 import com.bytequay.app.utils.ContextText;
 import com.bytequay.core.ci.CiAutofixAttempt;
 import com.bytequay.core.ci.CiAutofixAttempt.FailureEvidence;
 import com.bytequay.core.ci.CiAutofixRun;
 import com.bytequay.core.ci.CiAutofixStore;
-import com.google.common.base.Utf8;
 import com.google.common.collect.ImmutableList;
 import org.springframework.stereotype.Service;
 
@@ -56,41 +56,29 @@ public class CiMemoryService
         this.store = requireNonNull(store, "store is null");
     }
 
-    /**
-     * Reads bounded memory owned by the authenticated task, rendered from its durable CI Autofix facts.
-     *
-     * @param command injected task identity and optional substring query
-     * @return recent or matching memory sections; unavailable memory is a normal result
-     */
-    public CiMemoryView read(ReadCiMemoryCommand command)
+    /** Recent or matching memory sections of the task's own CI Autofix facts; unavailable memory is a normal result. */
+    public String read(TaskId taskId, Optional<String> query)
     {
-        requireNonNull(command, "command is null");
-        String taskId = command.taskId().toString();
-        Optional<CiAutofixRun> run = store.findByAgentTaskId(taskId)
-                .filter(found -> found.agentTaskId().filter(taskId::equals).isPresent());
+        requireNonNull(taskId, "taskId is null");
+        requireNonNull(query, "query is null");
+        String id = taskId.toString();
+        Optional<CiAutofixRun> run = store.findByAgentTaskId(id)
+                .filter(found -> found.agentTaskId().filter(id::equals).isPresent());
         if (run.isEmpty()) {
-            return unavailable();
+            return UNAVAILABLE;
         }
         // A development task's repair task serves each of its pushes, so its memory covers every run of that task.
         List<CiAutofixRun> runs = run.orElseThrow().scope().parentTaskId().map(store::listByParentTaskId).orElseGet(() -> ImmutableList.of(run.orElseThrow()));
         List<String> sections = sections(render(runs));
-        String query = ContextText.cut(command.query().orElse("").trim(), MAX_QUERY_CHARACTERS);
+        String search = ContextText.cut(query.orElse("").trim(), MAX_QUERY_CHARACTERS);
         List<String> matches = sections.stream()
-                .filter(section -> query.isEmpty()
-                        || section.toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT)))
+                .filter(section -> search.isEmpty()
+                        || section.toLowerCase(Locale.ROOT).contains(search.toLowerCase(Locale.ROOT)))
                 .collect(toImmutableList());
         if (matches.isEmpty()) {
-            return query.isEmpty() ? unavailable() : new CiMemoryView(NO_MATCH, 0, false);
+            return search.isEmpty() ? UNAVAILABLE : NO_MATCH;
         }
-        List<String> selected = matches.stream().limit(MAX_READ_SECTIONS).collect(toImmutableList());
-        String markdown = String.join("\n\n", selected);
-        boolean truncated = matches.size() > selected.size() || Utf8.encodedLength(markdown) > MAX_RESULT_BYTES;
-        return new CiMemoryView(ContextText.prefix(markdown, MAX_RESULT_BYTES), selected.size(), truncated);
-    }
-
-    private static CiMemoryView unavailable()
-    {
-        return new CiMemoryView(UNAVAILABLE, 0, false);
+        return ContextText.prefix(matches.stream().limit(MAX_READ_SECTIONS).collect(joining("\n\n")), MAX_RESULT_BYTES);
     }
 
     private static String render(List<CiAutofixRun> runs)

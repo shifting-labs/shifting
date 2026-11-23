@@ -36,7 +36,6 @@ import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.app.agent.runtime.CliLane;
 import com.bytequay.app.ci.CiAutofixService;
 import com.bytequay.app.ci.CiMemoryService;
-import com.bytequay.app.ci.ReadCiMemoryCommand;
 import com.bytequay.app.ci.RoutedGitCommandRunner;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.repository.github.GitHubAccountClient;
@@ -558,7 +557,7 @@ class TestCiAutofixEndToEnd
         assertThat(agent.gitActions()).extracting(ScriptedAgent.GitAction::name)
                 .containsExactly("compile-local-check", "test-local-check");
 
-        assertThat(memory.read(new ReadCiMemoryCommand(taskId, Optional.empty())).markdown())
+        assertThat(memory.read(taskId, Optional.empty()))
                 .contains("Backend compile", "Backend tests", "ci-fix.txt", "FAILED", "PASSED")
                 .contains("generated value was missing", "test expected the repaired value")
                 .doesNotContain("RAW_COMPILE_LOG_SENTINEL", "RAW_TEST_LOG_SENTINEL");

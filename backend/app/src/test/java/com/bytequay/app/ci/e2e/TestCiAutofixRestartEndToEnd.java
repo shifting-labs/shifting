@@ -26,10 +26,8 @@ import com.bytequay.app.agent.runtime.CliLane;
 import com.bytequay.app.ci.CiAutofixService;
 import com.bytequay.app.ci.CiGitService;
 import com.bytequay.app.ci.CiMemoryService;
-import com.bytequay.app.ci.CiMemoryView;
 import com.bytequay.app.ci.CiPushResult;
 import com.bytequay.app.ci.PushCiHeadCommand;
-import com.bytequay.app.ci.ReadCiMemoryCommand;
 import com.bytequay.app.ci.RoutedGitCommandRunner;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.repository.github.GitHubAccountClient;
@@ -144,7 +142,7 @@ class TestCiAutofixRestartEndToEnd
             rawLog = runtimeDirectory
                     .resolve(uncertain.attempts().getFirst().failures().getFirst().log().orElseThrow().path());
             agentNote = uncertain.attempts().getFirst().untrustedAgentNote().orElseThrow();
-            memoryBeforeRestart = first.getBean(CiMemoryService.class).read(new ReadCiMemoryCommand(taskId, Optional.empty())).markdown();
+            memoryBeforeRestart = first.getBean(CiMemoryService.class).read(taskId, Optional.empty());
             eventSequences = first.getBean(AgentEventService.class).readAfter(taskId, 0, 100).stream()
                     .map(event -> event.sequence())
                     .collect(toImmutableList());
@@ -210,9 +208,7 @@ class TestCiAutofixRestartEndToEnd
             assertThat(recoveredEventSequences).hasSize(eventSequences.size() + 1);
             assertThat(recoveredEventSequences.getLast()).isEqualTo(eventSequences.getLast() + 1);
             assertThat(metrics.taskTotals(taskId)).isEqualTo(metricsBeforeRestart);
-            CiMemoryView memoryAfterRestart = memory.read(new ReadCiMemoryCommand(taskId, Optional.of("compile")));
-            assertThat(memoryAfterRestart.matchedSections()).isPositive();
-            assertThat(memoryAfterRestart.markdown()).contains("Backend compile", "restart-fix.txt", agentNote);
+            assertThat(memory.read(taskId, Optional.of("compile"))).contains("Backend compile", "restart-fix.txt", agentNote);
 
             List<String> timelineKeys = details.find(fixture.prId()).orElseThrow().timeline().stream()
                     .map(event -> event.localEventKey().orElseThrow())

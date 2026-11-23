@@ -70,7 +70,6 @@ import com.bytequay.app.assistant.AssistantDecisions;
 import com.bytequay.app.ci.CiAutofixService;
 import com.bytequay.app.ci.CiMemoryService;
 import com.bytequay.app.ci.DevelopmentCiOwnership;
-import com.bytequay.app.ci.ReadCiMemoryCommand;
 import com.bytequay.app.context.RepositoryGuidelineReader;
 import com.bytequay.app.discussion.ReviewFixService;
 import com.bytequay.app.git.command.GitCommandRunner;
@@ -296,7 +295,7 @@ public class AgentConfiguration
                         .googleWorkspace(googleWorkspace)
                         .mcpTools(mcpTools::forTask)
                         .pullRequestChecks(pullRequestChecks)
-                        .ciMemory((taskId, query) -> ciMemory.getObject().read(new ReadCiMemoryCommand(TaskId.valueOf(taskId), query)).markdown())
+                        .ciMemory((taskId, query) -> ciMemory.getObject().read(TaskId.valueOf(taskId), query))
                         .localReviews(localReviews)
                         .memories(memories)
                         .relatedWork(relatedWork)
