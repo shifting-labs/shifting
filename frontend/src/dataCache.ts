@@ -55,3 +55,13 @@ export function once<T>(pending: Map<string, Promise<T | null>>, key: string, lo
   });
   return request;
 }
+
+/** Whether two reads say the same, so a refresh that changed nothing keeps what is shown and renders nothing. */
+export function sameJson(left: unknown, right: unknown): boolean {
+  return left === right || JSON.stringify(left) === JSON.stringify(right);
+}
+
+/** Forgets every entry whose key starts with the prefix, as a test fixture does between mounts to start like a fresh app. */
+export function forgetCached(prefix: string): void {
+  for (const key of [...cache.keys()]) if (key.startsWith(prefix)) cache.delete(key);
+}

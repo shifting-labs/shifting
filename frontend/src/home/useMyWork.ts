@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { linkTasks, useTaskAttention } from '../agents/attention';
-import { getCached, setCached } from '../dataCache';
+import { getCached, sameJson, setCached } from '../dataCache';
 import { useJiraAttention } from '../jira/attention';
 import type { AuthoredIssueDto, PullRequestDto, UserProfileDto, WorkspaceDto } from '../types';
 import type { WorkItemDto } from '../workitems/contracts';
@@ -106,11 +106,13 @@ export function useMyWork({ ended = false }: { ended?: boolean } = {}) {
       if (!active) return;
       if (profileResult.status === 'fulfilled' && profileResult.value) {
         setCached(SEED.profile, profileResult.value);
-        setProfile(profileResult.value);
+        const read = profileResult.value;
+        setProfile(shown => sameJson(shown, read) ? shown : read);
       }
       if (reposResult.status === 'fulfilled') {
         setCached(SEED.workspaces, reposResult.value);
-        setWorkspaces(reposResult.value);
+        const read = reposResult.value;
+        setWorkspaces(shown => sameJson(shown, read) ? shown : read);
       }
       else setWorkspaceError(errorMessage(reposResult.reason));
       setLoading(false);
@@ -126,7 +128,7 @@ export function useMyWork({ ended = false }: { ended?: boolean } = {}) {
       void window.bridge.fetchAttentionPrs().then(rows => {
         if (!active || current !== request) return;
         setCached(SEED.attention, rows);
-        setAttentionPrs(rows); setAttentionError(null);
+        setAttentionPrs(shown => sameJson(shown, rows) ? shown : rows); setAttentionError(null);
       }).catch(error => {
         if (active && current === request) setAttentionError(errorMessage(error));
       });
@@ -136,7 +138,7 @@ export function useMyWork({ ended = false }: { ended?: boolean } = {}) {
       const rows = (event as CustomEvent<PullRequestDto[] | undefined>).detail;
       if (rows === undefined) { reload(); return; }
       setCached(SEED.attention, rows);
-      setAttentionPrs(rows);
+      setAttentionPrs(shown => sameJson(shown, rows) ? shown : rows);
       setAttentionError(null);
     };
     reload();
@@ -200,7 +202,7 @@ export function useMyWork({ ended = false }: { ended?: boolean } = {}) {
           if (!results.some(result => result.status === 'rejected' || result.value)) return;
           const items = ids.flatMap(workspaceId => reads.get(workspaceId)?.items ?? []);
           setCached(SEED.issues, items);
-          setIssueItems(items);
+          setIssueItems(shown => sameJson(shown, items) ? shown : items);
         });
     };
     const changed = () => { reads.clear(); setIssueItems([]); reload(); };
@@ -223,7 +225,7 @@ export function useMyWork({ ended = false }: { ended?: boolean } = {}) {
       window.bridge.fetchAuthoredIssues()
         .then(issues => {
           setCached(SEED.authoredIssues, issues);
-          if (!cancelled) setAuthoredIssues(issues);
+          if (!cancelled) setAuthoredIssues(shown => sameJson(shown, issues) ? shown : issues);
         })
         .catch(() => {});
     };

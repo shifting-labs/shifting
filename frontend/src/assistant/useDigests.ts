@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { useEffect, useMemo, useState } from 'react';
+import { getCached, setCached } from '../dataCache';
 import { pollVisible } from '../ide/pollVisible';
 import type { AppNotice } from '../notices/contracts';
 import { digestRequest, parseDigests, type ResultDigest } from './results';
@@ -20,6 +21,10 @@ import { digestRequest, parseDigests, type ResultDigest } from './results';
 const DIGEST_POLL_MS = 20_000;
 
 export type Digests = { digests: ReadonlyMap<string, ResultDigest>; ready: boolean };
+
+type Read = { key: string | null; json: string; digests: ReadonlyMap<string, ResultDigest> };
+
+const DIGESTS_SEED = 'seed:digests';
 
 /**
  * The digest of every result notice, read again when the notices change and while the window shows; `ready` once the first read answered,
@@ -32,21 +37,26 @@ export function useDigests(notices: AppNotice[]): Digests {
   }), [notices]);
   // The same notices at the same moments ask the same question, whatever object holds them.
   const key = JSON.stringify(requests.map(request => [request, notices.find(notice => notice.id === request.noticeId)?.occurredAt]));
-  const [state, setState] = useState<{ key: string | null; digests: ReadonlyMap<string, ResultDigest> }>({ key: null, digests: new Map() });
+  // The last read draws at once when the dock comes back, so its cards keep their facts and their height; an unchanged poll renders nothing.
+  const [state, setState] = useState<Read>(() => getCached<Read>(DIGESTS_SEED) ?? { key: null, json: '', digests: new Map() });
 
   useEffect(() => {
     if (requests.length === 0) {
-      setState(current => current.key === key ? current : { key, digests: new Map() });
+      setState(current => current.key === key ? current : { key, json: '', digests: new Map() });
       return;
     }
     let live = true;
     const stop = pollVisible(async () => {
       try {
         const read = parseDigests(await window.bridge.readNoticeDigests(requests));
-        if (live) setState({ key, digests: new Map(read.map(digest => [digest.noticeId, digest])) });
+        if (!live) return;
+        const json = JSON.stringify(read);
+        const next = { key, json, digests: new Map(read.map(digest => [digest.noticeId, digest])) };
+        setCached(DIGESTS_SEED, next);
+        setState(current => current.key === key && current.json === json ? current : next);
       }
       catch {
-        if (live) setState(current => current.key === key ? current : { key, digests: current.digests });
+        if (live) setState(current => current.key === key ? current : { ...current, key });
         // ponytail: the facts of the last good read stand until the next poll; a card without one falls back to its notice's words.
       }
     }, DIGEST_POLL_MS);

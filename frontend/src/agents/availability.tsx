@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { sameJson } from '../dataCache';
 import { providerAvailable } from '../settings/model';
 import { settingsRoute } from '../settings/routes';
 import type { AgentModelType, ModelProviderDto, ModelSettingsDto } from '../types';
@@ -44,6 +45,12 @@ type AvailabilityContext = {
 const Context = createContext<AvailabilityContext | null>(null);
 const LOADING: Catalog = { settings: null, loading: true };
 
+/** The catalogs with one scope's answer; an answer that says what is already known keeps the same map, so no consumer re-renders. */
+function loaded(catalogs: ReadonlyMap<string, Catalog>, key: string, settings: ModelSettingsDto | null): ReadonlyMap<string, Catalog> {
+  const known = catalogs.get(key);
+  return known !== undefined && !known.loading && sameJson(known.settings, settings) ? catalogs : new Map(catalogs).set(key, { settings, loading: false });
+}
+
 /** One shared catalog per scope. Focus reads cached readiness; explicit setup owns expensive CLI checks. */
 export function AgentAvailabilityProvider({ children }: { children: ReactNode }) {
   const [catalogs, setCatalogs] = useState<ReadonlyMap<string, Catalog>>(() => new Map());
@@ -59,9 +66,9 @@ export function AgentAvailabilityProvider({ children }: { children: ReactNode })
     const request = Promise.resolve().then(() => probe
       ? window.bridge.refreshModelSettings(false, workspaceId) : window.bridge.getModelSettings(workspaceId))
       .then(settings => {
-        if (mounted.current) setCatalogs(previous => new Map(previous).set(key, { settings, loading: false }));
+        if (mounted.current) setCatalogs(previous => loaded(previous, key, settings));
       }).catch(() => {
-        if (mounted.current) setCatalogs(previous => new Map(previous).set(key, { settings: null, loading: false }));
+        if (mounted.current) setCatalogs(previous => loaded(previous, key, null));
       }).finally(() => { pending.current.delete(requestKey); });
     pending.current.set(requestKey, request);
     return request;

@@ -12,18 +12,23 @@
  * limitations under the License.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { getCached, sameJson, setCached } from '../dataCache';
 import { AGENDA_CHANGED } from '../home/useTodayAgenda';
 import type { LatelyDto } from '../types';
 
+const LATELY_SEED = 'seed:lately';
+
 /** What the user has been doing lately, read on open and focus; it changes slowly, as finished work and the day's naming land. */
 export function useLately(): LatelyDto | null {
-  const [lately, setLately] = useState<LatelyDto | null>(null);
+  const [lately, setLately] = useState<LatelyDto | null>(() => getCached<LatelyDto>(LATELY_SEED) ?? null);
   const request = useRef(0);
   const load = useCallback(async () => {
     const ticket = ++request.current;
     try {
       const value = await window.bridge.getLately();
-      if (ticket === request.current) setLately(value);
+      if (ticket !== request.current) return;
+      setCached(LATELY_SEED, value);
+      setLately(shown => sameJson(shown, value) ? shown : value);
     }
     catch {
       // A failed read keeps what is on screen; a bridge without it, such as a test fixture's, draws no Lately.

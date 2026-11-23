@@ -28,8 +28,7 @@ import type {
 } from '../../types';
 import { HomeGrowth, useMedalMoment } from '../Growth';
 import { useGrowth } from '../useGrowth';
-import { RECAP_SEED } from '../useRecap';
-import { setCached } from '../../dataCache';
+import { forgetCached } from '../../dataCache';
 import { settingsRoute } from '../../settings/routes';
 import { workspaceAgentTaskRoute, workspaceReviewTaskRoute } from '../../workspaces/model';
 import { workspaceFixture } from '../../workspaces/fixtures/workspace';
@@ -167,8 +166,8 @@ function mount(view: AssistantViewDto = VIEW, failSends = 0, notices = NOTICES, 
   let failures = failSends;
   history = [step(1, 'sed -n 1,100p IcebergMetadata.java', 'READ', 'IcebergMetadata.java')];
   pages = [];
-  // Each mount starts as a fresh app does, with no recap read before it.
-  setCached(RECAP_SEED, null);
+  // Each mount starts as a fresh app does, with nothing read before it.
+  forgetCached('seed:');
   // As the backend keeps them: a conversation begins with its first message, which titles it, and holds what its replies left.
   const views = new Map<string, AssistantViewDto>();
   const summaries: AssistantSummaryDto[] = [];

@@ -16,6 +16,7 @@ import type { AgendaDto } from '../types';
 import { useHandled } from './useHandled';
 import { withoutSnoozed } from './today';
 import { errorMessage } from '../errorMessage';
+import { getCached, sameJson, setCached } from '../dataCache';
 
 /** Pull request refreshes arrive every few seconds; done states only need a look now and then. */
 const ATTENTION_REFRESH_MS = 30_000;
@@ -41,7 +42,8 @@ export type TodayAgenda = {
 
 /** Today's picks for one Home: read on open and focus, after pull request refreshes, and after every mark. */
 export function useTodayAgenda(workspaceId?: string): TodayAgenda {
-  const [agenda, setAgenda] = useState<AgendaDto | null>(null);
+  // The last picks read draw at once when Home comes back; the read on open brings them up to date.
+  const [agenda, setAgenda] = useState<AgendaDto | null>(() => getCached<AgendaDto>(`seed:agenda:${workspaceId ?? ''}`) ?? null);
   const [error, setError] = useState<string | null>(null);
   const request = useRef(0);
   const loadedAt = useRef(0);
@@ -52,7 +54,8 @@ export function useTodayAgenda(workspaceId?: string): TodayAgenda {
       const value = await window.bridge.getAgendaToday(workspaceId);
       if (ticket !== request.current) return;
       loadedAt.current = Date.now();
-      setAgenda(value);
+      setCached(`seed:agenda:${workspaceId ?? ''}`, value);
+      setAgenda(shown => sameJson(shown, value) ? shown : value);
     }
     catch {
       // A failed background read keeps what is on screen and the next read retries; a bridge without Today, such as a test

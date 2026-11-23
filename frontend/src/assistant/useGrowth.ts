@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { getCached, sameJson, setCached } from '../dataCache';
 import { AGENDA_CHANGED } from '../home/useTodayAgenda';
 import type { GrowthDto, MedalEarnedDto, MedalKind } from '../types';
 
@@ -21,15 +22,22 @@ export type Growth = {
   see: () => Promise<void>;
 };
 
+const GROWTH_SEED = 'seed:growth';
+
 /** Growth and medals, read on open and focus and after picks change, since a finish can earn a medal. */
 export function useGrowth(): Growth {
-  const [growth, setGrowth] = useState<GrowthDto | null>(null);
+  const [growth, setGrowth] = useState<GrowthDto | null>(() => getCached<GrowthDto>(GROWTH_SEED) ?? null);
   const request = useRef(0);
+  const show = useCallback((ticket: number, value: GrowthDto) => {
+    if (ticket !== request.current) return;
+    setCached(GROWTH_SEED, value);
+    setGrowth(shown => sameJson(shown, value) ? shown : value);
+  }, []);
   const load = useCallback(() => {
     const ticket = ++request.current;
     // A failed read keeps what is on screen; a bridge without it, such as a test fixture's, draws no Growth.
-    void Promise.resolve().then(() => window.bridge.getGrowth()).then(value => { if (ticket === request.current) setGrowth(value); }, () => undefined);
-  }, []);
+    void Promise.resolve().then(() => window.bridge.getGrowth()).then(value => show(ticket, value), () => undefined);
+  }, [show]);
   useEffect(() => {
     load();
     window.addEventListener('focus', load);
@@ -42,9 +50,8 @@ export function useGrowth(): Growth {
   }, [load]);
   const see = useCallback(async () => {
     const ticket = ++request.current;
-    const value = await window.bridge.seeMedals();
-    if (ticket === request.current) setGrowth(value);
-  }, []);
+    show(ticket, await window.bridge.seeMedals());
+  }, [show]);
   return { growth, see };
 }
 
