@@ -14,6 +14,33 @@
 import XCTest
 
 final class WorkUITests: XCTestCase {
+  /// The area tabs keep one place on Assistant, Work and Settings, in light text and in dark at the largest size, so switching
+  /// areas never moves them.
+  @MainActor
+  func testAreaTabsStayInPlaceOnEveryArea() {
+    for dark in [false, true] {
+      let app = XCUIApplication()
+      app.launchArguments = ["--ui-sample"]
+      if dark {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-AppleInterfaceStyle", "Dark", "--ui-dark"]
+      }
+      app.launch()
+      XCTAssertTrue(app.buttons["tab-assistant"].waitForExistence(timeout: 10))
+      // The pill the three tabs fill; within it the tabs may trade half a point as the selection's bolder name lays out.
+      var frames: [String: CGRect] = [:]
+      for area in ["assistant", "work", "settings"] {
+        app.buttons["tab-\(area)"].tap()
+        let selected = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: app.buttons["tab-\(area)"])
+        wait(for: [selected], timeout: 5)
+        frames[area] = ["assistant", "work", "settings"].map { app.buttons["tab-\($0)"].frame }.reduce(CGRect.null) { $0.union($1) }
+        capture("Tabs on \(area) · \(dark ? "Dark · Large text" : "Light")")
+      }
+      XCTAssertEqual(frames["work"], frames["assistant"], "Work")
+      XCTAssertEqual(frames["settings"], frames["assistant"], "Settings")
+      app.terminate()
+    }
+  }
+
   @MainActor
   func testWorkHomeListsFiltersAndMacFilterInLightAndDarkLargeText() {
     continueAfterFailure = false

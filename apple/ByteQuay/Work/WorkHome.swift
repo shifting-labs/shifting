@@ -23,7 +23,7 @@ struct WorkHome: View {
   var body: some View {
     let feed = Feed(store: store, sync: sync)
     VStack(spacing: 0) {
-      TopBar(area: .work) { EmptyView() } trailing: { MacFilterButton(pill: true) }
+      TopBar(area: .work) { EmptyView() } trailing: { MacFilterButton() }
       ScrollView {
         VStack(alignment: .leading, spacing: 8) {
           Text("Work").bqFont(34, 41, weight: .bold, relativeTo: .largeTitle).foregroundStyle(BQ.fg)
@@ -151,31 +151,19 @@ struct WorkHome: View {
   }
 }
 
-/// "Show work from": all Macs or one. A pill on the Work home, a round glass button on lists.
+/// "Show work from": all Macs or one, as a round glass button with the chosen Mac's icon, or the grid for all of them.
 struct MacFilterButton: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   @Environment(Overlays.self) private var overlays
-  var pill = false
 
   var body: some View {
     let feed = Feed(store: store, sync: sync)
     let mac = store.selectedMacID.map { feed.mac($0) }
     let label = mac?.name ?? String(localized: "All Macs")
     Button { open(feed) } label: {
-      if pill {
-        HStack(spacing: 7) {
-          DesignIcon(mac?.icon ?? "layout-grid", size: 17).foregroundStyle(mac?.color ?? BQ.fg2)
-          Text(label).lineLimit(1)
-          DesignIcon("chevron-down", size: 15)
-        }
-        .bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.fg)
-        .padding(.leading, 12).padding(.trailing, 14).frame(minHeight: 44)
-        .glass(in: Capsule())
-      } else {
-        DesignIcon(mac?.icon ?? "layout-grid", size: 19).foregroundStyle(mac?.color ?? BQ.fg2)
-          .frame(width: 44, height: 44).glass(in: Circle())
-      }
+      DesignIcon(mac?.icon ?? "layout-grid", size: 19).foregroundStyle(mac?.color ?? BQ.fg2)
+        .frame(width: 44, height: 44).glass(in: Circle())
     }
     .buttonStyle(.plain)
     .accessibilityLabel("Show work from \(label)")

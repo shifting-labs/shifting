@@ -155,6 +155,7 @@ struct ChatRoute: Hashable, Identifiable {
 }
 
 /// The header's three areas as a segmented control between a leading and a trailing round button, as every area's home shows it.
+/// Each side is one round button's square, empty or not, so the tabs and what's below them sit in the same place on every area.
 struct TopBar<Leading: View, Trailing: View>: View {
   let area: Area
   @ViewBuilder var leading: Leading
@@ -162,10 +163,11 @@ struct TopBar<Leading: View, Trailing: View>: View {
 
   var body: some View {
     HStack(spacing: 8) {
-      // The design's round buttons are 44 points inside a half-point border, so 45 across.
-      leading.padding(0.5).frame(minWidth: 45, alignment: .leading)
+      // The design's round buttons are 44 points inside a half-point border, so 45 across. A clear square holds the place even
+      // when a side is empty, which would otherwise take no room.
+      Color.clear.frame(width: 45, height: 45).overlay { leading }
       AreaTabs(area: area).frame(maxWidth: .infinity)
-      trailing.padding(0.5).frame(minWidth: 45, alignment: .trailing)
+      Color.clear.frame(width: 45, height: 45).overlay { trailing }
     }
     .padding(.horizontal, 12).padding(.top, -BQ.headerLift).padding(.bottom, 4)
   }
