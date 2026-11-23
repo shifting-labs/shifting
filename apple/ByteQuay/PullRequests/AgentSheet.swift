@@ -231,11 +231,7 @@ struct AgentSheet: View {
   @ViewBuilder private func content(_ task: TaskSummary, run: Feed.Run, mac: MacBadge, feed: Feed) -> some View {
     let look = TaskRow.look(task.status)
     VStack(alignment: .leading, spacing: 12) {
-      HStack(alignment: .top, spacing: 10) {
-        Text(String(task.agent.prefix(1)).uppercased()).bqFont(14, 18, weight: .bold, relativeTo: .footnote).foregroundStyle(.white)
-          .frame(width: 32, height: 32).background(Self.agentColor(task.agent), in: Circle()).accessibilityHidden(true)
-        Text(task.title).bqFont(17, 23, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
-      }
+      Text(task.title).bqFont(17, 23, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
       FlowRow(spacing: 8, lineSpacing: 6) {
         let finished = run.detail?.latestResult.map { Date(milliseconds: $0.updatedAt) }
         HStack(spacing: 6) {
@@ -287,14 +283,6 @@ struct AgentSheet: View {
             .bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
         }
       }
-    }
-  }
-
-  static func agentColor(_ agent: String) -> Color {
-    switch agent.lowercased() {
-    case "claude": BQ.color(0xD97757, 0xD97757)
-    case "codex": BQ.color(0x1F2328, 0x57606A)
-    default: BQ.color(0x6E7781, 0x6E7681)
     }
   }
 }
