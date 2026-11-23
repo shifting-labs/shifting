@@ -105,15 +105,30 @@ struct MarkdownViewTests {
     #expect(try small.runs.compactMap(\.link) == [#require(URL(string: "https://example.com/help"))])
   }
 
-  @Test func pastedGitHubLinksReadAsGitHubShowsThem() throws {
+  @Test func pastedGitHubLinksReadAsGitHubShowsThem() {
     let sha = "f91e967da451917fbb1447d5dd4af2a4c857a663"
     let text = "Fixed in https://github.com/example/project/commit/\(sha) and https://github.com/other/lib/pull/7, see `code` or [the commit](https://github.com/example/project/commit/\(sha))."
     let line = String(MarkdownView.blocks(text, repository: "example/project")[0].text.characters)
     #expect(line == "Fixed in \u{202F}f91e967\u{202F} and other/lib#7, see \u{202F}code\u{202F} or the commit.")
-    #expect(try MarkdownView.short(#require(URL(string: "https://github.com/example/project/pull/12/commits/\(sha)")), repository: "example/project")?.text == "f91e967")
-    #expect(try MarkdownView.short(#require(URL(string: "https://github.com/example/project/issues/3")), repository: "example/project")?.text == "#3")
-    #expect(try MarkdownView.short(#require(URL(string: "https://github.com/example/project/pull/12#discussion_r1")), repository: "example/project") == nil)
-    #expect(try MarkdownView.short(#require(URL(string: "https://example.com/example/project/commit/\(sha)")), repository: "example/project") == nil)
+    let short = { (url: String) in URL(string: url).flatMap { MarkdownView.short($0, repository: "example/project") }.map { String($0.characters) } }
+    #expect(short("https://github.com/example/project/pull/12/commits/\(sha)") == "\u{202F}f91e967\u{202F}")
+    #expect(short("https://github.com/example/project/issues/3") == "#3")
+    #expect(short("https://github.com/example/project/pull/12#discussion_r1") == "#12 (comment)")
+    #expect(short("https://example.com/a/b") == nil)
+    #expect(short("https://example.com/example/project/commit/\(sha)") == "example.com/…/\(sha.prefix(31))…")
+  }
+
+  /// A pasted permalink to code reads as its file and lines at the commit, and any other long address as its site and last
+  /// part, so neither runs across several lines.
+  @Test func permalinksAndLongLinksReadShort() {
+    let sha = "4f50ae66de7af866c8ad354499a2503c93027be5"
+    let text = """
+    See https://github.com/example/project/blob/\(sha)/plugin/storage/src/main/java/org/example/StorageConfig.java#L143 and \
+    https://github.com/other/lib/blob/\(sha)/src/Main.java#L40-L52, or https://www.example.com/guides/caching/regional-tax-rates?version=4.
+    """
+    let line = MarkdownView.blocks(text, repository: "example/project")[0].text
+    #expect(String(line.characters) == "See StorageConfig.java#L143 \u{202F}4f50ae6\u{202F} and Main.java#L40-L52 \u{202F}other/lib@4f50ae6\u{202F}, or example.com/…/regional-tax-rates.")
+    #expect(line.runs.contains { $0.inlinePresentationIntent == .code && $0.link?.fragment == "L143" })
   }
 
   /// Columns that fit keep their width and the rest share what is left, so no cell is cut to one line and the table is as tall

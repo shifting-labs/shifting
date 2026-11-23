@@ -192,21 +192,35 @@ struct MarkdownView: View {
     return title
   }
 
-  /// GitHub's short form for a pasted link: a commit as its first 7 characters, a pull request or issue as `#12`, with
-  /// `owner/name` in front when it is another repository's.
-  static func short(_ url: URL, repository: String?) -> (text: String, code: Bool)? {
+  /// GitHub's short form for a pasted link: a commit as its first 7 characters, a pull request or issue as `#12`, a comment
+  /// on one as `#12 (comment)`, and a permalink to code as its file and lines at the commit, `File.java#L143 4f50ae6`; another
+  /// repository's name goes in front, as `owner/name#12` or `owner/name@4f50ae6`. Any other long address reads as its site and
+  /// the last part of its path, never in full.
+  static func short(_ url: URL, repository: String?) -> AttributedString? {
     let parts = url.pathComponents.filter { $0 != "/" }
-    guard url.host() == "github.com", url.fragment == nil, parts.count >= 4 else { return nil }
-    let owner = "\(parts[0])/\(parts[1])"
-    let prefix = owner.caseInsensitiveCompare(repository ?? "") == .orderedSame ? "" : owner
-    let sha = parts.count == 4 && parts[2] == "commit" ? parts[3] : parts.count == 6 && parts[2] == "pull" && parts[4] == "commits" ? parts[5] : nil
-    if let sha, sha.range(of: "^[0-9a-f]{7,40}$", options: .regularExpression) != nil {
-      return (prefix.isEmpty ? String(sha.prefix(7)) : "\(prefix)@\(sha.prefix(7))", true)
+    let commit = { (sha: String) in sha.range(of: "^[0-9a-f]{7,40}$", options: .regularExpression) != nil }
+    if url.host() == "github.com", parts.count >= 4 {
+      let owner = "\(parts[0])/\(parts[1])"
+      let prefix = owner.caseInsensitiveCompare(repository ?? "") == .orderedSame ? "" : owner
+      let at = { (sha: String) in code(AttributedString(prefix.isEmpty ? String(sha.prefix(7)) : "\(prefix)@\(sha.prefix(7))")) }
+      if url.fragment == nil, parts.count == 4, parts[2] == "commit", commit(parts[3]) {
+        return at(parts[3])
+      }
+      if url.fragment == nil, parts.count == 6, parts[2] == "pull", parts[4] == "commits", commit(parts[5]) {
+        return at(parts[5])
+      }
+      if parts.count == 4, ["pull", "issues"].contains(parts[2]), Int(parts[3]) != nil {
+        return AttributedString(url.fragment == nil ? "\(prefix)#\(parts[3])" : String(localized: "\(prefix)#\(parts[3]) (comment)"))
+      }
+      if parts.count >= 5, parts[2] == "blob", commit(parts[3]), let file = parts.last {
+        let lines = url.fragment.flatMap { $0.wholeMatch(of: /L\d+(-L\d+)?/) }.map { "#\($0.output.0)" } ?? ""
+        return AttributedString("\(file)\(lines) ") + at(parts[3])
+      }
     }
-    if parts.count == 4, ["pull", "issues"].contains(parts[2]), Int(parts[3]) != nil {
-      return ("\(prefix)#\(parts[3])", false)
-    }
-    return nil
+    guard url.absoluteString.count > 40, let host = url.host() else { return nil }
+    let site = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    guard let last = parts.last.map({ $0.count > 32 ? "\($0.prefix(31))…" : $0 }) else { return AttributedString(site) }
+    return AttributedString(parts.count > 1 ? "\(site)/…/\(last)" : "\(site)/\(last)")
   }
 
   private final class Parsed {
@@ -389,7 +403,7 @@ struct MarkdownView: View {
         } else if inline.contains(.code) {
           piece = Self.code(piece)
         } else if let link = run.link, String(piece.characters) == link.absoluteString, let short = Self.short(link, repository: repository) {
-          piece = short.code ? Self.code(AttributedString(short.text)) : AttributedString(short.text)
+          piece = short
           piece.link = link
         }
         piece = style.applied(to: piece)
