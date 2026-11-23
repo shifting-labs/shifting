@@ -59,9 +59,11 @@ assets, dependencies, or project configuration.
 - Keep iCloud use small through per-record size caps, expiry, and count caps;
   there is no account-wide byte counter. Preserve pending decisions and
   uncertain receipts during cleanup until their hard lifetime ends.
-- Do not sync old task turns, tool output, provider output, or recordings. A
-  running turn may carry the titles of its newest steps (the file read or
-  edited, the command run), never their output or diffs.
+- A task's turns sync bounded, as its conversation draws them: each turn's
+  request, step titles, final message and changed files, with earlier turns
+  paged in on request. A step's output, diff or lines read, and a turn's file
+  diffs, are read only when the user opens them, cut as drawn, never synced
+  ahead. Do not sync recordings or whole provider output.
   Keep the phone's Recent browsing history local unless the product explicitly
   changes that policy. Fixture content uses generic repositories and people.
 
