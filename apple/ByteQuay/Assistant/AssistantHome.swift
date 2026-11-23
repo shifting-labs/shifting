@@ -31,46 +31,46 @@ struct AssistantHome: View {
     let feed = Feed(store: store, sync: sync)
     let home = feed.home(memory: memory)
     let actions = HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory)
-    VStack(spacing: 0) {
-      TopBar(area: .assistant) {
-        GlassButton(icon: "messages-square", label: "Chats") { shell.drawerOpen = true }
-      } trailing: {
-        MacButton(home: home, feed: feed)
-      }
-      ScrollViewReader { scroller in
-        ScrollView {
-          // Not lazy: a tapped notification scrolls to a card, which a lazy stack may not have made yet; every list here is capped.
-          VStack(alignment: .leading, spacing: 12) {
-            notices
-            if feed.isWaitingForMacs {
-              LoadingCards().padding(.top, 8)
-            } else if feed.macs.isEmpty {
-              NoMacs()
-            } else {
-              @Bindable var memory = memory
-              HomeBlocks(home: home, actions: actions, moreOpen: $memory.moreOpen, hidesStatus: memory.hidesStatus)
-            }
-          }
-          .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 16)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .simultaneousGesture(TapGesture().onEnded { shell.shortcutsOpen = false })
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-          if !feed.isWaitingForMacs, !feed.macs.isEmpty, !shell.keyboardVisible || shell.editingField == HomeComposer.fieldID {
-            HomeComposer(destination: currentDestination(feed))
-              // 30 points above the screen's edge, as the design draws it; just above the keyboard while typing.
-              .padding(.horizontal, 12).padding(.top, 14).padding(.bottom, shell.keyboardVisible ? 8 : -4)
-              .background(LinearGradient(stops: [.init(color: BQ.page, location: 0.6), .init(color: BQ.page.opacity(0), location: 1)],
-                                         startPoint: .bottom, endPoint: .top))
+    ScrollViewReader { scroller in
+      ScrollView {
+        // Not lazy: a tapped notification scrolls to a card, which a lazy stack may not have made yet; every list here is capped.
+        VStack(alignment: .leading, spacing: 12) {
+          notices
+          if feed.isWaitingForMacs {
+            LoadingCards().padding(.top, 8)
+          } else if feed.macs.isEmpty {
+            NoMacs()
+          } else {
+            @Bindable var memory = memory
+            HomeBlocks(home: home, actions: actions, moreOpen: $memory.moreOpen, hidesStatus: memory.hidesStatus)
           }
         }
-        .onChange(of: shell.jump, initial: true) {
-          waitingSince = nil
-          land(home, with: scroller)
-        }
-        .onChange(of: home.needs.map(\.id) + home.results.map(\.id)) { land(home, with: scroller) }
-        .modifier(KeepsEditingFieldVisible(scroller: scroller))
+        .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 16)
       }
+      .scrollDismissesKeyboard(.interactively)
+      .simultaneousGesture(TapGesture().onEnded { shell.shortcutsOpen = false })
+      .areaBar(background: BQ.page) {
+        TopBar(area: .assistant) {
+          GlassButton(icon: "messages-square", label: "Chats") { shell.drawerOpen = true }
+        } trailing: {
+          MacButton(home: home, feed: feed)
+        }
+      }
+      .safeAreaInset(edge: .bottom, spacing: 0) {
+        if !feed.isWaitingForMacs, !feed.macs.isEmpty, !shell.keyboardVisible || shell.editingField == HomeComposer.fieldID {
+          HomeComposer(destination: currentDestination(feed))
+            // 30 points above the screen's edge, as the design draws it; just above the keyboard while typing.
+            .padding(.horizontal, 12).padding(.top, 14).padding(.bottom, shell.keyboardVisible ? 8 : -4)
+            .background(LinearGradient(stops: [.init(color: BQ.page, location: 0.6), .init(color: BQ.page.opacity(0), location: 1)],
+                                       startPoint: .bottom, endPoint: .top))
+        }
+      }
+      .onChange(of: shell.jump, initial: true) {
+        waitingSince = nil
+        land(home, with: scroller)
+      }
+      .onChange(of: home.needs.map(\.id) + home.results.map(\.id)) { land(home, with: scroller) }
+      .modifier(KeepsEditingFieldVisible(scroller: scroller))
     }
     .background(BQ.page)
     .toolbar(.hidden, for: .navigationBar)

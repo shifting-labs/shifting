@@ -41,6 +41,32 @@ final class WorkUITests: XCTestCase {
     }
   }
 
+  /// Scrolling down slides the area tabs away; scrolling back up brings them back.
+  @MainActor
+  func testAreaTabsHideWhileScrollingDown() {
+    let app = XCUIApplication()
+    app.launchArguments = ["--ui-sample"]
+    app.launch()
+    let tab = app.buttons["tab-work"]
+    XCTAssertTrue(tab.waitForExistence(timeout: 10))
+    tab.tap()
+    XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pull requests")).firstMatch.waitForExistence(timeout: 5))
+    let shown = tab.frame
+    // Whether `done` holds within three seconds, as the bar slides.
+    func soon(_ done: () -> Bool) -> Bool {
+      let end = Date.now.addingTimeInterval(3)
+      while !done(), Date.now < end {
+        RunLoop.current.run(until: .now.addingTimeInterval(0.1))
+      }
+      return done()
+    }
+    app.swipeUp()
+    XCTAssertTrue(soon { tab.frame.minY < shown.minY - 30 }, "Slides up")
+    capture("Tabs hidden after scrolling down")
+    app.swipeDown()
+    XCTAssertTrue(soon { tab.frame == shown }, "Comes back")
+  }
+
   @MainActor
   func testWorkHomeListsFiltersAndMacFilterInLightAndDarkLargeText() {
     continueAfterFailure = false

@@ -173,6 +173,75 @@ struct TopBar<Leading: View, Trailing: View>: View {
   }
 }
 
+extension View {
+  /// An area's `TopBar` over this scroll view, on `background`: it slides away while scrolling down and comes back while
+  /// scrolling up or at the top. A band of `background` stays under the status bar.
+  func areaBar(background: Color, @ViewBuilder _ bar: () -> some View) -> some View {
+    modifier(AreaBar(background: background, bar: bar()))
+  }
+}
+
+private struct AreaBar<Bar: View>: ViewModifier {
+  let background: Color
+  let bar: Bar
+  @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var height: CGFloat = 0
+  @State private var hidden = false
+  /// Where the current run of scrolling turned, for a 24-point dead band either way.
+  @State private var turn: CGFloat = 0
+
+  func body(content: Content) -> some View {
+    // VoiceOver keeps the tabs, which it reaches by order, not by scrolling back.
+    let shown = !hidden || voiceOver
+    Group {
+      // ponytail: iOS 17 can't follow the scroll, so its bar stays; drop this branch when the app needs iOS 18.
+      if #available(iOS 18.0, *) {
+        content.onScrollGeometryChange(for: CGFloat.self, of: Self.offset) { _, offset in follow(offset) }
+      } else {
+        content
+      }
+    }
+    .contentMargins(.top, height, for: .scrollContent)
+    .overlay(alignment: .top) {
+      // The background reaches up under the status bar; moved up by the bar's height, it covers just the status bar.
+      bar
+        .opacity(shown ? 1 : 0)
+        .background(background.ignoresSafeArea(edges: .top))
+        .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
+        .offset(y: shown ? 0 : -height)
+        .allowsHitTesting(shown)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: shown)
+    }
+  }
+
+  /// The offset from the top, held inside the scrollable range so a bounce at either end isn't read as a turn.
+  @available(iOS 18.0, *)
+  private static func offset(_ geometry: ScrollGeometry) -> CGFloat {
+    let insets = geometry.contentInsets.top + geometry.contentInsets.bottom
+    return min(max(geometry.contentOffset.y + geometry.contentInsets.top, 0), max(geometry.contentSize.height + insets - geometry.containerSize.height, 0))
+  }
+
+  private func follow(_ offset: CGFloat) {
+    if offset <= 0 {
+      hidden = false
+      turn = 0
+    } else if hidden {
+      turn = max(turn, offset)
+      if turn - offset > 24 {
+        hidden = false
+        turn = offset
+      }
+    } else {
+      turn = min(turn, offset)
+      if offset - turn > 24 {
+        hidden = true
+        turn = offset
+      }
+    }
+  }
+}
+
 /// Assistant · Work · Settings: the selected one on a raised pill.
 struct AreaTabs: View {
   @Environment(Shell.self) private var shell

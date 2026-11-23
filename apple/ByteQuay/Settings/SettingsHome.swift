@@ -175,9 +175,7 @@ struct SettingsHome: View {
       }
       .padding(.horizontal, 16).padding(.bottom, 24)
     }
-    .safeAreaInset(edge: .top, spacing: 0) {
-      TopBar(area: .settings) { EmptyView() } trailing: { EmptyView() }.background(BQ.grouped)
-    }
+    .areaBar(background: BQ.grouped) { TopBar(area: .settings) { EmptyView() } trailing: { EmptyView() } }
     .background(BQ.grouped)
     .toolbar(.hidden, for: .navigationBar)
     .task { notificationsOn = await !DecisionAlertPermission.isDenied() }

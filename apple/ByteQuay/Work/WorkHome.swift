@@ -22,31 +22,29 @@ struct WorkHome: View {
 
   var body: some View {
     let feed = Feed(store: store, sync: sync)
-    VStack(spacing: 0) {
-      TopBar(area: .work) { EmptyView() } trailing: { MacFilterButton() }
-      ScrollView {
-        VStack(alignment: .leading, spacing: 8) {
-          Text("Work").bqFont(34, 41, weight: .bold, relativeTo: .largeTitle).foregroundStyle(BQ.fg)
-            .padding(.horizontal, 4).padding(.top, 6).accessibilityAddTraits(.isHeader)
-          if let line = feed.syncLine {
-            HStack(spacing: 6) {
-              DesignIcon(line.icon, size: 13)
-              Text(line.text)
-            }
-            .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.horizontal, 4)
+    ScrollView {
+      VStack(alignment: .leading, spacing: 8) {
+        Text("Work").bqFont(34, 41, weight: .bold, relativeTo: .largeTitle).foregroundStyle(BQ.fg)
+          .padding(.horizontal, 4).padding(.top, 6).accessibilityAddTraits(.isHeader)
+        if let line = feed.syncLine {
+          HStack(spacing: 6) {
+            DesignIcon(line.icon, size: 13)
+            Text(line.text)
           }
-          ICloudNotice()
-          if feed.isWaitingForMacs {
-            LoadingCards().padding(.top, 8)
-          } else if feed.macs.isEmpty {
-            NoMacs()
-          } else {
-            content(feed)
-          }
+          .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.horizontal, 4)
         }
-        .padding(.horizontal, 16).padding(.bottom, 88)
+        ICloudNotice()
+        if feed.isWaitingForMacs {
+          LoadingCards().padding(.top, 8)
+        } else if feed.macs.isEmpty {
+          NoMacs()
+        } else {
+          content(feed)
+        }
       }
+      .padding(.horizontal, 16).padding(.bottom, 88)
     }
+    .areaBar(background: BQ.grouped) { TopBar(area: .work) { EmptyView() } trailing: { MacFilterButton() } }
     .background(BQ.grouped)
     .toolbar(.hidden, for: .navigationBar)
     .overlay(alignment: .bottomTrailing) {
