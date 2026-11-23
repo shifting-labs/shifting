@@ -13,6 +13,8 @@
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { RECAP_SEED, useRecap } from '../assistant/useRecap';
+import { setCached } from '../dataCache';
 import type { AgendaItemDto, RecapDayDto, RecapLineDto, RecapWeekDto } from '../types';
 import { DayRecap, WeekRecap } from './Recaps';
 import type { TodayAgenda } from './useTodayAgenda';
@@ -124,5 +126,13 @@ describe('the week look-back', () => {
   it('leaves the lesson out when the work it touches is no longer open', () => {
     const html = renderToStaticMarkup(<WeekRecap week={week} items={[]} onOpen={() => {}} />);
     expect(html).not.toContain('Lesson for open work');
+  });
+
+  it('draws at once from the last recap read when Home is drawn again, before today\'s picks are read', () => {
+    const Home = () => <>{useRecap(null).recap?.thisWeek?.from ?? 'nothing yet'}</>;
+    setCached(RECAP_SEED, null);
+    expect(renderToStaticMarkup(<Home />)).toBe('nothing yet');
+    setCached(RECAP_SEED, { day: null, week: null, thisWeek: week, stories: {} });
+    expect(renderToStaticMarkup(<Home />)).toBe(week.from);
   });
 });

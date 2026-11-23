@@ -106,7 +106,7 @@ function HomePage({
       <div className="mw-home">
         {week !== null && <WeekRecap week={week} soFar={recap?.week == null} items={today.agenda?.items ?? []} onOpen={openTarget} stories={recap?.stories ?? {}} />}
         {moment.node}
-        <AssistantDoors lately={lately} agenda={today.agenda} work={work} recap={recap} />
+        <AssistantDoors lately={lately} agenda={today.agenda} work={work} growth={growth} />
         {assistantChat && <HomeComposer />}
       </div>
 

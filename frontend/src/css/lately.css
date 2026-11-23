@@ -267,17 +267,15 @@
 
 .assistant-door__count.is-reviews > svg { color: var(--fg-warning); }
 
-/* The week door: one bar per finished item, taller with its effort. */
+/* The Growth door: one bar per recent week, rising with all-time effort. */
 .assistant-door__bars { display: inline-flex; height: 12px; align-items: flex-end; gap: 2px; }
 .assistant-door__bars > span { width: 3px; border-radius: 1px; background: var(--heatmap-4); }
 
-/* The door to the view the dock shows is marked as the open pill is, and Growth on top is outlined while Growth shows. */
+/* The door to the view the dock shows is marked as the open pill is. */
 :root[data-assistant-view="all"] .assistant-door[data-door="all"],
 :root[data-assistant-view="today"] .assistant-door[data-door="today"],
 :root[data-assistant-view="mywork"] .assistant-door[data-door="mywork"],
-:root[data-assistant-view="week"] .assistant-door[data-door="week"] {
+:root[data-assistant-view="growth"] .assistant-door[data-door="growth"] {
   border-color: var(--fg-dim);
   background: var(--surface-elevated);
 }
-
-:root[data-assistant-view="growth"] .home-growth { border-color: var(--fg-dim); }

@@ -261,11 +261,12 @@ list uses no model. It never writes to GitHub or starts work on its own.
 - Letting a waiting agent go on, by allowing what it asked or answering its
   question, counts as **Unblocked**. Your first step in an area new to you
   counts as **Learned**. Each is effort 1.
-- **Growth**, from Lately's header, shows each area's effort week by week. An
-  area is Contributor at 10, Regular at 40, and Go-to at 120 once three or more
-  people asked you for reviews there in 90 days. Medals mark firsts and levels,
-  and each names the pull request, issue or task that earned it. Open a medal
-  to see every one it counts, and choose a row to open that item.
+- **Growth**, from its door on Home or Lately's header, shows each area's
+  effort week by week. An area is Contributor at 10, Regular at 40, and Go-to
+  at 120 once three or more people asked you for reviews there in 90 days.
+  Medals mark firsts and levels, and each names the pull request, issue or
+  task that earned it. Open a medal to see every one it counts, and choose a
+  row to open that item.
 - When the day's picks are done, or at your usual end of day, the day's recap
   lists what you finished. On a week's first day the look-back shows last week
   and ends with **Step up**: a change one size larger than your usual work in

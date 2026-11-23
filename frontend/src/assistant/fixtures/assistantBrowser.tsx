@@ -28,6 +28,8 @@ import type {
 } from '../../types';
 import { HomeGrowth, useMedalMoment } from '../Growth';
 import { useGrowth } from '../useGrowth';
+import { RECAP_SEED } from '../useRecap';
+import { setCached } from '../../dataCache';
 import { settingsRoute } from '../../settings/routes';
 import { workspaceAgentTaskRoute, workspaceReviewTaskRoute } from '../../workspaces/model';
 import { workspaceFixture } from '../../workspaces/fixtures/workspace';
@@ -165,6 +167,8 @@ function mount(view: AssistantViewDto = VIEW, failSends = 0, notices = NOTICES, 
   let failures = failSends;
   history = [step(1, 'sed -n 1,100p IcebergMetadata.java', 'READ', 'IcebergMetadata.java')];
   pages = [];
+  // Each mount starts as a fresh app does, with no recap read before it.
+  setCached(RECAP_SEED, null);
   // As the backend keeps them: a conversation begins with its first message, which titles it, and holds what its replies left.
   const views = new Map<string, AssistantViewDto>();
   const summaries: AssistantSummaryDto[] = [];
@@ -2198,32 +2202,8 @@ async function recapsTheDayAndTheWeek(): Promise<void> {
     assert((step.compareDocumentPosition(element('.today-picks', week.host, 'The picks lead')) & Node.DOCUMENT_POSITION_PRECEDING) !== 0, 'under the picks');
     assert(![...step.querySelectorAll('button')].some(button => button.textContent === 'Tomorrow'), 'A step up has no Tomorrow');
     assert(week.host.querySelector('.lately-card') === null, 'and takes the place of Lately');
-    week.render(true, { view: 'week' });
-    await settle();
-    const look = element<HTMLElement>('.recap', week.host, 'The week door opens the look-back');
-    assert(look.querySelector('.recap-card__title')?.textContent === 'Last week · 5–9 Oct', `The week's working days: ${look.querySelector('.recap-card__title')?.textContent}`);
-    const body = element<HTMLElement>('.assistant-body', week.host, 'The panel has a body');
-    assert(body.scrollWidth <= body.clientWidth, `Nothing is wider than the panel: ${body.scrollWidth} > ${body.clientWidth}`);
-    assert(look.querySelector('.recap-lesson__touch')?.textContent === '#31377', 'The lesson names the open pick it touches');
   }
   finally { week.dispose(); }
-
-  // Any other day, Home's week door opens this week so far, with today's picks under it.
-  const soFar = mount(VIEW, 0, [], [], undefined, undefined, { getRecap: async () => ({ day: null, week: null, thisWeek: WEEK_RECAP, stories: {} }) });
-  try {
-    await settle();
-    soFar.render(true, { view: 'week' });
-    await settle();
-    const card = element<HTMLElement>('.recap', soFar.host, 'The week door opens the week');
-    assert(card.querySelector('.recap-card__title')?.textContent === 'This week · 5–9 Oct' && card.querySelector('.today-head')?.textContent?.includes('so far') === true,
-      `It is this week so far: ${card.querySelector('.recap-card__title')?.textContent}`);
-    assert(soFar.host.querySelector('.today-picks') !== null && selected(soFar.host) === undefined, 'Today\'s picks follow, and no pill is open');
-    assert(soFar.host.querySelector('[data-pick="pr:owner/repository#31390"]') === null, 'The week so far offers no step up');
-    pill(soFar.host, 'all')?.click();
-    await settle();
-    assert(soFar.host.querySelector('.recap') === null, 'All keeps the week to its first day');
-  }
-  finally { soFar.dispose(); }
 }
 
 export async function run(): Promise<{ name: string; error?: string }[]> {
@@ -2419,7 +2399,7 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
       listRunningTasks: async () => [RUNNING, { ...RUNNING, id: 'task-1', kind: 'TASK', status: 'WAITING', pullRequestNumber: null }],
     } as unknown as Bridge;
     flushSync(() => root.render(<main className="home-main" style={{ padding: 28, maxWidth: 760 }}><div className="mw-home">
-      <AssistantDoors lately={lately} agenda={AGENDA} work={items} recap={{ day: null, week: null, thisWeek: WEEK_RECAP, stories: {} }} /><HomeComposer /></div></main>));
+      <AssistantDoors lately={lately} agenda={AGENDA} work={items} growth={GROWTH} /><HomeComposer /></div></main>));
     preview = { dispose };
     await new Promise(resolve => setTimeout(resolve, 600));
     document.querySelector<HTMLButtonElement>('.task-chip.is-waiting .task-chip__open')?.click();

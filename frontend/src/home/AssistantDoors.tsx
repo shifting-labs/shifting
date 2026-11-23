@@ -13,7 +13,7 @@
  */
 import { CircleCheck, GitPullRequestArrow } from 'lucide-react';
 import { openAssistant } from '../assistant/model';
-import type { AgendaDto, LatelyDto, RecapDto } from '../types';
+import type { AgendaDto, GrowthDto, LatelyDto } from '../types';
 import { closedRatio } from './today';
 import { WORK_LANES, type WorkItem } from './work';
 import '../css/lately.css';
@@ -33,18 +33,25 @@ export function reviewsWaiting(agenda: AgendaDto | null): number {
   return agenda?.items.filter(item => item.status === 'open' && (item.action === 'review' || item.action === 're_review')).length ?? 0;
 }
 
-/** The week door's bars: one per finished item, the hardest first, taller with effort. */
-const WEEK_BARS = 8;
+const GROWTH_BARS = 8;
 
 /**
- * Home's doors into the Assistant: what the user has been doing lately, today's picks, their work and the week's finished work, each as a
- * small picture with a count, which opens that view.
+ * The Growth door's bars: all-time effort over every area at the end of each of the last weeks, drawn from the lowest to the highest of
+ * them, so finished work shows as a rise and a quiet stretch as a flat line.
  */
-export default function AssistantDoors({ lately, agenda, work, recap }: { lately: LatelyDto | null; agenda: AgendaDto | null; work: WorkItem[]; recap: RecapDto | null }) {
+export function growthBars(growth: GrowthDto): number[] {
+  const totals = growth.weeks.map((_, week) => growth.areas.reduce((sum, area) => sum + (area.effort[week] ?? 0), 0)).slice(-GROWTH_BARS);
+  const low = Math.min(...totals);
+  const span = Math.max(1, Math.max(...totals) - low);
+  return totals.map(total => 4 + Math.round(8 * (total - low) / span));
+}
+
+/**
+ * Home's doors into the Assistant: what the user has been doing lately, today's picks, their work and their growth, each as a small picture,
+ * some with a count, which opens that view. The week's look-back leads Home itself, so it has no door.
+ */
+export default function AssistantDoors({ lately, agenda, work, growth }: { lately: LatelyDto | null; agenda: AgendaDto | null; work: WorkItem[]; growth: GrowthDto | null }) {
   const reviews = reviewsWaiting(agenda);
-  // On a week's first look the door is last week's; any other day, this week's so far.
-  const week = recap?.week ?? recap?.thisWeek ?? null;
-  const weekName = recap?.week != null ? 'Last week' : 'This week';
   const picks = (agenda?.items ?? []).filter(item => item.status !== 'fyi');
   const { closed } = closedRatio(picks);
   const lanes = WORK_LANES.filter(lane => work.some(item => item.lane === lane.id));
@@ -78,14 +85,11 @@ export default function AssistantDoors({ lately, agenda, work, recap }: { lately
           My work<span className="assistant-door__count">{work.length}</span>
         </button>
       )}
-      {week !== null && (
-        <button type="button" className="assistant-door" data-door="week" onClick={() => openAssistant({ view: 'week' })}
-          title={`${weekName}: finished work, one bar per item, height by effort`}>
-          <span className="assistant-door__bars" aria-hidden="true">
-            {week.areas.flatMap(area => area.finished.map(line => line.effort)).sort((left, right) => right - left).slice(0, WEEK_BARS)
-              .map((effort, index) => <span key={index} style={{ height: 4 + Math.min(8, effort) }} />)}
-          </span>
-          {weekName}
+      {growth !== null && (
+        <button type="button" className="assistant-door" data-door="growth" onClick={() => openAssistant({ view: 'growth' })}
+          title="Growth: all-time effort over your areas, one bar per week">
+          <span className="assistant-door__bars" aria-hidden="true">{growthBars(growth).map((height, index) => <span key={index} style={{ height }} />)}</span>
+          Growth
         </button>
       )}
     </div>

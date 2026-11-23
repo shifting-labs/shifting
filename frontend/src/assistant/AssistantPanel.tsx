@@ -27,7 +27,7 @@ import { useTaskSuggestions } from '../agents/useTaskSuggestions';
 import { IconButton, SourceIcon } from '../cards/Card';
 import { MyWorkBoard } from '../home/MyWork';
 import { reviewsWaiting } from '../home/AssistantDoors';
-import { DayRecap, WeekRecap } from '../home/Recaps';
+import { DayRecap } from '../home/Recaps';
 import TodayList, { PickCard, keptIn, openTarget } from '../home/TodayList';
 import { reloadHandled, type AttentionSource } from '../home/attention';
 import { areaFolder, clockTime } from '../home/today';
@@ -822,17 +822,6 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
       body = <GrowthPage today={waiting.today} since={lately?.cold === true ? lately.since : null} medal={medal} onMedal={onMedal} onBack={() => onView('all')}
         onShow={onShow} />;
       break;
-    case 'week': {
-      // Home's week door: last week on its first look, else this week so far; then today's picks.
-      const week = recap?.week ?? recap?.thisWeek ?? null;
-      body = <>
-        {week !== null && <WeekRecap week={week} soFar={recap?.week == null} items={waiting.today.agenda?.items ?? []} onOpen={onShow}
-          stories={recap?.stories ?? {}} />}
-        {recap?.week != null && <StepUp today={waiting.today} onShow={onShow} />}
-        {today}
-      </>;
-      break;
-    }
     case 'mywork':
       body = <MyWorkBoard items={work} lane={lane} onLane={onLane} onOpen={onShow} onDecision={() => onView('decision')}
         onAllWork={() => onLeave(() => onPage('#/work'))} />;
@@ -845,7 +834,7 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
       {composer}
       <div className="assistant-head__row">
         <AssistantPills waiting={waiting} needsYou={needsWork > 0}
-          open={view === 'conversation' || view === 'growth' || view === 'week' ? null : view} onPick={onPick} />
+          open={view === 'conversation' || view === 'growth' ? null : view} onPick={onPick} />
         {onDockClose !== undefined && (
           <IconButton label="Close the Assistant (⌘J)" title="Close (⌘J)" onClick={onDockClose}><PanelRightClose size={15} aria-hidden="true" /></IconButton>
         )}

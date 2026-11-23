@@ -13,8 +13,8 @@
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import type { AgendaDto, AgendaItemDto, LatelyAreaDto, LatelyDto, RecapLineDto, RecapWeekDto } from '../types';
-import AssistantDoors, { reviewsWaiting, shareStrip } from '../home/AssistantDoors';
+import type { AgendaDto, AgendaItemDto, GrowthDto, LatelyAreaDto, LatelyDto } from '../types';
+import AssistantDoors, { growthBars, reviewsWaiting, shareStrip } from '../home/AssistantDoors';
 import { LatelyBlock, type Thread } from './Lately';
 
 const area = (key: string, share: number, extra: Partial<LatelyAreaDto> = {}): LatelyAreaDto => ({
@@ -43,22 +43,27 @@ describe('the doors on Home', () => {
 
   it('shows today as squares with closed over all, set aside included, and All caught up when nothing was picked', () => {
     const html = renderToStaticMarkup(<AssistantDoors lately={null} agenda={agenda([pick('a', 'done', 'merge'), pick('b', 'open', 'review'), pick('c', 'tomorrow', 'review')])} work={[]}
-      recap={null} />);
+      growth={null} />);
     expect(html).toContain('<span class="is-done"></span><span class="is-open"></span><span class="is-tomorrow"></span>');
     expect(html).toContain('Today<span class="assistant-door__count">2/3</span>');
     expect(html).not.toContain('My work');
-    expect(renderToStaticMarkup(<AssistantDoors lately={null} agenda={agenda([])} work={[]} recap={null} />)).toContain('All caught up');
+    expect(renderToStaticMarkup(<AssistantDoors lately={null} agenda={agenda([])} work={[]} growth={null} />)).toContain('All caught up');
   });
 
-  it('opens the week from a door of bars, one per finished item and taller with effort: last week on its first look, else this week', () => {
-    const line = (effort: number): RecapLineDto => ({ kind: 'shipped', title: 'Title', subject: 'owner/repo#1', effort, facts: null });
-    const week: RecapWeekDto = { from: '2026-11-16', to: '2026-11-20', shipped: 3, unblocked: 0, closed: 0, milestones: [], lesson: null,
-      areas: [{ area: 'owner/repo:plugin/storage', level: 'regular', finished: [line(2), line(12)] }, { area: 'owner/repo:plugin/catalog', level: 'new', finished: [line(5)] }] };
-    const doors = (recap: Parameters<typeof AssistantDoors>[0]['recap']) => renderToStaticMarkup(<AssistantDoors lately={null} agenda={null} work={[]} recap={recap} />);
-    const html = doors({ day: null, week: null, thisWeek: week, stories: {} });
-    expect(html).toContain('<span class="assistant-door__bars" aria-hidden="true"><span style="height:12px"></span><span style="height:9px"></span><span style="height:6px"></span></span>This week');
-    expect(doors({ day: null, week, thisWeek: week, stories: {} })).toContain('Last week');
-    expect(doors({ day: null, week: null, thisWeek: null, stories: {} })).not.toContain('assistant-door__bars');
+  it('opens Growth from a door of bars that rise with all-time effort over the last weeks, and has no door to the week Home leads with', () => {
+    const growth: GrowthDto = { weeks: ['2026-10-26', '2026-11-02', '2026-11-09', '2026-11-16'], medals: [], seen: '2026-11-20T00:00:00Z', stories: {}, areas: [
+      { key: 'owner/repo:plugin/storage', level: 'regular', mastery: 50, trend: 'rising', effort: [30, 30, 40, 50], milestones: [] },
+      { key: 'owner/repo:plugin/catalog', level: 'new', mastery: 6, trend: null, effort: [0, 2, 2, 6], milestones: [] }] };
+    // All-time effort 30, 32, 42 and 56, drawn from the lowest to the highest; a stretch with nothing finished stays flat.
+    expect(growthBars(growth)).toEqual([4, 5, 8, 12]);
+    expect(growthBars({ ...growth, areas: [{ ...growth.areas[0], effort: [50, 50, 50, 50] }] })).toEqual([4, 4, 4, 4]);
+    expect(growthBars({ ...growth, weeks: [...growth.weeks, ...growth.weeks, '2026-11-23'], areas: [] })).toHaveLength(8);
+    const html = renderToStaticMarkup(<AssistantDoors lately={null} agenda={null} work={[]} growth={growth} />);
+    expect(html).toContain('data-door="growth"');
+    expect(html).toContain('<span class="assistant-door__bars" aria-hidden="true"><span style="height:4px"></span><span style="height:5px"></span>'
+      + '<span style="height:8px"></span><span style="height:12px"></span></span>Growth</button>');
+    expect(html).not.toContain('data-door="week"');
+    expect(renderToStaticMarkup(<AssistantDoors lately={null} agenda={null} work={[]} growth={null} />)).not.toContain('Growth');
   });
 });
 
