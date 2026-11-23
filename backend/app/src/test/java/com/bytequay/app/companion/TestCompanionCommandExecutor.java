@@ -20,8 +20,12 @@ import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskDefaults;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnService;
+import com.bytequay.agent.core.AgentTurnSettings;
 import com.bytequay.agent.core.ApprovalId;
 import com.bytequay.agent.core.ApprovalRequest;
+import com.bytequay.agent.core.BlobRef;
+import com.bytequay.agent.core.QueuedAgentInput;
+import com.bytequay.agent.core.QueuedInputId;
 import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.ResolveApprovalCommand;
 import com.bytequay.agent.core.StartAgentTurnCommand;
@@ -45,6 +49,8 @@ import com.bytequay.app.companion.CompanionRequestContract.HomeAction;
 import com.bytequay.app.companion.CompanionRequestContract.OpenTask;
 import com.bytequay.app.companion.CompanionRequestContract.Operation;
 import com.bytequay.app.companion.CompanionRequestContract.QuestionAnswer;
+import com.bytequay.app.companion.CompanionRequestContract.QueueTask;
+import com.bytequay.app.companion.CompanionRequestContract.RemoveQueued;
 import com.bytequay.app.companion.CompanionRequestContract.ReplyTarget;
 import com.bytequay.app.companion.CompanionRequestContract.ReplyToDecision;
 import com.bytequay.app.companion.CompanionRequestContract.Request;
@@ -74,6 +80,7 @@ import java.nio.file.Path;
 import java.security.KeyPairGenerator;
 import java.security.spec.ECGenParameterSpec;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Base64;
@@ -447,6 +454,32 @@ class TestCompanionCommandExecutor
         assertThat(result.workspaceId()).contains("workspace");
         Request elsewhere = request(new OpenTask("other", task.id().toString()));
         assertThatThrownBy(() -> executor(test).execute(elsewhere, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class);
+    }
+
+    @Test
+    void aQueuedMessageRunsNextAndCanBeSentNowOrRemoved()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        AgentTask task = task();
+        when(tasks.find(task.id())).thenReturn(Optional.of(task));
+        QueuedInputId inputId = QueuedInputId.random();
+        QueuedAgentInput queued = QueuedAgentInput.queued(inputId, task.id(), 1, "key", new BlobRef("blobs/queued.txt", "text/plain", 30), "Also report the cache hit rate.",
+                new AgentTurnSettings(Optional.empty(), Optional.empty(), AgentPermissionPolicy.AUTO, Duration.ZERO, ImmutableList.of(), Optional.empty(), Optional.empty()),
+                Instant.ofEpochMilli(NOW));
+        when(turns.enqueue(any())).thenReturn(queued);
+        Request queue = request(new QueueTask("workspace", task.id().toString(), task.version(), "Also report the cache hit rate."));
+        test.service.accept(CompanionRequestsFixture.signed(queue));
+
+        CompanionRequest.Result result = executor(test).execute(queue, test.rows.get(ID)).result();
+
+        assertThat(result.kind()).isEqualTo("queued");
+        assertThat(result.id()).isEqualTo(inputId.toString());
+        Request remove = request(new RemoveQueued("workspace", task.id().toString(), inputId.toString()));
+        assertThat(executor(test).execute(remove, test.rows.get(ID)).result().kind()).isEqualTo("queued");
+        verify(turns).removeQueued(task.id(), inputId);
+        when(turns.removeQueued(task.id(), inputId)).thenThrow(new AgentConflictException("Queued input can no longer be removed: STARTED"));
+        assertThatThrownBy(() -> executor(test).execute(remove, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class);
     }
 
     @Test

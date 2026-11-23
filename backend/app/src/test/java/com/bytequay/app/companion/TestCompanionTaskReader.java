@@ -57,12 +57,6 @@ import com.bytequay.agent.spi.DevelopmentQuestion;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
-import com.bytequay.app.agent.RelatedPullRequests;
-import com.bytequay.app.agent.RelatedPullRequests.Item;
-import com.bytequay.app.agent.RelatedPullRequests.Relation;
-import com.bytequay.app.agent.RelatedPullRequests.TaskRef;
-import com.bytequay.app.agent.RelatedWorkspaceWork.LinkedPullRequest;
-import com.bytequay.app.companion.CompanionTaskContract.RelatedPullRequest;
 import com.bytequay.app.notices.AppNotice;
 import com.bytequay.app.notices.AppNoticeService;
 import com.bytequay.core.domain.AgendaTarget;
@@ -72,7 +66,6 @@ import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.review.ReviewRun;
 import com.bytequay.core.review.ReviewStep;
 import com.bytequay.core.review.ReviewSummary;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
@@ -118,12 +111,11 @@ class TestCompanionTaskReader
     private final SteerDeliveryStore deliveries = mock(SteerDeliveryStore.class);
     private final TaskLogStore logs = mock(TaskLogStore.class);
     private final AppNoticeService notices = mock(AppNoticeService.class);
-    private final RelatedPullRequests related = mock(RelatedPullRequests.class);
     private final CompanionResultEvidence evidence = mock(CompanionResultEvidence.class,
             call -> call.getMethod().getReturnType() == Optional.class ? Optional.empty()
                     : new CompanionResultEvidence.Evidence(Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()));
     private final CompanionTaskReader reader = new CompanionTaskReader(
-            catalog, evidence, tasks, reviews, turns, approvals, queues, outbox, deliveries, logs, notices, related, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
+            catalog, evidence, tasks, reviews, turns, approvals, queues, outbox, deliveries, logs, notices, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
     private final TaskId id = TaskId.random();
     private final AgentTask task = created(id, Optional.of("workspace"), true, "Investigate the change", AgentLaneId.CODEX_CLI,
             RepositoryIdentity.valueOf("example/project"), Path.of("/tmp/private-worktree"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
@@ -287,7 +279,7 @@ class TestCompanionTaskReader
         when(turns.findActive(id)).thenReturn(Optional.of(active));
         when(turns.findLatestDevelopmentResults(ImmutableSet.of(id))).thenReturn(ImmutableMap.of(id, result));
         var first = reader.detail("workspace", id.toString());
-        var later = new CompanionTaskReader(catalog, evidence, tasks, reviews, turns, approvals, queues, outbox, deliveries, logs, notices, related, MAPPER,
+        var later = new CompanionTaskReader(catalog, evidence, tasks, reviews, turns, approvals, queues, outbox, deliveries, logs, notices, MAPPER,
                 Clock.fixed(NOW.plus(Duration.ofHours(2)), ZoneOffset.UTC)).detail("workspace", id.toString());
         assertThat(first.latestResult().orElseThrow().text()).isEqualTo("Still the latest result");
         assertThat(first.latestResult().orElseThrow().expiresAt()).isEqualTo(NOW.plus(Duration.ofDays(1)).toEpochMilli());
@@ -625,72 +617,6 @@ class TestCompanionTaskReader
         assertThat(reader.detail("workspace", id.toString()).originalRequest()).isEmpty();
         when(logs.readBlob(id, blob)).thenThrow(new AgentStorageException("Missing owned blob"));
         assertThat(reader.detail("workspace", id.toString()).currentTurn().orElseThrow().request()).isEmpty();
-    }
-
-    @Test
-    void listsRelatedPullRequestsInTheMacsOrderWithNullsForAStartedTaskWithoutOne()
-    {
-        when(tasks.find(id)).thenReturn(Optional.of(task));
-        String started = TaskId.random().toString();
-        Optional<String> none = Optional.empty();
-        when(related.list("workspace", id.toString())).thenReturn(ImmutableList.of(
-                new Item(Relation.THIS, none, "example/project", pull(12, "Fix the parser", "MERGED", true), Optional.empty()),
-                new Item(Relation.STARTED_FROM_HERE, Optional.of("UPSTREAM"), "example/client", Optional.empty(),
-                        Optional.of(new TaskRef("client", started, "Update the client", "RUNNING"))),
-                new Item(Relation.LINKED, none, "example/other", pull(7, "example/other#7", "unknown", false), Optional.empty())));
-        var detail = reader.detail("workspace", id.toString());
-        assertThat(detail.relatedPullRequests()).containsExactly(
-                new RelatedPullRequest("THIS", "example/project", Optional.of(12), "Fix the parser", Optional.of("merged"), true, none, none, none),
-                new RelatedPullRequest("STARTED_FROM_HERE", "example/client", Optional.empty(), "Update the client", none, false, Optional.of(started), Optional.of("client"),
-                        Optional.of("RUNNING")),
-                new RelatedPullRequest("LINKED", "example/other", Optional.of(7), "example/other#7", Optional.of("unknown"), false, none, none, none));
-        JsonNode encoded = MAPPER.valueToTree(detail).path("relatedPullRequests").get(1);
-        assertThat(ImmutableList.copyOf(encoded.fieldNames()))
-                .containsExactlyInAnyOrder("relation", "repository", "number", "title", "state", "draft", "taskID", "taskWorkspaceID", "taskState");
-        assertThat(encoded.get("number").isNull()).isTrue();
-        assertThat(encoded.get("state").isNull()).isTrue();
-    }
-
-    @Test
-    void leavesRelatedPullRequestsOutOfANonInteractiveTaskOrAFailedRead()
-    {
-        when(tasks.find(id)).thenReturn(Optional.of(created(id, Optional.of("workspace"), false, "Fix CI", AgentLaneId.CODEX_CLI,
-                RepositoryIdentity.valueOf("example/project"), Path.of("/tmp/ci-worktree"), task.defaults(), NOW)));
-        assertThat(reader.detail("workspace", id.toString()).relatedPullRequests()).isEmpty();
-        verify(related, never()).list(any(), any());
-        when(tasks.find(id)).thenReturn(Optional.of(task));
-        when(related.list("workspace", id.toString())).thenThrow(new IllegalStateException("Cannot read linked work"));
-        assertThat(reader.detail("workspace", id.toString()).relatedPullRequests()).isEmpty();
-    }
-
-    @Test
-    void cutsRelatedPullRequestsAtThirtyAndBeforeTheResultUnderEnvelopePressure()
-            throws Exception
-    {
-        TaskSummary summary = new TaskSummary("Completed task result", Optional.empty(), task.metrics(), Optional.empty(), ImmutableList.of());
-        when(tasks.find(id)).thenReturn(Optional.of(task.complete(summary, NOW, NOW.plus(Duration.ofDays(7)))));
-        when(related.list("workspace", id.toString())).thenReturn(mentioned(35, "Change"));
-        assertThat(reader.detail("workspace", id.toString()).relatedPullRequests()).extracting(RelatedPullRequest::number)
-                .containsExactlyElementsOf(IntStream.rangeClosed(1, 30).mapToObj(Optional::of).collect(toImmutableList()));
-        // Each control character is escaped to six bytes, so thirty full titles overflow the envelope.
-        when(related.list("workspace", id.toString())).thenReturn(mentioned(30, "\0".repeat(3000)));
-        var detail = reader.detail("workspace", id.toString());
-        assertThat(detail.relatedPullRequests()).isNotEmpty().hasSizeLessThan(30);
-        assertThat(detail.relatedPullRequests().getFirst().title()).hasSize(2000);
-        assertThat(detail.latestResult()).isPresent();
-        assertThat(detail.truncated()).isTrue();
-        assertThat(MAPPER.writeValueAsBytes(detail).length).isLessThanOrEqualTo(128 * 1024);
-    }
-
-    private static ImmutableList<Item> mentioned(int count, String title)
-    {
-        return IntStream.rangeClosed(1, count).mapToObj(number -> new Item(Relation.MENTIONED, Optional.empty(), "example/project", pull(number, title, "open", false),
-                Optional.empty())).collect(toImmutableList());
-    }
-
-    private static Optional<LinkedPullRequest> pull(int number, String title, String state, boolean draft)
-    {
-        return Optional.of(new LinkedPullRequest(number, title, state, draft, Optional.empty(), Optional.empty()));
     }
 
     private AgentEventOutboxEntry message(AgentTurn turn, String text, DeliveryKind kind)

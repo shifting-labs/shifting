@@ -28,27 +28,15 @@ public final class CompanionTaskContract
             String title, String repository, String agent, String state, long taskVersion, boolean interactive, String followUpAvailability,
             long updatedAt, Optional<OriginalRequest> originalRequest,
             Optional<CurrentTurn> currentTurn, Optional<Result> latestResult, List<QueuedInput> queuedInputs, boolean queueTruncated,
-            List<Subagent> subagents, boolean subagentsTruncated, List<Decision> decisions, boolean decisionsUnavailable, boolean truncated,
-            List<RelatedPullRequest> relatedPullRequests)
+            List<Subagent> subagents, boolean subagentsTruncated, List<Decision> decisions, boolean decisionsUnavailable, boolean truncated)
     {
         public Detail
         {
             queuedInputs = ImmutableList.copyOf(queuedInputs);
             subagents = ImmutableList.copyOf(subagents);
             decisions = ImmutableList.copyOf(decisions);
-            relatedPullRequests = ImmutableList.copyOf(relatedPullRequests);
         }
     }
-
-    /**
-     * A pull request around the task, as the Mac's task panel switcher lists it.
-     *
-     * @param number absent for a started task that has not opened one yet
-     * @param title the pull request's, else the related task's
-     * @param state open, closed, merged or unknown; absent without a pull request
-     */
-    public record RelatedPullRequest(String relation, String repository, Optional<Integer> number, String title, Optional<String> state, boolean draft,
-            @JsonProperty("taskID") Optional<String> taskId, @JsonProperty("taskWorkspaceID") Optional<String> taskWorkspaceId, Optional<String> taskState) {}
 
     /**
      * The running turn.

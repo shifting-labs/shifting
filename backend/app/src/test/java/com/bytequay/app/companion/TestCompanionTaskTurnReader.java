@@ -354,6 +354,10 @@ class TestCompanionTaskTurnReader
         assertThat(detail.head()).isEqualTo("plugin/storage/CatalogCache.java");
         assertThat(detail.lines()).extracting(Line::kind).containsExactly("hunk", "ctx", "del", "add", "add");
         assertThat(detail.added()).contains(2);
+        CompanionTaskTurnContract.TurnFile file = reader.file("workspace", id.toString(), done.id().toString(), "plugin/storage/CatalogCache.java");
+        assertThat(file.lines()).extracting(Line::kind).containsExactly("hunk", "ctx", "del", "add", "add");
+        assertThat(file.added()).isEqualTo(2);
+        assertThatThrownBy(() -> reader.file("workspace", id.toString(), done.id().toString(), "secrets/other.txt")).isInstanceOf(CompanionReadUnavailable.class);
     }
 
     @Test

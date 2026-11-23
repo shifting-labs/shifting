@@ -43,8 +43,6 @@ import com.bytequay.agent.spi.DevelopmentQuestion;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.QuestionToolInput;
-import com.bytequay.app.agent.RelatedPullRequests;
-import com.bytequay.app.agent.RelatedWorkspaceWork.LinkedPullRequest;
 import com.bytequay.app.agent.RunningTask;
 import com.bytequay.app.companion.CompanionTaskContract.ActivityStep;
 import com.bytequay.app.companion.CompanionTaskContract.CurrentRequest;
@@ -57,7 +55,6 @@ import com.bytequay.app.companion.CompanionTaskContract.OriginalRequest;
 import com.bytequay.app.companion.CompanionTaskContract.PlanStep;
 import com.bytequay.app.companion.CompanionTaskContract.Question;
 import com.bytequay.app.companion.CompanionTaskContract.QueuedInput;
-import com.bytequay.app.companion.CompanionTaskContract.RelatedPullRequest;
 import com.bytequay.app.companion.CompanionTaskContract.Result;
 import com.bytequay.app.companion.CompanionTaskContract.Scope;
 import com.bytequay.app.companion.CompanionTaskContract.Subagent;
@@ -83,7 +80,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
@@ -117,13 +113,12 @@ public class CompanionTaskReader
     private final SteerDeliveryStore deliveries;
     private final TaskLogStore logs;
     private final AppNoticeService notices;
-    private final RelatedPullRequests related;
     private final ObjectMapper mapper;
     private final Clock clock;
 
     public CompanionTaskReader(CompanionCatalogService catalog, CompanionResultEvidence evidence, AgentTaskStore tasks, AgentReviewStore reviews, AgentTurnStore turns,
             AgentApprovalStore approvals, QueuedInputStore queues, AgentEventOutboxStore outbox, SteerDeliveryStore deliveries, TaskLogStore logs, AppNoticeService notices,
-            RelatedPullRequests related, ObjectMapper mapper, Clock clock)
+            ObjectMapper mapper, Clock clock)
     {
         this.catalog = requireNonNull(catalog, "catalog is null");
         this.evidence = requireNonNull(evidence, "evidence is null");
@@ -136,7 +131,6 @@ public class CompanionTaskReader
         this.deliveries = requireNonNull(deliveries, "deliveries is null");
         this.logs = requireNonNull(logs, "logs is null");
         this.notices = requireNonNull(notices, "notices is null");
-        this.related = requireNonNull(related, "related is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
@@ -181,7 +175,6 @@ public class CompanionTaskReader
                 decisions.add(decision.orElseThrow());
             }
         }
-        List<RelatedPullRequest> relatedPullRequests = new ArrayList<>(task.interactive() ? relatedPullRequests(workspaceId, id) : ImmutableList.of());
         boolean truncated = !text(task.title(), 2000).equals(task.title()) || !text(task.repository().toString(), 1600).equals(task.repository().toString())
                 || original.map(OriginalRequest::truncated).orElse(false) || current.flatMap(CurrentTurn::request).map(CurrentRequest::truncated).orElse(false)
                 || result.map(Result::truncated).orElse(false) || current.map(CurrentTurn::planTruncated).orElse(false)
@@ -191,15 +184,12 @@ public class CompanionTaskReader
                     task.state().name(),
                     task.version(), task.interactive() || openReview, CompanionTaskInput.availability(task, openReview, active.isPresent(), !queued.isEmpty()),
                     task.updatedAt().toEpochMilli(), original, current, result, inputs, queueTruncated,
-                    subagents, subagentsTruncated, decisions, unavailable, truncated || queueTruncated || subagentsTruncated || unavailable, relatedPullRequests);
+                    subagents, subagentsTruncated, decisions, unavailable, truncated || queueTruncated || subagentsTruncated || unavailable);
             if (fits(mapper, detail)) {
                 return detail;
             }
             truncated = true;
-            if (!relatedPullRequests.isEmpty()) {
-                relatedPullRequests.removeLast();
-            }
-            else if (result.isPresent()) {
+            if (result.isPresent()) {
                 result = Optional.empty();
             }
             else if (original.isPresent()) {
@@ -251,32 +241,6 @@ public class CompanionTaskReader
         TaskId id = TaskId.valueOf(CompanionRequestContract.uuid(taskId));
         return tasks.find(id).filter(value -> value.workspaceId().filter(workspaceId::equals).isPresent())
                 .orElseThrow(() -> new CompanionReadUnavailable(HttpStatus.NOT_FOUND, "Task was not found in this workspace"));
-    }
-
-    /**
-     * The pull requests the Mac's task panel switcher lists, in its order, read from stored rows only. The list is a convenience; a read that
-     * fails leaves it out rather than the task.
-     */
-    private List<RelatedPullRequest> relatedPullRequests(String workspaceId, TaskId id)
-    {
-        try {
-            return related.list(workspaceId, id.toString()).stream().limit(30).map(CompanionTaskReader::relatedPullRequest).collect(toImmutableList());
-        }
-        catch (RuntimeException unavailable) {
-            return ImmutableList.of();
-        }
-    }
-
-    private static RelatedPullRequest relatedPullRequest(RelatedPullRequests.Item item)
-    {
-        Optional<LinkedPullRequest> pullRequest = item.pullRequest();
-        Optional<RelatedPullRequests.TaskRef> task = item.task().filter(ref -> identity(ref.taskId()) && identity(ref.workspaceId()));
-        String title = pullRequest.map(LinkedPullRequest::title).or(() -> task.map(RelatedPullRequests.TaskRef::title)).orElse("");
-        Optional<String> state = pullRequest.map(value -> value.state().toLowerCase(Locale.ROOT))
-                .map(value -> ImmutableSet.of("open", "closed", "merged").contains(value) ? value : "unknown");
-        return new RelatedPullRequest(item.relation().name(), text(item.repo(), 1600), pullRequest.map(LinkedPullRequest::number), text(title, 2000), state,
-                pullRequest.map(LinkedPullRequest::draft).orElse(false), task.map(RelatedPullRequests.TaskRef::taskId), task.map(RelatedPullRequests.TaskRef::workspaceId),
-                task.map(ref -> text(ref.state(), 32)));
     }
 
     private CurrentTurn currentTurn(AgentTurn turn, long now)

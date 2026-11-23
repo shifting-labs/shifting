@@ -22,6 +22,11 @@ import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnService;
 import com.bytequay.agent.core.ApprovalDecision;
 import com.bytequay.agent.core.ApprovalId;
+import com.bytequay.agent.core.InvalidAgentRequestException;
+import com.bytequay.agent.core.QueueAgentInputCommand;
+import com.bytequay.agent.core.QueuedAgentInput;
+import com.bytequay.agent.core.QueuedInputId;
+import com.bytequay.agent.core.QueuedInputNotFoundException;
 import com.bytequay.agent.core.ResolveApprovalCommand;
 import com.bytequay.agent.core.StartAgentTurnCommand;
 import com.bytequay.agent.core.SteerAgentTurnCommand;
@@ -44,9 +49,12 @@ import com.bytequay.app.companion.CompanionRequestContract.HomeAction;
 import com.bytequay.app.companion.CompanionRequestContract.OpenTask;
 import com.bytequay.app.companion.CompanionRequestContract.PullRequestTarget;
 import com.bytequay.app.companion.CompanionRequestContract.QuestionAnswer;
+import com.bytequay.app.companion.CompanionRequestContract.QueueTask;
+import com.bytequay.app.companion.CompanionRequestContract.RemoveQueued;
 import com.bytequay.app.companion.CompanionRequestContract.ReplyTarget;
 import com.bytequay.app.companion.CompanionRequestContract.ReplyToDecision;
 import com.bytequay.app.companion.CompanionRequestContract.Request;
+import com.bytequay.app.companion.CompanionRequestContract.SendQueuedNow;
 import com.bytequay.app.companion.CompanionRequestContract.ShareSignIn;
 import com.bytequay.app.companion.CompanionRequestContract.StartReview;
 import com.bytequay.app.companion.CompanionRequestContract.StartTask;
@@ -183,11 +191,48 @@ public class CompanionCommandExecutor
                 yield home.run(action, key, () -> authorize(request, accepted), words -> continueTask(request, accepted, words, key));
             }
             case OpenTask open -> {
-                checked(() -> catalog.watchedWorkspace(open.workspaceId()), "This workspace is no longer available");
-                AgentTask task = checked(() -> tasks.find(TaskId.valueOf(open.taskId())).orElseThrow(), "That task is no longer available");
-                require(task.workspaceId().filter(open.workspaceId()::equals).isPresent(), "That task belongs to another workspace");
+                owned(open.workspaceId(), open.taskId());
                 authorize(request, accepted);
                 yield done("Opened on the Mac", "openTask", open.taskId(), Optional.of(open.workspaceId()));
+            }
+            case QueueTask queue -> {
+                AgentTask task = owned(queue.workspaceId(), queue.taskId());
+                require(task.version() == queue.expectedTaskVersion(), "The task changed; refresh it before sending");
+                authorize(request, accepted);
+                QueuedAgentInput queued;
+                try {
+                    queued = turns.enqueue(new QueueAgentInputCommand(task.id(), queue.expectedTaskVersion(), queue.text(), ImmutableList.of(), key, Optional.empty(),
+                            Optional.empty()));
+                }
+                // Refused before anything was queued.
+                catch (AgentConflictException | InvalidAgentRequestException stale) {
+                    throw new Refused("The task cannot queue a message now; refresh its status");
+                }
+                yield done("Queued after this turn", "queued", queued.id().toString(), Optional.of(queue.workspaceId()));
+            }
+            case SendQueuedNow now -> {
+                AgentTask task = owned(now.workspaceId(), now.taskId());
+                AgentTurn turn = checked(() -> turns.get(TurnId.valueOf(now.turnId())), "That turn is no longer available");
+                require(turn.taskId().equals(task.id()), "That turn belongs to another task");
+                authorize(request, accepted);
+                try {
+                    turns.steerQueued(task.id(), turn.id(), QueuedInputId.valueOf(now.queuedInputId()));
+                }
+                catch (AgentConflictException | QueuedInputNotFoundException | AgentUnavailableException stale) {
+                    throw new Refused("That message already ran, or the turn ended");
+                }
+                yield done("Sent into the running turn", "turn", now.turnId(), Optional.of(now.workspaceId()));
+            }
+            case RemoveQueued remove -> {
+                AgentTask task = owned(remove.workspaceId(), remove.taskId());
+                authorize(request, accepted);
+                try {
+                    turns.removeQueued(task.id(), QueuedInputId.valueOf(remove.queuedInputId()));
+                }
+                catch (AgentConflictException | QueuedInputNotFoundException stale) {
+                    throw new Refused("That message already ran");
+                }
+                yield done("Removed from the queue", "queued", remove.queuedInputId(), Optional.of(remove.workspaceId()));
             }
             case ShareSignIn share -> {
                 authorize(request, accepted);
@@ -195,6 +240,15 @@ public class CompanionCommandExecutor
                         Optional.of(signIns.seal(share.publicKey(), share.provider(), request.requestId()))), false);
             }
         };
+    }
+
+    /** A task of the workspace the phone named, which this Mac still watches. */
+    private AgentTask owned(String workspaceId, String taskId)
+    {
+        checked(() -> catalog.watchedWorkspace(workspaceId), "This workspace is no longer available");
+        AgentTask task = checked(() -> tasks.find(TaskId.valueOf(taskId)).orElseThrow(), "That task is no longer available");
+        require(task.workspaceId().filter(workspaceId::equals).isPresent(), "That task belongs to another workspace");
+        return task;
     }
 
     private Outcome startTask(Request request, CompanionRequest accepted, StartTask input, String key)
@@ -453,12 +507,18 @@ public class CompanionCommandExecutor
             case ReplyToDecision value -> requireSource(CompanionSourceDeletion.Kind.TASK, value.taskId(), observedAt);
             // A Home card is read again from the Mac's current data, so a deleted source has no card to act on.
             case HomeAction ignored -> {}
-            case OpenTask value -> {
-                requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.workspaceId(), observedAt);
-                requireSource(CompanionSourceDeletion.Kind.TASK, value.taskId(), observedAt);
-            }
+            case OpenTask value -> requireTask(value.workspaceId(), value.taskId(), observedAt);
+            case QueueTask value -> requireTask(value.workspaceId(), value.taskId(), observedAt);
+            case SendQueuedNow value -> requireTask(value.workspaceId(), value.taskId(), observedAt);
+            case RemoveQueued value -> requireTask(value.workspaceId(), value.taskId(), observedAt);
             case ShareSignIn ignored -> {}
         }
+    }
+
+    private void requireTask(String workspaceId, String taskId, long observedAt)
+    {
+        requireSource(CompanionSourceDeletion.Kind.WORKSPACE, workspaceId, observedAt);
+        requireSource(CompanionSourceDeletion.Kind.TASK, taskId, observedAt);
     }
 
     private void requireSource(ExecutionTarget target, long createdAt)

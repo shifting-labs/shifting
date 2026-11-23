@@ -53,6 +53,14 @@ public class CompanionTaskController
         return turns.turns(workspaceId, taskId, before);
     }
 
+    @GetMapping("/{taskID}/turns/{turnID}/file")
+    public CompanionTaskTurnContract.TurnFile file(@PathVariable("workspaceID") String workspaceId, @PathVariable("taskID") String taskId,
+            @PathVariable("turnID") String turnId, @RequestParam("path") String path)
+    {
+        pairing.requirePaired();
+        return turns.file(workspaceId, taskId, turnId, path);
+    }
+
     @GetMapping("/{taskID}/turns/{turnID}/steps/{step}")
     public CompanionTaskTurnContract.StepDetail step(@PathVariable("workspaceID") String workspaceId, @PathVariable("taskID") String taskId,
             @PathVariable("turnID") String turnId, @PathVariable("step") long step)

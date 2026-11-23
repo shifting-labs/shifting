@@ -107,6 +107,21 @@ public final class CompanionTaskTurnContract
     }
 
     /**
+     * One file's diff over a turn, from the turn's snapshots of the task's files.
+     *
+     * @param lines its first diff lines, numbered in the file
+     * @param later diff lines after the last shown
+     */
+    public record TurnFile(int version, long generatedAt, @JsonProperty("workspaceID") String workspaceId, @JsonProperty("taskID") String taskId,
+            @JsonProperty("turnID") String turnId, String path, int added, int removed, List<Line> lines, int later)
+    {
+        public TurnFile
+        {
+            lines = ImmutableList.copyOf(lines);
+        }
+    }
+
+    /**
      * One line of a detail.
      *
      * @param kind out, err, add, del, ctx or hunk

@@ -34,6 +34,7 @@ import com.bytequay.app.companion.CompanionTaskTurnContract.Request;
 import com.bytequay.app.companion.CompanionTaskTurnContract.Step;
 import com.bytequay.app.companion.CompanionTaskTurnContract.StepDetail;
 import com.bytequay.app.companion.CompanionTaskTurnContract.Turn;
+import com.bytequay.app.companion.CompanionTaskTurnContract.TurnFile;
 import com.bytequay.app.companion.CompanionTaskTurnContract.Turns;
 import com.bytequay.app.process.SecretRedactor;
 import com.bytequay.core.domain.TurnSnapshot;
@@ -84,6 +85,7 @@ public class CompanionTaskTurnReader
     static final int MATCH_LINES = 8;
     static final int FETCH_LINES = 6;
     static final int LINE_CHARACTERS = 200;
+    static final int FILE_LINES = 400;
     // A turn's steps come from at most this many of its events; a details read looks further.
     private static final int TURN_EVENTS = 5_000;
     private static final int DETAIL_EVENTS = 20_000;
@@ -203,6 +205,34 @@ public class CompanionTaskTurnReader
                 cut.lines(), cut.numbered(), cut.earlier(), cut.later(), exitCode, row.durationMs(), row.added().or(() -> counts.map(Counts::added)),
                 row.removed().or(() -> counts.map(Counts::removed)), found.deniedAt(), rows, rowCount, retry.flatMap(CompanionTaskSteps.Retry::attempt),
                 retry.flatMap(CompanionTaskSteps.Retry::attempts), nextAt);
+    }
+
+    /** One file the turn changed, as View changes shows it: its diff over the turn, cut to fit. */
+    public TurnFile file(String workspaceId, String taskId, String turnId, String path)
+    {
+        AgentTask task = tasks.task(workspaceId, taskId);
+        TurnId id = TurnId.valueOf(CompanionRequestContract.uuid(turnId));
+        AgentTurn owner = turns.find(id).filter(turn -> turn.taskId().equals(task.id()))
+                .orElseThrow(() -> new CompanionReadUnavailable(HttpStatus.NOT_FOUND, "Turn was not found in this task"));
+        checkArgument(!path.isBlank() && !path.startsWith("/") && !ImmutableList.copyOf(path.split("/")).contains(".."), "Invalid file path");
+        // A finished turn names its files; while one runs, any file of its checkout compares with the turn's start.
+        TurnSnapshot frozen = snapshots.find(owner)
+                .filter(snapshot -> snapshot.endTree().isEmpty() || snapshot.files().stream().anyMatch(file -> file.path().equals(path)))
+                .orElseThrow(() -> new CompanionReadUnavailable(HttpStatus.NOT_FOUND, "The turn changed no such file"));
+        String diff = snapshots.diff(task, frozen, path)
+                .orElseThrow(() -> new CompanionReadUnavailable(HttpStatus.NOT_FOUND, "The turn's snapshot of its files is gone"));
+        Counts changed = frozen.files().stream().filter(file -> file.path().equals(path)).findFirst().map(file -> new Counts(file.added(), file.removed()))
+                .orElseGet(() -> counts(diff));
+        SecretRedactor redactor = SecretRedactor.fromEnvironment(System.getenv());
+        int shown = FILE_LINES;
+        while (true) {
+            Cut cut = diff(diff, redactor, shown);
+            TurnFile file = new TurnFile(1, clock.millis(), workspaceId, taskId, turnId, text(path, 1024), changed.added(), changed.removed(), cut.lines(), cut.later());
+            if (fits(mapper, file) || shown <= 1) {
+                return file;
+            }
+            shown /= 2;
+        }
     }
 
     private record Counts(int added, int removed) {}
@@ -477,11 +507,16 @@ public class CompanionTaskTurnReader
     /** A file's diff from its first hunk: up to 24 lines, each numbered in the file it belongs to. */
     private static Cut diff(String diff, SecretRedactor redactor)
     {
+        return diff(diff, redactor, DIFF_LINES);
+    }
+
+    private static Cut diff(String diff, SecretRedactor redactor, int count)
+    {
         List<String> body = diff.lines().dropWhile(line -> !line.startsWith("@@")).toList();
         List<Line> lines = new ArrayList<>();
         int oldLine = 0;
         int newLine = 0;
-        for (String line : body.subList(0, Math.min(DIFF_LINES, body.size()))) {
+        for (String line : body.subList(0, Math.min(count, body.size()))) {
             Matcher hunk = HUNK.matcher(line);
             if (hunk.matches()) {
                 oldLine = Integer.parseInt(hunk.group(1));
@@ -500,7 +535,7 @@ public class CompanionTaskTurnReader
                 newLine++;
             }
         }
-        return new Cut(lines, true, 0, Math.max(0, body.size() - DIFF_LINES));
+        return new Cut(lines, true, 0, Math.max(0, body.size() - count));
     }
 
     private static Line outputLine(String line)

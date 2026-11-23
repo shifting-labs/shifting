@@ -97,9 +97,13 @@ public final class CompanionRequestContract
             @JsonSubTypes.Type(value = ReplyToDecision.class, name = "replyToDecision"),
             @JsonSubTypes.Type(value = HomeAction.class, name = "homeAction"),
             @JsonSubTypes.Type(value = ShareSignIn.class, name = "shareSignIn"),
-            @JsonSubTypes.Type(value = OpenTask.class, name = "openTask")})
+            @JsonSubTypes.Type(value = OpenTask.class, name = "openTask"),
+            @JsonSubTypes.Type(value = QueueTask.class, name = "queueTask"),
+            @JsonSubTypes.Type(value = SendQueuedNow.class, name = "sendQueuedNow"),
+            @JsonSubTypes.Type(value = RemoveQueued.class, name = "removeQueued")})
     public sealed interface Operation
-            permits AssistantMessage, StartTask, StartWorkItem, ContinueTask, StartReview, Stop, Steer, ReplyToDecision, HomeAction, ShareSignIn, OpenTask {}
+            permits AssistantMessage, StartTask, StartWorkItem, ContinueTask, StartReview, Stop, Steer, ReplyToDecision, HomeAction, ShareSignIn, OpenTask, QueueTask,
+            SendQueuedNow, RemoveQueued {}
 
     public record AssistantMessage(@JsonProperty("conversationID") String conversationId, String text, AssistantContext context)
             implements Operation
@@ -158,6 +162,46 @@ public final class CompanionRequestContract
             taskId = uuid(taskId);
             checkArgument(expectedTaskVersion >= 0, "Invalid task version");
             CompanionRequestContract.text(text, 32 * 1024);
+        }
+    }
+
+    /** Queues words to run after the task's current turn, as the Mac's Run next does. */
+    public record QueueTask(@JsonProperty("workspaceID") String workspaceId, @JsonProperty("taskID") String taskId, long expectedTaskVersion, String text)
+            implements Operation
+    {
+        public QueueTask
+        {
+            identifier(workspaceId);
+            taskId = uuid(taskId);
+            checkArgument(expectedTaskVersion >= 0, "Invalid task version");
+            CompanionRequestContract.text(text, 32 * 1024);
+        }
+    }
+
+    /** Sends a queued input into the running turn now, as the Mac's Send now does. */
+    public record SendQueuedNow(@JsonProperty("workspaceID") String workspaceId, @JsonProperty("taskID") String taskId,
+            @JsonProperty("queuedInputID") String queuedInputId, @JsonProperty("turnID") String turnId)
+            implements Operation
+    {
+        public SendQueuedNow
+        {
+            identifier(workspaceId);
+            taskId = uuid(taskId);
+            queuedInputId = uuid(queuedInputId);
+            turnId = uuid(turnId);
+        }
+    }
+
+    /** Takes a queued input out of the task's queue before it runs. */
+    public record RemoveQueued(@JsonProperty("workspaceID") String workspaceId, @JsonProperty("taskID") String taskId,
+            @JsonProperty("queuedInputID") String queuedInputId)
+            implements Operation
+    {
+        public RemoveQueued
+        {
+            identifier(workspaceId);
+            taskId = uuid(taskId);
+            queuedInputId = uuid(queuedInputId);
         }
     }
 
