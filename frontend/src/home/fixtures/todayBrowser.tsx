@@ -415,6 +415,13 @@ async function reviewStartsFromItsPick(): Promise<void> {
     running = [reviewTask('RUNNING')];
     await reread();
     assert(card().classList.contains('is-working'), 'The running list takes over from the click');
+    flushSync(() => button(card(), 'Fold').click());
+    const folded = element<HTMLElement>(`.pick-row[data-pick="${ITEMS[0].ref}"]`, view.host, 'Fold leaves the working pick a line');
+    const plainRow = element<HTMLElement>(`.pick-row[data-pick="${ITEMS[1].ref}"]`, view.host, 'The other picks stay lines');
+    assert(cards(view.host).length === 0 && folded.classList.contains('is-working') && getComputedStyle(folded).backgroundColor !== getComputedStyle(plainRow).backgroundColor,
+      `A folded pick keeps its yellow while its review runs: ${folded.className}`);
+    show(view.host, ITEMS[0].ref);
+    await settle();
     button(card(), 'Open review').click();
     assert(window.location.hash.replace(/^#/, '') === workspaceReviewTaskRoute('ws1', 'review-34').replace(/^#/, ''), `Open review opens the running review: ${window.location.hash}`);
 

@@ -203,6 +203,8 @@
 .pick-row__title { overflow: hidden; font-size: 13.5px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
 .pick-row__sub { overflow: hidden; color: var(--fg-muted); font-size: 12.5px; line-height: 17px; text-overflow: ellipsis; white-space: nowrap; }
 .pick-row__age { color: var(--fg-dim); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* A folded pick keeps its card's yellow while work runs on it. */
+.pick-row.is-working:hover { filter: brightness(0.97); }
 
 /* The repository's avatar stands for the owner in a pick's key. */
 :is(.pick-number, .pick-row__sub) > .repo-avatar { margin-right: 4px; vertical-align: middle; }
@@ -292,12 +294,14 @@
 /* An explore pick is a step to the side: its card and tile are dashed. */
 .assistant-card.is-explore { border-style: dashed; }
 
-/* Work on the pick, such as its agent review, turns the card yellow until it ends; the pill says what runs. */
+/* Work on the pick, such as its agent review, turns the card yellow until it ends, and its line when folded; the pill says what runs. */
 .assistant-card.is-pick.is-working {
   border-color: light-dark(color-mix(in oklab, var(--assistant-gold) 70%, var(--assistant-line)), color-mix(in oklab, var(--assistant-gold) 50%, var(--assistant-line)));
-  /* A deeper yellow than the pale warning tint, so a working card stands out in light mode. */
-  background: light-dark(#fce98f, var(--bg-warning));
 }
+
+/* A deeper yellow than the pale warning tint, so working picks stand out in light mode. */
+.assistant-card.is-pick.is-working,
+.pick-row.is-working { background: light-dark(#fce98f, var(--bg-warning)); }
 
 /* In the list a footer strip reads as the next row, so the pick's actions sit on the card itself. */
 .assistant-card.is-pick > .assistant-actions { padding: 0 14px 12px; border-top: 0; background: none; }
@@ -331,6 +335,9 @@
 .pick-diff > .is-deleted { color: var(--fg-danger); }
 .pick-open:hover .pick-title,
 .pick-number:hover { text-decoration: underline; }
+
+/* Fold stays 20px so the kind line keeps its height. */
+.assistant-card.is-pick .assistant-card__side > .card-iconbtn { width: 20px; height: 20px; margin-right: -3px; }
 
 .pick-open:focus-visible,
 .pick-number:focus-visible {

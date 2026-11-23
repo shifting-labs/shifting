@@ -13,12 +13,14 @@
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import {
-  AlarmClock, ArrowUpRight, Check, CircleCheck, CircleHelp, CirclePause, Compass, CornerDownRight, Eye, GitMerge, GitPullRequestArrow, Info, Lightbulb,
+  AlarmClock, ArrowUpRight, Check, ChevronUp, CircleCheck, CircleHelp, CirclePause, Compass, CornerDownRight, Eye, GitMerge, GitPullRequestArrow, Info, Lightbulb,
   LoaderCircle, MessageSquareReply, Play, RefreshCw, ThumbsDown, TriangleAlert, Undo2, UserRoundCheck, type LucideIcon,
 } from 'lucide-react';
 import { useRunningTasks } from '../agents/RunningTasks';
+import type { RunningTask } from '../agents/runningTaskModel';
 import { StoryButton, storyOf } from '../artifacts/StoryButton';
 import { ActionRow, ContextDrawer, StatePill, SubjectIcon, type Tone } from '../assistant/Cards';
+import { IconButton } from '../cards/Card';
 import { zoomReference } from '../githubReference';
 import { errorMessage } from '../errorMessage';
 import type { AgentReviewDto } from '../pulls/agent-review/contracts';
@@ -64,6 +66,13 @@ async function reviewPull(workspaceId: string, repo: string, number: number): Pr
 }
 
 const reviewTarget = (workspaceId: string, id: string): AgendaTargetDto => ({ kind: 'REVIEW', workspaceId, repo: null, number: null, id, connectionId: null, cloudId: null });
+
+/** The agent work running or waiting on a pick's pull request, such as its review. */
+function pullTask(tasks: RunningTask[], { kind, repo, number }: AgendaTargetDto): RunningTask | undefined {
+  return kind === 'PULL' && repo !== null && number !== null
+    ? tasks.find(each => (each.status === 'RUNNING' || each.status === 'WAITING') && each.pullRequestNumber === number && each.repository.toLowerCase() === repo.toLowerCase())
+    : undefined;
+}
 
 /** From this window width a Home's Today sits in its own column on the right; below it, Today joins the main column. */
 const WIDE_QUERY = '(min-width: 1440px)';
@@ -118,7 +127,10 @@ export default function TodayList({ today, scope, onOpen = openTarget, variant =
   const [sheet, setSheet] = useState(false);
   // The pick the user opened; once it is handled, the first one still open takes its place.
   const [current, setCurrent] = useState<string | null>(null);
+  // Folding the card leaves every open pick a line until one is opened again.
+  const [folded, setFolded] = useState(false);
   const [focused, setFocused] = useState<string | null>(null);
+  const tasks = useRunningTasks();
   useEffect(() => {
     if (focused === null) return;
     document.querySelector(`[data-pick="${CSS.escape(focused)}"]`)?.scrollIntoView({ block: 'nearest' });
@@ -139,9 +151,10 @@ export default function TodayList({ today, scope, onOpen = openTarget, variant =
   const now = Date.now();
   const stretch = stretchOf(items, now);
   const next = items.find(item => item.status === 'open');
-  const shown = items.find(item => item.status === 'open' && item.ref === current) ?? next;
+  const shown = folded ? undefined : items.find(item => item.status === 'open' && item.ref === current) ?? next;
   const itemKey = (item: AgendaItemDto) => shortKey(pickKey(item.target, scope, item.where));
-  const point = (ref: string) => { setCurrent(ref); setFocused(ref); };
+  const show = (ref: string) => { setCurrent(ref); setFolded(false); };
+  const point = (ref: string) => { show(ref); setFocused(ref); };
 
   return (
     <section className={`today today--${scope}${variant === 'card' ? ' today--card' : ''}`} aria-label="Today">
@@ -172,8 +185,9 @@ export default function TodayList({ today, scope, onOpen = openTarget, variant =
             <div key={item.ref} role="listitem" className="today-picks__item">
               {item === shown
                 ? <PickCard item={item} scope={scope} now={now} after={after} focused={focused === item.ref} onOpen={onOpen} onMark={mark} onStart={start}
-                  onGotIt={gotIt} read={agenda.reads[item.ref]} lesson={keptIn(agenda, item)} />
-                : item.status === 'open' ? <PickRow item={item} scope={scope} now={now} read={agenda.reads[item.ref]} onFocus={() => setCurrent(item.ref)} />
+                  onGotIt={gotIt} onFold={() => setFolded(true)} read={agenda.reads[item.ref]} lesson={keptIn(agenda, item)} />
+                : item.status === 'open' ? <PickRow item={item} scope={scope} now={now} read={agenda.reads[item.ref]} working={pullTask(tasks, item.target) !== undefined}
+                  onFocus={() => show(item.ref)} />
                 : showsAsCard(item, now) && item.finish !== null
                   ? <DoneCard item={item} finish={item.finish} keyText={pickKey(item.target, scope, item.where)} onLesson={reload}
                     lesson={agenda.lesson !== null && agenda.lesson.subject === subjectOf(item) ? agenda.lesson : undefined}
@@ -204,7 +218,7 @@ export function keptIn(agenda: AgendaDto, item: AgendaItemDto): KeptLessonDto | 
   return item.area === null ? undefined : agenda.lessons[item.area];
 }
 
-export function PickCard({ item, scope, now, after, label, lesson, read, focused, onOpen, onMark, onStart, onGotIt }: {
+export function PickCard({ item, scope, now, after, label, lesson, read, focused, onOpen, onMark, onStart, onGotIt, onFold }: {
   item: AgendaItemDto;
   scope: TodayScope;
   now: number;
@@ -223,6 +237,8 @@ export function PickCard({ item, scope, now, after, label, lesson, read, focused
   onStart: TodayAgenda['start'];
   /** Clears the pick as seen; asks only. */
   onGotIt?: TodayAgenda['gotIt'];
+  /** Folds the card to a line, as the other open picks show. */
+  onFold?: () => void;
 }) {
   const [starting, setStarting] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -238,9 +254,7 @@ export function PickCard({ item, scope, now, after, label, lesson, read, focused
   // Review starts the agent review where the pull request's workspace can run one; elsewhere it opens the pull request.
   const reviews = (item.action === 'review' || item.action === 're_review') && item.target.kind === 'PULL' && repo !== null && number !== null && workspaceId !== null;
   // Work on the pull request, such as its agent review, turns the card amber until it ends.
-  const task = item.target.kind === 'PULL' && repo !== null && number !== null
-    ? tasks.find(each => (each.status === 'RUNNING' || each.status === 'WAITING') && each.pullRequestNumber === number && each.repository.toLowerCase() === repo.toLowerCase())
-    : undefined;
+  const task = pullTask(tasks, item.target);
   // Once the running list shows the started review at work, the list leads; a review it never shows, such as one that failed at once, lets go
   // after half a minute.
   const listed = started !== null && task?.kind === 'REVIEW' && task.targetId === started;
@@ -320,6 +334,7 @@ export function PickCard({ item, scope, now, after, label, lesson, read, focused
               {meta !== '' && <span>{meta}</span>}
               {item.target.kind === 'PULL' && repo !== null && number !== null
                 && <PullDiff repo={repo} number={number} workspaceId={workspaceId ?? undefined} accountId={item.target.accountId ?? undefined} />}
+              {onFold !== undefined && <IconButton label="Fold" title="Fold to a line; it keeps its place" onClick={onFold}><ChevronUp size={15} aria-hidden="true" /></IconButton>}
             </span>
           </div>
           <button type="button" className="pick-open" title={item.title} onClick={open}><span className="assistant-card__verdict pick-title">{item.title}</span></button>
@@ -396,13 +411,23 @@ function PickKey({ target, text }: { target: AgendaTargetDto; text: string }) {
   </>;
 }
 
-/** An open pick that is not the one shown: a line with its title, kind and why, and how long it has waited; a click opens it. */
-function PickRow({ item, scope, now, read, onFocus }: { item: AgendaItemDto; scope: TodayScope; now: number; read?: EventReadDto; onFocus: () => void }) {
+/**
+ * An open pick that is not the one shown: a line with its title, kind and why, and how long it has waited; a click opens it. Work on it keeps
+ * the card's yellow.
+ */
+function PickRow({ item, scope, now, read, working, onFocus }: {
+  item: AgendaItemDto;
+  scope: TodayScope;
+  now: number;
+  read?: EventReadDto;
+  working: boolean;
+  onFocus: () => void;
+}) {
   const key = pickKey(item.target, scope, item.where);
   const why = read?.why ?? item.why;
   const waited = item.reason === 'asked' && item.at !== null ? waitedText(item.at, now) : null;
   return (
-    <button type="button" className="pick-row" data-pick={item.ref} title={item.title} onClick={onFocus}>
+    <button type="button" className={`pick-row${working ? ' is-working' : ''}`} data-pick={item.ref} title={item.title} onClick={onFocus}>
       <span className="pick-row__main">
         <span className="pick-row__title">{item.title}</span>
         <span className="pick-row__sub">{pickKind(item).text} · <PickKey target={item.target} text={key} />{why === '' ? '' : ` · ${why}`}</span>

@@ -124,6 +124,7 @@ describe('the Today section', () => {
     expect(html).toContain('class="pick-open" title="Review pr:owner/repository#31377"');
     // The repository's avatar stands for the owner.
     expect(html).toMatch(/class="pick-number"[^>]*><span class="repo-avatar"[^>]*aria-label="owner\/repository"[^>]*>O<\/span>repository#31377<\/button>/);
+    expect(html).toContain('aria-label="Fold"');
     expect(html).toContain('riley pushed 3 commits since your review');
     expect(html).toContain('Re-review</button>');
     expect(html).toContain('Tomorrow</button>');
