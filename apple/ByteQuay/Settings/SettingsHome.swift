@@ -16,7 +16,30 @@ import SwiftUI
 
 /// The Settings pages a row opens.
 enum SettingsRoute: Hashable {
-  case mac(UUID), pair, account(HostingAccount.Provider), notifications, voice, recent, icloud, requests
+  case mac(UUID), pair, account(HostingAccount.Provider), notifications, appearance, voice, recent, icloud, requests
+}
+
+/// Light or dark for this iPhone's app, or the iPhone's own setting. Kept on this iPhone only.
+enum Appearance: String, CaseIterable {
+  case automatic, light, dark
+
+  static let key = "appearance"
+
+  var scheme: ColorScheme? {
+    switch self {
+    case .automatic: nil
+    case .light: .light
+    case .dark: .dark
+    }
+  }
+
+  var title: String {
+    switch self {
+    case .automatic: String(localized: "Automatic")
+    case .light: String(localized: "Light")
+    case .dark: String(localized: "Dark")
+    }
+  }
 }
 
 /// Settings: the Macs, this iPhone's accounts and preferences, iCloud, and About.
@@ -26,6 +49,7 @@ struct SettingsHome: View {
   @Environment(CloudConnectionService.self) private var connection
   @Environment(Shell.self) private var shell
   @AppStorage(Talk.delayKey) private var delay = 3
+  @AppStorage(Appearance.key) private var appearance = Appearance.automatic
   @State private var notificationsOn = true
 
   var body: some View {
@@ -86,6 +110,12 @@ struct SettingsHome: View {
               IconTile(icon: "bell", color: BQ.color(0xCF222E, 0xCF222E))
             }
           }
+          link(.appearance) {
+            GroupedRow(title: String(localized: "Appearance"), value: appearance.title, chevron: true) {
+              IconTile(icon: appearance == .dark ? "moon" : "sun", color: BQ.color(0x57606A, 0x57606A))
+            }
+          }
+          .accessibilityIdentifier("settingsAppearance")
           link(.voice) {
             GroupedRow(title: String(localized: "Voice"), value: delay > 0 ? String(localized: "Sends after \(delay) s") : String(localized: "Review before sending"), chevron: true) {
               IconTile(icon: "audio-lines", color: BQ.color(0xBC4C00, 0xBC4C00))
@@ -155,6 +185,7 @@ struct SettingsHome: View {
     case .pair: PairPage()
     case let .account(provider): AccountPage(provider: provider)
     case .notifications: NotificationsPage()
+    case .appearance: AppearancePage()
     case .voice: VoiceSettings()
     case .recent: RecentHistoryPage()
     case .icloud: CloudPage()
@@ -519,6 +550,29 @@ private struct NotificationsPage: View {
       Task { await sync.setAlertKinds(saved) }
     })) { Text(title).bqFont(17, 22).foregroundStyle(BQ.fg) }
       .tint(BQ.switchOn).padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 52).rowSeparator()
+  }
+}
+
+/// Appearance: Automatic follows the iPhone; Light or Dark keeps the app in that look.
+private struct AppearancePage: View {
+  @AppStorage(Appearance.key) private var appearance = Appearance.automatic
+
+  var body: some View {
+    SettingsPage(title: String(localized: "Appearance")) {
+      GroupedSection {
+        ForEach(Appearance.allCases, id: \.self) { choice in
+          Button { appearance = choice } label: {
+            GroupedRow(title: choice.title) { EmptyView() } trailing: {
+              if appearance == choice {
+                DesignIcon("check", size: 19).foregroundStyle(BQ.brandText)
+              }
+            }
+          }
+          .buttonStyle(.plain)
+          .accessibilityAddTraits(appearance == choice ? .isSelected : [])
+        }
+      }
+    }
   }
 }
 

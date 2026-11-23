@@ -17,6 +17,7 @@ import SwiftUI
 @main
 struct ByteQuayApp: App {
   @UIApplicationDelegateAdaptor(CompanionAppDelegate.self) private var delegate
+  @AppStorage(Appearance.key) private var appearance = Appearance.automatic
 
   var body: some Scene {
     WindowGroup {
@@ -33,8 +34,8 @@ struct ByteQuayApp: App {
       .environment(delegate.connection)
       .tint(BQ.brand)
       .foregroundStyle(BQ.fg)
+      .preferredColorScheme(scheme)
       #if DEBUG
-        .preferredColorScheme(ProcessInfo.processInfo.arguments.contains("--ui-dark") ? .dark : delegate.assistantFixture.map { $0.isDark ? .dark : .light })
         .task { await delegate.assistantFixture?.prepare() }
       #endif
         .onChange(of: delegate.store.isPreview) { _, preview in
@@ -44,5 +45,19 @@ struct ByteQuayApp: App {
           }
         }
     }
+  }
+
+  /// This iPhone's Appearance choice; in debug builds a UI test's `--ui-dark` or an Assistant fixture's look wins, so design
+  /// captures don't depend on it.
+  private var scheme: ColorScheme? {
+    #if DEBUG
+      if ProcessInfo.processInfo.arguments.contains("--ui-dark") {
+        return .dark
+      }
+      if let fixture = delegate.assistantFixture {
+        return fixture.isDark ? .dark : .light
+      }
+    #endif
+    return appearance.scheme
   }
 }
