@@ -152,7 +152,7 @@ function CherryPickTask({ execution, onChange, error, onBack, headerAction, onOp
     });
   };
   const decide = (approvalId: string, decision: AgentApprovalDecision, answers?: Record<string, string>): void => {
-    void window.bridge.resolveAgentApproval(approvalId, decision, undefined, answers)
+    void window.bridge.resolveAgentApproval(approvalId, decision, answers)
       .then(() => approvals.refresh(), failure => setNotice(errorMessage(failure)));
   };
 

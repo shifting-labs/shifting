@@ -27,7 +27,6 @@ import com.bytequay.agent.core.ApprovalId;
 import com.bytequay.agent.core.ApprovalNotFoundException;
 import com.bytequay.agent.core.ApprovalRequest;
 import com.bytequay.agent.core.EventId;
-import com.bytequay.agent.core.InvalidAgentRequestException;
 import com.bytequay.agent.core.ResolveApprovalCommand;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
@@ -215,9 +214,6 @@ public final class DefaultAgentApprovalService
     public ApprovalDecision resolve(ResolveApprovalCommand command)
     {
         requireNonNull(command, "command is null");
-        if (command.scopedPermission().isPresent()) {
-            throw new InvalidAgentRequestException("Scoped approval is not offered");
-        }
         AgentApproval discovered = requireApproval(command.approvalId());
         PreparedResolution resolution;
         synchronized (runtimeRegistry.taskLock(discovered.request().taskId())) {

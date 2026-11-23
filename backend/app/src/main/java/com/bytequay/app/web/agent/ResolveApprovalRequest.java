@@ -19,7 +19,6 @@ import java.util.Map;
 
 public record ResolveApprovalRequest(
         ApprovalDecision.Decision decision,
-        String scopedPermission,
         Boolean forTask,
         /** What the user answered a question tool with, keyed by question. */
         Map<String, String> answers) {}

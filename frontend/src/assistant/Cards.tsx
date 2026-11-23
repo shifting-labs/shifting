@@ -521,7 +521,7 @@ export function ApprovalCard({ notice, focused, conversation, onAnswered, onOpen
     setError(null);
     setAnswering(true);
     const resolved = reviewId === null
-      ? window.bridge.resolveAgentApproval(id, decision, undefined, answers)
+      ? window.bridge.resolveAgentApproval(id, decision, answers)
       : window.bridge.resolveAgentReviewApproval(reviewId, id, decision, answers);
     // The answer stands whether or not its receipt is kept, so a lost receipt never brings the card back.
     void resolved.then(() => window.bridge.recordAssistantAnswer(conversation, id).catch((): void => undefined)).then(onAnswered)

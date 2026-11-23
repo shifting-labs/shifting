@@ -84,8 +84,7 @@ async function install(value: CherryPickExecution, run: CiAutofixRunDto): Promis
     resolveAgentApproval: async (approvalId: string, decision: AgentApprovalDecision): Promise<AgentApprovalDto> => {
       calls.decisions.push([approvalId, decision]);
       approvals = [];
-      return { approvalId, decision: decision === 'ALLOW_FOR_TASK' ? 'ALLOW' : decision, forTask: false,
-        scopedPermission: null, resolvedAt: '2026-01-01T12:02:00Z', timedOut: false };
+      return { approvalId, decision: decision === 'ALLOW_FOR_TASK' ? 'ALLOW' : decision, forTask: false, resolvedAt: '2026-01-01T12:02:00Z', timedOut: false };
     },
     approveCherryPickSquash: async (executionId: string, head: string) => { calls.squash.push([executionId, head]); return value; },
     cancelCherryPickExecution: async () => { calls.cancels++; return { ...value, status: 'FINISHED', finishReason: 'CANCELLED' }; },

@@ -103,7 +103,7 @@ final class AssistantApprovals
         ApprovalId id = approvalId(ref).orElseThrow();
         boolean allow = decision.equals("allow_once");
         ApprovalDecision decided = approvalService.resolve(new ResolveApprovalCommand(id, allow ? ApprovalDecision.Decision.ALLOW : ApprovalDecision.Decision.DENY,
-                Optional.empty(), false, ImmutableMap.of()));
+                false, ImmutableMap.of()));
         return resolved(id, allow ? "Allowed once · " : "Denied · ", decided, Optional.empty());
     }
 
@@ -117,7 +117,7 @@ final class AssistantApprovals
             String chosen = answer.getValue().asText("").strip();
             answers.put(question, option(offered.get(question), chosen).orElse(chosen));
         }
-        ApprovalDecision decided = approvalService.resolve(new ResolveApprovalCommand(id, ApprovalDecision.Decision.ALLOW, Optional.empty(), false, answers));
+        ApprovalDecision decided = approvalService.resolve(new ResolveApprovalCommand(id, ApprovalDecision.Decision.ALLOW, false, answers));
         // What the task was sent, beside the words it was taken from.
         String sent = answers.entrySet().stream().map(answer -> clip(answer.getKey(), 60) + " → " + answer.getValue()).collect(joining(" · "));
         return resolved(id, "Answered · ", decided, Optional.of(clip(sent, REASON)));

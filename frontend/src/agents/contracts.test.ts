@@ -269,7 +269,6 @@ describe('agent contract parsing', () => {
     expect(() => parseAgentApproval({
       approvalId: 'a-1',
       decision: 'ESCALATE',
-      scopedPermission: null,
       resolvedAt: '2026-08-20T10:00:00Z',
       timedOut: false,
     })).toThrow(/decision/);

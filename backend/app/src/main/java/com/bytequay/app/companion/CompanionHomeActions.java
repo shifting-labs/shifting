@@ -333,7 +333,7 @@ public class CompanionHomeActions
         authorize.run();
         require(clock.millis() < approval.request().expiresAt().toEpochMilli(), "This decision expired before its answer was accepted");
         decisions.resolve(new ResolveApprovalCommand(approval.request().id(), decide.allow() ? ApprovalDecision.Decision.ALLOW : ApprovalDecision.Decision.DENY,
-                Optional.empty(), decide.forTask(), answers));
+                decide.forTask(), answers));
     }
 
     /** Writes on the pull request as its page's own control does, from its head as read again now. */

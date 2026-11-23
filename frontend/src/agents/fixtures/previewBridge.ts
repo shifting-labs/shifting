@@ -399,13 +399,12 @@ export function createPreviewBridge(
       turnState = 'CANCELLED';
       return previewTurn(FIXTURE_EVENTS[0].taskId, turnState);
     },
-    resolveAgentApproval: async (approvalId, decision, scopedPermission) => {
-      record('resolveAgentApproval', approvalId, decision, scopedPermission);
+    resolveAgentApproval: async (approvalId, decision) => {
+      record('resolveAgentApproval', approvalId, decision);
       return {
         approvalId,
         decision: decision === 'ALLOW_FOR_TASK' ? 'ALLOW' : decision,
         forTask: decision === 'ALLOW_FOR_TASK',
-        scopedPermission: scopedPermission ?? null,
         resolvedAt: '2026-08-20T10:00:05Z',
         timedOut: false,
       };

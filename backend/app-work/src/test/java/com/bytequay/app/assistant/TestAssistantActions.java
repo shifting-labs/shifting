@@ -227,7 +227,7 @@ class TestAssistantActions
 
         ArgumentCaptor<ResolveApprovalCommand> resolved = ArgumentCaptor.forClass(ResolveApprovalCommand.class);
         verify(approvalService).resolve(resolved.capture());
-        assertThat(resolved.getValue()).isEqualTo(new ResolveApprovalCommand(APPROVAL, ApprovalDecision.Decision.ALLOW, Optional.empty(), false, ImmutableMap.of()));
+        assertThat(resolved.getValue()).isEqualTo(new ResolveApprovalCommand(APPROVAL, ApprovalDecision.Decision.ALLOW, false, ImmutableMap.of()));
         AssistantItem receipt = receipts.getLast();
         assertThat(receipt.kind()).isEqualTo(AssistantItem.Kind.RECEIPT);
         assertThat(receipt.receipt().orElseThrow()).isEqualTo(AssistantReceipt.done(AssistantReceipt.Operation.ANSWER_APPROVAL,
@@ -293,7 +293,7 @@ class TestAssistantActions
         act(message("Please reject this command.", ImmutableList.of(CARD)),
                 "{\"op\":\"answer_approval\",\"approval\":\"" + CARD + "\",\"decision\":\"deny\",\"words\":\"reject this command\"}");
 
-        verify(approvalService).resolve(new ResolveApprovalCommand(APPROVAL, ApprovalDecision.Decision.DENY, Optional.empty(), false, ImmutableMap.of()));
+        verify(approvalService).resolve(new ResolveApprovalCommand(APPROVAL, ApprovalDecision.Decision.DENY, false, ImmutableMap.of()));
     }
 
     @Test
@@ -358,14 +358,14 @@ class TestAssistantActions
         assertThat(receipts.getLast().text()).isEqualTo("Answered · Retry Iceberg commit on conflict");
         assertThat(receipts.getLast().receipt().orElseThrow().detail()).contains("Where should the snapshot id appear? → Hidden column");
         assertThat(receipts.getLast().receipt().orElseThrow().words()).contains("hidden column");
-        verify(approvalService).resolve(new ResolveApprovalCommand(APPROVAL, ApprovalDecision.Decision.ALLOW, Optional.empty(), false,
+        verify(approvalService).resolve(new ResolveApprovalCommand(APPROVAL, ApprovalDecision.Decision.ALLOW, false,
                 ImmutableMap.of("Where should the snapshot id appear?", "Hidden column")));
 
         card(ProviderApprovalRequest.Kind.TOOL, ImmutableList.of("AskUserQuestion"), QUESTION_INPUT, false);
         act(message("put it in the manifest list", ImmutableList.of(CARD)),
                 "{\"op\":\"answer_question\",\"approval\":\"" + CARD + "\",\"answers\":{\"Where should the snapshot id appear?\":\"in the manifest list\"},"
                         + "\"words\":\"manifest list\"}");
-        verify(approvalService).resolve(new ResolveApprovalCommand(APPROVAL, ApprovalDecision.Decision.ALLOW, Optional.empty(), false,
+        verify(approvalService).resolve(new ResolveApprovalCommand(APPROVAL, ApprovalDecision.Decision.ALLOW, false,
                 ImmutableMap.of("Where should the snapshot id appear?", "in the manifest list")));
 
         card(ProviderApprovalRequest.Kind.TOOL, ImmutableList.of("AskUserQuestion"), QUESTION_INPUT, false);

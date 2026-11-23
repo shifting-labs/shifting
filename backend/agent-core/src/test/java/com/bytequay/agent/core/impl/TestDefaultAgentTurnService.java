@@ -3527,7 +3527,7 @@ class TestDefaultAgentTurnService
         assertThat(stores.listPending(running.id())).isEmpty();
         CompletableFuture<Decision> next = driver.requestApproval(statusApproval(), Duration.ofMinutes(1)).toCompletableFuture();
         ApprovalId approvalId = stores.listPending(running.id()).getFirst().request().id();
-        durableApprovals.resolve(new ResolveApprovalCommand(approvalId, ApprovalDecision.Decision.DENY, Optional.empty(), false, ImmutableMap.of()));
+        durableApprovals.resolve(new ResolveApprovalCommand(approvalId, ApprovalDecision.Decision.DENY, false, ImmutableMap.of()));
         assertThat(next.join()).isEqualTo(Decision.DENY);
         driver.complete("Denied action was skipped");
     }
@@ -3553,7 +3553,7 @@ class TestDefaultAgentTurnService
         CompletableFuture<Decision> current = driver.openedContexts().getLast().options().approvals()
                 .decide(statusApproval()).toCompletableFuture();
         ApprovalId approvalId = stores.listPending(next.id()).getFirst().request().id();
-        durableApprovals.resolve(new ResolveApprovalCommand(approvalId, ApprovalDecision.Decision.DENY, Optional.empty(), false, ImmutableMap.of()));
+        durableApprovals.resolve(new ResolveApprovalCommand(approvalId, ApprovalDecision.Decision.DENY, false, ImmutableMap.of()));
         assertThat(current.join()).isEqualTo(Decision.DENY);
         driver.complete("Current request finished");
     }

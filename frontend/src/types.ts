@@ -1062,7 +1062,6 @@ export type AgentApprovalDecision = 'ALLOW' | 'ALLOW_FOR_TASK' | 'DENY';
 export type AgentApprovalDto = {
   approvalId: string;
   decision: 'ALLOW' | 'DENY';
-  scopedPermission: string | null;
   /** Whether the allow also answers the task's later commands with the same leading words. */
   forTask: boolean;
   resolvedAt: string;
@@ -2661,7 +2660,6 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   resolveAgentApproval: (
     approvalId: string,
     decision: AgentApprovalDecision,
-    scopedPermission?: string,
     /** A question tool's answers, keyed by the question Claude asked. */
     answers?: Record<string, string>,
   ) => Promise<AgentApprovalDto>;

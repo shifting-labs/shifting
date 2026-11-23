@@ -29,7 +29,6 @@ import com.bytequay.agent.core.ApprovalDecision;
 import com.bytequay.agent.core.ApprovalId;
 import com.bytequay.agent.core.ApprovalRequest;
 import com.bytequay.agent.core.EventId;
-import com.bytequay.agent.core.InvalidAgentRequestException;
 import com.bytequay.agent.core.LogMark;
 import com.bytequay.agent.core.ResolveApprovalCommand;
 import com.bytequay.agent.core.TaskId;
@@ -181,7 +180,7 @@ class TestDefaultAgentApprovalService
 
         ApprovalRequest denied = networkRequest();
         service.request(denied, Duration.ofMinutes(1));
-        service.resolve(new ResolveApprovalCommand(denied.id(), ApprovalDecision.Decision.DENY, Optional.empty(), false, ImmutableMap.of()));
+        service.resolve(new ResolveApprovalCommand(denied.id(), ApprovalDecision.Decision.DENY, false, ImmutableMap.of()));
         assertThat(service.allowUnder(denied.id(), grant)).isEmpty();
         assertThat(stores.find(denied.id()).orElseThrow().decision().orElseThrow().decision()).isEqualTo(ApprovalDecision.Decision.DENY);
     }
@@ -228,7 +227,7 @@ class TestDefaultAgentApprovalService
         CompletableFuture<ApprovalDecision> future = service.request(request, Duration.ofMinutes(1))
                 .toCompletableFuture();
         assertThat(stores.find(request.id())).contains(AgentApproval.pending(request));
-        ResolveApprovalCommand command = new ResolveApprovalCommand(request.id(), ApprovalDecision.Decision.ALLOW, Optional.empty(), false, ImmutableMap.of());
+        ResolveApprovalCommand command = new ResolveApprovalCommand(request.id(), ApprovalDecision.Decision.ALLOW, false, ImmutableMap.of());
 
         ApprovalDecision decision = service.resolve(command);
 
@@ -256,7 +255,7 @@ class TestDefaultAgentApprovalService
                     assertThat(resolution.approvalId()).isEqualTo(request.id().toString());
                     assertThat(resolution.outcome()).isEqualTo(AgentEventPayload.ApprovalOutcome.ALLOWED);
                 });
-        assertThatThrownBy(() -> service.resolve(new ResolveApprovalCommand(request.id(), ApprovalDecision.Decision.DENY, Optional.empty(), false, ImmutableMap.of())))
+        assertThatThrownBy(() -> service.resolve(new ResolveApprovalCommand(request.id(), ApprovalDecision.Decision.DENY, false, ImmutableMap.of())))
                 .isInstanceOf(AgentConflictException.class);
     }
 
@@ -274,13 +273,13 @@ class TestDefaultAgentApprovalService
         assertThat(service.listPending(other.turnId())).containsExactly(other);
         assertThat(service.listPending(TurnId.random())).isEmpty();
 
-        service.resolve(new ResolveApprovalCommand(first.id(), ApprovalDecision.Decision.DENY, Optional.empty(), false, ImmutableMap.of()));
+        service.resolve(new ResolveApprovalCommand(first.id(), ApprovalDecision.Decision.DENY, false, ImmutableMap.of()));
 
         assertThat(service.listPending(first.turnId())).containsExactly(second);
         assertThat(stores.find(first.id()).orElseThrow().decision()).isPresent();
         assertThat(service.listPending(other.turnId())).containsExactly(other);
 
-        service.resolve(new ResolveApprovalCommand(second.id(), ApprovalDecision.Decision.DENY, Optional.empty(), false, ImmutableMap.of()));
+        service.resolve(new ResolveApprovalCommand(second.id(), ApprovalDecision.Decision.DENY, false, ImmutableMap.of()));
         assertThat(service.listPending(first.turnId())).isEmpty();
     }
 
@@ -332,7 +331,7 @@ class TestDefaultAgentApprovalService
                 AgentEventPayload.ApprovalResolved.class,
                 resolution -> assertThat(resolution.outcome())
                         .isEqualTo(AgentEventPayload.ApprovalOutcome.EXPIRED));
-        assertThatThrownBy(() -> service.resolve(new ResolveApprovalCommand(request.id(), ApprovalDecision.Decision.ALLOW, Optional.empty(), false, ImmutableMap.of())))
+        assertThatThrownBy(() -> service.resolve(new ResolveApprovalCommand(request.id(), ApprovalDecision.Decision.ALLOW, false, ImmutableMap.of())))
                 .isInstanceOf(AgentConflictException.class);
     }
 
@@ -360,11 +359,11 @@ class TestDefaultAgentApprovalService
                 AgentEventPayload.ApprovalRequested.class,
                 approval -> assertThat(approval.availableDecisions())
                         .containsExactly(AgentEventPayload.ApprovalOption.DENY));
-        assertThatThrownBy(() -> service.resolve(new ResolveApprovalCommand(request.id(), ApprovalDecision.Decision.ALLOW, Optional.empty(), false, ImmutableMap.of())))
+        assertThatThrownBy(() -> service.resolve(new ResolveApprovalCommand(request.id(), ApprovalDecision.Decision.ALLOW, false, ImmutableMap.of())))
                 .isInstanceOf(AgentConflictException.class)
                 .hasMessageContaining("not offered");
 
-        assertThat(service.resolve(new ResolveApprovalCommand(request.id(), ApprovalDecision.Decision.DENY, Optional.empty(), false, ImmutableMap.of())).decision())
+        assertThat(service.resolve(new ResolveApprovalCommand(request.id(), ApprovalDecision.Decision.DENY, false, ImmutableMap.of())).decision())
                 .isEqualTo(ApprovalDecision.Decision.DENY);
     }
 
@@ -381,7 +380,7 @@ class TestDefaultAgentApprovalService
                         AgentEventPayload.ApprovalOption.ALLOW_FOR_TASK,
                         AgentEventPayload.ApprovalOption.DENY));
 
-        ApprovalDecision decision = service.resolve(new ResolveApprovalCommand(first.id(), ApprovalDecision.Decision.ALLOW, Optional.empty(), true, ImmutableMap.of()));
+        ApprovalDecision decision = service.resolve(new ResolveApprovalCommand(first.id(), ApprovalDecision.Decision.ALLOW, true, ImmutableMap.of()));
         assertThat(decision.forTask()).isTrue();
         assertThat(eventService.events.getLast().payload()).isEqualTo(new AgentEventPayload.ApprovalResolved(
                 first.id().toString(),
@@ -412,21 +411,9 @@ class TestDefaultAgentApprovalService
         ApprovalRequest request = request(TurnId.random());
         service.request(request, Duration.ofMinutes(1));
 
-        assertThatThrownBy(() -> service.resolve(new ResolveApprovalCommand(request.id(), ApprovalDecision.Decision.ALLOW, Optional.empty(), true, ImmutableMap.of())))
+        assertThatThrownBy(() -> service.resolve(new ResolveApprovalCommand(request.id(), ApprovalDecision.Decision.ALLOW, true, ImmutableMap.of())))
                 .isInstanceOf(AgentConflictException.class)
                 .hasMessageContaining("not offered");
-        service.denyPending(request.turnId());
-    }
-
-    @Test
-    void rejectsScopedPermissionThatWasNotOffered()
-    {
-        ApprovalRequest request = request(TurnId.random());
-        service.request(request, Duration.ofMinutes(1));
-
-        assertThatThrownBy(() -> service.resolve(new ResolveApprovalCommand(request.id(), ApprovalDecision.Decision.ALLOW, Optional.of("session"), false, ImmutableMap.of())))
-                .isInstanceOf(InvalidAgentRequestException.class)
-                .hasMessageContaining("Scoped approval");
         service.denyPending(request.turnId());
     }
 
@@ -439,7 +426,7 @@ class TestDefaultAgentApprovalService
         AgentTurn turn = stores.find(request.turnId()).orElseThrow();
         stores.update(turn.requestCancellation(NOW));
 
-        assertThatThrownBy(() -> service.resolve(new ResolveApprovalCommand(request.id(), ApprovalDecision.Decision.ALLOW, Optional.empty(), false, ImmutableMap.of())))
+        assertThatThrownBy(() -> service.resolve(new ResolveApprovalCommand(request.id(), ApprovalDecision.Decision.ALLOW, false, ImmutableMap.of())))
                 .isInstanceOf(AgentConflictException.class)
                 .hasMessageContaining("no longer accepts decisions");
 
@@ -536,7 +523,7 @@ class TestDefaultAgentApprovalService
         eventService.blockResolutionAppend();
 
         CompletableFuture<ApprovalDecision> resolving = CompletableFuture.supplyAsync(() -> service.resolve(
-                new ResolveApprovalCommand(request.id(), ApprovalDecision.Decision.ALLOW, Optional.empty(), false, ImmutableMap.of())));
+                new ResolveApprovalCommand(request.id(), ApprovalDecision.Decision.ALLOW, false, ImmutableMap.of())));
 
         eventService.awaitResolutionAppend();
         assertThat(stores.find(request.id()).orElseThrow().decision())
@@ -587,7 +574,7 @@ class TestDefaultAgentApprovalService
         ApprovalRequest request = request(TurnId.random());
         CompletableFuture<ApprovalDecision> provider = service.request(request, Duration.ofMinutes(1))
                 .toCompletableFuture();
-        ResolveApprovalCommand command = new ResolveApprovalCommand(request.id(), ApprovalDecision.Decision.ALLOW, Optional.empty(), false, ImmutableMap.of());
+        ResolveApprovalCommand command = new ResolveApprovalCommand(request.id(), ApprovalDecision.Decision.ALLOW, false, ImmutableMap.of());
         eventService.failNextResolutionDrain();
 
         assertThatThrownBy(() -> service.resolve(command))
@@ -624,7 +611,7 @@ class TestDefaultAgentApprovalService
                 .toCompletableFuture();
         stores.failApprovalFindAfterResolve(new AgentStorageException("blocked approval readback"));
 
-        ApprovalDecision decision = service.resolve(new ResolveApprovalCommand(request.id(), ApprovalDecision.Decision.ALLOW, Optional.empty(), false, ImmutableMap.of()));
+        ApprovalDecision decision = service.resolve(new ResolveApprovalCommand(request.id(), ApprovalDecision.Decision.ALLOW, false, ImmutableMap.of()));
 
         assertThat(provider).isCompletedWithValue(decision);
         stores.clearApprovalFindFailure();
@@ -656,7 +643,7 @@ class TestDefaultAgentApprovalService
         scheduler.shutdownNow();
         eventService.onApprovalRequest(() -> {
             assertThat(stores.find(request.id())).contains(AgentApproval.pending(request));
-            service.resolve(new ResolveApprovalCommand(request.id(), ApprovalDecision.Decision.ALLOW, Optional.empty(), false, ImmutableMap.of()));
+            service.resolve(new ResolveApprovalCommand(request.id(), ApprovalDecision.Decision.ALLOW, false, ImmutableMap.of()));
         });
 
         ApprovalDecision decision = service.request(request, Duration.ofMinutes(1))

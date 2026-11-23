@@ -371,8 +371,7 @@ public class CompanionCommandExecutor
                 "That answer is not offered by this decision");
         authorize(request, accepted);
         require(clock.millis() < reply.sourceDeadline(), "This decision expired before its answer was accepted");
-        decisions.resolve(new ResolveApprovalCommand(approval.request().id(), allow ? ApprovalDecision.Decision.ALLOW : ApprovalDecision.Decision.DENY,
-                Optional.empty(), false, answers));
+        decisions.resolve(new ResolveApprovalCommand(approval.request().id(), allow ? ApprovalDecision.Decision.ALLOW : ApprovalDecision.Decision.DENY, false, answers));
         return done("Decision answered", "decision", reply.decisionId(), Optional.empty());
     }
 

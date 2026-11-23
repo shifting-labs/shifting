@@ -1295,7 +1295,7 @@ export default function AgentTaskScreen({
   }, [retryLastMessage]);
 
   const decide = (approvalId: string, decision: AgentApprovalDecision, answers?: Record<string, string>) => run(async () => {
-    await live().resolveAgentApproval(approvalId, decision, undefined, answers);
+    await live().resolveAgentApproval(approvalId, decision, answers);
     attentionAction('update');
     setPendingApprovals(current => current?.filter(approval => approval.approvalId !== approvalId) ?? null);
     setCiApprovalState(current => current === null ? null : {

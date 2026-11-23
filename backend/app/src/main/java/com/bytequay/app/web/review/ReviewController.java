@@ -400,7 +400,6 @@ public class ReviewController
         return AgentHttpModels.approval(approvals.resolve(new ResolveApprovalCommand(
                 ApprovalId.valueOf(approvalId),
                 request.decision(),
-                Optional.ofNullable(request.scopedPermission()),
                 Boolean.TRUE.equals(request.forTask()),
                 request.answers() == null ? ImmutableMap.of() : ImmutableMap.copyOf(request.answers()))));
     }

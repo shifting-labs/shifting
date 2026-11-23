@@ -1052,13 +1052,11 @@ function registerIpc(): void {
     _event,
     approvalId: string,
     decision: AgentApprovalDecision,
-    scopedPermission?: string,
     answers?: Record<string, string>,
   ) =>
     backendJson(`${backendBase()}/agent/approvals/${encodeURIComponent(approvalId)}`, jsonInit('POST', {
       decision: decision === 'ALLOW_FOR_TASK' ? 'ALLOW' : decision,
       forTask: decision === 'ALLOW_FOR_TASK',
-      scopedPermission: scopedPermission ?? null,
       answers: answers ?? null,
     })).then((approval) => parseAgentApproval(approval)));
   ipcMain.handle('agent:tasks:complete', (_event, taskId: string, workspaceId: string, notes?: string) => {

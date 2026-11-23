@@ -445,7 +445,7 @@ async function answersWithTheTasksButtons(): Promise<void> {
     const allow = element<HTMLButtonElement>('.assistant-card button[aria-label="Allow once: Run the focused Maven test"]', view.host, 'The approval shows the task’s own buttons');
     allow.click();
     await settle();
-    assert(JSON.stringify(view.calls.resolved) === JSON.stringify([['a1', 'ALLOW', null, null]]), `Allow once reaches the task: ${JSON.stringify(view.calls.resolved)}`);
+    assert(JSON.stringify(view.calls.resolved) === JSON.stringify([['a1', 'ALLOW', null]]), `Allow once reaches the task: ${JSON.stringify(view.calls.resolved)}`);
     assert(JSON.stringify(view.calls.answered) === '["a1"]', 'The answer leaves a receipt in the conversation');
     assert(view.host.querySelector('.agt-appr') === null && selected(view.host) === 'Decision1', 'An answered card leaves, and Decision keeps the result still waiting on a click');
     const result = top(view.host);
@@ -1625,7 +1625,7 @@ async function reportsWhatItsTasksRaised(): Promise<void> {
     element<HTMLButtonElement>('.assistant-card[data-card="approval:a1"] button[aria-label="Allow once: Run the focused Maven test"]', talk,
       'A decision a task raised shows where it was asked, with the task’s own buttons').click();
     await settle();
-    assert(JSON.stringify(view.calls.resolved) === JSON.stringify([['a1', 'ALLOW', null, null]]) && JSON.stringify(view.calls.answered) === '["a1"]',
+    assert(JSON.stringify(view.calls.resolved) === JSON.stringify([['a1', 'ALLOW', null]]) && JSON.stringify(view.calls.answered) === '["a1"]',
       'Answering it there reaches the task and leaves a receipt');
     const lines = [...talk.querySelectorAll<HTMLElement>('.assistant-receipt')];
     assert(talk.querySelector('.assistant-card[data-card="approval:a1"]') === null && lines.some(line => line.textContent?.startsWith('Allowed · “Metadata cache”') === true),
