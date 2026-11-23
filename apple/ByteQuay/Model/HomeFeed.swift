@@ -180,7 +180,7 @@ extension Feed {
     for (mac, home) in reads {
       for card in home.cards {
         shown.insert("\(mac.id.uuidString.lowercased())/\(card.id)")
-        guard let item = homeCard(mac: mac, card: card, memory: memory) else { continue }
+        guard let item = homeCard(mac: mac, card: card, memory: memory, day: home.day) else { continue }
         if card.kind == .delivered {
           results.append(item)
         } else {
@@ -260,12 +260,13 @@ extension Feed {
   }
 
   /// A card, unless its answer's receipt has folded away.
-  private func homeCard(mac: MacBadge, card: HomeCard, memory: HomeMemory) -> HomeModel.Card? {
+  /// `day`: the day of the Mac's read that offers the card, when it comes from one.
+  private func homeCard(mac: MacBadge, card: HomeCard, memory: HomeMemory, day: String? = nil) -> HomeModel.Card? {
     if store.isPreview {
       let key = "\(mac.id.uuidString.lowercased())/\(card.id)"
       return memory.previewFolded.contains(key) ? nil : HomeModel.Card(mac: mac, card: card, answer: nil, phase: memory.previewPhases[key] ?? .idle)
     }
-    let answer = latestAnswer(mac: mac, card: card.id)
+    let answer = latestAnswer(mac: mac, card: card.id).flatMap { found in day.map { Self.answer(found, appliesOn: $0) } ?? found }
     if let answer, memory.folded.contains(answer.id) {
       return nil
     }
@@ -279,6 +280,19 @@ extension Feed {
     guard let answer = latestAnswer(mac: mac, card: card), !memory.folded.contains(answer.id) else { return .idle }
     return phase(answer, mac: mac)
   }
+
+  /// An answer from before the day of the Mac's read no longer applies: a card offered again on a new day, such as a pick kept for
+  /// tomorrow, shows again instead of staying hidden behind yesterday's receipt.
+  static func answer(_ answer: OutboxEntry, appliesOn day: String) -> OutboxEntry? {
+    dayFormat.string(from: answer.request.createdAt) < day ? nil : answer
+  }
+
+  private static let dayFormat: DateFormatter = {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.dateFormat = "yyyy-MM-dd"
+    return formatter
+  }()
 
   /// The newest answer to a card, unless an Undo or Cancel came after it.
   func latestAnswer(mac: MacBadge, card: String) -> OutboxEntry? {

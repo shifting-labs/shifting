@@ -280,6 +280,22 @@ struct RemoteOutboxTests {
     #expect(await f.cloud.removals.isEmpty)
   }
 
+  /// An answer from an earlier day no longer hides a card the Mac offers again today, such as a pick kept for tomorrow.
+  @Test func yesterdaysAnswerNoLongerHidesTodaysCard() throws {
+    let f = try OutboxFixture()
+    defer { f.clean() }
+    let outbox = f.outbox()
+    let card = "pick:pr:owner/repo#41"
+    let answered = try outbox.enqueue(.homeAction(card: card, option: "tomorrow"), grant: f.grant, phone: f.phone, now: f.now)
+    let entry = try #require(outbox.visibleEntries.first { $0.id == answered })
+    let format = DateFormatter()
+    format.locale = Locale(identifier: "en_US_POSIX")
+    format.dateFormat = "yyyy-MM-dd"
+    // The same day's read still hides the answered card; the next day's read offers it again.
+    #expect(Feed.answer(entry, appliesOn: format.string(from: f.now))?.id == answered)
+    #expect(Feed.answer(entry, appliesOn: format.string(from: f.now.addingTimeInterval(86400))) == nil)
+  }
+
   /// The Home shows a card's newest answer: an Undo after it puts the card back, and answering again shows that answer.
   @Test func aHomeCardShowsItsNewestAnswer() throws {
     let f = try OutboxFixture()
