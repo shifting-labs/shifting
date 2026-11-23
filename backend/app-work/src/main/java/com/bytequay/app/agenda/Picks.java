@@ -269,7 +269,8 @@ final class Picks
             case "assigned_jira" -> "Assigned to you in Jira";
             default -> "Assigned to you";
         };
-        Optional<Instant> since = ask.since().or(info::at);
+        // When the ask became the user's; with no such moment known it shows no wait rather than the item's last change.
+        Optional<Instant> since = ask.since();
         // An ask cleared with Got it stays out until something newer happens on it.
         if (context.settings().seen(ask.ref()).filter(seen -> since.filter(at -> at.isAfter(seen)).isEmpty()).isPresent()) {
             return Optional.empty();

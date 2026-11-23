@@ -301,6 +301,33 @@ class TestPicks
         assertThat(points("pr:owner/repo#101", ImmutableList.of(earlierDay(shown, NOW.minus(Duration.ofDays(1))), older)) - fresh).isEqualTo(-15);
     }
 
+    @Test
+    void anAskWaitsOnlyFromWhenItBecameTheUsersAndGotItHoldsUntilSomethingNewer()
+    {
+        AgendaSnapshot sample = day();
+        Ask ask = sample.asks().getFirst();
+        // With no known moment it shows no wait, never its pull request's last change.
+        assertThat(askItem(sample, Optional.empty(), PickSettings.DEFAULT).orElseThrow().at()).isEmpty();
+        assertThat(askItem(sample, ask.since(), PickSettings.DEFAULT).orElseThrow().at()).isEqualTo(ask.since());
+
+        // Cleared with Got it after it became the user's, it stays out; only a newer moment brings it back.
+        PickSettings cleared = new PickSettings(ImmutableList.of(), ImmutableList.of(), true, ImmutableList.of(), Optional.empty(),
+                ImmutableList.of(new PickSettings.Seen(ask.ref(), NOW.minus(Duration.ofDays(1)))));
+        assertThat(askItem(sample, ask.since(), cleared)).isEmpty();
+        assertThat(askItem(sample, Optional.empty(), cleared)).isEmpty();
+        assertThat(askItem(sample, Optional.of(NOW.minus(Duration.ofHours(2))), cleared)).isPresent();
+    }
+
+    private Optional<AgendaItem> askItem(AgendaSnapshot sample, Optional<Instant> since, PickSettings settings)
+    {
+        Ask ask = sample.asks().getFirst();
+        Ask timed = new Ask(ask.ref(), ask.why(), ask.title(), ask.from(), ask.circle(), since, ask.lines(), ask.ci(), ask.commitsAfterYourReview(), ask.status());
+        AgendaSnapshot snapshot = new AgendaSnapshot(sample.overview(), sample.changes(), sample.mine(), sample.tasks(), ImmutableList.of(timed), sample.epics(),
+                sample.history(), sample.others(), refs);
+        return Picks.candidates(snapshot, context(settings, ImmutableList.of())).stream().map(Picks.Candidate::item).filter(item -> item.ref().equals(ask.ref()))
+                .findFirst();
+    }
+
     private List<Reason> reasons(List<AgendaDay> earlier)
     {
         return Picks.candidates(day(), context(PickSettings.DEFAULT, earlier)).stream().map(candidate -> candidate.item().reason()).toList();

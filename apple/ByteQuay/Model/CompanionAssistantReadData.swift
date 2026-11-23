@@ -159,7 +159,8 @@ struct HomeCard: Decodable, Hashable, Sendable {
   let subject: HomeSubject
   let taskID: String?
   let deadline: Int64?
-  let since: Int64
+  /// When it became the user's; nil when the Mac doesn't know, and the card then shows no wait.
+  let since: Int64?
   let verdict: String
   let command: String?
   let facts: [HomeFact]
@@ -177,7 +178,7 @@ struct HomeCard: Decodable, Hashable, Sendable {
       guard UUID(uuidString: taskID) != nil else { throw PairingError.invalidData }
     }
     try ReadBounds.optionalTime(deadline)
-    try ReadBounds.time(since)
+    try ReadBounds.optionalTime(since)
     try ReadBounds.text(verdict, 400)
     try ReadBounds.text(command ?? "", 4096)
     try ReadBounds.count(facts, 3)

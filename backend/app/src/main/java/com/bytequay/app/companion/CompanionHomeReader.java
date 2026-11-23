@@ -355,7 +355,7 @@ public class CompanionHomeReader
                 if (underWay(item, read, working)) {
                     continue;
                 }
-                Card card = ask(item, read, view.generatedAt());
+                Card card = ask(item, read);
                 if (!hidden.contains(card.id())) {
                     cards.add(card);
                 }
@@ -897,7 +897,7 @@ public class CompanionHomeReader
     // ---- Cards from today's picks and stored pull requests ----------------------------------------------------------------------------
 
     /** An ask whose newest activity says it needs the user: what it says, the steps it suggests, then Keep for tomorrow. */
-    private Card ask(AgendaView.Item item, EventRead read, Instant listed)
+    private Card ask(AgendaView.Item item, EventRead read)
     {
         String id = "pick:" + item.ref();
         AgendaTarget target = item.target();
@@ -932,7 +932,8 @@ public class CompanionHomeReader
         // Only a review's chips change the answer; a reply or a mention has none, as the design draws them.
         List<Fact> facts = target.kind() == AgendaTarget.Kind.PULL && (kind.equals("review") || kind.equals("rereview")) ? reviewFacts(item) : ImmutableList.of();
         Subject subject = subject(item);
-        return card(id, kind, subject, subject.taskId(), Optional.empty(), item.at().orElse(listed), read.happening(), Optional.empty(), facts, shown,
+        // When the ask became the user's; with no such moment known, the card shows no wait.
+        return card(id, kind, subject, subject.taskId(), Optional.empty(), item.at(), read.happening(), Optional.empty(), facts, shown,
                 ImmutableList.of(read.why()), reply.flatMap(EventRead.Action::text).filter(_ -> pull), gotIt(id), Optional.empty());
     }
 
@@ -1060,8 +1061,8 @@ public class CompanionHomeReader
                                 + "; anyone with them checked out must reset.", 600), "Rebase")), false, false,
                         Optional.of(new Pull("rebase", workspaceId, pr.repo(), pr.number(), Optional.empty()))));
             }
-            Instant since = Optional.ofNullable(pr.activityAt()).orElse(pr.updatedAt());
-            cards.add(card(id, "needs", pull(pr.repo(), pr.number(), Optional.of(workspaceId)), Optional.empty(), Optional.empty(), since.isAfter(now) ? now : since, verdict,
+            Optional<Instant> since = Optional.of(Optional.ofNullable(pr.activityAt()).orElse(pr.updatedAt())).map(at -> at.isAfter(now) ? now : at);
+            cards.add(card(id, "needs", pull(pr.repo(), pr.number(), Optional.of(workspaceId)), Optional.empty(), Optional.empty(), since, verdict,
                     Optional.empty(), ImmutableList.of(fact), options, ImmutableList.of(), Optional.empty(), dismiss(id), Optional.empty()));
         }
         return cards;
@@ -1333,13 +1334,13 @@ public class CompanionHomeReader
     private static Card card(String id, String kind, Subject subject, String taskId, Optional<Long> deadline, Instant since, String verdict, Optional<String> command,
             List<Fact> facts, List<Option> options, List<String> context, Optional<Option> answer)
     {
-        return card(id, kind, subject, Optional.of(taskId), deadline, since, verdict, command, facts, options, context, Optional.empty(), dismiss(id), answer);
+        return card(id, kind, subject, Optional.of(taskId), deadline, Optional.of(since), verdict, command, facts, options, context, Optional.empty(), dismiss(id), answer);
     }
 
-    private static Card card(String id, String kind, Subject subject, Optional<String> taskId, Optional<Long> deadline, Instant since, String verdict, Optional<String> command,
-            List<Fact> facts, List<Option> options, List<String> context, Optional<String> draft, Option dismiss, Optional<Option> answer)
+    private static Card card(String id, String kind, Subject subject, Optional<String> taskId, Optional<Long> deadline, Optional<Instant> since, String verdict,
+            Optional<String> command, List<Fact> facts, List<Option> options, List<String> context, Optional<String> draft, Option dismiss, Optional<Option> answer)
     {
-        return new Card(id, kind, subject, taskId.flatMap(CompanionHomeReader::taskId).map(TaskId::toString), deadline, since.toEpochMilli(), text(verdict, 400),
+        return new Card(id, kind, subject, taskId.flatMap(CompanionHomeReader::taskId).map(TaskId::toString), deadline, since.map(Instant::toEpochMilli), text(verdict, 400),
                 command.map(value -> text(value, 4096)), facts.stream().limit(FACTS).collect(toImmutableList()), options.stream().limit(OPTIONS).collect(toImmutableList()),
                 dismiss, context.stream().filter(line -> !line.isBlank()).limit(CONTEXT).map(line -> text(line, 1000)).collect(toImmutableList()),
                 draft.map(value -> text(value, 4000)), answer);

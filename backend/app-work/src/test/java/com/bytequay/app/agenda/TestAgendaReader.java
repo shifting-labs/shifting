@@ -32,6 +32,7 @@ import com.bytequay.core.domain.AgendaTarget;
 import com.bytequay.core.domain.Epic;
 import com.bytequay.core.domain.IssueEpic;
 import com.bytequay.core.domain.PrActivitySummary;
+import com.bytequay.core.domain.PrCommitLine;
 import com.bytequay.core.domain.PrRawDetail;
 import com.bytequay.core.domain.PrTimelineEvent;
 import com.bytequay.core.domain.PullRequest;
@@ -59,12 +60,15 @@ import org.junit.jupiter.api.Test;
 import org.mockito.MockMakers;
 import org.springframework.beans.factory.ObjectProvider;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 
+import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -257,6 +261,45 @@ class TestAgendaReader
         return new WorkItemView(id, "workspace", id, WorkItem.Kind.DEVELOP, "", WorkItem.CompletionRule.MERGED_DELIVERY,
                 WorkItem.State.PLANNED, 0, ImmutableList.of(), ImmutableList.of(), NOW, NOW, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.of(epicId), 0, false,
                 ImmutableList.of());
+    }
+
+    @Test
+    void eachAskWaitsFromTheNewestMomentItBecameTheUsers()
+    {
+        Instant reviewed = NOW.minus(Duration.ofDays(10));
+        PullRequest requested = asking(31377, ImmutableList.of("me"), null, NOW.minus(Duration.ofDays(3)));
+        PullRequest unknown = asking(31378, ImmutableList.of("me"), null, null);
+        PullRequest pushed = asking(31379, ImmutableList.of(), reviewed, NOW.minus(Duration.ofDays(20)));
+        PullRequest reRequested = asking(31380, ImmutableList.of(), reviewed, NOW.minus(Duration.ofDays(2)));
+        PullRequest mentioned = asking(31381, ImmutableList.of(), null, null);
+        PrCommitLine commit = new PrCommitLine("a".repeat(40), "Retry reads", Optional.of("marlo-t"), NOW.minus(Duration.ofDays(6)));
+        when(credentials.cachedLogin()).thenReturn(Optional.of("me"));
+        when(pullRequests.listAttentionCandidates()).thenReturn(ImmutableList.of(requested, unknown, pushed, reRequested, mentioned));
+        when(pullRequests.findCachedCommitsSinceReview(any())).thenReturn(ImmutableMap.of(pushed.id(), ImmutableList.of(commit), reRequested.id(), ImmutableList.of(commit)));
+        when(pullRequests.findMentioned(any())).thenReturn(ImmutableSet.of(mentioned.id()));
+        when(pullRequests.findCachedLatestActivities(any())).thenReturn(ImmutableMap.of(mentioned.id(), new PrActivitySummary("commented", Optional.of("elric-t"),
+                NOW.minus(Duration.ofHours(5)), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), OptionalInt.empty())));
+
+        Map<String, Optional<Instant>> since = reader().read(LocalDate.parse("2026-10-16"), SINCE, ImmutableList.of(), AgendaCalendar.of("off")).asks().stream()
+                .collect(toImmutableMap(AgendaSnapshot.Ask::ref, AgendaSnapshot.Ask::since));
+        // A request waits from the request, and with no known request time not at all, rather than from the change's last update.
+        assertThat(since).containsEntry("pr:owner/repository#31377", Optional.of(NOW.minus(Duration.ofDays(3))))
+                .containsEntry("pr:owner/repository#31378", Optional.empty())
+                // A re-review waits from the push after the user's review, or from a re-request after it, whichever is newer.
+                .containsEntry("pr:owner/repository#31379", Optional.of(NOW.minus(Duration.ofDays(6))))
+                .containsEntry("pr:owner/repository#31380", Optional.of(NOW.minus(Duration.ofDays(2))))
+                // A mention waits from the newest activity by someone else, not from when ByteQuay last noticed the change.
+                .containsEntry("pr:owner/repository#31381", Optional.of(NOW.minus(Duration.ofHours(5))))
+                .hasSize(5);
+    }
+
+    /** A pull request asking the user, last changed an hour ago, seen by ByteQuay a minute ago, pushed 6 days ago and opened 10 days ago. */
+    private static PullRequest asking(int number, List<String> requested, Instant reviewedAt, Instant reviewRequestedAt)
+    {
+        return new PullRequest(number, "owner/repository", number, "PR " + number, "marlo-t", "https://github.com/owner/repository/pull/" + number, NOW.minus(Duration.ofDays(10)),
+                NOW.minus(Duration.ofHours(1)), PullRequest.Origin.REVIEW_REQUESTED, ImmutableList.of(), ImmutableMap.of(), false, null, reviewedAt, null, requested,
+                PullRequestDetail.CiStatus.PASSING, 10, 2, 3, "open", null, null, true, "clean", NOW.minus(Duration.ofDays(6)), "branch", null, NOW.minusSeconds(60),
+                reviewRequestedAt, null);
     }
 
     private static PullRequest pullRequest(int number, String author, PullRequest.Origin origin, List<String> requested, String decision, int additions, int deletions)

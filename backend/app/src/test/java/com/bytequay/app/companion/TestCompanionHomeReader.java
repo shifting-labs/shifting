@@ -511,6 +511,23 @@ class TestCompanionHomeReader
     }
 
     @Test
+    void askWaitsFromWhenItBecameTheUsersAndShowsNoWaitWhenThatIsNotKnown()
+    {
+        AgendaTarget target = AgendaTarget.pull(47, "owner/repo", 47, Optional.of("workspace"));
+        AgendaView.Item timed = item("pr:owner/repo#47", "asked", "review", target, "open", Optional.empty());
+        EventRead read = new EventRead(timed.ref(), NOW, NOW, true, "riley asks you to review the storage retry change.", "You own the reader.",
+                ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REVIEW, Optional.empty())), 1);
+        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(timed), ImmutableMap.of(timed.ref(), read)));
+        assertThat(reader.home().cards().getFirst().since()).contains(timed.at().orElseThrow().toEpochMilli());
+
+        AgendaView.Item untimed = new AgendaView.Item(timed.ref(), "asked", "review", "Manifest reads time out", "riley asked for your review", Optional.empty(),
+                Optional.of("workspace"), target, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), "open", true, Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(untimed), ImmutableMap.of(untimed.ref(), read)));
+        assertThat(reader.home().cards().getFirst().since()).isEmpty();
+    }
+
+    @Test
     void issueAskLeavesWhileATaskStartedFromItRuns()
     {
         AgendaTarget target = AgendaTarget.issue("owner/repo", 61, "workspace");

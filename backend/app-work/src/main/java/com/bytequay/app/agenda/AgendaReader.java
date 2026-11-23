@@ -483,17 +483,20 @@ public class AgendaReader
             Optional<Integer> commits = Optional.empty();
             if (!pr.draft() && requested(pr, viewer) && (pr.reviewedAt() == null || pr.reviewRequestedAt() != null && pr.reviewedAt().isBefore(pr.reviewRequestedAt()))) {
                 why = Optional.of("review_requested");
-                since = Optional.ofNullable(pr.reviewRequestedAt()).or(() -> Optional.ofNullable(pr.updatedAt()));
+                since = Optional.ofNullable(pr.reviewRequestedAt());
             }
             else if (pr.reviewedAt() != null && afterReview.containsKey(pr.id())) {
                 why = Optional.of("re_review");
-                since = Optional.ofNullable(pr.headPushedAt());
+                // It became the user's again with the push after their review, or with a re-request after that, whichever is newer.
+                Instant reviewed = pr.reviewedAt();
+                since = Stream.of(pr.headPushedAt(), pr.reviewRequestedAt()).filter(at -> at != null && at.isAfter(reviewed)).max(Comparator.naturalOrder());
                 commits = Optional.of(afterReview.get(pr.id()).size());
             }
             // A mention the user answered is no ask until someone writes after them.
             else if (mentioned.contains(pr.id()) && Optional.ofNullable(latest.get(pr.id())).flatMap(PrActivitySummary::actor).filter(actor -> self(actor, viewer)).isEmpty()) {
                 why = Optional.of("mentioned");
-                since = Optional.ofNullable(pr.activityAt()).or(() -> Optional.ofNullable(pr.updatedAt()));
+                // GitHub's mention search has no time; the newest activity, by someone other than the user, is when the thread last turned to them.
+                since = Optional.ofNullable(latest.get(pr.id())).map(PrActivitySummary::timestamp);
             }
             if (why.isEmpty()) {
                 continue;

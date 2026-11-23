@@ -54,13 +54,13 @@ public final class CompanionHomeContract
      *
      * @param kind approval, question, needs, failed, stuck, review, rereview, reply, mention or delivered; a phone leaves out a card whose kind
      *     it doesn't know
-     * @param since how long it has waited
+     * @param since when it became the user's, which line 1 counts from; empty when that moment is not known, as no wait beats a wrong one
      * @param options the recommended one first
      * @param dismiss Dismiss or Got it, with what it does on the Mac
      * @param draft a drafted reply the user may edit; it posts only on their tap
      * @param answer a question card's answer in the phone user's own words, which the phone offers as a text field; never sent
      */
-    public record Card(String id, String kind, Subject subject, @JsonProperty("taskID") Optional<String> taskId, Optional<Long> deadline, long since, String verdict,
+    public record Card(String id, String kind, Subject subject, @JsonProperty("taskID") Optional<String> taskId, Optional<Long> deadline, Optional<Long> since, String verdict,
             Optional<String> command, List<Fact> facts, List<Option> options, Option dismiss, List<String> context, Optional<String> draft,
             @JsonIgnore Optional<Option> answer)
     {

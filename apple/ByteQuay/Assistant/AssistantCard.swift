@@ -144,7 +144,9 @@ struct AssistantCard: View {
     LineOne(spacing: 8, lineSpacing: 4, subjectBasis: 60) {
       KindBadge(label: card.kind.label, icon: card.kind.icon, hue: card.kind.hue)
       SubjectLink(subject: card.subject, title: title) { actions.open(card.subject, mac: item.mac) }
-      WaitChip(deadline: card.deadline.map { Date(milliseconds: $0) }, since: Date(milliseconds: card.since))
+      if card.deadline != nil || card.since != nil {
+        WaitChip(deadline: card.deadline.map { Date(milliseconds: $0) }, since: card.since.map { Date(milliseconds: $0) })
+      }
     }
     .frame(minHeight: 24)
     if let title {
@@ -482,7 +484,7 @@ struct SubjectLink: View {
 struct WaitChip: View {
   @Environment(HomeMemory.self) private var memory
   let deadline: Date?
-  let since: Date
+  let since: Date?
 
   var body: some View {
     if let deadline {
@@ -499,7 +501,7 @@ struct WaitChip: View {
         .accessibilityElement(children: .ignore).accessibilityLabel("\(Feed.countdown(left)) left to answer")
       }
       .fixedSize()
-    } else {
+    } else if let since {
       HStack(spacing: 4) {
         DesignIcon("clock", size: 13)
         Text(Feed.waited(since)).monospacedDigit()

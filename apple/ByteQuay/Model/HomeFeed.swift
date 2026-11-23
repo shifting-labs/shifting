@@ -249,7 +249,8 @@ extension Feed {
     case let (x?, y?): x < y
     case (.some, nil): true
     case (nil, .some): false
-    case (nil, nil): a.card.since < b.card.since
+    // A card with no known wait goes after the ones that have waited.
+    case (nil, nil): (a.card.since ?? .max) < (b.card.since ?? .max)
     }
   }
 

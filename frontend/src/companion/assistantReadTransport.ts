@@ -97,7 +97,7 @@ const subject = fields({ kind: oneOf('pullRequest', 'issue', 'task'), state: one
   ref: text(512), title: nullable(text(400)), workspaceID: nullable(id), number: nullable(integer(1, 2147483647)), taskID: nullable(taskID),
   workItemID: nullable(id) });
 const card = fields({ id, kind: oneOf('approval', 'question', 'needs', 'failed', 'stuck', 'review', 'rereview', 'reply', 'mention', 'delivered'), subject, taskID: nullable(taskID),
-  deadline: nullable(time), since: time, verdict: text(400), command: nullable(text(4096)),
+  deadline: nullable(time), since: nullable(time), verdict: text(400), command: nullable(text(4096)),
   facts: list(fields({ icon: text(40), text: text(300), tone: oneOf('risk', 'warn', 'neutral', 'ok'), mono: flag }), 3),
   options: list(option, 3), dismiss: option, context: list(text(1000), 6), draft: nullable(text(4000)) });
 const row = fields({ id, taskID, title: text(2000), step: nullable(text(300)), startedAt: time, stuck: nullable(fields({ since: time, action: nullable(option) })) });

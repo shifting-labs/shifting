@@ -48,9 +48,10 @@ it('routes Home through one fixed read and strips what an option does and future
   expect(JSON.parse(Buffer.from(encoded, 'base64').toString())).toEqual(home);
 });
 
-it('passes a re-review card through', () => {
-  const rereview = { ...home, cards: [{ ...card, kind: 'rereview' }] };
-  expect(JSON.parse(Buffer.from(readProjection({ kind: 'assistantHome' }, rereview), 'base64').toString())).toEqual(rereview);
+it('passes a re-review card through, and an ask with no known time', () => {
+  for (const passed of [{ ...home, cards: [{ ...card, kind: 'rereview' }] }, { ...home, cards: [{ ...card, kind: 'review', since: null }] }]) {
+    expect(JSON.parse(Buffer.from(readProjection({ kind: 'assistantHome' }, passed), 'base64').toString())).toEqual(passed);
+  }
 });
 
 it('rejects excessive cards, unknown kinds and tones, unsafe option ids and over-long text', () => {
