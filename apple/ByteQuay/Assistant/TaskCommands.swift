@@ -159,23 +159,6 @@ struct TaskCommandSuggestions: View {
   }
 }
 
-/// The 40-point "@" circle in an Assistant composer's buttons, which opens and closes the shortcuts panel.
-struct ShortcutsButton: View {
-  @Environment(Shell.self) private var shell
-
-  var body: some View {
-    let open = shell.shortcutsOpen
-    Button { shell.shortcutsOpen.toggle() } label: {
-      DesignIcon("at-sign", size: 19).foregroundStyle(open ? BQ.brandText : BQ.fg2)
-        .frame(width: 40, height: 40)
-        .background(open ? BQ.brandTint : .clear, in: Circle())
-        .overlay { Circle().strokeBorder(BQ.line, lineWidth: 1) }
-    }
-    .buttonStyle(.plain)
-    .accessibilityLabel("Shortcuts").accessibilityValue(open ? "Expanded" : "Collapsed")
-  }
-}
-
 /// The issues or pull requests a command's words find in one repository, read from GitHub or GitLab with this iPhone's sign-in,
 /// as the Mac offers them: open issues for @fix, others' open pull requests for @review, merged ones for @backport; an exact
 /// number leads. A choice puts the item's title and number in the message, as the Mac shows it.

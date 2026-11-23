@@ -59,10 +59,6 @@ struct AssistantHome: View {
       .safeAreaInset(edge: .bottom, spacing: 0) {
         if !feed.isWaitingForMacs, !feed.macs.isEmpty, !shell.keyboardVisible || shell.editingField == HomeComposer.fieldID {
           HomeComposer(destination: currentDestination(feed))
-            // 30 points above the screen's edge, as the design draws it; just above the keyboard while typing.
-            .padding(.horizontal, 12).padding(.top, 14).padding(.bottom, shell.keyboardVisible ? 8 : -4)
-            .background(LinearGradient(stops: [.init(color: BQ.page, location: 0.6), .init(color: BQ.page.opacity(0), location: 1)],
-                                       startPoint: .bottom, endPoint: .top))
         }
       }
       .onChange(of: shell.jump, initial: true) {

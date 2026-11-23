@@ -475,74 +475,23 @@ struct ActivityList: View {
   }
 }
 
-/// The task's composer. It owns the draft, so typing redraws only this bar, not the result and request above it.
+/// The task's composer. It owns the draft, so typing redraws only this bar, not the result and request above it. While a turn
+/// runs, an empty field stops it and words guide it; otherwise words follow up.
 struct TaskComposer: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   @Environment(Overlays.self) private var overlays
-  @Environment(Shell.self) private var shell
-  @Environment(Talk.self) private var talk
   let task: TaskSummary
   let mac: MacBadge
   let run: Feed.Run
+  var backdrop = BQ.page
   @State private var draft = ""
-  @FocusState private var focused: Bool
 
   var body: some View {
     let guiding = task.status == .running
-    let target = "task:\(task.scopedID)"
-    return VStack(alignment: .leading, spacing: 0) {
-      VStack(alignment: .leading, spacing: 0) {
-        if talk.target == target {
-          TalkPanel(verb: "Sending", now: "Send")
-        } else {
-          TextField(guiding ? "Guide this task" : "Follow up", text: $draft.sendingOnReturn { send(task, guiding: guiding) }, axis: .vertical)
-            .composerLines().bqFont(17, 22).foregroundStyle(BQ.fg)
-            .padding(.top, 8).padding(.trailing, 6).padding(.bottom, 4)
-            .focused($focused).submitLabel(.send)
-        }
-      }
-      .contentShape(Rectangle())
-      // Holding the message talks, as Hold to talk does; a tap types.
-      .modifier(TalkHold(target: target, delay: .milliseconds(450), active: !focused && (talk.target != target || talk.isRecording),
-                         tap: { focused = true }, send: { text in
-                           draft = text
-                           send(task, guiding: guiding)
-                         }, edit: { text in
-                           draft = text
-                           focused = true
-                         }))
-      HStack(spacing: 6) {
-        MacPill(mac: mac, locked: true) {}
-        if guiding, run.detail?.currentTurn != nil {
-          Button { stop(task, run: run, mac: mac) } label: {
-            HStack(spacing: 5) {
-              RoundedRectangle(cornerRadius: 2).strokeBorder(BQ.bad, lineWidth: 1.5).frame(width: 12, height: 12)
-              Text("Stop")
-            }
-            .bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.bad)
-            .padding(.horizontal, 12).frame(minHeight: 36).overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
-          }
-          .buttonStyle(.plain)
-        }
-        HoldToTalkButton(target: target) { text in
-          draft = text
-          send(task, guiding: guiding)
-        } edit: { text in
-          draft = text
-          focused = true
-        }
-        SendButton(text: draft) { send(task, guiding: guiding) }
-      }
-      .frame(minHeight: 44)
-    }
-    .padding(EdgeInsets(top: 6, leading: 14, bottom: 6, trailing: 6))
-    .background(BQ.surface, in: RoundedRectangle(cornerRadius: 26))
-    .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(BQ.line, lineWidth: 1) }
-    .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
-    .padding(.horizontal, 10).padding(.top, 10)
-    .padding(.bottom, shell.keyboardVisible ? 8 : -8)
-    .background(LinearGradient(stops: [.init(color: BQ.page.opacity(0), location: 0), .init(color: BQ.page, location: 0.28)], startPoint: .top, endPoint: .bottom))
+    Composer(id: "task:\(task.scopedID)", prompt: guiding ? String(localized: "Guide this task") : String(localized: "Follow up"), draft: $draft,
+             stop: guiding && run.detail?.currentTurn != nil ? (label: "Stop", action: { stop(task, run: run, mac: mac) }) : nil,
+             backdrop: backdrop) { send(task, guiding: guiding) }
   }
 
   private func send(_ task: TaskSummary, guiding: Bool) {

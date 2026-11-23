@@ -1,0 +1,237 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import ByteQuaySync
+import SwiftUI
+
+/// The one message composer, as Home draws it: a pill floating at the bottom, with "+" for more, the message, which a hold turns
+/// into talking, and Send once there are words. While a reply or a task runs, an empty field offers Stop instead, and words typed
+/// then guide it. It sets its `Shell.editingField` while typing, and talks into `id`.
+struct Composer: View {
+  @Environment(Shell.self) private var shell
+  @Environment(Talk.self) private var talk
+  @Environment(\.isShownTab) private var shown
+  let id: String
+  let prompt: String
+  @Binding var draft: String
+  /// "+" and what it does, when there is more to offer.
+  var more: (label: LocalizedStringKey, action: () -> Void)?
+  /// The Mac whose "@" task commands show above the pill.
+  var commands: UUID?
+  /// In place of Send while the field is empty.
+  var stop: (label: LocalizedStringKey, action: () -> Void)?
+  var sendLabel: LocalizedStringResource = "Send"
+  /// The page behind it, which its gradient fades into.
+  var backdrop = BQ.page
+  let send: () -> Void
+  @FocusState private var focused: Bool
+
+  var body: some View {
+    let talking = talk.target == id
+    VStack(alignment: .leading, spacing: 8) {
+      if !talking, let commands {
+        TaskCommandSuggestions(draft: $draft, macID: commands) { focused = true }
+      }
+      if talk.reviewing == id, !draft.isEmpty {
+        DictatedLabel().padding(.leading, 16)
+      }
+      HStack(alignment: .bottom, spacing: 2) {
+        if let more {
+          Button {
+            focused = false
+            more.action()
+          } label: {
+            DesignIcon("plus", size: 22).foregroundStyle(BQ.fg).frame(width: 44, height: 44).contentShape(Circle())
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel(more.label)
+        }
+        Group {
+          if talking {
+            TalkPanel(verb: "Sending", now: "Send").padding(.vertical, 4)
+          } else if shown {
+            // One line at rest, as the design draws it; typing gets three lines and more.
+            TextField(prompt, text: $draft.sendingOnReturn(send), prompt: Text(prompt).foregroundStyle(BQ.fg3), axis: .vertical)
+              .lineLimit(focused || !draft.isEmpty ? 3 ... 12 : 1 ... 12)
+              .bqFont(17, 22).foregroundStyle(BQ.fg)
+              .padding(.vertical, 11)
+              .focused($focused).submitLabel(.send)
+              .accessibilityLabel("Message, or press and hold to talk")
+          } else {
+            // An area kept alive behind the one showing must not answer for it, and a text field escapes the area's own
+            // hiding, so a hidden area holds one line's room instead.
+            Color.clear.frame(height: 44)
+          }
+        }
+        .padding(.leading, more == nil ? 14 : 0)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        // As the design has it, holding the message talks; a tap types. While typing, touches are the field's.
+        .modifier(TalkHold(target: id, delay: .milliseconds(450), active: !focused && (!talking || talk.isRecording),
+                           tap: { focused = true }, send: { text in
+                             draft = text
+                             send()
+                           }, edit: { text in
+                             draft = text
+                             focused = true
+                           }))
+        if !talking {
+          if let stop, draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            Button(action: stop.action) {
+              RoundedRectangle(cornerRadius: 3).fill(BQ.inverse).frame(width: 12, height: 12)
+                .frame(width: 44, height: 44).background(BQ.fg, in: Circle())
+            }
+            .buttonStyle(.plain).accessibilityLabel(stop.label)
+          } else {
+            SendButton(text: draft, label: sendLabel, action: send)
+          }
+        }
+      }
+      .padding(.leading, 5).padding(.trailing, 19).padding(.vertical, 5)
+      .frame(minHeight: 54)
+      .background(BQ.surface, in: RoundedRectangle(cornerRadius: 27))
+      .overlay { RoundedRectangle(cornerRadius: 27).strokeBorder(BQ.line, lineWidth: 1) }
+      .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
+    }
+    // 30 points above the screen's edge, as the design draws it, home indicator or not; just above the keyboard while typing.
+    .padding(.horizontal, 12).padding(.top, 14).padding(.bottom, shell.keyboardVisible ? 8 : 30 - Self.homeIndicator)
+    .background(LinearGradient(stops: [.init(color: backdrop, location: 0.6), .init(color: backdrop.opacity(0), location: 1)], startPoint: .bottom, endPoint: .top))
+    .onChange(of: focused) { _, now in
+      if now {
+        shell.editingField = id
+      }
+    }
+    .onDisappear { shell.shortcutsOpen = false }
+  }
+
+  /// The bottom inset a composer sits above: the home indicator's, or none on a phone with a Home button. A sheet that reaches
+  /// the screen's edge gives it back.
+  static var homeIndicator: CGFloat {
+    UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets.bottom ?? 34
+  }
+}
+
+/// Home's composer: "+" for a new task, the "@" shortcuts or another Mac, and a message that starts a chat with the chosen Mac.
+struct HomeComposer: View {
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  @Environment(Overlays.self) private var overlays
+  @Environment(Shell.self) private var shell
+  @Environment(Talk.self) private var talk
+  @Binding var destination: UUID?
+  /// Its talk target and `Shell.editingField`.
+  static let fieldID = "home"
+
+  var body: some View {
+    let feed = Feed(store: store, sync: sync)
+    let mac = destination.map { feed.mac($0) }
+    Composer(id: Self.fieldID, prompt: String(localized: "Ask \(mac?.name ?? "your Mac")"), draft: draft,
+             more: (label: "New task, attach, choose Mac", action: { more(feed) }), commands: destination, send: send)
+  }
+
+  /// "+": a new task, the "@" shortcuts, or another Mac to send to.
+  private func more(_ feed: Feed) {
+    var actions = [Overlays.Action(title: String(localized: "New task"), icon: "square-plus") { NewTaskSheet.present(overlays: overlays, feed: feed, store: store) },
+                   Overlays.Action(title: String(localized: "Attach an issue or pull request"), icon: "at-sign") { shell.shortcutsOpen = true }]
+    if feed.macs.count > 1 {
+      actions.append(Overlays.Action(title: String(localized: "Choose Mac"), icon: "laptop", detail: destination.map { feed.mac($0).name }) { pickDestination(feed) })
+    }
+    overlays.alert(String(localized: "Ask"), actions: actions)
+  }
+
+  /// Each Mac keeps its own draft.
+  private var draft: Binding<String> {
+    Binding(get: { destination.map { store.draft(for: $0) } ?? "" }, set: {
+      value in if let destination {
+        store.setDraft(value, for: destination)
+      }
+    })
+  }
+
+  private func pickDestination(_ feed: Feed) {
+    overlays.sheet {
+      SendToSheet(macs: feed.macs, selected: destination) { id in
+        destination = id
+        overlays.dismiss()
+      }
+    }
+  }
+
+  private func send() {
+    guard let macID = destination else { return }
+    let text = store.draft(for: macID).trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.isEmpty, text.utf8.count <= RemoteRequest.maximumTextBytes else { return }
+    let conversation = UUID().uuidString.lowercased()
+    // The words leave the field as they are sent, so a second Return or tap can't send them again as another conversation;
+    // they come back if sending fails.
+    store.setDraft("", for: macID)
+    Task {
+      if await CardSender(store: store, sync: sync, overlays: overlays).send(.assistantMessage(conversationID: conversation, text: text, context: AssistantContext()), to: macID) {
+        talk.reviewing = nil
+        shell.assistantPath.append(ChatRoute(macID: macID, conversationID: conversation))
+      } else if store.draft(for: macID).isEmpty {
+        store.setDraft(text, for: macID)
+      }
+    }
+  }
+}
+
+/// "Send to": each paired Mac with its state, the chosen one checked.
+struct SendToSheet: View {
+  let macs: [MacBadge]
+  let selected: UUID?
+  let pick: (UUID) -> Void
+
+  var body: some View {
+    SheetTitle(text: "Send to")
+    VStack(spacing: 8) {
+      ForEach(macs) { mac in
+        Button { pick(mac.id) } label: {
+          HStack(spacing: 12) {
+            DesignIcon(mac.icon, size: 22).foregroundStyle(mac.color)
+              .frame(width: 40, height: 40).background(BQ.raised, in: RoundedRectangle(cornerRadius: 10))
+            VStack(alignment: .leading, spacing: 0) {
+              Text(mac.name).bqFont(17, 22, weight: .semibold).foregroundStyle(BQ.fg)
+              HStack(spacing: 6) {
+                Circle().fill(mac.dot).frame(width: 7, height: 7)
+                Text(mac.label())
+              }
+              .bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(mac.needsUpdate ? BQ.warn : BQ.fg2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if mac.id == selected {
+              DesignIcon("check", size: 20).foregroundStyle(BQ.brandText)
+            }
+          }
+          .padding(.horizontal, 14).padding(.vertical, 10)
+          .frame(minHeight: 60)
+          .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(BQ.line, lineWidth: 1) }
+          .contentShape(RoundedRectangle(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(mac.id == selected ? .isSelected : [])
+      }
+    }
+  }
+}
+
+/// Above a composer's text after Edit on dictated words: a reminder to check them before sending.
+struct DictatedLabel: View {
+  var body: some View {
+    HStack(spacing: 6) {
+      DesignIcon("mic", size: 13)
+      Text("Dictated · check before sending")
+    }
+    .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+  }
+}

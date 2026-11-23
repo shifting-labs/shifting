@@ -164,7 +164,9 @@ struct AgentSheet: View {
           content(task, run: run, mac: mac, feed: feed)
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 16)
         }
-        TaskComposer(task: task, mac: mac, run: run)
+        TaskComposer(task: task, mac: mac, run: run, backdrop: BQ.surface)
+          // The sheet reaches the screen's edge, so its composer gets back the home indicator's room.
+          .padding(.bottom, shell.keyboardVisible ? 0 : Composer.homeIndicator)
           .disabled(!mac.online).opacity(mac.online ? 1 : 0.4)
           .modifier(ReadPolling(addresses: store.isPreview ? [] : task.workspaceID.map { [ReadAddress(macID: task.macID, query: .task(workspaceID: $0, taskID: task.id))] } ?? [],
                                 interval: .seconds(task.status == .running || task.status == .needsInput ? 20 : 60)))

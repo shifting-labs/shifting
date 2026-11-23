@@ -66,7 +66,8 @@ final class AssistantUITests: XCTestCase {
 
   @MainActor
   func testTappingTheTalkButtonExplainsHolding() {
-    let app = launch(["--ui-sample", "--ui-screen", "chat"])
+    let app = launch(["--ui-sample", "--ui-screen", "work"])
+    app.buttons["New task"].tapWhenStill()
     let talk = app.buttons["Hold to talk"].firstMatch
     XCTAssertTrue(talk.waitForExistence(timeout: 10))
     talk.tap()
@@ -123,29 +124,28 @@ final class AssistantUITests: XCTestCase {
     XCTAssertTrue(text.hasPrefix("@review sample/app ") && text.range(of: #" #\d+ $"#, options: .regularExpression) != nil, text)
   }
 
-  /// Home's composer rests at one line, a chat's and a task's at three; each grows with the text, up to half the screen.
+  /// Every composer is Home's: one line at rest, growing with the text up to twelve lines.
   @MainActor
-  func testComposersStartAtThreeLinesAndGrowToHalfTheScreen() {
+  func testComposersRestAtOneLineAndGrow() {
     let long = "Look at the failing integration-tests check on #147. It times out on the fifth retry because the backoff adds up to "
       + "31 seconds and the provider gives up at 30. Cap the total delay at 25 seconds, keep the idempotency key on every attempt, "
       + "log the final failure reason with the delivery ID, and add a test for a 410 Gone response."
-    for (screen, label) in [(nil, "Message, or press and hold to talk"), ("chat", "Message"), ("task", "Guide this task")] as [(String?, String)] {
+    for (screen, prompt) in [(nil, "Ask Studio Mac"), ("chat", "Message the Assistant"), ("task", "Guide this task")] as [(String?, String)] {
       let app = launch(["--ui-sample"] + (screen.map { ["--ui-screen", $0] } ?? []))
-      let field = app.textViews[label].exists ? app.textViews[label] : app.textFields[label]
-      XCTAssertTrue(field.waitForExistence(timeout: 10), label)
-      // One line of 17-point text on Home, as the design draws it; three elsewhere.
-      if screen == nil {
-        XCTAssertLessThan(field.frame.height, 50, label)
-      } else {
-        XCTAssertGreaterThanOrEqual(field.frame.height, 60, label)
-      }
+      let label = "Message, or press and hold to talk"
+      XCTAssertTrue(app.descendants(matching: .any)[label].waitForExistence(timeout: 10), prompt)
+      // One composer answers, even with other areas kept alive behind this one.
+      XCTAssertEqual(app.textFields.matching(identifier: label).count + app.textViews.matching(identifier: label).count, 1, prompt)
+      let field = homeField(app)
+      XCTAssertEqual(field.placeholderValue, prompt)
+      // One line of 17-point text, as the design draws it.
+      XCTAssertLessThan(field.frame.height, 50, prompt)
       let empty = field.frame.height
       field.tap()
       field.typeText(long)
-      // The task field's name is its placeholder, gone once there is text.
       let typed = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
-      XCTAssertGreaterThan(typed.frame.height, empty + 22, label)
-      XCTAssertLessThanOrEqual(typed.frame.height, app.frame.height * 0.5 - 70 + 12, label)
+      XCTAssertGreaterThan(typed.frame.height, empty + 22, prompt)
+      XCTAssertLessThanOrEqual(typed.frame.height, 12 * 22 + 24, prompt)
       capture("Long composer · \(screen ?? "home")")
       app.terminate()
     }

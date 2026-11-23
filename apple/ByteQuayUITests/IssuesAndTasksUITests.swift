@@ -58,7 +58,9 @@ final class IssuesAndTasksUITests: XCTestCase {
       }
       running.tap()
       XCTAssertTrue(app.staticTexts["Running the webhook tests"].waitForExistence(timeout: 5))
-      XCTAssertTrue(app.buttons["Stop"].exists && app.textFields["Guide this task"].exists || app.textViews["Guide this task"].exists)
+      let label = "Message, or press and hold to talk"
+      let field = app.textViews[label].exists ? app.textViews[label] : app.textFields[label]
+      XCTAssertTrue(app.buttons["Stop"].exists && field.placeholderValue == "Guide this task")
       capture("Task · \(suffix)")
       app.buttons["Back"].firstMatch.tap()
 

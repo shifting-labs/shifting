@@ -60,7 +60,7 @@ struct ConversationView: View {
     }
     .safeAreaInset(edge: .top, spacing: 0) { header(mac) }
     .safeAreaInset(edge: .bottom, spacing: 0) {
-      ConversationComposer(route: route, mac: mac, reply: runningReply(read)) { awaitingReply = true }
+      ConversationComposer(route: route, reply: runningReply(read)) { awaitingReply = true }
     }
     .background(BQ.page)
     .toolbar(.hidden, for: .navigationBar)
@@ -196,7 +196,8 @@ struct ConversationView: View {
   }
 }
 
-/// The chat's composer. It owns the draft, so typing redraws only this bar, not the conversation above it.
+/// The chat's composer. It owns the draft, so typing redraws only this bar, not the conversation above it. While a reply streams,
+/// an empty field stops it and words guide it; commands and "+" wait for it to finish, as they start a task.
 private struct ConversationComposer: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
@@ -204,81 +205,15 @@ private struct ConversationComposer: View {
   @Environment(Shell.self) private var shell
   @Environment(Talk.self) private var talk
   let route: ChatRoute
-  let mac: MacBadge
   let reply: String?
   let sent: () -> Void
   @State private var draft = ""
-  @FocusState private var focused: Bool
 
   var body: some View {
-    VStack(spacing: 8) {
-      // A command starts a task, so it isn't offered while guiding a reply.
-      if reply == nil, talk.target != route.id {
-        TaskCommandSuggestions(draft: $draft, macID: route.macID) { focused = true }
-      }
-      VStack(alignment: .leading, spacing: 0) {
-        VStack(alignment: .leading, spacing: 0) {
-          if talk.target == route.id {
-            TalkPanel(verb: "Sending", now: "Send")
-          } else {
-            if talk.reviewing == route.id, !draft.isEmpty {
-              DictatedLabel().padding(.top, 8)
-            }
-            TextField(reply == nil ? "Message the Assistant" : "Guide this reply", text: $draft.sendingOnReturn { send(streaming: reply) }, axis: .vertical)
-              .composerLines().bqFont(17, 22).foregroundStyle(BQ.fg)
-              .padding(.top, 8).padding(.trailing, 6).padding(.bottom, 4)
-              .focused($focused).submitLabel(.send)
-              .accessibilityLabel("Message")
-          }
-        }
-        .contentShape(Rectangle())
-        // Holding the message talks, as Hold to talk does; a tap types.
-        .modifier(TalkHold(target: route.id, delay: .milliseconds(450), active: reply == nil && !focused && (talk.target != route.id || talk.isRecording),
-                           tap: { focused = true }, send: { text in
-                             draft = text
-                             send(streaming: nil)
-                           }, edit: { text in
-                             draft = text
-                             focused = true
-                           }))
-        HStack(spacing: 6) {
-          MacPill(mac: mac, locked: true) {}
-          if reply == nil {
-            ShortcutsButton()
-          }
-          if let reply {
-            Spacer(minLength: 0)
-            // Words typed while it answers guide the reply; without any, the button stops it.
-            if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-              Button { stop(reply) } label: {
-                RoundedRectangle(cornerRadius: 3).fill(BQ.inverse).frame(width: 12, height: 12)
-                  .frame(width: 40, height: 40).background(BQ.fg, in: Circle())
-              }
-              .buttonStyle(.plain).accessibilityLabel("Stop reply")
-            } else {
-              SendButton(text: draft, label: "Guide this reply") { send(streaming: reply) }
-            }
-          } else {
-            HoldToTalkButton(target: route.id) { text in
-              draft = text
-              send(streaming: nil)
-            } edit: { text in
-              draft = text
-              focused = true
-            }
-            SendButton(text: draft) { send(streaming: nil) }
-          }
-        }
-        .frame(minHeight: 44)
-      }
-      .padding(EdgeInsets(top: 6, leading: 14, bottom: 6, trailing: 6))
-      .background(BQ.surface, in: RoundedRectangle(cornerRadius: 26))
-      .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(BQ.line, lineWidth: 1) }
-      .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
-    }
-    .padding(.horizontal, 10).padding(.top, 10)
-    .padding(.bottom, shell.keyboardVisible ? 8 : -8)
-    .background(LinearGradient(stops: [.init(color: BQ.page.opacity(0), location: 0), .init(color: BQ.page, location: 0.28)], startPoint: .top, endPoint: .bottom))
+    Composer(id: route.id, prompt: reply == nil ? String(localized: "Message the Assistant") : String(localized: "Guide this reply"), draft: $draft,
+             more: reply == nil ? (label: "Attach an issue or pull request", action: { shell.shortcutsOpen.toggle() }) : nil,
+             commands: reply == nil ? route.macID : nil, stop: reply.map { reply in (label: "Stop reply", action: { stop(reply) }) },
+             sendLabel: reply == nil ? "Send" : "Guide this reply") { send(streaming: reply) }
   }
 
   private func send(streaming reply: String?) {

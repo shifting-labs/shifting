@@ -600,16 +600,3 @@ extension Binding<String> {
     })
   }
 }
-
-extension View {
-  /// A composer's field, as the design sizes it: three 22-point lines to start, growing with the text up to half the screen
-  /// less 70 points, then scrolling inside.
-  func composerLines() -> some View {
-    lineLimit(3 ... Self.composerMaxLines)
-  }
-
-  private static var composerMaxLines: Int {
-    let height = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen.bounds.height }.first ?? 852
-    return max(3, Int((height * 0.5 - 70) / 22))
-  }
-}
