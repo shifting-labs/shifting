@@ -1253,6 +1253,8 @@ private struct ReviewCommentEntry: View {
         }
         .bqFont(14, 19, relativeTo: .subheadline)
         .padding(.horizontal, 12).frame(minHeight: 40)
+        // Filled like the comment cards, so the timeline's rail passes behind it.
+        .background(BQ.page, in: RoundedRectangle(cornerRadius: 12))
         .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(BQ.line, lineWidth: 1) }
         .contentShape(Rectangle())
       }
