@@ -185,7 +185,7 @@ final class CompanionSyncService {
 
   init(isEnabled: Bool = CloudConnectionService.buildEnablesCloudKit, defaults: UserDefaults = .standard, cacheDirectory: URL? = CompanionSnapshotCache.defaultDirectory,
        outboxFile: URL? = RemoteOutbox.defaultFile,
-       makeCloud: @escaping @Sendable () -> any CompanionCloud = { CloudKitConnection() },
+       makeCloud: @escaping @Sendable () -> any CompanionCloud = { CloudKitConnection(retryDefaults: .standard) },
        identity: @escaping @Sendable () async throws -> DeviceIdentity = { try DeviceIdentityStore(role: .phone).loadOrCreate() },
        publicIdentity: @escaping @Sendable () async throws -> DevicePublicIdentity? = { try DeviceIdentityStore(role: .phone).loadPublicIdentity() },
        hosting: HostingAccounts? = nil, askForSignIn: (@MainActor @Sendable (UUID, HostingAccount.Provider) async -> Bool)? = nil)
@@ -584,7 +584,14 @@ final class CompanionSyncService {
       let phone = try await identity()
       try checkGeneration(current)
       try Task.checkCancellation()
-      try await synchronizeSources(grant: grant, store: store, generation: current, reusingRecent: true)
+      do {
+        try await synchronizeSources(grant: grant, store: store, generation: current, reusingRecent: true)
+      } catch CloudKitConnectionError.temporarilyUnavailable where lane(macID) != nil
+        && paired.first(where: { $0.id == macID })?.sources?.needsRebuild(at: Self.now) == false
+      {
+        // iCloud asked this iPhone to wait, as after many relaunches: a linked Mac still answers, under the checkpoint last
+        // verified. Its answer must carry that same source, so nothing a deletion since then removed can come back.
+      }
       await reads.load(query, grant: grant, phone: phone, via: connection(), forceRefresh: forceRefresh, background: background, viaLink: lane(macID))
       try Task.checkCancellation()
       try checkGeneration(current)

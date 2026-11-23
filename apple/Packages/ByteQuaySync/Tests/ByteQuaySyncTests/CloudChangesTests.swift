@@ -76,6 +76,22 @@ import Testing
   #expect(retry.remainingSeconds(now: now) == 60)
 }
 
+@Test func aDelayICloudAskedForStillHoldsAfterARelaunchForItsAccountOnly() throws {
+  let suite = "SavedCloudRetryTests-\(UUID().uuidString)"
+  let defaults = try #require(UserDefaults(suiteName: suite))
+  defer { defaults.removePersistentDomain(forName: suite) }
+  let now = Date(timeIntervalSince1970: 2_000_000_000)
+  SavedCloudRetry(defaults: defaults).save(120, scope: "first", now: now)
+  // A relaunch reads it back: it still holds for that account until its deadline, and never for another account.
+  let relaunched = try SavedCloudRetry(defaults: #require(UserDefaults(suiteName: suite)))
+  #expect(relaunched.remainingSeconds(scope: "first", now: now.addingTimeInterval(30)) == 90)
+  #expect(relaunched.remainingSeconds(scope: "second", now: now.addingTimeInterval(30)) == nil)
+  // A wall clock set back never stretches it past the delay asked for.
+  #expect(relaunched.remainingSeconds(scope: "first", now: now.addingTimeInterval(-3600)) == 120)
+  #expect(relaunched.remainingSeconds(scope: "first", now: now.addingTimeInterval(121)) == nil)
+  #expect(defaults.dictionary(forKey: "cloudRetryUntil") == nil)
+}
+
 @Test func cloudRetryReadsNestedThrottleDelaysAndFallsBackForMalformedValues() {
   let limited = CKError(.requestRateLimited, userInfo: [CKErrorRetryAfterKey: 120.5])
   #expect(CloudKitConnection.retryDelay(limited) == 120.5)

@@ -31,3 +31,30 @@ struct CloudRetryGate {
     return remaining > 0 ? ceil(remaining) : nil
   }
 }
+
+/// The same delay kept across launches for each account scope, as a wall-clock time, so a relaunch inside it waits too rather
+/// than starting a full refresh that keeps iCloud's limit going. A wall clock set back never stretches it past the delay asked
+/// for, and one that has passed is cleared when next read.
+struct SavedCloudRetry {
+  private static let key = "cloudRetryUntil"
+  let defaults: UserDefaults
+
+  func save(_ seconds: Double, scope: String, now: Date = .now) {
+    var saved = current(now: now)
+    saved[scope] = [now.addingTimeInterval(seconds).timeIntervalSince1970, seconds]
+    defaults.set(saved, forKey: Self.key)
+  }
+
+  func remainingSeconds(scope: String, now: Date = .now) -> Double? {
+    let stored = defaults.dictionary(forKey: Self.key) as? [String: [Double]] ?? [:]
+    let saved = current(now: now)
+    if saved.count != stored.count {
+      defaults.set(saved.isEmpty ? nil : saved, forKey: Self.key)
+    }
+    return saved[scope].map { ceil(min($0[0] - now.timeIntervalSince1970, $0[1])) }
+  }
+
+  private func current(now: Date) -> [String: [Double]] {
+    (defaults.dictionary(forKey: Self.key) as? [String: [Double]] ?? [:]).filter { $0.value.count == 2 && $0.value[0] > now.timeIntervalSince1970 }
+  }
+}

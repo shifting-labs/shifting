@@ -186,6 +186,33 @@ struct CompanionSyncServiceTests {
     #expect(other.macs.isEmpty && Feed(store: other, sync: relaunched).isWaitingForMacs)
   }
 
+  @Test func aRelaunchWhileICloudAsksToWaitStillReadsALinkedMac() async throws {
+    let f = try SyncFixture()
+    defer { f.clean() }
+    let service = f.service()
+    let store = f.store()
+    let claim = try await f.pair(service, store: store)
+    try await f.publish(claim: claim)
+    await service.refresh(store: store)
+    // Relaunched inside a delay iCloud asked for: the account checks out, and every read waits.
+    await f.cloud.failReads(true, with: .temporarilyUnavailable)
+    let relaunched = f.service()
+    let shown = f.store()
+    await relaunched.refresh(store: shown)
+    #expect(relaunched.accountVerified)
+    let grant = try #require(relaunched.paired.first).grant
+    let channel = AnsweringMac(mac: f.mac, link: relaunched.link)
+    relaunched.link.start(grants: [grant], phone: f.phone, browse: false)
+    relaunched.link.attach(channel, to: f.mac.id)
+    relaunched.link.opened(channel, to: f.mac.id, certificate: channel.certificate)
+    try channel.handshake(grant: grant)
+    #expect(relaunched.link.linkedMacs == [f.mac.id])
+    // The linked Mac still answers, under the checkpoint this iPhone last verified.
+    await relaunched.load(.catalog, macID: f.mac.id, store: shown)
+    #expect(relaunched.reads.state(.catalog, macID: f.mac.id).data != nil)
+    #expect(channel.answered == 1)
+  }
+
   @Test func thirtyDaySourceRebuildPreservesEveryPendingRequest() async throws {
     let f = try SyncFixture()
     defer { f.clean() }
@@ -902,6 +929,52 @@ final class PairingCodeRenderTests: XCTestCase {
   }
 }
 
+/// A linked Mac that answers each read as it arrives.
+@MainActor
+private final class AnsweringMac: LinkChannel {
+  let mac: DeviceIdentity
+  let certificate = LinkProtocol.certificateHash(Data("mac certificate".utf8))
+  weak var link: CompanionLink?
+  private(set) var answered = 0
+  private var sent: [LinkMessage] = []
+  private var frames = LinkFrames(limit: LinkProtocol.maximumFrameBytes)
+
+  init(mac: DeviceIdentity, link: CompanionLink) {
+    self.mac = mac
+    self.link = link
+  }
+
+  func send(_ frame: Data) {
+    for message in (try? frames.receive(frame)) ?? [] {
+      sent.append(message)
+      guard case let .interest(signed) = message, let interest = try? ReadInterest.decode(signed.payload) else { continue }
+      // After the phone starts waiting for it, as a real answer arrives.
+      Task { @MainActor in
+        let now = Int64(Date.now.timeIntervalSince1970 * 1000)
+        let data = try JSONSerialization.data(withJSONObject: ["version": 1, "generatedAt": now, "truncated": false, "workspaces": [],
+                                                               "mac": ["model": "Mac Studio", "version": "0.6.0"], "circles": []])
+        let source = try SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0)
+        let projection = try ReadProjection(source: source, interest: interest, generatedAt: now, status: .ok, data: data)
+        answered += 1
+        try link?.received(LinkFrames.encode(.projection(mac.sign(payload: projection.encoded(), purpose: .readProjection))), on: self, from: mac.id)
+      }
+    }
+  }
+
+  func cancel() {}
+
+  /// The Mac's side: a challenge, then a welcome once the phone's hello checks out.
+  func handshake(grant: PairingGrant) throws {
+    let nonce = try LinkProtocol.nonce()
+    try link?.received(LinkFrames.encode(.challenge(nonce)), on: self, from: mac.id)
+    guard case let .hello(signed) = sent.last else { throw LinkError.invalidFrame }
+    let hello = try signed.verifiedLinkHello(grants: [grant], macID: mac.id, nonce: nonce, certificate: certificate,
+                                             now: Int64(Date.now.timeIntervalSince1970 * 1000)).0
+    let welcome = try LinkWelcome(macID: mac.id, phoneID: grant.phoneID, phoneNonce: hello.phoneNonce, certificate: certificate)
+    try link?.received(LinkFrames.encode(.welcome(welcome.signed(by: mac))), on: self, from: mac.id)
+  }
+}
+
 @MainActor
 private struct SyncFixture {
   let mac = DeviceIdentity()
@@ -1029,6 +1102,7 @@ private actor TestCompanionCloud: CompanionCloud {
   private var documents: [String: CloudDocument] = [:]
   private var pairingHosts: [UUID: PairingCodeHost] = [:]
   private var failing = false
+  private var failure = CloudKitConnectionError.connectionFailed
   private var accountScopeFailure: CloudKitConnectionError?
   private var pause = false
   private var pausedKey: String?
@@ -1072,8 +1146,9 @@ private actor TestCompanionCloud: CompanionCloud {
     scope = value
   }
 
-  func failReads(_ value: Bool) {
+  func failReads(_ value: Bool, with error: CloudKitConnectionError = .connectionFailed) {
     failing = value
+    failure = error
   }
 
   func failRead(_ key: String?) {
@@ -1138,7 +1213,7 @@ private actor TestCompanionCloud: CompanionCloud {
       await withCheckedContinuation { blocked = $0; waiter?.resume(); waiter = nil }
     }
     if failing || failingKey == key {
-      throw CloudKitConnectionError.connectionFailed
+      throw failing ? failure : CloudKitConnectionError.connectionFailed
     }
     return value
   }

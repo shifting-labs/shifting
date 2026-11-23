@@ -25,6 +25,7 @@ public actor CloudKitConnection {
   private let accountChanges = AccountChangeMonitor()
   private var checking = false
   private var retry = CloudRetryGate()
+  private let savedRetry: SavedCloudRetry?
   private var account: Account?
   private var readyZone: String?
   var subscriptions = CloudSubscriptionState()
@@ -32,8 +33,10 @@ public actor CloudKitConnection {
   /// What the last finished cleanup pass found in an account, before any safety removal.
   var measured: (scope: String, bytes: Int64)?
 
-  /// Construct only in a signed host with the CloudKit capability enabled.
-  public init(containerIdentifier: String = CloudKitConnection.containerIdentifier) {
+  /// Construct only in a signed host with the CloudKit capability enabled. `retryDefaults` keeps a delay iCloud asks for
+  /// across launches.
+  public init(containerIdentifier: String = CloudKitConnection.containerIdentifier, retryDefaults: UserDefaults? = nil) {
+    savedRetry = retryDefaults.map(SavedCloudRetry.init)
     let container = CKContainer(identifier: containerIdentifier)
     self.container = container
     database = container.privateCloudDatabase
@@ -100,6 +103,10 @@ public actor CloudKitConnection {
       guard generation == accountChanges.generation else { throw CloudKitConnectionError.accountChanged }
       let value = Account(recordName: recordName, generation: generation)
       account = value
+      // After a relaunch the account check is the only request; everything after it waits out a delay iCloud asked for.
+      if let remaining = try savedRetry?.remainingSeconds(scope: scope(value)) {
+        retry.deferRequests(for: remaining)
+      }
       return value
     } catch {
       noteRetry(error)
@@ -268,6 +275,9 @@ public actor CloudKitConnection {
   private func noteRetry(_ error: any Error) {
     if let seconds = Self.retryDelay(error) {
       retry.deferRequests(for: seconds)
+      if let savedRetry, let account, let scope = try? scope(account), let remaining = retry.remainingSeconds() {
+        savedRetry.save(remaining, scope: scope)
+      }
     }
     if Self.hasCode(error, [.notAuthenticated]) {
       account = nil
