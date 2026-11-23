@@ -18,7 +18,6 @@ import com.bytequay.agent.core.AgentApprovalService;
 import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.AgentEventSource;
-import com.bytequay.agent.core.AgentHistoryPage;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskDefaults;
 import com.bytequay.agent.core.AgentTurn;
@@ -29,6 +28,7 @@ import com.bytequay.agent.core.ApprovalRequest;
 import com.bytequay.agent.core.DevelopmentTurnCompletion;
 import com.bytequay.agent.core.DevelopmentTurnOrigin;
 import com.bytequay.agent.core.EventId;
+import com.bytequay.agent.core.LogMark;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.TurnState;
@@ -75,7 +75,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.OptionalLong;
+import java.util.Set;
+import java.util.stream.Stream;
 
 import static com.bytequay.agent.core.AgentEventPayload.ApprovalOutcome.ALLOWED;
 import static com.bytequay.agent.core.AgentEventPayload.ApprovalOutcome.EXPIRED;
@@ -87,6 +88,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.MockMakers.INLINE;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
@@ -138,9 +140,8 @@ class TestAssistantDecisions
         when(turn.state()).thenReturn(TurnState.COMPLETED);
         when(tasks.find(TASK)).thenReturn(Optional.of(task));
         when(turns.find(TURN)).thenReturn(Optional.of(turn));
-        when(logs.readHistory(any(), any(), any())).thenReturn(new AgentHistoryPage(ImmutableList.of(
-                event(1, new AgentEventPayload.UserMessage("The fix is merged on main now, so yes, rebase it.", ImmutableList.of(), AgentEventPayload.DeliveryKind.TURN))),
-                OptionalLong.empty(), OptionalLong.empty(), 0));
+        logged(
+                event(1, new AgentEventPayload.UserMessage("The fix is merged on main now, so yes, rebase it.", ImmutableList.of(), AgentEventPayload.DeliveryKind.TURN)));
         SetupPreferences preferences = mock(SetupPreferences.class, withSettings().mockMaker(INLINE));
         when(preferences.assistantEnabled()).thenReturn(true);
         when(setup.preferences()).thenReturn(preferences);
@@ -247,10 +248,10 @@ class TestAssistantDecisions
         when(answered.developmentOrigin()).thenReturn(Optional.empty());
         when(answered.idempotencyKey()).thenReturn(AgentTurn.ASSISTANT_CONTINUATION_PREFIX + TURN);
         when(turns.list(TASK)).thenReturn(ImmutableList.of(turn, answered));
-        when(logs.readHistory(any(), any(), any())).thenReturn(new AgentHistoryPage(ImmutableList.of(
+        logged(
                 event(1, Optional.of(TURN), new AgentEventPayload.UserMessage("Make the failing check pass.", ImmutableList.of(), AgentEventPayload.DeliveryKind.TURN)),
                 event(2, Optional.of(answerTurn), new AgentEventPayload.UserMessage("ByteQuay · Decided for the user: Push it", ImmutableList.of(),
-                        AgentEventPayload.DeliveryKind.TURN))), OptionalLong.empty(), OptionalLong.empty(), 2));
+                        AgentEventPayload.DeliveryKind.TURN)));
         reading("{\"pick\":\"LEAVE\",\"answer\":\"\",\"goOn\":true,\"because\":\"You did not say whether to wait.\",\"confident\":false}");
 
         decisions.finished(new DevelopmentTurnCompletion(task, turn, true, Optional.empty()));
@@ -453,9 +454,8 @@ class TestAssistantDecisions
         when(reply.developmentOrigin()).thenReturn(Optional.empty());
         when(reply.idempotencyKey()).thenReturn("user-reply");
         when(turns.list(TASK)).thenReturn(ImmutableList.of(reply, turn));
-        when(logs.readHistory(any(), any(), any())).thenReturn(new AgentHistoryPage(ImmutableList.of(
-                event(1, Optional.of(replyTurn), new AgentEventPayload.UserMessage("Replace it.", ImmutableList.of(), AgentEventPayload.DeliveryKind.TURN))),
-                OptionalLong.empty(), OptionalLong.empty(), 1));
+        logged(
+                event(1, Optional.of(replyTurn), new AgentEventPayload.UserMessage("Replace it.", ImmutableList.of(), AgentEventPayload.DeliveryKind.TURN)));
         picks.save(pick("question:" + TURN, Kind.CHOICE, Pick.ANSWER, ImmutableMap.of("Keep the old parser or replace it?", "Keep it"), false, NOW.minusSeconds(90)));
 
         assertThat(decisions.record()).filteredOn(record -> record.kind() == Kind.CHOICE).singleElement().satisfies(record -> {
@@ -463,9 +463,8 @@ class TestAssistantDecisions
             assertThat(record.agreed()).isZero();
         });
 
-        when(logs.readHistory(any(), any(), any())).thenReturn(new AgentHistoryPage(ImmutableList.of(
-                event(1, Optional.of(replyTurn), new AgentEventPayload.UserMessage("Do whichever is smaller", ImmutableList.of(), AgentEventPayload.DeliveryKind.TURN))),
-                OptionalLong.empty(), OptionalLong.empty(), 1));
+        logged(
+                event(1, Optional.of(replyTurn), new AgentEventPayload.UserMessage("Do whichever is smaller", ImmutableList.of(), AgentEventPayload.DeliveryKind.TURN)));
         assertThat(decisions.record()).filteredOn(record -> record.kind() == Kind.CHOICE).singleElement().satisfies(record -> assertThat(record.compared()).isZero());
     }
 
@@ -496,6 +495,13 @@ class TestAssistantDecisions
         ProviderApprovalRequest card = new ProviderApprovalRequest(ProviderApprovalRequest.Kind.TOOL, title, detail, ImmutableList.of(tool),
                 ImmutableList.of(ALLOW_ONCE, DENY), false, ProviderAgentEventSource.root(), NOW);
         return new ApprovalRequest(ApprovalId.random(), TASK, TURN, card, NOW);
+    }
+
+    /** The task's log as the index gives it: only the marked events of the marks asked for. */
+    private void logged(AgentEventEnvelope... events)
+    {
+        doAnswer(invocation -> Stream.of(events).filter(event -> LogMark.of(event).filter(invocation.<Set<LogMark>>getArgument(1)::contains).isPresent()).toList())
+                .when(logs).readMarked(any(), any());
     }
 
     private static AgentEventEnvelope event(long sequence, AgentEventPayload payload)

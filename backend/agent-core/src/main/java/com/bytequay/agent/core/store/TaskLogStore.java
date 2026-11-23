@@ -17,13 +17,16 @@ import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentHistoryPage;
 import com.bytequay.agent.core.AgentStorageException;
 import com.bytequay.agent.core.BlobRef;
+import com.bytequay.agent.core.LogMark;
 import com.bytequay.agent.core.TaskId;
+import com.google.common.collect.ImmutableList;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.function.Predicate;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -100,6 +103,29 @@ public interface TaskLogStore
      * @throws com.bytequay.agent.core.AgentStorageException on non-tail corruption
      */
     Optional<AgentEventEnvelope> findLatest(TaskId taskId, Predicate<AgentEventEnvelope> matches, int maxRecords);
+
+    /**
+     * The task's events of the given marks, in log order: each turn's start and end, the user's messages and the final answers, on the
+     * task's own thread. A store with an index reads them from their places in the log; this one walks the log.
+     *
+     * @param taskId task whose log is read
+     * @param marks which marked events to return
+     * @return the marked events in sequence order
+     * @throws com.bytequay.agent.core.AgentStorageException on corruption
+     */
+    default List<AgentEventEnvelope> readMarked(TaskId taskId, Set<LogMark> marks)
+    {
+        ImmutableList.Builder<AgentEventEnvelope> marked = ImmutableList.builder();
+        long after = 0;
+        while (true) {
+            List<AgentEventEnvelope> page = readAfter(taskId, after, 1000);
+            page.stream().filter(event -> LogMark.of(event).filter(marks::contains).isPresent()).forEach(marked::add);
+            if (page.size() < 1000) {
+                return marked.build();
+            }
+            after = page.getLast().sequence();
+        }
+    }
 
     /**
      * Returns the final complete record's sequence for restart recovery.

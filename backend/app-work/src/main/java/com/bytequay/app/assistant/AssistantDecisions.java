@@ -17,7 +17,6 @@ import com.bytequay.agent.core.AgentApproval;
 import com.bytequay.agent.core.AgentApprovalService;
 import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventPayload;
-import com.bytequay.agent.core.AgentEventSource;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnService;
@@ -26,6 +25,7 @@ import com.bytequay.agent.core.ApprovalDecision;
 import com.bytequay.agent.core.ApprovalId;
 import com.bytequay.agent.core.ApprovalRequest;
 import com.bytequay.agent.core.DevelopmentTurnCompletion;
+import com.bytequay.agent.core.LogMark;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.TurnState;
@@ -65,12 +65,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -392,12 +392,12 @@ public class AssistantDecisions
         return replies;
     }
 
-    // ponytail: the latest history page only, up to 1000 events; a reply older than that is not compared.
+    /** The user's first words in each turn of the task, from the log's index, however long the task ran. */
     private Map<TurnId, String> said(TaskId taskId)
     {
         Map<TurnId, String> said = new HashMap<>();
-        for (AgentEventEnvelope event : logs.readHistory(taskId, OptionalLong.empty(), OptionalLong.empty()).events()) {
-            if (event.source().equals(AgentEventSource.root()) && event.payload() instanceof AgentEventPayload.UserMessage message) {
+        for (AgentEventEnvelope event : logs.readMarked(taskId, EnumSet.of(LogMark.USER))) {
+            if (event.payload() instanceof AgentEventPayload.UserMessage message) {
                 event.turnId().ifPresent(turn -> said.putIfAbsent(turn, message.text()));
             }
         }
@@ -570,11 +570,9 @@ public class AssistantDecisions
         Set<TurnId> byteQuays = turns.list(task.id()).stream().filter(AssistantDecisions::startedByByteQuay).map(AgentTurn::id).collect(toImmutableSet());
         StringBuilder user = new StringBuilder();
         StringBuilder agent = new StringBuilder();
-        List<AgentEventEnvelope> events = logs.readHistory(task.id(), OptionalLong.empty(), OptionalLong.empty()).events();
+        // Every turn's words and final answer from the log's index, newest first, however long the task ran.
+        List<AgentEventEnvelope> events = logs.readMarked(task.id(), EnumSet.of(LogMark.USER, LogMark.ANSWER));
         for (AgentEventEnvelope event : events.reversed()) {
-            if (!event.source().equals(AgentEventSource.root())) {
-                continue;
-            }
             switch (event.payload()) {
                 case AgentEventPayload.UserMessage message when event.turnId().filter(byteQuays::contains).isEmpty() -> append(user, message.text(), USER_CHARACTERS);
                 case AgentEventPayload.AssistantMessage message -> append(agent, message.text(), AGENT_CHARACTERS);
@@ -586,7 +584,7 @@ public class AssistantDecisions
                 + skills.userInstructions().map(text -> "\n\nThe user's standing instructions, their Global skills in Settings, which count as their requests:\n"
                         + ellipsize(text, USER_CHARACTERS)).orElse("")
                 + "\n\nThe user's messages in this task, newest first:\n" + (user.isEmpty() ? "(none kept)\n" : user)
-                + "\nThe agent's messages, newest first:\n" + (agent.isEmpty() ? "(none kept)\n" : agent);
+                + "\nThe agent's final answers, newest first:\n" + (agent.isEmpty() ? "(none kept)\n" : agent);
     }
 
     // Newest messages come first, so a full section keeps the newest ones.

@@ -21,6 +21,7 @@ import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.ApprovalDecision;
 import com.bytequay.agent.core.ApprovalId;
+import com.bytequay.agent.core.LogMark;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.store.AgentApprovalStore;
 import com.bytequay.agent.core.store.AgentAttentionStore;
@@ -71,6 +72,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -102,9 +104,6 @@ public class StoryFactsReader
     static final int TEXT = 280;
     static final int DETAIL = 600;
     static final int MOMENTS = 80;
-    private static final int LOG_PAGE = 1000;
-    // ponytail: a task's log is read 20 pages deep at most; a longer one tells its story from its start.
-    private static final int LOG_PAGES = 20;
     private static final int CONVERSATIONS = 50;
     private static final int ARTIFACT_EVENTS = 2000;
     private static final Duration KEPT = Duration.ofDays(90);
@@ -336,23 +335,16 @@ public class StoryFactsReader
                 .collect(ImmutableSet.toImmutableSet());
         Map<String, String> answers = new HashMap<>();
         List<AgentEventEnvelope> said = new ArrayList<>();
-        long after = 0;
-        for (int page = 0; page < LOG_PAGES; page++) {
-            List<AgentEventEnvelope> events = logs.readAfter(task.id(), after, LOG_PAGE);
-            for (AgentEventEnvelope event : events) {
-                Optional<String> turn = event.turnId().map(Object::toString);
-                if (turn.isEmpty() || !theirs.contains(turn.get())) {
-                    continue;
-                }
-                if (event.payload() instanceof AgentEventPayload.UserMessage && event.source().parentProviderThreadId().isEmpty()) {
-                    said.add(event);
-                }
-                event.rootAnswer().ifPresent(answer -> answers.put(turn.get(), answer));
+        // The log's index gives every turn's words and final answer, however long the task ran.
+        for (AgentEventEnvelope event : logs.readMarked(task.id(), EnumSet.of(LogMark.USER, LogMark.ANSWER))) {
+            Optional<String> turn = event.turnId().map(Object::toString);
+            if (turn.isEmpty() || !theirs.contains(turn.get())) {
+                continue;
             }
-            if (events.size() < LOG_PAGE) {
-                break;
+            if (event.payload() instanceof AgentEventPayload.UserMessage) {
+                said.add(event);
             }
-            after = events.getLast().sequence();
+            event.rootAnswer().ifPresent(answer -> answers.put(turn.get(), answer));
         }
         for (AgentEventEnvelope event : said) {
             String words = ((AgentEventPayload.UserMessage) event.payload()).text().strip();

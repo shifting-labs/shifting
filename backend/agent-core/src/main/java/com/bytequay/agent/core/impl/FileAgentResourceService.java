@@ -313,7 +313,8 @@ public final class FileAgentResourceService
         }
         List<Path> disposable;
         try (Stream<Path> entries = Files.list(paths.runtimeDirectory())) {
-            disposable = entries.filter(entry -> !entry.equals(paths.eventsFile()) && !entry.equals(paths.blobsDirectory())).collect(toImmutableList());
+            disposable = entries.filter(entry -> !entry.equals(paths.eventsFile()) && !entry.equals(paths.markersFile()) && !entry.equals(paths.blobsDirectory()))
+                    .collect(toImmutableList());
         }
         catch (IOException e) {
             throw new AgentStorageException("Cannot list resources for task " + taskId, e);

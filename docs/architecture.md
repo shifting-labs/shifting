@@ -852,7 +852,7 @@ its area.
 A story tells a finished body of work: a change of story size once it merges,
 an Epic once the user concludes it, or finished items the user picks. Its facts
 come from stored rows only: the changes, the tasks behind them with the user's
-messages and the agents' answers from the task logs, the answers the user gave
+messages and the agents' final answers from the task logs' index, the answers the user gave
 to agents' questions, which are kept with the approval for this, questions in
 the Assistant and Artifacts with their answers, memories, reviews, fixes and
 merges, each read within a bound and clipped. One text-only model call on the
@@ -1399,8 +1399,18 @@ Normal cleanup preserves uncommitted, active, mismatched, or unverifiable work;
 ignored files such as build output go with the worktree. Removing a clean
 worktree does not imply permission to delete its generated branch.
 Destructive deletion is a separate explicit action. Cleanup after the retention
-period keeps a task's event log and the blobs it refers to, so its conversation
-still opens; deleting the task removes them.
+period keeps a task's event log, its index and the blobs it refers to, so its
+conversation still opens; deleting the task removes them.
+
+A task's event log is one append-only JSONL file. Beside it, `markers.jsonl`
+indexes the events a reader looks for by place in the log: each turn's start and
+end, the user's messages and the final answers, on the task's own thread. A mark
+is appended under the same lock right after its event is written, so a running
+turn's message is there too. The index is derived from the log: each run checks
+it on first read, drops a half-written line and marks that point past the log's
+end or at another event, indexes the log after its last good mark, and builds a
+missing index with one pass over the log. Stories and Decide for me read a
+task's words and answers through it rather than walking the log.
 
 ## Architectural tradeoffs
 

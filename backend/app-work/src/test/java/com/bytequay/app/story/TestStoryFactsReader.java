@@ -24,6 +24,7 @@ import com.bytequay.agent.core.ApprovalDecision;
 import com.bytequay.agent.core.ApprovalId;
 import com.bytequay.agent.core.ApprovalRequest;
 import com.bytequay.agent.core.EventId;
+import com.bytequay.agent.core.LogMark;
 import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
@@ -73,14 +74,15 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static com.bytequay.agent.core.AgentTaskFixtures.created;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -143,14 +145,17 @@ class TestStoryFactsReader
         TurnId machine = TurnId.random();
         ImmutableList<AgentTurn> both = ImmutableList.of(turn(mine, "turn-1"), turn(machine, "review-fix:" + task.id() + ":7"));
         when(turns.list(task.id())).thenReturn(both);
-        when(logs.readAfter(eq(task.id()), anyLong(), anyInt())).thenReturn(ImmutableList.of(
+        // The log's index reaches a turn however deep in the log it sits; the story once stopped after 20,000 events.
+        List<AgentEventEnvelope> logged = ImmutableList.of(
                 event(task.id(), mine, 1, "2026-11-03T09:00", new AgentEventPayload.UserMessage("Push LIKE down. Which joins can move?", ImmutableList.of(),
                         AgentEventPayload.DeliveryKind.TURN)),
-                event(task.id(), mine, 2, "2026-11-03T09:30", new AgentEventPayload.AssistantMessage(AgentEventPayload.MessageKind.ANSWER, AgentEventPayload.MessagePhase.FINAL,
-                        "Joins on equal keys can move.")),
+                event(task.id(), mine, 25_000, "2026-11-03T09:30", new AgentEventPayload.AssistantMessage(AgentEventPayload.MessageKind.ANSWER,
+                        AgentEventPayload.MessagePhase.FINAL, "Joins on equal keys can move.")),
                 // ByteQuay's own fix turn speaks for itself, not for the user.
-                event(task.id(), machine, 3, "2026-11-09T09:00", new AgentEventPayload.UserMessage("Fix the review comment", ImmutableList.of(),
-                        AgentEventPayload.DeliveryKind.TURN))));
+                event(task.id(), machine, 25_001, "2026-11-09T09:00", new AgentEventPayload.UserMessage("Fix the review comment", ImmutableList.of(),
+                        AgentEventPayload.DeliveryKind.TURN)));
+        when(logs.readMarked(eq(task.id()), any())).thenAnswer(invocation -> logged.stream()
+                .filter(event -> LogMark.of(event).filter(invocation.<Set<LogMark>>getArgument(1)::contains).isPresent()).toList());
         ApprovalId question = ApprovalId.random();
         when(attention.answered(any(), any())).thenReturn(ImmutableList.of(new AgentAttention(question.toString(), AgentAttention.Kind.DECISION, "ws1", task.id(),
                 Optional.of(mine), task.title(), at("2026-11-05T10:00"), Optional.empty(), Optional.of(at("2026-11-05T10:05")),

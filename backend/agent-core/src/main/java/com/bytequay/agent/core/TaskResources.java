@@ -20,6 +20,12 @@ import static java.util.Objects.requireNonNull;
 
 public record TaskResources(Path runtimeDirectory, Path eventsFile, Path blobsDirectory, Path providerDirectory)
 {
+    /** The index of the events file's marked events; derived from the events file, which can always rebuild it. */
+    public Path markersFile()
+    {
+        return eventsFile.resolveSibling("markers.jsonl");
+    }
+
     /** Disposable evidence retained only while the task worktree exists. */
     public Path worktreeCacheDirectory()
     {

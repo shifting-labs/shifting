@@ -21,11 +21,15 @@ import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.AgentStorageException;
 import com.bytequay.agent.core.BlobRef;
 import com.bytequay.agent.core.InvalidAgentRequestException;
+import com.bytequay.agent.core.LogMark;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskResources;
 import com.bytequay.agent.core.store.TaskLogStore;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -34,11 +38,14 @@ import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -57,6 +64,8 @@ public final class FileTaskLogStore
     private static final int HISTORY_MAX_EVENTS = 1000;
     private static final int HISTORY_MAX_BYTES = AgentEventEnvelope.MAX_SERIALIZED_BYTES;
     private static final int READ_BLOCK_BYTES = 8192;
+    private static final Logger log = LoggerFactory.getLogger(FileTaskLogStore.class);
+    private static final ObjectMapper MARKS = new ObjectMapper();
 
     private final AgentResourceService resourceService;
     private final int maxEventBytes;
@@ -64,6 +73,8 @@ public final class FileTaskLogStore
     private final DirectorySync directorySync;
     private final ConcurrentMap<TaskId, Object> taskLocks = new ConcurrentHashMap<>();
     private final ConcurrentMap<TaskId, Long> lastSequences = new ConcurrentHashMap<>();
+    // How far each task's index is known to cover its events file in this run, as an end offset; absent until a read checks it.
+    private final ConcurrentMap<TaskId, Long> markedThrough = new ConcurrentHashMap<>();
 
     public FileTaskLogStore(AgentResourceService resourceService)
     {
@@ -115,13 +126,15 @@ public final class FileTaskLogStore
         }
         TaskId taskId = requireNonNull(envelopes.getFirst(), "envelope is null").taskId();
         ByteArrayOutputStream batch = new ByteArrayOutputStream();
-        for (AgentEventEnvelope envelope : envelopes) {
-            requireNonNull(envelope, "envelope is null");
+        int[] lengths = new int[envelopes.size()];
+        for (int index = 0; index < envelopes.size(); index++) {
+            AgentEventEnvelope envelope = requireNonNull(envelopes.get(index), "envelope is null");
             checkArgument(taskId.equals(envelope.taskId()), "Batch spans multiple tasks");
             byte[] json = serialize(envelope);
             if (json.length > maxEventBytes) {
                 throw new AgentEventTooLargeException();
             }
+            lengths[index] = json.length;
             batch.write(json, 0, json.length);
             batch.write('\n');
         }
@@ -136,7 +149,8 @@ public final class FileTaskLogStore
                 }
                 lastSequence = envelope.sequence();
             }
-            Path eventsFile = resourceService.require(taskId).eventsFile();
+            TaskResources resources = resourceService.require(taskId);
+            Path eventsFile = resources.eventsFile();
             long originalSize = -1;
             ByteBuffer lines = ByteBuffer.wrap(batch.toByteArray());
             try (FileChannel channel = FileChannel.open(eventsFile, StandardOpenOption.WRITE, StandardOpenOption.APPEND)) {
@@ -154,8 +168,222 @@ public final class FileTaskLogStore
                 rollbackAppend(eventsFile, originalSize, e);
                 throw new AgentStorageException("Cannot append task event", e);
             }
+            mark(taskId, resources.markersFile(), envelopes, lengths, originalSize, flush);
         }
     }
+
+    /**
+     * Indexes a written batch's marked events. Only an index known to cover the log up to where the batch begins is extended; any other
+     * is checked and caught up by the next read, so a mark this cannot write is never lost for good.
+     */
+    private void mark(TaskId taskId, Path markersFile, List<AgentEventEnvelope> envelopes, int[] lengths, long start, boolean flush)
+    {
+        Long through = markedThrough.get(taskId);
+        if (through == null ? start != 0 : through != start) {
+            return;
+        }
+        List<IndexedMark> marks = new ArrayList<>();
+        long offset = start;
+        for (int index = 0; index < envelopes.size(); index++) {
+            long at = offset;
+            int length = lengths[index];
+            AgentEventEnvelope envelope = envelopes.get(index);
+            LogMark.of(envelope).ifPresent(mark -> marks.add(new IndexedMark(envelope.sequence(), mark, at, length)));
+            offset += length + 1L;
+        }
+        try {
+            // A log that starts now starts its index, over anything a reused task folder kept.
+            if (start == 0) {
+                replaceIndex(markersFile, marks);
+            }
+            else if (!marks.isEmpty()) {
+                appendIndex(markersFile, marks, flush);
+            }
+            markedThrough.put(taskId, offset);
+        }
+        catch (IOException | RuntimeException failure) {
+            markedThrough.remove(taskId);
+            log.warn("Could not index the log of task {}; its next read catches up", taskId, failure);
+        }
+    }
+
+    @Override
+    public List<AgentEventEnvelope> readMarked(TaskId taskId, Set<LogMark> marks)
+    {
+        requireNonNull(taskId, "taskId is null");
+        requireNonNull(marks, "marks is null");
+        synchronized (lock(taskId)) {
+            TaskResources resources = resourceService.require(taskId);
+            if (!Files.exists(resources.eventsFile(), NOFOLLOW_LINKS)) {
+                return ImmutableList.of();
+            }
+            try (FileChannel events = FileChannel.open(resources.eventsFile(), StandardOpenOption.READ)) {
+                long end = completeEnd(events);
+                Optional<List<AgentEventEnvelope>> read = readAt(taskId, events, indexed(taskId, resources.markersFile(), events, end), marks);
+                if (read.isPresent()) {
+                    return read.get();
+                }
+                // A mark that no longer names its event: build the index again from the log, once.
+                markedThrough.remove(taskId);
+                Files.deleteIfExists(resources.markersFile());
+                return readAt(taskId, events, indexed(taskId, resources.markersFile(), events, end), marks)
+                        .orElseThrow(() -> new AgentStorageException("The task log's index does not match the log"));
+            }
+            catch (IOException e) {
+                throw new AgentStorageException("Cannot read the task log's index", e);
+            }
+        }
+    }
+
+    /** The events at the marks asked for, each checked against its sequence; empty when a mark does not name its event. */
+    private Optional<List<AgentEventEnvelope>> readAt(TaskId taskId, FileChannel events, List<IndexedMark> index, Set<LogMark> marks)
+            throws IOException
+    {
+        ImmutableList.Builder<AgentEventEnvelope> read = ImmutableList.builder();
+        for (IndexedMark mark : index) {
+            if (marks.contains(mark.mark())) {
+                Optional<AgentEventEnvelope> event = eventAt(taskId, events, mark);
+                if (event.isEmpty()) {
+                    return Optional.empty();
+                }
+                read.add(event.get());
+            }
+        }
+        return Optional.of(read.build());
+    }
+
+    private Optional<AgentEventEnvelope> eventAt(TaskId taskId, FileChannel events, IndexedMark mark)
+            throws IOException
+    {
+        try {
+            AgentEventEnvelope event = record(events, taskId, mark.offset(), mark.offset() + mark.length() + 1).envelope();
+            return event.sequence() == mark.seq() ? Optional.of(event) : Optional.empty();
+        }
+        catch (AgentStorageException wrongPlace) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * The index covering the log up to its complete end. Checked once a run: a half-written last line, and marks past the end or not
+     * naming their events, are dropped; the log after the last good mark is indexed; a missing or unreadable index is built from the
+     * whole log.
+     */
+    private List<IndexedMark> indexed(TaskId taskId, Path markersFile, FileChannel events, long end)
+            throws IOException
+    {
+        Optional<SavedIndex> saved = readIndex(markersFile);
+        Long through = markedThrough.get(taskId);
+        if (through != null && through == end && saved.isPresent() && saved.get().whole()) {
+            return saved.get().marks();
+        }
+        List<IndexedMark> good = saved.isPresent() ? good(taskId, events, saved.get().marks(), end) : ImmutableList.of();
+        long from = good.isEmpty() ? 0 : good.getLast().offset() + good.getLast().length() + 1;
+        List<IndexedMark> added = scan(taskId, events, from, end);
+        List<IndexedMark> all = ImmutableList.<IndexedMark>builder().addAll(good).addAll(added).build();
+        if (saved.isEmpty() || !saved.get().whole() || good.size() < saved.get().marks().size()) {
+            replaceIndex(markersFile, all);
+        }
+        else if (!added.isEmpty()) {
+            appendIndex(markersFile, added, true);
+        }
+        markedThrough.put(taskId, end);
+        return all;
+    }
+
+    /** The saved marks that lie within the log in order and still name their events; none when the last kept one does not. */
+    private List<IndexedMark> good(TaskId taskId, FileChannel events, List<IndexedMark> marks, long end)
+            throws IOException
+    {
+        List<IndexedMark> kept = new ArrayList<>();
+        long next = 0;
+        for (IndexedMark mark : marks) {
+            long after = mark.offset() + mark.length() + 1;
+            if (mark.offset() < next || after > end) {
+                break;
+            }
+            kept.add(mark);
+            next = after;
+        }
+        // ponytail: only the last kept mark is read back, since the log only grows; every read checks each mark it uses anyway.
+        return kept.isEmpty() || eventAt(taskId, events, kept.getLast()).isPresent() ? kept : ImmutableList.of();
+    }
+
+    /** The marks of the log's events from {@code from} to {@code end}. */
+    private List<IndexedMark> scan(TaskId taskId, FileChannel events, long from, long end)
+            throws IOException
+    {
+        List<IndexedMark> marks = new ArrayList<>();
+        for (long position = from; position < end; ) {
+            StoredRecord record = nextRecord(events, taskId, position, end);
+            AgentEventEnvelope event = record.envelope();
+            LogMark.of(event).ifPresent(mark -> marks.add(new IndexedMark(event.sequence(), mark, record.start(), record.byteSize())));
+            position = record.end();
+        }
+        return marks;
+    }
+
+    /** The saved index, a half-written last line left out; empty when there is none or a line cannot be read. */
+    private static Optional<SavedIndex> readIndex(Path markersFile)
+    {
+        if (!Files.exists(markersFile, NOFOLLOW_LINKS)) {
+            return Optional.empty();
+        }
+        try {
+            byte[] bytes = Files.readAllBytes(markersFile);
+            List<IndexedMark> marks = new ArrayList<>();
+            int start = 0;
+            for (int index = 0; index < bytes.length; index++) {
+                if (bytes[index] == '\n') {
+                    marks.add(MARKS.readValue(bytes, start, index - start, IndexedMark.class));
+                    start = index + 1;
+                }
+            }
+            return Optional.of(new SavedIndex(marks, start == bytes.length));
+        }
+        catch (IOException | RuntimeException unreadable) {
+            return Optional.empty();
+        }
+    }
+
+    private static void replaceIndex(Path markersFile, List<IndexedMark> marks)
+            throws IOException
+    {
+        Path written = markersFile.resolveSibling(markersFile.getFileName() + ".new");
+        Files.write(written, lines(marks));
+        FileAgentResourceService.setOwnerFilePermissions(written);
+        Files.move(written, markersFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+    }
+
+    private static void appendIndex(Path markersFile, List<IndexedMark> marks, boolean flush)
+            throws IOException
+    {
+        try (FileChannel channel = FileChannel.open(markersFile, StandardOpenOption.WRITE, StandardOpenOption.APPEND)) {
+            ByteBuffer bytes = ByteBuffer.wrap(lines(marks));
+            while (bytes.hasRemaining()) {
+                channel.write(bytes);
+            }
+            if (flush) {
+                channel.force(true);
+            }
+        }
+    }
+
+    private static byte[] lines(List<IndexedMark> marks)
+            throws IOException
+    {
+        ByteArrayOutputStream lines = new ByteArrayOutputStream();
+        for (IndexedMark mark : marks) {
+            lines.write(MARKS.writeValueAsBytes(mark));
+            lines.write('\n');
+        }
+        return lines.toByteArray();
+    }
+
+    /** One marked event of the log: its sequence, what it marks, and where its line sits in the events file. */
+    record IndexedMark(long seq, LogMark mark, long offset, int length) {}
+
+    private record SavedIndex(List<IndexedMark> marks, boolean whole) {}
 
     @Override
     public List<AgentEventEnvelope> readAfter(TaskId taskId, long afterSequence, int limit)
