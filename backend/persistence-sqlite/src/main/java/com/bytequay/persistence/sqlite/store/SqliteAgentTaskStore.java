@@ -228,6 +228,7 @@ public class SqliteAgentTaskStore
                 .setParameter("taskId", id).executeUpdate();
         entities.createNativeQuery("DELETE FROM pull_request_task WHERE id = :taskId").setParameter("taskId", id).executeUpdate();
         entities.createNativeQuery("DELETE FROM pull_request_replacement WHERE task_id = :taskId").setParameter("taskId", id).executeUpdate();
+        entities.createNativeQuery("DELETE FROM turn_snapshot WHERE task_id = :taskId").setParameter("taskId", id).executeUpdate();
         entities.createNativeQuery("DELETE FROM issue_task WHERE id = :taskId").setParameter("taskId", id).executeUpdate();
         entities.createNativeQuery("DELETE FROM jira_issue_task WHERE id = :taskId").setParameter("taskId", id).executeUpdate();
         entities.createNativeQuery("DELETE FROM review_fix_reply WHERE task_id = :taskId").setParameter("taskId", id).executeUpdate();

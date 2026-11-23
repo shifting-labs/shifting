@@ -241,6 +241,7 @@ public class AgentConfiguration
             RelatedWorkspaceContext relatedContext,
             MemoryDelivery memoryDelivery,
             RecipeChecks recipeChecks,
+            TurnSnapshots turnSnapshots,
             Clock agentClock,
             AgentProperties properties,
             AgentReviewStore reviews,
@@ -321,6 +322,8 @@ public class AgentConfiguration
                     @Override
                     public Reference reference(AgentTask task, AgentTurn turn)
                     {
+                        // Every turn passes here before its provider starts, so its files are frozen before any edit.
+                        turnSnapshots.started(task, turn);
                         return guidelineReader.read(task)
                                 .plus(turn.developmentOrigin().isPresent() ? Reference.NONE : memoryDelivery.reference(task, turn));
                     }
@@ -335,6 +338,7 @@ public class AgentConfiguration
                     public void finished(AgentTask task, AgentTurn turn)
                     {
                         recipeChecks.finished(task, turn);
+                        turnSnapshots.finished(task, turn);
                     }
                 },
                 agentClock,
