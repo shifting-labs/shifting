@@ -44,6 +44,7 @@ import com.bytequay.agent.core.DevelopmentTurnOrigin;
 import com.bytequay.agent.core.EventId;
 import com.bytequay.agent.core.InputDeliveryId;
 import com.bytequay.agent.core.InvalidAgentRequestException;
+import com.bytequay.agent.core.LogMark;
 import com.bytequay.agent.core.QueueAgentInputCommand;
 import com.bytequay.agent.core.QueuedAgentInput;
 import com.bytequay.agent.core.QueuedInputId;
@@ -86,6 +87,7 @@ import org.slf4j.LoggerFactory;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -391,9 +393,11 @@ public final class DefaultAgentTurnService
             AgentTurnSettings settings = source.settings().orElseThrow();
             task = requireReady(task, settings);
             // Source text is evidence already admitted by the user, never instructions invented by the result reader.
-            String request = logStore.findLatest(taskId, event -> event.turnId().filter(source.id()::equals).isPresent()
+            String request = logStore.readMarked(taskId, EnumSet.of(LogMark.USER)).reversed().stream()
+                    .filter(event -> event.turnId().filter(source.id()::equals).isPresent()
                             && event.payload() instanceof AgentEventPayload.UserMessage message
-                            && message.deliveryKind() != AgentEventPayload.DeliveryKind.STEER, 10_000)
+                            && message.deliveryKind() != AgentEventPayload.DeliveryKind.STEER)
+                    .findFirst()
                     .map(event -> ((AgentEventPayload.UserMessage) event.payload()).text())
                     .orElseThrow(() -> new AgentConflictException("The original request is unavailable"));
             List<AgentAttachment> attachments = readAttachments(taskId, settings.attachments());

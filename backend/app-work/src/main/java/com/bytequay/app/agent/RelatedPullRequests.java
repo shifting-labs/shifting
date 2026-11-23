@@ -17,6 +17,7 @@ import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskService;
+import com.bytequay.agent.core.LogMark;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.store.TaskLogStore;
 import com.bytequay.app.service.pr.PullRequestService;
@@ -31,6 +32,7 @@ import com.google.common.collect.Iterables;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
+import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -54,7 +56,6 @@ public class RelatedPullRequests
     private static final Pattern QUALIFIED = Pattern.compile("(?<![\\w./-])([\\w.-]+)/([\\w.-]+)#(\\d+)\\b");
     private static final Pattern BARE = Pattern.compile("(?<![\\w/#])#(\\d+)\\b");
     private static final int MENTION_LIMIT = 30;
-    private static final int PAGE = 500;
 
     private final AgentTaskService tasks;
     private final RelatedWorkspaceWork work;
@@ -173,15 +174,9 @@ public class RelatedPullRequests
             return known.refs();
         }
         Set<Ref> refs = new LinkedHashSet<>(known.refs());
-        long sequence = known.sequence();
-        while (sequence < last && refs.size() < MENTION_LIMIT) {
-            List<AgentEventEnvelope> page = logs.readAfter(task.id(), sequence, PAGE);
-            if (page.isEmpty()) {
-                break;
-            }
-            for (AgentEventEnvelope event : page) {
+        for (AgentEventEnvelope event : logs.readMarked(task.id(), EnumSet.of(LogMark.USER))) {
+            if (event.sequence() > known.sequence() && event.sequence() <= last) {
                 text(event).ifPresent(text -> refs.addAll(references(text, repository)));
-                sequence = event.sequence();
             }
         }
         Mentions next = new Mentions(last, ImmutableSet.copyOf(Iterables.limit(refs, MENTION_LIMIT)));

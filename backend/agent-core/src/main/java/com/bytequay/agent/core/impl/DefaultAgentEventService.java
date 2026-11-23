@@ -27,6 +27,7 @@ import com.bytequay.agent.core.AgentStorageException;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.EventId;
 import com.bytequay.agent.core.InvalidAgentRequestException;
+import com.bytequay.agent.core.LogMark;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.UnsequencedAgentEvent;
@@ -48,6 +49,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -228,6 +230,15 @@ public final class DefaultAgentEventService
         validateCursor(afterSequence, limit);
         taskStore.require(taskId);
         return logStore.readAfter(taskId, afterSequence, limit);
+    }
+
+    @Override
+    public List<AgentEventEnvelope> readMarked(TaskId taskId, Set<LogMark> marks)
+    {
+        requireNonNull(taskId, "taskId is null");
+        requireNonNull(marks, "marks is null");
+        taskStore.require(taskId);
+        return logStore.readMarked(taskId, marks);
     }
 
     @Override

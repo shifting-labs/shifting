@@ -31,6 +31,7 @@ import com.bytequay.agent.core.AutomationLevel;
 import com.bytequay.agent.core.CreateInteractiveAgentTaskCommand;
 import com.bytequay.agent.core.DevelopmentAutomation;
 import com.bytequay.agent.core.EventId;
+import com.bytequay.agent.core.LogMark;
 import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.StartAgentTurnCommand;
 import com.bytequay.agent.core.TaskId;
@@ -82,6 +83,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
+import org.mockito.stubbing.Answer;
 import org.springframework.beans.factory.ObjectProvider;
 
 import java.nio.file.Files;
@@ -92,9 +94,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Predicate;
 
 import static com.bytequay.agent.core.AgentTaskFixtures.created;
 import static com.bytequay.app.git.GitTestSupport.configureUser;
@@ -360,20 +362,15 @@ class TestRelatedWorkspaceWork
         dispatched.put(key, requested);
         var finalAnswer = event(requested, AgentEventSource.root(), MessagePhase.FINAL, "Revision " + oldCommit + ": upstream issue not reproduced; no fix needed");
         var child = new AgentEventSource(Optional.of("child"), Optional.of("root"), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
-        when(logs.findLatest(eq(requested.taskId()), any(), eq(10_000))).thenAnswer(call -> {
-            Predicate<AgentEventEnvelope> predicate = call.getArgument(1);
-            assertThat(predicate.test(event(accepted(requested.taskId(), "later"), AgentEventSource.root(), MessagePhase.FINAL, "Wrong turn"))).isFalse();
-            assertThat(predicate.test(event(requested, child, MessagePhase.FINAL, "Child answer"))).isFalse();
-            assertThat(predicate.test(event(requested, AgentEventSource.root(), MessagePhase.PARTIAL, "Still working"))).isFalse();
-            assertThat(predicate.test(finalAnswer)).isTrue();
-            return Optional.of(finalAnswer);
-        });
+        when(logs.readMarked(eq(requested.taskId()), any())).thenAnswer(marked(ImmutableList.of(finalAnswer, event(requested, child, MessagePhase.FINAL, "Child answer"),
+                event(requested, AgentEventSource.root(), MessagePhase.PARTIAL, "Still working"),
+                event(accepted(requested.taskId(), "later"), AgentEventSource.root(), MessagePhase.FINAL, "Wrong turn"))));
         var answer = service.read(source.id().toString(), sourceTurn.id(), "result");
         assertThat(answer.state()).isEqualTo("FINISHED");
         assertThat(answer.result()).contains(finalAnswer.payload() instanceof AgentEventPayload.AssistantMessage message ? message.text() : "");
         verify(taskService).createInteractive(any());
         verify(turnService).start(any());
-        doReturn(Optional.empty()).when(logs).findLatest(eq(requested.taskId()), any(), eq(10_000));
+        doReturn(ImmutableList.of()).when(logs).readMarked(eq(requested.taskId()), any());
         assertThat(service.read(source.id().toString(), sourceTurn.id(), "result").limitation()).get().asString().contains("missing");
     }
 
@@ -552,5 +549,13 @@ class TestRelatedWorkspaceWork
         var result = git.run(repository, args);
         assertThat(result.successful()).as(result.output()).isTrue();
         return result.output().strip();
+    }
+
+    private static Answer<List<AgentEventEnvelope>> marked(List<AgentEventEnvelope> log)
+    {
+        return call -> {
+            Set<LogMark> marks = call.getArgument(1);
+            return log.stream().filter(event -> LogMark.of(event).filter(marks::contains).isPresent()).toList();
+        };
     }
 }

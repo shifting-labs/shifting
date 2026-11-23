@@ -71,7 +71,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.Predicate;
 
 import static com.bytequay.agent.core.AgentTaskFixtures.created;
 import static com.bytequay.app.service.credentials.CredentialService.GITHUB_SERVER;
@@ -608,10 +607,7 @@ class TestTaskPublicationService
     {
         AgentEventEnvelope event = new AgentEventEnvelope(AgentEventEnvelope.CURRENT_SCHEMA_VERSION, EventId.random(), 1, id, Optional.of(turn.id()),
                 AgentEventSource.root(), Instant.EPOCH, new AgentEventPayload.UserMessage(text, ImmutableList.of(), AgentEventPayload.DeliveryKind.TURN));
-        when(logs.findLatest(eq(id), any(), anyInt())).thenAnswer(call -> {
-            Predicate<AgentEventEnvelope> matches = call.getArgument(1);
-            return matches.test(event) ? Optional.of(event) : Optional.empty();
-        });
+        when(logs.readMarked(eq(id), any())).thenReturn(ImmutableList.of(event));
     }
 
     private DevelopmentPublicationRoute route()

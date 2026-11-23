@@ -30,6 +30,7 @@ import com.bytequay.agent.core.ApprovalId;
 import com.bytequay.agent.core.ApprovalRequest;
 import com.bytequay.agent.core.EventId;
 import com.bytequay.agent.core.InvalidAgentRequestException;
+import com.bytequay.agent.core.LogMark;
 import com.bytequay.agent.core.ResolveApprovalCommand;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
@@ -57,6 +58,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -808,6 +810,12 @@ class TestDefaultAgentApprovalService
 
         @Override
         public List<AgentEventEnvelope> readAfter(TaskId taskId, long afterSequence, int limit)
+        {
+            return ImmutableList.of();
+        }
+
+        @Override
+        public List<AgentEventEnvelope> readMarked(TaskId taskId, Set<LogMark> marks)
         {
             return ImmutableList.of();
         }

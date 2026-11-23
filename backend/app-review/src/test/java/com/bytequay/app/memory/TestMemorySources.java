@@ -15,13 +15,12 @@ package com.bytequay.app.memory;
 
 import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventPayload;
-import com.bytequay.agent.core.AgentEventService;
-import com.bytequay.agent.core.AgentHistoryPage;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskDefaults;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnSettings;
 import com.bytequay.agent.core.EventId;
+import com.bytequay.agent.core.LogMark;
 import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskWorktree;
@@ -42,13 +41,14 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.stubbing.Answer;
 
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalLong;
+import java.util.Set;
 import java.util.function.Predicate;
 
 import static com.bytequay.agent.core.AgentEventSource.root;
@@ -72,12 +72,11 @@ class TestMemorySources
     private final Path worktree = Path.of("/tmp/memory-sources").resolve(taskId.toString());
     private final TurnId turnId = TurnId.random();
     private final AgentTurnStore turns = mock(AgentTurnStore.class);
-    private final AgentEventService events = mock(AgentEventService.class);
     private final TaskLogStore logs = mock(TaskLogStore.class);
     private final AgentReviewStore reviews = mock(AgentReviewStore.class);
     private final ReviewToolAssignment assignments = mock(ReviewToolAssignment.class);
     private final GitCommandRunner git = mock(GitCommandRunner.class);
-    private final MemorySources sources = new MemorySources(turns, events, logs, reviews, assignments, git);
+    private final MemorySources sources = new MemorySources(turns, logs, reviews, assignments, git);
     private final List<AgentEventEnvelope> log = new ArrayList<>();
     private final AgentTask task = created(taskId, true, "Development", TitleSource.USER, AgentLaneId.CODEX_CLI,
             new TaskWorktree(taskId, "workspace", new RepositoryIdentity("owner", "repository"), worktree, "bytequay/task/" + taskId, "a".repeat(40)),
@@ -87,8 +86,7 @@ class TestMemorySources
     void setUp()
     {
         turn("turn-1");
-        when(events.readHistory(taskId, OptionalLong.empty(), OptionalLong.empty())).thenAnswer(ignored -> new AgentHistoryPage(log, OptionalLong.empty(),
-                OptionalLong.empty(), log.size()));
+        when(logs.readMarked(eq(taskId), any())).thenAnswer(marked(log));
         when(logs.findLatest(eq(taskId), any(), anyInt())).thenAnswer(call -> {
             Predicate<AgentEventEnvelope> matches = call.getArgument(1);
             return ImmutableList.copyOf(log).reverse().stream().filter(matches).findFirst();
@@ -166,5 +164,13 @@ class TestMemorySources
                         ImmutableList.of(command), Optional.empty(), Optional.of(exitCode), false, Optional.of(directory).filter(value -> !value.isEmpty()), Optional.empty(),
                         ImmutableList.of(), false,
                         Optional.empty())));
+    }
+
+    private static Answer<List<AgentEventEnvelope>> marked(List<AgentEventEnvelope> log)
+    {
+        return call -> {
+            Set<LogMark> marks = call.getArgument(1);
+            return log.stream().filter(event -> LogMark.of(event).filter(marks::contains).isPresent()).toList();
+        };
     }
 }

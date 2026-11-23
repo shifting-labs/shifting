@@ -20,6 +20,7 @@ import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnSettings;
 import com.bytequay.agent.core.DevelopmentTurnOrigin;
 import com.bytequay.agent.core.EventId;
+import com.bytequay.agent.core.LogMark;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.store.AgentTurnStore;
@@ -34,17 +35,17 @@ import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockMakers;
+import org.mockito.stubbing.Answer;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.Predicate;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -68,10 +69,7 @@ class TestTaskTurnWords
     {
         active(turn);
         when(turns.list(id)).thenReturn(ImmutableList.of(first, turn));
-        when(logs.findLatest(eq(id), any(), anyInt())).thenAnswer(invocation -> {
-            Predicate<AgentEventEnvelope> matches = invocation.getArgument(1);
-            return events.reversed().stream().filter(matches).findFirst();
-        });
+        when(logs.readMarked(eq(id), any())).thenAnswer(marked(events));
     }
 
     @Test
@@ -142,5 +140,13 @@ class TestTaskTurnWords
     {
         events.add(new AgentEventEnvelope(AgentEventEnvelope.CURRENT_SCHEMA_VERSION, EventId.random(), events.size() + 1, id, Optional.of(to.id()), source, Instant.EPOCH,
                 new AgentEventPayload.UserMessage(text, ImmutableList.of(), AgentEventPayload.DeliveryKind.TURN)));
+    }
+
+    private static Answer<List<AgentEventEnvelope>> marked(List<AgentEventEnvelope> log)
+    {
+        return call -> {
+            Set<LogMark> marks = call.getArgument(1);
+            return log.stream().filter(event -> LogMark.of(event).filter(marks::contains).isPresent()).toList();
+        };
     }
 }

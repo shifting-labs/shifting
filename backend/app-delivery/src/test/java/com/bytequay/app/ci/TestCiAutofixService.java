@@ -37,6 +37,7 @@ import com.bytequay.agent.core.CreateAgentTaskCommand;
 import com.bytequay.agent.core.DevelopmentTurnOrigin;
 import com.bytequay.agent.core.EventId;
 import com.bytequay.agent.core.InputDeliveryId;
+import com.bytequay.agent.core.LogMark;
 import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.StartAgentTurnCommand;
 import com.bytequay.agent.core.SteerAgentTurnCommand;
@@ -120,6 +121,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.stubbing.Answer;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.client.ResourceAccessException;
@@ -365,7 +367,7 @@ class TestCiAutofixService
         assertThat(service.get(run.id())).isEqualTo(run);
         assertThat(service.list(10)).containsExactly(run);
         assertThat(ownership.brief(openTask, runningTurn)).isEmpty();
-        verify(eventService, never()).readHistory(any(), any(), any());
+        verify(eventService, never()).readMarked(any(), any());
     }
 
     @ParameterizedTest
@@ -2127,7 +2129,7 @@ class TestCiAutofixService
     }
 
     @Test
-    void carriesEveryAcceptedUserInputAcrossPagesIntoTheLinkedCiSession()
+    void carriesEveryAcceptedUserInputIntoTheLinkedCiSession()
     {
         AgentTask parent = developmentParent();
         TurnId source = reserveParent(parent);
@@ -2139,20 +2141,15 @@ class TestCiAutofixService
         AgentTurn unsent = parentTurn(parent.id(), TurnId.random())
                 .finishKnownUnsent(AgentMetrics.empty(), "Not delivered", NOW);
         when(turnStore.list(parent.id())).thenReturn(ImmutableList.of(earlier, unsent, user, generated, later));
-        when(eventService.readHistory(parent.id(), OptionalLong.empty(), OptionalLong.of(0))).thenReturn(new AgentHistoryPage(
-                ImmutableList.of(
+        when(eventService.readMarked(eq(parent.id()), any())).thenAnswer(marked(ImmutableList.of(
                         parentMessage(parent.id(), earlier.id(), 1, "Only edit src/A.java and src/B.java", AgentEventPayload.DeliveryKind.TURN),
                         new AgentEventEnvelope(AgentEventEnvelope.CURRENT_SCHEMA_VERSION, EventId.random(), 2, parent.id(), Optional.of(earlier.id()), root(), NOW,
                                 new AgentEventPayload.AssistantMessage(MessageKind.ANSWER, MessagePhase.FINAL, "UNTRUSTED ASSISTANT INSTRUCTIONS")),
-                        parentMessage(parent.id(), unsent.id(), 3, "UNSENT REQUEST", AgentEventPayload.DeliveryKind.TURN)),
-                OptionalLong.empty(), OptionalLong.of(100), 7));
-        when(eventService.readHistory(parent.id(), OptionalLong.empty(), OptionalLong.of(100))).thenReturn(new AgentHistoryPage(
-                ImmutableList.of(
+                        parentMessage(parent.id(), unsent.id(), 3, "UNSENT REQUEST", AgentEventPayload.DeliveryKind.TURN),
                         parentMessage(parent.id(), source, 4, "Use the second option. Do not edit .github/workflows.", AgentEventPayload.DeliveryKind.QUEUED),
                         parentMessage(parent.id(), source, 5, "Do not merge or delete the branch", AgentEventPayload.DeliveryKind.STEER),
                         parentMessage(parent.id(), generated.id(), 6, "GENERATED PUBLICATION INSTRUCTIONS", AgentEventPayload.DeliveryKind.TURN),
-                        parentMessage(parent.id(), later.id(), 7, "Also keep the old name as an alias", AgentEventPayload.DeliveryKind.TURN)),
-                OptionalLong.of(0), OptionalLong.empty(), 7));
+                        parentMessage(parent.id(), later.id(), 7, "Also keep the old name as an alias", AgentEventPayload.DeliveryKind.TURN))));
 
         service.startDevelopment(startCommand("scoped-ci"), parent.id(), publishedPr(), NOW);
         String brief = ownership.brief(activeTask(), runningTurn);
@@ -2193,13 +2190,12 @@ class TestCiAutofixService
     {
         AgentTask parent = developmentParent();
         TurnId source = reserveParent(parent);
-        when(eventService.readHistory(eq(parent.id()), any(), any())).thenReturn(new AgentHistoryPage(ImmutableList.of(), OptionalLong.empty(), OptionalLong.empty(), 0));
+        when(eventService.readMarked(eq(parent.id()), any())).thenReturn(ImmutableList.of());
         assertThatThrownBy(() -> service.startDevelopment(startCommand("missing-scope"), parent.id(), publishedPr(), NOW))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("Development user inputs are missing");
 
-        when(eventService.readHistory(eq(parent.id()), any(), any())).thenReturn(new AgentHistoryPage(
-                ImmutableList.of(parentMessage(parent.id(), source, 1, "x".repeat(128 * 1024), AgentEventPayload.DeliveryKind.TURN)),
-                OptionalLong.empty(), OptionalLong.empty(), 1));
+        when(eventService.readMarked(eq(parent.id()), any())).thenAnswer(marked(
+                ImmutableList.of(parentMessage(parent.id(), source, 1, "x".repeat(128 * 1024), AgentEventPayload.DeliveryKind.TURN))));
         assertThatThrownBy(() -> service.startDevelopment(startCommand("large-scope"), parent.id(), publishedPr(), NOW))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("Development user scope exceeds the prompt limit");
         assertThat(store.listRecent(10)).isEmpty();
@@ -2212,10 +2208,10 @@ class TestCiAutofixService
     {
         AgentTask parent = developmentParent();
         TurnId source = reserveParent(parent);
-        when(eventService.readHistory(eq(parent.id()), any(), any())).thenReturn(new AgentHistoryPage(
+        when(eventService.readMarked(eq(parent.id()), any())).thenAnswer(marked(
                 ImmutableList.of(new AgentEventEnvelope(AgentEventEnvelope.CURRENT_SCHEMA_VERSION, EventId.random(), 1, parent.id(), Optional.of(source), root(), NOW,
                         new AgentEventPayload.UserMessage("Follow the attached constraints", ImmutableList.of(new AgentAttachmentReference("scope", "scope.png", "image/png")),
-                                AgentEventPayload.DeliveryKind.TURN))), OptionalLong.empty(), OptionalLong.empty(), 1));
+                                AgentEventPayload.DeliveryKind.TURN)))));
 
         service.startDevelopment(startCommand("attachment-scope"), parent.id(), publishedPr(), NOW);
 
@@ -2743,9 +2739,8 @@ class TestCiAutofixService
         AgentTurn user = parentTurn(parent.id(), source);
         when(turnStore.find(source)).thenReturn(Optional.of(user));
         when(turnStore.list(parent.id())).thenReturn(ImmutableList.of(user));
-        when(eventService.readHistory(eq(parent.id()), any(), any())).thenReturn(new AgentHistoryPage(
-                ImmutableList.of(parentMessage(parent.id(), source, 1, "Implement the requested change", AgentEventPayload.DeliveryKind.TURN)),
-                OptionalLong.empty(), OptionalLong.empty(), 1));
+        when(eventService.readMarked(eq(parent.id()), any())).thenAnswer(marked(
+                ImmutableList.of(parentMessage(parent.id(), source, 1, "Implement the requested change", AgentEventPayload.DeliveryKind.TURN))));
         return source;
     }
 
@@ -3118,5 +3113,13 @@ class TestCiAutofixService
         return new Workspace("workspace-1", "Sample", 42, repository, Optional.empty(), Optional.empty(), 42, repository, Workspace.Topology.DIRECT, "main",
                 WEB_BASE + "/" + repository.fullName() + ".git", Optional.empty(), Optional.empty(), "/workspaces/workspace-1", Optional.of(NOW), Optional.of(NOW), 0, NOW, NOW,
                 HostingServer.GITHUB_COM);
+    }
+
+    private static Answer<List<AgentEventEnvelope>> marked(List<AgentEventEnvelope> log)
+    {
+        return call -> {
+            Set<LogMark> marks = call.getArgument(1);
+            return log.stream().filter(event -> LogMark.of(event).filter(marks::contains).isPresent()).toList();
+        };
     }
 }

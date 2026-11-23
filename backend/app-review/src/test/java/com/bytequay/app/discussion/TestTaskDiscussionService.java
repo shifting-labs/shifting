@@ -108,7 +108,7 @@ class TestTaskDiscussionService
         assertThatThrownBy(() -> service.open(open("**", 1, "why?")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Select more");
-        verify(logStore, never()).readAfter(any(), org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyInt());
+        verify(logStore, never()).readMarked(any(), any());
     }
 
     @Test

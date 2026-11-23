@@ -19,12 +19,12 @@ import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.AgentEventPayload.MessageKind;
 import com.bytequay.agent.core.AgentEventPayload.MessagePhase;
 import com.bytequay.agent.core.AgentEventService;
-import com.bytequay.agent.core.AgentHistoryPage;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskDefaults;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnSettings;
 import com.bytequay.agent.core.EventId;
+import com.bytequay.agent.core.LogMark;
 import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskWorktree;
@@ -53,12 +53,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockMakers;
+import org.mockito.stubbing.Answer;
 
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
-import java.util.OptionalLong;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.bytequay.agent.core.AgentEventSource.root;
@@ -260,12 +262,11 @@ class TestDevelopmentCiOwnership
         AgentTurn second = turn(parent.id(), NOW.plusSeconds(60));
         when(tasks.find(parent.id())).thenReturn(Optional.of(parent));
         when(turns.list(parent.id())).thenReturn(ImmutableList.of(first, second));
-        when(events.readHistory(eq(parent.id()), any(), any())).thenReturn(new AgentHistoryPage(ImmutableList.of(
+        when(events.readMarked(eq(parent.id()), any())).thenAnswer(marked(ImmutableList.of(
                 event(parent.id(), first, 1, new AgentEventPayload.UserMessage("Fix the requested code", ImmutableList.of(), AgentEventPayload.DeliveryKind.TURN)),
                 event(parent.id(), first, 2, new AgentEventPayload.AssistantMessage(MessageKind.ANSWER, MessagePhase.FINAL, "Changed the default.")),
                 event(parent.id(), second, 3, new AgentEventPayload.UserMessage("Keep the old default supported", ImmutableList.of(), AgentEventPayload.DeliveryKind.TURN)),
-                event(parent.id(), second, 4, new AgentEventPayload.AssistantMessage(MessageKind.ANSWER, MessagePhase.FINAL, "Both defaults work now."))),
-                OptionalLong.empty(), OptionalLong.empty(), 4));
+                event(parent.id(), second, 4, new AgentEventPayload.AssistantMessage(MessageKind.ANSWER, MessagePhase.FINAL, "Both defaults work now.")))));
         AgentTask repair = task(FORK);
         when(store.findByAgentTaskId(repair.id().toString())).thenReturn(Optional.of(run(parent, FORK, Optional.of(parent.id().toString()))));
         AgentTurn current = turn(repair.id(), NOW.plusSeconds(120));
@@ -391,6 +392,14 @@ class TestDevelopmentCiOwnership
         when(turns.list(parent.id())).thenReturn(ImmutableList.of(turn));
         AgentEventEnvelope input = new AgentEventEnvelope(AgentEventEnvelope.CURRENT_SCHEMA_VERSION, EventId.random(), 1, parent.id(), Optional.of(id), root(), NOW,
                 new AgentEventPayload.UserMessage("Fix the requested code", ImmutableList.of(), AgentEventPayload.DeliveryKind.TURN));
-        when(events.readHistory(eq(parent.id()), any(), any())).thenReturn(new AgentHistoryPage(ImmutableList.of(input), OptionalLong.empty(), OptionalLong.empty(), 1));
+        when(events.readMarked(eq(parent.id()), any())).thenAnswer(marked(ImmutableList.of(input)));
+    }
+
+    private static Answer<List<AgentEventEnvelope>> marked(List<AgentEventEnvelope> log)
+    {
+        return call -> {
+            Set<LogMark> marks = call.getArgument(1);
+            return log.stream().filter(event -> LogMark.of(event).filter(marks::contains).isPresent()).toList();
+        };
     }
 }

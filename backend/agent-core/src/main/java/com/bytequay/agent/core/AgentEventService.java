@@ -16,6 +16,7 @@ package com.bytequay.agent.core;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.concurrent.Flow;
 
 /**
@@ -78,6 +79,15 @@ public interface AgentEventService
      * @throws InvalidAgentRequestException when both cursors are present or a cursor is invalid
      */
     AgentHistoryPage readHistory(TaskId taskId, OptionalLong before, OptionalLong after);
+
+    /**
+     * Reads the events the task log's index marks, in log order: each turn's start and end, the user's messages and the final answers.
+     *
+     * @param taskId task whose marked events are requested
+     * @param marks which marked events to return
+     * @return the marked events in sequence order
+     */
+    List<AgentEventEnvelope> readMarked(TaskId taskId, Set<LogMark> marks);
 
     /**
      * Opens a gap-free replay followed by a live event stream.

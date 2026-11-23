@@ -15,11 +15,10 @@ package com.bytequay.app.memory;
 
 import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventPayload;
-import com.bytequay.agent.core.AgentEventService;
 import com.bytequay.agent.core.AgentEventSource;
-import com.bytequay.agent.core.AgentHistoryPage;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTurn;
+import com.bytequay.agent.core.LogMark;
 import com.bytequay.agent.core.TaskWorktree;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.store.AgentTurnStore;
@@ -36,11 +35,9 @@ import com.bytequay.core.review.ReviewMessage;
 import com.google.common.collect.ImmutableList;
 import org.springframework.stereotype.Component;
 
-import java.util.ArrayList;
-import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalLong;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -56,19 +53,16 @@ public class MemorySources
     static final int MAX_RECORDS = 4000;
     static final String NO_WORDS = "quote: this turn answers no message the user wrote, so it has no words to remember; remember the user's corrections in the turn "
             + "that answers them";
-    private static final int MAX_PAGES = 3;
 
     private final AgentTurnStore turns;
-    private final AgentEventService events;
     private final TaskLogStore logs;
     private final AgentReviewStore reviews;
     private final ReviewToolAssignment assignments;
     private final GitCommandRunner git;
 
-    public MemorySources(AgentTurnStore turns, AgentEventService events, TaskLogStore logs, AgentReviewStore reviews, ReviewToolAssignment assignments, GitCommandRunner git)
+    public MemorySources(AgentTurnStore turns, TaskLogStore logs, AgentReviewStore reviews, ReviewToolAssignment assignments, GitCommandRunner git)
     {
         this.turns = requireNonNull(turns, "turns is null");
-        this.events = requireNonNull(events, "events is null");
         this.logs = requireNonNull(logs, "logs is null");
         this.reviews = requireNonNull(reviews, "reviews is null");
         this.assignments = requireNonNull(assignments, "assignments is null");
@@ -139,25 +133,12 @@ public class MemorySources
                 && command.exitCode().equals(Optional.of(0)) && !command.background() && MavenCommands.typedCommand(command.argv()).equals(typed);
     }
 
-    /** The user's messages in the turn, oldest first, read back from the newest history page until the one that started the turn. */
+    /** The user's messages in the turn, oldest first. */
     private List<AgentEventEnvelope> userMessages(AgentTask task, TurnId turnId)
     {
-        List<AgentEventEnvelope> found = new ArrayList<>();
-        OptionalLong before = OptionalLong.empty();
-        for (int page = 0; page < MAX_PAGES; page++) {
-            AgentHistoryPage history = events.readHistory(task.id(), before, OptionalLong.empty());
-            history.events().stream()
-                    .filter(envelope -> envelope.turnId().filter(turnId::equals).isPresent() && envelope.source().equals(AgentEventSource.root())
-                            && envelope.payload() instanceof AgentEventPayload.UserMessage)
-                    .forEach(found::add);
-            boolean started = found.stream().anyMatch(envelope -> ((AgentEventPayload.UserMessage) envelope.payload()).deliveryKind()
-                    != AgentEventPayload.DeliveryKind.STEER);
-            if (started || history.beforeCursor().isEmpty()) {
-                break;
-            }
-            before = history.beforeCursor();
-        }
-        return found.stream().sorted(Comparator.comparingLong(AgentEventEnvelope::sequence)).collect(toImmutableList());
+        return logs.readMarked(task.id(), EnumSet.of(LogMark.USER)).stream()
+                .filter(envelope -> envelope.turnId().filter(turnId::equals).isPresent() && envelope.source().equals(AgentEventSource.root()))
+                .collect(toImmutableList());
     }
 
     private String head(AgentTask task)

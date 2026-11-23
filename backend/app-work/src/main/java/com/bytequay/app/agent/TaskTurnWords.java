@@ -16,6 +16,7 @@ package com.bytequay.app.agent;
 import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.AgentEventSource;
 import com.bytequay.agent.core.AgentTurn;
+import com.bytequay.agent.core.LogMark;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.store.AgentTurnStore;
@@ -27,6 +28,7 @@ import com.bytequay.core.store.JiraIssueTaskStore;
 import com.bytequay.core.store.PullRequestTaskStore;
 import org.springframework.stereotype.Component;
 
+import java.util.EnumSet;
 import java.util.Optional;
 import java.util.function.Predicate;
 
@@ -40,8 +42,6 @@ import static java.util.Objects.requireNonNull;
 @Component
 public class TaskTurnWords
 {
-    private static final int SEARCHED_EVENTS = 10_000;
-
     private final AgentTurnStore turns;
     private final TaskLogStore logs;
     private final IssueDevelopmentStore issueTasks;
@@ -79,9 +79,11 @@ public class TaskTurnWords
             return Optional.empty();
         }
         String said = words.orElseThrow();
-        return logs.findLatest(taskId, event -> event.turnId().filter(turnId::equals).isPresent() && event.source().equals(AgentEventSource.root())
+        return logs.readMarked(taskId, EnumSet.of(LogMark.USER)).stream()
+                .filter(event -> event.turnId().filter(turnId::equals).isPresent() && event.source().equals(AgentEventSource.root())
                         && event.payload() instanceof AgentEventPayload.UserMessage message && request.test(message.text())
-                        && UserWords.unsaid(message.text(), said).isEmpty(), SEARCHED_EVENTS)
+                        && UserWords.unsaid(message.text(), said).isEmpty())
+                .findAny()
                 .map(_ -> said);
     }
 

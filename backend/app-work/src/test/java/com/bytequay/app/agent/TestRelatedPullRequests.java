@@ -22,6 +22,7 @@ import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskDefaults;
 import com.bytequay.agent.core.AgentTaskService;
 import com.bytequay.agent.core.EventId;
+import com.bytequay.agent.core.LogMark;
 import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.store.TaskLogStore;
@@ -38,15 +39,19 @@ import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.TaskPullRequestLinkStore;
 import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
+import org.mockito.stubbing.Answer;
 
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static com.bytequay.agent.core.AgentTaskFixtures.created;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -146,9 +151,9 @@ class TestRelatedPullRequests
         when(work.list("internal")).thenReturn(ImmutableList.of());
         when(work.incoming("internal", taskId.toString())).thenReturn(Optional.empty());
         when(logs.lastSequence(taskId)).thenReturn(2L);
-        when(logs.readAfter(taskId, 0, 500)).thenReturn(ImmutableList.of(
+        when(logs.readMarked(eq(taskId), any())).thenAnswer(marked(ImmutableList.of(
                 event(taskId, 1, new AgentEventPayload.UserMessage("Build on #77", ImmutableList.of(), AgentEventPayload.DeliveryKind.TURN)),
-                event(taskId, 2, new AgentEventPayload.AssistantMessage(MessageKind.ANSWER, MessagePhase.FINAL, "Skipped the issue that has open PR #78"))));
+                event(taskId, 2, new AgentEventPayload.AssistantMessage(MessageKind.ANSWER, MessagePhase.FINAL, "Skipped the issue that has open PR #78")))));
 
         new RelatedPullRequests(tasks, work, ownership, store, mock(PullRequestService.class), logs, mock(TaskPullRequestLinkStore.class), Clock.systemUTC())
                 .list("internal", taskId.toString());
@@ -169,5 +174,13 @@ class TestRelatedPullRequests
         return new RelatedWorkspaceWork.View("internal", "acme/engine-internal", sourceTaskId, "Source", "turn", targetTaskId, "target-workspace",
                 "Target", repository, "FORK", "FIX", "Question", "default branch", Optional.empty(), "RUNNING", Optional.empty(), Optional.empty(),
                 Optional.empty(), Instant.EPOCH, false, Optional.of(direction), Optional.empty(), pullRequest);
+    }
+
+    private static Answer<List<AgentEventEnvelope>> marked(List<AgentEventEnvelope> log)
+    {
+        return call -> {
+            Set<LogMark> marks = call.getArgument(1);
+            return log.stream().filter(event -> LogMark.of(event).filter(marks::contains).isPresent()).toList();
+        };
     }
 }

@@ -46,6 +46,7 @@ import com.bytequay.agent.core.DevelopmentTurnOrigin;
 import com.bytequay.agent.core.EventId;
 import com.bytequay.agent.core.InputDeliveryId;
 import com.bytequay.agent.core.InvalidAgentRequestException;
+import com.bytequay.agent.core.LogMark;
 import com.bytequay.agent.core.ProvisionWorktreeCommand;
 import com.bytequay.agent.core.QueueAgentInputCommand;
 import com.bytequay.agent.core.QueuedAgentInput;
@@ -5071,6 +5072,12 @@ class TestDefaultAgentTurnService
         public List<AgentEventEnvelope> readAfter(TaskId taskId, long afterSequence, int limit)
         {
             return delegate.readAfter(taskId, afterSequence, limit);
+        }
+
+        @Override
+        public List<AgentEventEnvelope> readMarked(TaskId taskId, Set<LogMark> marks)
+        {
+            return delegate.readMarked(taskId, marks);
         }
 
         @Override

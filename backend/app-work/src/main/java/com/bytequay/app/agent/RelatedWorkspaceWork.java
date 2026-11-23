@@ -22,6 +22,7 @@ import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnService;
 import com.bytequay.agent.core.AutomationLevel;
 import com.bytequay.agent.core.DevelopmentAutomation;
+import com.bytequay.agent.core.LogMark;
 import com.bytequay.agent.core.StartAgentTurnCommand;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskState;
@@ -58,6 +59,7 @@ import org.springframework.stereotype.Service;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.locks.Lock;
@@ -337,8 +339,8 @@ public class RelatedWorkspaceWork
             case CANCELLED -> "STOPPED";
             default -> "FAILED";
         }).orElse(link.failure().isPresent() ? "UNAVAILABLE" : "STARTING");
-        Optional<String> result = turn.filter(value -> value.state() == TurnState.COMPLETED).flatMap(value -> logs.findLatest(value.taskId(), event ->
-                        event.turnId().equals(Optional.of(value.id())) && event.rootAnswer().isPresent(), 10_000))
+        Optional<String> result = turn.filter(value -> value.state() == TurnState.COMPLETED).flatMap(value -> logs.readMarked(value.taskId(), EnumSet.of(LogMark.ANSWER))
+                        .reversed().stream().filter(event -> event.turnId().equals(Optional.of(value.id()))).findFirst())
                 .flatMap(AgentEventEnvelope::rootAnswer);
         Optional<String> limitation = link.failure().or(() -> turn.flatMap(AgentTurn::terminalReason));
         if (turn.isEmpty() && source.flatMap(task -> turns.findActive(task.id()))

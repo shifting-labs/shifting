@@ -18,6 +18,7 @@ import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.AgentEventService;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTurn;
+import com.bytequay.agent.core.LogMark;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskState;
 import com.bytequay.agent.core.TaskWorktree;
@@ -39,13 +40,13 @@ import com.google.common.collect.ImmutableList;
 
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -328,34 +329,24 @@ public final class DevelopmentCiOwnership
         Set<TurnId> found = new HashSet<>();
         Map<TurnId, String> answers = new HashMap<>();
         int inputCharacters = 0;
-        long cursor = 0;
-        while (true) {
-            var page = events.readHistory(parent, OptionalLong.empty(), OptionalLong.of(cursor));
-            for (var event : page.events()) {
-                checkState(event.taskId().equals(parent), "Development input history belongs to another task");
-                if (!event.source().equals(root()) || event.turnId().filter(inputs::containsKey).isEmpty()) {
-                    continue;
-                }
-                TurnId turnId = event.turnId().orElseThrow();
-                if (event.payload() instanceof AgentEventPayload.UserMessage message) {
-                    if (message.deliveryKind() != AgentEventPayload.DeliveryKind.STEER) {
-                        found.add(turnId);
-                    }
-                    StringBuilder input = inputs.get(turnId);
-                    int before = input.length();
-                    input.append("\n--- Accepted user input ---\n").append(message.text()).append('\n');
-                    message.attachments().forEach(attachment -> input.append("Attachment unavailable in this CI task: ").append(attachment.name()).append('\n'));
-                    inputCharacters += input.length() - before;
-                    checkState(inputCharacters <= MAXIMUM_SCOPE_CHARACTERS, "Development user scope exceeds the prompt limit; CI cannot continue without the full text");
-                }
-                event.rootAnswer().ifPresent(answer -> answers.put(turnId, ellipsize(answer.strip(), MAXIMUM_ANSWER_CHARACTERS)));
+        for (var event : events.readMarked(parent, EnumSet.of(LogMark.USER, LogMark.ANSWER))) {
+            checkState(event.taskId().equals(parent), "Development input history belongs to another task");
+            if (!event.source().equals(root()) || event.turnId().filter(inputs::containsKey).isEmpty()) {
+                continue;
             }
-            if (page.afterCursor().isEmpty()) {
-                break;
+            TurnId turnId = event.turnId().orElseThrow();
+            if (event.payload() instanceof AgentEventPayload.UserMessage message) {
+                if (message.deliveryKind() != AgentEventPayload.DeliveryKind.STEER) {
+                    found.add(turnId);
+                }
+                StringBuilder input = inputs.get(turnId);
+                int before = input.length();
+                input.append("\n--- Accepted user input ---\n").append(message.text()).append('\n');
+                message.attachments().forEach(attachment -> input.append("Attachment unavailable in this CI task: ").append(attachment.name()).append('\n'));
+                inputCharacters += input.length() - before;
+                checkState(inputCharacters <= MAXIMUM_SCOPE_CHARACTERS, "Development user scope exceeds the prompt limit; CI cannot continue without the full text");
             }
-            long next = page.afterCursor().orElseThrow();
-            checkState(next > cursor, "Development input history did not advance");
-            cursor = next;
+            event.rootAnswer().ifPresent(answer -> answers.put(turnId, ellipsize(answer.strip(), MAXIMUM_ANSWER_CHARACTERS)));
         }
         checkState(found.equals(inputs.keySet()), "Development user inputs are missing; CI cannot continue without the full scope");
         // The newest answers fill the budget first, so the latest decisions stay in full.

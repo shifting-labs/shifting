@@ -18,6 +18,7 @@ import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskService;
+import com.bytequay.agent.core.LogMark;
 import com.bytequay.agent.core.SessionRefs;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
@@ -59,6 +60,7 @@ import org.springframework.stereotype.Service;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -105,7 +107,6 @@ public class TaskDiscussionService
 
     private static final Logger log = LoggerFactory.getLogger(TaskDiscussionService.class);
     private static final Duration MAXIMUM_RUNTIME = Duration.ofMinutes(3);
-    private static final int EVENT_PAGE_SIZE = 1000;
     private static final int MAXIMUM_REPLY_CONTEXT_CHARACTERS = 20_000;
 
     private final TaskDiscussionStore store;
@@ -618,32 +619,24 @@ public class TaskDiscussionService
         StringBuilder seed = new StringBuilder("--- conversation so far ---\n");
         int latestLength = seed.length();
         String latestAnswer = "";
-        long afterSequence = 0;
-        while (true) {
-            List<AgentEventEnvelope> page = logStore.readAfter(taskId, afterSequence, EVENT_PAGE_SIZE);
-            for (AgentEventEnvelope envelope : page) {
-                if (envelope.payload() instanceof AgentEventPayload.UserMessage message) {
-                    append(seed, "[user]", message.text());
+        for (AgentEventEnvelope envelope : logStore.readMarked(taskId, EnumSet.of(LogMark.USER, LogMark.ANSWER))) {
+            if (envelope.payload() instanceof AgentEventPayload.UserMessage message) {
+                append(seed, "[user]", message.text());
+            }
+            else if (envelope.rootAnswer().isPresent()) {
+                String answer = envelope.rootAnswer().orElseThrow();
+                append(seed, "[agent]", answer);
+                if (upTo.isEmpty()) {
+                    // The history only grows, so a cut that is already over budget stays over it.
+                    requireSeedBudget(seed, "This task's history is too long to ask about");
+                    latestLength = seed.length();
+                    latestAnswer = answer;
                 }
-                else if (envelope.rootAnswer().isPresent()) {
-                    String answer = envelope.rootAnswer().orElseThrow();
-                    append(seed, "[agent]", answer);
-                    if (upTo.isEmpty()) {
-                        // The history only grows, so a cut that is already over budget stays over it.
-                        requireSeedBudget(seed, "This task's history is too long to ask about");
-                        latestLength = seed.length();
-                        latestAnswer = answer;
-                    }
-                    else if (envelope.turnId().filter(upTo.orElseThrow()::equals).isPresent()) {
-                        requireSeedBudget(seed, "This task's history is too long to discuss; start from an earlier turn");
-                        return new Seeded(seed.toString().stripTrailing(), answer);
-                    }
+                else if (envelope.turnId().filter(upTo.orElseThrow()::equals).isPresent()) {
+                    requireSeedBudget(seed, "This task's history is too long to discuss; start from an earlier turn");
+                    return new Seeded(seed.toString().stripTrailing(), answer);
                 }
             }
-            if (page.size() < EVENT_PAGE_SIZE) {
-                break;
-            }
-            afterSequence = page.getLast().sequence();
         }
         if (upTo.isPresent()) {
             throw new AgentUnavailableException("That turn has no recorded answer to discuss");

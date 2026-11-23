@@ -1409,8 +1409,11 @@ is appended under the same lock right after its event is written, so a running
 turn's message is there too. The index is derived from the log: each run checks
 it on first read, drops a half-written line and marks that point past the log's
 end or at another event, indexes the log after its last good mark, and builds a
-missing index with one pass over the log. Stories and Decide for me read a
-task's words and answers through it rather than walking the log.
+missing index with one pass over the log. Readers of a task's words and final
+answers go through it rather than walking the log: stories, Decide for me,
+discussions, a CI repair's scope, memory sources, related work, and the checks
+that an action is the user's own request. A task's completion summary still
+reads the whole log once, since it also lists each subagent's work.
 
 ## Architectural tradeoffs
 
