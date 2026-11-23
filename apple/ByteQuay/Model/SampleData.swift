@@ -382,6 +382,52 @@ extension SampleData {
 
   private static let checkNames = ["build", "typecheck", "unit-tests", "lint", "integration-tests", "e2e", "security-scan", "bundle-size", "docs", "coverage", "license", "deploy-preview"]
 
+  /// A review bot's summary, as such bots write them: hidden state in comments, folded sections, tables with code, a badge
+  /// image and small print.
+  private static let botSummary = """
+  <!-- This is an auto-generated comment: summarize by review-bot -->
+  <!-- walkthrough_start -->
+
+  <details>
+  <summary>📝 Walkthrough</summary>
+
+  ## Walkthrough
+
+  The cart now caches tax rates per region for 10 minutes and drops a region's entry when its rates change in admin. \
+  Writes check the region code before saving.
+
+  ## Changes
+
+  | Cohort / File(s) | Summary |
+  |---|---|
+  | **Rate cache** <br> `src/tax/cache.ts`, `src/tax/rates.ts` | Adds `RateCache`, keyed by region code, with a 10 minute expiry and `invalidateRegion()`. |
+  | **Tests** <br> `test/tax/cache.test.ts` | Covers expiry, invalidation and a missing region. |
+
+  </details>
+
+  <!-- walkthrough_end -->
+
+  <details>
+  <summary>🚥 Pre-merge checks | ✅ 2</summary>
+
+  | Check name | Status | Explanation |
+  | :--: | :-- | :-- |
+  | Title check | ✅ Passed | The title names the change. |
+  | Description check | ✅ Passed | The description says what changed and why. |
+
+  </details>
+
+  <img src="https://example.com/review-bot/badge.svg" alt="Review status" width="16"> Review completed for `4e1c9a2`.
+
+  ---
+
+  <sub>Comment `@review-bot help` for the list of commands.</sub>
+
+  <!-- internal state start -->
+  <!-- c2FtcGxlIHN0YXRlIHRoYXQgdGhlIGJvdCBrZWVwcyBmb3IgaXRzZWxm -->
+  <!-- internal state end -->
+  """
+
   private static let bodies = [
     142: "Tax rates are fetched on every cart update. This caches them per region for 10 minutes and drops a region’s entry when its rates are edited in admin.",
     145: "Shows the order number at the top of the receipt page and in the page title, so support can find orders from a screenshot.",
@@ -565,8 +611,16 @@ extension SampleData {
                                                               ReadPRComment(id: nil, actor: "riley", at: nil, body: "Done.", truncated: false)],
                                                    truncated: false),
                               truncated: false, subject: "sample-142-6", reactions: [], review: "sample-review-142")
-        events += [event(2, "review_comment", "sam", 40, "Should inactive rates be cached too, for the admin view?", "src/tax/rates.ts"), review, nit,
+        var bot = event(7, "commented", "review-bot", 44, botSummary, nil)
+        bot.association = "NONE"
+        events += [bot, event(2, "review_comment", "sam", 40, "Should inactive rates be cached too, for the admin view?", "src/tax/rates.ts"), review, nit,
                    event(3, "commented", "riley", 31, "Yes — saving a region now calls `invalidateRegion()`, added in https://github.com/sample/app/commit/4e1c9a2b7d3f5e6a8c9d0e1f2a3b4c5d6e7f8a9b.", nil),
+                   event(8, "commented", "jules", 28, """
+                   Does this mean exactly one of the region or the default must be set?
+                   If so, check it as https://github.com/sample/app/blob/4e1c9a2b7d3f5e6a8c9d0e1f2a3b4c5d6e7f8a9b/src/tax/rates.ts#L14 does, \
+                   like https://github.com/other/lib/blob/9b77d03e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c/src/main/java/org/example/lib/RegionConfig.java#L40-L52.
+                   Background: https://docs.example.com/guides/caching/regional-tax-rates/expiry-and-invalidation?version=4&section=regions
+                   """, nil),
                    event(4, "review_requested", "riley", 25, "", nil)]
       case 145: events += [event(2, "approved", "jules", 20, "", nil), event(3, "commented", "jules", 20, "Looks good. Nice catch on the page title.", nil)]
       case 88:

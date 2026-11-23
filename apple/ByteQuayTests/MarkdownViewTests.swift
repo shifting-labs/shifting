@@ -47,7 +47,7 @@ struct MarkdownViewTests {
     let blocks = MarkdownView.blocks(text)
     #expect(blocks.map(\.kind) == [
       .heading(3), .paragraph, .item(marker: "•", depth: 0, task: nil), .item(marker: "•", depth: 1, task: nil), .item(marker: "1.", depth: 0, task: nil),
-      .item(marker: "•", depth: 0, task: true), .item(marker: "•", depth: 0, task: false), .code, .paragraph, .table(columns: 2), .paragraph, .rule,
+      .item(marker: "•", depth: 0, task: true), .item(marker: "•", depth: 0, task: false), .code, .paragraph, .table(columns: 2), .details(open: false),
     ])
     #expect(String(blocks[1].text.characters) == "Fixes the rollback, see https://example.com/a\nsecond line")
     #expect(blocks[1].text.runs.contains { $0.link == URL(string: "https://example.com/a") })
@@ -56,6 +56,53 @@ struct MarkdownViewTests {
     #expect(blocks[8].quoted)
     #expect(blocks[9].rows.map { $0.map { String($0.characters) } } == [["A", "B"], ["1", "2"]])
     #expect(String(blocks[10].text.characters) == "More")
+    #expect(blocks[10].children.map(\.kind) == [.rule])
+  }
+
+  /// A bot's summary as GitHub shows it: each `<details>` folds behind its summary, nested ones inside, while a tag in a code
+  /// block stays code; an image reads as its description, linked to it; small print and HTML links keep their look.
+  @Test func botCommentsFoldDetailsAndKeepHTMLLooks() throws {
+    let text = """
+    <!-- hidden state -->
+    <details>
+    <summary>📝 <b>Walkthrough</b></summary>
+
+    ## Walkthrough
+
+    | File | Change |
+    |---|---|
+    | `a.ts` <br> `b.ts` | Adds a cache. |
+
+    <details open><summary>Checks</summary>
+
+    All passed.
+    </details>
+    </details>
+
+    ```html
+    <details>kept</details>
+    ```
+
+    <img src="https://example.com/badge.svg" alt="Status" width="16"> Done ![shot](https://example.com/a.png) <img src="https://example.com/logo.png">
+
+    <sub>Reply with <a href="https://example.com/help">help</a>.</sub>
+    """
+    let blocks = MarkdownView.blocks(text)
+    #expect(blocks.map(\.kind) == [.details(open: false), .code, .paragraph, .paragraph])
+    let summary = blocks[0].text
+    #expect(String(summary.characters) == "📝 Walkthrough")
+    #expect(summary.runs.contains { $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true })
+    #expect(blocks[0].children.map(\.kind) == [.heading(2), .table(columns: 2), .details(open: true)])
+    #expect(blocks[0].children[1].rows[1].map { String($0.characters) } == ["\u{202F}a.ts\u{202F} \n \u{202F}b.ts\u{202F}", "Adds a cache."])
+    #expect(blocks[0].children[2].children.map { String($0.text.characters) } == ["All passed."])
+    #expect(String(blocks[1].text.characters) == "<details>kept</details>")
+    let images = blocks[2].text
+    #expect(String(images.characters) == "Status Done shot ")
+    #expect(try images.runs.compactMap(\.link) == [#require(URL(string: "https://example.com/badge.svg")), #require(URL(string: "https://example.com/a.png"))])
+    let small = blocks[3].text
+    #expect(String(small.characters) == "Reply with help.")
+    #expect(small.runs.allSatisfy { $0.swiftUI.font == .footnote })
+    #expect(try small.runs.compactMap(\.link) == [#require(URL(string: "https://example.com/help"))])
   }
 
   @Test func pastedGitHubLinksReadAsGitHubShowsThem() throws {

@@ -14,17 +14,20 @@
 import SwiftUI
 
 /// A pull request description or comment as GitHub shows it: headings, paragraphs with links and inline styles, bullet,
-/// numbered and task lists, quotes, code blocks, tables and rules. Foundation parses it; HTML comments are dropped and
-/// other HTML tags keep only their text. Lines wrap rather than scroll sideways. Inline code sits on a tinted background,
-/// and a pasted GitHub link to a commit, pull request or issue reads as GitHub shows it, such as `f91e967` or `#12`.
+/// numbered and task lists, quotes, code blocks, tables, rules and folded `<details>` sections. Foundation parses it; HTML
+/// comments are dropped and other HTML keeps its text and simple looks. Lines wrap rather than scroll sideways. Inline code
+/// sits on a tinted background, and a pasted GitHub link to a commit, pull request or issue reads as GitHub shows it, such
+/// as `f91e967` or `#12`.
 struct MarkdownView: View {
   let text: String
   var size: CGFloat = 17
   /// The repository the text belongs to, so its own links drop the repository name.
   var repository: String?
+  /// A folded section's blocks, shown instead of `text`'s.
+  var folded: [Block]?
 
   var body: some View {
-    let blocks = Self.blocks(text, repository: repository)
+    let blocks = folded ?? Self.blocks(text, repository: repository)
     VStack(alignment: .leading, spacing: 0) {
       ForEach(blocks.indices, id: \.self) { index in
         block(blocks[index]).padding(.top, index == 0 ? 0 : blocks[index].gap(after: blocks[index - 1]))
@@ -40,6 +43,8 @@ struct MarkdownView: View {
       /// `marker` is "•" or "3." on an item's first paragraph and empty on the rest; `task` is its box, if any.
       case item(marker: String, depth: Int, task: Bool?)
       case table(columns: Int)
+      /// A `<details>` section: `text` is its summary and `children` what it folds; `open` when it starts unfolded.
+      case details(open: Bool)
     }
 
     var kind: Kind
@@ -47,6 +52,7 @@ struct MarkdownView: View {
     var quoted = false
     /// Table rows, the header first.
     var rows: [[AttributedString]] = []
+    var children: [Block] = []
 
     func gap(after previous: Self) -> CGFloat {
       if case .item = kind, case .item = previous.kind {
@@ -90,6 +96,8 @@ struct MarkdownView: View {
           Rectangle().fill(BQ.line)
         }
         .bqFont(size - 2, size + 3, relativeTo: .subheadline)
+      case let .details(open):
+        Disclosure(block: block, open: open, size: size)
       }
     }
     if block.quoted {
@@ -224,30 +232,167 @@ struct MarkdownView: View {
 
   private static func parse(_ text: String, repository: String?) -> [Block] {
     let source = text.replacingOccurrences(of: #"<!--[\s\S]*?(-->|$)"#, with: "", options: .regularExpression)
+    return disclosures(source).flatMap { part -> [Block] in
+      guard let summary = part.summary else { return markdown(part.text, repository: repository) }
+      let title = markdown(summary, repository: repository).first?.text ?? AttributedString(summary)
+      return [Block(kind: .details(open: part.open), text: title, children: parse(part.text, repository: repository))]
+    }
+  }
+
+  /// The text cut at each outer `<details>` outside a code block: the Markdown before it, then the section's summary and what
+  /// it folds, up to its matching `</details>` or, left open, the end. Foundation reads HTML only as text.
+  static func disclosures(_ source: String) -> [(text: String, summary: String?, open: Bool)] {
+    var parts: [(text: String, summary: String?, open: Bool)] = []
+    var plain = ""
+    var fence: Substring?
+    var rest = source[...]
+    while !rest.isEmpty {
+      let line = rest.prefix { $0 != "\n" }
+      let start = line.drop { $0 == " " }
+      if let marker = fence {
+        if start.hasPrefix(marker) {
+          fence = nil
+        }
+      } else if start.hasPrefix("```") || start.hasPrefix("~~~") {
+        fence = start.prefix(3)
+      } else if let open = line.firstMatch(of: /<details(\s[^>]*)?>/.ignoresCase()) {
+        parts.append((plain + rest[..<open.range.lowerBound], nil, false))
+        plain = ""
+        var depth = 0
+        var end = (inner: rest.endIndex, after: rest.endIndex)
+        for tag in rest[open.range.lowerBound...].matches(of: /<(\/?)details(?:\s[^>]*)?>/.ignoresCase()) {
+          depth += tag.output.1.isEmpty ? 1 : -1
+          if depth == 0 {
+            end = (tag.range.lowerBound, tag.range.upperBound)
+            break
+          }
+        }
+        var inner = rest[open.range.upperBound ..< end.inner]
+        var summary = String(localized: "Details")
+        if let found = inner.firstMatch(of: /^\s*<summary(?:\s[^>]*)?>([\s\S]*?)<\/summary>/.ignoresCase()) {
+          summary = String(found.output.1)
+          inner = inner[found.range.upperBound...]
+        }
+        parts.append((String(inner), summary, open.output.1?.localizedCaseInsensitiveContains("open") == true))
+        rest = rest[end.after...]
+        continue
+      }
+      plain += line
+      rest = rest[line.endIndex...]
+      if !rest.isEmpty {
+        plain += "\n"
+        rest = rest.dropFirst()
+      }
+    }
+    parts.append((plain, nil, false))
+    return parts.filter { $0.summary != nil || !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+  }
+
+  /// The look an open HTML tag gives the text after it, until it closes or its block ends.
+  private struct InlineStyle {
+    var link: URL?
+    var bold = false
+    var italic = false
+    var code = false
+    var small = false
+
+    func applied(to text: AttributedString) -> AttributedString {
+      guard !text.characters.isEmpty else { return text }
+      var text = code ? MarkdownView.code(text) : text
+      var intent = text.inlinePresentationIntent ?? []
+      if bold {
+        intent.insert(.stronglyEmphasized)
+      }
+      if italic {
+        intent.insert(.emphasized)
+      }
+      if !intent.isEmpty {
+        text.inlinePresentationIntent = intent
+      }
+      if let link, text.link == nil {
+        text.link = link
+      }
+      if small {
+        text.swiftUI.font = .footnote
+        text.swiftUI.foregroundColor = BQ.fg2
+      }
+      return text
+    }
+  }
+
+  /// HTML as GitHub shows it: `<br>` breaks the line, an image reads as its description, linked to it, links, bold, italics,
+  /// code and small print keep their look, and other tags keep only their text. An image without a description is decoration
+  /// and is left out.
+  private static func html(_ fragment: String, style: inout InlineStyle) -> AttributedString {
+    var result = AttributedString()
+    var rest = fragment[...]
+    // ponytail: entities stay as typed; decode them if a host's HTML shows `&amp;` on screen.
+    while let tag = rest.firstMatch(of: /<(\/?)([A-Za-z][A-Za-z0-9]*)([^>]*)>/) {
+      result += style.applied(to: AttributedString(String(rest[..<tag.range.lowerBound])))
+      let closing = !tag.output.1.isEmpty
+      let attributes = Dictionary(tag.output.3.matches(of: /([\w-]+)\s*=\s*["']([^"']*)["']/).map { ($0.output.1.lowercased(), String($0.output.2)) }) { first, _ in first }
+      switch tag.output.2.lowercased() {
+      case "br": result += AttributedString("\n")
+      case "img":
+        if let alt = attributes["alt"], !alt.trimmingCharacters(in: .whitespaces).isEmpty {
+          var image = style.applied(to: AttributedString(alt))
+          image.link = attributes["src"].flatMap(URL.init(string:))
+          result += image
+        }
+      case "a": style.link = closing ? nil : attributes["href"].flatMap(URL.init(string:))
+      case "b", "strong": style.bold = !closing
+      case "i", "em": style.italic = !closing
+      case "code", "kbd", "tt": style.code = !closing
+      case "sub", "sup", "small": style.small = !closing
+      default: break
+      }
+      rest = rest[tag.range.upperBound...]
+    }
+    return result + style.applied(to: AttributedString(String(rest)))
+  }
+
+  private static func markdown(_ source: String, repository: String?) -> [Block] {
     guard let parsed = try? AttributedString(markdown: source, options: .init(interpretedSyntax: .full, failurePolicy: .returnPartiallyParsedIfPossible))
     else { return [Block(kind: .paragraph, text: AttributedString(source))] }
     var blocks: [Block] = []
     var keys: [Int] = []
     var rowKeys: [Int] = []
     var startedItems = Set<Int>()
+    var style = InlineStyle()
+    var owner: Int?
     for run in parsed.runs {
       var piece = AttributedString(parsed[run.range])
       let inline = run.inlinePresentationIntent ?? []
+      // An HTML tag's look ends with its paragraph, list item or table cell, as a browser closes it there.
+      if run.presentationIntent?.components.first?.identity != owner {
+        owner = run.presentationIntent?.components.first?.identity
+        style = InlineStyle()
+      }
       if inline.contains(.softBreak) || inline.contains(.lineBreak) {
         piece = AttributedString("\n")
       } else if inline.contains(.inlineHTML) || inline.contains(.blockHTML) {
-        let html = String(piece.characters)
-        let kept = html.replacingOccurrences(of: #"<br\s*/?>"#, with: "\n", options: [.regularExpression, .caseInsensitive])
-          .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
-        piece = AttributedString(inline.contains(.blockHTML) ? kept.trimmingCharacters(in: .whitespacesAndNewlines) : kept)
+        piece = Self.html(String(piece.characters), style: &style)
+        if inline.contains(.blockHTML) {
+          while piece.characters.first?.isWhitespace == true {
+            piece.characters.removeFirst()
+          }
+          while piece.characters.last?.isWhitespace == true {
+            piece.characters.removeLast()
+          }
+        }
         if piece.characters.isEmpty {
           continue
         }
-      } else if inline.contains(.code) {
-        piece = Self.code(piece)
-      } else if let link = run.link, String(piece.characters) == link.absoluteString, let short = Self.short(link, repository: repository) {
-        piece = short.code ? Self.code(AttributedString(short.text)) : AttributedString(short.text)
-        piece.link = link
+      } else {
+        if let image = run.imageURL {
+          piece.link = image
+        } else if inline.contains(.code) {
+          piece = Self.code(piece)
+        } else if let link = run.link, String(piece.characters) == link.absoluteString, let short = Self.short(link, repository: repository) {
+          piece = short.code ? Self.code(AttributedString(short.text)) : AttributedString(short.text)
+          piece.link = link
+        }
+        piece = style.applied(to: piece)
       }
       let components = run.presentationIntent?.components ?? []
       if let table = components.first(where: {
@@ -331,6 +476,33 @@ struct MarkdownView: View {
         }
       }
       return block.kind != .paragraph || !String(block.text.characters).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? block : nil
+    }
+  }
+}
+
+/// A `<details>` section as GitHub shows one: its summary beside an arrow, and what it folds once tapped.
+private struct Disclosure: View {
+  let block: MarkdownView.Block
+  let open: Bool
+  let size: CGFloat
+  @State private var toggled = false
+
+  var body: some View {
+    let shown = open != toggled
+    VStack(alignment: .leading, spacing: 8) {
+      Button { toggled.toggle() } label: {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+          DesignIcon("chevron-right", size: size - 3).foregroundStyle(BQ.fg2).rotationEffect(.degrees(shown ? 90 : 0))
+            .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
+          Text(block.text).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .bqFont(size, size + 7).contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityValue(shown ? String(localized: "Expanded") : String(localized: "Collapsed"))
+      if shown {
+        MarkdownView(text: "", size: size, folded: block.children)
+      }
     }
   }
 }
