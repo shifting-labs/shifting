@@ -17,6 +17,7 @@ import com.bytequay.app.activity.AreaGrowth;
 import com.bytequay.app.activity.AreaProfile;
 import com.bytequay.app.agenda.AgendaSnapshot.Ask;
 import com.bytequay.app.agenda.AgendaSnapshot.EpicEntry;
+import com.bytequay.app.agenda.AgendaSnapshot.Feedback;
 import com.bytequay.app.agenda.AgendaSnapshot.Mine;
 import com.bytequay.app.agenda.AgendaSnapshot.Other;
 import com.bytequay.app.agenda.AgendaSnapshot.Ready;
@@ -280,7 +281,10 @@ final class Picks
         return action.map(ignored -> score(item, new Terms().add(50, why), context));
     }
 
-    /** The user's own pull request when its next step is theirs: answer changes asked for, fix red checks, mark a draft ready, or merge. */
+    /**
+     * The user's own pull request when its next step is theirs: answer changes asked for, in a review's decision or in its words, fix red checks,
+     * resolve a conflict, mark a draft ready, or merge.
+     */
     private static Optional<Candidate> mine(Mine mine, RefInfo info, Context context)
     {
         boolean failing = mine.ci().filter("failing"::equals).isPresent();
@@ -290,11 +294,22 @@ final class Picks
             String why = mine.review().by().stream().findFirst().map(by -> by + " requested changes").orElse("Changes requested on your change");
             return Optional.of(score(item(mine.ref(), Reason.ASKED, Action.REPLY, mine.title(), info, info.at(), area, size, Optional.empty()), new Terms().add(50, why), context));
         }
+        // Feedback cleared with Got it stays out until someone writes again.
+        Optional<Feedback> feedback = mine.feedback().filter(left -> context.settings().seen(mine.ref()).filter(seen -> !left.at().isAfter(seen)).isEmpty());
+        if (feedback.isPresent()) {
+            String from = feedback.orElseThrow().from();
+            return Optional.of(score(item(mine.ref(), Reason.ASKED, Action.REPLY, mine.title(), info, Optional.of(feedback.orElseThrow().at()), area, size, Optional.of(from)),
+                    new Terms().add(50, from + " left review feedback"), context));
+        }
         if (failing) {
             int count = mine.failingChecks().size();
             String why = count > 1 ? count + " checks failed on your last push" : "A check failed on your last push";
             return Optional.of(score(item(mine.ref(), Reason.UNFINISHED, Action.RERUN, mine.title(), info, info.at(), area, size, Optional.empty()),
                     new Terms().add(40, why), context));
+        }
+        if (!mine.draft() && mine.mergeable().filter(mergeable -> !mergeable).isPresent()) {
+            return Optional.of(score(item(mine.ref(), Reason.UNFINISHED, Action.OPEN, mine.title(), info, info.at(), area, size, Optional.empty()),
+                    new Terms().add(40, "Conflicts with its base branch"), context));
         }
         if (mine.draft()) {
             return mine.ci().filter("passing"::equals)

@@ -370,7 +370,7 @@ class TestAgendaService
                 Optional.of(now.minus(Duration.ofDays(2))), Optional.of(200), Optional.empty(), Optional.of(3), Optional.empty()));
         List<Mine> mine = ImmutableList.of(new Mine("pr:owner/gateway#612", "Route reads by client tags", false,
                 new AgendaSnapshot.Review(Optional.of("approved"), ImmutableList.of("sam"), ImmutableList.of()), Optional.of("passing"), ImmutableList.of(),
-                Optional.of(true), false, Optional.empty(), Optional.empty(), 30));
+                Optional.of(true), false, Optional.empty(), Optional.empty(), 30, Optional.empty()));
         List<Other> others = ImmutableList.of(
                 new Other("pr:owner/repo#101", AgendaTarget.pull(101, "owner/repo", 101, Optional.of("ws1")), "Parallelize manifest reads", Optional.of("riley"), Optional.of(120),
                         Optional.of(now.minus(Duration.ofDays(5))), ImmutableList.of()),

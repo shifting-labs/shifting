@@ -82,7 +82,7 @@ describe('My work', () => {
     expect(lanes([mine(1, extra)])).toEqual([['repository#1', 'review', null]]);
   });
 
-  it('keeps concrete blockers ahead of approval and feedback, and ready PRs ready', () => {
+  it('puts a reviewer\'s words ahead of red checks and conflicts, as Today does, and keeps ready PRs ready', () => {
     expect(lanes([
       mine(1, { latestActivity: feedback(), reviewDecision: 'APPROVED', ciStatus: 'FAILING', failingChecks: ['build'] }),
       mine(2, { latestActivity: feedback(), reviewDecision: 'APPROVED', mergeable: false, mergeableState: 'dirty' }),
@@ -90,8 +90,8 @@ describe('My work', () => {
       mine(4, { latestActivity: feedback(), reviewDecision: 'APPROVED' }),
       mine(5, { latestActivity: feedback(), draft: true }),
     ])).toEqual([
-      ['repository#1', 'needs', 'Fix build'],
-      ['repository#2', 'needs', 'Resolve the merge conflicts'],
+      ['repository#1', 'needs', 'Respond to review feedback'],
+      ['repository#2', 'needs', 'Respond to review feedback'],
       ['repository#3', 'needs', 'Address the requested changes'],
       ['repository#4', 'ready', 'Merge · no conflicts'],
       ['repository#5', 'progress', null],

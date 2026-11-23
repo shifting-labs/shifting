@@ -126,13 +126,14 @@ export function workPrStatus(pr: WorkPr): { text: string; tone: AttentionTone } 
   const row = pr.row;
   if (row === null) return { text: 'Open', tone: 'neutral' };
   if (row.reviewDecision === 'CHANGES_REQUESTED') return { text: 'Changes requested', tone: 'red' };
+  // A reviewer's words come next, as Today picks them: many reviewers ask for changes in a plain comment review.
+  if (hasReviewFeedback(row)) return { text: 'Feedback received', tone: 'amber' };
   if (row.ciStatus === 'FAILING') {
     const failing = row.failingChecks?.length ?? 0;
     return { text: failing === 0 ? 'Checks failing' : `${plural(failing, 'check')} failing`, tone: 'red' };
   }
   if (row.mergeableState === 'dirty') return { text: 'Merge conflicts', tone: 'red' };
   if (row.reviewDecision === 'APPROVED') return { text: 'Approved', tone: 'green' };
-  if (hasReviewFeedback(row)) return { text: 'Feedback received', tone: 'amber' };
   const reviewers = row.requestedReviewers;
   return { text: reviewers.length === 0 ? 'Waiting on review' : reviewers.length === 1 ? `Waiting on ${reviewers[0]}` : `Waiting on ${reviewers.length} reviewers`,
     tone: 'neutral' };
@@ -152,9 +153,9 @@ function nextAction(lane: WorkLane, prs: WorkPr[]): string | null {
   const row = prs.find(pr => pr.row !== null && pr.state === 'open' && needsYou(pr.row))?.row;
   if (row === undefined || row === null) return null;
   if (row.reviewDecision === 'CHANGES_REQUESTED') return 'Address the requested changes';
+  if (hasReviewFeedback(row)) return 'Respond to review feedback';
   if (row.ciStatus === 'FAILING') return row.failingChecks?.[0] === undefined ? 'Fix the failing checks' : `Fix ${row.failingChecks[0]}`;
   if (row.mergeableState === 'dirty') return 'Resolve the merge conflicts';
-  if (hasReviewFeedback(row)) return 'Respond to review feedback';
   return 'Check merge requirements';
 }
 

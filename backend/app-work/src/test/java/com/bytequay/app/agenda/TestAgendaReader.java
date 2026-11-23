@@ -99,6 +99,34 @@ class TestAgendaReader
     private final ObjectMapper mapper = AgendaFixtures.mapper();
 
     @Test
+    void ownPullRequestFeedbackIsSomeoneElsesNewestWordsSinceThePushNeverAnApproval()
+    {
+        PullRequest own = pullRequest(31402, "me", PullRequest.Origin.AUTHORED, ImmutableList.of(), null, 30, 4);
+        when(credentials.cachedLogin()).thenReturn(Optional.of("me"));
+        when(pullRequests.listAttentionCandidates()).thenReturn(ImmutableList.of(own));
+
+        // The last push was 3400 seconds ago.
+        assertThat(feedback(own, activity("reviewed", "elric-t", 600, Optional.of("COMMENTED")))).contains(new AgendaSnapshot.Feedback("elric-t", NOW.minusSeconds(600)));
+        assertThat(feedback(own, activity("review_thread", "elric-t", 600, Optional.empty()))).isPresent();
+        assertThat(feedback(own, activity("reviewed", "elric-t", 600, Optional.of("APPROVED")))).isEmpty();
+        assertThat(feedback(own, activity("commented", "me", 600, Optional.empty()))).isEmpty();
+        assertThat(feedback(own, activity("commented", "codecov[bot]", 600, Optional.empty()))).isEmpty();
+        assertThat(feedback(own, activity("commented", "elric-t", 3600, Optional.empty()))).isEmpty();
+    }
+
+    private Optional<AgendaSnapshot.Feedback> feedback(PullRequest own, PrActivitySummary latest)
+    {
+        when(pullRequests.findCachedLatestActivities(any())).thenReturn(ImmutableMap.of(own.id(), latest));
+        return reader().read(LocalDate.parse("2026-10-16"), SINCE, ImmutableList.of(), AgendaCalendar.of("off")).mine().getFirst().feedback();
+    }
+
+    private static PrActivitySummary activity(String event, String actor, long secondsAgo, Optional<String> state)
+    {
+        return new PrActivitySummary(event, Optional.of(actor), NOW.minusSeconds(secondsAgo), state, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                OptionalInt.empty());
+    }
+
+    @Test
     void pagesCarryShortFactsAndNeverTheTextBehindThem()
             throws Exception
     {

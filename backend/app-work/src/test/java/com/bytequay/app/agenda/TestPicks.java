@@ -24,6 +24,7 @@ import com.bytequay.core.domain.Activity;
 import com.bytequay.core.domain.AgendaCalendar;
 import com.bytequay.core.domain.AgendaDay;
 import com.bytequay.core.domain.AgendaItem;
+import com.bytequay.core.domain.AgendaItem.Action;
 import com.bytequay.core.domain.AgendaItem.Reason;
 import com.bytequay.core.domain.AgendaTarget;
 import com.google.common.collect.ImmutableList;
@@ -318,6 +319,52 @@ class TestPicks
         assertThat(askItem(sample, Optional.of(NOW.minus(Duration.ofHours(2))), cleared)).isPresent();
     }
 
+    @Test
+    void reviewFeedbackOnTheUsersOwnPullRequestIsTheirAskUntilGotIt()
+    {
+        Instant left = NOW.minus(Duration.ofHours(5));
+        Mine commented = own(Optional.of(new AgendaSnapshot.Feedback("riley", left)), Optional.of(true), false);
+        // A plain comment review asks for changes as often as a formal request does; the pick says who and waits from when they wrote.
+        AgendaItem item = ownItem(commented, PickSettings.DEFAULT).orElseThrow();
+        assertThat(item.reason()).isEqualTo(Reason.ASKED);
+        assertThat(item.action()).isEqualTo(Action.REPLY);
+        assertThat(item.why()).isEqualTo("riley left review feedback");
+        assertThat(item.at()).contains(left);
+
+        // Cleared with Got it after the feedback, it stays out; only feedback left after that brings it back.
+        PickSettings cleared = new PickSettings(ImmutableList.of(), ImmutableList.of(), true, ImmutableList.of(), Optional.empty(),
+                ImmutableList.of(new PickSettings.Seen(commented.ref(), NOW.minus(Duration.ofHours(1)))));
+        assertThat(ownItem(commented, cleared)).isEmpty();
+        assertThat(ownItem(own(Optional.of(new AgendaSnapshot.Feedback("riley", NOW.minus(Duration.ofMinutes(30)))), Optional.of(true), false), cleared)).isPresent();
+    }
+
+    @Test
+    void aConflictOnTheUsersOwnPullRequestIsTheirsToResolveButADraftWaits()
+    {
+        AgendaItem item = ownItem(own(Optional.empty(), Optional.of(false), false), PickSettings.DEFAULT).orElseThrow();
+        assertThat(item.reason()).isEqualTo(Reason.UNFINISHED);
+        assertThat(item.why()).isEqualTo("Conflicts with its base branch");
+        assertThat(ownItem(own(Optional.empty(), Optional.of(true), false), PickSettings.DEFAULT)).isEmpty();
+        // A draft is not ready to merge yet, so its conflict waits; with its checks passing it is still a Mark ready pick.
+        assertThat(ownItem(own(Optional.empty(), Optional.of(false), true), PickSettings.DEFAULT).orElseThrow().action()).isEqualTo(Action.MARK_READY);
+    }
+
+    /** The user's own open pull request with passing checks, no review decision and one reviewer still asked. */
+    private static Mine own(Optional<AgendaSnapshot.Feedback> feedback, Optional<Boolean> mergeable, boolean draft)
+    {
+        return new Mine("pr:owner/gateway#612", "Route reads by client tags", draft, new AgendaSnapshot.Review(Optional.empty(), ImmutableList.of(), ImmutableList.of("sam")),
+                Optional.of("passing"), ImmutableList.of(), mergeable, false, Optional.empty(), Optional.empty(), 30, feedback);
+    }
+
+    private Optional<AgendaItem> ownItem(Mine own, PickSettings settings)
+    {
+        AgendaSnapshot sample = day();
+        AgendaSnapshot snapshot = new AgendaSnapshot(sample.overview(), sample.changes(), ImmutableList.of(own), sample.tasks(), sample.asks(), sample.epics(),
+                sample.history(), sample.others(), refs);
+        return Picks.candidates(snapshot, context(settings, ImmutableList.of())).stream().map(Picks.Candidate::item).filter(item -> item.ref().equals(own.ref()))
+                .findFirst();
+    }
+
     private Optional<AgendaItem> askItem(AgendaSnapshot sample, Optional<Instant> since, PickSettings settings)
     {
         Ask ask = sample.asks().getFirst();
@@ -338,8 +385,8 @@ class TestPicks
         AgendaSnapshot sample = day();
         Mine approved = approved("pr:owner/gateway#612");
         AgendaSnapshot snapshot = new AgendaSnapshot(sample.overview(), sample.changes(), ImmutableList.of(new Mine(approved.ref(), approved.title(), false, approved.review(),
-                checks, ImmutableList.of(), Optional.of(true), false, Optional.empty(), Optional.empty(), 30)), sample.tasks(), sample.asks(), sample.epics(), sample.history(),
-                sample.others(), refs);
+                checks, ImmutableList.of(), Optional.of(true), false, Optional.empty(), Optional.empty(), 30, Optional.empty())), sample.tasks(), sample.asks(), sample.epics(),
+                sample.history(), sample.others(), refs);
         return Picks.candidates(snapshot, context(PickSettings.DEFAULT, ImmutableList.of())).stream().filter(candidate -> candidate.item().ref().equals(approved.ref()))
                 .findFirst().orElseThrow().item().why();
     }
@@ -379,7 +426,7 @@ class TestPicks
     private static Mine approved(String ref)
     {
         return new Mine(ref, "Route reads by client tags", false, new AgendaSnapshot.Review(Optional.of("approved"), ImmutableList.of("sam"), ImmutableList.of()),
-                Optional.of("passing"), ImmutableList.of(), Optional.of(true), false, Optional.empty(), Optional.empty(), 30);
+                Optional.of("passing"), ImmutableList.of(), Optional.of(true), false, Optional.empty(), Optional.empty(), 30, Optional.empty());
     }
 
     private void pull(int number, String repository, String area, Instant at)

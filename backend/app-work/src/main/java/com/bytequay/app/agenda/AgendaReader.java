@@ -18,6 +18,7 @@ import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.app.agenda.AgendaSnapshot.Ask;
 import com.bytequay.app.agenda.AgendaSnapshot.Change;
 import com.bytequay.app.agenda.AgendaSnapshot.EpicEntry;
+import com.bytequay.app.agenda.AgendaSnapshot.Feedback;
 import com.bytequay.app.agenda.AgendaSnapshot.Findings;
 import com.bytequay.app.agenda.AgendaSnapshot.HistoryDay;
 import com.bytequay.app.agenda.AgendaSnapshot.HistoryItem;
@@ -118,6 +119,8 @@ public class AgendaReader
     private static final int NEWLY_WATCHED = 5;
     private static final int OTHERS = 100;
     private static final Set<String> REPLY_EVENTS = ImmutableSet.of("commented", "reviewed", "review_commented");
+    // Someone's words on the user's own pull request: a comment, a review, or an inline review comment, as the timeline or a card names it.
+    private static final Set<String> FEEDBACK = ImmutableSet.of("commented", "reviewed", "review_commented", "review_thread");
 
     private final PullRequestService pullRequests;
     private final PrDetailStore details;
@@ -378,19 +381,30 @@ public class AgendaReader
                             Optional.ofNullable(pr.ciStatus()).map(status -> lower(status.name())),
                             failing.getOrDefault(pr.id(), ImmutableList.of()).stream().limit(CHECKS).collect(toImmutableList()),
                             Optional.ofNullable(pr.mergeable()), pr.mergeBlocked(), Optional.ofNullable(pr.activityAt()), Optional.ofNullable(taskByPull.get(ref)),
-                            pr.additions() + pr.deletions());
+                            pr.additions() + pr.deletions(), feedback(pr, Optional.ofNullable(latest.get(pr.id())), viewer));
                 })
                 .sorted(Comparator.comparingInt(AgendaReader::mineOrder))
                 .collect(toImmutableList());
     }
 
-    /** Changes requested first, then red, then ready to merge, then waiting for review or for what blocks the merge. */
+    /**
+     * Someone else's newest review or comment on the user's own pull request, when the user has neither replied nor pushed since, as My
+     * work's "Feedback received" reads it. Many reviewers ask for changes in a plain comment review; an approval asks for nothing.
+     */
+    private static Optional<Feedback> feedback(PullRequest pr, Optional<PrActivitySummary> latest, Optional<String> viewer)
+    {
+        return latest.filter(activity -> FEEDBACK.contains(activity.event()) && activity.state().filter("approved"::equalsIgnoreCase).isEmpty())
+                .filter(activity -> pr.headPushedAt() == null || activity.timestamp().isAfter(pr.headPushedAt()))
+                .flatMap(activity -> activity.actor().filter(actor -> !PrMovement.bot(actor) && !self(actor, viewer)).map(actor -> new Feedback(actor, activity.timestamp())));
+    }
+
+    /** Changes asked for first, in a review's decision or its words, then red or in conflict, then ready to merge, then waiting. */
     private static int mineOrder(Mine pr)
     {
-        if (pr.review().decision().filter("changes_requested"::equals).isPresent()) {
+        if (pr.review().decision().filter("changes_requested"::equals).isPresent() || pr.feedback().isPresent()) {
             return 0;
         }
-        if (pr.ci().filter("failing"::equals).isPresent()) {
+        if (pr.ci().filter("failing"::equals).isPresent() || pr.mergeable().filter(mergeable -> !mergeable).isPresent()) {
             return 1;
         }
         if (pr.review().decision().filter("approved"::equals).isPresent() && !pr.mergeBlocked()) {
