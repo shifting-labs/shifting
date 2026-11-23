@@ -1404,7 +1404,9 @@ const MENTIONS = [
   { name: 'ci', label: 'CI Autofix', anywhere: true },
   { name: 'split-work', label: 'Its own task and pull request', anywhere: false },
 ] as const;
-type Mention = { value: string; start: number; end: number; options: (typeof MENTIONS)[number][] };
+/** Completed after / where the message begins; it opens a control instead of reaching the agent. */
+const MCP_COMMAND = { name: 'mcp', label: 'Choose MCP servers for this conversation', anywhere: false } as const;
+type Mention = { value: string; start: number; end: number; prefix: '@' | '/'; options: { name: string; label: string; anywhere: boolean }[] };
 
 /** Task and reviewer actions around the shared message composer. */
 export function ConversationComposer({
@@ -1412,7 +1414,7 @@ export function ConversationComposer({
   sendEnabled, steerEnabled, queueEnabled, models, model, effort, serviceTier, provider = '',
   onSelectModel, providers, laneId, onSelectProvider, onAttach, attachEnabled = false,
   attachTitle = 'Image attachments are unavailable', attachments = [], previews = {}, onRemoveAttachment, footer, automation, mcp,
-  composerRef, onPaste, connection, closing = false, mentions = false, routedToCi = false, ciMessageHint,
+  composerRef, onPaste, connection, closing = false, mentions = false, onOpenMcp, routedToCi = false, ciMessageHint,
   placeholder = "Let's ship something",
   steerTitle = 'Sends into the running turn now', queueTitle = 'Runs after this turn finishes',
   stopLabel = 'Stop this turn', stopTitle = 'Interrupts the running turn and waits for its work to stop', turnControls = true,
@@ -1455,6 +1457,8 @@ export function ConversationComposer({
   closing?: boolean;
   /** Completes @ci and @split-work; on for the user's own task conversation. */
   mentions?: boolean;
+  /** Offers /mcp, which opens the MCP server picker. */
+  onOpenMcp?: () => void;
   routedToCi?: boolean;
   ciMessageHint?: string;
   steerTitle?: string;
@@ -1471,7 +1475,7 @@ export function ConversationComposer({
   const mentionId = useId();
   const [mention, setMention] = useState<Mention | null>(null);
   const [chosen, setChosen] = useState(0);
-  const activeMention = mentions && !disabled && mention?.value === value ? mention : null;
+  const activeMention = (mentions || mention?.prefix === '/') && !disabled && mention?.value === value ? mention : null;
   const active = activeMention === null ? null : activeMention.options[Math.min(chosen, activeMention.options.length - 1)];
   const setComposerRef = useCallback((input: HTMLTextAreaElement | null) => {
     inputRef.current = input;
@@ -1483,18 +1487,26 @@ export function ConversationComposer({
     const dismissed = dismissedMention.current;
     if (dismissed?.value === input.value && dismissed.start === caret && dismissed.end === input.selectionEnd) return;
     dismissedMention.current = null;
-    const match = /(?:^|\s)@([^\s@]*)$/.exec(input.value.slice(0, caret));
+    const command = onOpenMcp === undefined ? null : /^\s*\/(\S*)$/.exec(input.value.slice(0, caret));
+    const match = command ?? /(?:^|\s)@([^\s@]*)$/.exec(input.value.slice(0, caret));
     const suffix = input.value.slice(caret).match(/^\S*/)?.[0] ?? '';
     const start = caret - (match?.[1].length ?? 0) - 1;
     const typed = ((match?.[1] ?? '') + suffix).toLowerCase();
-    const options = match === null ? [] : MENTIONS.filter(each => each.name.startsWith(typed) && (each.anywhere || input.value.slice(0, start).trim() === ''));
+    const options = match === null ? [] : command !== null ? (MCP_COMMAND.name.startsWith(typed) ? [MCP_COMMAND] : [])
+      : MENTIONS.filter(each => each.name.startsWith(typed) && (each.anywhere || input.value.slice(0, start).trim() === ''));
     setChosen(0);
-    setMention(mentions && !composing.current && caret === input.selectionEnd && options.length > 0
-      ? { value: input.value, start, end: caret + suffix.length, options }
+    setMention((mentions || command !== null) && !composing.current && caret === input.selectionEnd && options.length > 0
+      ? { value: input.value, start, end: caret + suffix.length, prefix: command === null ? '@' : '/', options }
       : null);
   };
   const select = (name: string): void => {
     if (activeMention === null) return;
+    if (activeMention.prefix === '/') {
+      onChange((value.slice(0, activeMention.start) + value.slice(activeMention.end)).trimStart());
+      setMention(null);
+      onOpenMcp?.();
+      return;
+    }
     const prefix = `${value.slice(0, activeMention.start)}@${name} `;
     nextCaret.current = prefix.length;
     onChange(prefix + value.slice(activeMention.end));
@@ -1519,12 +1531,12 @@ export function ConversationComposer({
           {activeMention !== null && <div className="agt-mentions" id={mentionId} role="listbox" aria-label="Mentions">
             {activeMention.options.map(each => <button key={each.name} type="button" id={`${mentionId}-${each.name}`} role="option"
               aria-selected={each === active} tabIndex={-1} onMouseDown={event => event.preventDefault()} onClick={() => select(each.name)}>
-              @{each.name}<span>{each.label}</span>
+              {activeMention.prefix}{each.name}<span>{each.label}</span>
             </button>)}
           </div>}
         </>}
         notice={ciMessageHint && <div className="agt-compose__hint" id={`${mentionId}-hint`} role="status">{ciMessageHint}</div>}
-        aria-autocomplete={mentions ? 'list' : undefined} aria-controls={activeMention !== null ? mentionId : undefined}
+        aria-autocomplete={mentions || onOpenMcp !== undefined ? 'list' : undefined} aria-controls={activeMention !== null ? mentionId : undefined}
         aria-activedescendant={active !== null ? `${mentionId}-${active.name}` : undefined}
         aria-describedby={ciMessageHint ? `${mentionId}-hint` : undefined}
         onChange={event => { onChange(event.target.value); updateMention(event.currentTarget); }} onPaste={onPaste}

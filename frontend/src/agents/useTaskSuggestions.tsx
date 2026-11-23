@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject, type TextareaHTMLAttributes } from 'react';
-import { BookMarked, BookOpen, Bug, CircleDot, Eraser, FileText, FlaskConical, Gauge, GitBranch, GitPullRequest, ListChecks } from 'lucide-react';
+import { BookMarked, BookOpen, Bug, CircleDot, Eraser, FileText, FlaskConical, Gauge, GitBranch, GitPullRequest, ListChecks, Plug } from 'lucide-react';
 import { errorMessage } from '../errorMessage';
 import type { ComposerSuggestionCommand, ComposerSuggestionDto } from '../types';
 import { referenceLabel } from './composerReference';
@@ -24,6 +24,8 @@ const COMMANDS = [
   { name: 'contribute', detail: 'Find one small, worthwhile improvement', icon: GitPullRequest },
   { name: 'artifacts', detail: 'Ask about this repository in Artifacts', icon: FileText },
 ];
+/** Completed after / where the draft begins; it opens a control instead of becoming part of the message. */
+const MCP_COMMAND = { name: 'mcp', detail: 'Choose MCP servers for this conversation', icon: Plug };
 /** The backend's TaskCommand.FOCUSES: the word after @contribute that narrows it to one kind of change. */
 const FOCUSES = [
   { name: 'bug', detail: 'A problem users hit, with a regression test', icon: Bug },
@@ -71,7 +73,8 @@ function focusSearch(cursor: Cursor, scoped: boolean): { query: string; start: n
  * Command completion and repository suggestions share one caret and one keyboard selection. With `repository`, for a composer that
  * lives in no repository, a command takes a watched repository first, and `preferred` (its owner/name or workspace id) leads the list.
  */
-export function useTaskSuggestions({ draft, onDraftChange, workspaceId, inputRef, disabled, backport, artifacts, referenceSelected = false, onChooseReference, repository }: {
+export function useTaskSuggestions({ draft, onDraftChange, workspaceId, inputRef, disabled, backport, artifacts, referenceSelected = false, onChooseReference, repository,
+  onOpenMcp }: {
   draft: string;
   onDraftChange: (draft: string) => void;
   workspaceId?: string;
@@ -82,6 +85,8 @@ export function useTaskSuggestions({ draft, onDraftChange, workspaceId, inputRef
   referenceSelected?: boolean;
   onChooseReference?: (command: ComposerSuggestionCommand, item: ComposerSuggestionDto) => void;
   repository?: { preferred: string | null };
+  /** Offers /mcp, which opens the MCP server picker. */
+  onOpenMcp?: () => void;
 }) {
   const listId = useId();
   const scoped = repository !== undefined;
@@ -99,7 +104,9 @@ export function useTaskSuggestions({ draft, onDraftChange, workspaceId, inputRef
   const current = !disabled && cursor?.value === draft && cursor.caret === cursor.end ? cursor : null;
   const match = current === null ? null : /^\s*@([^\s@]*)$/.exec(draft.slice(0, current.caret));
   const token = match === null || current === null ? null : (match[1] + (draft.slice(current.caret).match(/^\S*/)?.[0] ?? '')).toLowerCase();
-  const commands = token === null ? [] : offered.filter(entry => entry.name.startsWith(token));
+  const slash = current === null || onOpenMcp === undefined ? null : /^\s*\/(\S*)$/.exec(draft.slice(0, current.caret));
+  const slashing = slash !== null && current !== null && MCP_COMMAND.name.startsWith((slash[1] + (draft.slice(current.caret).match(/^\S*/)?.[0] ?? '')).toLowerCase());
+  const commands = slashing ? [MCP_COMMAND] : token === null ? [] : offered.filter(entry => entry.name.startsWith(token));
   const typed = current === null || referenceSelected ? null : itemSearch(current, backport, scoped);
   const searchWorkspace = !scoped ? workspaceId : repositories?.find(each => each.name.toLowerCase() === typed?.repository)?.id;
   const search = typed === null || !searchWorkspace ? null : typed;
@@ -192,6 +199,10 @@ export function useTaskSuggestions({ draft, onDraftChange, workspaceId, inputRef
       nextCaret.current = prefix.length;
       onDraftChange(prefix + draft.slice(focusWord.end).trimStart());
     }
+    else if (slashing) {
+      onDraftChange(draft.replace(/^\s*\/\S*\s*/, ''));
+      onOpenMcp?.();
+    }
     else if (search === null) {
       const name = commands[index].name;
       nextCaret.current = name.length + 2;
@@ -262,7 +273,7 @@ export function useTaskSuggestions({ draft, onDraftChange, workspaceId, inputRef
         <entry.icon size={15} strokeWidth={1.8} aria-hidden="true" />{entry.name}<span>{entry.detail}</span>
       </button>) : search === null ? commands.map((entry, index) => <button key={entry.name} type="button" id={optionId(index)} role="option" aria-selected={index === active}
         tabIndex={-1} onMouseDown={event => event.preventDefault()} onClick={() => choose(index)}>
-        <entry.icon size={15} strokeWidth={1.8} aria-hidden="true" />@{entry.name}<span>{entry.detail}</span>
+        <entry.icon size={15} strokeWidth={1.8} aria-hidden="true" />{slashing ? '/' : '@'}{entry.name}<span>{entry.detail}</span>
       </button>) : <>
         <div className="agt-mentions__heading">{LIST_LABELS[search.command]}<span>Search by title or number</span></div>
         {items.map((item, index) => <button key={item.number} type="button" title={item.title} id={optionId(index)} role="option" aria-selected={index === active}

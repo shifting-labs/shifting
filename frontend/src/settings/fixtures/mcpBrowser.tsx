@@ -11,9 +11,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { ConversationComposer } from '../../agents/AgentConversation';
 import McpServerPicker from '../../agents/McpServerPicker';
+import { useTaskSuggestions } from '../../agents/useTaskSuggestions';
 import { assert, button, changeInput, element, settle } from '../../fixtures/harness';
 import type { Bridge, McpServerDto } from '../../types';
 import { workspaceFixture } from '../../workspaces/fixtures/workspace';
@@ -80,6 +82,40 @@ export async function run() {
   await waitFor(() => element<HTMLInputElement>('input[type=checkbox]', picker2()).disabled === false, 'Signing in from the picker enables the server');
   document.body.click();
 
+  // /mcp opens the same picker from either composer instead of sending the words.
+  const sent: string[] = [];
+  function TaskConversation() {
+    const [draft, setDraft] = useState('');
+    const [open, setOpen] = useState(false);
+    return <ConversationComposer value={draft} onChange={setDraft} onSend={() => sent.push(draft)} onStop={() => {}} onSteer={() => {}} onQueue={() => {}}
+      running={false} sending={false} disabled={false} sendEnabled steerEnabled={false} queueEnabled={false} models={[]} model={null} connection="open"
+      mcp={<McpServerPicker workspaceId={workspace.id} selected={[]} onChange={() => {}} disabled={false} open={open} onOpenChange={setOpen} />}
+      onOpenMcp={() => setOpen(true)} />;
+  }
+  let opened = 0;
+  function NewTask() {
+    const [draft, setDraft] = useState('');
+    const input = useRef<HTMLTextAreaElement>(null);
+    const suggestions = useTaskSuggestions({ draft, onDraftChange: setDraft, workspaceId: workspace.id, inputRef: input, disabled: false, backport: false,
+      artifacts: false, onOpenMcp: () => { opened += 1; } });
+    return <div>{suggestions.list}<textarea aria-label="New task" ref={input} value={draft} {...suggestions.inputProps} /></div>;
+  }
+  const conversation = document.body.appendChild(document.createElement('section'));
+  createRoot(conversation).render(<><TaskConversation /><NewTask /></>);
+  await settle();
+  const message = element<HTMLTextAreaElement>('textarea[aria-label="Message the agent"]', conversation);
+  message.focus();
+  changeInput(message, '/m'); await settle();
+  assert(element('[role="option"]', conversation).textContent?.startsWith('/mcp'), 'Typing / in a task offers /mcp');
+  message.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await settle();
+  assert(conversation.querySelector('[aria-label="MCP servers for this conversation"]') !== null, '/mcp opens the task\'s MCP picker');
+  assert(message.value === '' && sent.length === 0, '/mcp leaves nothing to send');
+  const draft = element<HTMLTextAreaElement>('textarea[aria-label="New task"]', conversation);
+  draft.focus();
+  changeInput(draft, '/'); await settle();
+  assert(element('[role="option"]', conversation).textContent?.startsWith('/mcp'), 'Typing / in a new task offers /mcp');
+  draft.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await settle();
+  assert(opened === 1 && draft.value === '', '/mcp in a new task opens the picker and clears the draft');
   return true;
 }
 

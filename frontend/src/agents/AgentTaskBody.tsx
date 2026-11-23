@@ -14,7 +14,7 @@
 
 import McpServerPicker from './McpServerPicker';
 import { PanelRight } from 'lucide-react';
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import '../css/agents.css';
 import type { IdeUnsavedChanges } from '../ide/contracts';
 import { JiraSourceAttachment } from '../jira/JiraSourceAttachment';
@@ -398,6 +398,10 @@ export function AgentTaskBody({
   const routedToCi = ciMessage(state.composer) !== null;
   const ciUnavailable = ciMessageUnavailable(state);
   const automationActive = state.task?.developmentContinuationUnfinished === true;
+  const [mcpOpen, setMcpOpen] = useState(false);
+  const mcpDisabled = state.sending || status !== 'idle' || automationActive;
+  const mcpPicker = state.task?.interactive && onSelectMcpServers && !routedToCi ? <McpServerPicker workspaceId={state.task.workspaceId}
+    selected={state.task.defaults.mcpServerIds ?? []} onChange={onSelectMcpServers} disabled={mcpDisabled} open={mcpOpen} onOpenChange={setMcpOpen} /> : null;
   const currentCi = state.task?.developmentCi?.status === 'FINISHED' ? null : state.task?.developmentCi;
   // Shown only on the composer's automation chip: the stopped step turns red and its hover says why.
   const automationFailure = !automationActive && state.developmentProgress?.message.startsWith('Automation stopped.') ? state.developmentProgress.message : null;
@@ -627,8 +631,8 @@ export function AgentTaskBody({
       {!terminal && status !== 'recovery' && !providerRecoveryRequired && (
         <ConversationComposer
           automation={automationControl}
-          mcp={state.task?.interactive && onSelectMcpServers && !routedToCi && <McpServerPicker workspaceId={state.task.workspaceId}
-            selected={state.task.defaults.mcpServerIds ?? []} onChange={onSelectMcpServers} disabled={state.sending || status !== 'idle' || automationActive} />}
+          mcp={mcpPicker}
+          onOpenMcp={mcpPicker === null || mcpDisabled ? undefined : () => setMcpOpen(true)}
           mentions={state.task?.interactive === true} routedToCi={routedToCi}
           ciMessageHint={routedToCi ? ciUnavailable ?? (currentCi?.status === 'ACTIVE' ? 'Steer the running CI agent' : 'Send to CI Autofix') : undefined}
           placeholder={question !== null ? 'Waiting for your response…'

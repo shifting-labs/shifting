@@ -25,10 +25,17 @@ function action(server: McpServerDto): string | null {
   return server.status === 'DISCONNECTED' ? 'Connect' : server.status === 'ERROR' ? 'Retry' : null;
 }
 
-export default function McpServerPicker({ workspaceId, selected, onChange, disabled }: {
+export default function McpServerPicker({ workspaceId, selected, onChange, disabled, open: shown, onOpenChange }: {
   workspaceId: string; selected: string[]; onChange: (ids: string[]) => Promise<void> | void; disabled: boolean;
+  /** Given when the host also opens the picker, as /mcp in the composer does. */
+  open?: boolean; onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = shown ?? ownOpen;
+  const setOpen = (next: boolean) => {
+    setOwnOpen(next);
+    onOpenChange?.(next);
+  };
   const [saving, setSaving] = useState(false);
   const [servers, setServers] = useState<McpServerDto[] | null>(null);
   const [error, setError] = useState<string | null>(null);
