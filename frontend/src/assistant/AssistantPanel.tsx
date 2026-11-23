@@ -45,13 +45,13 @@ import { GrowthBlock, HomeGrowth, MilestoneList } from './Growth';
 import { LatelyBlock } from './Lately';
 import PreferenceOfferCard from './PreferenceOfferCard';
 import RuleOfferCard from './RuleOfferCard';
-import { AllResults, DurableReportCard, ResultCard, ResultGroups, type CardHost } from './ResultCards';
+import { DurableReportCard, ResultCard, ResultGroups, type CardHost } from './ResultCards';
 import { inDecision, laneOf, type ResultDigest } from './results';
 import {
   CONVERSATIONS_EVENT, SUGGESTION, answeredOffers, arrivedOpen, createdDrafts, decisionOrder, endedTurns, inAnswerOrder, linkRefs, pageRoute, reportActivity, refFromHref, refLabel,
   newShortcut, takesSuggestion, type AssistantRequest, localDay, type AssistantView, type Pill, type WaitingCard,
 } from './model';
-import AssistantPills, { counted, useWaiting } from './Pills';
+import AssistantPills, { useWaiting } from './Pills';
 import { approvePull, closePull, mergePull, type PullAction } from './pullActions';
 import { useAssistant } from './useAssistant';
 import { useLately } from './useLately';
@@ -741,6 +741,7 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
   const decisionCard = (each: WaitingCard) => {
     if (!('notice' in each)) return null;
     const { notice } = each;
+    if (each.lane !== undefined) return <ResultCard key={each.key} notice={notice} lane={each.lane} digest={each.digest} host={host} />;
     return notice.id.startsWith(APPROVAL_NOTICE)
       ? <ApprovalCard key={each.key} notice={notice} focused={opened === notice.id} conversation={conversation} onAnswered={() => onAnswered(notice.id)}
         onOpen={() => onOpenNotice(notice.id)} />
@@ -756,7 +757,7 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
   const runningFold = running.length > 0 && <>{section('Running', String(running.length))}<RunningFold count={running.length} onOpen={() => onView('running')} /></>;
   const needsWork = work.filter(item => item.lane === 'needs').length;
   // Running counts as waiting on the pills, but it needs nothing from the user.
-  const needed = cards.some(each => each.group !== 'running' && counted(each)) || needsWork > 0;
+  const needed = decisions.length > 0 || needsWork > 0;
 
   const today = <div className="assistant-today"><TodayList today={waiting.today} scope="global" onOpen={onShow} /></div>;
   // Home's medal pop-up flies its medals to this card's slots, so nothing waits here to land.
@@ -771,13 +772,11 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
       body = !landing ? (talk || pointsDown ? <>{talk}{pointsDown && decisions.map(decisionCard)}</> : null)
         : !needed && running.length === 0 && !waiting.ready && !talk ? null : <>
         {decisionGroup}
-        <AllResults cards={cards} host={host} section={section} needsOnly running={<>
-          {needsWork > 0 && <>{section('My work')}
-            <button type="button" className="assistant-fold" title="Open Needs you in My work" onClick={() => { onLane('needs'); onView('mywork'); }}>
-              <ListTodo size={16} className="assistant-fold__mark" aria-hidden="true" /><span>{needsWork} {needsWork === 1 ? 'needs' : 'need'} you</span>
-            </button></>}
-          {runningFold}
-        </>} />
+        {needsWork > 0 && <>{section('My work')}
+          <button type="button" className="assistant-fold" title="Open Needs you in My work" onClick={() => { onLane('needs'); onView('mywork'); }}>
+            <ListTodo size={16} className="assistant-fold__mark" aria-hidden="true" /><span>{needsWork} {needsWork === 1 ? 'needs' : 'need'} you</span>
+          </button></>}
+        {runningFold}
         {waiting.ready && !needed && <p className="assistant-clear"><CircleCheck size={16} aria-hidden="true" />Nothing needs you right now.</p>}
         {talk && <>{section('Last conversation')}{talk}</>}
       </>;
@@ -797,20 +796,20 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
       body = recap?.day != null ? <>
         {decisionGroup}
         {runningGroup}
-        <AllResults cards={cards} host={host} section={section} running={null} />
+        <ResultGroups cards={cards} host={host} section={section} />
         <DayRecap day={recap.day} today={waiting.today} work={work} onRate={rate} onOpen={onShow} stories={recap.stories} />
         {growthCard}
       </> : <>
         {decisionGroup}
         {runningGroup}
-        <AllResults cards={cards} host={host} section={section} running={null} />
+        <ResultGroups cards={cards} host={host} section={section} />
         {today}
         {recap?.week != null && <StepUp today={waiting.today} onShow={onShow} />}
         {growthCard}
         {recap?.week == null && lately !== null && <LatelyBlock lately={lately} onGrowth={() => onView('growth')} threads={[
           { kind: 'reviews', count: reviewsWaiting(waiting.today.agenda), onOpen: () => onView('today') },
           { kind: 'running', count: running.length, onOpen: () => onView('running') },
-          { kind: 'questions', count: decisions.length, onOpen: () => onView('decision') },
+          { kind: 'decisions', count: decisions.length, onOpen: () => onView('decision') },
         ]} />}
         {recap?.week == null && lately?.cold === true && <FirstSteps />}
       </>;

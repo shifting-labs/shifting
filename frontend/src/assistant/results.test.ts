@@ -44,15 +44,17 @@ const digest = (fields: Partial<ResultDigest> = {}): ResultDigest => ({ noticeId
 const reviewNotice = notice({ id: 'finished:review', reviewId: 'r1', message: '2 open findings' });
 
 describe('Decision or Results', () => {
-  it('keeps questions, approvals and the notices that need the user in Decision, whatever their delivery, and a rule’s finished work in Results', () => {
+  it('keeps questions, approvals and the notices that need the user in Decision, whatever their delivery, and a result there while it waits on a click', () => {
     expect(inDecision(notice({ id: 'approval:a', kind: 'QUESTION' }))).toBe(true);
     expect(inDecision(notice({ id: 'stuck:t:1', kind: 'STUCK' }))).toBe(true);
     expect(inDecision(notice({ id: 'rule:r1:1', kind: 'QUESTION', taskId: 'rule:r1' }))).toBe(true);
     expect(inDecision(notice({ id: 'rule-result:r1:pr:1', kind: 'QUESTION' }))).toBe(false);
     expect(inDecision(notice({ kind: 'FAILURE', id: 'failed:turn' }))).toBe(false);
-    const cards = waitingCards([notice({ id: 'question:q', kind: 'QUESTION', taskId: 'q' }), notice()], [], new Map([['finished:turn', digest({ pull: pull({ draft: true }) })]]));
-    expect(cards.map(card => [card.key, card.group, card.group === 'finished' ? card.lane : null]))
-      .toEqual([['question:q', 'decision', null], ['finished:turn', 'finished', 'next']]);
+    const cards = waitingCards([notice({ id: 'question:q', kind: 'QUESTION', taskId: 'q' }), notice(), notice({ id: 'finished:other', taskId: 'other', pullRequest: null })], [],
+      new Map([['finished:turn', digest({ pull: pull({ draft: true }) })]]));
+    // A draft to mark ready keeps its lane in Decision, so it still draws as a result; one with nothing left to do stays in Results.
+    expect(cards.map(card => [card.key, card.group, 'lane' in card ? card.lane : null]))
+      .toEqual([['question:q', 'decision', null], ['finished:turn', 'decision', 'next'], ['finished:other', 'finished', 'fyi']]);
   });
 
   it('asks the backend only about results with something to read, naming only the facts the notice holds', () => {

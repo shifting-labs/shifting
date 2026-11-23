@@ -47,12 +47,12 @@ export const TRENDS: Record<LatelyAreaDto['trend'], { icon: LucideIcon; name: st
 };
 
 /** What waits on the user, as chips under the areas; each opens where it is answered. */
-export type Thread = { kind: 'reviews' | 'running' | 'questions'; count: number; onOpen: () => void };
+export type Thread = { kind: 'reviews' | 'running' | 'decisions'; count: number; onOpen: () => void };
 
 const THREADS: Record<Thread['kind'], { icon: LucideIcon; one: string; many: string; tip: (count: number) => string }> = {
   reviews: { icon: GitPullRequestArrow, one: 'review', many: 'reviews', tip: count => `${count} pull ${count === 1 ? 'request waits' : 'requests wait'} on your review` },
   running: { icon: LoaderCircle, one: 'running', many: 'running', tip: count => `${count} agent ${count === 1 ? 'task' : 'tasks'} at work` },
-  questions: { icon: MessageCircleQuestion, one: 'question', many: 'questions', tip: count => `${count} ${count === 1 ? 'question waits' : 'questions wait'} for your answer` },
+  decisions: { icon: MessageCircleQuestion, one: 'decision', many: 'decisions', tip: count => `${count} ${count === 1 ? 'decision waits' : 'decisions wait'} on you` },
 };
 
 /** An area's level as rings around a dot: one ring per level above New, never a bar filling toward the next. */

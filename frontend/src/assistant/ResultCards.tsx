@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { renderMarkdown } from '../agents/markdown';
 import { requestTaskFix } from '../agents/taskFix';
-import { RULE_RESULT_NOTICE, type AppNotice } from '../notices/contracts';
+import { RULE_RESULT_NOTICE, noticeLabel, type AppNotice } from '../notices/contracts';
 import { routedPullRequestBridge } from '../pulls/PullRequestWorkspace';
 import type { AgentReviewDto, ReviewFindingDto } from '../pulls/agent-review/contracts';
 import { findingReviewText } from '../pulls/agent-review/model';
@@ -42,8 +42,8 @@ import { localDay, type WaitingCard } from './model';
 import { approvePull, mergePull } from './pullActions';
 import { ResultDiscussion, askable } from './ResultDiscussion';
 import {
-  askSuggestions, checkCounts, findingPlace, firstSentence, headMoved, openFindings, recommend, sentences, severityCounts, shortCommand, taskEnded, walkthroughSections, type DigestCommand,
-  type DigestFinding, type DigestPull, type DigestReview, type Lane, type ResultDigest,
+  askSuggestions, checkCounts, findingPlace, firstSentence, headMoved, openFindings, recommend, sentences, severityCounts, shortCommand, taskEnded, waitsOnUser, walkthroughSections,
+  type ActionId, type DigestCommand, type DigestFinding, type DigestPull, type DigestReview, type Lane, type ResultDigest,
 } from './results';
 import { settledToday, useSettled } from './settled';
 
@@ -55,6 +55,16 @@ export type CardHost = {
 };
 
 const STRIPS: Record<Lane, Strip> = { decide: 'decide', next: 'next', fyi: 'fyi', done: 'fyi' };
+
+/** What a result waiting in Decision asks of the user, as its badge names it. */
+const CALLS: Partial<Record<ActionId, string>> = { approve: 'Approve', merge: 'Merge', 'post-findings': 'Review', 'fix-findings': 'Review', 'open-review': 'Review',
+  'mark-ready': 'Mark ready', 'fix-ci': 'Fix CI', push: 'Push', close: 'Close' };
+
+/** A result's badge: the call it waits on in Decision, else a plain Result. */
+function ResultPill({ lane, recommended }: { lane: Lane; recommended: ActionId | null }) {
+  const call = waitsOnUser(lane) && recommended !== null ? CALLS[recommended] : undefined;
+  return call === undefined ? <StatePill text="Result" tone="success" /> : <StatePill text={call} />;
+}
 const sha = (value: string | null): string => value === null ? 'unknown' : shortSha(value);
 const sentence = (text: string): string => /[.!?…]$/.test(text) ? text : `${text}.`;
 
@@ -78,7 +88,10 @@ function RuleReceipt({ notice }: { notice: AppNotice }) {
     outcome: run.outcome ?? 'UNKNOWN', detail: `${run.subject} · ${run.title}` }] }} />;
 }
 
-/** A news card of Results, with its digest's facts, collapsing to its receipt once acted on; `children`, such as the Assistant's reading of it, open its body. */
+/**
+ * A result's card, with its digest's facts, in Decision while it waits on the user's click and in Results once it needs nothing; it collapses to its
+ * receipt once acted on, and `children`, such as the Assistant's reading of it, open its body.
+ */
 export function ResultCard({ notice, lane, digest, host, children }: { notice: AppNotice; lane: Lane; digest?: ResultDigest; host: CardHost; children?: ReactNode }) {
   const props = { notice, lane, digest, host, children };
   const card = notice.id.startsWith(RULE_RESULT_NOTICE) ? <RuleResultCard {...props} />
@@ -307,7 +320,7 @@ function ReviewResultCard({ notice, lane, digest, host, children }: CardProps) {
   return (
     <CardRow strip={STRIPS[lane]} verdict={reviewVerdict(review, own || pull?.mine === true, recommended === 'merge')}
       source={reviewSource(notice, pull, review)} subject={<NoticeSubject notice={notice} />}
-      state={moved ? <StatePill text="Out of date" /> : <StatePill text="Result" tone="success" />} side={<Age at={notice.occurredAt} />}
+      state={moved ? <StatePill text="Out of date" /> : <ResultPill lane={lane} recommended={recommended} />} side={<Age at={notice.occurredAt} />}
       evidence={moved ? <>
         <Chip icon={<TriangleAlert size={12} aria-hidden="true" />} tone="warn" title={`Reviewed ${sha(review.reviewedHead)} · now ${sha(review.currentHead)}`}>head moved</Chip>
         {was !== '' && <span className="assistant-dim">Was {was}</span>}
@@ -542,7 +555,7 @@ function TaskResultCard({ notice, lane, digest, host, children }: CardProps) {
     : [continueWork, openTask];
   return (
     <CardRow strip={STRIPS[lane]} verdict={verdict} source={taskSource(notice, pull === null ? notice.branch === undefined ? null : `branch ${notice.branch}` : `PR #${pull.number}`)}
-      subject={<NoticeSubject notice={notice} />} state={<StatePill text="Result" tone="success" />} side={<Age at={notice.occurredAt} />}
+      subject={<NoticeSubject notice={notice} />} state={<ResultPill lane={lane} recommended={recommended} />} side={<Age at={notice.occurredAt} />}
       evidence={pull !== null ? <>
         <Chip icon={pull.draft ? <GitPullRequestDraft size={12} aria-hidden="true" /> : <GitPullRequest size={12} aria-hidden="true" />} title={pull.draft ? 'Draft pull request' : 'Ready for review'}>
           {pull.draft ? 'Draft' : 'Ready'}
@@ -619,7 +632,8 @@ function RuleResultCard({ notice, lane, digest, host, children }: CardProps) {
   const verdict = review === null ? sentence(notice.message) : reviewVerdict(review, false, false);
   return (
     <CardRow strip={STRIPS[lane]} verdict={verdict}
-      source={[pullName(notice, pull), notice.repository, `rule ${name}`].join(' · ')} subject={<NoticeSubject notice={notice} />} state={<StatePill text="Result" tone="success" />} side={<Age at={notice.occurredAt} />}
+      source={[pullName(notice, pull), notice.repository, `rule ${name}`].join(' · ')} subject={<NoticeSubject notice={notice} />} state={<StatePill text={noticeLabel(notice)} />}
+      side={<Age at={notice.occurredAt} />}
       evidence={review === null ? undefined : <ReviewChips review={review} pull={null} />}
       actions={<ActionBar secondary={[{ id: 'open', label: 'Open', run: async () => host.openNotice(notice.id) },
         { id: 'dismiss', label: 'Dismiss', run: async () => { await window.bridge.dismissAgentRuleRun(rule, key); await window.bridge.removeAppNotice(notice.id); } }]} />}>
@@ -720,36 +734,15 @@ export function DoneDigest({ cards, host }: { cards: WaitingCard[]; host: CardHo
   </div>;
 }
 
-/** Results in groups: what to decide first, then one click left, then nothing to do yet, with done work folded into one row. */
 type Section = (label: string, meta?: string) => ReactNode;
 
-/** One lane's finished cards under its heading, or nothing while the lane is empty. */
-function laneGroup(cards: WaitingCard[], host: CardHost, section: Section, wanted: Lane, label: string, meta: (count: number) => string = String) {
-  const shown = cards.filter(card => card.group === 'finished' && card.lane === wanted);
-  return shown.length === 0 ? null : <>
-    {section(label, meta(shown.length))}
-    {shown.map(card => card.group === 'finished' && <ResultCard key={card.key} notice={card.notice} lane={card.lane} digest={card.digest} host={host} />)}
-  </>;
-}
-
+/** Results, which need nothing from the user: FYI first, with today's done work folded into one row. */
 export function ResultGroups({ cards, host, section }: { cards: WaitingCard[]; host: CardHost; section: Section }) {
+  const fyi = cards.filter(card => card.group === 'finished' && card.lane === 'fyi');
   return <>
-    {laneGroup(cards, host, section, 'decide', 'Decide')}
-    {laneGroup(cards, host, section, 'next', 'Next step')}
-    {laneGroup(cards, host, section, 'fyi', 'FYI')}
+    {fyi.length > 0 && section('FYI', String(fyi.length))}
+    {fyi.map(card => card.group === 'finished' && <ResultCard key={card.key} notice={card.notice} lane={card.lane} digest={card.digest} host={host} />)}
     <DoneDigest cards={cards} host={host} />
-  </>;
-}
-
-/** All in groups: Results to decide, then Next step, Running folded to one line, FYI, and Done; `needsOnly` stops after Running. */
-export function AllResults({ cards, host, section, running, needsOnly = false }: {
-  cards: WaitingCard[]; host: CardHost; section: Section; running: ReactNode; needsOnly?: boolean;
-}) {
-  return <>
-    {laneGroup(cards, host, section, 'decide', 'Results', count => `${count} to decide`)}
-    {laneGroup(cards, host, section, 'next', 'Next step')}
-    {running}
-    {!needsOnly && <>{laneGroup(cards, host, section, 'fyi', 'FYI')}<DoneDigest cards={cards} host={host} /></>}
   </>;
 }
 

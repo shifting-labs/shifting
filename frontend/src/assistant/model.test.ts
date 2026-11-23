@@ -83,10 +83,10 @@ describe('waitingCards', () => {
     expiresAt: null, pullRequestNumber: null, branch: null,
   });
 
-  it('puts what waits on the user under Decision, finished and failed turns under Finished and running tasks under Running, newest first', () => {
+  it('puts what waits on the user under Decision, a failed turn too, finished turns under Finished and running tasks under Running, newest first', () => {
     const cards = waitingCards([notice('approval:a', 'APPROVAL', 49), notice('done', 'TURN_FINISHED', 31), notice('failed', 'FAILURE', 58)],
       [task('t1', 'RUNNING', 50), task('t2', 'COMPLETED', 59)]);
-    expect(cards.map(card => [card.key, card.group])).toEqual([['failed', 'finished'], ['running:t1', 'running'], ['approval:a', 'decision'], ['done', 'finished']]);
+    expect(cards.map(card => [card.key, card.group])).toEqual([['failed', 'decision'], ['running:t1', 'running'], ['approval:a', 'decision'], ['done', 'finished']]);
   });
 
   it('keeps independent pending approvals and questions for the same task', () => {

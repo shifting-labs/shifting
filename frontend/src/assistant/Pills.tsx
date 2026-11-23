@@ -25,8 +25,8 @@ import { useDigests } from './useDigests';
 
 const LABELS: Record<Pill, string> = { all: 'All', decision: 'Decision', running: 'Running', finished: 'Results', today: 'Today', mywork: 'My work' };
 const TITLES: Record<Pill, string> = {
-  all: 'Decision, Running and Results in one view', decision: 'Waiting for your answer, soonest first', running: 'Agent tasks at work',
-  finished: 'Results to decide on or one click from done', today: 'Today’s plan', mywork: 'My work',
+  all: 'Decision, Running and Results in one view', decision: 'Waiting on you, soonest first', running: 'Agent tasks at work',
+  finished: 'Finished work that needs nothing from you', today: 'Today’s plan', mywork: 'My work',
 };
 
 /** Running tasks in every repository, from the read the sidebar shares; null until the first read answers. */
@@ -48,9 +48,6 @@ export function useWaiting(notices: AppNotice[]): Waiting {
   return { cards: waitingCards(notices, tasks ?? [], digests), today, agenda, ready: tasks !== null && ready };
 }
 
-/** Results asks for attention only for what is left to decide or one click from done; FYI and Done never count. */
-export const counted = (card: WaitingCard): boolean => card.group === 'finished' ? card.lane === 'decide' || card.lane === 'next' : true;
-
 /**
  * The pills under a composer, each a door to one view: a count only where it changes what to do next, zero counts hidden, and an empty
  * pill dim and opening nothing; Decision and Running leave the row while empty, unless open. Decision says when its soonest card stops
@@ -64,15 +61,15 @@ export default function AssistantPills({ waiting, needsYou, open, onPick }: {
   onPick: (pill: Pill) => void;
 }) {
   const { cards, agenda } = waiting;
-  const count = (group: WaitingCard['group']) => cards.filter(card => card.group === group && counted(card)).length;
+  const count = (group: WaitingCard['group']) => cards.filter(card => card.group === group).length;
   const soonest = soonestDeadline(cards);
   const left = useTimeLeft(soonest);
   const ratio = agenda === null ? null : closedRatio(agenda.items);
   const counts: Record<Pill, string | null> = {
-    all: null, decision: String(count('decision')), running: String(count('running')), finished: String(count('finished')),
+    all: null, decision: String(count('decision')), running: String(count('running')), finished: null,
     today: ratio === null || ratio.total === 0 ? null : `${ratio.closed}/${ratio.total}`, mywork: null,
   };
-  // Results with only FYI or Done work still opens, quietly, without a count.
+  // Results holds only FYI and Done work, so it opens quietly, without a count.
   // All always holds Today and Lately.
   const empty = (pill: Pill): boolean => pill === 'today' ? agenda === null : pill === 'finished' ? !cards.some(card => card.group === 'finished') : counts[pill] === '0';
   return (

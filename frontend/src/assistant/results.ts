@@ -184,8 +184,11 @@ export function recommend(notice: AppNotice, digest: ResultDigest | undefined): 
   return mergeReady(pull) ? 'merge' : null;
 }
 
-/** Where a result sits in Results: findings to decide on, one click left, nothing to do yet, or done. */
+/** What a result leaves the user: findings to decide on, one click left, nothing to do yet, or done. */
 export type Lane = 'decide' | 'next' | 'fyi' | 'done';
+
+/** Findings to decide on and one click left wait on the user, so they show in Decision; FYI and Done need nothing from them. */
+export const waitsOnUser = (lane: Lane): boolean => lane === 'decide' || lane === 'next';
 
 /** A finished turn the Assistant read and found nothing in for the user: done, not news. */
 export const quietlyDone = (notice: AppNotice): boolean => notice.kind === 'TURN_FINISHED' && notice.delivery === 'PASSIVE'

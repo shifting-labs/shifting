@@ -72,7 +72,7 @@ describe('Lately', () => {
     area('owner/repo:plugin/storage', 42, { trend: 'rising', opened: 3, reviewed: 6, merged: 2, level: 'regular', before: 48, added: 12, next: 120 }),
     area('owner/gateway', 12, { trend: 'fading' }),
   ] };
-  const threads: Thread[] = [{ kind: 'reviews', count: 2, onOpen: () => {} }, { kind: 'running', count: 0, onOpen: () => {} }, { kind: 'questions', count: 1, onOpen: () => {} }];
+  const threads: Thread[] = [{ kind: 'reviews', count: 2, onOpen: () => {} }, { kind: 'running', count: 0, onOpen: () => {} }, { kind: 'decisions', count: 1, onOpen: () => {} }];
 
   it('draws each area with its level rings, counts, trend and what 14 days grew', () => {
     const html = renderToStaticMarkup(<LatelyBlock lately={lately} threads={threads} />);

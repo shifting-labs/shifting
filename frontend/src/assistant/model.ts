@@ -20,7 +20,7 @@ import type { WorkLane } from '../home/work';
 import { isDecision, type AppNotice } from '../notices/contracts';
 import { SETTINGS_ENTRIES, isWorkspaceSection, settingsRoute } from '../settings/routes';
 import type { AgendaTargetDto, AssistantItemDto, AssistantRowDto, MedalKind } from '../types';
-import { inDecision, laneOf, type Lane, type ResultDigest } from './results';
+import { inDecision, laneOf, waitsOnUser, type Lane, type ResultDigest } from './results';
 import { workspaceLocationFromRoute, workspaceRoute, type WorkspaceTab } from '../workspaces/model';
 
 /** The pills under the composer, each a view of the Assistant; the conversation shows while none is open. */
@@ -66,14 +66,18 @@ export function onOpenAssistant(listener: (request: AssistantRequest) => void): 
   return () => window.removeEventListener(OPEN_EVENT, handle);
 }
 
-/** One card of a view: a task's notice, or a task still running. A result also says where it sits in Results, from its digest; a turn's question reads its answers from one. */
-export type WaitingCard = { key: string; group: 'decision'; at: number; notice: AppNotice; digest?: ResultDigest }
+/**
+ * One card of a view: a task's notice, or a task still running. A result also says what it leaves the user, from its digest, and keeps
+ * that lane when it waits in Decision; a turn's question reads its answers from one.
+ */
+export type WaitingCard = { key: string; group: 'decision'; at: number; notice: AppNotice; lane?: Lane; digest?: ResultDigest }
   | { key: string; group: 'finished'; at: number; notice: AppNotice; lane: Lane; digest?: ResultDigest }
   | { key: string; group: 'running'; at: number; task: RunningTask };
 
 /**
  * Keep every pending decision, and the newest result or running card for each task and pull request. A task waiting on a decision
- * appears there instead of also counting as running. Rule actions without tasks are independent results.
+ * appears there instead of also counting as running. Rule actions without tasks are independent results. A result that waits on the
+ * user's click, such as findings to post or a pull request to merge, then joins the decisions.
  */
 export function waitingCards(notices: AppNotice[], tasks: RunningTask[], digests: ReadonlyMap<string, ResultDigest> = new Map()): WaitingCard[] {
   const cards: WaitingCard[] = notices.map(notice => {
@@ -102,7 +106,7 @@ export function waitingCards(notices: AppNotice[], tasks: RunningTask[], digests
     seen.add(task);
     if (pull !== null) seen.add(pull);
     return !replaced;
-  });
+  }).map(card => card.group === 'finished' && waitsOnUser(card.lane) ? { ...card, group: 'decision' as const } : card);
 }
 
 const deadline = (card: WaitingCard): number => 'notice' in card && card.notice.expiresAt !== undefined ? Date.parse(card.notice.expiresAt) : Infinity;

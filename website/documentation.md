@@ -319,10 +319,13 @@ allowance.
    last 90 days.
 2. The pills under the composer open one view each: **All**, **Decision**,
    **Running**, **Results**, **Today**, and **My work**. Click the open pill
-   again to go back to the conversation. Answer approvals and questions right
-   on Decision's cards; a failed turn shows under Results with why. A finished
-   task with a pull request shows where it stands, such as a draft PR or
-   failing checks, and **Review** opens it. A result you open leaves Results.
+   again to go back to the conversation. Decision holds everything that waits
+   on you: answer approvals and questions right on its cards, post or dismiss
+   a review's findings, or take a result's one step left, such as **Merge**.
+   A failed turn shows there too, with why. A finished task with a pull
+   request shows where it stands, such as a draft PR or failing checks, and
+   **Review** opens it. **Results** keeps finished work that needs nothing
+   from you. A result you open leaves its view.
 3. Ask it to find work or open a page, such as a repository's Tasks. A page
    with a message box, such as a task, opens with the cursor in it. Pull
    request cards can **Approve**, **Merge**, **Comment**, and, on your own PRs,
@@ -403,7 +406,7 @@ items that need attention. Those items, and delivered work, can show as macOS
 notifications; an alert's **Reply** opens the question's card. An
 approval or question waits five minutes for your answer: its card shows the
 time left, and its alert comes back once in the last minute. With no answer by
-then, the turn stops and Results shows **No answer within 5 minutes**.
+then, the turn stops and Decision shows **No answer within 5 minutes**.
 When CI Autofix pauses for your input, its development task shows the question.
 Reply there with a message that includes **@ci**.
 Memory's spec checks and learning runs don't alert: one that asks stops after
