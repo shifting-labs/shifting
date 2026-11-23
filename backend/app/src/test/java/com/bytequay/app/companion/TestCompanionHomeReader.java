@@ -66,6 +66,8 @@ import com.bytequay.core.domain.AssistantReport;
 import com.bytequay.core.domain.DelegatedPick;
 import com.bytequay.core.domain.EventRead;
 import com.bytequay.core.domain.Gain;
+import com.bytequay.core.domain.HostedIssueSource;
+import com.bytequay.core.domain.IssueTask;
 import com.bytequay.core.domain.PrCommitLine;
 import com.bytequay.core.domain.PrTimelineComment;
 import com.bytequay.core.domain.PrTimelineEvent;
@@ -78,6 +80,7 @@ import com.bytequay.core.hosting.HostingProvider;
 import com.bytequay.core.hosting.HostingPullRequest;
 import com.bytequay.core.store.AppSettingsStore;
 import com.bytequay.core.store.DelegatedPickStore;
+import com.bytequay.core.store.IssueDevelopmentStore;
 import com.bytequay.core.store.PrDetailStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -135,6 +138,7 @@ class TestCompanionHomeReader
     private final AgentTaskStore tasks = mock(AgentTaskStore.class);
     private final AgentTurnStore turns = mock(AgentTurnStore.class);
     private final RunningTaskReader running = mock(RunningTaskReader.class);
+    private final IssueDevelopmentStore issueTasks = mock(IssueDevelopmentStore.class);
     private final TaskWatchdog watchdog = mock(TaskWatchdog.class);
     private final CompanionTaskReader taskReader = mock(CompanionTaskReader.class);
     private final PullRequestService pullService = mock(PullRequestService.class);
@@ -143,7 +147,7 @@ class TestCompanionHomeReader
     private final CredentialService credentials = mock(CredentialService.class);
     private final Settings settings = new Settings();
     private final CompanionHomeReader reader = new CompanionHomeReader(agenda, recaps, areas, notices, digests, reviewFixes, approvals, delegated, tasks, turns, running,
-            watchdog, taskReader, pullService, pullRequests, details, credentials, settings, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
+            issueTasks, watchdog, taskReader, pullService, pullRequests, details, credentials, settings, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
     private final AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
 
     @BeforeEach
@@ -473,6 +477,61 @@ class TestCompanionHomeReader
         assertThat(reader.home().cards().getFirst().facts()).containsExactly(new Fact("file-diff", "+4,210 −3,980", "neutral", false));
     }
 
+    @Test
+    void reviewAskLeavesWhileItsAgentReviewRunsAndOnceOneStartedAfterItCompletes()
+    {
+        AgendaTarget target = AgendaTarget.pull(47, "owner/repo", 47, Optional.of("workspace"));
+        AgendaView.Item reReview = item("pr:owner/repo#47", "asked", "re_review", target, "open", Optional.empty());
+        AgendaView.Item next = item("issue:owner/repo#61", "focus", "start", AgendaTarget.issue("owner/repo", 61, "workspace"), "open", Optional.empty());
+        EventRead read = new EventRead(reReview.ref(), NOW.minusSeconds(3600), NOW, true, "riley pushed fixes for your review.", "You asked for these changes.",
+                ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REVIEW, Optional.empty())), 1);
+        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(reReview, next), ImmutableMap.of(reReview.ref(), read)));
+        assertThat(reader.home().cards()).extracting(Card::id).containsExactly("pick:" + reReview.ref());
+
+        // Running, waiting on the user or blocked, the review shows instead; the ask is neither a card nor a pick, and offers nothing.
+        for (RunningTask.Status status : ImmutableList.of(RunningTask.Status.RUNNING, RunningTask.Status.WAITING, RunningTask.Status.BLOCKED)) {
+            when(running.current()).thenReturn(ImmutableList.of(review(status, NOW.minusSeconds(600))));
+            Home home = reader.home();
+            assertThat(home.cards()).isEmpty();
+            assertThat(home.focus().orElseThrow().id()).isEqualTo("pick:" + next.ref());
+            assertThat(home.picks()).isEmpty();
+            assertThat(reader.offered("pick:" + reReview.ref())).isEmpty();
+        }
+        assertThat(reader.home().rows()).isEmpty();
+        when(running.current()).thenReturn(ImmutableList.of(review(RunningTask.Status.RUNNING, NOW.minusSeconds(600))));
+        assertThat(reader.home().rows()).singleElement().satisfies(row -> assertThat(row.title()).isEqualTo("Review owner/repo#47"));
+
+        // A completed review that started after the ask's newest activity answered it; one from before, or one that failed, did not.
+        when(running.current()).thenReturn(ImmutableList.of(review(RunningTask.Status.COMPLETED, NOW.minusSeconds(600))));
+        assertThat(reader.home().cards()).isEmpty();
+        when(running.current()).thenReturn(ImmutableList.of(review(RunningTask.Status.COMPLETED, NOW.minusSeconds(7200))));
+        assertThat(reader.home().cards()).extracting(Card::id).containsExactly("pick:" + reReview.ref());
+        when(running.current()).thenReturn(ImmutableList.of(review(RunningTask.Status.FAILED, NOW.minusSeconds(600))));
+        assertThat(reader.home().cards()).extracting(Card::id).containsExactly("pick:" + reReview.ref());
+    }
+
+    @Test
+    void issueAskLeavesWhileATaskStartedFromItRuns()
+    {
+        AgendaTarget target = AgendaTarget.issue("owner/repo", 61, "workspace");
+        AgendaView.Item assigned = item("issue:owner/repo#61", "asked", "start", target, "open", Optional.empty());
+        EventRead read = new EventRead(assigned.ref(), NOW.minusSeconds(3600), NOW, true, "The report asks for a retry budget on manifest reads.", "It is assigned to you.",
+                ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.START_TASK, Optional.empty())), 1);
+        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(assigned), ImmutableMap.of(assigned.ref(), read)));
+        when(running.current()).thenReturn(ImmutableList.of(running(TASK, NOW.minusSeconds(600))));
+        assertThat(reader.home().cards()).extracting(Card::id).containsExactly("pick:" + assigned.ref());
+
+        when(issueTasks.findByTaskId(TASK)).thenReturn(Optional.of(new IssueTask(TASK, "workspace", new HostedIssueSource("github.com", 9061, "owner/repo", 61,
+                "https://github.com/owner/repo/issues/61", "Manifest reads time out", "", NOW), Optional.empty(), NOW)));
+        Home home = reader.home();
+        assertThat(home.cards()).isEmpty();
+        assertThat(home.focus()).isEmpty();
+        // A task from another issue leaves it alone.
+        when(issueTasks.findByTaskId(TASK)).thenReturn(Optional.of(new IssueTask(TASK, "workspace", new HostedIssueSource("github.com", 9062, "owner/repo", 62,
+                "https://github.com/owner/repo/issues/62", "Other", "", NOW), Optional.empty(), NOW)));
+        assertThat(reader.home().cards()).extracting(Card::id).containsExactly("pick:" + assigned.ref());
+    }
+
     private static PullRequestDetail.CheckRun check(String category)
     {
         return new PullRequestDetail.CheckRun(1L, "check-" + category, "completed", null, null, null, category, null, null);
@@ -663,6 +722,12 @@ class TestCompanionHomeReader
     {
         return new RunningTask(id, "workspace", "Add retry budget", "owner/repo", RunningTask.Kind.TASK, id, RunningTask.Status.RUNNING, startedAt, Optional.empty(),
                 OptionalInt.empty(), Optional.empty(), "Codex");
+    }
+
+    private static RunningTask review(RunningTask.Status status, Instant startedAt)
+    {
+        return new RunningTask(TASK, "workspace", "Review owner/repo#47", "owner/repo", RunningTask.Kind.REVIEW, "review", status, startedAt, Optional.empty(),
+                OptionalInt.of(47), Optional.empty(), "Codex");
     }
 
     private static ResultDigest.Pull pull(int number, boolean draft, List<ResultDigest.Check> checks)

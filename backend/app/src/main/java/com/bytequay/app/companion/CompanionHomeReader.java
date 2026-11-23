@@ -80,6 +80,7 @@ import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.hosting.HostingProvider;
 import com.bytequay.core.store.AppSettingsStore;
 import com.bytequay.core.store.DelegatedPickStore;
+import com.bytequay.core.store.IssueDevelopmentStore;
 import com.bytequay.core.store.PrDetailStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -161,6 +162,7 @@ public class CompanionHomeReader
     private final AgentTaskStore tasks;
     private final AgentTurnStore turns;
     private final RunningTaskReader running;
+    private final IssueDevelopmentStore issueTasks;
     private final TaskWatchdog watchdog;
     private final CompanionTaskReader taskReader;
     private final PullRequestService pullService;
@@ -173,8 +175,8 @@ public class CompanionHomeReader
 
     public CompanionHomeReader(AgendaService agenda, AgendaRecaps recaps, AreaProfiles areas, AppNoticeService notices, ResultDigestService digests,
             ReviewFixService reviewFixes, AgentApprovalStore approvals, DelegatedPickStore delegated, AgentTaskStore tasks, AgentTurnStore turns, RunningTaskReader running,
-            TaskWatchdog watchdog, CompanionTaskReader taskReader, PullRequestService pullService, PullRequestStore pullRequests, PrDetailStore details,
-            CredentialService credentials, AppSettingsStore settings, ObjectMapper mapper, Clock clock)
+            IssueDevelopmentStore issueTasks, TaskWatchdog watchdog, CompanionTaskReader taskReader, PullRequestService pullService, PullRequestStore pullRequests,
+            PrDetailStore details, CredentialService credentials, AppSettingsStore settings, ObjectMapper mapper, Clock clock)
     {
         this.agenda = requireNonNull(agenda, "agenda is null");
         this.recaps = requireNonNull(recaps, "recaps is null");
@@ -187,6 +189,7 @@ public class CompanionHomeReader
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.turns = requireNonNull(turns, "turns is null");
         this.running = requireNonNull(running, "running is null");
+        this.issueTasks = requireNonNull(issueTasks, "issueTasks is null");
         this.watchdog = requireNonNull(watchdog, "watchdog is null");
         this.taskReader = requireNonNull(taskReader, "taskReader is null");
         this.pullService = requireNonNull(pullService, "pullService is null");
@@ -342,11 +345,16 @@ public class CompanionHomeReader
                 }
             });
         }
-        // An ask whose newest activity was read and needs the user is a card, and leaves the picks.
+        List<RunningTask> working = running.current();
+        // An ask whose newest activity was read and needs the user is a card, and leaves the picks; one whose offer is already under way
+        // leaves both, as its running row or its result card says so.
         for (AgendaView.Item item : view.items()) {
             EventRead read = view.reads().get(item.ref());
             if (item.status().equals("open") && read != null) {
                 carded.add(item.ref());
+                if (underWay(item, read, working)) {
+                    continue;
+                }
                 Card card = ask(item, read, view.generatedAt());
                 if (!hidden.contains(card.id())) {
                     cards.add(card);
@@ -366,7 +374,7 @@ public class CompanionHomeReader
         Map<String, List<Option>> offered = new LinkedHashMap<>();
         cards.forEach(card -> offered.put(card.id(), offered(card)));
 
-        List<Row> rows = rows(stuckShown);
+        List<Row> rows = rows(working, stuckShown);
         rows.forEach(row -> row.stuck().flatMap(Stuck::action).ifPresent(action -> offered.put(row.id(), ImmutableList.of(action))));
 
         List<AgendaView.Item> listed = view.items().stream().filter(item -> !item.status().equals("fyi")).collect(toImmutableList());
@@ -929,6 +937,40 @@ public class CompanionHomeReader
     }
 
     /**
+     * Whether what the ask offers already happens: Start review while the pull request's agent review runs, waits or is blocked, or once one
+     * that started after the ask's newest activity completed; Start a task while a task started from the issue runs. A finished review stays
+     * in the running list for 8 hours.
+     */
+    private boolean underWay(AgendaView.Item item, EventRead read, List<RunningTask> working)
+    {
+        AgendaTarget target = item.target();
+        Set<EventRead.Action.Kind> offers = read.actions().stream().map(EventRead.Action::kind).collect(toImmutableSet());
+        if (target.kind() == AgendaTarget.Kind.PULL && offers.contains(EventRead.Action.Kind.REVIEW)) {
+            return working.stream().anyMatch(task -> task.kind() == RunningTask.Kind.REVIEW && about(task, target)
+                    && (busy(task) || task.status() == RunningTask.Status.COMPLETED && task.startedAt().isAfter(read.newest())));
+        }
+        if (target.kind() == AgendaTarget.Kind.ISSUE && offers.contains(EventRead.Action.Kind.START_TASK)) {
+            return working.stream().filter(task -> task.kind() == RunningTask.Kind.TASK && busy(task))
+                    .anyMatch(task -> issueTasks.findByTaskId(task.id()).filter(link -> link.workspaceId().equals(target.workspaceId().orElse(""))
+                            && link.source().repo().equalsIgnoreCase(target.repo().orElse("")) && target.number().equals(Optional.of(link.source().number()))).isPresent());
+        }
+        return false;
+    }
+
+    private static boolean about(RunningTask task, AgendaTarget target)
+    {
+        return task.repository().equalsIgnoreCase(target.repo().orElse("")) && target.number().equals(task.pullRequestNumber().stream().boxed().findFirst());
+    }
+
+    private static boolean busy(RunningTask task)
+    {
+        return switch (task.status()) {
+            case RUNNING, WAITING, BLOCKED -> true;
+            case COMPLETED, FAILED, STOPPED -> false;
+        };
+    }
+
+    /**
      * A review ask's chips, from stored data: for a re-review the commits since the user's review, then the checks, the other reviewers'
      * verdicts and the change's size.
      */
@@ -1028,10 +1070,10 @@ public class CompanionHomeReader
     // ---- Going on ----------------------------------------------------------------------------------------------------------------------
 
     /** Tasks at work, the longest running first, each with what it does now. */
-    private List<Row> rows(Set<String> stuckShown)
+    private List<Row> rows(List<RunningTask> working, Set<String> stuckShown)
     {
         List<Row> rows = new ArrayList<>();
-        for (RunningTask task : running.current()) {
+        for (RunningTask task : working) {
             Optional<TaskId> id = task.status() == RunningTask.Status.RUNNING ? taskId(task.id()) : Optional.empty();
             if (id.isEmpty()) {
                 continue;
