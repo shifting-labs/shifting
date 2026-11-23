@@ -209,6 +209,7 @@ struct GitHubClient: HostingClient {
       repository(owner: $owner, name: $name) {
         pullRequest(number: $number) {
           reviewThreads(first: 100) { nodes { isResolved isOutdated path line diffSide
+            opening: comments(first: 1) { nodes { diffHunk } }
             comments(first: 50) { nodes { id body createdAt author { login } } } } }
           timelineItems(first: 30, after: $after, itemTypes: [ISSUE_COMMENT, PULL_REQUEST_REVIEW, REVIEW_REQUESTED_EVENT, MERGED_EVENT, CLOSED_EVENT, REOPENED_EVENT]) {
             pageInfo { hasNextPage endCursor }
@@ -230,8 +231,9 @@ struct GitHubClient: HostingClient {
     let data: TimelineData = try await graphQL(query, ["owner": owner, "name": name, "number": number, "after": after])
     guard let node = data.repository?.pullRequest else { throw HostingClientError.notFound }
     let threads = node.reviewThreads.nodes.compactMap(\.self)
-    let resolved = Set(threads.filter(\.isResolved).flatMap { $0.comments.nodes.compactMap { $0?.id } })
-    return HostingTimelinePage(events: node.timelineItems.nodes.compactMap { $0?.events(resolved: resolved) }.flatMap(\.self),
+    // Each line comment finds its thread, for whether it is resolved and the lines it is on.
+    let byComment = Dictionary(threads.flatMap { thread in thread.comments.nodes.compactMap { $0?.id }.map { ($0, thread) } }) { first, _ in first }
+    return HostingTimelinePage(events: node.timelineItems.nodes.compactMap { $0?.events(threads: byComment) }.flatMap(\.self),
                                next: node.timelineItems.pageInfo.hasNextPage ? node.timelineItems.pageInfo.endCursor : nil,
                                threads: threads.compactMap(\.thread))
   }
@@ -774,19 +776,26 @@ struct GitHubClient: HostingClient {
   private struct TimelineData: Decodable {
     struct Thread: Decodable {
       struct Comment: Decodable { let id: String; let body: String?; let createdAt: Date?; let author: Login? }
+      struct Opening: Decodable { let diffHunk: String? }
       let isResolved: Bool
       let isOutdated: Bool?
       let path: String?
       let line: Int?
       let diffSide: String?
+      /// The first comment's diff hunk: the diff from its hunk's header down to the line the thread is on.
+      let opening: Connection<Opening>?
       let comments: Connection<Comment>
+
+      var hunk: String? {
+        opening?.nodes.first??.diffHunk
+      }
 
       /// A thread with all its replies; an outdated one keeps no line.
       var thread: HostingThread? {
         guard let path else { return nil }
         return HostingThread(path: path, line: line, resolved: isResolved, outdated: isOutdated ?? false,
                              comments: comments.nodes.compactMap(\.self).map { HostingComment(actor: $0.author?.login ?? "ghost", body: $0.body ?? "", at: $0.createdAt) },
-                             side: diffSide)
+                             side: diffSide, hunk: hunk)
       }
     }
 
@@ -817,7 +826,7 @@ struct GitHubClient: HostingClient {
       let reactionGroups: [Group]?
       let authorAssociation: String?
 
-      func events(resolved: Set<String>) -> [HostingEvent] {
+      func events(threads: [String: Thread]) -> [HostingEvent] {
         guard let id else { return [] }
         switch __typename {
         case "IssueComment":
@@ -827,14 +836,15 @@ struct GitHubClient: HostingClient {
           let review = HostingEvent(id: id, event: state?.lowercased() ?? "reviewed", actor: author?.login, at: submittedAt ?? createdAt, body: body ?? "", thread: nil,
                                     subject: id, reactions: Group.reactions(reactionGroups), review: id, association: authorAssociation)
           // Each inline comment becomes its own thread entry, so the discussion reads like the host's conversation view.
-          let threads = (comments?.nodes ?? []).compactMap(\.self).map { comment in
-            HostingEvent(id: comment.id, event: "review_comment", actor: comment.author?.login, at: submittedAt ?? createdAt, body: "",
-                         thread: HostingThread(path: comment.path, line: comment.line, resolved: resolved.contains(comment.id), outdated: comment.outdated,
-                                               comments: [HostingComment(actor: comment.author?.login ?? "ghost", body: comment.body)]),
-                         subject: comment.id, reactions: Group.reactions(comment.reactionGroups), review: id)
+          let lines = (comments?.nodes ?? []).compactMap(\.self).map { comment in
+            let thread = threads[comment.id]
+            return HostingEvent(id: comment.id, event: "review_comment", actor: comment.author?.login, at: submittedAt ?? createdAt, body: "",
+                                thread: HostingThread(path: comment.path, line: comment.line, resolved: thread?.isResolved ?? false, outdated: comment.outdated,
+                                                      comments: [HostingComment(actor: comment.author?.login ?? "ghost", body: comment.body)], hunk: thread?.hunk),
+                                subject: comment.id, reactions: Group.reactions(comment.reactionGroups), review: id)
           }
           // The review heads its line comments, as GitHub's "X reviewed · N comments" does.
-          return [review] + threads
+          return [review] + lines
         case "ReviewRequestedEvent":
           // The body is who was asked: a person's login or a team's slug.
           let who = requestedReviewer?.login ?? requestedReviewer?.slug

@@ -197,11 +197,16 @@ struct ReadPRThread: Decodable, Equatable, Sendable {
   let outdated: Bool
   let comments: [ReadPRComment]
   let truncated: Bool
+  /// The diff from its hunk's header down to the line it is on, read from GitHub on this iPhone.
+  var hunk: String?
 
   fileprivate func validate() throws {
     try validatePath(path)
     if let line {
       try ReadBounds.prNumber(line)
+    }
+    if let hunk {
+      try ReadBounds.text(hunk, 64 * 1024)
     }
     if let side {
       guard ["LEFT", "RIGHT"].contains(side) else { throw PairingError.invalidData }

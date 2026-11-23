@@ -590,10 +590,13 @@ extension SampleData {
         facts: facts
       )
       let head = pull.headSHA
+      // A line comment's hunk: the patch down to the line it is on.
+      let hunk = { (lines: Int) in patches["src/tax/rates.ts"].map { $0.split(separator: "\n").prefix(lines).joined(separator: "\n") } }
       let event = { (id: Int, kind: String, who: String, minutes: Double, body: String, path: String?) in
         ReadPREvent(id: Int64(id), event: kind, actor: who, at: generated - Int64(minutes * 60000), body: path == nil ? body : "",
                     thread: path.map { ReadPRThread(path: $0, line: $0 == "src/tax/rates.ts" ? 16 : nil, side: nil, resolved: false, outdated: false,
-                                                    comments: [ReadPRComment(id: nil, actor: who, at: nil, body: body, truncated: false)], truncated: false) },
+                                                    comments: [ReadPRComment(id: nil, actor: who, at: nil, body: body, truncated: false)], truncated: false,
+                                                    hunk: $0 == "src/tax/rates.ts" ? hunk(8) : nil) },
                     truncated: false, subject: ["commented", "review_comment"].contains(kind) ? "sample-\(pull.number)-\(id)" : nil,
                     reactions: kind == "commented" ? [HostingReaction(content: "THUMBS_UP", count: 2, mine: false), HostingReaction(content: "ROCKET", count: 1, mine: true)] : [],
                     association: kind == "commented" ? "MEMBER" : nil)
@@ -609,7 +612,7 @@ extension SampleData {
                               thread: ReadPRThread(path: "src/tax/rates.ts", line: 14, side: "RIGHT", resolved: true, outdated: false,
                                                    comments: [ReadPRComment(id: nil, actor: "jules", at: nil, body: "Nit: this early return could share a line with the lookup.", truncated: false),
                                                               ReadPRComment(id: nil, actor: "riley", at: nil, body: "Done.", truncated: false)],
-                                                   truncated: false),
+                                                   truncated: false, hunk: hunk(6)),
                               truncated: false, subject: "sample-142-6", reactions: [], review: "sample-review-142")
         var bot = event(7, "commented", "review-bot", 44, botSummary, nil)
         bot.association = "NONE"

@@ -41,6 +41,20 @@ struct PatchLinesTests {
     #expect(placed.byLine[3]?.count == 1 && placed.byLine[2]?.count == 1 && placed.byLine[1]?.count == 1)
     #expect(placed.elsewhere.count == 2)
   }
+
+  /// Above a review comment, GitHub shows the last 4 lines of its hunk, numbered as in the file.
+  @Test func aReviewCommentShowsItsHunksLastLines() {
+    let lines = PatchView.tail("@@ -12,4 +12,5 @@\n one\n-two\n+three\n+four\n five")
+    #expect(lines.map(\.text) == ["two", "three", "four", "five"] && lines.map(\.number) == [13, 13, 14, 15])
+  }
+
+  /// A comment's place is its file name and line; a folder goes in front only when another file has the same name.
+  @Test @MainActor func aCommentsPlaceIsItsFileNameAndLine() {
+    let paths = ["plugin/storage/src/StorageClient.java", "plugin/cache/src/Cache.java", "plugin/cache/test/StorageClient.java"]
+    #expect(PullRequestScreen.place("plugin/cache/src/Cache.java", line: 143, among: paths) == "Cache.java:143")
+    #expect(PullRequestScreen.place("plugin/storage/src/StorageClient.java", line: 1078, among: paths) == "src/StorageClient.java:1078")
+    #expect(PullRequestScreen.place("README.md", line: nil, among: paths) == "README.md")
+  }
 }
 
 @MainActor

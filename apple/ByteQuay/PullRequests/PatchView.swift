@@ -194,23 +194,7 @@ struct PatchView: View {
       Text(line.text).bqFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(BQ.info)
         .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 52).padding(.trailing, 16).padding(.vertical, 8).background(BQ.infoTint)
     case .added, .removed, .context:
-      let code = HStack(alignment: .top, spacing: 8) {
-        Text(line.number.map(String.init) ?? "").foregroundStyle(BQ.fg2).frame(width: 30, alignment: .trailing)
-        Text(line.kind == .added ? "+" : line.kind == .removed ? "−" : " ").foregroundStyle(BQ.fg2).frame(width: 10)
-        Text(verbatim: line.text).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
-        if threads > 0 {
-          // Review comments on this line: a tap shows or hides them.
-          HStack(spacing: 3) {
-            DesignIcon("message-square", size: 12)
-            Text(verbatim: "\(threads)")
-          }
-          .bqFont(12, 16, weight: .semibold, mono: false, relativeTo: .caption).foregroundStyle(open ? .white : BQ.info)
-          .padding(.horizontal, 6).frame(minHeight: 20).background(open ? BQ.info : BQ.infoTint, in: Capsule())
-        }
-      }
-      .bqFont(13, 20, mono: true, relativeTo: .footnote)
-      .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 1)
-      .background(line.kind == .added ? BQ.okTint : line.kind == .removed ? BQ.badTint : .clear)
+      let code = DiffLine(line: line, threads: threads, open: open)
       if threads > 0 {
         Button(action: toggle) { code.contentShape(Rectangle()) }
           .buttonStyle(.plain)
@@ -228,6 +212,11 @@ struct PatchView: View {
     /// The new file's line, or the old one's for a removed line.
     let number: Int?
     let text: String
+  }
+
+  /// A review comment's last `count` lines of its diff hunk, numbered, as GitHub shows them above the comment.
+  nonisolated static func tail(_ hunk: String, count: Int = 4) -> [Line] {
+    Array(lines(hunk).filter { $0.kind != .hunk }.suffix(count))
   }
 
   /// Splits a unified diff into hunk headers and numbered lines.
@@ -258,6 +247,33 @@ struct PatchView: View {
         return Line(kind: .context, number: new, text: body)
       }
     }
+  }
+}
+
+/// One numbered line of a diff, tinted as added or removed, with the count of review comments on it, if any.
+struct DiffLine: View {
+  let line: PatchView.Line
+  var threads = 0
+  var open = false
+
+  var body: some View {
+    HStack(alignment: .top, spacing: 8) {
+      Text(line.number.map(String.init) ?? "").foregroundStyle(BQ.fg2).frame(width: 30, alignment: .trailing)
+      Text(line.kind == .added ? "+" : line.kind == .removed ? "−" : " ").foregroundStyle(BQ.fg2).frame(width: 10)
+      Text(verbatim: line.text).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
+      if threads > 0 {
+        // Review comments on this line: a tap shows or hides them.
+        HStack(spacing: 3) {
+          DesignIcon("message-square", size: 12)
+          Text(verbatim: "\(threads)")
+        }
+        .bqFont(12, 16, weight: .semibold, mono: false, relativeTo: .caption).foregroundStyle(open ? .white : BQ.info)
+        .padding(.horizontal, 6).frame(minHeight: 20).background(open ? BQ.info : BQ.infoTint, in: Capsule())
+      }
+    }
+    .bqFont(13, 20, mono: true, relativeTo: .footnote)
+    .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 1)
+    .background(line.kind == .added ? BQ.okTint : line.kind == .removed ? BQ.badTint : .clear)
   }
 }
 

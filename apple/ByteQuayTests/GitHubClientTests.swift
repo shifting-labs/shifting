@@ -172,6 +172,7 @@ struct GitHubClientTests {
       StubResponse(json: """
       {"data": {"repository": {"pullRequest": {
         "reviewThreads": {"nodes": [{"isResolved": true, "isOutdated": false, "path": "src/App.swift", "line": 10, "diffSide": "RIGHT",
+                                     "opening": {"nodes": [{"diffHunk": "@@ -9,2 +9,2 @@\\n keep\\n+let name = 1"}]},
                                      "comments": {"nodes": [{"id": "comment-1", "body": "Rename this", "createdAt": "2033-05-18T03:05:00Z", "author": {"login": "example-user"}},
                                                             {"id": "comment-9", "body": "Renamed", "createdAt": null, "author": null}]}},
                                     {"isResolved": false, "isOutdated": true, "path": "src/App.swift", "line": null, "diffSide": "LEFT", "comments": {"nodes": [{"id": "comment-2"}]}}]},
@@ -202,6 +203,8 @@ struct GitHubClientTests {
     #expect(page.threads.first?.comments.map(\.actor) == ["example-user", "ghost"] && page.threads.first?.comments.last?.body == "Renamed")
     #expect(page.events[0].subject == "issue-1" && page.events[0].reactions == [HostingReaction(content: "THUMBS_UP", count: 2, mine: true)])
     #expect(page.events[2].subject == "comment-1" && page.events[2].reactions.isEmpty)
+    // A line comment carries the lines its thread is on; a thread read without them has none.
+    #expect(page.events[2].thread?.hunk == "@@ -9,2 +9,2 @@\n keep\n+let name = 1" && page.events[3].thread?.hunk == nil)
   }
 
   /// One person asking several reviewers at once reads as one line naming them, as on GitHub; a later request stays its own.

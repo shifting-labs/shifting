@@ -222,6 +222,8 @@ struct HostingThread: Equatable, Sendable {
   let comments: [HostingComment]
   /// LEFT for the old file's removed lines, RIGHT for the new file's.
   var side: String?
+  /// The diff from its hunk's header down to the line it is on, on GitHub.
+  var hunk: String?
 }
 
 struct HostingEvent: Equatable, Sendable {

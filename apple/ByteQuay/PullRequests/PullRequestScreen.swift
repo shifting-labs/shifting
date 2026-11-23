@@ -199,6 +199,16 @@ struct PullRequestScreen: View {
     return pages
   }
 
+  /// A file as a review comment names it: its name and line, with its folder in front when another of `paths` has the same
+  /// name, such as `StorageClient.java:1078` or `storage/StorageClient.java:1078`.
+  static func place(_ path: String, line: Int?, among paths: [String]) -> String {
+    let parts = path.split(separator: "/").map(String.init)
+    let name = parts.last ?? path
+    let shared = paths.contains { $0 != path && $0.split(separator: "/").last.map(String.init) == name }
+    let shown = shared && parts.count > 1 ? "\(parts[parts.count - 2])/\(name)" : name
+    return line.map { "\(shown):\($0)" } ?? shown
+  }
+
   /// A changed file's mark, as GitHub's file list colors them.
   static func fileStatus(_ status: String) -> (icon: String, color: Color) {
     switch status {
@@ -465,7 +475,9 @@ struct PullRequestScreen: View {
     }
     Text("Timeline").bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg).padding(.top, 8)
     if let head = detail.expectedHead, case let pages = discussionPages(head), !pages.isEmpty {
-      PullRequestTimeline(events: pages.flatMap(\.events), base: detail.baseRef ?? "", request: request) { thread in
+      let events = pages.flatMap(\.events)
+      let paths = (pages.first?.threads ?? []).map(\.path) + events.compactMap(\.thread?.path) + (changedFiles(head) ?? []).map(\.path)
+      PullRequestTimeline(events: events, base: detail.baseRef ?? "", request: request, paths: Array(Set(paths))) { thread in
         // The file's +/− come from the Files list when it has loaded.
         let file = changedFiles(head)?.first { $0.path == thread.path }
         shell.show(PatchRoute(pullRequest: request, head: head, path: thread.path, additions: file?.additions ?? 0, deletions: file?.deletions ?? 0,
@@ -1070,9 +1082,14 @@ struct CommentCard<Footer: View>: View {
   let repository: String
   let author: String
   let time: String
-  var path: String?
+  /// The file and line it is on, short, with the whole path for VoiceOver.
+  var path: (short: String, full: String)?
   /// Opens the file's diff at the comment's line, from the path.
   var openPath: (() -> Void)?
+  /// Marked when the code it was on has changed since.
+  var outdated = false
+  /// The lines it is on, as GitHub shows them above a review comment.
+  var hunk: [PatchView.Line] = []
   /// The author's place in the repository, such as Member, as GitHub badges it.
   var badge: String?
   let text: String
@@ -1090,19 +1107,34 @@ struct CommentCard<Footer: View>: View {
         }
       }
       if let path {
-        if let openPath {
-          Button(action: openPath) {
-            HStack(spacing: 4) {
-              DesignIcon("file-diff", size: 13)
-              Text(path).multilineTextAlignment(.leading)
+        HStack(spacing: 8) {
+          if let openPath {
+            Button(action: openPath) {
+              HStack(spacing: 4) {
+                DesignIcon("file-diff", size: 13)
+                Text(path.short).multilineTextAlignment(.leading)
+              }
+              .bqFont(12.5, 17, relativeTo: .caption).foregroundStyle(BQ.info).contentShape(Rectangle())
             }
-            .bqFont(12.5, 17, relativeTo: .caption).foregroundStyle(BQ.info).contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityLabel(path.full)
+            .accessibilityHint("Opens the file at this comment")
+          } else {
+            Text(path.short).bqFont(12.5, 17, relativeTo: .caption).foregroundStyle(BQ.fg2).accessibilityLabel(path.full)
           }
-          .buttonStyle(.plain)
-          .accessibilityHint("Opens the file at this comment")
-        } else {
-          Text(path).bqFont(12.5, 17, relativeTo: .caption).foregroundStyle(BQ.fg2)
+          if outdated {
+            StatusChip(icon: "clock", text: String(localized: "Outdated"), tone: .warn)
+          }
         }
+      }
+      if !hunk.isEmpty {
+        VStack(alignment: .leading, spacing: 0) {
+          ForEach(hunk.indices, id: \.self) { DiffLine(line: hunk[$0]) }
+        }
+        .padding(.vertical, 4)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(BQ.line, lineWidth: 1) }
+        .accessibilityElement(children: .combine)
       }
       MarkdownView(text: text, size: 16, repository: repository).textSelection(.enabled)
       footer
@@ -1119,6 +1151,8 @@ struct PullRequestTimeline: View {
   let events: [ReadPREvent]
   let base: String
   let request: PullRequestSummary
+  /// Every file the conversation names, so a short file name gains its folder when two share it.
+  var paths: [String] = []
   /// Opens a review comment's file at its line.
   var openThread: ((ReadPRThread) -> Void)?
   /// Reviews opened or folded away from how they start.
@@ -1134,7 +1168,7 @@ struct PullRequestTimeline: View {
           if Self.isReview(event) {
             reviewRow(event, comments: events.filter { $0.event == "review_comment" && $0.review == event.review })
           } else if event.event == "review_comment" {
-            ReviewCommentEntry(event: event, request: request, time: time(event), openThread: openThread)
+            ReviewCommentEntry(event: event, request: request, time: time(event), paths: paths, openThread: openThread)
           } else if let comment = Self.comment(event) {
             CommentCard(repository: request.repository, author: event.actor ?? "?", time: time(event), badge: Self.association(event.association), text: comment) {
               if let subject = event.subject {
@@ -1194,7 +1228,7 @@ struct PullRequestTimeline: View {
             }
           }
           ForEach(comments, id: \.id) { comment in
-            ReviewCommentEntry(event: comment, request: request, time: time(comment), openThread: openThread)
+            ReviewCommentEntry(event: comment, request: request, time: time(comment), paths: paths, openThread: openThread)
           }
         }
       }
@@ -1237,17 +1271,20 @@ private struct ReviewCommentEntry: View {
   let event: ReadPREvent
   let request: PullRequestSummary
   let time: String
+  let paths: [String]
   let openThread: ((ReadPRThread) -> Void)?
   @State private var unfolded = false
 
   var body: some View {
     let thread = event.thread
-    let place = thread.map { thread in thread.line.map { "\(thread.path):\($0)" } ?? thread.path }
+    let place = thread.map { thread in
+      (short: PullRequestScreen.place(thread.path, line: thread.line, among: paths), full: thread.line.map { "\(thread.path):\($0)" } ?? thread.path)
+    }
     if let thread, thread.resolved, !unfolded {
       Button { unfolded = true } label: {
         HStack(spacing: 8) {
           DesignIcon("circle-check", size: 15).foregroundStyle(BQ.ok)
-          Text(verbatim: String(localized: "Resolved · \(place ?? "")")).foregroundStyle(BQ.fg2).lineLimit(1).truncationMode(.middle)
+          Text(verbatim: String(localized: "Resolved · \(place?.short ?? "")")).foregroundStyle(BQ.fg2).lineLimit(1).truncationMode(.middle)
           Spacer(minLength: 0)
           DesignIcon("chevron-down", size: 15).foregroundStyle(BQ.fg3)
         }
@@ -1262,7 +1299,8 @@ private struct ReviewCommentEntry: View {
       .accessibilityHint("Shows the resolved comment")
     } else {
       CommentCard(repository: request.repository, author: event.actor ?? "?", time: time, path: place,
-                  openPath: thread.flatMap { thread in openThread.map { open in { open(thread) } } }, text: thread?.comments.first?.body ?? event.body)
+                  openPath: thread.flatMap { thread in openThread.map { open in { open(thread) } } }, outdated: thread?.outdated == true,
+                  hunk: thread?.hunk.map { PatchView.tail($0) } ?? [], text: thread?.comments.first?.body ?? event.body)
       {
         // A thread's replies, as GitLab and GitHub threads carry them.
         if let replies = thread?.comments.dropFirst(), !replies.isEmpty {
