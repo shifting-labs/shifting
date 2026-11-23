@@ -1862,6 +1862,18 @@ function registerIpc(): void {
     backendJson(`${backendBase()}/api/calendar?${new URLSearchParams({ from: String(from), to: String(to) })}`));
   ipcMain.handle('calendar:busy', (_event, from: unknown, to: unknown) =>
     backendJson(`${backendBase()}/api/calendar/busy?${new URLSearchParams({ from: String(from), to: String(to) })}`));
+  ipcMain.handle('calendar:reports', (_event, from: unknown, to: unknown) =>
+    backendJson(`${backendBase()}/api/calendar/reports?${new URLSearchParams({ from: String(from), to: String(to) })}`));
+  const reportWeek = (week: unknown) => {
+    if (typeof week !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(week)) throw new Error('Invalid report week');
+    return `${backendBase()}/api/calendar/reports/${week}`;
+  };
+  ipcMain.handle('calendar:report', (_event, week: unknown) => backendJson(reportWeek(week)));
+  ipcMain.handle('calendar:report:write', (_event, week: unknown) => backendJson(reportWeek(week), jsonInit('POST', {})));
+  ipcMain.handle('calendar:report:save', (_event, week: unknown, text: unknown) => {
+    if (typeof text !== 'string') throw new Error('Invalid report text');
+    return backendJson(reportWeek(week), jsonInit('PUT', { text }));
+  });
   // One model call writes the page, which can take minutes; the button says so while it waits.
   ipcMain.handle('stories:make', (_event, subjects: unknown) => backendJson(`${backendBase()}/api/stories`,
     { ...jsonInit('POST', { subjects: Array.isArray(subjects) ? subjects.filter((subject): subject is string => typeof subject === 'string') : [] }, agentHeaders()),

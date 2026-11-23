@@ -11,16 +11,19 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
-  AlarmClock, CalendarRange, Check, CheckCheck, GitMerge, Lightbulb, Link2, Sprout, Sunset, ThumbsDown, ThumbsUp, Undo2, UserRoundCheck,
+  AlarmClock, CalendarRange, Check, CheckCheck, FileText, GitMerge, Lightbulb, Link2, Sparkles, Sprout, Sunset, ThumbsDown, ThumbsUp, Undo2, UserRoundCheck,
   type LucideIcon,
 } from 'lucide-react';
+import { weekStart } from '../calendar/model';
+import { openWeekReport, reportButton } from '../calendar/report';
+import { Spinner } from '../calendar/ReportSheet';
 import CopyLinkButton from '@bytequay/ui/CopyLinkButton';
 import { LevelRings } from '../assistant/Lately';
 import { StoryButton, storyOf } from '../artifacts/StoryButton';
 import { IconButton } from '../cards/Card';
-import type { AgendaItemDto, AgendaTargetDto, RecapDayDto, RecapLineDto, RecapWeekDto, StoryLinkDto } from '../types';
+import type { AgendaItemDto, AgendaTargetDto, RecapDayDto, RecapLineDto, RecapWeekDto, StoryLinkDto, WeeklyReportMarkDto } from '../types';
 import { AreaBar, EffortTicks, LEVEL_NAMES, LessonRow, areaGrowthTip, effortTip, showsAsCard, subjectOf } from './DoneCard';
 import { ACTION_ICONS, ACTION_LABELS, KeyButton } from './TodayList';
 import { standupText } from './done';
@@ -225,6 +228,41 @@ export function DayRecap({ day, today, work, onRate, onOpen, stories = {} }: {
 }
 
 /** "9–13 Nov", or "30 Oct – 3 Nov" across months. */
+/** The week's report from its look-back: written for it now, or opened in the Calendar beside its week. */
+function WeekReportButton({ week }: { week: string }) {
+  const [mark, setMark] = useState<{ week: string; value: WeeklyReportMarkDto | undefined } | null>(null);
+  const [writing, setWriting] = useState(false);
+  const known = mark?.week === week ? mark.value : undefined;
+  const drafting = known?.drafting ?? false;
+  useEffect(() => {
+    let live = true;
+    const read = () => void Promise.resolve().then(() => window.bridge.getWeeklyReportMarks(week, week)).then(marks => { if (live) setMark({ week, value: marks[0] }); },
+      () => undefined);
+    read();
+    // While the Assistant writes it, Writing… turns into Report once it is done.
+    const timer = drafting ? window.setInterval(read, 2000) : undefined;
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+    };
+  }, [week, drafting]);
+  const button = reportButton(writing ? { week, drafting: true } : known);
+  const open = () => {
+    if (known !== undefined) {
+      openWeekReport(week);
+      return;
+    }
+    setWriting(true);
+    window.bridge.writeWeeklyReport(week).then(() => openWeekReport(week), () => setWriting(false));
+  };
+  return (
+    <button type="button" className="recap-report" title={button.title} disabled={writing} onClick={open}>
+      {button.busy ? <Spinner /> : button.icon === 'sparkles' ? <Sparkles size={13} aria-hidden="true" /> : <FileText size={13} aria-hidden="true" />}
+      {button.label}
+    </button>
+  );
+}
+
 function rangeText(from: string, to: string): string {
   const [start, end] = [dayText(from).split(' '), dayText(to).split(' ')];
   return start[2] === end[2] ? `${start[1]}–${end[1]} ${end[2]}` : `${start[1]} ${start[2]} – ${end[1]} ${end[2]}`;
@@ -266,6 +304,8 @@ export function WeekRecap({ week, items, onOpen, soFar = false, stories = {} }: 
           {stats.map(({ kind, icon: Icon, count, tip }) => (
             <span key={kind} className="recap-stat" title={tip}><Icon size={13} className={`recap-kind is-${kind}`} aria-hidden="true" />{count}</span>
           ))}
+          <span className="recap-card__divider" />
+          <WeekReportButton week={weekStart(week.from)} />
         </div>
         <div className="recap-card__grid">
           <div className="recap-column">

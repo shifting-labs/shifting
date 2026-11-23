@@ -14,7 +14,7 @@
 
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import type { AgendaCalendarDto, AgendaDto, AgendaItemDto, CalendarDayDto, CalendarFinishedDto } from '../types';
+import type { AgendaCalendarDto, AgendaDto, AgendaItemDto, CalendarDayDto, CalendarFinishedDto, WeeklyReportMarkDto } from '../types';
 import { CalendarBody, type CalendarData } from './CalendarPage';
 import type { CalendarView, Dated } from './model';
 
@@ -72,8 +72,8 @@ function data(extra: Partial<CalendarData> = {}): CalendarData {
   };
 }
 
-const render = (view: CalendarView, cursor: string, from: string, shown: CalendarData | null, copied = false) => renderToStaticMarkup(
-  <CalendarBody view={view} cursor={cursor} from={from} data={shown} copied={copied} report={'# Week of Nov 16 – 22, 2026\n'} selected={null} onCloseCopied={() => {}}
+const render = (view: CalendarView, cursor: string, from: string, shown: CalendarData | null, reports: WeeklyReportMarkDto[] = []) => renderToStaticMarkup(
+  <CalendarBody view={view} cursor={cursor} from={from} data={shown} selected={null} reports={reports} onOpenReport={() => {}}
     onOpenDay={() => {}} onSelect={() => {}} onMark={() => {}} />);
 
 describe('the Calendar page', () => {
@@ -91,9 +91,8 @@ describe('the Calendar page', () => {
     expect(html).not.toContain('isn&#x27;t connected');
   });
 
-  it('draws the first open, the copied report and a missing calendar', () => {
+  it('draws the first open and a missing calendar', () => {
     expect(render('week', TODAY, '2026-11-16', null)).toContain('cal-skel-card');
-    expect(render('week', TODAY, '2026-11-16', data(), true)).toContain('Copied as Markdown');
     const missing = data({ busy: { [TODAY]: off, '2026-11-20': off, '2026-11-21': off, '2026-11-22': off } });
     const week = render('week', TODAY, '2026-11-16', missing);
     expect(week).toContain('Google Calendar isn&#x27;t connected, so busy time isn&#x27;t shown.');
@@ -166,5 +165,12 @@ describe('the Calendar page', () => {
     expect(html).toContain('More finished');
     expect(html).toContain('Open day');
     expect(html).toContain('>TODAY<');
+  });
+
+  it('ends each week of the month with its saved report, and none for one still being written', () => {
+    const html = render('month', TODAY, '2026-10-26', data(), [{ week: '2026-11-02', drafting: false }, { week: '2026-11-16', drafting: true }]);
+    expect(html.match(/class="cal-month__report"/g)).toHaveLength(1);
+    expect(html).toContain('title="Report saved · Week of Nov 2 – 8, 2026"');
+    expect(html).toContain('Report saved</span>');
   });
 });

@@ -14,8 +14,13 @@
 package com.bytequay.app.web;
 
 import com.bytequay.app.calendar.CalendarService;
+import com.bytequay.app.calendar.WeeklyReports;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -23,6 +28,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.List;
 
 import static java.util.Objects.requireNonNull;
 
@@ -31,11 +37,15 @@ import static java.util.Objects.requireNonNull;
 public class CalendarController
 {
     private final CalendarService calendar;
+    private final WeeklyReports reports;
 
-    public CalendarController(CalendarService calendar)
+    public CalendarController(CalendarService calendar, WeeklyReports reports)
     {
         this.calendar = requireNonNull(calendar, "calendar is null");
+        this.reports = requireNonNull(reports, "reports is null");
     }
+
+    public record ReportText(String text) {}
 
     @GetMapping
     public CalendarService.Range days(@RequestParam String from, @RequestParam String to)
@@ -53,6 +63,36 @@ public class CalendarController
         LocalDate last = day(to);
         checkSpan(first, last);
         return calendar.busy(first, last);
+    }
+
+    /** The weeks starting from {@code from} to {@code to} that have a report. */
+    @GetMapping("/reports")
+    public List<WeeklyReports.Mark> reports(@RequestParam String from, @RequestParam String to)
+    {
+        return reports.marks(day(from), day(to));
+    }
+
+    /** The week's report, or nothing when the week has none. */
+    @GetMapping("/reports/{week}")
+    public WeeklyReports.Report report(@PathVariable String week)
+    {
+        return reports.find(day(week)).orElse(null);
+    }
+
+    /** Drafts the week's report afresh, on the user's click. */
+    @PostMapping("/reports/{week}")
+    public WeeklyReports.Report write(@PathVariable String week)
+    {
+        return reports.write(day(week));
+    }
+
+    @PutMapping("/reports/{week}")
+    public WeeklyReports.Report save(@PathVariable String week, @RequestBody ReportText request)
+    {
+        if (request == null || request.text() == null) {
+            throw new ResponseStatusException(HttpStatusCode.valueOf(400), "The report's text is missing");
+        }
+        return reports.save(day(week), request.text());
     }
 
     private static void checkSpan(LocalDate first, LocalDate last)

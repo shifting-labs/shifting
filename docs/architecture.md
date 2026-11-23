@@ -783,6 +783,16 @@ issues, from the team activity facts; and a past day's recap from that day's
 gains, lesson draft and "Worth it?" answer. Only today also reads the
 finished-work summary from the host, since the ledger takes it once a day.
 
+A week's report is drafted only on the user's click. Its lists are built in code:
+merged changes and reviews of others' changes from the Calendar's rows of that
+week, the user's open pull requests from the stored rows, and work items being
+worked on or planned, with links from the stored pull requests. One tool-free
+read on the development model then writes the summary sentences off the request
+thread, with the user's Global skills as their writing preferences; a failure or
+a missing model keeps the lists and says why. The report is kept per week in
+`weekly_report` with what was drafted, so the user's changes show, and a run lost
+to a restart reads as failed. Nothing is sent; the user copies the report.
+
 The focus profile is computed on read from the ledger's last 14 days: each
 area's share, trend and counts by action. Once a day one model call names the
 areas, writes a summary of at most 20 words, and may propose two areas to

@@ -290,11 +290,20 @@ list uses no model. It never writes to GitHub or starts work on its own.
 **Calendar** opens any day, week or month of your work. A week lists what you
 finished each day, today's picks placed in the free time your calendar leaves
 when **Use my calendar's busy times** is on, and what comes back on the days
-ahead. **Copy report** takes the week as Markdown you can share as it is, and
-**Make a story** tells the week's work as one story. A day shows what you
+ahead. **Make a story** tells the week's work as one story. A day shows what you
 finished, what others did on your pull requests and issues, and its recap; a
 month shades each day by how much you finished. Days older than 90 days keep
 only finished work with its size, and lessons.
+
+**Write report** drafts the week's status update for your team: the Assistant
+writes two or three sentences on your model, and the lists come straight from
+your record: what you shipped, what you reviewed for others, what is in
+progress, and what is next. The report opens beside the week. Change anything
+in **Edit**; your changes save as you type. **Copy as Markdown** copies what you
+see, and nothing is sent anywhere. **Write again** drafts it fresh, and asks
+first when you changed it. Each week keeps its report: **Report** opens it
+again, and Month marks the weeks that have one. Home's week card has the same
+**Write report** button.
 
 <a id="assistant"></a>
 

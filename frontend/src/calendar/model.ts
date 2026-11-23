@@ -167,33 +167,6 @@ export function weekAreas(days: CalendarDayDto[], today: string): { area: string
   return [...totals].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([area, added]) => ({ area, name: areaFolder(area), added }));
 }
 
-/** The week as Markdown to paste into a chat or a doc as it is. */
-export function weekReport(from: string, days: CalendarDayDto[], today: string): string {
-  const all = days.filter(day => daysAfter(day.day, today) <= 0).flatMap(day => day.finished);
-  const of = (...kinds: RowKind[]) => all.filter(row => kinds.includes(row.kind));
-  const line = (row: CalendarFinishedDto) => `- ${row.title}${row.subject !== null && row.subject.includes('#') ? ` (${row.subject})` : ''}`;
-  const reviewed: Partial<Record<RowKind, string>> = { approved: 'Approved', changes: 'Requested changes', reviewed: 'Commented' };
-  let text = `# Week of ${viewTitle('week', from)}\n\n`;
-  const merged = of('merged');
-  const reviews = of('approved', 'changes', 'reviewed');
-  const tasks = of('task');
-  text += [merged.length > 0 && `${merged.length} merged`, reviews.length > 0 && `${reviews.length} reviewed`, tasks.length > 0 && `${tasks.length} agent tasks`]
-    .filter(Boolean).join(' · ') + '\n';
-  const section = (heading: string, rows: CalendarFinishedDto[], format: (row: CalendarFinishedDto) => string = line) => {
-    if (rows.length > 0) text += `\n## ${heading}\n${rows.map(format).join('\n')}\n`;
-  };
-  section('Merged', merged);
-  section('Reviewed', reviews, row => `- ${reviewed[row.kind]}: ${row.title} (${[row.subject, row.author].filter(Boolean).join(', ')})`);
-  section('Opened', of('opened'));
-  section('Closed', of('closed'));
-  section('Agent tasks', tasks, row => `- ${row.title}${row.agent === null ? '' : ` (${row.agent})`}`);
-  section('Also done', of('pick', 'work'));
-  section('Learned', of('lesson'), row => `- ${row.title}`);
-  const areas = weekAreas(days, today).map(area => area.name);
-  if (areas.length > 0) text += `\nMost of the week went to ${areas.length > 1 ? `${areas.slice(0, -1).join(', ')} and ${areas[areas.length - 1]}` : areas[0]}.\n`;
-  return text;
-}
-
 /** Hours past midnight from "09:30". */
 const hoursOf = (clock: string): number => {
   const [hours, minutes] = clock.split(':').map(Number);

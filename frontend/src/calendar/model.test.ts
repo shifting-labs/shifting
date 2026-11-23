@@ -16,7 +16,7 @@ import { describe, expect, it } from 'vitest';
 import type { AttentionItem, Handled } from '../home/attention';
 import type { AgendaDto, AgendaItemDto, CalendarDayDto, CalendarFinishedDto } from '../types';
 import {
-  chips, datedDays, datedVerb, duration, placePicks, planSegments, shade, showsToday, stepCursor, viewSpan, viewTitle, weekAreas, weekReport,
+  chips, datedDays, datedVerb, duration, placePicks, planSegments, shade, showsToday, stepCursor, viewSpan, viewTitle, weekAreas,
 } from './model';
 
 const finished = (kind: CalendarFinishedDto['kind'], title: string, extra: Partial<CalendarFinishedDto> = {}): CalendarFinishedDto => ({
@@ -73,29 +73,8 @@ describe('calendar counts and the week report', () => {
     expect(chips([])).toEqual([]);
   });
 
-  it('copies the week as Markdown that reads as it is', () => {
+  it('names the top areas of the week by folder', () => {
     expect(weekAreas(days, '2026-11-19').map(area => area.name)).toEqual(['ci', 'plugin/storage']);
-    expect(weekReport('2026-11-16', days, '2026-11-19')).toBe([
-      '# Week of Nov 16 – 22, 2026',
-      '',
-      '1 merged · 2 reviewed · 1 agent tasks',
-      '',
-      '## Merged',
-      '- Stream large uploads (owner/repo#12)',
-      '',
-      '## Reviewed',
-      '- Approved: Add per-bucket quotas (owner/repo#40, sam)',
-      '- Commented: Cache the dependency graph (owner/ci-workflows#77, riley)',
-      '',
-      '## Agent tasks',
-      '- Write a regression test (Claude)',
-      '',
-      '## Learned',
-      '- Size limits come before the first byte',
-      '',
-      'Most of the week went to ci and plugin/storage.',
-      '',
-    ].join('\n'));
   });
 });
 

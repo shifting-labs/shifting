@@ -116,6 +116,9 @@ describe('the week look-back', () => {
     expect(html.match(/class="recap-diamond"/g)).toHaveLength(1);
     expect(html).toContain('Read snapshot ids from committed metadata');
     expect(html).toContain('title="Touches open work: #41 Change 41"');
+    // Its report is written from the card, or opened beside the week once it has one.
+    expect(html).toContain('title="The Assistant drafts a status update for your team from this week">');
+    expect(html).toContain('Write report</button>');
   });
 
   it('leaves the lesson out when the work it touches is no longer open', () => {

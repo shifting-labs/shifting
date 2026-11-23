@@ -346,3 +346,10 @@
   .recap-finished__track > span,
   .recap-area__blocks { animation: none; }
 }
+
+/* The week's report from its look-back card: quiet, after the counts. */
+.recap-card__divider { flex: none; width: 1px; height: 14px; margin: 0 2px; background: var(--assistant-line); }
+.recap-report { all: unset; flex: none; display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 7px; border-radius: 6px; color: var(--fg-muted);
+  font-size: 12px; cursor: pointer; }
+.recap-report:hover { background: var(--assistant-selected); color: var(--fg-default); }
+.recap-report:disabled { cursor: default; }

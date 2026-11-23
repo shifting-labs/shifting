@@ -527,6 +527,30 @@ export type CalendarDayDto = {
 
 export type CalendarRangeDto = { today: string; days: CalendarDayDto[] };
 
+/** A week's status update for the user's team, as last saved. The app only keeps it; the user copies it to share it. */
+export type WeeklyReportDto = {
+  /** The week's Monday, yyyy-MM-dd. */
+  week: string;
+  /** The report as Markdown, as last saved. */
+  text: string;
+  /** The report as the app drafted it, so the user's changes show. */
+  drafted: string;
+  /** The sentences the Assistant drafted; null while it writes, or when it drafted none. */
+  summary: string | null;
+  /** Why the Assistant drafted no summary. */
+  issue: 'NO_MODEL' | 'FAILED' | null;
+  drafting: boolean;
+  /** The logins the report names, which the preview shows with their avatars. */
+  people: string[];
+  draftedAt: string;
+  savedAt: string;
+  /** Whether the week is over, so In progress and Next are as they stood when it was drafted. */
+  past: boolean;
+};
+
+/** A week that has a report; drafting while the Assistant writes its summary. */
+export type WeeklyReportMarkDto = { week: string; drafting: boolean };
+
 /** Each day's busy times from today on, by yyyy-MM-dd. */
 export type CalendarBusyDto = { days: Record<string, AgendaCalendarDto> };
 
@@ -2111,6 +2135,14 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   getCalendarBusy: (from: string, to: string) => Promise<CalendarBusyDto>;
   /** Drafts one story page in Artifacts from finished items, such as "owner/repo#12", and says where it is kept. */
   makeStory: (subjects: string[]) => Promise<{ workspaceId: string; artifactId: string }>;
+  /** The weeks starting between two local days, as yyyy-MM-dd, that have a report. */
+  getWeeklyReportMarks: (from: string, to: string) => Promise<WeeklyReportMarkDto[]>;
+  /** The report of the week starting that Monday, or null when it has none. */
+  getWeeklyReport: (week: string) => Promise<WeeklyReportDto | null>;
+  /** Drafts the week's report afresh, replacing the one saved before; the summary keeps being written after the page closes. */
+  writeWeeklyReport: (week: string) => Promise<WeeklyReportDto>;
+  /** Keeps the user's own text for the week's report. */
+  saveWeeklyReport: (week: string, text: string) => Promise<WeeklyReportDto>;
   lookupPullRequest: (repo: string, number: number, route?: PullRequestRoute) => Promise<PullRequestDto>;
   /** The description a detail read cached, without reaching the provider or marking the PR viewed; null until one did. */
   findStoredPullRequestDescription: (repo: string, number: number, route?: PullRequestRoute) => Promise<{ body: string | null }>;
