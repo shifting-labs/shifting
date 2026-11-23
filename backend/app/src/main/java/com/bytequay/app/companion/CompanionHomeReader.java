@@ -347,7 +347,7 @@ public class CompanionHomeReader
             EventRead read = view.reads().get(item.ref());
             if (item.status().equals("open") && read != null) {
                 carded.add(item.ref());
-                Card card = ask(item, read, view.generatedAt(), now);
+                Card card = ask(item, read, view.generatedAt());
                 if (!hidden.contains(card.id())) {
                     cards.add(card);
                 }
@@ -890,7 +890,7 @@ public class CompanionHomeReader
     // ---- Cards from today's picks and stored pull requests ----------------------------------------------------------------------------
 
     /** An ask whose newest activity says it needs the user: what it says, the steps it suggests, then Keep for tomorrow. */
-    private Card ask(AgendaView.Item item, EventRead read, Instant listed, Instant now)
+    private Card ask(AgendaView.Item item, EventRead read, Instant listed)
     {
         String id = "pick:" + item.ref();
         AgendaTarget target = item.target();
@@ -923,8 +923,8 @@ public class CompanionHomeReader
         List<Option> shown = new ArrayList<>(options.stream().limit(OPTIONS - 1).toList());
         shown.add(new Option("tomorrow", "Keep for tomorrow", Optional.of("moves it to tomorrow’s picks"), "Kept for tomorrow", Optional.empty(), true, false,
                 Optional.of(new Mark(ImmutableList.of(item.ref()), Optional.of(AgendaDay.Mark.TOMORROW)))));
+        // How long it has waited shows once, on line 1; the facts are what could change the answer.
         List<Fact> facts = new ArrayList<>();
-        item.at().map(at -> Duration.between(at, now).toDays()).filter(days -> days >= 1).ifPresent(days -> facts.add(new Fact("user", "waiting " + days + "d", "warn", false)));
         if (target.kind() == AgendaTarget.Kind.PULL) {
             stored(target.repo().orElseThrow(), target.number().orElseThrow()).filter(pr -> pr.additions() + pr.deletions() > 0)
                     .ifPresent(pr -> facts.add(new Fact("file-diff", "+" + pr.additions() + " −" + pr.deletions(), "neutral", true)));

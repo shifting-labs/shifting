@@ -403,7 +403,8 @@ class TestCompanionHomeReader
         Card review = home.cards().getFirst();
         assertThat(review.id()).isEqualTo("pick:pr:owner/repo#47");
         assertThat(review.kind()).isEqualTo("review");
-        assertThat(review.facts()).contains(new Fact("user", "waiting 2d", "warn", false));
+        // The wait shows once, on line 1, not again as a fact.
+        assertThat(review.facts()).extracting(Fact::text).noneMatch(text -> text.startsWith("waiting"));
         assertThat(review.options()).extracting(Option::id).containsExactly("review", "tomorrow");
         assertThat(review.options().getLast().act()).contains(new Mark(ImmutableList.of(ask.ref()), Optional.of(AgendaDay.Mark.TOMORROW)));
         assertThat(review.dismiss().act()).contains(new GotIt(ask.ref(), true));
