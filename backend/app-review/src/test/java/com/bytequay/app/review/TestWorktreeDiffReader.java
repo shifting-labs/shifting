@@ -20,6 +20,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 
 import static com.bytequay.app.git.GitTestSupport.configureUser;
@@ -66,6 +67,34 @@ class TestWorktreeDiffReader
         Files.writeString(repository.resolve("new.txt"), "changed later\n");
         assertThat(reader.snapshotTree(repository)).isNotEqualTo(tree);
         assertThat(run("show", tree + ":new.txt")).isEqualTo("new\n");
+    }
+
+    @Test
+    void typeChangeKeepsBothPatchesAndLaterFilesAligned()
+            throws Exception
+    {
+        run("init");
+        configureUser(repository, "Test", "test@example.invalid");
+        Files.writeString(repository.resolve("a-kind"), "content\nsecond\n");
+        Files.writeString(repository.resolve("z-after.txt"), "before\n");
+        run("add", ".");
+        run("-c", "commit.gpgsign=false", "commit", "-m", "Initial");
+        String base = run("rev-parse", "HEAD").strip();
+        Files.delete(repository.resolve("a-kind"));
+        Files.createSymbolicLink(repository.resolve("a-kind"), Path.of("target"));
+        Files.writeString(repository.resolve("z-after.txt"), "after\nextra\n");
+
+        List<DiffFile> files = reader.diff(repository, base, Optional.empty()).files();
+
+        assertThat(files).extracting(DiffFile::filename).containsExactly("a-kind", "z-after.txt");
+        DiffFile typeChange = files.getFirst();
+        assertThat(typeChange.additions()).isEqualTo(1);
+        assertThat(typeChange.deletions()).isEqualTo(2);
+        assertThat(typeChange.patch()).contains("-content", "+target").doesNotContain("diff --git", "+++");
+        DiffFile following = files.getLast();
+        assertThat(following.additions()).isEqualTo(2);
+        assertThat(following.deletions()).isEqualTo(1);
+        assertThat(following.patch()).contains("-before", "+after", "+extra");
     }
 
     private String run(String... arguments)

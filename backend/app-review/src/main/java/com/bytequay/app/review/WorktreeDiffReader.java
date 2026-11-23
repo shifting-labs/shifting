@@ -37,6 +37,7 @@ import java.util.OptionalInt;
 import static com.bytequay.core.domain.Checks.isSha;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
+import static java.lang.Math.min;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
 
@@ -205,14 +206,11 @@ public class WorktreeDiffReader
                 }
                 path = entries.get(index++);
             }
-            String filePatch = patchIndex < patches.size() ? patches.get(patchIndex) : "";
-            if (patchIndex > 0 && !filePatch.isEmpty()) {
-                filePatch = "diff --git " + filePatch;
-            }
-            if (result.truncated() && patchIndex == patches.size() - 1) {
-                filePatch = "";
-            }
-            patchIndex++;
+            int first = patchIndex;
+            // Git writes a type change as a deletion patch and an addition patch for its one raw record.
+            patchIndex += status.equals("T") ? 2 : 1;
+            String filePatch = result.truncated() && patchIndex >= patches.size() ? ""
+                    : String.join("\ndiff --git ", patches.subList(min(first, patches.size()), min(patchIndex, patches.size())));
             files.add(file(path, status, filePatch));
         }
         return new Diff(files.build(), result.truncated());
@@ -279,11 +277,24 @@ public class WorktreeDiffReader
             case 'R' -> "renamed";
             default -> "modified";
         };
-        int start = patch.indexOf("@@ ");
-        if (start < 0) {
+        // Only hunk lines count; a type change's second patch brings its own file headers.
+        ImmutableList.Builder<String> kept = ImmutableList.builder();
+        boolean hunk = false;
+        for (String line : Splitter.on('\n').split(patch)) {
+            if (line.startsWith("diff --git ")) {
+                hunk = false;
+            }
+            else if (line.startsWith("@@ ")) {
+                hunk = true;
+            }
+            if (hunk) {
+                kept.add(line);
+            }
+        }
+        String hunks = String.join("\n", kept.build());
+        if (hunks.isEmpty()) {
             return new DiffFile(path, status, 0, 0, null);
         }
-        String hunks = patch.substring(start);
         int additions = (int) hunks.lines().filter(line -> line.startsWith("+")).count();
         int deletions = (int) hunks.lines().filter(line -> line.startsWith("-")).count();
         return new DiffFile(path, status, additions, deletions, hunks);
