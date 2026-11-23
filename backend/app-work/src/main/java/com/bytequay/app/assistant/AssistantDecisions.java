@@ -127,8 +127,11 @@ public class AssistantDecisions
             such as rebasing onto a fix that was merged or running a check again, and nothing the user said speaks against it.
             A choice between ways to build something, a change of scope, or anything that deletes, closes, or writes beyond the
             task's own branch and pull request is not goOn.
+            prDescription is true only when the question asks whether to update the title or description of the task's own pull
+            request. For such a question, pick ANSWER only with the option that updates them, and only when finishing what the user
+            asked clearly needs it and nothing the user said speaks against it.
             Pick ANSWER with the one offered option the user's requests make clear; otherwise pick LEAVE. When unsure, pick LEAVE.
-            Return only JSON {"pick":"LEAVE","answer":"","goOn":false,"because":"","confident":false}.
+            Return only JSON {"pick":"LEAVE","answer":"","goOn":false,"prDescription":false,"because":"","confident":false}.
             answer is one offered option's exact text, and stays empty unless pick is ANSWER.
             because is one short sentence in plain words, addressed to the user, naming what they asked for or why the choice is theirs.
             confident is true only when the user's words leave no real doubt.
@@ -199,11 +202,11 @@ public class AssistantDecisions
     {
         Optional<AgentTask> task = tasks.find(request.taskId()).filter(AgentTask::interactive);
         Optional<AgentTurn> turn = turns.find(request.turnId());
-        if (task.isEmpty() || turn.isEmpty() || startedByByteQuay(turn.orElseThrow())) {
+        Kind kind = kind(request.providerRequest());
+        if (task.isEmpty() || turn.isEmpty() || startedByByteQuay(turn.orElseThrow()) && !carriesOutAnswer(turn.orElseThrow(), kind)) {
             return;
         }
         Read read = read(task.orElseThrow(), turn.orElseThrow(), request);
-        Kind kind = kind(request.providerRequest());
         boolean acted = level(kind) == Level.ACT && read.pick() == Pick.ALLOW && read.confident() && enabled() && allow(request, read.because());
         picks.save(new DelegatedPick(request.id().toString(), request.taskId().toString(), kind, read.pick(), read.answers(), read.because(), read.confident(),
                 acted, false, clock.instant()));
@@ -250,8 +253,9 @@ public class AssistantDecisions
         question.options().forEach(option -> prompt.append("- ").append(option).append('\n'));
         QuestionRead read = parseQuestion(ask(task.orElseThrow(), turn.orElseThrow(), prompt.toString(), QUESTION_INSTRUCTIONS, "The Assistant could not read the question"),
                 question);
-        Kind kind = read.goOn() ? Kind.GO_ON : Kind.CHOICE;
-        boolean acted = kind == Kind.GO_ON && level(kind) == Level.ACT && read.answer().isPresent() && read.confident() && enabled() && goOn(taskId, turnId, read);
+        Kind kind = read.prDescription() ? Kind.PR_DESCRIPTION : read.goOn() ? Kind.GO_ON : Kind.CHOICE;
+        // A choice never reaches Act, so only a question to go on or to update the task's own pull request is answered.
+        boolean acted = level(kind) == Level.ACT && read.answer().isPresent() && read.confident() && enabled() && goOn(taskId, turnId, read);
         picks.save(new DelegatedPick(QUESTION + turnId, taskId.toString(), kind, read.answer().isPresent() ? Pick.ANSWER : Pick.LEAVE,
                 read.answer().map(chosen -> ImmutableMap.of(question.text(), chosen)).orElse(ImmutableMap.of()), read.because(), read.confident(), acted,
                 false, clock.instant()));
@@ -434,8 +438,8 @@ public class AssistantDecisions
         };
     }
 
-    // The Assistant acts only where the task's own tools recheck the branch or pull request, or by answering a question to go on. Moving a
-    // task's pull request, answering a choice, and allowing commands or file changes stay the user's.
+    // The Assistant acts only where the task's own tools recheck the branch or pull request, or by answering a question to go on or to update
+    // the task's own pull request. Moving a task's pull request, answering a choice, and allowing commands or file changes stay the user's.
     static Level cap(Kind kind)
     {
         return switch (kind) {
@@ -541,6 +545,15 @@ public class AssistantDecisions
         return turn.developmentOrigin().isPresent() || ReviewFixTurns.isFixTurn(turn) || turn.idempotencyKey().startsWith(AgentTurn.ASSISTANT_CONTINUATION_PREFIX);
     }
 
+    // The one card read in a turn ByteQuay started: the description edit in the turn that went on with the Assistant's own answer to update
+    // the task's pull request, which carries out that same decision. The one executor thread saves that answer before it reads the card.
+    private boolean carriesOutAnswer(AgentTurn turn, Kind kind)
+    {
+        String key = turn.idempotencyKey();
+        return kind == Kind.PR_DESCRIPTION && turn.developmentOrigin().isEmpty() && key.startsWith(AgentTurn.ASSISTANT_CONTINUATION_PREFIX)
+                && picks.find(QUESTION + key.substring(AgentTurn.ASSISTANT_CONTINUATION_PREFIX.length())).filter(pick -> pick.kind() == kind && pick.acted()).isPresent();
+    }
+
     private static boolean agrees(DelegatedPick pick, ApprovalDecision decision)
     {
         return decision.decision() == ApprovalDecision.Decision.ALLOW && (pick.pick() == Pick.ALLOW || pick.answers().equals(decision.answers()));
@@ -635,7 +648,8 @@ public class AssistantDecisions
         String named = read.path("answer").asText("").strip();
         Optional<String> chosen = "ANSWER".equals(read.path("pick").asText("")) ? question.options().stream().filter(option -> option.equalsIgnoreCase(named)).findFirst()
                 : Optional.empty();
-        return because.isEmpty() ? QuestionRead.LEFT : new QuestionRead(chosen, read.path("goOn").asBoolean(false), because, read.path("confident").asBoolean(false));
+        return because.isEmpty() ? QuestionRead.LEFT
+                : new QuestionRead(chosen, read.path("goOn").asBoolean(false), read.path("prDescription").asBoolean(false), because, read.path("confident").asBoolean(false));
     }
 
     private static Map<String, String> answers(JsonNode picked, List<QuestionToolInput.Question> questions)
@@ -652,9 +666,9 @@ public class AssistantDecisions
         return answers.buildOrThrow();
     }
 
-    private record QuestionRead(Optional<String> answer, boolean goOn, String because, boolean confident)
+    private record QuestionRead(Optional<String> answer, boolean goOn, boolean prDescription, String because, boolean confident)
     {
-        static final QuestionRead LEFT = new QuestionRead(Optional.empty(), false, "The Assistant could not read this question, so it stays yours to answer.", false);
+        static final QuestionRead LEFT = new QuestionRead(Optional.empty(), false, false, "The Assistant could not read this question, so it stays yours to answer.", false);
     }
 
     private record Read(Pick pick, Map<String, String> answers, String because, boolean confident)

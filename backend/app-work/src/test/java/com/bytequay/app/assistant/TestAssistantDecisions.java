@@ -43,6 +43,7 @@ import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.TaskPublicationBridge;
+import com.bytequay.agent.spi.TaskPullRequestEditBridge;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.assistant.AssistantDecisions.KindRecord;
 import com.bytequay.app.assistant.AssistantDecisions.Level;
@@ -234,6 +235,80 @@ class TestAssistantDecisions
             assertThat(pick.kind()).isEqualTo(Kind.CHOICE);
             assertThat(pick.acted()).isFalse();
         });
+    }
+
+    @Test
+    void answersAQuestionToUpdateTheTasksOwnPullRequestAtThatKindsLevel()
+    {
+        DevelopmentQuestion update = new DevelopmentQuestion("The pull request's title and description still describe the old change. Should I update them?",
+                ImmutableList.of("Update them", "Leave them as they are"));
+        String sure = "{\"pick\":\"ANSWER\",\"answer\":\"Update them\",\"goOn\":false,\"prDescription\":true,\"because\":\"You asked for the cleanup on this pull request.\",";
+        reading(sure + "\"confident\":true}");
+
+        decisions.answer(TASK, TURN, update);
+
+        verify(turnService).answerForUser(TASK, 7L, TURN, "Update them", "You asked for the cleanup on this pull request.");
+        assertThat(picks.find("question:" + TURN)).contains(new DelegatedPick("question:" + TURN, TASK.toString(), Kind.PR_DESCRIPTION, Pick.ANSWER,
+                ImmutableMap.of(update.text(), "Update them"), "You asked for the cleanup on this pull request.", true, true, false, NOW));
+
+        // An unsure read, or the kind moved down to Suggest, only shows the pick on the question.
+        TurnId unsure = TurnId.random();
+        TurnId suggested = TurnId.random();
+        when(turns.find(unsure)).thenReturn(Optional.of(turn));
+        when(turns.find(suggested)).thenReturn(Optional.of(turn));
+        reading(sure + "\"confident\":false}");
+        decisions.answer(TASK, unsure, update);
+        decisions.move(Kind.PR_DESCRIPTION, Level.SUGGEST);
+        reading(sure + "\"confident\":true}");
+        decisions.answer(TASK, suggested, update);
+        verify(turnService, never()).answerForUser(any(), anyLong(), eq(unsure), any(), any());
+        verify(turnService, never()).answerForUser(any(), anyLong(), eq(suggested), any(), any());
+        assertThat(decisions.suggestion("question:" + suggested)).map(DelegatedPick::kind).contains(Kind.PR_DESCRIPTION);
+    }
+
+    @Test
+    void neverAnswersAChoiceEvenWhenItsSavedLevelSaysAct()
+    {
+        settings.saveMove(Kind.CHOICE, new AssistantDecisions.Move(Level.ACT, NOW));
+        reading("{\"pick\":\"ANSWER\",\"answer\":\"Keep it\",\"goOn\":false,\"prDescription\":false,\"because\":\"You asked for a small change.\",\"confident\":true}");
+
+        decisions.answer(TASK, TURN, new DevelopmentQuestion("Keep the old parser or replace it?", ImmutableList.of("Keep it", "Replace it")));
+
+        verify(turnService, never()).answerForUser(any(), anyLong(), any(), any(), any());
+        assertThat(picks.find("question:" + TURN).orElseThrow()).satisfies(pick -> {
+            assertThat(pick.kind()).isEqualTo(Kind.CHOICE);
+            assertThat(pick.acted()).isFalse();
+        });
+    }
+
+    @Test
+    void readsTheDescriptionEditInTheTurnThatWentOnWithItsOwnAnswerToUpdateThePullRequest()
+    {
+        TurnId answerTurn = TurnId.random();
+        AgentTurn went = mock(AgentTurn.class, withSettings().mockMaker(INLINE));
+        when(went.idempotencyKey()).thenReturn(AgentTurn.ASSISTANT_CONTINUATION_PREFIX + TURN);
+        when(turns.find(answerTurn)).thenReturn(Optional.of(went));
+        picks.save(pick("question:" + TURN, Kind.PR_DESCRIPTION, Pick.ANSWER, ImmutableMap.of("Should I update them?", "Update them"), true, NOW.minusSeconds(30)));
+        reading("{\"pick\":\"ALLOW\",\"answers\":{},\"because\":\"You asked for the cleanup on this pull request.\",\"confident\":true}");
+        ApprovalRequest edit = card(answerTurn, TaskPullRequestEditBridge.TOOL_NAME, "Update task PR description", "New complete description:\nClean up the retry test");
+        RuleAuthorization grant = new RuleAuthorization("decide-for-me", "Decide for me", 1, Optional.of("You asked for the cleanup on this pull request."));
+        when(approvalService.allowUnder(edit.id(), grant)).thenReturn(Optional.of(new ApprovalDecision(edit.id(), ApprovalDecision.Decision.ALLOW, false,
+                ImmutableMap.of(), NOW, false, Optional.of(grant))));
+
+        decisions.decide(edit);
+
+        assertThat(picks.find(edit.id().toString()).orElseThrow().acted()).isTrue();
+
+        // Any other card in that turn stays the user's, and so does the edit after an answer to go on.
+        ApprovalRequest push = card(answerTurn, TaskPublicationBridge.PUSH_TOOL_NAME, "Push task branch", "Push bbbbbbbbbbbb");
+        decisions.decide(push);
+        picks.save(pick("question:" + TURN, Kind.GO_ON, Pick.ANSWER, ImmutableMap.of("Rebase onto main now?", "Rebase now"), true, NOW.minusSeconds(30)));
+        ApprovalRequest afterGoOn = card(answerTurn, TaskPullRequestEditBridge.TOOL_NAME, "Update task PR description", "New complete description:\nRebased");
+        decisions.decide(afterGoOn);
+        assertThat(picks.find(push.id().toString())).isEmpty();
+        assertThat(picks.find(afterGoOn.id().toString())).isEmpty();
+        verify(approvalService, never()).allowUnder(eq(push.id()), any());
+        verify(approvalService, never()).allowUnder(eq(afterGoOn.id()), any());
     }
 
     @Test
@@ -492,9 +567,14 @@ class TestAssistantDecisions
 
     private static ApprovalRequest card(String tool, String title, String detail)
     {
+        return card(TURN, tool, title, detail);
+    }
+
+    private static ApprovalRequest card(TurnId turnId, String tool, String title, String detail)
+    {
         ProviderApprovalRequest card = new ProviderApprovalRequest(ProviderApprovalRequest.Kind.TOOL, title, detail, ImmutableList.of(tool),
                 ImmutableList.of(ALLOW_ONCE, DENY), false, ProviderAgentEventSource.root(), NOW);
-        return new ApprovalRequest(ApprovalId.random(), TASK, TURN, card, NOW);
+        return new ApprovalRequest(ApprovalId.random(), TASK, turnId, card, NOW);
     }
 
     /** The task's log as the index gives it: only the marked events of the marks asked for. */

@@ -84,7 +84,8 @@ Assistant's decisions, which run on their own thread and never hold the card.
 With Decide for me on, one tool-free read on the task's own model compares the
 card with the user's root messages in that task and their enabled Global skills,
 which count as the user's requests. Turns the application started
-are skipped. The read picks allow, answer with an offered option, or leave, and
+are skipped, apart from one description edit described below. The read picks
+allow, answer with an offered option, or leave, and
 the pick is kept in `delegated_pick` beside the card. Each kind of card stands
 at a level the user sets in Settings: Act, Suggest or Watch. At Act, a confident
 allow answers the card under the built-in Decide for me authorization, carrying
@@ -101,15 +102,19 @@ notice offering to move it up one level, and marking a decision the Assistant
 carried out as wrong moves its kind down one level.
 
 A development turn of the user's own that ends with a question and options is
-read the same way, its notice held until the read ends. When the question only
-asks whether to go on with the user's request, that kind is at Act, and the read
-is sure, the Assistant answers with one offered option through an Assistant
-continuation: a new turn whose message names the answer and its reason, whose
-words never count as the user's, and after which no further automatic answer or
-completion follows for that request. Any other question is a choice, which stops
-at Suggest. A question's pick is compared with the user's reply when the reply
-is one of the offered options. The read counts only the user's own messages;
-text ByteQuay wrote for its own turns is left out.
+read the same way, its notice held until the read ends. A question that only
+asks whether to go on with the user's request counts as going on. One that asks
+whether to update the title or description of the task's own pull request counts
+as an edit of its description, and only the option that updates them is picked.
+When that kind is at Act and the read is sure, the Assistant answers with one
+offered option through an Assistant continuation: a new turn whose message names
+the answer and its reason, whose words never count as the user's, and after
+which no further automatic answer or completion follows for that request. The
+description edit that turn then raises carries out the same decision and is
+read like any card; no other card in that turn is. Any other question is a
+choice, which stops at Suggest. A question's pick is compared with the user's
+reply when the reply is one of the offered options. The read counts only the
+user's own messages; text ByteQuay wrote for its own turns is left out.
 
 Dictation runs in a bundled Swift helper that Electron main starts per command,
 one dictation at a time; the backend takes no part. The helper records the
