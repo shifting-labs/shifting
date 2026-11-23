@@ -30,6 +30,8 @@ import type { TodayAgenda } from './useTodayAgenda';
 import { DoneCard, EffortTicks, StretchMarker, effortTip, showsAsCard, stretchOf, subjectOf } from './DoneCard';
 import { REASONS } from './PickParts';
 import { useStoredPullRequest } from '../pulls/PullRequestStateIcon';
+import { AccountPullRequestScope, WorkspacePullRequestScope } from '../pulls/PullRequestWorkspace';
+import RepoAvatar from '../RepoAvatar';
 import PicksSheet from './PicksSheet';
 import '../css/assistant.css';
 import '../css/today.css';
@@ -313,7 +315,7 @@ export function PickCard({ item, scope, now, after, label, lesson, read, focused
               : running !== null && <span title={running}><StatePill text="Running" tone="accent" spinning /></span>}
             <SubjectIcon subject={item.target} />
             <button type="button" className="pick-number" title={`${REASONS[item.reason].label} · ${key}${item.area === null ? '' : ` · ${areaFolder(item.area)}`}`}
-              onClick={open}>{key}</button>
+              onClick={open}><PickKey target={item.target} text={key} /></button>
             <span className="assistant-card__side">
               {meta !== '' && <span>{meta}</span>}
               {item.target.kind === 'PULL' && repo !== null && number !== null
@@ -380,6 +382,20 @@ function PullDiff({ repo, number, workspaceId, accountId }: { repo: string; numb
 
 const compactCount = (count: number): string => count < 10_000 ? String(count) : `${Math.round(count / 100) / 10}k`;
 
+/** A pick's key with its repository's avatar, from GitHub or GitLab, in place of the owner: the avatar, then "repo#12". */
+function PickKey({ target, text }: { target: AgendaTargetDto; text: string }) {
+  const { repo } = target;
+  if (repo === null || !text.startsWith(`${repo}#`)) return text;
+  const slash = repo.lastIndexOf('/');
+  const avatar = <RepoAvatar owner={repo.slice(0, slash)} repo={repo.slice(slash + 1)} size={14} radius={3} />;
+  return <>
+    {target.workspaceId !== null
+      ? <WorkspacePullRequestScope workspaceId={target.workspaceId}>{avatar}</WorkspacePullRequestScope>
+      : <AccountPullRequestScope accountId={target.accountId ?? undefined}>{avatar}</AccountPullRequestScope>}
+    {text.slice(slash + 1)}
+  </>;
+}
+
 /** An open pick that is not the one shown: a line with its title, kind and why, and how long it has waited; a click opens it. */
 function PickRow({ item, scope, now, read, onFocus }: { item: AgendaItemDto; scope: TodayScope; now: number; read?: EventReadDto; onFocus: () => void }) {
   const key = pickKey(item.target, scope, item.where);
@@ -389,7 +405,7 @@ function PickRow({ item, scope, now, read, onFocus }: { item: AgendaItemDto; sco
     <button type="button" className="pick-row" data-pick={item.ref} title={item.title} onClick={onFocus}>
       <span className="pick-row__main">
         <span className="pick-row__title">{item.title}</span>
-        <span className="pick-row__sub">{[pickKind(item).text, key, why].filter(part => part !== '').join(' · ')}</span>
+        <span className="pick-row__sub">{pickKind(item).text} · <PickKey target={item.target} text={key} />{why === '' ? '' : ` · ${why}`}</span>
       </span>
       {waited !== null && <span className="pick-row__age" title={`Waiting on you for ${waited}`}>{waited}</span>}
     </button>

@@ -122,7 +122,8 @@ describe('the Today section', () => {
     expect(html).not.toContain('pick-tile');
     // The title and the number open the pick, as its button does.
     expect(html).toContain('class="pick-open" title="Review pr:owner/repository#31377"');
-    expect(html).toMatch(/class="pick-number"[^>]*>owner\/repository#31377<\/button>/);
+    // The repository's avatar stands for the owner.
+    expect(html).toMatch(/class="pick-number"[^>]*><span class="repo-avatar"[^>]*aria-label="owner\/repository"[^>]*>O<\/span>repository#31377<\/button>/);
     expect(html).toContain('riley pushed 3 commits since your review');
     expect(html).toContain('Re-review</button>');
     expect(html).toContain('Tomorrow</button>');
@@ -140,7 +141,7 @@ describe('the Today section', () => {
     ] }));
     expect(html.match(/assistant-card is-pick/g)).toHaveLength(1);
     expect(html.match(/class="pick-row"/g)).toHaveLength(1);
-    expect(html).toContain('Unfinished · owner/repository#618 · 3 checks failed on your last push');
+    expect(html).toMatch(/Unfinished · <span class="repo-avatar"[^>]*aria-label="owner\/repository"[^>]*>O<\/span>repository#618 · 3 checks failed on your last push/);
     expect(html).toContain('<span class="today-progress" title="0 done · 2 open">');
   });
 

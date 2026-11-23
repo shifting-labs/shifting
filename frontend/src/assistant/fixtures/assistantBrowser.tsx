@@ -213,6 +213,7 @@ function mount(view: AssistantViewDto = VIEW, failSends = 0, notices = NOTICES, 
     openAppNotice: async (id: string) => { calls.opened.push(id); },
     removeAppNotice: async (id: string) => { calls.removed.push(id); },
     findStoredPullRequest: async (): Promise<null> => null,
+    getWorkspace: async () => ({ hostingServer: { provider: 'GITHUB' } }),
     readNoticeDigests: digests(DIGESTS),
     // My work reads the viewer's work; this fixture has none.
     getUserProfile: async () => null,
