@@ -124,7 +124,7 @@ final class AssistantUITests: XCTestCase {
     XCTAssertTrue(text.hasPrefix("@review sample/app ") && text.range(of: #" #\d+ $"#, options: .regularExpression) != nil, text)
   }
 
-  /// Every composer is Home's: one line at rest, growing with the text up to twelve lines.
+  /// Every composer is Home's: one line at rest and while typing, growing with the text up to twelve lines.
   @MainActor
   func testComposersRestAtOneLineAndGrow() {
     let long = "Look at the failing integration-tests check on #147. It times out on the fifth retry because the backoff adds up to "
@@ -142,8 +142,12 @@ final class AssistantUITests: XCTestCase {
       XCTAssertLessThan(field.frame.height, 50, prompt)
       let empty = field.frame.height
       field.tap()
-      field.typeText(long)
       let typed = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+      XCTAssertTrue(typed.waitForExistence(timeout: 5), prompt)
+      XCTAssertLessThan(typed.frame.height, 50, prompt)
+      typed.typeText("Short")
+      XCTAssertLessThan(typed.frame.height, 50, prompt)
+      typed.typeText(" " + long)
       XCTAssertGreaterThan(typed.frame.height, empty + 22, prompt)
       XCTAssertLessThanOrEqual(typed.frame.height, 12 * 22 + 24, prompt)
       capture("Long composer · \(screen ?? "home")")

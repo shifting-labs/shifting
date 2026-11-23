@@ -60,9 +60,9 @@ struct Composer: View {
           if talking {
             TalkPanel(verb: "Sending", now: "Send").padding(.vertical, 4)
           } else if shown {
-            // One line at rest, as the design draws it; typing gets three lines and more.
+            // One line, as the design draws it, typing too; it grows only as the text wraps.
             TextField(prompt, text: $draft.sendingOnReturn(send), prompt: Text(prompt).foregroundStyle(BQ.fg3), axis: .vertical)
-              .lineLimit(focused || !draft.isEmpty ? 3 ... 12 : 1 ... 12)
+              .lineLimit(1 ... 12)
               .bqFont(17, 22).foregroundStyle(BQ.fg)
               .padding(.vertical, 11)
               .focused($focused).submitLabel(.send)
