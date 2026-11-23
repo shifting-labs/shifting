@@ -116,6 +116,20 @@ const bridge: Bridge = {
       ipcRenderer.removeListener('prs:notification-open', consume);
     };
   },
+  onCompanionOpenTask: callback => {
+    let active = true;
+    const consume = () => {
+      void ipcInvoke('companion:open-task:pending')
+        .then((task: { workspaceId: string; taskId: string } | null) => { if (active && task !== null) callback(task); })
+        .catch(() => {});
+    };
+    ipcRenderer.on('companion:open-task', consume);
+    consume();
+    return () => {
+      active = false;
+      ipcRenderer.removeListener('companion:open-task', consume);
+    };
+  },
   syncPrs: invoke('prs:sync'),
   onPullRequestsSynced: callback => subscribe('pull-requests:synced', () => callback()),
   fetchPullRequestDetailByRef: invoke('prs:detail:by-ref'),

@@ -42,6 +42,7 @@ import com.bytequay.app.companion.CompanionRequestContract.AssistantContext;
 import com.bytequay.app.companion.CompanionRequestContract.AssistantMessage;
 import com.bytequay.app.companion.CompanionRequestContract.ContinueTask;
 import com.bytequay.app.companion.CompanionRequestContract.HomeAction;
+import com.bytequay.app.companion.CompanionRequestContract.OpenTask;
 import com.bytequay.app.companion.CompanionRequestContract.Operation;
 import com.bytequay.app.companion.CompanionRequestContract.QuestionAnswer;
 import com.bytequay.app.companion.CompanionRequestContract.ReplyTarget;
@@ -427,6 +428,25 @@ class TestCompanionCommandExecutor
         assertThat(command.getValue().idempotencyKey()).isEqualTo("companion:" + ID);
         assertThat(command.getValue().useTrustedTaskCreationReadiness()).isFalse();
         verify(turns, never()).continueDevelopment(any(), anyLong(), any());
+    }
+
+    @Test
+    void openTaskAcceptsATaskOfItsWorkspaceForTheDesktopToShow()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        AgentTask task = task();
+        when(tasks.find(task.id())).thenReturn(Optional.of(task));
+        Request open = request(new OpenTask("workspace", task.id().toString()));
+        test.service.accept(CompanionRequestsFixture.signed(open));
+
+        CompanionRequest.Result result = executor(test).execute(open, test.rows.get(ID)).result();
+
+        assertThat(result.kind()).isEqualTo("openTask");
+        assertThat(result.id()).isEqualTo(task.id().toString());
+        assertThat(result.workspaceId()).contains("workspace");
+        Request elsewhere = request(new OpenTask("other", task.id().toString()));
+        assertThatThrownBy(() -> executor(test).execute(elsewhere, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class);
     }
 
     @Test

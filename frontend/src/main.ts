@@ -169,6 +169,7 @@ let prNotificationGeneration = 0;
 let prMonitorMutations = 0;
 let nativePrNotificationsDisabled = false;
 let pendingPrNotification: { repo: string; number: number; workspaceId?: string; accountId?: number } | null = null;
+let pendingCompanionTask: { workspaceId: string; taskId: string } | null = null;
 let sentAttention: SentAttention = new Map();
 let polledAttention: { etag: string | null; prs: PullRequestDto[] } | null = null;
 const showingPrNotifications = new Map<number, Notification>();
@@ -679,6 +680,15 @@ const companion = new CompanionHost({
   // Read once per launch: the model doesn't change while ByteQuay runs.
   mac: () => macFacts ??= new Promise(resolve => execFile('/usr/sbin/system_profiler', ['SPHardwareDataType', '-json'], { timeout: 10_000 },
     (_failure, report) => resolve({ model: hardwareModel(String(report ?? '')), version: app.getVersion() }))),
+  openTask: (workspaceId, taskId) => {
+    pendingCompanionTask = { workspaceId, taskId };
+    void ensureWindow().then(() => {
+      app.focus({ steal: true });
+      mainWindow?.show();
+      mainWindow?.focus();
+      mainWindow?.webContents.send('companion:open-task');
+    }).catch(error => console.warn('Unable to open the task the iPhone asked for', error));
+  },
 });
 const pairingApproval = new PairingApprovalPrompt(async () => {
   await ensureWindow();
@@ -1895,6 +1905,11 @@ function registerIpc(): void {
       prMonitorMutations--;
       void pollPrNotifications();
     }
+  });
+  ipcMain.handle('companion:open-task:pending', () => {
+    const task = pendingCompanionTask;
+    pendingCompanionTask = null;
+    return task;
   });
   ipcMain.handle('prs:notification:pending', () => {
     const reference = pendingPrNotification;

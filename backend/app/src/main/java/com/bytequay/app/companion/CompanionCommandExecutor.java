@@ -41,6 +41,7 @@ import com.bytequay.app.companion.CompanionRequestContract.AssistantMessage;
 import com.bytequay.app.companion.CompanionRequestContract.ContinueTask;
 import com.bytequay.app.companion.CompanionRequestContract.ExecutionTarget;
 import com.bytequay.app.companion.CompanionRequestContract.HomeAction;
+import com.bytequay.app.companion.CompanionRequestContract.OpenTask;
 import com.bytequay.app.companion.CompanionRequestContract.PullRequestTarget;
 import com.bytequay.app.companion.CompanionRequestContract.QuestionAnswer;
 import com.bytequay.app.companion.CompanionRequestContract.ReplyTarget;
@@ -180,6 +181,13 @@ public class CompanionCommandExecutor
             case HomeAction action -> {
                 authorizePairing(request, accepted);
                 yield home.run(action, key, () -> authorize(request, accepted), words -> continueTask(request, accepted, words, key));
+            }
+            case OpenTask open -> {
+                checked(() -> catalog.watchedWorkspace(open.workspaceId()), "This workspace is no longer available");
+                AgentTask task = checked(() -> tasks.find(TaskId.valueOf(open.taskId())).orElseThrow(), "That task is no longer available");
+                require(task.workspaceId().filter(open.workspaceId()::equals).isPresent(), "That task belongs to another workspace");
+                authorize(request, accepted);
+                yield done("Opened on the Mac", "openTask", open.taskId(), Optional.of(open.workspaceId()));
             }
             case ShareSignIn share -> {
                 authorize(request, accepted);
@@ -445,6 +453,10 @@ public class CompanionCommandExecutor
             case ReplyToDecision value -> requireSource(CompanionSourceDeletion.Kind.TASK, value.taskId(), observedAt);
             // A Home card is read again from the Mac's current data, so a deleted source has no card to act on.
             case HomeAction ignored -> {}
+            case OpenTask value -> {
+                requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.workspaceId(), observedAt);
+                requireSource(CompanionSourceDeletion.Kind.TASK, value.taskId(), observedAt);
+            }
             case ShareSignIn ignored -> {}
         }
     }

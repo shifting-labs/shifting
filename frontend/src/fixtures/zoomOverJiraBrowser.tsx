@@ -87,6 +87,7 @@ function installBridge(overrides: Partial<Bridge> = {}) {
     setPrAttentionHandled: async () => {},
     onPrAttentionUpdated: () => () => {},
     onPrNotificationOpen: () => () => {},
+    onCompanionOpenTask: () => () => {},
     onFindResult: () => () => {},
     onInAppBrowserFind: () => () => {},
     stopFindInPage: async () => {},

@@ -84,6 +84,7 @@ extension OutboxEntry {
     case .replyToDecision: "Decision response"
     case let .homeAction(_, _, _, undo): undo ? "Undo on Home" : "Answer on Home"
     case .shareSignIn: "Use Mac's sign-in"
+    case .openTask: "Open on Mac"
     }
   }
 }

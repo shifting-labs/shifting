@@ -15,7 +15,7 @@ import { createHash } from 'node:crypto';
 import { BackendHttpError } from '../backendHttpError';
 import { companionID, companionName, object, parseClaim, parseIdentity, parseInvitation, parseState, type CompanionState, type CompanionView } from './contracts';
 import { HelperCooldown, HelperFailure, type HelperClient } from './HelperClient';
-import { publishedReceipts, requestReceipts, signedRequests } from './requestTransport';
+import { publishedReceipts, requestReceipts, signedRequests, type RequestReceipt } from './requestTransport';
 import { publishedSources, sameSource, sourceFeed, type SourceRevision } from './sourceTransport';
 import { readProjection, readRequests, readRoute } from './readTransport';
 
@@ -39,6 +39,8 @@ interface Host {
   backend(path: string, body?: object): Promise<unknown>;
   changed(view: CompanionView): void;
   mac(): Promise<MacFacts>;
+  /** Brings a task up on this Mac's screen, as the phone's Open on Mac asked. */
+  openTask(workspaceID: string, taskID: string): void;
 }
 
 export function taskSnapshot(value: unknown): object {
@@ -149,6 +151,7 @@ export class CompanionHost {
   private phoneSeenAt = Number.NEGATIVE_INFINITY;
   private quickPausedUntil = Number.NEGATIVE_INFINITY;
   private checking = false;
+  private readonly opened = new Set<string>();
 
   constructor(private readonly host: Host, private readonly now: () => number = () => performance.now()) {
     this.cooldown = new HelperCooldown(now);
@@ -472,6 +475,7 @@ export class CompanionHost {
     const state = this.activeState(generation);
     if (state === null) return null;
     const receipts = requestReceipts(feed, state);
+    this.openRequested(receipts);
     if (receipts.length > 0) {
       // First to a phone on the link, which shows them at once; that lane is best effort, and iCloud below stays the record.
       try { await this.host.helper.request('linkReceipts', { state, receipts: receipts.slice(0, 32) }); }
@@ -487,6 +491,18 @@ export class CompanionHost {
       if (acknowledgements.length > 0) await this.host.backend('/receipts/ack', { acknowledgements });
     }
     return message;
+  }
+
+  /** An Open on Mac the Mac accepted moments ago opens its task once; the same receipt read again, or after a restart, opens nothing. */
+  private openRequested(receipts: RequestReceipt[]): void {
+    for (const receipt of receipts) {
+      const result = receipt.result;
+      if (result?.kind !== 'openTask' || result.workspaceID === null || receipt.status !== 'completed' || this.opened.has(receipt.requestID)
+        || Date.now() - receipt.updatedAt > 60_000) continue;
+      if (this.opened.size > 64) this.opened.clear();
+      this.opened.add(receipt.requestID);
+      this.host.openTask(result.workspaceID, result.id);
+    }
   }
 
   private async exchangeSources(generation: number): Promise<SourceRevision | null> {

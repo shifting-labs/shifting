@@ -75,6 +75,7 @@ export async function run(): Promise<{ name: string }[]> {
     setPrAttentionHandled: async () => {},
     onPrAttentionUpdated: () => () => {},
     onPrNotificationOpen: callback => { notificationOpens = callback; return () => { notificationOpens = () => {}; }; },
+    onCompanionOpenTask: () => () => {},
     onFindResult: () => () => {},
     stopFindInPage: async () => {},
     listJiraConnections: async () => connections,

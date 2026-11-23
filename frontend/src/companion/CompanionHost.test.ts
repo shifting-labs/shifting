@@ -38,10 +38,11 @@ function fixture() {
   const helper = { available: true, stop: vi.fn(), request: vi.fn(async (_operation: HelperOperation, _payload?: object): Promise<HelperReply> => ({ id, status: 'ok', contentBytes: 0 })) };
   const sourceRequest = vi.fn(async (_payload?: object): Promise<HelperReply> => ({ id, status: 'ok', publishedSources: [] }));
   const transport = { ...helper, request: (operation: HelperOperation, payload?: object) => operation === 'publishSources' ? sourceRequest(payload) : helper.request(operation, payload) };
-  const host = new CompanionHost({ helper: transport, backend, changed: value => { view = value; }, mac: async () => ({ model: 'Mac Studio', version: '0.6.0' }) },
-    () => Date.now());
+  const opened: string[] = [];
+  const host = new CompanionHost({ helper: transport, backend, changed: value => { view = value; }, mac: async () => ({ model: 'Mac Studio', version: '0.6.0' }),
+    openTask: (workspaceID, taskID) => { opened.push(`${workspaceID}/${taskID}`); } }, () => Date.now());
   hosts.push(host);
-  return { host, helper, sourceRequest, backend, calls, view: () => view };
+  return { host, helper, sourceRequest, backend, calls, opened, view: () => view };
 }
 
 it('reads the Mac model from the hardware report and leaves anything else unknown', () => {
@@ -384,6 +385,22 @@ it('does not let hints bypass throttling, disabled access, or shutdown', async (
   host.stop();
   await vi.advanceTimersByTimeAsync(60_000);
   expect(helper.request).toHaveBeenCalledOnce();
+});
+
+it('opens the task a fresh Open on Mac receipt names, once', async () => {
+  const base = commandFixture();
+  const done = { ...receipt, status: 'completed', updatedAt: Date.now(), expiresAt: Date.now() + 600_000, result: { kind: 'openTask', id: 'task-1', workspaceID: 'workspace' } };
+  const stale = { ...done, requestID: '55555555-5555-4555-8555-555555555555', updatedAt: Date.now() - 120_000 };
+  base.backend.mockImplementation(async path => {
+    if (path === '/receipts') return { version: 1, receipts: [done, stale], truncated: false };
+    if (path === '/receipts/ack') return { acknowledged: 1 };
+    if (path === '/sources') return sources;
+    if (path === '/snapshot') return { version: 1, tasks: [], truncated: false, attention: [], attentionTruncated: false };
+    return paired;
+  });
+  await base.host.start();
+  await base.host.start();
+  expect(base.opened).toEqual(['workspace/task-1']);
 });
 
 it('forwards signed commands to the ledger and acknowledges only matching confirmed receipt publication', async () => {

@@ -46,6 +46,7 @@ export async function run(): Promise<{ name: string }[]> {
     setPrAttentionHandled: async () => {},
     onPrAttentionUpdated: () => () => {},
     onPrNotificationOpen: () => () => {},
+    onCompanionOpenTask: () => () => {},
     onFindResult: () => () => {},
     stopFindInPage: async () => {},
     listJiraConnections: async () => [],

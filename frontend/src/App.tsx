@@ -544,6 +544,9 @@ function AppContent() {
       : workspaceAgentTaskRoute(current.id, taskId), mode);
   }, [navigateTo]);
 
+  // The phone's Open on Mac lands on its task, whichever page is open.
+  useEffect(() => window.bridge.onCompanionOpenTask(task => navigateTo(workspaceAgentTaskRoute(task.workspaceId, task.taskId), 'push')), [navigateTo]);
+
   const selectWorkspaceIssue = useCallback((number: number, mode: NavigationMode) => {
     const current = workspaceRef.current;
     if (current) navigateTo(workspaceIssueRoute(current.id, number), mode);

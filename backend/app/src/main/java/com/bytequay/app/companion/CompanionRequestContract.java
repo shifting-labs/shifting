@@ -96,9 +96,10 @@ public final class CompanionRequestContract
             @JsonSubTypes.Type(value = Steer.class, name = "steer"),
             @JsonSubTypes.Type(value = ReplyToDecision.class, name = "replyToDecision"),
             @JsonSubTypes.Type(value = HomeAction.class, name = "homeAction"),
-            @JsonSubTypes.Type(value = ShareSignIn.class, name = "shareSignIn")})
+            @JsonSubTypes.Type(value = ShareSignIn.class, name = "shareSignIn"),
+            @JsonSubTypes.Type(value = OpenTask.class, name = "openTask")})
     public sealed interface Operation
-            permits AssistantMessage, StartTask, StartWorkItem, ContinueTask, StartReview, Stop, Steer, ReplyToDecision, HomeAction, ShareSignIn {}
+            permits AssistantMessage, StartTask, StartWorkItem, ContinueTask, StartReview, Stop, Steer, ReplyToDecision, HomeAction, ShareSignIn, OpenTask {}
 
     public record AssistantMessage(@JsonProperty("conversationID") String conversationId, String text, AssistantContext context)
             implements Operation
@@ -229,6 +230,17 @@ public final class CompanionRequestContract
         {
             CompanionPairingService.publicKey(publicKey);
             checkArgument("GITHUB".equals(provider) || "GITLAB".equals(provider), "Invalid hosting provider");
+        }
+    }
+
+    /** Brings a task up on this Mac's screen; the desktop opens it once the receipt says the Mac accepted the request. */
+    public record OpenTask(@JsonProperty("workspaceID") String workspaceId, @JsonProperty("taskID") String taskId)
+            implements Operation
+    {
+        public OpenTask
+        {
+            identifier(workspaceId);
+            uuid(taskId);
         }
     }
 

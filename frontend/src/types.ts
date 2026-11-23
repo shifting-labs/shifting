@@ -2154,6 +2154,8 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   setPrAttentionPinned: (keys: string[]) => Promise<void>;
   onPrAttentionUpdated: (callback: (update: PrAttentionUpdate) => void) => () => void;
   onPrNotificationOpen: (callback: (reference: { repo: string; number: number; workspaceId?: string; accountId?: number }) => void) => () => void;
+  /** The task an iPhone's Open on Mac asked for, once the Mac accepted it. */
+  onCompanionOpenTask: (callback: (task: { workspaceId: string; taskId: string }) => void) => () => void;
   syncPrs: (workspaceId?: string) => Promise<void>;
   onPullRequestsSynced: (callback: () => void) => () => void;
   fetchPullRequestDetailByRef: (repo: string, number: number, route?: PullRequestRoute) => Promise<PullRequestDetailDto>;

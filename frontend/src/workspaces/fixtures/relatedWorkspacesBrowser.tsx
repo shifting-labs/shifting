@@ -137,6 +137,7 @@ async function navigationScenario() {
     setPrAttentionHandled: async () => {},
     onPrAttentionUpdated: () => () => {},
     onPrNotificationOpen: () => () => {},
+    onCompanionOpenTask: () => () => {},
     onFindResult: () => () => {},
     stopFindInPage: async () => {},
     listJiraConnections: async () => [],

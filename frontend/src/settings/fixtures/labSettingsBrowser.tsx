@@ -47,6 +47,7 @@ export function start(route: string, opened: string[] = [], openLab: () => Promi
     setPrAttentionHandled: async () => {},
     onPrAttentionUpdated: () => () => {},
     onPrNotificationOpen: () => () => {},
+    onCompanionOpenTask: () => () => {},
     onFindResult: () => () => {},
     stopFindInPage: async () => {},
     listJiraConnections: async () => [],

@@ -180,12 +180,14 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
   case homeAction(card: String, option: String, text: String? = nil, undo: Bool = false)
   /// Asks the Mac for its sign-ins on one host, `GITHUB` or `GITLAB`, sealed to this one-time key (base64 X.509 DER); see ``SignIn``.
   case shareSignIn(publicKey: String, provider: String)
+  /// Brings a task up on the Mac's screen.
+  case openTask(workspaceID: String, taskID: String)
 
   private enum CodingKeys: String, CodingKey {
     case kind, conversationID, text, context, workspaceID, prompt, action, target, decisionID, taskID, turnID, sourceDeadline, answer, expectedTaskVersion, workItemID, expectedRevision, source, commits, card, option, undo, publicKey, provider
   }
 
-  private enum Kind: String, Codable { case assistantMessage, startTask, startWorkItem, continueTask, startReview, stop, steer, replyToDecision, homeAction, shareSignIn }
+  private enum Kind: String, Codable { case assistantMessage, startTask, startWorkItem, continueTask, startReview, stop, steer, replyToDecision, homeAction, shareSignIn, openTask }
 
   public init(from decoder: any Decoder) throws {
     let v = try decoder.container(keyedBy: CodingKeys.self)
@@ -215,6 +217,8 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
                              text: v.decodeIfPresent(String.self, forKey: .text), undo: v.decode(Bool.self, forKey: .undo))
     case .shareSignIn:
       self = try .shareSignIn(publicKey: v.decode(String.self, forKey: .publicKey), provider: v.decode(String.self, forKey: .provider))
+    case .openTask:
+      self = try .openTask(workspaceID: v.decode(String.self, forKey: .workspaceID), taskID: v.decode(String.self, forKey: .taskID))
     }
   }
 
@@ -271,6 +275,10 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       try v.encode(Kind.shareSignIn, forKey: .kind)
       try v.encode(publicKey, forKey: .publicKey)
       try v.encode(provider, forKey: .provider)
+    case let .openTask(workspaceID, taskID):
+      try v.encode(Kind.openTask, forKey: .kind)
+      try v.encode(workspaceID, forKey: .workspaceID)
+      try v.encode(taskID, forKey: .taskID)
     }
   }
 
@@ -279,6 +287,8 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
     // A Home answer waits on the phone while its Mac sleeps; the Mac still refuses one its card no longer offers.
     case .assistantMessage, .startTask, .homeAction: 24 * 60 * 60
     case .startWorkItem, .continueTask, .startReview, .stop, .steer, .replyToDecision, .shareSignIn: 5 * 60
+    // Opening a task is only worth it while the user is still looking at it.
+    case .openTask: 60
     }
   }
 
@@ -310,6 +320,9 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
             commits.allSatisfy({ $0.range(of: "^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$", options: .regularExpression) != nil }) else { throw RequestError.invalidField("commits") }
     case let .stop(target):
       try target.validate()
+    case let .openTask(workspaceID, taskID):
+      try validateID(workspaceID, field: "workspaceID")
+      guard let id = UUID(uuidString: taskID), id.uuidString.caseInsensitiveCompare(taskID) == .orderedSame else { throw RequestError.invalidField("taskID") }
     case let .steer(target, text):
       try target.validate()
       try validateText(text, field: "text")

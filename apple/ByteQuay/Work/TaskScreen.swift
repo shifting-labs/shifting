@@ -195,6 +195,11 @@ struct TaskScreen: View {
 
   private func more(_ task: TaskSummary, page: TaskPage, mac: MacBadge) {
     var actions: [Overlays.Action] = []
+    if let workspace = task.workspaceID {
+      actions.append(.init(title: String(localized: "Open on Mac"), icon: "monitor") {
+        Task { await CardSender(store: store, sync: sync, overlays: overlays).send(.openTask(workspaceID: workspace, taskID: task.id), to: task.macID) }
+      })
+    }
     if page.running, let turn = page.detail?.currentTurn {
       actions.append(.init(title: String(localized: "Stop"), destructive: true, icon: "circle-stop") {
         Task { await CardSender(store: store, sync: sync, overlays: overlays).send(.stop(target: .task(taskID: task.id, turnID: turn.turnID)), to: task.macID) }
