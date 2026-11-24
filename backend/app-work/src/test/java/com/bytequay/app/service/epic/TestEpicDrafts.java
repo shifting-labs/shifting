@@ -52,7 +52,9 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -82,6 +84,15 @@ class TestEpicDrafts
                 .thenReturn(new AgentModelSetting(AgentModelType.DEVELOPMENT, true, LANE.value(), "Codex", "model", "Model", Optional.empty()));
         when(lanes.status(eq(LANE), any())).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.READY, Optional.empty(), "Ready", AgentCapabilities.none()));
         when(workspaces.findById("workspace")).thenReturn(Optional.of(WORKSPACE));
+    }
+
+    @Test
+    void anAccountKeptToAnotherRepositoryNeverDrafts()
+    {
+        doThrow(new IllegalArgumentException("This account belongs to another repository")).when(models).validateWorkspaceAccess(LANE.value(), Optional.of("workspace"));
+
+        assertThatThrownBy(() -> drafts.answer("workspace", ImmutableList.of(ASK))).hasMessage("This account belongs to another repository");
+        verify(helper, never()).answer(any(), anyString(), anyString(), anyString(), any(Duration.class), anyString());
     }
 
     @Test

@@ -42,6 +42,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -65,6 +66,19 @@ class TestEpicNextWork
         when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.of("workspace")))
                 .thenReturn(new AgentModelSetting(AgentModelType.DEVELOPMENT, true, LANE.value(), "Codex", "model", "Model", Optional.empty()));
         when(lanes.status(eq(LANE), any())).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.READY, Optional.empty(), "Ready", AgentCapabilities.none()));
+    }
+
+    @Test
+    void anAccountKeptToAnotherRepositoryFallsBackToTheFirstReadyWork()
+    {
+        when(work.list("workspace")).thenReturn(ImmutableList.of(merged,
+                work("first", "epic", WorkItem.State.PLANNED, ImmutableList.of()),
+                work("second", "epic", WorkItem.State.PLANNED, ImmutableList.of())));
+        doThrow(new IllegalArgumentException("This account belongs to another repository")).when(models).validateWorkspaceAccess(LANE.value(), Optional.of("workspace"));
+
+        next.merged(merged, "#31550");
+        assertThat(next.find("task")).map(EpicNextWork.Pick::itemId).contains("first");
+        verify(helper, never()).answer(any(), anyString(), anyString(), anyString(), any(Duration.class), anyString());
     }
 
     @Test
