@@ -324,7 +324,6 @@ public class RelatedWorkspaceWork
             catch (JsonProcessingException failure) {
                 throw new IllegalStateException("Cannot save linked work", failure);
             }
-            return null;
         });
     }
 
