@@ -196,6 +196,12 @@ final class GitHubApiSupport
         return Optional.ofNullable(nodes).stream().flatMap(List::stream).filter(Objects::nonNull).collect(toImmutableList());
     }
 
+    /** Text GitHub sends blank where it has none. */
+    static Optional<String> nonBlank(Optional<String> text)
+    {
+        return text.filter(value -> !value.isBlank());
+    }
+
     /** GitHub answered with no body where one was required. */
     static <T> T requireBody(T body, String message)
     {

@@ -359,6 +359,29 @@ class TestGitHubNotificationClient
                 Optional.of("https://api.github.com/repos/another/repo/pulls/comments/123")))).isEmpty();
     }
 
+    @Test
+    void readsACommentWithoutItsOptionalFields()
+    {
+        GitHubNotificationRef notification = new GitHubNotificationRef("1", PullRequestRef.of("owner", "repo", 1), true, "Title", "comment", START,
+                Optional.of("https://api.github.com/repos/owner/repo/issues/comments/123"));
+        server.expect(requestTo("https://api.github.test/repos/owner/repo/issues/comments/123")).andRespond(withSuccess("""
+                {"created_at":"2026-09-28T00:00:00Z","user":{"login":" "},"path":""}
+                """, MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://api.github.test/repos/owner/repo/issues/comments/123")).andRespond(withSuccess("""
+                {"updated_at":"","created_at":"2026-09-28T00:00:00Z"}
+                """, MediaType.APPLICATION_JSON));
+
+        var activity = client.activity("pat", notification).orElseThrow();
+
+        assertThat(activity.actor()).isEmpty();
+        assertThat(activity.timestamp()).isEqualTo(Instant.parse("2026-09-28T00:00:00Z"));
+        assertThat(activity.excerpt()).isEmpty();
+        assertThat(activity.path()).isEmpty();
+        assertThat(activity.line()).isEmpty();
+        // A blank update time is no time at all, even beside a creation time.
+        assertThat(client.activity("pat", notification)).isEmpty();
+    }
+
     private static String thread(int number, boolean pullRequest, boolean unread, Instant updated)
     {
         return """

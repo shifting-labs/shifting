@@ -16,6 +16,7 @@ package com.bytequay.app.repository.github;
 import com.bytequay.core.domain.PrActivitySummary;
 import com.bytequay.core.domain.PullRequestRef;
 import com.bytequay.core.store.AppSettingsStore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -45,7 +46,9 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
+import static com.bytequay.app.repository.github.GitHubApiSupport.LENIENT_JSON;
 import static com.bytequay.app.repository.github.GitHubApiSupport.get;
+import static com.bytequay.app.repository.github.GitHubApiSupport.nonBlank;
 import static com.bytequay.app.repository.github.GitHubApiSupport.requireBody;
 import static com.bytequay.app.repository.github.GitHubApiSupport.translating;
 import static com.bytequay.app.repository.github.GitHubRateLimitException.describe;
@@ -121,8 +124,9 @@ public class GitHubNotificationClient
                     throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Invalid GitHub notifications");
                 }
                 boolean reachedCheckpoint = false;
-                for (JsonNode row : body) {
-                    if (Instant.parse(row.path("updated_at").asText()).isBefore(cutoff)) {
+                for (JsonNode node : body) {
+                    NotificationRow row = LENIENT_JSON.convertValue(node, NotificationRow.class);
+                    if (row.updatedAt().isBefore(cutoff)) {
                         reachedCheckpoint = true;
                         continue;
                     }
@@ -222,14 +226,13 @@ public class GitHubNotificationClient
                 || !path.substring(prefix.length()).matches("(?:issues|pulls)/comments/[0-9]+")) {
             return Optional.empty();
         }
-        JsonNode comment = requireBody(translating(() -> get(client, token, path).retrieve().body(JsonNode.class)), "Missing GitHub comment");
-        String date = comment.path("updated_at").asText(comment.path("created_at").asText());
+        Comment comment = requireBody(translating(() -> get(client, token, path).retrieve().body(Comment.class)), "Missing GitHub comment");
+        String date = comment.updatedAt().or(comment::createdAt).orElse("");
         if (date.isBlank()) {
             return Optional.empty();
         }
-        return Optional.of(new PrActivitySummary("commented", text(comment.path("user"), "login"), Instant.parse(date), Optional.empty(),
-                Optional.empty(), Optional.empty(), PrActivitySummary.excerpt(comment.path("body").asText()), text(comment, "path"),
-                comment.path("line").canConvertToInt() ? OptionalInt.of(comment.path("line").intValue()) : OptionalInt.empty()));
+        return Optional.of(new PrActivitySummary("commented", nonBlank(comment.user().map(GitHubUser::login)), Instant.parse(date), Optional.empty(),
+                Optional.empty(), Optional.empty(), PrActivitySummary.excerpt(comment.body().orElse("")), nonBlank(comment.path()), comment.line()));
     }
 
     private State state(String account)
@@ -269,24 +272,37 @@ public class GitHubNotificationClient
         }
     }
 
-    private static Optional<GitHubNotificationRef> parse(JsonNode row)
+    private static Optional<GitHubNotificationRef> parse(NotificationRow row)
     {
-        String type = row.path("subject").path("type").asText();
+        String type = row.subject().flatMap(Subject::type).orElse("");
         if (!ImmutableSet.of("PullRequest", "Issue").contains(type)) {
             return Optional.empty();
         }
-        String repository = row.path("repository").path("full_name").asText();
-        String url = row.path("subject").path("url").asText();
+        Subject subject = row.subject().orElseThrow();
+        String repository = row.repository().flatMap(Repository::fullName).orElse("");
+        String url = subject.url().orElse("");
         String number = url.substring(url.lastIndexOf('/') + 1);
         return PullRequestRef.parse(repository + "#" + number).map(ref -> new GitHubNotificationRef(
-                row.path("id").asText(), ref, "PullRequest".equals(type), row.path("subject").path("title").asText(),
-                row.path("reason").asText(), Instant.parse(row.path("updated_at").asText()), text(row.path("subject"), "latest_comment_url")));
+                row.id().orElse(""), ref, "PullRequest".equals(type), subject.title().orElse(""),
+                row.reason().orElse(""), row.updatedAt(), nonBlank(subject.latestCommentUrl())));
     }
 
-    private static Optional<String> text(JsonNode node, String field)
+    /** An inbox thread as GitHub lists it; one without its update time cannot be placed against the checkpoint. */
+    private record NotificationRow(Optional<String> id, Optional<String> reason, @JsonProperty("updated_at") Instant updatedAt, Optional<Repository> repository,
+            Optional<Subject> subject)
     {
-        return Optional.ofNullable(node.path(field).textValue()).filter(value -> !value.isBlank());
+        private NotificationRow
+        {
+            requireNonNull(updatedAt, "updatedAt is null");
+        }
     }
+
+    private record Repository(@JsonProperty("full_name") Optional<String> fullName) {}
+
+    private record Subject(Optional<String> type, Optional<String> title, Optional<String> url, @JsonProperty("latest_comment_url") Optional<String> latestCommentUrl) {}
+
+    private record Comment(@JsonProperty("updated_at") Optional<String> updatedAt, @JsonProperty("created_at") Optional<String> createdAt, Optional<GitHubUser> user,
+            Optional<String> body, Optional<String> path, OptionalInt line) {}
 
     private record State(Optional<Instant> completedAt, Optional<String> lastModified, List<GitHubNotificationRef> threads)
     {
