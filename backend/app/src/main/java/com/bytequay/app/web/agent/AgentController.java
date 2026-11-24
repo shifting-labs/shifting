@@ -376,7 +376,7 @@ public class AgentController
         String correlationId = UUID.randomUUID().toString();
         log.info("Deleting task {} with branch {} (correlation {})", id, task.taskWorktree().map(TaskWorktree::generatedBranch).orElse("none"), correlationId);
         if (task.developmentContinuationUnfinished()) {
-            stopTaskRuntime(task, turnService.stopImpact(id).generation());
+            startupRecovery.stopRuntime(task, turnService.stopImpact(id).generation());
         }
         startupRecovery.deleteAfterVerifiedStop(id, () -> {
             ci.deleteDevelopment(id);
@@ -871,20 +871,12 @@ public class AgentController
         checkText(request.generation(), "generation");
         TaskId id = TaskId.valueOf(taskId);
         AgentTask task = lifecycleTask(workspaceId, id);
-        return taskResponse(stopTaskRuntime(task, request.generation()));
+        return taskResponse(startupRecovery.stopRuntime(task, request.generation()));
     }
 
     private AgentTask lifecycleTask(String workspaceId, TaskId id)
     {
         return taskService.get(id).interactive() ? taskService.getInteractive(workspaceId, id) : contextBuilds.task(workspaceId, id.toString());
-    }
-
-    private AgentTask stopTaskRuntime(AgentTask task, String generation)
-    {
-        return task.worktreeMutationClaim()
-                .filter(claim -> claim.kind() == WorktreeMutationClaim.Kind.RECOVERY)
-                .map(claim -> startupRecovery.stopRecoveredRuntime(task.id(), generation))
-                .orElseGet(() -> turnService.stopRuntime(task.id(), generation));
     }
 
     @PostMapping("/tasks/{taskId}/cleanup")

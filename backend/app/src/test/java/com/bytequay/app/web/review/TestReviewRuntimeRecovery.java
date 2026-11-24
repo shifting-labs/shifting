@@ -125,7 +125,7 @@ class TestReviewRuntimeRecovery
     private final AgentProcessLaunchStore launchStore = mock(AgentProcessLaunchStore.class);
     private final AgentStartupRecovery recovery = new AgentStartupRecovery(
             mock(AgentEventOutboxStore.class), mock(AgentEventService.class), maintenance(), supervisor,
-            new AgentServingGate(), launchStore, taskStore, turnStore, mock(AgentTurnService.class), mock(LaneAgents.class));
+            new AgentServingGate(), launchStore, taskStore, turnStore, turns, mock(LaneAgents.class));
     private final MemoryService memories = mock(MemoryService.class);
     private final ReviewPublicationService publications = mock(ReviewPublicationService.class);
     private final PullRequestService pullRequests = mock(PullRequestService.class);

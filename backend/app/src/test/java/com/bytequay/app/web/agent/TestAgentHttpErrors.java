@@ -133,7 +133,7 @@ class TestAgentHttpErrors
     {
         taskService = mock(AgentTaskService.class);
         turnService = mock(AgentTurnService.class);
-        startupRecovery = startupRecovery();
+        startupRecovery = startupRecovery(turnService);
         lanes = mock(LaneAgents.class);
         workspaces = mock(WorkspaceRepositoryService.class);
         git = mock(GitCommandRunner.class);
@@ -459,7 +459,7 @@ class TestAgentHttpErrors
                 AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), Instant.EPOCH).withDevelopmentContinuation(true, Instant.EPOCH);
     }
 
-    private static AgentStartupRecovery startupRecovery()
+    private static AgentStartupRecovery startupRecovery(AgentTurnService turns)
     {
         AgentTaskStore taskStore = mock(AgentTaskStore.class, CALLS_REAL_METHODS);
         AgentTurnStore turnStore = mock(AgentTurnStore.class);
@@ -485,6 +485,6 @@ class TestAgentHttpErrors
                 new AgentServingGate(),
                 mock(AgentProcessLaunchStore.class),
                 taskStore,
-                turnStore, mock(AgentTurnService.class), mock(LaneAgents.class));
+                turnStore, turns, mock(LaneAgents.class));
     }
 }

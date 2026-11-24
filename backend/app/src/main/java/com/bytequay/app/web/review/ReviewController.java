@@ -198,12 +198,7 @@ public class ReviewController
     {
         checkText(request.generation(), "generation");
         AgentTask task = reviews.task(reviewId);
-        if (task.worktreeMutationClaim().filter(claim -> claim.kind() == WorktreeMutationClaim.Kind.RECOVERY).isPresent()) {
-            startupRecovery.stopRecoveredRuntime(task.id(), request.generation());
-        }
-        else {
-            turns.stopRuntime(task.id(), request.generation());
-        }
+        startupRecovery.stopRuntime(task, request.generation());
         return ReviewHttpModels.review(reviews.get(reviewId));
     }
 

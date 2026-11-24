@@ -147,6 +147,14 @@ public final class AgentStartupRecovery
      * @param generation task generation returned by the stop-impact endpoint
      * @return task after its recovery claim is released
      */
+    /** Stops a task's provider runtime: through {@link #stopRecoveredRuntime} while startup holds its recovery claim, else through the turn service. */
+    public AgentTask stopRuntime(AgentTask task, String generation)
+    {
+        return task.worktreeMutationClaim().filter(claim -> claim.kind() == WorktreeMutationClaim.Kind.RECOVERY).isPresent()
+                ? stopRecoveredRuntime(task.id(), generation)
+                : turns.stopRuntime(task.id(), generation);
+    }
+
     public AgentTask stopRecoveredRuntime(TaskId taskId, String generation)
     {
         requireNonNull(taskId, "taskId is null");
