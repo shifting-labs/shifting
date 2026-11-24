@@ -108,6 +108,11 @@ import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 
 import static com.bytequay.app.agent.runtime.WorkflowAgentTasks.requireReady;
+import static com.bytequay.app.ci.CiPullRequestScope.matchesPullRequestScope;
+import static com.bytequay.app.ci.CiPullRequestScope.requireExpectedPullRequest;
+import static com.bytequay.app.ci.CiPullRequestScope.requireStartWorkspace;
+import static com.bytequay.app.ci.CiPullRequestScope.validatePullRequest;
+import static com.bytequay.app.ci.CiPullRequestScope.validateStartWorkspace;
 import static com.bytequay.app.utils.Locks.withLock;
 import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Ascii.truncate;
@@ -1536,15 +1541,6 @@ public class CiAutofixService
         return Optional.empty();
     }
 
-    private static boolean matchesPullRequestScope(CiAutofixRun run, CiHeadSnapshot snapshot)
-    {
-        return snapshot.pullRequest().equals(run.scope().pullRequest())
-                && snapshot.headRepository().fullName().equalsIgnoreCase(run.scope().headRepository().fullName())
-                && snapshot.author().equalsIgnoreCase(run.scope().author())
-                && snapshot.headRef().equals(run.scope().headRef())
-                && snapshot.baseRef().equals(run.scope().baseRef());
-    }
-
     private static String completionSummary(CiAutofixRun run, TaskCompletion completion)
     {
         var metrics = completion.summary().metrics();
@@ -1623,13 +1619,6 @@ public class CiAutofixService
         checkText(command.idempotencyKey(), "idempotencyKey", 200);
     }
 
-    private static void requireStartWorkspace(CiAutofixRun run, String workspaceId)
-    {
-        if (!run.scope().workspaceId().equals(workspaceId)) {
-            throw new CiAutofixConflictException("CI Autofix idempotency key belongs to another workspace");
-        }
-    }
-
     private void requireStartOwnership(CiAutofixRun run, Optional<DevelopmentStart> development)
     {
         if (!run.scope().parentTaskId().equals(development.map(value -> value.parentTaskId().toString()))) {
@@ -1643,50 +1632,11 @@ public class CiAutofixService
         });
     }
 
-    private static void requireExpectedPullRequest(CiHeadSnapshot snapshot, PullRequestIdentity expected)
-    {
-        checkArgument(snapshot.pullRequest().equals(expected.pullRequest())
-                        && snapshot.pullRequest().repoFullName().equalsIgnoreCase(expected.baseRepository().fullName())
-                        && snapshot.headRepository().fullName().equalsIgnoreCase(expected.headRepository().fullName())
-                        && snapshot.headRef().equals(expected.headBranch()) && snapshot.headSha().equals(expected.headSha())
-                        && snapshot.baseRef().equals(expected.baseBranch()) && snapshot.baseSha().equals(expected.baseSha()),
-                "The published pull request changed before CI attachment");
-    }
-
-    private static void requireExpectedPullRequest(CiAutofixRun run, PullRequestIdentity expected)
-    {
-        checkArgument(run.scope().pullRequest().equals(expected.pullRequest())
-                        && run.scope().pullRequest().repoFullName().equalsIgnoreCase(expected.baseRepository().fullName())
-                        && run.scope().headRepository().fullName().equalsIgnoreCase(expected.headRepository().fullName())
-                        && run.scope().headRef().equals(expected.headBranch())
-                        && run.scope().baseRef().equals(expected.baseBranch())
-                        && run.taskStartCommit().equals(expected.headSha()),
-                "CI Autofix start belongs to another published revision");
-    }
-
     private static void validateMessageCommand(SendCiAutofixMessageCommand command)
     {
         requireNonNull(command, "command is null");
         checkText(command.message(), "message", MAXIMUM_MESSAGE_CHARACTERS);
         checkText(command.idempotencyKey(), "idempotencyKey", 200);
-    }
-
-    private static void validatePullRequest(CiHeadSnapshot snapshot, PullRequestRef expectedPullRequest, String currentUser)
-    {
-        checkArgument(snapshot.pullRequest().equals(expectedPullRequest), "The hosting server returned another pull request");
-        checkArgument(snapshot.open(), "Pull request is not open");
-        checkArgument(snapshot.author().equalsIgnoreCase(currentUser), "CI Autofix is available only to the pull request author");
-    }
-
-    private static void validateStartWorkspace(WorkspaceRepositoryContext workspace, CiHeadSnapshot snapshot)
-    {
-        PullRequestRef pullRequest = snapshot.pullRequest();
-        checkArgument(workspace.monitoredRepository().owner().equalsIgnoreCase(pullRequest.owner())
-                        && workspace.monitoredRepository().repo().equalsIgnoreCase(pullRequest.repo()),
-                "Workspace repository does not match the pull request");
-        checkArgument(snapshot.headRepository().fullName().equalsIgnoreCase(pullRequest.repoFullName())
-                        || snapshot.headRepository().fullName().equalsIgnoreCase(workspace.selectedRepository().fullName()),
-                "Pull request fork does not match the workspace's selected repository");
     }
 
     private static String terminalSummary(String prefix, AgentTurn turn)
