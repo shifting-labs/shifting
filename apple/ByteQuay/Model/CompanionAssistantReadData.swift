@@ -272,6 +272,8 @@ struct HomePick: Decodable, Hashable, Sendable {
   let title: String
   let why: String
   let primary: HomeOption
+  /// Less like this is offered; not on a pick someone waits on.
+  let less: Bool
   let thread: String?
 
   func validate() throws {

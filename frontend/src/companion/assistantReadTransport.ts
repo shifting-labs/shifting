@@ -105,7 +105,7 @@ const card = fields({ id, kind: oneOf('question', 'approval', 'mention', 'reply'
   options: list(option, 3), dismiss: option, context: list(text(1000), 6), asked: nullable(text(200)), draft: nullable(text(4000)), reviewID: nullable(id),
   findings: list(finding, 10), thread: nullable(id) });
 const pick = fields({ id, reason: oneOf('asked', 'unfinished', 'focus', 'explore'), upNext: flag, subject, links, size: nullable(oneOf('S', 'M', 'L', 'XL')),
-  since: nullable(time), title: text(2000), why: text(600), primary: option, thread: nullable(id) });
+  since: nullable(time), title: text(2000), why: text(600), primary: option, less: flag, thread: nullable(id) });
 const row = fields({ id, taskID, workspaceID: id, title: text(2000), step: nullable(text(300)), startedAt: time, stuck: nullable(fields({ since: time, action: nullable(option) })),
   links });
 const dayLine = fields({ kind: oneOf('shipped', 'unblocked', 'learned', 'closed', 'tomorrow'), text: text(300), key: nullable(text(512)) });

@@ -28,7 +28,7 @@ const card = { id: `decision:${taskID}`, kind: 'approval', subject, links: [tick
   command: './mvnw test -pl :catalog', facts: [{ icon: 'globe', text: 'network access', tone: 'warn', mono: false }], options: [option], dismiss, context: [],
   asked: 'Claude · your task', draft: null, reviewID: null, findings: [], thread: null };
 const pick = { id: 'pick:pr:owner/repo#44', reason: 'asked', upNext: false, subject, links: [], size: 'M', since: 1, title: 'Retry storage reads', why: 'riley pushed fixes',
-  primary: { ...option, id: 'review', label: 'Re-review', done: 'Re-review started' }, thread: taskID };
+  primary: { ...option, id: 'review', label: 'Re-review', done: 'Re-review started' }, less: true, thread: taskID };
 const home = { version: 2, generatedAt: 2, day: '2026-01-02', cards: [card, { ...card, id: 'result:review', kind: 'review', reviewID: 'review', findings: [finding] }],
   picks: [pick], done: 1, tomorrow: 1,
   yourDay: { id: 'day:2026-01-02', day: '2026-01-02', verdict: '1 finished.', finished: [{ kind: 'shipped', text: 'Merged Cache manifest lists', key: 'owner/repo#36' }],
@@ -68,7 +68,7 @@ it('rejects excessive cards, unknown kinds and tones, unsafe option ids and over
     { cards: [{ ...card, verdict: 'x'.repeat(401) }] }, { cards: [{ ...card, subject: { ...subject, state: 'stale' } }] },
     { cards: [{ ...card, subject: { ...subject, title: 'x'.repeat(401) } }] }, { cards: [{ ...card, subject: { ...subject, title: undefined } }] },
     { cards: [{ ...card, taskID: 'not-a-task' }] }, { cards: [{ ...card, kind: 'rereview' }] }, { cards: [{ ...card, links: Array(7).fill(subject) }] },
-    { cards: [{ ...card, findings: Array(11).fill(finding) }] }, { picks: [{ ...pick, reason: 'guess' }] }, { picks: [{ ...pick, size: 'XXL' }] },
+    { cards: [{ ...card, findings: Array(11).fill(finding) }] }, { picks: [{ ...pick, reason: 'guess' }] }, { picks: [{ ...pick, size: 'XXL' }] }, { picks: [{ ...pick, less: 'yes' }] },
     { decisions: [{ ...home.decisions[0], where: 'cloud' }] }, { decisions: Array(41).fill(home.decisions[0]) },
     { day: 'yesterday' }, { version: 1 }]) {
     expect(() => readProjection({ kind: 'assistantHome' }, { ...home, ...patch })).toThrow();

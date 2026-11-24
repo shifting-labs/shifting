@@ -270,10 +270,10 @@ struct QueueCard: View {
     if let pick {
       let less = HomeOption(id: "less", label: String(localized: "Less like this"), done: String(localized: "Fewer picks like this"), confirm: nil, opens: false)
       let tomorrow = HomeOption(id: "tomorrow", label: String(localized: "Tomorrow"), done: String(localized: "Tomorrow"), confirm: nil, opens: false)
-      return [
-        FooterButton.Model(control: "bless", label: nil, icon: "thumbs-down", aria: less.label, kind: .icon) {
-          start(less, control: "bless", present: String(localized: "Setting aside · fewer like this"))
-        },
+      // The Mac offers Less like this only where it can learn from it.
+      return (pick.less ? [FooterButton.Model(control: "bless", label: nil, icon: "thumbs-down", aria: less.label, kind: .icon) {
+        start(less, control: "bless", present: String(localized: "Setting aside · fewer like this"))
+      }] : []) + [
         FooterButton.Model(control: "btomorrow", label: tomorrow.label, icon: nil, aria: tomorrow.label, kind: .secondary) {
           start(tomorrow, control: "btomorrow", present: String(localized: "Setting aside"))
         },

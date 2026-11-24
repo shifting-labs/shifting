@@ -202,7 +202,7 @@ enum SampleHome {
                            primary: JSON, upNext: Bool = false, now: Date) -> JSON
   {
     ["id": "pick:\(id)", "reason": reason, "upNext": upNext, "subject": subject, "links": links, "size": size, "since": SampleData.ms(now.addingTimeInterval(-wait)),
-     "title": title, "why": why, "primary": primary, "thread": NSNull()]
+     "title": title, "why": why, "primary": primary, "less": true, "thread": NSNull()]
   }
 
   static func picks(now: Date, long: Bool = false) -> [(key: String, pick: [String: Any])] {
