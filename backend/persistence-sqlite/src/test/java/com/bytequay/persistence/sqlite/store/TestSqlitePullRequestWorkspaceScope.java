@@ -266,13 +266,13 @@ class TestSqlitePullRequestWorkspaceScope
         Instant older = Instant.parse("2026-08-10T00:00:00Z");
         Instant newer = Instant.parse("2026-08-12T00:00:00Z");
         saveRepositoryPage(ImmutableList.of(
-                merged(11L, 11, "Fix the parquet reader", older),
+                merged(11L, 11, "Fix the csv reader", older),
                 merged(12L, 12, "Retry S3 reads", newer),
                 pullRequest(13L, "owner/project", 13)));
         long project = identities.findRepository(HostingServer.GITHUB_COM, "owner/project").orElseThrow().id();
 
         assertThat(store.findMergedRepositoryPullRequests(project, "", 50)).extracting(PullRequest::number).containsExactly(12, 11);
-        assertThat(store.findMergedRepositoryPullRequests(project, "parquet", 50)).extracting(PullRequest::number).containsExactly(11);
+        assertThat(store.findMergedRepositoryPullRequests(project, "csv", 50)).extracting(PullRequest::number).containsExactly(11);
         assertThat(store.findMergedRepositoryPullRequests(project, "#12", 50)).extracting(PullRequest::number).containsExactly(12);
         assertThat(store.findMergedRepositoryPullRequests(project, "13", 50)).isEmpty();
         assertThat(store.findMergedRepositoryPullRequests(project, "", 1)).extracting(PullRequest::number).containsExactly(12);

@@ -274,7 +274,7 @@ class TestSqliteAssistantStore
         entities.clear();
 
         assertThat(store.items(CONVERSATION).getLast()).isEqualTo(list);
-        AssistantItem draft = AssistantItem.draft(CONVERSATION, AT, "Iceberg snapshot metadata", new AssistantDraft("ws1", "owner/repository", "Track the snapshot work.", "w9"));
+        AssistantItem draft = AssistantItem.draft(CONVERSATION, AT, "Warehouse snapshot metadata", new AssistantDraft("ws1", "owner/repository", "Track the snapshot work.", "w9"));
         store.add(draft);
         entities.flush();
         entities.clear();

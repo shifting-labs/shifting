@@ -78,7 +78,7 @@ class TestSqliteSettingsStores
                 "ws-identity",
                 "oss",
                 "https://github.com/owner/repository.git",
-                Optional.of(166_515_022L),
+                Optional.of(101L),
                 Optional.of(RepoRef.of("owner", "repository")));
 
         remoteSources.save(identified);
@@ -87,9 +87,9 @@ class TestSqliteSettingsStores
         RemoteSource updated = new RemoteSource(
                 "ws-identity",
                 "oss",
-                "https://github.com/apache/iceberg.git",
-                Optional.of(172_455_077L),
-                Optional.of(RepoRef.of("apache", "iceberg")));
+                "https://github.com/upstream/project.git",
+                Optional.of(202L),
+                Optional.of(RepoRef.of("upstream", "project")));
         remoteSources.save(updated);
         assertThat(remoteSources.findByWorkspace("ws-identity")).containsExactly(updated);
 

@@ -168,7 +168,7 @@ class TestSqliteRecentStore
                 reason,
                 count,
                 1,
-                "Support sorted by nested fields in Iceberg",
+                "Sort rows by nested fields",
                 "owner/repository",
                 null,
                 "https://github.com/owner/repository/pull/1",
