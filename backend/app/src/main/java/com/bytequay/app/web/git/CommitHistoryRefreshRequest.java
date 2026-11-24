@@ -20,14 +20,13 @@ import com.google.common.collect.ImmutableList;
 import java.util.List;
 
 import static com.google.common.base.Preconditions.checkArgument;
-import static java.util.Objects.requireNonNull;
 
 /** Renderer-safe refresh input: source and branch selectors only. */
 public record CommitHistoryRefreshRequest(List<CommitHistoryRefreshRefRequest> refs)
 {
     public CommitHistoryRefreshRequest
     {
-        refs = ImmutableList.copyOf(requireNonNull(refs, "refs is null"));
+        refs = ImmutableList.copyOf(refs);
         checkArgument(!refs.isEmpty(), "refs is empty");
     }
 

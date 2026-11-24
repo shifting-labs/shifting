@@ -103,7 +103,7 @@ public class RepoController
     {
         public CodeSnippet
         {
-            lines = ImmutableList.copyOf(requireNonNull(lines, "lines is null"));
+            lines = ImmutableList.copyOf(lines);
         }
     }
 

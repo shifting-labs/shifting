@@ -78,7 +78,7 @@ public record CherryPickExecutionResponse(
         requireNonNull(currentPosition, "currentPosition is null");
         requireNonNull(pullRequestDraft, "pullRequestDraft is null");
         requireNonNull(delivery, "delivery is null");
-        items = ImmutableList.copyOf(requireNonNull(items, "items is null"));
+        items = ImmutableList.copyOf(items);
         requireNonNull(agentTaskId, "agentTaskId is null");
         requireNonNull(lifecycle, "lifecycle is null");
         requireNonNull(createdAt, "createdAt is null");
