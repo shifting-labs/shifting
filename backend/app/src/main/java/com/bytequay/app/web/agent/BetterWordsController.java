@@ -40,7 +40,7 @@ public class BetterWordsController
         return new BetterWordsResponse(betterWords.improve(request.text(), request.repository(), request.workspaceId().filter(value -> !value.isBlank())));
     }
 
-    public record BetterWordsRequest(String text, String repository, Optional<String> workspaceId) {}
+    public record BetterWordsRequest(String text, Optional<String> repository, Optional<String> workspaceId) {}
 
     public record BetterWordsResponse(String text) {}
 }

@@ -85,7 +85,7 @@ class TestBetterWordsService
         agent.answering("Could we rename this for clarity?");
 
         BetterWordsService service = service(settings, workspaceStore("ws-1", RepoRef.of("owner", "repo")));
-        assertThat(service.improve("rename this var pls", REPOSITORY, Optional.of("ws-1")))
+        assertThat(service.improve("rename this var pls", Optional.of(REPOSITORY), Optional.of("ws-1")))
                 .isEqualTo("Could we rename this for clarity?");
 
         assertThat(agent.options().access()).isEqualTo(Access.TOOLS_ONLY);
@@ -124,11 +124,11 @@ class TestBetterWordsService
         when(helper.answer(any(), any(), any(), any())).thenReturn("Distributed split generation is not currently available in Harbor.");
         BetterWordsService service = new BetterWordsService(settings, workspaceStore("ws-1", RepoRef.of("owner", "repo")), helper, skills);
 
-        assertThat(service.improve("Not available in Harbor", null, Optional.empty())).contains("not currently available in Harbor");
+        assertThat(service.improve("Not available in Harbor", Optional.empty(), Optional.empty())).contains("not currently available in Harbor");
         verify(helper).answer(eq(global), any(), eq("Use plain language."), any());
-        assertThat(service.improve("Not available in Harbor", null, Optional.of("ws-1"))).contains("not currently available in Harbor");
+        assertThat(service.improve("Not available in Harbor", Optional.empty(), Optional.of("ws-1"))).contains("not currently available in Harbor");
         verify(helper).answer(eq(workspace), any(), eq("Use plain language."), any());
-        assertThatThrownBy(() -> service.improve("Not available in Harbor", null, Optional.of("removed")))
+        assertThatThrownBy(() -> service.improve("Not available in Harbor", Optional.empty(), Optional.of("removed")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("no longer available");
         verify(helper, times(2)).answer(any(), any(), any(), any());
@@ -186,7 +186,7 @@ class TestBetterWordsService
 
         BetterWordsService service = service(settings, workspaceStore("ws-1", RepoRef.of("owner", "repo")));
 
-        assertThat(service.improve("why u do this?", REPOSITORY, Optional.of("ws-1"))).isEqualTo("Could you explain this change?");
+        assertThat(service.improve("why u do this?", Optional.of(REPOSITORY), Optional.of("ws-1"))).isEqualTo("Could you explain this change?");
         assertThat(agent.options().model()).contains("deepseek-v4-pro");
         verify(agent.agents).require(new AgentLaneId("deepseek-key-7"));
         verify(settings, never()).agentModel(eq(AgentModelType.REVIEW), any());
@@ -207,7 +207,7 @@ class TestBetterWordsService
 
         BetterWordsService service = service(settings, mock(WorkspaceStore.class));
 
-        assertThatThrownBy(() -> service.improve("rewrite this", REPOSITORY, Optional.empty()))
+        assertThatThrownBy(() -> service.improve("rewrite this", Optional.of(REPOSITORY), Optional.empty()))
                 .isInstanceOf(AgentUnavailableException.class)
                 .hasMessageContaining("unverifiable process tree");
         verify(resources, never()).delete(any());
@@ -218,16 +218,16 @@ class TestBetterWordsService
     {
         BetterWordsService service = service(settings, mock(WorkspaceStore.class));
 
-        assertThatThrownBy(() -> service.improve(null, REPOSITORY, Optional.empty()))
+        assertThatThrownBy(() -> service.improve(null, Optional.of(REPOSITORY), Optional.empty()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Write a comment");
-        assertThatThrownBy(() -> service.improve("  ", REPOSITORY, Optional.empty()))
+        assertThatThrownBy(() -> service.improve("  ", Optional.of(REPOSITORY), Optional.empty()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Write a comment");
-        assertThatThrownBy(() -> service.improve("x".repeat(20_001), REPOSITORY, Optional.empty()))
+        assertThatThrownBy(() -> service.improve("x".repeat(20_001), Optional.of(REPOSITORY), Optional.empty()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("too long");
-        assertThatThrownBy(() -> service.improve("Please clarify this.", "  ", Optional.empty()))
+        assertThatThrownBy(() -> service.improve("Please clarify this.", Optional.of("  "), Optional.empty()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("repository");
         verify(resources, never()).allocate(any());
@@ -239,10 +239,10 @@ class TestBetterWordsService
         WorkspaceStore workspaces = workspaceStore("wrong-repo", RepoRef.of("other", "repo"));
         BetterWordsService service = service(settings, workspaces);
 
-        assertThatThrownBy(() -> service.improve("Please clarify this.", REPOSITORY, Optional.of("removed")))
+        assertThatThrownBy(() -> service.improve("Please clarify this.", Optional.of(REPOSITORY), Optional.of("removed")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("no longer available");
-        assertThatThrownBy(() -> service.improve("Please clarify this.", REPOSITORY, Optional.of("wrong-repo")))
+        assertThatThrownBy(() -> service.improve("Please clarify this.", Optional.of(REPOSITORY), Optional.of("wrong-repo")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("does not belong");
         verify(settings, never()).agentModel(any(), any());
@@ -258,10 +258,10 @@ class TestBetterWordsService
                 settings,
                 linkedWorkspaceStore("fork-workspace", RepoRef.of("user", "fork"), RepoRef.of("owner", "repo")));
 
-        assertThatThrownBy(() -> service.improve("Please clarify this.", "OWNER/REPO", Optional.of("fork-workspace")))
+        assertThatThrownBy(() -> service.improve("Please clarify this.", Optional.of("OWNER/REPO"), Optional.of("fork-workspace")))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("reached the provider");
-        assertThatThrownBy(() -> service.improve("Please clarify this.", "user/fork", Optional.of("fork-workspace")))
+        assertThatThrownBy(() -> service.improve("Please clarify this.", Optional.of("user/fork"), Optional.of("fork-workspace")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("does not belong");
     }

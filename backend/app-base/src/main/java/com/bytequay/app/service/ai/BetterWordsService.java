@@ -93,13 +93,14 @@ public class BetterWordsService
         this.skills = requireNonNull(skills, "skills is null");
     }
 
-    public String improve(String comment, String repository, Optional<String> workspaceId)
+    public String improve(String comment, Optional<String> repository, Optional<String> workspaceId)
     {
+        requireNonNull(repository, "repository is null");
         requireNonNull(workspaceId, "workspaceId is null");
         checkArgument(comment != null && !comment.isBlank(), "Write a comment before asking for better words.");
         checkArgument(comment.length() <= MAXIMUM_INPUT_CHARACTERS, "The comment is too long to rewrite.");
-        checkArgument(repository == null || !repository.isBlank(), "The pull request repository is required.");
-        Optional<String> requestedRepository = Optional.ofNullable(repository).map(String::trim);
+        checkArgument(repository.filter(String::isBlank).isEmpty(), "The pull request repository is required.");
+        Optional<String> requestedRepository = repository.map(String::trim);
 
         String improved = helper.answer(selectedModel(requestedRepository, workspaceId), CLI_PROMPT.formatted(INSTRUCTIONS, comment), skills.instructions(), FAILURE);
         if (improved.isBlank()) {
