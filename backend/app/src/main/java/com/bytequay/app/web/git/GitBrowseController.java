@@ -81,10 +81,10 @@ public class GitBrowseController
             @PathVariable String workspaceId,
             @RequestParam Source source,
             @RequestParam String branch,
-            @RequestParam(required = false) String remote,
+            @RequestParam Optional<String> remote,
             @RequestParam(defaultValue = "200") int limit)
     {
-        return commits.listHistory(workspaceId, new CommitHistoryRef(source, branch, Optional.ofNullable(remote)), limit);
+        return commits.listHistory(workspaceId, new CommitHistoryRef(source, branch, remote), limit);
     }
 
     @GetMapping("/diff")

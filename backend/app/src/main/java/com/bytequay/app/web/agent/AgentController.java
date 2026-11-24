@@ -763,12 +763,12 @@ public class AgentController
     }
 
     @GetMapping("/tasks/{taskId}/history")
-    public AgentHttpModels.HistoryResponse history(@PathVariable String taskId, @RequestParam(required = false) Long before, @RequestParam(required = false) Long after)
+    public AgentHttpModels.HistoryResponse history(@PathVariable String taskId, @RequestParam Optional<Long> before, @RequestParam Optional<Long> after)
     {
         return AgentHttpModels.history(eventService.readHistory(
                 TaskId.valueOf(taskId),
-                before == null ? OptionalLong.empty() : OptionalLong.of(before),
-                after == null ? OptionalLong.empty() : OptionalLong.of(after)));
+                before.map(OptionalLong::of).orElse(OptionalLong.empty()),
+                after.map(OptionalLong::of).orElse(OptionalLong.empty())));
     }
 
     @GetMapping("/tasks/{taskId}/pending-approvals")

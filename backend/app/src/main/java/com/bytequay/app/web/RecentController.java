@@ -59,14 +59,14 @@ public class RecentController
     /** The day-grouped stream, one day per response. */
     @GetMapping("/recent")
     public RecentDayPage stream(
-            @RequestParam(required = false) String from,
-            @RequestParam(required = false) String to,
-            @RequestParam(required = false) String types,
-            @RequestParam(required = false) String action,
-            @RequestParam(required = false) String workspace,
+            @RequestParam(defaultValue = "") String from,
+            @RequestParam(defaultValue = "") String to,
+            @RequestParam(defaultValue = "") String types,
+            @RequestParam(defaultValue = "") String action,
+            @RequestParam(defaultValue = "") String workspace,
             @RequestParam(defaultValue = "false") boolean changedSinceRead,
-            @RequestParam(required = false) String text,
-            @RequestParam(required = false) String cursor)
+            @RequestParam(defaultValue = "") String text,
+            @RequestParam(defaultValue = "") String cursor)
     {
         LocalDate start = day(from, "from").orElseGet(recent::windowStart);
         // The service clamps both ends to the retention window; MAX just means
@@ -78,14 +78,14 @@ public class RecentController
 
     /** Items mode. An empty query answers with the most recently touched items. */
     @GetMapping("/recent/search")
-    public List<RecentRow> search(@RequestParam(required = false) String q, @RequestParam(defaultValue = "" + DEFAULT_SEARCH_LIMIT) int limit)
+    public List<RecentRow> search(@RequestParam(defaultValue = "") String q, @RequestParam(defaultValue = "" + DEFAULT_SEARCH_LIMIT) int limit)
     {
         return recent.search(q, Math.min(limit, MAX_LIMIT));
     }
 
     /** Words mode. */
     @GetMapping("/recent/words")
-    public List<RecentWordHit> words(@RequestParam(required = false) String q, @RequestParam(defaultValue = "" + DEFAULT_SEARCH_LIMIT) int limit)
+    public List<RecentWordHit> words(@RequestParam(defaultValue = "") String q, @RequestParam(defaultValue = "" + DEFAULT_SEARCH_LIMIT) int limit)
     {
         return recent.words(q, Math.min(limit, MAX_LIMIT));
     }
@@ -128,7 +128,7 @@ public class RecentController
 
     private static Set<RecentItemType> itemTypes(String types)
     {
-        if (types == null || types.isBlank()) {
+        if (types.isBlank()) {
             return ImmutableSet.of();
         }
         return ImmutableSet.copyOf(types.split(",")).stream()
@@ -140,7 +140,7 @@ public class RecentController
 
     private static RecentReason reason(String action)
     {
-        return action == null || action.isBlank() ? null : parse(RecentReason.class, action.trim(), "action");
+        return action.isBlank() ? null : parse(RecentReason.class, action.trim(), "action");
     }
 
     private static <T extends Enum<T>> T parse(Class<T> type, String value, String name)
@@ -155,7 +155,7 @@ public class RecentController
 
     private static Optional<LocalDate> day(String value, String name)
     {
-        if (value == null || value.isBlank()) {
+        if (value.isBlank()) {
             return Optional.empty();
         }
         try {
@@ -168,6 +168,6 @@ public class RecentController
 
     private static String blankToNull(String value)
     {
-        return value == null || value.isBlank() ? null : value.trim();
+        return value.isBlank() ? null : value.trim();
     }
 }

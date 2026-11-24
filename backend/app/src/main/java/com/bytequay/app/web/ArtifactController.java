@@ -81,10 +81,10 @@ public class ArtifactController
     /** A bounded conversation window; without a cursor, the latest events. */
     @GetMapping("/{artifactId}/events")
     public AgentHttpModels.HistoryResponse events(@PathVariable String workspaceId, @PathVariable String artifactId,
-            @RequestParam(required = false) Long before, @RequestParam(required = false) Long after)
+            @RequestParam Optional<Long> before, @RequestParam Optional<Long> after)
     {
         return AgentHttpModels.history(artifacts.events(workspaceId, artifactId,
-                before == null ? OptionalLong.empty() : OptionalLong.of(before), after == null ? OptionalLong.empty() : OptionalLong.of(after)));
+                before.map(OptionalLong::of).orElse(OptionalLong.empty()), after.map(OptionalLong::of).orElse(OptionalLong.empty())));
     }
 
     @PostMapping("/{artifactId}/messages")

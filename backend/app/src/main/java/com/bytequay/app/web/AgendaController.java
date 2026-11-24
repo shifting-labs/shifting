@@ -56,9 +56,9 @@ public class AgendaController
     }
 
     @GetMapping("/agenda/today")
-    public AgendaView today(@RequestParam(required = false) String workspaceId)
+    public AgendaView today(@RequestParam Optional<String> workspaceId)
     {
-        return agenda.today(Optional.ofNullable(workspaceId).filter(value -> !value.isBlank()));
+        return agenda.today(workspaceId.filter(value -> !value.isBlank()));
     }
 
     @PutMapping("/agenda/today/marks")

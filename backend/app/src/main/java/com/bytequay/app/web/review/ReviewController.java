@@ -332,12 +332,12 @@ public class ReviewController
     // ---- activity, scoped to the review's own task ----
 
     @GetMapping("/{reviewId}/history")
-    public AgentHttpModels.HistoryResponse history(@PathVariable String reviewId, @RequestParam(required = false) Long before, @RequestParam(required = false) Long after)
+    public AgentHttpModels.HistoryResponse history(@PathVariable String reviewId, @RequestParam Optional<Long> before, @RequestParam Optional<Long> after)
     {
         return AgentHttpModels.history(events.readHistory(
                 reviews.task(reviewId).id(),
-                before == null ? OptionalLong.empty() : OptionalLong.of(before),
-                after == null ? OptionalLong.empty() : OptionalLong.of(after)));
+                before.map(OptionalLong::of).orElse(OptionalLong.empty()),
+                after.map(OptionalLong::of).orElse(OptionalLong.empty())));
     }
 
     /** Events after a sequence number; history cursors are log offsets, which a caught-up reader never receives. */

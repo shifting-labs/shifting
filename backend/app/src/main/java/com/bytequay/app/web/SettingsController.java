@@ -59,16 +59,16 @@ public class SettingsController
      * model its next task will actually launch with.
      */
     @GetMapping("/models")
-    public ModelSettings models(@RequestParam(required = false) String workspaceId)
+    public ModelSettings models(@RequestParam Optional<String> workspaceId)
     {
-        return models.get(Optional.ofNullable(workspaceId));
+        return models.get(workspaceId);
     }
 
     @PostMapping("/models/refresh")
-    public ModelSettings refreshModels(@RequestParam(defaultValue = "false") boolean force, @RequestParam(required = false) String workspaceId)
+    public ModelSettings refreshModels(@RequestParam(defaultValue = "false") boolean force, @RequestParam Optional<String> workspaceId)
     {
         models.refreshCatalogs(force);
-        return models.get(Optional.ofNullable(workspaceId));
+        return models.get(workspaceId);
     }
 
     @PutMapping("/models/agents/{type}")

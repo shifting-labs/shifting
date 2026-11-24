@@ -67,13 +67,13 @@ public class PullRequestController
     }
 
     @GetMapping("/prs/attention")
-    public List<AttentionPullRequest> attention(WebRequest request, @RequestParam(required = false) String workspaceId)
+    public List<AttentionPullRequest> attention(WebRequest request, @RequestParam Optional<String> workspaceId)
     {
         // Electron polls this every few seconds, and most polls find nothing new: answer those without rebuilding every row.
-        if (workspaceId == null && request.checkNotModified(pullRequests.attentionVersion())) {
+        if (workspaceId.isEmpty() && request.checkNotModified(pullRequests.attentionVersion())) {
             return null;
         }
-        return pullRequests.attention(Optional.ofNullable(workspaceId));
+        return pullRequests.attention(workspaceId);
     }
 
     @GetMapping("/prs/stored")
