@@ -131,6 +131,20 @@ struct PullRequestDetailContextTests {
     #expect(try code(finding) == nil)
     #expect(throws: PairingError.self) { try code(finding.merging(["code": String(repeating: "x", count: 513)]) { $1 }) }
   }
+
+  @Test func aWithdrawnFindingStaysOffThePrivateReviewCard() throws {
+    let query = ReadQuery.pullRequestReview(workspaceID: "workspace", number: 12, expectedHead: fixture.head, page: 1, pageSize: 20)
+    let findings: [[String: Any]] = ["OPEN", "WITHDRAWN", "RESOLVED"].map { state in
+      ["id": state, "title": "Cache key ignores currency", "body": "Add it.", "state": state, "validatedHead": fixture.head, "outdated": false, "truncated": false]
+    }
+    let review: [String: Any] = ["id": "review", "taskID": fixture.reviewTaskID, "state": "OPEN", "updatedAt": fixture.milliseconds, "observedHead": fixture.head,
+                                 "active": false]
+    let value: [String: Any] = ["version": 1, "generatedAt": fixture.milliseconds, "workspaceID": "workspace", "hostingAccountID": 2, "hostingRepositoryID": 9,
+                                "number": 12, "expectedHead": fixture.head, "validatedAt": fixture.milliseconds, "stale": false,
+                                "page": 1, "pageSize": 20, "review": review, "findings": findings, "hasNext": false, "truncated": false]
+    guard case let .pullRequestReview(result) = try ReadData.decode(JSONSerialization.data(withJSONObject: value), query: query) else { throw PairingError.invalidData }
+    #expect(result.listed.map(\.id) == ["OPEN", "RESOLVED"])
+  }
 }
 
 struct PRDetailFixture {

@@ -114,6 +114,11 @@ struct ReadPRReview: Decodable, Equatable, Sendable, ReadPRSection {
   let hasNext: Bool
   let truncated: Bool
 
+  /// The findings the card lists; one the agent withdrew stays off it, as on the Mac's review tab.
+  var listed: [ReadPRFinding] {
+    findings.filter { $0.state != "WITHDRAWN" }
+  }
+
   func validate(workspaceID: String, number: Int, expectedHead: String, page: Int, pageSize: Int) throws {
     try validateScope(workspaceID: workspaceID, number: number, expectedHead: expectedHead)
     guard self.page == page, self.pageSize == pageSize, findings.count <= pageSize else { throw PairingError.invalidData }

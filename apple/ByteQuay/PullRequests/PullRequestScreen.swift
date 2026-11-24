@@ -1581,12 +1581,12 @@ struct PrivateReviewCard: View {
           DesignIcon("sparkles", size: 17).foregroundStyle(BQ.brandText)
           Text("Private review").bqFont(17, 22, weight: .semibold, relativeTo: .headline).frame(maxWidth: .infinity, alignment: .leading)
           if let review, review.review?.active == false {
-            Text(review.findings.count == 1 ? String(localized: "1 finding") : String(localized: "\(review.findings.count) findings"))
+            Text(review.listed.count == 1 ? String(localized: "1 finding") : String(localized: "\(review.listed.count) findings"))
               .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
           }
         }
         if let summary = review?.review, !summary.active {
-          let findings = review?.findings ?? []
+          let findings = review?.listed ?? []
           let named = paths + findings.compactMap(\.path)
           ForEach(findings, id: \.id) { finding in
             VStack(alignment: .leading, spacing: 5) {
