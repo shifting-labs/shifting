@@ -19,6 +19,7 @@ import com.bytequay.core.domain.MergePullRequestCommand;
 import com.bytequay.core.domain.PrTimelineEvent;
 import com.bytequay.core.domain.PullRequestRef;
 import com.bytequay.core.domain.RepoRef;
+import com.bytequay.core.hosting.IssueMetadata;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
@@ -582,7 +583,7 @@ class TestGitHubPullRequestWriteClient
                         """, MediaType.APPLICATION_JSON));
 
         assertThat(client.updateIssueMetadata("pat", PullRequestRef.of("upstream", "project", 12), Optional.of(ImmutableList.of("alice")), Optional.of(ImmutableList.of("bug"))))
-                .isEqualTo(new GitHubPullRequestWriteClient.IssueMetadata(ImmutableList.of("alice"), ImmutableList.of("bug"), java.time.Instant.parse("2026-08-23T10:00:00Z")));
+                .isEqualTo(new IssueMetadata(ImmutableList.of("alice"), ImmutableList.of("bug"), java.time.Instant.parse("2026-08-23T10:00:00Z")));
     }
 
     @ParameterizedTest

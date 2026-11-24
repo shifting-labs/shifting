@@ -17,7 +17,6 @@ import com.bytequay.app.git.AvatarCache;
 import com.bytequay.app.repository.github.GitHubPullRequestReadClient;
 import com.bytequay.app.repository.github.GitHubPullRequestWriteClient;
 import com.bytequay.app.repository.github.GitHubRepoClient;
-import com.bytequay.app.repository.github.GitHubRepoClient.RepositoryOverview;
 import com.bytequay.app.repository.github.GitHubRepositoryUser;
 import com.bytequay.app.service.hosting.GitHubIssueClient;
 import com.bytequay.core.domain.RepoRef;
@@ -28,6 +27,7 @@ import com.bytequay.core.domain.RepositoryPickerUser;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.domain.Workspace.Topology;
 import com.bytequay.core.hosting.HostingServer;
+import com.bytequay.core.hosting.RepositoryOverview;
 import com.bytequay.core.store.RepositoryMetadataStore;
 import com.bytequay.core.store.WorkspaceStore;
 import com.google.common.collect.ImmutableList;
@@ -186,7 +186,7 @@ class TestWorkspaceMetadataService
         var route = WorkspaceIssueTestData.route(gitlab);
         when(hosting.captureRead("gitlab")).thenReturn(route);
         var reader = mock(com.bytequay.core.hosting.RepositoryMetadataReader.class);
-        when(reader.overview(route.target())).thenReturn(new com.bytequay.core.hosting.RepositoryOverview("Project", 3,
+        when(reader.overview(route.target())).thenReturn(new RepositoryOverview("Project", 3,
                 ImmutableList.of("java"), ImmutableMap.of("Java", 100L)));
         service = new WorkspaceMetadataService(workspaceStore, metadataStore, hosting, integrations(metadata(GITLAB, reader)), avatarCache, Clock.fixed(NOW, ZoneOffset.UTC));
 

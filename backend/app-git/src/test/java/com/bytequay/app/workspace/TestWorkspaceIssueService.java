@@ -27,7 +27,9 @@ import com.bytequay.core.domain.RepositoryIssuePage;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.domain.Workspace.Topology;
 import com.bytequay.core.hosting.HostingServer;
+import com.bytequay.core.hosting.IssueActivity;
 import com.bytequay.core.hosting.IssueClient;
+import com.bytequay.core.hosting.IssueMetadata;
 import com.bytequay.core.store.AppSettingsStore;
 import com.bytequay.core.store.RepositoryIssueDetailStore;
 import com.bytequay.core.store.RepositoryIssueStore;
@@ -244,7 +246,7 @@ class TestWorkspaceIssueService
         RepositoryIssueDetail stored = detail(300, 9, "Task");
         when(detailStore.find(300, 9)).thenReturn(Optional.of(stored));
         when(issueWrites.updateIssueType("token", ref, "Bug")).thenReturn("Bug");
-        when(issueReads.fetchIssueActivity("token", UPSTREAM, 9)).thenReturn(new GitHubRepoClient.IssueActivity(3, NOW.plusSeconds(2)));
+        when(issueReads.fetchIssueActivity("token", UPSTREAM, 9)).thenReturn(new IssueActivity(3, NOW.plusSeconds(2)));
 
         assertThat(service.updateIssueType("fork", 9, " Bug "))
                 .isEqualTo(new WorkspaceIssueService.IssueTypeOptions("Bug", ImmutableList.of("Task", "Bug")));
@@ -257,8 +259,8 @@ class TestWorkspaceIssueService
     {
         workspaces.put("fork", workspace("fork", 300, UPSTREAM, Topology.FORK));
         PullRequestRef ref = PullRequestRef.of("upstream", "project", 9);
-        GitHubPullRequestWriteClient.IssueMetadata updated =
-                new GitHubPullRequestWriteClient.IssueMetadata(
+        IssueMetadata updated =
+                new IssueMetadata(
                         ImmutableList.of("alice"), ImmutableList.of("bug"), NOW);
         when(issueWrites.updateIssueMetadata(
                 "token", ref, Optional.of(ImmutableList.of("alice")), Optional.of(ImmutableList.of("bug"))))

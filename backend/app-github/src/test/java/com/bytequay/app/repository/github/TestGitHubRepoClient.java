@@ -19,6 +19,7 @@ import com.bytequay.core.domain.RepoRef;
 import com.bytequay.core.domain.RepositoryContributor;
 import com.bytequay.core.domain.RepositoryLabel;
 import com.bytequay.core.hosting.ChildIssue;
+import com.bytequay.core.hosting.IssueActivity;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -58,7 +59,7 @@ class TestGitHubRepoClient
                         """, MediaType.APPLICATION_JSON));
 
         assertThat(client.fetchIssueActivity("pat", REPOSITORY, 7))
-                .isEqualTo(new GitHubRepoClient.IssueActivity(5, Instant.parse("2026-09-16T00:00:01Z")));
+                .isEqualTo(new IssueActivity(5, Instant.parse("2026-09-16T00:00:01Z")));
     }
 
     @Test

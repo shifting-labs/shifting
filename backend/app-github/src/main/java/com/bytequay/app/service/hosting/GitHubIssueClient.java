@@ -140,15 +140,13 @@ public final class GitHubIssueClient
     @Override
     public IssueMetadata updateMetadata(HostingTarget target, int number, List<String> assignees, List<String> labels)
     {
-        var updated = writes.updateIssueMetadata(target.access().token(), issue(target, number), Optional.of(assignees), Optional.of(labels));
-        return new IssueMetadata(updated.assignees(), updated.labels(), updated.updatedAt());
+        return writes.updateIssueMetadata(target.access().token(), issue(target, number), Optional.of(assignees), Optional.of(labels));
     }
 
     @Override
     public RepositoryOverview overview(HostingTarget target)
     {
-        var overview = reads.fetchOverview(target.access().token(), repository(target));
-        return new RepositoryOverview(overview.description(), overview.stargazersCount(), overview.topics(), overview.languages());
+        return reads.fetchOverview(target.access().token(), repository(target));
     }
 
     @Override
@@ -179,8 +177,7 @@ public final class GitHubIssueClient
     @Override
     public IssueActivity activity(HostingTarget target, int number)
     {
-        var value = reads.fetchIssueActivity(target.access().token(), repository(target), number);
-        return new IssueActivity(value.commentCount(), value.updatedAt());
+        return reads.fetchIssueActivity(target.access().token(), repository(target), number);
     }
 
     /** GitHub's sub-issues, every page of them. */

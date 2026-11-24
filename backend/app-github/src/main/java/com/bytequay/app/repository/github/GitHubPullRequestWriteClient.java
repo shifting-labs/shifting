@@ -24,6 +24,7 @@ import com.bytequay.core.domain.PrTimelineComment;
 import com.bytequay.core.domain.PrTimelineEvent;
 import com.bytequay.core.domain.PullRequestRef;
 import com.bytequay.core.domain.RepoRef;
+import com.bytequay.core.hosting.IssueMetadata;
 import com.bytequay.core.hosting.WriteAuthorization;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -450,15 +451,6 @@ public class GitHubPullRequestWriteClient
     }
 
     private record CreatedResponse(long id, int number, @JsonProperty("html_url") String url) {}
-
-    public record IssueMetadata(List<String> assignees, List<String> labels, Instant updatedAt)
-    {
-        public IssueMetadata
-        {
-            assignees = ImmutableList.copyOf(requireNonNull(assignees, "assignees is null"));
-            labels = ImmutableList.copyOf(requireNonNull(labels, "labels is null"));
-        }
-    }
 
     private record UpdatedIssue(
             JsonNode type,

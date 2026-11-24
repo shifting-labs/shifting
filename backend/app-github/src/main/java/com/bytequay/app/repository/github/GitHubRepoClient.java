@@ -22,6 +22,8 @@ import com.bytequay.core.domain.RepositoryContributor;
 import com.bytequay.core.domain.RepositoryIssue;
 import com.bytequay.core.domain.RepositoryLabel;
 import com.bytequay.core.hosting.ChildIssue;
+import com.bytequay.core.hosting.IssueActivity;
+import com.bytequay.core.hosting.RepositoryOverview;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.ImmutableList;
@@ -344,8 +346,6 @@ public class GitHubRepoClient
                 .retrieve().body(IssueResponse.class), "Empty issue response from GitHub"));
     }
 
-    public record IssueActivity(int commentCount, Instant updatedAt) {}
-
     /** Issues and pull requests in any state whose title or body has every word: where a gap may already be reported. */
     public GitHubSearchResponse searchReports(String pat, RepoRef repo, String plainTerms)
     {
@@ -450,16 +450,6 @@ public class GitHubRepoClient
         {
             openIssues = ImmutableList.copyOf(requireNonNull(openIssues, "openIssues is null"));
             closedNumbers = ImmutableList.copyOf(requireNonNull(closedNumbers, "closedNumbers is null"));
-        }
-    }
-
-    public record RepositoryOverview(String description, int stargazersCount, List<String> topics, Map<String, Long> languages)
-    {
-        public RepositoryOverview
-        {
-            checkArgument(stargazersCount >= 0, "stargazersCount is negative");
-            topics = ImmutableList.copyOf(requireNonNull(topics, "topics is null"));
-            languages = ImmutableMap.copyOf(requireNonNull(languages, "languages is null"));
         }
     }
 

@@ -19,11 +19,14 @@ import com.google.common.collect.ImmutableMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.google.common.base.Preconditions.checkArgument;
+
 /** Language values are relative weights used to display proportions. */
 public record RepositoryOverview(String description, int stargazersCount, List<String> topics, Map<String, Long> languages)
 {
     public RepositoryOverview
     {
+        checkArgument(stargazersCount >= 0, "stargazersCount is negative");
         topics = ImmutableList.copyOf(topics);
         languages = ImmutableMap.copyOf(languages);
     }
