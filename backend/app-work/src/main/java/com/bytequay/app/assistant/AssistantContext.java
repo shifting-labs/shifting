@@ -128,7 +128,7 @@ final class AssistantContext
             JsonNode request = mapper.readTree(arguments.isBlank() ? "{}" : arguments);
             String kind = request.path("kind").asText("");
             if (AgendaPages.KINDS.contains(kind)) {
-                return agenda(arguments);
+                return agenda(request);
             }
             checkArgument(KINDS.contains(kind), "kind must be one of %s", String.join(", ", KINDS));
             boolean named = NAMED.contains(kind);
@@ -175,11 +175,12 @@ final class AssistantContext
     }
 
     /** The agenda's own pages over a snapshot read for this call; the refs a page names keep where they opened when it named them. */
-    private String agenda(String arguments)
+    private String agenda(JsonNode request)
+            throws JsonProcessingException
     {
         AgendaSnapshot snapshot = reader.agenda(day);
         AgendaPages pages = new AgendaPages(snapshot, mapper);
-        String text = pages.call(arguments);
+        String text = pages.call(request);
         pages.served().forEach((ref, kind) -> served.putIfAbsent(ref, new ServedRef(kind, Optional.of(snapshot.refs().get(ref).target()))));
         return text;
     }

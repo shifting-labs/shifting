@@ -22,13 +22,13 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -40,7 +40,6 @@ public final class AgendaPages
     public static final List<String> KINDS = ImmutableList.of("overview", "changes", "mine", "tasks", "asks", "epics", "history");
     private static final Set<Kind> REF_KINDS = ImmutableSet.of(Kind.PR, Kind.ISSUE, Kind.JIRA, Kind.TASK, Kind.REVIEW, Kind.WORK, Kind.EPIC);
     public static final int PAGE = 20;
-    private static final int MAXIMUM_ARGUMENTS = 4096;
 
     private final AgendaSnapshot snapshot;
     private final ObjectMapper mapper;
@@ -58,38 +57,18 @@ public final class AgendaPages
         return ImmutableMap.copyOf(served);
     }
 
-    public synchronized String call(String arguments)
+    /** The page a call the context tool already read asks for; a call to repair throws IllegalArgumentException saying what to fix. */
+    public synchronized String call(JsonNode request)
+            throws JsonProcessingException
     {
-        try {
-            if (arguments.length() > MAXIMUM_ARGUMENTS) {
-                throw new IllegalArgumentException("arguments are too long");
-            }
-            JsonNode request = mapper.readTree(arguments.isBlank() ? "{}" : arguments);
-            if (request == null || !request.isObject()) {
-                throw new IllegalArgumentException("Expected an object with kind and page");
-            }
-            for (Iterator<String> fields = request.fieldNames(); fields.hasNext(); ) {
-                String field = fields.next();
-                if (!field.equals("kind") && !field.equals("page")) {
-                    throw new IllegalArgumentException("Unknown field: " + field);
-                }
-            }
-            String kind = request.path("kind").asText("");
-            if (!KINDS.contains(kind)) {
-                throw new IllegalArgumentException("kind must be one of " + String.join(", ", KINDS));
-            }
-            JsonNode pageNode = request.path("page");
-            if (!pageNode.isMissingNode() && !pageNode.isNull() && (!pageNode.canConvertToInt() || pageNode.asInt() < 0)) {
-                throw new IllegalArgumentException("page must be a non-negative integer");
-            }
-            ObjectNode body = page(kind, pageNode.asInt(0));
-            remember(body, kind);
-            return mapper.writeValueAsString(body);
-        }
-        catch (JsonProcessingException | IllegalArgumentException invalid) {
-            String message = invalid instanceof JsonProcessingException ? "arguments are not JSON" : invalid.getMessage();
-            return "{\"error\":{\"message\":" + quote(message) + "}}";
-        }
+        request.fieldNames().forEachRemaining(field -> checkArgument(field.equals("kind") || field.equals("page"), "Unknown field: %s", field));
+        String kind = request.path("kind").asText("");
+        checkArgument(KINDS.contains(kind), "kind must be one of %s", String.join(", ", KINDS));
+        JsonNode page = request.path("page");
+        checkArgument(page.isMissingNode() || page.isNull() || (page.canConvertToInt() && page.asInt() >= 0), "page must be a non-negative integer");
+        ObjectNode body = page(kind, page.asInt(0));
+        remember(body, kind);
+        return mapper.writeValueAsString(body);
     }
 
     private ObjectNode page(String kind, int page)
@@ -146,15 +125,5 @@ public final class AgendaPages
             return;
         }
         node.elements().forEachRemaining(child -> remember(child, kind));
-    }
-
-    private String quote(String message)
-    {
-        try {
-            return mapper.writeValueAsString(message);
-        }
-        catch (JsonProcessingException impossible) {
-            return "\"invalid request\"";
-        }
     }
 }

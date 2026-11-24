@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TestAgendaPages
 {
@@ -79,17 +80,14 @@ class TestAgendaPages
     }
 
     @Test
-    void answersABadCallWithAnErrorItCanRepair()
-            throws Exception
+    void rejectsABadCallSayingWhatToRepair()
     {
-        AgendaPages pages = new AgendaPages(AgendaFixtures.friday(0), mapper);
-        AgendaPages tool = pages;
+        AgendaPages tool = new AgendaPages(AgendaFixtures.friday(0), mapper);
 
-        assertThat(read(tool, "{\"kind\":\"pull_request\"}").path("error").path("message").asText()).contains("kind must be one of");
-        assertThat(read(tool, "{\"kind\":\"tasks\",\"ref\":\"task:t1\"}").path("error").path("message").asText()).contains("Unknown field: ref");
-        assertThat(read(tool, "{\"kind\":\"tasks\",\"page\":-1}").path("error").path("message").asText()).contains("non-negative");
-        assertThat(read(tool, "not json").path("error").path("message").asText()).isEqualTo("arguments are not JSON");
-        assertThat(pages.served()).isEmpty();
+        assertThatThrownBy(() -> read(tool, "{\"kind\":\"pull_request\"}")).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("kind must be one of");
+        assertThatThrownBy(() -> read(tool, "{\"kind\":\"tasks\",\"ref\":\"task:t1\"}")).isInstanceOf(IllegalArgumentException.class).hasMessage("Unknown field: ref");
+        assertThatThrownBy(() -> read(tool, "{\"kind\":\"tasks\",\"page\":-1}")).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("non-negative");
+        assertThat(tool.served()).isEmpty();
     }
 
     private JsonNode entry(AgendaPages tool, String kind)
@@ -101,7 +99,7 @@ class TestAgendaPages
     private JsonNode read(AgendaPages tool, String arguments)
             throws Exception
     {
-        return mapper.readTree(tool.call(arguments));
+        return mapper.readTree(tool.call(mapper.readTree(arguments)));
     }
 
     private static Set<String> keys(JsonNode node)

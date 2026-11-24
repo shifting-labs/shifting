@@ -146,19 +146,19 @@ class TestAgendaReader
         AgendaPages tool = new AgendaPages(snapshot, mapper);
         StringBuilder everything = new StringBuilder();
         for (String kind : ImmutableList.of("overview", "changes", "mine", "tasks", "asks", "epics", "history")) {
-            everything.append(tool.call("{\"kind\":\"" + kind + "\"}"));
+            everything.append(tool.call(mapper.readTree("{\"kind\":\"" + kind + "\"}")));
         }
 
         assertThat(everything.toString()).doesNotContain("SECRET-DESCRIPTION", "SECRET-BOT-REPORT", "SECRET-COMMIT-MESSAGE", "SECRET-TAIL", "pr:owner/repository#31111");
-        JsonNode change = mapper.readTree(tool.call("{\"kind\":\"changes\"}")).path("entries").path(0);
+        JsonNode change = mapper.readTree(tool.call(mapper.readTree("{\"kind\":\"changes\"}"))).path("entries").path(0);
         assertThat(change.path("ref").asText()).isEqualTo("pr:owner/repository#31402");
         assertThat(ImmutableSet.copyOf(change.path("facts").elements()).stream().map(JsonNode::asText)).containsExactly("1 new reply", "1 new commit");
         assertThat(change.path("last").path("by").asText()).isEqualTo("elric-t");
         assertThat(change.path("last").path("text").asText()).startsWith("Please split the retry policy").hasSize(160).endsWith("…");
-        JsonNode ask = mapper.readTree(tool.call("{\"kind\":\"asks\"}")).path("entries").path(0);
+        JsonNode ask = mapper.readTree(tool.call(mapper.readTree("{\"kind\":\"asks\"}"))).path("entries").path(0);
         assertThat(ask.path("why").asText()).isEqualTo("review_requested");
         assertThat(ask.path("lines").asInt()).isEqualTo(134);
-        JsonNode own = mapper.readTree(tool.call("{\"kind\":\"mine\"}")).path("entries").path(0);
+        JsonNode own = mapper.readTree(tool.call(mapper.readTree("{\"kind\":\"mine\"}"))).path("entries").path(0);
         assertThat(own.path("review").path("decision").asText()).isEqualTo("changes_requested");
         assertThat(snapshot.overview().counts().mine()).isEqualTo(1);
     }
