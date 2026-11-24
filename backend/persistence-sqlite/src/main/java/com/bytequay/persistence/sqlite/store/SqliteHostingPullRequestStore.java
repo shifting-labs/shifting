@@ -175,7 +175,7 @@ public class SqliteHostingPullRequestStore
             return ImmutableMap.of();
         }
         return snapshots.findReadingAccounts(prIds).stream()
-                .collect(groupingBy(ReadingAccount::getRequestId, mapping(ReadingAccount::getAccountId, toSet())));
+                .collect(groupingBy(ReadingAccount::requestId, mapping(ReadingAccount::accountId, toSet())));
     }
 
     private PullRequestEntity request(Target target, FetchedPullRequest pullRequest, Optional<PullRequestEntity> stored, Instant observedAt, Instant storedAt)

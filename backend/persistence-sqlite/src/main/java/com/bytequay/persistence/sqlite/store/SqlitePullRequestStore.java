@@ -146,7 +146,7 @@ public class SqlitePullRequestStore
             return ImmutableMap.of();
         }
         return jpaRepository.findHostingIdentities(prIds).stream()
-                .collect(toImmutableMap(HostingIdentity::getId, row -> new HostingPullRequest(row.getId(), row.getRepositoryId(), row.getNumber())));
+                .collect(toImmutableMap(HostingIdentity::id, row -> new HostingPullRequest(row.id(), row.repositoryId(), row.number())));
     }
 
     @Override
@@ -221,7 +221,7 @@ public class SqlitePullRequestStore
         if (prIds.isEmpty()) {
             return ImmutableMap.of();
         }
-        return jpaRepository.findCardActivities(prIds).stream().collect(toImmutableMap(CardActivity::getId, CardActivity::getCardActivity));
+        return jpaRepository.findCardActivities(prIds).stream().collect(toImmutableMap(CardActivity::id, CardActivity::cardActivity));
     }
 
     @Override
@@ -256,7 +256,7 @@ public class SqlitePullRequestStore
             return ImmutableMap.of();
         }
         return jpaRepository.findAttentionActivities(prIds).stream()
-                .collect(toImmutableMap(AttentionActivity::getId, AttentionActivity::getAttentionActivityAt));
+                .collect(toImmutableMap(AttentionActivity::id, AttentionActivity::attentionActivityAt));
     }
 
     @Override

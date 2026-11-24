@@ -237,7 +237,7 @@ public class SqlitePrDetailStore
             return ImmutableMap.of();
         }
         return detailRepo.findAuthorAvatarUrls(prIds).stream()
-                .collect(toImmutableMap(AuthorAvatar::getPrId, AuthorAvatar::getAuthorAvatarUrl));
+                .collect(toImmutableMap(AuthorAvatar::prId, AuthorAvatar::authorAvatarUrl));
     }
 
     @Override
@@ -248,7 +248,7 @@ public class SqlitePrDetailStore
         if (prIds.isEmpty()) {
             return ImmutableMap.of();
         }
-        return detailRepo.findHeadShas(prIds).stream().collect(toImmutableMap(HeadCommit::getPrId, HeadCommit::getHeadSha));
+        return detailRepo.findHeadShas(prIds).stream().collect(toImmutableMap(HeadCommit::prId, HeadCommit::headSha));
     }
 
     @Override

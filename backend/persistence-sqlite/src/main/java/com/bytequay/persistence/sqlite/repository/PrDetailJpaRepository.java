@@ -85,17 +85,8 @@ public interface PrDetailJpaRepository
         Instant getMergedAt();
     }
 
-    interface AuthorAvatar
-    {
-        long getPrId();
+    // Records, not interfaces: Spring Data builds a proxy for each row of an interface projection, and Home's attention list reads thousands.
+    record AuthorAvatar(long prId, String authorAvatarUrl) {}
 
-        String getAuthorAvatarUrl();
-    }
-
-    interface HeadCommit
-    {
-        long getPrId();
-
-        String getHeadSha();
-    }
+    record HeadCommit(long prId, String headSha) {}
 }

@@ -38,10 +38,6 @@ public interface HostingPullRequestSnapshotJpaRepository
     @Query("SELECT s.request.id AS requestId, s.account.id AS accountId FROM HostingPullRequestSnapshotEntity s WHERE s.request.id IN :requestIds")
     List<ReadingAccount> findReadingAccounts(@Param("requestIds") Collection<Long> requestIds);
 
-    interface ReadingAccount
-    {
-        Long getRequestId();
-
-        Long getAccountId();
-    }
+    // Records, not interfaces: Spring Data builds a proxy for each row of an interface projection, and Home's attention list reads thousands.
+    record ReadingAccount(long requestId, long accountId) {}
 }

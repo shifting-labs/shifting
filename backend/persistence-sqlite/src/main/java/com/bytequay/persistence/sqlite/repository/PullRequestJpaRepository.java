@@ -111,26 +111,10 @@ public interface PullRequestJpaRepository
         Instant getDiscussionActivityAt();
     }
 
-    interface CardActivity
-    {
-        long getId();
+    // Records, not interfaces: Spring Data builds a proxy for each row of an interface projection, and Home's attention list reads thousands.
+    record CardActivity(long id, PrActivitySummary cardActivity) {}
 
-        PrActivitySummary getCardActivity();
-    }
+    record AttentionActivity(long id, Instant attentionActivityAt) {}
 
-    interface AttentionActivity
-    {
-        long getId();
-
-        Instant getAttentionActivityAt();
-    }
-
-    interface HostingIdentity
-    {
-        long getId();
-
-        long getRepositoryId();
-
-        int getNumber();
-    }
+    record HostingIdentity(long id, long repositoryId, int number) {}
 }
