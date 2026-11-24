@@ -17,6 +17,7 @@ import com.bytequay.core.domain.Workspace.Topology;
 
 import java.util.Optional;
 
+import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
@@ -28,7 +29,7 @@ public record WatchRepositoryCommand(long selectedRepositoryId, Topology topolog
         checkArgument(selectedRepositoryId > 0, "selectedRepositoryId must be positive");
         requireNonNull(topology, "topology is null");
         requireNonNull(previewFingerprint, "previewFingerprint is null");
-        checkArgument(!previewFingerprint.isBlank(), "previewFingerprint is blank");
+        checkText(previewFingerprint, "previewFingerprint");
         requireNonNull(name, "name is null");
         name = name.filter(value -> !value.isBlank());
     }

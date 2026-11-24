@@ -18,7 +18,7 @@ import com.google.common.collect.ImmutableList;
 import java.util.List;
 import java.util.Optional;
 
-import static com.google.common.base.Preconditions.checkArgument;
+import static com.bytequay.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
 /** Named result for one provider commit-avatar scan. */
@@ -34,7 +34,7 @@ public record CommitAvatarSnapshot(List<CommitAvatar> avatars, boolean succeeded
         public CommitAvatar
         {
             requireNonNull(sha, "sha is null");
-            checkArgument(!sha.isBlank(), "sha is blank");
+            checkText(sha, "sha");
             requireNonNull(authorLogin, "authorLogin is null");
             requireNonNull(authorSourceUrl, "authorSourceUrl is null");
             requireNonNull(committerLogin, "committerLogin is null");

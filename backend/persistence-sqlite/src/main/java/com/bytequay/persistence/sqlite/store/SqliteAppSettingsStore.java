@@ -23,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Optional;
 
-import static com.google.common.base.Preconditions.checkArgument;
+import static com.bytequay.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
 @Repository
@@ -83,7 +83,7 @@ public class SqliteAppSettingsStore
     private static String requireKey(String key)
     {
         requireNonNull(key, "key is null");
-        checkArgument(!key.isBlank(), "key is blank");
+        checkText(key, "key");
         return key;
     }
 }

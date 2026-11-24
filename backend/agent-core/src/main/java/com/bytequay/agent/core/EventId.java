@@ -16,7 +16,7 @@ package com.bytequay.agent.core;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
-import static com.google.common.base.Preconditions.checkArgument;
+import static com.bytequay.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
 public record EventId(UUID value)
@@ -42,7 +42,7 @@ public record EventId(UUID value)
         requireNonNull(taskId, "taskId is null");
         requireNonNull(turnId, "turnId is null");
         requireNonNull(providerItemId, "providerItemId is null");
-        checkArgument(!providerItemId.isBlank(), "providerItemId is blank");
+        checkText(providerItemId, "providerItemId");
         String key = "bytequay-development-result:" + taskId + ":" + turnId + ":" + providerItemId;
         return new EventId(UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)));
     }

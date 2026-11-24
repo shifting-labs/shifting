@@ -39,6 +39,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import static com.bytequay.core.domain.Checks.checkText;
 import static com.bytequay.persistence.sqlite.store.SqliteStoreExceptions.mapConstraint;
 import static com.bytequay.persistence.sqlite.store.SqliteStoreExceptions.read;
 import static com.google.common.base.Preconditions.checkArgument;
@@ -115,7 +116,7 @@ public class SqliteCiAutofixStore
     public List<CiAutofixRun> listByParentTaskId(String parentTaskId)
     {
         requireNonNull(parentTaskId, "parentTaskId is null");
-        checkArgument(!parentTaskId.isBlank(), "parentTaskId is blank");
+        checkText(parentTaskId, "parentTaskId");
         return read("Cannot list development-owned CI Autofix runs",
                 () -> runRepository.findByParentTaskIdOrderByCreatedAtAsc(parentTaskId).stream().map(this::toProjection).collect(toImmutableList()),
                 StorageException::new);

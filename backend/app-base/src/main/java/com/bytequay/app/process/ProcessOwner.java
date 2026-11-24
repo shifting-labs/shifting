@@ -15,7 +15,7 @@ package com.bytequay.app.process;
 
 import com.bytequay.agent.core.LaunchOwnerKind;
 
-import static com.google.common.base.Preconditions.checkArgument;
+import static com.bytequay.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -29,8 +29,6 @@ public record ProcessOwner(LaunchOwnerKind kind, String id)
     public ProcessOwner
     {
         requireNonNull(kind, "kind is null");
-        requireNonNull(id, "id is null");
-        checkArgument(!id.isBlank(), "id is blank");
-        checkArgument(id.length() <= 200, "id is too long");
+        checkText(id, "id", 200);
     }
 }

@@ -29,6 +29,7 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
@@ -84,7 +85,7 @@ public class GitBrowseService
 
     public List<String> remoteBranches(Path repository, String remote)
     {
-        checkArgument(!remote.isBlank(), "remote is blank");
+        checkText(remote, "remote");
         String prefix = "refs/remotes/" + remote + "/";
         // The short form of refs/remotes/<remote>/HEAD is the bare remote name, so strip the full prefix instead.
         return lines(require(repository, "for-each-ref", "--format=%(refname)", prefix)).stream()
@@ -95,7 +96,7 @@ public class GitBrowseService
 
     public List<Commit> log(Path repository, String ref, int limit)
     {
-        checkArgument(!ref.isBlank(), "ref is blank");
+        checkText(ref, "ref");
         checkArgument(limit > 0, "limit is not positive");
         String output = require(repository, "log", "--no-show-signature", LOG_FORMAT, "-n", String.valueOf(limit), ref, "--");
         return parseCommits(output);
@@ -130,8 +131,8 @@ public class GitBrowseService
 
     public List<DiffFile> diff(Path repository, String base, String head)
     {
-        checkArgument(!base.isBlank(), "base is blank");
-        checkArgument(!head.isBlank(), "head is blank");
+        checkText(base, "base");
+        checkText(head, "head");
         return readDiff(repository, diffBase(repository, base), head);
     }
 
@@ -158,9 +159,9 @@ public class GitBrowseService
 
     public FileContent diffFileContent(Path repository, String base, String head, String path)
     {
-        checkArgument(!base.isBlank(), "base is blank");
-        checkArgument(!head.isBlank(), "head is blank");
-        checkArgument(!path.isBlank(), "path is blank");
+        checkText(base, "base");
+        checkText(head, "head");
+        checkText(path, "path");
         checkArgument(!path.startsWith("/"), "path is absolute");
         return new FileContent(fileAtRevision(repository, diffBase(repository, base), path), fileAtRevision(repository, head, path));
     }
@@ -200,7 +201,7 @@ public class GitBrowseService
 
     public String commit(Path repository, String summary, String description)
     {
-        checkArgument(!summary.isBlank(), "summary is blank");
+        checkText(summary, "summary");
         require(repository, "add", "-A");
         List<String> arguments = new ArrayList<>(ImmutableList.of("commit", "-m", summary));
         if (!description.isBlank()) {
@@ -230,9 +231,9 @@ public class GitBrowseService
 
     private void checkRewriteAllowed(Path repository, String branch, String baseSha, String tipSha)
     {
-        checkArgument(!branch.isBlank(), "branch is blank");
-        checkArgument(!baseSha.isBlank(), "baseSha is blank");
-        checkArgument(!tipSha.isBlank(), "tipSha is blank");
+        checkText(branch, "branch");
+        checkText(baseSha, "baseSha");
+        checkText(tipSha, "tipSha");
         String currentBranch = require(repository, "rev-parse", "--abbrev-ref", "HEAD").strip();
         if (!currentBranch.equals(branch)) {
             throw new IllegalArgumentException("Branch " + branch + " is not checked out; " + currentBranch + " is");
@@ -249,7 +250,7 @@ public class GitBrowseService
     /** New commit with {@code tipSha}'s tree and author on {@code baseSha}'s parent. */
     private String replacementCommit(Path repository, String tipSha, String baseSha, String message)
     {
-        checkArgument(!message.isBlank(), "message is blank");
+        checkText(message, "message");
         String[] author = require(repository, "log", "-1", "--format=%an" + FIELD + "%ae" + FIELD + "%aI", tipSha)
                 .strip()
                 .split(String.valueOf(FIELD), 3);

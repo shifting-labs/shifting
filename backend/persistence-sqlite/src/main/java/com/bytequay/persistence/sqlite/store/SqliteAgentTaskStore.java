@@ -46,6 +46,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 
+import static com.bytequay.core.domain.Checks.checkText;
 import static com.bytequay.persistence.sqlite.store.StoreWrites.AGENT;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -143,7 +144,7 @@ public class SqliteAgentTaskStore
     public List<AgentTask> listRecentInteractive(String workspaceId, int limit)
     {
         requireNonNull(workspaceId, "workspaceId is null");
-        checkArgument(!workspaceId.isBlank(), "workspaceId is blank");
+        checkText(workspaceId, "workspaceId");
         checkLimit(limit);
         return repository.findByWorkspaceIdAndInteractiveTrueOrderByUpdatedAtDesc(workspaceId, PageRequest.of(0, limit)).stream()
                 .map(AgentTaskEntity::toDomain)
@@ -154,7 +155,7 @@ public class SqliteAgentTaskStore
     public List<AgentTask> listByWorkspace(String workspaceId)
     {
         requireNonNull(workspaceId, "workspaceId is null");
-        checkArgument(!workspaceId.isBlank(), "workspaceId is blank");
+        checkText(workspaceId, "workspaceId");
         return repository.findByWorkspaceIdOrderByCreatedAtAsc(workspaceId).stream()
                 .map(AgentTaskEntity::toDomain)
                 .collect(toImmutableList());

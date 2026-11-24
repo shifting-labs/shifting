@@ -15,6 +15,8 @@ package com.bytequay.app.git;
 
 import java.util.Optional;
 
+import static com.bytequay.core.domain.Checks.checkOptionalText;
+import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
@@ -38,22 +40,19 @@ public record CommitHistoryItem(
         requireNonNull(title, "title is null");
         requireNonNull(body, "body is null");
         requireNonNull(author, "author is null");
-        requireNonNull(authorAvatarUrl, "authorAvatarUrl is null");
         requireNonNull(committer, "committer is null");
-        requireNonNull(committerAvatarUrl, "committerAvatarUrl is null");
         requireNonNull(authoredAt, "authoredAt is null");
         requireNonNull(committedAt, "committedAt is null");
         requireNonNull(pullRequestNumber, "pullRequestNumber is null");
-        requireNonNull(pullRequestTitle, "pullRequestTitle is null");
-        checkArgument(!sha.isBlank(), "sha is blank");
-        checkArgument(!title.isBlank(), "title is blank");
-        checkArgument(!author.isBlank(), "author is blank");
-        checkArgument(!committer.isBlank(), "committer is blank");
-        checkArgument(!authoredAt.isBlank(), "authoredAt is blank");
-        checkArgument(!committedAt.isBlank(), "committedAt is blank");
-        authorAvatarUrl.ifPresent(value -> checkArgument(!value.isBlank(), "authorAvatarUrl is blank"));
-        committerAvatarUrl.ifPresent(value -> checkArgument(!value.isBlank(), "committerAvatarUrl is blank"));
+        checkText(sha, "sha");
+        checkText(title, "title");
+        checkText(author, "author");
+        checkText(committer, "committer");
+        checkText(authoredAt, "authoredAt");
+        checkText(committedAt, "committedAt");
+        checkOptionalText(authorAvatarUrl, "authorAvatarUrl");
+        checkOptionalText(committerAvatarUrl, "committerAvatarUrl");
         pullRequestNumber.ifPresent(value -> checkArgument(value > 0, "pullRequestNumber is not positive"));
-        pullRequestTitle.ifPresent(value -> checkArgument(!value.isBlank(), "pullRequestTitle is blank"));
+        checkOptionalText(pullRequestTitle, "pullRequestTitle");
     }
 }

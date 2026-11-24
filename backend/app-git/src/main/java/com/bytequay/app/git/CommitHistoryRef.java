@@ -15,6 +15,7 @@ package com.bytequay.app.git;
 
 import java.util.Optional;
 
+import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
@@ -29,7 +30,7 @@ public record CommitHistoryRef(Source source, String branch, Optional<String> re
     {
         requireNonNull(source, "source is null");
         requireNonNull(branch, "branch is null");
-        checkArgument(!branch.isBlank(), "branch is blank");
+        checkText(branch, "branch");
         checkArgument(!branch.startsWith("-"), "branch must not be a Git option");
         checkArgument(branch.length() <= 512, "branch is too long");
         requireNonNull(remote, "remote is null");

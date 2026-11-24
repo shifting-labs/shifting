@@ -50,6 +50,7 @@ import static com.bytequay.app.repository.github.GitHubApiSupport.issueTypeName;
 import static com.bytequay.app.repository.github.GitHubApiSupport.requireBody;
 import static com.bytequay.app.repository.github.GitHubApiSupport.send;
 import static com.bytequay.app.repository.github.GitHubApiSupport.translating;
+import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -90,7 +91,7 @@ public class GitHubRepoClient
     {
         requireNonNull(repo, "repo is null");
         requireNonNull(ref, "ref is null");
-        checkArgument(!ref.isBlank(), "ref is blank");
+        checkText(ref, "ref");
         checkArgument(limit > 0, "limit is not positive");
         ImmutableList.Builder<CommitAvatar> avatars = ImmutableList.builder();
         int pageSize = Math.min(limit, 100);

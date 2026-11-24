@@ -15,7 +15,7 @@ package com.bytequay.app.process;
 
 import java.util.Optional;
 
-import static com.google.common.base.Preconditions.checkArgument;
+import static com.bytequay.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -32,7 +32,7 @@ public record OwnedProcessRecovery(String launchId, Optional<ProcessOwner> owner
     public OwnedProcessRecovery
     {
         requireNonNull(launchId, "launchId is null");
-        checkArgument(!launchId.isBlank(), "launchId is blank");
+        checkText(launchId, "launchId");
         requireNonNull(owner, "owner is null");
         requireNonNull(phase, "phase is null");
         requireNonNull(outcome, "outcome is null");

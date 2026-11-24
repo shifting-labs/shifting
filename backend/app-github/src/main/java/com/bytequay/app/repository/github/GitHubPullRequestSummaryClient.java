@@ -57,8 +57,8 @@ import static com.bytequay.app.repository.github.GitHubApiSupport.graphqlData;
 import static com.bytequay.app.repository.github.GitHubApiSupport.requirePat;
 import static com.bytequay.app.repository.github.GitHubApiSupport.strictJson;
 import static com.bytequay.app.repository.github.GitHubApiSupport.translating;
+import static com.bytequay.core.domain.Checks.checkText;
 import static com.bytequay.core.domain.PullRequest.Origin.OTHER;
-import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
@@ -119,7 +119,7 @@ public class GitHubPullRequestSummaryClient
     {
         requirePat(pat);
         requireNonNull(login, "login is null");
-        checkArgument(!login.isBlank(), "login is blank");
+        checkText(login, "login");
         List<PullRequestRef> unique = ImmutableSet.copyOf(refs).asList();
         ImmutableList.Builder<PullRequestCardSummary> summaries = ImmutableList.builder();
         for (int offset = 0; offset < unique.size(); offset += QUERY_SIZE) {

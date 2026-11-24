@@ -50,6 +50,7 @@ import static com.bytequay.app.repository.github.GitHubApiSupport.graphqlData;
 import static com.bytequay.app.repository.github.GitHubApiSupport.requirePat;
 import static com.bytequay.app.repository.github.GitHubApiSupport.strictJson;
 import static com.bytequay.app.repository.github.GitHubApiSupport.translating;
+import static com.bytequay.core.domain.Checks.checkText;
 import static com.bytequay.core.domain.Checks.isSha;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
@@ -273,7 +274,7 @@ final class GitHubDeliveryChecks
 
     private static void checkNotBlank(String value)
     {
-        checkArgument(!value.isBlank(), "value is blank");
+        checkText(value, "value");
     }
 
     private record RequiredDeliveryCheck(String context, Optional<Long> appId) {}

@@ -15,6 +15,7 @@ package com.bytequay.app.ci;
 
 import com.bytequay.agent.spi.AgentLaneId;
 
+import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
@@ -27,7 +28,7 @@ public record StartCiAutofixCommand(
     public StartCiAutofixCommand
     {
         requireNonNull(workspaceId, "workspaceId is null");
-        checkArgument(!workspaceId.isBlank(), "workspaceId is blank");
+        checkText(workspaceId, "workspaceId");
         checkArgument(pullRequestNumber > 0, "pullRequestNumber must be positive");
         requireNonNull(laneId, "laneId is null");
         requireNonNull(idempotencyKey, "idempotencyKey is null");

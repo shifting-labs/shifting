@@ -18,6 +18,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import java.nio.file.Path;
 import java.time.Duration;
 
+import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
@@ -40,8 +41,8 @@ public record AgentProperties(
         requireNonNull(codexHome, "codexHome is null");
         requireNonNull(claudeExecutable, "claudeExecutable is null");
         requireNonNull(claudeHome, "claudeHome is null");
-        checkArgument(!codexExecutable.isBlank(), "codexExecutable is blank");
-        checkArgument(!claudeExecutable.isBlank(), "claudeExecutable is blank");
+        checkText(codexExecutable, "codexExecutable");
+        checkText(claudeExecutable, "claudeExecutable");
         checkArgument(!maximumTurnRuntime.isNegative(), "maximumTurnRuntime must not be negative");
     }
 }

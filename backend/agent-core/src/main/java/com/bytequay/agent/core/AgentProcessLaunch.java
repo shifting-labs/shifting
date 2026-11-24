@@ -15,7 +15,7 @@ package com.bytequay.agent.core;
 
 import java.time.Instant;
 
-import static com.google.common.base.Preconditions.checkArgument;
+import static com.bytequay.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -40,10 +40,10 @@ public record AgentProcessLaunch(String launchId, LaunchOwnerKind ownerKind, Str
     public AgentProcessLaunch
     {
         requireNonNull(launchId, "launchId is null");
-        checkArgument(!launchId.isBlank(), "launchId is blank");
+        checkText(launchId, "launchId");
         requireNonNull(ownerKind, "ownerKind is null");
         requireNonNull(ownerId, "ownerId is null");
-        checkArgument(!ownerId.isBlank(), "ownerId is blank");
+        checkText(ownerId, "ownerId");
         requireNonNull(executable, "executable is null");
         requireNonNull(argvDigest, "argvDigest is null");
         requireNonNull(updatedAt, "updatedAt is null");

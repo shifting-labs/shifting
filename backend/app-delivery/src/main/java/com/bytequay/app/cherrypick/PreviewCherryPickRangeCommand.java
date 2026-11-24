@@ -16,6 +16,7 @@ package com.bytequay.app.cherrypick;
 import java.nio.file.Path;
 import java.util.OptionalLong;
 
+import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
@@ -75,8 +76,7 @@ public record PreviewCherryPickRangeCommand(
 
     private static void checkRef(String value, String name)
     {
-        checkArgument(value != null && !value.isBlank(), name + " is blank");
-        checkArgument(value.length() <= MAX_REF_LENGTH, name + " exceeds " + MAX_REF_LENGTH + " characters");
+        checkText(value, name, MAX_REF_LENGTH);
         // Refs reach Git as argv values, so a shell cannot see them; these
         // characters would still corrupt the record-separated output parsing.
         checkArgument(value.indexOf('\0') < 0 && !value.contains("\n") && !value.contains("\r"), name + " contains a control character");
