@@ -66,7 +66,6 @@ import com.bytequay.core.ci.CiAutofixRun.PushJournal;
 import com.bytequay.core.ci.CiAutofixRun.RerunJournal;
 import com.bytequay.core.ci.CiAutofixRun.Scope;
 import com.bytequay.core.ci.CiAutofixRun.Status;
-import com.bytequay.core.ci.CiAutofixRun.Warning;
 import com.bytequay.core.ci.CiAutofixRunId;
 import com.bytequay.core.ci.CiAutofixStore;
 import com.bytequay.core.ci.CiDeliveryChecks;
@@ -102,7 +101,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.locks.Lock;
@@ -115,8 +113,6 @@ import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Ascii.truncate;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
-import static com.google.common.collect.ImmutableList.toImmutableList;
-import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
 
 @Service
@@ -150,7 +146,7 @@ public class CiAutofixService
     private final TextOnlyHelper helper;
     private final CiAutofixPromptBuilder promptBuilder = new CiAutofixPromptBuilder();
     private final Striped<Lock> advanceLocks = Striped.lock(64);
-    private final ConcurrentMap<CiAutofixRunId, InheritedFailures> inheritedFailures = new ConcurrentHashMap<>();
+    private final CiInheritedFailures inheritedFailures;
     private final ConcurrentMap<CiAutofixRunId, Instant> serverErrorsSince = new ConcurrentHashMap<>();
 
     CiAutofixService(
@@ -192,6 +188,7 @@ public class CiAutofixService
         this.recovery = requireNonNull(recovery, "recovery is null");
         this.repairWorkspace = new CiRepairWorkspace(store, taskService, turnService, worktreeService, workspaces, workspaceStore, ownership);
         this.baseRebase = new CiBaseRebase(store, gitService, rebaseService, ownership, repairWorkspace, clock);
+        this.inheritedFailures = new CiInheritedFailures(store, this::remote);
     }
 
     /** Stores one exact description repair from this run's active turn; does not write remotely. */
@@ -391,7 +388,7 @@ public class CiAutofixService
         }
         try {
             Instant now = Instant.now(clock);
-            Optional<CiAutofixRun> inherited = leaveInheritedFailures(run, snapshot, now);
+            Optional<CiAutofixRun> inherited = inheritedFailures.leave(run, snapshot, now);
             if (inherited.isPresent()) {
                 return inherited.orElseThrow();
             }
@@ -856,7 +853,7 @@ public class CiAutofixService
             // The development task is changing the branch; a push from its turn replaces this run, so no repair starts now.
             return run;
         }
-        Optional<CiAutofixRun> inherited = leaveInheritedFailures(run, snapshot, now);
+        Optional<CiAutofixRun> inherited = inheritedFailures.leave(run, snapshot, now);
         if (inherited.isPresent()) {
             return inherited.orElseThrow();
         }
@@ -1007,7 +1004,7 @@ public class CiAutofixService
             AgentTask task = repairWorkspace.requireOpenTask(run);
             repairWorkspace.inspectWorktree(task, run);
             ownership.require(run);
-            String prompt = promptBuilder.build(snapshot, run.attempts().getLast(), run.scope().baseRef(), inheritedForPrompt(run, snapshot))
+            String prompt = promptBuilder.build(snapshot, run.attempts().getLast(), run.scope().baseRef(), inheritedFailures.forPrompt(run, snapshot))
                     + "\nByteQuay restarted while the previous turn was repairing CI, so the worktree may hold its unfinished changes."
                     + " Check them and continue this repair.\n";
             AgentTurn resumed = turnService.start(new StartAgentTurnCommand(task.id(), prompt, ImmutableList.of(), "ci-restart:" + interrupted.id()));
@@ -1513,7 +1510,7 @@ public class CiAutofixService
         CiAutofixAttempt attempt = run.attempts().getLast();
         repairWorkspace.inspectWorktree(task, run);
         ownership.require(run);
-        String prompt = promptBuilder.build(snapshot, attempt, run.scope().baseRef(), inheritedForPrompt(run, snapshot));
+        String prompt = promptBuilder.build(snapshot, attempt, run.scope().baseRef(), inheritedFailures.forPrompt(run, snapshot));
         AgentTurn turn = turnService.start(new StartAgentTurnCommand(task.id(), prompt, ImmutableList.of(), attempt.id().toString()));
         return store.update(run.linkAttemptTurn(attempt.id(), turn.id().toString(), Instant.now(clock)));
     }
@@ -1559,84 +1556,6 @@ public class CiAutofixService
     private static String summary(String prefix, String detail)
     {
         return detail.isBlank() ? prefix : truncate(prefix + ": " + detail, MAXIMUM_SUMMARY_CHARACTERS, "…");
-    }
-
-    /**
-     * Leaves failures that the base branch's latest run also has to whoever broke the base. When nothing else fails, the run
-     * waits for the next push; otherwise it repairs the rest. The first sighting at a head records the warning the user is
-     * notified with and ends this step.
-     */
-    private Optional<CiAutofixRun> leaveInheritedFailures(CiAutofixRun run, CiHeadSnapshot snapshot, Instant now)
-    {
-        if (!repairDue(run, snapshot)) {
-            return Optional.empty();
-        }
-        Map<Long, String> inherited;
-        try {
-            inherited = inheritedFailures(run, snapshot);
-        }
-        catch (RuntimeException failure) {
-            log.warn("Cannot compare CI Autofix run {} with its base branch; retrying on the next check", run.id(), failure);
-            return Optional.of(run);
-        }
-        if (inherited.isEmpty()) {
-            return Optional.empty();
-        }
-        boolean only = snapshot.actionableFailures().stream().allMatch(job -> inherited.containsKey(job.id()));
-        String code = (only ? CiAutofixRun.BASE_ONLY_WARNING : CiAutofixRun.BASE_ALSO_WARNING) + snapshot.headSha();
-        if (run.warnings().stream().noneMatch(warning -> warning.code().equals(code))) {
-            String message = truncate("Already failing on " + run.scope().baseRef() + (only ? ", so CI Autofix waits for the next push: " : ", so CI Autofix fixes only the rest: ")
-                    + String.join(", ", inherited.values()) + ".", 2000, "…");
-            return Optional.of(store.update(run.addWarning(new Warning(code, message, now), now)));
-        }
-        return only ? Optional.of(run) : Optional.empty();
-    }
-
-    /** Whether the current failures are ones the run would start repairing now, rather than the result of a repair in progress. */
-    private static boolean repairDue(CiAutofixRun run, CiHeadSnapshot snapshot)
-    {
-        if (snapshot.actionableFailures().isEmpty()) {
-            return false;
-        }
-        if (run.attempts().isEmpty()) {
-            return true;
-        }
-        CiAutofixAttempt attempt = run.attempts().getLast();
-        return attempt.pushedSha().isPresent() && attempt.observedCiResult() == CiResult.FAILED;
-    }
-
-    /** Failed jobs, by ID, that also failed in the latest completed run of the same definition on the base branch. */
-    private Map<Long, String> inheritedFailures(CiAutofixRun run, CiHeadSnapshot snapshot)
-    {
-        Set<Long> failing = snapshot.actionableFailures().stream().map(CiJob::id).collect(toImmutableSet());
-        InheritedFailures known = inheritedFailures.get(run.id());
-        if (known != null && known.headSha().equals(snapshot.headSha()) && known.failingJobs().equals(failing)) {
-            return known.inherited();
-        }
-        Remote remote = remote(run);
-        ImmutableMap.Builder<Long, String> inherited = ImmutableMap.builder();
-        for (CiRun workflow : snapshot.runs()) {
-            List<CiJob> failed = workflow.jobs().stream().filter(CiJob::actionableFailure).collect(toImmutableList());
-            if (failed.isEmpty()) {
-                continue;
-            }
-            Set<String> onBase = remote.integration().ci().failedJobsOnBranch(remote.target(), workflow.definitionId(), run.scope().baseRef());
-            failed.stream().filter(job -> onBase.contains(job.name())).forEach(job -> inherited.put(job.id(), workflow.name() + " / " + job.name()));
-        }
-        Map<Long, String> result = inherited.buildOrThrow();
-        inheritedFailures.put(run.id(), new InheritedFailures(snapshot.headSha(), failing, result));
-        return result;
-    }
-
-    private List<String> inheritedForPrompt(CiAutofixRun run, CiHeadSnapshot snapshot)
-    {
-        try {
-            return ImmutableList.copyOf(inheritedFailures(run, snapshot).values());
-        }
-        catch (RuntimeException failure) {
-            log.warn("Cannot compare CI Autofix run {} with its base branch before a repair", run.id(), failure);
-            return ImmutableList.of();
-        }
     }
 
     private CiAutofixRun startFixTurn(CiAutofixRun run, AgentTask task, CiHeadSnapshot snapshot)
@@ -1788,7 +1707,5 @@ public class CiAutofixService
 
     private record DevelopmentStart(TaskId parentTaskId, Instant activatedAt) {}
 
-    private record Remote(HostingIntegration integration, HostingTarget target, String login) {}
-
-    private record InheritedFailures(String headSha, Set<Long> failingJobs, Map<Long, String> inherited) {}
+    record Remote(HostingIntegration integration, HostingTarget target, String login) {}
 }
