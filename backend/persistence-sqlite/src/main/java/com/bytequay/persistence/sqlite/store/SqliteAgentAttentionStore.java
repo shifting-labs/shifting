@@ -89,8 +89,11 @@ public class SqliteAgentAttentionStore
 
     private static AgentAttention head(AgentAttentionHead row, AgentAttention.Kind kind)
     {
+        // Result queries select no approval columns, and asking a projection for a missing alias throws and catches an exception per row.
+        boolean decision = kind == AgentAttention.Kind.DECISION;
         return new AgentAttention(row.getId(), kind, row.getWorkspaceId(), TaskId.valueOf(row.getTaskId()),
                 Optional.ofNullable(row.getTurnId()).map(TurnId::valueOf), row.getTitle(), row.getOccurredAt(),
-                Optional.ofNullable(row.getTerminalAt()), Optional.ofNullable(row.getResolvedAt()), Optional.ofNullable(row.getOutcome()));
+                Optional.ofNullable(row.getTerminalAt()), decision ? Optional.ofNullable(row.getResolvedAt()) : Optional.empty(),
+                decision ? Optional.ofNullable(row.getOutcome()) : Optional.empty());
     }
 }
