@@ -78,6 +78,7 @@ import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.ProviderTurnRef;
+import com.bytequay.core.domain.Failures;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
@@ -112,13 +113,13 @@ import static com.bytequay.agent.core.AgentEventJson.requireUserMessageFits;
 import static com.bytequay.agent.core.AgentEventOutboxEntry.pendingLifecycle;
 import static com.bytequay.agent.core.AgentEventOutboxEntry.pendingUserMessage;
 import static com.bytequay.agent.core.impl.AgentEventOutboxDrainer.drainPending;
-import static com.bytequay.agent.core.impl.AgentFailures.failureMessage;
-import static com.bytequay.agent.core.impl.AgentFailures.message;
-import static com.bytequay.agent.core.impl.AgentFailures.runAll;
-import static com.bytequay.agent.core.impl.AgentFailures.suppressFailure;
 import static com.bytequay.agent.core.impl.SteerSettlement.queueSteerKey;
 import static com.bytequay.agent.core.impl.SteerSettlement.recordSteer;
 import static com.bytequay.core.domain.Checks.checkText;
+import static com.bytequay.core.domain.Failures.failureMessage;
+import static com.bytequay.core.domain.Failures.message;
+import static com.bytequay.core.domain.Failures.runAll;
+import static com.bytequay.core.domain.Failures.suppressFailure;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
@@ -2125,7 +2126,7 @@ public final class DefaultAgentTurnService
             finished(observedTurn);
         }
         if (liveCompletion && (notifyDevelopment || observedTurn.developmentOrigin().isPresent())) {
-            notifyDevelopmentCompletion(observedTurn.id(), Optional.ofNullable(cleanupFailure).map(AgentFailures::failureMessage));
+            notifyDevelopmentCompletion(observedTurn.id(), Optional.ofNullable(cleanupFailure).map(Failures::failureMessage));
         }
         if (cleanupFailure != null) {
             throw cleanupFailure;

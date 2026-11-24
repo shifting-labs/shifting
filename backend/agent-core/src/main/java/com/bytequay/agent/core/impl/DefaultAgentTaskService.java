@@ -48,7 +48,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 
-import static com.bytequay.agent.core.impl.AgentFailures.suppressFailure;
+import static com.bytequay.core.domain.Failures.suppressFailure;
 import static java.util.Objects.requireNonNull;
 
 public final class DefaultAgentTaskService

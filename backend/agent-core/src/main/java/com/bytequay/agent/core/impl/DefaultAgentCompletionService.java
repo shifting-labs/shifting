@@ -53,8 +53,8 @@ import java.util.function.UnaryOperator;
 
 import static com.bytequay.agent.core.AgentEventOutboxEntry.pendingLifecycle;
 import static com.bytequay.agent.core.impl.AgentEventOutboxDrainer.drainPending;
-import static com.bytequay.agent.core.impl.AgentFailures.message;
-import static com.bytequay.agent.core.impl.AgentFailures.suppressFailure;
+import static com.bytequay.core.domain.Failures.message;
+import static com.bytequay.core.domain.Failures.suppressFailure;
 import static java.util.Objects.requireNonNull;
 
 public final class DefaultAgentCompletionService

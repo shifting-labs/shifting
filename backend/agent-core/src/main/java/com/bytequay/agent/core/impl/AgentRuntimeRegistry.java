@@ -40,7 +40,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
-import static com.bytequay.agent.core.impl.AgentFailures.runEach;
+import static com.bytequay.core.domain.Failures.runEach;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 

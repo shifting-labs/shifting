@@ -34,6 +34,8 @@ import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 
 import static com.bytequay.app.utils.Locks.withLock;
+import static com.bytequay.core.domain.Failures.runAll;
+import static com.bytequay.core.domain.Failures.runEach;
 import static java.util.Objects.requireNonNull;
 
 /** Coordinates scheduled and user-requested pull-request refreshes. */
@@ -151,32 +153,18 @@ public class PullRequestRefreshService
         if (!refreshLock.tryLock()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A pull request refresh is already in progress; try again shortly");
         }
-        RuntimeException problem = null;
         try {
-            pullRequests.discoverAccountPullRequests();
-        }
-        catch (RuntimeException failure) {
-            problem = failure;
+            runAll(() -> {
+                try {
+                    pullRequests.discoverAccountPullRequests();
+                }
+                finally {
+                    refreshLock.unlock();
+                }
+            }, () -> runEach(workspaces.findAll(), workspace -> refreshWorkspace(workspace.id())));
         }
         finally {
-            refreshLock.unlock();
-        }
-        for (var workspace : workspaces.findAll()) {
-            try {
-                refreshWorkspace(workspace.id());
-            }
-            catch (RuntimeException failure) {
-                if (problem == null) {
-                    problem = failure;
-                }
-                else if (problem != failure) {
-                    problem.addSuppressed(failure);
-                }
-            }
-        }
-        events.publishEvent(new PullRequestsRefreshed());
-        if (problem != null) {
-            throw problem;
+            events.publishEvent(new PullRequestsRefreshed());
         }
     }
 

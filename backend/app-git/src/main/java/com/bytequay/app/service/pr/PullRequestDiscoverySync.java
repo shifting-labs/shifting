@@ -76,6 +76,7 @@ import static com.bytequay.app.repository.github.GitHubRateLimitException.descri
 import static com.bytequay.app.repository.github.GitHubRateLimitException.isRateLimit;
 import static com.bytequay.app.service.credentials.CredentialService.GITHUB_SERVER;
 import static com.bytequay.app.utils.PullRequestRefUtil.parseRef;
+import static com.bytequay.core.domain.Failures.runEach;
 import static com.bytequay.core.domain.PullRequest.Origin.AUTHORED;
 import static com.bytequay.core.domain.PullRequest.Origin.OTHER;
 import static com.bytequay.core.domain.PullRequest.Origin.REVIEW_REQUESTED;
@@ -635,27 +636,11 @@ final class PullRequestDiscoverySync
     /** One account's failure leaves the others to run; the first failure is reported once all of them ran. */
     private void forEachAccount(Consumer<HostingReadSession> action)
     {
-        RuntimeException failure = null;
         Optional<Long> desktop = credentialService.configuredHostingAccountId();
         List<Long> accounts = Stream.concat(desktop.stream(), connectedDiscoveryAccounts().stream()).distinct().collect(toImmutableList());
-        for (long accountId : accounts) {
-            try {
-                action.accept(desktop.filter(id -> id == accountId).isPresent()
-                        ? credentialService.captureHostingRead()
-                        : connections.readSession(accountId));
-            }
-            catch (RuntimeException next) {
-                if (failure == null) {
-                    failure = next;
-                }
-                else if (failure != next) {
-                    failure.addSuppressed(next);
-                }
-            }
-        }
-        if (failure != null) {
-            throw failure;
-        }
+        runEach(accounts, accountId -> action.accept(desktop.filter(id -> id.equals(accountId)).isPresent()
+                ? credentialService.captureHostingRead()
+                : connections.readSession(accountId)));
     }
 
     List<Long> connectedDiscoveryAccounts()

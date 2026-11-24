@@ -67,6 +67,7 @@ import java.util.stream.Stream;
 
 import static com.bytequay.agent.spi.ProviderApprovalRequest.Decision.ALLOW_ONCE;
 import static com.bytequay.agent.spi.ProviderApprovalRequest.Decision.DENY;
+import static com.bytequay.core.domain.Failures.message;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
 import static java.util.Objects.requireNonNull;
@@ -521,7 +522,7 @@ public final class TaskToolCatalog
                 return result;
             }
             catch (RuntimeException failure) {
-                throw new IllegalStateException("Pull request lookup stopped: " + reason(failure), failure);
+                throw new IllegalStateException("Pull request lookup stopped: " + message(failure), failure);
             }
         }).forSubagents();
     }
@@ -571,7 +572,7 @@ public final class TaskToolCatalog
                 return bridge.call().apply(arguments);
             }
             catch (RuntimeException failure) {
-                throw new IllegalStateException("Work item call failed: " + reason(failure), failure);
+                throw new IllegalStateException("Work item call failed: " + message(failure), failure);
             }
         });
     }
@@ -622,7 +623,7 @@ public final class TaskToolCatalog
             text = read.get();
         }
         catch (RuntimeException failure) {
-            String message = "Unable to read pull-request CI: " + reason(failure);
+            String message = "Unable to read pull-request CI: " + message(failure);
             throw new IllegalStateException(message.length() > PullRequestCiBridge.MAXIMUM_OUTPUT_LENGTH ? CI_EVIDENCE_TOO_LONG : message, failure);
         }
         checkState(text.length() <= PullRequestCiBridge.MAXIMUM_OUTPUT_LENGTH, CI_EVIDENCE_TOO_LONG);
@@ -729,7 +730,7 @@ public final class TaskToolCatalog
                 return renamer.apply(title, branch);
             }
             catch (RuntimeException failure) {
-                throw new IllegalStateException("Task naming was refused: " + reason(failure), failure);
+                throw new IllegalStateException("Task naming was refused: " + message(failure), failure);
             }
         }).forSubagents();
     }
@@ -752,7 +753,7 @@ public final class TaskToolCatalog
                 return draftPullRequests.publish(taskId, title, body);
             }
             catch (RuntimeException failure) {
-                throw new IllegalStateException("Publication was refused: " + reason(failure), failure);
+                throw new IllegalStateException("Publication was refused: " + message(failure), failure);
             }
         }).forSubagents();
     }
@@ -801,7 +802,7 @@ public final class TaskToolCatalog
                         "Replacement was not approved. No replacement was performed.");
             }
             catch (RuntimeException failure) {
-                throw new IllegalStateException("Pull request replacement stopped: " + reason(failure), failure);
+                throw new IllegalStateException("Pull request replacement stopped: " + message(failure), failure);
             }
         });
     }
@@ -818,7 +819,7 @@ public final class TaskToolCatalog
                         MAX_PREVIEW_CHARACTERS, "Approval expired." + nothingDone, "Not approved." + nothingDone);
             }
             catch (RuntimeException failure) {
-                throw new IllegalStateException((push ? "Push" : "Close") + " stopped: " + reason(failure), failure);
+                throw new IllegalStateException((push ? "Push" : "Close") + " stopped: " + message(failure), failure);
             }
         });
     }
@@ -839,7 +840,7 @@ public final class TaskToolCatalog
                         "The reply preview is too long to approve", 64 * 1024, "Approval expired. Nothing was posted.", "Not approved. Nothing was posted.");
             }
             catch (RuntimeException failure) {
-                throw new IllegalStateException("Review threads stopped: " + reason(failure), failure);
+                throw new IllegalStateException("Review threads stopped: " + message(failure), failure);
             }
         });
     }
@@ -874,7 +875,7 @@ public final class TaskToolCatalog
                         64 * 1024, "Approval expired. The description was not changed.", "Not approved. The description was not changed.");
             }
             catch (RuntimeException failure) {
-                throw new IllegalStateException("PR description update stopped: " + reason(failure), failure);
+                throw new IllegalStateException("PR description update stopped: " + message(failure), failure);
             }
         });
     }
@@ -959,7 +960,7 @@ public final class TaskToolCatalog
                 return call.apply(bridge);
             }
             catch (RuntimeException failure) {
-                throw new IllegalStateException("Local review operation failed: " + reason(failure), failure);
+                throw new IllegalStateException("Local review operation failed: " + message(failure), failure);
             }
         });
     }
@@ -1016,11 +1017,6 @@ public final class TaskToolCatalog
     {
         checkArgument(arguments.path("commentId").isTextual(), "commentId must be a string");
         checkArgument(arguments.path("operationKey").isTextual(), "operationKey must be a string");
-    }
-
-    private static String reason(RuntimeException failure)
-    {
-        return Optional.ofNullable(failure.getMessage()).orElse(failure.getClass().getSimpleName());
     }
 
     private static JsonNode input(String arguments, String invalid)

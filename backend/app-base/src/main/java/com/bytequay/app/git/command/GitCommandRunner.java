@@ -44,6 +44,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import static com.bytequay.core.domain.Failures.message;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
@@ -481,12 +482,6 @@ public class GitCommandRunner
         catch (IOException e) {
             throw new IllegalStateException("Cannot read command output", e);
         }
-    }
-
-    private static String message(Throwable failure)
-    {
-        String message = failure.getMessage();
-        return message == null || message.isBlank() ? failure.getClass().getSimpleName() : message;
     }
 
     public record Result(int exitCode, String output, boolean truncated)

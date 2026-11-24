@@ -57,11 +57,11 @@ import java.util.function.Consumer;
 
 import static com.bytequay.agent.core.AgentEventOutboxEntry.pendingInline;
 import static com.bytequay.agent.core.impl.AgentEventOutboxDrainer.drainPending;
-import static com.bytequay.agent.core.impl.AgentFailures.runEach;
-import static com.bytequay.agent.core.impl.AgentFailures.suppressFailure;
 import static com.bytequay.agent.spi.ProviderApprovalRequest.Decision.ALLOW_FOR_TASK;
 import static com.bytequay.agent.spi.ProviderApprovalRequest.Decision.ALLOW_ONCE;
 import static com.bytequay.agent.spi.ProviderApprovalRequest.Decision.DENY;
+import static com.bytequay.core.domain.Failures.runEach;
+import static com.bytequay.core.domain.Failures.suppressFailure;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;

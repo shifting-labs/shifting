@@ -11,14 +11,14 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.bytequay.agent.core.impl;
+package com.bytequay.core.domain;
 
 import java.util.Arrays;
 import java.util.function.Consumer;
 
-final class AgentFailures
+public final class Failures
 {
-    private AgentFailures() {}
+    private Failures() {}
 
     /**
      * Runs cleanup that must not replace the failure already being propagated.
@@ -26,7 +26,7 @@ final class AgentFailures
      * <p>A cleanup failure is attached to {@code failure} instead of thrown, so
      * the original cause still reaches the caller.
      */
-    static void suppressFailure(RuntimeException failure, Runnable cleanup)
+    public static void suppressFailure(RuntimeException failure, Runnable cleanup)
     {
         try {
             cleanup.run();
@@ -39,13 +39,13 @@ final class AgentFailures
     }
 
     /** Runs every step even after one fails, then throws the first failure with the later ones suppressed. */
-    static void runAll(Runnable... steps)
+    public static void runAll(Runnable... steps)
     {
         runEach(Arrays.asList(steps), Runnable::run);
     }
 
     /** Applies {@code action} to every item even after one fails, then throws the first failure with the later ones suppressed. */
-    static <T> void runEach(Iterable<T> items, Consumer<? super T> action)
+    public static <T> void runEach(Iterable<T> items, Consumer<? super T> action)
     {
         RuntimeException first = null;
         for (T item : items) {
@@ -67,7 +67,7 @@ final class AgentFailures
     }
 
     /** Returns the root cause message, or its class name when the message is absent. */
-    static String failureMessage(Throwable failure)
+    public static String failureMessage(Throwable failure)
     {
         Throwable cause = failure;
         while (cause.getCause() != null && cause.getCause() != cause) {
@@ -77,7 +77,7 @@ final class AgentFailures
     }
 
     /** Returns the message of {@code failure} itself, or its class name when absent. */
-    static String message(Throwable failure)
+    public static String message(Throwable failure)
     {
         String message = failure.getMessage();
         return message == null || message.isBlank() ? failure.getClass().getSimpleName() : message;
