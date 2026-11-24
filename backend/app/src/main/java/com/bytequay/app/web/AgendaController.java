@@ -31,6 +31,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -95,6 +96,21 @@ public class AgendaController
         checkText(request.ref(), "ref");
         return agenda.gotIt(request.ref());
     }
+
+    /** Holds an item of the queue until tomorrow, a time, the next push to its pull request, or its checks passing. */
+    @PostMapping("/agenda/today/hold")
+    public AgendaView hold(@RequestBody HoldRequest request)
+    {
+        checkText(request.ref(), "ref");
+        checkText(request.until(), "until");
+        return agenda.hold(request.ref(), request.until(), request.time());
+    }
+
+    /**
+     * @param until tomorrow, time, push or checks
+     * @param time when a hold until a time ends
+     */
+    public record HoldRequest(String ref, String until, Optional<Instant> time) {}
 
     @GetMapping("/agenda/recap")
     public AgendaRecaps.Recap recap()

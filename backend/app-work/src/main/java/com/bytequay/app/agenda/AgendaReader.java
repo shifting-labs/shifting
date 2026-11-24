@@ -201,20 +201,10 @@ public class AgendaReader
 
         // A snoozed item stays out of the agenda and the assistant's answers until its snooze ends, as it stays out of Needs attention.
         Set<String> snoozed = read("snoozes", marks::snoozedKeys, ImmutableSet.of());
-        List<PullRequest> candidates = read("pull requests", () -> pullRequests.listAttentionCandidates().stream()
-                .filter(pr -> !snoozed.contains("pr:" + pr.id())).collect(toImmutableList()), ImmutableList.of());
-        Set<Long> mentioned = read("mentions", () -> pullRequests.findMentioned(candidates), ImmutableSet.of());
-        Map<Long, List<PrCommitLine>> afterReview = read("commits", () -> pullRequests.findCachedCommitsSinceReview(candidates), ImmutableMap.of());
-        Map<Long, List<String>> failing = read("checks", () -> pullRequests.findCachedFailingChecks(candidates), ImmutableMap.of());
-        Map<Long, PrActivitySummary> latest = read("activity", () -> pullRequests.findCachedLatestActivities(candidates), ImmutableMap.of());
-        List<PullRequest> involved = candidates.stream()
-                .filter(pr -> pr.mine(viewer) || requested(pr, viewer) || pr.reviewedAt() != null || pr.monitoredAt() != null || mentioned.contains(pr.id()))
-                .collect(toImmutableList());
-        for (PullRequest pr : involved) {
-            Optional<String> workspace = pullRequests.findWorkspace(pr.id()).map(Workspace::id);
-            refs.putIfAbsent(AgendaRefs.pull(pr.repo(), pr.number()), new RefInfo(Optional.ofNullable(pr.activityAt()).or(() -> Optional.ofNullable(pr.updatedAt())),
-                    workspace, AgendaTarget.pull(pr.id(), pr.repo(), pr.number(), workspace)));
-        }
+        Pulls pulls = pulls(viewer, snoozed, refs);
+        List<PullRequest> candidates = pulls.candidates();
+        Map<Long, PrActivitySummary> latest = pulls.latest();
+        List<PullRequest> involved = pulls.involved();
 
         List<Task> taskEntries = read("tasks", () -> tasks(refs), ImmutableList.of());
         Map<String, String> taskByPull = new HashMap<>();
@@ -233,9 +223,9 @@ public class AgendaReader
         changes.addAll(read("Jira changes", () -> ticketChanges(tickets, since, refs), ImmutableList.of()));
         changes.sort(Comparator.comparing(Change::at).reversed());
 
-        List<Mine> mine = mine(involved, viewer, latest, failing, taskByPull);
+        List<Mine> mine = mine(involved, viewer, latest, pulls.failing(), taskByPull);
         List<Ask> asks = new ArrayList<>();
-        asks.addAll(pullRequestAsks(involved, viewer, mentioned, latest, afterReview, circles));
+        asks.addAll(pullRequestAsks(involved, viewer, pulls.mentioned(), latest, pulls.afterReview(), circles));
         List<Other> issues = new ArrayList<>();
         for (Workspace workspace : watched) {
             Optional<String> login = read("viewer of " + workspace.id(), () -> hosting.viewerLogin(workspace.id()), Optional.<String>empty());
@@ -272,6 +262,56 @@ public class AgendaReader
                 Optional.of(AgendaSnapshot.Calendar.of(calendar)));
         return new AgendaSnapshot(overview, changes, mine, taskEntries, asks, epicEntries, history, others, refs);
     }
+
+    /**
+     * What waits on the user among the stored pull requests, read on every look since it never waits for a free slot: the asks of people
+     * and the user's own open pull requests, with each one's row by ref. Tasks, issues, tickets and Epics stay out.
+     */
+    Waiting waiting()
+    {
+        Map<String, RefInfo> refs = new LinkedHashMap<>();
+        Optional<String> viewer = credentials.cachedLogin();
+        Pulls pulls = pulls(viewer, read("snoozes", marks::snoozedKeys, ImmutableSet.of()), refs);
+        Map<String, PullRequest> rows = pulls.involved().stream().collect(ImmutableMap.toImmutableMap(pr -> AgendaRefs.pull(pr.repo(), pr.number()), pr -> pr,
+                (first, second) -> first));
+        List<Ask> asks = pullRequestAsks(pulls.involved(), viewer, pulls.mentioned(), pulls.latest(), pulls.afterReview(), ImmutableList.of());
+        return new Waiting(asks, mine(pulls.involved(), viewer, pulls.latest(), pulls.failing(), ImmutableMap.of()), refs, rows);
+    }
+
+    /** The asks of people and the user's own open pull requests, with the refs they open and the stored row of each pull request. */
+    record Waiting(List<Ask> asks, List<Mine> mine, Map<String, RefInfo> refs, Map<String, PullRequest> pulls)
+    {
+        Waiting
+        {
+            asks = ImmutableList.copyOf(asks);
+            mine = ImmutableList.copyOf(mine);
+            refs = ImmutableMap.copyOf(refs);
+            pulls = ImmutableMap.copyOf(pulls);
+        }
+    }
+
+    /** The stored pull requests that involve the user, with what was cached about them, each one's ref added to {@code refs}. */
+    private Pulls pulls(Optional<String> viewer, Set<String> snoozed, Map<String, RefInfo> refs)
+    {
+        List<PullRequest> candidates = read("pull requests", () -> pullRequests.listAttentionCandidates().stream()
+                .filter(pr -> !snoozed.contains("pr:" + pr.id())).collect(toImmutableList()), ImmutableList.of());
+        Set<Long> mentioned = read("mentions", () -> pullRequests.findMentioned(candidates), ImmutableSet.of());
+        Map<Long, List<PrCommitLine>> afterReview = read("commits", () -> pullRequests.findCachedCommitsSinceReview(candidates), ImmutableMap.of());
+        Map<Long, List<String>> failing = read("checks", () -> pullRequests.findCachedFailingChecks(candidates), ImmutableMap.of());
+        Map<Long, PrActivitySummary> latest = read("activity", () -> pullRequests.findCachedLatestActivities(candidates), ImmutableMap.of());
+        List<PullRequest> involved = candidates.stream()
+                .filter(pr -> pr.mine(viewer) || requested(pr, viewer) || pr.reviewedAt() != null || pr.monitoredAt() != null || mentioned.contains(pr.id()))
+                .collect(toImmutableList());
+        for (PullRequest pr : involved) {
+            Optional<String> workspace = pullRequests.findWorkspace(pr.id()).map(Workspace::id);
+            refs.putIfAbsent(AgendaRefs.pull(pr.repo(), pr.number()), new RefInfo(Optional.ofNullable(pr.activityAt()).or(() -> Optional.ofNullable(pr.updatedAt())),
+                    workspace, AgendaTarget.pull(pr.id(), pr.repo(), pr.number(), workspace)));
+        }
+        return new Pulls(candidates, involved, mentioned, afterReview, failing, latest);
+    }
+
+    private record Pulls(List<PullRequest> candidates, List<PullRequest> involved, Set<Long> mentioned, Map<Long, List<PrCommitLine>> afterReview,
+            Map<Long, List<String>> failing, Map<Long, PrActivitySummary> latest) {}
 
     private List<Change> pullRequestChanges(List<PullRequest> involved, Map<Long, PrActivitySummary> latest, Instant since, Optional<String> viewer)
     {

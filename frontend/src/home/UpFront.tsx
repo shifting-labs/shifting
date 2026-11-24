@@ -23,7 +23,7 @@ import { ResultCard, type CardHost } from '../assistant/ResultCards';
 import { decisionOrder, waitingCards, type WaitingCard } from '../assistant/model';
 import { useDigests } from '../assistant/useDigests';
 import { APPROVAL_NOTICE, noticeLabel, type AppNotice } from '../notices/contracts';
-import type { AgendaItemDto, HomeDecisionDto, RecapDto } from '../types';
+import type { AgendaCalendarDto, AgendaItemDto, AgendaTargetDto, HoldUntil, HomeDecisionDto, RecapDto, WaitingDto } from '../types';
 import { pollVisible } from '../ide/pollVisible';
 import { useNow } from '../useNow';
 import type { WorkItem } from './work';
@@ -34,11 +34,17 @@ import PicksSheet from './PicksSheet';
 import { DayRecap } from './Recaps';
 import { RefChips, noticeRefs, openRef, pickRefs, repoKey, type RefItem } from './RefChips';
 import { dayText, pickKey, waitedText } from './today';
-import { openTarget, usePickStep } from './TodayList';
+import { openTarget, pullTask, usePickStep } from './TodayList';
+import { ChoiceMenu } from './AttentionList';
 import type { TodayAgenda } from './useTodayAgenda';
 import '../css/upfront.css';
 
 export type UpFrontTab = 'decide' | 'today' | 'finished';
+
+const DECIDE_EVENT = 'bytequay:upfront-decide';
+
+/** Brings Home's Up front window to Decide, as a line elsewhere that counts what waits there does. */
+export const showDecide = (): void => { window.dispatchEvent(new Event(DECIDE_EVENT)); };
 
 /** Where a decision waits in the queue: questions and approvals first, then results to decide, next steps, and news last. */
 export type DecideGroup = 'wait' | 'results' | 'next' | 'fyi';
@@ -58,6 +64,39 @@ export function decideGroup(card: WaitingCard): DecideGroup | null {
 export function decideQueue(cards: WaitingCard[]): WaitingCard[] {
   const decisions = decisionOrder(cards.map(card => card.group === 'finished' ? { ...card, group: 'decision' as const } : card));
   return GROUP_ORDER.flatMap(group => decisions.filter(card => decideGroup(card) === group));
+}
+
+/** An item of the queue the agenda holds: a person's ask, or the user's own pull request whose next step is theirs. */
+export type AgendaCard = { key: string; group: WaitingDto['group']; at: number; entry: WaitingDto; fyi: boolean };
+
+/** Anything Decide queues: an agent's card or an agenda item. */
+export type QueueCard = WaitingCard | AgendaCard;
+
+export const isAgendaCard = (card: QueueCard): card is AgendaCard => 'entry' in card;
+
+/** An FYI line comes last and never counts as waiting. */
+export const isFyi = (card: QueueCard): boolean => isAgendaCard(card) ? card.fyi : decideGroup(card) === 'fyi';
+
+/**
+ * The whole queue: people waiting on the user first, then the agents' cards as Decide orders them, then the user's own pull requests, then
+ * FYI lines; people and the user's work go by the longest wait. An item an agent's card already speaks for, or one an agent is at work on,
+ * stays out until that card or work is done with it.
+ */
+export function upFrontQueue(cards: WaitingCard[], waiting: WaitingDto[], working: (target: AgendaTargetDto) => boolean): QueueCard[] {
+  const agents = decideQueue(cards);
+  const spoken = new Set(agents.flatMap(card => 'notice' in card && card.notice.pullRequest !== null ? [card.notice.pullRequest.toLowerCase()] : []));
+  const items: AgendaCard[] = waiting
+    .filter(entry => !spoken.has(`${entry.item.target.repo ?? ''}#${entry.item.target.number ?? ''}`.toLowerCase()) && !working(entry.item.target))
+    .map(entry => ({ key: `wait:${entry.item.ref}`, group: entry.group, at: entry.item.at === null ? Number.MAX_SAFE_INTEGER : Date.parse(entry.item.at), entry,
+      fyi: entry.item.status === 'fyi' }));
+  const open = (group: AgendaCard['group']) => items.filter(card => !card.fyi && card.group === group).sort((left, right) => left.at - right.at);
+  return [...open('people'), ...agents.filter(card => !isFyi(card)), ...open('work'), ...agents.filter(isFyi), ...items.filter(card => card.fyi)];
+}
+
+/** The queue with the card the user is looking at kept first, so nothing that arrives moves it; with none, the queue's own order. */
+export function pinnedHead(queue: QueueCard[], head: string | null): QueueCard[] {
+  const shown = head === null ? undefined : queue.find(card => card.key === head);
+  return shown === undefined ? queue : [shown, ...queue.filter(card => card !== shown)];
 }
 
 /** The window's own state between renders: the tab the user picked, the new-decision countdown, and how many decisions they saw. */
@@ -153,15 +192,16 @@ function useFinished(holds: Held[]): FinishedDecision[] {
 }
 
 const NO_NOTICES: AppNotice[] = [];
+const NO_WAITING: WaitingDto[] = [];
 
 /** The running tasks and the cards Decide queues, read from the notices and their digests; ready once both reads answered. */
-function useDecisionCards(notices: AppNotice[] | null): { cards: WaitingCard[]; ready: boolean } {
+function useDecisionCards(notices: AppNotice[] | null): { cards: WaitingCard[]; tasks: RunningTask[]; ready: boolean } {
   const [tasks, setTasks] = useState<RunningTask[]>([]);
   useEffect(() => subscribeRunningTasks(setTasks), []);
   const read = notices ?? NO_NOTICES;
   const { digests, ready } = useDigests(read);
   const cards = useMemo(() => waitingCards(read, tasks, digests), [read, tasks, digests]);
-  return { cards, ready: notices !== null && ready };
+  return { cards, tasks, ready: notices !== null && ready };
 }
 
 /** Where a card's links go from Home: the item's own layer, or the notice's task. */
@@ -172,9 +212,9 @@ const HOST: CardHost = {
 };
 
 /**
- * Home's Up front window: Decide, Today and Finished, plus the date. Decide shows one decision at a time, questions first; Today one pick
- * with the next two as lines; Finished what the user handled today and decided in the last day. Every action waits five seconds with
- * Undo before it runs, then stays a moment in the past tense.
+ * Home's Up front window: Decide, Today and Finished, plus the date. Decide shows what waits on the user one item at a time, people first,
+ * then the agents' cards, then the user's own pull requests; Today one pick with the next two as lines; Finished what the user handled today
+ * and decided in the last day. Every action waits five seconds with Undo before it runs, then stays a moment in the past tense.
  */
 export default function UpFront({ notices, today, recap, rate, work, onOpenPanel }: {
   /** Null until the app's first read, so the decisions already waiting are not taken for new ones. */
@@ -186,7 +226,7 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
   /** Opens the Assistant panel on a view, such as Lately for the week. */
   onOpenPanel: (view: 'lately') => void;
 }) {
-  const { cards, ready } = useDecisionCards(notices);
+  const { cards, tasks, ready } = useDecisionCards(notices);
   const { holds, hold: holdAction, undo, toggle, heldOf, ran } = useHolds();
   const ask = useAsk();
   // Resolving the card the composer is in sends the composer back to Home; a card already waiting out its hold takes no second action.
@@ -199,10 +239,16 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
   const [state, setState] = useState<WindowState>(INITIAL_WINDOW);
   const [sheet, setSheet] = useState(false);
   const finished = useFinished(holds);
-  // A held card stays at the head of the queue until its action runs; it no longer counts as waiting.
-  const queue = decideQueue(cards).filter(card => !ran(card.key));
-  const count = queue.filter(card => heldOf(card.key) === null).length;
+  const waiting = today.agenda?.waiting ?? NO_WAITING;
+  // A held card stays at the head of the queue until its action runs; it no longer counts as waiting, and neither does an FYI line.
+  const natural = upFrontQueue(cards, waiting, target => pullTask(tasks, target) !== undefined).filter(card => !ran(card.key));
+  const count = natural.filter(card => !isFyi(card) && heldOf(card.key) === null).length;
+  const fyi = natural.filter(isFyi).length;
   const tab = shownTab(state, count);
+  // The card on screen stays first while Decide shows; whatever arrives queues behind it.
+  const onScreen = useRef<string | null>(null);
+  const queue = tab === 'decide' ? pinnedHead(natural, onScreen.current) : natural;
+  useEffect(() => { onScreen.current = tab === 'decide' ? queue[0]?.key ?? null : null; });
   const now = useNow(holds.some(each => holdState(each, Date.now()) !== 'gone') || state.back !== null);
   // Unknown until the first reads answer: what waits then is not news.
   const previous = useRef<number | null>(null);
@@ -218,16 +264,21 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
     });
   }, [count, now, ready, asking]);
 
+  // The last decision answered: Decide says so for a moment, then Today takes over.
+  const settle = useCallback(() => {
+    if (count !== 1) return;
+    setState(current => ({ ...current, settling: true }));
+    window.setTimeout(() => setState(current => ({ ...current, settling: false, tab: current.tab === 'decide' ? null : current.tab })), 1400);
+  }, [count]);
   const holdCard = useCallback((card: NoticeItem, refs: RefItem[]) => (words: HoldWords, run: () => Promise<void>, subject?: Partial<HoldSubject>) => {
-    const was = count;
     const item = refs.find(ref => ref.kind === 'pr')?.key ?? card.notice.repository.slice(card.notice.repository.lastIndexOf('/') + 1);
     hold(card.key, words, { verdict: cardVerdict(card), itemKey: item, by: cardBy(card.notice), refs, ...subject }, run);
-    // The last decision answered: Decide says so for a moment, then Today takes over.
-    if (was === 1) {
-      setState(current => ({ ...current, settling: true }));
-      window.setTimeout(() => setState(current => ({ ...current, settling: false, tab: current.tab === 'decide' ? null : current.tab })), 1400);
-    }
-  }, [count, hold]);
+    settle();
+  }, [hold, settle]);
+  const holdItem = useCallback<typeof holdAction>((key, words, subject, run) => {
+    hold(key, words, subject, run);
+    settle();
+  }, [hold, settle]);
 
   // ⌘↵ sends the open decision's primary, or a question's picked answer, outside any text field.
   const head = useRef<HTMLDivElement>(null);
@@ -246,7 +297,9 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
   }, [tab]);
 
   const agenda = today.agenda;
-  const picks = (agenda?.items ?? []).filter(item => item.status !== 'fyi' && item.status !== 'seen');
+  // A pick the queue holds is answered there; it shows once.
+  const queued = new Set(waiting.map(entry => entry.item.ref));
+  const picks = (agenda?.items ?? []).filter(item => item.status !== 'fyi' && item.status !== 'seen' && !(item.status === 'open' && queued.has(item.ref)));
   const done = picks.filter(item => item.status === 'done').length;
   const decisionHolds = holds.filter(each => !each.key.startsWith('pick:'));
   const pickHolds = holds.filter(each => each.key.startsWith('pick:'));
@@ -255,9 +308,14 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
   const finishedCount = finished.length;
   const date = agenda === null ? dayText(new Date().toISOString().slice(0, 10)) : dayText(agenda.day);
   const pick = (next: UpFrontTab) => setState(current => ({ ...current, tab: next, back: null, settling: false }));
+  useEffect(() => {
+    const decide = () => setState(current => ({ ...current, tab: 'decide', back: null, settling: false }));
+    window.addEventListener(DECIDE_EVENT, decide);
+    return () => window.removeEventListener(DECIDE_EVENT, decide);
+  }, []);
 
   const tabs: { id: UpFrontTab; label: string; icon: LucideIcon; count: string | null; tip: string }[] = [
-    { id: 'decide', label: 'Decide', icon: Scale, count: count > 0 ? String(count) : null, tip: 'Decisions and results: questions from agents first, then results to decide' },
+    { id: 'decide', label: 'Decide', icon: Scale, count: count > 0 ? String(count) : null, tip: 'What waits on you: people first, then agents, then your own pull requests' },
     { id: 'today', label: 'Today', icon: Sun, count: picks.length > 0 ? `${done}/${picks.length}` : null, tip: 'Today’s picks: finite, they keep their place' },
     { id: 'finished', label: 'Finished', icon: History, count: finishedCount > 0 ? String(finishedCount) : null, tip: 'Decisions you made in the last 24 hours, newest first' },
   ];
@@ -285,8 +343,14 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
         )}
       </div>
       <div className="upfront__body" ref={head}>
-        {tab === 'decide' && <Decide queue={queue} holds={decisionHolds} now={now} settling={state.settling} heldOf={heldOf} onHold={holdCard} onUndo={undo} onToggle={toggle} />}
+        {tab === 'decide' && <Decide queue={queue} holds={decisionHolds} now={now} settling={state.settling} heldOf={heldOf} onHold={holdCard} onHoldItem={holdItem}
+          onUndo={undo} onToggle={toggle} today={today} />}
         {tab === 'today' && <>
+          {fyi > 0 && state.back === null && (
+            <button type="button" className="upfront-link is-small" title="Results and news that ask nothing of you" onClick={() => pick('decide')}>
+              {fyi} to read in Decide
+            </button>
+          )}
           {state.back !== null && queue[0] !== undefined && (
             <BackBanner back={state.back} verdict={cardVerdict(queue[0])} now={now}
               onStay={() => pick('today')} onGo={() => setState(current => ({ ...current, back: null, tab: null }))} />
@@ -301,8 +365,9 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
   );
 }
 
-/** A card's verdict line for its rows: the question or result as the notice says it. */
-function cardVerdict(card: WaitingCard): string {
+/** A card's verdict line for its rows: the question or result as the notice says it, or the agenda item's title. */
+function cardVerdict(card: QueueCard): string {
+  if (isAgendaCard(card)) return card.entry.item.title;
   if (!('notice' in card)) return card.task.title;
   const { notice } = card;
   return notice.kind === 'QUESTION' || notice.kind === 'APPROVAL' ? notice.message.split('\n')[0] || notice.title : notice.pullRequestTitle ?? notice.title;
@@ -318,15 +383,17 @@ const holdingOf = (held: Held | null, now: number, label: string, onUndo: () => 
   held === null ? undefined : { label, left: undoSeconds(held, now), onUndo };
 
 /** Decide: the action that ran, lingering on top, the open decision (held in place while it waits out its hold), then the one after it. */
-function Decide({ queue, holds, now, settling, heldOf, onHold, onUndo, onToggle }: {
-  queue: WaitingCard[];
+function Decide({ queue, holds, now, settling, heldOf, onHold, onHoldItem, onUndo, onToggle, today }: {
+  queue: QueueCard[];
   holds: Held[];
   now: number;
   settling: boolean;
   heldOf: (key: string) => Held | null;
   onHold: (card: NoticeItem, refs: RefItem[]) => HoldScope['hold'];
+  onHoldItem: ReturnType<typeof useHolds>['hold'];
   onUndo: (key: string) => void;
   onToggle: (key: string) => void;
+  today: TodayAgenda;
 }) {
   const shown = shownHold(holds, now);
   const [first, second] = queue;
@@ -337,13 +404,17 @@ function Decide({ queue, holds, now, settling, heldOf, onHold, onUndo, onToggle 
   return <>
     <div className="upfront-group">
       <span className="upfront-group__label">Queue</span>
-      {queue.length > 0 && <><span className="upfront-group__count">1 of {queue.length}</span><span className="upfront-group__meta">one at a time · questions first</span></>}
+      {queue.length > 0 && <><span className="upfront-group__count">1 of {queue.length}</span><span className="upfront-group__meta">one at a time · people first</span></>}
     </div>
     {shown !== null && <HeldRow held={shown} onToggle={() => onToggle(shown.key)} />}
-    {first !== undefined && 'notice' in first && (
+    {first !== undefined && isAgendaCard(first) && (
+      <QueueItemCard key={first.key} card={first} today={today} now={now} hold={onHoldItem}
+        holding={holdingOf(held, now, `${held?.pending ?? ''} · ${first.entry.item.title}`, () => onUndo(first.key))} />
+    )}
+    {first !== undefined && !isAgendaCard(first) && 'notice' in first && (
       <DecisionCard key={first.key} card={first} onHold={onHold} holding={holdingOf(held, now, held?.pending ?? '', () => onUndo(first.key))} />
     )}
-    {second !== undefined && 'notice' in second && (
+    {second !== undefined && (isAgendaCard(second) || 'notice' in second) && (
       <div className="upfront-next" title={`Comes up after this one: ${cardVerdict(second)}`}>
         <CornerDownRight size={14} className="upfront-next__icon" aria-hidden="true" />
         <span className="upfront-next__label">Next</span>
@@ -357,7 +428,8 @@ function Decide({ queue, holds, now, settling, heldOf, onHold, onUndo, onToggle 
 }
 
 /** The next decision's kind, as its card's tag says it. */
-function PeekPill({ card }: { card: NoticeItem }) {
+function PeekPill({ card }: { card: NoticeItem | AgendaCard }) {
+  if (isAgendaCard(card)) return <QueueTag card={card} />;
   const { notice } = card;
   const group = decideGroup(card);
   const [text, tone] = notice.kind === 'FAILURE' ? ['Failed', 'danger'] : notice.kind === 'QUESTION' ? ['Question', 'warn'] : notice.kind === 'APPROVAL' ? ['Approval', 'warn']
@@ -630,6 +702,119 @@ function PickPeek({ item, now, onHead }: { item: AgendaItemDto; now: number; onH
       {waited !== null && <span className="upfront-pick__wait"><Hourglass size={12} aria-hidden="true" />{waited}</span>}
       <ChevronDown size={14} className="upfront-peek__chevron" aria-hidden="true" />
     </button>
+  );
+}
+
+/** An agenda item's kind as its tag says it: what a person waits for, or the step the user's own pull request needs. */
+function QueueTag({ card }: { card: AgendaCard }) {
+  const { item } = card.entry;
+  const [text, tone] = card.fyi ? ['FYI', 'muted']
+    : card.group === 'people' ? [item.action === 'review' ? 'Review' : item.action === 're_review' ? 'Re-review' : 'Mention', 'warn']
+      : item.action === 'rerun' ? ['Checks failed', 'danger'] : item.action === 'merge' ? ['Ready to merge', 'success'] : item.action === 'mark_ready' ? ['Draft ready', 'success']
+        : item.reason === 'asked' ? ['Changes asked', 'warn'] : ['Your PR', 'warn'];
+  return <StatePill text={text} tone={tone as 'warn'} />;
+}
+
+/** One way an item can come back, as the Hold menu offers it. */
+type HoldChoice = { id: HoldUntil; label: string; icon: string; hint: string; until: string; time?: string };
+
+const minutesOf = (clock: string): number => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
+
+/**
+ * When an item can come back: the next morning always; a person's change once its author pushes; checks that are red or running once they
+ * pass; and, during an event in the user's calendar, once that event ends.
+ */
+export function holdChoices(card: AgendaCard, checks: string | null, calendar: AgendaCalendarDto | null, now: number): HoldChoice[] {
+  const choices: HoldChoice[] = [{ id: 'tomorrow', label: 'Tomorrow', icon: '☀', hint: 'next morning', until: 'tomorrow' }];
+  if (card.group === 'people') choices.push({ id: 'push', label: 'Next push', icon: '↥', hint: 'when the author pushes', until: 'the next push' });
+  if (checks !== null && checks !== 'passing') choices.push({ id: 'checks', label: 'Checks pass', icon: '✓', hint: checks === 'failing' ? 'failing now' : 'running now', until: 'checks pass' });
+  const at = new Date(now);
+  const minutes = at.getHours() * 60 + at.getMinutes();
+  const busy = calendar?.state === 'used' ? calendar.busy.find(block => minutesOf(block.from) <= minutes && minutes < minutesOf(block.to)) : undefined;
+  if (busy !== undefined) {
+    at.setHours(Number(busy.to.slice(0, 2)), Number(busy.to.slice(3, 5)), 0, 0);
+    choices.push({ id: 'time', label: `After ${busy.to}`, icon: '◷', hint: 'this event ends', until: busy.to, time: at.toISOString() });
+  }
+  return choices;
+}
+
+/**
+ * A person's ask, or the user's own pull request, at the head of Decide: who waits and why, its step, Hold and, for an ask, Got it. Each
+ * action waits five seconds with Undo, as every action here does.
+ */
+function QueueItemCard({ card, today, now, hold, holding }: {
+  card: AgendaCard;
+  today: TodayAgenda;
+  now: number;
+  hold: ReturnType<typeof useHolds>['hold'];
+  /** The item's action while it waits out its hold, in place of the footer. */
+  holding?: Holding;
+}) {
+  const { item, checks } = card.entry;
+  const key = pickKey(item.target, 'global', item.where);
+  const step = usePickStep(item, key, openTarget, today.start);
+  const read = today.agenda?.reads[item.ref];
+  const why = read?.why ?? item.why;
+  const waited = item.at !== null ? waitedText(item.at, now) : null;
+  const refs = pickRefs(item, key);
+  const subject = { verdict: item.title, itemKey: pickShort(item, key), by: [card.group === 'people' ? 'Waiting on you' : 'Your pull request', key].join(' · '), refs };
+  const held = (words: HoldWords, run: () => Promise<void>) => hold(card.key, words, subject, run);
+  const [menu, setMenu] = useState<DOMRect | null>(null);
+  const ask = useAsk();
+  const active = ask.id === card.key;
+  const thread = useCardThread(card.key, active);
+  const Icon = step.icon;
+  const primary = () => {
+    if (step.opens) { step.run(); return; }
+    held({ pending: step.reviews ? 'Starting review' : step.reruns ? 'Rerunning checks' : 'Starting', done: step.reviews ? 'Review started' : step.reruns ? 'Checks rerun' : 'Started',
+      icon: step.icon, tone: 'link' }, step.perform);
+  };
+  const holdFor = (choice: HoldChoice) => {
+    setMenu(null);
+    held({ pending: `Holding until ${choice.until}`, done: `Held until ${choice.until}`, icon: AlarmClock, tone: 'muted' }, async () => {
+      await window.bridge.holdAgendaItem(item.ref, choice.id, choice.time);
+      today.reload();
+    });
+  };
+  const gotIt = () => held({ pending: 'Clearing', done: 'Got it', icon: Check, tone: 'muted' }, async () => {
+    await window.bridge.gotItPick(item.ref);
+    today.reload();
+  });
+  return (
+    <div className={`upfront-pick${step.working ? ' is-working' : ''}${active ? ' is-asking' : ''}`} role="group" aria-label={item.title}>
+      <div className="upfront-pick__main">
+        <div className="upfront-pick__line">
+          <QueueTag card={card} />
+          <span className="upfront-pick__key" title={key}>{key}</span>
+          <span className="upfront__spacer" />
+          {waited !== null && <span className="upfront-pick__wait" title={`Waited ${waited} for you`}><Hourglass size={12} aria-hidden="true" />{waited}</span>}
+          <SizeMark size={item.size} />
+        </div>
+        <span className="upfront-pick__title">{item.title}</span>
+        {why !== '' && <span className="upfront-pick__why" title={read?.happening || undefined}>{why}</span>}
+        <RefChips refs={refs} onOpen={openRef} />
+        {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
+        <CardThread messages={thread.messages} active={active} running={thread.running} answerer={ASSISTANT} />
+      </div>
+      {active ? <CardComposer id={card.key} answerer={ASSISTANT} about={pickShort(item, key)} placeholder="Ask about this…" quick={PICK_QUESTIONS}
+        error={thread.error} busy={thread.running} onSend={text => thread.send(text, [], item.ref)} /> : holding !== undefined ? <HoldStatus {...holding} /> : <div className="upfront-pick__foot">
+        <AskPill id={card.key} placeholder="Ask about this…" tip="Ask the Assistant about this. The composer moves here." />
+        <button type="button" className="upfront-button" aria-haspopup="menu" title="Hold it until later; it comes back with its wait"
+          onClick={event => setMenu(event.currentTarget.getBoundingClientRect())}>
+          <AlarmClock size={14} aria-hidden="true" />Hold
+        </button>
+        {item.reason === 'asked' && (
+          <button type="button" className="upfront-button" title="Nothing for you to do; it comes back if someone writes again" onClick={gotIt}>
+            <Check size={14} aria-hidden="true" />Got it
+          </button>
+        )}
+        <button type="button" className="upfront-button is-primary" disabled={step.starting || step.rerunning} title={step.title} onClick={primary}>
+          <Icon size={14} aria-hidden="true" />{step.label}
+        </button>
+      </div>}
+      {menu !== null && <ChoiceMenu anchor={menu} label="HOLD UNTIL" options={holdChoices(card, checks, today.agenda?.calendar ?? null, now)} hint={choice => choice.hint}
+        onPick={holdFor} onClose={() => setMenu(null)} />}
+    </div>
   );
 }
 

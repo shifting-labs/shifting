@@ -20,6 +20,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
+import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -28,11 +29,13 @@ import static java.util.Objects.requireNonNull;
  *
  * @param forgetBefore feedback older than this is forgotten: a reset sets it, so ignored explore picks no longer rest their areas
  * @param seen the items the user cleared with Got it, each until something newer happens on it
+ * @param held the items of the queue the user held until a time or a fact, the newest hold of each
  */
-public record PickSettings(List<String> pinned, List<String> muted, boolean personalized, List<Less> less, Optional<Instant> forgetBefore, List<Seen> seen)
+public record PickSettings(List<String> pinned, List<String> muted, boolean personalized, List<Less> less, Optional<Instant> forgetBefore, List<Seen> seen,
+        List<Hold> held)
 {
     public static final PickSettings DEFAULT = new PickSettings(ImmutableList.of(), ImmutableList.of(), true, ImmutableList.of(), Optional.empty(),
-            ImmutableList.of());
+            ImmutableList.of(), ImmutableList.of());
 
     public PickSettings
     {
@@ -40,14 +43,44 @@ public record PickSettings(List<String> pinned, List<String> muted, boolean pers
         muted = muted == null ? ImmutableList.of() : ImmutableList.copyOf(muted);
         less = less == null ? ImmutableList.of() : ImmutableList.copyOf(less);
         forgetBefore = forgetBefore == null ? Optional.empty() : forgetBefore;
-        // Settings saved before Got it existed have none.
+        // Settings saved before Got it, or before holds, have none.
         seen = seen == null ? ImmutableList.of() : ImmutableList.copyOf(seen);
+        held = held == null ? ImmutableList.of() : ImmutableList.copyOf(held);
     }
 
     /** When the user last cleared the item with Got it. */
     public Optional<Instant> seen(String ref)
     {
         return seen.stream().filter(entry -> entry.ref().equals(ref)).map(Seen::at).max(Comparator.naturalOrder());
+    }
+
+    /** The user's newest hold of the item, whether or not its condition has happened. */
+    public Optional<Hold> held(String ref)
+    {
+        return held.stream().filter(entry -> entry.ref().equals(ref)).max(Comparator.comparing(Hold::at));
+    }
+
+    /**
+     * One item of the queue held aside: until a time, such as the next morning or the end of a calendar event; until the next push to its
+     * pull request; or until its checks pass. Its wait still counts from when it became the user's.
+     *
+     * @param until the time a {@link Kind#TIME} hold ends; the other kinds end on a fact
+     */
+    public record Hold(String ref, Kind kind, Optional<Instant> until, Instant at)
+    {
+        public enum Kind
+        {
+            TIME, PUSH, CHECKS
+        }
+
+        public Hold
+        {
+            requireNonNull(ref, "ref is null");
+            requireNonNull(kind, "kind is null");
+            requireNonNull(until, "until is null");
+            requireNonNull(at, "at is null");
+            checkArgument(until.isPresent() == (kind == Kind.TIME), "only a hold until a time has one");
+        }
     }
 
     /** One item cleared with Got it: no reward and no penalty, only quiet until something newer happens on it. */

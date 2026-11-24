@@ -28,7 +28,7 @@ import type { RunningTask } from '../../agents/runningTaskModel';
 import type { AppNotice } from '../../notices/contracts';
 import type {
   AgendaDto, AgendaTargetDto, AgentHistoryPageDto, AgentPendingApprovalDto, AssistantItemDto, AssistantListStyle, AssistantReceiptDto, AssistantReportDto, AssistantRowDto,
-  AssistantSummaryDto, AssistantViewDto, Bridge, GrowthDto, LatelyDto, PullRequestDto, RecapDayDto, RecapWeekDto,
+  AssistantSummaryDto, AssistantViewDto, Bridge, GrowthDto, LatelyDto, PullRequestDto, RecapDayDto, RecapWeekDto, WaitingDto,
 } from '../../types';
 import { HomeGrowth, useMedalMoment } from '../Growth';
 import { useGrowth } from '../useGrowth';
@@ -1766,16 +1766,26 @@ async function asksTheTurnsQuestionWithItsAnswers(): Promise<void> {
 
 /** A question and Today's picks in Home's Up front window, on a bridge that records what is sent and marked. */
 /** Home's Up front window with a question to decide; asking puts Home's composer in that question's card. */
-function upFrontFixture(asking = false): { host: HTMLElement; asked: AppNotice; words: unknown[][]; marks: unknown[][]; redraw: () => void; dispose: () => void } {
-  const asked = { ...notice('question:turn-up', 'QUESTION', 'task-up', 'Rename the retry setting'), pullRequest: 'owner/repository#58',
+/** What waits on the user besides the agents: riley's review request, which Today also lists, and the user's own approved change. */
+const QUEUE_REVIEW: WaitingDto = { group: 'people', checks: 'failing', item: AGENDA.items[1] };
+const QUEUE_MERGE: WaitingDto = { group: 'work', checks: 'passing', item: { ...AGENDA.items[1], ref: 'pr:owner/repository#4021', reason: 'unfinished', action: 'merge',
+  title: 'Retry the commit on conflict', why: 'Approved, and checks pass', at: '2026-10-14T08:00:00Z', target: target('PULL', { repo: 'owner/repository', number: 4021 }) } };
+
+/**
+ * @param id the question's notice id; a card answered earlier in the page keeps its receipt, so a view that needs it unanswered takes its own
+ */
+function upFrontFixture(asking = false, waiting: WaitingDto[] = [], id = 'question:turn-up'): { host: HTMLElement; asked: AppNotice; words: unknown[][];
+  marks: unknown[][]; held: unknown[][]; redraw: () => void; queue: (next: WaitingDto[]) => void; dispose: () => void } {
+  const asked = { ...notice(id, 'QUESTION', 'task-up', 'Rename the retry setting'), pullRequest: 'owner/repository#58',
     message: 'Keep max_retries working for one more release?' };
   const words: unknown[][] = [];
   const marks: unknown[][] = [];
+  const held: unknown[][] = [];
   const base = window.bridge;
   window.bridge = { ...base, readNoticeDigests: digests({ [asked.id]: digestOf(asked.id, { options: ['Keep it for one more release', 'Remove it'] }) }),
     sendWordsToTask: async (...args: unknown[]) => { words.push(args); return { queued: false }; }, listRunningTasks: async () => [],
-    homeDecisions: async () => [], recordHomeDecision: async () => {} } as unknown as Bridge;
-  const today: TodayAgenda = { agenda: AGENDA, error: null, mark: (...args) => { marks.push(args); }, gotIt: () => {}, start: async () => {}, reload: () => {} };
+    homeDecisions: async () => [], recordHomeDecision: async () => {}, holdAgendaItem: async (...args: unknown[]) => { held.push(args); return AGENDA; } } as unknown as Bridge;
+  let today: TodayAgenda = { agenda: { ...AGENDA, waiting }, error: null, mark: (...args) => { marks.push(args); }, gotIt: () => {}, start: async () => {}, reload: () => {} };
   const fixture = createFixtureRoot('main');
   fixture.host.className = 'home-main';
   fixture.host.style.cssText = 'padding: 28px; max-width: 760px;';
@@ -1785,7 +1795,58 @@ function upFrontFixture(asking = false): { host: HTMLElement; asked: AppNotice; 
     <UpFront notices={[asked]} today={today} recap={null} rate={() => {}} work={[]} onOpenPanel={() => {}} />
   </div></AskContext.Provider>));
   draw();
-  return { host: fixture.host, asked, words, marks, redraw: draw, dispose: () => { fixture.dispose(); window.bridge = base; } };
+  return { host: fixture.host, asked, words, marks, held, redraw: draw, dispose: () => { fixture.dispose(); window.bridge = base; },
+    queue: next => { today = { ...today, agenda: { ...AGENDA, waiting: next } }; draw(); } };
+}
+
+/**
+ * Decide puts a person's ask before the agents' cards and the user's own pull request, keeps the card on screen while new items arrive,
+ * and Today no longer lists what Decide holds; Hold offers when the item comes back, and waits five seconds with Undo like any action.
+ */
+async function putsPeopleFirstInDecide(): Promise<void> {
+  const view = upFrontFixture();
+  try {
+    await settle();
+    await settle();
+    const shown = () => element<HTMLElement>('.upfront__body', view.host, 'Decide shows').textContent ?? '';
+    assert(view.host.querySelector('.upfront-pick') === null && shown().includes('Rename the retry setting'), `Decide shows the agent’s question: ${shown()}`);
+    view.queue([QUEUE_MERGE, QUEUE_REVIEW]);
+    await settle();
+    assert(view.host.querySelector('.upfront-pick') === null && shown().includes('Rename the retry setting'),
+      `The question on screen stays while new items arrive: ${shown()}`);
+    const next = element<HTMLElement>('.upfront-next', view.host, 'Decide names what comes next');
+    assert(next.textContent?.includes('Add metadata cache') === true, `riley's review request comes next, before the user's own change: ${next.textContent}`);
+    const count = element<HTMLElement>('.upfront__tab.is-decide .upfront__tab-count', view.host, 'Decide counts what waits').textContent;
+    assert(count === '3', `Decide counts the review request, the question and the user's change: ${count}`);
+  }
+  finally { view.dispose(); }
+
+  const fresh = upFrontFixture(false, [QUEUE_MERGE, QUEUE_REVIEW]);
+  try {
+    await settle();
+    await settle();
+    const card = element<HTMLElement>('.upfront-pick[aria-label="Add metadata cache"]', fresh.host, 'A fresh look shows the person first');
+    assert(card.textContent?.includes('Review') === true && card.textContent.includes('riley asked for your review'), `The card says what riley waits for: ${card.textContent}`);
+    assert(buttonIn(card, 'Got it') !== undefined, 'An ask can be cleared with Got it');
+    buttonIn(card, 'Hold')?.click();
+    await settle();
+    const options = [...document.querySelectorAll<HTMLButtonElement>('.atn-menu__item')].map(each => each.querySelector('.atn-menu__text')?.textContent);
+    assert(JSON.stringify(options) === JSON.stringify(['Tomorrow', 'Next push', 'Checks pass']), `Hold offers tomorrow, the next push and the checks: ${JSON.stringify(options)}`);
+    document.querySelectorAll<HTMLButtonElement>('.atn-menu__item')[0].click();
+    await settle();
+    const status = card.querySelector<HTMLElement>('.hold-status');
+    assert(status?.querySelector('.hold-status__label')?.textContent === 'Holding until tomorrow · Add metadata cache',
+      `The hold waits out five seconds in the card: ${status?.textContent}`);
+    buttonIn(status ?? card, 'Undo 5s')?.click();
+    await settle();
+    assert(fresh.held.length === 0 && buttonIn(card, 'Hold') !== undefined, 'Undo takes the hold back before anything is sent');
+
+    element<HTMLButtonElement>('.upfront__tab.is-today', fresh.host, 'The window has a Today tab').click();
+    await settle();
+    assert(!(element<HTMLElement>('.upfront__body', fresh.host, 'Today shows').textContent ?? '').includes('Add metadata cache'),
+      'Today no longer lists the review request Decide holds');
+  }
+  finally { fresh.dispose(); }
 }
 
 /** A card holding the composer sends with the design's round 28px button, its arrow in the middle; the shared composer pads it as a label. */
@@ -2357,7 +2418,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['recaps the day and looks back on the week', recapsTheDayAndTheWeek], ['shows growth and lands new medals', showsGrowthAndLandsNewMedals],
     ['docks on Home', docksOnHome], ['opens the conversation over Home', opensTheConversationOverHome], ['sends async from Home', sendsAsyncFromHome],
     ['holds an Up front action in its card', holdsAnUpFrontActionInItsCard], ['centers the send arrow in a card’s composer', centersTheSendArrowInACardsComposer],
-    ['lets the sent row go once it lingered', letsTheSentRowGoOnceItLingered]]);
+    ['lets the sent row go once it lingered', letsTheSentRowGoOnceItLingered], ['puts people first in Decide', putsPeopleFirstInDecide]]);
 }
 
 const receiptsView = (): AssistantViewDto => {
@@ -2466,14 +2527,22 @@ const PREVIEW_DIGESTS: Record<string, ResultDigest> = {
 };
 
 export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | 'all' | 'finished' | 'mywork' | 'home' | 'recap' | 'week' | 'growth' | 'medal' | 'upfront'
-  | 'upfront-today' | 'upfront-ask'): Promise<void> {
+  | 'upfront-today' | 'upfront-ask' | 'upfront-queue'): Promise<void> {
   preview?.dispose();
+  if (name === 'upfront-queue') {
+    // Decide with riley's review request at its head, ahead of the agent's question and the user's own change.
+    document.body.style.margin = '0';
+    document.body.style.background = 'var(--bg)';
+    preview = upFrontFixture(false, [QUEUE_MERGE, QUEUE_REVIEW]);
+    await new Promise(resolve => setTimeout(resolve, 400));
+    return;
+  }
   if (name === 'upfront' || name === 'upfront-today' || name === 'upfront-ask') {
     // Home's Up front window with an action just taken: the question's answer, or a pick set aside, held in its card; or a draft in the
     // composer the question's card holds.
     document.body.style.margin = '0';
     document.body.style.background = 'var(--bg)';
-    const view = upFrontFixture(name === 'upfront-ask');
+    const view = upFrontFixture(name === 'upfront-ask', [], `question:turn-up-${name}`);
     preview = view;
     await new Promise(resolve => setTimeout(resolve, 300));
     if (name === 'upfront-today') {

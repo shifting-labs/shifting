@@ -317,6 +317,9 @@ public class CompanionHomeReader
     {
         Instant now = clock.instant();
         AgendaView view = agenda.today(Optional.empty());
+        // The queue's people and the user's own pull requests come first, as they did among the picks; the phone shows them as picks and cards.
+        Set<String> queued = view.waiting().stream().map(waiting -> waiting.item().ref()).collect(toImmutableSet());
+        List<AgendaView.Item> items = Stream.concat(view.waiting().stream().map(AgendaView.Waiting::item), view.items().stream()).collect(toImmutableList());
         Set<String> hidden = hidden();
         List<AppNotice> current = notices.taskAlerts().stream().filter(notice -> notice.expiresAt().filter(at -> !at.isAfter(now)).isEmpty()).collect(toImmutableList());
         List<Card> cards = new ArrayList<>();
@@ -335,7 +338,7 @@ public class CompanionHomeReader
         List<RunningTask> working = running.current();
         // A reply or a mention whose newest activity was read and needs the user is a card, and leaves the picks; one whose offer is already
         // under way leaves both, as its running row or its result card says so. Review requests stay picks, as Today asks them of the user.
-        for (AgendaView.Item item : view.items()) {
+        for (AgendaView.Item item : items) {
             EventRead read = view.reads().get(item.ref());
             if (item.status().equals("open") && read != null) {
                 if (underWay(item, read, working)) {
@@ -377,12 +380,14 @@ public class CompanionHomeReader
         List<Row> rows = rows(working, stuckShown);
         rows.forEach(row -> row.stuck().flatMap(Stuck::action).ifPresent(action -> offered.put(row.id(), ImmutableList.of(action))));
 
-        List<AgendaView.Item> listed = view.items().stream().filter(item -> !item.status().equals("fyi") && !item.status().equals("seen")).collect(toImmutableList());
+        List<AgendaView.Item> listed = items.stream().filter(item -> !item.status().equals("fyi") && !item.status().equals("seen")).collect(toImmutableList());
         List<Pick> picks = listed.stream().filter(item -> item.status().equals("open") && !carded.contains(item.ref()) && displayable("pick:" + item.ref()))
                 .map(item -> pick(item, view)).collect(toImmutableList());
         for (Pick pick : picks) {
+            // Someone waits on a queued item, so "less like this" has nothing to learn there.
             offered.put(pick.id(), Stream.of(Optional.of(pick.primary()).filter(primary -> primary.act().isPresent()), Optional.of(mark(pick.id(), "tomorrow")),
-                    Optional.of(mark(pick.id(), "less")), Optional.of(ask(pick))).flatMap(Optional::stream).collect(toImmutableList()));
+                    Optional.of(mark(pick.id(), "less")).filter(ignored -> !queued.contains(pick.id().substring("pick:".length()))), Optional.of(ask(pick)))
+                    .flatMap(Optional::stream).collect(toImmutableList()));
             logged.put(pick.id(), new Logged(pick.title(), pick.subject().ref(), ImmutableList.of(pick.primary().label(), "Tomorrow", "Less like this")));
             keys.put(pick.id(), pick.id());
         }

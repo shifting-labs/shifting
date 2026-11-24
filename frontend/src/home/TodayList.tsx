@@ -68,7 +68,7 @@ async function reviewPull(workspaceId: string, repo: string, number: number): Pr
 const reviewTarget = (workspaceId: string, id: string): AgendaTargetDto => ({ kind: 'REVIEW', workspaceId, repo: null, number: null, id, connectionId: null, cloudId: null });
 
 /** The agent work running or waiting on a pick's pull request, such as its review. */
-function pullTask(tasks: RunningTask[], { kind, repo, number }: AgendaTargetDto): RunningTask | undefined {
+export function pullTask(tasks: RunningTask[], { kind, repo, number }: AgendaTargetDto): RunningTask | undefined {
   return kind === 'PULL' && repo !== null && number !== null
     ? tasks.find(each => (each.status === 'RUNNING' || each.status === 'WAITING') && each.pullRequestNumber === number && each.repository.toLowerCase() === repo.toLowerCase())
     : undefined;

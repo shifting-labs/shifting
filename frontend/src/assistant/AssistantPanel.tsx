@@ -27,6 +27,7 @@ import { useTaskSuggestions } from '../agents/useTaskSuggestions';
 import { IconButton, SourceIcon } from '../cards/Card';
 import { MyWorkBoard } from '../home/MyWork';
 import { reviewsWaiting } from '../home/AssistantDoors';
+import { showDecide } from '../home/UpFront';
 import { DayRecap, WeekRecap } from '../home/Recaps';
 import TodayList, { PickCard, keptIn, openTarget } from '../home/TodayList';
 import { reloadHandled, type AttentionSource } from '../home/attention';
@@ -805,7 +806,7 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
       body = <>
         {week !== null && <WeekRecap week={week} soFar={recap?.week == null} items={waiting.today.agenda?.items ?? []} onOpen={onShow} stories={recap?.stories ?? {}} />}
         {lately !== null && <LatelyBlock lately={lately} onGrowth={() => pickPanelTab('growth')} threads={[
-          { kind: 'reviews', count: reviewsWaiting(waiting.today.agenda), onOpen: () => onView('today') },
+          { kind: 'reviews', count: reviewsWaiting(waiting.today.agenda), onOpen: showDecide },
           { kind: 'running', count: running.length, onOpen: () => pickPanelTab('running') },
           { kind: 'decisions', count: decisions.length, onOpen: () => onView('decision') },
         ]} />}
@@ -832,7 +833,7 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
         {recap?.week != null && <StepUp today={waiting.today} onShow={onShow} />}
         {growthCard}
         {recap?.week == null && lately !== null && <LatelyBlock lately={lately} onGrowth={() => onView('growth')} threads={[
-          { kind: 'reviews', count: reviewsWaiting(waiting.today.agenda), onOpen: () => onView('today') },
+          { kind: 'reviews', count: reviewsWaiting(waiting.today.agenda), onOpen: showDecide },
           { kind: 'running', count: running.length, onOpen: () => onView('running') },
           { kind: 'decisions', count: decisions.length, onOpen: () => onView('decision') },
         ]} />}

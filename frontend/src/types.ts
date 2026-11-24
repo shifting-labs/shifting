@@ -1769,9 +1769,22 @@ export type AgendaDto = {
   lessons: Record<string, KeptLessonDto>;
   /** The story each finished pick is told in, by its subject in lower case. */
   stories: Record<string, StoryLinkDto>;
-  /** What the newest activity on each open pick says, by its ref, once the app has read it. */
+  /** What the newest activity on each open pick or queue item says, by its ref, once the app has read it. */
   reads: Record<string, EventReadDto>;
+  /** What waits on the user besides the agents, outside the picks: people's asks, then the user's own pull requests; the global view's only. */
+  waiting?: WaitingDto[];
 };
+
+/** An item of the queue: a person's ask, or the user's own pull request whose next step is theirs. */
+export type WaitingDto = {
+  group: 'people' | 'work';
+  item: AgendaItemDto;
+  /** What the pull request's checks show, such as passing, failing or pending. */
+  checks: string | null;
+};
+
+/** How long an item of the queue is held: until tomorrow, a time, the next push to its pull request, or its checks passing. */
+export type HoldUntil = 'tomorrow' | 'time' | 'push' | 'checks';
 
 /** What the newest activity on an item says, read once: what is happening, why it needs the user, and the actions most likely to finish it. */
 export type EventReadDto = {
@@ -2568,6 +2581,8 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   markAgendaItem: (ref: string, mark: 'DONE' | 'TOMORROW' | 'LESS' | null) => Promise<AgendaDto>;
   /** Closes a pick as seen, with no reward and no penalty, until something newer happens on it. */
   gotItPick: (ref: string) => Promise<AgendaDto>;
+  /** Holds an item of the queue until tomorrow, a time (an ISO instant), the next push to its pull request, or its checks passing. */
+  holdAgendaItem: (ref: string, until: HoldUntil, time?: string) => Promise<AgendaDto>;
   /** Starts the task a row suggests, as its item's own Start button does. */
   startAgendaItem: (ref: string) => Promise<AgendaDto>;
   getPicks: () => Promise<PicksDto>;

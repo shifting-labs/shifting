@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { plural } from '@bytequay/ui/displayText';
 import { AlarmClock, Check, ChevronDown, ChevronUp, EyeOff, LoaderCircle, Undo2, X, type LucideIcon } from 'lucide-react';
@@ -49,8 +49,9 @@ import {
 } from './attention';
 
 const MENU_WIDTH = 210;
-/** Header plus three options; kept in step with .atn-menu in home.css. */
-const MENU_HEIGHT = 130;
+/** The header's and each option's height; kept in step with .atn-menu in home.css. */
+const MENU_HEAD = 28;
+const MENU_ROW = 34;
 const FILTERS: AttentionFilter[] = ['all', 'pr', 'issue', 'jira', 'task'];
 /** Home lists only what others ask of you; tickets and tasks, being your own work, are in My work. */
 const HOME_FILTERS: AttentionFilter[] = ['all', 'pr', 'issue'];
@@ -436,15 +437,28 @@ function useLookedSince(list: string | null): number {
 
 /** The snooze choices, under the button that asked for them; a click anywhere else closes them. */
 export function SnoozeMenu({ anchor, onPick, onClose }: { anchor: DOMRect; onPick: (option: typeof SNOOZE_OPTIONS[number]) => void; onClose: () => void }) {
+  return <ChoiceMenu anchor={anchor} label="SNOOZE UNTIL" options={SNOOZE_OPTIONS} hint={option => snoozeHint(option.id, Date.now())} onPick={onPick} onClose={onClose} />;
+}
+
+/** A few labelled choices under the button that asked for them, such as when to snooze; a click anywhere else closes them. */
+export function ChoiceMenu<T extends { id: string; label: string; icon: ReactNode }>({ anchor, label, options, hint, onPick, onClose }: {
+  anchor: DOMRect;
+  label: string;
+  options: readonly T[];
+  hint?: (option: T) => string;
+  onPick: (option: T) => void;
+  onClose: () => void;
+}) {
   return createPortal(
     <div className="atn-menu-catcher" onClick={onClose}>
-      <div className="atn-menu" style={anchorPanel(anchor, MENU_WIDTH, MENU_HEIGHT, anchor.right - MENU_WIDTH)} onClick={event => event.stopPropagation()}>
-        <div className="atn-menu__label">SNOOZE UNTIL</div>
-        {SNOOZE_OPTIONS.map(option => (
+      <div className="atn-menu" style={anchorPanel(anchor, MENU_WIDTH, MENU_HEAD + MENU_ROW * options.length, anchor.right - MENU_WIDTH)}
+        onClick={event => event.stopPropagation()}>
+        <div className="atn-menu__label">{label}</div>
+        {options.map(option => (
           <button className="atn-menu__item" key={option.id} type="button" onClick={() => onPick(option)}>
             <span className="atn-menu__icon">{option.icon}</span>
             <span className="atn-menu__text">{option.label}</span>
-            <span className="atn-menu__hint">{snoozeHint(option.id, Date.now())}</span>
+            {hint !== undefined && <span className="atn-menu__hint">{hint(option)}</span>}
           </button>
         ))}
       </div>

@@ -137,6 +137,20 @@ class AgendaDone
         }
     }
 
+    /**
+     * An item of the queue, which no day's list holds: closed once a fact settles it after it became the user's, such as their review or
+     * push, quiet after Got it or when its newest activity asks nothing, else open.
+     */
+    Status waiting(AgendaItem item, PickSettings settings, Optional<EventRead> read)
+    {
+        try {
+            return automatic(item, item.at().orElse(Instant.EPOCH)).or(() -> quiet(item, settings, read)).orElse(Status.OPEN);
+        }
+        catch (RuntimeException unreadable) {
+            return Status.OPEN;
+        }
+    }
+
     /** A Got it holds until a newer event is read; an ask whose newest activity asks nothing is an FYI. */
     private static Optional<Status> quiet(AgendaItem item, PickSettings settings, Optional<EventRead> read)
     {

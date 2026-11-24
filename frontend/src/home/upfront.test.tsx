@@ -18,7 +18,9 @@ import { Choices, HoldStatus } from '../assistant/Cards';
 import type { WaitingCard } from '../assistant/model';
 import type { AppNotice } from '../notices/contracts';
 import { BACK_MS, HOLD_MS, LINGER_MS, holdState, shownHold, undoSeconds, type Held } from './hold';
-import { INITIAL_WINDOW, decideGroup, decideQueue, nextWindow, shownTab, type WindowState } from './UpFront';
+import type { AgendaItemDto, WaitingDto } from '../types';
+import { INITIAL_WINDOW, decideGroup, decideQueue, holdChoices, isAgendaCard, isFyi, nextWindow, pinnedHead, shownTab, upFrontQueue, type AgendaCard,
+  type WindowState } from './UpFront';
 
 const notice = (id: string, fields: Partial<AppNotice> = {}): AppNotice => ({
   delivery: 'INTERRUPT', deliveryReason: 'Waits on you.', report: null, id, kind: 'QUESTION', taskId: `task-${id}`, workspaceId: 'ws', turnId: 'turn',
@@ -47,6 +49,64 @@ describe('Decide queue', () => {
     expect(decideGroup(result('merged', 1, 'done'))).toBeNull();
     expect(decideGroup({ key: 'running:t', group: 'running', at: 1, task: {} as never })).toBeNull();
     expect(decideQueue([result('merged', 1, 'done')])).toEqual([]);
+  });
+});
+
+const ask = (number: number, group: WaitingDto['group'], action: AgendaItemDto['action'], at: string | null, status: AgendaItemDto['status'] = 'open'): WaitingDto => ({
+  group, checks: 'failing', item: {
+    ref: `pr:owner/repo#${number}`, reason: group === 'people' ? 'asked' : 'unfinished', action, title: `Change ${number}`, why: 'riley asked for your review', at,
+    workspaceId: 'ws', target: { kind: 'PULL', workspaceId: 'ws', repo: 'owner/repo', number, id: null, connectionId: null, cloudId: null }, where: null, area: null,
+    size: 'S', upNextOf: null, explore: null, status, byYou: false, doneText: null, doneAt: null, finish: null,
+  },
+});
+
+describe('The whole queue', () => {
+  const keys = (cards: ReturnType<typeof upFrontQueue>) => cards.map(card => card.key);
+
+  it('puts people first, then the agents, then the user\'s own pull requests, then FYI lines, each the longest waiting first', () => {
+    const waiting = [
+      ask(12, 'work', 'merge', '2026-11-24T07:00:00Z'),
+      ask(34, 'people', 'review', '2026-11-24T09:00:00Z'),
+      ask(35, 'people', 're_review', '2026-11-23T09:00:00Z'),
+      ask(9, 'people', 'reply', '2026-11-24T06:00:00Z', 'fyi'),
+    ];
+    const queue = upFrontQueue([result('fyi', 1, 'fyi'), decision('question', 2)], waiting, () => false);
+    expect(keys(queue)).toEqual(['wait:pr:owner/repo#35', 'wait:pr:owner/repo#34', 'question', 'wait:pr:owner/repo#12', 'fyi', 'wait:pr:owner/repo#9']);
+    expect(queue.filter(card => !isFyi(card)).length).toBe(4);
+  });
+
+  it('leaves out an item an agent\'s card speaks for, or one an agent works on', () => {
+    const waiting = [ask(34, 'people', 'review', null), ask(35, 'people', 'review', null)];
+    const queue = upFrontQueue([decision('findings', 1, { pullRequest: 'Owner/Repo#34' })], waiting, target => target.number === 35);
+    expect(keys(queue)).toEqual(['findings']);
+  });
+
+  it('keeps the card on screen first while new items arrive', () => {
+    const before = upFrontQueue([decision('question', 2)], [], () => false);
+    const after = upFrontQueue([decision('question', 2)], [ask(34, 'people', 'review', null)], () => false);
+    expect(keys(after)[0]).toBe('wait:pr:owner/repo#34');
+    expect(keys(pinnedHead(after, before[0].key))).toEqual(['question', 'wait:pr:owner/repo#34']);
+    // Once the shown card leaves, the queue's own order leads again.
+    expect(keys(pinnedHead(after, 'gone'))).toEqual(keys(after));
+  });
+});
+
+describe('Holding an item', () => {
+  const card = (entry: WaitingDto): AgendaCard => {
+    const [only] = upFrontQueue([], [entry], () => false);
+    if (only === undefined || !isAgendaCard(only)) throw new Error('no card');
+    return only;
+  };
+
+  it('offers the next push for a person\'s change, the checks while they do not pass, and the end of the event under way', () => {
+    const now = new Date(2026, 10, 24, 10, 15).getTime();
+    const calendar = { state: 'used' as const, busyHours: 1, allDay: false, busy: [{ from: '10:00', to: '10:45' }], free: [] };
+    expect(holdChoices(card(ask(34, 'people', 'review', null)), 'failing', calendar, now).map(choice => choice.id)).toEqual(['tomorrow', 'push', 'checks', 'time']);
+    const later = holdChoices(card(ask(34, 'people', 'review', null)), 'failing', calendar, now).find(choice => choice.id === 'time');
+    expect(later?.label).toBe('After 10:45');
+    expect(later?.time).toBe(new Date(2026, 10, 24, 10, 45).toISOString());
+    // The user's own pull request with passing checks and no event under way can only wait for tomorrow.
+    expect(holdChoices(card(ask(12, 'work', 'merge', null)), 'passing', null, now).map(choice => choice.id)).toEqual(['tomorrow']);
   });
 });
 

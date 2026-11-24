@@ -15,7 +15,7 @@ import { useEffect, type ReactNode } from 'react';
 import { GitPullRequestArrow, Inbox, LoaderCircle, Pin, Sprout } from 'lucide-react';
 import { openAssistant, type AssistantView } from '../assistant/model';
 import { defaultPanelTab, pickPanelTab, publishPanelDefault, togglePanelPin, usePanelTabs, type PanelTab } from '../assistant/panelTabs';
-import type { AgendaDto, LatelyDto } from '../types';
+import type { AgendaDto, AgendaItemDto, LatelyDto } from '../types';
 import { WORK_LANES, type WorkItem } from './work';
 import '../css/lately.css';
 
@@ -31,7 +31,8 @@ export function shareStrip(lately: LatelyDto | null): { flex: number; color: str
 
 /** Reviews waiting on the user among today's open picks. */
 export function reviewsWaiting(agenda: AgendaDto | null): number {
-  return agenda?.items.filter(item => item.status === 'open' && (item.action === 'review' || item.action === 're_review')).length ?? 0;
+  const review = (item: AgendaItemDto) => item.status === 'open' && (item.action === 'review' || item.action === 're_review');
+  return (agenda?.items.filter(review).length ?? 0) + (agenda?.waiting ?? []).filter(entry => review(entry.item)).length;
 }
 
 /** The view each panel tab opens in the Assistant. */

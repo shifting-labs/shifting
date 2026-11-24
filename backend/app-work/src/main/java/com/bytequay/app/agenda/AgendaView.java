@@ -37,9 +37,11 @@ import static java.util.Objects.requireNonNull;
  * @param lessons the newest lesson the user kept in each open pick's area, by area key
  * @param stories the story each pick's change is told in, by its subject in lower case, such as "owner/repo#12"
  * @param reads what the newest activity on each open ask says, by its ref, once read and when it needs the user
+ * @param waiting what waits on the user besides the agents, outside the picks: people's asks and the user's own pull requests whose next step
+ *        is theirs, the longest waiting first in each group
  */
 public record AgendaView(String day, Instant generatedAt, List<Item> items, Optional<AgendaCalendar> calendar, Optional<Item> stepUp,
-        Optional<Lessons.Draft> lesson, Map<String, Lessons.Kept> lessons, Map<String, StoryLink> stories, Map<String, EventRead> reads)
+        Optional<Lessons.Draft> lesson, Map<String, Lessons.Kept> lessons, Map<String, StoryLink> stories, Map<String, EventRead> reads, List<Waiting> waiting)
 {
     public AgendaView
     {
@@ -52,6 +54,23 @@ public record AgendaView(String day, Instant generatedAt, List<Item> items, Opti
         lessons = ImmutableMap.copyOf(lessons);
         stories = ImmutableMap.copyOf(stories);
         reads = ImmutableMap.copyOf(reads);
+        waiting = ImmutableList.copyOf(waiting);
+    }
+
+    /**
+     * One item of the queue: a person's ask, or the user's own pull request.
+     *
+     * @param group "people" or "work"
+     * @param checks what the pull request's checks show: passing, failing or pending
+     */
+    public record Waiting(String group, Item item, Optional<String> checks)
+    {
+        public Waiting
+        {
+            requireNonNull(group, "group is null");
+            requireNonNull(item, "item is null");
+            requireNonNull(checks, "checks is null");
+        }
     }
 
     /** The change a pick is about as the gain log names it, such as "owner/repo#12". */

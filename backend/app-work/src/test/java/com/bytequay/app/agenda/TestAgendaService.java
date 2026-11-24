@@ -33,6 +33,8 @@ import com.bytequay.core.domain.AgendaDay;
 import com.bytequay.core.domain.AgendaItem;
 import com.bytequay.core.domain.AgendaTarget;
 import com.bytequay.core.domain.EventRead;
+import com.bytequay.core.domain.PullRequest;
+import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.store.ActivityStore;
 import com.bytequay.core.store.AgendaStore;
 import com.bytequay.core.store.EpicStore;
@@ -98,6 +100,7 @@ class TestAgendaService
     private final EventReadStore reads = mock(EventReadStore.class);
     private final PickLive live = mock(PickLive.class);
     private final AgendaCalendarReader calendars = mock(AgendaCalendarReader.class);
+    private final Map<String, PullRequest> pulls = new HashMap<>();
     private AgendaService agenda;
 
     @BeforeEach
@@ -126,6 +129,10 @@ class TestAgendaService
         };
         when(calendars.cached(any())).thenReturn(Optional.of(AgendaCalendar.of("off")));
         when(reader.read(any(), any(), any(), any())).thenAnswer(call -> snapshot());
+        when(reader.waiting()).thenAnswer(call -> {
+            AgendaSnapshot snapshot = snapshot();
+            return new AgendaReader.Waiting(snapshot.asks(), snapshot.mine(), snapshot.refs(), pulls);
+        });
         when(areas.current()).thenReturn(new AreaProfile(Optional.empty(), ImmutableList.of(new AreaProfile.Area("owner/repo", Optional.of("plugin/storage"),
                 Optional.of("Storage plugins"), 0.6, AreaProfile.Trend.STEADY, ImmutableMap.of(), ImmutableList.of())), ImmutableMap.of()));
         when(areas.areaOf(anyString(), anyLong(), anyString(), any())).thenAnswer(call -> call.getArgument(0).equals("owner/repo") ? STORAGE : call.getArgument(0));
@@ -177,10 +184,10 @@ class TestAgendaService
     {
         AgendaView first = agenda.today(Optional.empty());
 
+        // riley's re-review and the user's approved change wait in the queue; the list keeps the work the user chooses, two in plugin/storage.
         assertThat(first.items()).extracting(AgendaView.Item::ref, AgendaView.Item::reason, AgendaView.Item::action, AgendaView.Item::status).containsExactly(
-                tuple("pr:owner/repo#34", "asked", "re_review", "open"),
-                tuple("pr:owner/gateway#612", "unfinished", "merge", "open"),
-                tuple("pr:owner/repo#101", "focus", "review", "open"));
+                tuple("pr:owner/repo#101", "focus", "review", "open"),
+                tuple("pr:owner/repo#103", "focus", "review", "open"));
         assertThat(first.items().getFirst().area()).contains(STORAGE);
         assertThat(first.items().getFirst().size()).contains("M");
 
@@ -199,37 +206,91 @@ class TestAgendaService
     {
         agenda.today(Optional.empty());
 
-        List<AgendaView.Item> items = agenda.mark("pr:owner/repo#34", Optional.of(AgendaDay.Mark.DONE)).items();
+        List<AgendaView.Item> items = agenda.mark("pr:owner/repo#101", Optional.of(AgendaDay.Mark.DONE)).items();
 
-        // #103 was the third open pick in plugin/storage; the finish freed its place, right under the pick that finished.
+        // #104 was the third open pick in plugin/storage; the finish freed its place, right under the pick that finished.
         assertThat(items).extracting(AgendaView.Item::ref, AgendaView.Item::status).containsExactly(
-                tuple("pr:owner/repo#34", "done"),
-                tuple("pr:owner/repo#103", "open"),
-                tuple("pr:owner/gateway#612", "open"),
-                tuple("pr:owner/repo#101", "open"));
-        assertThat(items.get(1).upNextOf()).contains("pr:owner/repo#34");
+                tuple("pr:owner/repo#101", "done"),
+                tuple("pr:owner/repo#104", "open"),
+                tuple("pr:owner/repo#103", "open"));
+        assertThat(items.get(1).upNextOf()).contains("pr:owner/repo#101");
         // The finish also tells the picks it was worth showing, once.
         agenda.today(Optional.empty());
-        verify(activities, times(1)).saveAll(ImmutableList.of(new Activity("PICK_FINISHED:owner/repo#34@2026-11-13", MORNING, Activity.Verb.PICK_FINISHED,
-                Optional.of("owner/repo"), "owner/repo#34", "Evict stale snapshot entries")));
+        verify(activities, times(1)).saveAll(ImmutableList.of(new Activity("PICK_FINISHED:owner/repo#101@2026-11-13", MORNING, Activity.Verb.PICK_FINISHED,
+                Optional.of("owner/repo"), "owner/repo#101", "Parallelize manifest reads")));
     }
 
     @Test
-    void anAskWhoseNewestActivityAsksNothingJoinsAfterThePicksWithoutASlot()
+    void theQueueHoldsPeopleFirstThenTheUsersOwnPullRequestsWithoutSlots()
+    {
+        AgendaView view = agenda.today(Optional.empty());
+
+        assertThat(view.waiting()).extracting(AgendaView.Waiting::group, waiting -> waiting.item().ref(), waiting -> waiting.item().action(),
+                waiting -> waiting.item().why(), waiting -> waiting.item().status()).containsExactly(
+                tuple("people", "pr:owner/repo#34", "re_review", "riley pushed 3 commits since your review", "open"),
+                tuple("work", "pr:owner/gateway#612", "merge", "Approved, and checks pass", "open"));
+        // The re-review waits from when it became the user's.
+        assertThat(view.waiting().getFirst().item().at()).contains(MORNING.minus(Duration.ofDays(2)));
+        // A workspace's own picks answer no one, so its view has no queue.
+        assertThat(agenda.today(Optional.of("ws1")).waiting()).isEmpty();
+    }
+
+    @Test
+    void aQueueItemWhoseNewestActivityAsksNothingIsAnFyiLine()
     {
         stored(new EventRead("pr:owner/repo#34", MORNING.minusSeconds(60), MORNING, false, "riley thanked you for the review.", "Only thanks; nothing is asked of you.",
                 ImmutableList.of(), 1));
 
         AgendaView view = agenda.today(Optional.empty());
 
-        // #103 takes the place #34 would have had in plugin/storage; #34 is an FYI line at the end.
-        assertThat(view.items()).extracting(AgendaView.Item::ref).contains("pr:owner/repo#103");
-        assertThat(view.items().getLast()).satisfies(item -> {
-            assertThat(item.ref()).isEqualTo("pr:owner/repo#34");
-            assertThat(item.status()).isEqualTo("fyi");
-            assertThat(item.doneText()).contains("riley thanked you for the review.");
+        assertThat(view.waiting()).filteredOn(waiting -> waiting.item().ref().equals("pr:owner/repo#34")).singleElement().satisfies(waiting -> {
+            assertThat(waiting.item().status()).isEqualTo("fyi");
+            assertThat(waiting.item().doneText()).contains("riley thanked you for the review.");
         });
         assertThat(view.reads()).isEmpty();
+    }
+
+    @Test
+    void aHeldQueueItemComesBackWhenItsTimeArrivesWithItsFirstWait()
+    {
+        agenda.today(Optional.empty());
+
+        AgendaView held = agenda.hold("pr:owner/repo#34", "tomorrow", Optional.empty());
+
+        assertThat(held.waiting()).extracting(waiting -> waiting.item().ref()).containsExactly("pr:owner/gateway#612");
+        now.set(LocalDate.ofInstant(MORNING, ZONE).plusDays(1).atStartOfDay(ZONE).toInstant().plusSeconds(1));
+        assertThat(agenda.today(Optional.empty()).waiting()).filteredOn(waiting -> waiting.item().ref().equals("pr:owner/repo#34")).singleElement()
+                .satisfies(waiting -> assertThat(waiting.item().at()).contains(MORNING.minus(Duration.ofDays(2))));
+
+        assertThatThrownBy(() -> agenda.hold("work:w22", "tomorrow", Optional.empty())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> agenda.hold("pr:owner/repo#34", "time", Optional.of(MORNING))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> agenda.hold("pr:owner/repo#34", "later", Optional.empty())).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void aHoldEndsAtItsTimeOnTheNextPushOrWhenTheChecksPass()
+    {
+        String ref = "pr:owner/repo#34";
+        PickSettings.Hold time = new PickSettings.Hold(ref, PickSettings.Hold.Kind.TIME, Optional.of(MORNING.plusSeconds(60)), MORNING);
+        assertThat(AgendaService.held(Optional.of(time), Optional.empty(), MORNING)).isTrue();
+        assertThat(AgendaService.held(Optional.of(time), Optional.empty(), MORNING.plusSeconds(60))).isFalse();
+
+        PickSettings.Hold push = new PickSettings.Hold(ref, PickSettings.Hold.Kind.PUSH, Optional.empty(), MORNING);
+        assertThat(AgendaService.held(Optional.of(push), Optional.of(row(MORNING.minusSeconds(60), PullRequestDetail.CiStatus.FAILING)), MORNING)).isTrue();
+        assertThat(AgendaService.held(Optional.of(push), Optional.of(row(MORNING.plusSeconds(60), PullRequestDetail.CiStatus.FAILING)), MORNING)).isFalse();
+
+        PickSettings.Hold checks = new PickSettings.Hold(ref, PickSettings.Hold.Kind.CHECKS, Optional.empty(), MORNING);
+        assertThat(AgendaService.held(Optional.of(checks), Optional.of(row(MORNING, PullRequestDetail.CiStatus.PENDING)), MORNING)).isTrue();
+        assertThat(AgendaService.held(Optional.of(checks), Optional.of(row(MORNING, PullRequestDetail.CiStatus.PASSING)), MORNING)).isFalse();
+        assertThat(AgendaService.held(Optional.empty(), Optional.empty(), MORNING)).isFalse();
+    }
+
+    /** riley's pull request #34 as stored, with when its head was last pushed and what its checks show. */
+    private static PullRequest row(Instant pushed, PullRequestDetail.CiStatus checks)
+    {
+        return new PullRequest(34, "owner/repo", 34, "Evict stale snapshot entries", "riley", "https://github.com/owner/repo/pull/34", MORNING, MORNING,
+                PullRequest.Origin.REVIEW_REQUESTED, ImmutableList.of(), ImmutableMap.of(), false, null, null, null, ImmutableList.of(), checks, 150, 50, 2, "open", null,
+                null, true, "clean", pushed, "evict", null, pushed, null, null);
     }
 
     @Test
@@ -242,16 +303,17 @@ class TestAgendaService
     }
 
     @Test
-    void anOpenPickShowsWhatRunsOnItAndAButtonThatCanOnlyOpenSaysOpen()
+    void aQueueItemShowsWhatRunsOnItAndAButtonThatCanOnlyOpenSaysOpen()
     {
         when(live.of(any())).thenReturn(ImmutableMap.of("pr:owner/gateway#612", new PickLive.Live(Optional.of("Its checks are running."),
                 Optional.of("CI Autofix is paused. Ask someone with write access to rerun the failed job."), true)));
 
-        assertThat(agenda.today(Optional.empty()).items()).filteredOn(item -> item.ref().equals("pr:owner/gateway#612")).singleElement().satisfies(item -> {
-            assertThat(item.running()).contains("Its checks are running.");
-            assertThat(item.note()).contains("CI Autofix is paused. Ask someone with write access to rerun the failed job.");
-            assertThat(item.action()).isEqualTo("open");
-        });
+        assertThat(agenda.today(Optional.empty()).waiting()).map(AgendaView.Waiting::item).filteredOn(item -> item.ref().equals("pr:owner/gateway#612")).singleElement()
+                .satisfies(item -> {
+                    assertThat(item.running()).contains("Its checks are running.");
+                    assertThat(item.note()).contains("CI Autofix is paused. Ask someone with write access to rerun the failed job.");
+                    assertThat(item.action()).isEqualTo("open");
+                });
     }
 
     @Test
@@ -265,13 +327,9 @@ class TestAgendaService
 
         AgendaView view = agenda.gotIt("pr:owner/repo#34");
 
-        assertThat(view.items()).filteredOn(item -> item.ref().equals("pr:owner/repo#34")).singleElement().satisfies(item -> {
-            assertThat(item.status()).isEqualTo("seen");
-            assertThat(item.doneText()).contains("Got it");
-        });
+        // Cleared, the re-review leaves the queue until something newer happens on it.
+        assertThat(view.waiting()).extracting(waiting -> waiting.item().ref()).containsExactly("pr:owner/gateway#612");
         assertThat(view.reads()).isEmpty();
-        // Its slot is free, so the list filled again at once rather than after ten minutes.
-        assertThat(store.find(LocalDate.ofInstant(MORNING, ZONE)).orElseThrow().filledAt()).isEqualTo(later);
         verify(activities).saveAll(ImmutableList.of(new Activity("READ:owner/repo#34@2026-11-13", later, Activity.Verb.READ, Optional.of("owner/repo"),
                 "owner/repo#34", "Evict stale snapshot entries")));
         assertThatThrownBy(() -> agenda.gotIt("pr:owner/repo#999")).isInstanceOf(IllegalArgumentException.class);
@@ -293,6 +351,10 @@ class TestAgendaService
 
         verify(activities).saveAll(ImmutableList.of(new Activity("PICK_OPENED:owner/repo#101@2026-11-13", MORNING, Activity.Verb.PICK_OPENED, Optional.of("owner/repo"),
                 "owner/repo#101", "Parallelize manifest reads")));
+        // An item of the queue opens the same way.
+        agenda.opened("pr:owner/repo#34");
+        verify(activities).saveAll(ImmutableList.of(new Activity("PICK_OPENED:owner/repo#34@2026-11-13", MORNING, Activity.Verb.PICK_OPENED, Optional.of("owner/repo"),
+                "owner/repo#34", "Evict stale snapshot entries")));
         assertThatThrownBy(() -> agenda.opened("pr:owner/repo#999")).isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -301,11 +363,11 @@ class TestAgendaService
     {
         agenda.today(Optional.empty());
 
-        agenda.mark("pr:owner/gateway#612", Optional.of(AgendaDay.Mark.TOMORROW));
+        agenda.mark("pr:owner/repo#103", Optional.of(AgendaDay.Mark.TOMORROW));
         AgendaView view = agenda.mark("pr:owner/repo#101", Optional.of(AgendaDay.Mark.LESS));
 
         assertThat(view.items()).extracting(AgendaView.Item::ref, AgendaView.Item::status, AgendaView.Item::byYou).contains(
-                tuple("pr:owner/gateway#612", "tomorrow", true),
+                tuple("pr:owner/repo#103", "tomorrow", true),
                 tuple("pr:owner/repo#101", "less", true));
         assertThat(agenda.picksView().less()).singleElement().satisfies(less -> {
             assertThat(less.ref()).isEqualTo("pr:owner/repo#101");
@@ -324,7 +386,8 @@ class TestAgendaService
     @Test
     void aWorkspaceHomeSeesOnlyItsOwnPicks()
     {
-        assertThat(agenda.today(Optional.of("ws2")).items()).extracting(AgendaView.Item::ref).containsExactly("pr:owner/gateway#612");
+        assertThat(agenda.today(Optional.of("ws1")).items()).extracting(AgendaView.Item::ref).containsExactly("pr:owner/repo#101", "pr:owner/repo#103");
+        assertThat(agenda.today(Optional.of("ws2")).items()).isEmpty();
     }
 
     @Test
@@ -338,7 +401,7 @@ class TestAgendaService
         when(starts.item("work:w22")).thenReturn(start);
         when(starts.start(eq(start), eq(Optional.empty()), any(), anyString())).thenReturn(Optional.of(started));
         assertThatThrownBy(() -> agenda.start("work:w22")).isInstanceOf(IllegalArgumentException.class).hasMessage("That item is not on today's list");
-        assertThatThrownBy(() -> agenda.start("pr:owner/repo#34")).isInstanceOf(IllegalArgumentException.class).hasMessage("That pick does not start work");
+        assertThatThrownBy(() -> agenda.start("pr:owner/repo#101")).isInstanceOf(IllegalArgumentException.class).hasMessage("That pick does not start work");
 
         store.save(store.find(LocalDate.ofInstant(MORNING, ZONE)).orElseThrow().filled(MORNING, ImmutableSet.of(),
                 ImmutableList.of(new AgendaItem("work:w22", AgendaItem.Reason.UNFINISHED, AgendaItem.Action.START, "Expose snapshot id", "Next in Snapshot metadata",
@@ -358,7 +421,7 @@ class TestAgendaService
         assertThatThrownBy(() -> agenda.start("work:w22")).isInstanceOf(ResponseStatusException.class).hasMessageContaining("isn't ready");
     }
 
-    /** riley's re-review, the user's approved change in another repository, and two pull requests in plugin/storage nobody asked about. */
+    /** riley's re-review, the user's approved change in another repository, and three pull requests in plugin/storage nobody asked about. */
     private static AgendaSnapshot snapshot()
     {
         Instant now = MORNING;
@@ -375,7 +438,9 @@ class TestAgendaService
                 new Other("pr:owner/repo#101", AgendaTarget.pull(101, "owner/repo", 101, Optional.of("ws1")), "Parallelize manifest reads", Optional.of("riley"), Optional.of(120),
                         Optional.of(now.minus(Duration.ofDays(5))), ImmutableList.of()),
                 new Other("pr:owner/repo#103", AgendaTarget.pull(103, "owner/repo", 103, Optional.of("ws1")), "Bound the catalog cache by bytes", Optional.of("sam"),
-                        Optional.of(60), Optional.of(now.minus(Duration.ofDays(5))), ImmutableList.of()));
+                        Optional.of(60), Optional.of(now.minus(Duration.ofDays(5))), ImmutableList.of()),
+                new Other("pr:owner/repo#104", AgendaTarget.pull(104, "owner/repo", 104, Optional.of("ws1")), "Reuse readers across splits", Optional.of("alex"),
+                        Optional.of(80), Optional.of(now.minus(Duration.ofDays(5))), ImmutableList.of()));
         AgendaSnapshot.Overview overview = new AgendaSnapshot.Overview("2026-11-13", "FRIDAY", now.minus(Duration.ofDays(3)), new AgendaSnapshot.Counts(0, 1, 0, 1, 0),
                 ImmutableList.of(), Optional.empty());
         return new AgendaSnapshot(overview, ImmutableList.of(), mine, ImmutableList.of(), asks, ImmutableList.of(), ImmutableList.of(), others, refs);

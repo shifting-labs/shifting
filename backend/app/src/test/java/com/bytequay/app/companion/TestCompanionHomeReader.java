@@ -793,7 +793,8 @@ class TestCompanionHomeReader
 
     private static AgendaView day(List<AgendaView.Item> items, Map<String, EventRead> reads)
     {
-        return new AgendaView("2026-11-10", NOW.minusSeconds(60), items, Optional.empty(), Optional.empty(), Optional.empty(), ImmutableMap.of(), ImmutableMap.of(), reads);
+        return new AgendaView("2026-11-10", NOW.minusSeconds(60), items, Optional.empty(), Optional.empty(), Optional.empty(), ImmutableMap.of(), ImmutableMap.of(), reads,
+                ImmutableList.of());
     }
 
     private static AgendaView.Item item(String ref, String reason, String action, AgendaTarget target, String status, Optional<String> upNextOf)

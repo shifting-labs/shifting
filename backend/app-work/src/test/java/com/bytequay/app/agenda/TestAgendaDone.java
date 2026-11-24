@@ -91,7 +91,7 @@ class TestAgendaDone
         assertThat(done.status(day, mention).state()).isEqualTo(AgendaDone.Status.State.OPEN);
 
         when(picks.get()).thenReturn(new PickSettings(ImmutableList.of(), ImmutableList.of(), true, ImmutableList.of(), Optional.empty(),
-                ImmutableList.of(new PickSettings.Seen(mention.ref(), MADE.plusSeconds(120)))));
+                ImmutableList.of(new PickSettings.Seen(mention.ref(), MADE.plusSeconds(120))), ImmutableList.of()));
         assertThat(done.statuses(day).get(mention.ref())).satisfies(status -> {
             assertThat(status.state()).isEqualTo(AgendaDone.Status.State.SEEN);
             assertThat(status.at()).contains(MADE.plusSeconds(120));

@@ -28,6 +28,8 @@ import com.bytequay.core.domain.AgendaDay;
 import com.bytequay.core.domain.AgendaItem;
 import com.bytequay.core.domain.AgendaTarget;
 import com.bytequay.core.domain.EventRead;
+import com.bytequay.core.domain.PullRequest;
+import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.store.ActivityStore;
 import com.bytequay.core.store.AgendaStore;
 import com.bytequay.core.store.EventReadStore;
@@ -48,6 +50,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -82,6 +86,8 @@ public class AgendaService
     // A calendar not read yet, which Today shows as not checked.
     private static final String UNREAD = "unavailable";
     private static final Duration BUSY_KEPT = Duration.ofMinutes(10);
+    private static final String PEOPLE = "people";
+    private static final String WORK = "work";
 
     private final AgendaStore store;
     private final AgendaReader reader;
@@ -155,14 +161,45 @@ public class AgendaService
         Optional<AgendaView.Item> stepUp = day.stepUp().filter(ignored -> workspaceId.isEmpty()).map(item -> item(item, done.status(day, item), PickLive.Live.NONE));
         List<AgendaView.Item> shown = Stream.concat(items.stream(), stepUp.stream()).toList();
         List<AgendaView.Item> open = shown.stream().filter(item -> item.status().equals("open")).toList();
-        // Any open pick, an ask or the user's own pull request, shows what its unanswered activity says; the reader drops a read once answered.
-        Map<String, EventRead> unanswered = reads.find(open.stream().map(AgendaView.Item::ref).collect(toImmutableSet()))
+        // The queue belongs to the global view: a workspace's own picks answer no one.
+        List<AgendaView.Waiting> waiting = workspaceId.isEmpty() ? waiting() : ImmutableList.of();
+        // Any open pick or queue item, an ask or the user's own pull request, shows what its unanswered activity says; the reader drops a read
+        // once answered.
+        Set<String> asked = Stream.concat(open.stream(), waiting.stream().map(AgendaView.Waiting::item).filter(item -> item.status().equals("open")))
+                .map(AgendaView.Item::ref).collect(toImmutableSet());
+        Map<String, EventRead> unanswered = reads.find(asked)
                 .entrySet().stream().filter(entry -> entry.getValue().needsYou()).collect(toImmutableMap(Map.Entry::getKey, Map.Entry::getValue));
         return new AgendaView(day.day().toString(), day.generatedAt(), items, day.calendar(), stepUp, lessons.today(), lessons.kept(open),
-                stories.of(shown.stream().map(AgendaView::subject).toList()), unanswered);
+                stories.of(shown.stream().map(AgendaView::subject).toList()), unanswered, waiting);
     }
 
-    /** Marks a pick done, sets it aside until tomorrow or as "less like this"; an empty mark lets stored facts decide again. */
+    /**
+     * Holds an item of the queue until the next morning, a time ahead, the next push to its pull request, or its checks passing. It returns
+     * to its group with its first wait kept. Like Tomorrow on a pick, a hold is about timing, not preference, so nothing learns from it.
+     */
+    public AgendaView hold(String ref, String until, Optional<Instant> time)
+    {
+        requireNonNull(ref, "ref is null");
+        requireNonNull(until, "until is null");
+        requireNonNull(time, "time is null");
+        checkArgument(AgendaRefs.kind(ref) == AgendaRefs.Kind.PR, "Only a pull request waits in the queue");
+        switch (until) {
+            case "tomorrow" -> picks.hold(ref, PickSettings.Hold.Kind.TIME, Optional.of(today().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant()));
+            case "time" -> {
+                checkArgument(time.filter(clock.instant()::isBefore).isPresent(), "A hold until a time needs a time ahead");
+                picks.hold(ref, PickSettings.Hold.Kind.TIME, time);
+            }
+            case "push" -> picks.hold(ref, PickSettings.Hold.Kind.PUSH, Optional.empty());
+            case "checks" -> picks.hold(ref, PickSettings.Hold.Kind.CHECKS, Optional.empty());
+            default -> throw new IllegalArgumentException("until is tomorrow, time, push or checks");
+        }
+        return today(Optional.empty());
+    }
+
+    /**
+     * Marks a pick done, sets it aside until tomorrow or as "less like this"; an empty mark lets stored facts decide again. An item of the
+     * queue set aside until tomorrow, as a paired phone's Tomorrow does, is held instead.
+     */
     public AgendaView mark(String ref, Optional<AgendaDay.Mark> mark)
     {
         requireNonNull(ref, "ref is null");
@@ -170,8 +207,11 @@ public class AgendaService
         synchronized (this) {
             AgendaDay day = store.find(today()).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Today's list is not made yet"));
             // The week's step up is marked like a pick, though it is not on the list.
-            AgendaItem item = Stream.concat(day.items().stream(), day.stepUp().stream()).filter(each -> each.ref().equals(ref)).findFirst()
-                    .orElseThrow(() -> new IllegalArgumentException("That item is not on today's list"));
+            Optional<AgendaItem> listed = Stream.concat(day.items().stream(), day.stepUp().stream()).filter(each -> each.ref().equals(ref)).findFirst();
+            if (listed.isEmpty() && mark.filter(AgendaDay.Mark.TOMORROW::equals).isPresent() && queued().stream().anyMatch(each -> each.item().ref().equals(ref))) {
+                return hold(ref, "tomorrow", Optional.empty());
+            }
+            AgendaItem item = listed.orElseThrow(() -> new IllegalArgumentException("That item is not on today's list"));
             Map<String, AgendaDay.Mark> marks = new HashMap<>(day.marks());
             boolean wasLess = marks.get(ref) == AgendaDay.Mark.LESS;
             mark.ifPresentOrElse(value -> marks.put(ref, value), () -> marks.remove(ref));
@@ -191,8 +231,7 @@ public class AgendaService
     {
         requireNonNull(ref, "ref is null");
         AgendaDay day = store.find(today()).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Today's list is not made yet"));
-        AgendaItem item = Stream.concat(day.items().stream(), day.stepUp().stream()).filter(each -> each.ref().equals(ref)).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("That item is not on today's list"));
+        AgendaItem item = listedOrQueued(day, ref);
         activities.saveAll(ImmutableList.of(ActivityCollector.pick(Activity.Verb.PICK_OPENED, item, clock.instant(), ZoneId.systemDefault())));
     }
 
@@ -202,8 +241,7 @@ public class AgendaService
         requireNonNull(ref, "ref is null");
         synchronized (this) {
             AgendaDay day = store.find(today()).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Today's list is not made yet"));
-            AgendaItem item = Stream.concat(day.items().stream(), day.stepUp().stream()).filter(each -> each.ref().equals(ref)).findFirst()
-                    .orElseThrow(() -> new IllegalArgumentException("That item is not on today's list"));
+            AgendaItem item = listedOrQueued(day, ref);
             picks.seen(ref);
             // Got it frees the pick's slot as a mark does, so this read fills it.
             store.save(day.withMarks(day.marks()));
@@ -394,6 +432,72 @@ public class AgendaService
     }
 
     private record BusyRead(Instant at, Map<LocalDate, AgendaCalendar> days) {}
+
+    /** A pick on today's list, the week's step up, or an item of the queue. */
+    private AgendaItem listedOrQueued(AgendaDay day, String ref)
+    {
+        return Stream.concat(day.items().stream(), day.stepUp().stream()).filter(each -> each.ref().equals(ref)).findFirst()
+                .or(() -> queued().stream().map(Queued::item).filter(each -> each.ref().equals(ref)).findFirst())
+                .orElseThrow(() -> new IllegalArgumentException("That item is not on today's list or in the queue"));
+    }
+
+    /**
+     * What waits on the user besides the agents, read fresh on each look and never held to a slot: people's asks, then the user's own pull
+     * requests whose next step is theirs, the longest waiting first in each. Closed, cleared and held items stay out; an FYI keeps its line.
+     */
+    private List<AgendaView.Waiting> waiting()
+    {
+        List<Queued> queued = queued();
+        Map<String, PickLive.Live> running = live.of(queued.stream().filter(entry -> entry.status().open()).map(Queued::item).toList());
+        return queued.stream()
+                .map(entry -> new AgendaView.Waiting(entry.group(), item(entry.item(), entry.status(), running.getOrDefault(entry.item().ref(), PickLive.Live.NONE)),
+                        entry.pull().map(PullRequest::ciStatus).map(status -> lower(status.name()))))
+                .collect(toImmutableList());
+    }
+
+    private List<Queued> queued()
+    {
+        AgendaReader.Waiting found = reader.waiting();
+        PickSettings settings = picks.get();
+        Instant now = clock.instant();
+        List<Queued> entries = new ArrayList<>();
+        for (AgendaSnapshot.Ask ask : found.asks()) {
+            if (Picks.PEOPLE.contains(ask.why())) {
+                Optional.ofNullable(found.refs().get(ask.ref())).flatMap(info -> Picks.askItem(ask, info, settings, Optional.empty()))
+                        .ifPresent(item -> entries.add(new Queued(PEOPLE, item, Optional.ofNullable(found.pulls().get(item.ref())), AgendaDone.Status.OPEN)));
+            }
+        }
+        for (AgendaSnapshot.Mine mine : found.mine()) {
+            Optional.ofNullable(found.refs().get(mine.ref())).flatMap(info -> Picks.yours(mine, info, settings))
+                    .ifPresent(item -> entries.add(new Queued(WORK, item, Optional.ofNullable(found.pulls().get(item.ref())), AgendaDone.Status.OPEN)));
+        }
+        Map<String, EventRead> read = reads.find(entries.stream().map(entry -> entry.item().ref()).collect(toImmutableSet()));
+        return entries.stream()
+                .filter(entry -> !held(settings.held(entry.item().ref()), entry.pull(), now))
+                .map(entry -> entry.with(done.waiting(entry.item(), settings, Optional.ofNullable(read.get(entry.item().ref())))))
+                .filter(entry -> entry.status().open() || entry.status().state() == AgendaDone.Status.State.FYI)
+                .sorted(Comparator.comparing((Queued entry) -> !entry.group().equals(PEOPLE)).thenComparing(entry -> entry.item().at().orElse(Instant.MAX)))
+                .collect(toImmutableList());
+    }
+
+    /** Whether a hold still keeps an item out: its time is ahead, no push came after it, or the checks do not pass yet. */
+    static boolean held(Optional<PickSettings.Hold> hold, Optional<PullRequest> pull, Instant now)
+    {
+        return hold.filter(found -> switch (found.kind()) {
+            case TIME -> found.until().orElseThrow().isAfter(now);
+            case PUSH -> pull.map(PullRequest::headPushedAt).filter(pushed -> pushed.isAfter(found.at())).isEmpty();
+            case CHECKS -> pull.filter(row -> row.ciStatus() == PullRequestDetail.CiStatus.PASSING).isEmpty();
+        }).isPresent();
+    }
+
+    /** One item of the queue, with its group, its stored pull request and its state. */
+    private record Queued(String group, AgendaItem item, Optional<PullRequest> pull, AgendaDone.Status status)
+    {
+        Queued with(AgendaDone.Status next)
+        {
+            return new Queued(group, item, pull, next);
+        }
+    }
 
     private AgendaDay fill(AgendaDay day, Map<String, AgendaDone.Status> statuses, Set<String> finished, Instant now)
     {

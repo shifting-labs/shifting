@@ -62,6 +62,8 @@ import static java.util.stream.Collectors.toCollection;
 final class Picks
 {
     static final int BAR = 30;
+    /** The asks where a person waits on the user's answer: they wait in the queue, never for a free slot. */
+    static final Set<String> PEOPLE = ImmutableSet.of("review_requested", "re_review", "mentioned");
     // Enough to clear the bar and lead its kind of pick, and no more than an ask's own reason, so that reason stays the why line.
     static final int KEPT = 40;
     static final int AREA_CAP = 2;
@@ -134,11 +136,11 @@ final class Picks
     static List<Candidate> candidates(AgendaSnapshot snapshot, Context context)
     {
         List<Candidate> found = new ArrayList<>();
+        // A person waiting on the user, and the user's own pull request whose step is theirs, wait in the queue instead of a slot.
         for (Ask ask : snapshot.asks()) {
-            info(snapshot, ask.ref()).flatMap(info -> ask(ask, info, context)).ifPresent(found::add);
-        }
-        for (Mine mine : snapshot.mine()) {
-            info(snapshot, mine.ref()).flatMap(info -> mine(mine, info, context)).ifPresent(found::add);
+            if (!PEOPLE.contains(ask.why())) {
+                info(snapshot, ask.ref()).flatMap(info -> ask(ask, info, context)).ifPresent(found::add);
+            }
         }
         for (EpicEntry epic : snapshot.epics()) {
             epic.ready().stream().findFirst().flatMap(ready -> info(snapshot, ready.ref()).map(info -> ready(epic, ready, info, context))).ifPresent(found::add);
@@ -254,6 +256,15 @@ final class Picks
 
     private static Optional<Candidate> ask(Ask ask, RefInfo info, Context context)
     {
+        return askItem(ask, info, context.settings(), area(ask.ref(), info, context)).map(item -> score(item, new Terms().add(50, item.why()), context));
+    }
+
+    /**
+     * An ask with the line that says who asked and for what: empty for an ask of a kind with no step, or one cleared with Got it since it
+     * became the user's.
+     */
+    static Optional<AgendaItem> askItem(Ask ask, RefInfo info, PickSettings settings, Optional<String> area)
+    {
         String from = ask.from().orElse("Someone");
         Optional<Action> action = switch (ask.why()) {
             case "review_requested" -> Optional.of(Action.REVIEW);
@@ -273,48 +284,44 @@ final class Picks
         // When the ask became the user's; with no such moment known it shows no wait rather than the item's last change.
         Optional<Instant> since = ask.since();
         // An ask cleared with Got it stays out until something newer happens on it.
-        if (context.settings().seen(ask.ref()).filter(seen -> since.filter(at -> at.isAfter(seen)).isEmpty()).isPresent()) {
+        if (settings.seen(ask.ref()).filter(seen -> since.filter(at -> at.isAfter(seen)).isEmpty()).isPresent()) {
             return Optional.empty();
         }
-        AgendaItem item = item(ask.ref(), Reason.ASKED, action.orElse(Action.OPEN), ask.title(), info, since, area(ask.ref(), info, context), ask.lines().map(Size::of),
-                ask.from());
-        return action.map(ignored -> score(item, new Terms().add(50, why), context));
+        return action.map(step -> saying(item(ask.ref(), Reason.ASKED, step, ask.title(), info, since, area, ask.lines().map(Size::of), ask.from()), why));
     }
 
     /**
-     * The user's own pull request when its next step is theirs: answer changes asked for, in a review's decision or in its words, fix red checks,
-     * resolve a conflict, mark a draft ready, or merge.
+     * The user's own pull request when its next step is theirs, with the line that says why: answer changes asked for, in a review's decision
+     * or in its words, fix red checks, resolve a conflict, mark a draft ready, or merge. These wait in the queue, not among the picks.
      */
-    private static Optional<Candidate> mine(Mine mine, RefInfo info, Context context)
+    static Optional<AgendaItem> yours(Mine mine, RefInfo info, PickSettings settings)
     {
         boolean failing = mine.ci().filter("failing"::equals).isPresent();
         Optional<Size> size = Optional.of(Size.of(mine.lines()));
-        Optional<String> area = area(mine.ref(), info, context);
         if (mine.review().decision().filter("changes_requested"::equals).isPresent()) {
             String why = mine.review().by().stream().findFirst().map(by -> by + " requested changes").orElse("Changes requested on your change");
-            return Optional.of(score(item(mine.ref(), Reason.ASKED, Action.REPLY, mine.title(), info, info.at(), area, size, Optional.empty()), new Terms().add(50, why), context));
+            return Optional.of(saying(item(mine.ref(), Reason.ASKED, Action.REPLY, mine.title(), info, info.at(), Optional.empty(), size, Optional.empty()), why));
         }
         // Feedback cleared with Got it stays out until someone writes again.
-        Optional<Feedback> feedback = mine.feedback().filter(left -> context.settings().seen(mine.ref()).filter(seen -> !left.at().isAfter(seen)).isEmpty());
+        Optional<Feedback> feedback = mine.feedback().filter(left -> settings.seen(mine.ref()).filter(seen -> !left.at().isAfter(seen)).isEmpty());
         if (feedback.isPresent()) {
             String from = feedback.orElseThrow().from();
-            return Optional.of(score(item(mine.ref(), Reason.ASKED, Action.REPLY, mine.title(), info, Optional.of(feedback.orElseThrow().at()), area, size, Optional.of(from)),
-                    new Terms().add(50, from + " left review feedback"), context));
+            return Optional.of(saying(item(mine.ref(), Reason.ASKED, Action.REPLY, mine.title(), info, Optional.of(feedback.orElseThrow().at()), Optional.empty(), size,
+                    Optional.of(from)), from + " left review feedback"));
         }
         if (failing) {
             int count = mine.failingChecks().size();
             String why = count > 1 ? count + " checks failed on your last push" : "A check failed on your last push";
-            return Optional.of(score(item(mine.ref(), Reason.UNFINISHED, Action.RERUN, mine.title(), info, info.at(), area, size, Optional.empty()),
-                    new Terms().add(40, why), context));
+            return Optional.of(saying(item(mine.ref(), Reason.UNFINISHED, Action.RERUN, mine.title(), info, info.at(), Optional.empty(), size, Optional.empty()), why));
         }
         if (!mine.draft() && mine.mergeable().filter(mergeable -> !mergeable).isPresent()) {
-            return Optional.of(score(item(mine.ref(), Reason.UNFINISHED, Action.OPEN, mine.title(), info, info.at(), area, size, Optional.empty()),
-                    new Terms().add(40, "Conflicts with its base branch"), context));
+            return Optional.of(saying(item(mine.ref(), Reason.UNFINISHED, Action.OPEN, mine.title(), info, info.at(), Optional.empty(), size, Optional.empty()),
+                    "Conflicts with its base branch"));
         }
         if (mine.draft()) {
             return mine.ci().filter("passing"::equals)
-                    .map(ignored -> score(item(mine.ref(), Reason.UNFINISHED, Action.MARK_READY, mine.title(), info, info.at(), area, size, Optional.empty()),
-                            new Terms().add(40, "Your draft; checks pass"), context));
+                    .map(ignored -> saying(item(mine.ref(), Reason.UNFINISHED, Action.MARK_READY, mine.title(), info, info.at(), Optional.empty(), size, Optional.empty()),
+                            "Your draft; checks pass"));
         }
         boolean ready = mine.review().decision().filter("approved"::equals).isPresent() && !mine.mergeBlocked() && mine.mergeable().orElse(true);
         // Failing checks were handled above; the line says what the checks show, so running ones never read as passed.
@@ -324,8 +331,7 @@ final class Picks
             default -> "Approved; ready to merge";
         };
         return Optional.of(ready).filter(Boolean::booleanValue)
-                .map(ignored -> score(item(mine.ref(), Reason.UNFINISHED, Action.MERGE, mine.title(), info, info.at(), area, size, Optional.empty()),
-                        new Terms().add(60, why), context));
+                .map(ignored -> saying(item(mine.ref(), Reason.UNFINISHED, Action.MERGE, mine.title(), info, info.at(), Optional.empty(), size, Optional.empty()), why));
     }
 
     /** The next ready item of an Epic, the planned group of work it belongs to. */
@@ -554,6 +560,13 @@ final class Picks
     private static Optional<String> area(String ref, RefInfo info, Context context)
     {
         return Optional.ofNullable(context.areas().get(ref)).or(info.target()::repo);
+    }
+
+    /** The item with the line it shows before any points are added. */
+    private static AgendaItem saying(AgendaItem item, String why)
+    {
+        return new AgendaItem(item.ref(), item.reason(), item.action(), item.title(), why, item.at(), item.workspaceId(), item.target(), item.where(), item.area(),
+                item.size(), item.author(), item.upNextOf(), item.explore());
     }
 
     private static AgendaItem item(String ref, Reason reason, Action action, String title, RefInfo info, Optional<Instant> at, Optional<String> area, Optional<Size> size,

@@ -38,7 +38,7 @@ public class PickSettingsService
 {
     private static final Logger log = LoggerFactory.getLogger(PickSettingsService.class);
     private static final String KEY = "picks.settings";
-    /** A Got it older than this no longer matters: anything still asked by then has newer activity, or is gone. */
+    /** A Got it or a hold older than this no longer matters: anything still asked by then has newer activity, or is gone. */
     private static final Duration SEEN_KEPT = Duration.ofDays(30);
 
     private final AppSettingsStore settings;
@@ -68,7 +68,7 @@ public class PickSettingsService
     public synchronized PickSettings save(List<String> pinned, List<String> muted, boolean personalized)
     {
         PickSettings current = get();
-        return put(new PickSettings(pinned, muted, personalized, current.less(), current.forgetBefore(), current.seen()));
+        return put(new PickSettings(pinned, muted, personalized, current.less(), current.forgetBefore(), current.seen(), current.held()));
     }
 
     synchronized void less(AgendaItem item)
@@ -76,7 +76,7 @@ public class PickSettingsService
         PickSettings current = get();
         List<PickSettings.Less> less = Stream.concat(current.less().stream().filter(entry -> !entry.ref().equals(item.ref())),
                 Stream.of(new PickSettings.Less(item.ref(), item.title(), item.area(), clock.instant()))).collect(toImmutableList());
-        put(new PickSettings(current.pinned(), current.muted(), current.personalized(), less, current.forgetBefore(), current.seen()));
+        put(new PickSettings(current.pinned(), current.muted(), current.personalized(), less, current.forgetBefore(), current.seen(), current.held()));
     }
 
     /** Clears an item with Got it until something newer happens on it. */
@@ -85,7 +85,7 @@ public class PickSettingsService
         PickSettings current = get();
         List<PickSettings.Seen> seen = Stream.concat(current.seen().stream().filter(entry -> !entry.ref().equals(ref)),
                 Stream.of(new PickSettings.Seen(ref, clock.instant()))).collect(toImmutableList());
-        put(new PickSettings(current.pinned(), current.muted(), current.personalized(), current.less(), current.forgetBefore(), seen));
+        put(new PickSettings(current.pinned(), current.muted(), current.personalized(), current.less(), current.forgetBefore(), seen, current.held()));
     }
 
     /** Takes back a Got it. */
@@ -93,21 +93,31 @@ public class PickSettingsService
     {
         PickSettings current = get();
         put(new PickSettings(current.pinned(), current.muted(), current.personalized(), current.less(), current.forgetBefore(),
-                current.seen().stream().filter(entry -> !entry.ref().equals(ref)).collect(toImmutableList())));
+                current.seen().stream().filter(entry -> !entry.ref().equals(ref)).collect(toImmutableList()), current.held()));
+    }
+
+    /** Holds an item of the queue until a time or a fact; a newer hold of the same item replaces it. */
+    synchronized void hold(String ref, PickSettings.Hold.Kind kind, Optional<Instant> until)
+    {
+        PickSettings current = get();
+        List<PickSettings.Hold> held = Stream.concat(current.held().stream().filter(entry -> !entry.ref().equals(ref)),
+                Stream.of(new PickSettings.Hold(ref, kind, until, clock.instant()))).collect(toImmutableList());
+        put(new PickSettings(current.pinned(), current.muted(), current.personalized(), current.less(), current.forgetBefore(), current.seen(), held));
     }
 
     public synchronized PickSettings undoLess(String ref)
     {
         PickSettings current = get();
         return put(new PickSettings(current.pinned(), current.muted(), current.personalized(),
-                current.less().stream().filter(entry -> !entry.ref().equals(ref)).collect(toImmutableList()), current.forgetBefore(), current.seen()));
+                current.less().stream().filter(entry -> !entry.ref().equals(ref)).collect(toImmutableList()), current.forgetBefore(), current.seen(), current.held()));
     }
 
-    /** Forgets pins, mutes, every "less like this" and every ignored explore pick; the switch and Got it stay, since neither is learned. */
+    /** Forgets pins, mutes, every "less like this" and every ignored explore pick; the switch, Got it and holds stay, since none is learned. */
     public synchronized PickSettings reset()
     {
         PickSettings current = get();
-        return put(new PickSettings(ImmutableList.of(), ImmutableList.of(), current.personalized(), ImmutableList.of(), Optional.of(clock.instant()), current.seen()));
+        return put(new PickSettings(ImmutableList.of(), ImmutableList.of(), current.personalized(), ImmutableList.of(), Optional.of(clock.instant()), current.seen(),
+                current.held()));
     }
 
     private PickSettings put(PickSettings next)
@@ -116,7 +126,8 @@ public class PickSettingsService
         Instant seenAfter = clock.instant().minus(SEEN_KEPT);
         PickSettings kept = new PickSettings(next.pinned(), next.muted(), next.personalized(),
                 next.less().stream().filter(entry -> entry.at().isAfter(after)).collect(toImmutableList()), next.forgetBefore(),
-                next.seen().stream().filter(entry -> entry.at().isAfter(seenAfter)).collect(toImmutableList()));
+                next.seen().stream().filter(entry -> entry.at().isAfter(seenAfter)).collect(toImmutableList()),
+                next.held().stream().filter(entry -> entry.at().isAfter(seenAfter)).collect(toImmutableList()));
         try {
             settings.put(KEY, mapper.writeValueAsString(kept));
         }
