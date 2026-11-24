@@ -120,10 +120,13 @@ export function CardRow({ strip, state, tip, verdict, source, subject, side, exp
   focused?: boolean;
   id?: string;
 }) {
-  // In Home's Up front window the card also shows the items it links to, under its verdict.
-  const refs = useHoldScope()?.refs;
+  // In Home's Up front window the card also shows the items it links to, under its verdict, and a thread when asked about; while the
+  // composer is in the card, it takes the footer's place.
+  const scope = useHoldScope();
+  const refs = scope?.refs;
+  const ask = scope?.ask;
   return (
-    <div className={`assistant-card${urgent ? ' is-urgent' : ''}${focused ? ' is-opened' : ''}`}
+    <div className={`assistant-card${urgent ? ' is-urgent' : ''}${focused ? ' is-opened' : ''}${ask?.active === true ? ' is-asking' : ''}`}
       data-card={id} data-strip={strip} tabIndex={id === undefined ? undefined : -1}>
       <div className="assistant-card__main">
         <div className="assistant-card__line">
@@ -134,8 +137,9 @@ export function CardRow({ strip, state, tip, verdict, source, subject, side, exp
         {refs}
         {evidence !== undefined && <div className="assistant-evidence">{evidence}</div>}
         {children}
+        {ask?.thread}
       </div>
-      {actions}
+      {ask?.active === true ? ask.composer : actions}
     </div>
   );
 }
@@ -283,11 +287,17 @@ export function ActionBar({ primary: given, secondary = [], onAsk, asking = fals
     </>} />;
 }
 
-/** A card's footer: what to look at on the left, the answer on the right; a failure says why on a line of its own. */
+/**
+ * A card's footer: what to look at on the left, the answer on the right; a failure says why on a line of its own. In Home's Up front
+ * window it starts with the card's Ask pill.
+ */
 export function ActionRow({ start, end, error = null }: { start?: ReactNode; end?: ReactNode; error?: string | null }) {
+  const pill = useHoldScope()?.ask?.pill;
   return <div className="assistant-actions">
+    {pill}
     {start}
-    <span className="assistant-spacer" />
+    {/* The Ask pill grows into the free space itself. */}
+    {pill === undefined && <span className="assistant-spacer" />}
     {end}
     {error !== null && <div className="assistant-card__fail" role="alert">{error}</div>}
   </div>;

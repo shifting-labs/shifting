@@ -13,6 +13,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
+import type { CardAsk } from './askInCard';
 import type { RefItem } from './RefChips';
 
 /** Every action from Home's Up front window waits this long, with Undo, before it does anything. */
@@ -122,6 +123,8 @@ export type HoldScope = {
   refs?: ReactNode;
   /** An FYI card's only action is Mark read. */
   fyi?: boolean;
+  /** Asking about the card: its Ask pill, its thread, and the composer while it holds it. */
+  ask?: CardAsk;
 };
 
 export const HoldContext = createContext<HoldScope | null>(null);

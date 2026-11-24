@@ -14,6 +14,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, History, LoaderCircle, MessageSquare, SlidersHorizontal, SquarePen } from 'lucide-react';
 import Composer from '../Composer';
+import { AskAwayBar } from '../home/askInCard';
 import { useTaskSuggestions } from '../agents/useTaskSuggestions';
 import { settingsRoute } from '../settings/routes';
 import { IconButton } from '../cards/Card';
@@ -64,7 +65,8 @@ function ConversationIcon({ conversation }: { conversation: AssistantSummaryDto 
  * The Assistant's composer on Home. Each send starts its own conversation, which opens in a window over Home; with Async on, Send starts
  * the work and the user keeps working here. Under it, today's work as chips that say where each stands.
  */
-export default function HomeComposer() {
+/** `away` is set while the composer sits in a card on Home: a dashed bar holds its place and brings it back, and its draft waits here. */
+export default function HomeComposer({ away }: { away?: () => void } = {}) {
   const [draft, setDraft] = useState('');
   const [async, setAsync] = useState(storedAsync);
   const [history, setHistory] = useState(false);
@@ -114,7 +116,8 @@ export default function HomeComposer() {
           fresh();
         }
       }}>
-      <div className="assistant-home__box"
+      {away !== undefined && <AskAwayBar onBack={away} />}
+      <div className="assistant-home__box" hidden={away !== undefined}
         onMouseDown={event => {
           // Anywhere in the box but its own controls puts the caret in the draft.
           if (!(event.target instanceof Element) || event.target.closest('button, a, textarea, input, [role="dialog"]') !== null) return;

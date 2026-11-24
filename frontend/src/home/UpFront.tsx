@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
-  AlarmClock, Check, ChevronDown, ChevronUp, CircleHelp, CircleMinus, Clock, CornerDownRight, History, Hourglass, MessageCircleQuestion, Scale, Sun, Undo2,
+  AlarmClock, Check, ChevronDown, ChevronUp, CircleHelp, CircleMinus, Clock, CornerDownRight, History, Hourglass, Scale, Sun, Undo2,
   type LucideIcon,
 } from 'lucide-react';
 import { subscribeRunningTasks } from '../agents/RunningTasks';
@@ -26,6 +26,7 @@ import { APPROVAL_NOTICE, noticeLabel, type AppNotice } from '../notices/contrac
 import type { AgendaItemDto, RecapDto } from '../types';
 import { useNow } from '../useNow';
 import type { WorkItem } from './work';
+import { ASSISTANT, AskPill, CardComposer, CardThread, PICK_QUESTIONS, useAsk, useCardThread } from './askInCard';
 import { BACK_MS, HOLD_MS, HoldContext, holdState, shownHold, undoSeconds, useHolds, type Held, type HoldScope, type HoldSubject, type HoldWords } from './hold';
 import { REASONS } from './PickParts';
 import PicksSheet from './PicksSheet';
@@ -151,7 +152,14 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
   onOpenPanel: (view: 'lately') => void;
 }) {
   const { cards, ready } = useDecisionCards(notices);
-  const { holds, hold, undo, toggle, acted } = useHolds();
+  const { holds, hold: holdAction, undo, toggle, acted } = useHolds();
+  const ask = useAsk();
+  // Resolving the card the composer is in sends the composer back to Home.
+  const hold = useCallback<typeof holdAction>((key, words, subject, run) => {
+    ask.move({ type: 'resolve', key });
+    holdAction(key, words, subject, run);
+  }, [ask, holdAction]);
+  const asking = ask.id?.startsWith('pick:') === true;
   const [state, setState] = useState<WindowState>(INITIAL_WINDOW);
   const [sheet, setSheet] = useState(false);
   const [finished, setFinished] = useState<FinishedDecision[]>(() => storedFinished(Date.now()));
@@ -168,10 +176,10 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
     if (before === null && !ready) return;
     previous.current = count;
     setState(current => {
-      const next = nextWindow(current, before ?? count, count, false, Date.now());
+      const next = nextWindow(current, before ?? count, count, asking, Date.now());
       return next === current ? current : next;
     });
-  }, [count, now, ready]);
+  }, [count, now, ready, asking]);
 
   // A decision that ran is kept for Finished, the last day of them, on this Mac.
   useEffect(() => {
@@ -334,7 +342,25 @@ function DecisionCard({ card, onHold }: {
 }) {
   const { notice } = card;
   const refs = noticeRefs(notice);
-  const scope: HoldScope = { hold: onHold(card, refs), refs: <RefChips refs={refs} onOpen={ref => openTarget(ref.target)} />, fyi: card.lane === 'fyi' };
+  const ask = useAsk();
+  const active = ask.id === card.key;
+  const thread = useCardThread(card.key, active);
+  // A review asks per finding, so its card has no Ask of its own.
+  const asks = !(notice.reviewId !== null && card.lane === 'decide');
+  const placeholder = notice.kind === 'QUESTION' || notice.kind === 'APPROVAL' ? 'Ask about this decision…' : 'Ask about this…';
+  const pull = refs.find(ref => ref.kind === 'pr');
+  const onScreen = pull?.target.repo != null && pull.target.number !== null ? `pr:${pull.target.repo.toLowerCase()}#${pull.target.number}` : `task:${notice.taskId}`;
+  const about = [pull?.key ?? notice.repository.slice(notice.repository.lastIndexOf('/') + 1), notice.pullRequestTitle ?? notice.title].join(' · ');
+  const scope: HoldScope = {
+    hold: onHold(card, refs), refs: <RefChips refs={refs} onOpen={ref => openTarget(ref.target)} />, fyi: card.lane === 'fyi',
+    ask: asks ? {
+      active,
+      pill: <AskPill id={card.key} placeholder={placeholder} />,
+      thread: <CardThread messages={thread.messages} active={active} running={thread.running} answerer={ASSISTANT} />,
+      composer: active ? <CardComposer id={card.key} answerer={ASSISTANT} about={about} placeholder={placeholder} error={thread.error} busy={thread.running}
+        onSend={text => thread.send(text, [notice.id], onScreen)} /> : null,
+    } : undefined,
+  };
   const open = () => HOST.openNotice(notice.id);
   return (
     <HoldContext.Provider value={scope}>
@@ -513,13 +539,17 @@ function PickHead({ item, today, now, hold }: { item: AgendaItemDto; today: Toda
   const subject = { verdict: pickTitle(item), itemKey: pickShort(item, key), by: [REASONS[item.reason].label, item.size === null ? null : `size ${item.size}`, key].filter(Boolean).join(' · '), refs };
   const held = (words: HoldWords, run: () => Promise<void>) => hold(`pick:${item.ref}`, words, subject, run);
   const Icon = step.icon;
+  const ask = useAsk();
+  const askId = `pick:${item.ref}`;
+  const active = ask.id === askId;
+  const thread = useCardThread(askId, active);
   const primary = () => {
     if (step.opens) { step.run(); return; }
     held({ pending: step.reviews ? 'Starting review' : step.reruns ? 'Rerunning checks' : 'Starting', done: step.reviews ? 'Review started' : step.reruns ? 'Checks rerun' : 'Started',
       icon: step.icon, tone: 'link' }, step.perform);
   };
   return (
-    <div className={`upfront-pick${step.working ? ' is-working' : ''}`} role="group" aria-label={item.title}>
+    <div className={`upfront-pick${step.working ? ' is-working' : ''}${active ? ' is-asking' : ''}`} role="group" aria-label={item.title}>
       <div className="upfront-pick__main">
         <div className="upfront-pick__line">
           <ReasonTag item={item} />
@@ -533,11 +563,11 @@ function PickHead({ item, today, now, hold }: { item: AgendaItemDto; today: Toda
         {item.why !== '' && <span className="upfront-pick__why">{item.why}</span>}
         <RefChips refs={refs} onOpen={ref => openTarget(ref.target)} />
         {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
+        <CardThread messages={thread.messages} active={active} running={thread.running} answerer={ASSISTANT} />
       </div>
-      <div className="upfront-pick__foot">
-        <button type="button" className="upfront-ask" title="Ask the Assistant about this pick. The composer moves here." disabled>
-          <MessageCircleQuestion size={14} aria-hidden="true" /><span>Ask about this pick…</span>
-        </button>
+      {active ? <CardComposer id={askId} answerer={ASSISTANT} about={pickShort(item, key)} placeholder="Ask about this pick…" quick={PICK_QUESTIONS}
+        error={thread.error} busy={thread.running} onSend={text => thread.send(text, [], item.ref)} /> : <div className="upfront-pick__foot">
+        <AskPill id={askId} placeholder="Ask about this pick…" tip="Ask the Assistant about this pick. The composer moves here." />
         <button type="button" className="upfront-button" title="Set aside until tomorrow" onClick={() => held(PICK_WORDS.tomorrow, async () => today.mark(item.ref, 'TOMORROW'))}>
           <AlarmClock size={14} aria-hidden="true" />Tomorrow
         </button>
@@ -546,7 +576,7 @@ function PickHead({ item, today, now, hold }: { item: AgendaItemDto; today: Toda
         <button type="button" className="upfront-button is-primary" disabled={step.starting || step.rerunning} title={step.title} onClick={primary}>
           <Icon size={14} aria-hidden="true" />{step.label}
         </button>
-      </div>
+      </div>}
     </div>
   );
 }

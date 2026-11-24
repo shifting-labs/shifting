@@ -1,0 +1,90 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import type { AssistantItemDto } from '../types';
+import { ASSISTANT, AskContext, CardComposer, CardThread, PICK_QUESTIONS, askAfter, threadMessages, type Ask, type ThreadMessage } from './askInCard';
+
+describe('Where the composer goes', () => {
+  it('moves into the card asked about and back on Esc, Leave or the dashed bar', () => {
+    const inCard = askAfter(null, { type: 'enter', id: 'card-1' });
+    expect(inCard).toBe('card-1');
+    expect(askAfter(inCard, { type: 'enter', id: 'card-2' })).toBe('card-2');
+    expect(askAfter(inCard, { type: 'leave' })).toBeNull();
+  });
+
+  it('comes back when its card is resolved, or a finding of it, and stays for any other card', () => {
+    expect(askAfter('card-1', { type: 'resolve', key: 'card-1' })).toBeNull();
+    expect(askAfter('card-1:F-2', { type: 'resolve', key: 'card-1' })).toBeNull();
+    expect(askAfter('card-1', { type: 'resolve', key: 'card-2' })).toBe('card-1');
+    expect(askAfter(null, { type: 'resolve', key: 'card-1' })).toBeNull();
+  });
+
+  it('carries to another finding of the same review card, and nowhere else', () => {
+    expect(askAfter('card-1:F-1', { type: 'header', card: 'card-1', finding: 'F-2' })).toBe('card-1:F-2');
+    expect(askAfter('card-2:F-1', { type: 'header', card: 'card-1', finding: 'F-2' })).toBe('card-2:F-1');
+    expect(askAfter(null, { type: 'header', card: 'card-1', finding: 'F-2' })).toBeNull();
+  });
+});
+
+const item = (id: string, kind: AssistantItemDto['kind'], text: string): AssistantItemDto => ({
+  id, conversationId: 'c', at: '2026-11-24T08:00:00Z', kind, text, targets: {}, notReady: false, receipt: null, list: null, draft: null, report: null,
+});
+
+const messages: ThreadMessage[] = threadMessages([
+  item('1', 'USER', 'Which tables does it touch?'), item('2', 'RECEIPT', 'Opened the task'), item('3', 'REPLY', 'The **four** written this month.'),
+]);
+
+describe('A card’s thread', () => {
+  it('keeps the user’s words and the answers, in order', () => {
+    expect(messages.map(message => [message.mine, message.text])).toEqual([[true, 'Which tables does it touch?'], [false, 'The **four** written this month.']]);
+  });
+
+  it('folds to one line with the count and the last message once the composer leaves', () => {
+    const html = renderToStaticMarkup(<CardThread messages={messages} active={false} running={false} answerer={ASSISTANT} />);
+    expect(html).toContain('2 messages');
+    expect(html).toContain('Assistant: The **four** written this month.');
+    expect(html).not.toContain('role="log"');
+  });
+
+  it('shows every message while the composer is in the card, and that it is replying', () => {
+    const html = renderToStaticMarkup(<CardThread messages={messages} active running answerer={ASSISTANT} />);
+    expect(html).toContain('role="log"');
+    expect(html).toContain('<strong>four</strong>');
+    expect(html).toContain('Assistant is replying…');
+    expect(html).not.toContain('2 messages');
+  });
+
+  it('draws nothing before the first question', () => {
+    expect(renderToStaticMarkup(<CardThread messages={[]} active={false} running={false} answerer={ASSISTANT} />)).toBe('');
+  });
+});
+
+describe('The composer in a card', () => {
+  const ask: Ask = { id: 'pick:pr:owner/repo#12', move: () => {}, enter: () => {}, leave: () => {}, viewer: null };
+
+  it('says who answers and about what, offers a pick’s questions, and leaves with Esc', () => {
+    const html = renderToStaticMarkup(
+      <AskContext.Provider value={ask}>
+        <CardComposer id={ask.id ?? ''} answerer={ASSISTANT} about="repo#12" placeholder="Ask about this pick…" quick={PICK_QUESTIONS} error={null} busy={false}
+          onSend={async () => true} />
+      </AskContext.Provider>);
+    expect(html).toContain('>To<');
+    expect(html).toContain('Assistant');
+    expect(html).toContain('repo#12');
+    expect(PICK_QUESTIONS.every(question => html.includes(question.replace('’', '&#x27;')) || html.includes(question))).toBe(true);
+    expect(html).toContain('Leave<kbd>Esc</kbd>');
+    expect(html).toContain('Enter to send · Shift+Enter for a new line');
+  });
+});

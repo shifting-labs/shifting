@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { jiraIssueLocation } from '../jira/contracts';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import AddRepoModal from '../AddRepoModal';
 import AttentionList from './AttentionList';
 import HomeComposer from '../assistant/HomeComposer';
@@ -30,6 +30,7 @@ import {
 } from './attention';
 import AssistantDoors from './AssistantDoors';
 import UpFront from './UpFront';
+import { AskContext, askAfter, type Ask, type AskEvent } from './askInCard';
 import type { AppNotice } from '../notices/contracts';
 import { WeekRecap } from './Recaps';
 import { openTarget } from './TodayList';
@@ -73,6 +74,24 @@ function HomePage({
   useEffect(() => () => publishShownWork(null), []);
   const teams = useTeams();
   const [showModal, setShowModal] = useState(false);
+  // The card Home's composer moved into, if any.
+  const [askId, setAskId] = useState<string | null>(null);
+  const moveAsk = useCallback((event: AskEvent) => setAskId(current => askAfter(current, event)), []);
+  const leaveAsk = useCallback(() => moveAsk({ type: 'leave' }), [moveAsk]);
+  const ask = useMemo<Ask>(() => ({ id: askId, move: moveAsk, enter: id => moveAsk({ type: 'enter', id }), leave: leaveAsk,
+    viewer: profile === null ? null : { login: profile.login, avatarUrl: profile.avatarUrl } }), [askId, moveAsk, leaveAsk, profile]);
+  // Esc brings the composer back to Home, unless a layer over Home answers it first.
+  useEffect(() => {
+    if (askId === null) return;
+    const back = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('[role="dialog"][aria-modal="true"], .zoom-card') !== null) return;
+      event.preventDefault();
+      setAskId(null);
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    };
+    window.addEventListener('keydown', back);
+    return () => window.removeEventListener('keydown', back);
+  }, [askId]);
   const handled = useHandled();
   const today = useTodayAgenda();
   const lately = useLately();
@@ -108,13 +127,15 @@ function HomePage({
     <div className="home-page">
       <main className="home-main">
       {jiraError && <div className="ws-error" role="alert">{jiraError}</div>}
+      <AskContext.Provider value={ask}>
       <div className="mw-home">
         {week !== null && <WeekRecap week={week} soFar={recap?.week == null} items={today.agenda?.items ?? []} onOpen={openTarget} stories={recap?.stories ?? {}} />}
         {moment.node}
         <UpFront notices={notices} today={today} recap={recap} rate={rate} work={work} onOpenPanel={() => openAssistant({ view: 'all' })} />
         <AssistantDoors lately={lately} agenda={today.agenda} work={work} growth={growth} />
-        {assistantChat && <HomeComposer />}
+        {assistantChat && <HomeComposer away={askId === null ? undefined : leaveAsk} />}
       </div>
+      </AskContext.Provider>
 
       {attentionError && <div className="ws-error" role="alert">Unable to load PR attention: {attentionError}</div>}
       {issueAttentionError && <div className="ws-error" role="alert">{issueAttentionError}</div>}
