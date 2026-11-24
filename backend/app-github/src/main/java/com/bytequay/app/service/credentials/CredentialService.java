@@ -55,7 +55,7 @@ public class CredentialService
     private final GitHubAccountClient gitHubAccount;
     private final HostingConnectionService hosting;
     private final WorkspaceStore workspaces;
-    private volatile GitHubCredential cachedGitHubCredential;
+    private volatile Optional<GitHubCredential> cachedGitHubCredential = Optional.empty();
     private volatile Optional<HostingReadSession> cachedHostingRead = Optional.empty();
 
     public CredentialService(AppSettingsStore settings, GhCliService ghCli,
@@ -118,22 +118,22 @@ public class CredentialService
      */
     public Optional<String> cachedLogin()
     {
-        return Optional.ofNullable(cachedGitHubCredential).map(credential -> credential.profile().login());
+        return cachedGitHubCredential.map(credential -> credential.profile().login());
     }
 
     /** One coherent account snapshot for local diagnostics, without CLI or network work. */
     public Optional<GitHubCredential> cachedCredential()
     {
-        return Optional.ofNullable(cachedGitHubCredential);
+        return cachedGitHubCredential;
     }
 
     public synchronized GitHubCredential resolveGitHubCredential()
     {
         String token = resolveGitHubToken();
-        if (cachedGitHubCredential == null || !cachedGitHubCredential.token().equals(token)) {
-            cachedGitHubCredential = new GitHubCredential(token, gitHubAccount.fetchUserProfile(token));
-        }
-        return cachedGitHubCredential;
+        GitHubCredential credential = cachedGitHubCredential.filter(cached -> cached.token().equals(token))
+                .orElseGet(() -> new GitHubCredential(token, gitHubAccount.fetchUserProfile(token)));
+        cachedGitHubCredential = Optional.of(credential);
+        return credential;
     }
 
     /** Git credentials of the workspace's bound account stay within that account's server and configured path. */
@@ -190,7 +190,7 @@ public class CredentialService
     {
         account().ifPresent(hosting::disconnect);
         settings.delete(GITHUB_ACCOUNT_SETTING);
-        cachedGitHubCredential = null;
+        cachedGitHubCredential = Optional.empty();
         cachedHostingRead = Optional.empty();
     }
 
@@ -206,7 +206,7 @@ public class CredentialService
     private void signIn(HostingConnection connection, GitHubCredential credential)
     {
         settings.put(GITHUB_ACCOUNT_SETTING, Long.toString(connection.account().id()));
-        cachedGitHubCredential = credential;
+        cachedGitHubCredential = Optional.of(credential);
         cachedHostingRead = Optional.empty();
     }
 
