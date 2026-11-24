@@ -91,11 +91,14 @@ describe('Running in the dock', () => {
     expect(html).not.toContain('assistant-card__foot');
   });
 
-  it('keeps the pills to the panel’s tabs, Running only while open or at work', () => {
-    const html = renderToStaticMarkup(<DockPills open="mywork" work={3} needsYou />);
-    expect([...html.matchAll(/data-pill="([a-z]+)"/g)].map(match => match[1])).toEqual(['mywork', 'lately', 'growth']);
+  it('keeps the pills to the panel’s tabs: Today with its closed and total picks, Running only while open or at work', () => {
+    const html = renderToStaticMarkup(<DockPills open="mywork" today={{ closed: 4, total: 9 }} work={3} needsYou />);
+    expect([...html.matchAll(/data-pill="([a-z]+)"/g)].map(match => match[1])).toEqual(['today', 'mywork', 'lately', 'growth']);
+    expect(html).toContain('Today</span><span class="assistant-pill__count">4/9</span>');
     expect(html).toContain('aria-pressed="true" class="assistant-pill is-open"');
     expect(html).toContain('aria-label="Needs you has work"');
-    expect(renderToStaticMarkup(<DockPills open="running" work={0} needsYou={false} />)).toContain('data-pill="running" aria-disabled="true"');
+    const empty = renderToStaticMarkup(<DockPills open="running" today={{ closed: 0, total: 0 }} work={0} needsYou={false} />);
+    expect(empty).toContain('data-pill="running" aria-disabled="true"');
+    expect(empty).toContain('data-pill="today" aria-disabled="true"');
   });
 });

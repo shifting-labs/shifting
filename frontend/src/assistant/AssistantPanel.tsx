@@ -30,7 +30,7 @@ import { reviewsWaiting } from '../home/AssistantDoors';
 import { DayRecap, WeekRecap } from '../home/Recaps';
 import TodayList, { PickCard, keptIn, openTarget } from '../home/TodayList';
 import { reloadHandled, type AttentionSource } from '../home/attention';
-import { areaFolder, clockTime } from '../home/today';
+import { areaFolder, clockTime, closedRatio } from '../home/today';
 import type { TodayAgenda } from '../home/useTodayAgenda';
 import { useMyWork, useShownWork } from '../home/useMyWork';
 import type { WorkItem, WorkLane } from '../home/work';
@@ -53,7 +53,7 @@ import {
 } from './model';
 import AssistantPills, { useWaiting } from './Pills';
 import { DockPills, DockRunningCard, MyWorkList } from './DockViews';
-import { PANEL_TABS, pickPanelTab, usePanelTabs, type PanelTab } from './panelTabs';
+import { defaultPanelTab, PANEL_TABS, pickPanelTab, publishPanelDefault, usePanelTabs, type PanelTab } from './panelTabs';
 import { approvePull, closePull, mergePull, type PullAction } from './pullActions';
 import { useAssistant } from './useAssistant';
 import { useLately } from './useLately';
@@ -709,6 +709,9 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
   const { recap, rate } = useRecap(waiting.today.agenda);
   const { growth } = useGrowth();
   const work = shown ?? read;
+  // The dock reads today's picks and My work, so it sets the tab the panel opens on while nothing runs and nothing is picked.
+  const fallback = defaultPanelTab(waiting.today.agenda, work.length);
+  useEffect(() => { if (docked) publishPanelDefault(fallback); }, [docked, fallback]);
   const week = recap?.week ?? recap?.thisWeek ?? null;
   const todayKeys = new Set((waiting.today.agenda?.items ?? []).filter(item => item.status === 'open').map(item => item.ref));
   const [opened, setOpened] = useState<string | null>(null);
@@ -719,8 +722,7 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
   const showsDecisions = view === 'decision' || view === 'all' || view === 'conversation' && (pointsDown || landing);
   // Not before the first read of running tasks, or a view opened from Home would close before its cards arrive.
   // All keeps Today and Lately, so it never empties.
-  // The dock's Running stays on its tab, empty, as the user left it.
-  const emptied = waiting.ready && (view === 'decision' && decisions.length === 0 || !docked && view === 'running' && running.length === 0
+  const emptied = waiting.ready && (view === 'decision' && decisions.length === 0 || view === 'running' && running.length === 0
     || view === 'finished' && finished.length === 0);
 
   // A view that empties, such as Decision after its last answer, hands back to the first view.
@@ -855,7 +857,7 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
     <div className="assistant-head">
       {composer}
       <div className="assistant-head__row">
-        {docked ? <DockPills open={isPanelTab(view) ? view : null} work={work.length} needsYou={needsWork > 0} />
+        {docked ? <DockPills open={isPanelTab(view) ? view : null} today={closedRatio(waiting.today.agenda?.items ?? [])} work={work.length} needsYou={needsWork > 0} />
           : <AssistantPills waiting={waiting} needsYou={needsWork > 0} open={view === 'conversation' || view === 'growth' || view === 'lately' ? null : view} onPick={onPick} />}
         {onDockClose !== undefined && (
           <IconButton label="Close the Assistant (⌘J)" title="Close (⌘J)" onClick={onDockClose}><PanelRightClose size={15} aria-hidden="true" /></IconButton>

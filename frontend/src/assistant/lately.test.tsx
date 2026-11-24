@@ -46,12 +46,16 @@ describe('the doors on Home', () => {
     <PanelTabRow shown="mywork" pinned={false} running={0} lately={null} agenda={null} work={[]} onPick={() => {}} onPin={() => {}} {...props} />);
   const item = (lane: WorkItem['lane']) => ({ lane }) as WorkItem;
 
-  it('leads with My work: a dot for each lane that holds work and the count, or an inbox when nothing is open', () => {
-    const html = row({ work: [item('needs'), item('needs'), item('review')] });
+  it('leads with Today, its closed and total picks, then My work: a dot for each lane that holds work and the count, or an inbox', () => {
+    const html = row({ work: [item('needs'), item('needs'), item('review')], agenda: agenda([pick('a', 'open', 'review'), pick('b', 'done', 'review')]) });
+    expect(html.indexOf('data-door="today"')).toBeLessThan(html.indexOf('data-door="mywork"'));
+    expect(html).toContain('title="Today: 1 of 2 picks closed. The panel opens here while picks wait."');
+    expect(html).toContain('Today<span class="assistant-door__count">1/2</span>');
+    expect(row()).toContain('title="Today: nothing picked"');
     expect(html).toContain('<span class="mw-dot is-review"></span><span class="mw-dot is-needs"></span></span>My work<span class="assistant-door__count">3</span>');
-    expect(html).toContain('title="My work: In review · Needs you. The panel’s default view."');
+    expect(html).toContain('title="My work: In review · Needs you. The panel opens here once today’s picks are done."');
     expect(row()).toContain('title="My work: nothing open"');
-    expect(row()).toContain('assistant-door__icon');
+    expect(row()).toContain('lucide-inbox');
   });
 
   it('shows Running only while tasks run, with how many, then Lately with the reviews waiting, then Growth', () => {

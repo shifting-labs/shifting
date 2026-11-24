@@ -27,23 +27,24 @@ import { sendToTask, StatePill, StopButton, useLive } from './Cards';
 import { PANEL_TABS, pickPanelTab, usePanelTabs, type PanelTab } from './panelTabs';
 import '../css/upfront.css';
 
-const LABELS: Record<PanelTab, string> = { mywork: 'My work', running: 'Running', lately: 'Lately', growth: 'Growth' };
+const LABELS: Record<PanelTab, string> = { today: 'Today', mywork: 'My work', running: 'Running', lately: 'Lately', growth: 'Growth' };
 const TITLES: Record<PanelTab, string> = {
-  mywork: 'My work', running: 'Agent tasks at work', lately: 'This week, then your areas over 14 days', growth: 'Growth: every area over time, with medals',
+  today: 'Today’s picks', mywork: 'My work', running: 'Agent tasks at work', lately: 'This week, then your areas over 14 days',
+  growth: 'Growth: every area over time, with medals',
 };
 
 /**
- * The dock's pills, the tabs Home's row shares: My work, Running while tasks run or while it is open, Lately and Growth. An empty pill is
- * dim and opens nothing; My work shows a dot while Needs you holds work.
+ * The dock's pills, the tabs Home's row shares: Today with its closed and total picks, My work, Running while tasks run or while it is
+ * open, Lately and Growth. An empty pill is dim and opens nothing; My work shows a dot while Needs you holds work.
  */
-export function DockPills({ open, work, needsYou }: { open: PanelTab | null; work: number; needsYou: boolean }) {
+export function DockPills({ open, today, work, needsYou }: { open: PanelTab | null; today: { closed: number; total: number }; work: number; needsYou: boolean }) {
   const { running } = usePanelTabs();
   return (
     <div className="assistant-pills" role="group" aria-label="Assistant views">
       {PANEL_TABS.map(tab => {
-        const none = tab === 'running' ? running === 0 : tab === 'mywork' && work === 0;
+        const none = tab === 'running' ? running === 0 : tab === 'mywork' ? work === 0 : tab === 'today' && today.total === 0;
         if (tab === 'running' && none && open !== tab) return null;
-        const count = tab === 'running' && running > 0 ? String(running) : null;
+        const count = tab === 'running' && running > 0 ? String(running) : tab === 'today' && !none ? `${today.closed}/${today.total}` : null;
         return (
           <button key={tab} type="button" data-pill={tab} aria-disabled={none} aria-pressed={open === tab}
             aria-label={tab === 'running' ? [LABELS[tab], count].filter(Boolean).join(' ') : undefined}

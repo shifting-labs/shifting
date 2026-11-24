@@ -11,10 +11,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import type { ReactNode } from 'react';
-import { GitPullRequestArrow, Inbox, LoaderCircle, Pin, Sprout } from 'lucide-react';
+import { useEffect, type ReactNode } from 'react';
+import { GitPullRequestArrow, Inbox, LoaderCircle, Pin, Sprout, Sun } from 'lucide-react';
 import { openAssistant, type AssistantView } from '../assistant/model';
-import { pickPanelTab, togglePanelPin, usePanelTabs, type PanelTab } from '../assistant/panelTabs';
+import { defaultPanelTab, pickPanelTab, publishPanelDefault, togglePanelPin, usePanelTabs, type PanelTab } from '../assistant/panelTabs';
+import { closedRatio } from './today';
 import type { AgendaDto, LatelyDto } from '../types';
 import { WORK_LANES, type WorkItem } from './work';
 import '../css/lately.css';
@@ -35,7 +36,7 @@ export function reviewsWaiting(agenda: AgendaDto | null): number {
 }
 
 /** The view each panel tab opens in the Assistant. */
-const VIEWS: Record<PanelTab, AssistantView> = { mywork: 'mywork', running: 'running', lately: 'all', growth: 'growth' };
+const VIEWS: Record<PanelTab, AssistantView> = { today: 'today', mywork: 'mywork', running: 'running', lately: 'all', growth: 'growth' };
 
 /** Shows a tab in the Assistant's panel, as the user's pick. */
 export function openPanelTab(tab: PanelTab): void {
@@ -45,12 +46,12 @@ export function openPanelTab(tab: PanelTab): void {
 
 const PIN_TIPS = {
   on: 'Fixed: the panel stays on the tab you pick, even when tasks start or finish. Click to switch back to Auto.',
-  off: 'Auto: the panel switches to Running while tasks run, then back to your tab. Click to fix the panel on the selected tab.',
+  off: 'Auto: the panel switches to Running while tasks run, then back to your tab or to Today, My work or Lately. Click to fix the panel on the selected tab.',
 };
 
 /**
- * The panel's tabs over Home's composer: My work, Running while tasks run, Lately and Growth, each a pill with a small picture and a count
- * where one helps. The tab the panel shows is marked; the pin fixes it there.
+ * The panel's tabs over Home's composer: Today, My work, Running while tasks run, Lately and Growth, each a pill with a small picture and
+ * a count where one helps. The tab the panel shows is marked; the pin fixes it there.
  */
 export function PanelTabRow({ shown, pinned, running, lately, agenda, work, onPick, onPin }: {
   shown: PanelTab;
@@ -63,6 +64,7 @@ export function PanelTabRow({ shown, pinned, running, lately, agenda, work, onPi
   onPin: () => void;
 }) {
   const reviews = reviewsWaiting(agenda);
+  const picks = closedRatio(agenda?.items ?? []);
   const lanes = WORK_LANES.filter(lane => work.some(item => item.lane === lane.id));
   const door = (tab: PanelTab, tip: string, picture: ReactNode, label: string, count: ReactNode = null) => (
     <button key={tab} type="button" role="tab" aria-selected={shown === tab} className={`assistant-door${shown === tab ? ' is-on' : ''}`} data-door={tab}
@@ -73,8 +75,11 @@ export function PanelTabRow({ shown, pinned, running, lately, agenda, work, onPi
   return (
     <div className="assistant-doors">
       <div className="assistant-doors__tabs" role="tablist" aria-label="Assistant panel views">
+        {door('today', picks.total > 0 ? `Today: ${picks.closed} of ${picks.total} picks closed. The panel opens here while picks wait.` : 'Today: nothing picked',
+          <Sun size={13} className="assistant-door__icon" aria-hidden="true" />, 'Today',
+          picks.total > 0 && <span className="assistant-door__count">{picks.closed}/{picks.total}</span>)}
         {lanes.length > 0
-          ? door('mywork', `My work: ${lanes.map(lane => lane.name).join(' · ')}. The panel’s default view.`,
+          ? door('mywork', `My work: ${lanes.map(lane => lane.name).join(' · ')}. The panel opens here once today’s picks are done.`,
             <span className="assistant-door__dots" aria-hidden="true">{lanes.map(lane => <span key={lane.id} className={`mw-dot is-${lane.id}`} />)}</span>,
             'My work', <span className="assistant-door__count">{work.length}</span>)
           : door('mywork', 'My work: nothing open', <Inbox size={13} className="assistant-door__icon" aria-hidden="true" />, 'My work')}
@@ -98,5 +103,7 @@ export function PanelTabRow({ shown, pinned, running, lately, agenda, work, onPi
 /** Home's row of the Assistant panel's tabs, on the tabs the dock shares. */
 export default function AssistantDoors({ lately, agenda, work }: { lately: LatelyDto | null; agenda: AgendaDto | null; work: WorkItem[] }) {
   const { shown, running, tabs } = usePanelTabs();
+  const fallback = defaultPanelTab(agenda, work.length);
+  useEffect(() => { publishPanelDefault(fallback); }, [fallback]);
   return <PanelTabRow shown={shown} pinned={tabs.pinned} running={running} lately={lately} agenda={agenda} work={work} onPick={openPanelTab} onPin={togglePanelPin} />;
 }
