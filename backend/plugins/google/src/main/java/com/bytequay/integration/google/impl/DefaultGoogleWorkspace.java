@@ -207,11 +207,11 @@ public class DefaultGoogleWorkspace
                 checkState(result.isArray(), "Unexpected calendar response.");
                 ImmutableList.Builder<GoogleSnapshot.Event> events = ImmutableList.builder();
                 for (JsonNode event : result) {
-                    JsonNode from = event.path("start");
-                    JsonNode to = event.path("end");
-                    boolean allDay = from.has("date");
-                    events.add(new GoogleSnapshot.Event(required(event, "id"), text(event, "summary"), text(event, "description"),
-                            required(from, allDay ? "date" : "dateTime"), required(to, allDay ? "date" : "dateTime"), allDay, text(event, "htmlLink")));
+                    String id = required(event, "id");
+                    String summary = text(event, "summary");
+                    String description = text(event, "description");
+                    GoogleBusyTime time = time(event);
+                    events.add(new GoogleSnapshot.Event(id, summary, description, time.start(), time.end(), time.allDay(), text(event, "htmlLink")));
                 }
                 List<GoogleSnapshot.Event> sorted = events.build().stream().sorted(Comparator.comparing(event -> event.allDay()
                         ? LocalDate.parse(event.start()).atStartOfDay(ZoneId.systemDefault()).toInstant()
@@ -248,15 +248,18 @@ public class DefaultGoogleWorkspace
             checkState(result.isArray(), "Unexpected calendar response.");
             ImmutableList.Builder<GoogleBusyTime> busy = ImmutableList.builder();
             for (JsonNode event : result) {
-                if (free(event)) {
-                    continue;
+                if (!free(event)) {
+                    busy.add(time(event));
                 }
-                JsonNode start = event.path("start");
-                boolean allDay = start.has("date");
-                busy.add(new GoogleBusyTime(required(start, allDay ? "date" : "dateTime"), required(event.path("end"), allDay ? "date" : "dateTime"), allDay));
             }
             return busy.build();
         }
+    }
+
+    private static GoogleBusyTime time(JsonNode event)
+    {
+        String field = event.path("start").has("date") ? "date" : "dateTime";
+        return new GoogleBusyTime(required(event.path("start"), field), required(event.path("end"), field), field.equals("date"));
     }
 
     /** An event marked free, cancelled, or declined by the user, which does not take their time. */
