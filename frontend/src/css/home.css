@@ -15,7 +15,10 @@
   flex: 1;
   min-width: 0;
   overflow-y: auto;
-  padding: var(--space-4) var(--space-6) var(--space-5);
+  /* The scrollbar's 9px track (base.css) is always kept and taken out of the right padding, so the column's two sides match whether
+     or not it scrolls. */
+  padding: var(--space-4) calc(var(--space-6) - 9px) var(--space-5) var(--space-6);
+  scrollbar-gutter: stable;
   display: flex;
   flex-direction: column;
   gap: var(--space-4);

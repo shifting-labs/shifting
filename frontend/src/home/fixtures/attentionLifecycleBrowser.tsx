@@ -496,6 +496,11 @@ async function latestSummary(): Promise<void> {
     assert(host.querySelector('.item-row') === null, 'Restart begins without a renderer PR snapshot');
     pending.splice(0).forEach(resolve => resolve([approved])); await settle();
     host.querySelector<HTMLButtonElement>('.home-main .atn-approved-line')?.click(); await settle();
+    const column = element<HTMLElement>('.home-main', host, 'Home has its column');
+    const first = column.firstElementChild?.getBoundingClientRect();
+    const box = column.getBoundingClientRect();
+    assert(first !== undefined && Math.abs((first.left - box.left) - (box.right - first.right)) <= 1,
+      `Home's column keeps the same gap on both sides, its scrollbar's track included: ${first?.left} ${first?.right} ${box.left} ${box.right}`);
     for (const selector of ['.home-main', '.workspace-attention']) {
       const surface = element<HTMLElement>(selector, host, 'Both Homes must render');
       assert(surface.querySelector('[aria-label="Approved by me"] .item-row')?.textContent?.includes(approved.title) === true
