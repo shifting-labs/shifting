@@ -35,6 +35,7 @@ import com.bytequay.agent.spi.DevelopmentQuestion;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.QuestionToolInput;
 import com.bytequay.app.assistant.AssistantDecisions;
+import com.bytequay.app.config.WriteVersion;
 import com.bytequay.app.discussion.ReviewFixService;
 import com.bytequay.app.rules.RuleWork;
 import com.bytequay.app.service.epic.EpicNextWork;
@@ -64,6 +65,7 @@ import com.bytequay.core.store.AssistantFollowStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.WorkspaceStore;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Multimaps;
 import com.google.common.collect.Sets;
 import org.springframework.beans.factory.ObjectProvider;
@@ -110,6 +112,8 @@ public class AppNoticeService
     /** The review tools' severities, most severe first. */
     /** How much of an agent's own outcome report a finished card carries; the task holds all of it. */
     private static final int REPORTED = 400;
+    /** What a review's verdict is read from; its runs carry their whole evidence, so parsing them was most of a rebuild. */
+    private static final List<String> VERDICT_TABLES = ImmutableList.of("agent_review_run", "agent_review_finding");
 
     private final AgentTaskStore tasks;
     private final AgentTurnStore turns;
@@ -132,6 +136,9 @@ public class AppNoticeService
     private final ReviewFixService reviewFixes;
     // The Assistant's decisions hold notices here too, so they are looked up when the alerts are read, not when this service is built.
     private final ObjectProvider<AssistantDecisions> decisions;
+    private final WriteVersion writes;
+    // Kept until a review run or finding is written; most rebuilds follow writes elsewhere, such as a pull request sync.
+    private volatile Verdicts verdicts = new Verdicts("", new ConcurrentHashMap<>());
 
     public AppNoticeService(
             AgentTaskStore tasks,
@@ -150,7 +157,8 @@ public class AppNoticeService
             RuleWork ruleWork,
             AssistantFollowStore follows,
             ReviewFixService reviewFixes,
-            ObjectProvider<AssistantDecisions> decisions)
+            ObjectProvider<AssistantDecisions> decisions,
+            WriteVersion writes)
     {
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.turns = requireNonNull(turns, "turns is null");
@@ -169,6 +177,7 @@ public class AppNoticeService
         this.follows = requireNonNull(follows, "follows is null");
         this.reviewFixes = requireNonNull(reviewFixes, "reviewFixes is null");
         this.decisions = requireNonNull(decisions, "decisions is null");
+        this.writes = requireNonNull(writes, "writes is null");
     }
 
     /** Keeps a waiting card out of the notices while the Assistant reads it for the user. */
@@ -646,12 +655,12 @@ public class AppNoticeService
     private AppNotice finished(AgentTask task, Optional<AgentReview> review, Optional<ReviewRunOverview> overview, AgentTurn turn, boolean published)
     {
         Optional<PullRequest> delivered = review.isPresent() ? Optional.empty() : ownership.linkedPullRequest(task);
-        Optional<ReviewRun> verdict = review.flatMap(this::verdict);
-        String message = verdict.map(run -> found(review.orElseThrow(), run)).or(() -> reported(delivered.map(AppNoticeService::standing), turn))
+        Optional<Verdict> verdict = review.flatMap(this::verdict);
+        String message = verdict.map(Verdict::found).or(() -> reported(delivered.map(AppNoticeService::standing), turn))
                 .orElse("The latest response is ready to read.");
         AppNotice notice = notice(task, review, overview, Optional.of(turn), "finished:" + turn.id(), AppNotice.Kind.TURN_FINISHED, message, turn.endedAt().orElseThrow(),
                 Optional.empty(), delivered);
-        return published || verdict.filter(run -> run.turnIds().contains(turn.id().toString())).isPresent()
+        return published || verdict.filter(found -> found.turnIds().contains(turn.id().toString())).isPresent()
                 ? notice.delivered(AssistantReport.Delivery.ANNOUNCE, "The turn delivered its work: a pushed branch, a pull request or a review's verdict.") : notice;
     }
 
@@ -665,12 +674,24 @@ public class AppNoticeService
         return standing.or(() -> said);
     }
 
-    /** The review's latest accepted report, when it has one. */
-    private Optional<ReviewRun> verdict(AgentReview review)
+    /** The review's latest accepted report, when it has one: the turns that made it and what it found. */
+    private Optional<Verdict> verdict(AgentReview review)
     {
-        return reviews.listRuns(review.id()).stream().filter(run -> !run.explanationOnly()).reduce((first, last) -> last)
-                .filter(run -> run.state() == ReviewRun.State.ACCEPTED);
+        // The version is read before the rows, so a write landing in between makes the next rebuild read them again.
+        String version = writes.current(VERDICT_TABLES);
+        Verdicts held = verdicts;
+        if (!held.version().equals(version)) {
+            held = new Verdicts(version, new ConcurrentHashMap<>());
+            verdicts = held;
+        }
+        return held.reviews().computeIfAbsent(review.id(), _ -> reviews.listRuns(review.id()).stream().filter(run -> !run.explanationOnly()).reduce((first, last) -> last)
+                .filter(run -> run.state() == ReviewRun.State.ACCEPTED)
+                .map(run -> new Verdict(ImmutableSet.copyOf(run.turnIds()), found(review, run))));
     }
+
+    private record Verdict(Set<String> turnIds, String found) {}
+
+    private record Verdicts(String version, Map<String, Optional<Verdict>> reviews) {}
 
     /** The open findings at the reviewed revision, by severity, and the most severe one with where it is; or that none are open. */
     private String found(AgentReview review, ReviewRun run)

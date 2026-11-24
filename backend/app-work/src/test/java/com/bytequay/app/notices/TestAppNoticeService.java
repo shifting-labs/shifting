@@ -48,6 +48,7 @@ import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.ProviderTurnRef;
 import com.bytequay.agent.spi.TaskPublicationBridge;
 import com.bytequay.app.assistant.AssistantDecisions;
+import com.bytequay.app.config.WriteVersion;
 import com.bytequay.app.discussion.ReviewFixService;
 import com.bytequay.app.rules.RuleWork;
 import com.bytequay.app.service.InMemoryAppSettingsStore;
@@ -114,6 +115,7 @@ import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.MockMakers.INLINE;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
@@ -144,8 +146,10 @@ class TestAppNoticeService
     private final ReviewFixService reviewFixes = mock(ReviewFixService.class);
     private final AssistantDecisions decisions = mock(AssistantDecisions.class);
     private final ObjectProvider<AssistantDecisions> decided = decided();
+    // The stores are mocks, so a test that changes a review's runs or findings moves their version as the store's write would.
+    private final WriteVersion writes = new WriteVersion();
     private final AppNoticeService service = new AppNoticeService(tasks, turns, approvals, queues, reviews, pullRequests, ownership, ciRuns, next, artifacts, workspaces,
-            watchdog, rules, ruleWork, follows, reviewFixes, decided);
+            watchdog, rules, ruleWork, follows, reviewFixes, decided, writes);
     private final AgentTask task = created(TaskId.random(), Optional.of("workspace"), true, "Fix recovery", new AgentLaneId("codex"),
             new RepositoryIdentity("owner", "repo"), Path.of("/tmp/notice-worktree"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
 
@@ -323,7 +327,7 @@ class TestAppNoticeService
         when(retainedRules.recentRuns()).thenReturn(ImmutableList.of());
         when(retainedRules.pendingRuns()).thenReturn(ImmutableList.of(pending));
         AppNoticeService retained = new AppNoticeService(tasks, turns, approvals, queues, reviews, pullRequests, ownership, ciRuns, next, artifacts, workspaces,
-                watchdog, retainedRules, ruleWork, follows, reviewFixes, decided);
+                watchdog, retainedRules, ruleWork, follows, reviewFixes, decided, writes);
 
         assertThat(retained.alerts()).singleElement().satisfies(notice -> {
             assertThat(notice.kind()).isEqualTo(AppNotice.Kind.FAILURE);
@@ -837,9 +841,34 @@ class TestAppNoticeService
         ReviewFinding high = finding("high", 3, "Stale recovery state", "High", "src/Recovery.java", 40);
         ReviewFinding resolved = finding("resolved", 1, "Missing null check", "Critical", "src/Load.java", 7)
                 .withState(ReviewFinding.State.RESOLVED, Optional.empty(), NOW.plusSeconds(20));
+        writes.written("agent_review_finding");
         when(reviews.listFindings(review.id())).thenReturn(ImmutableList.of(medium, high, resolved));
         assertThat(service.current(ImmutableList.of(task.id())).getFirst().message())
                 .isEqualTo("2 open findings (1 high, 1 medium). Stale recovery state · src/Recovery.java:40.");
+    }
+
+    @Test
+    void aReviewVerdictIsReadAgainOnlyAfterAReviewWrite()
+    {
+        AgentTask reviewer = created(TaskId.random(), task.workspaceId(), false, "Review owner/repo#42", task.laneId(),
+                new RepositoryIdentity("fork-owner", "repo"), task.worktree(), task.defaults(), NOW);
+        AgentReview review = pullRequestReview("review", "workspace", "owner/repo", 42, reviewer.id().toString(), NOW);
+        when(reviews.listOpenReviews()).thenReturn(ImmutableList.of(review));
+        when(reviews.listFindings(review.id())).thenReturn(ImmutableList.of());
+        AgentTurn reviewed = AgentTurn.accepted(TurnId.random(), reviewer.id(), "review-input", SETTINGS, NOW)
+                .markDeliveryStarted(NOW).running(new ProviderTurnRef("review-turn"), Optional.empty())
+                .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(10));
+        showRuns(review, reviewRun(review, ReviewRun.State.ACCEPTED, ImmutableList.of(reviewed.id().toString())));
+        show(reviewer, reviewed);
+        service.current();
+        // A pull request sync, say, wrote elsewhere: the runs, and their evidence, are not parsed again.
+        writes.written("pull_requests");
+        assertThat(service.current()).singleElement().extracting(AppNotice::message).isEqualTo("No open findings.");
+        verify(reviews, times(1)).listRuns(review.id());
+
+        writes.written("agent_review_run");
+        service.current();
+        verify(reviews, times(2)).listRuns(review.id());
     }
 
     @Test
@@ -1269,6 +1298,7 @@ class TestAppNoticeService
     {
         var runs = ImmutableList.copyOf(history);
         ReviewRun latest = runs.stream().max(comparing(ReviewRun::ordinal)).orElseThrow();
+        writes.written("agent_review_run");
         when(reviews.listRuns(review.id())).thenReturn(ImmutableList.sortedCopyOf(comparing(ReviewRun::ordinal), runs));
         when(reviews.summarizeRuns(anySet())).thenReturn(ImmutableMap.of(review.id(), new ReviewRunOverview(
                 runs.stream().anyMatch(ReviewRun::active), latest.scope(), latest.commits().size(), latest.diff().size(),
