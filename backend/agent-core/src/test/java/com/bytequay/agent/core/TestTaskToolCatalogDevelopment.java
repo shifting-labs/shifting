@@ -127,9 +127,9 @@ class TestTaskToolCatalogDevelopment
         TaskToolCatalog.SessionTools offered = catalog.forSession("task-1", FULL, NO_APPROVALS);
         Tool rename = offered.tools().stream().filter(tool -> tool.name().equals(DevelopmentResultBridge.RENAME_TASK_TOOL_NAME)).findFirst().orElseThrow();
 
-        assertThat(rename.call("{\"title\":\"Convert Parquet time millis\",\"branch\":\"convert-parquet-time-millis-to-micro\"}"))
-                .isEqualTo("Renamed the task: Convert Parquet time millis. Proposed branch: user/bytequay/convert-parquet-time-millis-to-micro.");
-        assertThat(proposed.get()).isEqualTo("Convert Parquet time millis convert-parquet-time-millis-to-micro");
+        assertThat(rename.call("{\"title\":\"Convert storage time millis\",\"branch\":\"convert-storage-time-millis-to-micro\"}"))
+                .isEqualTo("Renamed the task: Convert storage time millis. Proposed branch: user/bytequay/convert-storage-time-millis-to-micro.");
+        assertThat(proposed.get()).isEqualTo("Convert storage time millis convert-storage-time-millis-to-micro");
         assertThat(rename.call("{\"title\":\"Keep the user's branch\"}")).isEqualTo("Renamed the task: Keep the user's branch. Kept the current branch.");
         assertThat(proposed.get()).isEqualTo("Keep the user's branch unchanged");
         for (String invalid : ImmutableList.of("{}", "{\"branch\":\"fix-bug\"}", "{\"title\":\" \"}", "{\"title\":\"%s\"}".formatted("x".repeat(37)),

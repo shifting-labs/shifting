@@ -55,18 +55,18 @@ class TestTaskBranches
                 "Let's ", "Let’s ", "Let us ", "Please ", "Can you ", "Will you ", "I want to ", "We need to ",
                 "I'd like to ", "We’d like to ", "Could you please help me to ", "Would you please help us ",
                 "I would like to please "}) {
-            assertThat(TaskBranches.generate(TASK_ID, "contributor", prefix + "refactor nits in Delta Lake"))
+            assertThat(TaskBranches.generate(TASK_ID, "contributor", prefix + "refactor nits in table store"))
                     .as(prefix)
-                    .isEqualTo("contributor/bytequay/refactor-nits-in-delta-c587a121");
+                    .isEqualTo("contributor/bytequay/refactor-nits-in-table-c587a121");
         }
-        assertThat(TaskBranches.generate(TASK_ID, "user", "Could you please help me to refactor nit in Delta Lake"))
-                .isEqualTo("user/bytequay/refactor-nit-in-delta-c587a121");
-        assertThat(TaskBranches.generate(TASK_ID, "user", "Please, let's refactor nits in Delta Lake"))
-                .isEqualTo("user/bytequay/refactor-nits-in-delta-c587a121");
+        assertThat(TaskBranches.generate(TASK_ID, "user", "Could you please help me to refactor nit in table store"))
+                .isEqualTo("user/bytequay/refactor-nit-in-table-c587a121");
+        assertThat(TaskBranches.generate(TASK_ID, "user", "Please, let's refactor nits in table store"))
+                .isEqualTo("user/bytequay/refactor-nits-in-table-c587a121");
         assertThat(TaskBranches.generate(TASK_ID, "user", "Please help me"))
                 .isEqualTo("user/bytequay/task-c587a121");
-        assertThat(TaskBranches.generate(TASK_ID, "user", "please ".repeat(10000) + "refactor nits in Delta Lake"))
-                .isEqualTo("user/bytequay/refactor-nits-in-delta-c587a121");
+        assertThat(TaskBranches.generate(TASK_ID, "user", "please ".repeat(10000) + "refactor nits in table store"))
+                .isEqualTo("user/bytequay/refactor-nits-in-table-c587a121");
         assertThat(TaskBranches.generate(TASK_ID, "user", "Help messaging clients connect"))
                 .isEqualTo("user/bytequay/help-messaging-clients-connect-c587a121");
     }
@@ -101,7 +101,7 @@ class TestTaskBranches
         String branch = TaskBranches.generate(TASK_ID, "user", "Fix bug");
         TaskWorktree.checkGeneratedBranch(TASK_ID, branch);
         TaskWorktree.checkGeneratedBranch(TASK_ID, "bytequay/task/" + TASK_ID);
-        TaskWorktree.checkGeneratedBranch(TASK_ID, "user/bytequay/let-s-refactor-nits-in-delta-lake-c587a121");
+        TaskWorktree.checkGeneratedBranch(TASK_ID, "user/bytequay/let-s-refactor-nits-in-table-store-c587a121");
         for (String login : new String[] {"../user", "user..name", "user.lock"}) {
             assertThatThrownBy(() -> TaskBranches.generate(TASK_ID, login, "Fix bug"))
                     .isInstanceOf(IllegalArgumentException.class);
