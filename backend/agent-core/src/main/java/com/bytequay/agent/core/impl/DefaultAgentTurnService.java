@@ -167,15 +167,32 @@ public final class DefaultAgentTurnService
     private final ConcurrentMap<TurnId, TaskSessions.TaskSession> unsavedSessions = new ConcurrentHashMap<>();
     /** Runs a retry once its wait is over. */
     private BiConsumer<Duration, Runnable> retryWait;
+    private final RetryingTurn.Callbacks retryCallbacks = new RetryingTurn.Callbacks()
+    {
+        @Override
+        public boolean retryAllowed(TaskId taskId, TurnId turnId, Duration wait)
+        {
+            return DefaultAgentTurnService.this.retryAllowed(taskId, turnId, wait);
+        }
+
+        @Override
+        public RunningTurn restartTurn(TaskId taskId, TurnId turnId)
+        {
+            return DefaultAgentTurnService.this.restartTurn(taskId, turnId);
+        }
+
+        @Override
+        public void waitToRetry(Duration delay, Runnable retry)
+        {
+            retryWait.accept(delay, retry);
+        }
+    };
 
     /** How long a closed process may take to report its turn interrupted before the stop is a failure. */
     private static final Duration STOP_TIMEOUT = Duration.ofSeconds(30);
 
     /** How long a finished turn whose settlement failed waits before it is tried again. */
     private static final Duration SETTLE_RETRY_DELAY = Duration.ofSeconds(1);
-
-    /** How long a turn waits before each retry after a provider failure that passes on its own; one wait per retry. */
-    private static final List<Duration> RETRY_DELAYS = ImmutableList.of(Duration.ofSeconds(10), Duration.ofSeconds(30), Duration.ofSeconds(90));
 
     /** What a retried turn's provider is sent in place of the user's message, which its resumed thread already holds. */
     private static final String RETRY_INPUT = "The previous attempt stopped on a temporary model service error. Continue from where you stopped.";
@@ -910,7 +927,7 @@ public final class DefaultAgentTurnService
             markDeliveryStarted(accepted, acceptance.reference());
             deliveryAttempted = true;
             SendTiming.mark("turn.provider_send.begin", task.id(), accepted.id());
-            RunningTurn runningTurn = new RetryingTurn(accepted, TaskSessions.start(session, new AgentTurnCommand(
+            RunningTurn runningTurn = new RetryingTurn(retryCallbacks, eventCommitter, runtimeRegistry, clock, accepted, TaskSessions.start(session, new AgentTurnCommand(
                     accepted.id().toString(),
                     acceptance.message(),
                     acceptance.attachments(),
@@ -2436,16 +2453,6 @@ public final class DefaultAgentTurnService
         return Duration.between(turn.startedAt().orElseThrow(), Instant.now(clock));
     }
 
-    /** The last attempt's failure, saying that retrying did not help and what the user can do. */
-    private static AgentTurnResult stillFailing(AgentTurnResult result)
-    {
-        String reason = result.terminalReason().orElseThrow();
-        return new AgentTurnResult(result.state(),
-                Optional.of(reason + (reason.endsWith(".") ? " " : ". ") + "Still failing after " + RETRY_DELAYS.size() + " retries. "
-                        + "Send a message to try again, or pick another model."),
-                result.providerQuiescent());
-    }
-
     /**
      * The settings a turn on this task records.
      *
@@ -2521,165 +2528,6 @@ public final class DefaultAgentTurnService
             case INTERRUPTED -> "Turn interrupted: " + reason.orElseThrow();
             case ACCEPTED, RUNNING -> throw new IllegalArgumentException("Turn is not terminal: " + state);
         };
-    }
-
-    /**
-     * Runs a turn's provider work, and starts it again after a failure that passes on its own, such as a busy model.
-     *
-     * <p>The turn stays running across its attempts, so whatever watches it, such as a review or development automation,
-     * sees only how the last attempt ended. Between attempts no provider process runs: a stop ends the turn at once, and
-     * new input is refused.
-     */
-    private final class RetryingTurn
-            implements RunningTurn
-    {
-        private final TaskId taskId;
-        private final TurnId turnId;
-        private final CompletableFuture<AgentTurnResult> completion = new CompletableFuture<>();
-        private volatile RunningTurn attempt;
-        // Guarded by this.
-        private int retries;
-        private boolean waiting;
-        private boolean restarting;
-        private boolean cancelled;
-
-        private RetryingTurn(AgentTurn turn, RunningTurn first)
-        {
-            this.taskId = turn.taskId();
-            this.turnId = turn.id();
-            this.attempt = requireNonNull(first, "first is null");
-            first.completion().whenComplete(this::settle);
-        }
-
-        @Override
-        public ProviderTurnRef reference()
-        {
-            return attempt.reference();
-        }
-
-        @Override
-        public CompletionStage<AgentTurnResult> completion()
-        {
-            return completion;
-        }
-
-        @Override
-        public void steer(AgentTurnInput input)
-        {
-            RunningTurn current;
-            synchronized (this) {
-                if (waiting) {
-                    throw new AgentUnavailableException("The turn is waiting to retry after a provider error");
-                }
-                current = attempt;
-            }
-            current.steer(input);
-        }
-
-        @Override
-        public void cancel()
-        {
-            if (!stopWaiting()) {
-                attempt.cancel();
-            }
-        }
-
-        /**
-         * Ends the turn while it waits between attempts, when no provider process runs that a stop could reach.
-         *
-         * @return whether the turn was between attempts
-         */
-        private boolean stopWaiting()
-        {
-            boolean idle;
-            synchronized (this) {
-                cancelled = true;
-                if (!waiting) {
-                    return false;
-                }
-                idle = !restarting;
-            }
-            // A restart under way sees the cancellation and stops the attempt it started.
-            if (idle) {
-                completion.complete(stoppedWhileWaiting(true));
-            }
-            return true;
-        }
-
-        private void settle(AgentTurnResult result, Throwable failure)
-        {
-            if (failure != null) {
-                completion.completeExceptionally(failure);
-                return;
-            }
-            // Nothing else completes this turn, so a retry that cannot be set up ends it with the provider's failure.
-            try {
-                Optional<Duration> delay;
-                int retry;
-                synchronized (this) {
-                    delay = result.transientFailure() && result.providerQuiescent() && !cancelled && retries < RETRY_DELAYS.size()
-                            ? Optional.of(RETRY_DELAYS.get(retries)).filter(wait -> retryAllowed(taskId, turnId, wait))
-                            : Optional.empty();
-                    if (delay.isPresent()) {
-                        retries++;
-                        waiting = true;
-                    }
-                    retry = retries;
-                }
-                if (delay.isEmpty()) {
-                    completion.complete(result.transientFailure() && retry == RETRY_DELAYS.size() ? stillFailing(result) : result);
-                    return;
-                }
-                eventCommitter.publish(pendingLifecycle(EventId.random(), taskId, Optional.of(turnId), AgentEventPayload.LifecyclePhase.RETRYING,
-                        "Retrying in %d s (%d of %d)".formatted(delay.orElseThrow().toSeconds(), retry, RETRY_DELAYS.size()), Instant.now(clock)));
-                retryWait.accept(delay.orElseThrow(), () -> restart(result));
-            }
-            catch (RuntimeException retryFailure) {
-                log.warn("Turn {} could not be retried", turnId, retryFailure);
-                completion.complete(result);
-            }
-        }
-
-        private void restart(AgentTurnResult failed)
-        {
-            synchronized (this) {
-                if (cancelled) {
-                    // The stop already ended the turn.
-                    return;
-                }
-                restarting = true;
-            }
-            RunningTurn next;
-            try {
-                next = restartTurn(taskId, turnId);
-            }
-            catch (RuntimeException failure) {
-                boolean quiescent = runtimeRegistry.unverifiedClose(taskId).isEmpty();
-                boolean stopped;
-                synchronized (this) {
-                    stopped = cancelled;
-                }
-                completion.complete(stopped ? stoppedWhileWaiting(quiescent) : new AgentTurnResult(AgentTurnResult.State.FAILED,
-                        Optional.of(failed.terminalReason().orElseThrow() + "; the retry could not start: " + failureMessage(failure)), quiescent));
-                return;
-            }
-            boolean stop;
-            synchronized (this) {
-                attempt = next;
-                waiting = false;
-                restarting = false;
-                stop = cancelled;
-            }
-            next.completion().whenComplete(this::settle);
-            if (stop) {
-                next.cancel();
-            }
-        }
-
-        private static AgentTurnResult stoppedWhileWaiting(boolean providerQuiescent)
-        {
-            return new AgentTurnResult(AgentTurnResult.State.CANCELLED, Optional.of("Stopped while waiting to retry"), providerQuiescent);
-        }
     }
 
     private record TurnAcceptance(AgentTurn turn, EventId deliveryEventId, String message, List<AgentAttachment> attachments, ReviewTurnInputResolver.Reference reference)
