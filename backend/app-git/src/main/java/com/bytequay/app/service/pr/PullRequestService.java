@@ -211,7 +211,7 @@ public class PullRequestService
     {
         Optional<String> login = credentialService.cachedLogin();
         Set<PullRequestRef> mentions = discovery.polled(PullRequestDiscovery::mentions);
-        Set<String> stamped = discovery.summaryVersions();
+        int stamped = discovery.summaryVersion();
         return writes.current(ATTENTION_TABLES) + "-" + Objects.hash(login, mentions, stamped);
     }
 

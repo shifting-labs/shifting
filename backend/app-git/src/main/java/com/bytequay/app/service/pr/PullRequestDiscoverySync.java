@@ -148,11 +148,12 @@ final class PullRequestDiscoverySync
         this.readMetadata = requireNonNull(readMetadata, "readMetadata is null");
     }
 
-    Set<String> summaryVersions()
+    /** Moves when a pull request gains or loses a summary stamp. The attention poll reads it every few seconds, so it builds nothing per pull request. */
+    int summaryVersion()
     {
         return summaryStamps.entrySet().stream()
-                .flatMap(account -> account.getValue().keySet().stream().map(ref -> account.getKey() + ":" + ref))
-                .collect(toImmutableSet());
+                .mapToInt(account -> account.getValue().keySet().stream().mapToInt(ref -> 31 * account.getKey().hashCode() + ref.hashCode()).sum())
+                .sum();
     }
 
     boolean summarized(PullRequestRef ref)
