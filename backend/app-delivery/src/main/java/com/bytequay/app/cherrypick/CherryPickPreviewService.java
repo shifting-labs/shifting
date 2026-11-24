@@ -565,7 +565,7 @@ public class CherryPickPreviewService
             requireNonNull(title, "title is null");
             requireNonNull(author, "author is null");
             requireNonNull(committedAt, "committedAt is null");
-            changedPaths = ImmutableList.copyOf(requireNonNull(changedPaths, "changedPaths is null"));
+            changedPaths = ImmutableList.copyOf(changedPaths);
         }
     }
 }

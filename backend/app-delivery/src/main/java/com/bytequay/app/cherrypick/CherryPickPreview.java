@@ -58,8 +58,8 @@ public record CherryPickPreview(
         requireNonNull(sourceBaseSha, "sourceBaseSha is null");
         requireNonNull(sourceTipSha, "sourceTipSha is null");
         requireNonNull(targetSha, "targetSha is null");
-        commits = ImmutableList.copyOf(requireNonNull(commits, "commits is null"));
-        warnings = ImmutableList.copyOf(requireNonNull(warnings, "warnings is null"));
+        commits = ImmutableList.copyOf(commits);
+        warnings = ImmutableList.copyOf(warnings);
         requireNonNull(createdAt, "createdAt is null");
         requireNonNull(expiresAt, "expiresAt is null");
     }

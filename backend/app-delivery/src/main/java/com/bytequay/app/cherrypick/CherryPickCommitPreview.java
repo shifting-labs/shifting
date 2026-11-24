@@ -51,7 +51,7 @@ public record CherryPickCommitPreview(
         requireNonNull(title, "title is null");
         requireNonNull(author, "author is null");
         requireNonNull(committedAt, "committedAt is null");
-        changedPaths = ImmutableList.copyOf(requireNonNull(changedPaths, "changedPaths is null"));
+        changedPaths = ImmutableList.copyOf(changedPaths);
         requireNonNull(targetMatch, "targetMatch is null");
         requireNonNull(conflict, "conflict is null");
         requireNonNull(pullRequest, "pullRequest is null");

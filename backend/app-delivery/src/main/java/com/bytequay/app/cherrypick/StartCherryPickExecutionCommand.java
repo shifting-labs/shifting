@@ -56,7 +56,7 @@ public record StartCherryPickExecutionCommand(
         requireNonNull(expectedSourceBaseSha, "expectedSourceBaseSha is null");
         requireNonNull(expectedSourceTipSha, "expectedSourceTipSha is null");
         requireNonNull(expectedTargetSha, "expectedTargetSha is null");
-        userSkippedSourceShas = ImmutableList.copyOf(requireNonNull(userSkippedSourceShas, "userSkippedSourceShas is null"));
+        userSkippedSourceShas = ImmutableList.copyOf(userSkippedSourceShas);
         checkArgument(userSkippedSourceShas.size() <= MAX_SKIPPED, "userSkippedSourceShas exceeds " + MAX_SKIPPED + " values");
         requireNonNull(laneId, "laneId is null");
         requireNonNull(model, "model is null");
