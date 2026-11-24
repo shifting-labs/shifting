@@ -14,6 +14,7 @@
 import { flushSync } from 'react-dom';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import UpFront from '../../home/UpFront';
+import { AskContext, type Ask } from '../../home/askInCard';
 import type { TodayAgenda } from '../../home/useTodayAgenda';
 import '../../index.css';
 import { changeInput, controlTimers, element, runScenarios } from '../../fixtures/harness';
@@ -1760,7 +1761,8 @@ async function asksTheTurnsQuestionWithItsAnswers(): Promise<void> {
 }
 
 /** A question and Today's picks in Home's Up front window, on a bridge that records what is sent and marked. */
-function upFrontFixture(): { host: HTMLElement; asked: AppNotice; words: unknown[][]; marks: unknown[][]; dispose: () => void } {
+/** Home's Up front window with a question to decide; asking puts Home's composer in that question's card. */
+function upFrontFixture(asking = false): { host: HTMLElement; asked: AppNotice; words: unknown[][]; marks: unknown[][]; dispose: () => void } {
   const asked = { ...notice('question:turn-up', 'QUESTION', 'task-up', 'Rename the retry setting'), pullRequest: 'owner/repository#58',
     message: 'Keep max_retries working for one more release?' };
   const words: unknown[][] = [];
@@ -1772,8 +1774,29 @@ function upFrontFixture(): { host: HTMLElement; asked: AppNotice; words: unknown
   const fixture = createFixtureRoot('main');
   fixture.host.className = 'home-main';
   fixture.host.style.cssText = 'padding: 28px; max-width: 760px;';
-  flushSync(() => fixture.root.render(<div className="mw-home"><UpFront notices={[asked]} today={today} recap={null} rate={() => {}} work={[]} onOpenPanel={() => {}} /></div>));
+  const ask: Ask = { id: asking ? asked.id : null, move: () => {}, enter: () => {}, leave: () => {}, viewer: null };
+  flushSync(() => fixture.root.render(<AskContext.Provider value={ask}><div className="mw-home">
+    <UpFront notices={[asked]} today={today} recap={null} rate={() => {}} work={[]} onOpenPanel={() => {}} />
+  </div></AskContext.Provider>));
   return { host: fixture.host, asked, words, marks, dispose: () => { fixture.dispose(); window.bridge = base; } };
+}
+
+/** A card holding the composer sends with the design's round 28px button, its arrow in the middle; the shared composer pads it as a label. */
+async function centersTheSendArrowInACardsComposer(): Promise<void> {
+  const view = upFrontFixture(true);
+  try {
+    await settle();
+    changeInput(element<HTMLTextAreaElement>('.card-composer .agt-compose__input', view.host, 'The question’s card holds the composer'), 'ci');
+    await settle();
+    const send = element<HTMLButtonElement>('.card-composer .agt-send', view.host, 'The card’s composer can send');
+    const box = send.getBoundingClientRect();
+    const arrow = element<SVGElement>('svg', send, 'The send button draws its arrow').getBoundingClientRect();
+    const off = Math.max(Math.abs(arrow.left + arrow.width / 2 - box.left - box.width / 2), Math.abs(arrow.top + arrow.height / 2 - box.top - box.height / 2));
+    const radius = getComputedStyle(send).borderRadius;
+    assert(!send.disabled && box.width === 28 && box.height === 28 && radius === '50%' && off <= 0.5,
+      `The send is a round 28px button with its arrow centered: ${box.width}×${box.height}, radius ${radius}, arrow off by ${off}px`);
+  }
+  finally { view.dispose(); }
 }
 
 /** On Home an action waits out its hold in its own card: the footer gives way to what ByteQuay is about to do, and Undo brings it back. */
@@ -2295,7 +2318,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['keeps rule receipts separate from completion', keepsRuleReceiptsSeparateFromCompletion], ['sends @rules to the Assistant', sendsRulesToTheAssistant],
     ['recaps the day and looks back on the week', recapsTheDayAndTheWeek], ['shows growth and lands new medals', showsGrowthAndLandsNewMedals],
     ['docks on Home', docksOnHome], ['opens the conversation over Home', opensTheConversationOverHome], ['sends async from Home', sendsAsyncFromHome],
-    ['holds an Up front action in its card', holdsAnUpFrontActionInItsCard]]);
+    ['holds an Up front action in its card', holdsAnUpFrontActionInItsCard], ['centers the send arrow in a card’s composer', centersTheSendArrowInACardsComposer]]);
 }
 
 const receiptsView = (): AssistantViewDto => {
@@ -2404,13 +2427,14 @@ const PREVIEW_DIGESTS: Record<string, ResultDigest> = {
 };
 
 export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | 'all' | 'finished' | 'mywork' | 'home' | 'recap' | 'week' | 'growth' | 'medal' | 'upfront'
-  | 'upfront-today'): Promise<void> {
+  | 'upfront-today' | 'upfront-ask'): Promise<void> {
   preview?.dispose();
-  if (name === 'upfront' || name === 'upfront-today') {
-    // Home's Up front window with an action just taken: the question's answer, or a pick set aside, held in its card.
+  if (name === 'upfront' || name === 'upfront-today' || name === 'upfront-ask') {
+    // Home's Up front window with an action just taken: the question's answer, or a pick set aside, held in its card; or a draft in the
+    // composer the question's card holds.
     document.body.style.margin = '0';
     document.body.style.background = 'var(--bg)';
-    const view = upFrontFixture();
+    const view = upFrontFixture(name === 'upfront-ask');
     preview = view;
     await new Promise(resolve => setTimeout(resolve, 300));
     if (name === 'upfront-today') {
@@ -2418,6 +2442,7 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
       await new Promise(resolve => setTimeout(resolve, 100));
       buttonIn(element<HTMLElement>('.upfront-pick', view.host, 'Today shows its head pick'), 'Tomorrow')?.click();
     }
+    else if (name === 'upfront-ask') changeInput(element<HTMLTextAreaElement>('.card-composer .agt-compose__input', view.host, 'The card holds the composer'), 'ci');
     else view.host.querySelectorAll<HTMLButtonElement>('.assistant-choice')[1]?.click();
     await new Promise(resolve => setTimeout(resolve, 400));
     return;

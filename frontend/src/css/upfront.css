@@ -704,7 +704,8 @@
 .card-composer .card-composer__box .agt-compose__streamer { display: none; }
 .card-composer .card-composer__box .agt-compose__input { min-height: 52px; max-height: 200px; padding: 10px 12px 4px; line-height: 20px; }
 .card-composer .card-composer__box .agt-compose__row { padding: 4px 8px 8px 12px; }
-.card-composer .card-composer__box .agt-send { width: 28px; height: 28px; background: var(--fg-default); color: var(--surface-canvas); }
+/* The arrow comes as the button's content, which the shared composer pads as a text label; the design's send is a round 28px button. */
+.card-composer .card-composer__box .agt-send { width: 28px; height: 28px; padding: 0; border-radius: 50%; background: var(--fg-default); color: var(--surface-canvas); }
 .card-composer .card-composer__box .agt-send:disabled { background: light-dark(#eceff2, #24272e); color: var(--fg-dim); opacity: 1; }
 .card-composer__hint { min-width: 0; overflow: hidden; color: var(--fg-dim); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .card-composer__error { margin: 0 12px 10px; color: var(--fg-danger); font-size: 12.5px; }
