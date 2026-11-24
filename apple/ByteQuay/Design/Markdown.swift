@@ -53,6 +53,8 @@ struct MarkdownView: View {
       case table(columns: Int)
       /// A `<details>` section: `text` is its summary and `children` what it folds; `open` when it starts unfolded.
       case details(open: Bool)
+      /// A line that is only a permalink to code, which GitHub embeds as the lines it names; `text` is its short link.
+      case permalink(URL)
     }
 
     var kind: Kind
@@ -110,6 +112,8 @@ struct MarkdownView: View {
         .bqFont(size - 2, size + 3, relativeTo: .subheadline)
       case let .details(open):
         Disclosure(block: block, open: open, size: size)
+      case let .permalink(url):
+        PermalinkSnippet(url: url, short: block.text, size: size)
       }
     }
     if block.quoted {
@@ -235,14 +239,65 @@ struct MarkdownView: View {
         return AttributedString(url.fragment == nil ? "\(prefix)#\(parts[3])" : String(localized: "\(prefix)#\(parts[3]) (comment)"))
       }
       if parts.count >= 5, parts[2] == "blob", commit(parts[3]), let file = parts.last {
+        // The file and lines are the link; "at" and the commit read beside it, as GitHub sets them.
         let lines = url.fragment.flatMap { $0.wholeMatch(of: /L\d+(-L\d+)?/) }.map { "#\($0.output.0)" } ?? ""
-        return AttributedString("\(file)\(lines) ") + at(parts[3])
+        var name = AttributedString("\(file)\(lines)")
+        name.link = url
+        var word = AttributedString(String(localized: " at "))
+        word.foregroundColor = BQ.fg2
+        return name + word + at(parts[3])
       }
     }
     guard url.absoluteString.count > 40, let host = url.host() else { return nil }
     let site = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     guard let last = parts.last.map({ $0.count > 32 ? "\($0.prefix(31))…" : $0 }) else { return AttributedString(site) }
     return AttributedString(parts.count > 1 ? "\(site)/…/\(last)" : "\(site)/\(last)")
+  }
+
+  /// A paragraph cut around each line that is only a permalink to code, which then shows the lines it names.
+  static func embeds(_ block: Block) -> [Block] {
+    guard block.kind == .paragraph, !block.quoted, block.text.runs.contains(where: { $0.link.map(isPermalink) == true }) else { return [block] }
+    var blocks: [Block] = []
+    var paragraph = AttributedString()
+    let text = block.text
+    var start = text.startIndex
+    while start < text.endIndex {
+      let end = text.characters[start...].firstIndex(of: "\n") ?? text.endIndex
+      let line = AttributedString(text[start ..< end])
+      let links = Set(line.runs.compactMap(\.link))
+      // Beside the link only its "at" and commit, as the short form reads, or spaces.
+      let alone = line.runs.filter { $0.link == nil }.allSatisfy { run in
+        let words = String(line[run.range].characters).trimmingCharacters(in: .whitespaces)
+        return words.isEmpty || words == String(localized: "at") || run.inlinePresentationIntent?.contains(.code) == true
+      }
+      if links.count == 1, let url = links.first, alone, isPermalink(url) {
+        if paragraph.characters.last == "\n" {
+          paragraph.characters.removeLast()
+        }
+        if !paragraph.characters.isEmpty {
+          blocks.append(Block(kind: .paragraph, text: paragraph))
+        }
+        paragraph = AttributedString()
+        blocks.append(Block(kind: .permalink(url), text: line))
+      } else {
+        paragraph += line
+        if end < text.endIndex {
+          paragraph += AttributedString("\n")
+        }
+      }
+      start = end < text.endIndex ? text.index(afterCharacter: end) : end
+    }
+    if !paragraph.characters.isEmpty {
+      blocks.append(Block(kind: .paragraph, text: paragraph))
+    }
+    return blocks
+  }
+
+  /// A link to lines of a file at a commit on GitHub, such as `…/blob/4f50ae6…/src/File.java#L141-L144`.
+  static func isPermalink(_ url: URL) -> Bool {
+    let parts = url.pathComponents.filter { $0 != "/" }
+    return url.host() == "github.com" && parts.count >= 5 && parts[2] == "blob" && parts[3].wholeMatch(of: /[0-9a-f]{7,40}/) != nil
+      && url.fragment?.wholeMatch(of: /L\d+(-L\d+)?/) != nil
   }
 
   private final class Parsed {
@@ -269,7 +324,7 @@ struct MarkdownView: View {
   private static func parse(_ text: String, repository: String?) -> [Block] {
     let source = text.replacingOccurrences(of: #"<!--[\s\S]*?(-->|$)"#, with: "", options: .regularExpression)
     return disclosures(source).flatMap { part -> [Block] in
-      guard let summary = part.summary else { return markdown(part.text, repository: repository) }
+      guard let summary = part.summary else { return markdown(part.text, repository: repository).flatMap(embeds) }
       let title = markdown(summary, repository: repository).first?.text ?? AttributedString(summary)
       return [Block(kind: .details(open: part.open), text: title, children: parse(part.text, repository: repository))]
     }
@@ -426,7 +481,9 @@ struct MarkdownView: View {
           piece = Self.code(piece)
         } else if let link = run.link, String(piece.characters) == link.absoluteString, let short = Self.short(link, repository: repository) {
           piece = short
-          piece.link = link
+          if !piece.runs.contains(where: { $0.link != nil }) {
+            piece.link = link
+          }
         }
         piece = style.applied(to: piece)
       }

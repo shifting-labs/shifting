@@ -196,7 +196,7 @@ enum HostedPullRequests {
       // Hosts name events with strings; a stable number per page position is enough for display.
       return ReadPREvent(id: Int64((index - 1) * 1000 + offset + 1), event: event.event, actor: event.actor, at: event.at.map(millis), body: body,
                          thread: thread, truncated: shortened, subject: event.subject, reactions: Array(event.reactions.prefix(8)), review: event.review,
-                         association: event.association.map { String($0.prefix(32)) })
+                         association: event.association.map { String($0.prefix(32)) }, bot: event.bot ? true : nil)
     }
     // Every page reads the threads; the first keeps them, for the files' diffs.
     return ReadPRDiscussion(version: 1, generatedAt: millis(now), workspaceID: repository.workspace.id, hostingAccountID: repository.accountID,
@@ -219,7 +219,9 @@ enum HostedPullRequests {
   static func files(_ page: HostingFilePage, repository: Repository, number: Int, head: String, page index: Int, now: Date) -> ReadPRFiles {
     ReadPRFiles(version: 1, generatedAt: millis(now), workspaceID: repository.workspace.id, hostingAccountID: repository.accountID,
                 hostingRepositoryID: repository.repositoryID, number: number, expectedHead: head, validatedAt: millis(now), stale: false, page: index,
-                pageSize: pageSize, files: page.files.map { ReadPRFile(path: $0.path, status: $0.status, additions: $0.additions, deletions: $0.deletions, patchAvailable: $0.patch != nil) },
+                pageSize: pageSize, files: page.files.map {
+                  ReadPRFile(path: $0.path, status: $0.status, additions: $0.additions, deletions: $0.deletions, patchAvailable: $0.patch != nil, viewed: $0.viewed)
+                },
                 hasNext: page.next != nil, truncated: false)
   }
 

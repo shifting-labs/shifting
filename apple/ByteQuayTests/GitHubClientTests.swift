@@ -187,15 +187,20 @@ struct GitHubClientTests {
           {"__typename": "PullRequestReview", "id": "review-2", "author": {"login": "example-user"}, "submittedAt": null, "createdAt": "2033-05-18T03:06:00Z",
            "state": "COMMENTED", "body": "", "comments": {"nodes": [{"id": "comment-3", "path": "README.md", "line": 2, "outdated": false, "body": "Typo", "author": null}]}},
           {"__typename": "ReviewRequestedEvent", "id": "request-1", "actor": {"login": "author-user"}, "createdAt": "2033-05-18T03:30:00Z", "requestedReviewer": {"slug": "reviewers"}},
-          {"__typename": "MergedEvent", "id": "merged-1", "actor": {"login": "author-user"}, "createdAt": "2033-05-18T04:00:00Z"}]}}}}}
+          {"__typename": "MergedEvent", "id": "merged-1", "actor": {"login": "author-user"}, "createdAt": "2033-05-18T04:00:00Z"},
+          {"__typename": "PullRequestReview", "id": "review-3", "author": {"__typename": "Bot", "login": "helper-bot"}, "submittedAt": "2033-05-18T04:10:00Z",
+           "state": "COMMENTED", "body": "", "comments": {"nodes": [{"id": "comment-9", "path": "src/App.swift", "line": 10, "outdated": false, "body": "Renamed", "author": null}]}}]}}}}}
       """)
     }
     defer { HostingStub.forget(token) }
     let page = try await client(token).timeline(repository: "example/project", number: 12, after: nil)
     #expect(page.next == nil)
     // A review heads its line comments, even with nothing written on it.
-    #expect(page.events.map(\.event) == ["commented", "changes_requested", "review_comment", "review_comment", "commented", "review_comment", "review_requested", "merged"])
-    #expect(page.events.map(\.review) == [nil, "review-1", "review-1", "review-1", "review-2", "review-2", nil, nil])
+    #expect(page.events.map(\.event) == ["commented", "changes_requested", "review_comment", "review_comment", "commented", "review_comment", "review_requested", "merged",
+                                         "commented"])
+    #expect(page.events.map(\.review) == [nil, "review-1", "review-1", "review-1", "review-2", "review-2", nil, nil, "review-3"])
+    // A reply sent with a later review stays in its thread, under the comment that opened it; an app's account reads as a bot.
+    #expect(page.events[2].thread?.comments.map(\.body) == ["Rename this", "Renamed"] && page.events.last?.bot == true && page.events[0].bot == false)
     #expect(page.events[6].body == "reviewers")
     #expect(page.events[2].thread?.resolved == true && page.events[3].thread?.resolved == false && page.events[3].thread?.outdated == true)
     #expect(page.events[5].thread?.comments.first?.actor == "ghost")
@@ -227,17 +232,22 @@ struct GitHubClientTests {
   }
 
   @Test func filesUseRESTPagesAndKeepMissingPatchesMissing() async throws {
-    let token = HostingStub.route { _ in
-      StubResponse(json: """
+    let token = HostingStub.route { request in
+      // GraphQL alone says which files this sign-in marked viewed.
+      request.url.hasSuffix("graphql") ? StubResponse(json: """
+      {"data": {"repository": {"pullRequest": {"id": "PR_1", "files": {"nodes": [{"path": "src/App.swift", "viewerViewedState": "VIEWED"},
+        {"path": "assets/logo.png", "viewerViewedState": "UNVIEWED"}]}}}}}
+      """) : StubResponse(json: """
       [{"filename": "src/App.swift", "status": "modified", "additions": 3, "deletions": 1, "patch": "@@ -1 +1 @@\\n-old\\n+new"},
        {"filename": "assets/logo.png", "status": "added", "additions": 0, "deletions": 0}]
       """, headers: ["Link": #"<https://api.github.com/repos/example/project/pulls/12/files?page=3>; rel="next""#])
     }
     defer { HostingStub.forget(token) }
     let page = try await client(token).files(repository: "example/project", number: 12, after: "2")
-    #expect(HostingStub.requests(token).map(\.url) == ["https://api.github.com/repos/example/project/pulls/12/files?per_page=30&page=2"])
+    #expect(Set(HostingStub.requests(token).map(\.url)) == ["https://api.github.com/repos/example/project/pulls/12/files?per_page=30&page=2", "https://api.github.com/graphql"])
     #expect(page.next == "3" && page.files.count == 2)
     #expect(page.files.first?.patch?.contains("+new") == true && page.files.last?.patch == nil)
+    #expect(page.files.map(\.viewed) == [true, false])
   }
 
   @Test func commitsReadEveryPageOldestFirst() async throws {

@@ -127,8 +127,23 @@ struct MarkdownViewTests {
     https://github.com/other/lib/blob/\(sha)/src/Main.java#L40-L52, or https://www.example.com/guides/caching/regional-tax-rates?version=4.
     """
     let line = MarkdownView.blocks(text, repository: "example/project")[0].text
-    #expect(String(line.characters) == "See StorageConfig.java#L143 \u{202F}4f50ae6\u{202F} and Main.java#L40-L52 \u{202F}other/lib@4f50ae6\u{202F}, or example.com/…/regional-tax-rates.")
-    #expect(line.runs.contains { $0.inlinePresentationIntent == .code && $0.link?.fragment == "L143" })
+    #expect(String(line.characters) == "See StorageConfig.java#L143 at \u{202F}4f50ae6\u{202F} and Main.java#L40-L52 at \u{202F}other/lib@4f50ae6\u{202F}, or example.com/…/regional-tax-rates.")
+    #expect(line.runs.contains { $0.link?.fragment == "L143" && String(line[$0.range].characters) == "StorageConfig.java#L143" })
+  }
+
+  /// A permalink alone on its line becomes its own block, which embeds the lines it names; one inside a sentence stays a link.
+  @Test func aPermalinkAloneOnItsLineEmbedsItsLines() throws {
+    let sha = "4f50ae66de7af866c8ad354499a2503c93027be5"
+    let text = """
+    The backoff now uses the same cap:
+    https://github.com/example/project/blob/\(sha)/src/ManifestReader.java#L141-L144
+    The old loop is at https://github.com/example/project/blob/\(sha)/src/StorageClient.java#L1042.
+    """
+    let blocks = MarkdownView.blocks(text, repository: "example/project")
+    #expect(try blocks.map(\.kind) == [.paragraph, .permalink(#require(URL(string: "https://github.com/example/project/blob/\(sha)/src/ManifestReader.java#L141-L144"))), .paragraph])
+    #expect(String(blocks[0].text.characters) == "The backoff now uses the same cap:")
+    #expect(try PermalinkSnippet.range(#require(URL(string: "https://github.com/a/b/blob/\(sha)/F.java#L141-L144"))) == 141 ... 144)
+    #expect(PermalinkSnippet.cut((1 ... 200).map { "line \($0)" }.joined(separator: "\n"), range: 141 ... 150) == ["line 141", "line 142", "line 143", "line 144"])
   }
 
   /// Columns that fit keep their width and the rest share what is left, so no cell is cut to one line and the table is as tall

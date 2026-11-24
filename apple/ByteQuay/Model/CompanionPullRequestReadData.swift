@@ -114,9 +114,9 @@ struct ReadPRReview: Decodable, Equatable, Sendable, ReadPRSection {
   let hasNext: Bool
   let truncated: Bool
 
-  /// The findings the card lists; one the agent withdrew stays off it, as on the Mac's review tab.
+  /// The findings the card lists: the open ones. One the agent withdrew or the user dismissed stays off it.
   var listed: [ReadPRFinding] {
-    findings.filter { $0.state != "WITHDRAWN" }
+    findings.filter { $0.state == "OPEN" }
   }
 
   func validate(workspaceID: String, number: Int, expectedHead: String, page: Int, pageSize: Int) throws {
@@ -174,6 +174,8 @@ struct ReadPREvent: Decodable, Equatable, Sendable {
   var review: String?
   /// Read from the host on this iPhone only: GitHub's word for the author's place in the repository.
   var association: String?
+  /// Read from the host on this iPhone only: written by an app's account.
+  var bot: Bool?
 
   fileprivate func validate() throws {
     try ReadBounds.positive(id)
@@ -250,6 +252,8 @@ struct ReadPRFile: Decodable, Equatable, Sendable {
   let additions: Int
   let deletions: Int
   let patchAvailable: Bool
+  /// Read from GitHub on this iPhone only: whether this sign-in marked it viewed.
+  var viewed: Bool?
 
   fileprivate func validate() throws {
     try validatePath(path)

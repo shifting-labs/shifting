@@ -25,16 +25,17 @@ final class PullRequestUITests: XCTestCase {
       }
       app.launch()
       let suffix = dark ? "Dark · Large text" : "Light"
-      XCTAssertTrue(app.staticTexts["Changes"].waitForExistence(timeout: 10))
+      XCTAssertTrue(app.staticTexts["Description"].waitForExistence(timeout: 10))
       capture("PR · \(suffix)")
 
+      // Files opens a file's diff in place.
       app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Files")).firstMatch.tap()
       let rates = app.buttons["src/tax/rates.ts, 12 additions, 7 deletions"]
       XCTAssertTrue(rates.waitForExistence(timeout: 5))
       rates.tap()
       XCTAssertTrue(app.staticTexts["@@ -12,9 +12,14 @@"].waitForExistence(timeout: 5))
       capture("Diff · \(suffix)")
-      app.buttons["Back"].firstMatch.tap()
+      rates.tap()
 
       // The host review: Comment and Request changes need words; Approve goes without.
       app.buttons["Review"].tap()
@@ -49,7 +50,9 @@ final class PullRequestUITests: XCTestCase {
       submit.tap()
       XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
 
-      app.buttons["AI review"].tap()
+      // Review stands beside the field; ··· offers AI review.
+      app.buttons["More actions"].firstMatch.tap()
+      app.buttons["AI review"].tapWhenStill()
       XCTAssertTrue(app.staticTexts["Request a private review?"].waitForExistence(timeout: 5))
       XCTAssertTrue(app.buttons["Review all 3 commits"].exists)
       let second = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Read tax rates through the cache")).firstMatch
@@ -82,7 +85,8 @@ final class PullRequestUITests: XCTestCase {
     let app = XCUIApplication()
     app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142"]
     app.launch()
-    let path = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "src/tax/rates.ts:16")).firstMatch
+    showWholeTimeline(app)
+    let path = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "src/tax/rates.ts, line 16")).firstMatch
     XCTAssertTrue(path.waitForExistence(timeout: 10))
     for _ in 0 ..< 8 where !path.isHittable {
       app.swipeUp()
@@ -102,16 +106,18 @@ final class PullRequestUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Done."].waitForExistence(timeout: 3))
   }
 
-  /// A review heads its line comments with what was written on it; a resolved one folds to a line until tapped.
+  /// A review's verdict is a line with what was written on it, and each of its line comments is its own section after it; a
+  /// resolved one folds to a line until tapped.
   @MainActor
   func testReviewsGroupTheirLineComments() {
     let app = XCUIApplication()
     app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142"]
     app.launch()
+    showWholeTimeline(app)
     let body = app.staticTexts["A couple of small things before this lands."]
     XCTAssertTrue(body.waitForExistence(timeout: 10))
-    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "requested changes · 1 comment")).firstMatch.exists)
-    let folded = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Resolved · src/tax/rates.ts:14")).firstMatch
+    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "jules requested changes")).firstMatch.exists)
+    let folded = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Resolved · Conversation on src/tax/rates.ts, line 14")).firstMatch
     for _ in 0 ..< 6 where !folded.isHittable {
       app.swipeUp()
     }
@@ -119,10 +125,49 @@ final class PullRequestUITests: XCTestCase {
     capture("Review with its comments")
     folded.tap()
     XCTAssertTrue(app.staticTexts["Done."].waitForExistence(timeout: 3))
+    XCTAssertTrue(app.buttons["Fold"].exists && app.buttons["Unresolve"].exists)
   }
 
-  /// (i) lists each reviewer's latest review, the assignees, labels, milestone and the issues it closes; the floating Comment opens
-  /// the Comment sheet from anywhere on the page.
+  /// More than 8 entries keep the first and the latest 6 behind "Load N more items"; a thread with more than 3 comments shows the
+  /// first and the latest behind "N more replies", and folds them again.
+  @MainActor
+  func testLongConversationsFoldTheirMiddle() {
+    let app = XCUIApplication()
+    app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142"]
+    app.launch()
+    let more = app.buttons["3 more replies"]
+    XCTAssertTrue(more.waitForExistence(timeout: 10))
+    for _ in 0 ..< 8 where !more.isHittable {
+      app.swipeUp()
+    }
+    let middle = app.staticTexts["Follow the timeout. 2 s is what the cart allows."]
+    XCTAssertFalse(middle.exists)
+    XCTAssertTrue(app.staticTexts["Capped at 3 tries in 4e1c9a2."].exists)
+    more.tap()
+    XCTAssertTrue(middle.waitForExistence(timeout: 3))
+    capture("Replies open")
+    app.buttons["Fold replies"].tap()
+    XCTAssertFalse(middle.waitForExistence(timeout: 1))
+    let review = app.staticTexts["A couple of small things before this lands."]
+    XCTAssertFalse(review.exists)
+    showWholeTimeline(app)
+    XCTAssertTrue(review.waitForExistence(timeout: 3))
+  }
+
+  /// Taps the timeline's "Load N more items", which shows the entries it folds.
+  @MainActor
+  private func showWholeTimeline(_ app: XCUIApplication) {
+    let gap = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label ENDSWITH %@", "Load", "more items")).firstMatch
+    XCTAssertTrue(gap.waitForExistence(timeout: 10))
+    for _ in 0 ..< 8 where !gap.isHittable || gap.frame.maxY > app.windows.firstMatch.frame.maxY - 110 {
+      app.swipeUp()
+    }
+    gap.tap()
+    XCTAssertFalse(gap.waitForExistence(timeout: 1))
+  }
+
+  /// (i) lists each reviewer's latest review, the assignees, labels, milestone and the issues it closes; the floating comment field
+  /// opens the composer from anywhere on the page.
   @MainActor
   func testDetailsAndFloatingComment() {
     let app = XCUIApplication()
@@ -136,8 +181,8 @@ final class PullRequestUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Spring release"].exists && app.staticTexts["Cart recalculates tax on every update #131"].exists)
     capture("Details")
     app.buttons["Done"].tap()
-    app.buttons["New comment"].tap()
-    XCTAssertTrue(app.textViews["Comment"].waitForExistence(timeout: 5) || app.textFields["Comment"].exists)
+    app.buttons["Add a comment, or press and hold to talk"].tap()
+    XCTAssertTrue(app.textViews["Add a comment"].waitForExistence(timeout: 5) || app.textFields["Add a comment"].exists)
   }
 
   /// Checks says why it can't merge and counts the checks; a check opens its steps and log, and Re-run sends nothing in sample mode.
@@ -172,7 +217,8 @@ final class PullRequestUITests: XCTestCase {
     XCTAssertTrue(cache.waitForExistence(timeout: 5))
     XCTAssertEqual(cache.value as? String, "added")
     XCTAssertEqual(app.buttons["src/tax/rates.ts, 12 additions, 7 deletions"].value as? String, "modified")
-    app.buttons["src/tax/rates.ts, 12 additions, 7 deletions"].tap()
+    // ··· opens the file's page, which steps to the files beside it.
+    app.buttons["open:src/tax/rates.ts"].tap()
     XCTAssertTrue(app.staticTexts["src/tax/rates.ts"].waitForExistence(timeout: 5))
     app.buttons["Next file"].tap()
     XCTAssertTrue(app.staticTexts["src/admin/regions/save.ts"].waitForExistence(timeout: 5))
@@ -250,26 +296,6 @@ final class PullRequestUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Member"].waitForExistence(timeout: 10))
   }
 
-  /// A big review starts folded to its line; a tap on the line shows what it said and its line comments.
-  @MainActor
-  func testBigReviewsFoldToTheirLine() {
-    let app = XCUIApplication()
-    app.launchArguments = ["--ui-sample", "--ui-screen", "pr-88"]
-    app.launch()
-    let review = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "3 comments")).firstMatch
-    XCTAssertTrue(review.waitForExistence(timeout: 10))
-    for _ in 0 ..< 6 where !review.isHittable {
-      app.swipeUp()
-    }
-    let note = app.staticTexts["Log the idempotency key here."]
-    XCTAssertFalse(note.exists)
-    review.tap()
-    XCTAssertTrue(note.waitForExistence(timeout: 3))
-    capture("Big review open")
-    review.tap()
-    XCTAssertFalse(note.waitForExistence(timeout: 1))
-  }
-
   /// A pull request shows the Developer task that wrote it and its Reviewer; each opens its conversation in a sheet with a switch
   /// between them, the sheet opens the task page, and the task's pull request card goes back instead of opening it again. A pull
   /// request without linked tasks shows neither.
@@ -300,68 +326,67 @@ final class PullRequestUITests: XCTestCase {
 
     app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142"]
     app.launch()
-    XCTAssertTrue(app.staticTexts["Changes"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.staticTexts["Description"].waitForExistence(timeout: 10))
     XCTAssertFalse(developer.exists)
   }
 
-  /// A long conversation waits behind Load more; Files reads every page, so its count and list are whole.
+  /// The conversation and Files read every page, so the timeline's latest entry shows and the file list is whole.
   @MainActor
   func testLongPullRequestsLoadEveryPage() {
     let app = XCUIApplication()
     app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142"]
     app.launch()
-    let more = app.buttons["Load more"]
-    // Clear of the floating action bar's glass (6 points around its buttons), which takes a tap on its edge.
-    let bar = app.buttons["AI review"]
-    for _ in 0 ..< 8 where !more.isHittable || more.frame.maxY > bar.frame.minY - 6 {
-      app.swipeUp()
-    }
-    XCTAssertTrue(more.isHittable)
     let requested = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "requested a review")).firstMatch
-    XCTAssertFalse(requested.exists)
-    more.tap()
-    XCTAssertTrue(requested.waitForExistence(timeout: 3))
-    XCTAssertFalse(more.exists)
-
-    for _ in 0 ..< 8 {
-      app.swipeDown()
-    }
+    XCTAssertTrue(requested.waitForExistence(timeout: 10))
     app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Files")).firstMatch.tap()
     XCTAssertTrue(app.buttons["test/tax/cache.test.ts, 61 additions, 0 deletions"].waitForExistence(timeout: 5))
     capture("Every file")
   }
 
-  /// The end of the timeline opens the Comment sheet; "@" and a name's start offer the conversation's people.
+  /// Files marks a file viewed on the tap, which folds it and counts it; sample data sends nothing.
+  @MainActor
+  func testFilesMarkViewed() {
+    let app = XCUIApplication()
+    app.launchArguments = ["--ui-sample", "--ui-screen", "pr-files"]
+    app.launch()
+    let cache = app.buttons["src/tax/cache.ts, 84 additions, 0 deletions"]
+    XCTAssertTrue(cache.waitForExistence(timeout: 10))
+    cache.tap()
+    XCTAssertTrue(app.staticTexts["@@ -0,0 +1,9 @@"].waitForExistence(timeout: 5))
+    app.buttons["Viewed"].firstMatch.tap()
+    XCTAssertTrue(app.staticTexts["1 of 4 viewed"].waitForExistence(timeout: 3))
+    XCTAssertFalse(app.staticTexts["@@ -0,0 +1,9 @@"].exists)
+    capture("Viewed")
+  }
+
+  /// The bar's field opens the one-line composer; "@" and a name's start offer the conversation's people, and Reply names the
+  /// thread it answers.
   @MainActor
   func testCommentWithAMentionOnSampleData() {
     let app = XCUIApplication()
     app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142"]
     app.launch()
-    let add = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Add a comment")).firstMatch
+    let add = app.buttons["Add a comment, or press and hold to talk"]
     XCTAssertTrue(add.waitForExistence(timeout: 10))
-    for _ in 0 ..< 8 where !add.isHittable {
-      app.swipeUp()
-    }
     add.tap()
-    let field = app.textViews["Comment"].exists ? app.textViews["Comment"] : app.textFields["Comment"]
+    let field = app.textViews["Add a comment"].exists ? app.textViews["Add a comment"] : app.textFields["Add a comment"]
     XCTAssertTrue(field.waitForExistence(timeout: 5))
     field.typeText("Thanks @ri")
     let riley = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "riley")).firstMatch
     XCTAssertTrue(riley.waitForExistence(timeout: 5))
     riley.tap()
     XCTAssertEqual(field.value as? String, "Thanks @riley ")
-    // Bold opens and closes around the next words; Preview shows them rendered.
-    app.buttons["Bold"].tap()
-    field.typeText("for this")
-    app.buttons["Bold"].tap()
-    XCTAssertEqual(field.value as? String, "Thanks @riley **for this**")
-    capture("Comment sheet")
-    app.buttons["Preview"].tap()
-    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "for this")).firstMatch.waitForExistence(timeout: 3))
-    XCTAssertFalse(field.exists)
-    capture("Comment preview")
-    app.buttons["Comment"].tap()
+    capture("Composer")
+    app.buttons["Post"].tap()
     XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
+
+    let reply = app.buttons["Reply, or press and hold to talk"].firstMatch
+    for _ in 0 ..< 8 where !reply.isHittable {
+      app.swipeUp()
+    }
+    reply.tap()
+    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Reply to jules · rates.ts:19")).firstMatch.waitForExistence(timeout: 5))
+    capture("Reply")
   }
 
   @MainActor

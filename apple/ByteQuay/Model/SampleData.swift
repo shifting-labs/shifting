@@ -527,6 +527,13 @@ extension SampleData {
     """,
   ]
 
+  /// A sample permalink's lines: the added lines of its file's sample diff.
+  static func codeLines(_ url: URL) -> [String]? {
+    guard let path = patches.keys.first(where: { url.path().hasSuffix($0) }), let patch = patches[path], let range = PermalinkSnippet.range(url) else { return nil }
+    let lines = patch.split(separator: "\n").filter { $0.hasPrefix("+") }.map { String($0.dropFirst()) }
+    return PermalinkSnippet.cut(lines.joined(separator: "\n"), range: range)
+  }
+
   /// Oldest first, as the review picker lists them.
   static func commits(_ number: Int, now: Date) -> [HostingCommit] {
     let ago = { (minutes: Double) in now.addingTimeInterval(-minutes * 60) }
@@ -593,6 +600,8 @@ extension SampleData {
       var facts = HostingPullRequestFacts(commits: fact.commits, additions: fact.lines.0, deletions: fact.lines.1, approvals: fact.approvals, labels: fact.labels,
                                           url: "https://\(pull.serverHost)/\(pull.repository)/\(gitLab ? "-/merge_requests" : "pull")/\(pull.number)",
                                           merge: pull.repository == "sample/app" ? .queue : gitLab ? .automatic : .now, mergePending: pull.number == 57)
+      facts.openedAt = now.addingTimeInterval(-Double(pull.number == 142 ? 172_800 : 3600))
+      facts.association = "MEMBER"
       if pull.number == 142 {
         facts.reviewers = [HostingReviewer(login: "jules", state: "CHANGES_REQUESTED"), HostingReviewer(login: "sam", state: "COMMENTED")]
         facts.assignees = ["riley"]
@@ -636,7 +645,28 @@ extension SampleData {
                               truncated: false, subject: "sample-142-6", reactions: [], review: "sample-review-142")
         var bot = event(7, "commented", "review-bot", 44, botSummary, nil)
         bot.association = "NONE"
-        events += [bot, event(2, "review_comment", "sam", 40, "Should inactive rates be cached too, for the admin view?", "src/tax/rates.ts"), review, nit,
+        // An open thread with four replies, which folds its middle ones, and one on code the change has since moved.
+        let say = { (who: String, minutes: Double, body: String) in ReadPRComment(id: nil, actor: who, at: generated - Int64(minutes * 60000), body: body, truncated: false) }
+        let long = ReadPREvent(id: 10, event: "review_comment", actor: "jules", at: generated - 39 * 60000, body: "",
+                               thread: ReadPRThread(path: "src/tax/rates.ts", line: 19, side: "RIGHT", resolved: false, outdated: false,
+                                                    comments: [say("jules", 39, "This retries the rates service forever when it is down. Can we give up after a few tries?"),
+                                                               say("riley", 37, "Would 3 tries be enough, or should it follow the cart's timeout?"),
+                                                               say("jules", 36, "Follow the timeout. 2 s is what the cart allows."),
+                                                               say("riley", 34, "Then 3 tries with backoff fit inside 2 s. Pushing that."),
+                                                               say("riley", 30, "Capped at 3 tries in 4e1c9a2.")],
+                                                    truncated: false, hunk: hunk(12), id: "sample-thread-10", canResolve: true),
+                               truncated: false, subject: "sample-142-10", reactions: [HostingReaction(content: "THUMBS_UP", count: 1, mine: false)], review: "sample-review-142")
+        let moved = ReadPREvent(id: 11, event: "review_comment", actor: "jules", at: generated - 39 * 60000, body: "",
+                                thread: ReadPRThread(path: "src/tax/rates.ts", line: nil, side: "RIGHT", resolved: false, outdated: true,
+                                                     comments: [say("jules", 39, "Why a module-level cache here? Two carts would share it.")],
+                                                     truncated: false, hunk: hunk(7), id: "sample-thread-11", canResolve: true, originalLine: 14),
+                                truncated: false, subject: "sample-142-11", reactions: [], review: "sample-review-142")
+        var embed = event(12, "commented", "riley", 26, """
+        The fallback now uses the same expiry as the cache:
+        https://github.com/sample/app/blob/4e1c9a2b7d3f5e6a8c9d0e1f2a3b4c5d6e7f8a9b/src/tax/cache.ts#L5-L8
+        """, nil)
+        embed.association = "MEMBER"
+        events += [bot, event(2, "review_comment", "sam", 40, "Should inactive rates be cached too, for the admin view?", "src/tax/rates.ts"), review, nit, long, moved,
                    event(3, "commented", "riley", 31, "Yes — saving a region now calls `invalidateRegion()`, added in https://github.com/sample/app/commit/4e1c9a2b7d3f5e6a8c9d0e1f2a3b4c5d6e7f8a9b.", nil),
                    event(8, "commented", "jules", 28, """
                    Does this mean exactly one of the region or the default must be set?
@@ -644,7 +674,7 @@ extension SampleData {
                    like https://github.com/other/lib/blob/9b77d03e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c/src/main/java/org/example/lib/RegionConfig.java#L40-L52.
                    Background: https://docs.example.com/guides/caching/regional-tax-rates/expiry-and-invalidation?version=4&section=regions
                    """, nil),
-                   event(4, "review_requested", "riley", 25, "", nil)]
+                   embed, event(4, "review_requested", "riley", 25, "", nil)]
       case 145: events += [event(2, "approved", "jules", 20, "", nil), event(3, "commented", "jules", 20, "Looks good. Nice catch on the page title.", nil)]
       case 88:
         // A big review: three line comments, folded to its line until tapped.
@@ -696,6 +726,29 @@ extension SampleData {
                                    hasNext: index + 1 < filePages.count, truncated: false)
         reads.append((ReadAddress(macID: pull.macID, query: .pullRequestFiles(workspaceID: pull.workspaceID, number: pull.number, expectedHead: head, page: index + 1, pageSize: 30)),
                       .pullRequestFiles(fileRead)))
+      }
+      if pull.number == 142 {
+        // A finished private review: four findings, one with a long title, a long path and a long line of code.
+        let findings = [
+          ("high", "Cached rates never expire when the TTL setting is missing, so a region keeps its old rates until the next deploy",
+           "A missing `TAX_CACHE_TTL` reads as `NaN`, and `e.at + NaN > Date.now()` is false, so nothing is ever cached and every call reaches the service.",
+           "src/tax/cache.ts", 7, "    return e && e.at + TTL > Date.now() ? e.rates : undefined"),
+          ("medium", "The cache is keyed by region code only", "Two currencies in one region share an entry, so a cart can read rates for the other currency.",
+           "src/tax/rates.ts", 15, "  const cached = taxRateCache.get(region.code)"),
+          ("low", "Saving a region doesn't drop its cached rates", "An admin edit shows only after the entry expires.", "src/admin/regions/save.ts", 2, nil),
+          ("low", "The test sleeps instead of moving the clock", "A fixed sleep slows the suite and still flakes under load; use fake timers.",
+           "test/tax/cache.test.ts", 12, "    await new Promise(resolve => setTimeout(resolve, 600_000)) // wait for the cache entry to expire before reading again"),
+        ].enumerated().map { index, finding in
+          ReadPRFinding(id: "finding-142-\(index + 1)", title: finding.1, body: finding.2, severity: finding.0, state: "OPEN", validatedHead: head, outdated: false,
+                        path: finding.3, side: "RIGHT", startLine: finding.4, endLine: finding.4, truncated: false, code: finding.5)
+        }
+        let review = ReadPRReview(version: 1, generatedAt: generated, workspaceID: pull.workspaceID, hostingAccountID: 1, hostingRepositoryID: 1,
+                                  number: pull.number, expectedHead: head, validatedAt: generated, stale: false, page: 1, pageSize: 20,
+                                  review: ReadPRReviewSummary(id: "review-142", state: "OPEN", taskID: id(8), updatedAt: generated, observedHead: head,
+                                                              active: false, runState: nil),
+                                  findings: findings, hasNext: false, truncated: false)
+        reads.append((ReadAddress(macID: pull.macID, query: .pullRequestReview(workspaceID: pull.workspaceID, number: pull.number, expectedHead: head, page: 1,
+                                                                               pageSize: 20)), .pullRequestReview(review)))
       }
       if pull.number == 147 {
         // Its Reviewer finished with three findings still open.

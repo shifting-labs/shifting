@@ -776,6 +776,47 @@ final class CompanionSyncService {
     }
   }
 
+  /// Replies in a line comment's thread with this iPhone's own sign-in, once; nil when the host took it.
+  func reply(_ body: String, thread: String, workspaceID: String, macID: UUID) async -> HostingWriteError? {
+    guard case let .ready(client, repository, _) = hostedBinding(workspaceID, macID: macID) else {
+      if case let .missing(message, _) = hostedBinding(workspaceID, macID: macID) {
+        return .refused(message)
+      }
+      return .refused(HostingClientError.unavailable.localizedDescription)
+    }
+    do {
+      try await client.reply(repository: repository.workspace.repository, thread: thread, body: body)
+      return nil
+    } catch {
+      return error as? HostingWriteError ?? .unknown
+    }
+  }
+
+  /// Marks a changed file viewed by this iPhone's sign-in, or not, once; returns why it didn't, if it didn't.
+  func setViewed(_ path: String, viewed: Bool, number: Int, workspaceID: String, macID: UUID) async -> String? {
+    guard case let .ready(client, repository, _) = hostedBinding(workspaceID, macID: macID) else {
+      return String(localized: "Sign in to this repository's host on this iPhone to mark files viewed.")
+    }
+    do {
+      try await client.setViewed(repository: repository.workspace.repository, number: number, path: path, viewed: viewed)
+      return nil
+    } catch let HostingWriteError.refused(reason) {
+      return reason
+    } catch {
+      return String(localized: "Viewed may not have been saved; pull to refresh.")
+    }
+  }
+
+  /// The lines a permalink to code names, up to 4, read from the host with this iPhone's sign-in; nil without one.
+  func codeLines(_ url: URL, workspaceID: String, macID: UUID) async -> [String]? {
+    let parts = url.pathComponents.filter { $0 != "/" }
+    guard case let .ready(client, _, account) = hostedBinding(workspaceID, macID: macID), account.serverHost == url.host(), parts.count >= 5,
+          let range = PermalinkSnippet.range(url),
+          let text = try? await client.file(repository: "\(parts[0])/\(parts[1])", path: parts[4...].joined(separator: "/"), ref: parts[3])
+    else { return nil }
+    return PermalinkSnippet.cut(text, range: range)
+  }
+
   /// Closes an issue for a reason, or reopens it, with this iPhone's own sign-in, once; nil when the host took it.
   func setIssue(_ number: Int, close: HostingIssueClose?, workspaceID: String, macID: UUID) async -> HostingWriteError? {
     guard case let .ready(client, repository, _) = hostedBinding(workspaceID, macID: macID) else {

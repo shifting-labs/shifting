@@ -166,7 +166,7 @@ struct GitHubClient: HostingClient {
         viewerPermission
         pullRequest(number: $number) {
           \(Self.row)
-          body headRefName baseRefName additions deletions url isMergeQueueEnabled isInMergeQueue mergeStateStatus
+          body headRefName baseRefName additions deletions url isMergeQueueEnabled isInMergeQueue mergeStateStatus createdAt authorAssociation
           autoMergeRequest { enabledAt }
           mergedAt mergedBy { login } mergeCommit { abbreviatedOid } viewerCanDeleteHeadRef headRef { id }
           commitCount: commits(first: 1) { totalCount }
@@ -196,7 +196,8 @@ struct GitHubClient: HostingClient {
                                         canDeleteBranch: node.viewerCanDeleteHeadRef == true && node.headRef != nil,
                                         reviewers: node.latestReviews?.nodes.compactMap { $0.flatMap { review in review.author.map { HostingReviewer(login: $0.login, state: review.state) } } },
                                         assignees: node.assignees?.nodes.compactMap { $0?.login }, milestone: node.milestone?.title,
-                                        linked: node.closingIssuesReferences?.nodes.compactMap { $0?.link })
+                                        linked: node.closingIssuesReferences?.nodes.compactMap { $0?.link }, openedAt: node.createdAt,
+                                        association: node.authorAssociation)
     return HostingPullRequestDetail(viewer: data.viewer.login, pullRequest: pullRequest, body: node.body, headRef: node.headRefName,
                                     baseRef: node.baseRefName, checks: checks,
                                     viewerCanWrite: ["ADMIN", "MAINTAIN", "WRITE"].contains(repository.viewerPermission ?? ""), facts: facts)
@@ -215,8 +216,8 @@ struct GitHubClient: HostingClient {
             pageInfo { hasNextPage endCursor }
             nodes {
               __typename
-              ... on IssueComment { id author { login } authorAssociation createdAt body \(Self.reactions) }
-              ... on PullRequestReview { id author { login } authorAssociation submittedAt createdAt state body \(Self.reactions)
+              ... on IssueComment { id author { __typename login } authorAssociation createdAt body \(Self.reactions) }
+              ... on PullRequestReview { id author { __typename login } authorAssociation submittedAt createdAt state body \(Self.reactions)
                 comments(first: 30) { nodes { id path line originalLine outdated body author { login } \(Self.reactions) } } }
               ... on ReviewRequestedEvent { id actor { login } createdAt requestedReviewer { ... on User { login } ... on Team { slug } } }
               ... on MergedEvent { id actor { login } createdAt }
@@ -253,11 +254,16 @@ struct GitHubClient: HostingClient {
     guard page >= 1 else { throw HostingClientError.invalidResponse }
     var components = URLComponents(url: account.apiBase.appending(path: "repos/\(repository)/pulls/\(number)/files"), resolvingAgainstBaseURL: false)!
     components.queryItems = [URLQueryItem(name: "per_page", value: "30"), URLQueryItem(name: "page", value: String(page))]
+    // Only GraphQL knows which files this sign-in marked viewed; a failed read leaves them unmarked.
+    // ponytail: the first 100 files carry it; a longer pull request shows the rest unmarked.
+    async let viewed = viewedFiles(repository: repository, number: number)
     let (data, response) = try await HostingHTTP.send(URLRequest(url: components.url!), token: token, session: session)
     let files = try HostingHTTP.decode([RESTFile].self, from: data)
     let more = response.value(forHTTPHeaderField: "Link")?.contains(#"rel="next""#) ?? false
-    return HostingFilePage(files: files.map { HostingFile(path: $0.filename, status: $0.status, additions: $0.additions, deletions: $0.deletions, patch: $0.patch) },
-                           next: more ? String(page + 1) : nil)
+    let marks = await viewed
+    return HostingFilePage(files: files.map {
+      HostingFile(path: $0.filename, status: $0.status, additions: $0.additions, deletions: $0.deletions, patch: $0.patch, viewed: marks?[$0.filename])
+    }, next: more ? String(page + 1) : nil)
   }
 
   func commits(repository: String, number: Int) async throws -> [HostingCommit] {
@@ -427,6 +433,62 @@ struct GitHubClient: HostingClient {
     let field = add ? "addReaction" : "removeReaction"
     _ = try await mutate("mutation($subject: ID!, $content: ReactionContent!) { \(field)(input: { subjectId: $subject, content: $content }) { clientMutationId } }",
                          ["subject": subject, "content": content])
+  }
+
+  func reply(repository _: String, thread: String, body: String) async throws {
+    _ = try await mutate("mutation($thread: ID!, $body: String!) { addPullRequestReviewThreadReply(input: { pullRequestReviewThreadId: $thread, body: $body }) { comment { id } } }",
+                         ["thread": thread, "body": body])
+  }
+
+  /// The contents API answers with the file in base64; one over 1 MB comes back empty.
+  func file(repository: String, path: String, ref: String) async throws -> String {
+    let (owner, name) = try Self.split(repository)
+    var components = URLComponents(url: account.apiBase.appending(path: "repos/\(owner)/\(name)/contents/\(path)"), resolvingAgainstBaseURL: false)!
+    components.queryItems = [URLQueryItem(name: "ref", value: ref)]
+    let (data, _) = try await HostingHTTP.send(URLRequest(url: components.url!), token: token, session: session)
+    let file = try HostingHTTP.decode(Contents.self, from: data)
+    guard let bytes = Data(base64Encoded: file.content ?? "", options: .ignoreUnknownCharacters), let text = String(data: bytes, encoding: .utf8) else {
+      throw HostingClientError.invalidResponse
+    }
+    return text
+  }
+
+  private struct Contents: Decodable { let content: String? }
+
+  private struct ViewedData: Decodable {
+    struct File: Decodable { let path: String; let viewerViewedState: String }
+    struct PullRequest: Decodable { let id: String; let files: Connection<File>? }
+    struct Repository: Decodable { let pullRequest: PullRequest? }
+    let repository: Repository?
+  }
+
+  /// Each of the first 100 changed files and whether this sign-in marked it viewed; nil when GitHub didn't answer.
+  private func viewedFiles(repository: String, number: Int) async -> [String: Bool]? {
+    guard let (owner, name) = try? Self.split(repository),
+          let data: ViewedData = try? await graphQL("""
+          query($owner: String!, $name: String!, $number: Int!) {
+            repository(owner: $owner, name: $name) { pullRequest(number: $number) { id files(first: 100) { nodes { path viewerViewedState } } } }
+          }
+          """, ["owner": owner, "name": name, "number": number])
+    else { return nil }
+    return Dictionary((data.repository?.pullRequest?.files?.nodes ?? []).compactMap { $0.map { ($0.path, $0.viewerViewedState == "VIEWED") } }) { first, _ in first }
+  }
+
+  func setViewed(repository: String, number: Int, path: String, viewed: Bool) async throws {
+    let id: String
+    do {
+      let (owner, name) = try Self.split(repository)
+      let target: ViewedData = try await graphQL("""
+      query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { id } } }
+      """, ["owner": owner, "name": name, "number": number])
+      guard let found = target.repository?.pullRequest?.id else { throw HostingClientError.notFound }
+      id = found
+    } catch {
+      // Nothing was sent yet.
+      throw HostingWriteError.refused((error as? HostingClientError ?? .unavailable).localizedDescription)
+    }
+    let field = viewed ? "markFileAsViewed" : "unmarkFileAsViewed"
+    _ = try await mutate("mutation($id: ID!, $path: String!) { \(field)(input: { pullRequestId: $id, path: $path }) { clientMutationId } }", ["id": id, "path": path])
   }
 
   static let reactionNames = ["THUMBS_UP", "THUMBS_DOWN", "LAUGH", "HOORAY", "CONFUSED", "HEART", "ROCKET", "EYES"]
@@ -717,11 +779,14 @@ struct GitHubClient: HostingClient {
       let closingIssuesReferences: Connection<Linked>?
       let mergeStateStatus: String?
       let reviewDecision: String?
+      let createdAt: Date?
+      let authorAssociation: String?
 
       private enum Keys: String, CodingKey {
         case body, headRefName, baseRefName, checkSuites, additions, deletions, url, isMergeQueueEnabled, isInMergeQueue, autoMergeRequest, commitCount, latestReviews
         case labels = "allLabels"
         case mergedAt, mergedBy, mergeCommit, viewerCanDeleteHeadRef, headRef, assignees, milestone, closingIssuesReferences, mergeStateStatus, reviewDecision
+        case createdAt, authorAssociation
       }
 
       init(from decoder: any Decoder) throws {
@@ -750,6 +815,8 @@ struct GitHubClient: HostingClient {
         closingIssuesReferences = try values.decodeIfPresent(Connection<Linked>.self, forKey: .closingIssuesReferences)
         mergeStateStatus = try values.decodeIfPresent(String.self, forKey: .mergeStateStatus)
         reviewDecision = try values.decodeIfPresent(String.self, forKey: .reviewDecision)
+        createdAt = try values.decodeIfPresent(Date.self, forKey: .createdAt)
+        authorAssociation = try values.decodeIfPresent(String.self, forKey: .authorAssociation)
       }
     }
 
@@ -827,8 +894,9 @@ struct GitHubClient: HostingClient {
 
     struct Item: Decodable {
       let __typename: String
+      struct Author: Decodable { let __typename: String?; let login: String }
       let id: String?
-      let author: Login?
+      let author: Author?
       let actor: Login?
       let createdAt: Date?
       let submittedAt: Date?
@@ -844,17 +912,22 @@ struct GitHubClient: HostingClient {
         switch __typename {
         case "IssueComment":
           return [HostingEvent(id: id, event: "commented", actor: author?.login, at: createdAt, body: body ?? "", thread: nil, subject: id,
-                               reactions: Group.reactions(reactionGroups), association: authorAssociation)]
+                               reactions: Group.reactions(reactionGroups), association: authorAssociation, bot: author?.__typename == "Bot")]
         case "PullRequestReview":
           let review = HostingEvent(id: id, event: state?.lowercased() ?? "reviewed", actor: author?.login, at: submittedAt ?? createdAt, body: body ?? "", thread: nil,
-                                    subject: id, reactions: Group.reactions(reactionGroups), review: id, association: authorAssociation)
-          // Each inline comment becomes its own thread entry, so the discussion reads like the host's conversation view.
-          let lines = (comments?.nodes ?? []).compactMap(\.self).map { comment in
+                                    subject: id, reactions: Group.reactions(reactionGroups), review: id, association: authorAssociation, bot: author?.__typename == "Bot")
+          // Each thread is one entry under the comment that opened it, with every reply in it, as GitHub's conversation shows it; a
+          // reply sent with a later review stays in its thread.
+          let lines = (comments?.nodes ?? []).compactMap(\.self).compactMap { comment -> HostingEvent? in
             let thread = threads[comment.id]
+            if let first = thread?.comments.nodes.first??.id, first != comment.id {
+              return nil
+            }
+            let replies = thread?.comments.nodes.compactMap(\.self).map { HostingComment(actor: $0.author?.login ?? "ghost", body: $0.body ?? "", at: $0.createdAt) }
             return HostingEvent(id: comment.id, event: "review_comment", actor: comment.author?.login, at: submittedAt ?? createdAt, body: "",
                                 thread: HostingThread(path: comment.path, line: comment.line, resolved: thread?.isResolved ?? false, outdated: comment.outdated,
-                                                      comments: [HostingComment(actor: comment.author?.login ?? "ghost", body: comment.body)], hunk: thread?.hunk,
-                                                      id: thread?.id, canResolve: thread?.canResolve ?? false, originalLine: comment.originalLine),
+                                                      comments: replies ?? [HostingComment(actor: comment.author?.login ?? "ghost", body: comment.body)],
+                                                      hunk: thread?.hunk, id: thread?.id, canResolve: thread?.canResolve ?? false, originalLine: comment.originalLine),
                                 subject: comment.id, reactions: Group.reactions(comment.reactionGroups), review: id)
           }
           // The review heads its line comments, as GitHub's "X reviewed · N comments" does.

@@ -60,8 +60,15 @@ struct PullRequestScreen: View {
   @State private var outcome: HostingWriteResult?
   @State private var busy = false
   @State private var message: String?
-  /// How many of the conversation's pages to read; "Load more" adds one.
-  @State private var timelinePages = 1
+  @State private var composing: PullRequestCompose?
+  @State private var draft = ""
+  @State private var posting = false
+  /// Files whose diff shows in place, and the Viewed marks tapped since the files were read.
+  @State private var filesOpen: Set<String> = []
+  @State private var viewedNow: [String: Bool] = [:]
+  /// The conversation's pages to read: each next one once the one before says there is more.
+  // ponytail: 10 pages of the host's timeline; a longer one shows its first 10.
+  private let timelinePages = 10
 
   init(request: PullRequestSummary, tab: Tab = Self.firstTab) {
     self.request = request
@@ -107,11 +114,11 @@ struct PullRequestScreen: View {
         .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 130)
       }
     }
-    .background(BQ.canvas)
+    .background(BQ.page)
     .toolbar(.hidden, for: .navigationBar)
     .overlay(alignment: .bottom) {
       if let detail, detail.state.lowercased() == "open" {
-        actionBar(detail)
+        bar(detail)
       }
     }
     .overlay {
@@ -127,6 +134,7 @@ struct PullRequestScreen: View {
       }
     }
     .modifier(ReadPolling(addresses: addresses))
+    .environment(\.codeLines, codeLines)
     .onChange(of: detail?.expectedHead, initial: true) { _, head in
       if openedHead == nil {
         openedHead = head
@@ -143,6 +151,15 @@ struct PullRequestScreen: View {
   }
 
   // MARK: Reads
+
+  /// The lines a permalink alone on its line embeds, from GitHub with this iPhone's sign-in.
+  private var codeLines: @MainActor @Sendable (URL) async -> [String]? {
+    if store.isPreview {
+      return { SampleData.codeLines($0) }
+    }
+    let (sync, workspaceID, macID) = (sync, request.workspaceID, request.macID)
+    return { url in await sync.codeLines(url, workspaceID: workspaceID, macID: macID) }
+  }
 
   private var query: ReadQuery {
     .pullRequest(workspaceID: request.workspaceID, number: request.number)
@@ -250,6 +267,14 @@ struct PullRequestScreen: View {
       queries += (1 ... min(20, max(1, files.count + (files.last?.hasNext == true ? 1 : 0)))).map { filesQuery(head, page: $0) }
       queries += (1 ... min(timelinePages, max(1, conversation.count + (conversation.last?.hasNext == true ? 1 : 0)))).map { discussionQuery(head, page: $0) }
       queries.append(reviewQuery(head))
+      // The diff each finding is on and each file opened in Files, from the files already read.
+      let findings = if case let .pullRequestReview(review) = section(reviewQuery(head)) {
+        review.listed.compactMap(\.path)
+      } else {
+        [String]()
+      }
+      queries += Array(Set(findings.prefix(10) + filesOpen)).sorted()
+        .map { .pullRequestPatch(workspaceID: request.workspaceID, number: request.number, expectedHead: head, path: $0) }
     }
     return queries.map { ReadAddress(macID: request.macID, query: $0) }
   }
@@ -292,10 +317,7 @@ struct PullRequestScreen: View {
         }
       }
       .scrollClipDisabled()
-      authorLine(detail, commits: facts?.commits, mac: mac).padding(.top, 6)
-      if let head = detail.expectedHead, case let linked = linked(head), !linked.isEmpty {
-        LinkedTaskButtons(linked: linked) { role in withAnimation(.easeOut(duration: 0.24)) { agent = role } }
-      }
+      authorLine(detail, mac: mac).padding(.top, 4)
       if let openedHead, let head = detail.expectedHead, head != openedHead {
         NoticeRow(icon: "git-commit-horizontal", text: String(localized: "New commits since you opened this"), tone: .warn, action: String(localized: "Refresh")) {
           self.openedHead = head
@@ -307,26 +329,33 @@ struct PullRequestScreen: View {
     }
   }
 
-  /// Who opened it, large as on GitHub, with its commits, host and the Mac it came through under the name.
-  private func authorLine(_ detail: ReadPullRequestDetail, commits: Int?, mac: MacBadge) -> some View {
-    let host = request.provider == "GITLAB" ? "GitLab" : "GitHub"
-    let count = commits.map { $0 == 1 ? String(localized: "1 commit") : String(localized: "\($0) commits") }
-    return HStack(spacing: 12) {
+  /// Who opened it and when, large as on GitHub, then their place in the repository and the Mac it came through.
+  private func authorLine(_ detail: ReadPullRequestDetail, mac: MacBadge) -> some View {
+    let facts = detail.facts
+    let role = login.map { detail.author.caseInsensitiveCompare($0) == .orderedSame } == true ? String(localized: "You")
+      : PullRequestTimeline.association(facts?.association)
+    let age = facts?.openedAt.map { Feed.age($0) }
+    return HStack(alignment: .top, spacing: 12) {
       Avatar(repository: request.repository, login: detail.author, size: 44)
-      VStack(alignment: .leading, spacing: 3) {
-        Text(detail.author).bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg).lineLimit(1)
-        HStack(spacing: 12) {
-          if let commits {
-            HStack(spacing: 4) { DesignIcon("git-commit-horizontal", size: 15); Text(verbatim: "\(commits)") }
+      VStack(alignment: .leading, spacing: 5) {
+        (Text(detail.author).fontWeight(.semibold).foregroundColor(BQ.fg) + Text(verbatim: age.map { " · \($0)" } ?? "").foregroundColor(BQ.fg2))
+          .bqFont(17, 22, relativeTo: .headline).lineLimit(1)
+        HStack(spacing: 8) {
+          if let role {
+            Text(role).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+              .padding(.horizontal, 9).padding(.vertical, 1).overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
           }
-          HostMark(provider: request.provider, size: 14).foregroundStyle(BQ.fg2)
-          MacLabel(mac: mac, size: 14)
+          HStack(spacing: 5) {
+            DesignIcon(mac.icon, size: 13).foregroundStyle(mac.color)
+            Text("via \(mac.name)").lineLimit(1)
+          }
+          .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
         }
-        .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
       }
+      .padding(.top, 2)
     }
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel([detail.author, count, host, String(localized: "via \(mac.name)")].compactMap(\.self).joined(separator: ", "))
+    .accessibilityLabel([detail.author, age, role, String(localized: "via \(mac.name)")].compactMap(\.self).joined(separator: ", "))
   }
 
   /// This iPhone's sign-in for the repository's host, as the Mac's catalog names it.
@@ -438,48 +467,57 @@ struct PullRequestScreen: View {
 
   @ViewBuilder private func conversation(_ detail: ReadPullRequestDetail, mac: MacBadge) -> some View {
     let facts = detail.facts
-    let checks = Self.counts(detail.checks)
-    // As on GitHub, the description comes first, folded when long; then Changes and the timeline.
-    if detail.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-      Text("No description.").bqFont(17, 24).foregroundStyle(BQ.fg2)
-    } else {
-      ReadMore(background: BQ.canvas) {
-        MarkdownView(text: detail.body, size: 17, repository: request.repository).foregroundStyle(BQ.fg).textSelection(.enabled)
-      }
-    }
-    if let labels = facts?.labels, !labels.isEmpty {
-      FlowRow(spacing: 6, lineSpacing: 6) {
-        ForEach(labels, id: \.self) { label in
-          Text(label).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg)
-            .padding(.horizontal, 10).padding(.vertical, 3).overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+    // As GitHub's app: the description first, then the summary, the linked tasks, the private review and the timeline.
+    VStack(alignment: .leading, spacing: 10) {
+      Text("Description").bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
+        .padding(.bottom, 8).frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .bottom) { Rectangle().fill(BQ.color(0xE3E3E6, 0x353A43)).frame(height: 0.5) }
+      if detail.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        Text("No description.").bqFont(16, 23).foregroundStyle(BQ.fg2)
+      } else {
+        ReadMore {
+          MarkdownView(text: detail.body, size: 16, repository: request.repository).foregroundStyle(BQ.fg).textSelection(.enabled)
         }
       }
     }
-    Text("Changes").bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg).padding(.top, 10)
-    VStack(spacing: 0) {
+    VStack(spacing: 0.5) {
       if request.reviewRequested, detail.state.lowercased() == "open", !reviewed {
         summaryRow(icon: "eye", color: BQ.brandText, title: String(localized: "\(detail.reviewRequester ?? request.reviewRequester ?? String(localized: "Someone")) asked for your review"))
       }
-      summaryRow(icon: "user-check", color: BQ.fg2, title: String(localized: "Reviews"), value: reviewsText(facts?.approvals))
-      Button { tab = .checks } label: {
-        let badge = current(detail).checkBadge
-        summaryRow(icon: badge?.icon ?? "circle-dot", color: badge?.color ?? BQ.fg2, title: String(localized: "Checks"),
-                   value: checks.map { "\($0.passed)/\($0.total)" } ?? String(localized: "None"), chevron: true)
-      }
-      .buttonStyle(.plain)
+      summaryRow(icon: "user-check", color: BQ.fg2, title: reviewsText(facts?.approvals) ?? String(localized: "No reviews yet"))
       Button { openCommits() } label: {
         summaryRow(icon: "git-commit-horizontal", color: BQ.fg2, title: String(localized: "Commits"), value: facts?.commits.map(String.init), chevron: true)
       }
       .buttonStyle(.plain)
-      Button { tab = .files } label: {
-        summaryRow(icon: "file-diff", color: BQ.fg2, title: String(localized: "Files changed"), value: lines(facts, detail: detail), chevron: true)
+      if let labels = facts?.labels, !labels.isEmpty {
+        HStack(spacing: 12) {
+          DesignIcon("tag", size: 18).foregroundStyle(BQ.fg2)
+          FlowRow(spacing: 6, lineSpacing: 6) {
+            ForEach(labels.prefix(3), id: \.self) { label in
+              Text(label).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg).lineLimit(1)
+                .padding(.horizontal, 10).padding(.vertical, 3).overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+            }
+            if labels.count > 3 {
+              Text(labels.count == 4 ? String(localized: "and +1 label") : String(localized: "and +\(labels.count - 3) labels"))
+                .bqFont(14, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.vertical, 3)
+            }
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .accessibilityElement(children: .combine).accessibilityLabel(String(localized: "Labels: \(labels.joined(separator: ", "))"))
+        }
+        .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 52)
+        .background(BQ.surface)
       }
-      .buttonStyle(.plain)
     }
+    .background(BQ.sep)
     .clipShape(RoundedRectangle(cornerRadius: 14))
     .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+    if let head = detail.expectedHead, case let linked = linked(head), !linked.isEmpty {
+      LinkedTaskButtons(linked: linked) { role in withAnimation(.easeOut(duration: 0.24)) { agent = role } }
+    }
     if let head = detail.expectedHead {
-      PrivateReviewCard(request: request, head: head, read: section(reviewQuery(head)), mac: mac, paths: (changedFiles(head) ?? []).map(\.path))
+      PrivateReviewCard(request: request, head: head, read: section(reviewQuery(head)), mac: mac, paths: (changedFiles(head) ?? []).map(\.path),
+                        patch: { path in changedPatch(head, path: path) }, open: { path, line in openPatch(head, path: path, line: line) })
     }
     if detail.state.lowercased() == "merged" {
       mergedBanner(detail)
@@ -488,31 +526,28 @@ struct PullRequestScreen: View {
     if let head = detail.expectedHead, case let pages = discussionPages(head), !pages.isEmpty {
       let events = pages.flatMap(\.events)
       let paths = (pages.first?.threads ?? []).map(\.path) + events.compactMap(\.thread?.path) + (changedFiles(head) ?? []).map(\.path)
-      PullRequestTimeline(events: events, base: detail.baseRef ?? "", request: request, paths: Array(Set(paths))) { thread in
-        // The file's +/− come from the Files list when it has loaded.
-        let file = changedFiles(head)?.first { $0.path == thread.path }
-        shell.show(PatchRoute(pullRequest: request, head: head, path: thread.path, additions: file?.additions ?? 0, deletions: file?.deletions ?? 0,
-                              line: thread.line))
-      }
+      PullRequestTimeline(events: events, base: detail.baseRef ?? "", request: request, author: detail.author, paths: Array(Set(paths)),
+                          openThread: { thread in openPatch(head, path: thread.path, line: thread.line) },
+                          reply: { target, words in compose(.reply(target), words: words) })
       if pages.last?.hasNext == true {
-        if timelinePages > pages.count {
-          LoadingLine()
-        } else {
-          // As GitHub folds a long conversation: newer items wait behind Load more.
-          Button { timelinePages += 1 } label: {
-            Label { Text("Load more") } icon: { DesignIcon("chevron-down", size: 16) }
-              .bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.fg)
-              .frame(maxWidth: .infinity, minHeight: 44)
-              .overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
-              .contentShape(Capsule())
-          }
-          .buttonStyle(.plain)
-        }
+        LoadingLine()
       }
     } else {
       LoadingLine()
     }
-    AddCommentRow(repository: request.repository, login: login) { openComment(detail) }
+  }
+
+  /// A changed file's diff, as the files read carries it.
+  private func changedPatch(_ head: String, path: String) -> String? {
+    guard case let .pullRequestPatch(value) = section(.pullRequestPatch(workspaceID: request.workspaceID, number: request.number, expectedHead: head, path: path))
+    else { return nil }
+    return value.patch
+  }
+
+  /// The file's diff at a line; its +/− come from the Files list when it has loaded.
+  private func openPatch(_ head: String, path: String, line: Int?) {
+    let file = changedFiles(head)?.first { $0.path == path }
+    shell.show(PatchRoute(pullRequest: request, head: head, path: path, additions: file?.additions ?? 0, deletions: file?.deletions ?? 0, line: line))
   }
 
   /// The author, reviewers and the timeline's people, to mention; never the viewer.
@@ -547,28 +582,6 @@ struct PullRequestScreen: View {
     }
   }
 
-  /// The Comment sheet for this pull request.
-  private func openComment(_ detail: ReadPullRequestDetail) {
-    let names = people(detail)
-    overlays.sheet {
-      CommentSheet(repository: request.repository, reference: "\(request.repository) #\(request.number)", signedIn: signedIn, people: names) { body in
-        if store.isPreview {
-          overlays.dismiss()
-          overlays.show(toast: String(localized: "Sample data · nothing was sent"))
-          return false
-        }
-        if let failure = await sync.comment(body, number: request.number, pullRequest: true, workspaceID: request.workspaceID, macID: request.macID) {
-          overlays.show(toast: CommentSheet.failure(failure))
-          return false
-        }
-        if let head = detail.expectedHead {
-          await sync.load(discussionQuery(head), macID: request.macID, store: store, forceRefresh: true)
-        }
-        return true
-      }
-    }
-  }
-
   private func summaryRow(icon: String, color: Color, title: String, value: String? = nil, chevron: Bool = false) -> some View {
     HStack(spacing: 12) {
       DesignIcon(icon, size: 18).foregroundStyle(color)
@@ -588,7 +601,7 @@ struct PullRequestScreen: View {
 
   private func reviewsText(_ approvals: Int?) -> String? {
     guard let approvals else { return nil }
-    return approvals == 0 ? String(localized: "None yet") : approvals == 1 ? String(localized: "1 approval") : String(localized: "\(approvals) approvals")
+    return approvals == 0 ? String(localized: "No reviews yet") : approvals == 1 ? String(localized: "1 approval") : String(localized: "\(approvals) approvals")
   }
 
   private func lines(_ facts: HostingPullRequestFacts?, detail: ReadPullRequestDetail) -> String? {
@@ -722,47 +735,33 @@ struct PullRequestScreen: View {
 
   @ViewBuilder private func files(_ detail: ReadPullRequestDetail) -> some View {
     if let head = detail.expectedHead, let files = changedFiles(head) {
-      HStack {
-        Text("Files changed").bqFont(15, 20, weight: .semibold, relativeTo: .subheadline)
-        Spacer()
-        Text(lines(detail.facts, detail: detail) ?? "").bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+      let viewed = files.count { viewedNow[$0.path] ?? $0.viewed == true }
+      HStack(alignment: .firstTextBaseline, spacing: 8) {
+        Text(viewed > 0 ? String(localized: "\(viewed) of \(files.count) viewed") : "").bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+          .frame(maxWidth: .infinity, alignment: .leading)
+        if let additions = detail.facts?.additions ?? Optional(files.map(\.additions).reduce(0, +)),
+           let deletions = detail.facts?.deletions ?? Optional(files.map(\.deletions).reduce(0, +))
+        {
+          (Text(verbatim: "+\(additions)").foregroundColor(BQ.ok) + Text(verbatim: " −\(deletions)").foregroundColor(BQ.bad))
+            .bqFont(14, 19, mono: true, relativeTo: .subheadline)
+        }
       }
-      .foregroundStyle(BQ.fg)
+      .padding(.top, 2)
       VStack(spacing: 0) {
         ForEach(files, id: \.path) { file in
-          let name = (file.path as NSString).lastPathComponent
-          let folder = (file.path as NSString).deletingLastPathComponent
-          Button {
-            shell.show(PatchRoute(pullRequest: request, head: head, path: file.path, additions: file.additions, deletions: file.deletions))
-          } label: {
-            HStack(spacing: 12) {
-              let mark = Self.fileStatus(file.status)
-              DesignIcon(mark.icon, size: 18).foregroundStyle(mark.color)
-              VStack(alignment: .leading, spacing: 0) {
-                Text(name).bqFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(BQ.fg)
-                if !folder.isEmpty {
-                  // One line, as the design shows it; a deep path keeps its nearest folders.
-                  Text(folder + "/").bqFont(12.5, 17, mono: true, relativeTo: .caption).foregroundStyle(BQ.fg2).lineLimit(1).truncationMode(.head)
-                }
-              }
-              .frame(maxWidth: .infinity, alignment: .leading)
-              Text("+\(file.additions)").foregroundStyle(BQ.ok)
-              Text("−\(file.deletions)").foregroundStyle(BQ.bad)
-              DesignIcon("chevron-right", size: 17).foregroundStyle(BQ.fg3)
-            }
-            .bqFont(13, 18, relativeTo: .footnote)
-            .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 52)
-            .background(BQ.page).rowSeparator(inset: 0).contentShape(Rectangle())
-          }
-          .buttonStyle(.plain)
-          .accessibilityLabel("\(file.path), \(file.additions) additions, \(file.deletions) deletions").accessibilityValue(file.status)
+          let open = filesOpen.contains(file.path)
+          let seen = viewedNow[file.path] ?? file.viewed == true
+          ChangedFileRow(file: file, patch: open ? changedPatch(head, path: file.path) : nil, expanded: open, viewed: seen,
+                         mark: request.provider == "GITLAB" ? nil : { markViewed(file.path, viewed: !seen) },
+                         toggle: { withAnimation(.easeOut(duration: 0.18)) { _ = filesOpen.insert(file.path).inserted || filesOpen.remove(file.path) != nil } },
+                         open: { openPatch(head, path: file.path, line: nil) })
         }
         if let last = filePages(head).last, last.hasNext, last.page < 20 {
-          LoadingLine().frame(maxWidth: .infinity, minHeight: 44).background(BQ.page)
+          LoadingLine().frame(maxWidth: .infinity, minHeight: 44)
         }
       }
-      .clipShape(RoundedRectangle(cornerRadius: 14))
-      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+      .overlay(alignment: .top) { Rectangle().fill(BQ.color(0xE3E3E6, 0x353A43)).frame(height: 0.5) }
+      .padding(.horizontal, -16)
     } else if let head = detail.expectedHead, let message = sync.reads.state(filesQuery(head), macID: request.macID).message {
       NoticeRow(icon: "circle-alert", text: message, tone: .warn, action: String(localized: "Refresh")) {
         Task { await refresh() }
@@ -772,60 +771,73 @@ struct PullRequestScreen: View {
     }
   }
 
+  /// Marks a file viewed on GitHub with this iPhone's sign-in, or not, on the tap; marking it folds it. The circle changes at
+  /// once and changes back if GitHub refuses.
+  private func markViewed(_ path: String, viewed: Bool) {
+    let before = viewedNow[path]
+    viewedNow[path] = viewed
+    if viewed {
+      filesOpen.remove(path)
+    }
+    guard !store.isPreview else { return }
+    Task {
+      if let failure = await sync.setViewed(path, viewed: viewed, number: request.number, workspaceID: request.workspaceID, macID: request.macID) {
+        viewedNow[path] = before
+        overlays.show(toast: failure)
+      }
+    }
+  }
+
   // MARK: Actions
 
-  private func actionBar(_ detail: ReadPullRequestDetail) -> some View {
-    let reviewing = detail.expectedHead.map { reviewRunning(section(reviewQuery($0))) } ?? false
+  private func bar(_ detail: ReadPullRequestDetail) -> some View {
+    let head = detail.expectedHead
+    let review: ReadPRReview? = if let head, case let .pullRequestReview(value) = section(reviewQuery(head)) {
+      value
+    } else {
+      nil
+    }
     let approved = outcome == .reviewed(.approve)
     // The host refuses a review of your own pull request's changes; comment on it instead.
-    let review = approved || !request.isMine
-    return HStack(spacing: 8) {
-      // AI review and Review share the row 1 : 1.2, as the design's flex does; More keeps its 48 points.
-      RatioRow(weights: [reviewing ? nil : 1, review ? 1.2 : nil].compactMap(\.self)) {
-        if !reviewing {
-          Button { confirm(.privateReview, detail: detail) } label: {
-            barLabel("AI review", icon: "sparkles", foreground: BQ.fg, background: BQ.surface, outlined: true)
-          }
-          .buttonStyle(.plain)
-        }
-        if approved {
-          barLabel("Approved", icon: "circle-check", foreground: BQ.ok, background: BQ.okTint)
-        } else if review {
-          Button { self.review() } label: {
-            barLabel("Review", icon: "check", foreground: .white, background: BQ.brand)
-          }
-          .buttonStyle(.plain).disabled(busy)
-        }
+    let reviews = approved || !request.isMine
+    // One button beside the field: Review, or AI review when there is no review to give; ··· offers AI review too.
+    return PullRequestBar(request: request, composing: $composing, draft: $draft, people: people(detail),
+                          review: reviews ? (count: 0, approved: approved, open: { self.review() }) : nil,
+                          aiReview: !reviews && review?.review == nil ? { confirm(.privateReview, detail: detail) } : nil,
+                          more: { more(detail) }, posting: posting, post: { post(detail) })
+  }
+
+  /// Opens the composer for a comment or a reply, with any words already spoken.
+  private func compose(_ target: PullRequestCompose, words: String) {
+    draft = words
+    composing = target
+  }
+
+  /// Posts the composer's comment or reply with this iPhone's own sign-in, once; the words stay when the host refuses.
+  private func post(_ detail: ReadPullRequestDetail) {
+    let body = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard let composing, !body.isEmpty, !posting else { return }
+    if store.isPreview {
+      self.composing = nil
+      draft = ""
+      overlays.show(toast: String(localized: "Sample data · nothing was sent"))
+      return
+    }
+    posting = true
+    Task {
+      defer { posting = false }
+      let failure = switch composing {
+      case .comment: await sync.comment(body, number: request.number, pullRequest: true, workspaceID: request.workspaceID, macID: request.macID)
+      case let .reply(target): await sync.reply(body, thread: target.thread, workspaceID: request.workspaceID, macID: request.macID)
       }
-      barCircle("message-square", label: "New comment") { openComment(detail) }
-      barCircle("ellipsis", label: "More actions") { more(detail) }
-    }
-    .padding(6)
-    .glass(in: Capsule())
-    // 28 points above the screen's bottom edge, as the design floats it.
-    .padding(.horizontal, 12).padding(.bottom, 28)
-    .frame(maxHeight: .infinity, alignment: .bottom)
-    .ignoresSafeArea(.container, edges: .bottom)
-  }
-
-  private func barCircle(_ icon: String, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
-    Button(action: action) {
-      DesignIcon(icon, size: 20).foregroundStyle(BQ.fg).frame(width: 48, height: 48)
-        .background(BQ.surface, in: Circle()).overlay { Circle().strokeBorder(BQ.line, lineWidth: 1) }
-    }
-    .buttonStyle(.plain).accessibilityLabel(label)
-  }
-
-  private func barLabel(_ title: LocalizedStringKey, icon: String, foreground: Color, background: Color, outlined: Bool = false) -> some View {
-    HStack(spacing: 7) {
-      DesignIcon(icon, size: 17)
-      Text(title).lineLimit(1)
-    }
-    .bqFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(foreground)
-    .frame(maxWidth: .infinity, minHeight: 48).background(background, in: Capsule())
-    .overlay {
-      if outlined {
-        Capsule().strokeBorder(BQ.line, lineWidth: 1)
+      if let failure {
+        overlays.show(toast: CommentSheet.failure(failure))
+        return
+      }
+      self.composing = nil
+      draft = ""
+      if let head = detail.expectedHead {
+        await sync.load(discussionQuery(head), macID: request.macID, store: store, forceRefresh: true)
       }
     }
   }
@@ -862,6 +874,9 @@ struct PullRequestScreen: View {
                            disabled: !open || detail.draft || outcomeChip(detail.facts) != nil) { confirm(.merge, detail: detail) })
       actions.append(.init(title: String(localized: "Update branch"), icon: "git-branch", disabled: !open) { confirm(.updateBranch, detail: detail) })
       actions.append(.init(title: String(localized: "Close"), destructive: true, icon: "git-pull-request-closed", disabled: !open) { confirm(.close, detail: detail) })
+      if open, let head = detail.expectedHead, !reviewRunning(section(reviewQuery(head))) {
+        actions.append(.init(title: String(localized: "AI review"), icon: "sparkles") { confirm(.privateReview, detail: detail) })
+      }
     }
     let link = URL(string: detail?.facts?.url
       ?? "https://\(request.serverHost)/\(request.repository)/\(request.provider == "GITLAB" ? "-/merge_requests" : "pull")/\(request.number)")
@@ -1029,39 +1044,43 @@ struct BranchToken: View {
   }
 }
 
-/// A long text folded to its first part, fading out above a "Read more" button, as GitHub folds a description.
+/// A long text cut at 138 points with a fade and a centred "Read more" over it, as GitHub's app folds a description; opened,
+/// "Show less" sits under the text.
 struct ReadMore<Content: View>: View {
-  var background: Color = BQ.page
   @ViewBuilder var content: Content
   @State private var expanded = false
   @State private var height: CGFloat = 0
-  private let folded: CGFloat = 320
+  private let folded: CGFloat = 138
 
   var body: some View {
     // Only text well past the fold folds; a little more shows whole.
-    let folds = !expanded && height > folded + 120
-    content
-      .fixedSize(horizontal: false, vertical: true)
-      .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
-      .frame(maxHeight: folds ? folded : nil, alignment: .top)
-      .clipped()
-      .overlay(alignment: .bottom) {
-        if folds {
-          ZStack(alignment: .bottom) {
-            LinearGradient(colors: [background.opacity(0), background], startPoint: .top, endPoint: .bottom)
-              .frame(height: 140).allowsHitTesting(false)
-            Button { withAnimation(.easeOut(duration: 0.2)) { expanded = true } } label: {
-              Label { Text("Read more") } icon: { DesignIcon("arrow-down", size: 16) }
-                .bqFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(BQ.fg)
-                .padding(.horizontal, 18).frame(minHeight: 44)
-                .background(BQ.surface, in: Capsule())
-                .overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
-            }
-            .buttonStyle(.plain)
-            .padding(.bottom, 6)
+    let long = height > folded + 40
+    VStack(spacing: 0) {
+      content
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
+        .frame(maxHeight: long && !expanded ? folded : nil, alignment: .top)
+        .clipped()
+        .overlay(alignment: .bottom) {
+          if long, !expanded {
+            LinearGradient(colors: [BQ.page.opacity(0), BQ.page], startPoint: .top, endPoint: .bottom).frame(height: 56).allowsHitTesting(false)
           }
         }
+      if long {
+        Button { withAnimation(.easeOut(duration: 0.2)) { expanded.toggle() } } label: {
+          Label { expanded ? Text("Show less") : Text("Read more") } icon: { DesignIcon(expanded ? "arrow-up" : "arrow-down", size: 15) }
+            .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+            .padding(.horizontal, 16).frame(minHeight: 40)
+            .background(BQ.surface, in: Capsule())
+            .overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(expanded ? String(localized: "Expanded") : String(localized: "Collapsed"))
+        .padding(.top, expanded ? 10 : -20)
       }
+    }
+    .frame(maxWidth: .infinity)
   }
 }
 
@@ -1188,455 +1207,6 @@ struct CommentCard<Footer: View>: View {
     .padding(12).frame(maxWidth: .infinity, alignment: .leading)
     .background(BQ.page, in: RoundedRectangle(cornerRadius: 14))
     .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
-  }
-}
-
-/// The host's timeline: events as a line of icons, comments as small cards.
-struct PullRequestTimeline: View {
-  let events: [ReadPREvent]
-  let base: String
-  let request: PullRequestSummary
-  /// Every file the conversation names, so a short file name gains its folder when two share it.
-  var paths: [String] = []
-  /// Opens a review comment's file at its line.
-  var openThread: ((ReadPRThread) -> Void)?
-  /// Reviews opened or folded away from how they start.
-  @State private var toggled: Set<Int64> = []
-
-  var body: some View {
-    // A review's line comments sit under it when it is on this page, as GitHub's "X reviewed · N comments" does.
-    let reviews = Set(events.filter(Self.isReview).compactMap(\.review))
-    let rows = Self.grouped(events).filter { !($0.event.event == "review_comment" && $0.event.review.map(reviews.contains) == true) }
-    VStack(alignment: .leading, spacing: 0) {
-      ForEach(rows, id: \.event.id) { event, reviewers in
-        HStack(alignment: .top, spacing: 12) {
-          if Self.isReview(event) {
-            reviewRow(event, comments: events.filter { $0.event == "review_comment" && $0.review == event.review })
-          } else if event.event == "review_comment" {
-            ReviewCommentEntry(event: event, request: request, time: time(event), paths: paths, openThread: openThread)
-          } else if let comment = Self.comment(event) {
-            CommentCard(repository: request.repository, author: event.actor ?? "?", time: time(event), badge: Self.association(event.association), text: comment) {
-              if let subject = event.subject {
-                ReactionRow(subject: subject, reactions: event.reactions ?? [], request: request)
-              }
-            }
-          } else {
-            eventLine(event, look: look(event, reviewers: reviewers))
-          }
-        }
-        .padding(.vertical, 8)
-        .background(alignment: .leading) { Rectangle().fill(BQ.sep).frame(width: 1.5).padding(.leading, 13.25) }
-        .accessibilityElement(children: .contain)
-      }
-    }
-  }
-
-  /// A review: who approved, asked for changes or commented, what they wrote with it, then its line comments.
-  private func reviewRow(_ event: ReadPREvent, comments: [ReadPREvent]) -> some View {
-    var line = look(event, reviewers: [])
-    if !comments.isEmpty {
-      line.text += comments.count == 1 ? String(localized: " · 1 comment") : String(localized: " · \(comments.count) comments")
-    }
-    let written = event.body.trimmingCharacters(in: .whitespacesAndNewlines)
-    let more = !written.isEmpty || !comments.isEmpty
-    // A big review starts folded to its line, as GitHub keeps one behind "N comments"; a tap on the line opens or folds any.
-    let large = comments.count > 2 || written.count > 500
-    let shown = more && large == toggled.contains(event.id)
-    return VStack(alignment: .leading, spacing: 8) {
-      Button {
-        if toggled.contains(event.id) {
-          toggled.remove(event.id)
-        } else {
-          toggled.insert(event.id)
-        }
-      } label: {
-        HStack(alignment: .top, spacing: 12) {
-          eventLine(event, look: line)
-          if more {
-            DesignIcon("chevron-right", size: 15).foregroundStyle(BQ.fg3).rotationEffect(.degrees(shown ? 90 : 0)).padding(.top, 6)
-          }
-        }
-        .contentShape(Rectangle())
-      }
-      .buttonStyle(.plain).disabled(!more)
-      .accessibilityValue(more ? (shown ? String(localized: "Expanded") : String(localized: "Collapsed")) : "")
-      if shown {
-        // Full width, as every other comment card sits over the rail.
-        VStack(alignment: .leading, spacing: 8) {
-          if !event.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            CommentCard(repository: request.repository, author: event.actor ?? "?", time: time(event), badge: Self.association(event.association),
-                        text: event.body)
-            {
-              if let subject = event.subject {
-                ReactionRow(subject: subject, reactions: event.reactions ?? [], request: request)
-              }
-            }
-          }
-          ForEach(comments, id: \.id) { comment in
-            ReviewCommentEntry(event: comment, request: request, time: time(comment), paths: paths, openThread: openThread)
-          }
-        }
-      }
-    }
-  }
-
-  /// An event as one line beside its icon: who did what, and when.
-  @ViewBuilder private func eventLine(_ event: ReadPREvent, look: (icon: String, color: Color, text: String)) -> some View {
-    // A merge is filled in, as on GitHub; other events sit on the page's own color over the line.
-    let merged = event.event == "merged"
-    DesignIcon(look.icon, size: 16).foregroundStyle(merged ? .white : look.color)
-      .frame(width: 28, height: 28).background(merged ? BQ.color(0x8250DF, 0x8957E5) : BQ.canvas, in: Circle())
-    HStack(alignment: .top, spacing: 8) {
-      if let actor = event.actor {
-        Avatar(repository: request.repository, login: actor, size: 22).padding(.top, 2)
-      }
-      (Text(event.actor ?? "").fontWeight(.semibold).foregroundColor(BQ.fg) + Text(" \(look.text) · \(time(event))"))
-        .bqFont(15, 21, relativeTo: .subheadline).foregroundStyle(BQ.fg2).padding(.top, 3)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-    .accessibilityElement(children: .combine)
-  }
-
-  /// A review's own entry, which its line comments point back to.
-  static func isReview(_ event: ReadPREvent) -> Bool {
-    event.review != nil && event.review == event.subject
-  }
-
-  static func comment(_ event: ReadPREvent) -> String? {
-    if event.event == "review_comment" {
-      return event.thread?.comments.first?.body
-    }
-    return ["commented"].contains(event.event) && !event.body.isEmpty ? event.body : nil
-  }
-}
-
-/// A line comment in the conversation: its file and line, which open the diff there, then its replies. A resolved one folds to
-/// a line until tapped.
-private struct ReviewCommentEntry: View {
-  @Environment(AppStore.self) private var store
-  @Environment(CompanionSyncService.self) private var sync
-  @Environment(Overlays.self) private var overlays
-  let event: ReadPREvent
-  let request: PullRequestSummary
-  let time: String
-  let paths: [String]
-  let openThread: ((ReadPRThread) -> Void)?
-  @State private var unfolded = false
-  /// What a tap just made it, until the conversation is read again.
-  @State private var resolvedNow: Bool?
-  @State private var sending = false
-
-  var body: some View {
-    let thread = event.thread
-    let resolved = resolvedNow ?? thread?.resolved ?? false
-    let place = thread.map { thread in
-      // An outdated one has no line now, so it names the line it was written on, as its hunk's numbers do.
-      let line = thread.line ?? thread.originalLine
-      return (short: PullRequestScreen.place(thread.path, line: line, among: paths), full: line.map { "\(thread.path):\($0)" } ?? thread.path)
-    }
-    Group {
-      if resolved, !unfolded {
-        fold(place ?? (short: "", full: ""))
-      } else {
-        card(thread, place: place, resolved: resolved)
-      }
-    }
-    .onChange(of: thread?.resolved) { resolvedNow = nil }
-  }
-
-  private func fold(_ place: (short: String, full: String)) -> some View {
-    Button { unfolded = true } label: {
-      HStack(spacing: 8) {
-        DesignIcon("circle-check", size: 15).foregroundStyle(BQ.ok)
-        Text(verbatim: String(localized: "Resolved · \(place.short)")).foregroundStyle(BQ.fg2).lineLimit(1).truncationMode(.middle)
-        Spacer(minLength: 0)
-        DesignIcon("chevron-down", size: 15).foregroundStyle(BQ.fg3)
-      }
-      .bqFont(14, 19, relativeTo: .subheadline)
-      .padding(.horizontal, 12).frame(minHeight: 40)
-      // Filled like the comment cards, so the timeline's rail passes behind it.
-      .background(BQ.page, in: RoundedRectangle(cornerRadius: 12))
-      .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(BQ.line, lineWidth: 1) }
-      .contentShape(Rectangle())
-    }
-    .buttonStyle(.plain)
-    // The short name shows; VoiceOver reads the full path, as the comment's header does.
-    .accessibilityLabel(String(localized: "Resolved · \(place.full)"))
-    .accessibilityHint("Shows the resolved comment")
-  }
-
-  private func card(_ thread: ReadPRThread?, place: (short: String, full: String)?, resolved: Bool) -> some View {
-    CommentCard(repository: request.repository, author: event.actor ?? "?", time: time, path: place,
-                openPath: thread.flatMap { thread in openThread.map { open in { open(thread) } } }, outdated: thread?.outdated == true,
-                hunk: thread?.hunk.map { PatchView.tail($0) } ?? [], text: thread?.comments.first?.body ?? event.body)
-    {
-      // A thread's replies, as GitLab and GitHub threads carry them.
-      if let replies = thread?.comments.dropFirst(), !replies.isEmpty {
-        VStack(alignment: .leading, spacing: 8) {
-          ForEach(Array(replies.enumerated()), id: \.offset) { _, reply in
-            VStack(alignment: .leading, spacing: 4) {
-              HStack(spacing: 6) {
-                Avatar(repository: request.repository, login: reply.actor, size: 20)
-                Text(reply.actor).bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.fg)
-              }
-              MarkdownView(text: reply.body, size: 15, repository: request.repository).textSelection(.enabled)
-            }
-          }
-        }
-        .padding(.top, 4)
-        .overlay(alignment: .top) { Rectangle().fill(BQ.sep).frame(height: 0.5).offset(y: -4) }
-      }
-      if let subject = event.subject {
-        ReactionRow(subject: subject, reactions: event.reactions ?? [], request: request)
-      }
-      if let id = thread?.id, thread?.canResolve == true {
-        resolveButton(id, resolved: resolved)
-      }
-    }
-  }
-
-  /// GitHub's Resolve conversation, or Unresolve once resolved; it acts on the tap with this iPhone's sign-in, and a resolved
-  /// thread folds.
-  private func resolveButton(_ id: String, resolved: Bool) -> some View {
-    Button {
-      sending = true
-      Task {
-        if await PullRequestScreen.resolve(id, resolved: !resolved, request: request, sync: sync, store: store, overlays: overlays) {
-          resolvedNow = !resolved
-          unfolded = false
-        }
-        sending = false
-      }
-    } label: {
-      HStack(spacing: 6) {
-        if sending {
-          Spinner(size: 14)
-        } else {
-          DesignIcon(resolved ? "circle-dot" : "circle-check", size: 15)
-        }
-        resolved ? Text("Unresolve") : Text("Resolve conversation")
-      }
-      .bqFont(14, 19, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg)
-      .padding(.horizontal, 12).frame(minHeight: 36).background(BQ.pill, in: Capsule())
-    }
-    .buttonStyle(.plain).disabled(sending)
-  }
-}
-
-extension PullRequestTimeline {
-  /// GitHub's author association in words; none for someone outside the repository.
-  static func association(_ value: String?) -> String? {
-    switch value {
-    case "OWNER": String(localized: "Owner")
-    case "MEMBER": String(localized: "Member")
-    case "COLLABORATOR": String(localized: "Collaborator")
-    case "CONTRIBUTOR": String(localized: "Contributor")
-    case "FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER": String(localized: "First-time contributor")
-    default: nil
-    }
-  }
-
-  /// Back-to-back review requests by one person within five minutes read as one line naming everyone asked, as on the host.
-  static func grouped(_ events: [ReadPREvent]) -> [(event: ReadPREvent, reviewers: [String])] {
-    var rows: [(event: ReadPREvent, reviewers: [String])] = []
-    var previous: ReadPREvent?
-    for event in events {
-      defer { previous = event }
-      let asked = event.event == "review_requested" && !event.body.isEmpty ? [event.body] : []
-      if event.event == "review_requested", let previous, previous.event == event.event, previous.actor == event.actor,
-         let then = previous.at, let now = event.at, (0 ... 300_000).contains(now - then), !rows.isEmpty
-      {
-        rows[rows.count - 1].reviewers += asked
-      } else {
-        rows.append((event, asked))
-      }
-    }
-    return rows
-  }
-
-  /// "requested a review from alex, kim and 2 other reviewers".
-  static func requested(_ reviewers: [String]) -> String {
-    let names = Array(Set(reviewers)).sorted { $0.localizedCompare($1) == .orderedAscending }
-    guard !names.isEmpty else { return String(localized: "requested a review") }
-    let others = names.count - 3
-    let shown = others > 0 ? Array(names.prefix(3)) + [others == 1 ? String(localized: "1 other reviewer") : String(localized: "\(others) other reviewers")] : names
-    return String(localized: "requested a review from \(ListFormatter.localizedString(byJoining: shown))")
-  }
-
-  private func time(_ event: ReadPREvent) -> String {
-    event.at.map { Feed.age(Date(milliseconds: $0)) } ?? ""
-  }
-
-  private func look(_ event: ReadPREvent, reviewers: [String]) -> (icon: String, color: Color, text: String) {
-    switch event.event {
-    case "committed":
-      let count = Int(event.body) ?? 1
-      return ("git-commit-horizontal", BQ.fg2, count == 1 ? String(localized: "added 1 commit") : String(localized: "added \(count) commits"))
-    case "approved": return ("circle-check", BQ.ok, String(localized: "approved"))
-    case "changes_requested": return ("file-diff", BQ.bad, String(localized: "requested changes"))
-    case "review_requested": return ("eye", BQ.fg2, Self.requested(reviewers))
-    case "merged": return ("git-merge", BQ.merged, String(localized: "merged into \(base)"))
-    case "closed": return ("git-pull-request-closed", BQ.bad, String(localized: "closed this"))
-    case "reopened": return ("git-pull-request", BQ.ok, String(localized: "reopened this"))
-    case "commented": return ("message-square", BQ.fg2, String(localized: "reviewed"))
-    default: return ("message-square", BQ.fg2, event.body.isEmpty ? String(localized: "updated this") : event.body)
-    }
-  }
-}
-
-/// GitHub's reactions under a comment: a chip per emoji with its count, yours tinted, and a button for a new one. A tap adds
-/// or takes back yours with this iPhone's sign-in; the chip changes at once and changes back if GitHub refuses.
-struct ReactionRow: View {
-  @Environment(AppStore.self) private var store
-  @Environment(CompanionSyncService.self) private var sync
-  @Environment(Overlays.self) private var overlays
-  let subject: String
-  let reactions: [HostingReaction]
-  let request: PullRequestSummary
-  @State private var shown: [HostingReaction]?
-  @State private var picking = false
-
-  static let emoji = ["THUMBS_UP": "👍", "THUMBS_DOWN": "👎", "LAUGH": "😄", "HOORAY": "🎉", "CONFUSED": "😕", "HEART": "❤️", "ROCKET": "🚀", "EYES": "👀"]
-
-  var body: some View {
-    FlowRow(spacing: 6, lineSpacing: 6) {
-      Button { picking = true } label: {
-        DesignIcon("smile-plus", size: 17).foregroundStyle(BQ.fg2).frame(width: 38, height: 30).background(BQ.pill, in: Capsule())
-      }
-      .buttonStyle(.plain)
-      .accessibilityLabel("Add a reaction")
-      .popover(isPresented: $picking) {
-        HStack(spacing: 2) {
-          ForEach(GitHubClient.reactionNames, id: \.self) { name in
-            Button { picking = false; toggle(name) } label: { Text(Self.emoji[name] ?? "").font(.system(size: 26)).frame(width: 40, height: 44) }
-              .buttonStyle(.plain)
-          }
-        }
-        .padding(.horizontal, 8)
-        .presentationCompactAdaptation(.popover)
-      }
-      ForEach(shown ?? reactions, id: \.content) { reaction in
-        Button { toggle(reaction.content) } label: {
-          HStack(spacing: 4) {
-            Text(Self.emoji[reaction.content] ?? "")
-            Text(verbatim: "\(reaction.count)").monospacedDigit().foregroundStyle(reaction.mine ? BQ.brandText : BQ.fg2)
-          }
-          .bqFont(14, 19, relativeTo: .subheadline).padding(.horizontal, 10).frame(minHeight: 30)
-          .background(reaction.mine ? BQ.brandTint : BQ.pill, in: Capsule())
-          .overlay { Capsule().strokeBorder(reaction.mine ? BQ.brandText : .clear, lineWidth: 1) }
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(Self.emoji[reaction.content] ?? "") \(reaction.count)\(reaction.mine ? ", yours" : "")")
-      }
-    }
-  }
-
-  private func toggle(_ content: String) {
-    if store.isPreview {
-      overlays.show(toast: String(localized: "Sample data · nothing was sent"))
-      return
-    }
-    let before = shown
-    var list = shown ?? reactions
-    let add = list.first { $0.content == content }?.mine != true
-    if let index = list.firstIndex(where: { $0.content == content }) {
-      let count = list[index].count + (add ? 1 : -1)
-      if count > 0 {
-        list[index] = HostingReaction(content: content, count: count, mine: add)
-      } else {
-        list.remove(at: index)
-      }
-    } else {
-      list.append(HostingReaction(content: content, count: 1, mine: true))
-    }
-    shown = list.sorted { (GitHubClient.reactionNames.firstIndex(of: $0.content) ?? 8) < (GitHubClient.reactionNames.firstIndex(of: $1.content) ?? 8) }
-    Task {
-      if let failure = await sync.react(subject, content: content, add: add, workspaceID: request.workspaceID, macID: request.macID) {
-        shown = before
-        overlays.show(toast: failure)
-      }
-    }
-  }
-}
-
-/// The private review on the Mac: running, waiting to be delivered, or its findings for the version it read.
-struct PrivateReviewCard: View {
-  @Environment(CompanionSyncService.self) private var sync
-  let request: PullRequestSummary
-  let head: String
-  let read: ReadData?
-  let mac: MacBadge
-  /// The changed files, so a finding's short file name gains its folder when two share it.
-  var paths: [String] = []
-
-  var body: some View {
-    let review: ReadPRReview? = if case let .pullRequestReview(value) = read {
-      value
-    } else {
-      nil
-    }
-    let pending = sync.outbox.visibleEntries.filter { entry in
-      guard entry.request.destinationMacID == request.macID, case let .startReview(target, _) = entry.request.operation else { return false }
-      return target.number == Int64(request.number) && ![.accepted, .completed].contains(entry.state())
-    }.last
-    if review?.review != nil || pending != nil {
-      VStack(alignment: .leading, spacing: 10) {
-        HStack(spacing: 8) {
-          DesignIcon("sparkles", size: 17).foregroundStyle(BQ.brandText)
-          Text("Private review").bqFont(17, 22, weight: .semibold, relativeTo: .headline).frame(maxWidth: .infinity, alignment: .leading)
-          if let review, review.review?.active == false {
-            Text(review.listed.count == 1 ? String(localized: "1 finding") : String(localized: "\(review.listed.count) findings"))
-              .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
-          }
-        }
-        if let summary = review?.review, !summary.active {
-          let findings = review?.listed ?? []
-          let named = paths + findings.compactMap(\.path)
-          ForEach(findings, id: \.id) { finding in
-            VStack(alignment: .leading, spacing: 5) {
-              HStack(spacing: 8) {
-                let severity = (finding.severity ?? "Low").capitalized
-                Text(severity).bqFont(12, 16, weight: .bold, relativeTo: .caption)
-                  .foregroundStyle(severity == "Low" ? BQ.fg2 : severity == "High" ? BQ.bad : BQ.warn)
-                  .padding(.horizontal, 8).padding(.vertical, 1)
-                  .background(severity == "Low" ? BQ.pill : severity == "High" ? BQ.badTint : BQ.warnTint, in: Capsule())
-                Text(finding.title).bqFont(15, 20, weight: .medium, relativeTo: .subheadline)
-              }
-              if let path = finding.path {
-                Text(PullRequestScreen.place(path, line: finding.startLine, among: named)).bqFont(12.5, 17, mono: true, relativeTo: .caption).foregroundStyle(BQ.fg2)
-                  .accessibilityLabel(finding.startLine.map { "\(path):\($0)" } ?? path)
-              }
-              if let code = finding.code {
-                // The drawn code box: one line of the code it is about, wrapping rather than scrolling.
-                Text(verbatim: code).bqFont(12.5, 17, mono: true, relativeTo: .caption).foregroundStyle(BQ.fg)
-                  .padding(.horizontal, 8).padding(.vertical, 5).frame(maxWidth: .infinity, alignment: .leading)
-                  .background(BQ.page, in: RoundedRectangle(cornerRadius: 6))
-                  .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(BQ.line, lineWidth: 1) }
-              }
-              if !finding.body.isEmpty {
-                Text(finding.body).bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(2)
-              }
-            }
-            .padding(.horizontal, 12).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
-            .background(BQ.raised, in: RoundedRectangle(cornerRadius: 12))
-          }
-          let observed = summary.observedHead.map { String($0.prefix(7)) } ?? ""
-          Text(summary.observedHead == head ? String(localized: "Reviewed \(observed)") : String(localized: "Reviewed \(observed) · newer commit not covered"))
-            .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
-        } else if review?.review?.active == true {
-          HStack(spacing: 8) {
-            Spinner(size: 16).foregroundStyle(BQ.info)
-            Text("Reviewing on \(mac.name)")
-          }
-          .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
-        } else if let pending {
-          HStack { Delivery.of(pending, mac: mac).chip; Spacer() }
-        }
-      }
-      .foregroundStyle(BQ.fg)
-      .padding(14)
-      .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(BQ.line, lineWidth: 1) }
-    }
   }
 }
 

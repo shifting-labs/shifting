@@ -254,7 +254,7 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     let window = UIWindow(windowScene: scene)
     let controller = UIHostingController(rootView: NavigationStack {
       RequestsPage()
-    }.environment(store).environment(sync).environment(Overlays()).environment(Shell()).environment(\.dynamicTypeSize, largeText ? .accessibility3 : .large))
+    }.environment(store).environment(sync).environment(Overlays()).environment(Shell()).environment(Talk()).environment(\.dynamicTypeSize, largeText ? .accessibility3 : .large))
     window.overrideUserInterfaceStyle = largeText ? .dark : .light
     window.rootViewController = controller
     window.windowLevel = .alert + 1
@@ -309,7 +309,7 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     let window = UIWindow(windowScene: scene)
     let controller = UIHostingController(rootView: NavigationStack {
       PullRequestScreen(request: fixture.request())
-    }.environment(store).environment(sync).environment(Overlays()).environment(Shell()).environment(\.scenePhase, .active).environment(\.dynamicTypeSize, largeText ? .accessibility3 : .large))
+    }.environment(store).environment(sync).environment(Overlays()).environment(Shell()).environment(Talk()).environment(\.scenePhase, .active).environment(\.dynamicTypeSize, largeText ? .accessibility3 : .large))
     window.overrideUserInterfaceStyle = style
     window.rootViewController = controller
     window.windowLevel = .alert + 1

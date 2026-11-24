@@ -203,6 +203,9 @@ struct HostingPullRequestFacts: Codable, Equatable, Sendable {
   var milestone: String?
   /// The issues it closes, on GitHub.
   var linked: [HostingLink]?
+  /// When it was opened, and GitHub's word for its author's place in the repository, such as MEMBER.
+  var openedAt: Date?
+  var association: String?
 
   enum Merge: String, Codable, Sendable { case now, queue, automatic }
 }
@@ -246,6 +249,8 @@ struct HostingEvent: Equatable, Sendable {
   var review: String?
   /// GitHub's word for the author's place in the repository, such as MEMBER or CONTRIBUTOR.
   var association: String?
+  /// Written by an app's account, which GitHub marks "bot".
+  var bot = false
 }
 
 /// One emoji's reactions: `content` is GitHub's name, such as `THUMBS_UP`.
@@ -269,6 +274,8 @@ struct HostingFile: Equatable, Sendable {
   let deletions: Int
   /// Absent when the host leaves a large or binary file's diff out.
   let patch: String?
+  /// Whether this sign-in marked it viewed, on GitHub.
+  var viewed: Bool?
 }
 
 /// One pull-request commit, as the private review's range picker lists it.
@@ -351,6 +358,12 @@ protocol HostingClient: Sendable {
   func setIssue(repository: String, number: Int, close: HostingIssueClose?) async throws
   /// Adds or removes this sign-in's reaction on a comment's `subject`. Throws only `HostingWriteError`.
   func react(subject: String, content: String, add: Bool) async throws
+  /// Replies in a review thread, named by the host's id for it. Throws only `HostingWriteError`.
+  func reply(repository: String, thread: String, body: String) async throws
+  /// A file's text at a commit, as a permalink to its lines names it.
+  func file(repository: String, path: String, ref: String) async throws -> String
+  /// Marks a changed file viewed by this sign-in, or not. Throws only `HostingWriteError`.
+  func setViewed(repository: String, number: Int, path: String, viewed: Bool) async throws
   /// One page of a pull request list, newest update first; `after` is the previous page's `next`.
   func searchPullRequests(_ search: HostingPullRequestSearch, after: String?) async throws -> HostingSearchPage
   /// One page of an issue list, newest update first.
@@ -362,6 +375,18 @@ protocol HostingClient: Sendable {
 extension HostingClient {
   func pullRequestHead(repository: String, number: Int) async throws -> String {
     try await pullRequest(repository: repository, number: number).pullRequest.headSHA
+  }
+
+  func reply(repository _: String, thread _: String, body _: String) async throws {
+    throw HostingWriteError.refused(String(localized: "Replies from this iPhone work on GitHub only."))
+  }
+
+  func file(repository _: String, path _: String, ref _: String) async throws -> String {
+    throw HostingClientError.unavailable
+  }
+
+  func setViewed(repository _: String, number _: Int, path _: String, viewed _: Bool) async throws {
+    throw HostingWriteError.refused(String(localized: "Viewed works on GitHub only."))
   }
 }
 
