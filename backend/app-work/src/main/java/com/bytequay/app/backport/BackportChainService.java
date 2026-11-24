@@ -129,26 +129,26 @@ public class BackportChainService
             CherryPickExecutionService executions, CherryPickExecutionStore executionStore, WorkspacePullRequestService delivery,
             CiAutofixStore ciStore, CiAutofixService ci, Clock clock, GitCommandRunner git, BackportDrafts drafts, PullRequestStore pullRequests)
     {
-        this.chains = chains;
-        this.workspaces = workspaces;
-        this.tasks = tasks;
-        this.turns = turns;
-        this.related = related;
-        this.relationships = relationships;
-        this.repositories = repositories;
-        this.remotes = remotes;
-        this.models = models;
+        this.chains = requireNonNull(chains, "chains is null");
+        this.workspaces = requireNonNull(workspaces, "workspaces is null");
+        this.tasks = requireNonNull(tasks, "tasks is null");
+        this.turns = requireNonNull(turns, "turns is null");
+        this.related = requireNonNull(related, "related is null");
+        this.relationships = requireNonNull(relationships, "relationships is null");
+        this.repositories = requireNonNull(repositories, "repositories is null");
+        this.remotes = requireNonNull(remotes, "remotes is null");
+        this.models = requireNonNull(models, "models is null");
         this.integrations = requireNonNull(integrations, "integrations is null");
         this.hosting = requireNonNull(hosting, "hosting is null");
-        this.landed = landed;
-        this.previews = previews;
-        this.executions = executions;
-        this.executionStore = executionStore;
-        this.delivery = delivery;
-        this.ciStore = ciStore;
-        this.ci = ci;
-        this.clock = clock;
-        this.git = git;
+        this.landed = requireNonNull(landed, "landed is null");
+        this.previews = requireNonNull(previews, "previews is null");
+        this.executions = requireNonNull(executions, "executions is null");
+        this.executionStore = requireNonNull(executionStore, "executionStore is null");
+        this.delivery = requireNonNull(delivery, "delivery is null");
+        this.ciStore = requireNonNull(ciStore, "ciStore is null");
+        this.ci = requireNonNull(ci, "ci is null");
+        this.clock = requireNonNull(clock, "clock is null");
+        this.git = requireNonNull(git, "git is null");
         this.drafts = requireNonNull(drafts, "drafts is null");
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
     }
