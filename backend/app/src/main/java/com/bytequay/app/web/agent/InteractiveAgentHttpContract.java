@@ -44,6 +44,7 @@ import com.google.common.collect.ImmutableList;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalLong;
 
 import static com.bytequay.core.domain.Checks.checkOptionalText;
 import static com.bytequay.core.domain.Checks.checkText;
@@ -425,7 +426,7 @@ final class InteractiveAgentHttpContract
     record DevelopmentOrigin(String kind, String parentUserTurnId) {}
 
     /** Input for the running turn, or for the queue behind it; the version is the one the caller saw. */
-    record InputRequest(String message, List<String> attachments, Long expectedVersion, Optional<DevelopmentAutomationDto> developmentAutomation)
+    record InputRequest(String message, List<String> attachments, OptionalLong expectedVersion, Optional<DevelopmentAutomationDto> developmentAutomation)
     {
         InputRequest
         {

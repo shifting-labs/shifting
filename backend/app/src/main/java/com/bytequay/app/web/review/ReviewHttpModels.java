@@ -42,6 +42,8 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
 
+import static com.bytequay.core.domain.Checks.checkText;
+import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
@@ -292,7 +294,15 @@ final class ReviewHttpModels
             Instant createdAt,
             Optional<String> developerTaskId) {}
 
-    record ConfigureRequest(Long expectedVersion, String laneId, String model, Optional<String> effort, Optional<String> serviceTier) {}
+    record ConfigureRequest(Long expectedVersion, String laneId, String model, Optional<String> effort, Optional<String> serviceTier)
+    {
+        ConfigureRequest
+        {
+            checkText(laneId, "laneId");
+            checkText(model, "model");
+            checkArgument(expectedVersion != null, "expectedVersion is required");
+        }
+    }
 
     record PullRequestResponse(String title, String state, boolean draft, String htmlUrl) {}
 
@@ -333,7 +343,15 @@ final class ReviewHttpModels
     record PublishResponse(DraftResponse draft, List<String> publishedItemIds, Optional<String> uncertainReason) {}
 
     /** A review start; {@code commits} are the consecutive commits, oldest first, its first run covers, and absent or empty means the whole pull request. */
-    record StartRequest(String workspaceId, String repo, Integer number, Optional<List<String>> commits, Optional<ConfigurationRequest> configuration) {}
+    record StartRequest(String workspaceId, String repo, Integer number, Optional<List<String>> commits, Optional<ConfigurationRequest> configuration)
+    {
+        StartRequest
+        {
+            checkText(workspaceId, "workspaceId");
+            checkText(repo, "repo");
+            checkArgument(number != null, "number is required");
+        }
+    }
 
     record ConfigurationRequest(String laneId, String model, Optional<String> effort, Optional<String> serviceTier)
     {
@@ -345,36 +363,76 @@ final class ReviewHttpModels
 
     record StopRuntimeRequest(String generation) {}
 
-    record RefreshExplanationRequest(String runId, Integer expectedRevision) {}
+    record RefreshExplanationRequest(String runId, Integer expectedRevision)
+    {
+        RefreshExplanationRequest
+        {
+            checkText(runId, "runId");
+            checkArgument(expectedRevision != null, "expectedRevision is required");
+        }
+    }
 
     /** A private question on the summary or one finding, with the revision the user was looking at. */
-    record AskRequest(Optional<String> findingId, Optional<String> cardId, Integer targetRevision, String message) {}
+    record AskRequest(Optional<String> findingId, Optional<String> cardId, Integer targetRevision, String message)
+    {
+        AskRequest
+        {
+            checkText(message, "message");
+            checkArgument(targetRevision != null, "targetRevision is required");
+        }
+    }
 
     /** A free-form message to the review agent: TURN starts one, STEER joins the running one, QUEUE runs next. */
     /**
      * @param turnId the running turn a STEER is for, as the user saw it
      */
-    record MessageRequest(String message, String delivery, String turnId) {}
+    record MessageRequest(String message, Optional<String> delivery, String turnId) {}
 
     /**
      * @param remember also save the reason as the user's rule for the finding's file
      */
-    record ResolveFindingRequest(Long expectedVersion, Optional<String> reason, Optional<Boolean> remember) {}
+    record ResolveFindingRequest(Long expectedVersion, Optional<String> reason, Optional<Boolean> remember)
+    {
+        ResolveFindingRequest
+        {
+            checkArgument(expectedVersion != null, "expectedVersion is required");
+        }
+    }
 
     record DraftItemRequest(
-            Long expectedVersion,
+            Optional<Long> expectedVersion,
             String path,
             Optional<String> side,
-            Integer line,
+            Optional<Integer> line,
             OptionalInt startLine,
             String body,
             Optional<Boolean> included,
             Optional<String> commitId,
             OptionalLong replyToCommentId) {}
 
-    record PromoteFindingRequest(Long expectedVersion, String reviewId, String findingId) {}
+    record PromoteFindingRequest(Long expectedVersion, String reviewId, String findingId)
+    {
+        PromoteFindingRequest
+        {
+            checkText(reviewId, "reviewId");
+            checkText(findingId, "findingId");
+            checkArgument(expectedVersion != null, "expectedVersion is required");
+        }
+    }
 
-    record DraftReviewRequest(Long expectedVersion, String body, Optional<String> event) {}
+    record DraftReviewRequest(Long expectedVersion, String body, Optional<String> event)
+    {
+        DraftReviewRequest
+        {
+            checkArgument(expectedVersion != null, "expectedVersion is required");
+        }
+    }
 
-    record DraftSubmitRequest(Long expectedVersion, String body, Optional<String> event, String headSha) {}
+    record DraftSubmitRequest(Long expectedVersion, String body, Optional<String> event, String headSha)
+    {
+        DraftSubmitRequest
+        {
+            checkArgument(expectedVersion != null, "expectedVersion is required");
+        }
+    }
 }

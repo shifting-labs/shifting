@@ -550,8 +550,8 @@ public class AgentController
             @RequestBody InteractiveAgentHttpContract.InputRequest request)
     {
         checkText(idempotencyKey, "Idempotency-Key");
-        checkArgument(request.expectedVersion() != null, "expectedVersion is null");
-        checkArgument(request.expectedVersion() >= 0, "expectedVersion is negative");
+        checkArgument(request.expectedVersion().isPresent(), "expectedVersion is null");
+        checkArgument(request.expectedVersion().getAsLong() >= 0, "expectedVersion is negative");
         TaskId id = TaskId.valueOf(taskId);
         sendTiming.debug("send-timing phase=turn.request.begin epochMs={} taskId={} turnId=-", System.currentTimeMillis(), id);
         checkArgument(taskService.get(id).interactive(), "Workflow-owned tasks cannot accept interactive input");
@@ -561,7 +561,7 @@ public class AgentController
         List<AgentAttachment> attachments = replay || request.attachments().isEmpty() ? ImmutableList.of() : attachments(taskService.get(id), request.attachments());
         AgentTurn turn = turnService.start(new StartAgentTurnCommand(
                 id,
-                request.expectedVersion(),
+                request.expectedVersion().getAsLong(),
                 request.message(),
                 attachments,
                 idempotencyKey).withDevelopmentAutomation(replay ? Optional.empty() : submissionAutomation(taskService.get(id), request.developmentAutomation())));
@@ -647,15 +647,15 @@ public class AgentController
             @RequestBody InteractiveAgentHttpContract.InputRequest request)
     {
         checkText(idempotencyKey, "Idempotency-Key");
-        checkArgument(request.expectedVersion() != null, "expectedVersion is null");
-        checkArgument(request.expectedVersion() >= 0, "expectedVersion is negative");
+        checkArgument(request.expectedVersion().isPresent(), "expectedVersion is null");
+        checkArgument(request.expectedVersion().getAsLong() >= 0, "expectedVersion is negative");
         TaskId id = TaskId.valueOf(taskId);
         AgentTask task = taskService.getInteractive(workspaceId, id);
         boolean replay = turnService.findQueuedByIdempotencyKey(id, idempotencyKey).isPresent();
         List<AgentAttachment> attachments = replay ? ImmutableList.of() : attachments(task, request.attachments());
         QueuedAgentInput queued = turnService.enqueue(new QueueAgentInputCommand(
                 id,
-                request.expectedVersion(),
+                request.expectedVersion().getAsLong(),
                 request.message(),
                 attachments,
                 idempotencyKey,
@@ -791,11 +791,11 @@ public class AgentController
     public AgentHttpModels.CompletionResponse completeTask(
             @PathVariable String taskId,
             @RequestParam String workspaceId,
-            @RequestBody(required = false) CompleteTaskRequest request)
+            @RequestBody Optional<CompleteTaskRequest> request)
     {
         TaskId id = TaskId.valueOf(taskId);
         taskService.getInteractive(workspaceId, id);
-        var completion = completionService.complete(new CompleteAgentTaskCommand(id, request == null ? Optional.empty() : Optional.ofNullable(request.notes())));
+        var completion = completionService.complete(new CompleteAgentTaskCommand(id, request.flatMap(CompleteTaskRequest::notes)));
         try {
             completionService.cleanupWorktree(id);
         }
@@ -897,7 +897,7 @@ public class AgentController
                 .collect(toImmutableList());
     }
 
-    public record CompleteTaskRequest(String notes) {}
+    public record CompleteTaskRequest(Optional<String> notes) {}
 
     public record MarkTaskFailedRequest(String reason) {}
 

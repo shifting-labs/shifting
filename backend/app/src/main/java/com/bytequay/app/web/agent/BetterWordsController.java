@@ -37,10 +37,10 @@ public class BetterWordsController
     @PostMapping("/better-words")
     public BetterWordsResponse improve(@RequestBody BetterWordsRequest request)
     {
-        return new BetterWordsResponse(betterWords.improve(request.text(), request.repository(), Optional.ofNullable(request.workspaceId()).filter(value -> !value.isBlank())));
+        return new BetterWordsResponse(betterWords.improve(request.text(), request.repository(), request.workspaceId().filter(value -> !value.isBlank())));
     }
 
-    public record BetterWordsRequest(String text, String repository, String workspaceId) {}
+    public record BetterWordsRequest(String text, String repository, Optional<String> workspaceId) {}
 
     public record BetterWordsResponse(String text) {}
 }

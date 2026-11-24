@@ -51,11 +51,16 @@ public class AttentionMarkController
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void change(@RequestBody Changes request)
     {
-        checkArgument(request.saved() != null && request.removed() != null, "saved and removed are required");
         checkArgument(!request.saved().contains(null), "saved holds an empty mark");
         request.removed().forEach(key -> checkText(key, "removed", 500));
         marks.change(request.saved(), request.removed());
     }
 
-    public record Changes(List<AttentionMark> saved, List<String> removed) {}
+    public record Changes(List<AttentionMark> saved, List<String> removed)
+    {
+        public Changes
+        {
+            checkArgument(saved != null && removed != null, "saved and removed are required");
+        }
+    }
 }

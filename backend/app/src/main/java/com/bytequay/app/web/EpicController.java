@@ -61,70 +61,78 @@ public class EpicController
     @PostMapping("/local")
     public void createLocalEpic(@PathVariable String workspaceId, @RequestBody CreateLocalEpic request)
     {
-        checkArgument(request.id() != null && request.title() != null && request.description() != null && request.context() != null,
-                "id, title, description and context are required");
         epics.createLocalEpic(workspaceId, request.id(), request.title(), request.description(), request.context());
     }
 
-    public record CreateLocalEpic(String id, String title, String description, String context) {}
+    public record CreateLocalEpic(String id, String title, String description, String context)
+    {
+        public CreateLocalEpic
+        {
+            checkArgument(id != null && title != null && description != null && context != null, "id, title, description and context are required");
+        }
+    }
 
     @PostMapping("/draft")
     public EpicDrafts.Reply draft(@PathVariable String workspaceId, @RequestBody DraftRequest request)
     {
-        checkArgument(request.messages() != null, "messages are required");
         return drafts.answer(workspaceId, request.messages());
     }
 
-    public record DraftRequest(List<EpicDrafts.Message> messages) {}
+    public record DraftRequest(List<EpicDrafts.Message> messages)
+    {
+        public DraftRequest
+        {
+            checkArgument(messages != null, "messages are required");
+        }
+    }
 
     @PostMapping("/children")
     public EpicView refreshChildren(@PathVariable String workspaceId, @RequestBody ReadChildren request)
     {
-        checkArgument(request.epicId() != null, "Epic is required");
         return epics.refreshChildren(workspaceId, request.epicId(), request.connectionId());
     }
 
     @PostMapping("/sync")
     public EpicView sync(@PathVariable String workspaceId, @RequestBody EpicRequest request)
     {
-        checkArgument(request.epicId() != null, "Epic is required");
         return epics.sync(workspaceId, request.epicId());
     }
 
     @PostMapping("/dismiss")
     public EpicView dismiss(@PathVariable String workspaceId, @RequestBody EpicRequest request)
     {
-        checkArgument(request.epicId() != null, "Epic is required");
         return epics.dismiss(workspaceId, request.epicId());
     }
 
     @PostMapping("/propose")
     public EpicView propose(@PathVariable String workspaceId, @RequestBody ReadChildren request)
     {
-        checkArgument(request.epicId() != null, "Epic is required");
         return epics.propose(workspaceId, request.epicId(), request.connectionId());
     }
 
     @PostMapping("/proposals/accept")
     public EpicView acceptProposal(@PathVariable String workspaceId, @RequestBody ProposalRequest request)
     {
-        checkArgument(request.epicId() != null && request.proposalId() != null, "Epic and proposal are required");
         return epics.acceptProposal(workspaceId, request.epicId(), request.proposalId());
     }
 
     @PostMapping("/proposals/dismiss")
     public EpicView dismissProposal(@PathVariable String workspaceId, @RequestBody ProposalRequest request)
     {
-        checkArgument(request.epicId() != null && request.proposalId() != null, "Epic and proposal are required");
         return epics.dismissProposal(workspaceId, request.epicId(), request.proposalId());
     }
 
-    public record ProposalRequest(String epicId, String proposalId) {}
+    public record ProposalRequest(String epicId, String proposalId)
+    {
+        public ProposalRequest
+        {
+            checkArgument(epicId != null && proposalId != null, "Epic and proposal are required");
+        }
+    }
 
     @PostMapping("/conclude")
     public EpicView conclude(@PathVariable String workspaceId, @RequestBody Conclude request)
     {
-        checkArgument(request.epicId() != null, "Epic is required");
         return epics.conclude(workspaceId, request.epicId(), request.outcome());
     }
 
@@ -134,10 +142,28 @@ public class EpicController
         return epics.concluded(workspaceId);
     }
 
-    public record Conclude(String epicId, String outcome) {}
+    public record Conclude(String epicId, String outcome)
+    {
+        public Conclude
+        {
+            checkArgument(epicId != null, "Epic is required");
+        }
+    }
 
     /** A Jira Epic's children are read through the connection the view shows it with. */
-    public record ReadChildren(String epicId, Optional<String> connectionId) {}
+    public record ReadChildren(String epicId, Optional<String> connectionId)
+    {
+        public ReadChildren
+        {
+            checkArgument(epicId != null, "Epic is required");
+        }
+    }
 
-    public record EpicRequest(String epicId) {}
+    public record EpicRequest(String epicId)
+    {
+        public EpicRequest
+        {
+            checkArgument(epicId != null, "Epic is required");
+        }
+    }
 }

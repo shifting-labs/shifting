@@ -108,11 +108,16 @@ public class PullRequestController
     @PatchMapping("/prs/{prId}/monitor")
     public PullRequest monitor(@PathVariable long prId, @RequestBody MonitorRequest request, PullRequestRoute route)
     {
-        checkArgument(request.monitored() != null, "monitored is required");
         return pullRequests.setMonitored(prId, request.monitored(), route);
     }
 
-    public record MonitorRequest(Boolean monitored) {}
+    public record MonitorRequest(Boolean monitored)
+    {
+        public MonitorRequest
+        {
+            checkArgument(monitored != null, "monitored is required");
+        }
+    }
 
     @GetMapping("/prs/users")
     public List<RepoUser> users(@RequestParam("repo") String repo, PullRequestRoute route)
@@ -236,7 +241,13 @@ public class PullRequestController
 
     public record ReactionResponse(boolean viewerHasReacted) {}
 
-    public record CommentEditRequest(String target, Long commentId, String body) {}
+    public record CommentEditRequest(String target, Long commentId, String body)
+    {
+        public CommentEditRequest
+        {
+            checkArgument(commentId != null, "commentId is required");
+        }
+    }
 
     @PatchMapping("/prs/title")
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -299,7 +310,6 @@ public class PullRequestController
             @RequestBody CommentEditRequest request,
             PullRequestRoute route)
     {
-        checkArgument(request.commentId() != null, "commentId is required");
         return pullRequests.editComment(pullRequests.prepareRead(route, repo, number), request.target(), request.commentId(), request.body());
     }
 

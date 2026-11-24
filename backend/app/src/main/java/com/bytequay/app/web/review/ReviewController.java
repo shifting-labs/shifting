@@ -136,9 +136,7 @@ public class ReviewController
     @PostMapping
     public ReviewHttpModels.ReviewResponse start(@RequestBody ReviewHttpModels.StartRequest request)
     {
-        checkText(request.workspaceId(), "workspaceId");
-        checkText(request.repo(), "repo");
-        int number = required(request.number(), "number");
+        int number = request.number();
         pullRequests.prepareRead(request.workspaceId(), request.repo(), number);
         return ReviewHttpModels.review(reviews.start(request.workspaceId(), request.repo(), number, request.commits().orElse(ImmutableList.of()),
                 request.configuration().map(ReviewHttpModels.ConfigurationRequest::selection)));
@@ -147,9 +145,7 @@ public class ReviewController
     @PostMapping("/worktree")
     public ReviewHttpModels.ReviewResponse prepare(@RequestBody ReviewHttpModels.StartRequest request)
     {
-        checkText(request.workspaceId(), "workspaceId");
-        checkText(request.repo(), "repo");
-        int number = required(request.number(), "number");
+        int number = request.number();
         pullRequests.prepareRead(request.workspaceId(), request.repo(), number);
         return ReviewHttpModels.review(reviews.prepare(request.workspaceId(), request.repo(), number));
     }
@@ -207,9 +203,7 @@ public class ReviewController
     @PostMapping("/{reviewId}/settings")
     public ReviewHttpModels.ReviewResponse configure(@PathVariable String reviewId, @RequestBody ReviewHttpModels.ConfigureRequest request)
     {
-        checkText(request.laneId(), "laneId");
-        checkText(request.model(), "model");
-        return ReviewHttpModels.review(reviews.configure(reviewId, required(request.expectedVersion(), "expectedVersion"),
+        return ReviewHttpModels.review(reviews.configure(reviewId, request.expectedVersion(),
                 new AgentLaneId(request.laneId()), request.model(), request.effort(), request.serviceTier()));
     }
 
@@ -228,8 +222,7 @@ public class ReviewController
     @PostMapping("/{reviewId}/explanation/refresh")
     public ReviewHttpModels.ReviewResponse refreshExplanation(@PathVariable String reviewId, @RequestBody ReviewHttpModels.RefreshExplanationRequest request)
     {
-        checkText(request.runId(), "runId");
-        return ReviewHttpModels.review(reviews.refreshExplanation(reviewId, request.runId(), required(request.expectedRevision(), "expectedRevision")));
+        return ReviewHttpModels.review(reviews.refreshExplanation(reviewId, request.runId(), request.expectedRevision()));
     }
 
     @PostMapping("/{reviewId}/end")
@@ -245,12 +238,11 @@ public class ReviewController
             @RequestBody ReviewHttpModels.AskRequest request)
     {
         checkText(idempotencyKey, "Idempotency-Key");
-        checkText(request.message(), "message");
         reviews.ask(
                 reviewId,
                 request.findingId().filter(id -> !id.isBlank()),
                 request.cardId().filter(id -> !id.isBlank()),
-                required(request.targetRevision(), "targetRevision"),
+                request.targetRevision(),
                 request.message(),
                 idempotencyKey);
         return ReviewHttpModels.review(reviews.get(reviewId));
@@ -270,7 +262,7 @@ public class ReviewController
         checkText(request.message(), "message");
         AgentTask task = reviews.task(reviewId);
         SendTiming.mark("review.request.begin", task.id(), "-", reviewId);
-        String delivery = Optional.ofNullable(request.delivery()).orElse("TURN").toUpperCase(Locale.ROOT);
+        String delivery = request.delivery().orElse("TURN").toUpperCase(Locale.ROOT);
         switch (delivery) {
             case "TURN" -> reviews.sendMessage(reviewId, task.version(), request.message(), idempotencyKey, AgentReviewService.Delivery.TURN);
             case "STEER" -> turns.steer(new SteerAgentTurnCommand(steeredTurn(task, request.turnId()), request.message(), ImmutableList.of(), idempotencyKey));
@@ -312,7 +304,7 @@ public class ReviewController
         String reason = request.reason().orElse("");
         // Checked before resolving, so a reason that cannot be remembered leaves the finding open.
         Optional<ReviewFinding> remembered = request.remember().orElse(false) ? Optional.of(rememberedFinding(reviewId, findingId, reason)) : Optional.empty();
-        reviews.resolveFinding(reviewId, findingId, required(request.expectedVersion(), "expectedVersion"), reason);
+        reviews.resolveFinding(reviewId, findingId, request.expectedVersion(), reason);
         AgentReviewProjection resolved = reviews.get(reviewId);
         remembered.ifPresent(finding -> memories.rememberReason(resolved.review().workspaceId(), finding.title(), reason, finding.anchor().orElseThrow().path(),
                 new MemorySource.UserPart(MemorySource.Where.RESOLVE, reviewId, findingId)));
@@ -331,9 +323,9 @@ public class ReviewController
     public ReviewHttpModels.ReviewResponse reopenFinding(
             @PathVariable String reviewId,
             @PathVariable String findingId,
-            @RequestBody(required = false) ReviewHttpModels.ResolveFindingRequest request)
+            @RequestBody Optional<ReviewHttpModels.ResolveFindingRequest> request)
     {
-        reviews.reopenFinding(reviewId, findingId, required(request == null ? null : request.expectedVersion(), "expectedVersion"));
+        reviews.reopenFinding(reviewId, findingId, required(request.map(ReviewHttpModels.ResolveFindingRequest::expectedVersion), "expectedVersion"));
         return ReviewHttpModels.review(reviews.get(reviewId));
     }
 
@@ -413,11 +405,7 @@ public class ReviewController
             @RequestBody ReviewHttpModels.PromoteFindingRequest request,
             PullRequestRoute route)
     {
-        checkText(request.reviewId(), "reviewId");
-        checkText(request.findingId(), "findingId");
-        return ReviewHttpModels.draft(publications.addFinding(
-                pullRequests.prepareRead(route, repo, number),
-                required(request.expectedVersion(), "expectedVersion"), request.reviewId(), request.findingId()));
+        return ReviewHttpModels.draft(publications.addFinding(pullRequests.prepareRead(route, repo, number), request.expectedVersion(), request.reviewId(), request.findingId()));
     }
 
     @PutMapping("/drafts/items/{itemId}")
@@ -490,7 +478,7 @@ public class ReviewController
     {
         return ReviewHttpModels.draft(publications.saveReview(
                 pullRequests.prepareRead(route, repo, number),
-                required(request.expectedVersion(), "expectedVersion"),
+                request.expectedVersion(),
                 request.body(),
                 request.event().orElse("COMMENT")));
     }
@@ -530,7 +518,7 @@ public class ReviewController
     {
         return ReviewHttpModels.publish(publications.submit(
                 pullRequests.prepareRead(route, repo, number),
-                required(request.expectedVersion(), "expectedVersion"),
+                request.expectedVersion(),
                 request.body(),
                 request.event().orElse("COMMENT"),
                 request.headSha()));
@@ -578,11 +566,8 @@ public class ReviewController
         return value;
     }
 
-    private static <T extends Number> T required(T value, String field)
+    private static <T> T required(Optional<T> value, String field)
     {
-        if (value == null) {
-            throw new ReviewInvalidRequestException(field + " is required");
-        }
-        return value;
+        return value.orElseThrow(() -> new ReviewInvalidRequestException(field + " is required"));
     }
 }

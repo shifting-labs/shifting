@@ -101,7 +101,7 @@ public class HostingController
     @PostMapping("/accounts/{accountId}/workspaces")
     public WorkspaceSummary watch(@PathVariable long accountId, @RequestBody WatchRequest request)
     {
-        var workspace = workspaces.watch(accountId, request.repositoryId(), Optional.ofNullable(request.name()));
+        var workspace = workspaces.watch(accountId, request.repositoryId(), request.name());
         repositories.requestSync(workspace.id());
         return repositories.summary(workspace);
     }
@@ -121,5 +121,5 @@ public class HostingController
         }
     }
 
-    public record WatchRequest(long repositoryId, String name) {}
+    public record WatchRequest(long repositoryId, Optional<String> name) {}
 }

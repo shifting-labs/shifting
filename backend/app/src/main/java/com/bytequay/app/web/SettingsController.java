@@ -74,7 +74,7 @@ public class SettingsController
     @PutMapping("/models/agents/{type}")
     public ModelSettings setAgentModel(@PathVariable AgentModelType type, @RequestBody SelectionRequest request)
     {
-        models.setAgentModel(type, request.configId(), request.model(), Optional.ofNullable(request.effort()));
+        models.setAgentModel(type, request.configId(), request.model(), request.effort());
         return models.get();
     }
 
@@ -139,11 +139,10 @@ public class SettingsController
         return requestedWorkspace(request.workspaceId());
     }
 
-    private Optional<String> requestedWorkspace(String workspaceId)
+    private Optional<String> requestedWorkspace(Optional<String> workspaceId)
     {
-        Optional<String> requested = Optional.ofNullable(workspaceId);
-        requested.ifPresent(this::requireWorkspace);
-        return requested;
+        workspaceId.ifPresent(this::requireWorkspace);
+        return workspaceId;
     }
 
     private ModelSettings added(CliAccount account, Optional<String> workspaceId)
@@ -232,13 +231,13 @@ public class SettingsController
         return settings.saveQuietHours(request);
     }
 
-    public record SelectionRequest(String configId, String model, String effort) {}
+    public record SelectionRequest(String configId, String model, Optional<String> effort) {}
 
     public record ApiKeyRequest(String provider, String alias, String key) {}
 
-    public record AccountRequest(String label, String email, String workspaceId) {}
+    public record AccountRequest(String label, String email, Optional<String> workspaceId) {}
 
-    public record GatewayRequest(String label, String gatewayUrl, String token, String workspaceId) {}
+    public record GatewayRequest(String label, String gatewayUrl, String token, Optional<String> workspaceId) {}
 
     public record AccountWorkspaceRequest(String workspaceId) {}
 }

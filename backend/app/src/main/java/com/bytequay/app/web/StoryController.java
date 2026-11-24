@@ -42,7 +42,6 @@ public class StoryController
     @PostMapping("/stories")
     public Made make(@RequestBody MakeRequest request)
     {
-        checkArgument(request.subjects() != null, "subjects are required");
         ArtifactView view = stories.pick(request.subjects())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "None of these items belongs to a watched repository, where a story is kept"));
         return new Made(view.artifact().workspaceId(), view.artifact().id());
@@ -51,7 +50,13 @@ public class StoryController
     /**
      * @param subjects the finished items, the leading one first, such as "owner/repo#12", "task:{id}" or "work:{id}"
      */
-    public record MakeRequest(List<String> subjects) {}
+    public record MakeRequest(List<String> subjects)
+    {
+        public MakeRequest
+        {
+            checkArgument(subjects != null, "subjects are required");
+        }
+    }
 
     public record Made(String workspaceId, String artifactId) {}
 }

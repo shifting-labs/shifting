@@ -62,7 +62,6 @@ public class MemoryController
     @PatchMapping("/{memoryId}")
     public MemoryPage edit(@PathVariable String workspaceId, @PathVariable String memoryId, @RequestBody EditRequest request)
     {
-        checkArgument(request.expectedVersion() != null && request.title() != null && request.text() != null, "expectedVersion, title and text are required");
         memories.edit(workspaceId, memoryId, request.expectedVersion(), request.title(), request.text());
         return pages.page(workspaceId);
     }
@@ -70,7 +69,6 @@ public class MemoryController
     @PostMapping("/{memoryId}/restore")
     public MemoryPage restore(@PathVariable String workspaceId, @PathVariable String memoryId, @RequestBody RestoreRequest request)
     {
-        checkArgument(request.expectedVersion() != null, "expectedVersion is required");
         memories.restore(workspaceId, memoryId, request.expectedVersion());
         return pages.page(workspaceId);
     }
@@ -107,7 +105,6 @@ public class MemoryController
     @PutMapping("/switches")
     public MemoryPage switches(@PathVariable String workspaceId, @RequestBody SwitchesRequest request)
     {
-        checkArgument(request.reviews() != null && request.development() != null, "reviews and development are required");
         memories.saveSwitches(workspaceId, new MemorySwitches(request.reviews(), request.development()));
         return pages.page(workspaceId);
     }
@@ -119,10 +116,7 @@ public class MemoryController
     @PostMapping("/harvest")
     public MemoryHarvestService.Started harvest(@PathVariable String workspaceId, @RequestBody HarvestRequest request)
     {
-        checkArgument(request.requestKey() != null && request.expectedBuildSequence() != null, "requestKey and expectedBuildSequence are required");
-        checkArgument(request.pull() == null || request.pull() > 0, "pull must be a pull request number");
-        return harvests.start(workspaceId, new ContextBuildService.Request(request.requestKey(), request.expectedBuildSequence()), Optional.ofNullable(request.pull()),
-                Optional.ofNullable(request.repo()));
+        return harvests.start(workspaceId, new ContextBuildService.Request(request.requestKey(), request.expectedBuildSequence()), request.pull(), request.repo());
     }
 
     /** The closed pull requests a typed number or title words name, to pick one to learn from. GitHub is only read. */
@@ -132,11 +126,36 @@ public class MemoryController
         return harvests.findPulls(workspaceId, q);
     }
 
-    public record EditRequest(Long expectedVersion, String title, String text) {}
+    public record EditRequest(Long expectedVersion, String title, String text)
+    {
+        public EditRequest
+        {
+            checkArgument(expectedVersion != null && title != null && text != null, "expectedVersion, title and text are required");
+        }
+    }
 
-    public record RestoreRequest(Long expectedVersion) {}
+    public record RestoreRequest(Long expectedVersion)
+    {
+        public RestoreRequest
+        {
+            checkArgument(expectedVersion != null, "expectedVersion is required");
+        }
+    }
 
-    public record SwitchesRequest(Boolean reviews, Boolean development) {}
+    public record SwitchesRequest(Boolean reviews, Boolean development)
+    {
+        public SwitchesRequest
+        {
+            checkArgument(reviews != null && development != null, "reviews and development are required");
+        }
+    }
 
-    public record HarvestRequest(String requestKey, Long expectedBuildSequence, Integer pull, String repo) {}
+    public record HarvestRequest(String requestKey, Long expectedBuildSequence, Optional<Integer> pull, Optional<String> repo)
+    {
+        public HarvestRequest
+        {
+            checkArgument(requestKey != null && expectedBuildSequence != null, "requestKey and expectedBuildSequence are required");
+            checkArgument(pull.isEmpty() || pull.orElseThrow() > 0, "pull must be a pull request number");
+        }
+    }
 }

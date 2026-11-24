@@ -78,7 +78,6 @@ public class AssistantController
     @PutMapping("/assistant/decisions/{kind}")
     public List<AssistantDecisions.KindRecord> moveDecision(@PathVariable String kind, @RequestBody MoveRequest request)
     {
-        checkArgument(request.level() != null, "level is null");
         return decisions.move(DelegatedPick.Kind.valueOf(kind), request.level());
     }
 
@@ -142,7 +141,7 @@ public class AssistantController
         checkConversation(request.conversationId());
         checkText(request.text(), "text", AssistantService.MAXIMUM_TEXT);
         checkText(request.key(), "key", REF);
-        List<String> visible = Optional.ofNullable(request.visible()).orElse(ImmutableList.of());
+        List<String> visible = request.visible().orElse(ImmutableList.of());
         checkArgument(visible.size() <= VISIBLE, "visible lists at most %s cards", VISIBLE);
         visible.forEach(ref -> checkText(ref, "visible ref", REF));
         checkOptionalText(request.onScreen(), "onScreen", REF);
@@ -261,11 +260,17 @@ public class AssistantController
      * @param onScreen the ref of the page the user is looking at
      * @param key the sender's own key for this message, so sending it twice adds it once
      */
-    public record MessageRequest(String conversationId, String text, List<String> visible, Optional<String> onScreen, String key) {}
+    public record MessageRequest(String conversationId, String text, Optional<List<String>> visible, Optional<String> onScreen, String key) {}
 
     public record Accepted(String itemId) {}
 
-    public record MoveRequest(AssistantDecisions.Level level) {}
+    public record MoveRequest(AssistantDecisions.Level level)
+    {
+        public MoveRequest
+        {
+            checkArgument(level != null, "level is null");
+        }
+    }
 
     /**
      * @param approvalId the card the Assistant allowed

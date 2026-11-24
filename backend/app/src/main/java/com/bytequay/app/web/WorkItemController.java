@@ -110,8 +110,6 @@ public class WorkItemController
     @PostMapping
     public WorkItemView create(@PathVariable String workspaceId, @RequestBody CreateWorkItem request)
     {
-        checkArgument(request.id() != null && request.title() != null && request.kind() != null && request.acceptanceCriteria() != null && request.completionRule() != null,
-                "id, title, kind, acceptance criteria and completion rule are required");
         if (request.epicId().isPresent()) {
             return items.createInEpic(workspaceId, request.id(), request.epicId().orElseThrow(), request.title(), request.kind(), request.acceptanceCriteria(),
                     request.completionRule());
@@ -128,14 +126,12 @@ public class WorkItemController
     @PutMapping("/epic-order")
     public List<WorkItemView> orderEpic(@PathVariable String workspaceId, @RequestBody OrderEpicWork request)
     {
-        checkArgument(request.epicId() != null && request.ids() != null, "Epic and order are required");
         return items.orderEpic(workspaceId, request.epicId(), request.ids());
     }
 
     @PostMapping("/epic")
     public WorkItemService.EpicJoin joinEpic(@PathVariable String workspaceId, @RequestBody JoinEpic request)
     {
-        checkArgument(request.epicId() != null && request.kind() != null && request.key() != null, "Epic and reference are required");
         return items.joinEpic(workspaceId, request.epicId(), request.kind(), request.key());
     }
 
@@ -148,11 +144,16 @@ public class WorkItemController
     @PutMapping("/{itemId}/epic")
     public WorkItemService.EpicJoin assignEpic(@PathVariable String workspaceId, @PathVariable String itemId, @RequestBody AssignEpic request)
     {
-        checkArgument(request.epicId() != null, "Epic is required");
         return items.joinLocalEpic(workspaceId, request.epicId(), itemId);
     }
 
-    public record AssignEpic(String epicId) {}
+    public record AssignEpic(String epicId)
+    {
+        public AssignEpic
+        {
+            checkArgument(epicId != null, "Epic is required");
+        }
+    }
 
     @GetMapping("/{itemId}/context-links")
     public List<WorkItemContextView> contextLinks(@PathVariable String workspaceId, @PathVariable String itemId)
@@ -174,13 +175,32 @@ public class WorkItemController
 
     public record ContextLink(long expectedRevision, String targetId) {}
 
-    public record CreateWorkItem(String id, String title, WorkItem.Kind kind, String acceptanceCriteria, WorkItem.CompletionRule completionRule, Optional<String> epicId) {}
+    public record CreateWorkItem(String id, String title, WorkItem.Kind kind, String acceptanceCriteria, WorkItem.CompletionRule completionRule, Optional<String> epicId)
+    {
+        public CreateWorkItem
+        {
+            checkArgument(id != null && title != null && kind != null && acceptanceCriteria != null && completionRule != null,
+                    "id, title, kind, acceptance criteria and completion rule are required");
+        }
+    }
 
     /** Every work item of the Epic, in the order the user wants them. */
-    public record OrderEpicWork(String epicId, List<String> ids) {}
+    public record OrderEpicWork(String epicId, List<String> ids)
+    {
+        public OrderEpicWork
+        {
+            checkArgument(epicId != null && ids != null, "Epic and order are required");
+        }
+    }
 
     /** A source, task or pull request to put in the Epic. */
-    public record JoinEpic(String epicId, GoalItemKind kind, String key) {}
+    public record JoinEpic(String epicId, GoalItemKind kind, String key)
+    {
+        public JoinEpic
+        {
+            checkArgument(epicId != null && kind != null && key != null, "Epic and reference are required");
+        }
+    }
 
     /** The retained work without its Epic. */
     public record RemovedFromEpic(Optional<WorkItemView> item) {}

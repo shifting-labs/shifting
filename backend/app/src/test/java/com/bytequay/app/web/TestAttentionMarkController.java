@@ -86,7 +86,9 @@ class TestAttentionMarkController
                 """)).andExpect(status().isBadRequest());
         http.perform(post("/api/attention/marks").contentType(MediaType.APPLICATION_JSON).content("{\"saved\": [], \"removed\": [\" \"]}"))
                 .andExpect(status().isBadRequest());
-        http.perform(post("/api/attention/marks").contentType(MediaType.APPLICATION_JSON).content("{\"saved\": []}")).andExpect(status().isBadRequest());
+        http.perform(post("/api/attention/marks").contentType(MediaType.APPLICATION_JSON).content("{\"saved\": []}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("saved and removed are required"));
         // Spring refuses a required body that is missing or null before the controller runs.
         http.perform(post("/api/attention/marks").contentType(MediaType.APPLICATION_JSON).content("null")).andExpect(status().isBadRequest());
         http.perform(post("/api/attention/marks").contentType(MediaType.APPLICATION_JSON)).andExpect(status().isBadRequest());

@@ -130,11 +130,16 @@ public class AgendaController
     @PutMapping("/agenda/picks")
     public AgendaService.PicksView savePicks(@RequestBody PicksRequest request)
     {
-        checkArgument(request.pinned() != null && request.muted() != null, "pinned and muted are required");
         return agenda.savePicks(request.pinned(), request.muted(), request.personalized());
     }
 
-    public record PicksRequest(List<String> pinned, List<String> muted, boolean personalized) {}
+    public record PicksRequest(List<String> pinned, List<String> muted, boolean personalized)
+    {
+        public PicksRequest
+        {
+            checkArgument(pinned != null && muted != null, "pinned and muted are required");
+        }
+    }
 
     @DeleteMapping("/agenda/picks/less")
     public AgendaService.PicksView undoLess(@RequestParam String ref)

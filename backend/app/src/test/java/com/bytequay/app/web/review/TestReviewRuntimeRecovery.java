@@ -315,8 +315,8 @@ class TestReviewRuntimeRecovery
     {
         when(reviews.task(REVIEW_ID)).thenReturn(task());
         when(reviews.get(REVIEW_ID)).thenReturn(projection());
-        controller.message(REVIEW_ID, "send", new ReviewHttpModels.MessageRequest("Explain the change", "TURN", null));
-        controller.message(REVIEW_ID, "queue", new ReviewHttpModels.MessageRequest("Check the next line", "QUEUE", null));
+        controller.message(REVIEW_ID, "send", new ReviewHttpModels.MessageRequest("Explain the change", Optional.of("TURN"), null));
+        controller.message(REVIEW_ID, "queue", new ReviewHttpModels.MessageRequest("Check the next line", Optional.of("QUEUE"), null));
         verify(reviews).sendMessage(REVIEW_ID, task().version(), "Explain the change", "send", AgentReviewService.Delivery.TURN);
         verify(reviews).sendMessage(REVIEW_ID, task().version(), "Check the next line", "queue", AgentReviewService.Delivery.QUEUE);
         verifyNoInteractions(turns);
@@ -427,12 +427,12 @@ class TestReviewRuntimeRecovery
         when(turns.get(shown)).thenReturn(AgentTurn.accepted(shown, TASK_ID, "shown", settings, NOW));
         when(turns.get(foreign)).thenReturn(AgentTurn.accepted(foreign, TaskId.valueOf("44444444-4444-4444-8444-444444444444"), "foreign", settings, NOW));
 
-        controller.message(REVIEW_ID, "steer-1", new ReviewHttpModels.MessageRequest("Check cancellation too", "STEER", shown.toString()));
+        controller.message(REVIEW_ID, "steer-1", new ReviewHttpModels.MessageRequest("Check cancellation too", Optional.of("STEER"), shown.toString()));
 
         verify(turns).steer(new SteerAgentTurnCommand(shown, "Check cancellation too", ImmutableList.of(), "steer-1"));
-        assertThatThrownBy(() -> controller.message(REVIEW_ID, "steer-2", new ReviewHttpModels.MessageRequest("Elsewhere", "STEER", foreign.toString())))
+        assertThatThrownBy(() -> controller.message(REVIEW_ID, "steer-2", new ReviewHttpModels.MessageRequest("Elsewhere", Optional.of("STEER"), foreign.toString())))
                 .isInstanceOf(ReviewInvalidRequestException.class).hasMessageContaining("does not belong");
-        assertThatThrownBy(() -> controller.message(REVIEW_ID, "steer-3", new ReviewHttpModels.MessageRequest("Whichever", "STEER", null)))
+        assertThatThrownBy(() -> controller.message(REVIEW_ID, "steer-3", new ReviewHttpModels.MessageRequest("Whichever", Optional.of("STEER"), null)))
                 .isInstanceOf(ReviewInvalidRequestException.class).hasMessageContaining("turnId");
     }
 

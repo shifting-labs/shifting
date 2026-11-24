@@ -123,14 +123,14 @@ public class WorkspaceController
                 request.selectedRepositoryId(),
                 request.topology(),
                 request.previewFingerprint(),
-                Optional.ofNullable(request.name()),
+                request.name(),
                 request.allowForkCreation())));
     }
 
     @PostMapping("/watch-preview")
     public WatchRepositoryPreview previewWatch(@RequestBody WatchPreviewRequest request)
     {
-        return workspaces.previewWatch(request.selectedRepositoryId(), Optional.ofNullable(request.topology()));
+        return workspaces.previewWatch(request.selectedRepositoryId(), request.topology());
     }
 
     @GetMapping
@@ -372,7 +372,7 @@ public class WorkspaceController
     public AgentModelSetting setAgentModel(@PathVariable String workspaceId, @PathVariable AgentModelType type, @RequestBody AgentModelRequest request)
     {
         workspaces.getWorkspace(workspaceId);
-        return models.setWorkspaceOverride(workspaceId, type, request.configId(), request.model(), Optional.ofNullable(request.effort()));
+        return models.setWorkspaceOverride(workspaceId, type, request.configId(), request.model(), request.effort());
     }
 
     @DeleteMapping("/{workspaceId}/agent-model/{type}")
@@ -383,9 +383,9 @@ public class WorkspaceController
 
     public record DeleteWorkspaceRequest(boolean confirmed, String repositoryName) {}
 
-    public record WatchRequest(long selectedRepositoryId, Topology topology, String previewFingerprint, String name, boolean allowForkCreation) {}
+    public record WatchRequest(long selectedRepositoryId, Topology topology, String previewFingerprint, Optional<String> name, boolean allowForkCreation) {}
 
-    public record WatchPreviewRequest(long selectedRepositoryId, Topology topology) {}
+    public record WatchPreviewRequest(long selectedRepositoryId, Optional<Topology> topology) {}
 
     public record IssueCommentRequest(String body) {}
 
@@ -397,7 +397,7 @@ public class WorkspaceController
 
     public record RenameRequest(String name) {}
 
-    public record AgentModelRequest(String configId, String model, String effort) {}
+    public record AgentModelRequest(String configId, String model, Optional<String> effort) {}
 
     public record CommitsTargetRequest(String branch) {}
 
