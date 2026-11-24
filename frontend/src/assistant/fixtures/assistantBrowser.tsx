@@ -27,7 +27,7 @@ import type { AgentEventEnvelope } from '../../agents/events';
 import type { RunningTask } from '../../agents/runningTaskModel';
 import type { AppNotice } from '../../notices/contracts';
 import type {
-  AgendaDto, AgendaTargetDto, AgentHistoryPageDto, AgentPendingApprovalDto, AssistantItemDto, AssistantListStyle, AssistantReceiptDto, AssistantReportDto, AssistantRowDto,
+  AgendaDto, AgendaTargetDto, AgentHistoryPageDto, EventReadDto, AgentPendingApprovalDto, AssistantItemDto, AssistantListStyle, AssistantReceiptDto, AssistantReportDto, AssistantRowDto,
   AssistantSummaryDto, AssistantViewDto, Bridge, GrowthDto, LatelyDto, PullRequestDto, RecapDayDto, RecapWeekDto, WaitingDto,
 } from '../../types';
 import { HomeGrowth, useMedalMoment } from '../Growth';
@@ -1764,18 +1764,32 @@ async function asksTheTurnsQuestionWithItsAnswers(): Promise<void> {
   }
 }
 
-/** A question and Today's picks in Home's Up front window, on a bridge that records what is sent and marked. */
-/** Home's Up front window with a question to decide; asking puts Home's composer in that question's card. */
 /** What waits on the user besides the agents: riley's review request, which Today also lists, and the user's own approved change. */
-const QUEUE_REVIEW: WaitingDto = { group: 'people', checks: 'failing', item: AGENDA.items[1] };
-const QUEUE_MERGE: WaitingDto = { group: 'work', checks: 'passing', item: { ...AGENDA.items[1], ref: 'pr:owner/repository#4021', reason: 'unfinished', action: 'merge',
-  title: 'Retry the commit on conflict', why: 'Approved, and checks pass', at: '2026-10-14T08:00:00Z', target: target('PULL', { repo: 'owner/repository', number: 4021 }) } };
+const QUEUE_REVIEW: WaitingDto = { group: 'people', checks: 'failing', fixable: false, item: AGENDA.items[1] };
+const QUEUE_MERGE: WaitingDto = { group: 'work', checks: 'passing', fixable: false, item: { ...AGENDA.items[1], ref: 'pr:owner/repository#4021', reason: 'unfinished',
+  action: 'merge', title: 'Retry the commit on conflict', why: 'Approved, and checks pass', at: '2026-10-14T08:00:00Z',
+  target: target('PULL', { repo: 'owner/repository', number: 4021 }) } };
+/** sam's question in a mention, with the reply its read drafted, and the user's own change sam asked changes on. */
+const QUEUE_MENTION: WaitingDto = { group: 'people', checks: 'passing', fixable: false, item: { ...AGENDA.items[1], ref: 'pr:owner/repository#4022', action: 'reply',
+  title: 'Cache tag lookups per connection', why: 'sam mentioned you', at: '2026-10-15T08:00:00Z', target: target('PULL', { repo: 'owner/repository', number: 4022 }) } };
+const MENTION_READ: EventReadDto = { subject: QUEUE_MENTION.item.ref, newest: '2026-10-15T08:00:00Z', at: '2026-10-15T08:01:00Z', needsYou: true,
+  happening: 'sam asks whether the cache should be per connection.', why: 'sam asks you which way the cache should go.',
+  actions: [{ kind: 'REPLY', text: 'Per connection: a shared cache would leak tags across tenants.' }, { kind: 'OPEN', text: null }] };
+const QUEUE_CHANGES: WaitingDto = { group: 'work', checks: 'passing', fixable: true, item: { ...QUEUE_MERGE.item, ref: 'pr:owner/repository#4023', reason: 'asked',
+  action: 'reply', title: 'Route reads by client tags', why: 'sam requested changes', target: target('PULL', { repo: 'owner/repository', number: 4023 }) } };
 
 /**
+ * Home's Up front window on a bridge that records what is sent, marked and held: by default a question to decide, and Today's picks.
+ *
+ * @param asking puts Home's composer in the question's card
+ * @param waiting what the queue holds besides the agents
  * @param id the question's notice id; a card answered earlier in the page keeps its receipt, so a view that needs it unanswered takes its own
+ * @param reads what the newest activity on each queue item says
+ * @param question whether the agent's question waits at all
  */
-function upFrontFixture(asking = false, waiting: WaitingDto[] = [], id = 'question:turn-up'): { host: HTMLElement; asked: AppNotice; words: unknown[][];
-  marks: unknown[][]; held: unknown[][]; redraw: () => void; queue: (next: WaitingDto[]) => void; dispose: () => void } {
+function upFrontFixture({ asking = false, waiting = [], id = 'question:turn-up', reads = {}, question = true }: { asking?: boolean; waiting?: WaitingDto[]; id?: string;
+  reads?: Record<string, EventReadDto>; question?: boolean } = {}): { host: HTMLElement; asked: AppNotice; words: unknown[][]; marks: unknown[][]; held: unknown[][];
+  redraw: () => void; queue: (next: WaitingDto[]) => void; dispose: () => void } {
   const asked = { ...notice(id, 'QUESTION', 'task-up', 'Rename the retry setting'), pullRequest: 'owner/repository#58',
     message: 'Keep max_retries working for one more release?' };
   const words: unknown[][] = [];
@@ -1784,19 +1798,21 @@ function upFrontFixture(asking = false, waiting: WaitingDto[] = [], id = 'questi
   const base = window.bridge;
   window.bridge = { ...base, readNoticeDigests: digests({ [asked.id]: digestOf(asked.id, { options: ['Keep it for one more release', 'Remove it'] }) }),
     sendWordsToTask: async (...args: unknown[]) => { words.push(args); return { queued: false }; }, listRunningTasks: async () => [],
-    homeDecisions: async () => [], recordHomeDecision: async () => {}, holdAgendaItem: async (...args: unknown[]) => { held.push(args); return AGENDA; } } as unknown as Bridge;
-  let today: TodayAgenda = { agenda: { ...AGENDA, waiting }, error: null, mark: (...args) => { marks.push(args); }, gotIt: () => {}, start: async () => {}, reload: () => {} };
+    homeDecisions: async () => [], recordHomeDecision: async () => {}, holdAgendaItem: async (...args: unknown[]) => { held.push(args); return AGENDA; },
+    fixAgendaItem: async () => AGENDA, gotItPick: async () => AGENDA, commentPr: async () => ({}) } as unknown as Bridge;
+  let today: TodayAgenda = { agenda: { ...AGENDA, waiting, reads }, error: null, mark: (...args) => { marks.push(args); }, gotIt: () => {}, start: async () => {},
+    reload: () => {} };
   const fixture = createFixtureRoot('main');
   fixture.host.className = 'home-main';
   fixture.host.style.cssText = 'padding: 28px; max-width: 760px;';
   const ask: Ask = { id: asking ? asked.id : null, move: () => {}, enter: () => {}, leave: () => {}, viewer: null };
   // Each draw passes a new list, as Home's own redraws do.
   const draw = () => flushSync(() => fixture.root.render(<AskContext.Provider value={ask}><div className="mw-home">
-    <UpFront notices={[asked]} today={today} recap={null} rate={() => {}} work={[]} onOpenPanel={() => {}} />
+    <UpFront notices={question ? [asked] : []} today={today} recap={null} rate={() => {}} work={[]} onOpenPanel={() => {}} />
   </div></AskContext.Provider>));
   draw();
   return { host: fixture.host, asked, words, marks, held, redraw: draw, dispose: () => { fixture.dispose(); window.bridge = base; },
-    queue: next => { today = { ...today, agenda: { ...AGENDA, waiting: next } }; draw(); } };
+    queue: next => { today = { ...today, agenda: { ...AGENDA, waiting: next, reads } }; draw(); } };
 }
 
 /**
@@ -1821,7 +1837,7 @@ async function putsPeopleFirstInDecide(): Promise<void> {
   }
   finally { view.dispose(); }
 
-  const fresh = upFrontFixture(false, [QUEUE_MERGE, QUEUE_REVIEW]);
+  const fresh = upFrontFixture({ waiting: [QUEUE_MERGE, QUEUE_REVIEW] });
   try {
     await settle();
     await settle();
@@ -1849,9 +1865,50 @@ async function putsPeopleFirstInDecide(): Promise<void> {
   finally { fresh.dispose(); }
 }
 
+/**
+ * A person's question comes with the reply its read drafted, in full to edit before it posts; the user's own change with changes asked for
+ * offers its fix first, and an approved one its merge.
+ */
+async function preparesTheStepOfEachQueueItem(): Promise<void> {
+  const mention = upFrontFixture({ question: false, waiting: [QUEUE_MENTION], reads: { [QUEUE_MENTION.item.ref]: MENTION_READ } });
+  try {
+    await settle();
+    await settle();
+    const card = element<HTMLElement>('.upfront-pick[aria-label="Cache tag lookups per connection"]', mention.host, 'Decide shows sam’s question');
+    const box = element<HTMLTextAreaElement>('.upfront-reply', card, 'The drafted reply shows in full');
+    assert(box.value === 'Per connection: a shared cache would leak tags across tenants.', `The box holds the drafted reply: ${box.value}`);
+    assert(card.textContent?.includes('sam asks you which way the cache should go.') === true, `The card says why it needs the user: ${card.textContent}`);
+    assert(buttonIn(card, 'Send reply')?.disabled === false, 'The drafted reply can be sent');
+    changeInput(box, '  ');
+    await settle();
+    assert(buttonIn(card, 'Send reply')?.disabled === true, 'An empty reply cannot be sent');
+  }
+  finally { mention.dispose(); }
+
+  const own = upFrontFixture({ question: false, waiting: [QUEUE_CHANGES, QUEUE_MERGE] });
+  try {
+    await settle();
+    await settle();
+    const card = element<HTMLElement>('.upfront-pick[aria-label="Route reads by client tags"]', own.host, 'Decide shows the user’s change with changes asked for');
+    assert(card.textContent?.includes('Changes asked') === true && buttonIn(card, 'Fix') !== undefined, `Changes asked for make the fix the step: ${card.textContent}`);
+    const next = element<HTMLElement>('.upfront-next', own.host, 'Decide names what comes next');
+    assert(next.textContent?.includes('Retry the commit on conflict') === true, `The approved change waits next: ${next.textContent}`);
+  }
+  finally { own.dispose(); }
+
+  const ready = upFrontFixture({ question: false, waiting: [QUEUE_MERGE] });
+  try {
+    await settle();
+    await settle();
+    const card = element<HTMLElement>('.upfront-pick[aria-label="Retry the commit on conflict"]', ready.host, 'Decide shows the approved change');
+    assert(buttonIn(card, 'Merge') !== undefined && buttonIn(card, 'Got it') === undefined, `An approved change offers Merge and no Got it: ${card.textContent}`);
+  }
+  finally { ready.dispose(); }
+}
+
 /** A card holding the composer sends with the design's round 28px button, its arrow in the middle; the shared composer pads it as a label. */
 async function centersTheSendArrowInACardsComposer(): Promise<void> {
-  const view = upFrontFixture(true);
+  const view = upFrontFixture({ asking: true });
   try {
     await settle();
     changeInput(element<HTMLTextAreaElement>('.card-composer .agt-compose__input', view.host, 'The question’s card holds the composer'), 'ci');
@@ -2418,7 +2475,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['recaps the day and looks back on the week', recapsTheDayAndTheWeek], ['shows growth and lands new medals', showsGrowthAndLandsNewMedals],
     ['docks on Home', docksOnHome], ['opens the conversation over Home', opensTheConversationOverHome], ['sends async from Home', sendsAsyncFromHome],
     ['holds an Up front action in its card', holdsAnUpFrontActionInItsCard], ['centers the send arrow in a card’s composer', centersTheSendArrowInACardsComposer],
-    ['lets the sent row go once it lingered', letsTheSentRowGoOnceItLingered], ['puts people first in Decide', putsPeopleFirstInDecide]]);
+    ['lets the sent row go once it lingered', letsTheSentRowGoOnceItLingered], ['puts people first in Decide', putsPeopleFirstInDecide],
+    ['prepares the step of each queue item', preparesTheStepOfEachQueueItem]]);
 }
 
 const receiptsView = (): AssistantViewDto => {
@@ -2527,13 +2585,15 @@ const PREVIEW_DIGESTS: Record<string, ResultDigest> = {
 };
 
 export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | 'all' | 'finished' | 'mywork' | 'home' | 'recap' | 'week' | 'growth' | 'medal' | 'upfront'
-  | 'upfront-today' | 'upfront-ask' | 'upfront-queue'): Promise<void> {
+  | 'upfront-today' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply'): Promise<void> {
   preview?.dispose();
-  if (name === 'upfront-queue') {
-    // Decide with riley's review request at its head, ahead of the agent's question and the user's own change.
+  if (name === 'upfront-queue' || name === 'upfront-reply') {
+    // Decide with riley's review request at its head, ahead of the agent's question and the user's own change; or sam's question with the
+    // reply its read drafted, ahead of the user's own change with changes asked for.
     document.body.style.margin = '0';
     document.body.style.background = 'var(--bg)';
-    preview = upFrontFixture(false, [QUEUE_MERGE, QUEUE_REVIEW]);
+    preview = name === 'upfront-queue' ? upFrontFixture({ waiting: [QUEUE_MERGE, QUEUE_REVIEW] })
+      : upFrontFixture({ question: false, waiting: [QUEUE_CHANGES, QUEUE_MENTION], reads: { [QUEUE_MENTION.item.ref]: MENTION_READ } });
     await new Promise(resolve => setTimeout(resolve, 400));
     return;
   }
@@ -2542,7 +2602,7 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
     // composer the question's card holds.
     document.body.style.margin = '0';
     document.body.style.background = 'var(--bg)';
-    const view = upFrontFixture(name === 'upfront-ask', [], `question:turn-up-${name}`);
+    const view = upFrontFixture({ asking: name === 'upfront-ask', id: `question:turn-up-${name}` });
     preview = view;
     await new Promise(resolve => setTimeout(resolve, 300));
     if (name === 'upfront-today') {

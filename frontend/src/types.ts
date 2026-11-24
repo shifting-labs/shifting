@@ -1781,6 +1781,8 @@ export type WaitingDto = {
   item: AgendaItemDto;
   /** What the pull request's checks show, such as passing, failing or pending. */
   checks: string | null;
+  /** The user's own pull request has a fix its task can make: the changes asked for, failing checks or a conflict. */
+  fixable: boolean;
 };
 
 /** How long an item of the queue is held: until tomorrow, a time, the next push to its pull request, or its checks passing. */
@@ -2583,6 +2585,8 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   gotItPick: (ref: string) => Promise<AgendaDto>;
   /** Holds an item of the queue until tomorrow, a time (an ISO instant), the next push to its pull request, or its checks passing. */
   holdAgendaItem: (ref: string, until: HoldUntil, time?: string) => Promise<AgendaDto>;
+  /** Sends the fix of the user's own pull request in the queue to its development task: the changes asked for, failing checks or a conflict. */
+  fixAgendaItem: (ref: string) => Promise<AgendaDto>;
   /** Starts the task a row suggests, as its item's own Start button does. */
   startAgendaItem: (ref: string) => Promise<AgendaDto>;
   getPicks: () => Promise<PicksDto>;

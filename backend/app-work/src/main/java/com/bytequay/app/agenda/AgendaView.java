@@ -62,8 +62,9 @@ public record AgendaView(String day, Instant generatedAt, List<Item> items, Opti
      *
      * @param group "people" or "work"
      * @param checks what the pull request's checks show: passing, failing or pending
+     * @param fixable the user's own pull request has a fix its task can make: the changes asked for, failing checks or a conflict
      */
-    public record Waiting(String group, Item item, Optional<String> checks)
+    public record Waiting(String group, Item item, Optional<String> checks, boolean fixable)
     {
         public Waiting
         {

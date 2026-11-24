@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
-  AlarmClock, Check, ChevronDown, ChevronUp, CircleHelp, CircleMinus, Clock, CornerDownRight, History, Hourglass, Scale, Sun,
+  AlarmClock, Check, ChevronDown, ChevronUp, CircleHelp, CircleMinus, Clock, CornerDownRight, Eye, GitMerge, History, Hourglass, Scale, Send, Sun, Wrench,
   type LucideIcon,
 } from 'lucide-react';
 import { subscribeRunningTasks } from '../agents/RunningTasks';
@@ -21,6 +21,7 @@ import type { RunningTask } from '../agents/runningTaskModel';
 import { ApprovalCard, HoldStatus, NoticeCard, StatePill } from '../assistant/Cards';
 import { ResultCard, type CardHost } from '../assistant/ResultCards';
 import { decisionOrder, waitingCards, type WaitingCard } from '../assistant/model';
+import { mergePull } from '../assistant/pullActions';
 import { useDigests } from '../assistant/useDigests';
 import { APPROVAL_NOTICE, noticeLabel, type AppNotice } from '../notices/contracts';
 import type { AgendaCalendarDto, AgendaItemDto, AgendaTargetDto, HoldUntil, HomeDecisionDto, RecapDto, WaitingDto } from '../types';
@@ -750,10 +751,15 @@ function QueueItemCard({ card, today, now, hold, holding }: {
   /** The item's action while it waits out its hold, in place of the footer. */
   holding?: Holding;
 }) {
-  const { item, checks } = card.entry;
+  const { item, checks, fixable } = card.entry;
   const key = pickKey(item.target, 'global', item.where);
   const step = usePickStep(item, key, openTarget, today.start);
   const read = today.agenda?.reads[item.ref];
+  const { repo, number } = item.target;
+  const route = item.target.accountId != null ? { accountId: item.target.accountId } : item.target.workspaceId ?? undefined;
+  // A person's question comes with the reply the read drafted, shown in full to edit before it posts.
+  const draft = card.group === 'people' && repo !== null && number !== null ? read?.actions.find(action => action.kind === 'REPLY')?.text ?? null : null;
+  const [reply, setReply] = useState(draft ?? '');
   const why = read?.why ?? item.why;
   const waited = item.at !== null ? waitedText(item.at, now) : null;
   const refs = pickRefs(item, key);
@@ -763,7 +769,6 @@ function QueueItemCard({ card, today, now, hold, holding }: {
   const ask = useAsk();
   const active = ask.id === card.key;
   const thread = useCardThread(card.key, active);
-  const Icon = step.icon;
   const primary = () => {
     if (step.opens) { step.run(); return; }
     held({ pending: step.reviews ? 'Starting review' : step.reruns ? 'Rerunning checks' : 'Starting', done: step.reviews ? 'Review started' : step.reruns ? 'Checks rerun' : 'Started',
@@ -780,6 +785,35 @@ function QueueItemCard({ card, today, now, hold, holding }: {
     await window.bridge.gotItPick(item.ref);
     today.reload();
   });
+  // The prepared step of the user's own pull request, or a reply to send; anything else takes the pick's own step.
+  const prepared: { label: string; icon: LucideIcon; title: string; run: () => void } | null = repo === null || number === null ? null
+    : draft !== null ? { label: 'Send reply', icon: Send, title: `Post your reply on ${key}`, run: () => held({ pending: 'Sending reply', done: 'Reply sent', icon: Send, tone: 'link' },
+      async () => {
+        await window.bridge.commentPr(repo, number, reply.trim(), route);
+        // Answered, it stays out until someone writes again.
+        await window.bridge.gotItPick(item.ref);
+        today.reload();
+      }) }
+      : card.group === 'work' && item.action === 'merge' ? { label: 'Merge', icon: GitMerge, title: `Merge ${key}, if you may merge there`, run: () => held(
+        { pending: 'Merging', done: 'Merged', icon: GitMerge, tone: 'success' }, async () => {
+          // The head the card was drawn from: a merge that finds newer commits stops and says so.
+          const stored = await window.bridge.fetchPullRequestDetailByRef(repo, number, route);
+          await mergePull(repo, number, stored.headSha, route);
+          today.reload();
+        }) }
+        : card.group === 'work' && item.action === 'mark_ready' ? { label: 'Mark ready', icon: Eye, title: `Mark ${key} ready for review`, run: () => held(
+          { pending: 'Marking ready', done: 'Marked ready', icon: Eye, tone: 'link' }, async () => {
+            await window.bridge.markPrReadyForReview(repo, number, route);
+            today.reload();
+          }) }
+          : null;
+  const fix = () => held({ pending: 'Starting the fix', done: 'Fix started', icon: Wrench, tone: 'link' }, async () => {
+    await window.bridge.fixAgendaItem(item.ref);
+    today.reload();
+  });
+  // Failing checks keep Rerun first where the user may rerun them; changes asked for and a conflict make the fix the step.
+  const fixFirst = fixable && item.action !== 'rerun';
+  const Primary = prepared?.icon ?? (fixFirst ? Wrench : step.icon);
   return (
     <div className={`upfront-pick${step.working ? ' is-working' : ''}${active ? ' is-asking' : ''}`} role="group" aria-label={item.title}>
       <div className="upfront-pick__main">
@@ -792,6 +826,8 @@ function QueueItemCard({ card, today, now, hold, holding }: {
         </div>
         <span className="upfront-pick__title">{item.title}</span>
         {why !== '' && <span className="upfront-pick__why" title={read?.happening || undefined}>{why}</span>}
+        {draft !== null && <textarea className="upfront-reply" value={reply} rows={3} aria-label="Your reply" title="The drafted reply; edit it before you send"
+          onChange={event => setReply(event.target.value)} />}
         <RefChips refs={refs} onOpen={openRef} />
         {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
         <CardThread messages={thread.messages} active={active} running={thread.running} answerer={ASSISTANT} />
@@ -808,9 +844,24 @@ function QueueItemCard({ card, today, now, hold, holding }: {
             <Check size={14} aria-hidden="true" />Got it
           </button>
         )}
-        <button type="button" className="upfront-button is-primary" disabled={step.starting || step.rerunning} title={step.title} onClick={primary}>
-          <Icon size={14} aria-hidden="true" />{step.label}
-        </button>
+        {fixable && !fixFirst && (
+          <button type="button" className="upfront-button" title="Have the pull request's task find the cause and fix it" onClick={fix}>
+            <Wrench size={14} aria-hidden="true" />Fix
+          </button>
+        )}
+        {prepared !== null ? (
+          <button type="button" className="upfront-button is-primary" disabled={draft !== null && reply.trim() === ''} title={prepared.title} onClick={prepared.run}>
+            <Primary size={14} aria-hidden="true" />{prepared.label}
+          </button>
+        ) : fixFirst ? (
+          <button type="button" className="upfront-button is-primary" title="Have the pull request's task make the fix, then push" onClick={fix}>
+            <Primary size={14} aria-hidden="true" />Fix
+          </button>
+        ) : (
+          <button type="button" className="upfront-button is-primary" disabled={step.starting || step.rerunning} title={step.title} onClick={primary}>
+            <Primary size={14} aria-hidden="true" />{step.label}
+          </button>
+        )}
       </div>}
       {menu !== null && <ChoiceMenu anchor={menu} label="HOLD UNTIL" options={holdChoices(card, checks, today.agenda?.calendar ?? null, now)} hint={choice => choice.hint}
         onPick={holdFor} onClose={() => setMenu(null)} />}

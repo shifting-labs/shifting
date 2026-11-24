@@ -451,8 +451,16 @@ public class AgendaService
         Map<String, PickLive.Live> running = live.of(queued.stream().filter(entry -> entry.status().open()).map(Queued::item).toList());
         return queued.stream()
                 .map(entry -> new AgendaView.Waiting(entry.group(), item(entry.item(), entry.status(), running.getOrDefault(entry.item().ref(), PickLive.Live.NONE)),
-                        entry.pull().map(PullRequest::ciStatus).map(status -> lower(status.name()))))
+                        entry.pull().map(PullRequest::ciStatus).map(status -> lower(status.name())),
+                        entry.group().equals(WORK) && QueueFixes.words(entry.item()).isPresent()))
                 .collect(toImmutableList());
+    }
+
+    /** An open item of the queue about the user's own pull request. */
+    public Optional<AgendaItem> yours(String ref)
+    {
+        requireNonNull(ref, "ref is null");
+        return queued().stream().filter(entry -> entry.group().equals(WORK) && entry.status().open() && entry.item().ref().equals(ref)).map(Queued::item).findFirst();
     }
 
     private List<Queued> queued()

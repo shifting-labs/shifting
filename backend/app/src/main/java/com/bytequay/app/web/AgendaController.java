@@ -19,6 +19,7 @@ import com.bytequay.app.agenda.AgendaService;
 import com.bytequay.app.agenda.AgendaSettings;
 import com.bytequay.app.agenda.AgendaView;
 import com.bytequay.app.agenda.Lessons;
+import com.bytequay.app.agenda.QueueFixes;
 import com.bytequay.core.domain.AgendaDay;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -47,13 +48,15 @@ public class AgendaController
     private final AgendaRecaps recaps;
     private final AgendaSettings settings;
     private final Lessons lessons;
+    private final QueueFixes fixes;
 
-    public AgendaController(AgendaService agenda, AgendaRecaps recaps, AgendaSettings settings, Lessons lessons)
+    public AgendaController(AgendaService agenda, AgendaRecaps recaps, AgendaSettings settings, Lessons lessons, QueueFixes fixes)
     {
         this.agenda = requireNonNull(agenda, "agenda is null");
         this.recaps = requireNonNull(recaps, "recaps is null");
         this.settings = requireNonNull(settings, "settings is null");
         this.lessons = requireNonNull(lessons, "lessons is null");
+        this.fixes = requireNonNull(fixes, "fixes is null");
     }
 
     @GetMapping("/agenda/today")
@@ -95,6 +98,14 @@ public class AgendaController
     {
         checkText(request.ref(), "ref");
         return agenda.gotIt(request.ref());
+    }
+
+    /** Sends the fix of the user's own pull request in the queue to its development task, on the user's click. */
+    @PostMapping("/agenda/today/fix")
+    public AgendaView fix(@RequestBody PickRequest request)
+    {
+        checkText(request.ref(), "ref");
+        return fixes.fix(request.ref());
     }
 
     /** Holds an item of the queue until tomorrow, a time, the next push to its pull request, or its checks passing. */

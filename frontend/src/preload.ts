@@ -425,6 +425,7 @@ const bridge: Bridge = {
   markAgendaItem: invoke('agenda:mark'),
   gotItPick: invoke('agenda:got-it'),
   holdAgendaItem: invoke('agenda:hold'),
+  fixAgendaItem: invoke('agenda:fix'),
   startAgendaItem: invoke('agenda:start'),
   getPicks: invoke('agenda:picks'),
   getLately: invoke('assistant:lately'),

@@ -1786,6 +1786,7 @@ function registerIpc(): void {
   ipcMain.handle('agenda:got-it', (_event, ref: unknown) => backendJson(`${backendBase()}/api/agenda/today/got-it`, jsonInit('POST', { ref }, agentHeaders())));
   ipcMain.handle('agenda:hold', (_event, ref: unknown, until: unknown, time: unknown) => backendJson(`${backendBase()}/api/agenda/today/hold`,
     jsonInit('POST', { ref, until, time: typeof time === 'string' ? time : null }, agentHeaders())));
+  ipcMain.handle('agenda:fix', (_event, ref: unknown) => backendJson(`${backendBase()}/api/agenda/today/fix`, jsonInit('POST', { ref }, agentHeaders())));
   ipcMain.handle('agenda:picks', () => backendJson(`${backendBase()}/api/agenda/picks`, { headers: agentHeaders() }));
   ipcMain.handle('assistant:lately', sharedRead(() => backendJson(`${backendBase()}/api/assistant/lately`, { headers: agentHeaders() })));
   ipcMain.handle('agenda:recap', sharedRead(() => backendJson(`${backendBase()}/api/agenda/recap`, { headers: agentHeaders() })));
