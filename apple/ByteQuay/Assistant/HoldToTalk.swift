@@ -223,7 +223,8 @@ struct HoldToTalkButton: View {
 
 /// Press and hold to talk into `target`, as on Hold to talk and, as the design has it, a composer's text: recording starts
 /// after `delay`; sliding 50 points past the sides or below, or 70 above, cancels; release sends after the Voice delay. A
-/// shorter press is `tap`. Inactive, it leaves every touch to what it covers.
+/// shorter press that lifts where it went down is `tap`; one a scroll view takes over is a scroll, never a tap. Inactive, it
+/// leaves every touch to what it covers.
 struct TalkHold: ViewModifier {
   @Environment(Talk.self) private var talk
   @Environment(Overlays.self) private var overlays
@@ -249,6 +250,12 @@ struct TalkHold: ViewModifier {
               let point = value.location
               talk.arm(point.x < -50 || point.x > size.width + 50 || point.y < -70 || point.y > size.height + 50)
             }
+          }
+          // A gesture a scroll view cancels never ends here.
+          .onEnded { value in
+            if talk.target != target, hypot(value.translation.width, value.translation.height) < 10 {
+              tap()
+            }
           },
         including: active ? .all : .subviews
       )
@@ -262,8 +269,6 @@ struct TalkHold: ViewModifier {
           }
         } else if talk.target == target, talk.isRecording {
           talk.release()
-        } else if talk.target != target {
-          tap()
         }
       }
   }
