@@ -477,7 +477,7 @@ class TestRecentService
     void recordsAndFindsTicketsByStableIdentityKeyAndWorkspace()
     {
         RecentTouchRecorder writer = new RecentTouchRecorder(store, mock(PullRequestStore.class), mock(RepositoryIssueStore.class), workspaces,
-                mock(com.bytequay.core.store.HostingIdentityStore.class), CLOCK);
+                mock(HostingIdentityStore.class), CLOCK);
         RecentItem ticket = jiraTicket("cloud-one", Optional.of("ws-1"));
         writer.read(ticket, 19);
         assertThat(service.stream(everything(), null).rows()).isEmpty();

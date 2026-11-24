@@ -31,6 +31,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.OptionalLong;
 
@@ -494,7 +495,7 @@ class TestGitHubPullRequestWriteClient
         assertThat(posted.remoteId()).isEqualTo(91);
         assertThat(posted.event()).isEqualTo("review_thread");
         assertThat(posted.actor()).isEqualTo("me");
-        assertThat(posted.timestamp()).isEqualTo(java.time.Instant.parse("2026-08-25T05:00:00Z"));
+        assertThat(posted.timestamp()).isEqualTo(Instant.parse("2026-08-25T05:00:00Z"));
         assertThat(posted.payload().actorAvatarUrl()).isEqualTo("https://avatars.test/me");
         assertThat(posted.payload().htmlUrl())
                 .isEqualTo("https://github.test/upstream/project/pull/12#discussion_r91");
@@ -617,7 +618,7 @@ class TestGitHubPullRequestWriteClient
                         """, MediaType.APPLICATION_JSON));
 
         assertThat(client.updateIssueMetadata("pat", PullRequestRef.of("upstream", "project", 12), Optional.of(ImmutableList.of("alice")), Optional.of(ImmutableList.of("bug"))))
-                .isEqualTo(new IssueMetadata(ImmutableList.of("alice"), ImmutableList.of("bug"), java.time.Instant.parse("2026-08-23T10:00:00Z")));
+                .isEqualTo(new IssueMetadata(ImmutableList.of("alice"), ImmutableList.of("bug"), Instant.parse("2026-08-23T10:00:00Z")));
     }
 
     @ParameterizedTest

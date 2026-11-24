@@ -469,8 +469,8 @@ public class GitHubRepoClient
             List<IssueLabel> labels,
             List<GitHubUser> assignees,
             int comments,
-            @JsonProperty("created_at") java.time.Instant createdAt,
-            @JsonProperty("updated_at") java.time.Instant updatedAt,
+            @JsonProperty("created_at") Instant createdAt,
+            @JsonProperty("updated_at") Instant updatedAt,
             @JsonProperty("pull_request") Map<String, Object> pullRequest,
             JsonNode type) {}
 
