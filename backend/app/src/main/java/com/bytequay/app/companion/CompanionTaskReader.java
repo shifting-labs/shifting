@@ -450,7 +450,7 @@ public class CompanionTaskReader
 
     static String firstSentence(String text)
     {
-        String flat = text.strip().replaceAll("\\s+", " ");
+        String flat = ContextText.oneLine(text);
         Matcher end = SENTENCE_END.matcher(flat);
         return end.find() ? flat.substring(0, end.end()) : flat;
     }

@@ -42,6 +42,7 @@ import java.util.UUID;
 import java.util.function.Function;
 
 import static com.bytequay.app.utils.ContextText.clip;
+import static com.bytequay.app.utils.ContextText.oneLine;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
@@ -244,11 +245,6 @@ public class AssistantFindings
     private static String labels(List<ResultDigest.Finding> findings)
     {
         return findings.stream().map(ResultDigest.Finding::label).collect(joining(", "));
-    }
-
-    private static String oneLine(String text)
-    {
-        return text.replaceAll("\\s+", " ").strip();
     }
 
     /** A review and what its result card shows: its pull request when it has one, and its latest accepted run's findings. */

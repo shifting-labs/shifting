@@ -29,6 +29,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 
+import static com.bytequay.app.utils.ContextText.cut;
 import static com.bytequay.core.domain.Checks.abbreviate;
 import static com.bytequay.core.domain.Checks.isSha;
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -94,7 +95,7 @@ final class CherryPickBranch
                         .findFirst()
                         .flatMap(BranchCommit::origin)
                         .orElse(origin);
-                commit = new BranchCommit(sha, bounded(subject), Optional.empty(), Optional.of(source), Optional.of(kept));
+                commit = new BranchCommit(sha, cut(subject, MAX_SUBJECT_CHARACTERS), Optional.empty(), Optional.of(source), Optional.of(kept));
             }
             else {
                 Optional<String> source = read.sourceSha();
@@ -102,7 +103,7 @@ final class CherryPickBranch
                     return Inspection.broken("Commit " + abbreviate(sha) + " carries no cherry-pick origin line");
                 }
                 sources.add(source.orElseThrow());
-                commit = new BranchCommit(sha, bounded(subject), source, Optional.empty(), Optional.empty());
+                commit = new BranchCommit(sha, cut(subject, MAX_SUBJECT_CHARACTERS), source, Optional.empty(), Optional.empty());
             }
             commits.add(commit);
             last = Optional.of(commit);
@@ -269,11 +270,6 @@ final class CherryPickBranch
     private String currentBranch(Path worktree)
     {
         return git.run(worktree, "symbolic-ref", "--short", "HEAD").output().strip();
-    }
-
-    private static String bounded(String subject)
-    {
-        return subject.length() <= MAX_SUBJECT_CHARACTERS ? subject : subject.substring(0, MAX_SUBJECT_CHARACTERS);
     }
 
     record Commit(String sha, String subject, Optional<String> sourceSha) {}

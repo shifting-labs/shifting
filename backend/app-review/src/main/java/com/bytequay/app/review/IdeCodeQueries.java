@@ -40,6 +40,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+import static com.bytequay.app.utils.ContextText.cut;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
 import static java.util.Objects.requireNonNull;
@@ -183,7 +184,7 @@ public class IdeCodeQueries
 
     private static String bounded(String text)
     {
-        return text == null ? "unavailable" : text.substring(0, Math.min(2000, text.length()));
+        return text == null ? "unavailable" : cut(text, 2000);
     }
 
     public record Request(String id, String workspaceId, String taskId, long expiresAt, CodeQuery query, IdeConnection connection) {}

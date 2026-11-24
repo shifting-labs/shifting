@@ -83,7 +83,7 @@ public final class ContextText
         return ContextLimits.utf8Prefix(text, maximumBytes);
     }
 
-    private static String oneLine(String text)
+    public static String oneLine(String text)
     {
         return text.strip().replaceAll("\\s+", " ");
     }

@@ -23,6 +23,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
+import static com.bytequay.app.utils.ContextText.oneLine;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
@@ -79,7 +80,7 @@ final class ReviewOwnThreads
     private static Thread thread(String id, PrTimelinePayload payload, String login)
     {
         PrTimelineComment last = payload.comments().getLast();
-        String opening = Optional.ofNullable(payload.comments().getFirst().body()).orElse("").strip().replaceAll("\\s+", " ");
+        String opening = oneLine(Optional.ofNullable(payload.comments().getFirst().body()).orElse(""));
         String lastActor = Optional.ofNullable(last.actor()).orElse("");
         return new Thread(
                 id,

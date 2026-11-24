@@ -98,8 +98,8 @@ public class MemorySources
         }
         List<AgentEventEnvelope> messages = userMessages(task, turnId);
         checkArgument(!messages.isEmpty(), NO_WORDS);
-        AgentEventEnvelope bound = quote.map(MemorySources::collapsed)
-                .map(wanted -> messages.stream().filter(message -> collapsed(text(message)).contains(wanted)).findFirst()
+        AgentEventEnvelope bound = quote.map(ContextText::oneLine)
+                .map(wanted -> messages.stream().filter(message -> ContextText.oneLine(text(message)).contains(wanted)).findFirst()
                         .orElseThrow(() -> new IllegalArgumentException("quote: the user did not write these words in this turn; quote them exactly")))
                 .orElse(messages.getFirst());
         return MemorySource.user(words(quote, text(bound)), bound.occurredAt(),
@@ -160,10 +160,5 @@ public class MemorySources
         checkArgument(!words.isBlank(), "quote: the user's words are empty");
         checkArgument(ContextText.excerpt(words, MemorySource.MAX_QUOTE_BYTES).equals(words), "quote: keep the user's words within %s bytes", MemorySource.MAX_QUOTE_BYTES);
         return words;
-    }
-
-    private static String collapsed(String text)
-    {
-        return text.strip().replaceAll("\\s+", " ");
     }
 }
