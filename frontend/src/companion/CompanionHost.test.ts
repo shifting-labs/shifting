@@ -1070,6 +1070,21 @@ describe('fast iCloud checks while the phone is active', () => {
     expect(count('cloudCheck')).toBeGreaterThanOrEqual(2);
   });
 
+  it('skips the fast checks while the phone is linked, and checks again once it is not', async () => {
+    vi.useFakeTimers();
+    let linked = true;
+    const { host, helper, count } = quickFixture(() => ({ id, status: 'ok', changed: false }), () => [signed]);
+    const answer = helper.request.getMockImplementation();
+    if (!answer) throw new Error('Missing helper fixture.');
+    helper.request.mockImplementation(async (operation, body) => operation === 'synchronize' ? { ...await answer(operation, body), linked } : answer(operation, body));
+    await host.start();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(count('cloudCheck')).toBe(0);
+    linked = false;
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(count('cloudCheck')).toBeGreaterThanOrEqual(1);
+  });
+
   it('runs no fast checks with iPhone access off', async () => {
     vi.useFakeTimers();
     const { host, count } = quickFixture(() => ({ id, status: 'ok', changed: false }), () => [signed]);

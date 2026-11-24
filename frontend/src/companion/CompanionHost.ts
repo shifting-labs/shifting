@@ -194,7 +194,8 @@ export class CompanionHost {
       this.quick = undefined;
       return;
     }
-    if (this.checking || this.synchronizing !== null || this.cooldown.remainingSeconds() !== undefined) return;
+    // A linked phone sends its work by the link, so iCloud has nothing new for these checks; they resume if the link drops.
+    if (this.watch !== undefined || this.checking || this.synchronizing !== null || this.cooldown.remainingSeconds() !== undefined) return;
     this.checking = true;
     try {
       const reply = await this.host.helper.request('cloudCheck', { state });
