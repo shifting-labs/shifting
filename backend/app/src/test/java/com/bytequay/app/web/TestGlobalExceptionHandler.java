@@ -21,12 +21,17 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import static com.bytequay.core.domain.Checks.checkText;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup;
@@ -52,6 +57,16 @@ class TestGlobalExceptionHandler
                 .perform(get("/agent/ide/refused"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.message").value("Your login shell environment could not be read"));
+    }
+
+    @Test
+    void reportsARequestRecordsOwnReasonForABadBody()
+            throws Exception
+    {
+        standaloneSetup(new MissingResourceController()).setControllerAdvice(new GlobalExceptionHandler()).build()
+                .perform(post("/checked").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("text is blank"));
     }
 
     @ParameterizedTest
@@ -101,10 +116,21 @@ class TestGlobalExceptionHandler
             throw new NoResourceFoundException(HttpMethod.GET, "ci-autofix/runs/missing");
         }
 
+        @PostMapping("/checked")
+        void checked(@RequestBody CheckedRequest request) {}
+
         @GetMapping("/agent/ide/refused")
         void refused()
         {
             throw new LocalRunRefusedException("Your login shell environment could not be read");
+        }
+    }
+
+    record CheckedRequest(String text)
+    {
+        CheckedRequest
+        {
+            checkText(text, "text");
         }
     }
 }

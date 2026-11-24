@@ -35,6 +35,7 @@ import com.bytequay.core.ci.CiAutofixNotFoundException;
 import com.bytequay.core.hosting.HostingFailure;
 import com.bytequay.core.review.ReviewConflictException;
 import com.bytequay.core.review.ReviewNotFoundException;
+import com.fasterxml.jackson.databind.exc.ValueInstantiationException;
 import com.google.common.collect.ImmutableSet;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
@@ -139,7 +140,17 @@ public class GlobalExceptionHandler
             MethodArgumentTypeMismatchException.class})
     public ResponseEntity<ErrorResponse> handleBadRequest(Exception exception, HttpServletRequest request)
     {
-        return errorResponse(HttpStatus.BAD_REQUEST.value(), exception.getMessage(), request.getRequestURI());
+        return errorResponse(HttpStatus.BAD_REQUEST.value(), badRequestMessage(exception), request.getRequestURI());
+    }
+
+    /** A request record that rejects its own values says why; Jackson's "Cannot construct instance" wrapper would bury it. */
+    private static String badRequestMessage(Exception exception)
+    {
+        if (exception instanceof HttpMessageNotReadableException && exception.getCause() instanceof ValueInstantiationException instantiation
+                && (instantiation.getCause() instanceof IllegalArgumentException || instantiation.getCause() instanceof NullPointerException)) {
+            return instantiation.getCause().getMessage();
+        }
+        return exception.getMessage();
     }
 
     @ExceptionHandler({
