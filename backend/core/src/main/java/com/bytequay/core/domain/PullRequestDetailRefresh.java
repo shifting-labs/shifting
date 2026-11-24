@@ -56,8 +56,8 @@ public record PullRequestDetailRefresh(boolean full, PullRequestDetail detail, S
         public Status
         {
             requireNonNull(ciStatus, "ciStatus is null");
-            checkRuns = ImmutableList.copyOf(requireNonNull(checkRuns, "checkRuns is null"));
-            unavailableSections = ImmutableList.copyOf(requireNonNull(unavailableSections, "unavailableSections is null"));
+            checkRuns = ImmutableList.copyOf(checkRuns);
+            unavailableSections = ImmutableList.copyOf(unavailableSections);
         }
     }
 }

@@ -37,9 +37,9 @@ public record StoredPrDiff(
         requireNonNull(baseSha, "baseSha is null");
         requireNonNull(headSha, "headSha is null");
         requireNonNull(validatedAt, "validatedAt is null");
-        files = ImmutableList.copyOf(requireNonNull(files, "files is null"));
-        commits = ImmutableList.copyOf(requireNonNull(commits, "commits is null"));
-        fileContents = ImmutableMap.copyOf(requireNonNull(fileContents, "fileContents is null"));
+        files = ImmutableList.copyOf(files);
+        commits = ImmutableList.copyOf(commits);
+        fileContents = ImmutableMap.copyOf(fileContents);
     }
 
     public StoredPrDiff(List<DiffFile> files, List<DiffCommit> commits, Map<String, DiffFileContent> fileContents)

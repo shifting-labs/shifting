@@ -17,8 +17,6 @@ import com.google.common.collect.ImmutableList;
 
 import java.util.List;
 
-import static java.util.Objects.requireNonNull;
-
 /**
  * Event-specific fields for the finite PR overview timeline variants. Fields
  * that do not apply to an event stay null; collection fields are never null.
@@ -57,8 +55,8 @@ public record PrTimelinePayload(
 {
     public PrTimelinePayload
     {
-        reactions = ImmutableList.copyOf(requireNonNull(reactions, "reactions is null"));
-        comments = ImmutableList.copyOf(requireNonNull(comments, "comments is null"));
+        reactions = ImmutableList.copyOf(reactions);
+        comments = ImmutableList.copyOf(comments);
     }
 
     public static PrTimelinePayload empty()

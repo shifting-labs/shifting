@@ -168,7 +168,7 @@ public record CherryPickItem(
             checkText(path, "path", 1000);
             requireNonNull(type, "type is null");
             checkOptionalText(module, "module", 1000);
-            stages = ImmutableList.copyOf(requireNonNull(stages, "stages is null"));
+            stages = ImmutableList.copyOf(stages);
         }
     }
 

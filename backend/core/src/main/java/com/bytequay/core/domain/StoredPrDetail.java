@@ -40,10 +40,10 @@ public record StoredPrDetail(
     public StoredPrDetail
     {
         requireNonNull(raw, "raw is null");
-        reviews = ImmutableList.copyOf(requireNonNull(reviews, "reviews is null"));
-        timeline = ImmutableList.copyOf(requireNonNull(timeline, "timeline is null"));
-        checkRuns = ImmutableList.copyOf(requireNonNull(checkRuns, "checkRuns is null"));
-        unavailableSections = ImmutableList.copyOf(requireNonNull(unavailableSections, "unavailableSections is null"));
+        reviews = ImmutableList.copyOf(reviews);
+        timeline = ImmutableList.copyOf(timeline);
+        checkRuns = ImmutableList.copyOf(checkRuns);
+        unavailableSections = ImmutableList.copyOf(unavailableSections);
     }
 
     /**

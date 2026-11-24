@@ -18,14 +18,13 @@ import com.google.common.collect.ImmutableList;
 import java.util.List;
 
 import static com.google.common.base.Preconditions.checkArgument;
-import static java.util.Objects.requireNonNull;
 
 /** One database-backed page of pull requests. */
 public record PullRequestPage(List<PullRequest> pullRequests, int page, int pageSize, long totalPullRequests, long openPullRequests, boolean hasMore)
 {
     public PullRequestPage
     {
-        pullRequests = ImmutableList.copyOf(requireNonNull(pullRequests, "pullRequests is null"));
+        pullRequests = ImmutableList.copyOf(pullRequests);
         checkArgument(page >= 0, "page is negative");
         checkArgument(pageSize > 0, "pageSize must be positive");
         checkArgument(totalPullRequests >= 0, "totalPullRequests is negative");

@@ -64,9 +64,9 @@ public record FetchedPullRequest(
         requireNonNull(title, "title is null");
         requireNonNull(origin, "origin is null");
         requireNonNull(state, "state is null");
-        labels = ImmutableList.copyOf(requireNonNull(labels, "labels is null"));
+        labels = ImmutableList.copyOf(labels);
         labelColors = labelColors == null ? ImmutableMap.of() : ImmutableMap.copyOf(labelColors);
-        requestedReviewers = ImmutableList.copyOf(requireNonNull(requestedReviewers, "requestedReviewers is null"));
+        requestedReviewers = ImmutableList.copyOf(requestedReviewers);
     }
 
     public FetchedPullRequest withOrigin(PullRequest.Origin origin)

@@ -18,8 +18,6 @@ import com.google.common.collect.ImmutableList;
 import java.time.LocalDate;
 import java.util.List;
 
-import static java.util.Objects.requireNonNull;
-
 /**
  * Last-12-months contribution heatmap for one user, sourced from GitHub's
  * GraphQL {@code contributionsCollection.contributionCalendar}. Powers the
@@ -38,7 +36,7 @@ public record ContributionCalendar(int totalContributions, List<Week> weeks)
 {
     public ContributionCalendar
     {
-        weeks = ImmutableList.copyOf(requireNonNull(weeks, "weeks is null"));
+        weeks = ImmutableList.copyOf(weeks);
     }
 
     /**

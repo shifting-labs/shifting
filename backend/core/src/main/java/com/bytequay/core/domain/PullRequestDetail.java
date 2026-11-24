@@ -58,12 +58,12 @@ public record PullRequestDetail(
     {
         checkArgument(id > 0, "id is not a stored row id: %s", id);
         requireNonNull(repo, "repo is null");
-        labels = ImmutableList.copyOf(requireNonNull(labels, "labels is null"));
-        assignees = ImmutableList.copyOf(requireNonNull(assignees, "assignees is null"));
-        reviewers = ImmutableList.copyOf(requireNonNull(reviewers, "reviewers is null"));
-        recentActivity = ImmutableList.copyOf(requireNonNull(recentActivity, "recentActivity is null"));
-        checkRuns = ImmutableList.copyOf(requireNonNull(checkRuns, "checkRuns is null"));
-        unavailableSections = ImmutableList.copyOf(requireNonNull(unavailableSections, "unavailableSections is null"));
+        labels = ImmutableList.copyOf(labels);
+        assignees = ImmutableList.copyOf(assignees);
+        reviewers = ImmutableList.copyOf(reviewers);
+        recentActivity = ImmutableList.copyOf(recentActivity);
+        checkRuns = ImmutableList.copyOf(checkRuns);
+        unavailableSections = ImmutableList.copyOf(unavailableSections);
     }
 
     public enum CiStatus

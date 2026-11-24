@@ -45,11 +45,11 @@ public record RepositoryMetadataSnapshot(
         checkArgument(repositoryId > 0, "repositoryId must be positive");
         requireNonNull(repository, "repository is null");
         checkArgument(stargazersCount >= 0, "stargazersCount is negative");
-        languages = ImmutableMap.copyOf(requireNonNull(languages, "languages is null"));
-        contributors = ImmutableList.copyOf(requireNonNull(contributors, "contributors is null"));
-        pickerUsers = ImmutableList.copyOf(requireNonNull(pickerUsers, "pickerUsers is null"));
-        labels = ImmutableList.copyOf(requireNonNull(labels, "labels is null"));
-        topics = ImmutableList.copyOf(requireNonNull(topics, "topics is null"));
+        languages = ImmutableMap.copyOf(languages);
+        contributors = ImmutableList.copyOf(contributors);
+        pickerUsers = ImmutableList.copyOf(pickerUsers);
+        labels = ImmutableList.copyOf(labels);
+        topics = ImmutableList.copyOf(topics);
         requireNonNull(overviewSyncedAt, "overviewSyncedAt is null");
         requireNonNull(contributorsSyncedAt, "contributorsSyncedAt is null");
         requireNonNull(pickerUsersSyncedAt, "pickerUsersSyncedAt is null");

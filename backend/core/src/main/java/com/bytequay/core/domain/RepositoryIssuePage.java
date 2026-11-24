@@ -37,7 +37,7 @@ public record RepositoryIssuePage(
     {
         checkArgument(repositoryId > 0, "repositoryId must be positive");
         requireNonNull(repository, "repository is null");
-        issues = ImmutableList.copyOf(requireNonNull(issues, "issues is null"));
+        issues = ImmutableList.copyOf(issues);
         checkArgument(page >= 0, "page is negative");
         checkArgument(pageSize > 0, "pageSize must be positive");
         checkArgument(totalIssues >= 0, "totalIssues is negative");

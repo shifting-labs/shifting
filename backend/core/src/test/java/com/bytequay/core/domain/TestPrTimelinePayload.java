@@ -51,9 +51,9 @@ class TestPrTimelinePayload
         assertThat(PrTimelinePayload.empty().reactions()).isEmpty();
         assertThat(PrTimelinePayload.empty().comments()).isEmpty();
         assertThatThrownBy(() -> PrTimelinePayload.builder().reactions(null).build())
-                .isInstanceOf(NullPointerException.class).hasMessage("reactions is null");
+                .isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> PrTimelinePayload.builder().comments(null).build())
-                .isInstanceOf(NullPointerException.class).hasMessage("comments is null");
+                .isInstanceOf(NullPointerException.class);
     }
 
     @Test

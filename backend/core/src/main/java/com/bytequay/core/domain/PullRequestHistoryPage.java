@@ -17,8 +17,6 @@ import com.google.common.collect.ImmutableList;
 
 import java.util.List;
 
-import static java.util.Objects.requireNonNull;
-
 /**
  * One page of historic (closed/merged) pull requests served by
  * {@code GET /prs/history}. Driven by GitHub search, so {@code hasMore}
@@ -28,6 +26,6 @@ public record PullRequestHistoryPage(List<FetchedPullRequest> items, boolean has
 {
     public PullRequestHistoryPage
     {
-        items = ImmutableList.copyOf(requireNonNull(items, "items is null"));
+        items = ImmutableList.copyOf(items);
     }
 }

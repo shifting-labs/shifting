@@ -35,9 +35,9 @@ public record RepositoryIssueDetail(
     {
         checkArgument(repositoryId > 0, "repositoryId must be positive");
         checkArgument(issueNumber > 0, "issueNumber must be positive");
-        timeline = ImmutableList.copyOf(requireNonNull(timeline, "timeline is null"));
-        availableTypes = ImmutableList.copyOf(requireNonNull(availableTypes, "availableTypes is null"));
-        refreshedAt = requireNonNull(refreshedAt, "refreshedAt is null");
+        timeline = ImmutableList.copyOf(timeline);
+        availableTypes = ImmutableList.copyOf(availableTypes);
+        requireNonNull(refreshedAt, "refreshedAt is null");
     }
 
     public static RepositoryIssueDetail empty(long repositoryId, int issueNumber)

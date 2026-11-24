@@ -17,13 +17,11 @@ import com.google.common.collect.ImmutableList;
 
 import java.util.List;
 
-import static java.util.Objects.requireNonNull;
-
 /** Named local response for commit enrichment reads. */
 public record CommitEnrichmentSnapshot(List<CommitEnrichment> commits)
 {
     public CommitEnrichmentSnapshot
     {
-        commits = ImmutableList.copyOf(requireNonNull(commits, "commits is null"));
+        commits = ImmutableList.copyOf(commits);
     }
 }

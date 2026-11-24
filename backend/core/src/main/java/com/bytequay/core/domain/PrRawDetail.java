@@ -61,9 +61,9 @@ public record PrRawDetail(
     public PrRawDetail
     {
         author = author == null ? FetchedPullRequest.GHOST_AUTHOR : author;
-        labels = ImmutableList.copyOf(requireNonNull(labels, "labels is null"));
-        assignees = ImmutableList.copyOf(requireNonNull(assignees, "assignees is null"));
-        requestedReviewers = ImmutableList.copyOf(requireNonNull(requestedReviewers, "requestedReviewers is null"));
+        labels = ImmutableList.copyOf(labels);
+        assignees = ImmutableList.copyOf(assignees);
+        requestedReviewers = ImmutableList.copyOf(requestedReviewers);
         labelColors = labelColors == null ? ImmutableMap.of() : ImmutableMap.copyOf(labelColors);
     }
 

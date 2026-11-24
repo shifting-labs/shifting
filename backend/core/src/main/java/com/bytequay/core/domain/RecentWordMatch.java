@@ -29,7 +29,7 @@ public record RecentWordMatch(RecentText source, String sentence, List<MatchRang
     {
         requireNonNull(source, "source is null");
         requireNonNull(sentence, "sentence is null");
-        highlights = ImmutableList.copyOf(requireNonNull(highlights, "highlights is null"));
+        highlights = ImmutableList.copyOf(highlights);
     }
 
     public record MatchRange(int start, int end) {}
