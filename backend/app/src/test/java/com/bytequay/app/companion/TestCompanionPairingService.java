@@ -19,6 +19,8 @@ import com.bytequay.app.companion.CompanionHttpContract.ClaimEnvelope;
 import com.bytequay.app.companion.CompanionHttpContract.Grant;
 import com.bytequay.app.companion.CompanionHttpContract.Identity;
 import com.bytequay.app.companion.CompanionHttpContract.Invitation;
+import com.bytequay.app.companion.CompanionHttpContract.Phone;
+import com.bytequay.app.companion.CompanionHttpContract.Reached;
 import com.bytequay.app.companion.CompanionHttpContract.Revocation;
 import com.bytequay.app.companion.CompanionHttpContract.Snapshot;
 import com.bytequay.app.companion.CompanionHttpContract.State;
@@ -46,6 +48,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static com.bytequay.app.companion.CompanionHttpContract.GRANT_LIFETIME;
+import static com.bytequay.app.companion.CompanionPairingService.PHONES_KEY;
 import static com.bytequay.app.companion.CompanionPairingService.SETTINGS_KEY;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -96,6 +99,28 @@ class TestCompanionPairingService
         test.service.requirePaired();
         test.service.revoke(new Revocation(grant.grantId()));
         assertThatThrownBy(test.service::requirePaired).hasFieldOrPropertyWithValue("statusCode", HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void keepsEachActivePhonesPairedAndLatestReachedTimes()
+            throws Exception
+    {
+        Harness test = new Harness();
+        test.enable();
+        Grant grant = test.pair(PHONE_ID, PHONE);
+        assertThat(test.service.phones()).containsExactly(new Phone(grant.grantId(), Optional.of(NOW), Optional.empty()));
+        test.service.reached(new Reached(grant.grantId(), NOW + 5_000));
+        assertThat(test.service.reached(new Reached(grant.grantId(), NOW + 1_000)))
+                .containsExactly(new Phone(grant.grantId(), Optional.of(NOW), Optional.of(NOW + 5_000)));
+        assertThatThrownBy(() -> test.service.reached(new Reached(grant.grantId(), NOW + 3_600_000))).isInstanceOf(IllegalArgumentException.class);
+        test.stored.set(null);
+        assertThat(test.service.phones()).isEmpty();
+        test.phones.set("not json");
+        test.enable();
+        Grant again = test.pair(PHONE_ID, PHONE);
+        assertThat(test.service.phones()).containsExactly(new Phone(again.grantId(), Optional.of(NOW), Optional.empty()));
+        test.service.revoke(new Revocation(again.grantId()));
+        assertThat(test.service.reached(new Reached(again.grantId(), NOW))).isEmpty();
     }
 
     @Test
@@ -361,6 +386,7 @@ class TestCompanionPairingService
         private final AppSettingsStore settings = mock(AppSettingsStore.class);
         private final CompanionSnapshotService snapshots = mock(CompanionSnapshotService.class);
         private final AtomicReference<String> stored = new AtomicReference<>();
+        private final AtomicReference<String> phones = new AtomicReference<>();
         private final AtomicBoolean failWrite = new AtomicBoolean();
         private final AtomicInteger writes = new AtomicInteger();
         private final AtomicLong now = new AtomicLong(NOW);
@@ -377,6 +403,11 @@ class TestCompanionPairingService
                 writes.incrementAndGet();
                 return null;
             }).when(settings).put(eq(SETTINGS_KEY), anyString());
+            when(settings.get(PHONES_KEY)).thenAnswer(_ -> Optional.ofNullable(phones.get()));
+            doAnswer(invocation -> {
+                phones.set(invocation.getArgument(1));
+                return null;
+            }).when(settings).put(eq(PHONES_KEY), anyString());
             Clock clock = mock(Clock.class);
             when(clock.millis()).thenAnswer(_ -> now.get());
             service = new CompanionPairingService(settings, MAPPER, snapshots, clock);

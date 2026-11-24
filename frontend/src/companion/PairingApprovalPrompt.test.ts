@@ -39,7 +39,7 @@ function fixture() {
     enabled: true, availability: 'ready', macName: 'Studio Mac', invitation: null,
     pendingPhone: { invitationID: '00000000-0000-0000-0000-000000000001', claimID: '00000000-0000-0000-0000-000000000002',
       name: 'Alex’s iPhone', fingerprint: '1234 5678 9abc def0', expiresAt: 301000 },
-    phones: [], lastSyncedAt: null, contentBytes: null, message: null,
+    phones: [], localNetworkDenied: false, lastSyncedAt: null, contentBytes: null, message: null,
   } satisfies CompanionView;
   return { time, window, getWindow, approve, prompt, view };
 }

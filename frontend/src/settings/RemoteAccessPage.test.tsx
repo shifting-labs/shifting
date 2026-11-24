@@ -17,7 +17,7 @@ import type { CompanionView } from '../companion/contracts';
 import { RemoteAccessContents } from './RemoteAccessPage';
 
 const base: CompanionView = { enabled: false, availability: 'disabled', macName: null, invitation: null, pendingPhone: null,
-  phones: [], lastSyncedAt: null, contentBytes: null, message: null };
+  phones: [], localNetworkDenied: false, lastSyncedAt: null, contentBytes: null, message: null };
 function render(value: Partial<CompanionView>) {
   return renderToStaticMarkup(<RemoteAccessContents value={{ ...base, ...value }} busy={false} name="Office Mac" setName={() => {}} copied={false} now={100}
     act={() => {}} copy={() => {}} />);

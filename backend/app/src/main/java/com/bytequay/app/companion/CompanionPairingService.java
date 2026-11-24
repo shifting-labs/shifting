@@ -19,15 +19,19 @@ import com.bytequay.app.companion.CompanionHttpContract.ClaimEnvelope;
 import com.bytequay.app.companion.CompanionHttpContract.Grant;
 import com.bytequay.app.companion.CompanionHttpContract.Identity;
 import com.bytequay.app.companion.CompanionHttpContract.Invitation;
+import com.bytequay.app.companion.CompanionHttpContract.Phone;
+import com.bytequay.app.companion.CompanionHttpContract.Reached;
 import com.bytequay.app.companion.CompanionHttpContract.Revocation;
 import com.bytequay.app.companion.CompanionHttpContract.Snapshot;
 import com.bytequay.app.companion.CompanionHttpContract.State;
 import com.bytequay.core.store.AppSettingsStore;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -44,8 +48,11 @@ import java.security.spec.ECParameterSpec;
 import java.security.spec.X509EncodedKeySpec;
 import java.time.Clock;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 
 import static com.bytequay.app.companion.CompanionHttpContract.GRANT_LIFETIME;
 import static com.bytequay.app.companion.CompanionHttpContract.MAX_GRANTS;
@@ -65,6 +72,7 @@ import static java.util.Objects.requireNonNull;
 public class CompanionPairingService
 {
     static final String SETTINGS_KEY = "companion.state";
+    static final String PHONES_KEY = "companion.phones";
     private static final int MAX_STATE_BYTES = 128 * 1024;
     private static final long CLOCK_SKEW = 30_000;
     private static final long DAY = 24 * 60 * 60 * 1000L;
@@ -189,7 +197,62 @@ public class CompanionPairingService
         grants.add(new Grant(1, claim.invitationId(), claim.claimId(), old.macId().orElseThrow(), old.accountScope().orElseThrow(),
                 old.macName().orElseThrow(), old.macPublicKey().orElseThrow(), claim.phoneId(), claim.phoneName(), claim.phonePublicKey(),
                 now, Math.addExact(now, GRANT_LIFETIME), revision, Grant.Status.ACTIVE));
-        return save(copy(old, true, revision, Optional.empty(), Optional.empty(), grants.build()));
+        State saved = save(copy(old, true, revision, Optional.empty(), Optional.empty(), grants.build()));
+        updatePhone(claim.invitationId(), phone -> new Phone(phone.grantId(), Optional.of(now), phone.reachedAt()));
+        return saved;
+    }
+
+    /** Each active phone with when it was paired and last reached this Mac, where known. */
+    public synchronized List<Phone> phones()
+    {
+        Map<String, Phone> saved = savedPhones();
+        return read().grants().stream().filter(grant -> grant.status() == Grant.Status.ACTIVE)
+                .map(grant -> saved.getOrDefault(grant.grantId(), new Phone(grant.grantId(), Optional.empty(), Optional.empty())))
+                .collect(toImmutableList());
+    }
+
+    /** A phone's request, read or link reached this Mac; an earlier time than the saved one changes nothing. */
+    public synchronized List<Phone> reached(Reached reached)
+    {
+        requireNonNull(reached, "reached is null");
+        checkArgument(reached.reachedAt() <= clock.millis() + CLOCK_SKEW, "Reach time is in the future");
+        updatePhone(reached.grantId(), phone -> phone.reachedAt().filter(at -> at >= reached.reachedAt()).isPresent() ? phone
+                : new Phone(phone.grantId(), phone.pairedAt(), Optional.of(reached.reachedAt())));
+        return phones();
+    }
+
+    /** Only active grants keep a record, so the list stays as bounded as the grants. */
+    private void updatePhone(String grantId, UnaryOperator<Phone> change)
+    {
+        List<String> active = read().grants().stream().filter(grant -> grant.status() == Grant.Status.ACTIVE).map(Grant::grantId).collect(toImmutableList());
+        if (!active.contains(grantId)) {
+            return;
+        }
+        Map<String, Phone> saved = savedPhones();
+        List<Phone> phones = active.stream()
+                .flatMap(id -> id.equals(grantId) ? Stream.of(change.apply(saved.getOrDefault(id, new Phone(id, Optional.empty(), Optional.empty()))))
+                        : Optional.ofNullable(saved.get(id)).stream())
+                .collect(toImmutableList());
+        try {
+            settings.put(PHONES_KEY, mapper.writeValueAsString(phones));
+        }
+        catch (JsonProcessingException impossible) {
+            throw new IllegalStateException("Could not encode paired phones", impossible);
+        }
+    }
+
+    /** Not authority: a record that can't be read starts over empty. */
+    private Map<String, Phone> savedPhones()
+    {
+        return settings.get(PHONES_KEY).flatMap(value -> {
+            try {
+                List<Phone> phones = mapper.readValue(value, new TypeReference<List<Phone>>() {});
+                return Optional.of(phones.stream().collect(ImmutableMap.toImmutableMap(Phone::grantId, phone -> phone, (first, second) -> first)));
+            }
+            catch (JsonProcessingException | IllegalArgumentException unreadable) {
+                return Optional.empty();
+            }
+        }).orElseGet(ImmutableMap::of);
     }
 
     public synchronized State revoke(Revocation revocation)

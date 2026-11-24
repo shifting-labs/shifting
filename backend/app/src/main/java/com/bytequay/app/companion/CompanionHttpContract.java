@@ -190,6 +190,26 @@ public final class CompanionHttpContract
         }
     }
 
+    /** When this Mac paired a phone and last heard from it, by iCloud or the link; neither is part of the signed grant. */
+    public record Phone(@JsonProperty("grantID") String grantId, Optional<Long> pairedAt, Optional<Long> reachedAt)
+    {
+        public Phone
+        {
+            grantId = uuid(grantId);
+            requireNonNull(pairedAt, "pairedAt is null");
+            requireNonNull(reachedAt, "reachedAt is null");
+        }
+    }
+
+    public record Reached(@JsonProperty("grantID") String grantId, long reachedAt)
+    {
+        public Reached
+        {
+            grantId = uuid(grantId);
+            checkArgument(reachedAt > 0, "Invalid reach time");
+        }
+    }
+
     public record Snapshot(int version, List<Task> tasks, boolean truncated, List<CompanionAttentionContract.Entry> attention, boolean attentionTruncated)
     {
         public Snapshot

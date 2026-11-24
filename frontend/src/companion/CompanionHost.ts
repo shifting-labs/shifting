@@ -140,6 +140,10 @@ export class CompanionHost {
   private synchronizing: Promise<void> | null = null;
   private linkHinted = false;
   private linking: Promise<void> | null = null;
+  /** Phones on the link now, by phone ID; when each phone was paired and last reached this Mac, by grant ID. */
+  private linkedPhones = new Set<string>();
+  private phones = new Map<string, { pairedAt: number | null; reachedAt: number | null }>();
+  private localNetworkDenied = false;
   /** While a phone is linked, the task snapshot is compared every few seconds, so a change reaches it without waiting for iCloud. */
   private watch?: ReturnType<typeof setInterval>;
   private published: string | null = null;
@@ -156,7 +160,7 @@ export class CompanionHost {
   constructor(private readonly host: Host, private readonly now: () => number = () => performance.now()) {
     this.cooldown = new HelperCooldown(now);
     this.view = { enabled: false, availability: host.helper.available ? 'disabled' : 'unavailable', macName: null, invitation: null,
-      pendingPhone: null, phones: [], lastSyncedAt: null, contentBytes: null, message: null };
+      pendingPhone: null, phones: [], localNetworkDenied: false, lastSyncedAt: null, contentBytes: null, message: null };
   }
 
   async start(): Promise<void> {
@@ -170,7 +174,7 @@ export class CompanionHost {
   stop(): void {
     this.stopped = true;
     this.generation += 1;
-    this.linked(false);
+    this.watchLink(false);
     clearInterval(this.quick);
     clearInterval(this.timer);
     clearTimeout(this.continuation);
@@ -238,7 +242,7 @@ export class CompanionHost {
       if (this.activeState(generation) === null) return;
       const reply = await this.host.helper.request('linkInbox', { state });
       if (!this.current(generation)) return;
-      this.linked(reply.linked === true);
+      this.presence(reply);
       // The helper hands over one turn's worth of a burst at a time; the rest is taken right after this.
       if (reply.moreChanges === true) this.linkHinted = true;
       const admitted = signedRequests(reply.requests).length > 0;
@@ -255,7 +259,47 @@ export class CompanionHost {
     return this.linking;
   }
 
-  private linked(value: boolean): void {
+  /** The helper's word on which phones are on the link and which it heard from: each is reached now, and so is one just off the link. */
+  private presence(reply: { linkedPhones?: unknown; reachedPhones?: unknown; localNetworkDenied?: unknown }): void {
+    const ids = (value: unknown) => Array.isArray(value) ? value.slice(0, 64).map(companionID) : [];
+    const linked = new Set(ids(reply.linkedPhones));
+    const reached = new Set([...ids(reply.reachedPhones), ...linked, ...[...this.linkedPhones].filter(phone => !linked.has(phone))]);
+    this.linkedPhones = linked;
+    this.localNetworkDenied = reply.localNetworkDenied === true;
+    this.watchLink(linked.size > 0);
+    const now = Date.now();
+    for (const grant of this.state?.grants ?? []) {
+      if (grant.status !== 'active' || !reached.has(grant.phoneID.toLowerCase())) continue;
+      const saved = this.phones.get(grant.grantID) ?? { pairedAt: null, reachedAt: null };
+      this.phones.set(grant.grantID, { ...saved, reachedAt: now });
+      // Kept to the minute: a phone on the link is reached every few seconds.
+      if (saved.reachedAt === null || now - saved.reachedAt >= 60_000) {
+        void this.host.backend('/phones/reached', { grantID: grant.grantID, reachedAt: now }).catch(() => undefined);
+      }
+    }
+    this.publish({ phones: this.phoneRows(), localNetworkDenied: this.localNetworkDenied });
+  }
+
+  private async loadPhones(generation: number): Promise<void> {
+    const value = await this.host.backend('/phones');
+    if (!this.current(generation) || !Array.isArray(value)) return;
+    const time = (at: unknown) => Number.isSafeInteger(at) && (at as number) > 0 ? at as number : null;
+    for (const item of value.slice(0, 64)) {
+      const phone = object(item);
+      const saved = this.phones.get(companionID(phone.grantID));
+      const reachedAt = Math.max(time(phone.reachedAt) ?? 0, saved?.reachedAt ?? 0);
+      this.phones.set(companionID(phone.grantID), { pairedAt: time(phone.pairedAt), reachedAt: reachedAt > 0 ? reachedAt : null });
+    }
+    this.publish({ phones: this.phoneRows() });
+  }
+
+  private phoneRows(): CompanionView['phones'] {
+    return (this.state?.grants ?? []).filter(grant => grant.status === 'active').map(grant => ({ grantID: grant.grantID, name: grant.phoneName,
+      pairedAt: this.phones.get(grant.grantID)?.pairedAt ?? null, reachedAt: this.phones.get(grant.grantID)?.reachedAt ?? null,
+      linked: this.linkedPhones.has(grant.phoneID.toLowerCase()) }));
+  }
+
+  private watchLink(value: boolean): void {
     if (!value || this.stopped) {
       clearInterval(this.watch);
       this.watch = undefined;
@@ -285,7 +329,9 @@ export class CompanionHost {
     const generation = this.generation;
     try {
       const state = parseState(await this.host.backend('/state'));
-      if (this.current(generation)) this.receive(state);
+      if (!this.current(generation)) return this.view;
+      this.receive(state);
+      await this.loadPhones(generation);
     }
     catch { if (this.current(generation)) this.publish({ message: 'Could not read iPhone access settings. Try again.', availability: 'error' }); }
     return this.view;
@@ -341,7 +387,13 @@ export class CompanionHost {
   }
 
   approve(invitationID: unknown, claimID: unknown): Promise<CompanionView> {
-    return this.saveState('/approve', { invitationID: companionID(invitationID), claimID: companionID(claimID) });
+    const approval = { invitationID: companionID(invitationID), claimID: companionID(claimID) };
+    return this.mutate(async generation => {
+      const state = parseState(await this.host.backend('/approve', approval));
+      if (!this.current(generation)) return;
+      this.receive(state);
+      await this.loadPhones(generation);
+    }, true);
   }
 
   revoke(grantID: unknown): Promise<CompanionView> {
@@ -421,7 +473,7 @@ export class CompanionHost {
         const reply = await this.host.helper.request('synchronize', { state, ...(snapshot === undefined ? {} : { snapshot, source }) });
         if (!this.current(generation)) return;
         if (snapshot !== undefined) this.published = JSON.stringify(snapshot);
-        this.linked(reply.linked === true);
+        this.presence(reply);
         if (state.enabled && (Array.isArray(reply.requests) && reply.requests.length > 0 || Array.isArray(reply.readRequests) && reply.readRequests.length > 0)) {
           this.phoneSeen();
         }
@@ -588,7 +640,7 @@ export class CompanionHost {
       this.host.helper.stop();
       // Local authority is withdrawn even when the old iCloud account is no longer reachable for cleanup.
       try { this.receive(parseState(await this.host.backend('/disable', {}))); this.suspensionRevoked = true; }
-      catch { this.publish({ enabled: false, invitation: null, pendingPhone: null, phones: [] }); }
+      catch { this.publish({ enabled: false, invitation: null, pendingPhone: null, phones: [], localNetworkDenied: false }); }
       this.publish({ availability: 'error', message: failure.code === 'accountChanged'
         ? 'The iCloud account changed. Enable iPhone access again and pair your phone.'
         : 'This Mac\'s iPhone connection changed. Enable iPhone access again and pair your phone.' });
@@ -614,7 +666,7 @@ export class CompanionHost {
         fingerprint: createHash('sha256').update(Buffer.from(claim.phonePublicKey, 'base64')).digest('hex').slice(0, 16).replace(/(.{4})(?=.)/g, '$1 ') };
     }
     this.publish({ enabled: state.enabled, macName: state.macName, pendingPhone,
-      phones: state.grants.filter(grant => grant.status === 'active').map(grant => ({ grantID: grant.grantID, name: grant.phoneName })),
+      phones: this.phoneRows(),
       invitation: state.invitation?.invitationID === this.view.invitation?.invitationID && state.invitation !== null ? this.view.invitation : null,
       availability: !this.host.helper.available ? 'unavailable' : state.enabled ? this.view.availability === 'disabled' ? 'connecting' : this.view.availability : 'disabled' });
   }

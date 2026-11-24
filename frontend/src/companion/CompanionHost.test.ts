@@ -406,7 +406,7 @@ it('opens the task a fresh Open on Mac receipt names, once', async () => {
 it('forwards signed commands to the ledger and acknowledges only matching confirmed receipt publication', async () => {
   const { host, helper, backend, calls } = commandFixture();
   await host.start();
-  expect(calls).toEqual(['/state', '/state', '/sources', '/snapshot', '/requests', '/receipts', '/receipts/ack']);
+  expect(calls).toEqual(['/state', '/phones', '/state', '/sources', '/snapshot', '/requests', '/receipts', '/receipts/ack']);
   expect(backend).toHaveBeenCalledWith('/requests', signed);
   expect(helper.request).toHaveBeenLastCalledWith('publishReceipts', { state: paired, receipts: [receipt] });
   expect(backend).toHaveBeenCalledWith('/receipts/ack', { acknowledgements: [acknowledgement] });
@@ -957,7 +957,7 @@ it('while a phone is linked, syncs as soon as the local snapshot changes, and st
   backend.mockImplementation(async path => path === '/snapshot' ? { version: 1, tasks, truncated: false, attention: [], attentionTruncated: false }
     : path === '/receipts' ? { version: 1, receipts: [], truncated: false } : normal(path));
   let linked = true;
-  helper.request.mockImplementation(async operation => operation === 'synchronize' ? { id, status: 'ok', requests: [], contentBytes: 0, linked }
+  helper.request.mockImplementation(async operation => operation === 'synchronize' ? { id, status: 'ok', requests: [], contentBytes: 0, linkedPhones: linked ? [phoneID] : [] }
     : { id, status: 'ok' });
   await host.start();
   const syncs = () => helper.request.mock.calls.filter(([operation]) => operation === 'synchronize').length;
@@ -975,6 +975,30 @@ it('while a phone is linked, syncs as soon as the local snapshot changes, and st
   // Two watch ticks, still short of the 20-second iCloud turn.
   await vi.advanceTimersByTimeAsync(6_000);
   expect(syncs()).toBe(3);
+});
+
+it('shows which phone is on the link and when each last reached this Mac, saving the time at most once a minute', async () => {
+  vi.useFakeTimers({ now: 1_800_000_000_000 });
+  const { host, helper, backend, view } = commandFixture();
+  const normal = backend.getMockImplementation();
+  if (!normal) throw new Error('Missing backend fixture.');
+  backend.mockImplementation(async (path, body) => path === '/phones' ? [{ grantID, pairedAt: 1_700_000_000_000, reachedAt: 1_799_000_000_000 }]
+    : path === '/phones/reached' ? [] : normal(path, body));
+  let reply: object = { linkedPhones: [phoneID.toUpperCase()], reachedPhones: [], localNetworkDenied: true };
+  helper.request.mockImplementation(async operation => operation === 'synchronize' ? { id, status: 'ok', requests: [], contentBytes: 0, ...reply } : { id, status: 'ok' });
+  await host.start();
+  expect(view()?.phones).toEqual([{ grantID, name: 'My iPhone', pairedAt: 1_700_000_000_000, reachedAt: 1_800_000_000_000, linked: true }]);
+  expect(view()?.localNetworkDenied).toBe(true);
+  expect(backend).toHaveBeenCalledWith('/phones/reached', { grantID, reachedAt: 1_800_000_000_000 });
+  backend.mockClear();
+  reply = { linkedPhones: [], reachedPhones: [phoneID], localNetworkDenied: false };
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(view()?.phones[0]).toMatchObject({ reachedAt: 1_800_000_020_000, linked: false });
+  expect(view()?.localNetworkDenied).toBe(false);
+  expect(backend.mock.calls.some(([path]) => path === '/phones/reached')).toBe(false);
+  reply = { linkedPhones: [], reachedPhones: [], localNetworkDenied: false };
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(view()?.phones[0]).toMatchObject({ reachedAt: 1_800_000_020_000 });
 });
 
 it('takes a burst of link requests turn after turn until the helper has none left', async () => {
@@ -1076,7 +1100,8 @@ describe('fast iCloud checks while the phone is active', () => {
     const { host, helper, count } = quickFixture(() => ({ id, status: 'ok', changed: false }), () => [signed]);
     const answer = helper.request.getMockImplementation();
     if (!answer) throw new Error('Missing helper fixture.');
-    helper.request.mockImplementation(async (operation, body) => operation === 'synchronize' ? { ...await answer(operation, body), linked } : answer(operation, body));
+    helper.request.mockImplementation(async (operation, body) => operation === 'synchronize'
+      ? { ...await answer(operation, body), linkedPhones: linked ? [phoneID] : [] } : answer(operation, body));
     await host.start();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(count('cloudCheck')).toBe(0);

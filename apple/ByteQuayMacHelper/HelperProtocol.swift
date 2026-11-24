@@ -238,8 +238,12 @@ struct HelperResponse: Encodable {
   var publishedSources: [SourceAcknowledgement]?
   var readRequests: [HelperReadRequest]?
   var moreChanges: Bool?
-  /// A phone's same-Wi-Fi link is verified, so Electron pushes changes to it.
-  var linked: Bool?
+  /// Phones whose same-Wi-Fi link is verified now; Electron pushes changes while there is one.
+  var linkedPhones: [UUID]?
+  /// Phones whose request or read this Mac verified since its last answer, by iCloud or the link.
+  var reachedPhones: [UUID]?
+  /// macOS seems to keep Local Network off for ByteQuay, so phones reach this Mac only through iCloud.
+  var localNetworkDenied: Bool?
   /// A light check found phone work that the last turn didn't have.
   var changed: Bool?
 

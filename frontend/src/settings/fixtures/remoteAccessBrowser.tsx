@@ -22,7 +22,7 @@ import '../../css/settings-window.css';
 
 export async function run(): Promise<{ name: string }[]> {
   let value: CompanionView = { enabled: false, availability: 'disabled', macName: null, invitation: null, pendingPhone: null,
-    phones: [], lastSyncedAt: null, contentBytes: null, message: null };
+    phones: [], localNetworkDenied: false, lastSyncedAt: null, contentBytes: null, message: null };
   let receive: ((next: CompanionView) => void) | undefined;
   let approvals = 0;
   let finishCheck: ((next: CompanionView) => void) | undefined;
@@ -36,7 +36,7 @@ export async function run(): Promise<{ name: string }[]> {
     approveCompanion: async (invitationID, claimID) => {
       assert(invitationID === 'invitation' && claimID === 'claim', 'Approve keeps the displayed invitation and claim');
       approvals++;
-      return publish({ phones: [{ grantID: 'grant', name: 'My iPhone' }], pendingPhone: null, invitation: null });
+      return publish({ phones: [{ grantID: 'grant', name: 'My iPhone', pairedAt: Date.now(), reachedAt: null, linked: false }], pendingPhone: null, invitation: null });
     },
     revokeCompanion: async () => publish({ phones: [] }),
     onCompanionChanged: callback => { receive = callback; return () => { receive = undefined; }; },

@@ -47,6 +47,8 @@ final class LinkServer: @unchecked Sendable {
   private var listener: NWListener?
   /// Bonjour confirmed the service; until Local Network is allowed it never does, and the listener starts over.
   private var advertised = false
+  /// A listener went 15 seconds without its service announced, as while macOS keeps Local Network off for ByteQuay.
+  private var unannounced = false
   private var listenedAt = Date.distantPast
   private var certificate = Data()
   private var authority: LinkAuthority?
@@ -69,6 +71,7 @@ final class LinkServer: @unchecked Sendable {
       }
       if let listener, !advertised, Date.now.timeIntervalSince(listenedAt) >= 15 {
         log.notice("The link's service was not advertised, as before Local Network is allowed; listening again")
+        unannounced = true
         listener.cancel()
         self.listener = nil
       }
@@ -84,6 +87,7 @@ final class LinkServer: @unchecked Sendable {
         listener.serviceRegistrationUpdateHandler = { [weak self] change in
           if case .add = change {
             self?.advertised = true
+            self?.unannounced = false
           }
         }
         listener.stateUpdateHandler = { [weak self] state in
@@ -112,6 +116,7 @@ final class LinkServer: @unchecked Sendable {
         close(id)
       }
       authority = nil
+      unannounced = false
       inbox = LinkInbox()
       if removeIdentity {
         LinkIdentity.remove()
@@ -123,9 +128,15 @@ final class LinkServer: @unchecked Sendable {
     queue.sync { inbox.drain() }
   }
 
-  /// Whether a phone's link is verified now; Electron watches for changes to push while one is.
-  var isLinked: Bool {
-    queue.sync { links.values.contains { $0.grant != nil } }
+  /// The phones whose link is verified now; Electron pushes changes while there is one, and shows each on iPhone access.
+  var linkedPhones: [UUID] {
+    queue.sync { Array(Set(links.values.compactMap { $0.grant?.phoneID })) }
+  }
+
+  /// Whether macOS seems to keep Local Network off for ByteQuay: it gives no direct answer, so this is a listener whose
+  /// service went unannounced.
+  var isLocalNetworkDenied: Bool {
+    queue.sync { unannounced }
   }
 
   /// Sends to every verified link, all of which belong to this Mac's active grants.

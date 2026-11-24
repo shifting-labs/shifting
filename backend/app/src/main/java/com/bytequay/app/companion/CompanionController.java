@@ -17,6 +17,8 @@ import com.bytequay.app.companion.CompanionHttpContract.Approval;
 import com.bytequay.app.companion.CompanionHttpContract.ClaimEnvelope;
 import com.bytequay.app.companion.CompanionHttpContract.Identity;
 import com.bytequay.app.companion.CompanionHttpContract.Invitation;
+import com.bytequay.app.companion.CompanionHttpContract.Phone;
+import com.bytequay.app.companion.CompanionHttpContract.Reached;
 import com.bytequay.app.companion.CompanionHttpContract.Revocation;
 import com.bytequay.app.companion.CompanionHttpContract.Snapshot;
 import com.bytequay.app.companion.CompanionHttpContract.State;
@@ -25,6 +27,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 import static java.util.Objects.requireNonNull;
 
@@ -80,6 +84,18 @@ public class CompanionController
     public State revoke(@RequestBody Revocation revocation)
     {
         return pairing.revoke(revocation);
+    }
+
+    @GetMapping("/phones")
+    public List<Phone> phones()
+    {
+        return pairing.phones();
+    }
+
+    @PostMapping("/phones/reached")
+    public List<Phone> reached(@RequestBody Reached reached)
+    {
+        return pairing.reached(reached);
     }
 
     @GetMapping("/snapshot")

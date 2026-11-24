@@ -59,6 +59,8 @@ actor CompanionTransport {
   private var linkedReceipts: [UUID: Data] = [:]
   /// When the phone made each request in flight, for the timing line its first receipt logs.
   private var requestMadeAt: [UUID: Date] = [:]
+  /// Phones heard from since the last answer to Electron, which keeps when each phone last reached this Mac.
+  private var reached: Set<UUID> = []
   private let timing = Logger(subsystem: "io.github.shifting-labs.bytequay.companion", category: "Timing")
 
   init(onLinkInput: @escaping @Sendable () -> Void = {}) {
@@ -164,7 +166,7 @@ actor CompanionTransport {
         response.readRequests = drained.interests.compactMap { signed in
           (try? verifyInterest(signed, state: state, identity: identity, scope: scope)).map { HelperReadRequest(request: signed, query: $0.query) }
         }
-        response.linked = link.isLinked
+        presence(&response, authorized: true)
       case let .linkReceipts(state, receipts):
         let (identity, scope) = try await validateLink(state)
         for receipt in receipts {
@@ -354,8 +356,18 @@ actor CompanionTransport {
       }
     }
     let incoming = authorized ? try await incoming(state: state, identity: identity, scope: scope, cloud: cloud) : ([], [], false)
-    return await HelperResponse(status: .ok, message: maintenanceMessage, claim: claim, contentBytes: cloud.contentBytes(accountScope: scope),
-                                requests: incoming.0, readRequests: incoming.1, moreChanges: incoming.2, linked: authorized && link.isLinked)
+    var response = await HelperResponse(status: .ok, message: maintenanceMessage, claim: claim, contentBytes: cloud.contentBytes(accountScope: scope),
+                                        requests: incoming.0, readRequests: incoming.1, moreChanges: incoming.2)
+    presence(&response, authorized: authorized)
+    return response
+  }
+
+  /// Which phones are on the link now, which were heard from, and whether macOS keeps the link off.
+  private func presence(_ response: inout HelperResponse, authorized: Bool) {
+    response.linkedPhones = authorized ? link.linkedPhones : []
+    response.reachedPhones = authorized ? Array(reached) : []
+    response.localNetworkDenied = authorized && link.isLocalNetworkDenied
+    reached.removeAll()
   }
 
   /// Publishing can wait for the next sync; only an account change or cancellation stops delivery of phone requests.
@@ -569,14 +581,18 @@ actor CompanionTransport {
     guard let grant = state.grants.first(where: { $0.grantID == authorization.grantID && $0.status == .active }) else {
       throw PairingError.revoked
     }
-    return try signed.verifiedRequest(grant: grant, accountScope: scope, destinationMacID: identity.id, now: .now)
+    let request = try signed.verifiedRequest(grant: grant, accountScope: scope, destinationMacID: identity.id, now: .now)
+    reached.insert(grant.phoneID)
+    return request
   }
 
   private func verifyInterest(_ signed: SignedPayload, state: HelperState, identity: DeviceIdentity, scope: String) throws -> ReadInterest {
     guard state.enabled else { throw PairingError.revoked }
     let interest = try ReadInterest.decode(signed.payload)
     guard let grant = state.grants.first(where: { $0.grantID == interest.grantID && $0.status == .active }) else { throw PairingError.revoked }
-    return try signed.verifiedReadInterest(grant: grant, accountScope: scope, destinationMacID: identity.id, now: milliseconds())
+    let verified = try signed.verifiedReadInterest(grant: grant, accountScope: scope, destinationMacID: identity.id, now: milliseconds())
+    reached.insert(grant.phoneID)
+    return verified
   }
 
   private func publishReadResult(_ result: HelperReadResult, state: HelperState, identity: DeviceIdentity,

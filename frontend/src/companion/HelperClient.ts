@@ -23,7 +23,7 @@ const LINK_OPERATIONS: readonly HelperOperation[] = ['linkInbox', 'linkReceipts'
 export type HelperReply = { id: string; status: 'ok' | 'error' | 'unavailable' | 'invalidRequest' | 'requestTooLarge';
   message?: string; code?: string; identity?: unknown; invitation?: unknown; check?: unknown; claim?: unknown; contentBytes?: number;
   requests?: unknown; publishedReceipts?: unknown; publishedSources?: unknown; readRequests?: unknown; retryAfterSeconds?: number; moreChanges?: boolean;
-  linked?: boolean; changed?: boolean };
+  linkedPhones?: unknown; reachedPhones?: unknown; localNetworkDenied?: boolean; changed?: boolean };
 
 export class HelperFailure extends Error {
   constructor(message: string, readonly code?: string, readonly retryAfterSeconds?: number) { super(message); }
@@ -76,7 +76,7 @@ function reply(value: unknown): HelperReply {
     || result.message !== undefined && (typeof result.message !== 'string' || result.message.length > 1024)
     || result.code !== undefined && (typeof result.code !== 'string' || result.code.length > 64)
     || result.moreChanges !== undefined && typeof result.moreChanges !== 'boolean'
-    || result.linked !== undefined && typeof result.linked !== 'boolean'
+    || result.localNetworkDenied !== undefined && typeof result.localNetworkDenied !== 'boolean'
     || result.changed !== undefined && typeof result.changed !== 'boolean'
     || result.retryAfterSeconds !== undefined && (typeof result.retryAfterSeconds !== 'number' || !Number.isFinite(result.retryAfterSeconds)
       || result.retryAfterSeconds < 0)) throw new Error('Invalid companion helper response.');
