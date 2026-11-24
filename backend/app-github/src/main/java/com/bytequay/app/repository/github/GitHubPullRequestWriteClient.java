@@ -27,9 +27,14 @@ import com.bytequay.core.domain.RepoRef;
 import com.bytequay.core.hosting.IssueMetadata;
 import com.bytequay.core.hosting.WriteAuthorization;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.MissingNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.cfg.CoercionAction;
+import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.type.LogicalType;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -52,9 +57,11 @@ import java.util.Optional;
 import static com.bytequay.app.repository.github.GitHubApiSupport.authorization;
 import static com.bytequay.app.repository.github.GitHubApiSupport.graphql;
 import static com.bytequay.app.repository.github.GitHubApiSupport.issueTypeName;
+import static com.bytequay.app.repository.github.GitHubApiSupport.nonBlank;
 import static com.bytequay.app.repository.github.GitHubApiSupport.requireBody;
 import static com.bytequay.app.repository.github.GitHubApiSupport.requirePat;
 import static com.bytequay.app.repository.github.GitHubApiSupport.send;
+import static com.bytequay.app.repository.github.GitHubApiSupport.strictJson;
 import static com.bytequay.app.repository.github.GitHubApiSupport.translating;
 import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
@@ -64,6 +71,10 @@ import static java.util.Objects.requireNonNull;
 public class GitHubPullRequestWriteClient
 {
     private static final String ISSUE_TYPES_API_VERSION = "2026-03-10";
+    // A call is confirmed only by what GitHub answered: only an Optional field may be missing or null, and a mistyped scalar fails.
+    private static final ObjectMapper STRICT_JSON = strictJson()
+            .withCoercionConfig(LogicalType.Integer, config -> config.setCoercion(CoercionInputShape.String, CoercionAction.Fail))
+            .build();
 
     private final RestClient gitHubRestClient;
     private final RestClient graphQlRestClient;
@@ -262,11 +273,12 @@ public class GitHubPullRequestWriteClient
                               addPullRequestReviewThreadReply(input:{pullRequestReviewId:$review,pullRequestReviewThreadId:$thread,body:$body}){comment{id}}
                             }
                             """;
+                    String unconfirmed = "GitHub did not confirm the pending reply";
                     JsonNode data = graphqlData(pat, mutation, ImmutableMap.of(
                             "review", pending.nodeId(), "thread", replyThreads.get(comment.replyToCommentId().getAsLong()), "body", comment.body()),
-                            HttpStatus.BAD_GATEWAY, "GitHub did not confirm the pending reply");
-                    if (!data.path("addPullRequestReviewThreadReply").path("comment").path("id").isTextual()) {
-                        throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub did not confirm the pending reply");
+                            HttpStatus.BAD_GATEWAY, unconfirmed);
+                    if (read(data, ReplyData.class, unconfirmed).addPullRequestReviewThreadReply().comment().id().isEmpty()) {
+                        throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, unconfirmed);
                     }
                 }
                 return requireBody(send(gitHubRestClient, HttpMethod.POST, pat, ImmutableMap.of("event", event, "body", body),
@@ -373,10 +385,12 @@ public class GitHubPullRequestWriteClient
         requirePat(pat);
         checkText(nodeId, "nodeId", 255);
         String mutation = "mutation($id:ID!){markPullRequestReadyForReview(input:{pullRequestId:$id}){pullRequest{id isDraft}}}";
-        JsonNode result = graphqlData(pat, mutation, ImmutableMap.of("id", nodeId), HttpStatus.BAD_GATEWAY,
-                "Ready-for-review response is uncertain; the mutation will not be retried").path("markPullRequestReadyForReview").path("pullRequest");
-        if (!nodeId.equals(result.path("id").asText()) || !result.path("isDraft").isBoolean() || result.path("isDraft").booleanValue()) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Ready-for-review result could not be verified; the mutation will not be retried");
+        String unverified = "Ready-for-review result could not be verified; the mutation will not be retried";
+        JsonNode data = graphqlData(pat, mutation, ImmutableMap.of("id", nodeId), HttpStatus.BAD_GATEWAY,
+                "Ready-for-review response is uncertain; the mutation will not be retried");
+        Node result = read(data, ReadyData.class, unverified).markPullRequestReadyForReview().pullRequest();
+        if (!result.id().equals(Optional.of(nodeId)) || !result.isDraft().equals(Optional.of(false))) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, unverified);
         }
     }
 
@@ -386,10 +400,11 @@ public class GitHubPullRequestWriteClient
         requirePat(pat);
         checkText(nodeId, "nodeId", 255);
         String mutation = "mutation($id:ID!){convertPullRequestToDraft(input:{pullRequestId:$id}){pullRequest{id isDraft}}}";
-        JsonNode result = graphqlData(pat, mutation, ImmutableMap.of("id", nodeId), HttpStatus.BAD_GATEWAY,
-                "Draft response is uncertain; the mutation will not be retried").path("convertPullRequestToDraft").path("pullRequest");
-        if (!nodeId.equals(result.path("id").asText()) || !result.path("isDraft").isBoolean() || !result.path("isDraft").booleanValue()) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Draft result could not be verified; the mutation will not be retried");
+        String unverified = "Draft result could not be verified; the mutation will not be retried";
+        JsonNode data = graphqlData(pat, mutation, ImmutableMap.of("id", nodeId), HttpStatus.BAD_GATEWAY, "Draft response is uncertain; the mutation will not be retried");
+        Node result = read(data, DraftData.class, unverified).convertPullRequestToDraft().pullRequest();
+        if (!result.id().equals(Optional.of(nodeId)) || !result.isDraft().equals(Optional.of(true))) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, unverified);
         }
     }
 
@@ -401,10 +416,11 @@ public class GitHubPullRequestWriteClient
         checkText(expectedHead, "expectedHead", 64);
         String mutation = "mutation($id:ID!,$head:GitObjectID!,$method:PullRequestBranchUpdateMethod!){updatePullRequestBranch(input:{pullRequestId:$id,"
                 + "expectedHeadOid:$head,updateMethod:$method}){pullRequest{id}}}";
-        JsonNode result = graphqlData(pat, mutation, ImmutableMap.of("id", nodeId, "head", expectedHead, "method", rebase ? "REBASE" : "MERGE"),
-                HttpStatus.BAD_GATEWAY, "GitHub did not update the branch").path("updatePullRequestBranch").path("pullRequest");
-        if (!nodeId.equals(result.path("id").asText())) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "The branch update could not be verified; it will not be retried");
+        String unverified = "The branch update could not be verified; it will not be retried";
+        JsonNode data = graphqlData(pat, mutation, ImmutableMap.of("id", nodeId, "head", expectedHead, "method", rebase ? "REBASE" : "MERGE"),
+                HttpStatus.BAD_GATEWAY, "GitHub did not update the branch");
+        if (!read(data, BranchUpdateData.class, unverified).updatePullRequestBranch().pullRequest().id().equals(Optional.of(nodeId))) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, unverified);
         }
     }
 
@@ -414,16 +430,11 @@ public class GitHubPullRequestWriteClient
         requirePat(pat);
         checkText(branch, "branch", 255);
         String query = "query($owner:String!,$name:String!,$ref:String!){repository(owner:$owner,name:$name){ref(qualifiedName:$ref){target{oid}}}}";
-        JsonNode ref = graphqlData(pat, query, ImmutableMap.of("owner", repository.owner(), "name", repository.repo(), "ref", "refs/heads/" + branch),
-                HttpStatus.BAD_GATEWAY, "GitHub could not read the branch").path("repository").path("ref");
-        if (ref.isNull() || ref.isMissingNode()) {
-            return Optional.empty();
-        }
-        String oid = ref.path("target").path("oid").asText("");
-        if (oid.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub returned a branch without a commit");
-        }
-        return Optional.of(oid);
+        String noCommit = "GitHub returned a branch without a commit";
+        JsonNode data = graphqlData(pat, query, ImmutableMap.of("owner", repository.owner(), "name", repository.repo(), "ref", "refs/heads/" + branch),
+                HttpStatus.BAD_GATEWAY, "GitHub could not read the branch");
+        return read(data, BranchData.class, noCommit).repository().flatMap(BranchRepository::ref)
+                .map(ref -> nonBlank(ref.target().flatMap(Target::oid)).orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_GATEWAY, noCommit)));
     }
 
     public void createBranch(String pat, RepoRef repository, String branch, String sha)
@@ -465,12 +476,9 @@ public class GitHubPullRequestWriteClient
     public boolean hasMergeQueue(String pat, RepoRef repo, String branch)
     {
         String query = "query($owner: String!, $name: String!, $branch: String!) {" + " repository(owner: $owner, name: $name) { mergeQueue(branch: $branch) { id } } }";
-        JsonNode repository = graphqlData(pat, query, ImmutableMap.of("owner", repo.owner(), "name", repo.repo(), "branch", branch),
-                HttpStatus.BAD_GATEWAY, "GitHub merge queue lookup failed").path("repository");
-        if (!repository.isObject() || (repository.hasNonNull("mergeQueue") && !repository.path("mergeQueue").isObject())) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub merge queue lookup returned incomplete GraphQL data");
-        }
-        return repository.hasNonNull("mergeQueue");
+        JsonNode data = graphqlData(pat, query, ImmutableMap.of("owner", repo.owner(), "name", repo.repo(), "branch", branch),
+                HttpStatus.BAD_GATEWAY, "GitHub merge queue lookup failed");
+        return read(data, MergeQueueData.class, "GitHub merge queue lookup returned incomplete GraphQL data").repository().mergeQueue().isPresent();
     }
 
     public MergeResult mergePullRequest(String pat, PullRequestRef pr, MergePullRequestCommand command)
@@ -502,24 +510,18 @@ public class GitHubPullRequestWriteClient
     public Optional<String> pullRequestNodeId(String pat, PullRequestRef pr)
     {
         String query = "query($owner: String!, $name: String!, $number: Int!) {" + " repository(owner: $owner, name: $name) { pullRequest(number: $number) { id } } }";
-        JsonNode pullRequest = graphqlData(pat, query, ImmutableMap.of("owner", pr.owner(), "name", pr.repo(), "number", pr.number()),
-                HttpStatus.BAD_GATEWAY, "GitHub pullRequestNodeId failed").path("repository").path("pullRequest");
-        if (!pullRequest.isObject() || (pullRequest.hasNonNull("id") && !pullRequest.path("id").isTextual())) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub pullRequestNodeId returned incomplete GraphQL data");
-        }
-        return Optional.ofNullable(pullRequest.path("id").textValue());
+        JsonNode data = graphqlData(pat, query, ImmutableMap.of("owner", pr.owner(), "name", pr.repo(), "number", pr.number()),
+                HttpStatus.BAD_GATEWAY, "GitHub pullRequestNodeId failed");
+        return read(data, NodeIdData.class, "GitHub pullRequestNodeId returned incomplete GraphQL data").repository().pullRequest().id();
     }
 
     /** How a merge lands: by rebase, ByteQuay's default, unless the repository turns rebasing off; then by squash, then by a merge commit. */
     public String mergeMethod(String pat, PullRequestRef pr)
     {
         String query = "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { rebaseMergeAllowed squashMergeAllowed mergeCommitAllowed } }";
-        JsonNode repository = graphqlData(pat, query, ImmutableMap.of("owner", pr.owner(), "name", pr.repo()),
-                HttpStatus.BAD_GATEWAY, "GitHub merge settings failed").path("repository");
-        if (!repository.path("rebaseMergeAllowed").isBoolean() || !repository.path("squashMergeAllowed").isBoolean() || !repository.path("mergeCommitAllowed").isBoolean()) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub merge settings returned incomplete GraphQL data");
-        }
-        return repository.path("rebaseMergeAllowed").booleanValue() ? "rebase" : repository.path("squashMergeAllowed").booleanValue() ? "squash" : "merge";
+        JsonNode data = graphqlData(pat, query, ImmutableMap.of("owner", pr.owner(), "name", pr.repo()), HttpStatus.BAD_GATEWAY, "GitHub merge settings failed");
+        MergeSettings settings = read(data, MergeSettingsData.class, "GitHub merge settings returned incomplete GraphQL data").repository();
+        return settings.rebaseMergeAllowed() ? "rebase" : settings.squashMergeAllowed() ? "squash" : "merge";
     }
 
     public MergeResult enqueuePullRequest(String pat, String pullRequestNodeId, String headSha)
@@ -536,9 +538,9 @@ public class GitHubPullRequestWriteClient
     {
         String mutation = "mutation($id: ID!, $head: GitObjectID!) { enqueuePullRequest(input: { pullRequestId: $id, expectedHeadOid: $head }) {"
                 + " mergeQueueEntry { position state } } }";
-        JsonNode entry = graphqlData(pat, mutation, ImmutableMap.of("id", pullRequestNodeId, "head", headSha),
-                HttpStatus.UNPROCESSABLE_ENTITY, "GitHub enqueuePullRequest failed", authorization).path("enqueuePullRequest").path("mergeQueueEntry");
-        return queueResult(entry, "GitHub enqueuePullRequest returned no queue entry");
+        JsonNode data = graphqlData(pat, mutation, ImmutableMap.of("id", pullRequestNodeId, "head", headSha),
+                HttpStatus.UNPROCESSABLE_ENTITY, "GitHub enqueuePullRequest failed", authorization);
+        return MergeResult.enqueued(read(data, EnqueueData.class, "GitHub enqueuePullRequest returned no queue entry").enqueuePullRequest().mergeQueueEntry().message());
     }
 
     public MergeResult enablePullRequestAutoMerge(String pat, String pullRequestNodeId, String headSha)
@@ -555,6 +557,7 @@ public class GitHubPullRequestWriteClient
     {
         String mutation = "mutation($id: ID!, $head: GitObjectID!) { enablePullRequestAutoMerge(input: { pullRequestId: $id, expectedHeadOid: $head, mergeMethod: REBASE }) {"
                 + " pullRequest { autoMergeRequest { enabledAt } mergeQueueEntry { position state } } } }";
+        // These checks read the tree: an absent field and a null one mean different things here, and a bad entry has its own message.
         JsonNode pullRequest = graphqlData(pat, mutation, ImmutableMap.of("id", pullRequestNodeId, "head", headSha),
                 HttpStatus.UNPROCESSABLE_ENTITY, "GitHub enablePullRequestAutoMerge failed", authorization).path("enablePullRequestAutoMerge").path("pullRequest");
         JsonNode autoMerge = pullRequest.path("autoMergeRequest");
@@ -567,7 +570,7 @@ public class GitHubPullRequestWriteClient
             if (!entry.has("position") || !entry.path("state").isTextual() || entry.path("state").asText().isBlank()) {
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub enablePullRequestAutoMerge returned an invalid queue entry");
             }
-            return queueResult(entry, "GitHub enablePullRequestAutoMerge returned an invalid queue entry");
+            return MergeResult.enqueued(read(entry, QueueEntry.class, "GitHub enablePullRequestAutoMerge returned an invalid queue entry").message());
         }
         if (autoMerge.isNull()) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub enablePullRequestAutoMerge returned no merge request");
@@ -578,21 +581,15 @@ public class GitHubPullRequestWriteClient
     public void disablePullRequestAutoMerge(String pat, String pullRequestNodeId)
     {
         String mutation = "mutation($id: ID!) { disablePullRequestAutoMerge(input: { pullRequestId: $id }) { clientMutationId } }";
-        JsonNode result = graphqlData(pat, mutation, ImmutableMap.of("id", pullRequestNodeId),
-                HttpStatus.UNPROCESSABLE_ENTITY, "GitHub disablePullRequestAutoMerge failed").path("disablePullRequestAutoMerge");
-        if (!result.isObject()) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub disablePullRequestAutoMerge returned incomplete GraphQL data");
-        }
+        JsonNode data = graphqlData(pat, mutation, ImmutableMap.of("id", pullRequestNodeId), HttpStatus.UNPROCESSABLE_ENTITY, "GitHub disablePullRequestAutoMerge failed");
+        read(data, DisableAutoMergeData.class, "GitHub disablePullRequestAutoMerge returned incomplete GraphQL data");
     }
 
     public void dequeuePullRequest(String pat, String pullRequestNodeId)
     {
         String mutation = "mutation($id: ID!) { dequeuePullRequest(input: { id: $id }) { clientMutationId } }";
-        JsonNode result = graphqlData(pat, mutation, ImmutableMap.of("id", pullRequestNodeId),
-                HttpStatus.UNPROCESSABLE_ENTITY, "GitHub dequeuePullRequest failed").path("dequeuePullRequest");
-        if (!result.isObject()) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub dequeuePullRequest returned incomplete GraphQL data");
-        }
+        JsonNode data = graphqlData(pat, mutation, ImmutableMap.of("id", pullRequestNodeId), HttpStatus.UNPROCESSABLE_ENTITY, "GitHub dequeuePullRequest failed");
+        read(data, DequeueData.class, "GitHub dequeuePullRequest returned incomplete GraphQL data");
     }
 
     private JsonNode graphqlData(String pat, String query, Map<String, Object> variables, HttpStatus errorStatus, String failureMessage)
@@ -610,27 +607,76 @@ public class GitHubPullRequestWriteClient
             String type = error.type().map(value -> value + ": ").orElse("");
             throw new ResponseStatusException(errorStatus, failureMessage + ": " + type + error.message().orElse("Invalid GraphQL errors"));
         }
-        return response.data().<JsonNode>map(data -> data).orElse(MissingNode.getInstance());
+        // An answer without data reads as data without fields, which each caller rejects or reads as absent.
+        return response.data().orElseGet(JsonNodeFactory.instance::objectNode);
     }
 
-    private static MergeResult queueResult(JsonNode entry, String failureMessage)
+    /** Decodes an answer into its record; a part the record requires that is missing, null or mistyped rejects the answer with the given message. */
+    private static <T> T read(JsonNode data, Class<T> type, String incompleteMessage)
     {
-        if (!entry.isObject()
-                || (entry.hasNonNull("position") && (!entry.path("position").isIntegralNumber() || !entry.path("position").canConvertToInt()))
-                || (entry.hasNonNull("state") && !entry.path("state").isTextual())) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, failureMessage);
+        try {
+            return Optional.ofNullable(STRICT_JSON.treeToValue(data, type)).orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_GATEWAY, incompleteMessage));
         }
-        return MergeResult.enqueued(queueMessage(entry));
+        catch (JsonProcessingException | IllegalArgumentException invalid) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, incompleteMessage, invalid);
+        }
     }
 
-    private static String queueMessage(JsonNode entry)
+    private record ReplyData(ReplyPayload addPullRequestReviewThreadReply) {}
+
+    private record ReplyPayload(Node comment) {}
+
+    private record ReadyData(PullRequestParent markPullRequestReadyForReview) {}
+
+    private record DraftData(PullRequestParent convertPullRequestToDraft) {}
+
+    private record BranchUpdateData(PullRequestParent updatePullRequestBranch) {}
+
+    private record NodeIdData(PullRequestParent repository) {}
+
+    /** A mutation payload or a repository, holding the pull request it names. */
+    private record PullRequestParent(Node pullRequest) {}
+
+    /** An object with the fields these calls select; each call selects only some of them. */
+    private record Node(Optional<String> id, Optional<Boolean> isDraft) {}
+
+    private record BranchData(Optional<BranchRepository> repository) {}
+
+    private record BranchRepository(Optional<BranchRef> ref) {}
+
+    private record BranchRef(Optional<Target> target) {}
+
+    private record Target(Optional<String> oid) {}
+
+    private record MergeQueueData(MergeQueueRepository repository) {}
+
+    private record MergeQueueRepository(Optional<Node> mergeQueue) {}
+
+    private record MergeSettingsData(MergeSettings repository) {}
+
+    private record MergeSettings(boolean rebaseMergeAllowed, boolean squashMergeAllowed, boolean mergeCommitAllowed) {}
+
+    private record EnqueueData(EnqueuePayload enqueuePullRequest) {}
+
+    private record EnqueuePayload(QueueEntry mergeQueueEntry) {}
+
+    private record QueueEntry(Optional<Integer> position, Optional<String> state)
     {
-        String state = Optional.ofNullable(entry.path("state").textValue()).map(value -> value.toLowerCase(Locale.ROOT).replace('_', ' ')).orElse(null);
-        if (entry.hasNonNull("position") && state != null) {
-            return "Added to merge queue (position " + entry.path("position").asText() + ", " + state + ")";
+        String message()
+        {
+            Optional<String> shown = state.map(value -> value.toLowerCase(Locale.ROOT).replace('_', ' '));
+            if (position.isPresent() && shown.isPresent()) {
+                return "Added to merge queue (position " + position.orElseThrow() + ", " + shown.orElseThrow() + ")";
+            }
+            return shown.map(value -> "Added to merge queue (" + value + ")").orElse("Added to merge queue");
         }
-        return state != null ? "Added to merge queue (" + state + ")" : "Added to merge queue";
     }
+
+    private record DisableAutoMergeData(MutationPayload disablePullRequestAutoMerge) {}
+
+    private record DequeueData(MutationPayload dequeuePullRequest) {}
+
+    private record MutationPayload(Optional<String> clientMutationId) {}
 
     record MergeResponse(String sha, boolean merged, String message)
     {

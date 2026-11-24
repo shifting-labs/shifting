@@ -152,6 +152,7 @@ class TestGitHubPullRequestWriteClient
             "{\"errors\":{},\"data\":{\"markPullRequestReadyForReview\":{\"pullRequest\":{\"id\":\"PR_exact\",\"isDraft\":false}}}}",
             "{\"data\":{\"markPullRequestReadyForReview\":{\"pullRequest\":{\"id\":\"PR_other\",\"isDraft\":false}}}}",
             "{\"data\":{\"markPullRequestReadyForReview\":{\"pullRequest\":{\"id\":\"PR_exact\",\"isDraft\":true}}}}",
+            "{\"data\":{\"markPullRequestReadyForReview\":{\"pullRequest\":{\"id\":\"PR_exact\",\"isDraft\":\"false\"}}}}",
             "{\"data\":{\"markPullRequestReadyForReview\":{\"pullRequest\":{\"id\":\"PR_exact\"}}}}"})
     void uncertainReadyResponsesAreNeverRetriedOrReversed(String response)
     {
@@ -243,6 +244,39 @@ class TestGitHubPullRequestWriteClient
         assertThat(client.branchHead("pat", fork, "fix/cache")).isEmpty();
         assertThat(client.branchHead("pat", fork, "fix/cache")).contains("abc");
         client.createBranch("pat", fork, "fix/cache", "abc");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"data\":{\"repository\":null}}"})
+    void readsNoBranchHeadWhenGitHubNamesNoBranch(String response)
+    {
+        graphServer.expect(requestTo("https://api.github.test/graphql")).andRespond(withSuccess(response, MediaType.APPLICATION_JSON));
+
+        assertThat(client.branchHead("pat", RepoRef.of("owner", "repo"), "main")).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"target\":null}", "{\"target\":{\"oid\":\" \"}}"})
+    void rejectsABranchWithoutACommit(String ref)
+    {
+        graphServer.expect(requestTo("https://api.github.test/graphql"))
+                .andRespond(withSuccess("{\"data\":{\"repository\":{\"ref\":" + ref + "}}}", MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> client.branchHead("pat", RepoRef.of("owner", "repo"), "main"))
+                .isInstanceOfSatisfying(ResponseStatusException.class, failure -> assertThat(failure.getStatusCode().value()).isEqualTo(502))
+                .hasMessageContaining("GitHub returned a branch without a commit");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"data\":{\"repository\":null}}", "{\"data\":{\"repository\":{\"rebaseMergeAllowed\":true,\"squashMergeAllowed\":true}}}",
+            "{\"data\":{\"repository\":{\"rebaseMergeAllowed\":\"true\",\"squashMergeAllowed\":true,\"mergeCommitAllowed\":true}}}"})
+    void rejectsIncompleteMergeSettings(String response)
+    {
+        graphServer.expect(requestTo("https://api.github.test/graphql")).andRespond(withSuccess(response, MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> client.mergeMethod("pat", PullRequestRef.of("owner", "repo", 7)))
+                .isInstanceOfSatisfying(ResponseStatusException.class, failure -> assertThat(failure.getStatusCode().value()).isEqualTo(502))
+                .hasMessageContaining("GitHub merge settings returned incomplete GraphQL data");
     }
 
     @Test
