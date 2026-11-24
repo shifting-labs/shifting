@@ -244,110 +244,150 @@ struct MentionField: View {
   }
 }
 
-/// The host review, as GitHub's Finish review: a message, then Comment, Approve or Request changes, on the version read again
-/// when it opened; new commits since the page opened ask for a refresh first. GitLab approves or comments. `submit` says whether
-/// the host took it; the sheet stays open with the words otherwise.
+/// The host review, as GitHub's Finish review: Comment, Approve or Request changes, a message, then the comments in your review,
+/// each with ✕ to take it out; "Submit review · 2 comments" sends them together, on the version read again when it opened. New
+/// commits since the page opened ask for a refresh first. GitLab approves or comments; your own pull request takes a comment.
+/// `submit` says whether it was taken; the sheet stays open with the words otherwise.
 struct ReviewSheet: View {
   @Environment(Overlays.self) private var overlays
   let request: PullRequestSummary
   let detail: ReadPullRequestDetail
-  /// Such as "alex on GitHub".
-  let signedIn: String
-  let people: [String]
   let stale: Bool
   let refresh: () -> Void
+  /// The findings in your review, which go with it as line comments.
+  var comments: [ReadPRFinding] = []
+  /// Takes a finding out of your review.
+  var remove: (ReadPRFinding) -> Void = { _ in }
   let submit: (HostingReview, String) async -> Bool
   @State private var text = ""
-  @State private var choice = HostingReview.approve
+  @State private var choice: HostingReview?
   @State private var sending = false
+  @State private var opened: Set<String> = []
 
   var body: some View {
     let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    // Comment and Request changes say something; Approve may go without words.
-    let ready = !sending && !stale && (choice == .approve || !message.isEmpty)
+    let choice = choice ?? choices.first(where: { $0 == .approve }) ?? .comment
+    // Approve may go without words, and so may a comment that carries comments; the rest say something.
+    let ready = !sending && !stale && (choice == .approve || !message.isEmpty || choice == .comment && !comments.isEmpty)
     VStack(alignment: .leading, spacing: 12) {
-      HStack {
-        Button("Cancel") { overlays.dismiss() }
-          .bqFont(17, 22, relativeTo: .headline).foregroundStyle(BQ.brandText).buttonStyle(.plain).frame(minHeight: 44)
-        Spacer()
-        Text("Review").bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
-        Spacer()
-        Button { send(message) } label: {
-          Group {
-            if sending {
-              Spinner(size: 16)
-            } else {
-              Text("Submit")
-            }
-          }
-          .bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(ready ? .white : BQ.fg3)
-          .padding(.horizontal, 14).frame(minHeight: 36).background(ready ? BQ.brand : BQ.pill, in: Capsule())
-        }
-        .buttonStyle(.plain).disabled(!ready)
+      Text("Review #\(request.number)").bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
+      VStack(spacing: 0.5) {
+        ForEach(choices, id: \.self) { row($0, on: $0 == choice) }
       }
-      VStack(alignment: .leading, spacing: 2) {
-        Text(verbatim: "\(request.repository) #\(request.number) · as \(signedIn)").lineLimit(1)
-        Text(version)
-      }
-      .bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
-      MentionField(repository: request.repository, placeholder: "Leave a message", label: "Review message", people: people, text: $text, autofocus: false)
-      VStack(spacing: 0) {
-        ForEach(choices, id: \.self, content: row)
-      }
+      .background(BQ.sep)
       .clipShape(RoundedRectangle(cornerRadius: 14))
       .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+      TextField("Review comment", text: $text, prompt: Text("Leave a comment").foregroundStyle(BQ.fg3), axis: .vertical)
+        .lineLimit(3 ... 8)
+        .bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .background(BQ.page, in: RoundedRectangle(cornerRadius: 14))
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
       if stale {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
           DesignIcon("git-commit-horizontal", size: 16)
-          Text("New commits since you opened this")
+          Text("New commits since you opened this").frame(maxWidth: .infinity, alignment: .leading)
+          Button(action: refresh) {
+            Text("Refresh").bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+              .padding(.horizontal, 14).frame(minHeight: 36).overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+          }
+          .buttonStyle(.plain)
         }
         .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.warn)
-        Button(action: refresh) {
-          Label { Text("Refresh") } icon: { DesignIcon("refresh-cw", size: 17) }
-            .bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
-            .frame(maxWidth: .infinity, minHeight: 52).overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
-        }
-        .buttonStyle(.plain)
       }
+      if !comments.isEmpty {
+        VStack(alignment: .leading, spacing: 6) {
+          Text(comments.count == 1 ? String(localized: "1 comment in this review") : String(localized: "\(comments.count) comments in this review"))
+            .bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+          VStack(spacing: 0) {
+            ForEach(comments, id: \.id) { comment($0) }
+          }
+          .clipShape(RoundedRectangle(cornerRadius: 14))
+          .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+        }
+      }
+      Button { send(choice, message) } label: {
+        Group {
+          if sending {
+            Spinner(size: 18)
+          } else {
+            Text(comments.isEmpty ? String(localized: "Submit review")
+              : comments.count == 1 ? String(localized: "Submit review · 1 comment") : String(localized: "Submit review · \(comments.count) comments"))
+          }
+        }
+        .bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(ready ? .white : BQ.fg3)
+        .frame(maxWidth: .infinity, minHeight: 52).background(ready ? BQ.brand : BQ.pill, in: Capsule())
+      }
+      .buttonStyle(.plain).disabled(!ready)
     }
   }
 
   private var choices: [HostingReview] {
-    request.provider == "GITLAB" ? [.comment, .approve] : HostingReview.allCases
+    // The host refuses a verdict on your own pull request's changes.
+    request.isMine ? [.comment] : request.provider == "GITLAB" ? [.comment, .approve] : HostingReview.allCases
   }
 
-  /// The head it reviews, as the old Approve sheet showed it.
-  private var version: String {
-    let commits = detail.facts?.commits.map { $0 == 1 ? String(localized: "1 commit") : String(localized: "\($0) commits") }
-    return String(localized: "Version \([String((detail.expectedHead ?? "").prefix(7)), commits].compactMap(\.self).joined(separator: " · "))")
-  }
-
-  private func row(_ review: HostingReview) -> some View {
-    let on = choice == review
-    let (title, meaning) = switch review {
-    case .comment: (String(localized: "Comment"), String(localized: "Feedback without approving"))
-    case .approve: (String(localized: "Approve"), String(localized: "Ready to merge"))
-    case .requestChanges: (String(localized: "Request changes"), String(localized: "Needs changes before it merges"))
+  private func row(_ review: HostingReview, on: Bool) -> some View {
+    let (title, icon, color) = switch review {
+    case .comment: (String(localized: "Comment"), "message-square", BQ.fg2)
+    case .approve: (String(localized: "Approve"), "circle-check", BQ.ok)
+    case .requestChanges: (String(localized: "Request changes"), "circle-alert", BQ.bad)
     }
     return Button { choice = review } label: {
       HStack(spacing: 12) {
-        Circle().strokeBorder(on ? BQ.brand : BQ.fg3, lineWidth: on ? 7 : 1.5).frame(width: 22, height: 22)
-        VStack(alignment: .leading, spacing: 2) {
-          Text(title).bqFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(BQ.fg)
-          Text(meaning).bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+        DesignIcon(icon, size: 19).foregroundStyle(color)
+        Text(title).bqFont(16.5, 21, relativeTo: .callout).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
+        if on {
+          DesignIcon("check", size: 19).foregroundStyle(BQ.brandText)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
       }
-      .padding(.horizontal, 14).padding(.vertical, 9).frame(minHeight: 56)
+      .padding(.horizontal, 14).frame(minHeight: 52)
       .background(BQ.surface)
-      .overlay(alignment: .bottom) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .accessibilityLabel(title).accessibilityHint(meaning).accessibilityAddTraits(on ? .isSelected : [])
+    .accessibilityLabel(title).accessibilityAddTraits(on ? .isSelected : [])
   }
 
-  private func send(_ message: String) {
+  /// A comment in the review: its severity, place and title, the whole of it on a tap, and ✕ to take it out.
+  private func comment(_ finding: ReadPRFinding) -> some View {
+    let open = opened.contains(finding.id)
+    let place = finding.path.map { path in PullRequestScreen.place(path, line: finding.startLine, among: comments.compactMap(\.path)) }
+    return HStack(alignment: .top, spacing: 4) {
+      Button {
+        if open {
+          opened.remove(finding.id)
+        } else {
+          opened.insert(finding.id)
+        }
+      } label: {
+        VStack(alignment: .leading, spacing: 3) {
+          HStack(spacing: 6) {
+            SeverityTag(severity: (finding.severity ?? "low").lowercased())
+            if let place {
+              Text(verbatim: place).bqFont(12.5, 17, mono: true, relativeTo: .caption).foregroundStyle(BQ.fg2).lineLimit(1)
+            }
+          }
+          Text(FindingSection.inline(finding.title)).bqFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(open ? nil : 2)
+          if open {
+            Text(FindingSection.inline(finding.body)).bqFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+          }
+        }
+        .padding(.leading, 12).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
+      Button { remove(finding) } label: {
+        DesignIcon("x", size: 17).foregroundStyle(BQ.fg2).frame(width: 44, height: 44)
+      }
+      .buttonStyle(.plain).padding(.top, 4).accessibilityLabel("Remove from review")
+    }
+    .background(BQ.surface)
+    .overlay(alignment: .top) { Rectangle().fill(BQ.line).frame(height: 0.5) }
+  }
+
+  private func send(_ choice: HostingReview, _ message: String) {
     guard !sending else { return }
     sending = true
     Task {

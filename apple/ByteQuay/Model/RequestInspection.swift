@@ -108,6 +108,8 @@ extension OutboxEntry {
       case let .task(task, _): taskInspection(task)
       }
     case let .replyToDecision(_, task, _, _, _): taskInspection(task)
+    case let .findingAction(target, _, _, _, _, _, _), let .submitReview(target, _, _, _):
+      .pullRequest(workspaceID: target.workspaceID, number: Int(target.number))
     case .homeAction: .assistantHome
     case .shareSignIn: nil
     case let .openTask(workspace, task), let .queueTask(workspace, task, _, _), let .sendQueuedNow(workspace, task, _, _), let .removeQueued(workspace, task, _):

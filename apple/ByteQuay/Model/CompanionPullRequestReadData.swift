@@ -114,9 +114,10 @@ struct ReadPRReview: Decodable, Equatable, Sendable, ReadPRSection {
   let hasNext: Bool
   let truncated: Bool
 
-  /// The findings the card lists: the open ones. One the agent withdrew or the user dismissed stays off it.
+  /// The findings the card lists: the open ones, and the ones you posted, which the Mac resolves once sent. One the agent withdrew
+  /// or you dismissed stays off it.
   var listed: [ReadPRFinding] {
-    findings.filter { $0.state == "OPEN" }
+    findings.filter { $0.state == "OPEN" || ["sending", "posted", "uncertain"].contains($0.draft ?? "") }
   }
 
   func validate(workspaceID: String, number: Int, expectedHead: String, page: Int, pageSize: Int) throws {
@@ -284,6 +285,13 @@ struct ReadPRReviewSummary: Decodable, Equatable, Sendable {
   }
 }
 
+/// A question you asked about a finding, or the reviewer's answer.
+struct ReadPRFindingMessage: Decodable, Equatable, Sendable {
+  let mine: Bool
+  let text: String
+  let at: Int64
+}
+
 struct ReadPRFinding: Decodable, Equatable, Sendable {
   let id: String
   let title: String
@@ -299,6 +307,13 @@ struct ReadPRFinding: Decodable, Equatable, Sendable {
   let truncated: Bool
   /// The first line of code it is about; an older Mac sends none.
   var code: String?
+  /// What an ask answers and a dismissal guards, where it stands in your review draft (`included`, `sending`, `posted` or
+  /// `uncertain`), and your questions with the reviewer's answers; an older Mac sends none.
+  var revision: Int64?
+  var version: Int64?
+  var draft: String?
+  var messages: [ReadPRFindingMessage]?
+  var replying: Bool?
 
   fileprivate func validate() throws {
     try ReadBounds.id(id)
@@ -307,6 +322,11 @@ struct ReadPRFinding: Decodable, Equatable, Sendable {
     if let code {
       try ReadBounds.text(code, 512)
     }
+    if let draft {
+      try ReadBounds.text(draft, 16)
+    }
+    try ReadBounds.count(messages ?? [], 6)
+    try messages?.forEach { try ReadBounds.text($0.text, 4000) }
     if let severity {
       try ReadBounds.text(severity, 32)
     }

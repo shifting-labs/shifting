@@ -20,11 +20,13 @@ import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static com.bytequay.app.companion.CompanionHttpContract.base64;
@@ -100,10 +102,12 @@ public final class CompanionRequestContract
             @JsonSubTypes.Type(value = OpenTask.class, name = "openTask"),
             @JsonSubTypes.Type(value = QueueTask.class, name = "queueTask"),
             @JsonSubTypes.Type(value = SendQueuedNow.class, name = "sendQueuedNow"),
-            @JsonSubTypes.Type(value = RemoveQueued.class, name = "removeQueued")})
+            @JsonSubTypes.Type(value = RemoveQueued.class, name = "removeQueued"),
+            @JsonSubTypes.Type(value = FindingAction.class, name = "findingAction"),
+            @JsonSubTypes.Type(value = SubmitReview.class, name = "submitReview")})
     public sealed interface Operation
             permits AssistantMessage, StartTask, StartWorkItem, ContinueTask, StartReview, Stop, Steer, ReplyToDecision, HomeAction, ShareSignIn, OpenTask, QueueTask,
-            SendQueuedNow, RemoveQueued {}
+            SendQueuedNow, RemoveQueued, FindingAction, SubmitReview {}
 
     public record AssistantMessage(@JsonProperty("conversationID") String conversationId, String text, AssistantContext context)
             implements Operation
@@ -239,6 +243,54 @@ public final class CompanionRequestContract
             commits = ImmutableList.copyOf(commits);
             checkArgument(commits.size() <= 250 && commits.stream().allMatch(sha -> sha.matches("(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})"))
                     && commits.stream().distinct().count() == commits.size(), "Invalid review commits");
+        }
+    }
+
+    /**
+     * Acts on one finding of the pull request's private review from its page: {@code add} puts it in the user's review draft and {@code remove}
+     * takes it out, {@code post} sends it now as one comment on its line, {@code ask} asks the reviewer about it, and {@code dismiss} resolves it
+     * on the Mac.
+     *
+     * @param revision the finding's revision the phone showed, which an ask answers
+     * @param version the finding's version the phone showed, which a dismissal guards
+     * @param text the question, for {@code ask} only
+     */
+    public record FindingAction(PullRequestTarget target, @JsonProperty("reviewID") String reviewId, @JsonProperty("findingID") String findingId, String action,
+            int revision, long version, Optional<String> text)
+            implements Operation
+    {
+        public static final Set<String> ACTIONS = ImmutableSet.of("add", "remove", "post", "ask", "dismiss");
+
+        public FindingAction
+        {
+            requireNonNull(target, "target is null");
+            identifier(reviewId);
+            identifier(findingId);
+            checkArgument(action != null && ACTIONS.contains(action), "Invalid finding action");
+            checkArgument(revision >= 0 && version >= 0, "Invalid finding revision");
+            requireNonNull(text, "text is null");
+            checkArgument(text.isPresent() == action.equals("ask"), "Only a question carries text");
+            text.ifPresent(value -> CompanionRequestContract.text(value, 32 * 1024));
+        }
+    }
+
+    /**
+     * Sends the user's review draft as one review on the pull request: the comments in it, with the verdict and words the phone's Review
+     * sheet chose.
+     *
+     * @param reviewId the private review whose findings the draft holds
+     * @param event {@code COMMENT}, {@code APPROVE} or {@code REQUEST_CHANGES}
+     */
+    public record SubmitReview(PullRequestTarget target, @JsonProperty("reviewID") String reviewId, String event, Optional<String> body)
+            implements Operation
+    {
+        public SubmitReview
+        {
+            requireNonNull(target, "target is null");
+            identifier(reviewId);
+            checkArgument(event != null && ImmutableSet.of("COMMENT", "APPROVE", "REQUEST_CHANGES").contains(event), "Invalid review event");
+            requireNonNull(body, "body is null");
+            body.ifPresent(value -> CompanionRequestContract.text(value, 64 * 1024));
         }
     }
 

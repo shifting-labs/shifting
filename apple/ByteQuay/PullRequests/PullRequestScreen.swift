@@ -65,6 +65,8 @@ struct PullRequestScreen: View {
   @State private var posting = false
   /// Files whose diff shows in place, and the Viewed marks tapped since the files were read.
   @State private var filesOpen: Set<String> = []
+  /// The finding whose Ask field is being typed in; the bar steps aside for the keyboard.
+  @State private var askingFinding: String?
   @State private var viewedNow: [String: Bool] = [:]
   /// The conversation's pages to read: each next one once the one before says there is more.
   // ponytail: 10 pages of the host's timeline; a longer one shows its first 10.
@@ -117,7 +119,7 @@ struct PullRequestScreen: View {
     .background(BQ.page)
     .toolbar(.hidden, for: .navigationBar)
     .overlay(alignment: .bottom) {
-      if let detail, detail.state.lowercased() == "open" {
+      if let detail, detail.state.lowercased() == "open", askingFinding == nil {
         bar(detail)
       }
     }
@@ -133,7 +135,7 @@ struct PullRequestScreen: View {
         originTask = origin
       }
     }
-    .modifier(ReadPolling(addresses: addresses))
+    .modifier(ReadPolling(addresses: addresses, interval: .seconds(reviewWaiting ? 5 : 60)))
     .environment(\.codeLines, codeLines)
     .onChange(of: detail?.expectedHead, initial: true) { _, head in
       if openedHead == nil {
@@ -151,6 +153,21 @@ struct PullRequestScreen: View {
   }
 
   // MARK: Reads
+
+  /// The review read changes soon: a finding's answer is on its way, or a request about one is.
+  private var reviewWaiting: Bool {
+    guard let head = detail?.expectedHead, case let .pullRequestReview(review) = section(reviewQuery(head)) else { return false }
+    let inFlight: [OutboxEntry.State] = [.localUnsent, .deliveryUnconfirmed, .cloudSubmitted, .accepted]
+    return review.findings.contains { $0.replying == true } || sync.outbox.visibleEntries.contains { entry in
+      guard entry.request.destinationMacID == request.macID else { return false }
+      switch entry.request.operation {
+      case let .findingAction(target, _, _, _, _, _, _), let .submitReview(target, _, _, _):
+        return target.number == Int64(request.number) && (inFlight.contains(entry.state()) || entry.request.createdAt.timeIntervalSince1970 * 1000 > Double(review.generatedAt))
+      default:
+        return false
+      }
+    }
+  }
 
   /// The lines a permalink alone on its line embeds, from GitHub with this iPhone's sign-in.
   private var codeLines: @MainActor @Sendable (URL) async -> [String]? {
@@ -517,7 +534,8 @@ struct PullRequestScreen: View {
     }
     if let head = detail.expectedHead {
       PrivateReviewCard(request: request, head: head, read: section(reviewQuery(head)), mac: mac, paths: (changedFiles(head) ?? []).map(\.path),
-                        patch: { path in changedPatch(head, path: path) }, open: { path, line in openPatch(head, path: path, line: line) })
+                        patch: { path in changedPatch(head, path: path) }, open: { path, line in openPatch(head, path: path, line: line) },
+                        act: findingActions(detail), asking: $askingFinding)
     }
     if detail.state.lowercased() == "merged" {
       mergedBanner(detail)
@@ -594,8 +612,7 @@ struct PullRequestScreen: View {
       }
     }
     .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 52)
-    .background(BQ.page)
-    .rowSeparator(inset: 0)
+    .background(BQ.surface)
     .contentShape(Rectangle())
   }
 
@@ -798,11 +815,12 @@ struct PullRequestScreen: View {
       nil
     }
     let approved = outcome == .reviewed(.approve)
-    // The host refuses a review of your own pull request's changes; comment on it instead.
-    let reviews = approved || !request.isMine
+    let comments = inReview(review).count
+    // Your own pull request takes a review only to carry comments: the host refuses a verdict on it.
+    let reviews = approved || !request.isMine || comments > 0
     // One button beside the field: Review, or AI review when there is no review to give; ··· offers AI review too.
     return PullRequestBar(request: request, composing: $composing, draft: $draft, people: people(detail),
-                          review: reviews ? (count: 0, approved: approved, open: { self.review() }) : nil,
+                          review: reviews ? (count: comments, approved: approved, open: { self.review() }) : nil,
                           aiReview: !reviews && review?.review == nil ? { confirm(.privateReview, detail: detail) } : nil,
                           more: { more(detail) }, posting: posting, post: { post(detail) })
   }
@@ -907,20 +925,98 @@ struct PullRequestScreen: View {
     }
   }
 
-  /// The host review: a message and Comment, Approve or Request changes, on the version read again now.
+  /// The host review: Comment, Approve or Request changes and a message, on the version read again now. With findings in your review,
+  /// the Mac sends them together with it from your review draft; without, this iPhone's sign-in sends it.
   private func review() {
     reread { current, context in
-      let names = people(current)
+      let read: ReadPRReview? = if let head = current.expectedHead, case let .pullRequestReview(value) = section(reviewQuery(head)) {
+        value
+      } else {
+        nil
+      }
+      let comments = inReview(read)
       overlays.sheet {
-        ReviewSheet(request: request, detail: current, signedIn: signedIn, people: names, stale: openedHead != nil && current.expectedHead != openedHead,
+        ReviewSheet(request: request, detail: current, stale: openedHead != nil && current.expectedHead != openedHead,
                     refresh: {
                       openedHead = current.expectedHead
                       overlays.dismiss()
                       review()
                     },
-                    submit: { review, body in await submit(review, body: body, context: context) })
+                    comments: comments,
+                    remove: { finding in
+                      overlays.dismiss()
+                      findingActions(current)?(finding, "remove", nil)
+                    },
+                    submit: { review, body in
+                      if comments.isEmpty {
+                        return await submit(review, body: body, context: context)
+                      }
+                      return await submitThroughMac(review, body: body, detail: current, reviewID: read?.review?.id)
+                    })
       }
     }
+  }
+
+  /// Your review's findings, as the review read and this iPhone's requests since it say.
+  private func inReview(_ review: ReadPRReview?) -> [ReadPRFinding] {
+    let states = PrivateReviewCard.states(review, entries: sync.outbox.visibleEntries, mac: request.macID)
+    return (review?.listed ?? []).filter { states[$0.id]?.inReview == true && states[$0.id]?.dismissed != true }
+  }
+
+  /// The Mac sends your review with its comments from your review draft, at the head this iPhone showed.
+  private func submitThroughMac(_ review: HostingReview, body: String, detail: ReadPullRequestDetail, reviewID: String?) async -> Bool {
+    guard !store.isPreview else {
+      overlays.dismiss()
+      overlays.show(toast: String(localized: "Sample data · nothing was sent"))
+      return false
+    }
+    guard let reviewID, let target = target(detail) else { return false }
+    let event = switch review {
+    case .comment: "COMMENT"
+    case .approve: "APPROVE"
+    case .requestChanges: "REQUEST_CHANGES"
+    }
+    guard await sync.send(.submitReview(target: target, reviewID: reviewID, event: event, body: body.isEmpty ? nil : body), macID: request.macID, store: store,
+                          inspectionOrigin: origin(detail)) != nil
+    else {
+      overlays.show(toast: String(localized: "Couldn’t save the review on this iPhone"))
+      return false
+    }
+    overlays.show(toast: String(localized: "Sending your review from \(Feed(store: store, sync: sync).mac(request.macID).name)"))
+    return true
+  }
+
+  /// A finding's actions, sent to the Mac that holds the review; nil where they can't be, as for a Mac too old to say a finding's
+  /// revision.
+  private func findingActions(_ detail: ReadPullRequestDetail) -> ((ReadPRFinding, String, String?) -> Void)? {
+    guard let head = detail.expectedHead, case let .pullRequestReview(review) = section(reviewQuery(head)), let reviewID = review.review?.id,
+          store.isPreview || review.findings.allSatisfy({ $0.revision != nil && $0.version != nil })
+    else { return nil }
+    return { finding, action, text in
+      if store.isPreview {
+        overlays.show(toast: String(localized: "Sample data · nothing was sent"))
+        return
+      }
+      guard let target = target(detail) else { return }
+      Task {
+        let sent = await sync.send(.findingAction(target: target, reviewID: reviewID, findingID: finding.id, action: action, revision: finding.revision ?? 0,
+                                                  version: finding.version ?? 0, text: text),
+                                   macID: request.macID, store: store, inspectionOrigin: origin(detail))
+        if sent == nil {
+          overlays.show(toast: String(localized: "Couldn’t save the request on this iPhone"))
+        } else if action == "dismiss" {
+          overlays.show(toast: String(localized: "Finding dismissed"))
+        }
+      }
+    }
+  }
+
+  private func target(_ detail: ReadPullRequestDetail) -> PullRequestTarget? {
+    detail.expectedHead.map { PullRequestTarget(workspaceID: detail.workspaceID, hostingAccountID: String(detail.hostingAccountID), number: Int64(detail.number), expectedHead: $0) }
+  }
+
+  private func origin(_ detail: ReadPullRequestDetail) -> RequestInspectionOrigin? {
+    detail.id.map { .pullRequest(hostingRepositoryID: detail.hostingRepositoryID, pullRequestID: $0) }
   }
 
   /// Reads the pull request again so the sheet shows the version it will act on.

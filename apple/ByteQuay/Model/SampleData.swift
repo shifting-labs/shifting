@@ -749,8 +749,13 @@ extension SampleData {
           ("low", "The test sleeps instead of moving the clock", "A fixed sleep slows the suite and still flakes under load; use fake timers.",
            "test/tax/cache.test.ts", 12, "    await new Promise(resolve => setTimeout(resolve, 600_000)) // wait for the cache entry to expire before reading again"),
         ].enumerated().map { index, finding in
-          ReadPRFinding(id: "finding-142-\(index + 1)", title: finding.1, body: finding.2, severity: finding.0, state: "OPEN", validatedHead: head, outdated: false,
-                        path: finding.3, side: "RIGHT", startLine: finding.4, endLine: finding.4, truncated: false, code: finding.5)
+          // The first waits in your review with a question answered; the third was posted, which resolves it on the Mac.
+          ReadPRFinding(id: "finding-142-\(index + 1)", title: finding.1, body: finding.2, severity: finding.0, state: index == 2 ? "RESOLVED" : "OPEN",
+                        validatedHead: head, outdated: false, path: finding.3, side: "RIGHT", startLine: finding.4, endLine: finding.4, truncated: false,
+                        code: finding.5, revision: 1, version: 1, draft: index == 0 ? "included" : index == 2 ? "posted" : nil,
+                        messages: index == 0 ? [ReadPRFindingMessage(mine: true, text: "Would failing fast here break the cart's retry?", at: generated - 300_000),
+                                                ReadPRFindingMessage(mine: false, text: "No. The cart already retries the whole update, so a miss just reads the rates again.",
+                                                                     at: generated - 240_000)] : nil)
         }
         let review = ReadPRReview(version: 1, generatedAt: generated, workspaceID: pull.workspaceID, hostingAccountID: 1, hostingRepositoryID: 1,
                                   number: pull.number, expectedHead: head, validatedAt: generated, stale: false, page: 1, pageSize: 20,

@@ -236,6 +236,35 @@ private func fixture(replacing old: String = "", with new: String = "") throws -
   }
 }
 
+/// A finding's action names its review, the finding and the revision and version the page showed; only a question carries words,
+/// and a review goes out with a verdict GitHub knows.
+@Test func findingActionsAndReviewSubmitsCarryWhatThePageShowed() throws {
+  let target = PullRequestTarget(workspaceID: "workspace", hostingAccountID: "hosting-account", number: 41, expectedHead: String(repeating: "c", count: 40))
+  for operation in [RemoteOperation.findingAction(target: target, reviewID: "review", findingID: "finding", action: "ask", revision: 3, version: 5,
+                                                  text: "Would this break the import?"),
+                    .findingAction(target: target, reviewID: "review", findingID: "finding", action: "post", revision: 3, version: 5),
+                    .submitReview(target: target, reviewID: "review", event: "COMMENT"),
+                    .submitReview(target: target, reviewID: "review", event: "REQUEST_CHANGES", body: "Two things first.")]
+  {
+    let value = try request(operation)
+    #expect(try RemoteRequest.decode(value.encoded()).operation == operation)
+    #expect(operation.maximumLifetime == 300)
+  }
+  let wire = try String(decoding: request(.findingAction(target: target, reviewID: "review", findingID: "finding", action: "dismiss", revision: 3, version: 5)).encoded(),
+                        as: UTF8.self)
+  #expect(wire.contains("\"kind\":\"findingAction\"") && wire.contains("\"reviewID\":\"review\"") && !wire.contains("\"text\""))
+  #expect(throws: RequestError.invalidField("text")) {
+    try request(.findingAction(target: target, reviewID: "review", findingID: "finding", action: "dismiss", revision: 3, version: 5, text: "words"))
+  }
+  #expect(throws: RequestError.invalidField("text")) {
+    try request(.findingAction(target: target, reviewID: "review", findingID: "finding", action: "ask", revision: 3, version: 5))
+  }
+  #expect(throws: RequestError.invalidField("action")) {
+    try request(.findingAction(target: target, reviewID: "review", findingID: "finding", action: "merge", revision: 3, version: 5))
+  }
+  #expect(throws: RequestError.invalidField("event")) { try request(.submitReview(target: target, reviewID: "review", event: "MERGE")) }
+}
+
 @Test func assistantContextPreservesPhoneReferencesAndObservedHeads() throws {
   let target = PullRequestTarget(
     workspaceID: "workspace", hostingAccountID: "hosting-account", number: 42,

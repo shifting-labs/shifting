@@ -189,12 +189,26 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
   case sendQueuedNow(workspaceID: String, taskID: String, queuedInputID: String, turnID: String)
   /// Takes a queued input out of the task's queue before it runs.
   case removeQueued(workspaceID: String, taskID: String, queuedInputID: String)
+  /// Acts on a finding of the pull request's private review from its page: `add` puts it in your review draft and `remove` takes it
+  /// out, `post` sends it now as one comment, `ask` asks the reviewer about it with `text`, and `dismiss` resolves it on the Mac.
+  /// `revision` and `version` are the finding's as the page showed it.
+  case findingAction(target: PullRequestTarget, reviewID: String, findingID: String, action: String, revision: Int64, version: Int64, text: String? = nil)
+  /// Sends your review draft's comments as one review, with the verdict (`COMMENT`, `APPROVE` or `REQUEST_CHANGES`) and words the
+  /// Review sheet chose.
+  case submitReview(target: PullRequestTarget, reviewID: String, event: String, body: String? = nil)
+
+  /// What a finding's page can ask its Mac to do with it.
+  public static let findingActions: Set<String> = ["add", "remove", "post", "ask", "dismiss"]
 
   private enum CodingKeys: String, CodingKey {
     case kind, conversationID, text, context, workspaceID, prompt, action, target, decisionID, taskID, turnID, sourceDeadline, answer, expectedTaskVersion, workItemID, expectedRevision, source, commits, card, option, findings, publicKey, provider, queuedInputID
+    case reviewID, findingID, revision, version, event, body
   }
 
-  private enum Kind: String, Codable { case assistantMessage, startTask, startWorkItem, continueTask, startReview, stop, steer, replyToDecision, homeAction, shareSignIn, openTask, queueTask, sendQueuedNow, removeQueued }
+  private enum Kind: String, Codable {
+    case assistantMessage, startTask, startWorkItem, continueTask, startReview, stop, steer, replyToDecision, homeAction, shareSignIn, openTask, queueTask, sendQueuedNow, removeQueued
+    case findingAction, submitReview
+  }
 
   public init(from decoder: any Decoder) throws {
     let v = try decoder.container(keyedBy: CodingKeys.self)
@@ -236,6 +250,13 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
     case .removeQueued:
       self = try .removeQueued(workspaceID: v.decode(String.self, forKey: .workspaceID), taskID: v.decode(String.self, forKey: .taskID),
                                queuedInputID: v.decode(String.self, forKey: .queuedInputID))
+    case .findingAction:
+      self = try .findingAction(target: v.decode(PullRequestTarget.self, forKey: .target), reviewID: v.decode(String.self, forKey: .reviewID),
+                                findingID: v.decode(String.self, forKey: .findingID), action: v.decode(String.self, forKey: .action),
+                                revision: v.decode(Int64.self, forKey: .revision), version: v.decode(Int64.self, forKey: .version), text: v.decodeIfPresent(String.self, forKey: .text))
+    case .submitReview:
+      self = try .submitReview(target: v.decode(PullRequestTarget.self, forKey: .target), reviewID: v.decode(String.self, forKey: .reviewID),
+                               event: v.decode(String.self, forKey: .event), body: v.decodeIfPresent(String.self, forKey: .body))
     }
   }
 
@@ -313,6 +334,21 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       try v.encode(workspaceID, forKey: .workspaceID)
       try v.encode(taskID, forKey: .taskID)
       try v.encode(queuedInputID, forKey: .queuedInputID)
+    case let .findingAction(target, reviewID, findingID, action, revision, version, text):
+      try v.encode(Kind.findingAction, forKey: .kind)
+      try v.encode(target, forKey: .target)
+      try v.encode(reviewID, forKey: .reviewID)
+      try v.encode(findingID, forKey: .findingID)
+      try v.encode(action, forKey: .action)
+      try v.encode(revision, forKey: .revision)
+      try v.encode(version, forKey: .version)
+      try v.encodeIfPresent(text, forKey: .text)
+    case let .submitReview(target, reviewID, event, body):
+      try v.encode(Kind.submitReview, forKey: .kind)
+      try v.encode(target, forKey: .target)
+      try v.encode(reviewID, forKey: .reviewID)
+      try v.encode(event, forKey: .event)
+      try v.encodeIfPresent(body, forKey: .body)
     }
   }
 
@@ -320,7 +356,8 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
     switch self {
     // A Home answer waits on the phone while its Mac sleeps; the Mac still refuses one its card no longer offers.
     case .assistantMessage, .startTask, .homeAction: 24 * 60 * 60
-    case .startWorkItem, .continueTask, .startReview, .stop, .steer, .replyToDecision, .shareSignIn, .queueTask, .sendQueuedNow, .removeQueued: 5 * 60
+    case .startWorkItem, .continueTask, .startReview, .stop, .steer, .replyToDecision, .shareSignIn, .queueTask, .sendQueuedNow, .removeQueued, .findingAction,
+         .submitReview: 5 * 60
     // Opening a task is only worth it while the user is still looking at it.
     case .openTask: 60
     }
@@ -391,6 +428,25 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       else { throw RequestError.invalidField("findings") }
       if let text {
         try validateText(text, field: "text")
+      }
+    case let .findingAction(target, reviewID, findingID, action, revision, version, text):
+      try target.validate()
+      try validateID(reviewID, field: "reviewID")
+      try validateID(findingID, field: "findingID")
+      guard Self.findingActions.contains(action) else { throw RequestError.invalidField("action") }
+      guard (0 ... Int64(Int32.max)).contains(revision) else { throw RequestError.invalidField("revision") }
+      guard version >= 0 else { throw RequestError.invalidField("version") }
+      // Only a question carries words.
+      guard (text != nil) == (action == "ask") else { throw RequestError.invalidField("text") }
+      if let text {
+        try validateText(text, field: "text")
+      }
+    case let .submitReview(target, reviewID, event, body):
+      try target.validate()
+      try validateID(reviewID, field: "reviewID")
+      guard ["COMMENT", "APPROVE", "REQUEST_CHANGES"].contains(event) else { throw RequestError.invalidField("event") }
+      if let body {
+        try validateText(body, field: "body")
       }
     case let .shareSignIn(publicKey, provider):
       guard publicKey.utf8.count <= 256, let der = Data(base64Encoded: publicKey),

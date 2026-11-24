@@ -37,11 +37,11 @@ final class PullRequestUITests: XCTestCase {
       capture("Diff · \(suffix)")
       rates.tap()
 
-      // The host review: Comment and Request changes need words; Approve goes without.
-      app.buttons["Review"].tap()
-      let submit = app.buttons["Submit"]
+      // The host review: Request changes needs words; Approve goes without; the findings in your review go with it.
+      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Review")).firstMatch.tap()
+      let submit = app.buttons["Submit review · 1 comment"]
       XCTAssertTrue(submit.waitForExistence(timeout: 5))
-      XCTAssertTrue(app.staticTexts["Version 4e1c9a2 · 3 commits"].exists)
+      XCTAssertTrue(app.staticTexts["1 comment in this review"].exists)
       app.buttons["Request changes"].tap()
       XCTAssertFalse(submit.isEnabled)
       capture("Review · \(suffix)")
@@ -152,6 +152,24 @@ final class PullRequestUITests: XCTestCase {
     XCTAssertFalse(review.exists)
     showWholeTimeline(app)
     XCTAssertTrue(review.waitForExistence(timeout: 3))
+  }
+
+  /// A finding opens whole on a tap; its actions go to the Mac, so sample data sends nothing, and a posted one shows Posted.
+  @MainActor
+  func testFindingsActThroughTheMac() {
+    let app = XCUIApplication()
+    app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142"]
+    app.launch()
+    let post = app.buttons["Post now"].firstMatch
+    XCTAssertTrue(post.waitForExistence(timeout: 10))
+    for _ in 0 ..< 6 where !post.isHittable || post.frame.maxY > app.windows.firstMatch.frame.maxY - 110 {
+      app.swipeUp()
+    }
+    XCTAssertTrue(app.buttons["In your review"].exists && app.staticTexts["Posted"].exists)
+    XCTAssertTrue(app.staticTexts["No. The cart already retries the whole update, so a miss just reads the rates again."].exists)
+    capture("Findings")
+    post.tap()
+    XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
   }
 
   /// Taps the timeline's "Load N more items", which shows the entries it folds.

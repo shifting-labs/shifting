@@ -14,11 +14,13 @@
 package com.bytequay.app.companion;
 
 import com.bytequay.app.companion.CompanionRequestContract.Authorization;
+import com.bytequay.app.companion.CompanionRequestContract.FindingAction;
 import com.bytequay.app.companion.CompanionRequestContract.HomeAction;
 import com.bytequay.app.companion.CompanionRequestContract.Receipt;
 import com.bytequay.app.companion.CompanionRequestContract.Receipts;
 import com.bytequay.app.companion.CompanionRequestContract.Request;
 import com.bytequay.app.companion.CompanionRequestContract.SignedRequest;
+import com.bytequay.app.companion.CompanionRequestContract.SubmitReview;
 import com.bytequay.core.domain.CompanionRequest;
 import com.bytequay.core.store.CompanionRequestStore;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -137,11 +139,11 @@ public class CompanionRequestService
         }
         store.deleteSettledBefore(clock.millis() - RECEIPT_LIFETIME, clock.millis());
         List<CompanionRequest> pending = store.pending(128).stream().sorted(Comparator.comparingLong(CompanionRequest::acceptedAt)).toList();
-        // Home answers to one card run one at a time, in the order they came.
+        // Home answers to one card run one at a time, in the order they came, as do the review draft's changes for one pull request.
         Set<String> busy = new HashSet<>();
         for (CompanionRequest value : pending) {
             if (value.state() != CompanionRequest.State.ACCEPTED || running.contains(value.id())) {
-                home(value).ifPresent(action -> busy.add(action.card()));
+                lane(value).ifPresent(busy::add);
             }
         }
         Map<String, CompanionRequest> next = new LinkedHashMap<>();
@@ -149,14 +151,13 @@ public class CompanionRequestService
             if (value.state() != CompanionRequest.State.ACCEPTED || running.contains(value.id())) {
                 continue;
             }
-            Optional<HomeAction> action = home(value);
-            if (action.isEmpty()) {
+            Optional<String> lane = lane(value);
+            if (lane.isEmpty()) {
                 start(value);
                 continue;
             }
-            String card = action.orElseThrow().card();
-            if (!busy.contains(card)) {
-                next.putIfAbsent(card, value);
+            if (!busy.contains(lane.orElseThrow())) {
+                next.putIfAbsent(lane.orElseThrow(), value);
             }
         }
         next.values().forEach(this::start);
@@ -175,10 +176,16 @@ public class CompanionRequestService
     }
 
     /** The Home answer a request carries; a request that can't be read runs as any other, and its run settles it. */
-    private Optional<HomeAction> home(CompanionRequest value)
+    /** The requests that must run in order share a lane: one Home card's answers, or one pull request's review draft. */
+    private Optional<String> lane(CompanionRequest value)
     {
         try {
-            return ledger.request(value).operation() instanceof HomeAction action ? Optional.of(action) : Optional.empty();
+            return switch (ledger.request(value).operation()) {
+                case HomeAction action -> Optional.of("card:" + action.card());
+                case FindingAction action -> Optional.of("pull:" + action.target().workspaceId() + ":" + action.target().number());
+                case SubmitReview submit -> Optional.of("pull:" + submit.target().workspaceId() + ":" + submit.target().number());
+                default -> Optional.empty();
+            };
         }
         catch (RuntimeException unreadable) {
             return Optional.empty();

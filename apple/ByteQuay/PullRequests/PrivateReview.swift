@@ -11,9 +11,60 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import ByteQuaySync
 import SwiftUI
 
-/// The private review on the Mac: running, waiting to be delivered, or its open findings, each laid out like a line comment.
+/// Where a finding stands as this iPhone knows it: what the Mac's review read says, with what this iPhone sent since that read.
+struct FindingState: Equatable {
+  var inReview = false
+  var posting = false
+  var posted = false
+  var dismissed = false
+  /// Questions sent since the read, which it doesn't carry yet.
+  var asked: [String] = []
+  /// Why the latest request about it failed.
+  var failure: String?
+
+  /// What the read says, then each request sent after it, oldest first: one on its way or done counts as done; one that failed
+  /// says why and leaves the read's word.
+  static func of(_ finding: ReadPRFinding, readAt: Int64, entries: [OutboxEntry], now: Date = .now) -> Self {
+    var state = Self(inReview: finding.draft == "included", posting: finding.draft == "sending", posted: ["posted", "uncertain"].contains(finding.draft ?? ""))
+    let read = Set((finding.messages ?? []).filter(\.mine).map(\.text))
+    let sent = entries.filter { entry in
+      guard case let .findingAction(_, _, findingID, _, _, _, _) = entry.request.operation else { return false }
+      return findingID == finding.id && Int64(entry.request.createdAt.timeIntervalSince1970 * 1000) > readAt
+    }.sorted { $0.request.createdAt < $1.request.createdAt }
+    for entry in sent {
+      guard case let .findingAction(_, _, _, action, _, _, text) = entry.request.operation else { continue }
+      let phase = entry.state(now: now)
+      if [.rejected, .uncertain, .expiredUnsent, .outcomeUnknown].contains(phase) {
+        state.failure = entry.receipt?.message ?? String(localized: "The Mac didn’t take it")
+        if action == "post" {
+          state.posting = false
+        }
+        continue
+      }
+      state.failure = nil
+      switch action {
+      case "add": state.inReview = true
+      case "remove": state.inReview = false
+      case "post":
+        state.inReview = false
+        state.posting = phase != .completed
+        state.posted = phase == .completed
+      case "dismiss": state.dismissed = true
+      default:
+        if let text, !read.contains(text) {
+          state.asked.append(text)
+        }
+      }
+    }
+    return state
+  }
+}
+
+/// The private review on the Mac: running, waiting to be delivered, or its findings, each laid out like a line comment with what
+/// you can do with it.
 struct PrivateReviewCard: View {
   @Environment(CompanionSyncService.self) private var sync
   let request: PullRequestSummary
@@ -26,6 +77,10 @@ struct PrivateReviewCard: View {
   var patch: (String) -> String? = { _ in nil }
   /// Opens a file's diff at a line.
   var open: (String, Int?) -> Void = { _, _ in }
+  /// Sends one of a finding's actions to the Mac: add, remove, post, ask (with words) or dismiss.
+  var act: ((ReadPRFinding, String, String?) -> Void)?
+  /// The finding whose Ask field is being typed in, which hides the page's bar.
+  var asking: Binding<String?> = .constant(nil)
 
   var body: some View {
     let review: ReadPRReview? = if case let .pullRequestReview(value) = read {
@@ -38,14 +93,17 @@ struct PrivateReviewCard: View {
       return target.number == Int64(request.number) && ![.accepted, .completed].contains(entry.state())
     }.last
     if review?.review != nil || pending != nil {
-      let findings = review?.listed ?? []
+      let states = Self.states(review, entries: sync.outbox.visibleEntries, mac: request.macID)
+      let findings = (review?.listed ?? []).filter { states[$0.id]?.dismissed != true }
+      let inReview = findings.count { states[$0.id]?.inReview == true }
       VStack(alignment: .leading, spacing: 10) {
         HStack(spacing: 8) {
           DesignIcon("sparkles", size: 17).foregroundStyle(BQ.brandText)
           Text("Private review").bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
           Spacer(minLength: 0)
           if review?.review?.active == false {
-            Text(findings.count == 1 ? String(localized: "1 finding") : String(localized: "\(findings.count) findings"))
+            Text([findings.count == 1 ? String(localized: "1 finding") : String(localized: "\(findings.count) findings"),
+                  inReview > 0 ? String(localized: "\(inReview) in review") : nil].compactMap(\.self).joined(separator: " · "))
               .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).lineLimit(1)
           }
         }
@@ -54,7 +112,8 @@ struct PrivateReviewCard: View {
           VStack(spacing: 0) {
             ForEach(findings, id: \.id) { finding in
               FindingSection(finding: finding, place: finding.path.map { PullRequestScreen.place($0, line: finding.startLine, among: named) },
-                             hunk: Self.hunk(finding, patch: finding.path.flatMap(patch)), open: open)
+                             hunk: Self.hunk(finding, patch: finding.path.flatMap(patch)), state: states[finding.id] ?? FindingState(), open: open,
+                             act: act.map { act in { action, text in act(finding, action, text) } }, asking: asking)
             }
           }
         } else if review?.review?.active == true {
@@ -70,6 +129,13 @@ struct PrivateReviewCard: View {
     }
   }
 
+  /// Each finding's state, from the read and this iPhone's requests to the same Mac.
+  static func states(_ review: ReadPRReview?, entries: [OutboxEntry], mac: UUID) -> [String: FindingState] {
+    guard let review else { return [:] }
+    let mine = entries.filter { $0.request.destinationMacID == mac }
+    return Dictionary(uniqueKeysWithValues: review.listed.map { ($0.id, FindingState.of($0, readAt: review.generatedAt, entries: mine)) })
+  }
+
   /// The last 4 lines of the diff down to a finding's line, as a review comment shows them; without the diff, its one line of code.
   nonisolated static func hunk(_ finding: ReadPRFinding, patch: String?) -> [PatchView.Line] {
     guard let line = finding.endLine ?? finding.startLine else { return [] }
@@ -81,14 +147,22 @@ struct PrivateReviewCard: View {
   }
 }
 
-/// A finding laid out like a line comment, on a deeper fill: its severity and short place, which opens the code; the lines it is
-/// on; then the Reviewer's words, its title and explanation, 2 lines each until tapped. Opened, the full path follows.
+/// A finding laid out like a line comment, on a deeper fill: its severity and short place, which opens the code, with ✓ once in your
+/// review or Posted; the lines it is on; the Reviewer's words, its title and explanation, 2 lines each until tapped, and the full
+/// path once opened; your questions and the answers; Add to review and Post now; then the Ask field and ✕, which dismisses it.
 struct FindingSection: View {
+  @Environment(Talk.self) private var talk
   let finding: ReadPRFinding
   let place: String?
   let hunk: [PatchView.Line]
+  let state: FindingState
   let open: (String, Int?) -> Void
+  /// Nil where the Mac can't act on it, as in sample data.
+  let act: ((String, String?) -> Void)?
+  let asking: Binding<String?>
   @State private var expanded = false
+  @State private var question = ""
+  @FocusState private var focused: Bool
 
   /// A finding's words with their inline Markdown, such as `code`, set as GitHub sets it.
   static func inline(_ text: String) -> AttributedString {
@@ -101,10 +175,7 @@ struct FindingSection: View {
     VStack(alignment: .leading, spacing: 10) {
       VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 6) {
-          Text(severity.capitalized).bqFont(11.5, 18, weight: .medium, relativeTo: .caption2)
-            .foregroundStyle(severity == "high" ? BQ.bad : severity == "medium" ? BQ.warn : BQ.fg2)
-            .padding(.horizontal, 6).frame(minHeight: 18)
-            .background(severity == "high" ? BQ.badTint : severity == "medium" ? BQ.warnTint : BQ.pill, in: RoundedRectangle(cornerRadius: 5))
+          SeverityTag(severity: severity)
           if let path = finding.path, let place {
             Button { open(path, finding.startLine) } label: {
               Text(verbatim: place).bqFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(BQ.brandText).lineLimit(1)
@@ -114,6 +185,12 @@ struct FindingSection: View {
             .accessibilityLabel(String(localized: "View in code: \(full ?? path)"))
           } else {
             Spacer(minLength: 0).frame(minHeight: 44)
+          }
+          if state.posted {
+            Label { Text("Posted") } icon: { DesignIcon("message-square", size: 13) }
+              .bqFont(12, 16, relativeTo: .caption).foregroundStyle(BQ.fg2).labelStyle(.titleAndIcon)
+          } else if state.inReview {
+            DesignIcon("circle-check", size: 15).foregroundStyle(BQ.ok).accessibilityLabel("In your review")
           }
         }
         .padding(.horizontal, 16).frame(minHeight: 44)
@@ -148,9 +225,124 @@ struct FindingSection: View {
         .buttonStyle(.plain)
         .accessibilityHint("Opens the file at this line")
       }
+      let messages = (finding.messages ?? []).enumerated().map { ThreadMessage(id: "\(finding.id)-\($0.offset)", mine: $0.element.mine, text: $0.element.text,
+                                                                               at: Date(milliseconds: $0.element.at)) }
+        + state.asked.enumerated().map { ThreadMessage(id: "\(finding.id)-asked-\($0.offset)", mine: true, text: $0.element, at: .now) }
+      let replying = finding.replying == true || !state.asked.isEmpty
+      if !messages.isEmpty || replying {
+        ThreadList(messages: messages, answerer: String(localized: "Reviewer"), replying: replying)
+      }
+      if let failure = state.failure {
+        Label { Text(failure) } icon: { DesignIcon("circle-alert", size: 14) }
+          .bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(BQ.bad)
+      }
+      if let act {
+        // A finding without a line joins the review's own text on the Mac, so the phone leaves it to the Mac.
+        if !state.posted, finding.path != nil {
+          HStack(spacing: 6) {
+            Button { act(state.inReview ? "remove" : "add", nil) } label: {
+              Label { state.inReview ? Text("In your review") : Text("Add to review") } icon: { DesignIcon(state.inReview ? "check" : "plus", size: 16) }
+                .bqFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(state.inReview ? BQ.ok : BQ.fg).lineLimit(1)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(state.inReview ? BQ.okTint : BQ.surface, in: Capsule())
+                .overlay { Capsule().strokeBorder(state.inReview ? .clear : BQ.line, lineWidth: 1) }
+            }
+            .buttonStyle(.plain).disabled(state.posting)
+            .accessibilityAddTraits(state.inReview ? .isSelected : [])
+            Button { act("post", nil) } label: {
+              HStack(spacing: 6) {
+                if state.posting {
+                  Spinner(size: 16).foregroundStyle(BQ.fg2)
+                  Text("Posting…")
+                } else {
+                  DesignIcon("send", size: 15)
+                  Text("Post now")
+                }
+              }
+              .bqFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(1)
+              .frame(maxWidth: .infinity, minHeight: 44)
+              .background(BQ.surface, in: Capsule())
+              .overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+            }
+            .buttonStyle(.plain).disabled(state.posting)
+          }
+        }
+        HStack(spacing: 4) {
+          HStack(spacing: 6) {
+            DesignIcon("sparkles", size: 15).foregroundStyle(BQ.brandText)
+            Group {
+              if talk.target == talkTarget {
+                TalkPanel(verb: "Asking", now: "Ask")
+              } else {
+                TextField(String(localized: "Ask the agent about this…"), text: $question,
+                          prompt: Text("Ask the agent about this…").foregroundStyle(BQ.fg3), axis: .vertical)
+                  .lineLimit(1 ... 6)
+                  .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+                  .padding(.vertical, 11)
+                  .focused($focused)
+                  .submitLabel(.send)
+                  .onSubmit(ask)
+                  .accessibilityLabel("Ask the agent about this finding, press and hold to talk")
+              }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .modifier(TalkHold(target: talkTarget, delay: .milliseconds(450), active: !focused, tap: { focused = true }, send: { words in
+              question = words
+              focused = true
+            }, edit: { words in
+              question = words
+              focused = true
+            }))
+            if !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+              Button(action: ask) {
+                DesignIcon("arrow-up", size: 17).foregroundStyle(BQ.inverse).frame(width: 36, height: 36).background(BQ.fg, in: Circle())
+              }
+              .buttonStyle(.plain).accessibilityLabel("Ask")
+            }
+          }
+          .padding(.leading, 14).padding(.trailing, 4).frame(minHeight: 44)
+          .background(BQ.surface, in: RoundedRectangle(cornerRadius: 22))
+          Button { act("dismiss", nil) } label: {
+            DesignIcon("x", size: 18).foregroundStyle(BQ.fg2).frame(width: 44, height: 44)
+          }
+          .buttonStyle(.plain).accessibilityLabel("Dismiss finding")
+        }
+      }
     }
     .padding(.horizontal, 16).padding(.bottom, 14)
     .timelineSection(BQ.grouped)
     .accessibilityElement(children: .contain)
+    .onChange(of: focused) { _, now in
+      if now {
+        asking.wrappedValue = finding.id
+      } else if asking.wrappedValue == finding.id {
+        asking.wrappedValue = nil
+      }
+    }
+  }
+
+  private var talkTarget: String {
+    "ask:\(finding.id)"
+  }
+
+  private func ask() {
+    let words = question.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !words.isEmpty, let act else { return }
+    act("ask", words)
+    question = ""
+    focused = false
+  }
+}
+
+/// A finding's severity as a small tinted tag: High red, Medium amber, anything else grey.
+struct SeverityTag: View {
+  let severity: String
+
+  var body: some View {
+    Text(severity.capitalized).bqFont(11.5, 18, weight: .medium, relativeTo: .caption2)
+      .foregroundStyle(severity == "high" ? BQ.bad : severity == "medium" ? BQ.warn : BQ.fg2)
+      .padding(.horizontal, 6).frame(minHeight: 18)
+      .background(severity == "high" ? BQ.badTint : severity == "medium" ? BQ.warnTint : BQ.pill, in: RoundedRectangle(cornerRadius: 5))
   }
 }

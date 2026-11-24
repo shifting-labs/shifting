@@ -16,6 +16,7 @@ package com.bytequay.app.companion;
 import com.bytequay.app.companion.CompanionReadContract.Finding;
 import com.bytequay.app.companion.CompanionReadContract.Review;
 import com.bytequay.app.companion.CompanionReadContract.ReviewSummary;
+import com.bytequay.app.review.ReviewPublicationService;
 import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.core.domain.CachedPrMetadata;
 import com.bytequay.core.domain.PullRequest;
@@ -25,13 +26,16 @@ import com.bytequay.core.hosting.WorkspaceHostingBinding;
 import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.review.ReviewAnchor;
+import com.bytequay.core.review.ReviewDraft;
 import com.bytequay.core.review.ReviewFinding;
+import com.bytequay.core.review.ReviewMessage;
 import com.bytequay.core.review.ReviewRunOverview;
 import com.bytequay.core.store.PrDetailStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.WorkspaceStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -39,8 +43,12 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -50,13 +58,19 @@ import static com.bytequay.app.companion.CompanionReadBounds.identity;
 import static com.bytequay.app.companion.CompanionReadBounds.text;
 import static com.bytequay.core.hosting.HostingPullRequestSnapshot.CONNECTED_ACCOUNT;
 import static com.google.common.base.Preconditions.checkArgument;
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
+import static java.util.stream.Collectors.groupingBy;
 
 /** A private review's findings for a pull request the Mac has cached at the phone's displayed head and hosting account. */
 @Service
 @Transactional(readOnly = true)
 public class CompanionPullRequestReviewReader
 {
+    /** A question unanswered this long shows no "replying"; the latest 6 messages show, as on Home. */
+    private static final Duration REPLY_WAIT = Duration.ofMinutes(10);
+    private static final int MESSAGES = 6;
+
     private final CompanionCatalogService catalog;
     private final WorkspaceStore workspaces;
     private final WorkspaceHostingService hosting;
@@ -65,9 +79,10 @@ public class CompanionPullRequestReviewReader
     private final AgentReviewStore reviews;
     private final ObjectMapper mapper;
     private final Clock clock;
+    private final ReviewPublicationService publications;
 
     public CompanionPullRequestReviewReader(CompanionCatalogService catalog, WorkspaceStore workspaces, WorkspaceHostingService hosting,
-            PullRequestStore rows, PrDetailStore details, AgentReviewStore reviews, ObjectMapper mapper, Clock clock)
+            PullRequestStore rows, PrDetailStore details, AgentReviewStore reviews, ObjectMapper mapper, Clock clock, ReviewPublicationService publications)
     {
         this.catalog = requireNonNull(catalog, "catalog is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
@@ -77,6 +92,7 @@ public class CompanionPullRequestReviewReader
         this.reviews = requireNonNull(reviews, "reviews is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
+        this.publications = requireNonNull(publications, "publications is null");
     }
 
     public Review review(String workspaceId, int number, String head, int page, int pageSize)
@@ -91,10 +107,15 @@ public class CompanionPullRequestReviewReader
                     run.map(ReviewRunOverview::active).orElse(false), run.map(item -> item.state().name()));
         });
         List<ReviewFinding> stored = review.map(value -> reviews.pageFindings(value.id(), page - 1, pageSize)).orElse(ImmutableList.of());
+        Optional<ReviewDraft> draft = stored.isEmpty() ? Optional.empty() : publications.findDraft(source.repositoryId(), number);
+        Map<String, List<ReviewMessage>> threads = review.map(value -> reviews.listMessages(value.id()).stream().filter(message -> message.findingId().isPresent())
+                .collect(groupingBy(message -> message.findingId().orElseThrow()))).orElse(ImmutableMap.of());
+        Instant answered = clock.instant().minus(REPLY_WAIT);
         List<Finding> findings = new ArrayList<>();
         boolean truncated = false;
         for (ReviewFinding value : stored) {
-            Finding finding = finding(value, head);
+            List<ReviewMessage> thread = threads.getOrDefault(value.id(), ImmutableList.of()).stream().sorted(Comparator.comparing(ReviewMessage::createdAt)).toList();
+            Finding finding = finding(value, head, draft.flatMap(item -> drafted(item, value.id())), thread, answered);
             findings.add(finding);
             truncated |= finding.truncated();
             if (!fits(mapper, review(source, page, pageSize, summary, findings, true, true))) {
@@ -144,15 +165,40 @@ public class CompanionPullRequestReviewReader
                 workspace.monitoredRepository().fullName(), snapshot.validatedAt().toEpochMilli(), clock.millis());
     }
 
-    private static Finding finding(ReviewFinding value, String head)
+    /** Where a finding stands in the review draft: in it, being sent, sent, or sent with no answer; empty when it isn't there. */
+    static Optional<String> drafted(ReviewDraft draft, String findingId)
+    {
+        if (draft.postedSummaryFindingIds().contains(findingId)) {
+            return Optional.of("posted");
+        }
+        if (draft.summaryFindingIds().contains(findingId)) {
+            return Optional.of("included");
+        }
+        return draft.items().stream().filter(item -> item.findingId().equals(Optional.of(findingId)))
+                .map(item -> item.publication().map(publication -> switch (publication.state()) {
+                    case RESERVED -> "sending";
+                    case PUBLISHED -> "posted";
+                    case UNCERTAIN -> "uncertain";
+                }).orElse(item.included() ? "included" : "excluded"))
+                .filter(state -> !state.equals("excluded"))
+                .reduce((first, later) -> later);
+    }
+
+    private static Finding finding(ReviewFinding value, String head, Optional<String> draft, List<ReviewMessage> thread, Instant answered)
     {
         String title = text(value.title(), 2000);
         String body = text(value.body(), 8192);
         Optional<ReviewAnchor> anchor = value.anchor().filter(item -> path(item.path()));
         Optional<String> code = anchor.flatMap(item -> item.excerpt().stream().map(String::strip).filter(line -> !line.isEmpty()).findFirst()).map(line -> text(line, 512));
+        // The latest questions and answers, as Home's review card keeps them.
+        List<CompanionHomeContract.Message> messages = thread.stream().skip(Math.max(0, thread.size() - MESSAGES))
+                .map(message -> new CompanionHomeContract.Message(message.author() == ReviewMessage.Author.USER, text(message.body(), 4000), message.createdAt().toEpochMilli()))
+                .collect(toImmutableList());
+        boolean replying = !thread.isEmpty() && thread.getLast().author() == ReviewMessage.Author.USER && thread.getLast().createdAt().isAfter(answered);
         return new Finding(value.id(), title, body, value.severity().map(severity -> text(severity, 32)), value.state().name(), value.validatedHeadSha(),
                 value.outdated() || !head.equals(value.validatedHeadSha()), anchor.map(ReviewAnchor::path), anchor.map(ReviewAnchor::side), anchor.map(ReviewAnchor::startLine),
-                anchor.map(ReviewAnchor::endLine), code, !title.equals(value.title()) || !body.equals(value.body()) || anchor.isEmpty() && value.anchor().isPresent());
+                anchor.map(ReviewAnchor::endLine), code, !title.equals(value.title()) || !body.equals(value.body()) || anchor.isEmpty() && value.anchor().isPresent(),
+                value.revision(), value.version(), draft, messages, replying);
     }
 
     private static Review review(Source s, int page, int size, Optional<ReviewSummary> review, List<Finding> findings, boolean hasNext, boolean truncated)

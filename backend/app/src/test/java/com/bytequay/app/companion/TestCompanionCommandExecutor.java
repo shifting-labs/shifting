@@ -47,9 +47,11 @@ import com.bytequay.app.companion.CompanionRequestContract.ApprovalAnswer;
 import com.bytequay.app.companion.CompanionRequestContract.AssistantContext;
 import com.bytequay.app.companion.CompanionRequestContract.AssistantMessage;
 import com.bytequay.app.companion.CompanionRequestContract.ContinueTask;
+import com.bytequay.app.companion.CompanionRequestContract.FindingAction;
 import com.bytequay.app.companion.CompanionRequestContract.HomeAction;
 import com.bytequay.app.companion.CompanionRequestContract.OpenTask;
 import com.bytequay.app.companion.CompanionRequestContract.Operation;
+import com.bytequay.app.companion.CompanionRequestContract.PullRequestTarget;
 import com.bytequay.app.companion.CompanionRequestContract.QuestionAnswer;
 import com.bytequay.app.companion.CompanionRequestContract.QueueTask;
 import com.bytequay.app.companion.CompanionRequestContract.RemoveQueued;
@@ -59,9 +61,11 @@ import com.bytequay.app.companion.CompanionRequestContract.Request;
 import com.bytequay.app.companion.CompanionRequestContract.ShareSignIn;
 import com.bytequay.app.companion.CompanionRequestContract.Steer;
 import com.bytequay.app.companion.CompanionRequestContract.Stop;
+import com.bytequay.app.companion.CompanionRequestContract.SubmitReview;
 import com.bytequay.app.companion.CompanionRequestContract.TaskTarget;
 import com.bytequay.app.review.AgentReviewService;
 import com.bytequay.app.review.ReviewFindingService;
+import com.bytequay.app.review.ReviewPublicationService;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.service.settings.SetupPreferences;
 import com.bytequay.app.service.settings.SetupSettingsService;
@@ -103,6 +107,7 @@ import static com.bytequay.app.companion.CompanionRequestsFixture.PHONE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -676,6 +681,37 @@ class TestCompanionCommandExecutor
                 Path.of("/tmp/task-worktree"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), Instant.ofEpochMilli(NOW));
     }
 
+    /** A finding's question and dismissal go to its own pull request's review on this Mac, under this request's key. */
+    @Test
+    void findingActionsStayInTheirPullRequestsReview()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        when(reviewStore.findReview("review")).thenReturn(Optional.of(review(task(false))));
+        PullRequestTarget target = new PullRequestTarget("workspace", "1", 62, "a".repeat(40));
+        Request ask = request(new FindingAction(target, "review", "finding", "ask", 3, 5, Optional.of("Would this break the import?")));
+        test.service.accept(CompanionRequestsFixture.signed(ask));
+        CompanionRequest.Result result = executor(test).execute(ask, test.rows.get(ID)).result();
+        assertThat(result.kind()).isEqualTo("review");
+        assertThat(result.id()).isEqualTo("review");
+        verify(reviewFindings).ask("review", Optional.of("finding"), Optional.empty(), 3, "Would this break the import?", "companion:" + ID);
+        // A question the review can no longer take is refused, never left uncertain.
+        when(reviewFindings.ask(anyString(), any(), any(), anyInt(), anyString(), anyString())).thenThrow(new ReviewConflictException("The finding changed"));
+        assertThatThrownBy(() -> executor(test).execute(ask, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessage("The finding changed");
+
+        Request dismiss = request(new FindingAction(target, "review", "finding", "dismiss", 3, 5, Optional.empty()));
+        executor(test).execute(dismiss, test.rows.get(ID));
+        verify(reviewFindings).resolveFinding("review", "finding", 5, "Dismissed on iPhone");
+
+        Request elsewhere = request(new FindingAction(new PullRequestTarget("workspace", "1", 63, "a".repeat(40)), "review", "finding", "dismiss", 3, 5, Optional.empty()));
+        assertThatThrownBy(() -> executor(test).execute(elsewhere, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class)
+                .hasMessage("That review belongs to another pull request");
+        // Only a question carries words, and a review goes out with a verdict GitHub knows.
+        assertThatThrownBy(() -> new FindingAction(target, "review", "finding", "dismiss", 3, 5, Optional.of("words"))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new FindingAction(target, "review", "finding", "ask", 3, 5, Optional.empty())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new SubmitReview(target, "review", "MERGE", Optional.empty())).isInstanceOf(IllegalArgumentException.class);
+    }
+
     private static AgentReview review(AgentTask task)
     {
         Instant now = Instant.ofEpochMilli(NOW);
@@ -693,7 +729,7 @@ class TestCompanionCommandExecutor
         return new CompanionCommandExecutor(assistant, home, setup, starts, reviews, reviewFindings, reviewStore, turns, tasks, turnStore, queues, catalog, workItems,
                 approvals, decisions,
                 mock(WorkspaceHostingService.class), mock(PullRequestService.class), test.pairing,
-                clock, sources, signIns);
+                clock, sources, signIns, mock(ReviewPublicationService.class));
     }
 
     private static Request request(Operation operation)

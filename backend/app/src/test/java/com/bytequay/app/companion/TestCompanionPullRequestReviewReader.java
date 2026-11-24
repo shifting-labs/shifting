@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.companion;
 
+import com.bytequay.app.review.ReviewPublicationService;
 import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.core.domain.CachedPrMetadata;
 import com.bytequay.core.domain.FetchedPullRequest;
@@ -24,7 +25,11 @@ import com.bytequay.core.hosting.WorkspaceHostingBinding;
 import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.review.ReviewAnchor;
+import com.bytequay.core.review.ReviewDraft;
+import com.bytequay.core.review.ReviewDraftItem;
 import com.bytequay.core.review.ReviewFinding;
+import com.bytequay.core.review.ReviewMessage;
+import com.bytequay.core.review.ReviewPublication;
 import com.bytequay.core.store.PrDetailStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.WorkspaceStore;
@@ -64,8 +69,9 @@ class TestCompanionPullRequestReviewReader
     private final PullRequestStore rows = mock(PullRequestStore.class);
     private final PrDetailStore details = mock(PrDetailStore.class);
     private final AgentReviewStore reviews = mock(AgentReviewStore.class);
+    private final ReviewPublicationService publications = mock(ReviewPublicationService.class);
     private final CompanionPullRequestReviewReader reader = new CompanionPullRequestReviewReader(catalog, workspaces, hosting, rows, details, reviews,
-            MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
+            MAPPER, Clock.fixed(NOW, ZoneOffset.UTC), publications);
     private final PrRawDetail raw = new PrRawDetail("Change", "https://github.com/example/project/pull/7", "open", "alice", "", NOW, NOW, null,
             "Body", ImmutableList.of(), ImmutableMap.of(), ImmutableList.of(), null, false, null, null, 1, 1, 1, 1, ImmutableList.of("bob"), HEAD, "feature", "main", BASE);
 
@@ -138,6 +144,39 @@ class TestCompanionPullRequestReviewReader
                 HEAD, false, 0, NOW, NOW, ImmutableList.of(), ReviewFinding.Origin.AUTOMATIC, Optional.empty())));
         assertThat(reader.review("workspace", 7, HEAD, 1, 2).findings()).singleElement()
                 .satisfies(finding -> assertThat(finding.code()).contains("const key = region.code"));
+    }
+
+    /** The PR page shows what a finding's actions need: its revision and version, where it stands in your review, and its questions. */
+    @Test
+    void findingCarriesItsReviewDraftStateAndQuestions()
+    {
+        AgentReview review = new AgentReview("review", "workspace", "example/project", OptionalInt.of(7), OptionalLong.of(42), "task", Optional.empty(),
+                AgentReview.State.OPEN, false, Optional.empty(), Optional.of(HEAD), Optional.of(HEAD), 0, NOW, NOW, Optional.empty(), Optional.empty());
+        when(reviews.findOpenReview("workspace", "example/project", 7)).thenReturn(Optional.of(review));
+        ReviewAnchor anchor = new ReviewAnchor("src/tax/cache.ts", "RIGHT", 41, 43, ImmutableList.of("    const key = region.code"), ImmutableList.of(42));
+        when(reviews.pageFindings("review", 0, 2)).thenReturn(ImmutableList.of(new ReviewFinding("finding", "review", "run", 1, "Cache key ignores currency", "Body",
+                Optional.empty(), Optional.of("medium"), Optional.of(anchor), ImmutableList.of(), 3, ReviewFinding.State.OPEN, Optional.empty(),
+                HEAD, false, 5, NOW, NOW, ImmutableList.of(), ReviewFinding.Origin.AUTOMATIC, Optional.empty())));
+        when(reviews.listMessages("review")).thenReturn(ImmutableList.of(
+                new ReviewMessage("m1", "review", Optional.of("finding"), Optional.empty(), ReviewMessage.Author.USER, "Does this break imports?", 3, "run",
+                        Optional.empty(), Optional.empty(), 0, NOW.minusSeconds(120), Optional.empty()),
+                new ReviewMessage("m2", "review", Optional.of("finding"), Optional.empty(), ReviewMessage.Author.AGENT, "No, the import retries.", 3, "run",
+                        Optional.empty(), Optional.empty(), 0, NOW.minusSeconds(60), Optional.empty())));
+        ReviewDraftItem item = new ReviewDraftItem("item", ReviewDraftItem.Source.AGENT_FINDING, Optional.of("finding"), OptionalInt.of(3), "src/tax/cache.ts", "RIGHT", 43,
+                OptionalInt.of(41), "Body", true, Optional.empty(), Optional.of(HEAD), OptionalLong.empty());
+        when(publications.findDraft(70, 7)).thenReturn(Optional.of(ReviewDraft.empty("draft", "example/project", 7, NOW).withItems(ImmutableList.of(item), NOW)));
+        assertThat(reader.review("workspace", 7, HEAD, 1, 2).findings()).singleElement().satisfies(finding -> {
+            assertThat(finding.revision()).isEqualTo(3);
+            assertThat(finding.version()).isEqualTo(5);
+            assertThat(finding.draft()).contains("included");
+            assertThat(finding.messages()).extracting(CompanionHomeContract.Message::mine).containsExactly(true, false);
+            assertThat(finding.replying()).isFalse();
+        });
+        // Being sent, then sent: the draft's publication says which.
+        ReviewPublication sent = new ReviewPublication("attempt", ReviewPublication.State.PUBLISHED, OptionalLong.empty(), OptionalLong.of(9), Optional.empty(), NOW);
+        ReviewDraft posted = ReviewDraft.empty("draft", "example/project", 7, NOW).withItems(ImmutableList.of(item.withPublication(Optional.of(sent))), NOW);
+        assertThat(CompanionPullRequestReviewReader.drafted(posted, "finding")).contains("posted");
+        assertThat(CompanionPullRequestReviewReader.drafted(posted, "other")).isEmpty();
     }
 
     private HostingPullRequestSnapshot snapshot(long account)

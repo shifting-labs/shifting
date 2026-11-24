@@ -88,6 +88,15 @@ extension OutboxEntry {
     case .queueTask: "Run next"
     case .sendQueuedNow: "Send now"
     case .removeQueued: "Remove from queue"
+    case let .findingAction(_, _, _, action, _, _, _):
+      switch action {
+      case "add": "Add to review"
+      case "remove": "Remove from review"
+      case "post": "Post finding"
+      case "ask": "Ask the reviewer"
+      default: "Dismiss finding"
+      }
+    case .submitReview: "Submit review"
     }
   }
 }

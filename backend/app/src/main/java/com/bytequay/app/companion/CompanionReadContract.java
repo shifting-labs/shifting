@@ -89,8 +89,23 @@ public final class CompanionReadContract
      *
      * @param code the first line of code the finding is about, trimmed
      */
+    /**
+     * A finding as the phone's PR page shows it.
+     *
+     * @param revision what an ask answers, and {@code version} what a dismissal guards
+     * @param draft where it stands in the user's review draft: {@code included}, {@code sending}, {@code posted} or {@code uncertain}
+     * @param messages the user's questions about it and the reviewer's answers, the latest last
+     * @param replying the reviewer is answering the last question
+     */
     public record Finding(String id, String title, String body, Optional<String> severity, String state, String validatedHead, boolean outdated,
-            Optional<String> path, Optional<String> side, Optional<Integer> startLine, Optional<Integer> endLine, Optional<String> code, boolean truncated) {}
+            Optional<String> path, Optional<String> side, Optional<Integer> startLine, Optional<Integer> endLine, Optional<String> code, boolean truncated,
+            int revision, long version, Optional<String> draft, List<CompanionHomeContract.Message> messages, boolean replying)
+    {
+        public Finding
+        {
+            messages = ImmutableList.copyOf(messages);
+        }
+    }
 
     public record Conversations(int version, long generatedAt, List<Conversation> conversations, boolean truncated)
     {

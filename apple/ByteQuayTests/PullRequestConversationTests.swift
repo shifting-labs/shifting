@@ -48,4 +48,21 @@ struct PullRequestConversationTests {
     #expect(PrivateReviewCard.hunk(finding("let x = 1"), patch: nil) == [PatchView.Line(kind: .added, number: 12, text: "let x = 1")])
     #expect(PrivateReviewCard.hunk(finding(nil), patch: nil).isEmpty)
   }
+
+  /// The card lists open findings and posted ones, which the Mac resolves once sent; a finding's place in your review comes from the
+  /// Mac's draft.
+  @Test func theCardListsOpenAndPostedFindingsWithTheirDraftState() {
+    let finding = { (id: String, state: String, draft: String?) in
+      ReadPRFinding(id: id, title: "Title", body: "Body", severity: "low", state: state, validatedHead: String(repeating: "c", count: 40), outdated: false,
+                    path: "a.ts", side: "RIGHT", startLine: 3, endLine: 3, truncated: false, revision: 1, version: 1, draft: draft)
+    }
+    let findings = [finding("open", "OPEN", "included"), finding("posted", "RESOLVED", "posted"), finding("dismissed", "RESOLVED", nil),
+                    finding("withdrawn", "WITHDRAWN", nil)]
+    let review = ReadPRReview(version: 1, generatedAt: 1000, workspaceID: "workspace", hostingAccountID: 1, hostingRepositoryID: 1, number: 41,
+                              expectedHead: String(repeating: "c", count: 40), validatedAt: 1000, stale: false, page: 1, pageSize: 20, review: nil,
+                              findings: findings, hasNext: false, truncated: false)
+    #expect(review.listed.map(\.id) == ["open", "posted"])
+    #expect(FindingState.of(findings[0], readAt: 1000, entries: []) == FindingState(inReview: true))
+    #expect(FindingState.of(findings[1], readAt: 1000, entries: []) == FindingState(posted: true))
+  }
 }

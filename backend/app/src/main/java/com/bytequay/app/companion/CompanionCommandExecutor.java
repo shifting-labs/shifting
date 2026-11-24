@@ -45,6 +45,7 @@ import com.bytequay.app.companion.CompanionRequestContract.ApprovalAnswer;
 import com.bytequay.app.companion.CompanionRequestContract.AssistantMessage;
 import com.bytequay.app.companion.CompanionRequestContract.ContinueTask;
 import com.bytequay.app.companion.CompanionRequestContract.ExecutionTarget;
+import com.bytequay.app.companion.CompanionRequestContract.FindingAction;
 import com.bytequay.app.companion.CompanionRequestContract.HomeAction;
 import com.bytequay.app.companion.CompanionRequestContract.OpenTask;
 import com.bytequay.app.companion.CompanionRequestContract.PullRequestTarget;
@@ -61,9 +62,11 @@ import com.bytequay.app.companion.CompanionRequestContract.StartTask;
 import com.bytequay.app.companion.CompanionRequestContract.StartWorkItem;
 import com.bytequay.app.companion.CompanionRequestContract.Steer;
 import com.bytequay.app.companion.CompanionRequestContract.Stop;
+import com.bytequay.app.companion.CompanionRequestContract.SubmitReview;
 import com.bytequay.app.companion.CompanionRequestContract.TaskTarget;
 import com.bytequay.app.review.AgentReviewService;
 import com.bytequay.app.review.ReviewFindingService;
+import com.bytequay.app.review.ReviewPublicationService;
 import com.bytequay.app.service.pr.PullRequestRead;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.service.settings.SetupSettingsService;
@@ -74,6 +77,9 @@ import com.bytequay.core.domain.CompanionSourceDeletion;
 import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
+import com.bytequay.core.review.ReviewConflictException;
+import com.bytequay.core.review.ReviewDraft;
+import com.bytequay.core.review.ReviewDraftItem;
 import com.bytequay.core.store.CompanionSourceStore;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
@@ -85,6 +91,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
@@ -118,11 +125,13 @@ public class CompanionCommandExecutor
     private final Clock clock;
     private final CompanionSourceStore sources;
     private final CompanionSignIns signIns;
+    private final ReviewPublicationService publications;
 
     public CompanionCommandExecutor(AssistantService assistant, CompanionHomeActions home, SetupSettingsService setup, ItemTaskStarter starts, AgentReviewService reviews,
             ReviewFindingService reviewFindings, AgentReviewStore reviewStore, AgentTurnService turns, AgentTaskStore tasks, AgentTurnStore turnStore, QueuedInputStore queues,
             CompanionCatalogService catalog, CompanionWorkItemReader workItems, AgentApprovalStore approvals, AgentApprovalService decisions, WorkspaceHostingService hosting,
-            PullRequestService pulls, CompanionPairingService pairing, Clock clock, CompanionSourceStore sources, CompanionSignIns signIns)
+            PullRequestService pulls, CompanionPairingService pairing, Clock clock, CompanionSourceStore sources, CompanionSignIns signIns,
+            ReviewPublicationService publications)
     {
         this.assistant = requireNonNull(assistant, "assistant is null");
         this.home = requireNonNull(home, "home is null");
@@ -145,6 +154,7 @@ public class CompanionCommandExecutor
         this.clock = requireNonNull(clock, "clock is null");
         this.sources = requireNonNull(sources, "sources is null");
         this.signIns = requireNonNull(signIns, "signIns is null");
+        this.publications = requireNonNull(publications, "publications is null");
     }
 
     public record Outcome(String message, CompanionRequest.Result result, boolean uncertain) {}
@@ -237,12 +247,100 @@ public class CompanionCommandExecutor
                 }
                 yield done("Removed from the queue", "queued", remove.queuedInputId(), Optional.of(remove.workspaceId()));
             }
+            case FindingAction action -> finding(request, accepted, action, key);
+            case SubmitReview submit -> {
+                AgentReview review = reviewOf(submit.target(), submit.reviewId());
+                PullRequestRead route = route(submit.target());
+                current(request, accepted, submit.target(), route);
+                ReviewDraft draft = publications.draft(route);
+                require(draft.items().stream().anyMatch(item -> item.included() && !item.published()),
+                        "Your review has no comments to send; post the review from the pull request");
+                // The sheet's words go first; text the Mac's draft already holds stays under them.
+                String words = submit.body().orElse("");
+                String body = draft.body().isBlank() ? words : words.isBlank() ? draft.body() : words.strip() + "\n\n" + draft.body().strip();
+                ReviewDraft saved = local(() -> publications.saveReview(route, draft.version(), body, submit.event()));
+                ReviewPublicationService.Publication sent = publications.submit(route, saved.version(), saved.body().strip(), submit.event(), submit.target().expectedHead());
+                yield done(sent.uncertainReason().orElse("Review sent on GitHub"), "review", review.id(), Optional.of(submit.target().workspaceId()));
+            }
             case ShareSignIn share -> {
                 authorize(request, accepted);
                 yield new Outcome("Sent this Mac's sign-in", new CompanionRequest.Result("signIn", "accounts", Optional.empty(),
                         Optional.of(signIns.seal(share.publicKey(), share.provider(), request.requestId()))), false);
             }
         };
+    }
+
+    /**
+     * One finding's action from the pull request's page. Changes to the review draft and the finding stay on this Mac; only Post now reaches
+     * the host, through the draft, so one finding is never sent twice.
+     */
+    private Outcome finding(Request request, CompanionRequest accepted, FindingAction input, String key)
+    {
+        AgentReview review = reviewOf(input.target(), input.reviewId());
+        Optional<String> workspace = Optional.of(input.target().workspaceId());
+        return switch (input.action()) {
+            case "ask" -> {
+                authorize(request, accepted);
+                local(() -> reviewFindings.ask(review.id(), Optional.of(input.findingId()), Optional.empty(), input.revision(), input.text().orElseThrow(), key));
+                yield done("Asked the reviewer", "review", review.id(), workspace);
+            }
+            case "dismiss" -> {
+                authorize(request, accepted);
+                local(() -> reviewFindings.resolveFinding(review.id(), input.findingId(), input.version(), "Dismissed on iPhone"));
+                yield done("Dismissed", "review", review.id(), workspace);
+            }
+            case "add" -> {
+                PullRequestRead route = route(input.target());
+                authorize(request, accepted);
+                local(() -> publications.addFinding(route, publications.draft(route).version(), review.id(), input.findingId()));
+                yield done("Added to your review", "review", review.id(), workspace);
+            }
+            case "remove" -> {
+                PullRequestRead route = route(input.target());
+                authorize(request, accepted);
+                ReviewDraft draft = publications.draft(route);
+                ReviewDraftItem item = unsent(draft, input.findingId()).orElseThrow(() -> new Refused("That finding is not in your review"));
+                local(() -> publications.removeItem(route, draft.version(), item.id()));
+                yield done("Removed from your review", "review", review.id(), workspace);
+            }
+            case "post" -> {
+                PullRequestRead route = route(input.target());
+                current(request, accepted, input.target(), route);
+                ReviewDraft draft = publications.draft(route);
+                ReviewDraft ready = unsent(draft, input.findingId()).isPresent() ? draft
+                        : local(() -> publications.addFinding(route, draft.version(), review.id(), input.findingId()));
+                ReviewDraftItem item = unsent(ready, input.findingId()).orElseThrow(() -> new Refused("This finding has no line to comment on"));
+                ReviewPublicationService.Publication sent = publications.publishItem(route, ready.version(), item.id());
+                yield done(sent.uncertainReason().orElse("Posted on GitHub"), "review", review.id(), workspace);
+            }
+            default -> throw new Refused("Unknown finding action");
+        };
+    }
+
+    /** The open private review the phone named, of the pull request it named. */
+    private AgentReview reviewOf(PullRequestTarget target, String reviewId)
+    {
+        AgentReview review = checked(() -> reviewStore.findReview(reviewId).orElseThrow(), "That review is no longer available");
+        require(review.workspaceId().equals(target.workspaceId()) && review.number().equals(OptionalInt.of(target.number())),
+                "That review belongs to another pull request");
+        return review;
+    }
+
+    /** The finding's comment in the draft, not sent yet. */
+    private static Optional<ReviewDraftItem> unsent(ReviewDraft draft, String findingId)
+    {
+        return draft.items().stream().filter(item -> item.findingId().equals(Optional.of(findingId)) && !item.published()).findFirst();
+    }
+
+    /** A change on this Mac only: a refusal leaves nothing half done, so it reads as refused, never uncertain. */
+    private static <T> T local(Supplier<T> change)
+    {
+        try {
+            return change.get();
+        }
+        catch (ReviewConflictException | IllegalArgumentException | IllegalStateException refused) {
+            throw new Refused(Optional.ofNullable(refused.getMessage()).orElse("The review changed; read it again"), refused);
+        }
     }
 
     /** A task of the workspace the phone named, which this Mac still watches. */
@@ -501,6 +599,8 @@ public class CompanionCommandExecutor
             case StartTask value -> requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.workspaceId(), observedAt);
             case StartWorkItem value -> requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.workspaceId(), observedAt);
             case StartReview value -> requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.target().workspaceId(), observedAt);
+            case FindingAction value -> requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.target().workspaceId(), observedAt);
+            case SubmitReview value -> requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.target().workspaceId(), observedAt);
             case ContinueTask value -> {
                 requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.workspaceId(), observedAt);
                 requireSource(CompanionSourceDeletion.Kind.TASK, value.taskId(), observedAt);
