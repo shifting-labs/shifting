@@ -40,6 +40,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static com.bytequay.app.utils.ContextText.clip;
+import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -216,9 +217,7 @@ public class AssistantWork
     private JiraIssue ticket(String ref)
     {
         List<String> parts = Splitter.on(':').limit(2).splitToList(AgendaRefs.id(ref));
-        if (parts.size() != 2) {
-            throw new IllegalArgumentException("That Jira ref is not valid");
-        }
+        checkArgument(parts.size() == 2, "That Jira ref is not valid");
         return jira.cachedIssue(parts.get(0), parts.get(1)).orElseThrow(() -> new IllegalArgumentException("That ticket is not cached; open it in Jira first"));
     }
 

@@ -43,6 +43,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static com.bytequay.agent.spi.AgentLaneId.DEEPSEEK_KEY_PREFIX;
+import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
@@ -295,11 +296,8 @@ public class ModelSettingsService
     public void validateSelection(String configId, String model, Optional<String> effort, Optional<String> serviceTier)
     {
         ModelOption option = requireSelection(configId, model, effort);
-        requireNonNull(serviceTier, "serviceTier is null").ifPresent(value -> {
-            if (option.serviceTiers().stream().noneMatch(tier -> tier.id().equals(value))) {
-                throw new IllegalArgumentException("unknown service tier for " + configId + ": " + value);
-            }
-        });
+        requireNonNull(serviceTier, "serviceTier is null")
+                .ifPresent(value -> checkArgument(option.serviceTiers().stream().anyMatch(tier -> tier.id().equals(value)), "unknown service tier for %s: %s", configId, value));
     }
 
     /**
@@ -383,16 +381,10 @@ public class ModelSettingsService
 
     public ModelSettings addApiKey(String provider, String alias, String secret)
     {
-        if (!KEY_PROVIDER_MODELS.containsKey(requireNonNull(provider, "provider is null"))) {
-            throw new IllegalArgumentException("unknown API key provider: " + provider);
-        }
+        checkArgument(KEY_PROVIDER_MODELS.containsKey(requireNonNull(provider, "provider is null")), "unknown API key provider: %s", provider);
         String trimmedAlias = requireNonNull(alias, "alias is null").trim();
-        if (!ALIAS.matcher(trimmedAlias).matches()) {
-            throw new IllegalArgumentException("Aliases use letters, digits, dots, dashes, or underscores.");
-        }
-        if (apiKeys.findAll().stream().anyMatch(key -> key.alias().equals(trimmedAlias))) {
-            throw new IllegalArgumentException("An API key named " + trimmedAlias + " already exists.");
-        }
+        checkArgument(ALIAS.matcher(trimmedAlias).matches(), "Aliases use letters, digits, dots, dashes, or underscores.");
+        checkArgument(apiKeys.findAll().stream().noneMatch(key -> key.alias().equals(trimmedAlias)), "An API key named %s already exists.", trimmedAlias);
         ModelApiKey key = new ModelApiKey(trimmedAlias, provider, SecretMasker.mask(secret), clock.instant());
         apiKeys.save(key, secret);
         // Only DeepSeek keys get an agent lane; the other providers have nothing to check.
@@ -581,9 +573,7 @@ public class ModelSettingsService
     private void requireAgentSelection(String configId, String model, Optional<String> effort)
     {
         requireSelection(configId, model, effort);
-        if (configId.startsWith(API_KEY_ID_PREFIX)) {
-            throw new IllegalArgumentException("Choose a provider with an agent execution driver.");
-        }
+        checkArgument(!configId.startsWith(API_KEY_ID_PREFIX), "Choose a provider with an agent execution driver.");
     }
 
     private Provider provider(AgentProviderStatus status)
@@ -631,11 +621,7 @@ public class ModelSettingsService
         ModelOption option = requireCatalog(configId)
                 .model(requireNonNull(model, "model is null"))
                 .orElseThrow(() -> new IllegalArgumentException("unknown model for " + configId + ": " + model));
-        effort.ifPresent(value -> {
-            if (!option.efforts().contains(value)) {
-                throw new IllegalArgumentException("unknown effort for " + configId + ": " + value);
-            }
-        });
+        effort.ifPresent(value -> checkArgument(option.efforts().contains(value), "unknown effort for %s: %s", configId, value));
         return option;
     }
 

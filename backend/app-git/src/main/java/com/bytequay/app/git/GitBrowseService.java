@@ -235,13 +235,9 @@ public class GitBrowseService
         checkText(baseSha, "baseSha");
         checkText(tipSha, "tipSha");
         String currentBranch = require(repository, "rev-parse", "--abbrev-ref", "HEAD").strip();
-        if (!currentBranch.equals(branch)) {
-            throw new IllegalArgumentException("Branch " + branch + " is not checked out; " + currentBranch + " is");
-        }
+        checkArgument(currentBranch.equals(branch), "Branch %s is not checked out; %s is", branch, currentBranch);
         checkArgument(require(repository, "status", "--porcelain").isBlank(), "The working tree has uncommitted changes; commit or stash them first");
-        if (!git.isAncestor(repository, baseSha, tipSha) || !git.isAncestor(repository, tipSha, "HEAD")) {
-            throw new IllegalArgumentException("The commits are not an in-order span of " + branch);
-        }
+        checkArgument(git.isAncestor(repository, baseSha, tipSha) && git.isAncestor(repository, tipSha, "HEAD"), "The commits are not an in-order span of %s", branch);
         checkArgument(git.run(repository, "rev-parse", "--verify", "--quiet", baseSha + "^^{commit}").successful(), "The repository's first commit cannot be rewritten");
         checkArgument(require(repository, "rev-list", "--merges", baseSha + "^.." + "HEAD").isBlank(),
                 "The span or the commits above it contain a merge commit; rewriting would flatten it");
@@ -256,9 +252,7 @@ public class GitBrowseService
                 .split(String.valueOf(FIELD), 3);
         Map<String, String> environment = ImmutableMap.of("GIT_AUTHOR_NAME", author[0], "GIT_AUTHOR_EMAIL", author[1], "GIT_AUTHOR_DATE", author[2]);
         Result created = git.run(repository, Duration.ofSeconds(60), environment, ImmutableList.of("commit-tree", tipSha + "^{tree}", "-p", baseSha + "^", "-m", message));
-        if (!created.successful()) {
-            throw new IllegalArgumentException("Git failed: " + created.output().strip());
-        }
+        checkArgument(created.successful(), "Git failed: %s", created.output().strip());
         return created.output().strip();
     }
 
