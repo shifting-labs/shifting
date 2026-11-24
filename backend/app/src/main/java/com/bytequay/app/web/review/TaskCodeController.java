@@ -13,8 +13,8 @@
  */
 package com.bytequay.app.web.review;
 
+import com.bytequay.app.review.LocalRunOutputChunk;
 import com.bytequay.app.review.LocalRunService;
-import com.bytequay.app.review.LocalRunService.OutputChunk;
 import com.bytequay.app.review.ReviewCodeService;
 import com.bytequay.app.review.ReviewCodeService.CodeFileEntry;
 import com.bytequay.app.review.ReviewCodeService.CodeFiles;
@@ -120,7 +120,7 @@ public class TaskCodeController
     }
 
     @GetMapping("/runs/{runId}/output")
-    public OutputChunk runOutput(
+    public LocalRunOutputChunk runOutput(
             @PathVariable Map<String, String> target,
             @PathVariable String runId,
             @RequestParam Optional<String> workspaceId,

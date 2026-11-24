@@ -14,8 +14,8 @@
 package com.bytequay.app.agent;
 
 import com.bytequay.agent.spi.LocalReviewBridge;
+import com.bytequay.app.localreview.AgentFinding;
 import com.bytequay.app.localreview.LocalReviewService;
-import com.bytequay.app.localreview.LocalReviewService.AgentFinding;
 import com.bytequay.app.localreview.LocalReviewView;
 import com.bytequay.core.localreview.LocalReviewLearningAnchor;
 import com.bytequay.core.localreview.LocalReviewMessage.Author;

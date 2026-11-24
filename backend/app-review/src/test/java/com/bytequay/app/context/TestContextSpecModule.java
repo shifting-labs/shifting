@@ -62,7 +62,7 @@ class TestContextSpecModule
         write("docs/src/main/sphinx/delta.md", PROTOCOL + "#checkpoints\n");
         command("add", ".");
         command("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "Fixture");
-        ContextBuildService.Baseline baseline = new ContextBuildService.Baseline("main", command("rev-parse", "HEAD").strip());
+        ContextBaseline baseline = new ContextBaseline("main", command("rev-parse", "HEAD").strip());
 
         assertThat(ContextSpecModule.scan(git, workspace(), baseline))
                 .extracting(ContextSpecModule::directory, ContextSpecModule::page, ContextSpecModule::sections, ContextSpecModule::links)

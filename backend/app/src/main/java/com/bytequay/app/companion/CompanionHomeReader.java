@@ -61,6 +61,7 @@ import com.bytequay.app.companion.CompanionHomeContract.StopTurn;
 import com.bytequay.app.companion.CompanionHomeContract.Stuck;
 import com.bytequay.app.companion.CompanionHomeContract.Subject;
 import com.bytequay.app.companion.CompanionHomeContract.Words;
+import com.bytequay.app.discussion.HeldReply;
 import com.bytequay.app.discussion.ReviewFixService;
 import com.bytequay.app.notices.AppNotice;
 import com.bytequay.app.notices.AppNoticeService;
@@ -681,11 +682,11 @@ public class CompanionHomeReader
     /** Replies Auto-Review fix holds before they post on their own: post them now, or keep them back. */
     private Optional<Card> held(AppNotice notice)
     {
-        List<ReviewFixService.HeldReply> replies = tasks.find(TaskId.valueOf(notice.taskId())).map(reviewFixes::held).orElse(ImmutableList.of());
+        List<HeldReply> replies = tasks.find(TaskId.valueOf(notice.taskId())).map(reviewFixes::held).orElse(ImmutableList.of());
         if (replies.isEmpty()) {
             return Optional.empty();
         }
-        Instant postAt = replies.stream().map(ReviewFixService.HeldReply::postAt).min(Comparator.naturalOrder()).orElseThrow();
+        Instant postAt = replies.stream().map(HeldReply::postAt).min(Comparator.naturalOrder()).orElseThrow();
         List<String> context = replies.stream().map(reply -> reply.author().map(author -> author + ": ").orElse("") + reply.comment().map(comment -> comment + " → ").orElse("")
                 + reply.reply()).toList();
         List<Option> options = ImmutableList.of(

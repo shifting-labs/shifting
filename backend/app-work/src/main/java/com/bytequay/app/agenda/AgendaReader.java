@@ -32,6 +32,7 @@ import com.bytequay.app.agenda.AgendaSnapshot.Task;
 import com.bytequay.app.agenda.AgendaSnapshot.Working;
 import com.bytequay.app.agent.IssueDevelopmentService;
 import com.bytequay.app.jira.JiraService;
+import com.bytequay.app.localreview.AgentFinding;
 import com.bytequay.app.localreview.LocalReviewService;
 import com.bytequay.app.notices.AppNotice;
 import com.bytequay.app.notices.AppNoticeService;
@@ -468,9 +469,9 @@ public class AgendaReader
     private Optional<Findings> findings(String taskId)
     {
         // A finished task keeps its notice, but its agent can no longer read or answer findings.
-        List<LocalReviewService.AgentFinding> found = read("findings of " + taskId,
+        List<AgentFinding> found = read("findings of " + taskId,
                 () -> localReviews.availableForAgent(taskId) ? localReviews.findingsForAgent(taskId) : ImmutableList.of(), ImmutableList.of());
-        List<ReviewFinding> open = found.stream().map(LocalReviewService.AgentFinding::finding).filter(finding -> finding.state() == ReviewFinding.State.OPEN)
+        List<ReviewFinding> open = found.stream().map(AgentFinding::finding).filter(finding -> finding.state() == ReviewFinding.State.OPEN)
                 .collect(toImmutableList());
         if (open.isEmpty()) {
             return Optional.empty();

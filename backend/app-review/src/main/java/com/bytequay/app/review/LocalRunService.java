@@ -22,7 +22,6 @@ import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskWorktree;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.WorktreeMutationClaim;
-import com.bytequay.app.review.ReviewCodeService.WorkingCopySource;
 import com.bytequay.app.workspace.ManagedWorktreeService;
 import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
@@ -120,21 +119,21 @@ public class LocalRunService
      * <p>A live or finished run of this backend reads its in-memory buffer, whose dropped middle is reported as skipped.
      * Any other run reads its stored, already bounded output.
      */
-    public OutputChunk output(TaskCodeHost host, String runId, long after)
+    public LocalRunOutputChunk output(TaskCodeHost host, String runId, long after)
     {
         checkArgument(after >= 0, "after must not be negative");
         return output(get(host, runId), after);
     }
 
-    private OutputChunk output(LocalRun run, long after)
+    private LocalRunOutputChunk output(LocalRun run, long after)
     {
-        Optional<OutputChunk> current = run.status() == Status.RUNNING ? executions.output(run, after) : Optional.empty();
+        Optional<LocalRunOutputChunk> current = run.status() == Status.RUNNING ? executions.output(run, after) : Optional.empty();
         if (current.isPresent()) {
             return current.orElseThrow();
         }
         String output = runs.findOutput(run.id()).orElse("");
         int from = (int) Math.min(after, output.length());
-        return new OutputChunk(output.substring(from), output.length(), 0, run.status() != Status.RUNNING);
+        return new LocalRunOutputChunk(output.substring(from), output.length(), 0, run.status() != Status.RUNNING);
     }
 
     /**
@@ -356,21 +355,6 @@ public class LocalRunService
     private int nextOrdinal(TaskId taskId)
     {
         return runs.listByTask(taskId.toString(), 1).stream().findFirst().map(LocalRun::ordinal).orElse(0) + 1;
-    }
-
-    /**
-     * Output after a requested offset.
-     *
-     * @param nextOffset the offset to request next
-     * @param skippedBytes characters between the requested offset and {@code text} that are no longer held
-     * @param complete the run's record is final and nothing follows {@code nextOffset}
-     */
-    public record OutputChunk(String text, long nextOffset, long skippedBytes, boolean complete)
-    {
-        public OutputChunk
-        {
-            requireNonNull(text, "text is null");
-        }
     }
 
     private record AgentStart(Instant occurredAt, WorkingCopySource source, String runId) {}

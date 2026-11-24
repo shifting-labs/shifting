@@ -109,7 +109,7 @@ public class IdeExecutions
         Live execution;
         try {
             IdeRuntimeService.Execution processes = runtime.trackExecution(worktree.taskId().toString(), request.sessionId());
-            ReviewCodeService.WorkingCopySource source = code.workingCopySource(worktree.canonicalWorktree());
+            WorkingCopySource source = code.workingCopySource(worktree.canonicalWorktree());
             int ordinal = runs.listByTask(worktree.taskId().toString(), 1).stream().findFirst().map(LocalRun::ordinal).orElse(0) + 1;
             LocalRun run = runs.insert(new LocalRun(id, worktree.taskId().toString(), worktree.workspaceId(), ordinal, LocalRun.Initiator.USER, request.scope(),
                     request.path(), Optional.empty(), Optional.empty(), Optional.empty(), request.label(), Optional.of(source.head()), source.localPaths(),
@@ -190,7 +190,7 @@ public class IdeExecutions
         return stop(stored.taskId(), execution.sessionId, stored.id());
     }
 
-    Optional<LocalRunService.OutputChunk> output(LocalRun stored, long after)
+    Optional<LocalRunOutputChunk> output(LocalRun stored, long after)
     {
         Live execution = live.get(stored.id());
         if (execution == null || !execution.run.taskId().equals(stored.taskId())) {

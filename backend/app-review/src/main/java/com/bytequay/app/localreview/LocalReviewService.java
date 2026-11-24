@@ -576,17 +576,6 @@ public class LocalReviewService
         }
     }
 
-    /** One review finding with the review that owns it and the finding's private discussion, oldest message first. */
-    public record AgentFinding(AgentReview review, ReviewFinding finding, List<ReviewMessage> messages)
-    {
-        public AgentFinding
-        {
-            requireNonNull(review, "review is null");
-            requireNonNull(finding, "finding is null");
-            messages = ImmutableList.copyOf(messages);
-        }
-    }
-
     public record Create(String id, String messageId, String repo, int number, String path, String side, int startLine, int line,
             Optional<String> baseSha, Optional<String> headSha, String code, String body, long expectedTaskVersion)
     {

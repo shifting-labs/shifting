@@ -14,7 +14,6 @@
 package com.bytequay.app.review;
 
 import com.bytequay.app.process.ProcessStream;
-import com.bytequay.app.review.LocalRunService.OutputChunk;
 import org.junit.jupiter.api.Test;
 
 import java.nio.ByteBuffer;
@@ -36,15 +35,15 @@ class TestRunOutput
         output.onOutput(ProcessStream.STDERR, ByteBuffer.wrap("[err]".getBytes(UTF_8)));
         output.onOutput(ProcessStream.STDOUT, ByteBuffer.wrap(new byte[] {euro[1], euro[2], 'b'}));
 
-        assertThat(output.read(0)).isEqualTo(new OutputChunk("a[err]€b", 8, 0, false));
-        assertThat(output.read(6)).isEqualTo(new OutputChunk("€b", 8, 0, false));
-        assertThat(output.read(100)).isEqualTo(new OutputChunk("", 8, 0, false));
+        assertThat(output.read(0)).isEqualTo(new LocalRunOutputChunk("a[err]€b", 8, 0, false));
+        assertThat(output.read(6)).isEqualTo(new LocalRunOutputChunk("€b", 8, 0, false));
+        assertThat(output.read(100)).isEqualTo(new LocalRunOutputChunk("", 8, 0, false));
 
         RunOutput.Stored stored = output.finish();
         assertThat(stored).isEqualTo(new RunOutput.Stored("a[err]€b", false, OptionalLong.of(0)));
         assertThat(output.read(8).complete()).isFalse();
         output.markComplete();
-        assertThat(output.read(8)).isEqualTo(new OutputChunk("", 8, 0, true));
+        assertThat(output.read(8)).isEqualTo(new LocalRunOutputChunk("", 8, 0, true));
     }
 
     @Test
@@ -60,12 +59,12 @@ class TestRunOutput
         long total = head.length() + middle.length() + tail.length();
 
         // A reader still in the head gets the rest of the head, then learns how much of the middle it missed.
-        assertThat(output.read(10)).isEqualTo(new OutputChunk("h".repeat(HEAD_CHARACTERS - 10), HEAD_CHARACTERS, 0, false));
-        OutputChunk afterGap = output.read(HEAD_CHARACTERS);
+        assertThat(output.read(10)).isEqualTo(new LocalRunOutputChunk("h".repeat(HEAD_CHARACTERS - 10), HEAD_CHARACTERS, 0, false));
+        LocalRunOutputChunk afterGap = output.read(HEAD_CHARACTERS);
         assertThat(afterGap.nextOffset()).isEqualTo(total);
         assertThat(afterGap.skippedBytes() + afterGap.text().length()).isEqualTo(total - HEAD_CHARACTERS);
         assertThat(afterGap.text()).endsWith(tail);
-        assertThat(output.read(total - 5)).isEqualTo(new OutputChunk("ttttt", total, 0, false));
+        assertThat(output.read(total - 5)).isEqualTo(new LocalRunOutputChunk("ttttt", total, 0, false));
 
         output.onTruncated(ProcessStream.STDOUT);
         RunOutput.Stored stored = output.finish();
@@ -74,7 +73,7 @@ class TestRunOutput
         assertThat(stored.omittedCharacters()).hasValue(middle.length());
         // Offsets stay those of the full stream after the buffer is trimmed for keeping.
         output.markComplete();
-        assertThat(output.read(HEAD_CHARACTERS)).isEqualTo(new OutputChunk(tail, total, middle.length(), true));
+        assertThat(output.read(HEAD_CHARACTERS)).isEqualTo(new LocalRunOutputChunk(tail, total, middle.length(), true));
     }
 
     @Test

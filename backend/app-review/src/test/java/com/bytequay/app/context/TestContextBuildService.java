@@ -196,7 +196,7 @@ class TestContextBuildService
         assertThat(service.get(WORKSPACE).build()).isEmpty();
         verifyNoInteractions(tasks, turns, lanes, git, coordinator);
 
-        ContextBuildService.View view = start("check", 0);
+        ContextBuildView view = start("check", 0);
 
         ContextBuild bound = builds.find(WORKSPACE).orElseThrow();
         assertThat(view.buildRequestSequence()).isEqualTo(1);
@@ -240,7 +240,7 @@ class TestContextBuildService
         assertThat(savedTasks.get(TaskId.valueOf(planned.taskId())).state()).isEqualTo(TaskState.OPEN);
         verify(git, never()).run(eq(checkout), any(String[].class));
 
-        service.check(WORKSPACE, new ContextBuildService.Request("check:1", 1), SHA,
+        service.check(WORKSPACE, new ContextBuildRequest("check:1", 1), SHA,
                 new ContextBuild.Check("check-1", DIRECTORY, Optional.of(new ContextBuild.Reproduction("c1", "Gap")), "Candidate c1: Gap"));
 
         ContextBuild reproducing = builds.find(WORKSPACE).orElseThrow();
@@ -262,7 +262,7 @@ class TestContextBuildService
         verify(git).run(checkout, "clean", "--quiet", "--force", "-d", "-x");
         assertThat(savedTasks.get(TaskId.valueOf(planned.taskId())).state()).isEqualTo(TaskState.COMPLETED);
         verify(completions).cleanupWorktree(TaskId.valueOf(planned.taskId()));
-        ContextBuildService.View finished = service.get(WORKSPACE);
+        ContextBuildView finished = service.get(WORKSPACE);
         assertThat(finished.build().orElseThrow().outcome()).isEqualTo(ContextBuildService.Outcome.SAVED);
         assertThat(finished.canStart()).isTrue();
     }
@@ -290,7 +290,7 @@ class TestContextBuildService
                 .hasMessageContaining("stopped");
 
         finishTurn(TurnState.CANCELLED, true);
-        ContextBuildService.View settled = service.get(WORKSPACE);
+        ContextBuildView settled = service.get(WORKSPACE);
 
         assertThat(settled.build().orElseThrow().outcome()).isEqualTo(ContextBuildService.Outcome.STOPPED);
         assertThat(settled.build().orElseThrow().task().orElseThrow().state()).isEqualTo(TaskState.FAILED);
@@ -320,7 +320,7 @@ class TestContextBuildService
                 ImmutableList.of(new ContextBuild.HarvestPull(31201, "Add a property", "https://github.com/owner/repository/pull/31201", true, NOW)),
                 ImmutableList.of(new ContextBuild.HarvestThread("thread-1", 31201, MemorySource.Part.REVIEW_COMMENT, Optional.empty(), true, false,
                         ImmutableList.of(new ContextBuild.HarvestNote("c1", "note-1", "bo", true, "Please document it.", "https://github.com/owner/repository/pull/31201", NOW)))));
-        ContextBuildService.View view = service.harvest(WORKSPACE, new ContextBuildService.Request("learn", 0), SHA, harvest);
+        ContextBuildView view = service.harvest(WORKSPACE, new ContextBuildRequest("learn", 0), SHA, harvest);
 
         assertThat(view.build().orElseThrow().kind()).isEqualTo("HARVEST");
         assertThat(view.build().orElseThrow().checkId()).isEqualTo("harvest-1");
@@ -332,7 +332,7 @@ class TestContextBuildService
         assertThat(started.getValue().message()).startsWith("Learn repository memory for owner/repository").contains("repository_context_harvest_save");
 
         finishTurn(TurnState.COMPLETED, true);
-        ContextBuildService.View settled = service.get(WORKSPACE);
+        ContextBuildView settled = service.get(WORKSPACE);
         assertThat(settled.build().orElseThrow().outcome()).isEqualTo(ContextBuildService.Outcome.SAVED);
         verify(completions).complete(any(CompleteAgentTaskCommand.class));
         verify(harvests).finish(builds.find(WORKSPACE).orElseThrow(), true);
@@ -342,13 +342,13 @@ class TestContextBuildService
     @Test
     void duplicateRequestsReplayAndStaleOrChangedRequestsCannotReplaceAnOpenTask()
     {
-        ContextBuildService.View first = start("first", 0);
+        ContextBuildView first = start("first", 0);
         assertThat(start("first", 0)).isEqualTo(first);
-        assertThatThrownBy(() -> service.check(WORKSPACE, new ContextBuildService.Request("first", 0), SHA,
+        assertThatThrownBy(() -> service.check(WORKSPACE, new ContextBuildRequest("first", 0), SHA,
                 new ContextBuild.Check("check-1", DIRECTORY, Optional.empty(), "Another brief")))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("different run inputs");
         assertThatThrownBy(() -> start("second", 0)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("sequence");
-        assertThatThrownBy(() -> service.check(WORKSPACE, new ContextBuildService.Request("second", 1), SHA,
+        assertThatThrownBy(() -> service.check(WORKSPACE, new ContextBuildRequest("second", 1), SHA,
                 new ContextBuild.Check("check-2", DIRECTORY, Optional.empty(), "Specs to check against")))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("last spec check or harvest must finish");
         verify(tasks).create(any(CreateAgentTaskCommand.class));
@@ -358,12 +358,12 @@ class TestContextBuildService
         TaskId firstTask = TaskId.valueOf(first.build().orElseThrow().taskId());
         savedTasks.compute(firstTask, (id, task) -> task.fail("Stopped", NOW, DELETE_AFTER));
         assertThatThrownBy(() -> start("second", 1)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("cleaned up");
-        ContextBuildService.View retained = service.get(WORKSPACE);
+        ContextBuildView retained = service.get(WORKSPACE);
         assertThat(retained.canStart()).isFalse();
         assertThat(retained.build().orElseThrow().outcome()).isEqualTo(ContextBuildService.Outcome.FAILED);
         verify(completions, never()).cleanupWorktree(any());
         completions.cleanupWorktree(firstTask);
-        ContextBuildService.View second = start("second", 1);
+        ContextBuildView second = start("second", 1);
         assertThat(second.buildRequestSequence()).isEqualTo(2);
         assertThat(second.build().orElseThrow().taskId()).isNotEqualTo(first.build().orElseThrow().taskId());
         verify(tasks, times(2)).create(any(CreateAgentTaskCommand.class));
@@ -402,14 +402,14 @@ class TestContextBuildService
 
         verify(completions).abandon(eq(TaskId.valueOf(bound.taskId())), eq("The check turn ended without saving its result. Turn outcome: COMPLETED"));
         assertThat(builds.find(WORKSPACE).orElseThrow().capture().gaps()).containsExactly("The check turn ended without saving its result. Turn outcome: COMPLETED");
-        ContextBuildService.View view = service.get(WORKSPACE);
+        ContextBuildView view = service.get(WORKSPACE);
         assertThat(view.build().orElseThrow().outcome()).isEqualTo(ContextBuildService.Outcome.FAILED);
         assertThat(view.build().orElseThrow().detail()).contains("The check turn ended without saving its result. Turn outcome: COMPLETED");
     }
 
-    private ContextBuildService.View start(String key, long sequence)
+    private ContextBuildView start(String key, long sequence)
     {
-        return service.check(WORKSPACE, new ContextBuildService.Request(key, sequence), SHA,
+        return service.check(WORKSPACE, new ContextBuildRequest(key, sequence), SHA,
                 new ContextBuild.Check("check-1", DIRECTORY, Optional.empty(), "Specs to check against"));
     }
 

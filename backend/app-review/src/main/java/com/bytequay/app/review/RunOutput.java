@@ -15,7 +15,6 @@ package com.bytequay.app.review;
 
 import com.bytequay.app.process.ProcessOutputSink;
 import com.bytequay.app.process.ProcessStream;
-import com.bytequay.app.review.LocalRunService.OutputChunk;
 
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
@@ -89,17 +88,17 @@ final class RunOutput
         complete = true;
     }
 
-    synchronized OutputChunk read(long after)
+    synchronized LocalRunOutputChunk read(long after)
     {
         checkArgument(after >= 0, "after must not be negative");
         long tailStart = total - tail.length();
         if (after < head.length()) {
             String text = head.substring((int) after);
             // Without a dropped middle the tail continues the head directly.
-            return tailStart == head.length() ? new OutputChunk(text + tail, total, 0, complete) : new OutputChunk(text, head.length(), 0, false);
+            return tailStart == head.length() ? new LocalRunOutputChunk(text + tail, total, 0, complete) : new LocalRunOutputChunk(text, head.length(), 0, false);
         }
         long from = Math.min(Math.max(after, tailStart), total);
-        return new OutputChunk(tail.substring((int) (from - tailStart)), total, Math.max(0, tailStart - after), complete);
+        return new LocalRunOutputChunk(tail.substring((int) (from - tailStart)), total, Math.max(0, tailStart - after), complete);
     }
 
     record Stored(String output, boolean truncated, OptionalLong omittedCharacters) {}

@@ -13,7 +13,7 @@
  */
 package com.bytequay.app.web;
 
-import com.bytequay.app.context.ContextBuildService;
+import com.bytequay.app.context.ContextBuildRequest;
 import com.bytequay.app.memory.MemoryHarvestService;
 import com.bytequay.app.memory.MemoryPageReader;
 import com.bytequay.app.memory.MemoryPageReader.MemoryPage;
@@ -116,7 +116,7 @@ public class MemoryController
     @PostMapping("/harvest")
     public MemoryHarvestService.Started harvest(@PathVariable String workspaceId, @RequestBody HarvestRequest request)
     {
-        return harvests.start(workspaceId, new ContextBuildService.Request(request.requestKey(), request.expectedBuildSequence()), request.pull(), request.repo());
+        return harvests.start(workspaceId, new ContextBuildRequest(request.requestKey(), request.expectedBuildSequence()), request.pull(), request.repo());
     }
 
     /** The closed pull requests a typed number or title words name, to pick one to learn from. GitHub is only read. */

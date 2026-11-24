@@ -15,8 +15,8 @@ package com.bytequay.app.agent;
 
 import com.bytequay.agent.spi.BridgeResolver;
 import com.bytequay.agent.spi.LocalReviewBridge;
+import com.bytequay.app.localreview.AgentFinding;
 import com.bytequay.app.localreview.LocalReviewService;
-import com.bytequay.app.localreview.LocalReviewService.AgentFinding;
 import com.bytequay.app.localreview.LocalReviewView;
 import com.bytequay.core.review.ReviewEvidence;
 import com.bytequay.core.review.ReviewFinding;

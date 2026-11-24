@@ -81,7 +81,7 @@ class TestIdeExecutions
                 "bytequay/task/" + taskId, "a".repeat(40));
         when(code.mutableTask(host)).thenReturn(task);
         when(code.ideWorktree(host)).thenReturn(worktree);
-        when(code.workingCopySource(worktree.canonicalWorktree())).thenReturn(new ReviewCodeService.WorkingCopySource("a".repeat(40), ImmutableList.of("main.go"), "fingerprint"));
+        when(code.workingCopySource(worktree.canonicalWorktree())).thenReturn(new WorkingCopySource("a".repeat(40), ImmutableList.of("main.go"), "fingerprint"));
         when(process.launchId()).thenReturn("ide-launch");
         when(process.exit()).thenReturn(exit);
         when(process.observedDescendants()).thenReturn(Optional.of(ImmutableList.of()));
@@ -118,7 +118,7 @@ class TestIdeExecutions
         when(process.observedDescendants()).thenReturn(Optional.of(ImmutableList.of(new ProcessIdentity(handle.pid(), handle.info().startInstant().orElseThrow()))));
         IdeExecutions.Output chunk = new IdeExecutions.Output(1, "expected 7, got 6\n", false);
         executions.output(taskId.toString(), "session", run.id(), chunk);
-        assertThat(executions.output(run, 9)).contains(new LocalRunService.OutputChunk("7, got 6\n", chunk.text().length(), 0, false));
+        assertThat(executions.output(run, 9)).contains(new LocalRunOutputChunk("7, got 6\n", chunk.text().length(), 0, false));
         executions.output(taskId.toString(), "session", run.id(), chunk);
         assertThatThrownBy(() -> executions.output(taskId.toString(), "other-session", run.id(), chunk)).hasMessageContaining("no longer active");
         assertThatThrownBy(() -> executions.output(taskId.toString(), "session", run.id(), new IdeExecutions.Output(1, "changed", false)))

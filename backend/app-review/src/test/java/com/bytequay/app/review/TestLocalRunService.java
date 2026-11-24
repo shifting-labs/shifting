@@ -221,7 +221,7 @@ class TestLocalRunService
         assertThat(interrupted.endedAt()).contains(NOW);
         // Startup recovery owns that launch now, through the task's recovery claim.
         assertThat(runs.find(unverified.id()).orElseThrow().treeUnverified()).isFalse();
-        assertThat(service.output(code.reviewHost(REVIEW_ID), unverified.id(), 2)).isEqualTo(new LocalRunService.OutputChunk("ne", 4, 0, true));
+        assertThat(service.output(code.reviewHost(REVIEW_ID), unverified.id(), 2)).isEqualTo(new LocalRunOutputChunk("ne", 4, 0, true));
 
         service.stop();
         assertThat(service.isRunning()).isFalse();
@@ -377,7 +377,7 @@ class TestLocalRunService
                 Optional.of("demo.TestCode"), Optional.empty(), Optional.of("core"), "retained run", Optional.of(head), ImmutableList.of(), Optional.of("fingerprint"),
                 LocalRun.Status.RUNNING, STARTED_AT, Optional.empty(), OptionalInt.empty(), Optional.empty(), false, OptionalLong.empty(), ImmutableList.of(), Optional.empty(),
                 Optional.of("launch"), false, 0));
-        LocalRunService.OutputChunk chunk = new LocalRunService.OutputChunk("live output", 11, 0, false);
+        LocalRunOutputChunk chunk = new LocalRunOutputChunk("live output", 11, 0, false);
         when(executions.output(run, 0)).thenReturn(Optional.of(chunk));
         when(executions.stop(run)).thenReturn(run);
         assertThat(service.output(taskHost(), run.id(), 0)).isEqualTo(chunk);

@@ -122,7 +122,7 @@ public class ContextSpecCheckService
         return sources(workspaceId, baseline(workspaceId), directory);
     }
 
-    private List<ContextSpecSource> sources(String workspaceId, ContextBuildService.Baseline baseline, String directory)
+    private List<ContextSpecSource> sources(String workspaceId, ContextBaseline baseline, String directory)
     {
         return ContextSpecSource.scan(git, workspaces.requireReadyRepository(workspaceId), baseline, directory);
     }
@@ -133,7 +133,7 @@ public class ContextSpecCheckService
         return ContextSpecModule.scan(git, workspaces.requireReadyRepository(workspaceId), baseline(workspaceId));
     }
 
-    private ContextBuildService.Baseline baseline(String workspaceId)
+    private ContextBaseline baseline(String workspaceId)
     {
         return builds.baseline(workspaceId).orElseThrow(() -> new IllegalArgumentException("The monitored branch is unavailable; refresh the repository"));
     }
@@ -150,7 +150,7 @@ public class ContextSpecCheckService
     public Started start(String workspaceId, StartRequest request)
     {
         checkArgument(checks.active(workspaceId).isEmpty(), "A spec check is already running");
-        ContextBuildService.Baseline baseline = baseline(workspaceId);
+        ContextBaseline baseline = baseline(workspaceId);
         List<ContextSpecSource> found = sources(workspaceId, baseline, request.directory());
         Optional<ContextSpecCheck> earlier = checks.find(workspaceId).stream().filter(check -> check.directory().equals(request.directory())).findFirst();
         ContextSpecCheck check = checks.save(workspaceId, earlier, new ContextSpecCheck(UUID.randomUUID().toString(), request.directory(), baseline.sha(),
@@ -160,7 +160,7 @@ public class ContextSpecCheckService
                 earlier.map(ContextSpecCheck::next).orElse(ImmutableList.of()), 0, request.maxReproductions(), Optional.empty(), Instant.now(clock),
                 Optional.empty()));
         try {
-            ContextBuildService.View view = builds.check(workspaceId, new ContextBuildService.Request(request.requestKey(), request.expectedBuildSequence()),
+            ContextBuildView view = builds.check(workspaceId, new ContextBuildRequest(request.requestKey(), request.expectedBuildSequence()),
                     check.baselineSha(), new ContextBuild.Check(check.id(), check.directory(), Optional.empty(), planningBrief(check, earlier, found)));
             return new Started(checks.find(workspaceId, check.id()).orElseThrow(), view);
         }
@@ -201,7 +201,7 @@ public class ContextSpecCheckService
             end(workspaceId, check, ContextSpecCheck.State.FAILED, Optional.of("Another check replaced this check's task"));
             return;
         }
-        ContextBuildService.View view = builds.get(workspaceId);
+        ContextBuildView view = builds.get(workspaceId);
         Optional<ContextBuildService.BuildView> run = view.build().filter(value -> value.requestKey().equals(build.orElseThrow().requestKey()));
         if (run.isEmpty() || run.orElseThrow().outcome() == ContextBuildService.Outcome.RUNNING) {
             return;
@@ -243,7 +243,7 @@ public class ContextSpecCheckService
         }
         ContextSpecCheck reproducing = checks.save(workspaceId, Optional.of(current), current.reproducing(next.orElseThrow()));
         try {
-            builds.check(workspaceId, new ContextBuildService.Request(reproducing.requestKey() + ":" + reproducing.reproductions(), view.buildRequestSequence()),
+            builds.check(workspaceId, new ContextBuildRequest(reproducing.requestKey() + ":" + reproducing.reproductions(), view.buildRequestSequence()),
                     reproducing.baselineSha(), new ContextBuild.Check(reproducing.id(), reproducing.directory(),
                             Optional.of(new ContextBuild.Reproduction(next.orElseThrow().id(), next.orElseThrow().title())),
                             reproductionBrief(reproducing, next.orElseThrow())));
@@ -627,7 +627,7 @@ public class ContextSpecCheckService
         }
     }
 
-    public record Started(ContextSpecCheck check, ContextBuildService.View build) {}
+    public record Started(ContextSpecCheck check, ContextBuildView build) {}
 
     /** A search result a candidate may cite as its duplicate. */
     public record Report(int number, String title, String state, String kind, String url, List<String> labels, String excerpt) {}

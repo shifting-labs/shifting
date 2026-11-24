@@ -13,11 +13,14 @@
  */
 package com.bytequay.app.memory;
 
+import com.bytequay.app.context.ContextBaseline;
 import com.bytequay.app.context.ContextBuild;
 import com.bytequay.app.context.ContextBuild.HarvestNote;
 import com.bytequay.app.context.ContextBuild.HarvestPull;
 import com.bytequay.app.context.ContextBuild.HarvestThread;
+import com.bytequay.app.context.ContextBuildRequest;
 import com.bytequay.app.context.ContextBuildService;
+import com.bytequay.app.context.ContextBuildView;
 import com.bytequay.app.repository.github.GitHubHarvestClient;
 import com.bytequay.app.repository.github.GitHubHarvestClient.ClosedPull;
 import com.bytequay.app.repository.github.GitHubHarvestClient.Note;
@@ -116,12 +119,12 @@ public class MemoryHarvestService
      * Reads the user's own and reviewed pull requests closed after the cursor, newest first, or the one chosen pull request, and starts a
      * harvest run over their new maintainer threads. With none, no run starts and the cursor still moves past what was read.
      */
-    public Started start(String workspaceId, ContextBuildService.Request request, Optional<Integer> pull, Optional<String> repository)
+    public Started start(String workspaceId, ContextBuildRequest request, Optional<Integer> pull, Optional<String> repository)
     {
         WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(workspaceId);
         checkArgument(pull.isEmpty() || repository.filter(workspace.monitoredRepository().fullName()::equalsIgnoreCase).isPresent(),
                 "Only a pull request of %s, the repository this workspace learns from, can be learned from", workspace.monitoredRepository().fullName());
-        String head = builds.baseline(workspaceId).map(ContextBuildService.Baseline::sha)
+        String head = builds.baseline(workspaceId).map(ContextBaseline::sha)
                 .orElseThrow(() -> new IllegalArgumentException("The monitored branch is not readable yet; refresh the workspace first"));
         CredentialService.GitHubCredential credential = credentials.resolveGitHubCredential();
         HarvestState state = state(workspaceId);
@@ -148,7 +151,7 @@ public class MemoryHarvestService
             return new Started(false, discussions.size(), 0, builds.get(workspaceId));
         }
         String harvestId = "harvest-" + UUID.randomUUID();
-        ContextBuildService.View view = builds.harvest(workspaceId, request, head, harvested.toHarvest(harvestId, label, pull.isEmpty()));
+        ContextBuildView view = builds.harvest(workspaceId, request, head, harvested.toHarvest(harvestId, label, pull.isEmpty()));
         save(workspaceId, new HarvestState(state.cursor(), state.seen(), Optional.of(new LastRun(harvestId, label, now, Optional.empty(), harvested.pulls().size(),
                 harvested.threads().size(), ImmutableList.of(), 0, 0, LastRun.Outcome.RUNNING))));
         return new Started(true, discussions.size(), harvested.threads().size(), view);
@@ -284,7 +287,7 @@ public class MemoryHarvestService
     }
 
     /** What a click on Learn did: whether a run started, and how many pull requests and new maintainer threads it found. */
-    public record Started(boolean started, int pulls, int threads, ContextBuildService.View view) {}
+    public record Started(boolean started, int pulls, int threads, ContextBuildView view) {}
 
     /**
      * What a workspace's harvests have read so far.

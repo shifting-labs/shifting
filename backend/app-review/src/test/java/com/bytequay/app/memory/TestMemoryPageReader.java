@@ -14,6 +14,7 @@
 package com.bytequay.app.memory;
 
 import com.bytequay.agent.core.store.AgentTurnStore;
+import com.bytequay.app.context.ContextBaseline;
 import com.bytequay.app.context.ContextBuildService;
 import com.bytequay.app.context.RepositoryGuidelineReader;
 import com.bytequay.app.git.command.GitCommandRunner;
@@ -73,7 +74,7 @@ class TestMemoryPageReader
         git.run(repository, "add", "-A");
         assertThat(git.run(repository, ImmutableList.of("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "Initial")).successful()).isTrue();
         String head = git.run(repository, "rev-parse", "HEAD").output().strip();
-        when(builds.baseline("workspace")).thenReturn(Optional.of(new ContextBuildService.Baseline("master", head)));
+        when(builds.baseline("workspace")).thenReturn(Optional.of(new ContextBaseline("master", head)));
         when(workspaces.requireReadyRepository("workspace")).thenReturn(new WorkspaceRepositoryContext("workspace", repository, 1, RepoRef.of("owner", "repository"),
                 OptionalLong.empty(), RepoRef.of("owner", "repository"), "origin", "origin", "master", ImmutableList.of()));
         store.save(rule("m1", "workspace", "Delta rule", ImmutableList.of("plugin/storage/", "plugin/gone/", "**/Test*.java")));

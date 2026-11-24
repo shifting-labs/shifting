@@ -504,9 +504,6 @@ public class ReviewFixService
 
     public record ReviewFixSummary(int waiting, int fixed, int declined, int needsYou) {}
 
-    /** A reply waiting out its hold, and the reviewer comment it answers when that comment is still the thread's latest. */
-    public record HeldReply(long commentId, Optional<String> author, Optional<String> comment, Optional<String> url, String reply, boolean fixed, Instant postAt) {}
-
     /** The first post time of a task's held replies; {@code lastCall} once its countdown alert is due. */
     public record Hold(int replies, Instant postAt, boolean lastCall) {}
 }

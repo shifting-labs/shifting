@@ -14,6 +14,7 @@
 package com.bytequay.app.web.review;
 
 import com.bytequay.agent.spi.AgentUnavailableException;
+import com.bytequay.app.review.LocalRunOutputChunk;
 import com.bytequay.app.review.LocalRunService;
 import com.bytequay.app.review.ReviewCodeService;
 import com.bytequay.app.review.ReviewCodeService.CodeFile;
@@ -234,8 +235,8 @@ class TestReviewCodeController
     {
         when(localRuns.stop(host("review-1"), "run-2")).thenReturn(finishedRun());
         when(localRuns.stop(host("review-1"), "run-3")).thenThrow(new AgentUnavailableException("The run's processes could not be verified stopped"));
-        when(localRuns.output(host("review-1"), "run-2", 0)).thenReturn(new LocalRunService.OutputChunk("[INFO] Scanning\n", 16, 0, false));
-        when(localRuns.output(host("review-1"), "run-2", 70000)).thenReturn(new LocalRunService.OutputChunk("tail", 2000004, 1930000, true));
+        when(localRuns.output(host("review-1"), "run-2", 0)).thenReturn(new LocalRunOutputChunk("[INFO] Scanning\n", 16, 0, false));
+        when(localRuns.output(host("review-1"), "run-2", 70000)).thenReturn(new LocalRunOutputChunk("tail", 2000004, 1930000, true));
         when(localRuns.output(any(TaskCodeHost.class), anyString(), eq(-1L))).thenThrow(new IllegalArgumentException("after must not be negative"));
 
         mvc.perform(post("/api/agent-review/review-1/code/runs/run-2/stop"))

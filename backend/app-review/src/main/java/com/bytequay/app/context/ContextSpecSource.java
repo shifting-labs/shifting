@@ -68,7 +68,7 @@ public record ContextSpecSource(String url, Kind kind, int links, List<String> s
      * check to read; only what never is one is left out: build files' XML, license links, site home pages, and repository
      * pages other than files, such as issues and pull requests.
      */
-    static List<ContextSpecSource> scan(GitCommandRunner git, WorkspaceRepositoryContext workspace, ContextBuildService.Baseline baseline, String directory)
+    static List<ContextSpecSource> scan(GitCommandRunner git, WorkspaceRepositoryContext workspace, ContextBaseline baseline, String directory)
     {
         ContextLimits.pathPrefix(directory);
         // Git reads `<rev>:<path>^{tree}` as a path ending in `^{tree}`, so the object's type tells a directory apart.

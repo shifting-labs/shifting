@@ -49,7 +49,6 @@ import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.app.workspace.WorkspaceOperationLocks;
 import com.bytequay.app.workspace.WorkspaceRepositoryContext;
 import com.bytequay.app.workspace.WorkspaceRepositoryService;
-import com.bytequay.core.context.ContextLimits;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
@@ -133,7 +132,7 @@ public class ContextBuildService
         this.clock = requireNonNull(clock, "clock is null");
     }
 
-    public View get(String workspaceId)
+    public ContextBuildView get(String workspaceId)
     {
         builds.find(workspaceId).ifPresent(build -> reconcile(workspaceId, build.taskId()));
         return view(workspaceId);
@@ -143,18 +142,18 @@ public class ContextBuildService
      * One turn of a spec check over its directory at the check's baseline. The next turn of the same check continues its task,
      * starting from a worktree without the earlier turn's test.
      */
-    public View check(String workspaceId, Request request, String baselineSha, ContextBuild.Check check)
+    public ContextBuildView check(String workspaceId, ContextBuildRequest request, String baselineSha, ContextBuild.Check check)
     {
         return run(workspaceId, request, baselineSha, check);
     }
 
     /** One harvest turn over the maintainer threads it carries, at the monitored head. It never continues an earlier task. */
-    public View harvest(String workspaceId, Request request, String baselineSha, ContextBuild.Harvest harvest)
+    public ContextBuildView harvest(String workspaceId, ContextBuildRequest request, String baselineSha, ContextBuild.Harvest harvest)
     {
         return run(workspaceId, request, baselineSha, harvest);
     }
 
-    private View run(String workspaceId, Request request, String baselineSha, ContextBuild.Work work)
+    private ContextBuildView run(String workspaceId, ContextBuildRequest request, String baselineSha, ContextBuild.Work work)
     {
         checkArgument(isSha(baselineSha), "Invalid run baseline");
         Lock lock = locks.get(workspaceId);
@@ -240,7 +239,7 @@ public class ContextBuildService
      * Stop ends the spec check as well, so a task kept open between two turns is cleaned up rather than given the next one;
      * a check keeps what it confirmed.
      */
-    public View stop(String workspaceId, String taskId)
+    public ContextBuildView stop(String workspaceId, String taskId)
     {
         AgentTask task = task(workspaceId, taskId);
         ContextBuild build = builds.find(workspaceId).orElseThrow();
@@ -404,7 +403,7 @@ public class ContextBuildService
     }
 
     /** The monitored branch head a new check reads; absent until the repository is readable. A local read only. */
-    public Optional<Baseline> baseline(String workspaceId)
+    public Optional<ContextBaseline> baseline(String workspaceId)
     {
         try {
             WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(workspaceId);
@@ -412,14 +411,14 @@ public class ContextBuildService
                     "refs/remotes/" + workspace.sourceRemote() + "/" + workspace.defaultBranch() + "^{commit}");
             String sha = resolved.output().strip();
             return resolved.successful() && !resolved.truncated() && isSha(sha)
-                    ? Optional.of(new Baseline(workspace.defaultBranch(), sha)) : Optional.empty();
+                    ? Optional.of(new ContextBaseline(workspace.defaultBranch(), sha)) : Optional.empty();
         }
         catch (RuntimeException unavailable) {
             return Optional.empty();
         }
     }
 
-    private View view(String workspaceId)
+    private ContextBuildView view(String workspaceId)
     {
         Optional<ContextBuild> found = builds.find(workspaceId);
         Optional<BuildView> build = found.map(value -> {
@@ -435,7 +434,7 @@ public class ContextBuildService
             return new BuildView(kind, value.requestKey(), value.taskId(), value.workId(), task.map(TaskView::of), active.map(TurnView::of),
                     active.map(turn -> approvals.listPending(turn.id()).size()).orElse(0), outcome, detail, value.capture().activity());
         });
-        return new View(found.map(ContextBuild::sequence).orElse(0L), found.map(this::canStartAfter).orElse(true), build);
+        return new ContextBuildView(found.map(ContextBuild::sequence).orElse(0L), found.map(this::canStartAfter).orElse(true), build);
     }
 
     /** The current check turn's state, derived from its task and turn without starting, resending or settling anything. */
@@ -539,19 +538,6 @@ public class ContextBuildService
                 ByteQuay removes the test afterward; the report keeps it. End after reporting.
                 """;
     }
-
-    public record Request(String requestKey, long expectedBuildSequence)
-    {
-        public Request
-        {
-            ContextLimits.text(requestKey, "requestKey", 100);
-            checkArgument(expectedBuildSequence >= 0, "Revisions must not be negative");
-        }
-    }
-
-    public record View(long buildRequestSequence, boolean canStart, Optional<BuildView> build) {}
-
-    public record Baseline(String branch, String sha) {}
 
     /**
      * What the page needs to follow the current run and to offer its recovery actions.

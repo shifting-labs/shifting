@@ -61,7 +61,7 @@ class TestContextSpecSource
         Files.writeString(repository.resolve("README.md"), PROTOCOL + "#outside-the-directory\n");
         command("add", ".");
         command("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "Fixture");
-        ContextBuildService.Baseline baseline = new ContextBuildService.Baseline("main", command("rev-parse", "HEAD").strip());
+        ContextBaseline baseline = new ContextBaseline("main", command("rev-parse", "HEAD").strip());
 
         assertThat(ContextSpecSource.scan(git, workspace(), baseline, "plugin/delta/"))
                 .extracting(ContextSpecSource::url, ContextSpecSource::kind, ContextSpecSource::links, ContextSpecSource::sections)

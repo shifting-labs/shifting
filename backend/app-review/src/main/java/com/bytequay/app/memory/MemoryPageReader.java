@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.memory;
 
+import com.bytequay.app.context.ContextBaseline;
 import com.bytequay.app.context.ContextBuildService;
 import com.bytequay.app.context.RepositoryGuidelineReader;
 import com.bytequay.app.git.command.GitCommandRunner;
@@ -66,7 +67,7 @@ public class MemoryPageReader
     public MemoryPage page(String workspaceId)
     {
         List<Memory> list = memories.list(workspaceId);
-        Optional<String> head = builds.baseline(workspaceId).map(ContextBuildService.Baseline::sha);
+        Optional<String> head = builds.baseline(workspaceId).map(ContextBaseline::sha);
         Set<String> missing = ImmutableSet.of();
         List<GuidelineView> files = ImmutableList.of();
         if (head.isPresent()) {

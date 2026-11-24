@@ -279,8 +279,8 @@ class TestReviewFixService
 
         Instant postAt = NOW.plus(ReviewFixService.HOLD);
         assertThat(service.hold(task)).contains(new ReviewFixService.Hold(2, postAt, false));
-        assertThat(service.held(task)).extracting(ReviewFixService.HeldReply::commentId, ReviewFixService.HeldReply::author, ReviewFixService.HeldReply::comment,
-                ReviewFixService.HeldReply::url, ReviewFixService.HeldReply::reply, ReviewFixService.HeldReply::fixed).containsExactly(
+        assertThat(service.held(task)).extracting(HeldReply::commentId, HeldReply::author, HeldReply::comment,
+                HeldReply::url, HeldReply::reply, HeldReply::fixed).containsExactly(
                 tuple(11L, Optional.of("bob"), Optional.of("Rename it."), Optional.of(URL + "#r11"), "Renamed it.", true),
                 tuple(21L, Optional.of("carol"), Optional.of("Use a map."), Optional.of(URL + "#r21"), "A list keeps the order.", false));
 

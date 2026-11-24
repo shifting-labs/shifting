@@ -64,7 +64,7 @@ public record ContextSpecModule(String directory, Optional<String> page, int sec
      * The repository's modules at the baseline: those whose own code cites a page in the most sections first, then the rest by path. A
      * repository with more links than the scan reads still lists its modules, unranked.
      */
-    static List<ContextSpecModule> scan(GitCommandRunner git, WorkspaceRepositoryContext workspace, ContextBuildService.Baseline baseline)
+    static List<ContextSpecModule> scan(GitCommandRunner git, WorkspaceRepositoryContext workspace, ContextBaseline baseline)
     {
         GitCommandRunner.Result files = git.runLocalBoundedStdout(workspace.repository(), SCAN_TIMEOUT, SCAN_BYTES,
                 ImmutableList.of("ls-tree", "-r", "-z", "--name-only", baseline.sha()));

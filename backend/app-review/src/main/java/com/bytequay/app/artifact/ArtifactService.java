@@ -36,6 +36,7 @@ import com.bytequay.app.agent.runtime.AgentProperties;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.agent.runtime.StoppableTurn;
 import com.bytequay.app.agent.runtime.WorkflowAgentTasks;
+import com.bytequay.app.context.ContextBaseline;
 import com.bytequay.app.context.ContextBuildService;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.service.settings.AgentModelSetting;
@@ -749,7 +750,7 @@ public class ArtifactService
     private Checkout checkout(String workspaceId)
     {
         Path repository = repositories.requireReadyRepository(workspaceId).repository();
-        ContextBuildService.Baseline baseline = builds.baseline(workspaceId)
+        ContextBaseline baseline = builds.baseline(workspaceId)
                 .orElseThrow(() -> new AgentUnavailableException("The repository's default branch is not readable yet"));
         Path folder = checkouts.resolve(workspaceId);
         try {
@@ -763,7 +764,7 @@ public class ArtifactService
         }
     }
 
-    private Checkout moved(Path repository, Path folder, ContextBuildService.Baseline baseline)
+    private Checkout moved(Path repository, Path folder, ContextBaseline baseline)
     {
         try {
             if (Files.notExists(folder.resolve(".git"))) {

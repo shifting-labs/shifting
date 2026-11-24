@@ -24,6 +24,7 @@ import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.app.agent.runtime.AgentProperties;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.agent.runtime.LaneFixtures;
+import com.bytequay.app.context.ContextBaseline;
 import com.bytequay.app.context.ContextBuildService;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.service.settings.AgentModelSetting;
@@ -181,7 +182,7 @@ class TestArtifactService
         commit = git.run(repository, "rev-parse", "HEAD").output().strip();
         when(repositories.requireReadyRepository(WORKSPACE)).thenReturn(new WorkspaceRepositoryContext(WORKSPACE, repository, 1, RepoRef.of("fork", "repository"),
                 OptionalLong.of(7), RepoRef.of("owner", "repository"), "upstream", "origin", "main", ImmutableList.of()));
-        when(builds.baseline(WORKSPACE)).thenReturn(Optional.of(new ContextBuildService.Baseline("main", commit)));
+        when(builds.baseline(WORKSPACE)).thenReturn(Optional.of(new ContextBaseline("main", commit)));
         when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.of(WORKSPACE)))
                 .thenReturn(new AgentModelSetting(AgentModelType.DEVELOPMENT, true, "claude", "Claude", "sonnet", "Sonnet", Optional.empty()));
         when(resources.allocate(any())).thenAnswer(call -> {

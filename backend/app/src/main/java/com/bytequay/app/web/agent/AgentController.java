@@ -57,6 +57,7 @@ import com.bytequay.app.agent.runtime.AgentStartupRecovery;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.ci.CiAutofixService;
 import com.bytequay.app.context.ContextBuildService;
+import com.bytequay.app.discussion.HeldReply;
 import com.bytequay.app.discussion.ReviewFixService;
 import com.bytequay.app.mcp.McpServerRegistry;
 import com.bytequay.app.merge.AutoMergeService;
@@ -419,14 +420,14 @@ public class AgentController
 
     /** The replies Auto-Review fix holds for the user to check, with the comments they answer. */
     @GetMapping("/tasks/{taskId}/review-replies")
-    public List<ReviewFixService.HeldReply> heldReviewReplies(@PathVariable String taskId, @RequestParam String workspaceId)
+    public List<HeldReply> heldReviewReplies(@PathVariable String taskId, @RequestParam String workspaceId)
     {
         return reviewFixes.held(taskService.getInteractive(workspaceId, TaskId.valueOf(taskId)));
     }
 
     /** Posts the held replies now instead of when their hold ends. */
     @PostMapping("/tasks/{taskId}/review-replies/post")
-    public List<ReviewFixService.HeldReply> postReviewReplies(@PathVariable String taskId, @RequestParam String workspaceId)
+    public List<HeldReply> postReviewReplies(@PathVariable String taskId, @RequestParam String workspaceId)
     {
         AgentTask task = taskService.getInteractive(workspaceId, TaskId.valueOf(taskId));
         reviewFixes.postNow(task);
@@ -435,7 +436,7 @@ public class AgentController
 
     /** Keeps the held replies off the pull request. */
     @PostMapping("/tasks/{taskId}/review-replies/keep")
-    public List<ReviewFixService.HeldReply> keepReviewReplies(@PathVariable String taskId, @RequestParam String workspaceId)
+    public List<HeldReply> keepReviewReplies(@PathVariable String taskId, @RequestParam String workspaceId)
     {
         AgentTask task = taskService.getInteractive(workspaceId, TaskId.valueOf(taskId));
         reviewFixes.keepBack(task);

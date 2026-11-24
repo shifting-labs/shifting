@@ -16,8 +16,11 @@ package com.bytequay.app.memory;
 import com.bytequay.agent.core.AgentTaskDefaults;
 import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.app.context.ContextBaseline;
 import com.bytequay.app.context.ContextBuild;
+import com.bytequay.app.context.ContextBuildRequest;
 import com.bytequay.app.context.ContextBuildService;
+import com.bytequay.app.context.ContextBuildView;
 import com.bytequay.app.repository.github.GitHubHarvestClient;
 import com.bytequay.app.repository.github.GitHubHarvestClient.ClosedPull;
 import com.bytequay.app.repository.github.GitHubHarvestClient.Note;
@@ -68,14 +71,14 @@ class TestMemoryHarvestService
     private final InMemoryAppSettingsStore settings = new InMemoryAppSettingsStore();
     private final MemoryHarvestService harvests = new MemoryHarvestService(github, credentials, workspaces, builds, settings,
             new ObjectMapper().registerModule(new Jdk8Module()).registerModule(new JavaTimeModule()), Clock.fixed(NOW, ZoneOffset.UTC));
-    private final ContextBuildService.View view = new ContextBuildService.View(1, false, Optional.empty());
+    private final ContextBuildView view = new ContextBuildView(1, false, Optional.empty());
 
     @BeforeEach
     void setUp()
     {
         when(workspaces.requireReadyRepository("workspace")).thenReturn(new WorkspaceRepositoryContext("workspace", Path.of("/tmp/repository"), 1, REPOSITORY,
                 OptionalLong.empty(), REPOSITORY, "origin", "origin", "master", ImmutableList.of()));
-        when(builds.baseline("workspace")).thenReturn(Optional.of(new ContextBuildService.Baseline("master", HEAD)));
+        when(builds.baseline("workspace")).thenReturn(Optional.of(new ContextBaseline("master", HEAD)));
         when(credentials.resolveGitHubCredential()).thenReturn(new GitHubCredential("token", new UserProfile("alice", "", "", "", 0, 0, 0, "", "", "", "")));
         when(builds.harvest(eq("workspace"), any(), eq(HEAD), any())).thenReturn(view);
         when(builds.get("workspace")).thenReturn(view);
@@ -127,11 +130,11 @@ class TestMemoryHarvestService
         when(github.discussion("token", REPOSITORY, 103)).thenReturn(Optional.of(discussion(103, at(3), "t103")));
         when(github.discussion("token", REPOSITORY, 101)).thenReturn(Optional.of(discussion(101, at(1), "t101")));
 
-        MemoryHarvestService.Started started = harvests.start("workspace", new ContextBuildService.Request("key", 0), Optional.empty(), Optional.empty());
+        MemoryHarvestService.Started started = harvests.start("workspace", new ContextBuildRequest("key", 0), Optional.empty(), Optional.empty());
 
         assertThat(started).isEqualTo(new MemoryHarvestService.Started(true, 2, 2, view));
         ArgumentCaptor<ContextBuild.Harvest> harvest = ArgumentCaptor.forClass(ContextBuild.Harvest.class);
-        verify(builds).harvest(eq("workspace"), eq(new ContextBuildService.Request("key", 0)), eq(HEAD), harvest.capture());
+        verify(builds).harvest(eq("workspace"), eq(new ContextBuildRequest("key", 0)), eq(HEAD), harvest.capture());
         assertThat(harvest.getValue().label()).isEqualTo("Learn from my PRs");
         assertThat(harvest.getValue().mine()).isTrue();
         assertThat(harvest.getValue().pulls()).extracting(ContextBuild.HarvestPull::number).containsExactly(103, 101);
@@ -147,7 +150,7 @@ class TestMemoryHarvestService
         when(github.discussion("token", REPOSITORY, 103)).thenReturn(Optional.of(new PullDiscussion(103, "Quiet", url(103), true, at(3), ImmutableList.of(),
                 ImmutableList.of(), ImmutableList.of(note("k1", "alice", false, "Thanks")))));
 
-        MemoryHarvestService.Started started = harvests.start("workspace", new ContextBuildService.Request("key", 0), Optional.empty(), Optional.empty());
+        MemoryHarvestService.Started started = harvests.start("workspace", new ContextBuildRequest("key", 0), Optional.empty(), Optional.empty());
 
         assertThat(started.started()).isFalse();
         verify(builds, never()).harvest(any(), any(), any(), any());
@@ -160,9 +163,9 @@ class TestMemoryHarvestService
     {
         when(github.discussion("token", REPOSITORY, 42)).thenReturn(Optional.of(discussion(42, at(5), "t42")));
 
-        assertThatThrownBy(() -> harvests.start("workspace", new ContextBuildService.Request("key", 0), Optional.of(42), Optional.of("someone/else")))
+        assertThatThrownBy(() -> harvests.start("workspace", new ContextBuildRequest("key", 0), Optional.of(42), Optional.of("someone/else")))
                 .hasMessageContaining("Only a pull request of owner/repository");
-        harvests.start("workspace", new ContextBuildService.Request("key", 0), Optional.of(42), Optional.of("Owner/Repository"));
+        harvests.start("workspace", new ContextBuildRequest("key", 0), Optional.of(42), Optional.of("Owner/Repository"));
 
         ArgumentCaptor<ContextBuild.Harvest> harvest = ArgumentCaptor.forClass(ContextBuild.Harvest.class);
         verify(builds).harvest(eq("workspace"), any(), eq(HEAD), harvest.capture());

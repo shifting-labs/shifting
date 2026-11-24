@@ -138,14 +138,14 @@ class TestContextSpecCheckService
         Path repository = Path.of("/tmp/bytequay-repository");
         when(workspaces.requireReadyRepository(WORKSPACE)).thenReturn(new WorkspaceRepositoryContext(WORKSPACE, repository, 1, REPO, OptionalLong.empty(), REPO,
                 "origin", "origin", "main", ImmutableList.of()));
-        when(builds.baseline(WORKSPACE)).thenReturn(Optional.of(new ContextBuildService.Baseline("main", SHA)));
+        when(builds.baseline(WORKSPACE)).thenReturn(Optional.of(new ContextBaseline("main", SHA)));
         when(git.run(repository, "cat-file", "-t", SHA + ":plugin/storage")).thenReturn(new GitCommandRunner.Result(0, "tree\n", false));
         when(git.run(repository, "cat-file", "-t", SHA + ":plugin/missing")).thenReturn(new GitCommandRunner.Result(128, "", false));
         when(git.runLocalBoundedStdout(eq(repository), any(), anyInt(), any()))
                 .thenReturn(new GitCommandRunner.Result(0, SPEC + "#checkpoints\n" + SPEC + "#checkpoints\n", false));
         store.save(WORKSPACE, Optional.empty(), check(ContextSpecCheck.State.DONE, ImmutableList.of(candidate("c1", 3, Status.CONFIRMED),
                 candidate("c2", 2, Status.NOT_REPRODUCED))));
-        when(builds.check(eq(WORKSPACE), any(), any(), any())).thenReturn(new ContextBuildService.View(1, false, Optional.empty()));
+        when(builds.check(eq(WORKSPACE), any(), any(), any())).thenReturn(new ContextBuildView(1, false, Optional.empty()));
 
         assertThat(service.sources(WORKSPACE, "plugin/storage/")).extracting(ContextSpecSource::url, ContextSpecSource::links).containsExactly(tuple(SPEC, 2));
         assertThatThrownBy(() -> service.sources(WORKSPACE, "plugin/missing/")).hasMessageContaining("plugin/missing/ is not a directory on main");
@@ -513,7 +513,7 @@ class TestContextSpecCheckService
     private void turnEnded(ContextBuild build, ContextBuildService.Outcome outcome)
     {
         when(buildStore.find(WORKSPACE)).thenReturn(Optional.of(build));
-        when(builds.get(WORKSPACE)).thenReturn(new ContextBuildService.View(build.sequence(), false, Optional.of(new ContextBuildService.BuildView("CHECK", build.requestKey(),
+        when(builds.get(WORKSPACE)).thenReturn(new ContextBuildView(build.sequence(), false, Optional.of(new ContextBuildService.BuildView("CHECK", build.requestKey(),
                 TASK.toString(), "check-1", Optional.of(new ContextBuildService.TaskView(TASK.toString(), WORKSPACE, TaskState.OPEN, Optional.empty(), Optional.empty())),
                 Optional.empty(), 0, outcome, Optional.empty(), ImmutableList.of()))));
     }

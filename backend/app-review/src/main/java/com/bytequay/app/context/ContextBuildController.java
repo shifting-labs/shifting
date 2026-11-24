@@ -36,13 +36,13 @@ public class ContextBuildController
     }
 
     @GetMapping
-    public ContextBuildService.View get(@PathVariable String workspaceId)
+    public ContextBuildView get(@PathVariable String workspaceId)
     {
         return builds.get(workspaceId);
     }
 
     @PostMapping("/stop")
-    public ContextBuildService.View stop(@PathVariable String workspaceId, @RequestBody TaskRequest request)
+    public ContextBuildView stop(@PathVariable String workspaceId, @RequestBody TaskRequest request)
     {
         return builds.stop(workspaceId, request.taskId());
     }

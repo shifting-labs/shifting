@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.web.review;
 
+import com.bytequay.app.review.LocalRunOutputChunk;
 import com.bytequay.app.review.LocalRunService;
 import com.bytequay.app.review.ReviewCodeService;
 import com.bytequay.app.review.ReviewCodeService.ChangeScope;
@@ -113,7 +114,7 @@ class TestTaskCodeController
                 Optional.empty(), false, OptionalLong.empty(), ImmutableList.of(), Optional.empty(), Optional.of("launch-1"), false, 0);
         when(localRuns.list(HOST)).thenReturn(ImmutableList.of(run));
         when(localRuns.stop(HOST, "run-1")).thenReturn(run);
-        when(localRuns.output(HOST, "run-1", 5)).thenReturn(new LocalRunService.OutputChunk("tail", 9, 0, false));
+        when(localRuns.output(HOST, "run-1", 5)).thenReturn(new LocalRunOutputChunk("tail", 9, 0, false));
 
         mvc.perform(withWorkspace(get(BASE + "/runs")))
                 .andExpect(status().isOk())

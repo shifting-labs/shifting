@@ -928,21 +928,6 @@ public class ReviewCodeService
     }
 
     /**
-     * The source a run starts against.
-     *
-     * @param localPaths uncommitted or working-copy-only paths, sorted
-     */
-    public record WorkingCopySource(String head, List<String> localPaths, String fingerprint)
-    {
-        public WorkingCopySource
-        {
-            requireNonNull(head, "head is null");
-            localPaths = ImmutableList.copyOf(localPaths);
-            requireNonNull(fingerprint, "fingerprint is null");
-        }
-    }
-
-    /**
      * One listed file.
      *
      * @param addedInPr the pull request adds this file
