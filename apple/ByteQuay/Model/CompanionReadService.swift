@@ -397,6 +397,10 @@ final class CompanionReadService {
       next = min(next ?? deadline, deadline)
       return false
     }
+    // A saved pull request page older than a day no longer shows, so it leaves the disk too.
+    lists.remove(scope: scope) { data in
+      (try? JSONDecoder().decode(SavedList.self, from: data)).map { $0.list.generatedAt <= now - 86_400_000 } ?? true
+    }
     for address in Array(states.keys) {
       guard var state = states[address], state.data != nil, let generated = state.generatedAt else { continue }
       let cacheDeadline = Int64(generated.timeIntervalSince1970 * 1000) + 86_400_000

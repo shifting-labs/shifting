@@ -570,6 +570,25 @@ struct CompanionReadServiceTests {
     #expect(!saved())
   }
 
+  @Test func aSavedPullRequestPageLeavesTheDiskADayAfterItWasRead() throws {
+    let f = try ReadServiceFixture()
+    defer { f.clean() }
+    let account = "GITHUB|github.com|octo"
+    let query = ReadQuery.pullRequests(workspaceID: "workspace", page: 1, pageSize: 30)
+    func list(readAt: Date) -> ReadPullRequests {
+      ReadPullRequests(version: 1, generatedAt: Int64(readAt.timeIntervalSince1970 * 1000), workspaceID: "workspace", hostingAccountID: 1, hostingRepositoryID: 2,
+                       provider: "GITHUB", serverHost: "github.com", lastMetadataSyncAt: nil, page: 1, pageSize: 30, pullRequests: [], hasNext: false, truncated: false)
+    }
+    let now = f.now
+    func service() -> CompanionReadService {
+      f.service(clock: { now })
+    }
+    service().saveList(list(readAt: now.addingTimeInterval(-86400 + 60)), grant: f.grant, account: account)
+    #expect(service().showSavedList(query, grant: f.grant, account: account))
+    service().saveList(list(readAt: now.addingTimeInterval(-86400 - 60)), grant: f.grant, account: account)
+    #expect(!service().showSavedList(query, grant: f.grant, account: account))
+  }
+
   @Test func accountSwitchDiscardsLateWriteAndReleaseCannotDeleteNewerInterest() async throws {
     let f = try ReadServiceFixture()
     defer { f.clean() }
