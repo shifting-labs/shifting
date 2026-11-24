@@ -38,6 +38,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Flow;
 
 import static com.bytequay.app.review.ReviewTestData.openReview;
 import static com.bytequay.app.review.ReviewTestData.pullRequestReview;
@@ -85,7 +86,7 @@ class TestReviewTaskObserver
         AgentReview review = pullRequestReview("review-queue", "workspace-1", "acme/widgets", 1, taskId.toString(), Instant.EPOCH);
         when(events.readHistory(eq(taskId), any(), any())).thenReturn(new AgentHistoryPage(ImmutableList.of(), OptionalLong.empty(), OptionalLong.empty(), 0));
         when(events.subscribe(taskId, 0)).thenReturn(subscriber -> {
-            subscriber.onSubscribe(mock(java.util.concurrent.Flow.Subscription.class));
+            subscriber.onSubscribe(mock(Flow.Subscription.class));
             subscriber.onNext(new AgentEventEnvelope(AgentEventEnvelope.CURRENT_SCHEMA_VERSION, EventId.random(), 1, taskId, Optional.empty(),
                     AgentEventSource.root(), Instant.EPOCH, new AgentEventPayload.Lifecycle(AgentEventPayload.LifecyclePhase.QUEUE_CHANGED, "Removed queued question")));
         });
@@ -260,7 +261,7 @@ class TestReviewTaskObserver
                         Optional.empty(), Optional.of(0), false, Optional.empty(), Optional.empty(), ImmutableList.of(), false, Optional.empty()));
         when(events.readHistory(eq(taskId), any(), any())).thenReturn(new AgentHistoryPage(ImmutableList.of(), OptionalLong.empty(), OptionalLong.empty(), 0));
         when(events.subscribe(taskId, 0)).thenReturn(subscriber -> {
-            subscriber.onSubscribe(mock(java.util.concurrent.Flow.Subscription.class));
+            subscriber.onSubscribe(mock(Flow.Subscription.class));
             subscriber.onNext(command);
         });
         AgentReviewStore store = mock(AgentReviewStore.class);

@@ -22,6 +22,7 @@ import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.app.service.InMemoryAppSettingsStore;
 import com.bytequay.core.domain.RepoRef;
+import com.bytequay.core.memory.MemorySource;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
@@ -90,7 +91,7 @@ class TestContextBuildStore
         ContextBuild.Work check = build().work();
         ContextBuild.Work harvest = new ContextBuild.Harvest("harvest", "Pull request", false,
                 ImmutableList.of(new ContextBuild.HarvestPull(1, "Title", "https://example.com/pull/1", true, Instant.EPOCH)),
-                ImmutableList.of(new ContextBuild.HarvestThread("thread", 1, com.bytequay.core.memory.MemorySource.Part.REVIEW_COMMENT,
+                ImmutableList.of(new ContextBuild.HarvestThread("thread", 1, MemorySource.Part.REVIEW_COMMENT,
                         Optional.empty(), false, false, ImmutableList.of(new ContextBuild.HarvestNote("n1", "note", "author", true, "Body", "https://example.com/note", Instant.EPOCH)))));
         for (ContextBuild.Work work : ImmutableList.of(check, harvest)) {
             assertThat(mapper.readValue(mapper.writeValueAsString(work), ContextBuild.Work.class)).isEqualTo(work);

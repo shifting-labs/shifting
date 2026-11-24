@@ -41,6 +41,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -262,7 +263,7 @@ class TestMemoryBridgeResolverImpl
     {
         Workspace destination = new Workspace("iceberg", "Iceberg", 2, RepoRef.of("apache", "iceberg"), Optional.empty(), Optional.empty(),
                 2, RepoRef.of("apache", "iceberg"), Workspace.Topology.DIRECT, "main", "https://github.com/apache/iceberg.git",
-                Optional.empty(), Optional.empty(), "/managed/iceberg", Optional.empty(), Optional.empty(), 0, java.time.Instant.EPOCH, java.time.Instant.EPOCH,
+                Optional.empty(), Optional.empty(), "/managed/iceberg", Optional.empty(), Optional.empty(), 0, Instant.EPOCH, Instant.EPOCH,
                 HostingServer.GITHUB_COM);
         when(relationships.requireReadable("workspace", "iceberg")).thenReturn(destination);
         for (int number = 1; number <= 25; number++) {
