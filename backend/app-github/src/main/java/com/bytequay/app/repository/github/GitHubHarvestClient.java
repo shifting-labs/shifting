@@ -15,8 +15,7 @@ package com.bytequay.app.repository.github;
 
 import com.bytequay.app.repository.github.GitHubApiSupport.GraphQlResponse;
 import com.bytequay.core.domain.RepoRef;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -36,11 +35,11 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
-import java.util.stream.StreamSupport;
 
 import static com.bytequay.app.repository.github.GitHubApiSupport.get;
 import static com.bytequay.app.repository.github.GitHubApiSupport.graphql;
 import static com.bytequay.app.repository.github.GitHubApiSupport.graphqlData;
+import static com.bytequay.app.repository.github.GitHubApiSupport.presentNodes;
 import static com.bytequay.app.repository.github.GitHubApiSupport.requireBody;
 import static com.bytequay.app.repository.github.GitHubApiSupport.requirePat;
 import static com.bytequay.app.repository.github.GitHubApiSupport.translating;
@@ -169,97 +168,116 @@ public class GitHubHarvestClient
     /** One closed pull request's review threads, reviews and comments; empty when it is open or gone. */
     public Optional<PullDiscussion> discussion(String pat, RepoRef repository, int number)
     {
-        JsonNode pull = pullRequest(pat, repository, number, QUERY);
-        if (!pull.isObject() || pull.path("closedAt").isNull() || pull.path("closedAt").isMissingNode()) {
+        Optional<PullNode> found = pullRequest(pat, repository, number, QUERY).filter(pull -> pull.closedAt().isPresent());
+        if (found.isEmpty()) {
             return Optional.empty();
         }
-        List<ReviewThread> threads = nodes(pull.path("reviewThreads")).stream()
-                .map(thread -> new ReviewThread(thread.path("id").asText(), thread.path("isResolved").asBoolean(), thread.path("isOutdated").asBoolean(),
-                        Optional.ofNullable(thread.path("path").textValue()), nodes(thread.path("comments")).stream()
-                        .map(comment -> note(comment, "createdAt", canPush(comment.path("pullRequestReview")))).collect(toImmutableList())))
+        PullNode pull = found.orElseThrow();
+        List<ReviewThread> threads = nodes(pull.reviewThreads()).stream()
+                .map(thread -> new ReviewThread(thread.id().orElse(""), thread.isResolved(), thread.isOutdated(), thread.path(), nodes(thread.comments()).stream()
+                        .map(comment -> note(comment, comment.createdAt(), canPush(comment.pullRequestReview()))).collect(toImmutableList())))
                 .collect(toImmutableList());
-        List<Note> reviews = nodes(pull.path("reviews")).stream().map(review -> note(review, "submittedAt", canPush(review))).collect(toImmutableList());
+        List<Note> reviews = nodes(pull.reviews()).stream().map(review -> note(review, review.submittedAt(), review.authorCanPushToRepository())).collect(toImmutableList());
         // Only reviews say whether their author can push, so a conversation comment is a maintainer's when its author reviewed this pull request
         // with push access.
         Set<String> maintainers = Stream.concat(reviews.stream(), threads.stream().flatMap(thread -> thread.comments().stream()))
                 .filter(Note::maintainer).map(Note::author).collect(toImmutableSet());
-        return Optional.of(new PullDiscussion(pull.path("number").asInt(), pull.path("title").asText(), pull.path("url").asText(), pull.path("merged").asBoolean(),
-                Instant.parse(pull.path("closedAt").asText()), threads, reviews,
-                nodes(pull.path("comments")).stream().map(comment -> note(comment, "createdAt", maintainers.contains(login(comment)))).collect(toImmutableList())));
+        return Optional.of(new PullDiscussion(pull.number(), pull.title().orElse(""), pull.url().orElse(""), pull.merged(), pull.closedAt().orElseThrow(), threads, reviews,
+                nodes(pull.comments()).stream().map(comment -> note(comment, comment.createdAt(), maintainers.contains(login(comment.author())))).collect(toImmutableList())));
     }
 
     /** A pull request's submitted reviews, with the head each was given on, and the first comment of each review thread; empty when it is gone. */
     public Optional<PullReplay> replay(String pat, RepoRef repository, int number)
     {
-        JsonNode pull = pullRequest(pat, repository, number, REPLAY_QUERY);
-        if (!pull.isObject()) {
+        Optional<PullNode> found = pullRequest(pat, repository, number, REPLAY_QUERY);
+        if (found.isEmpty()) {
             return Optional.empty();
         }
-        JsonNode author = pull.path("author");
-        List<SubmittedReview> reviews = nodes(pull.path("reviews")).stream().filter(review -> review.path("submittedAt").isTextual())
-                .map(review -> new SubmittedReview(login(review), bot(review.path("author")), canPush(review), review.path("state").asText(""),
-                        Instant.parse(review.path("submittedAt").asText()),
-                        Optional.ofNullable(review.path("commit").path("oid").textValue())))
+        PullNode pull = found.orElseThrow();
+        List<SubmittedReview> reviews = nodes(pull.reviews()).stream().filter(review -> review.submittedAt().isPresent())
+                .map(review -> new SubmittedReview(login(review.author()), bot(review.author()), review.authorCanPushToRepository(), review.state().orElse(""),
+                        review.submittedAt().orElseThrow(), review.commit().flatMap(Commit::oid)))
                 .collect(toImmutableList());
-        List<ThreadStart> threads = nodes(pull.path("reviewThreads")).stream()
-                .filter(thread -> thread.path("path").isTextual() && !nodes(thread.path("comments")).isEmpty())
+        List<ThreadStart> threads = nodes(pull.reviewThreads()).stream()
+                .filter(thread -> thread.path().isPresent() && !nodes(thread.comments()).isEmpty())
                 .map(thread -> {
-                    JsonNode first = nodes(thread.path("comments")).getFirst();
-                    return new ThreadStart(thread.path("path").asText(), thread.path("diffSide").asText("RIGHT"), line(thread, "line"), line(thread, "startLine"),
-                            line(thread, "originalLine"), line(thread, "originalStartLine"), note(first, "createdAt", canPush(first.path("pullRequestReview"))),
-                            Optional.ofNullable(first.path("originalCommit").path("oid").textValue()));
+                    NoteNode first = nodes(thread.comments()).getFirst();
+                    return new ThreadStart(thread.path().orElseThrow(), thread.diffSide().orElse("RIGHT"), thread.line(), thread.startLine(), thread.originalLine(),
+                            thread.originalStartLine(), note(first, first.createdAt(), canPush(first.pullRequestReview())), first.originalCommit().flatMap(Commit::oid));
                 })
                 .collect(toImmutableList());
-        return Optional.of(new PullReplay(pull.path("number").asInt(), pull.path("title").asText(), pull.path("url").asText(), pull.path("merged").asBoolean(),
-                author.path("login").asText("ghost"), pull.path("baseRefName").asText(), Optional.ofNullable(pull.path("mergeCommit").path("oid").textValue()),
-                reviews, threads));
+        return Optional.of(new PullReplay(pull.number(), pull.title().orElse(""), pull.url().orElse(""), pull.merged(), login(pull.author()), pull.baseRefName().orElse(""),
+                pull.mergeCommit().flatMap(Commit::oid), reviews, threads));
     }
 
-    private JsonNode pullRequest(String pat, RepoRef repository, int number, String query)
+    private Optional<PullNode> pullRequest(String pat, RepoRef repository, int number, String query)
     {
         requirePat(pat);
         checkArgument(number > 0, "Invalid pull request number");
-        GraphQlResponse<ObjectNode> response = translating(() -> graphqlData(graphql(graphQlRestClient, pat, query,
-                ImmutableMap.of("owner", repository.owner(), "repo", repository.repo(), "number", number)), ObjectNode.class));
+        GraphQlResponse<PullData> response = translating(() -> graphqlData(graphql(graphQlRestClient, pat, query,
+                ImmutableMap.of("owner", repository.owner(), "repo", repository.repo(), "number", number)), PullData.class));
         if (response.errors().stream().anyMatch(error -> !error.type().equals(Optional.of("NOT_FOUND")))) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub could not read pull request #" + number);
         }
-        return response.data().orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub returned no pull request")).path("repository").path("pullRequest");
+        return response.data().orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub returned no pull request")).repository()
+                .flatMap(PullRepository::pullRequest);
     }
 
-    private static Optional<Integer> line(JsonNode thread, String field)
+    private static boolean bot(Optional<Author> author)
     {
-        return thread.path(field).isInt() ? Optional.of(thread.path(field).asInt()) : Optional.empty();
-    }
-
-    private static boolean bot(JsonNode author)
-    {
-        return "Bot".equals(author.path("__typename").asText()) || author.path("login").asText("").endsWith("[bot]");
+        return author.flatMap(Author::type).filter("Bot"::equals).isPresent() || login(author).endsWith("[bot]");
     }
 
     /**
      * A maintainer is someone who can push to the repository. GitHub's author association is no proxy for that: MEMBER also covers
      * organization members who can only triage.
      */
-    private static boolean canPush(JsonNode review)
+    private static boolean canPush(Optional<NoteNode> review)
     {
-        return review.path("authorCanPushToRepository").asBoolean(false);
+        return review.map(NoteNode::authorCanPushToRepository).orElse(false);
     }
 
-    private static String login(JsonNode node)
+    private static String login(Optional<Author> author)
     {
-        return node.path("author").path("login").asText("ghost");
+        return author.flatMap(Author::login).orElse("ghost");
     }
 
-    private static Note note(JsonNode node, String timeField, boolean maintainer)
+    private static Note note(NoteNode node, Optional<Instant> at, boolean maintainer)
     {
-        return new Note(node.path("id").asText(), login(node), bot(node.path("author")), maintainer, node.path("body").asText(""), node.path("url").asText(""),
-                Instant.parse(node.path(timeField).asText("1970-01-01T00:00:00Z")));
+        return new Note(node.id().orElse(""), login(node.author()), bot(node.author()), maintainer, node.body().orElse(""), node.url().orElse(""), at.orElse(Instant.EPOCH));
     }
 
-    private static List<JsonNode> nodes(JsonNode connection)
+    private static <T> List<T> nodes(Optional<Connection<T>> connection)
     {
-        return StreamSupport.stream(connection.path("nodes").spliterator(), false).filter(JsonNode::isObject).collect(toImmutableList());
+        return connection.map(Connection::nodes).orElse(ImmutableList.of());
+    }
+
+    private record PullData(Optional<PullRepository> repository) {}
+
+    private record PullRepository(Optional<PullNode> pullRequest) {}
+
+    private record PullNode(int number, Optional<String> title, Optional<String> url, boolean merged, Optional<Instant> closedAt, Optional<String> baseRefName,
+            Optional<Author> author, Optional<Commit> mergeCommit, Optional<Connection<ThreadNode>> reviewThreads, Optional<Connection<NoteNode>> reviews,
+            Optional<Connection<NoteNode>> comments) {}
+
+    private record ThreadNode(Optional<String> id, boolean isResolved, boolean isOutdated, Optional<String> path, Optional<String> diffSide, Optional<Integer> line,
+            Optional<Integer> startLine, Optional<Integer> originalLine, Optional<Integer> originalStartLine, Optional<Connection<NoteNode>> comments) {}
+
+    /** A review, or a comment and the review it belongs to. */
+    private record NoteNode(Optional<String> id, Optional<Author> author, Optional<String> body, Optional<String> url, Optional<Instant> createdAt,
+            Optional<Instant> submittedAt, boolean authorCanPushToRepository, Optional<NoteNode> pullRequestReview, Optional<String> state, Optional<Commit> commit,
+            Optional<Commit> originalCommit) {}
+
+    private record Author(@JsonProperty("__typename") Optional<String> type, Optional<String> login) {}
+
+    private record Commit(Optional<String> oid) {}
+
+    private record Connection<T>(List<T> nodes)
+    {
+        private Connection
+        {
+            nodes = presentNodes(nodes);
+        }
     }
 
     public record ClosedPull(int number, String title, Instant closedAt, boolean merged)

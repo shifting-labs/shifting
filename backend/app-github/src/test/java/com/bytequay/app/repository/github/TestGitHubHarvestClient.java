@@ -14,6 +14,7 @@
 package com.bytequay.app.repository.github;
 
 import com.bytequay.core.domain.RepoRef;
+import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -180,6 +181,26 @@ class TestGitHubHarvestClient
         assertThat(thread.originalStartLine()).contains(12);
         assertThat(thread.originalCommit()).contains("a".repeat(40));
         assertThat(thread.comment().maintainer()).isTrue();
+    }
+
+    @Test
+    void readsPartialAnswersWithDefaultsAndSkipsUnreadableNodes()
+    {
+        graphServer.expect(requestTo("https://api.github.test/graphql")).andRespond(withSuccess("""
+                {"data":{"repository":{"pullRequest":{"number":5,"closedAt":"2026-09-20T10:00:00Z",
+                  "reviewThreads":{"nodes":[null,{"id":"thread-1","comments":{"nodes":[null,{"id":"note-1"}]}}]},
+                  "reviews":{"nodes":[{"id":"review-1","submittedAt":null,"author":{"login":"renovate[bot]"}}]},"comments":null}}},
+                 "errors":[{"type":"NOT_FOUND","message":"Could not resolve to a node"}]}
+                """, MediaType.APPLICATION_JSON));
+
+        GitHubHarvestClient.PullDiscussion discussion = client.discussion("pat", REPOSITORY, 5).orElseThrow();
+
+        assertThat(discussion.title()).isEmpty();
+        assertThat(discussion.merged()).isFalse();
+        assertThat(discussion.threads()).containsExactly(new GitHubHarvestClient.ReviewThread("thread-1", false, false, Optional.empty(),
+                ImmutableList.of(new GitHubHarvestClient.Note("note-1", "ghost", false, false, "", "", Instant.EPOCH))));
+        assertThat(discussion.reviews()).containsExactly(new GitHubHarvestClient.Note("review-1", "renovate[bot]", true, false, "", "", Instant.EPOCH));
+        assertThat(discussion.comments()).isEmpty();
     }
 
     @Test

@@ -42,10 +42,12 @@ import org.springframework.web.util.UriBuilder;
 import java.io.IOException;
 import java.net.URI;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -186,6 +188,12 @@ final class GitHubApiSupport
             // Falls through to the unreadable answer.
         }
         return new GraphQlResponse<>(Optional.empty(), ImmutableList.of(new GraphQlError(Optional.empty(), Optional.empty(), ImmutableList.of())));
+    }
+
+    /** A GraphQL list without the nulls GitHub leaves for items it could not read; a missing list has none. */
+    static <T> List<T> presentNodes(List<T> nodes)
+    {
+        return Optional.ofNullable(nodes).stream().flatMap(List::stream).filter(Objects::nonNull).collect(toImmutableList());
     }
 
     /** GitHub answered with no body where one was required. */
