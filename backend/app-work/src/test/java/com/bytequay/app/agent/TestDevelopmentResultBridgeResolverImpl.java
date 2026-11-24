@@ -74,9 +74,9 @@ class TestDevelopmentResultBridgeResolverImpl
         DevelopmentResultBridge binding = resolver.resolve(task.id().toString()).orElseThrow();
         assertThat(binding.turnId()).isEqualTo(turn.id().toString());
         assertThat(binding.instruction()).contains("readyForDelivery=false", "root agent", "call rename_task");
-        Optional<String> suffix = Optional.of("convert-parquet-time-millis-to-micro");
-        when(naming.rename(task.id(), turn.id(), "Convert Parquet time millis", suffix)).thenReturn("Renamed the task");
-        assertThat(binding.taskRenamer().orElseThrow().apply("Convert Parquet time millis", suffix)).isEqualTo("Renamed the task");
+        Optional<String> suffix = Optional.of("convert-storage-time-millis-to-micro");
+        when(naming.rename(task.id(), turn.id(), "Convert storage time millis", suffix)).thenReturn("Renamed the task");
+        assertThat(binding.taskRenamer().orElseThrow().apply("Convert storage time millis", suffix)).isEqualTo("Renamed the task");
 
         when(naming.renamable(task)).thenReturn(false);
         AgentTurn next = accept(task, Optional.of(AUTOMATION));

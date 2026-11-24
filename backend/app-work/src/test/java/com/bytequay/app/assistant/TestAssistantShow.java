@@ -85,7 +85,7 @@ class TestAssistantShow
     {
         // The card on screen belongs to task t1, which a message showing it may name.
         when(notices.current()).thenReturn(ImmutableList.of(new AppNotice("approval:a1", AppNotice.Kind.APPROVAL, "t1", "ws1", Optional.of("turn-1"), Optional.empty(),
-                "Retry Iceberg commit on conflict", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), "Permission needed", "owner/repository", "claude",
+                "Retry Warehouse commit on conflict", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), "Permission needed", "owner/repository", "claude",
                 Optional.empty(), NOW, Optional.empty())));
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         AssistantActions actions = new AssistantActions(new MemoryAssistantStore(), mock(AssistantSettings.class), mock(AgentApprovalStore.class),
@@ -97,7 +97,7 @@ class TestAssistantShow
                 RepoRef.of("owner", "repository"), Workspace.Topology.DIRECT, "master", "https://github.com/owner/repository.git", Optional.empty(), Optional.empty(),
                 "/managed/repository", Optional.empty(), Optional.empty(), 0, NOW, NOW, HostingServer.GITHUB_COM)));
         AgendaTarget pull = AgendaTarget.pull(1, "owner/repository", 31402, Optional.of("ws1"));
-        when(rows.rows(ImmutableList.of(PULL))).thenReturn(ImmutableMap.of(PULL, new AssistantRow(PULL, AssistantRow.Kind.PULL, "Retry Iceberg commit on conflict",
+        when(rows.rows(ImmutableList.of(PULL))).thenReturn(ImmutableMap.of(PULL, new AssistantRow(PULL, AssistantRow.Kind.PULL, "Retry Warehouse commit on conflict",
                 Optional.of("#31402"), Optional.of("open"), Optional.of("failing"), Optional.empty(), Optional.empty(), false, false, false, Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), pull)));
     }
@@ -174,7 +174,7 @@ class TestAssistantShow
         assertThat(receipt.kind()).isEqualTo(AssistantItem.Kind.RECEIPT);
         assertThat(receipt.key()).isEqualTo(message.key());
         // Its name and where it opens come from the stores, and the words it acted on go on the receipt.
-        assertThat(receipt.text()).isEqualTo("Opened “Retry Iceberg commit on conflict”");
+        assertThat(receipt.text()).isEqualTo("Opened “Retry Warehouse commit on conflict”");
         assertThat(receipt.receipt()).contains(AssistantReceipt.done(OPEN, Optional.of(AgendaTarget.pull(1, "owner/repository", 31402, Optional.of("ws1")))).withWords("open  IT"));
     }
 
@@ -263,12 +263,12 @@ class TestAssistantShow
     void draftsANewGitHubIssueForTheUserToEditAndCreate()
             throws Exception
     {
-        JsonNode answer = show(message(), "{\"op\":\"draft_epic\",\"workspace\":\"ws:ws1\",\"title\":\"Iceberg snapshot metadata\",\"body\":\"Track the snapshot work.\"}");
+        JsonNode answer = show(message(), "{\"op\":\"draft_epic\",\"workspace\":\"ws:ws1\",\"title\":\"Warehouse snapshot metadata\",\"body\":\"Track the snapshot work.\"}");
 
         assertThat(answer.path("outcome").asText()).isEqualTo("done");
         AssistantItem draft = shown.getLast();
         assertThat(draft.kind()).isEqualTo(AssistantItem.Kind.DRAFT);
-        assertThat(draft.text()).isEqualTo("Iceberg snapshot metadata");
+        assertThat(draft.text()).isEqualTo("Warehouse snapshot metadata");
         AssistantDraft drafted = draft.draft().orElseThrow();
         assertThat(drafted.workspaceId()).isEqualTo("ws1");
         assertThat(drafted.repository()).isEqualTo("owner/repository");

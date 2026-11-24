@@ -399,10 +399,10 @@ class TestDevelopmentGitInspector
             throws IOException
     {
         DevelopmentBaseline baseline = inspector.capture(task);
-        commit("Convert parquet time millis");
+        commit("Convert storage time millis");
         String head = run(worktree.canonicalWorktree(), "rev-parse", "HEAD");
         Files.writeString(worktree.canonicalWorktree().resolve("README.md"), "uncommitted work\n");
-        String branch = "user/bytequay/convert-parquet-time-millis-to-micro";
+        String branch = "user/bytequay/convert-storage-time-millis-to-micro";
         List<TaskWorktree> recorded = new ArrayList<>();
 
         TaskWorktree renamed = inspector.renameBranch(baseline, branch, ignored -> {}, recorded::add);
@@ -440,7 +440,7 @@ class TestDevelopmentGitInspector
             run(repository, "config", "branch." + worktree.generatedBranch() + ".merge", "refs/heads/" + worktree.generatedBranch());
         }
         List<TaskWorktree> recorded = new ArrayList<>();
-        assertThat(inspector.renameBranch(baseline, "user/bytequay/convert-parquet-time-millis-to-micro", ignored -> {}, recorded::add)).isEqualTo(worktree);
+        assertThat(inspector.renameBranch(baseline, "user/bytequay/convert-storage-time-millis-to-micro", ignored -> {}, recorded::add)).isEqualTo(worktree);
         assertThat(recorded).isEmpty();
         assertThat(worktreeService.currentBranch(worktree)).contains(worktree.generatedBranch());
     }
@@ -450,7 +450,7 @@ class TestDevelopmentGitInspector
     void renameFailuresPreserveTheOriginalBranch(String kind)
     {
         DevelopmentBaseline baseline = inspector.capture(task);
-        String branch = (kind.equals("namespace") ? "other" : "user") + "/bytequay/convert-parquet-time-millis-to-micro";
+        String branch = (kind.equals("namespace") ? "other" : "user") + "/bytequay/convert-storage-time-millis-to-micro";
         if (kind.equals("local")) {
             run(repository, "branch", branch, baseSha);
         }

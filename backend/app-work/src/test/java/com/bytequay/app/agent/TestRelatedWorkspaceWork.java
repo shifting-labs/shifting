@@ -166,27 +166,27 @@ class TestRelatedWorkspaceWork
         taskData.put(source.id(), source);
         // The source workspace is a fork: its tasks check out owner/repository, and their pull requests open in upstream/repository.
         when(ownership.repository("repository")).thenReturn(RepoRef.of("upstream", "repository"));
-        when(ownership.repository("iceberg")).thenReturn(RepoRef.of("apache", "iceberg"));
+        when(ownership.repository("warehouse")).thenReturn(RepoRef.of("other", "project"));
         when(tasks.find(any())).thenAnswer(call -> Optional.ofNullable(taskData.get(call.getArgument(0))));
         when(turns.findActive(source.id())).thenReturn(Optional.of(sourceTurn));
         when(turns.findByIdempotencyKey(any(), anyString())).thenAnswer(call -> Optional.ofNullable(dispatched.get(call.getArgument(1))));
-        Workspace destination = new Workspace("iceberg", "Iceberg", 2, RepoRef.of("apache", "iceberg"), Optional.empty(), Optional.empty(),
-                2, RepoRef.of("apache", "iceberg"), Workspace.Topology.DIRECT, "main", "https://github.com/apache/iceberg.git",
+        Workspace destination = new Workspace("warehouse", "Warehouse", 2, RepoRef.of("other", "project"), Optional.empty(), Optional.empty(),
+                2, RepoRef.of("other", "project"), Workspace.Topology.DIRECT, "main", "https://github.com/other/project.git",
                 Optional.empty(), Optional.empty(), repository.toString(), Optional.empty(), Optional.empty(), 0, Instant.EPOCH, Instant.EPOCH, HostingServer.GITHUB_COM);
-        when(relationships.requireRelated("repository", "iceberg")).thenReturn(destination);
+        when(relationships.requireRelated("repository", "warehouse")).thenReturn(destination);
         when(relationships.related("repository")).thenReturn(ImmutableList.of(
-                new WorkspaceRelationships.Related("iceberg", WorkspaceRelationships.Position.DEPENDENCY, "Read core")));
-        when(repositories.requireLocalRepository("iceberg")).thenReturn(new WorkspaceRepositoryContext("iceberg", repository, 2,
-                RepoRef.of("apache", "iceberg"), OptionalLong.empty(), RepoRef.of("apache", "iceberg"), "origin", "origin", "main", ImmutableList.of()));
-        when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.of("iceberg"))).thenReturn(new AgentModelSetting(
+                new WorkspaceRelationships.Related("warehouse", WorkspaceRelationships.Position.DEPENDENCY, "Read core")));
+        when(repositories.requireLocalRepository("warehouse")).thenReturn(new WorkspaceRepositoryContext("warehouse", repository, 2,
+                RepoRef.of("other", "project"), OptionalLong.empty(), RepoRef.of("other", "project"), "origin", "origin", "main", ImmutableList.of()));
+        when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.of("warehouse"))).thenReturn(new AgentModelSetting(
                 AgentModelType.DEVELOPMENT, true, "claude", "Claude", "destination-model", "Destination model", Optional.of("high")));
         when(appSettings.developmentAutomation()).thenReturn(new DevelopmentAutomation(true, AutomationLevel.CI_FIX, Optional.empty()));
         var ready = new AgentProviderStatus(AgentLaneId.CLAUDE_CLI, AgentProviderStatus.Readiness.READY, Optional.of("test"), "Ready", AgentCapabilities.none());
         when(lanes.status(eq(AgentLaneId.CLAUDE_CLI), any())).thenReturn(ready);
         var provisioning = mock(WorkspaceProvisioningService.class);
-        when(provisioning.synchronizeCode("iceberg")).thenReturn(new WorkspaceCodeSyncResult(true, ImmutableSet.of()));
-        var localRepository = repositories.requireLocalRepository("iceberg");
-        when(repositories.requireReadyRepository("iceberg")).thenReturn(localRepository);
+        when(provisioning.synchronizeCode("warehouse")).thenReturn(new WorkspaceCodeSyncResult(true, ImmutableSet.of()));
+        var localRepository = repositories.requireLocalRepository("warehouse");
+        when(repositories.requireReadyRepository("warehouse")).thenReturn(localRepository);
         var hosting = mock(WorkspaceHostingService.class);
         when(hosting.viewerLogin(anyString())).thenReturn(Optional.of("tester"));
         when(taskService.getInteractive(anyString(), any())).thenAnswer(call -> {
@@ -222,7 +222,7 @@ class TestRelatedWorkspaceWork
         source = created(source.id(), Optional.of("repository"), true, source.title(), sourceAccount, source.repository(), repository, source.defaults(), Instant.EPOCH)
                 .withSessionReference(new AgentSessionRef(sourceAccount, 1, "source-session"), Instant.EPOCH);
         taskData.put(source.id(), source);
-        when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.of("iceberg"))).thenReturn(new AgentModelSetting(
+        when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.of("warehouse"))).thenReturn(new AgentModelSetting(
                 AgentModelType.DEVELOPMENT, true, destinationAccount.value(), "Claude · Destination", "destination-model", "Destination model", Optional.of("high")));
         var ready = new AgentProviderStatus(destinationAccount, AgentProviderStatus.Readiness.READY, Optional.empty(), "Ready", AgentCapabilities.none());
         when(lanes.status(eq(destinationAccount), any())).thenReturn(ready);
@@ -255,7 +255,7 @@ class TestRelatedWorkspaceWork
         verify(taskService, times(2)).createInteractive(created.capture());
         assertThat(created.getAllValues()).extracting(CreateInteractiveAgentTaskCommand::startCommit).containsExactly(oldCommit, newCommit);
         assertThat(created.getAllValues()).allSatisfy(value -> {
-            assertThat(value.workspaceId()).isEqualTo("iceberg");
+            assertThat(value.workspaceId()).isEqualTo("warehouse");
             assertThat(value.laneId()).isEqualTo(AgentLaneId.CLAUDE_CLI);
             assertThat(value.defaults().model()).contains("destination-model");
             assertThat(value.defaults().developmentAutomation()).contains(new DevelopmentAutomation(true, AutomationLevel.COMMIT, Optional.empty()));
@@ -282,7 +282,7 @@ class TestRelatedWorkspaceWork
         verify(turnService).start(any());
         assertThatThrownBy(() -> service.start(source.id().toString(), sourceTurn.id(), request("same", newCommit)))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("changed");
-        when(relationships.requireRelated("repository", "iceberg")).thenThrow(new IllegalArgumentException("Not related"));
+        when(relationships.requireRelated("repository", "warehouse")).thenThrow(new IllegalArgumentException("Not related"));
         assertThatThrownBy(() -> service.start(source.id().toString(), sourceTurn.id(), request)).hasMessageContaining("Not related");
         assertThatThrownBy(() -> service.read(source.id().toString(), sourceTurn.id(), "same")).hasMessageContaining("Not related");
     }
@@ -318,7 +318,7 @@ class TestRelatedWorkspaceWork
                 .isInstanceOf(AgentConflictException.class);
         assertThatThrownBy(() -> service.read(TaskId.random().toString(), sourceTurn.id(), "missing"))
                 .isInstanceOf(AgentConflictException.class);
-        when(relationships.requireRelated("repository", "iceberg")).thenThrow(new IllegalArgumentException("Not related"));
+        when(relationships.requireRelated("repository", "warehouse")).thenThrow(new IllegalArgumentException("Not related"));
         assertThatThrownBy(() -> service.start(source.id().toString(), sourceTurn.id(), request("new", oldCommit)))
                 .hasMessageContaining("Not related");
     }
@@ -327,11 +327,11 @@ class TestRelatedWorkspaceWork
     void viewsNameTheDirectionAndEachSideStoredPullRequest()
     {
         var service = service();
-        var request = new RelatedWorkspaceWork.Request("fix", "iceberg", RelatedWorkspaceWork.Purpose.FIX, "Add the connector test", Optional.empty(), Optional.empty());
+        var request = new RelatedWorkspaceWork.Request("fix", "warehouse", RelatedWorkspaceWork.Purpose.FIX, "Add the connector test", Optional.empty(), Optional.empty());
         AgentTask target = taskData.get(TaskId.valueOf(service.start(source.id().toString(), sourceTurn.id(), request).targetTaskId()));
         when(ownership.linkedPullRequest(source)).thenReturn(Optional.of(row("upstream/repository", 912, false)));
-        when(ownership.linkedPullRequest(target)).thenReturn(Optional.of(row("apache/iceberg", 48210, true)));
-        when(pullRequests.findPullRequestDetail("apache/iceberg", 48210)).thenReturn(Optional.of(detail("Follow-up to #47755.",
+        when(ownership.linkedPullRequest(target)).thenReturn(Optional.of(row("other/project", 210, true)));
+        when(pullRequests.findPullRequestDetail("other/project", 210)).thenReturn(Optional.of(detail("Follow-up to #47755.",
                 ImmutableList.of("successful", "failing", "pending", "skipped", "cancelled", "neutral"))));
         when(pullRequests.findPullRequestDetail("upstream/repository", 912)).thenReturn(Optional.of(detail(" ", ImmutableList.of())));
 
@@ -343,9 +343,9 @@ class TestRelatedWorkspaceWork
         assertThat(view.direction()).contains("DEPENDENCY");
         assertThat(view.sourcePullRequest()).contains(new RelatedWorkspaceWork.LinkedPullRequest(912, "Pull request 912", "open", false,
                 Optional.of(new RelatedWorkspaceWork.Checks(0, 0, 0, 0)), Optional.empty()));
-        assertThat(view.pullRequest()).contains(new RelatedWorkspaceWork.LinkedPullRequest(48210, "Pull request 48210", "open", true,
+        assertThat(view.pullRequest()).contains(new RelatedWorkspaceWork.LinkedPullRequest(210, "Pull request 210", "open", true,
                 Optional.of(new RelatedWorkspaceWork.Checks(1, 1, 1, 3)), Optional.of("Follow-up to #47755.")));
-        when(pullRequests.findPullRequestDetail("apache/iceberg", 48210)).thenReturn(Optional.empty());
+        when(pullRequests.findPullRequestDetail("other/project", 210)).thenReturn(Optional.empty());
         assertThat(service.list("repository").getFirst().pullRequest().orElseThrow().checks()).isEmpty();
         when(relationships.related("repository")).thenReturn(ImmutableList.of());
         assertThat(service.list("repository").getFirst().direction()).isEmpty();
@@ -387,7 +387,7 @@ class TestRelatedWorkspaceWork
         var resolver = new RelatedWorkspaceBridgeResolverImpl(provider, turns, new ObjectMapper().findAndRegisterModules(), chainProvider);
         var bridge = resolver.resolve(source.id().toString()).orElseThrow();
         assertThat(bridge.call().apply("""
-                {"action":"START","operationKey":"bridge","workspaceId":"iceberg","purpose":"INVESTIGATE",
+                {"action":"START","operationKey":"bridge","workspaceId":"warehouse","purpose":"INVESTIGATE",
                  "question":"Check API behavior","commit":"%s","revision":"v1"}
                 """.formatted(oldCommit))).contains("RUNNING", oldCommit);
         assertThatThrownBy(() -> bridge.call().apply("{\"action\":\"READ\",\"operationKey\":\"bridge\",\"workspaceId\":\"other\"}"))
@@ -457,7 +457,7 @@ class TestRelatedWorkspaceWork
     {
         taskData.put(source.id(), task(source.id(), "repository", new AgentTaskDefaults(Optional.empty(), Optional.empty(), AgentPermissionPolicy.AUTO)
                 .withDevelopmentAutomation(new DevelopmentAutomation(true, AutomationLevel.DRAFT_PR, Optional.empty()))));
-        var request = new RelatedWorkspaceWork.Request("fix", "iceberg", RelatedWorkspaceWork.Purpose.FIX, "Fix this upstream issue", Optional.empty(), Optional.empty());
+        var request = new RelatedWorkspaceWork.Request("fix", "warehouse", RelatedWorkspaceWork.Purpose.FIX, "Fix this upstream issue", Optional.empty(), Optional.empty());
         var view = service().start(source.id().toString(), sourceTurn.id(), request);
         assertThat(view.state()).isEqualTo("RUNNING");
         var created = ArgumentCaptor.forClass(CreateInteractiveAgentTaskCommand.class);
@@ -471,7 +471,7 @@ class TestRelatedWorkspaceWork
     @SuppressWarnings("unchecked")
     void splitsAFixIntoItsOwnTaskInTheSourceWorkspaceWhenNoWorkspaceIsNamed()
     {
-        source = task(source.id(), "iceberg", source.defaults());
+        source = task(source.id(), "warehouse", source.defaults());
         taskData.put(source.id(), source);
         var service = service();
         ObjectProvider<RelatedWorkspaceWork> provider = mock(ObjectProvider.class);
@@ -484,12 +484,12 @@ class TestRelatedWorkspaceWork
                 """)).contains("RUNNING");
 
         var view = service.read(source.id().toString(), sourceTurn.id(), "split");
-        assertThat(view.targetWorkspaceId()).isEqualTo("iceberg");
-        assertThat(view.repository()).isEqualTo("apache/iceberg");
+        assertThat(view.targetWorkspaceId()).isEqualTo("warehouse");
+        assertThat(view.repository()).isEqualTo("other/project");
         assertThat(view.kind()).isEqualTo("SAME");
         assertThat(view.direction()).isEmpty();
         AgentTask target = taskData.get(TaskId.valueOf(view.targetTaskId()));
-        assertThat(target.workspaceId()).contains("iceberg");
+        assertThat(target.workspaceId()).contains("warehouse");
         assertThat(target.worktree()).isNotEqualTo(source.worktree());
         verify(relationships, never()).requireRelated(anyString(), anyString());
         assertThatThrownBy(() -> bridge.call().apply("""
@@ -523,7 +523,7 @@ class TestRelatedWorkspaceWork
 
     private RelatedWorkspaceWork.Request request(String key, String commit)
     {
-        return new RelatedWorkspaceWork.Request(key, "iceberg", RelatedWorkspaceWork.Purpose.INVESTIGATE, "Check API behavior", Optional.of(commit), Optional.of("v1"));
+        return new RelatedWorkspaceWork.Request(key, "warehouse", RelatedWorkspaceWork.Purpose.INVESTIGATE, "Check API behavior", Optional.of(commit), Optional.of("v1"));
     }
 
     private AgentTask task(TaskId id, String workspaceId, AgentTaskDefaults defaults)

@@ -24,7 +24,7 @@ class TestAreaKeys
     void aTopFolderOfFiveOrMoreSiblingModulesHoldsTheAreas()
     {
         AreaKeys keys = AreaKeys.of(ImmutableList.of("plugin/storage/src/Cache.java", "plugin/catalog/src/Views.java", "plugin/metastore/Client.java",
-                "plugin/hive/Reader.java", "plugin/kafka/Topic.java", "core/planner/src/Planner.java", "core/main/src/Main.java", "README.md"));
+                "plugin/files/Reader.java", "plugin/journal/Topic.java", "core/planner/src/Planner.java", "core/main/src/Main.java", "README.md"));
 
         assertThat(keys.areas(ImmutableList.of("core/planner/src/Planner.java", "plugin/storage/src/Cache.java", "plugin/storage/src/Evict.java", "README.md",
                 "plugin/Readme.md")))
@@ -34,12 +34,12 @@ class TestAreaKeys
     @Test
     void aLabelPlacesAnItemOnlyWhenItNamesExactlyOneFolderThePathsShow()
     {
-        ImmutableList<String> folders = ImmutableList.of("plugin/connector-orc", "plugin/connector-parquet", "lib/connector-parquet", "docs");
+        ImmutableList<String> folders = ImmutableList.of("plugin/connector-csv", "plugin/connector-json", "lib/connector-json", "docs");
 
-        // Labels for a review state or a signed agreement name no folder; "parquet" could be either of two.
-        assertThat(AreaKeys.labelled(ImmutableList.of("stale", "ORC", "cla-signed", "parquet", "docs"), folders)).containsExactly("plugin/connector-orc", "docs");
-        assertThat(AreaKeys.labelled(ImmutableList.of("delta lake"), ImmutableList.of("plugin/connector-delta-lake"))).containsExactly("plugin/connector-delta-lake");
-        assertThat(AreaKeys.labelled(ImmutableList.of("orc"), ImmutableList.of())).isEmpty();
+        // Labels for a review state or a signed agreement name no folder; "json" could be either of two.
+        assertThat(AreaKeys.labelled(ImmutableList.of("stale", "CSV", "cla-signed", "json", "docs"), folders)).containsExactly("plugin/connector-csv", "docs");
+        assertThat(AreaKeys.labelled(ImmutableList.of("object store"), ImmutableList.of("plugin/connector-object-store"))).containsExactly("plugin/connector-object-store");
+        assertThat(AreaKeys.labelled(ImmutableList.of("csv"), ImmutableList.of())).isEmpty();
     }
 
     @Test

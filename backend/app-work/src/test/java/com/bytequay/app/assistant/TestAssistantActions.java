@@ -172,7 +172,7 @@ class TestAssistantActions
     private final ObjectMapper mapper = AgendaFixtures.mapper();
     private final AtomicReference<AssistantPermissions> allowed = new AtomicReference<>(new AssistantPermissions(true, true, true, true, true, true));
     private final List<AssistantItem> receipts = new ArrayList<>();
-    private final AgentTask task = task("Retry Iceberg commit on conflict");
+    private final AgentTask task = task("Retry Warehouse commit on conflict");
     private final Workspace repository = new Workspace("ws1", "Repository", 1, RepoRef.of("owner", "repository"), Optional.empty(), Optional.empty(), 1,
             RepoRef.of("owner", "repository"),
             Workspace.Topology.DIRECT, "master", "https://github.com/owner/repository.git", Optional.empty(), Optional.empty(), "/managed/repository", Optional.empty(),
@@ -224,7 +224,7 @@ class TestAssistantActions
         AssistantItem message = message("Allow it, please", ImmutableList.of(CARD));
 
         assertThat(act(message, "{\"op\":\"answer_approval\",\"approval\":\"" + CARD + "\",\"decision\":\"allow_once\",\"words\":\"allow  IT\"}"))
-                .isEqualTo("{\"outcome\":\"done\",\"message\":\"Allowed once · Retry Iceberg commit on conflict\"}");
+                .isEqualTo("{\"outcome\":\"done\",\"message\":\"Allowed once · Retry Warehouse commit on conflict\"}");
 
         ArgumentCaptor<ResolveApprovalCommand> resolved = ArgumentCaptor.forClass(ResolveApprovalCommand.class);
         verify(approvalService).resolve(resolved.capture());
@@ -356,7 +356,7 @@ class TestAssistantActions
         card(ProviderApprovalRequest.Kind.TOOL, ImmutableList.of("AskUserQuestion"), QUESTION_INPUT, false);
         act(message("put it in the hidden column", ImmutableList.of(CARD)),
                 "{\"op\":\"answer_question\",\"approval\":\"" + CARD + "\",\"answers\":{\"Where should the snapshot id appear?\":\"hidden COLUMN\"},\"words\":\"hidden column\"}");
-        assertThat(receipts.getLast().text()).isEqualTo("Answered · Retry Iceberg commit on conflict");
+        assertThat(receipts.getLast().text()).isEqualTo("Answered · Retry Warehouse commit on conflict");
         assertThat(receipts.getLast().receipt().orElseThrow().detail()).contains("Where should the snapshot id appear? → Hidden column");
         assertThat(receipts.getLast().receipt().orElseThrow().words()).contains("hidden column");
         verify(approvalService).resolve(new ResolveApprovalCommand(APPROVAL, ApprovalDecision.Decision.ALLOW, false,
@@ -393,7 +393,7 @@ class TestAssistantActions
         act(message("don’t allow it", ImmutableList.of(CARD)), "{\"op\":\"answer_approval\",\"approval\":\"" + CARD + "\",\"decision\":\"allow_once\",\"words\":\"allow it\"}");
         assertRefused("Your message says not to do that", Optional.empty());
         act(message("deny it", ImmutableList.of(CARD)), "{\"op\":\"answer_approval\",\"approval\":\"" + CARD + "\",\"decision\":\"deny\",\"words\":\"deny it\"}");
-        assertThat(receipts.getLast().text()).isEqualTo("Denied · Retry Iceberg commit on conflict");
+        assertThat(receipts.getLast().text()).isEqualTo("Denied · Retry Warehouse commit on conflict");
 
         card(ProviderApprovalRequest.Kind.TOOL, ImmutableList.of("AskUserQuestion"), QUESTION_INPUT, false);
         act(message("not the metadata table, use the hidden column", ImmutableList.of(CARD)),
@@ -408,19 +408,19 @@ class TestAssistantActions
     {
         String pr = "pr:owner/repository#31402";
         AgendaTarget opens = AgendaTarget.pull(5, "owner/repository", 31402, Optional.of("ws1"));
-        when(pulls.close(eq(pr), any())).thenReturn(new AssistantWork.Done("Closed “Retry Iceberg commit”", Optional.of("owner/repository#31402"), Optional.of(opens),
+        when(pulls.close(eq(pr), any())).thenReturn(new AssistantWork.Done("Closed “Retry Warehouse commit”", Optional.of("owner/repository#31402"), Optional.of(opens),
                 "owner/repository#31402"));
         AssistantItem message = message("close #31402, it's superseded", ImmutableList.of(), Optional.of(pr));
 
         assertThat(act(message, "{\"op\":\"close_pull_request\",\"pr\":\"" + pr + "\",\"words\":\"close #31402\"}"))
-                .isEqualTo("{\"outcome\":\"done\",\"message\":\"Closed “Retry Iceberg commit”\"}");
+                .isEqualTo("{\"outcome\":\"done\",\"message\":\"Closed “Retry Warehouse commit”\"}");
         assertThat(receipts.getLast().receipt().orElseThrow()).isEqualTo(new AssistantReceipt(AssistantReceipt.Operation.CLOSE_PULL_REQUEST, DONE,
                 Optional.of("owner/repository#31402"), Optional.of(opens), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of("close #31402")));
 
-        when(pulls.comment(pr, "Superseded by #31500")).thenReturn(new AssistantWork.Done("Commented on “Retry Iceberg commit”", Optional.empty(), Optional.of(opens), "x"));
+        when(pulls.comment(pr, "Superseded by #31500")).thenReturn(new AssistantWork.Done("Commented on “Retry Warehouse commit”", Optional.empty(), Optional.of(opens), "x"));
         AssistantItem comment = message("comment on #31402: Superseded by #31500", ImmutableList.of(), Optional.of(pr));
         act(comment, "{\"op\":\"comment\",\"pr\":\"" + pr + "\",\"body\":\"Superseded by #31500\",\"words\":\"comment on #31402\"}");
-        assertThat(receipts.getLast().text()).isEqualTo("Commented on “Retry Iceberg commit”");
+        assertThat(receipts.getLast().text()).isEqualTo("Commented on “Retry Warehouse commit”");
         verify(pulls).comment(pr, "Superseded by #31500");
     }
 
@@ -639,7 +639,7 @@ class TestAssistantActions
         AgendaTarget opens = AgendaTarget.of(AgendaTarget.Kind.TASK, "ws1", task.id().toString());
         Map<String, ServedRef> served = ImmutableMap.of("task:" + task.id(), new ServedRef("tasks", Optional.of(opens)));
         act(message, served, "{\"op\":\"reply_to_task\",\"task\":\"task:" + task.id() + "\",\"words\":\"use the hidden column\"}");
-        assertThat(receipts.getLast().text()).isEqualTo("Sent your words to Retry Iceberg commit on conflict");
+        assertThat(receipts.getLast().text()).isEqualTo("Sent your words to Retry Warehouse commit on conflict");
         ArgumentCaptor<StartAgentTurnCommand> sent = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
         verify(turns).start(sent.capture());
         assertThat(sent.getValue().message()).isEqualTo("use the hidden column");
@@ -651,7 +651,7 @@ class TestAssistantActions
         when(turns.enqueue(any())).thenAnswer(call -> QueuedAgentInput.queued(QueuedInputId.random(), task.id(), 1, call.<QueueAgentInputCommand>getArgument(0).idempotencyKey(),
                 new BlobRef("reply.txt", "text/plain", 16), call.<QueueAgentInputCommand>getArgument(0).message(), settled, NOW));
         act(message("and also keep the old key", ImmutableList.of()), served, "{\"op\":\"reply_to_task\",\"task\":\"task:" + task.id() + "\",\"words\":\"keep the old key\"}");
-        assertThat(receipts.getLast().text()).isEqualTo("Queued your words for Retry Iceberg commit on conflict");
+        assertThat(receipts.getLast().text()).isEqualTo("Queued your words for Retry Warehouse commit on conflict");
         assertThat(receipts.getLast().receipt().orElseThrow().detail()).contains("After its current turn");
         assertThat(receipts.getLast().receipt().orElseThrow().target()).contains(opens);
         ArgumentCaptor<QueueAgentInputCommand> queued = ArgumentCaptor.forClass(QueueAgentInputCommand.class);
@@ -672,7 +672,7 @@ class TestAssistantActions
         doReturn(Optional.empty()).when(turns).findTurnByIdempotencyKey(any(), any());
         AssistantItem sent = actions.reply("c1", task.id(), "also update the README", "k1");
 
-        assertThat(sent.text()).isEqualTo("Sent your words to Retry Iceberg commit on conflict");
+        assertThat(sent.text()).isEqualTo("Sent your words to Retry Warehouse commit on conflict");
         assertThat(sent.key()).contains("k1");
         AssistantReceipt receipt = sent.receipt().orElseThrow();
         assertThat(receipt.operation()).isEqualTo(AssistantReceipt.Operation.REPLY_TO_TASK);
@@ -892,7 +892,7 @@ class TestAssistantActions
         verify(turns).start(turn.capture());
         assertThat(turn.getValue().taskId()).isEqualTo(task.id());
         assertThat(turn.getValue().message()).isEqualTo("rebase it");
-        assertThat(receipts.getLast().text()).isEqualTo("Sent your words to “Retry Iceberg commit on conflict”");
+        assertThat(receipts.getLast().text()).isEqualTo("Sent your words to “Retry Warehouse commit on conflict”");
     }
 
     @Test
@@ -1007,17 +1007,17 @@ class TestAssistantActions
     {
         Map<String, ServedRef> served = ImmutableMap.of("epic:LOCAL:w1", SERVED, "work:w22", SERVED, "issue:owner/repository#77", SERVED);
         when(rows.epicWorkspace("LOCAL:w1")).thenReturn(Optional.of(repository));
-        named("epic:LOCAL:w1", "Iceberg write path", AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "w1"));
+        named("epic:LOCAL:w1", "Warehouse write path", AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "w1"));
         when(workItemService.joinLocalEpic("ws1", "LOCAL:w1", "w22")).thenReturn(new WorkItemService.EpicJoin(view("w22", "Add a snapshot id column"), Optional.empty()));
         when(workItemService.joinEpic("ws1", "LOCAL:w1", GoalItemKind.ISSUE, "owner/repository#77"))
                 .thenReturn(new WorkItemService.EpicJoin(view("w30", "Snapshot ids in $snapshots"), Optional.of("JIRA:cloud:10040")));
 
         act(message("put the column one in the write path epic", ImmutableList.of()), served,
                 "{\"op\":\"add_to_epic\",\"epic\":\"epic:LOCAL:w1\",\"item\":\"work:w22\",\"words\":\"put the column one in the write path epic\"}");
-        assertThat(receipts.getLast().text()).isEqualTo("Added “Add a snapshot id column” to Iceberg write path");
+        assertThat(receipts.getLast().text()).isEqualTo("Added “Add a snapshot id column” to Warehouse write path");
         assertThat(receipts.getLast().receipt().orElseThrow().target()).contains(AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "w22"));
         act(message("and #77 too", ImmutableList.of()), served, "{\"op\":\"add_to_epic\",\"epic\":\"epic:LOCAL:w1\",\"item\":\"issue:owner/repository#77\",\"words\":\"#77 too\"}");
-        assertThat(receipts.getLast().text()).isEqualTo("Added “Snapshot ids in $snapshots” to Iceberg write path");
+        assertThat(receipts.getLast().text()).isEqualTo("Added “Snapshot ids in $snapshots” to Warehouse write path");
         assertThat(receipts.getLast().receipt().orElseThrow().detail()).contains("Moved from another Epic");
 
         act(message("add #9 to it", ImmutableList.of()), ImmutableMap.of("issue:owner/repository#9", SERVED),
@@ -1034,7 +1034,7 @@ class TestAssistantActions
     {
         Map<String, ServedRef> served = ImmutableMap.of("epic:LOCAL:w1", SERVED, "ws:ws1", SERVED);
         when(rows.epicWorkspace("LOCAL:w1")).thenReturn(Optional.of(repository));
-        named("epic:LOCAL:w1", "Iceberg write path", AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "w1"));
+        named("epic:LOCAL:w1", "Warehouse write path", AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "w1"));
         AssistantItem message = message("add work to the write path epic: retry the commit on conflict", ImmutableList.of());
         String create = "{\"op\":\"create_work_item\",\"epic\":\"epic:LOCAL:w1\",\"words\":\"retry the commit on conflict\"}";
         when(workItemService.createInEpic(eq("ws1"), anyString(), eq("LOCAL:w1"), eq("retry the commit on conflict"), eq(WorkItem.Kind.DEVELOP), eq(""),
@@ -1050,7 +1050,7 @@ class TestAssistantActions
                 eq(WorkItem.CompletionRule.MERGED_DELIVERY));
         assertThat(ids.getAllValues()).containsOnly(ids.getValue());
         assertThat(receipts.getLast().text()).isEqualTo("Created “retry the commit on conflict”");
-        assertThat(receipts.getLast().receipt().orElseThrow().detail()).contains("owner/repository · Iceberg write path");
+        assertThat(receipts.getLast().receipt().orElseThrow().detail()).contains("owner/repository · Warehouse write path");
         assertThat(receipts.getLast().receipt().orElseThrow().target()).contains(AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", ids.getValue()));
 
         when(workItemService.create(eq("ws1"), anyString(), eq("flaky snapshot test"), eq(WorkItem.Kind.DEVELOP), eq(""),
@@ -1069,24 +1069,24 @@ class TestAssistantActions
         String taskRef = "task:" + task.id();
         Map<String, ServedRef> served = ImmutableMap.of("pr:owner/repository#31402", SERVED, taskRef, SERVED);
         AgendaTarget pull = AgendaTarget.pull(1, "owner/repository", 31402, Optional.of("ws1"));
-        named("pr:owner/repository#31402", "Add Iceberg metadata cache", pull);
+        named("pr:owner/repository#31402", "Add Warehouse metadata cache", pull);
         when(rows.attentionKey("pr:owner/repository#31402")).thenReturn(Optional.of("pr:7"));
         act(message("clear the metadata cache PR", ImmutableList.of()), served,
                 "{\"op\":\"acknowledge\",\"item\":\"pr:owner/repository#31402\",\"words\":\"clear the metadata cache PR\"}");
         // The list's own key, so the row that goes is the one the user meant.
         verify(attentionMarks).acknowledge("pr:7");
         AssistantReceipt acknowledged = receipts.getLast().receipt().orElseThrow();
-        assertThat(receipts.getLast().text()).isEqualTo("Acknowledged “Add Iceberg metadata cache”");
+        assertThat(receipts.getLast().text()).isEqualTo("Acknowledged “Add Warehouse metadata cache”");
         assertThat(acknowledged.operation()).isEqualTo(AssistantReceipt.Operation.ACKNOWLEDGE);
         assertThat(acknowledged.detail()).contains("Back when something new happens");
         assertThat(acknowledged.target()).contains(pull);
 
-        named(taskRef, "Retry Iceberg commit on conflict", AgendaTarget.of(AgendaTarget.Kind.TASK, "ws1", task.id().toString()));
+        named(taskRef, "Retry Warehouse commit on conflict", AgendaTarget.of(AgendaTarget.Kind.TASK, "ws1", task.id().toString()));
         when(rows.attentionKey(taskRef)).thenReturn(Optional.of(taskRef));
         act(message("snooze the retry task until tomorrow", ImmutableList.of()), served,
                 "{\"op\":\"snooze\",\"item\":\"" + taskRef + "\",\"until\":\"tomorrow\",\"words\":\"snooze the retry task until tomorrow\"}");
         verify(attentionMarks).snooze(taskRef, AttentionMarkService.Snooze.TOMORROW);
-        assertThat(receipts.getLast().text()).isEqualTo("Snoozed “Retry Iceberg commit on conflict” until tomorrow at 9:00");
+        assertThat(receipts.getLast().text()).isEqualTo("Snoozed “Retry Warehouse commit on conflict” until tomorrow at 9:00");
         assertThat(receipts).extracting(receipt -> receipt.receipt().orElseThrow().outcome()).containsOnly(DONE);
 
         // Only what the user could see, of a kind the list shows, for one of its snooze choices.
@@ -1120,15 +1120,15 @@ class TestAssistantActions
         AssistantDraft draft = new AssistantDraft("ws1", "owner/repository", "Track the snapshot work.", "w9");
         assertThatThrownBy(() -> work.drafted(draft, CONVERSATION, NOW)).isInstanceOf(IllegalArgumentException.class).hasMessage("That draft was not created yet");
 
-        WorkItem published = new WorkItem("w9", "ws1", "Iceberg snapshot ids", WorkItem.Kind.DEVELOP, "Track the snapshot work.",
+        WorkItem published = new WorkItem("w9", "ws1", "Warehouse snapshot ids", WorkItem.Kind.DEVELOP, "Track the snapshot work.",
                 WorkItem.CompletionRule.MERGED_DELIVERY, WorkItem.State.PLANNED, 2, ImmutableList.of(new WorkItemLink("ISSUE:github.com:901",
-                        new GoalItem(GoalItemKind.ISSUE, "owner/repository#123", "#123", "Iceberg snapshot ids", NOW), Optional.empty(), Optional.empty())),
+                        new GoalItem(GoalItemKind.ISSUE, "owner/repository#123", "#123", "Warehouse snapshot ids", NOW), Optional.empty(), Optional.empty())),
                 ImmutableList.of(), NOW, NOW, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of());
         when(workItems.find("w9")).thenReturn(Optional.of(published));
         AssistantItem receipt = work.drafted(draft, CONVERSATION, NOW);
 
         // The user may have edited the title before the click: the receipt names the work as created.
-        assertThat(receipt.text()).isEqualTo("Created “Iceberg snapshot ids” as an Epic");
+        assertThat(receipt.text()).isEqualTo("Created “Warehouse snapshot ids” as an Epic");
         assertThat(receipt.receipt().orElseThrow().operation()).isEqualTo(AssistantReceipt.Operation.CREATE_EPIC);
         assertThat(receipt.receipt().orElseThrow().detail()).contains("owner/repository#123");
         assertThat(receipt.receipt().orElseThrow().target()).contains(AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "w9"));
@@ -1142,7 +1142,7 @@ class TestAssistantActions
                 new ApprovalDecision(APPROVAL, ApprovalDecision.Decision.ALLOW, true, ImmutableMap.of(), NOW, false),
                 AgentEventPayload.ApprovalOutcome.ALLOWED)));
         AssistantItem receipt = actions.buttonReceipt(APPROVAL, CONVERSATION);
-        assertThat(receipt.text()).isEqualTo("Allowed for this task · Retry Iceberg commit on conflict");
+        assertThat(receipt.text()).isEqualTo("Allowed for this task · Retry Warehouse commit on conflict");
         assertThat(receipt.receipt().orElseThrow().target()).contains(AgendaTarget.of(AgendaTarget.Kind.TASK, "ws1", task.id().toString()));
         assertThat(store.actions(receipt.id())).isEmpty();
     }

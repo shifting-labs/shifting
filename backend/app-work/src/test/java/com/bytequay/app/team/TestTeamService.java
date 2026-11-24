@@ -67,14 +67,14 @@ class TestTeamService
     @Test
     void persistsNormalizedPrivateCirclesAndMemberIdentity()
     {
-        TeamCircle circle = service.create(1, " OSS friends ", "", Avatar.DEFAULT, ImmutableList.of(" Apache/Repository ", "apache/repository"), ImmutableList.of())
+        TeamCircle circle = service.create(1, " OSS friends ", "", Avatar.DEFAULT, ImmutableList.of(" Upstream/Repository ", "upstream/repository"), ImmutableList.of())
                 .circles().getFirst();
         person("old-name", 42, "old-name");
         assertThat(service.addMember(1, circle.id(), new TeamMemberInput(42, "OLD-NAME")).circles().getFirst().members()).extracting(TeamMember::remoteId).containsExactly(42L);
         person("new-name", 42, "new-name");
         TeamDirectory saved = service.addMember(1, circle.id(), new TeamMemberInput(42, "new-name"));
         assertThat(saved.circles().getFirst().name()).isEqualTo("OSS friends");
-        assertThat(saved.circles().getFirst().repositories()).containsExactly("apache/repository");
+        assertThat(saved.circles().getFirst().repositories()).containsExactly("upstream/repository");
         assertThat(saved.circles().getFirst().members()).extracting(TeamMember::login).containsExactly("new-name");
         assertThat(saved.accountId()).isEqualTo(1);
         assertThat(saved.server()).isEqualTo(GITHUB_COM);

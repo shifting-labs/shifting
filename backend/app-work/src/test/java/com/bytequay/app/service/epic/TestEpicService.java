@@ -219,10 +219,10 @@ class TestEpicService
         when(workspace.issueHost()).thenReturn("github.com");
         when(workspace.monitoredRepositoryId()).thenReturn(5L);
         when(workspaces.findById("workspace")).thenReturn(Optional.of(workspace));
-        when(issues.find(any(), any(), eq(7))).thenReturn(Optional.of(new RepositoryIssue(1, 7, "Iceberg REST catalog", "Cache table metadata", "author", "",
+        when(issues.find(any(), any(), eq(7))).thenReturn(Optional.of(new RepositoryIssue(1, 7, "Warehouse REST catalog", "Cache table metadata", "author", "",
                 "https://github.com/org/repo/issues/7", ImmutableList.of(), ImmutableList.of(), 0, NOW, NOW)));
         service.propose("workspace", EPIC, Optional.empty());
-        verify(breakdowns).start("workspace", EPIC, new EpicBreakdowns.Source("#7", "Iceberg REST catalog", "Cache table metadata"));
+        verify(breakdowns).start("workspace", EPIC, new EpicBreakdowns.Source("#7", "Warehouse REST catalog", "Cache table metadata"));
 
         EpicProposal metrics = new EpicProposal("proposal-1", "Expose cache metrics", "Hits and misses are reported", "Report cache hits and misses per catalog.",
                 Optional.empty(), Optional.of("The Epic asks for cache visibility."), Optional.empty());
@@ -270,7 +270,7 @@ class TestEpicService
         service.setLocalEpic("workspace", item.id(), true);
         assertThat(records.find(epicId)).contains(Epic.of(epicId, "workspace"));
 
-        Epic planned = records.find(epicId).orElseThrow().withProposals(ImmutableList.of(new EpicProposal("proposal-1", "Parse Hive fields", "Fields parse",
+        Epic planned = records.find(epicId).orElseThrow().withProposals(ImmutableList.of(new EpicProposal("proposal-1", "Parse nested fields", "Fields parse",
                 "Cover slash characters", Optional.empty(), Optional.empty(), Optional.empty())));
         records.save(planned);
         service.setLocalEpic("workspace", item.id(), true);
@@ -298,8 +298,8 @@ class TestEpicService
         WorkItem item = localItem(Optional.empty());
         when(work.requireItem("workspace", item.id())).thenReturn(item);
         String epicId = EpicSources.localEpicId(item.id());
-        service.createLocalEpic("workspace", item.id(), "Cache metadata", " Cache per catalog. ", " Hive keeps its own cache. ");
-        verify(work).create("workspace", item.id(), "Cache metadata", WorkItem.Kind.DEVELOP, "Cache per catalog.\n\n### Context\n\nHive keeps its own cache.",
+        service.createLocalEpic("workspace", item.id(), "Cache metadata", " Cache per catalog. ", " The metastore keeps its own cache. ");
+        verify(work).create("workspace", item.id(), "Cache metadata", WorkItem.Kind.DEVELOP, "Cache per catalog.\n\n### Context\n\nThe metastore keeps its own cache.",
                 WorkItem.CompletionRule.MERGED_DELIVERY);
         assertThat(records.find(epicId)).contains(Epic.of(epicId, "workspace"));
 
@@ -328,7 +328,7 @@ class TestEpicService
 
     private static WorkItem localItem(Optional<String> epicId)
     {
-        return new WorkItem("work-1", "workspace", "Hive field names", WorkItem.Kind.DEVELOP, "Read fields containing slash characters",
+        return new WorkItem("work-1", "workspace", "Nested field names", WorkItem.Kind.DEVELOP, "Read fields containing slash characters",
                 WorkItem.CompletionRule.MERGED_DELIVERY, WorkItem.State.PLANNED, 0, ImmutableList.of(), ImmutableList.of(), NOW, NOW,
                 WorkItem.Priority.NORMAL, ImmutableList.of(), epicId, 0, ImmutableList.of());
     }

@@ -59,7 +59,7 @@ class TestEpicBreakdowns
 {
     private static final String EPIC = "ISSUE:github.com:1";
     private static final AgentLaneId LANE = new AgentLaneId("codex");
-    private static final EpicBreakdowns.Source SOURCE = new EpicBreakdowns.Source("#1", "Iceberg REST catalog: cache metadata", "Cache table metadata per catalog.");
+    private static final EpicBreakdowns.Source SOURCE = new EpicBreakdowns.Source("#1", "Warehouse REST catalog: cache metadata", "Cache table metadata per catalog.");
 
     private final InMemoryEpicStore epics = new InMemoryEpicStore();
     private final EpicSources sources = mock(EpicSources.class);

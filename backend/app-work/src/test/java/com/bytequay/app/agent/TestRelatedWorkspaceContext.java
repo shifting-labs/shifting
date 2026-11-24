@@ -74,23 +74,23 @@ class TestRelatedWorkspaceContext
         command(git, "update-ref", "refs/remotes/origin/main", next);
         var relationships = mock(WorkspaceRelationships.class);
         var repositories = mock(WorkspaceRepositoryService.class);
-        Workspace workspace = new Workspace("iceberg", "Iceberg", 2, RepoRef.of("apache", "iceberg"), Optional.empty(), Optional.empty(),
-                2, RepoRef.of("apache", "iceberg"), Workspace.Topology.DIRECT, "main", "https://github.com/apache/iceberg.git",
-                Optional.empty(), Optional.empty(), "/managed/iceberg", Optional.empty(), Optional.empty(), 0, Instant.EPOCH, Instant.EPOCH, HostingServer.GITHUB_COM);
+        Workspace workspace = new Workspace("warehouse", "Warehouse", 2, RepoRef.of("upstream", "repository"), Optional.empty(), Optional.empty(),
+                2, RepoRef.of("upstream", "repository"), Workspace.Topology.DIRECT, "main", "https://github.com/upstream/repository.git",
+                Optional.empty(), Optional.empty(), "/managed/warehouse", Optional.empty(), Optional.empty(), 0, Instant.EPOCH, Instant.EPOCH, HostingServer.GITHUB_COM);
         when(relationships.related("repository")).thenReturn(ImmutableList.of(
-                new WorkspaceRelationships.Related("iceberg", WorkspaceRelationships.Position.DEPENDENCY, "Version in pom.xml")));
-        when(relationships.requireReadable("repository", "iceberg")).thenReturn(workspace);
-        when(repositories.requireLocalRepository("iceberg")).thenReturn(new WorkspaceRepositoryContext("iceberg", repository, 2,
-                RepoRef.of("apache", "iceberg"), OptionalLong.empty(), RepoRef.of("apache", "iceberg"), "origin", "origin", "main", ImmutableList.of()));
+                new WorkspaceRelationships.Related("warehouse", WorkspaceRelationships.Position.DEPENDENCY, "Version in pom.xml")));
+        when(relationships.requireReadable("repository", "warehouse")).thenReturn(workspace);
+        when(repositories.requireLocalRepository("warehouse")).thenReturn(new WorkspaceRepositoryContext("warehouse", repository, 2,
+                RepoRef.of("upstream", "repository"), OptionalLong.empty(), RepoRef.of("upstream", "repository"), "origin", "origin", "main", ImmutableList.of()));
         var reviews = mock(AgentReviewStore.class);
         var context = new RelatedWorkspaceContext(relationships, repositories, reviews, git, new ObjectMapper());
-        AgentTask task = created(TaskId.random(), Optional.of("repository"), true, "Upgrade Iceberg", new AgentLaneId("codex"),
+        AgentTask task = created(TaskId.random(), Optional.of("repository"), true, "Upgrade Warehouse", new AgentLaneId("codex"),
                 new RepositoryIdentity("owner", "repository"), repository,
                 new AgentTaskDefaults(Optional.empty(), Optional.empty(), AgentPermissionPolicy.AUTO, Optional.empty(), Optional.empty()), Instant.EPOCH);
         AgentTurn turn = AgentTurn.accepted(TurnId.random(), task.id(), "user", new AgentTurnSettings(Optional.empty(), Optional.empty(),
                 AgentPermissionPolicy.AUTO, Duration.ofHours(1), ImmutableList.of(), Optional.empty(), Optional.empty()), Instant.EPOCH);
         String input = context.append(task, turn, "Investigate the upgrade");
-        assertThat(input).startsWith("Investigate the upgrade").contains(repository.toString(), next, "Version in pom.xml", "apache/iceberg", "DEPENDENCY")
+        assertThat(input).startsWith("Investigate the upgrade").contains(repository.toString(), next, "Version in pom.xml", "upstream/repository", "DEPENDENCY")
                 .doesNotContain("SEARCH/READ");
         assertThat(context.instructions(task)).contains("NOT the version this project uses", "unknown mappings", "SEARCH/READ", "Memory is current advice", "verify its sources");
         // A generated follow-up continues the turn that already listed the links.
@@ -108,7 +108,7 @@ class TestRelatedWorkspaceContext
         command(git, "update-ref", "refs/remotes/origin/main", next);
         when(relationships.related("repository")).thenReturn(ImmutableList.of());
         when(relationships.unrelatedWatched("repository")).thenReturn(ImmutableList.of(workspace));
-        assertThat(context.append(task, turn, "Read another watched project")).contains("\"position\":\"WATCHED\"", next, "apache/iceberg")
+        assertThat(context.append(task, turn, "Read another watched project")).contains("\"position\":\"WATCHED\"", next, "upstream/repository")
                 .doesNotContain("guidance");
         assertThat(context.instructions(task)).contains("WATCHED has no link");
         // A review's own steps stay on its diff; a question asked in its conversation reads other projects too.

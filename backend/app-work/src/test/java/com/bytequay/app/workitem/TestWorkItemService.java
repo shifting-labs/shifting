@@ -558,7 +558,7 @@ class TestWorkItemService
         EpicService localEpics = new EpicService(epicRecords, sources, localWork, markers, mock(WorkspaceHostingService.class), mock(HostingIntegrations.class), jira,
                 transactions, mock(RepositoryIssueStore.class), workspaces, mock(EpicBreakdowns.class), stories, mock(StoryLinks.class),
                 Clock.fixed(NOW, ZoneOffset.UTC));
-        WorkItemView parent = localWork.create("workspace", UUID.randomUUID().toString(), "Hive field names", WorkItem.Kind.DEVELOP,
+        WorkItemView parent = localWork.create("workspace", UUID.randomUUID().toString(), "Nested field names", WorkItem.Kind.DEVELOP,
                 "Support slash characters across connectors", WorkItem.CompletionRule.MERGED_DELIVERY);
         String epicId = EpicSources.localEpicId(parent.id());
         assertThat(parent.isEpic()).isFalse();
@@ -566,10 +566,10 @@ class TestWorkItemService
         assertThat(localWork.list("workspace").getFirst().isEpic()).isTrue();
         assertThatThrownBy(() -> localEpics.setLocalEpic("other", parent.id(), false)).hasMessageContaining("belongs to workspace workspace");
 
-        WorkItemView child = localWork.createInEpic("workspace", UUID.randomUUID().toString(), epicId, "Fix Iceberg", WorkItem.Kind.DEVELOP,
+        WorkItemView child = localWork.createInEpic("workspace", UUID.randomUUID().toString(), epicId, "Fix Warehouse", WorkItem.Kind.DEVELOP,
                 "Read slash fields", WorkItem.CompletionRule.MERGED_DELIVERY);
-        WorkItemView existing = localWork.create("workspace", UUID.randomUUID().toString(), "Fix Hive", WorkItem.Kind.DEVELOP,
-                "Hive reads slash fields", WorkItem.CompletionRule.MERGED_DELIVERY);
+        WorkItemView existing = localWork.create("workspace", UUID.randomUUID().toString(), "Fix the writer", WorkItem.Kind.DEVELOP,
+                "The writer reads slash fields", WorkItem.CompletionRule.MERGED_DELIVERY);
         WorkItemService.EpicJoin joined = localWork.joinLocalEpic("workspace", epicId, existing.id());
         assertThat(joined.item().id()).isEqualTo(existing.id());
         assertThat(joined.item().epicId()).contains(epicId);
@@ -601,7 +601,7 @@ class TestWorkItemService
     @Test
     void publishingALocalEpicKeepsItsIdentityAndCannotBypassItsParentGuards()
     {
-        WorkItemView parent = service.create("workspace", UUID.randomUUID().toString(), "Hive field names", WorkItem.Kind.DEVELOP,
+        WorkItemView parent = service.create("workspace", UUID.randomUUID().toString(), "Nested field names", WorkItem.Kind.DEVELOP,
                 "Support slash characters", WorkItem.CompletionRule.MERGED_DELIVERY);
         String epicId = EpicSources.localEpicId(parent.id());
         epicRecords.save(Epic.of(epicId, "workspace"));

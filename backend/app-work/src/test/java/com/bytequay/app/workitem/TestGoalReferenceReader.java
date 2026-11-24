@@ -89,14 +89,14 @@ class TestGoalReferenceReader
         when(workspaces.findById(WORKSPACE)).thenReturn(Optional.of(workspace));
         when(jiraProvider.getObject()).thenReturn(jira);
 
-        PullRequest merged = pullRequest(30702, "Retry Iceberg commits", "merged", false);
+        PullRequest merged = pullRequest(30702, "Retry Warehouse commits", "merged", false);
         PullRequest draft = pullRequest(31264, "Keep deletion vectors in checkpoints", "open", true);
         when(pullRequests.findWorkspaceStored(WORKSPACE, "owner/repository", 30702)).thenReturn(Optional.of(merged));
         when(pullRequests.findWorkspaceStored(WORKSPACE, "owner/repository", 31264)).thenReturn(Optional.of(draft));
         when(pullRequests.listWorkspacePullRequests(eq(WORKSPACE), anyInt(), anyInt(), anyString()))
                 .thenReturn(new PullRequestPage(ImmutableList.of(draft), 0, 8, 1, 1, false));
 
-        RepositoryIssue issue = new RepositoryIssue(90, 31190, "Delta Lake checkpoint drops deletion vectors", "", "alice", "",
+        RepositoryIssue issue = new RepositoryIssue(90, 31190, "Table store checkpoint drops deletion vectors", "", "alice", "",
                 "https://github.com/owner/repository/issues/31190", ImmutableList.of(), ImmutableList.of(), 0, NOW, NOW);
         when(issues.find(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.eq(31190))).thenReturn(Optional.of(issue));
         when(issues.findPage(any(), any(), anyInt(), anyInt()))
@@ -109,7 +109,7 @@ class TestGoalReferenceReader
 
         AgentTask running = mock(AgentTask.class, withSettings().mockMaker(MockMakers.INLINE));
         when(running.id()).thenReturn(TASK);
-        when(running.title()).thenReturn("Fix Delta Lake checkpoints");
+        when(running.title()).thenReturn("Fix table store checkpoints");
         when(running.state()).thenReturn(TaskState.OPEN);
         when(running.worktreeMutationClaim()).thenReturn(Optional.of(new WorktreeMutationClaim(WorktreeMutationClaim.Kind.TURN, "turn-1", NOW)));
         when(running.updatedAt()).thenReturn(NOW);

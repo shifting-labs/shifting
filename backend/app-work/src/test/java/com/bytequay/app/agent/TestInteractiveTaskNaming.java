@@ -169,10 +169,10 @@ class TestInteractiveTaskNaming
         InteractiveTaskNaming naming = service(Runnable::run);
         schedule(naming);
         TurnId turnId = TurnId.random();
-        when(branches.rename(id, turnId, "convert-parquet-time-millis")).thenReturn("Recorded proposed branch.");
-        assertThat(naming.rename(id, turnId, "Convert Parquet time millis", Optional.of("convert-parquet-time-millis")))
-                .isEqualTo("Renamed the task: Convert Parquet time millis. Recorded proposed branch.");
-        assertThat(current.get().title()).isEqualTo("Convert Parquet time millis");
+        when(branches.rename(id, turnId, "convert-storage-time-millis")).thenReturn("Recorded proposed branch.");
+        assertThat(naming.rename(id, turnId, "Convert storage time millis", Optional.of("convert-storage-time-millis")))
+                .isEqualTo("Renamed the task: Convert storage time millis. Recorded proposed branch.");
+        assertThat(current.get().title()).isEqualTo("Convert storage time millis");
         assertThat(current.get().titleSource()).isEqualTo(TitleSource.AGENT);
         verify(outbox, times(2)).insert(any());
         verify(events, times(2)).drain(any());
@@ -183,10 +183,10 @@ class TestInteractiveTaskNaming
     {
         InteractiveTaskNaming naming = service(queued::add);
         schedule(naming);
-        assertThat(naming.rename(id, TurnId.random(), "Convert Parquet time millis", Optional.empty()))
-                .isEqualTo("Renamed the task: Convert Parquet time millis. Kept the current branch.");
+        assertThat(naming.rename(id, TurnId.random(), "Convert storage time millis", Optional.empty()))
+                .isEqualTo("Renamed the task: Convert storage time millis. Kept the current branch.");
         queued.remove().run();
-        assertThat(current.get().title()).isEqualTo("Convert Parquet time millis");
+        assertThat(current.get().title()).isEqualTo("Convert storage time millis");
         verifyNoInteractions(names, branches);
     }
 
@@ -195,7 +195,7 @@ class TestInteractiveTaskNaming
     {
         current.set(current.get().withTitle("Keep this", TitleSource.USER, NOW));
         InteractiveTaskNaming naming = service(Runnable::run);
-        assertThat(naming.rename(id, TurnId.random(), "Convert Parquet time millis", Optional.empty()))
+        assertThat(naming.rename(id, TurnId.random(), "Convert storage time millis", Optional.empty()))
                 .isEqualTo("Kept the user's task title: Keep this. Kept the current branch.");
         assertThat(current.get().title()).isEqualTo("Keep this");
         assertThatThrownBy(() -> naming.rename(id, TurnId.random(), "Fix the bug.", Optional.empty())).isInstanceOf(IllegalArgumentException.class);

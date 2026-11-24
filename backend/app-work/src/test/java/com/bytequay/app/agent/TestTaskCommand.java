@@ -29,15 +29,15 @@ class TestTaskCommand
     {
         String any = contribute(Optional.empty());
         assertThat(expand("@contribute")).isEqualTo(any.strip());
-        assertThat(expand("  @Contribute  look at the Iceberg connector")).isEqualTo(any + "\nlook at the Iceberg connector");
+        assertThat(expand("  @Contribute  look at the Warehouse connector")).isEqualTo(any + "\nlook at the Warehouse connector");
         assertThat(any).contains("read the source and tests yourself").contains(FOCUSES.values());
     }
 
     @Test
     void leadingFocusWordNarrowsTheContributionToOneKind()
     {
-        assertThat(expand("@contribute Performance in the Parquet reader"))
-                .isEqualTo(contribute(Optional.of(FOCUSES.get("performance"))) + "\nin the Parquet reader")
+        assertThat(expand("@contribute Performance in the CSV reader"))
+                .isEqualTo(contribute(Optional.of(FOCUSES.get("performance"))) + "\nin the CSV reader")
                 .contains("Look only for this kind of change:\n- A performance improvement")
                 .doesNotContain(FOCUSES.get("cleanup"));
         assertThat(expand("@contribute cleanup")).isEqualTo(contribute(Optional.of(FOCUSES.get("cleanup"))).strip());

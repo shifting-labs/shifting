@@ -61,8 +61,8 @@ class TestAreaProfiles
         changes(pullRequests, diffs, 9, "plugin/storage/src/Cache.java", "plugin/storage/src/Evict.java");
         changes(pullRequests, diffs, 12, "plugin/catalog/src/Views.java");
         changes(pullRequests, diffs, 21, "plugin/metastore/Client.java");
-        changes(pullRequests, diffs, 22, "plugin/hive/Reader.java");
-        changes(pullRequests, diffs, 23, "plugin/kafka/Topic.java");
+        changes(pullRequests, diffs, 22, "plugin/files/Reader.java");
+        changes(pullRequests, diffs, 23, "plugin/journal/Topic.java");
         AreaProfiles profiles = new AreaProfiles(mock(ActivityStore.class), mock(AreaNamingStore.class), pullRequests, diffs, new WriteVersion(), Clock.fixed(NOW, ZoneOffset.UTC));
 
         AreaProfile profile = profiles.profile(ImmutableList.of(
@@ -71,7 +71,7 @@ class TestAreaProfiles
                 activity(READ, "owner/repo#13", "[core] Tidy the planner", 2),
                 activity(PROMPTED, "task:7f3c", "Add a cache", 3),
                 activity(READ, "owner/repo#21", "Retry metastore reads", 10),
-                activity(READ, "owner/repo#22", "Read hive views", 10),
+                activity(READ, "owner/repo#22", "Read file views", 10),
                 activity(READ, "owner/repo#23", "Batch topic reads", 10)), Optional.empty(), NOW);
 
         assertThat(profile.areas()).hasSize(AreaProfiles.SHOWN);
@@ -92,8 +92,8 @@ class TestAreaProfiles
         changes(pullRequests, diffs, 9, "plugin/storage/src/Cache.java");
         changes(pullRequests, diffs, 12, "plugin/catalog/src/Views.java");
         changes(pullRequests, diffs, 21, "plugin/metastore/Client.java");
-        changes(pullRequests, diffs, 22, "plugin/hive/Reader.java");
-        changes(pullRequests, diffs, 23, "plugin/kafka/Topic.java");
+        changes(pullRequests, diffs, 22, "plugin/files/Reader.java");
+        changes(pullRequests, diffs, 23, "plugin/journal/Topic.java");
         // #30's changes were never opened, so it has no paths; one of its labels names plugin/catalog.
         when(pullRequests.findIdByRepoAndNumber("owner/repo", 30)).thenReturn(Optional.of(30L));
         PullRequest unopened = mock(PullRequest.class, withSettings().mockMaker(MockMakers.INLINE));
@@ -105,7 +105,7 @@ class TestAreaProfiles
                 activity(SHIPPED, "owner/repo#9", "Evict stale snapshots", 1),
                 activity(APPROVED, "owner/repo#12", "Cache views by their keys", 2),
                 activity(READ, "owner/repo#21", "Retry metastore reads", 3),
-                activity(READ, "owner/repo#22", "Read hive views", 3),
+                activity(READ, "owner/repo#22", "Read file views", 3),
                 activity(READ, "owner/repo#23", "Batch topic reads", 3),
                 activity(APPROVED, "owner/repo#30", "Speed up view reads", 1)))).containsEntry("owner/repo#30", "owner/repo:plugin/catalog");
 

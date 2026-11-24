@@ -71,7 +71,7 @@ import static org.mockito.Mockito.when;
 class TestDevelopmentBranchService
 {
     private static final Instant NOW = Instant.EPOCH;
-    private static final String SUFFIX = "convert-parquet-time-millis-to-micro";
+    private static final String SUFFIX = "convert-storage-time-millis-to-micro";
     private final AgentTaskStore tasks = mock(AgentTaskStore.class);
     private final AgentTurnStore turns = mock(AgentTurnStore.class);
     private final DevelopmentGitInspector git = mock(DevelopmentGitInspector.class);

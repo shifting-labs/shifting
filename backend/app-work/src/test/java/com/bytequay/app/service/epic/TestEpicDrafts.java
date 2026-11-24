@@ -61,7 +61,7 @@ import static org.mockito.Mockito.when;
 class TestEpicDrafts
 {
     private static final AgentLaneId LANE = new AgentLaneId("codex");
-    private static final Message ASK = new Message(Role.USER, "Cache Iceberg catalog metadata", Optional.empty());
+    private static final Message ASK = new Message(Role.USER, "Cache Warehouse catalog metadata", Optional.empty());
     private static final Instant NOW = Instant.parse("2026-11-03T10:00:00Z");
     private static final RepoRef REPOSITORY = RepoRef.of("owner", "repository");
     private static final Workspace WORKSPACE = new Workspace("workspace", "repository", 1, REPOSITORY, Optional.empty(), Optional.empty(), 1, REPOSITORY,

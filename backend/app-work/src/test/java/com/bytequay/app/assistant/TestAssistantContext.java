@@ -130,7 +130,7 @@ class TestAssistantContext
 {
     private static final Instant NOW = AgendaFixtures.NOW;
     private static final LocalDate TODAY = LocalDate.parse("2026-10-16");
-    private static final AgentTask TASK = task("Retry Iceberg commit on conflict", "claude");
+    private static final AgentTask TASK = task("Retry Warehouse commit on conflict", "claude");
     private static final AgentTask ASKING = task("Expose snapshot id in metadata", "codex");
     private static final AgentTask FINISHED = task("Add metadata cache", "codex");
     private static final ApprovalId COMMAND = ApprovalId.valueOf("0b1d5f8e-5d7a-4f0e-9a52-6a4f1c2b3d01");
@@ -193,7 +193,7 @@ class TestAssistantContext
                 pending(QUESTION, ASKING, new ProviderApprovalRequest(ProviderApprovalRequest.Kind.TOOL, "Allow Claude AskUserQuestion", QUESTION_INPUT,
                         ImmutableList.of("AskUserQuestion"), allowOrDeny, false, ProviderAgentEventSource.root(), NOW))));
         when(pullRequests.findIdByRepoAndNumber("owner/repository", 31402)).thenReturn(Optional.of(7L));
-        when(pullRequests.findById(7L)).thenReturn(Optional.of(new PullRequest(7, "owner/repository", 31402, "Retry Iceberg commit on conflict", "elric-t",
+        when(pullRequests.findById(7L)).thenReturn(Optional.of(new PullRequest(7, "owner/repository", 31402, "Retry Warehouse commit on conflict", "elric-t",
                 "https://github.com/owner/repository/pull/31402", NOW, NOW, PullRequest.Origin.AUTHORED, ImmutableList.of(), ImmutableMap.of(), false, null, null, null,
                 ImmutableList.of("marlo-t"), PullRequestDetail.CiStatus.FAILING, 10, 2, 3, "open", null, null, true, "clean", NOW, "retry", null, NOW, null, "CHANGES_REQUESTED")));
         when(workItems.find("w22")).thenReturn(Optional.of(new WorkItem("w22", "ws1", "Expose snapshot id in metadata", WorkItem.Kind.DEVELOP, "",
@@ -450,8 +450,8 @@ class TestAssistantContext
     void searchesTheStoredItemsByTitleNumberOrKey()
             throws Exception
     {
-        when(pullRequests.findAttentionCandidates()).thenReturn(ImmutableList.of(pull(7, 31402, "Retry Iceberg commit on conflict", NOW.minusSeconds(60)),
-                pull(8, 31377, "Add Iceberg snapshot cache", NOW.minusSeconds(7200))));
+        when(pullRequests.findAttentionCandidates()).thenReturn(ImmutableList.of(pull(7, 31402, "Retry Warehouse commit on conflict", NOW.minusSeconds(60)),
+                pull(8, 31377, "Add Warehouse snapshot cache", NOW.minusSeconds(7200))));
         when(issues.findPage(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.eq(0), ArgumentMatchers.eq(200))).thenReturn(new RepositoryIssuePage(1, RepoRef.of("owner", "repository"),
                 ImmutableList.of(new RepositoryIssue(901, 77, "Snapshot ids in $snapshots", "body", "marlo-t", "", "https://github.com/owner/repository/issues/77", ImmutableList.of(),
                         ImmutableList.of(), 0, NOW.minusSeconds(86400), NOW.minusSeconds(600))), 0, 200, 1, false, Optional.empty()));
@@ -461,8 +461,8 @@ class TestAssistantContext
                 Optional.of(new JiraDtos.WorkspaceLink("ws1", "Repository")))));
         when(tasks.listRecent(500)).thenReturn(ImmutableList.of(TASK, ASKING, FINISHED));
         when(workItems.list("ws1")).thenReturn(ImmutableList.of(work("w22", "Expose snapshot id in metadata", Optional.of("LOCAL:w1"), NOW),
-                work("w1", "Iceberg write path", Optional.empty(), NOW.minusSeconds(9000))));
-        when(agenda.epicSource(any(), eq("LOCAL:w1"))).thenReturn(Optional.of(new AgendaReader.EpicSource("Iceberg snapshots",
+                work("w1", "Warehouse write path", Optional.empty(), NOW.minusSeconds(9000))));
+        when(agenda.epicSource(any(), eq("LOCAL:w1"))).thenReturn(Optional.of(new AgendaReader.EpicSource("Warehouse snapshots",
                 AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "w1"))));
         AssistantContext context = context(Optional.empty(), ImmutableMap.of());
         Tool tool = context.tool();
@@ -475,7 +475,7 @@ class TestAssistantContext
         assertThat(snapshots.path("entries").path(2).path("title").asText()).isEqualTo("ICE-7 Expire snapshots by branch");
         assertThat(snapshots.path("entries").path(2).path("state").asText()).isEqualTo("In progress");
         assertThat(snapshots.path("nextPage").isNull()).isTrue();
-        assertThat(refs(search(tool, "{\"kind\":\"search\",\"query\":\"iceberg  cache\"}"))).containsExactly("pr:owner/repository#31377");
+        assertThat(refs(search(tool, "{\"kind\":\"search\",\"query\":\"warehouse  cache\"}"))).containsExactly("pr:owner/repository#31377");
         // A number or key the user names comes first.
         assertThat(refs(search(tool, "{\"kind\":\"search\",\"query\":\"#31402\"}"))).containsExactly("pr:owner/repository#31402");
         assertThat(refs(search(tool, "{\"kind\":\"search\",\"query\":\"ice-7\"}")).getFirst()).isEqualTo("jira:cloud:10042");

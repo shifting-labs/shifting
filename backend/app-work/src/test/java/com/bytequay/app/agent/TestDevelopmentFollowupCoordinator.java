@@ -1327,7 +1327,7 @@ class TestDevelopmentFollowupCoordinator
     void publishesTheRenamedBranchWithoutLosingTheStartingRevision()
     {
         prepare(local(BASE, false), local(HEAD, false), DRAFT_ONLY, true);
-        TaskWorktree renamed = task.withBranch("owner/bytequay/convert-parquet-time-millis-to-micro", NOW).taskWorktree().orElseThrow();
+        TaskWorktree renamed = task.withBranch("owner/bytequay/convert-storage-time-millis-to-micro", NOW).taskWorktree().orElseThrow();
         when(branches.prepare(task)).thenAnswer(ignored -> {
             coordinator.branchRenamed(taskId, worktree, renamed);
             return task.withBranch(renamed.generatedBranch(), NOW);
@@ -1340,13 +1340,13 @@ class TestDevelopmentFollowupCoordinator
             remote.set(publication(Optional.of(HEAD), Optional.empty()));
             return null;
         }).when(git).pushDevelopmentHead(renamed, route, HEAD, Optional.empty());
-        generated(CREATE_DRAFT_PR, true, () -> assertThat(coordinator.publishDraftPullRequest(taskId.toString(), "Convert Parquet time", "Body"))
+        generated(CREATE_DRAFT_PR, true, () -> assertThat(coordinator.publishDraftPullRequest(taskId.toString(), "Convert storage time", "Body"))
                 .contains(HEAD, "created draft pull request"));
 
         advance();
 
         verify(git).pushDevelopmentHead(renamed, route, HEAD, Optional.empty());
-        verifyCreated(route.headRepository(), renamed.generatedBranch(), "main", "Convert Parquet time", "Body", true);
+        verifyCreated(route.headRepository(), renamed.generatedBranch(), "main", "Convert storage time", "Body", true);
         verify(turns).finishDevelopmentContinuation(taskId, source.id());
         verify(turns, never()).failDevelopmentContinuation(any(), any(), anyString());
         verify(git, never()).pushDevelopmentHead(eq(worktree), any(), anyString(), any());

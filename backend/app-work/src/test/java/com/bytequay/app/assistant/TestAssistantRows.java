@@ -93,7 +93,7 @@ class TestAssistantRows
     private static final String HEAD = "a".repeat(40);
     private static final AgentTask WAITING = task("Expose snapshot id in metadata", "claude", NOW.minusSeconds(7200));
     private static final AgentTask IDLE = task("Add metadata cache", "codex", NOW.minusSeconds(3600));
-    private static final AgentTask SETTLED = task("Retry Iceberg commit on conflict", "claude", NOW.minusSeconds(60));
+    private static final AgentTask SETTLED = task("Retry Warehouse commit on conflict", "claude", NOW.minusSeconds(60));
     private static final AgentTask ENDED = task("Drop the old cache key", "claude", NOW.minusSeconds(7200))
             .fail("Stopped by the user", NOW.minusSeconds(30), NOW.plusSeconds(86400));
     private static final Workspace WORKSPACE = new Workspace("ws1", "Repository", 1, RepoRef.of("owner", "repository"), Optional.empty(), Optional.empty(), 1,
@@ -176,7 +176,7 @@ class TestAssistantRows
                 Optional.empty(), "", ImmutableList.of())));
         when(agenda.epicSource(any(), anyString())).thenReturn(Optional.empty());
         when(agenda.epicSource(WORKSPACE, "LOCAL:w1"))
-                .thenReturn(Optional.of(new AgendaReader.EpicSource("Iceberg write path", AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "w1"))));
+                .thenReturn(Optional.of(new AgendaReader.EpicSource("Warehouse write path", AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "w1"))));
     }
 
     @Test
@@ -188,7 +188,7 @@ class TestAssistantRows
 
         // A ref that no longer resolves has no row, so the panel draws it as gone; a repeated ref is read once.
         assertThat(read).containsOnlyKeys("pr:owner/repository#31402", "issue:ws1:owner/repository#77", "jira:cloud:10042", waiting, "review:r7", "work:w22", "epic:LOCAL:w1");
-        assertThat(read.get("pr:owner/repository#31402")).isEqualTo(new AssistantRow("pr:owner/repository#31402", Kind.PULL, "Retry Iceberg commit on conflict",
+        assertThat(read.get("pr:owner/repository#31402")).isEqualTo(new AssistantRow("pr:owner/repository#31402", Kind.PULL, "Retry Warehouse commit on conflict",
                 Optional.of("#31402"), Optional.of("open"), Optional.of("failing"), Optional.of("changes_requested"), Optional.of(1), true, false, false, Optional.of(HEAD),
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(NOW.minusSeconds(60)), Optional.of(new Latest(Optional.of("bo-t"),
                         "requested changes: Please split the retry into its own commit", NOW.minusSeconds(300))),
@@ -218,10 +218,10 @@ class TestAssistantRows
 
         AssistantRow work = read.get("work:w22");
         assertThat(work.state()).contains("working");
-        assertThat(work.epic()).contains("Iceberg write path");
+        assertThat(work.epic()).contains("Warehouse write path");
         // An Epic counts its finished work against all of it that is not dropped, and opens its source.
         AssistantRow epic = read.get("epic:LOCAL:w1");
-        assertThat(epic.title()).isEqualTo("Iceberg write path");
+        assertThat(epic.title()).isEqualTo("Warehouse write path");
         assertThat(epic.done()).contains(1);
         assertThat(epic.total()).contains(2);
         assertThat(epic.at()).contains(NOW);
@@ -290,7 +290,7 @@ class TestAssistantRows
         assertThat(rows.attentionKey("jira:cloud:10042")).contains("jira:cloud:10042");
         assertThat(rows.attentionKey("task:7d0e")).contains("task:7d0e");
         assertThat(rows.attentionKey("pr:owner/repository#1")).isEmpty();
-        assertThat(rows.attentionKey("issue:apache/spark#3")).isEmpty();
+        assertThat(rows.attentionKey("issue:other/project#3")).isEmpty();
         assertThat(rows.attentionKey("issue:ws1:group/project#12")).isEmpty();
         assertThat(rows.attentionKey("work:w22")).isEmpty();
     }
@@ -342,7 +342,7 @@ class TestAssistantRows
 
     private static PullRequest pullRequest(String mergeableState)
     {
-        return new PullRequest(7, "owner/repository", 31402, "Retry Iceberg commit on conflict", "elric-t", "https://github.com/owner/repository/pull/31402", NOW, NOW,
+        return new PullRequest(7, "owner/repository", 31402, "Retry Warehouse commit on conflict", "elric-t", "https://github.com/owner/repository/pull/31402", NOW, NOW,
                 PullRequest.Origin.AUTHORED, ImmutableList.of(), ImmutableMap.of(), false, null, null, null, ImmutableList.of("marlo-t"), PullRequestDetail.CiStatus.FAILING,
                 10, 2, 3, "open", null, null, true, mergeableState, NOW, "retry", null, NOW.minusSeconds(60), null, "CHANGES_REQUESTED");
     }
