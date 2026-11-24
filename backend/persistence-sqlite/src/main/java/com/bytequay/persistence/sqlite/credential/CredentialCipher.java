@@ -92,13 +92,9 @@ public class CredentialCipher
         try {
             byte[] blob = Base64.getDecoder().decode(ciphertextB64);
             checkArgument(blob.length > IV_BYTES, "ciphertext too short");
-            byte[] iv = new byte[IV_BYTES];
-            System.arraycopy(blob, 0, iv, 0, IV_BYTES);
-            byte[] ct = new byte[blob.length - IV_BYTES];
-            System.arraycopy(blob, IV_BYTES, ct, 0, ct.length);
             Cipher cipher = Cipher.getInstance(ALGORITHM);
-            cipher.init(Cipher.DECRYPT_MODE, masterKey, new GCMParameterSpec(TAG_BITS, iv));
-            byte[] plain = cipher.doFinal(ct);
+            cipher.init(Cipher.DECRYPT_MODE, masterKey, new GCMParameterSpec(TAG_BITS, blob, 0, IV_BYTES));
+            byte[] plain = cipher.doFinal(blob, IV_BYTES, blob.length - IV_BYTES);
             return new String(plain, StandardCharsets.UTF_8);
         }
         catch (Exception e) {
