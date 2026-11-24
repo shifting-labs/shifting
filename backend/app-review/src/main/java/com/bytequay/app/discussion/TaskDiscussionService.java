@@ -690,10 +690,11 @@ public class TaskDiscussionService
 
     private void answer(AgentTask task, String discussionId, Optional<String> history)
     {
-        TaskDiscussion discussion = store.find(discussionId).orElse(null);
-        if (discussion == null) {
+        Optional<TaskDiscussion> found = store.find(discussionId);
+        if (found.isEmpty()) {
             return;
         }
+        TaskDiscussion discussion = found.orElseThrow();
         try {
             run(task, discussion, discussion.sessionReference(), history);
         }
