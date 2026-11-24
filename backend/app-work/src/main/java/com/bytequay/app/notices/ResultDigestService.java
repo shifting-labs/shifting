@@ -14,6 +14,7 @@
 package com.bytequay.app.notices;
 
 import com.bytequay.agent.core.AgentTurn;
+import com.bytequay.agent.core.DevelopmentTurnOrigin;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.spi.DevelopmentQuestion;
@@ -104,11 +105,30 @@ public class ResultDigestService
         String host = workspace.map(Workspace::provider).filter(HostingProvider.GITLAB::equals).map(_ -> "GitLab").orElse("GitHub");
         Optional<AgentReview> review = request.reviewId().flatMap(reviews::findReview).filter(found -> found.workspaceId().equals(request.workspaceId()));
         // A review's turn reports nothing of its own; its findings say what it found.
-        Optional<DevelopmentResultReport> result = review.isPresent() ? Optional.empty() : request.turnId().map(TurnId::valueOf).flatMap(turns::find)
-                .flatMap(AgentTurn::developmentResult);
-        Optional<String> report = result.flatMap(DevelopmentResultReport::message).filter(text -> !text.isBlank());
-        List<String> options = result.flatMap(DevelopmentResultReport::question).map(DevelopmentQuestion::options).orElse(ImmutableList.of());
+        Optional<AgentTurn> turn = review.isPresent() ? Optional.empty() : request.turnId().map(TurnId::valueOf).flatMap(turns::find);
+        Optional<String> report = turn.flatMap(found -> workReport(found, turns));
+        List<String> options = turn.flatMap(AgentTurn::developmentResult).flatMap(DevelopmentResultReport::question).map(DevelopmentQuestion::options)
+                .orElse(ImmutableList.of());
         return new ResultDigest(request.noticeId(), host, request.pullRequest().flatMap(this::pull), review.flatMap(this::review), report, options);
+    }
+
+    /**
+     * What a finished turn reports of the work: the agent's own account, or, for a step ByteQuay ran after the user's turn that finished
+     * ready, such as committing or publishing it, that turn's account, since the step's own is about its plumbing. A step that could not
+     * finish keeps its own account, which says why.
+     */
+    static Optional<String> workReport(AgentTurn turn, AgentTurnStore turns)
+    {
+        Optional<String> own = said(turn);
+        if (turn.developmentResult().filter(DevelopmentResultReport::readyForDelivery).isEmpty()) {
+            return own;
+        }
+        return turn.developmentOrigin().map(DevelopmentTurnOrigin::parentUserTurnId).flatMap(turns::find).flatMap(ResultDigestService::said).or(() -> own);
+    }
+
+    private static Optional<String> said(AgentTurn turn)
+    {
+        return turn.developmentResult().flatMap(DevelopmentResultReport::message).filter(text -> !text.isBlank());
     }
 
     /** A review's digest as its result card reads it, with its pull request when it has one; empty when the review is gone. */

@@ -656,7 +656,7 @@ public class AppNoticeService
     {
         Optional<PullRequest> delivered = review.isPresent() ? Optional.empty() : ownership.linkedPullRequest(task);
         Optional<Verdict> verdict = review.flatMap(this::verdict);
-        String message = verdict.map(Verdict::found).or(() -> reported(delivered.map(AppNoticeService::standing), turn))
+        String message = verdict.map(Verdict::found).or(() -> reported(delivered.map(AppNoticeService::standing), ResultDigestService.workReport(turn, turns)))
                 .orElse("The latest response is ready to read.");
         AppNotice notice = notice(task, review, overview, Optional.of(turn), "finished:" + turn.id(), AppNotice.Kind.TURN_FINISHED, message, turn.endedAt().orElseThrow(),
                 Optional.empty(), delivered);
@@ -664,10 +664,10 @@ public class AppNoticeService
                 ? notice.delivered(AssistantReport.Delivery.ANNOUNCE, "The turn delivered its work: a pushed branch, a pull request or a review's verdict.") : notice;
     }
 
-    /** The pull request's standing, then the agent's own account of the outcome from its readiness report. */
-    private static Optional<String> reported(Optional<String> standing, AgentTurn turn)
+    /** The pull request's standing, then the agent's account of the work from its readiness report. */
+    private static Optional<String> reported(Optional<String> standing, Optional<String> report)
     {
-        Optional<String> said = turn.developmentResult().flatMap(DevelopmentResultReport::message).filter(text -> !text.isBlank()).map(text -> lineExcerpt(text, REPORTED));
+        Optional<String> said = report.map(text -> lineExcerpt(text, REPORTED));
         if (standing.isPresent() && said.isPresent()) {
             return Optional.of(standing.orElseThrow() + ". " + said.orElseThrow());
         }

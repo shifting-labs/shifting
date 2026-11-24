@@ -698,16 +698,17 @@ class TestAppNoticeService
 
         AgentTurn publication = followup(work, DevelopmentTurnOrigin.Kind.CREATE_DRAFT_PR, "Opened draft PR #58.", NOW.plusSeconds(20));
         show(task, work, publication);
+        // The publication's own words are about publishing; the announcement tells the work in the words of the turn it published.
         assertThat(service.current()).singleElement().satisfies(notice -> {
             assertThat(notice.delivery()).isEqualTo(AssistantReport.Delivery.ANNOUNCE);
             assertThat(notice.turnId()).contains(publication.id().toString());
-            assertThat(notice.message()).isEqualTo("Opened draft PR #58.");
+            assertThat(notice.message()).isEqualTo("Committed the parser.");
         });
-        // A summary refinement after the publication keeps the announcement, in the publication's words.
+        // A summary refinement after the publication keeps the announcement, in the work's words.
         show(task, work, publication, followup(work, DevelopmentTurnOrigin.Kind.REFINE_SUMMARY, "Recorded the summary.", NOW.plusSeconds(30)));
         assertThat(service.current()).singleElement().satisfies(notice -> {
             assertThat(notice.delivery()).isEqualTo(AssistantReport.Delivery.ANNOUNCE);
-            assertThat(notice.message()).isEqualTo("Opened draft PR #58.");
+            assertThat(notice.message()).isEqualTo("Committed the parser.");
         });
 
         // A later turn delivered nothing new, and neither did a publication whose check failed.
@@ -727,7 +728,7 @@ class TestAppNoticeService
         // While the Assistant reads it, the announcement says what was delivered.
         assertThat(service.alerts()).singleElement().satisfies(alert -> {
             assertThat(alert.delivery()).isEqualTo(AssistantReport.Delivery.ANNOUNCE);
-            assertThat(alert.message()).isEqualTo("Opened draft PR #58.");
+            assertThat(alert.message()).isEqualTo("Committed the parser.");
         });
         AppNotice notice = service.current().getFirst();
         AssistantReport report = new AssistantReport(AssistantReport.State.RESULT_READY, notice.id(), AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", task.id().toString()),
@@ -1286,6 +1287,9 @@ class TestAppNoticeService
         when(tasks.listRecent(200)).thenReturn(ImmutableList.of(current));
         when(tasks.listLive()).thenReturn(ImmutableList.of(current));
         when(tasks.find(current.id())).thenReturn(Optional.of(current));
+        for (AgentTurn turn : history) {
+            when(turns.find(turn.id())).thenReturn(Optional.of(turn));
+        }
         when(turns.findLatest(anySet())).thenReturn(ImmutableList.copyOf(history).stream().max(comparing(AgentTurn::createdAt))
                 .map(turn -> ImmutableMap.of(current.id(), turn)).orElse(ImmutableMap.of()));
         when(turns.findLatestDevelopmentResults(anySet())).thenReturn(ImmutableList.copyOf(history).stream()

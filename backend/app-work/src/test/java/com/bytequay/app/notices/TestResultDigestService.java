@@ -14,6 +14,7 @@
 package com.bytequay.app.notices;
 
 import com.bytequay.agent.core.AgentTurn;
+import com.bytequay.agent.core.DevelopmentTurnOrigin;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.spi.DevelopmentQuestion;
@@ -170,6 +171,26 @@ class TestResultDigestService
         ResultDigest unknown = service.digest(new ResultDigestService.Request("finished:turn", "gone", Optional.empty(), Optional.of("owner/repo#63"), Optional.empty()));
         assertThat(unknown.pull()).isEmpty();
         assertThat(unknown.host()).isEqualTo("GitHub");
+    }
+
+    @Test
+    void aStepByteQuayRanAfterTheUsersTurnReportsThatTurnsWork()
+    {
+        TurnId asked = TurnId.random();
+        AgentTurn work = mock(AgentTurn.class, withSettings().mockMaker(INLINE));
+        when(work.developmentResult()).thenReturn(Optional.of(new DevelopmentResultReport(true, Optional.of("Rebased onto main; the tests pass."))));
+        when(turns.find(asked)).thenReturn(Optional.of(work));
+        TurnId stepId = TurnId.random();
+        AgentTurn step = mock(AgentTurn.class, withSettings().mockMaker(INLINE));
+        when(step.developmentOrigin()).thenReturn(Optional.of(new DevelopmentTurnOrigin(DevelopmentTurnOrigin.Kind.CREATE_DRAFT_PR, asked)));
+        when(step.developmentResult()).thenReturn(Optional.of(new DevelopmentResultReport(true, Optional.of("The publishing tool refused; the push had landed."))));
+        when(turns.find(stepId)).thenReturn(Optional.of(step));
+
+        assertThat(service.digest(request(Optional.empty(), Optional.empty(), Optional.of(stepId.toString()))).report()).contains("Rebased onto main; the tests pass.");
+
+        // A step that could not finish says why, in its own words.
+        when(step.developmentResult()).thenReturn(Optional.of(new DevelopmentResultReport(false, Optional.of("The pull request could not be opened."))));
+        assertThat(service.digest(request(Optional.empty(), Optional.empty(), Optional.of(stepId.toString()))).report()).contains("The pull request could not be opened.");
     }
 
     @Test
