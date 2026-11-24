@@ -27,35 +27,27 @@ class SchedulingConfig
     @Bean
     ThreadPoolTaskScheduler taskScheduler()
     {
-        ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
-        scheduler.setThreadNamePrefix("background-sync-");
-        return scheduler;
+        return scheduler("background-sync-", 1);
     }
 
     @Bean
     ThreadPoolTaskScheduler repositorySyncScheduler()
     {
-        ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
-        scheduler.setThreadNamePrefix("repository-sync-");
-        return scheduler;
+        return scheduler("repository-sync-", 1);
     }
 
     /** Commit history only runs Git, so a long pull-request warm pass must not hold back a new workspace's Commits tab. */
     @Bean
     ThreadPoolTaskScheduler commitHistoryScheduler()
     {
-        ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
-        scheduler.setThreadNamePrefix("commit-history-");
-        return scheduler;
+        return scheduler("commit-history-", 1);
     }
 
     /** Git and network operations must not delay local execution reconciliation and timeouts. */
     @Bean
     ThreadPoolTaskScheduler workflowScheduler()
     {
-        ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
-        scheduler.setThreadNamePrefix("workflow-monitor-");
-        return scheduler;
+        return scheduler("workflow-monitor-", 1);
     }
 
     /**
@@ -65,27 +57,28 @@ class SchedulingConfig
     @Bean
     ThreadPoolTaskScheduler backgroundJobScheduler()
     {
-        ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
-        scheduler.setPoolSize(4);
-        scheduler.setThreadNamePrefix("background-job-");
-        return scheduler;
+        return scheduler("background-job-", 4);
     }
 
     /** CI checks download logs and push independently of other workflow monitoring. */
     @Bean
     ThreadPoolTaskScheduler ciAutofixScheduler()
     {
-        ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
-        scheduler.setThreadNamePrefix("ci-autofix-");
-        return scheduler;
+        return scheduler("ci-autofix-", 1);
     }
 
     /** Slow repository and detail scans must not occupy the notification polling thread. */
     @Bean
     ThreadPoolTaskScheduler attentionScheduler()
     {
+        return scheduler("attention-sync-", 1);
+    }
+
+    private static ThreadPoolTaskScheduler scheduler(String threadNamePrefix, int poolSize)
+    {
         ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
-        scheduler.setThreadNamePrefix("attention-sync-");
+        scheduler.setPoolSize(poolSize);
+        scheduler.setThreadNamePrefix(threadNamePrefix);
         return scheduler;
     }
 }
