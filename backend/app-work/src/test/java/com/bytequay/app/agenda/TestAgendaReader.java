@@ -106,12 +106,12 @@ class TestAgendaReader
         when(pullRequests.listAttentionCandidates()).thenReturn(ImmutableList.of(own));
 
         // The last push was 3400 seconds ago.
-        assertThat(feedback(own, activity("reviewed", "elric-t", 600, Optional.of("COMMENTED")))).contains(new AgendaSnapshot.Feedback("elric-t", NOW.minusSeconds(600)));
-        assertThat(feedback(own, activity("review_thread", "elric-t", 600, Optional.empty()))).isPresent();
-        assertThat(feedback(own, activity("reviewed", "elric-t", 600, Optional.of("APPROVED")))).isEmpty();
+        assertThat(feedback(own, activity("reviewed", "reviewer-1", 600, Optional.of("COMMENTED")))).contains(new AgendaSnapshot.Feedback("reviewer-1", NOW.minusSeconds(600)));
+        assertThat(feedback(own, activity("review_thread", "reviewer-1", 600, Optional.empty()))).isPresent();
+        assertThat(feedback(own, activity("reviewed", "reviewer-1", 600, Optional.of("APPROVED")))).isEmpty();
         assertThat(feedback(own, activity("commented", "me", 600, Optional.empty()))).isEmpty();
         assertThat(feedback(own, activity("commented", "codecov[bot]", 600, Optional.empty()))).isEmpty();
-        assertThat(feedback(own, activity("commented", "elric-t", 3600, Optional.empty()))).isEmpty();
+        assertThat(feedback(own, activity("commented", "reviewer-1", 3600, Optional.empty()))).isEmpty();
     }
 
     private Optional<AgendaSnapshot.Feedback> feedback(PullRequest own, PrActivitySummary latest)
@@ -135,10 +135,10 @@ class TestAgendaReader
         PullRequest unrelated = pullRequest(31111, "someone", PullRequest.Origin.OTHER, ImmutableList.of(), null, 5, 5);
         when(credentials.cachedLogin()).thenReturn(Optional.of("me"));
         when(pullRequests.listAttentionCandidates()).thenReturn(ImmutableList.of(mine, asked, unrelated));
-        when(pullRequests.findCachedLatestActivities(any())).thenReturn(ImmutableMap.of(mine.id(), new PrActivitySummary("commented", Optional.of("elric-t"),
+        when(pullRequests.findCachedLatestActivities(any())).thenReturn(ImmutableMap.of(mine.id(), new PrActivitySummary("commented", Optional.of("reviewer-1"),
                 NOW.minusSeconds(3600), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(LONG_COMMENT), Optional.empty(), OptionalInt.empty())));
         when(details.find(mine.id())).thenReturn(Optional.of(detail(ImmutableList.of(
-                new PrTimelineEvent(1L, "commented", "elric-t", NOW.minusSeconds(3600), LONG_COMMENT, Optional.empty()),
+                new PrTimelineEvent(1L, "commented", "reviewer-1", NOW.minusSeconds(3600), LONG_COMMENT, Optional.empty()),
                 new PrTimelineEvent(2L, "commented", "codecov[bot]", NOW.minusSeconds(3500), "SECRET-BOT-REPORT", Optional.empty()),
                 new PrTimelineEvent(3L, "committed", "me", NOW.minusSeconds(3400), "SECRET-COMMIT-MESSAGE", Optional.empty())))));
 
@@ -153,7 +153,7 @@ class TestAgendaReader
         JsonNode change = mapper.readTree(tool.call(mapper.readTree("{\"kind\":\"changes\"}"))).path("entries").path(0);
         assertThat(change.path("ref").asText()).isEqualTo("pr:owner/repository#31402");
         assertThat(ImmutableSet.copyOf(change.path("facts").elements()).stream().map(JsonNode::asText)).containsExactly("1 new reply", "1 new commit");
-        assertThat(change.path("last").path("by").asText()).isEqualTo("elric-t");
+        assertThat(change.path("last").path("by").asText()).isEqualTo("reviewer-1");
         assertThat(change.path("last").path("text").asText()).startsWith("Please split the retry policy").hasSize(160).endsWith("…");
         JsonNode ask = mapper.readTree(tool.call(mapper.readTree("{\"kind\":\"asks\"}"))).path("entries").path(0);
         assertThat(ask.path("why").asText()).isEqualTo("review_requested");
@@ -305,7 +305,7 @@ class TestAgendaReader
         when(pullRequests.listAttentionCandidates()).thenReturn(ImmutableList.of(requested, unknown, pushed, reRequested, mentioned));
         when(pullRequests.findCachedCommitsSinceReview(any())).thenReturn(ImmutableMap.of(pushed.id(), ImmutableList.of(commit), reRequested.id(), ImmutableList.of(commit)));
         when(pullRequests.findMentioned(any())).thenReturn(ImmutableSet.of(mentioned.id()));
-        when(pullRequests.findCachedLatestActivities(any())).thenReturn(ImmutableMap.of(mentioned.id(), new PrActivitySummary("commented", Optional.of("elric-t"),
+        when(pullRequests.findCachedLatestActivities(any())).thenReturn(ImmutableMap.of(mentioned.id(), new PrActivitySummary("commented", Optional.of("reviewer-1"),
                 NOW.minus(Duration.ofHours(5)), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), OptionalInt.empty())));
 
         Map<String, Optional<Instant>> since = reader().read(LocalDate.parse("2026-10-16"), SINCE, ImmutableList.of(), AgendaCalendar.of("off")).asks().stream()

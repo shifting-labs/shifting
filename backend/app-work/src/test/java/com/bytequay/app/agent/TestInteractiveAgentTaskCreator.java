@@ -507,8 +507,8 @@ class TestInteractiveAgentTaskCreator
 
     private static HostedIssueSource issue()
     {
-        return new HostedIssueSource("github.com", 70, "selected/fork", 31178, "https://github.com/selected/fork/issues/31178",
-                "Duplicate table samples", "TABLESAMPLE produces duplicates", Instant.parse("2026-09-01T00:00:00Z"));
+        return new HostedIssueSource("github.com", 70, "selected/fork", 4012, "https://github.com/selected/fork/issues/4012",
+                "Duplicate table samples", "Sampling produces duplicates", Instant.parse("2026-09-01T00:00:00Z"));
     }
 
     private void ready()

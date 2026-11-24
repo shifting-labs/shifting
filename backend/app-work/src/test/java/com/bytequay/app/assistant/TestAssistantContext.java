@@ -193,7 +193,7 @@ class TestAssistantContext
                 pending(QUESTION, ASKING, new ProviderApprovalRequest(ProviderApprovalRequest.Kind.TOOL, "Allow Claude AskUserQuestion", QUESTION_INPUT,
                         ImmutableList.of("AskUserQuestion"), allowOrDeny, false, ProviderAgentEventSource.root(), NOW))));
         when(pullRequests.findIdByRepoAndNumber("owner/repository", 31402)).thenReturn(Optional.of(7L));
-        when(pullRequests.findById(7L)).thenReturn(Optional.of(new PullRequest(7, "owner/repository", 31402, "Retry Warehouse commit on conflict", "elric-t",
+        when(pullRequests.findById(7L)).thenReturn(Optional.of(new PullRequest(7, "owner/repository", 31402, "Retry Warehouse commit on conflict", "reviewer-1",
                 "https://github.com/owner/repository/pull/31402", NOW, NOW, PullRequest.Origin.AUTHORED, ImmutableList.of(), ImmutableMap.of(), false, null, null, null,
                 ImmutableList.of("marlo-t"), PullRequestDetail.CiStatus.FAILING, 10, 2, 3, "open", null, null, true, "clean", NOW, "retry", null, NOW, null, "CHANGES_REQUESTED")));
         when(workItems.find("w22")).thenReturn(Optional.of(new WorkItem("w22", "ws1", "Expose snapshot id in metadata", WorkItem.Kind.DEVELOP, "",
@@ -659,7 +659,7 @@ class TestAssistantContext
 
     private static PullRequest pull(long id, int number, String title, Instant at)
     {
-        return new PullRequest(id, "owner/repository", number, title, "elric-t", "https://github.com/owner/repository/pull/" + number, NOW, NOW, PullRequest.Origin.AUTHORED,
+        return new PullRequest(id, "owner/repository", number, title, "reviewer-1", "https://github.com/owner/repository/pull/" + number, NOW, NOW, PullRequest.Origin.AUTHORED,
                 ImmutableList.of(), ImmutableMap.of(), false, null, null, null, ImmutableList.of(), PullRequestDetail.CiStatus.PASSING, 10, 2, 3, "open", null, null, true,
                 "clean", NOW, "retry", null, at, null, null);
     }

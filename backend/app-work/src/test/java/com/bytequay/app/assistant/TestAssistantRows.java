@@ -342,7 +342,7 @@ class TestAssistantRows
 
     private static PullRequest pullRequest(String mergeableState)
     {
-        return new PullRequest(7, "owner/repository", 31402, "Retry Warehouse commit on conflict", "elric-t", "https://github.com/owner/repository/pull/31402", NOW, NOW,
+        return new PullRequest(7, "owner/repository", 31402, "Retry Warehouse commit on conflict", "reviewer-1", "https://github.com/owner/repository/pull/31402", NOW, NOW,
                 PullRequest.Origin.AUTHORED, ImmutableList.of(), ImmutableMap.of(), false, null, null, null, ImmutableList.of("marlo-t"), PullRequestDetail.CiStatus.FAILING,
                 10, 2, 3, "open", null, null, true, mergeableState, NOW, "retry", null, NOW.minusSeconds(60), null, "CHANGES_REQUESTED");
     }
