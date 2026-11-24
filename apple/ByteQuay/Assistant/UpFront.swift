@@ -119,6 +119,10 @@ struct UpFront: View {
 
   /// A new decision while Today shows starts the banner; never a switch. The last decision answered says so, then Today opens.
   private func arrived(before: Int, count: Int, tab: HomeMemory.Tab, queues: HomeQueues) {
+    // Decisions that arrive while Decide shows are seen, so its dot only marks ones that came while elsewhere.
+    if tab == .decide {
+      memory.seenDecisions = count
+    }
     if count > before, tab == .today, memory.bannerSince == nil {
       memory.bannerSince = .now
       memory.bannerPaused = isAskingPick
