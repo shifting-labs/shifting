@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import static com.bytequay.core.context.ContextLimits.utf8Prefix;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
@@ -114,21 +115,7 @@ public record TurnSubagents(List<Child> children, boolean truncated)
 
     private static String label(String value)
     {
-        int end = 0;
-        int bytes = 0;
-        while (end < value.length()) {
-            int code = value.codePointAt(end);
-            if (code >= 0xD800 && code <= 0xDFFF) {
-                return "Subagent";
-            }
-            int size = code <= 0x7F ? 1 : code <= 0x7FF ? 2 : code <= 0xFFFF ? 3 : 4;
-            if (bytes + size > 2000) {
-                break;
-            }
-            bytes += size;
-            end += Character.charCount(code);
-        }
-        String result = value.substring(0, end);
+        String result = utf8Prefix(value, 2000);
         return result.isBlank() ? "Subagent" : result;
     }
 
