@@ -82,7 +82,7 @@ public class SqliteRepositoryIssueStore
     @Transactional
     public void saveSyncPage(long repositoryId, List<RepositoryIssue> issues)
     {
-        List<RepositoryIssue> fresh = ImmutableList.copyOf(requireNonNull(issues, "issues is null"));
+        List<RepositoryIssue> fresh = ImmutableList.copyOf(issues);
         // An unchanged issue leaves its loaded row clean, so Hibernate writes only the rows that changed.
         Map<Long, RepositoryIssueEntity> stored = issueRows.findAllById(fresh.stream().map(issue -> RepositoryIssueEntity.key(repositoryId, issue.id())).toList()).stream()
                 .collect(toMap(RepositoryIssueEntity::getRemoteId, identity()));
