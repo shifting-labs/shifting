@@ -381,12 +381,7 @@ public final class ManagedWorktreeService
         String status = requireOutput(
                 git.run(canonical, "status", "--porcelain=v1", "--untracked-files=all", "--ignored=matching", "--ignore-submodules=none"),
                 "read task worktree status");
-        List<Path> operationPaths = git.gitPaths(canonical, GIT_OPERATION_PATHS);
-        if (operationPaths.size() != GIT_OPERATION_PATHS.size()) {
-            throw invalid("Cannot read task worktree operation state");
-        }
-        boolean operationInProgress = operationPaths.stream()
-                .anyMatch(path -> Files.exists(path, LinkOption.NOFOLLOW_LINKS));
+        boolean operationInProgress = !git.openMarkers(canonical, GIT_OPERATION_PATHS).orElseThrow(() -> invalid("Cannot read task worktree operation state")).isEmpty();
         boolean uncommitted = status.lines().anyMatch(line -> !line.startsWith("!!"));
         return new WorktreeSnapshot(worktree, head, !status.isEmpty(), operationInProgress, uncommitted);
     }

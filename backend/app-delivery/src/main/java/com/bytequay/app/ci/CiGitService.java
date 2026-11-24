@@ -292,14 +292,9 @@ public class CiGitService
             throw problem("Git has unresolved index entries:\n" + unmerged);
         }
         List<String> states = ImmutableList.of("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "sequencer");
-        List<Path> statePaths = runner.gitPaths(worktree, states);
-        if (statePaths.size() != states.size()) {
-            throw problem("Git could not report its operation state");
-        }
-        for (int state = 0; state < states.size(); state++) {
-            if (Files.exists(statePaths.get(state))) {
-                throw problem("Git operation is still open: " + states.get(state));
-            }
+        Set<String> open = runner.openMarkers(worktree, states).orElseThrow(() -> problem("Git could not report its operation state"));
+        if (!open.isEmpty()) {
+            throw problem("Git operation is still open: " + open.iterator().next());
         }
         String status = requiredOutput(worktree, "status", "--porcelain=v1", "--untracked-files=all");
         if (!status.isEmpty()) {

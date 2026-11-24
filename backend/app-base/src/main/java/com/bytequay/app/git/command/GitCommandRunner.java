@@ -26,6 +26,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -268,7 +269,8 @@ public class GitCommandRunner
         }
         Set<String> open = new LinkedHashSet<>();
         for (int marker = 0; marker < paths.size(); marker++) {
-            if (Files.exists(paths.get(marker))) {
+            // Git checks a marker's own entry, so a symlink marker counts even when its target is gone.
+            if (Files.exists(paths.get(marker), LinkOption.NOFOLLOW_LINKS)) {
                 open.add(markers.get(marker));
             }
         }
