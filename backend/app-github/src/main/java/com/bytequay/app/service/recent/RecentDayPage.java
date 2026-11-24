@@ -18,8 +18,6 @@ import com.google.common.collect.ImmutableList;
 import java.time.LocalDate;
 import java.util.List;
 
-import static java.util.Objects.requireNonNull;
-
 /**
  * One day of the stream. The stream is paged a day at a time so the renderer
  * never has to split a group across responses.
@@ -32,7 +30,7 @@ public record RecentDayPage(LocalDate day, List<RecentRow> rows, LocalDate nextC
 {
     public RecentDayPage
     {
-        rows = ImmutableList.copyOf(requireNonNull(rows, "rows is null"));
-        activeDays = ImmutableList.copyOf(requireNonNull(activeDays, "activeDays is null"));
+        rows = ImmutableList.copyOf(rows);
+        activeDays = ImmutableList.copyOf(activeDays);
     }
 }

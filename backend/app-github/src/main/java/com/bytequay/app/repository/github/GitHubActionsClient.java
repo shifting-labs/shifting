@@ -199,7 +199,7 @@ public class GitHubActionsClient
     {
         public PrCheckRunsFetch
         {
-            checkRuns = ImmutableList.copyOf(requireNonNull(checkRuns, "checkRuns is null"));
+            checkRuns = ImmutableList.copyOf(checkRuns);
             requireNonNull(checkRunsEtag, "checkRunsEtag is null");
             requireNonNull(commitStatusesEtag, "commitStatusesEtag is null");
         }

@@ -440,7 +440,7 @@ public class GitHubRepoClient
     {
         public IssuePage
         {
-            issues = ImmutableList.copyOf(requireNonNull(issues, "issues is null"));
+            issues = ImmutableList.copyOf(issues);
         }
     }
 
@@ -448,8 +448,8 @@ public class GitHubRepoClient
     {
         public ChangedIssuePage
         {
-            openIssues = ImmutableList.copyOf(requireNonNull(openIssues, "openIssues is null"));
-            closedNumbers = ImmutableList.copyOf(requireNonNull(closedNumbers, "closedNumbers is null"));
+            openIssues = ImmutableList.copyOf(openIssues);
+            closedNumbers = ImmutableList.copyOf(closedNumbers);
         }
     }
 

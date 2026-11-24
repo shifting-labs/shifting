@@ -33,7 +33,7 @@ public record RecentFilter(LocalDate from, LocalDate to, Set<RecentItemType> typ
     {
         requireNonNull(from, "from is null");
         requireNonNull(to, "to is null");
-        types = ImmutableSet.copyOf(requireNonNull(types, "types is null"));
+        types = ImmutableSet.copyOf(types);
     }
 
     public Optional<RecentReason> reason()

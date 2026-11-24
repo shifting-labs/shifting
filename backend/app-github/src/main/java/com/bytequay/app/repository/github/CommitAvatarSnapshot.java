@@ -26,7 +26,7 @@ public record CommitAvatarSnapshot(List<CommitAvatar> avatars, boolean succeeded
 {
     public CommitAvatarSnapshot
     {
-        avatars = ImmutableList.copyOf(requireNonNull(avatars, "avatars is null"));
+        avatars = ImmutableList.copyOf(avatars);
     }
 
     public record CommitAvatar(String sha, Optional<String> authorLogin, Optional<String> authorSourceUrl, Optional<String> committerLogin, Optional<String> committerSourceUrl)

@@ -52,6 +52,6 @@ public record RecentWordHit(
     public RecentWordHit
     {
         requireNonNull(id, "id is null");
-        highlights = ImmutableList.copyOf(requireNonNull(highlights, "highlights is null"));
+        highlights = ImmutableList.copyOf(highlights);
     }
 }
