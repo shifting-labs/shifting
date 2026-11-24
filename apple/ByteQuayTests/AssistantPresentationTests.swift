@@ -39,12 +39,10 @@ struct AssistantPresentationTests {
       let data = try JSONSerialization.data(withJSONObject: SampleHome.home(board, travel: false, now: Date(timeIntervalSince1970: 2_000_000_000)))
       guard case let .assistantHome(value) = try ReadData.decode(data, query: .assistantHome) else { Issue.record("Expected Home"); return }
       if board == .busy {
-        #expect(value.cards.map(\.kind) == [.approval, .approval, .question, .stuck, .delivered])
-        #expect(value.cards[0].options.map(\.label) == ["Allow once", "Allow for this task", "Deny"])
-        #expect(value.cards[0].options[1].undoable && !value.cards[0].options[0].undoable)
-        #expect(value.cards[1].facts.map(\.tone) == [.risk, .neutral])
-        #expect(value.rows.count == 3 && value.focus?.kind == "Re-review" && value.picks.last?.upNext == true)
-        #expect(value.picksDone == 1 && value.picksTotal == 5 && value.doneToday == 2)
+        #expect(value.cards.map(\.kind) == [.question, .approval, .mention, .review, .draft, .fyi])
+        #expect(value.cards[1].options.map(\.label) == ["Approve", "Deny"] && value.cards[1].options[1].confirm != nil && value.cards[1].options[0].confirm == nil)
+        #expect(value.cards[1].facts.map(\.tone) == [.warn, .neutral])
+        #expect(value.rows.count == 3 && value.picks.count == 4 && value.done == 1 && value.tomorrow == 1 && value.yourDay == nil)
       }
     }
   }
@@ -67,11 +65,11 @@ struct AssistantPresentationTests {
     }
     #expect(home.cards.isEmpty)
     let options = try #require(cards[0]["options"] as? [[String: Any]])
-    #expect(throws: (any Error).self) { try decode { $0["cards"] = [cards[0].merging(["options": options + [options[0].merging(["id": "option.9"]) { $1 }]]) { $1 }] } }
+    #expect(throws: (any Error).self) { try decode { $0["cards"] = [cards[0].merging(["options": options + ["option.8", "option.9"].map { id in options[0].merging(["id": id]) { $1 } }]) { $1 }] } }
     #expect(throws: (any Error).self) { try decode { $0["cards"] = [cards[0].merging(["options": [options[0].merging(["id": "two words"]) { $1 }]]) { $1 }] } }
     let facts = try #require(cards[1]["facts"] as? [[String: Any]])
     #expect(throws: (any Error).self) { try decode { $0["cards"] = [cards[1].merging(["facts": facts + facts]) { $1 }] } }
-    #expect(throws: (any Error).self) { try decode { $0["picksDone"] = 6 } }
+    #expect(throws: (any Error).self) { try decode { $0["done"] = 101 } }
     #expect(throws: (any Error).self) { try decode { $0["cards"] = [cards[0], cards[0]] } }
     cards[0]["verdict"] = String(repeating: "v", count: 401)
     object["cards"] = cards

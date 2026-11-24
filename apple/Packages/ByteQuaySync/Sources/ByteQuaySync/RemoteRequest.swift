@@ -175,9 +175,10 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
   case stop(target: ExecutionTarget)
   case steer(target: ExecutionTarget, text: String)
   case replyToDecision(decisionID: String, taskID: String, turnID: String, sourceDeadline: Int64, answer: DecisionAnswer)
-  /// Runs one of the options a Mac offered on its Assistant Home: a card's, a row's, the focus card's or the recap's. The Mac
-  /// checks the option is still offered; `text` is the user's words (an edited draft reply, an answer); `undo` reverses it.
-  case homeAction(card: String, option: String, text: String? = nil, undo: Bool = false)
+  /// Runs one of the options a Mac offered on its Assistant Home, once its hold on the phone ended: a card's, a pick's, a row's or the
+  /// day's. The Mac checks the option is still offered; `text` is the user's words (an answer, or a question about the card or one of
+  /// its findings); `findings` are the labels a review card's Post sends.
+  case homeAction(card: String, option: String, text: String? = nil, findings: [String] = [])
   /// Asks the Mac for its sign-ins on one host, `GITHUB` or `GITLAB`, sealed to this one-time key (base64 X.509 DER); see ``SignIn``.
   case shareSignIn(publicKey: String, provider: String)
   /// Brings a task up on the Mac's screen.
@@ -190,7 +191,7 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
   case removeQueued(workspaceID: String, taskID: String, queuedInputID: String)
 
   private enum CodingKeys: String, CodingKey {
-    case kind, conversationID, text, context, workspaceID, prompt, action, target, decisionID, taskID, turnID, sourceDeadline, answer, expectedTaskVersion, workItemID, expectedRevision, source, commits, card, option, undo, publicKey, provider, queuedInputID
+    case kind, conversationID, text, context, workspaceID, prompt, action, target, decisionID, taskID, turnID, sourceDeadline, answer, expectedTaskVersion, workItemID, expectedRevision, source, commits, card, option, findings, publicKey, provider, queuedInputID
   }
 
   private enum Kind: String, Codable { case assistantMessage, startTask, startWorkItem, continueTask, startReview, stop, steer, replyToDecision, homeAction, shareSignIn, openTask, queueTask, sendQueuedNow, removeQueued }
@@ -219,8 +220,9 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       self = try .replyToDecision(decisionID: v.decode(String.self, forKey: .decisionID), taskID: v.decode(String.self, forKey: .taskID), turnID: v.decode(String.self, forKey: .turnID),
                                   sourceDeadline: v.decode(Int64.self, forKey: .sourceDeadline), answer: v.decode(DecisionAnswer.self, forKey: .answer))
     case .homeAction:
+      // A request saved before findings existed reads with none.
       self = try .homeAction(card: v.decode(String.self, forKey: .card), option: v.decode(String.self, forKey: .option),
-                             text: v.decodeIfPresent(String.self, forKey: .text), undo: v.decode(Bool.self, forKey: .undo))
+                             text: v.decodeIfPresent(String.self, forKey: .text), findings: v.decodeIfPresent([String].self, forKey: .findings) ?? [])
     case .shareSignIn:
       self = try .shareSignIn(publicKey: v.decode(String.self, forKey: .publicKey), provider: v.decode(String.self, forKey: .provider))
     case .openTask:
@@ -280,12 +282,12 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       try v.encode(turnID, forKey: .turnID)
       try v.encode(sourceDeadline, forKey: .sourceDeadline)
       try v.encode(answer, forKey: .answer)
-    case let .homeAction(card, option, text, undo):
+    case let .homeAction(card, option, text, findings):
       try v.encode(Kind.homeAction, forKey: .kind)
       try v.encode(card, forKey: .card)
       try v.encode(option, forKey: .option)
       try v.encodeIfPresent(text, forKey: .text)
-      try v.encode(undo, forKey: .undo)
+      try v.encode(findings, forKey: .findings)
     case let .shareSignIn(publicKey, provider):
       try v.encode(Kind.shareSignIn, forKey: .kind)
       try v.encode(publicKey, forKey: .publicKey)
@@ -382,9 +384,11 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       else {
         throw RequestError.invalidExpiry
       }
-    case let .homeAction(card, option, text, _):
+    case let .homeAction(card, option, text, findings):
       try validateID(card, field: "card")
       guard option.range(of: "^[A-Za-z0-9_.:-]{1,64}$", options: .regularExpression) != nil else { throw RequestError.invalidField("option") }
+      guard findings.count <= 10, findings.allSatisfy({ $0.range(of: "^[A-Za-z0-9_.:-]{1,64}$", options: .regularExpression) != nil })
+      else { throw RequestError.invalidField("findings") }
       if let text {
         try validateText(text, field: "text")
       }

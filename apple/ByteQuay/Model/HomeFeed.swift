@@ -75,35 +75,29 @@ struct HomeModel {
     let mac: MacBadge
     let id: String
     let value: Value
+    var answer: OutboxEntry?
     var phase = CardPhase.idle
   }
 
   let macs: [MacBadge]
-  let picksDone: Int
-  let picksTotal: Int
-  let doneToday: Int
-  let summary: String?
-  let macState: (mac: MacBadge, state: MacState)?
-  let needs: [Card]
-  let rows: [Row]
-  let recap: Item<HomeRecap>?
-  let results: [Card]
-  let lines: [Item<HomeLine>]
-  let focus: Item<HomeFocus>?
+  /// The Decide queue in its order: what waits on the user, results to decide, next steps, then news.
+  let cards: [Card]
+  /// Today's open picks in their Macs' order.
   let picks: [Item<HomePick>]
+  let done: Int
+  let tomorrow: Int
+  let yourDay: Item<HomeYourDay>?
+  let rows: [Row]
+  let work: [Item<HomeHandled>]
+  let decisions: [Item<HomeDecided>]
   /// Every Mac is offline, so the last known state shows greyed.
   let dimmed: Bool
   /// A Home read has arrived from at least one Mac.
   let loaded: Bool
 
-  var caughtUp: Bool {
-    needs.isEmpty && picksTotal > 0 && picksDone == picksTotal
-  }
-
   /// One Mac paired and nothing from it yet: its name and "Connected", with no headers and no zeros.
   var firstRun: Bool {
-    needs.isEmpty && rows.isEmpty && results.isEmpty && lines.isEmpty && recap == nil && focus == nil && picks.isEmpty && picksTotal == 0
-      && summary == nil && doneToday == 0
+    loaded && cards.isEmpty && picks.isEmpty && rows.isEmpty && work.isEmpty && decisions.isEmpty && yourDay == nil && done + tomorrow == 0
   }
 
   var showsMacNames: Bool {
@@ -111,10 +105,66 @@ struct HomeModel {
   }
 }
 
-/// What Home holds between reads: the cards answered here, the newest answer for its toast, and the taps not saved yet.
+/// Where a held action stands on the phone: counting down with Undo, then folded into one past-tense line that lingers.
+struct HomeHold: Equatable {
+  enum Phase: Equatable {
+    /// Counting down; nothing has left the phone.
+    case holding
+    /// Sent at `at`; the folded line lingers.
+    case lingering(at: Date)
+  }
+
+  /// What the hold is on: a Decide card or a pick, as drawn when it was tapped.
+  enum Subject: Equatable {
+    case card(HomeCard)
+    case pick(HomePick)
+  }
+
+  let key: String
+  let mac: UUID
+  let subject: Subject
+  /// The option, or "tomorrow", "less", "dismiss" or a pick's primary.
+  let option: String
+  /// The tapped control, so it keeps its label and counts down: an option row or a footer button.
+  let control: String
+  let present: String
+  let past: String
+  let icon: String
+  let hue: Hue
+  let text: String?
+  let findings: [String]?
+  let startedAt: Date
+  var phase = Phase.holding
+  /// The folded line is open, so it stays until folded again.
+  var open = false
+  var id: String {
+    key
+  }
+
+  /// The item's id on its Mac: the card's or the pick's.
+  var item: String {
+    switch subject {
+    case let .card(card): card.id
+    case let .pick(pick): pick.id
+    }
+  }
+
+  var isPick: Bool {
+    if case .pick = subject {
+      return true
+    }
+    return false
+  }
+
+  static let holdFor: TimeInterval = 5
+  static let lingerFor: TimeInterval = 10
+}
+
+/// What Home holds between reads: the actions held or lingering, the card the composer sits in, the window's tab, and the taps not
+/// saved yet.
 @MainActor @Observable
 final class HomeMemory {
-  /// The newest answer tapped on a card, which the toast above the composer follows.
+  /// The newest answer tapped on a card in a conversation, which stays there as its receipt row.
   struct Answer: Equatable {
     /// The card's `HomeModel.Card.id`.
     let key: String
@@ -122,10 +172,8 @@ final class HomeMemory {
     let card: String
     let option: String
     let label: String
-    let undoable: Bool
     var cancelling = false
-    /// Answered in a conversation, where it stays as a receipt row instead of a toast.
-    var inPlace = false
+    var inPlace = true
   }
 
   /// A tap whose request isn't saved yet: an answer, which already counts as sending, or an Undo.
@@ -134,7 +182,29 @@ final class HomeMemory {
     case undo
   }
 
-  /// Cards answered here, by `HomeModel.Card.id`, so an Undo puts one back at once even after its Mac's read dropped it.
+  /// The Up front window's tabs.
+  enum Tab: String {
+    case decide, today, finished
+  }
+
+  /// A linked Jira ticket or local note, opened in the item sheet.
+  struct Sheet: Equatable, Identifiable {
+    let mac: UUID
+    let subject: HomeSubject
+    var id: String {
+      "\(mac.uuidString)/\(subject.ref)"
+    }
+  }
+
+  /// Where the composer sits: in a card, or in one finding of a review card.
+  struct Asking: Equatable {
+    let key: String
+    var finding: String?
+    /// Words a press and hold on the Ask pill heard, put in the card's composer.
+    var typed: String?
+  }
+
+  /// Cards answered here, by `HomeModel.Card.id`, so a queued or failed answer's card stays even after its Mac's read dropped it.
   private(set) var kept: [String: (mac: UUID, card: HomeCard)] = [:]
   var answer: Answer?
   /// Taps whose request isn't saved yet, by `HomeModel.Card.id`.
@@ -143,19 +213,59 @@ final class HomeMemory {
   var previewPhases: [String: CardPhase] = [:]
   /// A card a notification landed on, highlighted for 2 s.
   var highlighted: String?
-  /// Needs you shows all its cards, not just three.
-  var moreOpen = false
-  /// Design captures hold the landing highlight and the answer's toast still, and leave out the status block where the design does.
+  /// Actions held or lingering, by the card's or pick's key, in the order they were tapped.
+  var holds: [HomeHold] = []
+  /// The tab the user picked, until they leave Home.
+  var tab: Tab?
+  /// The last decision was just answered: Decide says so for a moment before Today takes over.
+  var settling = false
+  /// The new-decision banner on Today: when its countdown began, or nil once gone.
+  var bannerSince: Date?
+  var bannerPaused = false
+  /// How many decisions waited the last time the user saw Decide, so a new one dots its tab.
+  var seenDecisions = 0
+  /// The pick the user moved to the head from a peek.
+  var headPick: String?
+  /// The pick that just took the head after the one before it finished, tinted until the next action.
+  var freshPick: String?
+  /// The composer's card, when it sits in one.
+  var asking: Asking?
+  /// Running tasks opened into their card, by task, with their row as last read: one that fails while open stays until closed.
+  var openTasks: [String: HomeModel.Row] = [:]
+  /// Findings the user took out of their review, by the review card's key; the rest go out with its Post.
+  var outOfReview: [String: Set<String>] = [:]
+  /// Findings resolved or opened again here, until their Mac's read says so.
+  var resolvedHere: [String: Bool] = [:]
+  /// Words asked in a card, or in one of its findings, that its Mac's thread doesn't show yet, by the card's key or "key#finding".
+  var pendingAsks: [String: [Pending]] = [:]
+
+  struct Pending: Equatable {
+    let text: String
+    let at: Date
+  }
+
+  /// The decision a notification landed on, at the head of Decide.
+  var headCard: String?
+  /// The item sheet open over Home: a linked Jira ticket or local note.
+  var sheet: Sheet?
+  /// Design captures hold the clocks still, and the landing highlight.
   var frozen = false {
     didSet { frozenAt = frozen ? .now : nil }
   }
 
   /// When a design capture froze the clock, so countdowns read as they did at launch.
   private(set) var frozenAt: Date?
-  var hidesStatus = false
 
   func keep(_ card: HomeModel.Card) {
     kept[card.id] = (card.mac.id, card.card)
+  }
+
+  func keep(mac: UUID, card: HomeCard) {
+    kept["\(mac.uuidString.lowercased())/\(card.id)"] = (mac, card)
+  }
+
+  func hold(_ key: String) -> HomeHold? {
+    holds.first { $0.key == key }
   }
 }
 
@@ -170,17 +280,13 @@ extension Feed {
         reads.append((mac, value))
       }
     }
-    var needs: [HomeModel.Card] = []
-    var results: [HomeModel.Card] = []
+    var cards: [HomeModel.Card] = []
     var shown = Set<String>()
     for (mac, home) in reads {
       for card in home.cards {
         shown.insert("\(mac.id.uuidString.lowercased())/\(card.id)")
-        guard let item = homeCard(mac: mac, card: card, memory: memory, day: home.day) else { continue }
-        if card.kind == .delivered {
-          results.append(item)
-        } else {
-          needs.append(item)
+        if let item = homeCard(mac: mac, card: card, memory: memory, day: home.day) {
+          cards.append(item)
         }
       }
     }
@@ -190,37 +296,38 @@ extension Feed {
       let id = "\(decision.mac.id.uuidString.lowercased())/\(card.id)"
       if !shown.contains(id), let item = homeCard(mac: decision.mac, card: card, memory: memory) {
         shown.insert(id)
-        needs.append(item)
+        cards.append(item)
       }
     }
-    // A card answered here comes back at once on an Undo, before its Mac's next read offers it again; and with its Cancel or Retry
-    // while its answer waits or failed, even once its Mac stopped offering it.
+    // A card answered here stays with its Cancel or Retry while its answer waits or failed, even once its Mac stopped offering it.
     for (id, kept) in memory.kept where !shown.contains(id) {
-      guard let item = homeCard(mac: mac(kept.mac), card: kept.card, memory: memory) else { continue }
-      if item.phase == .idle, memory.saving[id] != .undo,
-         Self.newestRequest(in: sync.outbox.visibleEntries, mac: kept.mac, card: kept.card.id, now: now)?.undo != true
-      {
-        continue
-      }
-      if kept.card.kind == .delivered {
-        results.append(item)
-      } else {
-        needs.append(item)
+      guard let item = homeCard(mac: mac(kept.mac), card: kept.card, memory: memory), item.phase != .idle else { continue }
+      cards.append(item)
+    }
+    cards.sort(by: Self.decideOrder)
+    let picks = reads.flatMap { mac, home in
+      home.picks.compactMap { pick -> HomeModel.Item<HomePick>? in
+        let answer = store.isPreview ? nil : latestAnswer(mac: mac, card: pick.id).flatMap { Self.answer($0, appliesOn: home.day) }
+        let phase = cardPhase("\(mac.id.uuidString.lowercased())/\(pick.id)", answer: answer, mac: mac, memory: memory)
+        if case .sending = phase {
+          return nil
+        }
+        if case .sent = phase {
+          return nil
+        }
+        return HomeModel.Item(mac: mac, id: "\(mac.id.uuidString.lowercased())/\(pick.id)", value: pick, answer: answer, phase: phase)
       }
     }
-    needs.sort(by: Self.needsOrder)
     let rows = reads.flatMap { mac, home in
       home.rows.map { row in HomeModel.Row(mac: mac, row: row, phase: phase(mac: mac, card: row.id, memory: memory)) }
     }.sorted { $0.row.startedAt < $1.row.startedAt }
-    let recap = reads.lazy.compactMap { mac, home in
-      home.recap.map { HomeModel.Item(mac: mac, id: $0.id, value: $0, phase: self.phase(mac: mac, card: $0.id, memory: memory)) }
+    let yourDay = reads.lazy.compactMap { mac, home in
+      home.yourDay.map { HomeModel.Item(mac: mac, id: "\(mac.id.uuidString.lowercased())/\($0.id)", value: $0) }
     }.first
-    let lines = reads.flatMap { mac, home in home.lines.enumerated().map { HomeModel.Item(mac: mac, id: "\(mac.id)/line/\($0.offset)", value: $0.element) } }
-    let fyi = lines.filter { $0.value.kind == .fyi }
-    let focus = reads.lazy.compactMap { mac, home in
-      home.focus.map { HomeModel.Item(mac: mac, id: $0.id, value: $0, phase: self.phase(mac: mac, card: $0.id, memory: memory)) }
-    }.first
-    let picks = reads.flatMap { mac, home in home.picks.map { HomeModel.Item(mac: mac, id: $0.id, value: $0, phase: phase(mac: mac, card: $0.id, memory: memory)) } }
+    let work = reads.flatMap { mac, home in home.work.map { HomeModel.Item(mac: mac, id: "\(mac.id.uuidString.lowercased())/\($0.id)", value: $0) } }
+      .sorted { ($0.value.at ?? 0) > ($1.value.at ?? 0) }
+    let decided = reads.flatMap { mac, home in home.decisions.map { HomeModel.Item(mac: mac, id: "\(mac.id.uuidString.lowercased())/\($0.id)", value: $0) } }
+      .sorted { $0.value.at > $1.value.at }
     let offline = macs.filter {
       if case .offline = macState($0) {
         true
@@ -228,11 +335,8 @@ extension Feed {
         false
       }
     }
-    return HomeModel(macs: macs, picksDone: reads.reduce(0) { $0 + $1.1.picksDone }, picksTotal: reads.reduce(0) { $0 + $1.1.picksTotal },
-                     doneToday: reads.reduce(0) { $0 + $1.1.doneToday }, summary: reads.lazy.compactMap(\.1.summary).first { !$0.isEmpty },
-                     macState: macs.lazy.map { ($0, self.macState($0)) }.first { $0.1 != .normal },
-                     needs: needs, rows: rows, recap: recap, results: results, lines: lines.filter { $0.value.kind != .fyi } + fyi,
-                     focus: focus, picks: picks, dimmed: !macs.isEmpty && offline.count == macs.count, loaded: !reads.isEmpty)
+    return HomeModel(macs: macs, cards: cards, picks: picks, done: reads.reduce(0) { $0 + $1.1.done }, tomorrow: reads.reduce(0) { $0 + $1.1.tomorrow },
+                     yourDay: yourDay, rows: rows, work: work, decisions: decided, dimmed: !macs.isEmpty && offline.count == macs.count, loaded: !reads.isEmpty)
   }
 
   /// A decision's card: its Mac's Home card once read, else one made from the signed snapshot.
@@ -245,18 +349,31 @@ extension Feed {
     return homeCard(mac: decision.mac, card: read ?? Self.card(decision), memory: memory)
   }
 
-  /// Least time left first, then the longest waiting.
-  nonisolated static func needsOrder(_ a: HomeModel.Card, _ b: HomeModel.Card) -> Bool {
-    switch (a.card.deadline, b.card.deadline) {
-    case let (x?, y?): x < y
-    case (.some, nil): true
-    case (nil, .some): false
-    // A card with no known wait goes after the ones that have waited.
-    case (nil, nil): (a.card.since ?? .max) < (b.card.since ?? .max)
+  /// Where a card waits in Decide: 0 the timed asks, 1 other people's asks, 2 results to decide, 3 next steps, 4 news.
+  nonisolated static func group(_ card: HomeCard) -> Int {
+    switch card.kind {
+    case .question, .approval: card.deadline == nil ? 1 : 0
+    case .mention, .reply: 1
+    case .failed, .stuck, .review, .outdated, .draft: 2
+    case .delivered: 3
+    case .fyi: 4
     }
   }
 
-  /// A card, unless its answer is sending or its Mac took it: an answered card leaves the page at once, and its toast follows it.
+  /// By group; timed asks with the least time left first, the rest oldest first.
+  nonisolated static func decideOrder(_ a: HomeModel.Card, _ b: HomeModel.Card) -> Bool {
+    let (left, right) = (group(a.card), group(b.card))
+    if left != right {
+      return left < right
+    }
+    if let x = a.card.deadline, let y = b.card.deadline, x != y {
+      return x < y
+    }
+    // A card with no known wait goes after the ones that have waited.
+    return (a.card.since ?? .max) < (b.card.since ?? .max)
+  }
+
+  /// A card, unless its answer is sending or its Mac took it: once its hold ends, its folded line stands for it.
   /// `day`: the day of the Mac's read that offers the card, when it comes from one.
   private func homeCard(mac: MacBadge, card: HomeCard, memory: HomeMemory, day: String? = nil) -> HomeModel.Card? {
     let answer = store.isPreview ? nil : latestAnswer(mac: mac, card: card.id).flatMap { found in day.map { Self.answer(found, appliesOn: $0) } ?? found }
@@ -274,7 +391,7 @@ extension Feed {
   }
 
   /// A tap not saved yet already counts as sending, or queued while its Mac is away; then its request decides.
-  private func cardPhase(_ key: String, answer: OutboxEntry?, mac: MacBadge, memory: HomeMemory) -> CardPhase {
+  func cardPhase(_ key: String, answer: OutboxEntry?, mac: MacBadge, memory: HomeMemory) -> CardPhase {
     switch memory.saving[key] {
     case let .answer(option): macState(mac).isAway ? .queued(option: option) : .sending(option: option)
     case .undo: .idle
@@ -302,37 +419,17 @@ extension Feed {
     return formatter
   }()
 
-  /// The newest answer to a card, unless an Undo or Cancel came after it.
+  /// The newest answer to a card; a question asked in it is not an answer.
   func latestAnswer(mac: MacBadge, card: String) -> OutboxEntry? {
-    Self.latestAnswer(in: sync.outbox.visibleEntries, mac: mac.id, card: card, now: now)
+    Self.latestAnswer(in: sync.outbox.visibleEntries, mac: mac.id, card: card)
   }
 
-  static func latestAnswer(in entries: [OutboxEntry], mac: UUID, card: String, now: Date = .now) -> OutboxEntry? {
-    newestRequest(in: entries, mac: mac, card: card, now: now).flatMap { $0.undo ? nil : $0.entry }
-  }
-
-  /// The newest request about a card: an answer, or an Undo of one. An Undo the Mac refused, or one that never left this phone,
-  /// doesn't count, so its answer still stands. `entries` newest first, as the outbox lists them.
-  static func newestRequest(in entries: [OutboxEntry], mac: UUID, card: String, now: Date = .now) -> (entry: OutboxEntry, undo: Bool)? {
-    for entry in entries where entry.request.destinationMacID == mac {
-      if case let .homeAction(id, _, _, undo) = entry.request.operation, id == card {
-        if undo, [.rejected, .expiredUnsent].contains(entry.state(now: now)) {
-          continue
-        }
-        return (entry, undo)
-      }
+  /// `entries` newest first, as the outbox lists them.
+  static func latestAnswer(in entries: [OutboxEntry], mac: UUID, card: String) -> OutboxEntry? {
+    entries.first { entry in
+      guard entry.request.destinationMacID == mac, case let .homeAction(id, option, _, _) = entry.request.operation else { return false }
+      return id == card && option != "ask" && !option.hasPrefix("finding.") && !option.hasPrefix("worth.")
     }
-    return nil
-  }
-
-  /// The Mac's words when it refused the card's newest request, an Undo; nil otherwise.
-  static func refusedUndo(in entries: [OutboxEntry], mac: UUID, card: String, now: Date = .now) -> String? {
-    for entry in entries where entry.request.destinationMacID == mac {
-      if case let .homeAction(id, _, _, undo) = entry.request.operation, id == card {
-        return undo && entry.state(now: now) == .rejected ? entry.receipt?.message ?? String(localized: "That can no longer be taken back") : nil
-      }
-    }
-    return nil
   }
 
   func phase(_ entry: OutboxEntry?, mac: MacBadge) -> CardPhase {
@@ -381,31 +478,50 @@ extension Feed {
   /// A pending decision as a card, from the Mac's signed snapshot alone: enough to answer it before its Home read arrives.
   static func card(_ decision: Decision) -> HomeCard {
     let agent = decision.task?.agent ?? "The agent"
-    let subject = HomeSubject(kind: .task, state: .waiting, ref: decision.task?.title ?? decision.entry.title, title: nil, workspaceID: decision.entry.workspaceID,
-                              number: nil, taskID: decision.entry.taskID, workItemID: nil)
+    let subject = HomeSubject(kind: .task, state: .waiting, ref: decision.task?.title ?? decision.entry.title, title: nil, author: nil,
+                              workspaceID: decision.entry.workspaceID, number: nil, taskID: decision.entry.taskID, workItemID: nil, ticket: nil)
     let id = "decision:\(decision.id.lowercased())"
+    let asked = decision.task.map { "\($0.agent) · your task" }
     if let question = decision.question {
-      return HomeCard(id: id, kind: .question, subject: subject, taskID: decision.entry.taskID, deadline: decision.entry.deadline,
+      return HomeCard(id: id, kind: .question, subject: subject, links: [], taskID: decision.entry.taskID, deadline: decision.entry.deadline,
                       since: decision.entry.occurredAt, verdict: question.text, command: nil, facts: [],
                       options: question.options.prefix(3).enumerated().map { index, label in
-                        HomeOption(id: "choice.\(index)", label: label, done: String(localized: "Answered: \(label)"), confirm: nil, undoable: false, opens: false)
-                      }, context: [], draft: nil, dismiss: dismiss)
+                        HomeOption(id: "choice.\(index)", label: label, done: String(localized: "Sent: \(label)"), confirm: nil, opens: false)
+                      }, dismiss: dismiss, context: [], asked: asked, draft: nil, reviewID: nil, findings: [], thread: nil)
     }
     let approval = decision.approval
     var facts: [HomeFact] = []
     if let hosts = approval?.hosts, !hosts.isEmpty {
       facts.append(HomeFact(icon: "globe", text: hosts.count == 1 ? String(localized: "network: \(hosts[0])") : String(localized: "network access"), tone: .warn, mono: false))
     }
-    return HomeCard(id: id, kind: .approval, subject: subject, taskID: decision.entry.taskID, deadline: decision.entry.deadline, since: decision.entry.occurredAt,
-                    verdict: approval?.command == nil ? decision.title : String(localized: "\(agent) wants to run a command."), command: approval?.command, facts: facts,
+    return HomeCard(id: id, kind: .approval, subject: subject, links: [], taskID: decision.entry.taskID, deadline: decision.entry.deadline,
+                    since: decision.entry.occurredAt, verdict: approval?.command == nil ? decision.title : String(localized: "\(agent) wants to run a command."),
+                    command: approval?.command, facts: facts,
                     options: [
-                      HomeOption(id: "allowOnce", label: String(localized: "Allow once"),
-                                 done: String(localized: "Allowed once"), confirm: nil, undoable: false, opens: false),
-                      HomeOption(id: "deny", label: String(localized: "Deny"),
-                                 done: String(localized: "Denied"), confirm: nil, undoable: false, opens: false),
-                    ], context: [], draft: nil, dismiss: dismiss)
+                      HomeOption(id: "allowOnce", label: String(localized: "Allow once"), done: String(localized: "Allowed once"), confirm: nil, opens: false),
+                      HomeOption(id: "deny", label: String(localized: "Deny"), done: String(localized: "Denied"), confirm: nil, opens: false),
+                    ], dismiss: dismiss, context: [], asked: asked, draft: nil, reviewID: nil, findings: [], thread: nil)
   }
 
-  private static let dismiss = HomeOption(id: "dismiss", label: String(localized: "Dismiss"), done: String(localized: "Dismissed"), confirm: nil,
-                                          undoable: true, opens: false)
+  private static let dismiss = HomeOption(id: "dismiss", label: String(localized: "Dismiss"), done: String(localized: "Dismissed"), confirm: nil, opens: false)
+}
+
+extension HomeMemory {
+  /// Whether a finding is resolved: the user's own Resolve or Reopen here, else its Mac's word.
+  func resolved(_ finding: HomeFinding) -> Bool {
+    resolvedHere[finding.id] ?? finding.resolved
+  }
+
+  /// A finding goes out with its card's Post when it can be posted, is not resolved, and the user left it in their review.
+  func inReview(_ finding: HomeFinding, key: String) -> Bool {
+    finding.postable && !resolved(finding) && !(outOfReview[key]?.contains(finding.id) ?? false)
+  }
+
+  func reviewLabels(key: String, card: HomeCard) -> [String] {
+    card.findings.filter { inReview($0, key: key) }.map(\.label)
+  }
+
+  func reviewCount(key: String, card: HomeCard) -> Int {
+    reviewLabels(key: key, card: card).count
+  }
 }

@@ -27,45 +27,47 @@ struct HomeFeedTests {
     return (store, sync)
   }
 
-  /// Countdowns first, the least time left first, then the longest waiting; Mac names only with two Macs.
-  @Test func needsYouPutsTheMostUrgentFirst() throws {
-    let (store, sync) = try sample(.stressA)
+  /// Decide: the timed asks with the least time left first, then other people's asks, results to decide and news; Mac names
+  /// only with two Macs.
+  @Test func decidePutsTheMostUrgentFirst() throws {
+    let (store, sync) = try sample(.busy)
     let home = Feed(store: store, sync: sync, now: now).home(memory: HomeMemory())
-    #expect(home.needs.map { String($0.card.verdict.prefix(24)) } == ["Claude wants to run the ", "Claude wants to delete a", "Should the reader keep r",
-                                                                      "14 commits behind main; ", "No output for 47 minutes", "ManifestReaderIT times o"])
-    #expect(home.showsMacNames && home.macs.map(\.name) == ["Studio Mac", "Travel MacBook Pro"])
+    #expect(home.cards.map(\.card.id) == ["decision:ap1", "decision:q1", "pick:issue:owner/repo#61", "result:rv1", "result:dr1", "result:fy1"])
+    #expect(home.picks.count == 4 && home.rows.count == 3 && home.yourDay == nil && !home.showsMacNames)
+    let (stressStore, stressSync) = try sample(.stress)
+    #expect(Feed(store: stressStore, sync: stressSync, now: now).home(memory: HomeMemory()).showsMacNames)
   }
 
-  /// A part with nothing in it is left out; the day's end shows All caught up; a Mac with nothing yet is the first run.
-  @Test func emptyPartsGoAndTheDayCanBeCaughtUp() throws {
-    let (quietStore, quietSync) = try sample(.quiet)
-    let quiet = Feed(store: quietStore, sync: quietSync, now: now).home(memory: HomeMemory())
-    #expect(quiet.needs.isEmpty && quiet.rows.count == 1 && quiet.lines.map(\.value.kind) == [.shipped, .unblocked, .learned, .closed, .fyi])
-    #expect(!quiet.caughtUp && !quiet.firstRun)
-    let (caughtStore, caughtSync) = try sample(.caught)
-    let caught = Feed(store: caughtStore, sync: caughtSync, now: now).home(memory: HomeMemory())
-    #expect(caught.caughtUp && caught.recap?.value.lines.count == 4)
+  /// Nothing open leaves Your day; a Mac with nothing yet is the first run.
+  @Test func aClearDayShowsYourDayAndAFirstMacIsTheFirstRun() throws {
+    let (clearStore, clearSync) = try sample(.clear)
+    let clear = Feed(store: clearStore, sync: clearSync, now: now).home(memory: HomeMemory())
+    #expect(clear.cards.isEmpty && clear.picks.isEmpty && clear.yourDay != nil && !clear.firstRun)
     let (firstStore, firstSync) = try sample(.first)
     #expect(Feed(store: firstStore, sync: firstSync, now: now).home(memory: HomeMemory()).firstRun)
   }
 
-  /// An answered card leaves the page at once, from the tap until its Mac took it; a queued or failed one stays, with Cancel or
-  /// Retry, and an Undo puts its card back before the Undo is saved.
-  @Test func anAnsweredCardLeavesThePageAtOnce() throws {
+  /// A held action keeps its card in the queue until the hold ends; then it folds into a line and a pick counts as done or for
+  /// tomorrow at once. A queued or failed answer leaves the queue for a folded line with Cancel or Retry.
+  @Test func heldAndWaitingAnswersFoldIntoLines() throws {
     let (store, sync) = try sample(.busy)
     let memory = HomeMemory()
     let mac = SampleData.studio.uuidString.lowercased()
-    let key = { (card: String) in "\(mac)/\(SampleHome.cardID(card))" }
-    memory.saving[key("a1")] = .answer(option: "option.0")
-    memory.previewPhases[key("q1")] = .sending(option: "option.0")
-    memory.previewPhases[key("s1")] = .sent(option: "option.0", at: now)
-    memory.previewPhases[key("a2")] = .queued(option: "option.0")
-    var home = Feed(store: store, sync: sync, now: now).home(memory: memory)
-    #expect(home.needs.map(\.id) == [key("a2")] && home.needs.first?.phase == .queued(option: "option.0"))
-    memory.saving[key("s1")] = .undo
-    memory.previewPhases[key("q1")] = .failed(option: "option.0", message: nil)
-    home = Feed(store: store, sync: sync, now: now).home(memory: memory)
-    #expect(Set(home.needs.map(\.id)) == [key("a2"), key("q1"), key("s1")])
+    let home = Feed(store: store, sync: sync, now: now).home(memory: memory)
+    // A pick its Mac hasn't counted as handled yet.
+    let pick = try #require(home.picks.first { pick in !home.work.contains { $0.id == pick.id } })
+    var hold = HomeHold(key: pick.id, mac: SampleData.studio, subject: .pick(pick.value), option: "tomorrow", control: "btomorrow", present: "Setting aside",
+                        past: "Tomorrow", icon: "sunrise", hue: .grey, text: nil, findings: nil, startedAt: now)
+    memory.holds = [hold]
+    #expect(HomeQueues(home: home, memory: memory).picks.contains { $0.id == pick.id })
+    hold.phase = .lingering(at: now)
+    memory.holds = [hold]
+    var queues = HomeQueues(home: home, memory: memory)
+    #expect(!queues.picks.contains { $0.id == pick.id } && queues.pickLines.map(\.id) == [pick.id] && queues.tomorrow == home.tomorrow + 1)
+    memory.previewPhases["\(mac)/decision:ap1"] = .queued(option: "approve")
+    memory.previewPhases["\(mac)/decision:q1"] = .failed(option: "choice.0", message: nil)
+    queues = HomeQueues(home: Feed(store: store, sync: sync, now: now).home(memory: memory), memory: memory)
+    #expect(queues.cards.first?.card.id == "pick:issue:owner/repo#61" && queues.cardLines.map(\.id) == ["\(mac)/decision:ap1", "\(mac)/decision:q1"])
   }
 
   /// A phone that just opened doesn't call its Mac offline from an old mark; one that hasn't synced for five minutes says so

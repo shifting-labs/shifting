@@ -296,42 +296,17 @@ struct RemoteOutboxTests {
     #expect(Feed.answer(entry, appliesOn: format.string(from: f.now.addingTimeInterval(86400))) == nil)
   }
 
-  /// The Home shows a card's newest answer: an Undo after it puts the card back, and answering again shows that answer.
+  /// The Home shows a card's newest answer: answering again shows that answer.
   @Test func aHomeCardShowsItsNewestAnswer() throws {
     let f = try OutboxFixture()
     defer { f.clean() }
     let outbox = f.outbox()
     let card = "pick:pr:owner/repo#41"
-    _ = try outbox.enqueue(.homeAction(card: card, option: "tomorrow"), grant: f.grant, phone: f.phone, now: f.now)
+    let first = try outbox.enqueue(.homeAction(card: card, option: "tomorrow"), grant: f.grant, phone: f.phone, now: f.now)
     let mac = try #require(outbox.visibleEntries.first).request.destinationMacID
-    #expect(Feed.latestAnswer(in: outbox.visibleEntries, mac: mac, card: card) != nil)
-    _ = try outbox.enqueue(.homeAction(card: card, option: "tomorrow", undo: true), grant: f.grant, phone: f.phone, now: f.now + 1)
-    #expect(Feed.latestAnswer(in: outbox.visibleEntries, mac: mac, card: card) == nil)
-    #expect(Feed.newestRequest(in: outbox.visibleEntries, mac: mac, card: card)?.undo == true)
-    let again = try outbox.enqueue(.homeAction(card: card, option: "tomorrow"), grant: f.grant, phone: f.phone, now: f.now + 2)
+    #expect(Feed.latestAnswer(in: outbox.visibleEntries, mac: mac, card: card)?.id == first)
+    let again = try outbox.enqueue(.homeAction(card: card, option: "less"), grant: f.grant, phone: f.phone, now: f.now + 2)
     #expect(Feed.latestAnswer(in: outbox.visibleEntries, mac: mac, card: card)?.id == again)
-  }
-
-  /// An Undo counts while the Mac hasn't answered it; one the Mac refused doesn't, so the answer still hides its card, and the
-  /// Mac's words say why.
-  @Test func aRefusedUndoLeavesItsAnswerStanding() async throws {
-    let f = try OutboxFixture()
-    defer { f.clean() }
-    let outbox = f.outbox()
-    let card = "pick:pr:owner/repo#41"
-    let answered = try outbox.enqueue(.homeAction(card: card, option: "tomorrow"), grant: f.grant, phone: f.phone, now: f.now)
-    await outbox.deliver(answered, via: f.cloud, grant: f.grant, now: f.now)
-    try await f.publish(#require(outbox.visibleEntries.first { $0.id == answered }), status: .completed)
-    let undo = try outbox.enqueue(.homeAction(card: card, option: "tomorrow", undo: true), grant: f.grant, phone: f.phone, now: f.now + 1)
-    await outbox.deliver(undo, via: f.cloud, grant: f.grant, now: f.now)
-    let mac = try #require(outbox.visibleEntries.first).request.destinationMacID
-    #expect(Feed.latestAnswer(in: outbox.visibleEntries, mac: mac, card: card, now: f.now) == nil)
-    #expect(Feed.refusedUndo(in: outbox.visibleEntries, mac: mac, card: card, now: f.now) == nil)
-
-    try await f.publish(#require(outbox.visibleEntries.first { $0.id == undo }), status: .rejected, message: "That can no longer be taken back")
-    await outbox.refresh(via: f.cloud, now: f.now.addingTimeInterval(5))
-    #expect(Feed.latestAnswer(in: outbox.visibleEntries, mac: mac, card: card, now: f.now)?.id == answered)
-    #expect(Feed.refusedUndo(in: outbox.visibleEntries, mac: mac, card: card, now: f.now) == "That can no longer be taken back")
   }
 
   @Test func persistsBeforeDeliveryAndRetainsUnknownOutcomeAfterLostReply() async throws {

@@ -24,7 +24,7 @@ final class AssistantUITests: XCTestCase {
       let suffix = dark ? "Dark · Large text" : "Light"
       XCTAssertTrue(app.buttons["tab-assistant"].waitForExistence(timeout: 10))
       XCTAssertTrue(app.buttons["tab-work"].exists && app.buttons["tab-settings"].exists)
-      XCTAssertTrue(app.staticTexts["Needs you"].waitForExistence(timeout: 5))
+      XCTAssertTrue(decideTab(app).waitForExistence(timeout: 5))
       capture("Assistant home · \(suffix)")
 
       app.buttons["Chats"].firstMatch.tap()
@@ -159,9 +159,8 @@ final class AssistantUITests: XCTestCase {
   func testConnectedHomeAndConversationFromSignedRecords() {
     continueAfterFailure = false
     let app = launch(["--assistant-ui-fixture", "loaded"])
-    XCTAssertTrue(app.staticTexts["Needs you"].waitForExistence(timeout: 10))
-    XCTAssertTrue(app.staticTexts["Claude wants to run the catalog tests before pushing."].exists)
-    XCTAssertTrue(app.staticTexts["Start now"].exists || app.staticTexts["Going on"].exists)
+    XCTAssertTrue(decideTab(app).waitForExistence(timeout: 10))
+    XCTAssertTrue(app.staticTexts["Run the schema migration on the staging catalog?"].exists)
     capture("Connected home")
     app.buttons["Chats"].firstMatch.tap()
     app.buttons["Example conversation, Fixture Mac"].tap()
@@ -189,10 +188,15 @@ final class AssistantUITests: XCTestCase {
     _ = XCTWaiter.wait(for: [XCTestExpectation(description: "The fixture's empty Mac data arrives")], timeout: 3)
     // One Mac and nothing from it yet: its name and Connected, no headers and no zeros.
     XCTAssertTrue(app.staticTexts["Connected"].waitForExistence(timeout: 5))
-    for title in ["Needs you", "Going on", "Done", "Start now"] {
-      XCTAssertFalse(app.staticTexts[title].exists, title)
-    }
+    XCTAssertFalse(decideTab(app).exists)
+    XCTAssertFalse(app.staticTexts["Tasks"].exists)
     capture("Connected empty home")
+  }
+
+  /// Up front's Decide tab, whose label carries its count.
+  @MainActor
+  private func decideTab(_ app: XCUIApplication) -> XCUIElement {
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Decide")).firstMatch
   }
 
   @MainActor

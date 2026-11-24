@@ -37,7 +37,7 @@ final class CompanionNavigationTests: XCTestCase {
     reveal(app.buttons["Explore with sample data"], in: app)
     app.buttons["Explore with sample data"].tap()
     // Sample data starts a fresh shell on the Assistant home.
-    XCTAssertTrue(app.staticTexts["Needs you"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Decide")).firstMatch.waitForExistence(timeout: 5))
     app.buttons["tab-work"].tap()
     XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pull requests")).firstMatch.waitForExistence(timeout: 5))
     capture("Work")
@@ -73,7 +73,7 @@ final class CompanionNavigationTests: XCTestCase {
     app.buttons["Back"].firstMatch.tap()
     reveal(app.buttons["Explore with sample data"], in: app)
     app.buttons["Explore with sample data"].tap()
-    XCTAssertTrue(app.staticTexts["Needs you"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Decide")).firstMatch.waitForExistence(timeout: 5))
     app.buttons["tab-settings"].tap()
     reveal(app.buttons["settingsCloud"], in: app)
     app.buttons["settingsCloud"].tap()

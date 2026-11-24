@@ -196,12 +196,16 @@ private func fixture(replacing old: String = "", with new: String = "") throws -
   }
   let tap = try request(.homeAction(card: "decision:0b7e9a52-6d4c-4b8e-9a51-2f0c6e1d3a77", option: "allowOnce"))
   #expect(try RemoteRequest.decode(tap.encoded()).operation == .homeAction(card: "decision:0b7e9a52-6d4c-4b8e-9a51-2f0c6e1d3a77", option: "allowOnce"))
-  #expect(try String(decoding: JSONEncoder().encode(tap.operation), as: UTF8.self).contains("\"undo\":false"))
+  #expect(try String(decoding: JSONEncoder().encode(tap.operation), as: UTF8.self).contains("\"findings\":[]"))
+  // A request a phone saved before findings existed, with the Undo flag it then carried, still reads.
+  let saved = Data(#"{"kind":"homeAction","card":"pick:pr:owner/repo#41","option":"tomorrow","undo":false}"#.utf8)
+  #expect(try JSONDecoder().decode(RemoteOperation.self, from: saved) == .homeAction(card: "pick:pr:owner/repo#41", option: "tomorrow"))
   #expect(tap.operation.maximumLifetime == 86400)
-  let reply = try request(.homeAction(card: "notice:replies-1", option: "post", text: "Yes, I'll read it from storage.retry.max.", undo: false))
+  let reply = try request(.homeAction(card: "notice:replies-1", option: "post", text: "Yes, I'll read it from storage.retry.max."))
   #expect(try RemoteRequest.decode(reply.encoded()).operation == .homeAction(card: "notice:replies-1", option: "post", text: "Yes, I'll read it from storage.retry.max."))
-  #expect(try RemoteRequest.decode(request(.homeAction(card: "pick:pr:owner/repo#41", option: "done", undo: true)).encoded()).operation
-    == .homeAction(card: "pick:pr:owner/repo#41", option: "done", undo: true))
+  #expect(try RemoteRequest.decode(request(.homeAction(card: "result:review", option: "postFindings", findings: ["F-1", "F-3"])).encoded()).operation
+    == .homeAction(card: "result:review", option: "postFindings", findings: ["F-1", "F-3"]))
+  #expect(throws: RequestError.invalidField("findings")) { try request(.homeAction(card: "result:review", option: "postFindings", findings: ["F 1"])) }
   #expect(throws: RequestError.invalidField("card")) { try request(.homeAction(card: "two words", option: "done")) }
   #expect(throws: RequestError.invalidField("option")) { try request(.homeAction(card: "pick:1", option: "do it")) }
   #expect(throws: RequestError.invalidField("text")) { try request(.homeAction(card: "pick:1", option: "answer", text: " ")) }
@@ -219,7 +223,8 @@ private func fixture(replacing old: String = "", with new: String = "") throws -
   let input = "6F1C2A3B-4D5E-4F60-8A7B-9C0D1E2F3A4B"
   for operation in [RemoteOperation.queueTask(workspaceID: "workspace", taskID: task, expectedTaskVersion: 3, text: "Also report the cache hit rate."),
                     .sendQueuedNow(workspaceID: "workspace", taskID: task, queuedInputID: input, turnID: "7A2D3B4C-5E6F-4A71-8B8C-9D0E1F2A3B4C"),
-                    .removeQueued(workspaceID: "workspace", taskID: task, queuedInputID: input)] {
+                    .removeQueued(workspaceID: "workspace", taskID: task, queuedInputID: input)]
+  {
     #expect(try RemoteRequest.decode(request(operation).encoded()).operation == operation)
   }
   #expect(throws: RequestError.invalidField("queuedInputID")) { try request(.removeQueued(workspaceID: "workspace", taskID: task, queuedInputID: "next")) }

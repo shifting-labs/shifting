@@ -33,6 +33,7 @@ enum ReadData: Equatable, Sendable {
   case pullRequestFiles(ReadPRFiles)
   case pullRequestPatch(ReadPRPatch)
   case pullRequestReview(ReadPRReview)
+  case jiraTicket(ReadJiraTicket)
 
   static func decode(_ data: Data, query: ReadQuery) throws -> Self {
     guard !data.isEmpty, data.count <= 128 * 1024 else { throw PairingError.invalidData }
@@ -112,6 +113,11 @@ enum ReadData: Equatable, Sendable {
       try value.validate()
       guard value.workspaceID == workspaceID, value.workItemID == workItemID else { throw PairingError.invalidData }
       return .workItem(value)
+    case let .jiraTicket(cloudID, issueID):
+      let value = try decoder.decode(ReadJiraTicket.self, from: data)
+      try value.validate()
+      guard value.cloudID == cloudID, value.issueID == issueID else { throw PairingError.invalidData }
+      return .jiraTicket(value)
     case let .taskResults(id):
       let value = try decoder.decode(ReadTaskResults.self, from: data)
       try value.validate()
@@ -618,5 +624,52 @@ enum ReadBounds {
         throw PairingError.invalidData
       }
     }
+  }
+}
+
+/// A linked Jira ticket as its Mac saved it, for the item sheet; nothing here came from Jira just now.
+struct ReadJiraTicket: Decodable, Equatable, Sendable {
+  struct Person: Decodable, Equatable, Sendable {
+    let name: String
+  }
+
+  struct Comment: Decodable, Equatable, Sendable {
+    let author: String
+    let body: String
+    let at: Int64
+  }
+
+  let version: Int
+  let generatedAt: Int64
+  let cloudID: String
+  let issueID: String
+  let key: String
+  let url: String
+  let title: String
+  let status: String
+  /// Jira's status category: new, indeterminate or done.
+  let category: String
+  let reporter: Person?
+  let assignee: Person?
+  let priority: String?
+  let description: String
+  let comments: [Comment]
+  let updatedAt: Int64
+
+  fileprivate func validate() throws {
+    guard version == 1 else { throw PairingError.invalidData }
+    try ReadBounds.time(generatedAt)
+    try ReadBounds.id(cloudID)
+    try ReadBounds.id(issueID)
+    try ReadBounds.text(key, 64)
+    try ReadBounds.text(title, 2000)
+    try ReadBounds.text(status, 100)
+    try ReadBounds.text(description, 4000)
+    try ReadBounds.count(comments, 10)
+    try comments.forEach {
+      try ReadBounds.text($0.author, 200)
+      try ReadBounds.text($0.body, 2000)
+    }
+    guard let link = URL(string: url), link.scheme == "https" else { throw PairingError.invalidData }
   }
 }

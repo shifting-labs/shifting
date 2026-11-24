@@ -14,61 +14,56 @@
 import ByteQuaySync
 import Foundation
 
-/// The Mac's Assistant Home: where things stand, cards that need the user, running work, what got done and what to start next.
+/// The Mac's Assistant Home: the Decide queue, today's picks and how the day went, the tasks at work, and what was finished.
 /// Display data only; every action names a card and option the Mac offered, and the Mac checks both again before acting.
 struct ReadAssistantHome: Decodable, Equatable, Sendable {
   let version: Int
   let generatedAt: Int64
   let day: String
-  let summary: String?
-  let picksDone: Int
-  let picksTotal: Int
-  let doneToday: Int
   let cards: [HomeCard]
-  let rows: [HomeRow]
-  let recap: HomeRecap?
-  let lines: [HomeLine]
-  let focus: HomeFocus?
   let picks: [HomePick]
+  let done: Int
+  let tomorrow: Int
+  let yourDay: HomeYourDay?
+  let rows: [HomeRow]
+  let work: [HomeHandled]
+  let decisions: [HomeDecided]
 
   func validate() throws {
-    try ReadBounds.envelope(version, generatedAt)
-    guard day.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil else { throw PairingError.invalidData }
-    try ReadBounds.text(summary ?? "", 400)
-    guard (0 ... 100).contains(picksTotal), (0 ... picksTotal).contains(picksDone), (0 ... 1000).contains(doneToday) else { throw PairingError.invalidData }
+    try ReadBounds.time(generatedAt)
+    guard version == 2, day.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil, (0 ... 100).contains(done), (0 ... 100).contains(tomorrow) else { throw PairingError.invalidData }
     try ReadBounds.count(cards, 24)
-    try ReadBounds.count(rows, 20)
-    try ReadBounds.count(lines, 20)
     try ReadBounds.count(picks, 12)
-    try ReadBounds.unique(cards.map(\.id) + rows.map(\.id) + picks.map(\.id) + [focus?.id, recap?.id].compactMap(\.self))
+    try ReadBounds.count(rows, 20)
+    try ReadBounds.count(work, 20)
+    try ReadBounds.count(decisions, 40)
+    try ReadBounds.unique(cards.map(\.id) + rows.map(\.id) + picks.map(\.id) + [yourDay?.id].compactMap(\.self))
     try cards.forEach { try $0.validate() }
-    try rows.forEach { try $0.validate() }
-    try recap?.validate()
-    try lines.forEach { try $0.validate() }
-    try focus?.validate()
     try picks.forEach { try $0.validate() }
+    try yourDay?.validate()
+    try rows.forEach { try $0.validate() }
+    try work.forEach { try $0.validate() }
+    try decisions.forEach { try $0.validate() }
   }
 }
 
 extension ReadAssistantHome {
-  private enum CodingKeys: String, CodingKey { case version, generatedAt, day, summary, picksDone, picksTotal, doneToday, cards, rows, recap, lines, focus, picks }
+  private enum CodingKeys: String, CodingKey { case version, generatedAt, day, cards, picks, done, tomorrow, yourDay, rows, work, decisions }
 
   init(from decoder: any Decoder) throws {
     let v = try decoder.container(keyedBy: CodingKeys.self)
     version = try v.decode(Int.self, forKey: .version)
     generatedAt = try v.decode(Int64.self, forKey: .generatedAt)
     day = try v.decode(String.self, forKey: .day)
-    summary = try v.decodeIfPresent(String.self, forKey: .summary)
-    picksDone = try v.decode(Int.self, forKey: .picksDone)
-    picksTotal = try v.decode(Int.self, forKey: .picksTotal)
-    doneToday = try v.decode(Int.self, forKey: .doneToday)
     // A card this build can't read, such as a kind or a value a newer Mac added, is left out rather than failing the whole Home.
     cards = try v.decode([Readable<HomeCard>].self, forKey: .cards).compactMap(\.value)
-    rows = try v.decode([HomeRow].self, forKey: .rows)
-    recap = try v.decodeIfPresent(HomeRecap.self, forKey: .recap)
-    lines = try v.decode([HomeLine].self, forKey: .lines)
-    focus = try v.decodeIfPresent(HomeFocus.self, forKey: .focus)
     picks = try v.decode([HomePick].self, forKey: .picks)
+    done = try v.decode(Int.self, forKey: .done)
+    tomorrow = try v.decode(Int.self, forKey: .tomorrow)
+    yourDay = try v.decodeIfPresent(HomeYourDay.self, forKey: .yourDay)
+    rows = try v.decode([HomeRow].self, forKey: .rows)
+    work = try v.decode([Readable<HomeHandled>].self, forKey: .work).compactMap(\.value)
+    decisions = try v.decode([Readable<HomeDecided>].self, forKey: .decisions).compactMap(\.value)
   }
 }
 
@@ -82,21 +77,31 @@ private struct Readable<Value: Decodable>: Decodable {
 }
 
 struct HomeSubject: Decodable, Hashable, Sendable {
-  enum Kind: String, Decodable, Sendable { case pullRequest, issue, task }
-  enum State: String, Decodable, Sendable { case open, draft, merged, closed, running, waiting, failed, done }
+  enum Kind: String, Decodable, Sendable { case pullRequest, issue, task, jira, note }
+  enum State: String, Decodable, Sendable { case open, draft, merged, closed, running, waiting, failed, done, planned, working, dropped }
+  struct Ticket: Decodable, Hashable, Sendable {
+    let cloudID: String
+    let issueID: String
+  }
+
   let kind: Kind
   let state: State
   let ref: String
-  /// A pull request's or issue's title; a task's ref already is its title.
+  /// A pull request's, issue's or ticket's title; a task's or a note's ref already is its title.
   let title: String?
+  /// Who opened the pull request or issue.
+  let author: String?
   let workspaceID: String?
   let number: Int?
   let taskID: String?
   let workItemID: String?
+  /// The Jira ticket, for its sheet.
+  let ticket: Ticket?
 
   func validate() throws {
     try ReadBounds.text(ref, 512)
     try ReadBounds.text(title ?? "", 2000)
+    try ReadBounds.text(author ?? "", 200)
     if let workspaceID {
       try ReadBounds.id(workspaceID)
     }
@@ -108,6 +113,10 @@ struct HomeSubject: Decodable, Hashable, Sendable {
     }
     if let workItemID {
       try ReadBounds.id(workItemID)
+    }
+    if let ticket {
+      try ReadBounds.id(ticket.cloudID)
+      try ReadBounds.id(ticket.issueID)
     }
   }
 }
@@ -133,13 +142,11 @@ struct HomeOption: Decodable, Hashable, Sendable {
 
   let id: String
   let label: String
-  /// The receipt's words once done, such as "Allowed once".
+  /// The past tense the card folds into once done, such as "Allowed once".
   let done: String
-  /// Asked inline before a delete, force-push or merge runs.
+  /// Asked inline before a deny, delete, force-push or merge runs.
   let confirm: Confirm?
-  /// The Mac can really reverse it, so its receipt offers Undo.
-  let undoable: Bool
-  /// The phone opens the card's subject itself; nothing goes to the Mac.
+  /// The phone opens the subject itself and nothing goes to the Mac; a pick's Merge the phone merges itself.
   let opens: Bool
 
   func validate() throws {
@@ -152,11 +159,53 @@ struct HomeOption: Decodable, Hashable, Sendable {
   }
 }
 
+/// One finding of a review card, with the user's questions about it and the reviewer's answers.
+struct HomeFinding: Decodable, Hashable, Sendable {
+  struct Message: Decodable, Hashable, Sendable {
+    let mine: Bool
+    let text: String
+    let at: Int64
+  }
+
+  let id: String
+  let label: String
+  let severity: String?
+  let title: String
+  let body: String
+  /// Where it is, such as "commit.py:212".
+  let place: String?
+  let suggestion: String?
+  let revision: Int
+  let version: Int64
+  let resolved: Bool
+  /// On a line and not posted yet, so it starts in the user's review.
+  let postable: Bool
+  let messages: [Message]
+  let replying: Bool
+
+  func validate() throws {
+    try ReadBounds.id(id)
+    try ReadBounds.text(label, 40)
+    try ReadBounds.text(severity ?? "", 40)
+    try ReadBounds.text(title, 600)
+    try ReadBounds.text(body, 4000)
+    try ReadBounds.text(place ?? "", 300)
+    try ReadBounds.text(suggestion ?? "", 4000)
+    try ReadBounds.count(messages, 6)
+    try messages.forEach {
+      try ReadBounds.text($0.text, 4000)
+      try ReadBounds.time($0.at)
+    }
+  }
+}
+
 struct HomeCard: Decodable, Hashable, Sendable {
-  enum Kind: String, Decodable, Sendable { case approval, question, needs, failed, stuck, review, rereview, reply, mention, delivered }
+  enum Kind: String, Decodable, Sendable { case question, approval, mention, reply, failed, stuck, review, outdated, draft, delivered, fyi }
   let id: String
   let kind: Kind
   let subject: HomeSubject
+  /// The other items the subject is linked to.
+  let links: [HomeSubject]
   let taskID: String?
   let deadline: Int64?
   /// When it became the user's; nil when the Mac doesn't know, and the card then shows no wait.
@@ -165,14 +214,22 @@ struct HomeCard: Decodable, Hashable, Sendable {
   let command: String?
   let facts: [HomeFact]
   let options: [HomeOption]
-  let context: [String]
-  let draft: String?
-  /// Dismiss, or Got it for an ask or a result, with its receipt words; always undoable.
+  /// Dismiss, Got it or Mark read.
   let dismiss: HomeOption
+  let context: [String]
+  /// The context's Asked by row.
+  let asked: String?
+  let draft: String?
+  let reviewID: String?
+  let findings: [HomeFinding]
+  /// The Assistant conversation the card's asks go to, once it has one.
+  let thread: String?
 
   func validate() throws {
     try ReadBounds.id(id)
     try subject.validate()
+    try ReadBounds.count(links, 6)
+    try links.forEach { try $0.validate() }
     try dismiss.validate()
     if let taskID {
       guard UUID(uuidString: taskID) != nil else { throw PairingError.invalidData }
@@ -186,9 +243,50 @@ struct HomeCard: Decodable, Hashable, Sendable {
     try ReadBounds.unique(options.map(\.id))
     try ReadBounds.count(context, 6)
     try context.forEach { try ReadBounds.text($0, 1000) }
+    try ReadBounds.text(asked ?? "", 200)
     try ReadBounds.text(draft ?? "", 4000)
+    if let reviewID {
+      try ReadBounds.id(reviewID)
+    }
+    try ReadBounds.count(findings, 10)
+    try findings.forEach { try $0.validate() }
+    if let thread {
+      try ReadBounds.id(thread)
+    }
     try facts.forEach { try $0.validate() }
     try options.forEach { try $0.validate() }
+  }
+}
+
+/// One of today's picks: why it was picked, what it is, and the step its button takes.
+struct HomePick: Decodable, Hashable, Sendable {
+  enum Reason: String, Decodable, Sendable { case asked, unfinished, focus, explore }
+  let id: String
+  let reason: Reason
+  let upNext: Bool
+  let subject: HomeSubject
+  let links: [HomeSubject]
+  /// S, M, L or XL.
+  let size: String?
+  let since: Int64?
+  let title: String
+  let why: String
+  let primary: HomeOption
+  let thread: String?
+
+  func validate() throws {
+    try ReadBounds.id(id)
+    try subject.validate()
+    try ReadBounds.count(links, 6)
+    try links.forEach { try $0.validate() }
+    guard size.map({ ["S", "M", "L", "XL"].contains($0) }) ?? true else { throw PairingError.invalidData }
+    try ReadBounds.optionalTime(since)
+    try ReadBounds.text(title, 2000)
+    try ReadBounds.text(why, 600)
+    try primary.validate()
+    if let thread {
+      try ReadBounds.id(thread)
+    }
   }
 }
 
@@ -200,95 +298,104 @@ struct HomeRow: Decodable, Hashable, Sendable {
 
   let id: String
   let taskID: String
+  let workspaceID: String
   let title: String
   let step: String?
   let startedAt: Int64
   let stuck: Stuck?
+  /// The pull request it works on, and the items it was started from.
+  let links: [HomeSubject]
 
   func validate() throws {
     try ReadBounds.id(id)
     guard UUID(uuidString: taskID) != nil else { throw PairingError.invalidData }
+    try ReadBounds.id(workspaceID)
     try ReadBounds.text(title, 2000)
     try ReadBounds.text(step ?? "", 300)
     try ReadBounds.time(startedAt)
     try ReadBounds.optionalTime(stuck?.since)
     try stuck?.action?.validate()
+    try ReadBounds.count(links, 6)
+    try links.forEach { try $0.validate() }
   }
 }
 
-struct HomeRecap: Decodable, Hashable, Sendable {
+/// The day once nothing is left open: what finished, what was set aside, and "Worth it?".
+struct HomeYourDay: Decodable, Hashable, Sendable {
   struct Line: Decodable, Hashable, Sendable {
-    enum Kind: String, Decodable, Sendable { case shipped, reviewed, unblocked, learned, closed }
+    enum Kind: String, Decodable, Sendable { case shipped, unblocked, learned, closed, tomorrow }
     let kind: Kind
     let text: String
+    let key: String?
   }
 
   let id: String
-  let title: String
-  let at: Int64
-  let lines: [Line]
-  let button: HomeOption
+  let day: String
+  let verdict: String
+  let finished: [Line]
+  let open: [Line]
+  let worth: Bool?
 
   func validate() throws {
     try ReadBounds.id(id)
-    try ReadBounds.text(title, 80)
-    try ReadBounds.time(at)
-    try ReadBounds.count(lines, 4)
-    try lines.forEach { try ReadBounds.text($0.text, 300) }
-    try button.validate()
+    try ReadBounds.text(verdict, 400)
+    try ReadBounds.count(finished, 6)
+    try ReadBounds.count(open, 6)
+    try (finished + open).forEach {
+      try ReadBounds.text($0.text, 300)
+      try ReadBounds.text($0.key ?? "", 512)
+    }
   }
 }
 
-struct HomeLine: Decodable, Hashable, Sendable {
-  enum Kind: String, Decodable, Sendable { case shipped, unblocked, learned, closed, fyi }
+/// A pick handled today.
+struct HomeHandled: Decodable, Hashable, Sendable {
+  enum Kind: String, Decodable, Sendable { case done, tomorrow, less }
+  let id: String
   let kind: Kind
-  let text: String
-  let fact: String?
-  let subject: HomeSubject?
-
-  func validate() throws {
-    try ReadBounds.text(text, 600)
-    try ReadBounds.text(fact ?? "", 200)
-    try subject?.validate()
-  }
-}
-
-struct HomeFocus: Decodable, Hashable, Sendable {
-  let id: String
-  let kind: String
+  let outcome: String
   let subject: HomeSubject
-  let since: Int64
   let title: String
-  let why: String
-  let button: HomeOption
-  let icon: String
+  let at: Int64?
+  /// Where on Home the user handled it: "mac" or "phone".
+  let `where`: String?
 
   func validate() throws {
     try ReadBounds.id(id)
-    try ReadBounds.text(kind, 40)
+    try ReadBounds.text(outcome, 200)
     try subject.validate()
-    try ReadBounds.time(since)
     try ReadBounds.text(title, 2000)
-    try ReadBounds.text(why, 600)
-    try button.validate()
-    try ReadBounds.text(icon, 40)
+    try ReadBounds.optionalTime(at)
   }
 }
 
-struct HomePick: Decodable, Hashable, Sendable {
+/// A decision made on Home in the last 24 hours, on the Mac or one of its phones.
+struct HomeDecided: Decodable, Hashable, Sendable {
+  enum Tone: String, Decodable, Sendable { case success, danger, neutral, info }
   let id: String
-  let kind: String
-  let subject: HomeSubject?
-  let title: String
-  let why: String
-  let upNext: Bool
+  let card: String
+  let outcome: String
+  let option: String?
+  let tone: Tone
+  let verdict: String
+  let key: String
+  let options: [String]
+  let chosen: Int?
+  /// "mac" or "phone".
+  let `where`: String
+  let at: Int64
+  let failed: String?
 
   func validate() throws {
     try ReadBounds.id(id)
-    try ReadBounds.text(kind, 40)
-    try subject?.validate()
-    try ReadBounds.text(title, 2000)
-    try ReadBounds.text(why, 600)
+    try ReadBounds.text(card, 512)
+    try ReadBounds.text(outcome, 400)
+    try ReadBounds.text(verdict, 600)
+    try ReadBounds.text(key, 512)
+    try ReadBounds.count(options, 4)
+    try options.forEach { try ReadBounds.text($0, 200) }
+    try ReadBounds.time(at)
+    try ReadBounds.text(failed ?? "", 600)
   }
 }
 

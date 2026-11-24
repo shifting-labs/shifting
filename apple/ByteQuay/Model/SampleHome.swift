@@ -13,11 +13,25 @@
  */
 import Foundation
 
-/// The Assistant Home design's sample cards, running rows, finished lines and picks, as a Mac's Home read: sample data shows the
-/// busy morning, and the UI fixtures draw each of the design's boards from it.
+/// The Assistant Home design's sample (round 3) as a Mac's Home read: the Decide queue, today's picks, the running tasks, Finished
+/// and Your day, with the linked items' sheets and the running tasks' reads. Sample data shows the busy morning; the UI fixtures draw
+/// each of the design's frames from it.
 enum SampleHome {
   enum Board: String, CaseIterable {
-    case busy, quiet, caught, landing, acted, asleep, offline, first, stressA, stressB
+    /// A morning with decisions, picks and tasks.
+    case busy
+    /// Nothing open: three finished, two kept for tomorrow.
+    case clear
+    /// Nothing to decide and nothing picked.
+    case quiet
+    /// One Mac paired, nothing from it yet.
+    case first
+    /// The review card first, for asking a finding.
+    case review
+    /// The busy morning after asking about the first decision: its thread with the Assistant.
+    case answered
+    /// Long keys, titles and chips on two Macs.
+    case stress
   }
 
   static let studioName = "Studio Mac"
@@ -25,333 +39,411 @@ enum SampleHome {
 
   private typealias JSON = [String: Any]
 
-  // MARK: Cards
-
-  private struct Option {
-    let label: String
-    let done: String
-    var undo = false
-    var confirm: (String, String)?
-    var opens = false
-
-    func json(_ index: Int) -> JSON {
-      ["id": "option.\(index)", "label": label, "done": done, "undoable": undo, "opens": opens,
-       "confirm": confirm.map { ["question": $0.0, "button": $0.1] } ?? NSNull()]
-    }
-  }
-
-  private struct Card {
-    let kind: String
-    let subject: (kind: String, state: String, ref: String)
-    var title: String?
-    var travel = false
-    var timer: TimeInterval?
-    var wait: TimeInterval = 0
-    let verdict: String
-    var command: String?
-    var facts: [(icon: String, text: String, tone: String, mono: Bool)] = []
-    let options: [Option]
-    var context: [String] = []
-    var draft: String?
-
-    func json(id: String, now: Date) -> JSON {
-      ["id": id, "kind": kind, "taskID": SampleData.id(900 + id.unicodeScalars.reduce(0) { $0 + Int($1.value) } % 90), "since": SampleData.ms(now.addingTimeInterval(-(timer.map { 300 - $0 } ?? wait))),
-       "deadline": timer.map { SampleData.ms(now.addingTimeInterval($0)) } ?? NSNull(),
-       "subject": SampleHome.subject(subject.kind, subject.state, subject.ref, title: title), "verdict": verdict, "command": command ?? NSNull(),
-       "facts": facts.map { ["icon": $0.icon, "text": $0.text, "tone": $0.tone, "mono": $0.mono] },
-       "options": options.enumerated().map { $1.json($0) }, "context": context, "draft": draft ?? NSNull(),
-       "dismiss": ["review", "rereview", "reply", "mention", "delivered"].contains(kind)
-         ? ["id": "dismiss", "label": "Got it", "done": "Got it", "undoable": true, "opens": false, "confirm": NSNull()]
-         : ["id": "dismiss", "label": "Dismiss", "done": "Dismissed", "undoable": true, "opens": false, "confirm": NSNull()]]
-    }
-  }
-
-  private static func subject(_ kind: String, _ state: String, _ ref: String, title: String? = nil) -> JSON {
-    ["kind": kind, "state": state, "ref": ref, "title": title ?? NSNull(), "workspaceID": "app", "number": kind == "task" ? NSNull() : 41 as Any, "taskID": NSNull(),
-     "workItemID": NSNull()]
-  }
-
   private static let minute: TimeInterval = 60
   private static let hour: TimeInterval = 3600
   private static let day: TimeInterval = 86400
+  private static let long = "an-owner-with-a-long-name/repository-with-a-long-name"
 
-  private static let cards: [String: Card] = {
-    let t41 = "Parallelize manifest reads in storage plugins"
-    let t52 = "Read manifests through the new snapshot reader"
-    let tomorrow = Option(label: "Keep for tomorrow", done: "Kept for tomorrow", undo: true)
-    let a1 = Card(kind: "approval", subject: ("task", "waiting", "Parallelize manifest reads"), timer: 45, verdict: "Claude wants to run the catalog tests before pushing.",
-                  command: "./mvnw test -pl :catalog -Dtest=ManifestReaderTest", facts: [("globe", "network access", "warn", false)],
-                  options: [Option(label: "Allow once", done: "Allowed once"), Option(label: "Allow for this task", done: "Allowed for this task", undo: true),
-                            Option(label: "Deny", done: "Denied")],
-                  context: ["The catalog fixture downloads a sample table, so the tests need the network.", "Last run of this command took 2 min 40 s and passed.",
-                            "Allowing once keeps the sandbox rule unchanged."])
-    let a2 = Card(kind: "approval", subject: ("task", "waiting", "Migrate plugin/storage to the new reader"), timer: 210,
-                  verdict: "Claude wants to write to the shared Gradle cache outside the worktree.",
-                  facts: [("shield-off", "outside the sandbox", "risk", false), ("folder", "~/.gradle/caches/modules-2", "neutral", true)],
-                  options: [Option(label: "Allow once", done: "Allowed once"), Option(label: "Deny", done: "Denied")],
-                  context: ["Gradle wants to reuse the shared dependency cache instead of downloading 1.2 GB again.", "Nothing outside the cache folder is touched."])
-    let q1 = Card(kind: "question", subject: ("pullRequest", "open", "owner/repo#41"), title: t41, wait: 25 * minute,
-                  verdict: "riley asks: keep the retry limit at 3, or use the config default of 5?",
-                  options: [Option(label: "Keep 3", done: "Answered: keep 3"), Option(label: "Use the default of 5", done: "Answered: default of 5")],
-                  context: ["riley wants it consistent with plugin/cache, which uses 3.", "The default of 5 came from an older client and isn’t used elsewhere."])
-    let s1 = Card(kind: "stuck", subject: ("task", "running", "Add Parquet stats to plugin/storage"), wait: 18 * minute,
-                  verdict: "No output for 18 minutes; the Gradle daemon looks hung.",
-                  options: [Option(label: "Restart the daemon", done: "Restarting the daemon"), Option(label: "Stop the task", done: "Stopped")],
-                  context: ["The last step was compiling plugin/storage; CPU has been idle since.", "This happened once last week and a restart fixed it."])
-    let forcePush = ("Force-push rewrites 3 commits on plugin/storage. riley has them checked out.", "Force-push")
-    let n1 = Card(kind: "needs", subject: ("pullRequest", "open", "owner/repo#41"), title: t41, wait: hour,
-                  verdict: "14 commits behind main; it can’t merge until the branch is updated.", facts: [("git-branch", "shared branch plugin/storage", "risk", false)],
-                  options: [Option(label: "Merge main into the branch", done: "Merging main"), Option(label: "Rebase and force-push", done: "Force-pushed", confirm: forcePush)],
-                  context: ["riley also pushes to plugin/storage, so a rewrite would break their checkout."])
-    let f1 = Card(kind: "failed", subject: ("pullRequest", "open", "owner/repo#52"), title: t52, wait: 6 * minute, verdict: "Two integration tests time out on the new reader.",
-                  facts: [("circle-x", "2 checks failing", "risk", false), ("file-diff", "+420 −30 · 9 files", "neutral", false)],
-                  options: [Option(label: "Ask Claude to fix it", done: "Fix task started"), Option(label: "Rerun failed checks", done: "Rerunning 2 checks")],
-                  context: ["Both failures are ManifestReaderIT timeouts after 60 s.", "The same tests passed on your Mac in 41 s."])
-    let r1 = Card(kind: "review", subject: ("pullRequest", "open", "owner/repo#47"), title: "Retry storage writes with a shared budget", wait: 2 * day,
-                  verdict: "riley asks for your review before Friday; it replaces the per-call retry loop.",
-                  facts: [("file-diff", "+212 −18 · 6 files", "neutral", false), ("circle-check", "12/12", "ok", false), ("user-check", "1 approved", "neutral", false)],
-                  options: [Option(label: "Start review", done: "Review started"), tomorrow],
-                  context: ["Asked by riley, who wrote it.", "You reviewed the first version; this round answers your 3 comments.", "Small and green: about 15 minutes."])
-    let rp1 = Card(kind: "reply", subject: ("pullRequest", "open", "owner/repo#41"), title: t41, wait: hour, verdict: "riley asks whether the retry limit should be configurable.",
-                   options: [Option(label: "Post reply", done: "Reply posted", undo: true), Option(label: "Resolve the thread", done: "Thread resolved", undo: true), tomorrow],
-                   draft: "Yes, I’ll read it from storage.retry.max and keep 3 as the default.")
-    let m1 = Card(kind: "mention", subject: ("issue", "open", "owner/repo#61"), title: "Manifest reads time out on large tables", wait: 3 * hour,
-                  verdict: "riley asks you to confirm the timeouts come from the reader, not the pool.",
-                  options: [Option(label: "Start a task", done: "Task started"), tomorrow],
-                  context: ["Mentioned by riley in a comment.", "The stack traces point at ManifestReader.readAll."])
-    let d1 = Card(kind: "delivered", subject: ("pullRequest", "draft", "owner/repo#58"), title: "Cache snapshot listings across readers", wait: 12 * minute,
-                  verdict: "The draft is ready: checks pass and nothing is left to fix.",
-                  facts: [("circle-check", "12/12", "ok", false), ("file-diff", "+180 −42 · 6 files", "neutral", false)],
-                  options: [Option(label: "Mark ready for review", done: "Marked ready", undo: true), Option(label: "Ask riley to review", done: "Asked riley", undo: true)],
-                  context: ["Parallel manifest reads cut the large-table benchmark from 9.1 s to 3.4 s."])
-    let d2 = Card(kind: "delivered", subject: ("pullRequest", "open", "owner/repo#52"), title: t52, wait: 30 * minute, verdict: "Claude’s review found 3 issues; one leaks a file handle.",
-                  facts: [("octagon-alert", "1 high", "risk", false), ("triangle-alert", "2 medium", "warn", false)],
-                  options: [Option(label: "Post as review comments", done: "Review posted", undo: true), Option(label: "Fix the 3 findings", done: "Fix task started")],
-                  context: ["High: the reader leaks a file handle when a manifest is missing."])
-    let long = "an-owner-with-a-long-name/repository-with-a-long-name#"
-    let longTitle = "Parallelize manifest reads in storage plugins and reuse the cached snapshot listing across every reader in the catalog service"
-    let a1L = Card(kind: "approval", subject: ("task", "waiting", "Parallelize manifest reads in storage plugins and reuse snapshot listings"), travel: true, timer: 45,
-                   verdict: "Claude wants to run the full integration suite against the staging catalog before pushing.",
-                   command: "./gradlew :plugin:storage:integrationTest --tests 'io.example.storage.manifest.*ReaderIT' -Pcatalog.url=https://catalog.staging.example.internal:8443 --info --stacktrace",
-                   facts: [("globe", "network: catalog.staging.example.internal", "warn", false), ("clock", "about 12 min", "neutral", false)],
-                   options: [Option(label: "Allow this command until the task ends", done: "Allowed for this task"),
-                             Option(label: "Allow once, ask again next time", done: "Allowed once"), Option(label: "Deny and run unit tests offline", done: "Denied")],
-                   context: a1.context)
-    let a2L = Card(kind: "approval", subject: ("task", "waiting", "Migrate plugin/storage to the new manifest reader"), timer: 210,
-                   verdict: "Claude wants to delete and rebuild the shared build cache outside the worktree folder.",
-                   facts: [("shield-off", "outside the sandbox", "risk", false), ("trash-2", "deletes 1.4 GB", "risk", false),
-                           ("folder", "~/Library/Caches/example-build/plugin-storage/manifest-reader/v2/snapshots", "neutral", true)],
-                   options: [Option(label: "Deny and use a fresh worktree cache", done: "Denied"),
-                             Option(label: "Allow the delete once", done: "Allowed once",
-                                    confirm: ("This deletes 1.4 GB in ~/Library/Caches/example-build, shared with 3 other projects.", "Delete and rebuild")),
-                             Option(label: "Pause the task until I’m back", done: "Paused", undo: true)],
-                   context: a2.context)
-    let q1L = Card(kind: "question", subject: ("pullRequest", "open", "\(long)12345"), title: longTitle, travel: true, wait: 2 * day,
-                   verdict: "Should the reader keep retrying on 503s from storage, or fail fast and report it upstream?",
-                   facts: [("git-branch", "targets release/2026.11", "warn", false)],
-                   options: [Option(label: "Retry with backoff, 3 times total", done: "Answered: retry 3 times"),
-                             Option(label: "Fail fast and report upstream", done: "Answered: fail fast"), Option(label: "Make it a setting, default retry", done: "Answered: setting")],
-                   context: q1.context)
-    let n1L = Card(kind: "needs", subject: ("pullRequest", "open", "\(long)12346"), title: longTitle, wait: 5 * hour, verdict: n1.verdict,
-                   facts: [("git-branch", "shared branch plugin/storage-manifest-reader", "risk", false), ("circle-x", "1 check failing", "risk", false),
-                           ("git-commit-horizontal", "3 pushed commits", "neutral", false)],
-                   options: [Option(label: "Merge main into the branch", done: "Merging main"), Option(label: "Rebase and force-push", done: "Force-pushed", confirm: forcePush), tomorrow],
-                   context: n1.context)
-    let f1L = Card(kind: "failed", subject: ("pullRequest", "open", "\(long)12347"),
-                   title: "Read manifests through the new snapshot reader and drop the legacy listing path from every storage plugin", travel: true, wait: 6 * minute,
-                   verdict: "ManifestReaderIT times out, and lint rejects two new public methods.",
-                   facts: [("circle-x", "3 checks failing", "risk", false), ("git-branch", "pushes to release/2026.11", "risk", false),
-                           ("file-diff", "+1,420 −386 · 38 files", "neutral", false)],
-                   options: [Option(label: "Ask Claude to fix both failures", done: "Fix task started"), Option(label: "Rerun the timed-out job only", done: "Rerunning 1 check"), tomorrow],
-                   context: f1.context)
-    let s1L = Card(kind: "stuck", subject: ("task", "running", "Add Parquet column statistics to plugin/storage manifest writer"), travel: true, wait: 47 * minute,
-                   verdict: "No output for 47 minutes; a test is waiting on a port another process holds.", facts: [("plug", "port 8443 held by another process", "warn", false)],
-                   options: [Option(label: "Stop the other process and continue", done: "Stopped the process"), Option(label: "Restart from the last step", done: "Restarting"),
-                             Option(label: "Stop the task", done: "Stopped")],
-                   context: s1.context)
-    let r1L = Card(kind: "review", subject: ("pullRequest", "open", "\(long)12350"),
-                   title: "Retry storage writes with a shared budget and move the per-call retry loop into the storage client", wait: 4 * day,
-                   verdict: "riley asks for your review before Friday’s release branch is cut.",
-                   facts: [("circle-x", "1 check failing", "risk", false), ("git-pull-request-closed", "changes requested", "warn", false),
-                           ("file-diff", "+4,210 −3,980 · 41 files", "neutral", false)],
-                   options: [Option(label: "Start review", done: "Review started"), Option(label: "Ask riley to split it in two", done: "Asked riley to split"), tomorrow],
-                   context: r1.context)
-    let rr1L = Card(kind: "rereview", subject: ("pullRequest", "open", "\(long)12352"),
-                    title: "Retry storage reads with jittered backoff and a per-table budget configured from the catalog", travel: true, wait: 12 * day,
-                    verdict: "riley answered all 14 of your comments and asks for another look.",
-                    facts: [("git-commit-horizontal", "9 commits since your review", "neutral", false), ("circle-check", "24/24", "ok", false),
-                            ("user-check", "2 approved", "neutral", false)],
-                    options: [Option(label: "Re-review the new commits", done: "Re-review started"),
-                              Option(label: "Approve without re-reading", done: "Approved", confirm: ("Approves #12352 without reading 9 new commits.", "Approve")), tomorrow],
-                    context: ["Asked by riley, who wrote it.", "Your 14 comments are all marked resolved."])
-    let rp1L = Card(kind: "reply", subject: ("pullRequest", "open", "\(long)12345"), title: longTitle, travel: true, wait: hour,
-                    verdict: "riley asks whether retries should be set per table or for the whole plugin.", options: rp1.options,
-                    draft: "Per plugin for now. I’ll read it from storage.retry.max with 3 as the default, and open a follow-up issue for per-table overrides if the catalog team needs them. Does that work for the release?")
-    let m1L = Card(kind: "mention", subject: ("issue", "open", "\(long)12399"),
-                   title: "Manifest reads time out on very large partitioned tables after the snapshot migration finished overnight", wait: 6 * hour,
-                   verdict: "riley asks you to confirm the overnight timeouts come from the reader, not the pool.", options: m1.options, context: m1.context)
-    let d1L = Card(kind: "delivered", subject: ("pullRequest", "draft", "\(long)12358"), title: longTitle, travel: true, wait: 12 * minute,
-                   verdict: "The draft is ready: checks pass and the large-table benchmark is 2.7× faster.",
-                   facts: [("circle-check", "24/24", "ok", false), ("file-diff", "+1,180 −642 · 27 files", "neutral", false), ("gauge", "9.1 s → 3.4 s", "neutral", false)],
-                   options: [Option(label: "Mark ready and ask riley to review", done: "Marked ready · asked riley", undo: true),
-                             Option(label: "Split the benchmark into its own PR", done: "Split task started"),
-                             Option(label: "Keep as draft until tomorrow", done: "Kept as draft", undo: true)],
-                   context: d1.context)
-    return ["a1": a1, "a2": a2, "q1": q1, "s1": s1, "n1": n1, "f1": f1, "r1": r1, "rp1": rp1, "m1": m1, "d1": d1, "d2": d2,
-            "a1L": a1L, "a2L": a2L, "q1L": q1L, "n1L": n1L, "f1L": f1L, "s1L": s1L, "r1L": r1L, "rr1L": rr1L, "rp1L": rp1L, "m1L": m1L, "d1L": d1L]
-  }()
+  // MARK: Subjects
 
-  /// The catalog's eleven kinds, in the design's order, with its labels.
-  static let catalog: [(id: String, label: String)] = [("a1", "Approval"), ("a2", "Approval · outside sandbox"), ("q1", "Question"), ("n1", "Needs you · confirm inline"),
-                                                       ("f1", "Failed"), ("s1", "Looks stuck"), ("r1", "Ask · review requested"), ("rp1", "Ask · reply with draft · no context"),
-                                                       ("m1", "Ask · mention"), ("d1", "Result · delivered"), ("d2", "Result · findings")]
-
-  static func cardID(_ key: String) -> String {
-    "sample:\(key)"
+  private static func pull(_ ref: String, _ title: String?, author: String?, state: String = "open") -> JSON {
+    ["kind": "pullRequest", "state": state, "ref": ref, "title": title ?? NSNull(), "author": author ?? NSNull(), "workspaceID": "app",
+     "number": Int(ref.split(separator: "#").last ?? "41") ?? 41, "taskID": NSNull(), "workItemID": NSNull(), "ticket": NSNull()]
   }
 
-  /// One sample card as the Mac sends it.
-  static func card(_ key: String, now: Date) -> HomeCard? {
-    guard let card = cards[key], let data = try? JSONSerialization.data(withJSONObject: card.json(id: cardID(key), now: now)) else { return nil }
+  private static func issue(_ ref: String, _ title: String, author: String?) -> JSON {
+    ["kind": "issue", "state": "open", "ref": ref, "title": title, "author": author ?? NSNull(), "workspaceID": "app",
+     "number": Int(ref.split(separator: "#").last ?? "61") ?? 61, "taskID": NSNull(), "workItemID": NSNull(), "ticket": NSNull()]
+  }
+
+  private static func task(_ title: String, _ number: Int, state: String = "waiting") -> JSON {
+    ["kind": "task", "state": state, "ref": title, "title": NSNull(), "author": NSNull(), "workspaceID": "app", "number": NSNull(),
+     "taskID": SampleData.id(number), "workItemID": NSNull(), "ticket": NSNull()]
+  }
+
+  static let ticketCloud = "cloud-sample"
+
+  private static func jira(_ key: String, _ title: String) -> JSON {
+    ["kind": "jira", "state": "open", "ref": key, "title": title, "author": NSNull(), "workspaceID": "app", "number": NSNull(), "taskID": NSNull(),
+     "workItemID": NSNull(), "ticket": ["cloudID": ticketCloud, "issueID": "100\(key.filter(\.isNumber))"]]
+  }
+
+  private static func note(_ name: String, _ title: String) -> JSON {
+    ["kind": "note", "state": "working", "ref": name, "title": title, "author": NSNull(), "workspaceID": "app", "number": NSNull(), "taskID": NSNull(),
+     "workItemID": "note-catalog", "ticket": NSNull()]
+  }
+
+  // MARK: Options
+
+  private static func option(_ id: String, _ label: String, _ done: String, confirm: (String, String)? = nil, opens: Bool = false) -> JSON {
+    ["id": id, "label": label, "done": done, "confirm": confirm.map { ["question": $0.0, "button": $0.1] } ?? NSNull(), "opens": opens]
+  }
+
+  private static var dismiss: JSON {
+    option("dismiss", "Dismiss", "Dismissed")
+  }
+
+  private static var gotIt: JSON {
+    option("dismiss", "Got it", "Got it")
+  }
+
+  private static var markRead: JSON {
+    option("dismiss", "Mark read", "Marked read")
+  }
+
+  // MARK: Cards
+
+  private static func card(_ id: String, _ kind: String, subject: JSON, links: [JSON] = [], task: Int? = nil, deadline: TimeInterval? = nil, wait: TimeInterval? = nil,
+                           verdict: String, command: String? = nil, facts: [(String, String, String, Bool)] = [], options: [JSON] = [], dismiss: JSON = dismiss,
+                           context: [String] = [], asked: String? = nil, findings: [JSON] = [], now: Date) -> JSON
+  {
+    ["id": id, "kind": kind, "subject": subject, "links": links, "taskID": task.map { SampleData.id($0) } ?? NSNull(),
+     "deadline": deadline.map { SampleData.ms(now.addingTimeInterval($0)) } ?? NSNull(),
+     "since": (deadline.map { now.addingTimeInterval($0 - 900) } ?? wait.map { now.addingTimeInterval(-$0) }).map(SampleData.ms) ?? NSNull(),
+     "verdict": verdict, "command": command ?? NSNull(), "facts": facts.map { ["icon": $0.0, "text": $0.1, "tone": $0.2, "mono": $0.3] }, "options": options,
+     "dismiss": dismiss, "context": context, "asked": asked ?? NSNull(), "draft": NSNull(), "reviewID": findings.isEmpty ? NSNull() : "review-612" as Any,
+     "findings": findings, "thread": NSNull()]
+  }
+
+  private static func finding(_ id: String, _ severity: String, _ place: String, _ title: String, _ body: String, suggestion: String? = nil,
+                              messages: [(Bool, String)] = []) -> JSON
+  {
+    ["id": "finding-\(id)", "label": id, "severity": severity, "title": title, "body": body, "place": place, "suggestion": suggestion ?? NSNull(), "revision": 1,
+     "version": 3, "resolved": false, "postable": true, "messages": messages.map { ["mine": $0.0, "text": $0.1, "at": 1_800_000_000_000] }, "replying": false]
+  }
+
+  static let reviewFindings: [(String, String, String, String, String, String?)] = [
+    ("F-1", "high", "commit.py:212", "Backoff can grow past the 20 s lock timeout",
+     "After 5 retries the delay reaches 32 s, so the writer loses the lock before it retries.", "delay = min(base * 2 ** attempt, LOCK_TIMEOUT - 1)"),
+    ("F-2", "medium", "config.py:48", "Retries ignore storage.retry.max", "The loop uses a hard-coded 8, so the setting has no effect.", nil),
+    ("F-3", "low", "test_commit.py:90", "The test sleeps 5 s instead of polling", "A fixed sleep makes the suite slower and still flaky under load.", nil),
+  ]
+
+  private static let t41 = "Parallelize manifest reads in storage plugins"
+
+  /// The design's cards by their key, in its Decide order.
+  static func cards(now: Date, long: Bool = false) -> [(key: String, card: [String: Any])] {
+    let stats = jira("STOR-88", "Manifest stats are missing for old tables")
+    let q1 = card("decision:q1", "question", subject: task(long ? "Backfill manifest statistics for every partitioned table in the staging catalog" : "Backfill manifest stats", 31),
+                  links: long ? [pull(Self.long + "#12345", "Parallelize manifest reads in storage plugins and reuse the cached snapshot listing", author: "riley"),
+                                 jira("STORAGE-12088", "Manifest statistics are missing for every table written before the March migration"),
+                                 note("backfill-plan-for-partitioned-tables.md", "Order and timing of the backfill runs")]
+                    : [pull("owner/repo#41", t41, author: "riley"), stats],
+                  task: 31, deadline: 13 * minute,
+                  verdict: long ? "Backfill all 18 partitioned tables now, or only the 4 written this month and leave the rest for tonight?"
+                    : "Backfill all 18 tables, or only the 4 written this month?",
+                  facts: long ? [("clock", "about 20 min for all 18", "neutral", false), ("database", "writes to staging only", "neutral", false), ("undo-2", "reversible", "neutral", false)] : [],
+                  options: (long ? ["Only the 4 tables written this month", "All 18 tables now, about 20 minutes", "The 4 now and the other 14 tonight"]
+                    : ["Only the 4 recent tables", "All 18 tables, about 20 minutes"]).enumerated().map { option("choice.\($0.offset)", $0.element, "Sent: \($0.element)") },
+                  context: ["The 14 older tables haven’t been written since March, so their stats can’t have drifted.", "The 4 recent tables take about 3 minutes; all 18 take about 20."],
+                  asked: "Claude · your task", now: now)
+    let deny = option("deny", "Deny", "Denied", confirm: ("Claude stops before the migration and asks how to go on.", "Deny"))
+    let ap1 = card("decision:ap1", "approval", subject: task(long ? "Migrate the catalog schema and backfill snapshot ids for partitioned tables" : "Migrate catalog schema", 32),
+                   links: [jira("STOR-131", "Add snapshot_id to the manifests table")], task: 32, deadline: long ? 72 : 552,
+                   verdict: long ? "Run the schema migration and the snapshot-id backfill on the staging catalog now?" : "Run the schema migration on the staging catalog?",
+                   command: long ? "./mvnw -pl :catalog-migrations flyway:migrate -Dflyway.url=jdbc:postgresql://staging-catalog.example.internal:5432/catalog -Dflyway.schemas=catalog,catalog_archive -Dflyway.target=42 -Dbackfill.partitioned=true"
+                     : "./mvnw flyway:migrate -Dflyway.url=jdbc:postgresql://staging-catalog:5432/catalog",
+                   facts: long ? [("globe", "network: staging-catalog.example.internal", "warn", false), ("database", "rewrites 1.2 M rows", "risk", false), ("undo-2", "reversible", "neutral", false)]
+                     : [("globe", "network access", "warn", false), ("undo-2", "reversible", "neutral", false)],
+                   options: [option("allowOnce", "Approve", "Approved"), deny],
+                   context: ["Adds one nullable column to the manifests table. No rows are rewritten.", "V42__rollback.sql removes it again."], asked: "Claude · your task", now: now)
+    let ap2 = card("decision:ap2", "approval", subject: task("Migrate plugin/storage to the new reader", 33), task: 33, deadline: 100,
+                   verdict: "Write to the shared Gradle cache outside the worktree?",
+                   facts: [("shield-off", "outside the sandbox", "risk", false), ("folder", "~/.gradle/caches/modules-2", "neutral", true)],
+                   options: [option("allowOnce", "Allow once", "Allowed once"), option("deny", "Deny", "Denied", confirm: ("The build runs without the cache, about 4 minutes slower.", "Deny"))],
+                   context: ["Gradle wants to reuse the shared dependency cache instead of downloading 1.2 GB again."], asked: "Claude · your task", now: now)
+    let mn1 = card("pick:issue:owner/repo#61", "mention", subject: issue("owner/repo#61", "Manifest reads time out on large tables", author: "riley"), wait: 3 * hour,
+                   verdict: "riley asks you to confirm the timeouts come from the reader, not the pool.",
+                   options: [option("startTask", "Start a task to check", "Task started"), option("tomorrow", "Keep for tomorrow", "Kept for tomorrow")], dismiss: gotIt,
+                   context: ["Mentioned by riley in a comment.", "The stack traces point at ManifestReader.readAll."], now: now)
+    let f1 = card("result:f1", "failed", subject: pull("owner/repo#52", "Read manifests through the new snapshot reader", author: "yuki"), wait: 6 * minute,
+                  verdict: "Two integration tests time out on the new reader.", facts: [("circle-x", "2 of 9 checks failing", "risk", false), ("file-diff", "+420 −30", "neutral", true)],
+                  options: [option("fixChecks", "Ask Claude to fix it", "Fix started"), option("rerunChecks", "Rerun failed checks", "Rerunning 2 checks")],
+                  context: ["Both failures are ManifestReaderIT timeouts after 60 s.", "The same tests passed on your Mac in 41 s."], now: now)
+    let s1 = card("notice:s1", "stuck", subject: task("Add Parquet stats to plugin/storage", 34, state: "running"), task: 34, wait: 18 * minute,
+                  verdict: "No output for 18 minutes; the Gradle daemon looks hung.",
+                  options: [option("restart", "Restart the daemon", "Daemon restarted"), option("stop", "Stop the task", "Stopped", confirm: ("Stops the task. Its commits stay on the branch.", "Stop"))],
+                  context: ["The last step was compiling plugin/storage; CPU has been idle since.", "A restart fixed the same hang last week."], now: now)
+    var found = reviewFindings.map { finding($0.0, $0.1, $0.2, $0.3, $0.4, suggestion: $0.5) }
+    if long {
+      found[0]["title"] = "Exponential backoff can grow past the 20 s catalog lock timeout after the fifth retry in every writer"
+      found[0]["place"] = "plugin/storage/src/main/python/example/storage/catalog/commit.py:212"
+    }
+    let rv1 = card("result:rv1", "review", subject: pull(long ? Self.long + "#12350" : "owner/repo#612", long
+                     ? "Retry catalog commits on lock contention and move the per-call retry loop into the shared storage client" : "Retry catalog commits on lock contention", author: "riley"),
+    links: [jira("STOR-140", "Commits fail under concurrent writers")], wait: long ? 4 * day : 2 * hour,
+    verdict: "3 findings. Suggestion: cap the backoff below the lock timeout.",
+    facts: long ? [("circle-x", "1 of 24 checks failing", "risk", false), ("git-pull-request-closed", "changes requested", "warn", false),
+                   ("file-diff", "+4,210 −3,980 · 41 files", "neutral", true)] : [("file-diff", "+212 −18", "neutral", true), ("circle-check", "12/12", "ok", false)],
+    options: [option("postFindings", "Post as review comments", "Posted")], findings: found, now: now)
+    let od1 = card("result:od1", "outdated", subject: pull("owner/repo#618", "Cache snapshot listings across readers", author: "riley"), wait: 13 * hour,
+                   verdict: "This review is out of date. The pull request changed after it ran.", facts: [("git-commit-horizontal", "4 commits since the review", "neutral", false)],
+                   options: [option("rereview", "Re-review #618", "Re-review started")], now: now)
+    let dr1 = card("result:dr1", "draft", subject: pull("owner/repo#58", t41, author: "yuki", state: "draft"), links: [task("Parallelize manifest reads", 35)], task: 35,
+                   wait: 40 * minute, verdict: "The draft pull request is ready. Checks pass.",
+                   facts: [("circle-check", "12/12", "ok", false), ("file-diff", "+180 −42", "neutral", true)], now: now)
+    let dl1 = card("result:dl1", "delivered", subject: pull("owner/repo#41", t41, author: "yuki"), task: 36, wait: hour,
+                   verdict: "Pushed 3 commits that answer riley’s comments.", facts: [("circle-check", "12/12", "ok", false)],
+                   options: [option("requestReview:riley", "Ask riley to re-review", "Asked riley"), option("markReady", "Mark ready for review", "Marked ready")], now: now)
+    let fy1 = card("result:fy1", "fyi", subject: task("Update catalog docs", 37, state: "done"), links: [note("catalog-notes.md", "Docs to refresh after the migration")],
+                   task: 37, wait: 2 * hour, verdict: "Updated the catalog docs. Nothing to review.", dismiss: markRead, now: now)
+    return [("q1", q1), ("ap1", ap1), ("ap2", ap2), ("mn1", mn1), ("f1", f1), ("s1", s1), ("rv1", rv1), ("od1", od1), ("dr1", dr1), ("dl1", dl1), ("fy1", fy1)]
+  }
+
+  /// One design card, decoded as the phone reads it, for the catalogs.
+  static func card(_ key: String, now: Date, long: Bool = false) -> HomeCard? {
+    guard let json = cards(now: now, long: long).first(where: { $0.key == key })?.card, let data = try? JSONSerialization.data(withJSONObject: json) else { return nil }
     return try? JSONDecoder().decode(HomeCard.self, from: data)
   }
 
-  // MARK: Rows
+  // MARK: Picks
 
-  private static let rows: [String: (title: String, step: String, elapsed: TimeInterval, stuck: Bool, travel: Bool)] = [
-    "r1": ("Add retry budget to plugin/storage", "Editing StorageClient.java", 8 * minute, false, false),
-    "r2": ("Review owner/repo#52", "Reading 14 changed files", 3 * minute, false, false),
-    "r3": ("Fix flaky ManifestCacheTest", "Running tests · 2 of 6", 21 * minute, false, false),
-    "st": ("Rebuild search index for plugin/catalog", "No output for 22 min", 54 * minute, true, false),
-    "r1L": ("Parallelize manifest reads in storage plugins and reuse the cached snapshot listing",
-            "Running ./gradlew :plugin:storage:integrationTest --tests ManifestReaderIT", 102 * minute, false, true),
-    "stL": ("Rebuild the search index for plugin/catalog after the schema migration", "No output for 47 min · waiting on port 8443", 125 * minute, true, false),
-  ]
-
-  private static func row(_ key: String, now: Date) -> JSON {
-    let row = rows[key]!
-    return ["id": "row:\(key)", "taskID": SampleData.id(800 + Array(rows.keys).sorted().firstIndex(of: key)!), "title": row.title, "step": row.step,
-            "startedAt": SampleData.ms(now.addingTimeInterval(-row.elapsed)),
-            "stuck": row.stuck ? ["since": SampleData.ms(now.addingTimeInterval(-22 * minute)),
-                                  "action": ["id": "restart", "label": "Restart", "done": "Restarting…", "confirm": NSNull(), "undoable": false, "opens": false]] as JSON
-              : NSNull()]
+  private static func pick(_ id: String, _ reason: String, subject: JSON, links: [JSON] = [], size: String, wait: TimeInterval, title: String, why: String,
+                           primary: JSON, upNext: Bool = false, now: Date) -> JSON
+  {
+    ["id": "pick:\(id)", "reason": reason, "upNext": upNext, "subject": subject, "links": links, "size": size, "since": SampleData.ms(now.addingTimeInterval(-wait)),
+     "title": title, "why": why, "primary": primary, "thread": NSNull()]
   }
 
-  // MARK: Boards
+  static func picks(now: Date, long: Bool = false) -> [(key: String, pick: [String: Any])] {
+    let review = option("review", "Re-review", "Re-review started")
+    let p1 = long
+      ? pick("pr:p1", "asked", subject: pull(Self.long + "#12352", "Retry storage reads with jittered backoff and a per-table budget configured from the catalog service",
+                                             author: "riley"),
+             links: [jira("STORAGE-12140", "Commits fail under concurrent writers on partitioned tables")], size: "XL", wait: 12 * day,
+             title: "Retry storage reads with jittered backoff and a per-table budget configured from the catalog service",
+             why: "riley pushed 9 commits that answer all 14 of your comments from last week", primary: review, now: now)
+      : pick("pr:p1", "asked", subject: pull("owner/repo#44", "Retry storage reads with jittered backoff", author: "riley"),
+             links: [jira("STOR-140", "Commits fail under concurrent writers")], size: "M", wait: 2 * day, title: "Retry storage reads with jittered backoff",
+             why: "riley pushed 3 commits since your review", primary: review, now: now)
+    let p3 = pick("jira:p3", "focus", subject: jira("STOR-88", "Manifest stats are missing for old tables"), size: "L", wait: 4 * day,
+                  title: "Manifest stats are missing for old tables", why: "your focus this week: storage reliability", primary: option("start", "Start", "Task started"), now: now)
+    let p4 = pick("issue:p4", "explore", subject: issue("owner/repo#61", "Manifest reads time out on large tables", author: "morgan"), size: "XL", wait: 6 * day,
+                  title: "Manifest reads time out on large tables", why: "reported twice; nobody has picked it up", primary: option("start", "Start", "Task started"), now: now)
+    let p2 = pick("task:p2", "unfinished", subject: task("Add Parquet stats to plugin/storage", 34, state: "failed"), size: "S", wait: day,
+                  title: "Add Parquet stats to plugin/storage", why: "stopped yesterday after 2 of 3 steps", primary: option("open", "Resume", "Opened", opens: true), now: now)
+    let p5 = pick("pr:p5", "unfinished", subject: pull("owner/repo#36", "Cache manifest lists per snapshot", author: "yuki"), size: "S", wait: 3 * day,
+                  title: "Cache manifest lists per snapshot", why: "riley approved it and checks pass", primary: option("merge", "Merge", "Merged", opens: true), now: now)
+    return [("p1", p1), ("p3", p3), ("p4", p4), ("p2", p2), ("p5", p5)]
+  }
 
-  private struct Pick {
-    let kind: String
-    var subject: (String, String)?
+  // MARK: Tasks
+
+  struct RunningSample: Sendable {
+    let number: Int
     let title: String
-    let why: String
-    var upNext = false
+    let step: String
+    let elapsed: TimeInterval
+    /// The pull request it works on: ref, title and author.
+    let pullRequest: (ref: String, title: String, author: String)?
+
+    var links: [[String: Any]] {
+      pullRequest.map { [SampleHome.pull($0.ref, $0.title, author: $0.author)] } ?? []
+    }
+
+    let plan: [(String, String)]
+    let activity: [(String, String, String)]
+    var stuck: TimeInterval?
   }
 
-  private static let busyPicks = [
-    Pick(kind: "Issue", subject: ("issue", "open"), title: "Manifest reads time out on large tables", why: "reported twice this week"),
-    Pick(kind: "PR", subject: ("pullRequest", "open"), title: "Add retry budget to the storage client", why: "waiting on your reply 2d"),
-    Pick(kind: "Task", subject: ("task", "done"), title: "Remove the old reader flag", why: "unblocked by #36"),
-    Pick(kind: "", title: "Open a PR for “Parallelize manifest reads”", why: "the task finished", upNext: true),
-  ]
-
-  private static func pick(_ pick: Pick, _ index: Int) -> JSON {
-    ["id": "pick:\(index)", "kind": pick.kind, "subject": pick.subject.map { subject($0.0, $0.1, pick.title) } ?? NSNull(), "title": pick.title, "why": pick.why,
-     "upNext": pick.upNext]
+  static var running: [RunningSample] {
+    [
+      RunningSample(number: 41, title: "Fix deprecation warnings", step: "Rewriting call sites", elapsed: 252, pullRequest: ("owner/repo#64", "Drop deprecated reader APIs", "yuki"),
+                    plan: [("Read the deprecation report", "COMPLETED"), ("Fix deprecation warnings", "IN_PROGRESS"), ("Run the catalog tests", "PENDING")],
+                    activity: [("read", "plugin/storage/ManifestReader.java", "done"), ("edit", "plugin/storage/SnapshotScan.java", "done"), ("run", "./gradlew :plugin:storage:compileJava", "running")]),
+      RunningSample(number: 42, title: "Review owner/repo#52", step: "Reading 14 changed files", elapsed: 183,
+                    pullRequest: ("owner/repo#52", "Read manifests through the new snapshot reader", "riley"),
+                    plan: [("Read the changed files", "IN_PROGRESS"), ("Write findings", "PENDING")], activity: [("read", "plugin/storage/ManifestReader.java", "running")]),
+      RunningSample(number: 43, title: "Fix flaky ManifestCacheTest", step: "Running tests · 2 of 6", elapsed: 1261, pullRequest: nil,
+                    plan: [("Find the race", "COMPLETED"), ("Add a latch", "COMPLETED"), ("Run the tests 6 times", "IN_PROGRESS")],
+                    activity: [("run", "./gradlew test --tests ManifestCacheTest", "running")]),
+    ]
   }
 
-  private static func focus(kind: String, subject: (String, String, String), wait: TimeInterval, title: String, why: String, button: String, icon: String, now: Date) -> JSON {
-    ["id": "focus", "kind": kind, "subject": SampleHome.subject(subject.0, subject.1, subject.2), "since": SampleData.ms(now.addingTimeInterval(-wait)), "title": title, "why": why,
-     "icon": icon, "button": ["id": "start", "label": button, "done": "\(button) started", "confirm": NSNull(), "undoable": false, "opens": false]]
+  private static func row(_ sample: RunningSample, now: Date) -> JSON {
+    ["id": "row:\(SampleData.id(sample.number))", "taskID": SampleData.id(sample.number), "workspaceID": "app", "title": sample.title, "step": sample.step,
+     "startedAt": SampleData.ms(now.addingTimeInterval(-sample.elapsed)),
+     "stuck": sample.stuck.map { ["since": SampleData.ms(now.addingTimeInterval(-$0)), "action": option("restart", "Restart", "Restarted")] } ?? NSNull(),
+     "links": sample.links]
   }
 
-  private static func line(_ kind: String, _ text: String, _ fact: String?) -> JSON {
-    ["kind": kind, "text": text, "fact": fact ?? NSNull(), "subject": NSNull()]
+  /// A running task's read for its open card: the plan as a timeline and its newest steps.
+  static func taskRead(_ sample: RunningSample, now: Date) -> [String: Any] {
+    let millis = SampleData.ms(now)
+    return ["version": 1, "generatedAt": millis, "workspaceID": "app", "taskID": SampleData.id(sample.number), "title": sample.title, "repository": "owner/repo",
+            "agent": "Claude", "state": "OPEN", "taskVersion": 1, "interactive": true, "followUpAvailability": "running", "updatedAt": millis,
+            "originalRequest": NSNull(), "latestResult": NSNull(), "queuedInputs": [], "queueTruncated": false, "subagents": [], "subagentsTruncated": false,
+            "decisions": [], "decisionsUnavailable": false, "truncated": false,
+            "currentTurn": ["turnID": SampleData.id(sample.number + 20), "state": "RUNNING", "createdAt": millis - Int64(sample.elapsed * 1000),
+                            "startedAt": millis - Int64(sample.elapsed * 1000), "elapsedMilliseconds": Int64(sample.elapsed * 1000), "cancellationRequested": false,
+                            "request": NSNull(), "plan": sample.plan.map { ["text": $0.0, "state": $0.1] }, "planTruncated": false, "subagents": NSNull(),
+                            "subagentsTruncated": false, "activity": sample.activity.map { ["kind": $0.0, "target": $0.1, "state": $0.2, "at": millis] },
+                            "activityCount": sample.activity.count]]
   }
 
-  /// A board's Home read for one Mac: the cards and rows that are that Mac's, the rest on the first Mac.
+  // MARK: Finished and Your day
+
+  private static func handled(_ pick: String, _ kind: String, _ outcome: String, subject: JSON, title: String, at: Date, where place: String?) -> JSON {
+    ["id": "pick:\(pick)", "kind": kind, "outcome": outcome, "subject": subject, "title": title, "at": SampleData.ms(at), "where": place ?? NSNull()]
+  }
+
+  private static func work(now: Date) -> [JSON] {
+    [handled("pr:p5", "done", "Merged", subject: pull("owner/repo#36", "Cache manifest lists per snapshot", author: "yuki", state: "merged"),
+             title: "Cache manifest lists per snapshot", at: SampleData.at(10, 12, now: now), where: "phone"),
+     handled("pr:p1", "done", "Re-review started", subject: pull("owner/repo#44", "Retry storage reads with jittered backoff", author: "riley"),
+             title: "Retry storage reads with jittered backoff", at: SampleData.at(9, 58, now: now), where: "phone"),
+     handled("task:p2", "tomorrow", "Tomorrow", subject: task("Add Parquet stats to plugin/storage", 34), title: "Add Parquet stats to plugin/storage",
+             at: SampleData.at(9, 40, now: now), where: nil),
+     handled("issue:p6", "done", "Closed", subject: issue("owner/repo#57", "Snapshot listing returns stale entries", author: "riley"),
+             title: "Snapshot listing returns stale entries", at: SampleData.at(9, 2, now: now), where: nil),
+     handled("pr:p7", "less", "Fewer picks like this", subject: pull("owner/repo#29", "Bump the parquet reader", author: "morgan"), title: "Bump the parquet reader",
+             at: SampleData.at(8, 50, now: now), where: "mac")]
+  }
+
+  private static func decisions(now: Date) -> [JSON] {
+    func decided(_ id: String, _ card: String, _ outcome: String, option: String?, tone: String, verdict: String, key: String, options: [String], chosen: Int?, place: String,
+                 at: Date) -> JSON
+    {
+      ["id": id, "card": card, "outcome": outcome, "option": option ?? NSNull(), "tone": tone, "verdict": verdict, "key": key, "options": options,
+       "chosen": chosen ?? NSNull(), "where": place, "at": SampleData.ms(at), "failed": NSNull()]
+    }
+    return [decided("d1", "decision:q1", "Sent: Only the 4 recent tables", option: "choice.0", tone: "success",
+                    verdict: "Backfill all 18 tables, or only the 4 written this month?", key: "Backfill manifest stats",
+                    options: ["Only the 4 recent tables", "All 18 tables, about 20 minutes"], chosen: 0, place: "phone", at: SampleData.at(9, 41, now: now)),
+            decided("d2", "approval:ap1", "Approved", option: nil, tone: "success", verdict: "Run the schema migration on the staging catalog?", key: "Migrate catalog schema",
+                    options: ["Approve", "Deny"], chosen: 0, place: "mac", at: SampleData.at(9, 20, now: now)),
+            decided("d3", "finished:rv1", "Posted 3 comments", option: "postFindings", tone: "success", verdict: "3 findings. Suggestion: cap the backoff below the lock timeout.",
+                    key: "repo#612", options: [], chosen: nil, place: "mac", at: SampleData.at(18, 2, daysAgo: 1, now: now)),
+            decided("d4", "result:fy1", "Marked read", option: "dismiss", tone: "neutral", verdict: "Updated the catalog docs. Nothing to review.", key: "Update catalog docs",
+                    options: [], chosen: nil, place: "phone", at: SampleData.at(17, 40, daysAgo: 1, now: now))]
+  }
+
+  private static func yourDay(now: Date) -> JSON {
+    let today = DateFormatter()
+    today.locale = Locale(identifier: "en_US_POSIX")
+    today.dateFormat = "yyyy-MM-dd"
+    return ["id": "day:\(today.string(from: now))", "day": today.string(from: now), "verdict": "Shipped the storage reader and cleared every review.",
+            "finished": [["kind": "shipped", "text": "Merged Cache manifest lists per snapshot", "key": "owner/repo#36"],
+                         ["kind": "unblocked", "text": "Re-reviewed Retry storage reads with jittered backoff", "key": "owner/repo#44"],
+                         ["kind": "closed", "text": "Posted 3 comments on Retry catalog commits", "key": "owner/repo#612"]],
+            "open": [["kind": "tomorrow", "text": "Add Parquet stats to plugin/storage", "key": NSNull()],
+                     ["kind": "tomorrow", "text": "Manifest reads time out", "key": "owner/repo#61"]],
+            "worth": NSNull()]
+  }
+
+  // MARK: Reads
+
   static func home(_ board: Board, travel: Bool, now: Date) -> [String: Any] {
-    let busyStatus = (done: 1, total: 5, doneToday: 2, summary: "Storage reader work is close: one review left, then the manifest change can ship.")
-    let reReview = focus(kind: "Re-review", subject: ("pullRequest", "open", "owner/repo#44"), wait: 2 * day, title: "Retry storage reads with jittered backoff",
-                         why: "riley pushed fixes for your 3 comments", button: "Re-review", icon: "eye", now: now)
-    let shippedLine = [line("shipped", "Merged owner/repo#36 · Cache manifest lists per snapshot", "11 days, 3 review rounds")]
-    var status = busyStatus
-    var cardKeys: [String] = []
-    var rowKeys: [String] = []
-    var lines: [JSON] = []
-    var focusValue: JSON?
-    var picks = busyPicks
-    var recap: JSON?
+    let today = DateFormatter()
+    today.locale = Locale(identifier: "en_US_POSIX")
+    today.dateFormat = "yyyy-MM-dd"
+    var cards: [JSON] = []
+    var picks: [JSON] = []
+    var rows: [JSON] = []
+    var done = 0
+    var tomorrow = 0
+    var day: Any = NSNull()
+    var work: [JSON] = []
+    var decided: [JSON] = []
     switch board {
-    case .busy, .landing, .acted, .asleep:
-      cardKeys = ["a1", "a2", "q1", "s1", "d1"]
-      rowKeys = ["r1", "r2", "r3"]
-      lines = shippedLine
-      focusValue = reReview
+    case .busy, .answered:
+      cards = travel ? [] : self.cards(now: now).filter { ["q1", "ap1", "mn1", "rv1", "dr1", "fy1"].contains($0.key) }.map { sample in
+        var card = sample.card
+        if board == .answered, sample.key == "q1" {
+          card["thread"] = q1Thread
+        }
+        return card
+      }
+      picks = travel ? [] : self.picks(now: now).filter { ["p1", "p3", "p4", "p2"].contains($0.key) }.map(\.pick)
+      rows = travel ? [] : running.map { row($0, now: now) }
+      (done, tomorrow) = travel ? (0, 0) : (1, 1)
+      work = travel ? [] : Array(self.work(now: now).prefix(5))
+      decided = travel ? [] : decisions(now: now)
+    case .review:
+      cards = self.cards(now: now).filter { ["rv1", "dr1", "fy1"].contains($0.key) }.map { sample in
+        // The first finding, asked and answered by the reviewer.
+        var card = sample.card
+        if sample.key == "rv1", var findings = card["findings"] as? [JSON], !findings.isEmpty {
+          findings[0]["messages"] = [["mine": true, "text": "Is 20 s the lock timeout everywhere?", "at": SampleData.ms(now.addingTimeInterval(-60))],
+                                     ["mine": false, "at": SampleData.ms(now.addingTimeInterval(-60)),
+                                      "text": "Yes. LOCK_TIMEOUT is 20 s in both the writer and the catalog service, so capping at 19 s keeps every retry inside the lock."]]
+          card["findings"] = findings
+        }
+        return card
+      }
+      picks = self.picks(now: now).filter { ["p1", "p3", "p4", "p2"].contains($0.key) }.map(\.pick)
+      rows = running.map { row($0, now: now) }
+      (done, tomorrow) = (1, 1)
+      work = self.work(now: now)
+      decided = decisions(now: now)
+    case .clear:
+      (done, tomorrow) = (3, 2)
+      day = yourDay(now: now)
+      work = self.work(now: now)
+      decided = decisions(now: now) + decisions(now: now).map { var row = $0; row["id"] = "\($0["id"] ?? "")-again"; return row }
     case .quiet:
-      status = (4, 5, 4, "The storage reader shipped and #61 is unblocked. One task is still running.")
-      rowKeys = ["r1"]
-      lines = [line("shipped", "Merged owner/repo#58 · Parallelize manifest reads", "6 days, 2 review rounds"),
-               line("unblocked", "owner/repo#61 can move: #36 is merged", "waited 9 days"),
-               line("learned", "Manifest reads are I/O bound, not CPU bound", "from 3 benchmark runs"),
-               line("closed", "Closed owner/repo#29 as a duplicate of #61", "no work lost"), line("fyi", "riley thanked you on owner/repo#58", nil)]
-      focusValue = focus(kind: "Start", subject: ("issue", "open", "owner/repo#61"), wait: 3 * day, title: "Manifest reads time out on large tables",
-                         why: "unblocked by #36; reported twice this week", button: "Start task", icon: "play", now: now)
-      picks = [Pick(kind: "", title: "Ask riley to review owner/repo#47", why: "after your re-review of #44", upNext: true)]
-    case .caught:
-      status = (5, 5, 0, "Shipped the storage reader and cleared every review.")
-      lines = [line("fyi", "riley thanked you on owner/repo#58", nil)]
-      picks = []
-      recap = ["id": "recap", "title": "Today", "at": SampleData.ms(SampleData.at(17, 40, now: now)),
-               "lines": [["kind": "shipped", "text": "Shipped #58 and #36 in plugin/storage"], ["kind": "reviewed", "text": "Reviewed 3 PRs; 6 threads resolved"],
-                         ["kind": "unblocked", "text": "Unblocked #61"], ["kind": "learned", "text": "Manifest reads are I/O bound, not CPU bound"]],
-               "button": ["id": "tomorrow", "label": "Carry #61 to tomorrow", "done": "Carried to tomorrow", "confirm": NSNull(), "undoable": true, "opens": false]]
-    case .offline:
-      cardKeys = ["a2", "q1", "d1"]
-      rowKeys = ["r1", "st"]
-      lines = shippedLine
-      focusValue = reReview
-      picks = Array(busyPicks.prefix(2))
+      // A task still runs, so this isn't the first run.
+      rows = travel ? [] : [row(running[0], now: now)]
     case .first:
-      status = (0, 0, 0, "")
-      picks = []
-    case .stressA:
-      cardKeys = ["a1L", "a2L", "q1L", "n1L", "f1L", "s1L"]
-      picks = []
-      status = (0, 0, 0, "")
-    case .stressB:
-      cardKeys = ["r1L", "rr1L", "rp1L", "m1L", "d1L"]
-      rowKeys = ["r1L", "stL"]
-      lines = [line("shipped", "Merged owner/repository-with-a-long-name#12301 · Parallelize manifest reads in storage plugins and reuse snapshot listings",
-                    "23 days, 7 review rounds, 2 reverts"),
-               line("fyi", "riley mentioned you on owner/repository-with-a-long-name#12290 while thanking the catalog team", nil)]
-      focusValue = focus(kind: "Re-review", subject: ("pullRequest", "open", "owner/repository-with-a-long-name#12345"), wait: 12 * day,
-                         title: "Parallelize manifest reads in storage plugins and reuse the cached snapshot listing across all readers",
-                         why: "riley pushed 9 commits answering all 14 of your comments from last week", button: "Re-review", icon: "eye", now: now)
-      picks = [Pick(kind: "Issue", subject: ("issue", "open"), title: "Manifest reads time out on very large partitioned tables after the snapshot migration",
-                    why: "reported 4 times this week by different teams"),
-               Pick(kind: "", title: "Open a PR for “Add Parquet column statistics to the manifest writer”", why: "the task finished with all tests passing", upNext: true)]
-      status = (0, 0, 0, "")
+      break
+    case .stress:
+      cards = travel ? self.cards(now: now).filter { $0.key == "s1" }.map(\.card)
+        : self.cards(now: now, long: true).filter { ["q1", "ap1", "rv1"].contains($0.key) }.map(\.card)
+      picks = travel ? [] : self.picks(now: now, long: true).filter { $0.key == "p1" }.map(\.pick)
+      rows = travel ? [] : [row(running[0], now: now)]
+      (done, tomorrow) = (0, 0)
     }
-    let mine = { (key: String) in (cards[key]?.travel ?? false) == travel }
-    let rowMine = { (key: String) in (rows[key]?.travel ?? false) == travel }
-    let first = !travel
-    return ["version": 1, "generatedAt": SampleData.ms(now), "day": SampleData.day(now), "summary": first && !status.summary.isEmpty ? status.summary : NSNull(),
-            "picksDone": first ? status.done : 0, "picksTotal": first ? status.total : 0, "doneToday": first ? status.doneToday : 0,
-            "cards": cardKeys.filter(mine).compactMap { cards[$0]?.json(id: cardID($0), now: now) }, "rows": rowKeys.filter(rowMine).map { row($0, now: now) },
-            "recap": first ? recap ?? NSNull() : NSNull(), "lines": first ? lines : [], "focus": first ? focusValue ?? NSNull() : NSNull(),
-            "picks": first ? picks.enumerated().map { pick($1, $0) } : []]
+    return ["version": 2, "generatedAt": SampleData.ms(now), "day": today.string(from: now), "cards": cards, "picks": picks, "done": done, "tomorrow": tomorrow,
+            "yourDay": day, "rows": rows, "work": work, "decisions": decided]
   }
 
-  /// The answers a board shows as already given, by card key, and the card a notification opened.
-  static func phases(_ board: Board, at time: Date) -> (phases: [String: CardPhase], highlighted: String?, expanded: Bool) {
-    switch board {
-    case .landing: ([:], "a1", false)
-    case .acted: (["a1": .sent(option: "option.0", at: time), "q1": .sending(option: "option.0"), "s1": .failed(option: "option.0", message: nil),
-                   "d1": .sent(option: "option.0", at: time)], nil, true)
-    case .asleep: (["a1": .queued(option: "option.0")], nil, false)
-    case .offline: (["a2": .queued(option: "option.0")], nil, false)
-    case .stressA, .stressB: ([:], nil, true)
-    default: ([:], nil, false)
+  /// The first decision's conversation with the Assistant, on the answered board.
+  static let q1Thread = SampleData.id(901)
+
+  /// The question asked about the first decision, and the Assistant's answer.
+  static func threadRead(now: Date) -> (ReadAddress, [String: Any]) {
+    let millis = SampleData.ms(now)
+    let message = { (id: String, kind: String, text: String) -> [String: Any] in
+      ["id": id, "kind": kind, "text": text, "at": millis - 60000, "truncated": false, "navigation": NSNull(), "references": [], "proposal": NSNull(),
+       "result": NSNull(), "report": NSNull()]
     }
+    return (ReadAddress(macID: SampleData.studio, query: .messages(conversationID: q1Thread, limit: 30)), [
+      "version": 1, "generatedAt": millis, "truncated": false,
+      "conversation": ["id": q1Thread, "title": "Backfill manifest stats", "updatedAt": millis, "expiresAt": millis + 30 * 86_400_000, "runningReplyID": NSNull()],
+      "messages": [message("q1-ask", "USER", "Why only the recent ones?"),
+                   message("q1-answer", "REPLY",
+                           "Only 4 tables were written this month. The other 14 still carry the stats from their last write, so backfilling them changes nothing.")],
+    ])
+  }
+
+  /// The reads a board's linked items and open cards ask for: the tickets and the note for the item sheet, the running tasks.
+  static func itemReads(now: Date) -> [(ReadAddress, [String: Any])] {
+    let millis = SampleData.ms(now)
+    var reads: [(ReadAddress, [String: Any])] = []
+    for (key, title) in [("STOR-88", "Manifest stats are missing for old tables"), ("STOR-131", "Add snapshot_id to the manifests table"),
+                         ("STOR-140", "Commits fail under concurrent writers")]
+    {
+      let issueID = "100\(key.filter(\.isNumber))"
+      reads.append((ReadAddress(macID: SampleData.studio, query: .jiraTicket(cloudID: ticketCloud, issueID: issueID)), [
+        "version": 1, "generatedAt": millis, "cloudID": ticketCloud, "issueID": issueID, "key": key, "url": "https://example.atlassian.net/browse/\(key)", "title": title,
+        "status": "In progress", "category": "indeterminate", "reporter": ["name": "riley"], "assignee": ["name": "yuki"], "priority": "High",
+        "description": "Tables written before the March migration have no column stats in their manifests, so the planner falls back to full scans.",
+        "comments": [["author": "riley", "body": "Seen on the 14 archive tables too.", "at": millis - 2 * 86_400_000],
+                     ["author": "yuki", "body": "Backfill is running; only tables written after March need it.", "at": millis - 86_400_000]],
+        "updatedAt": millis - 3_600_000,
+      ]))
+    }
+    reads.append((ReadAddress(macID: SampleData.studio, query: .workItem(workspaceID: "app", workItemID: "note-catalog")), [
+      "version": 1, "generatedAt": millis, "workspaceID": "app", "workItemID": "note-catalog", "title": "Docs to refresh after the migration", "kind": "DEVELOP",
+      "state": "WORKING", "priority": "NORMAL", "revision": 3, "updatedAt": millis - 7_200_000,
+      "acceptanceCriteria": "Everything in the catalog docs that still describes the old listing path.", "completionRule": "ACCEPTED_RESULT", "isEpic": false,
+      "source": NSNull(), "sourceLabel": "", "sourceTitle": "", "sourceBody": "", "sourceTruncated": false, "author": "yuki", "labels": [],
+      "startAvailability": "existingTask", "taskLinks": [["taskID": SampleData.id(37), "title": "Update catalog docs", "state": "COMPLETED"]],
+      "pullRequestLinks": [], "contextLinks": [], "epicID": NSNull(), "blockedBy": [], "truncated": false,
+    ]))
+    for sample in running {
+      reads.append((ReadAddress(macID: SampleData.studio, query: .task(workspaceID: "app", taskID: SampleData.id(sample.number))), taskRead(sample, now: now)))
+    }
+    return reads
   }
 }

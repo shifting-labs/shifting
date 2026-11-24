@@ -65,7 +65,6 @@ struct RootView: View {
         }
       }
       .background(BQ.page)
-      .modifier(AnswerToast())
     }
     .environment(shell)
     .environment(overlays)

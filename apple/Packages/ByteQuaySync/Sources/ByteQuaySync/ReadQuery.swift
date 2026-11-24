@@ -35,9 +35,11 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
   case pullRequestFiles(workspaceID: String, number: Int, expectedHead: String, page: Int, pageSize: Int)
   case pullRequestPatch(workspaceID: String, number: Int, expectedHead: String, path: String)
   case pullRequestReview(workspaceID: String, number: Int, expectedHead: String, page: Int, pageSize: Int)
+  /// A linked Jira ticket as its Mac saved it, for the item sheet.
+  case jiraTicket(cloudID: String, issueID: String)
 
-  private enum Field: String, CodingKey { case kind, conversationID, limit, workspaceID, page, pageSize, number, taskID, expectedHead, path, workItemID, before, turnID, step }
-  private enum Kind: String, Codable { case catalog, conversations, assistantHome, messages, pullRequests, pullRequest, workItems, workItem, taskResults, task, taskTurns, taskStep, taskTurnFile, pullRequestDiscussion, pullRequestFiles, pullRequestPatch, pullRequestReview }
+  private enum Field: String, CodingKey { case kind, conversationID, limit, workspaceID, page, pageSize, number, taskID, expectedHead, path, workItemID, before, turnID, step, cloudID, issueID }
+  private enum Kind: String, Codable { case catalog, conversations, assistantHome, messages, pullRequests, pullRequest, workItems, workItem, taskResults, task, taskTurns, taskStep, taskTurnFile, pullRequestDiscussion, pullRequestFiles, pullRequestPatch, pullRequestReview, jiraTicket }
 
   public init(from decoder: any Decoder) throws {
     let v = try decoder.container(keyedBy: Field.self)
@@ -73,6 +75,7 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
     case .pullRequestReview:
       self = try .pullRequestReview(workspaceID: v.decode(String.self, forKey: .workspaceID), number: v.decode(Int.self, forKey: .number),
                                     expectedHead: v.decode(String.self, forKey: .expectedHead), page: v.decode(Int.self, forKey: .page), pageSize: v.decode(Int.self, forKey: .pageSize))
+    case .jiraTicket: self = try .jiraTicket(cloudID: v.decode(String.self, forKey: .cloudID), issueID: v.decode(String.self, forKey: .issueID))
     }
     try validate()
   }
@@ -141,6 +144,10 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
       try v.encode(head, forKey: .expectedHead)
       try v.encode(page, forKey: .page)
       try v.encode(pageSize, forKey: .pageSize)
+    case let .jiraTicket(cloudID, issueID):
+      try v.encode(Kind.jiraTicket, forKey: .kind)
+      try v.encode(cloudID, forKey: .cloudID)
+      try v.encode(issueID, forKey: .issueID)
     case let .pullRequestPatch(id, number, head, path):
       try v.encode(Kind.pullRequestPatch, forKey: .kind)
       try v.encode(id, forKey: .workspaceID)
@@ -191,6 +198,9 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
          let .pullRequestReview(id, number, head, page, pageSize):
       try readPullRequest(id, number: number, head: head)
       guard (1 ... 10000).contains(page), (1 ... 50).contains(pageSize) else { throw PairingError.invalidData }
+    case let .jiraTicket(cloudID, issueID):
+      try readID(cloudID)
+      try readID(issueID)
     case let .pullRequestPatch(id, number, head, path):
       try readPullRequest(id, number: number, head: head)
       guard !path.isEmpty, path.utf8.count <= 2048, !path.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { throw PairingError.invalidData }

@@ -78,7 +78,7 @@ enum SampleData {
   nonisolated(unsafe) static var fixtureBoard: SampleHome.Board?
 
   private static func boardMacs(_ board: SampleHome.Board) -> [(UUID, String)] {
-    [.stressA, .stressB].contains(board) ? [(studio, SampleHome.studioName), (travel, SampleHome.travelName)] : [(studio, SampleHome.studioName)]
+    board == .stress ? [(studio, SampleHome.studioName), (travel, SampleHome.travelName)] : [(studio, SampleHome.studioName)]
   }
 
   private static func homeReads(_ board: SampleHome.Board, now: Date) -> [(ReadAddress, ReadData)] {
@@ -163,10 +163,11 @@ enum SampleData {
       reads.append((ReadAddress(macID: task.mac, query: .task(workspaceID: task.workspace, taskID: task.id)), taskDetail(task, now: now)))
     }
     if let board {
-      return homeReads(board, now: now)
+      return homeReads(board, now: now) + decoded(SampleHome.itemReads(now: now) + (board == .answered ? [SampleHome.threadRead(now: now)] : []))
     }
     reads.append((ReadAddress(macID: studio, query: .assistantHome), SampleHome.home(.busy, travel: false, now: now)))
     reads.append((ReadAddress(macID: travel, query: .assistantHome), SampleHome.home(.first, travel: true, now: now)))
+    reads += SampleHome.itemReads(now: now)
     for (mac, chats) in Dictionary(grouping: chats(now: now), by: \.mac) {
       reads.append((ReadAddress(macID: mac, query: .conversations), [
         "version": 1, "generatedAt": ms(now), "truncated": false,
@@ -184,7 +185,11 @@ enum SampleData {
         ]))
       }
     }
-    return reads.compactMap { address, value in
+    return decoded(reads)
+  }
+
+  private static func decoded(_ reads: [(ReadAddress, [String: Any])]) -> [(ReadAddress, ReadData)] {
+    reads.compactMap { address, value in
       guard let data = try? JSONSerialization.data(withJSONObject: value), let decoded = try? ReadData.decode(data, query: address.query) else {
         assertionFailure("Sample read \(address.query) does not decode")
         return nil

@@ -1,0 +1,425 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import ByteQuaySync
+import SwiftUI
+
+/// What the Up front window shows of each queue: the lines folded after an action, and the open items, the head first.
+@MainActor
+struct HomeQueues {
+  let cards: [HomeModel.Card]
+  let picks: [HomeModel.Item<HomePick>]
+  /// Lingering holds and queued or failed answers, as one-line rows, in the order they were tapped.
+  let cardLines: [FoldedLine]
+  let pickLines: [FoldedLine]
+  let done: Int
+  let tomorrow: Int
+
+  init(home: HomeModel, memory: HomeMemory) {
+    let lingering = Set(memory.holds.filter { $0.phase != .holding }.map(\.key))
+    func waits(_ phase: CardPhase) -> Bool {
+      switch phase {
+      case .queued, .failed: true
+      default: false
+      }
+    }
+    var cards = home.cards.filter { !lingering.contains($0.id) && !waits($0.phase) }
+    if let head = memory.headCard, let index = cards.firstIndex(where: { $0.id == head }) {
+      cards.insert(cards.remove(at: index), at: 0)
+    }
+    var picks = home.picks.filter { !lingering.contains($0.id) && !waits($0.phase) }
+    if let head = memory.headPick, let index = picks.firstIndex(where: { $0.id == head }) {
+      picks.insert(picks.remove(at: index), at: 0)
+    }
+    self.cards = cards
+    self.picks = picks
+    let held = memory.holds.filter { $0.phase != .holding }
+    cardLines = held.filter { !$0.isPick }.map { hold in .held(hold, home.cards.first { $0.id == hold.key }?.phase ?? .idle) }
+      + home.cards.filter { waits($0.phase) && !lingering.contains($0.id) }.map { .waiting($0) }
+    pickLines = held.filter(\.isPick).map { hold in .held(hold, home.picks.first { $0.id == hold.key }?.phase ?? .idle) }
+      + home.picks.filter { waits($0.phase) && !lingering.contains($0.id) }.map { .waitingPick($0) }
+    // A pick whose action just went counts at once, before its Mac's next read does.
+    let sent = held.filter(\.isPick).filter { hold in !home.work.contains { $0.id == hold.key } }
+    done = home.done + sent.filter { !["tomorrow", "less", "dismiss"].contains($0.option) }.count
+    tomorrow = home.tomorrow + sent.filter { ["tomorrow", "less"].contains($0.option) }.count
+  }
+}
+
+/// A folded row: a held action's past tense, or an answer waiting on its Mac or failed.
+enum FoldedLine: Identifiable {
+  /// A held action once sent, with where its answer stands: lingering, or waiting on its Mac, or failed.
+  case held(HomeHold, CardPhase)
+  case waiting(HomeModel.Card)
+  case waitingPick(HomeModel.Item<HomePick>)
+
+  var id: String {
+    switch self {
+    case let .held(hold, _): hold.key
+    case let .waiting(card): card.id
+    case let .waitingPick(pick): pick.id
+    }
+  }
+}
+
+/// Home's Up front window, first under the header: Decide, Today and Finished, with their counts. Decide and Today are queues, one
+/// open card at a time; Finished lists the last day.
+struct UpFront: View {
+  @Environment(HomeMemory.self) private var memory
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  let home: HomeModel
+  let actions: HomeActions
+
+  var body: some View {
+    let queues = HomeQueues(home: home, memory: memory)
+    let tab = shown(queues)
+    VStack(alignment: .leading, spacing: 10) {
+      tabs(queues, shown: tab)
+      switch tab {
+      case .decide: decide(queues)
+      case .today: today(queues)
+      case .finished: FinishedTab(home: home, actions: actions)
+      }
+    }
+    .id("upfront")
+    .onChange(of: queues.cards.count) { before, count in arrived(before: before, count: count, tab: tab, queues: queues) }
+    .onChange(of: tab, initial: true) { _, tab in
+      if tab == .decide {
+        memory.seenDecisions = queues.cards.count
+        memory.bannerSince = nil
+      }
+    }
+    .onChange(of: isAskingPick) { _, asking in
+      // The banner waits while the user asks about a pick, and starts its 10 s again when they leave it.
+      guard memory.bannerSince != nil else { return }
+      memory.bannerPaused = asking
+      if !asking {
+        memory.bannerSince = .now
+      }
+    }
+  }
+
+  private var isAskingPick: Bool {
+    memory.asking.map { key in home.picks.contains { $0.id == key.key } } ?? false
+  }
+
+  /// The user's tab, else Decide while anything waits there, or while the last answer settles, else Today.
+  private func shown(_ queues: HomeQueues) -> HomeMemory.Tab {
+    memory.tab ?? (queues.cards.isEmpty && !memory.settling ? .today : .decide)
+  }
+
+  /// A new decision while Today shows starts the banner; never a switch. The last decision answered says so, then Today opens.
+  private func arrived(before: Int, count: Int, tab: HomeMemory.Tab, queues: HomeQueues) {
+    if count > before, tab == .today, memory.bannerSince == nil {
+      memory.bannerSince = .now
+      memory.bannerPaused = isAskingPick
+    }
+    if count == 0, before > 0, tab == .decide, !queues.cardLines.isEmpty {
+      memory.settling = true
+      Task { @MainActor in
+        try? await Task.sleep(for: .seconds(1.4))
+        memory.settling = false
+        if memory.tab != .finished {
+          memory.tab = nil
+        }
+      }
+    }
+  }
+
+  // MARK: Tabs
+
+  private func tabs(_ queues: HomeQueues, shown: HomeMemory.Tab) -> some View {
+    let total = queues.done + queues.picks.count
+    let rows: [(HomeMemory.Tab, String, String, Hue, String?)] = [
+      (.decide, String(localized: "Decide"), "scale", .amber, queues.cards.isEmpty ? nil : "\(queues.cards.count)"),
+      (.today, String(localized: "Today"), "sun", .blue, total == 0 ? nil : "\(queues.done)/\(total)"),
+      (.finished, String(localized: "Finished"), "history", .green, home.decisions.isEmpty ? nil : "\(home.decisions.count)"),
+    ]
+    return HStack(spacing: 2) {
+      ForEach(rows, id: \.0) { tab, label, icon, hue, count in
+        let selected = tab == shown
+        Button {
+          withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+            memory.tab = tab
+            memory.bannerSince = tab == .decide ? nil : memory.bannerSince
+          }
+        } label: {
+          HStack(spacing: 5) {
+            DesignIcon(icon, size: 16).foregroundStyle(hue.color)
+            Text(label).lineLimit(1).fontWeight(selected ? .semibold : .medium)
+            if let count {
+              Text(count).fontWeight(.medium).foregroundStyle(BQ.fg2).monospacedDigit().fixedSize()
+            }
+          }
+          .bqFont(14, 18, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+          .padding(.horizontal, 4)
+          .frame(maxWidth: .infinity, minHeight: 44)
+          .background {
+            if selected {
+              RoundedRectangle(cornerRadius: 13).fill(HomeInk.selectedTab).shadow(color: .black.opacity(0.12), radius: 1.5, y: 1)
+            }
+          }
+          .overlay(alignment: .topTrailing) {
+            if tab == .decide, !selected, queues.cards.count > memory.seenDecisions {
+              Circle().fill(BQ.color(0xBF8700, 0xEAC479)).frame(width: 7, height: 7).padding(.top, 7).padding(.trailing, 8)
+                .accessibilityLabel("new")
+            }
+          }
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label + (count.map { ", \($0)" } ?? ""))
+        .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+      }
+    }
+    .padding(3)
+    .background(BQ.pill, in: RoundedRectangle(cornerRadius: 16))
+    // Three names with counts share the width; past this size they would no longer fit.
+    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel("Up front")
+  }
+
+  // MARK: Decide
+
+  @ViewBuilder private func decide(_ queues: HomeQueues) -> some View {
+    if !queues.cards.isEmpty {
+      QueueHead(text: String(localized: "1 of \(queues.cards.count)"))
+    }
+    ForEach(queues.cardLines) { FoldedRow(line: $0, actions: actions) }
+    if let head = queues.cards.first {
+      QueueCard(source: .decision(head), showsMac: home.showsMacNames, actions: actions).id(head.id)
+      if queues.cards.count > 1 {
+        let next = queues.cards[1].card
+        NextPeek(label: next.kind.label, icon: next.kind.icon, hue: next.kind.hue, text: next.verdict,
+                 more: queues.cards.count > 2 ? "+\(queues.cards.count - 2)" : nil)
+      }
+    } else {
+      QueueNote(icon: "check", hue: .green, title: queues.cardLines.isEmpty && !memory.settling ? String(localized: "Nothing to decide right now.")
+        : String(localized: "All decided. Today is next."))
+    }
+  }
+
+  // MARK: Today
+
+  @ViewBuilder private func today(_ queues: HomeQueues) -> some View {
+    if let since = memory.bannerSince, let next = queues.cards.first {
+      BackBanner(verdict: next.card.verdict, since: since, paused: memory.bannerPaused) {
+        memory.bannerSince = nil
+      } go: {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+          memory.tab = .decide
+          memory.bannerSince = nil
+        }
+      } ended: {
+        memory.tab = .decide
+        memory.bannerSince = nil
+      }
+    }
+    if let head = queues.picks.first {
+      QueueHead(text: [String(localized: "1 of \(queues.picks.count)"), queues.done > 0 ? String(localized: "\(queues.done) done") : nil,
+                       queues.tomorrow > 0 ? String(localized: "\(queues.tomorrow) tomorrow") : nil].compactMap(\.self).joined(separator: " · "))
+      ForEach(queues.pickLines) { FoldedRow(line: $0, actions: actions) }
+      // The pick that took the head after the one before it finished, tinted until the next action.
+      let fresh = head.value.upNext && memory.holds.contains { $0.isPick && $0.phase != .holding }
+      QueueCard(source: .pick(head), fresh: fresh, showsMac: home.showsMacNames, actions: actions).id(head.id)
+        .transition(reduceMotion ? .identity : .opacity.animation(.easeOut(duration: 0.4)))
+      let peeks = Array(queues.picks.dropFirst().prefix(2))
+      if !peeks.isEmpty {
+        VStack(spacing: 0) {
+          ForEach(peeks) { pick in
+            Button {
+              withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { memory.headPick = pick.id }
+            } label: {
+              PeekLine(label: pick.value.reason.label, icon: pick.value.reason.icon, hue: pick.value.reason.hue, text: pick.value.title,
+                       trailing: pick.value.since.map { Feed.waited(Date(milliseconds: $0)) })
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(pick.value.reason.label): \(pick.value.title)")
+          }
+          if queues.picks.count > 3 {
+            Text("+\(queues.picks.count - 3) more today · they move up as you finish")
+              .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+              .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4).padding(.top, 2)
+          }
+        }
+        .padding(.top, -4)
+      }
+    } else if queues.done + queues.tomorrow > 0 {
+      ForEach(queues.pickLines) { FoldedRow(line: $0, actions: actions) }
+      QueueHead(text: [queues.done > 0 ? String(localized: "\(queues.done) finished") : nil, queues.tomorrow > 0 ? String(localized: "\(queues.tomorrow) tomorrow") : nil]
+        .compactMap(\.self).joined(separator: " · "))
+      if let day = home.yourDay {
+        YourDayCard(item: day, actions: actions)
+      }
+    } else {
+      ForEach(queues.pickLines) { FoldedRow(line: $0, actions: actions) }
+      QueueNote(icon: "sun", hue: .blue, title: String(localized: "Nothing to decide, nothing picked."), sub: String(localized: "A quiet day loses nothing."))
+    }
+  }
+}
+
+/// "1 of 4 · 1 done": where the queue stands.
+struct QueueHead: View {
+  let text: String
+
+  var body: some View {
+    Text(text).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).monospacedDigit()
+      .padding(.horizontal, 2).padding(.top, 2)
+      .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
+/// An empty queue's note: a tinted tile, a line, and a quieter one.
+struct QueueNote: View {
+  let icon: String
+  let hue: Hue
+  let title: String
+  var sub: String?
+
+  var body: some View {
+    VStack(spacing: 8) {
+      DesignIcon(icon, size: 22).foregroundStyle(hue.color)
+        .frame(width: 44, height: 44).background(hue.tint(0.17), in: RoundedRectangle(cornerRadius: 13))
+      Text(title).bqFont(17, 22, weight: .medium, relativeTo: .headline).foregroundStyle(BQ.fg).multilineTextAlignment(.center)
+      if let sub {
+        Text(sub).bqFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).multilineTextAlignment(.center)
+      }
+    }
+    .frame(maxWidth: .infinity)
+    .padding(.horizontal, 16).padding(.top, 28).padding(.bottom, 24)
+    .accessibilityElement(children: .combine)
+  }
+}
+
+/// The next card under the head: "↳ Next", its kind, its verdict on one line, and how many more wait.
+struct NextPeek: View {
+  let label: String
+  let icon: String
+  let hue: Hue
+  let text: String
+  let more: String?
+
+  var body: some View {
+    HStack(spacing: 7) {
+      DesignIcon("corner-down-right", size: 14).foregroundStyle(BQ.fg2)
+      Text("Next").bqFont(13, 17, relativeTo: .footnote).foregroundStyle(BQ.fg2).fixedSize()
+      SmallPill(label: label, icon: icon, hue: hue)
+      Text(text).bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(1).truncationMode(.tail)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      if let more {
+        Text(more).bqFont(13, 17, relativeTo: .footnote).foregroundStyle(BQ.fg2).monospacedDigit().fixedSize()
+      }
+    }
+    .padding(.horizontal, 4).frame(minHeight: 44)
+    .padding(.top, -4)
+    .accessibilityElement(children: .combine)
+  }
+}
+
+/// A peeked pick under the head: one line, a tap makes it the head.
+struct PeekLine: View {
+  let label: String
+  let icon: String
+  let hue: Hue
+  let text: String
+  let trailing: String?
+
+  var body: some View {
+    HStack(spacing: 7) {
+      DesignIcon("corner-down-right", size: 14).foregroundStyle(BQ.fg2)
+      SmallPill(label: label, icon: icon, hue: hue)
+      Text(text).bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(1).truncationMode(.tail)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      if let trailing {
+        Text(trailing).bqFont(13, 17, relativeTo: .footnote).foregroundStyle(BQ.fg2).fixedSize()
+      }
+    }
+    .padding(.horizontal, 4).frame(minHeight: 44)
+    .contentShape(Rectangle())
+  }
+}
+
+/// A 20-point pill: icon and label in the kind's colour.
+struct SmallPill: View {
+  let label: String
+  let icon: String
+  let hue: Hue
+
+  var body: some View {
+    HStack(spacing: 4) {
+      DesignIcon(icon, size: 12)
+      Text(label).lineLimit(1)
+    }
+    .bqFont(12, 16, weight: .medium, relativeTo: .caption).foregroundStyle(hue.color)
+    .padding(.horizontal, 7).frame(height: 20)
+    .background(hue.tint(0.17), in: Capsule())
+    .fixedSize()
+  }
+}
+
+/// A new decision while Today shows: its verdict, "back to Decide in 7s", Stay here and Go now, and an amber bar draining 10 s;
+/// it waits while the user asks about a pick.
+struct BackBanner: View {
+  @Environment(HomeMemory.self) private var memory
+  let verdict: String
+  let since: Date
+  let paused: Bool
+  let stay: () -> Void
+  let go: () -> Void
+  let ended: () -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      HStack(spacing: 6) {
+        DesignIcon("scale", size: 14).foregroundStyle(Hue.amber.color)
+        Text("New decision waiting").fontWeight(.medium)
+        Spacer(minLength: 0)
+        TimelineView(.periodic(from: since, by: 1)) { context in
+          let left = max(0, Int((10 - (memory.frozenAt ?? context.date).timeIntervalSince(since)).rounded(.up)))
+          Text(paused ? String(localized: "paused while you ask") : String(localized: "back to Decide in \(left)s")).foregroundStyle(BQ.fg2).monospacedDigit()
+            .task(id: left) {
+              if left == 0, !paused, !memory.frozen {
+                ended()
+              }
+            }
+        }
+      }
+      .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg)
+      Text(verdict).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      HStack(spacing: 6) {
+        Spacer(minLength: 0)
+        Button(action: stay) {
+          Text("Stay here").padding(.horizontal, 14).frame(minHeight: 44)
+            .background(BQ.surface, in: Capsule()).overlay { Capsule().strokeBorder(BQ.color(0xE3D6B0, 0x5B5036), lineWidth: 1) }
+        }
+        Button(action: go) {
+          Text("Go now").foregroundStyle(BQ.inverse).padding(.horizontal, 16).frame(minHeight: 44).background(BQ.fg, in: Capsule())
+        }
+      }
+      .buttonStyle(.plain)
+      .bqFont(14.5, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+    }
+    .padding(.horizontal, 12).padding(.vertical, 10)
+    .background(BQ.color(0xFBF3DF, 0x3D3524), in: RoundedRectangle(cornerRadius: 16))
+    .overlay(alignment: .bottom) {
+      if paused {
+        Rectangle().fill(Hue.amber.color).frame(height: 3)
+      } else {
+        DrainBar(start: since, duration: 10, color: Hue.amber.color)
+      }
+    }
+    .clipShape(RoundedRectangle(cornerRadius: 16))
+    .accessibilityElement(children: .contain)
+  }
+}

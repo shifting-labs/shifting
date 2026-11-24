@@ -12,60 +12,140 @@
  * limitations under the License.
  */
 #if DEBUG
+  import ByteQuaySync
   import SwiftUI
 
-  /// `--ui-home <board>` draws one of the Assistant Home design's boards on sample data; `--ui-cards <kind>` draws one card kind
-  /// in each of its states, and `--ui-cards all` (or `all-ctx`) every kind idle (or with Context open), as the design's catalogs do. Times read 09:41 like the design's. `--ui-frozen` holds the answer's toast and
-  /// the landing highlight still for screenshots.
+  /// `--ui-home <frame>` draws one of the Assistant Home design's phone frames on sample data; `--ui-cards <board>` draws one of its
+  /// catalog boards (decide, hold, today, finished, tasks, stress). Times read 09:41 like the design's; `--ui-frozen` holds every
+  /// clock and bar still for screenshots.
   enum HomeFixture {
     static func argument(_ name: String) -> String? {
       let arguments = ProcessInfo.processInfo.arguments
       return arguments.firstIndex(of: name).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
     }
 
+    static var frame: String? {
+      argument("--ui-home")
+    }
+
+    /// The sample a frame draws.
     static var board: SampleHome.Board? {
-      argument("--ui-home").flatMap(SampleHome.Board.init)
+      guard let frame else { return nil }
+      return switch frame {
+      case "clear", "caught": .clear
+      case "quiet": .quiet
+      case "first": .first
+      case "ask3": .review
+      case "ask5", "ask6": .answered
+      case "stress": .stress
+      default: SampleHome.Board(rawValue: frame) ?? .busy
+      }
     }
 
     static var catalog: String? {
       argument("--ui-cards")
     }
 
-    static var receiptTime: Date {
-      SampleData.at(9, 41, now: .now)
-    }
+    static let studio = SampleData.studio.uuidString.lowercased()
 
-    @MainActor static func apply(memory: HomeMemory, store: AppStore, shell: Shell) {
+    @MainActor static func apply(memory: HomeMemory, store _: AppStore, shell _: Shell) {
       memory.frozen = ProcessInfo.processInfo.arguments.contains("--ui-frozen")
-      if catalog != nil {
-        store.previewMacStates[SampleData.studio] = .asleep
-      }
-      guard let board else { return }
-      let studio = SampleData.studio.uuidString.lowercased()
-      let state = SampleHome.phases(board, at: receiptTime)
-      for (key, phase) in state.phases {
-        memory.previewPhases["\(studio)/\(SampleHome.cardID(key))"] = phase
-      }
-      memory.highlighted = state.highlighted.map { "\(studio)/\(SampleHome.cardID($0))" }
-      // The tapped question's toast; its card and the answered ones are off the page.
-      if board == .acted, let card = SampleHome.card("q1", now: .now), let option = card.options.first {
-        memory.answer = HomeMemory.Answer(key: "\(studio)/\(card.id)", mac: SampleData.studio, card: card.id, option: option.id, label: option.label,
-                                          undoable: option.undoable)
-      }
-      // Landing comes from a tapped notification, which scrolls Home to its card.
-      shell.jump = state.highlighted.map(SampleHome.cardID)
-      memory.moreOpen = state.expanded
-      memory.hidesStatus = board == .stressA || board == .stressB
-      switch board {
-      case .asleep: store.previewMacStates[SampleData.studio] = .asleep
-      case .offline: store.previewMacStates[SampleData.studio] = .offline(since: SampleData.at(8, 52, now: .now))
-      default: break
+      guard let frame else { return }
+      let now = Date.now
+      switch frame {
+      case "ask1":
+        memory.headCard = "\(studio)/decision:q1"
+        memory.asking = HomeMemory.Asking(key: "\(studio)/decision:q1", typed: "Why only the recent ones?")
+      case "ask2":
+        memory.tab = .today
+        memory.asking = HomeMemory.Asking(key: "\(studio)/pick:pr:p1")
+      case "ask3":
+        memory.asking = HomeMemory.Asking(key: "\(studio)/result:rv1", finding: "finding-F-1")
+      case "ask4":
+        memory.headCard = "\(studio)/decision:q1"
+        memory.asking = HomeMemory.Asking(key: "\(studio)/decision:q1")
+        memory.pendingAsks["\(studio)/decision:q1"] = [HomeMemory.Pending(text: "Why only the recent ones?", at: now)]
+      case "ask5":
+        memory.headCard = "\(studio)/decision:q1"
+        memory.asking = HomeMemory.Asking(key: "\(studio)/decision:q1")
+      case "ask6":
+        memory.headCard = "\(studio)/decision:q1"
+      case "sheetJira":
+        memory.sheet = HomeMemory.Sheet(mac: SampleData.studio, subject: CatalogData.jira)
+      case "sheetNote":
+        memory.sheet = HomeMemory.Sheet(mac: SampleData.studio, subject: CatalogData.note)
+      case "todayBanner":
+        memory.tab = .today
+        // After Decide's first appear, which clears the banner.
+        Task { @MainActor in memory.bannerSince = now.addingTimeInterval(-3) }
+      case "finished":
+        memory.tab = .finished
+      case "taskOpen":
+        memory.tab = .today
+        if let row = CatalogData.row(0, mac: CatalogData.mac(0)) {
+          memory.openTasks[row.row.taskID] = row
+        }
+      default:
+        break
       }
     }
   }
 
-  /// One card kind in each state it shows: idle, Context open, confirm inline when it has one, failed, and queued while its Mac
-  /// sleeps. A tapped card leaves the page, so sending and answered show only in the toast.
+  /// The design's sample, decoded as a phone reads it, for the catalogs.
+  @MainActor
+  enum CatalogData {
+    static var jira: HomeSubject {
+      decode(["kind": "jira", "state": "open", "ref": "STOR-88", "title": "Manifest stats are missing for old tables", "author": NSNull(), "workspaceID": "app",
+              "number": NSNull(), "taskID": NSNull(), "workItemID": NSNull(), "ticket": ["cloudID": SampleHome.ticketCloud, "issueID": "10088"]])!
+    }
+
+    static var note: HomeSubject {
+      decode(["kind": "note", "state": "working", "ref": "catalog-notes.md", "title": "Docs to refresh after the migration", "author": NSNull(), "workspaceID": "app",
+              "number": NSNull(), "taskID": NSNull(), "workItemID": "note-catalog", "ticket": NSNull()])!
+    }
+
+    static func decode<Value: Decodable>(_ json: [String: Any]) -> Value? {
+      (try? JSONSerialization.data(withJSONObject: json)).flatMap { try? JSONDecoder().decode(Value.self, from: $0) }
+    }
+
+    static func mac(_ index: Int) -> MacBadge {
+      MacBadge(id: index == 0 ? SampleData.studio : UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", 7000 + index))!, name: SampleHome.studioName,
+               icon: "laptop", colorIndex: 0, online: true, needsUpdate: false, lastContact: .now)
+    }
+
+    static func card(_ key: String, mac: MacBadge, long: Bool = false, phase: CardPhase = .idle) -> HomeModel.Card? {
+      SampleHome.card(key, now: .now, long: long).map { HomeModel.Card(mac: mac, card: $0, answer: nil, phase: phase) }
+    }
+
+    static func pick(_ key: String, mac: MacBadge, long: Bool = false) -> HomeModel.Item<HomePick>? {
+      guard let json = SampleHome.picks(now: .now, long: long).first(where: { $0.key == key })?.pick, let pick: HomePick = decode(json) else { return nil }
+      return HomeModel.Item(mac: mac, id: "\(mac.id.uuidString.lowercased())/\(pick.id)", value: pick)
+    }
+
+    static func row(_ index: Int, mac: MacBadge, stuck: Bool = false) -> HomeModel.Row? {
+      let sample = SampleHome.running[index]
+      var json: [String: Any] = ["id": "row:\(SampleData.id(sample.number))", "taskID": SampleData.id(sample.number), "workspaceID": "app", "title": sample.title,
+                                 "step": sample.step, "startedAt": SampleData.ms(Date.now.addingTimeInterval(-sample.elapsed)), "stuck": NSNull(), "links": sample.links]
+      if stuck {
+        json["stuck"] = ["since": SampleData.ms(Date.now.addingTimeInterval(-18 * 60)),
+                         "action": ["id": "restart", "label": "Restart", "done": "Restarted", "confirm": NSNull(), "opens": false]]
+      }
+      return decode(json).map { HomeModel.Row(mac: mac, row: $0, phase: .idle) }
+    }
+
+    /// A Home from the sample board, with the given cards and picks.
+    static func home(cards: [HomeModel.Card], picks: [HomeModel.Item<HomePick>], done: Int, tomorrow: Int, board: SampleHome.Board = .busy, mac: MacBadge) -> HomeModel {
+      let read: ReadAssistantHome? = decode(SampleHome.home(board, travel: false, now: .now))
+      return HomeModel(macs: [mac], cards: cards, picks: picks, done: done, tomorrow: tomorrow,
+                       yourDay: read?.yourDay.map { HomeModel.Item(mac: mac, id: "\(mac.id.uuidString.lowercased())/\($0.id)", value: $0) }, rows: [],
+                       work: (read?.work ?? []).map { HomeModel.Item(mac: mac, id: "\(mac.id.uuidString.lowercased())/\($0.id)", value: $0) },
+                       decisions: (read?.decisions ?? []).map { HomeModel.Item(mac: mac, id: "\(mac.id.uuidString.lowercased())/\($0.id)", value: $0) },
+                       dimmed: false, loaded: true)
+    }
+  }
+
+  /// One of the design's catalog boards: every card kind in queue order, the hold states, Today's windows, Finished, the Tasks states,
+  /// and the long-text stress cards.
   struct CardCatalog: View {
     @Environment(AppStore.self) private var store
     @Environment(CompanionSyncService.self) private var sync
@@ -75,44 +155,276 @@
     let key: String
 
     var body: some View {
-      let feed = Feed(store: store, sync: sync)
       let actions = HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory)
       ScrollView {
-        VStack(alignment: .leading, spacing: 12) {
-          if key == "all" || key == "all-ctx" {
-            // The design's "Every card kind" boards: each kind idle, or with Context open.
-            ForEach(SampleHome.catalog, id: \.id) { entry in
-              if let card = SampleHome.card(entry.id, now: .now) {
-                Text(entry.label).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.brandText)
-                  .padding(.horizontal, 4).padding(.top, 6)
-                AssistantCard(item: HomeModel.Card(mac: feed.mac(SampleData.studio), card: card, answer: nil, phase: .idle), actions: actions,
-                              contextOpen: key == "all-ctx")
-              }
+        VStack(alignment: .leading, spacing: 10) {
+          switch key {
+          case "decide": decide(actions)
+          case "hold": hold(actions)
+          case "today": today()
+          case "finished": CatalogWindow(caption: "Decisions row expanded", setup: { $0.tab = .finished }) {
+              CatalogData.home(cards: [], picks: [], done: 1, tomorrow: 1, board: .busy, mac: CatalogData.mac(0))
             }
-          } else if let card = SampleHome.card(key, now: .now) {
-            let mac = feed.mac(SampleData.studio)
-            let confirm = card.options.firstIndex { $0.confirm != nil }
-            ForEach(Array(states(confirm: confirm).enumerated()), id: \.offset) { index, state in
-              Text(state.caption).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.brandText)
-                .padding(.horizontal, 4).padding(.top, 6)
-              AssistantCard(item: HomeModel.Card(mac: mac, card: card, answer: nil, phase: state.phase), actions: actions,
-                            contextOpen: state.context, confirming: state.confirm.map { card.options[$0].id })
-                .id("\(key)-\(index)")
+          case "tasks": tasks()
+          case "stress": stress(actions)
+          default: EmptyView()
+          }
+        }
+        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 18)
+      }
+      .background(BQ.page)
+      .onAppear(perform: setUp)
+    }
+
+    private func caption(_ text: String) -> some View {
+      Text(text).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.brandText).padding(.horizontal, 2).padding(.top, 12)
+    }
+
+    @ViewBuilder private func decide(_ actions: HomeActions) -> some View {
+      let groups: [(String?, String)] = [("1 · Waiting on you · timed", "q1"), (nil, "ap1"), (nil, "ap2"), ("1 · Waiting on you · another person", "mn1"),
+                                         ("2 · Results to decide", "f1"), (nil, "s1"), (nil, "rv1"), (nil, "od1"), (nil, "dr1"), ("3 · Next steps", "dl1"), ("4 · FYI", "fy1")]
+      ForEach(Array(groups.enumerated()), id: \.offset) { index, entry in
+        if let text = entry.0 {
+          caption(text)
+        }
+        if let card = CatalogData.card(entry.1, mac: CatalogData.mac(index + 1)) {
+          QueueCard(source: .decision(card), actions: actions)
+        }
+      }
+    }
+
+    @ViewBuilder private func hold(_ actions: HomeActions) -> some View {
+      caption("Destructive · confirm before the hold")
+      if let card = CatalogData.card("ap1", mac: CatalogData.mac(21)) {
+        QueueCard(source: .decision(card), actions: actions, confirming: "deny")
+      }
+      caption("Sending · Undo 3s")
+      if let card = CatalogData.card("q1", mac: CatalogData.mac(22)) {
+        QueueCard(source: .decision(card), actions: actions)
+      }
+      ForEach(Array(foldedLines.enumerated()), id: \.offset) { _, entry in
+        caption(entry.0)
+        FoldedRow(line: entry.1, actions: actions)
+      }
+      caption("Pick · Merging")
+      if let pick = CatalogData.pick("p5", mac: CatalogData.mac(27)) {
+        QueueCard(source: .pick(pick), actions: actions)
+      }
+      caption("Pick · Merged")
+      if let line = foldedPick {
+        FoldedRow(line: line, actions: actions)
+      }
+    }
+
+    private var foldedLines: [(String, FoldedLine)] {
+      let now = Date.now
+      var lines: [(String, FoldedLine)] = []
+      if let hold = memory.hold("\(CatalogData.mac(23).id.uuidString.lowercased())/decision:q1") {
+        lines.append(("Sent · lingering", .held(hold, .idle)))
+      }
+      if let hold = memory.hold("\(CatalogData.mac(24).id.uuidString.lowercased())/decision:ap1") {
+        lines.append(("Expanded", .held(hold, .idle)))
+      }
+      if let hold = memory.hold("\(CatalogData.mac(25).id.uuidString.lowercased())/decision:q1") {
+        lines.append(("Mac asleep when the hold ends", .held(hold, .queued(option: "choice.0"))))
+      }
+      if let hold = memory.hold("\(CatalogData.mac(26).id.uuidString.lowercased())/decision:ap1") {
+        lines.append(("Send failed", .held(hold, .failed(option: "allowOnce", message: nil))))
+      }
+      _ = now
+      return lines
+    }
+
+    private var foldedPick: FoldedLine? {
+      memory.hold("\(CatalogData.mac(28).id.uuidString.lowercased())/pick:pr:p5").map { .held($0, .idle) }
+    }
+
+    @ViewBuilder private func today() -> some View {
+      let mac = CatalogData.mac(0)
+      let picks = ["p1", "p3", "p4", "p2"].compactMap { CatalogData.pick($0, mac: mac) }
+      let cards = ["q1", "ap1", "mn1", "rv1", "dr1", "fy1"].compactMap { CatalogData.card($0, mac: mac) }
+      CatalogWindow(caption: "Head card and peeks", setup: { $0.tab = .today }) {
+        CatalogData.home(cards: cards, picks: picks, done: 1, tomorrow: 1, mac: mac)
+      }
+      CatalogWindow(caption: "Re-review started · Up next fades in", setup: { memory in
+        memory.tab = .today
+        if let pick = CatalogData.pick("p1", mac: mac) {
+          memory.holds = [Self.held(key: pick.id, mac: mac, subject: .pick(pick.value), option: "review", past: "Re-review started", icon: "play", hue: .blue, linger: 10)]
+        }
+      }) {
+        var upNext = SampleHome.picks(now: .now).first { $0.key == "p1" }!.pick
+        upNext["id"] = "pick:pr:p1n"
+        upNext["upNext"] = true
+        upNext["title"] = "Retry storage writes with a shared budget"
+        upNext["why"] = "riley asked for your review before Friday"
+        upNext["primary"] = ["id": "review", "label": "Start review", "done": "Review started", "confirm": NSNull(), "opens": false]
+        let next: HomePick? = CatalogData.decode(upNext)
+        return CatalogData.home(cards: cards, picks: [next.map { HomeModel.Item(mac: mac, id: "\(mac.id.uuidString.lowercased())/\($0.id)", value: $0) }].compactMap(\.self)
+          + picks.dropFirst(), done: 1, tomorrow: 1, mac: mac)
+      }
+      CatalogWindow(caption: "New decision waiting · counting", setup: { memory in
+        memory.tab = .today
+        memory.bannerSince = Date.now.addingTimeInterval(-3)
+      }) {
+        CatalogData.home(cards: cards, picks: picks, done: 1, tomorrow: 1, mac: mac)
+      }
+      CatalogWindow(caption: "New decision waiting · paused while you ask", setup: { memory in
+        memory.tab = .today
+        memory.bannerSince = .now
+        memory.bannerPaused = true
+        memory.asking = HomeMemory.Asking(key: "\(mac.id.uuidString.lowercased())/pick:pr:p1")
+      }) {
+        CatalogData.home(cards: cards, picks: picks, done: 1, tomorrow: 1, mac: mac)
+      }
+      CatalogWindow(caption: "All caught up", setup: { $0.tab = .today }) {
+        CatalogData.home(cards: [], picks: [], done: 3, tomorrow: 2, board: .clear, mac: mac)
+      }
+      CatalogWindow(caption: "Quiet day", setup: { $0.tab = .today }) {
+        CatalogData.home(cards: [], picks: [], done: 0, tomorrow: 0, board: .quiet, mac: mac)
+      }
+    }
+
+    @ViewBuilder private func tasks() -> some View {
+      let mac = CatalogData.mac(0)
+      caption("Rows")
+      TaskCatalog(rows: (0 ..< 3).compactMap { CatalogData.row($0, mac: mac) }, open: [], failure: nil)
+      caption("Open running card")
+      TaskCatalog(rows: [CatalogData.row(0, mac: CatalogData.mac(31))].compactMap(\.self), open: [0], failure: nil)
+      caption("Stop · confirm first")
+      TaskCatalog(rows: [CatalogData.row(0, mac: CatalogData.mac(32))].compactMap(\.self), open: [0], failure: nil, confirmingStop: true)
+      caption("Failed while open · moves to Decide when closed")
+      if let row = CatalogData.row(0, mac: CatalogData.mac(33)), let card = CatalogData.card("f1", mac: CatalogData.mac(33)) {
+        TaskCatalog(rows: [row], open: [0], failure: card)
+      }
+      caption("Looks stuck")
+      TaskCatalog(rows: [CatalogData.row(2, mac: CatalogData.mac(34), stuck: true)].compactMap(\.self), open: [0], failure: nil)
+    }
+
+    @ViewBuilder private func stress(_ actions: HomeActions) -> some View {
+      ForEach(Array(["q1", "ap1", "rv1"].enumerated()), id: \.offset) { index, key in
+        caption(["Question", "Approval · under 2 min", "Review"][index])
+        if let card = CatalogData.card(key, mac: CatalogData.mac(41 + index), long: true) {
+          QueueCard(source: .decision(card), actions: actions)
+        }
+      }
+      caption("Pick")
+      if let pick = CatalogData.pick("p1", mac: CatalogData.mac(45), long: true) {
+        QueueCard(source: .pick(pick), actions: actions)
+      }
+    }
+
+    static func held(key: String, mac: MacBadge, subject: HomeHold.Subject, option: String, past: String, icon: String, hue: Hue, linger: TimeInterval? = nil,
+                     left: TimeInterval = 3, open: Bool = false) -> HomeHold
+    {
+      var hold = HomeHold(key: key, mac: mac.id, subject: subject, option: option, control: option == "merge" ? "bprimary" : "o\(option)", present: past, past: past,
+                          icon: icon, hue: hue, text: nil, findings: nil, startedAt: Date.now.addingTimeInterval(-(HomeHold.holdFor - left)))
+      if let linger {
+        hold.phase = .lingering(at: Date.now.addingTimeInterval(-(HomeHold.lingerFor - linger)))
+      }
+      hold.open = open
+      return hold
+    }
+
+    /// The hold board's states, held still.
+    private func setUp() {
+      if key == "tasks" {
+        // The open cards sit on stand-in Macs, so each needs the sample's task reads too.
+        for index in 31 ... 34 {
+          for sample in SampleHome.running {
+            let query = ReadQuery.task(workspaceID: "app", taskID: SampleData.id(sample.number))
+            if let data = try? JSONSerialization.data(withJSONObject: SampleHome.taskRead(sample, now: .now)), let read = try? ReadData.decode(data, query: query) {
+              sync.reads.adopt(ReadViewState(data: read, generatedAt: .distantFuture), query: query, macID: CatalogData.mac(index).id)
             }
           }
         }
-        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 16)
       }
-      .background(BQ.page)
+      guard key == "hold" else { return }
+      memory.frozen = true
+      var holds: [HomeHold] = []
+      func id(_ mac: Int, _ card: String) -> String {
+        "\(CatalogData.mac(mac).id.uuidString.lowercased())/\(card)"
+      }
+      if let q1 = SampleHome.card("q1", now: .now), let ap1 = SampleHome.card("ap1", now: .now),
+         let p5 = CatalogData.pick("p5", mac: CatalogData.mac(27))
+      {
+        holds.append(Self.held(key: id(22, "decision:q1"), mac: CatalogData.mac(22), subject: .card(q1), option: "choice.0", past: "Sent: Only the 4 recent tables",
+                               icon: "check", hue: .green))
+        holds.append(Self.held(key: id(23, "decision:q1"), mac: CatalogData.mac(23), subject: .card(q1), option: "choice.0", past: "Sent: Only the 4 recent tables",
+                               icon: "check", hue: .green, linger: 8))
+        holds.append(Self.held(key: id(24, "decision:ap1"), mac: CatalogData.mac(24), subject: .card(ap1), option: "allowOnce", past: "Approved", icon: "shield-check",
+                               hue: .green, linger: 10, open: true))
+        holds.append(Self.held(key: id(25, "decision:q1"), mac: CatalogData.mac(25), subject: .card(q1), option: "choice.0", past: "Sent: Only the 4 recent tables",
+                               icon: "check", hue: .green, linger: 10))
+        holds.append(Self.held(key: id(26, "decision:ap1"), mac: CatalogData.mac(26), subject: .card(ap1), option: "allowOnce", past: "Approved", icon: "shield-check",
+                               hue: .green, linger: 10))
+        holds.append(Self.held(key: id(27, "pick:pr:p5"), mac: CatalogData.mac(27), subject: .pick(p5.value), option: "merge", past: "Merged", icon: "git-merge",
+                               hue: .purple, left: 4))
+        holds.append(Self.held(key: id(28, "pick:pr:p5"), mac: CatalogData.mac(28), subject: .pick(p5.value), option: "merge", past: "Merged", icon: "git-merge",
+                               hue: .purple, linger: 10))
+      }
+      memory.holds = holds
+    }
+  }
+
+  /// A window of its own: its own memory, so each catalog window keeps its own tab, banner and asking.
+  private struct CatalogWindow: View {
+    @Environment(AppStore.self) private var store
+    @Environment(CompanionSyncService.self) private var sync
+    @Environment(Overlays.self) private var overlays
+    @Environment(Shell.self) private var shell
+    let caption: String
+    let setup: (HomeMemory) -> Void
+    let home: () -> HomeModel
+    @State private var memory = HomeMemory()
+    @State private var ready = false
+
+    init(caption: String, setup: @escaping (HomeMemory) -> Void, home: @escaping () -> HomeModel) {
+      self.caption = caption
+      self.setup = setup
+      self.home = home
     }
 
-    private func states(confirm: Int?) -> [(caption: String, phase: CardPhase, context: Bool, confirm: Int?)] {
-      var states: [(caption: String, phase: CardPhase, context: Bool, confirm: Int?)] = [("Idle", .idle, false, nil), ("Context open", .idle, true, nil)]
-      if let confirm {
-        states.append(("Confirm inline", .idle, false, confirm))
+    var body: some View {
+      VStack(alignment: .leading, spacing: 10) {
+        Text(caption).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.brandText).padding(.horizontal, 2).padding(.top, 12)
+        if ready {
+          UpFront(home: home(), actions: HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory))
+        }
       }
-      states += [("Failed", .failed(option: "option.0", message: nil), false, nil), ("Queued · Mac asleep", .queued(option: "option.0"), false, nil)]
-      return states
+      .environment(memory)
+      .onAppear {
+        memory.frozen = ProcessInfo.processInfo.arguments.contains("--ui-frozen")
+        setup(memory)
+        ready = true
+      }
+    }
+  }
+
+  /// The Tasks section's states: rows, an open running card, its Stop confirm, failed while open, and looking stuck.
+  private struct TaskCatalog: View {
+    @Environment(AppStore.self) private var store
+    @Environment(CompanionSyncService.self) private var sync
+    @Environment(Overlays.self) private var overlays
+    @Environment(Shell.self) private var shell
+    let rows: [HomeModel.Row]
+    let open: Set<Int>
+    let failure: HomeModel.Card?
+    var confirmingStop = false
+    @State private var memory = HomeMemory()
+
+    var body: some View {
+      let actions = HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory)
+      VStack(spacing: 10) {
+        ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+          if open.contains(index) {
+            RunningCard(row: row, failure: failure, actions: actions, confirmingStop: confirmingStop)
+          } else {
+            RunningRow(row: row) {}
+          }
+        }
+      }
+      .environment(memory)
+      .onAppear { memory.frozen = ProcessInfo.processInfo.arguments.contains("--ui-frozen") }
     }
   }
 #endif

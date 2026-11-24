@@ -132,24 +132,24 @@
                                                      e("[ERROR] CatalogCache.java:[52,3] (javadoc) MissingJavadocMethod: Missing a Javadoc comment."), o("[INFO] BUILD FAILURE"),
                                                      o("[INFO] Total time:  01:04 min")], 211, 0, 1, false),
           "runStuck": ("./gradlew :plugin:storage:integrationTest", [o("> Task :plugin:storage:compileTestJava"), o("> Task :plugin:storage:integrationTest"),
-                                                                    o("<=========----> 71% EXECUTING [18m 4s]")], 58, 0, nil, false),
+                                                                     o("<=========----> 71% EXECUTING [18m 4s]")], 58, 0, nil, false),
           "rej1": ("rm -rf ~/.m2/repository/io/example", [], 0, 0, nil, false),
           "retry1": ("./gradlew :plugin:storage:test", [o("> Task :plugin:storage:compileJava"), e("Could not resolve io.example:catalog-client:2.4.1."),
-                          e("> Received status code 429 from server: Too Many Requests")], 0, 0, nil, false),
+                                                        e("> Received status code 429 from server: Too Many Requests")], 0, 0, nil, false),
           "push": ("git push origin plugin/storage", [o("To example.dev:owner/repo.git"), o("   4f2a91c..b7e03d1  plugin/storage -> plugin/storage")], 0, 0, 0, false),
           "runIT": ("./mvnw test -pl :catalog -Dtest=LargeTableIT", [o("[INFO] Running io.example.catalog.LargeTableIT"),
-                                                                    o("[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.40 s"), o("[INFO] BUILD SUCCESS")],
+                                                                     o("[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.40 s"), o("[INFO] BUILD SUCCESS")],
                     64, 0, 0, false),
           "edit1": (storage + "CatalogCache.java", [("hunk", nil, "@@ -41,9 +41,13 @@ final class CatalogCache {"),
-                                                     c(41, "  private final Map<SnapshotId, List<Manifest>> listings;"), c(42, ""),
-                                                     d(43, "  List<Manifest> get(SnapshotId id) {"), d(44, "    return listings.get(id);"), d(45, "  }"),
-                                                     a(43, "  List<Manifest> get(SnapshotId id) {"), a(44, "    return listings.computeIfAbsent(id, this::load);"), a(45, "  }"),
-                                                     a(46, ""), a(47, "  private List<Manifest> load(SnapshotId id) {"), a(48, "    return reader.readAll(id).join();"), a(49, "  }"),
-                                                     c(50, "}")], 0, 0, nil, true),
+                                                    c(41, "  private final Map<SnapshotId, List<Manifest>> listings;"), c(42, ""),
+                                                    d(43, "  List<Manifest> get(SnapshotId id) {"), d(44, "    return listings.get(id);"), d(45, "  }"),
+                                                    a(43, "  List<Manifest> get(SnapshotId id) {"), a(44, "    return listings.computeIfAbsent(id, this::load);"), a(45, "  }"),
+                                                    a(46, ""), a(47, "  private List<Manifest> load(SnapshotId id) {"), a(48, "    return reader.readAll(id).join();"), a(49, "  }"),
+                                                    c(50, "}")], 0, 0, nil, true),
           "edit2": (storage + "ManifestReader.java", [("hunk", nil, "@@ -38,6 +38,18 @@ public final class ManifestReader {"),
-                                                       c(38, "  public List<Manifest> readAll(Snapshot snap) {"), a(39, "    var pool = Executors.newFixedThreadPool(PARALLELISM);"),
-                                                       a(40, "    try {"), a(41, "      var futures = snap.manifestPaths().stream()"), a(42, "          .map(p -> supplyAsync(() -> read(p), pool))"),
-                                                       a(43, "          .toList();"), a(44, "      return futures.stream().map(CompletableFuture::join).toList();")], 0, 4, nil, true),
+                                                      c(38, "  public List<Manifest> readAll(Snapshot snap) {"), a(39, "    var pool = Executors.newFixedThreadPool(PARALLELISM);"),
+                                                      a(40, "    try {"), a(41, "      var futures = snap.manifestPaths().stream()"), a(42, "          .map(p -> supplyAsync(() -> read(p), pool))"),
+                                                      a(43, "          .toList();"), a(44, "      return futures.stream().map(CompletableFuture::join).toList();")], 0, 4, nil, true),
           "create1": ("plugin/catalog/src/bench/java/io/example/catalog/LargeTableBench.java", [a(1, "package io.example.catalog;"), a(2, ""), a(3, "@State(Scope.Benchmark)"),
                                                                                                 a(4, "public class LargeTableBench {"), a(5, "  private Snapshot snap;"), a(6, ""),
                                                                                                 a(7, "  @Setup public void setup() { snap = Fixtures.largeSnapshot(40_000); }"), a(8, ""),
@@ -158,8 +158,8 @@
                                              a(91, "        <bench.include>LargeTableBench</bench.include>"), a(92, "      </properties>"), a(93, "    </profile>"), a(94, "")],
                   0, 0, nil, true),
           "read1": (storage + "ManifestReader.java", [c(36, "  /** Reads every manifest of a snapshot, in order. */"), c(37, "  @Override"),
-                                                       c(38, "  public List<Manifest> readAll(Snapshot snap) {"), c(39, "    var out = new ArrayList<Manifest>();"),
-                                                       c(40, "    for (Path p : snap.manifestPaths()) {"), c(41, "      out.add(read(p));"), c(42, "    }"), c(43, "    return out;"), c(44, "  }")],
+                                                      c(38, "  public List<Manifest> readAll(Snapshot snap) {"), c(39, "    var out = new ArrayList<Manifest>();"),
+                                                      c(40, "    for (Path p : snap.manifestPaths()) {"), c(41, "      out.add(read(p));"), c(42, "    }"), c(43, "    return out;"), c(44, "  }")],
                     0, 266, nil, true),
           "readme": ("plugin/storage/README.md", [c(1, "# plugin/storage"), c(2, ""), c(3, "Reads table manifests from object storage for the catalog service."), c(4, ""),
                                                   c(5, "## Reading manifests"), c(6, "`ManifestReader.readAll` lists a snapshot’s manifests and reads them in order.")], 0, 80, nil, true),
@@ -189,9 +189,9 @@
                         a(3, "class ParallelSnapshotListingReaderIntegrationTest extends AbstractCatalogStorageIntegrationTestWithLocalObjectStore {"),
                         a(4, "  @Test void readsEveryManifestOfAPartitionedSnapshotWithFortyThousandEntries() throws Exception {")], 0, 210, nil, true),
           "hugeOut": ("cat build/reports/manifest-scan.log", [o("2026-11-23T09:12:41.118Z DEBUG scan  manifest=snap-4512/m-39997.avro bytes=18,442 took=4ms"),
-                                                           o("2026-11-23T09:12:41.121Z DEBUG scan  manifest=snap-4512/m-39998.avro bytes=18,107 took=3ms"),
-                                                           o("2026-11-23T09:12:41.125Z DEBUG scan  manifest=snap-4512/m-39999.avro bytes=19,020 took=4ms"),
-                                                           o("2026-11-23T09:12:41.126Z INFO  scan  done manifests=40000 bytes=731,882,114 took=3.4s")], 48203, 0, 0, false),
+                                                              o("2026-11-23T09:12:41.121Z DEBUG scan  manifest=snap-4512/m-39998.avro bytes=18,107 took=3ms"),
+                                                              o("2026-11-23T09:12:41.125Z DEBUG scan  manifest=snap-4512/m-39999.avro bytes=19,020 took=4ms"),
+                                                              o("2026-11-23T09:12:41.126Z INFO  scan  done manifests=40000 bytes=731,882,114 took=3.4s")], 48203, 0, 0, false),
         ]
       }()
 
@@ -493,8 +493,8 @@
 
     // MARK: Home
 
-    private static func option(_ index: Int, _ label: String, _ done: String, undo: Bool = false) -> JSON {
-      ["id": "option.\(index)", "label": label, "done": done, "undoable": undo, "opens": false, "confirm": NSNull()]
+    private static func option(_ index: Int, _ label: String, _ done: String) -> JSON {
+      ["id": "option.\(index)", "label": label, "done": done, "opens": false, "confirm": NSNull()]
     }
 
     private static func card(_ id: String, kind: String, subject: (String, String, String), title: String? = nil, since: TimeInterval, deadline: TimeInterval? = nil,
@@ -502,13 +502,13 @@
     {
       ["id": id, "kind": kind, "taskID": taskID, "since": SampleData.ms(now.addingTimeInterval(-since)),
        "deadline": deadline.map { SampleData.ms(now.addingTimeInterval($0)) } ?? NSNull() as Any,
-       "subject": ["kind": subject.0, "state": subject.1, "ref": subject.2, "title": title ?? NSNull() as Any, "workspaceID": workspace,
+       "subject": ["kind": subject.0, "state": subject.1, "ref": subject.2, "title": title ?? NSNull() as Any, "author": NSNull(), "ticket": NSNull(), "workspaceID": workspace,
                    "number": subject.0 == "task" ? NSNull() as Any : Int(subject.2.split(separator: "#").last ?? "") ?? NSNull() as Any,
                    "taskID": subject.0 == "task" ? taskID : NSNull() as Any, "workItemID": NSNull()],
        "verdict": verdict, "command": command ?? NSNull() as Any, "facts": facts.map { ["icon": $0.0, "text": $0.1, "tone": $0.2, "mono": false] },
-       "options": options, "context": context, "draft": NSNull(),
-       "dismiss": kind == "delivered" ? ["id": "dismiss", "label": "Got it", "done": "Got it", "undoable": true, "opens": false, "confirm": NSNull()]
-         : ["id": "dismiss", "label": "Dismiss", "done": "Dismissed", "undoable": true, "opens": false, "confirm": NSNull()]]
+       "options": options, "context": context, "draft": NSNull(), "links": [], "asked": NSNull(), "reviewID": NSNull(), "findings": [], "thread": NSNull(),
+       "dismiss": kind == "delivered" ? ["id": "dismiss", "label": "Got it", "done": "Got it", "opens": false, "confirm": NSNull()]
+         : ["id": "dismiss", "label": "Dismiss", "done": "Dismissed", "opens": false, "confirm": NSNull()]]
     }
 
     private static func home(now: Date, here: Bool) -> JSON {
@@ -522,7 +522,7 @@
           cards.append(card("decision:\(decisionID)", kind: "approval", subject: task, since: 90, deadline: 210,
                             verdict: "Claude wants to run the benchmark tests before pushing.", command: "./mvnw test -pl :catalog -Dtest=LargeTableBench",
                             facts: [("globe", "network access", "warn")],
-                            options: [option(0, "Allow once", "Allowed once"), option(1, "Allow for this task", "Allowed for this task", undo: true), option(2, "Deny", "Denied")],
+                            options: [option(0, "Allow once", "Allowed once"), option(1, "Allow for this task", "Allowed for this task"), option(2, "Deny", "Denied")],
                             context: ["The benchmark fixture downloads a 40,000-manifest sample table.", "Allowing once keeps the sandbox rule unchanged."], now: now))
         case "waitQuestion":
           cards.append(card("decision:\(decisionID)", kind: "question", subject: task, since: 120, deadline: 180,
@@ -539,26 +539,26 @@
                             verdict: "No output for 18 minutes; the Gradle daemon looks hung.",
                             options: [option(0, "Restart the daemon", "Restarting the daemon"), option(1, "Stop the task", "Stopped")],
                             context: ["The last step was compiling plugin/storage; CPU has been idle since.", "This happened once last week and a restart fixed it."], now: now))
-          rows.append(["id": "row:\(taskID)", "taskID": taskID, "title": title, "step": "Running ./gradlew :plugin:storage:integrationTest",
+          rows.append(["id": "row:\(taskID)", "taskID": taskID, "workspaceID": workspace, "links": [], "title": title, "step": "Running ./gradlew :plugin:storage:integrationTest",
                        "startedAt": SampleData.ms(now.addingTimeInterval(-ran)),
                        "stuck": ["since": SampleData.ms(now.addingTimeInterval(-1080)), "action": NSNull()] as JSON])
         case "donePR":
           cards.append(card("result:\(turnIDs[1])", kind: "delivered", subject: ("pullRequest", "draft", "owner/repo#58"), title: t58, since: 60,
                             verdict: "The draft is ready: checks pass and nothing is left to fix.",
                             facts: [("circle-check", "3/3", "ok"), ("file-diff", "+76 −3 · 5 files", "neutral")],
-                            options: [option(0, "Mark ready for review", "Marked ready", undo: true), option(1, "Ask riley to review", "Asked riley", undo: true)],
+                            options: [option(0, "Mark ready for review", "Marked ready"), option(1, "Ask riley to review", "Asked riley")],
                             context: ["Large-table listing dropped from 9.1 s to 3.4 s."], now: now))
         case "review":
           cards.append(card("result:\(turnIDs[0])", kind: "delivered", subject: ("pullRequest", "open", "owner/repo#52"), title: "Read manifests through the new snapshot reader",
                             since: 60, verdict: "Claude’s review found 3 issues; one leaks a file handle.",
                             facts: [("octagon-alert", "1 high", "risk"), ("triangle-alert", "2 medium", "warn")],
-                            options: [option(0, "Post as review comments", "Review posted", undo: true), option(1, "Fix the 3 findings", "Fix task started")],
+                            options: [option(0, "Post as review comments", "Review posted"), option(1, "Fix the 3 findings", "Fix task started")],
                             context: ["High: the reader leaks a file handle when a manifest is missing."], now: now))
         default: break
         }
       }
-      return ["version": 1, "generatedAt": SampleData.ms(now), "day": SampleData.day(now), "summary": NSNull(), "picksDone": 0, "picksTotal": 0, "doneToday": 0,
-              "cards": cards, "rows": rows, "recap": NSNull(), "lines": [], "focus": NSNull(), "picks": []]
+      return ["version": 2, "generatedAt": SampleData.ms(now), "day": SampleData.day(now), "cards": cards, "picks": [], "done": 0, "tomorrow": 0,
+              "yourDay": NSNull(), "rows": rows, "work": [], "decisions": []]
     }
 
     // MARK: Chat
@@ -623,7 +623,7 @@
                           state: ReadTaskStepRow.State(rawValue: state)!, startedAt: now.addingTimeInterval(-seconds), duration: state == "running" ? nil : seconds,
                           added: added, removed: removed,
                           detail: ReadAddress(macID: TalkFixture.mac, query: .taskStep(workspaceID: TalkFixture.workspace, taskID: TalkFixture.taskID,
-                                                                                         turnID: TalkFixture.turnIDs[0], step: TalkFixture.Steps.index[key]!)))
+                                                                                       turnID: TalkFixture.turnIDs[0], step: TalkFixture.Steps.index[key]!)))
     }
 
     private func items(now: Date) -> [TalkItem] {

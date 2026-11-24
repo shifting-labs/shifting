@@ -136,9 +136,10 @@ struct TaskScreen: View {
       let offline = page.offline != nil || entry.state() == .localUnsent
       items.append(.queued(id: "queued-\(entry.id)", text: page.text(of: entry),
                            status: offline ? String(localized: "Queued · sends when \(mac.name) is back") : String(localized: "Queued · after this turn"),
-                           sendNow: nil) {
+                           sendNow: nil)
+      {
         Task { await sync.withdraw(entry.id) }
-      })
+        })
     }
     if let workspace = task.workspaceID {
       for held in page.held {
@@ -148,8 +149,8 @@ struct TaskScreen: View {
                              sendNow: page.offline != nil ? nil : turn.map { turn in {
                                send(.sendQueuedNow(workspaceID: workspace, taskID: task.id, queuedInputID: held.inputID, turnID: turn), to: task)
                              } }) {
-          send(.removeQueued(workspaceID: workspace, taskID: task.id, queuedInputID: held.inputID), to: task)
-        })
+            send(.removeQueued(workspaceID: workspace, taskID: task.id, queuedInputID: held.inputID), to: task)
+          })
       }
     }
     for (index, fixture) in Self.fixtureQueued(store).enumerated() {
@@ -161,15 +162,15 @@ struct TaskScreen: View {
       items.append(.card(id: "decision-\(decision.id)", AnyView(TaskDecisionCard(decision: decision))))
     } else if let card = page.card {
       items.append(.card(id: card.id, AnyView(AssistantCard(item: card, showsMac: page.feedShowsMacs,
-                                                              actions: HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory,
-                                                                                   inPlace: true)))))
+                                                            actions: HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory,
+                                                                                 inPlace: true)))))
     } else if let answer = memory.answer, answer.inPlace, answer.mac == task.macID {
       items.append(.card(id: "answered-\(answer.key)", AnyView(AnsweredReceipt(taskID: task.id, macID: task.macID))))
     }
     return items
   }
 
-  @ViewBuilder private func status(_ page: TaskPage, task: TaskSummary, mac: MacBadge, feed: Feed) -> some View {
+  @ViewBuilder private func status(_ page: TaskPage, task _: TaskSummary, mac: MacBadge, feed _: Feed) -> some View {
     let (icon, hue, text) = page.status
     CentredWrap(spacing: 8) {
       if page.feedShowsMacs {
@@ -333,7 +334,7 @@ struct TaskPage {
     pieces = pages.isEmpty ? detail.map(TalkPiece.fallback) ?? [] : TalkPiece.of(turns, result: detail?.latestResult)
     decision = feed.decisions.first { $0.task?.id == task.id && $0.mac.id == task.macID }
     let home = feed.home(memory: memory)
-    card = (home.needs + home.results).first { $0.mac.id == task.macID && ($0.card.taskID ?? $0.card.subject.taskID) == task.id }
+    card = home.cards.first { $0.mac.id == task.macID && ($0.card.taskID ?? $0.card.subject.taskID) == task.id }
     stuck = home.rows.first { $0.mac.id == task.macID && $0.row.taskID == task.id && $0.row.stuck != nil }
     pull = task.pullRequestNumber.flatMap { number in workspace.flatMap { sync.pullRequest(macID: task.macID, workspaceID: $0, number: number, store: feed.store) } }
     let entries = sync.outbox.visibleEntries.filter { entry in

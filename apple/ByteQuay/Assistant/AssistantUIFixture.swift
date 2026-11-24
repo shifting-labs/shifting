@@ -242,7 +242,7 @@
                                          "hostingAccountID": 1, "hostingRepositoryID": 2, "provider": "GITHUB", "serverHost": "github.com"]], "mac": ["model": "Mac Studio", "version": "0.6.0"], "circles": []])
       case .assistantHome:
         // The design's boards: the busy morning, its long-text stress test when dense, the first run when empty.
-        let board: SampleHome.Board = scenario == .empty ? .first : scenario == .dense ? .stressA : .busy
+        let board: SampleHome.Board = scenario == .empty ? .first : scenario == .dense ? .stress : .busy
         return SampleHome.home(board, travel: false, now: Date(milliseconds: now)).merging(["generatedAt": now]) { _, new in new }
       case .conversations:
         if scenario == .reply {

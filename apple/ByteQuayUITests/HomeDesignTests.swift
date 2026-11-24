@@ -13,72 +13,55 @@
  */
 import XCTest
 
-/// Every board and card kind of the Assistant Home design, drawn by the app from the design's sample text. With
+/// Every frame and catalog board of the Assistant Home design, drawn by the app from the design's sample text. With
 /// `BYTEQUAY_HOME_CAPTURE` set to a folder, each screen of each scroll is saved there for comparing with the design's frames.
 final class HomeDesignTests: XCTestCase {
-  private let boards = ["busy", "quiet", "caught", "landing", "acted", "asleep", "offline", "first", "stressA", "stressB"]
-  private let kinds = ["a1", "a2", "q1", "n1", "f1", "s1", "r1", "rp1", "m1", "d1", "d2"]
+  /// Each phone frame and a text only it shows.
+  private let frames = [("busy", "Run the schema migration on the staging catalog?"), ("clear", "Your day"), ("quiet", "Nothing to decide, nothing picked."),
+                        ("first", "Connected"), ("todayBanner", "New decision waiting"), ("finished", "Decisions · last 24 hours"), ("ask1", "Leave"),
+                        ("ask2", "this item?"), ("ask3", "Is 20 s the lock timeout everywhere?"), ("ask4", "Why only the recent ones?"),
+                        ("ask5", "Only 4 tables were written this month."), ("ask6", "2 messages · Assistant: Only 4 tables"),
+                        ("sheetJira", "Open in Jira"), ("sheetNote", "Docs to refresh after the migration"),
+                        ("taskOpen", "Fix deprecation warnings · step 2 of 3"), ("stress", "Migrate the catalog schema and backfill")]
+  /// Each catalog board and its first caption.
+  private let boards = [("decide", "1 · Waiting on you · timed"), ("hold", "Sending · Undo 3s"), ("today", "Head card and peeks"),
+                        ("finished", "Decisions row expanded"), ("tasks", "Open running card"), ("stress", "Approval · under 2 min")]
 
   @MainActor
-  func testEveryBoardInLightAndDark() {
-    for board in boards {
-      for dark in [false, true] {
-        let app = launch(["--ui-home", board, "--ui-frozen"], dark: dark)
-        switch board {
-        case "caught": XCTAssertTrue(app.staticTexts["All caught up"].waitForExistence(timeout: 10))
-        case "first": XCTAssertTrue(app.staticTexts["Connected"].waitForExistence(timeout: 10))
-        case "quiet": XCTAssertTrue(app.staticTexts["Going on"].waitForExistence(timeout: 10))
-        default: XCTAssertTrue(app.staticTexts["Needs you"].waitForExistence(timeout: 10), board)
-        }
-        if board == "acted" {
-          XCTAssertTrue(app.staticTexts["Sending: Keep 3"].exists)
-          XCTAssertTrue(app.buttons["Retry"].exists)
-        }
-        if board == "asleep" {
-          XCTAssertTrue(app.staticTexts["Studio Mac is asleep — will send when it wakes"].exists)
-          XCTAssertTrue(app.buttons["Cancel"].exists)
-        }
-        capture(app, "\(board)-\(dark ? "dark" : "light")")
+  func testEveryFrameInLightAndDark() {
+    for dark in [false, true] {
+      for (frame, text) in frames {
+        let app = launch(["--ui-home", frame, "--ui-frozen"], dark: dark)
+        XCTAssertTrue(element(app, text).waitForExistence(timeout: 10), frame)
+        capture(app, "\(frame)-\(dark ? "dark" : "light")")
         app.terminate()
       }
     }
   }
 
   @MainActor
-  func testEveryCardKindInEveryState() {
-    for kind in kinds {
-      for dark in [false, true] {
-        let app = launch(["--ui-cards", kind, "--ui-frozen"], dark: dark)
-        XCTAssertTrue(app.staticTexts["Queued · Mac asleep"].waitForExistence(timeout: 10) || app.staticTexts["Idle"].exists, kind)
-        capture(app, "card-\(kind)-\(dark ? "dark" : "light")")
+  func testEveryCatalogBoardInLightAndDark() {
+    for dark in [false, true] {
+      for (board, caption) in boards {
+        let app = launch(["--ui-cards", board, "--ui-frozen"], dark: dark)
+        XCTAssertTrue(element(app, caption).waitForExistence(timeout: 10), board)
+        capture(app, "cards-\(board)-\(dark ? "dark" : "light")")
         app.terminate()
       }
     }
   }
 
-  /// The design's two catalog boards: every kind idle, and every kind with Context open.
-  @MainActor
-  func testEveryKindIdleAndWithContextOpen() {
-    for key in ["all", "all-ctx"] {
-      for dark in [false, true] {
-        let app = launch(["--ui-cards", key, "--ui-frozen"], dark: dark)
-        XCTAssertTrue(app.staticTexts["Result · findings"].waitForExistence(timeout: 10) || app.staticTexts["Approval · outside sandbox"].exists, key)
-        capture(app, "catalog-\(key)-\(dark ? "dark" : "light")")
-        app.terminate()
-      }
-    }
-  }
-
-  /// At the largest text size, line 1 wraps with the badge and timer whole, options and chips wrap, and nothing scrolls sideways.
   @MainActor
   func testTheLargestTextWrapsWithoutScrollingSideways() {
-    for arguments in [["--ui-home", "stressA"], ["--ui-cards", "n1"]] {
+    for arguments in [["--ui-home", "stress"], ["--ui-cards", "stress"]] {
       let app = XCUIApplication()
-      app.launchArguments = arguments + ["--ui-design-capture", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+      app.launchArguments = arguments + ["--ui-frozen", "--ui-design-capture", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
       app.launch()
       XCTAssertTrue(app.scrollViews.firstMatch.waitForExistence(timeout: 10))
       let width = app.frame.width
-      for element in app.staticTexts.allElementsBoundByIndex where element.frame.width > 0 {
+      // A code suggestion keeps its lines and scrolls inside its own box.
+      let code = app.scrollViews.matching(identifier: "code").allElementsBoundByIndex.map(\.frame)
+      for element in app.staticTexts.allElementsBoundByIndex where element.frame.width > 0 && !code.contains(where: { $0.contains(element.frame.origin) }) {
         XCTAssertLessThanOrEqual(element.frame.maxX, width + 1, element.label)
       }
       capture(app, "large-\(arguments[1])")
@@ -86,90 +69,48 @@ final class HomeDesignTests: XCTestCase {
     }
   }
 
-  /// A tap takes its card off the page at once and the toast follows: Answered with the time, with Undo, which puts the card
-  /// back; without Undo when the answer can't be undone, gone after 6 s.
+  /// A tap holds for 5 s with Undo, which puts the card back as it was; once the hold ends, the card folds into its past-tense line
+  /// and the next one takes the head.
   @MainActor
-  func testAnAnsweredCardLeavesAtOnceAndUndoPutsItBack() {
+  func testATapHoldsWithUndoThenFoldsAndTheNextCardTakesTheHead() {
     for dark in [false, true] {
       let mode = dark ? "dark" : "light"
       let app = launch(["--ui-home", "busy"], dark: dark)
-      let verdict = app.staticTexts["Claude wants to run the catalog tests before pushing."]
-      XCTAssertTrue(verdict.waitForExistence(timeout: 10))
-      shot("flow-\(mode)-1-idle")
-      app.buttons["Allow for this task"].tap()
-      XCTAssertTrue(verdict.waitForNonExistence(timeout: 1))
-      let answered = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Answered: Allow for this task · ")).firstMatch
-      XCTAssertTrue(answered.waitForExistence(timeout: 5))
-      shot("flow-\(mode)-2-answered")
-      app.buttons["Undo"].tap()
-      XCTAssertTrue(verdict.waitForExistence(timeout: 3))
-      XCTAssertFalse(answered.exists)
-      shot("flow-\(mode)-3-undone")
-      app.buttons["Allow once"].firstMatch.tap()
-      XCTAssertTrue(verdict.waitForNonExistence(timeout: 1))
-      let once = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Answered: Allow once · ")).firstMatch
-      XCTAssertTrue(once.waitForExistence(timeout: 5))
-      XCTAssertFalse(app.buttons["Undo"].exists)
-      XCTAssertTrue(once.waitForNonExistence(timeout: 10))
-      XCTAssertFalse(verdict.exists)
-      shot("flow-\(mode)-4-gone")
+      let approve = app.buttons["Approve, recommended"]
+      XCTAssertTrue(approve.waitForExistence(timeout: 10))
+      approve.tap()
+      let undo = app.buttons["Undo Approve"]
+      XCTAssertTrue(undo.waitForExistence(timeout: 2))
+      shot("flow-\(mode)-1-holding")
+      undo.tap()
+      XCTAssertTrue(approve.waitForExistence(timeout: 2))
+      XCTAssertFalse(undo.exists)
+      approve.tap()
+      XCTAssertTrue(element(app, "Approved").waitForExistence(timeout: 8))
+      XCTAssertTrue(element(app, "Backfill all 18 tables, or only the 4 written this month?").waitForExistence(timeout: 2))
+      shot("flow-\(mode)-2-folded")
       app.terminate()
     }
   }
 
-  /// While an answer sends, its toast's Cancel puts the card back; a failed answer's card shows Retry, which sends it again.
+  /// A destructive option asks inline before its hold starts; Cancel leaves the card as it was.
   @MainActor
-  func testASendingAnswerCanBeCancelledAndAFailedOneRetried() {
-    for dark in [false, true] {
-      let mode = dark ? "dark" : "light"
-      let app = launch(["--ui-home", "acted"], dark: dark)
-      let sending = app.staticTexts["Sending: Keep 3"]
-      XCTAssertTrue(sending.waitForExistence(timeout: 10))
-      XCTAssertFalse(app.buttons["Keep 3"].exists)
-      let retry = app.buttons["Retry"]
-      XCTAssertTrue(retry.exists && app.staticTexts["Not sent — Studio Mac didn’t respond"].exists)
-      shot("flow-\(mode)-5-sending-failed")
-      let cancel = app.buttons["Cancel"]
-      XCTAssertGreaterThanOrEqual(cancel.frame.height, 20)
-      cancel.tap()
-      XCTAssertTrue(app.buttons["Keep 3"].waitForExistence(timeout: 3))
-      XCTAssertFalse(sending.exists)
-      shot("flow-\(mode)-6-cancelled")
-      retry.tap()
-      XCTAssertTrue(retry.waitForNonExistence(timeout: 1))
-      XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Answered: Restart the daemon · ")).firstMatch.waitForExistence(timeout: 5))
-      shot("flow-\(mode)-7-retried")
-      app.terminate()
-    }
-  }
-
-  /// While its Mac sleeps a tapped card stays, as a row that sends when the Mac wakes, with Cancel, and no toast.
-  @MainActor
-  func testATapWhileTheMacSleepsKeepsTheCardQueued() {
-    for dark in [false, true] {
-      let app = launch(["--ui-home", "asleep"], dark: dark)
-      let queued = app.staticTexts.matching(NSPredicate(format: "label == %@", "Studio Mac is asleep — will send when it wakes"))
-      XCTAssertTrue(queued.firstMatch.waitForExistence(timeout: 10))
-      XCTAssertEqual(queued.count, 1)
-      // The first approval already waits; the second's Allow once is the one still offered.
-      app.buttons["Allow once"].firstMatch.tap()
-      XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label == %@", "Cancel")).element(boundBy: 1).waitForExistence(timeout: 3))
-      XCTAssertEqual(queued.count, 2)
-      XCTAssertFalse(app.staticTexts["Sending: Allow once"].exists)
-      shot("flow-\(dark ? "dark" : "light")-8-queued")
-      app.terminate()
-    }
-  }
-
-  @MainActor
-  func testARiskyOptionAsksInlineFirst() {
-    let app = launch(["--ui-cards", "n1"], dark: false)
-    let force = app.buttons["Rebase and force-push"].firstMatch
-    XCTAssertTrue(force.waitForExistence(timeout: 10))
-    force.tap()
-    XCTAssertTrue(app.staticTexts["Force-push rewrites 3 commits on plugin/storage. riley has them checked out."].firstMatch.waitForExistence(timeout: 5))
+  func testADestructiveOptionConfirmsInlineFirst() {
+    let app = launch(["--ui-home", "busy"], dark: false)
+    let deny = app.buttons["Deny"].firstMatch
+    XCTAssertTrue(deny.waitForExistence(timeout: 10))
+    deny.tap()
+    let confirm = element(app, "Claude stops before the migration and asks how to go on.")
+    XCTAssertTrue(confirm.waitForExistence(timeout: 3))
+    XCTAssertFalse(app.buttons["Undo Deny"].exists)
     app.buttons["Cancel"].firstMatch.tap()
-    XCTAssertTrue(force.waitForExistence(timeout: 5))
+    XCTAssertTrue(confirm.waitForNonExistence(timeout: 3))
+    XCTAssertTrue(deny.exists)
+  }
+
+  /// Any element whose label holds the text: buttons merge their texts into one label.
+  private func element(_ app: XCUIApplication, _ text: String) -> XCUIElement {
+    app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
   }
 
   private func launch(_ arguments: [String], dark: Bool) -> XCUIApplication {

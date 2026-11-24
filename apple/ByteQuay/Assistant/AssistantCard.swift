@@ -14,66 +14,6 @@
 import ByteQuaySync
 import SwiftUI
 
-extension HomeCard.Kind {
-  var label: String {
-    switch self {
-    case .approval: String(localized: "Approval")
-    case .question: String(localized: "Question")
-    case .needs: String(localized: "Needs you")
-    case .failed: String(localized: "Failed")
-    case .stuck: String(localized: "Looks stuck")
-    case .review: String(localized: "Review requested")
-    case .rereview: String(localized: "Re-review")
-    case .reply: String(localized: "Reply")
-    case .mention: String(localized: "Mention")
-    case .delivered: String(localized: "Delivered")
-    }
-  }
-
-  var icon: String {
-    switch self {
-    case .approval: "shield-check"
-    case .question: "message-circle-question"
-    case .needs: "hand"
-    case .failed: "circle-x"
-    case .stuck: "hourglass"
-    case .review, .rereview: "eye"
-    case .reply: "reply"
-    case .mention: "at-sign"
-    case .delivered: "package-check"
-    }
-  }
-
-  var hue: Hue {
-    switch self {
-    case .approval: .accent
-    case .question, .reply: .blue
-    case .needs, .stuck: .amber
-    case .failed: .red
-    case .review, .rereview, .delivered: .green
-    case .mention: .grey
-    }
-  }
-}
-
-extension HomeSubject {
-  /// The subject's icon in its state colour, like GitHub's.
-  var look: (icon: String, hue: Hue) {
-    switch (kind, state) {
-    case (.pullRequest, .draft): ("git-pull-request-draft", .grey)
-    case (.pullRequest, .merged): ("git-merge", .purple)
-    case (.pullRequest, .closed): ("git-pull-request-closed", .red)
-    case (.pullRequest, _): ("git-pull-request", .green)
-    case (.issue, .closed), (.issue, .done): ("circle-check", .purple)
-    case (.issue, _): ("circle-dot", .green)
-    case (.task, .running): ("square-terminal", .amber)
-    case (.task, .failed): ("square-terminal", .red)
-    case (.task, .done), (.task, .merged), (.task, .closed): ("square-terminal", .green)
-    case (.task, _): ("square-terminal", .accent)
-    }
-  }
-}
-
 /// The decision card: a kind badge with what it is about and how long it has waited, the subject's title, the verdict, the facts
 /// that could change the answer, two or three options as labels, and Context, the Mac and Dismiss. A tap takes it off the page at
 /// once and the toast follows the answer; it comes back as a row with Cancel while its Mac is away, or with Retry when sending
@@ -265,7 +205,7 @@ struct AssistantCard: View {
   private func answer(_ id: String, text: String? = nil) {
     contextOpen = false
     let option = card.options.first { $0.id == id } ?? (id == card.dismiss.id ? card.dismiss : nil)
-    actions.answer(item, option: id, label: option?.label ?? text ?? id, undoable: option?.undoable == true, text: text)
+    actions.answer(item, option: id, label: option?.label ?? text ?? id, text: text)
   }
 
   // MARK: Receipts
@@ -441,12 +381,7 @@ struct SubjectLink: View {
   }
 
   private var label: String {
-    let what = switch subject.kind {
-    case .pullRequest: String(localized: "pull request")
-    case .issue: String(localized: "issue")
-    case .task: String(localized: "task")
-    }
-    return String(localized: "Open \(what) \(subject.ref)") + (title.map { ", \($0)" } ?? "")
+    String(localized: "Open \(subject.noun) \(subject.ref)") + (title.map { ", \($0)" } ?? "")
   }
 
   /// The ref, then shorter forms that keep its number: owner/repository#12350 → repository#12350 → repos…tory#12350, one
@@ -853,82 +788,6 @@ struct HomeCardFrame: ViewModifier {
   }
 }
 
-/// The toast that follows the newest card answer: "Sending: …" with Cancel, then "Answered: … · 09:41", with Undo when it can be
-/// undone, for 6 s. A newer answer's toast takes its place; a queued or failed answer's card comes back instead.
-struct AnswerToast: ViewModifier {
-  @Environment(AppStore.self) private var store
-  @Environment(CompanionSyncService.self) private var sync
-  @Environment(Overlays.self) private var overlays
-  @Environment(Shell.self) private var shell
-  @Environment(HomeMemory.self) private var memory
-  @State private var shown: UUID?
-  /// Reads where the answer stands again once it could have timed out, which no read or receipt may announce.
-  @State private var checked = 0
-
-  private struct Wanted: Equatable {
-    let answer: HomeMemory.Answer
-    /// When its Mac took it; nil while it sends.
-    let at: Date?
-    let saving: Bool
-    /// The Mac's words when it refused the answer's Undo, so the answer stands.
-    var refused: String?
-  }
-
-  func body(content: Content) -> some View {
-    content.onChange(of: wanted, initial: true) { _, wanted in show(wanted) }
-      .task(id: wanted) {
-        guard wanted?.at == nil, wanted != nil else { return }
-        do { try await Task.sleep(for: .seconds(Feed.answerTimeout + 1)) } catch { return }
-        checked += 1
-      }
-  }
-
-  private var wanted: Wanted? {
-    _ = checked
-    guard let answer = memory.answer, !answer.inPlace else { return nil }
-    let feed = Feed(store: store, sync: sync)
-    if !store.isPreview, let refused = Feed.refusedUndo(in: sync.outbox.visibleEntries, mac: answer.mac, card: answer.card, now: feed.now) {
-      return Wanted(answer: answer, at: nil, saving: false, refused: refused)
-    }
-    return switch feed.phase(of: answer, memory: memory) {
-    case .sending: Wanted(answer: answer, at: nil, saving: memory.saving[answer.key] != nil)
-    case let .sent(_, at): Wanted(answer: answer, at: at, saving: false)
-    default: nil
-    }
-  }
-
-  private func show(_ wanted: Wanted?) {
-    guard let wanted else {
-      if let shown {
-        overlays.hide(toast: shown)
-      }
-      return
-    }
-    if let refused = wanted.refused {
-      AccessibilityNotification.Announcement(refused).post()
-      shown = overlays.show(toast: refused, for: memory.frozen ? nil : .seconds(4))
-      return
-    }
-    let actions = HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory)
-    let answer = wanted.answer
-    let text = wanted.at == nil ? String(localized: "Sending: \(answer.label)") : String(localized: "Answered: \(answer.label)")
-    let tail = wanted.at.map { " · \(Feed.clock($0))" }
-    if overlays.toast.map({ $0.text + ($0.tail ?? "") }) != text + (tail ?? "") {
-      // The card it was on just left the page.
-      AccessibilityNotification.Announcement(text + (tail ?? "")).post()
-    }
-    if wanted.at == nil {
-      // Cancel waits for the request to be saved, and doesn't take a second tap while it takes the answer back.
-      shown = overlays.show(toast: text, action: Overlays.Action(title: String(localized: "Cancel"), disabled: wanted.saving || answer.cancelling) {
-        Task { await actions.cancel(answer) }
-      }, for: nil)
-    } else {
-      shown = overlays.show(toast: text, tail: tail, action: answer.undoable ? Overlays.Action(title: String(localized: "Undo")) { actions.undo(answer) } : nil,
-                            for: memory.frozen ? nil : .seconds(6))
-    }
-  }
-}
-
 /// A task's pending decision, drawn as the Home card wherever a task shows it: its chat, its page, a pull request's agents.
 struct TaskDecisionCard: View {
   @Environment(AppStore.self) private var store
@@ -971,8 +830,7 @@ struct AnsweredReceipt: View {
                    action: answer.cancelling ? nil : String(localized: "Cancel")) { Task { await actions.cancel(answer) } }
           .modifier(HomeCardFrame())
       case let .sent(_, at) where !untilSent:
-        ReceiptRow(icon: "check", hue: .green, text: "\(answer.label) · \(Feed.clock(at))", sub: short,
-                   action: answer.undoable ? String(localized: "Undo") : nil) { actions.undo(answer) }
+        ReceiptRow(icon: "check", hue: .green, text: "\(answer.label) · \(Feed.clock(at))", sub: short)
           .modifier(HomeCardFrame())
       default:
         EmptyView()

@@ -26,8 +26,9 @@ struct SampleDataTests {
       #expect(try SampleData.snapshots(now: #require(Calendar.current.date(bySettingHour: hour, minute: 28, second: 0, of: now))).count == 2)
     }
     let reads = SampleData.reads(now: now)
-    // Six task reads, two Home reads, two conversation lists and six chats.
-    #expect(reads.count == 6 + 2 + 2 + 6)
+    // Six task reads, two Home reads, two conversation lists, six chats, then three tickets, a note and three running tasks for
+    // the item sheet and the open running cards.
+    #expect(reads.count == 6 + 2 + 2 + 6 + 3 + 1 + 3)
   }
 
   @Test func sampleModeShowsTheDesignsAssistantPage() throws {
@@ -45,12 +46,10 @@ struct SampleDataTests {
     #expect(feed.results.first?.line == "Ready · 2 turns · #148 Freeze the clock in the date picker test")
     // The busy morning from the design on Studio Mac, with each sample Mac's pending decision answered from its status.
     let home = feed.home(memory: HomeMemory())
-    #expect(home.needs.map(\.card.kind) == [.approval, .approval, .approval, .question, .question, .stuck])
-    #expect(home.needs.first?.card.verdict == "Claude wants to run the catalog tests before pushing.")
-    #expect(home.rows.count == 3 && home.results.count == 1 && home.focus?.value.kind == "Re-review")
-    #expect(home.picksDone == 1 && home.picksTotal == 5 && home.needs.count == 6)
+    #expect(Set(["decision:ap1", "decision:q1", "result:fy1"]).isSubset(of: home.cards.map(\.card.id)))
+    #expect(home.rows.count == 3 && home.picks.count == 4 && home.done == 1 && home.tomorrow == 1 && !home.decisions.isEmpty)
     sync.exitSample(store: store)
-    #expect(store.macs.isEmpty && Feed(store: store, sync: sync, now: now).home(memory: HomeMemory()).needs.isEmpty)
+    #expect(store.macs.isEmpty && Feed(store: store, sync: sync, now: now).home(memory: HomeMemory()).cards.isEmpty)
   }
 
   /// A Today row or a link opens its pull request even when no list on this iPhone has it; only an unknown repository has nowhere

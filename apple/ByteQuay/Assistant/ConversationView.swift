@@ -117,7 +117,7 @@ struct ConversationView: View {
         items.append(.bubble(id: message.id, text: message.text, generated: nil))
       case "RECEIPT":
         items.append(.card(id: message.id, AnyView(ReceiptRow(icon: "check", hue: .green, text: "\(message.text) · \(Feed.clock(Date(milliseconds: message.at)))",
-                                                               sub: String(localized: "Assistant")).modifier(HomeCardFrame()))))
+                                                              sub: String(localized: "Assistant")).modifier(HomeCardFrame()))))
       default:
         if !message.text.isEmpty {
           items.append(.reply(id: message.id, markdown: message.text + (running ? " ▍" : "")))
@@ -135,17 +135,18 @@ struct ConversationView: View {
           let pull = sync.pullRequest(macID: route.macID, workspaceID: reference.workspaceID, number: number, title: reference.title, store: store)
           let repository = pull?.repository ?? store.repositories.first { $0.macID == route.macID && $0.id == reference.workspaceID }?.name
           cards.append(.pullRequest(id: id, ref: repository.map { "\($0)#\(number)" } ?? "#\(number)", title: reference.title,
-                                    draft: pull?.draft ?? (reference.state == "draft"), checks: pull?.checks.map { (passed: $0.passed, total: $0.total) }) {
+                                    draft: pull?.draft ?? (reference.state == "draft"), checks: pull?.checks.map { (passed: $0.passed, total: $0.total) })
+          {
             if let pull {
               shell.show(pull)
             }
-          })
+            })
         }
       }
       // An answer ends where the next question starts: how long it took, with copy and read aloud.
       let next = index + 1 < messages.count ? messages[index + 1] : nil
       if message.kind == "REPLY", !running, next == nil || next?.kind == "USER", let reply = VoicePlaybackService.Reply(message: message, macID: route.macID,
-                                                                                                                     conversationID: route.conversationID)
+                                                                                                                        conversationID: route.conversationID)
       {
         let took = asked.map { Talk.duration(Double(message.at - $0) / 1000) } ?? ""
         let reading = playback.reply == reply
@@ -275,9 +276,9 @@ struct InlineTaskCard: View {
     let home = feed.home(memory: memory)
     if let decision = feed.decisions.first(where: { $0.task?.id == task.id && $0.mac.id == task.macID }) {
       TaskDecisionCard(decision: decision)
-    } else if let card = (home.needs + home.results).first(where: { $0.mac.id == task.macID && ($0.card.taskID ?? $0.card.subject.taskID) == task.id }) {
+    } else if let card = home.cards.first(where: { $0.mac.id == task.macID && ($0.card.taskID ?? $0.card.subject.taskID) == task.id }) {
       AssistantCard(item: card, showsMac: home.showsMacNames, actions: HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory,
-                                                                               inPlace: true))
+                                                                                   inPlace: true))
     } else if let answer = memory.answer, answer.inPlace, answer.mac == task.macID, memory.kept[answer.key] != nil {
       // Until its Mac has it; then the Mac's receipt joins the chat.
       AnsweredReceipt(taskID: task.id, macID: task.macID, untilSent: true)
