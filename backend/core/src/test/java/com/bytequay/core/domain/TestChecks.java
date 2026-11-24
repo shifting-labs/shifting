@@ -13,10 +13,18 @@
  */
 package com.bytequay.core.domain;
 
+import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import static com.bytequay.core.domain.Checks.checkRelativePath;
 import static com.bytequay.core.domain.Checks.isSha;
+import static com.bytequay.core.domain.Checks.normalizeNames;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -42,5 +50,39 @@ class TestChecks
         assertThat(isSha("a".repeat(41))).isFalse();
         assertThat(isSha("A".repeat(40))).isFalse();
         assertThat(isSha("a".repeat(40) + "\n")).isFalse();
+    }
+
+    @Test
+    void normalizesNamesToAnImmutableDistinctListInEncounterOrder()
+    {
+        List<String> values = new ArrayList<>(ImmutableList.of(" bob ", "alice", "bob", "BOB"));
+
+        List<String> normalized = normalizeNames(values, "assignees");
+        values.clear();
+
+        assertThat(normalized).containsExactly("bob", "alice", "BOB");
+        assertThatThrownBy(() -> normalized.add("carol")).isInstanceOf(UnsupportedOperationException.class);
+        assertThat(normalizeNames(ImmutableList.of(), "labels")).isEmpty();
+    }
+
+    @Test
+    void rejectsANullNamesList()
+    {
+        assertThatThrownBy(() -> normalizeNames(null, "labels"))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("labels is null");
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {" ", "\t"})
+    void rejectsBlankNames(String value)
+    {
+        List<String> values = new ArrayList<>();
+        values.add(value);
+
+        assertThatThrownBy(() -> normalizeNames(values, "assignees"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("assignees is blank");
     }
 }
