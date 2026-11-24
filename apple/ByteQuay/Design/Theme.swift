@@ -161,14 +161,15 @@ struct Spinner: View {
   var size: CGFloat = 16
   var icon = "loader"
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var turning = false
 
   var body: some View {
-    // The clock sets the angle each frame, with no repeating animation: one would also repeat a move the
-    // spinner's layout made while it appeared, sliding it across the screen forever.
-    TimelineView(.animation(paused: reduceMotion)) { timeline in
-      let turn = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.9) / 0.9
-      DesignIcon(icon, size: size)
-        .rotationEffect(.degrees(reduceMotion ? 0 : turn * 360))
-    }
+    // One repeating turn, which the renderer plays without running this view again each frame, as a clock would. It is scoped
+    // to the rotation, so a move the spinner's layout made while it appeared doesn't repeat with it and slide it forever.
+    DesignIcon(icon, size: size)
+      .animation(reduceMotion ? nil : .linear(duration: 0.9).repeatForever(autoreverses: false)) { icon in
+        icon.rotationEffect(.degrees(turning && !reduceMotion ? 360 : 0))
+      }
+      .onAppear { turning = true }
   }
 }
