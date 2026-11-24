@@ -27,8 +27,8 @@ public record PullRequestLookupResult(List<Association> associations, Set<String
 {
     public PullRequestLookupResult
     {
-        associations = ImmutableList.copyOf(requireNonNull(associations, "associations is null"));
-        failedShas = ImmutableSet.copyOf(requireNonNull(failedShas, "failedShas is null"));
+        associations = ImmutableList.copyOf(associations);
+        failedShas = ImmutableSet.copyOf(failedShas);
     }
 
     public record Association(String sha, PullRequestAssociation pullRequest)

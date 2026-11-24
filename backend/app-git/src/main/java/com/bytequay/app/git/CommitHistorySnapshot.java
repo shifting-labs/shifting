@@ -25,7 +25,7 @@ public record CommitHistorySnapshot(List<CommitHistoryItem> commits, CommitRefre
 {
     public CommitHistorySnapshot
     {
-        commits = ImmutableList.copyOf(requireNonNull(commits, "commits is null"));
+        commits = ImmutableList.copyOf(commits);
         requireNonNull(refresh, "refresh is null");
     }
 }
