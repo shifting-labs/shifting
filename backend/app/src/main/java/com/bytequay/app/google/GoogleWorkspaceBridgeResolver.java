@@ -72,8 +72,9 @@ public class GoogleWorkspaceBridgeResolver
             JsonNode args = mapper.readTree(raw);
             checkArgument(args != null && args.isObject(), "Expected a Google tool request object.");
             args.fieldNames().forEachRemaining(field -> checkArgument(ImmutableSet.of("action", "source", "id", "query").contains(field), "Unknown field: %s", field));
-            String action = args.path("action").asText();
-            String source = args.path("source").asText();
+            Request request = mapper.treeToValue(args, Request.class);
+            String action = request.action().orElse("");
+            String source = request.source().orElse("");
             checkArgument(action.equals("LIST") || action.equals("READ"), "action must be LIST or READ.");
             checkArgument(source.equals("MAIL") || source.equals("CALENDAR"), "source must be MAIL or CALENDAR.");
             boolean mail = source.equals("MAIL");
@@ -83,7 +84,7 @@ public class GoogleWorkspaceBridgeResolver
             result.put("coverage", mail ? "One in-memory Gmail search page, up to 25 messages. Query: " + data.query()
                     : "One connector result for " + data.calendarId() + ", " + data.timeMin() + " to " + data.timeMax()
                             + ". The connector may omit events in busy calendars and declined invitations.");
-            String query = args.path("query").asText("").toLowerCase(Locale.ROOT);
+            String query = request.query().orElse("").toLowerCase(Locale.ROOT);
             if (action.equals("LIST")) {
                 if (mail) {
                     result.set("items", mapper.valueToTree(data.mail().stream()
@@ -97,7 +98,7 @@ public class GoogleWorkspaceBridgeResolver
                 }
             }
             else {
-                String id = args.path("id").asText();
+                String id = request.id().orElse("");
                 checkArgument(!id.isBlank(), "READ requires an id from LIST.");
                 Object item = mail ? data.mail().stream().filter(value -> value.id().equals(id)).findFirst().orElseThrow()
                         : data.events().stream().filter(value -> value.id().equals(id)).findFirst().orElseThrow();
@@ -111,6 +112,9 @@ public class GoogleWorkspaceBridgeResolver
             throw new IllegalArgumentException("Invalid Google tool request.");
         }
     }
+
+    /** Shape and field names are checked on the tree first, so a malformed request gets its specific reply rather than a binding failure. */
+    private record Request(Optional<String> action, Optional<String> source, Optional<String> id, Optional<String> query) {}
 
     private record Entry(String id, String title, String from, String date) {}
 }

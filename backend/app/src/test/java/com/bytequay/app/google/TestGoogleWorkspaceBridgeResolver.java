@@ -59,6 +59,11 @@ class TestGoogleWorkspaceBridgeResolver
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> bridge.call().apply("{\"action\":\"LIST\",\"source\":\"MAIL\",\"refresh\":true}"))
                 .hasMessageContaining("Unknown field");
+        assertThatThrownBy(() -> bridge.call().apply("[]")).hasMessage("Expected a Google tool request object.");
+        assertThatThrownBy(() -> bridge.call().apply("{\"action\":")).hasMessage("Invalid Google tool request.");
+        assertThatThrownBy(() -> bridge.call().apply("{\"source\":\"MAIL\"}")).hasMessage("action must be LIST or READ.");
+        assertThatThrownBy(() -> bridge.call().apply("{\"action\":\"READ\",\"source\":\"CALENDAR\"}")).hasMessage("READ requires an id from LIST.");
+        assertThat(bridge.call().apply("{\"action\":\"LIST\",\"source\":\"CALENDAR\",\"query\":null}")).contains("\"items\":[]");
         when(service.snapshot()).thenReturn(Optional.of(snapshot));
         assertThatThrownBy(() -> bridge.call().apply(read)).hasMessageContaining("access is disabled");
         when(service.snapshot()).thenReturn(Optional.of(snapshot.withAgentAccess(true)));
