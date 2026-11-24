@@ -842,7 +842,7 @@ function PullsContent({
   useEffect(() => {
     if (review === null || selectedPrRepo === undefined || selectedPrNumber === undefined) return;
     const target = takePullChanges(selectedPrRepo, selectedPrNumber);
-    if (target === undefined) return;
+    if (target === null) return;
     changes.changeCommitRange(null);
     setReviewNavigation(target);
     setFocusFindingId(null);

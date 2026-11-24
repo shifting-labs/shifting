@@ -98,13 +98,6 @@ public class PullRequestController
     /** Empty until a detail read has stored the pull request; an empty string is a pull request with no description. */
     public record StoredDescription(Optional<String> body) {}
 
-    /** For Home's peek at a pull request, which must neither reach the provider nor mark the pull request viewed; empty until a detail read stored it. */
-    @GetMapping("/prs/stored/detail")
-    public Optional<PullRequestDetail> storedDetail(@RequestParam("repo") String repo, @RequestParam("number") int number, PullRequestRoute route)
-    {
-        return pullRequests.findPullRequestDetail(pullRequests.prepareRead(route, repo, number));
-    }
-
     @PatchMapping("/prs/{prId}/monitor")
     public PullRequest monitor(@PathVariable long prId, @RequestBody MonitorRequest request, PullRequestRoute route)
     {

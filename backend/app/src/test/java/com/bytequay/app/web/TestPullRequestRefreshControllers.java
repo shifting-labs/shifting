@@ -318,30 +318,6 @@ class TestPullRequestRefreshControllers
     }
 
     @Test
-    void readsStoredDetailWithoutOpeningOrRefreshingThePullRequest()
-            throws Exception
-    {
-        PullRequestService pullRequests = pullRequests();
-        PullRequestRefreshService refresh = mock(PullRequestRefreshService.class);
-        when(pullRequests.findPullRequestDetail(read("owner/repository", 12))).thenReturn(Optional.of(detail()));
-        when(pullRequests.findPullRequestDetail(read("owner/repository", 13))).thenReturn(Optional.empty());
-        var mvc = routed(new PullRequestController(pullRequests, refresh)).build();
-
-        mvc.perform(get("/prs/stored/detail").queryParam("repo", "owner/repository").queryParam("number", "12"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.title").value("Title"))
-                .andExpect(jsonPath("$.headRef").value("feature"));
-        mvc.perform(get("/prs/stored/detail").queryParam("repo", "owner/repository").queryParam("number", "13"))
-                .andExpect(status().isOk())
-                .andExpect(content().string("null"));
-
-        verify(pullRequests).findPullRequestDetail(read("owner/repository", 12));
-        verify(pullRequests).findPullRequestDetail(read("owner/repository", 13));
-        verifyNoMoreInteractions(ignoreStubs(pullRequests));
-        verifyNoInteractions(refresh);
-    }
-
-    @Test
     void readsCheckLogWithoutRefreshingOrWritingThePullRequest()
             throws Exception
     {

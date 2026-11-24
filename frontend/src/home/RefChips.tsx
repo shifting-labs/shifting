@@ -14,9 +14,11 @@
 import { Bot, CircleDot, GitPullRequest, Maximize2, NotebookPen, type LucideIcon } from 'lucide-react';
 import Avatar from '../Avatar';
 import { SourceIcon } from '../cards/Card';
+import { zoomReference } from '../githubReference';
 import type { AppNotice } from '../notices/contracts';
 import { useStoredPullRequest } from '../pulls/PullRequestStateIcon';
 import type { AgendaItemDto, AgendaTargetDto } from '../types';
+import { openTarget } from './TodayList';
 
 /** An item a card links to, kept as data so a finished row can draw it again after the card is gone. */
 export type RefItem = {
@@ -74,6 +76,14 @@ export function pickRefs(item: AgendaItemDto, key: string): RefItem[] {
     : target.kind === 'WORK' ? 'local' : 'task';
   const short = target.repo !== null && target.number !== null ? repoKey(target.repo, target.number) : key;
   return [{ kind, key: short, title: item.title, target }];
+}
+
+/** Opens a linked item in the app's own page for it, zoomed over the page: its pull request, issue, ticket, work item, task or review. */
+export function openRef({ target }: RefItem): void {
+  const { kind, id, workspaceId } = target;
+  if (kind === 'TASK' && id !== null && workspaceId !== null) zoomReference({ kind: 'task', workspaceId, taskId: id });
+  else if (kind === 'REVIEW' && id !== null && workspaceId !== null) zoomReference({ kind: 'review', workspaceId, reviewId: id });
+  else openTarget(target);
 }
 
 /** The linked items as chips: a type icon, the author's avatar on a pull request, the key, the title; a click opens the item here. */

@@ -6,8 +6,7 @@
 .home-growth,
 .medal-moment,
 .today,
-.upfront,
-.item-zoom {
+.upfront {
   --assistant-line: light-dark(#e3e3e6, var(--dark-border));
   /* Dividers inside a sheet: a step lighter than its border. */
   --assistant-line-subtle: light-dark(#efeff0, var(--dark-border-muted));

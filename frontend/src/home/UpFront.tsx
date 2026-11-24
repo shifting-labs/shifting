@@ -31,8 +31,7 @@ import { BACK_MS, HoldContext, LINGER_MS, holdState, shownHold, undoSeconds, use
 import { REASONS } from './PickParts';
 import PicksSheet from './PicksSheet';
 import { DayRecap } from './Recaps';
-import { openItemZoom } from './ItemZoom';
-import { RefChips, noticeRefs, pickRefs, repoKey, type RefItem } from './RefChips';
+import { RefChips, noticeRefs, openRef, pickRefs, repoKey, type RefItem } from './RefChips';
 import { dayText, pickKey, waitedText } from './today';
 import { openTarget, usePickStep } from './TodayList';
 import type { TodayAgenda } from './useTodayAgenda';
@@ -365,7 +364,7 @@ function DecisionCard({ card, onHold, holding }: {
   const onScreen = pull?.target.repo != null && pull.target.number !== null ? `pr:${pull.target.repo.toLowerCase()}#${pull.target.number}` : `task:${notice.taskId}`;
   const about = [pull?.key ?? notice.repository.slice(notice.repository.lastIndexOf('/') + 1), notice.pullRequestTitle ?? notice.title].join(' · ');
   const scope: HoldScope = {
-    hold: onHold(card, refs), refs: <RefChips refs={refs} onOpen={openItemZoom} />, fyi: card.lane === 'fyi', holding,
+    hold: onHold(card, refs), refs: <RefChips refs={refs} onOpen={openRef} />, fyi: card.lane === 'fyi', holding,
     ask: asks ? {
       active,
       pill: <AskPill id={card.key} placeholder={placeholder} />,
@@ -432,7 +431,7 @@ function HeldDetail({ verdict, options, chosen, recommended, by, refs }: {
         </div>
       )}
       <span className="upfront-detail__by">{by}</span>
-      <RefChips refs={refs} onOpen={openItemZoom} />
+      <RefChips refs={refs} onOpen={openRef} />
     </div>
   );
 }
@@ -579,7 +578,7 @@ function PickHead({ item, today, now, hold, holding }: {
         </div>
         <span className="upfront-pick__title">{item.title}</span>
         {item.why !== '' && <span className="upfront-pick__why">{item.why}</span>}
-        <RefChips refs={refs} onOpen={openItemZoom} />
+        <RefChips refs={refs} onOpen={openRef} />
         {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
         <CardThread messages={thread.messages} active={active} running={thread.running} answerer={ASSISTANT} />
       </div>

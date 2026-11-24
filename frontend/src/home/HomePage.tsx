@@ -30,7 +30,6 @@ import {
 } from './attention';
 import AssistantDoors from './AssistantDoors';
 import UpFront from './UpFront';
-import { ItemZoomHost } from './ItemZoom';
 import { AskContext, askAfter, type Ask, type AskEvent } from './askInCard';
 import type { AppNotice } from '../notices/contracts';
 import { AllMyWork } from './MyWork';
@@ -133,7 +132,6 @@ function HomePage({
         {assistantChat && <HomeComposer away={askId === null ? undefined : leaveAsk} />}
       </div>
       </AskContext.Provider>
-      <ItemZoomHost />
 
       {attentionError && <div className="ws-error" role="alert">Unable to load PR attention: {attentionError}</div>}
       {issueAttentionError && <div className="ws-error" role="alert">{issueAttentionError}</div>}

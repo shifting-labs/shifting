@@ -18,8 +18,7 @@ import { relativeTime } from '@bytequay/ui/relativeTime';
 import type { RunningTask } from '../agents/runningTaskModel';
 import type { PlanStep } from '../agents/transcript';
 import { SourceIcon } from '../cards/Card';
-import { openItemZoom } from '../home/ItemZoom';
-import { RefChips, repoKey, type RefItem } from '../home/RefChips';
+import { RefChips, openRef, repoKey, type RefItem } from '../home/RefChips';
 import { WORK_LANES, WORK_SOURCES, workPrStatus, type WorkItem, type WorkLane } from '../home/work';
 import type { AgendaTargetDto } from '../types';
 import { useAsyncAction } from '../useAsyncAction';
@@ -164,7 +163,7 @@ export function MyWorkList({ items, today, onOpen }: { items: WorkItem[]; today:
                       <div className="dock-work__links">
                         {row.links.map(link => (
                           <button key={`${link.kind}:${link.key}`} type="button" className={`dock-work__link is-${link.kind}`}
-                            title={`${TYPES[link.kind].name} ${link.key} · ${link.title}`} onClick={event => { event.stopPropagation(); openItemZoom(link); }}>
+                            title={`${TYPES[link.kind].name} ${link.key} · ${link.title}`} onClick={event => { event.stopPropagation(); openRef(link); }}>
                             <TypeIcon icon={TYPES[link.kind].icon} size={12} className="dock-work__link-icon" />
                             <span className="dock-work__link-key">{link.key}</span><span className="dock-work__link-title">{link.title}</span>
                           </button>
@@ -231,7 +230,7 @@ export function DockRunningCard({ task, onOpen }: { task: RunningTask; onOpen: (
           <span className="dock-run__title" title={task.title}>{task.title}</span>
           <span className="dock-run__now" title={doing}>{meta === null ? doing : `${doing} · ${meta}`}</span>
         </div>
-        {refs.length > 0 && <RefChips refs={refs} onOpen={openItemZoom} />}
+        {refs.length > 0 && <RefChips refs={refs} onOpen={openRef} />}
         {plan !== null && plan.length > 0 && (
           <ol className="dock-run__steps" aria-label="Steps">
             {plan.map((each, index) => {
