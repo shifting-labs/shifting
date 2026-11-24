@@ -12,25 +12,21 @@
  * limitations under the License.
  */
 import { describe, expect, it } from 'vitest';
-import type { AgendaDto } from '../types';
 import { defaultPanelTab, panelTabsAfter, shownPanelTab, type PanelTab, type PanelTabEvent, type PanelTabs } from './panelTabs';
 
 const START: PanelTabs = { pick: null, pinned: false, auto: true };
 const play = (events: PanelTabEvent[], from = START) => events.reduce(panelTabsAfter, from);
 const runs = (before: number, after: number): PanelTabEvent => ({ type: 'running', before, after });
-const shown = (tabs: PanelTabs, running: number, fallback: PanelTab = 'today') => shownPanelTab(tabs, running, fallback);
-const agenda = (...statuses: string[]) => ({ items: statuses.map((status, index) => ({ ref: String(index), status })) }) as unknown as AgendaDto;
+const shown = (tabs: PanelTabs, running: number, fallback: PanelTab = 'mywork') => shownPanelTab(tabs, running, fallback);
 
 describe('The panel’s tab', () => {
-  it('opens on Today while picks wait, then on My work while it holds work, then on Lately', () => {
-    expect(defaultPanelTab(agenda('open', 'done'), 3)).toBe('today');
-    expect(defaultPanelTab(agenda('done', 'tomorrow', 'fyi'), 3)).toBe('mywork');
-    expect(defaultPanelTab(null, 3)).toBe('mywork');
-    expect(defaultPanelTab(agenda('done'), 0)).toBe('lately');
+  it('opens on My work while it holds work, else on Lately', () => {
+    expect(defaultPanelTab(3)).toBe('mywork');
+    expect(defaultPanelTab(0)).toBe('lately');
   });
 
   it('shows that default until the user picks, and Running while tasks run', () => {
-    expect(shown(START, 0)).toBe('today');
+    expect(shown(START, 0)).toBe('mywork');
     expect(shown(START, 0, 'lately')).toBe('lately');
     expect(shown(START, 2)).toBe('running');
   });
@@ -47,8 +43,8 @@ describe('The panel’s tab', () => {
   it('never shows an empty Running: picked, it gives way to the default once the last task ends', () => {
     const picked = play([runs(0, 1), { type: 'pick', tab: 'running' }]);
     expect(shown(picked, 1)).toBe('running');
-    expect(shown(play([runs(1, 0)], picked), 0)).toBe('today');
-    expect(shown(play([runs(1, 0)], picked), 0, 'mywork')).toBe('mywork');
+    expect(shown(play([runs(1, 0)], picked), 0)).toBe('mywork');
+    expect(shown(play([runs(1, 0)], picked), 0, 'lately')).toBe('lately');
   });
 
   it('keeps a tab the user picks while tasks run, until the next task starts', () => {
@@ -71,6 +67,6 @@ describe('The panel’s tab', () => {
     const fixed = play([runs(0, 1), { type: 'pin', shown: 'running' }]);
     expect(fixed.pick).toBe('running');
     expect(shown(fixed, 1)).toBe('running');
-    expect(shown(play([runs(1, 0)], fixed), 0)).toBe('today');
+    expect(shown(play([runs(1, 0)], fixed), 0)).toBe('mywork');
   });
 });

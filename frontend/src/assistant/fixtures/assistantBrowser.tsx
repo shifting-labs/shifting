@@ -15,7 +15,7 @@ import { flushSync } from 'react-dom';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import UpFront from '../../home/UpFront';
 import { AskContext, type Ask } from '../../home/askInCard';
-import { AGENDA_CHANGED, type TodayAgenda } from '../../home/useTodayAgenda';
+import type { TodayAgenda } from '../../home/useTodayAgenda';
 import '../../index.css';
 import { changeInput, controlTimers, element, runScenarios } from '../../fixtures/harness';
 import type { WorkItemDto } from '../../workitems/contracts';
@@ -2088,16 +2088,9 @@ async function docksOnHome(): Promise<void> {
     const panel = element<HTMLElement>('.assistant-panel', view.host, 'The Assistant shows');
     assert(panel.classList.contains('is-docked') && panel.querySelector('.assistant-backdrop') === null, 'On Home it docks, with nothing dimmed behind it');
     assert(panel.querySelector('textarea') === null && panel.querySelector('.assistant-pill') !== null, 'The dock keeps its pills, and Home’s composer answers into it');
-    assert(selected(view.host) === 'Today0/2' && JSON.stringify(pills(view.host)) === '["Today0/2","My work","Lately","Growth"]' && headers(view.host).length === 0,
-      `The dock opens on Today while picks wait, its pills the panel's tabs, with no section headers: ${selected(view.host)} ${JSON.stringify(pills(view.host))}`);
-    // With every pick closed it moves on, to My work while that holds work, else to Lately; Running never shows empty.
-    const closed = { ...AGENDA, items: AGENDA.items.map(item => ({ ...item, status: 'done' as const })) };
-    window.bridge = { ...window.bridge, getAgendaToday: async () => closed };
-    window.dispatchEvent(new Event(AGENDA_CHANGED));
-    await settle();
-    await settle();
-    assert(selected(view.host) === 'Lately' && pill(view.host, 'running') === null,
-      `With today's picks closed and My work empty, the dock moves to Lately: ${selected(view.host)} ${JSON.stringify(pills(view.host))}`);
+    // Today stays in Up front, and Running shows only while tasks run, so with My work empty the dock opens on Lately.
+    assert(selected(view.host) === 'Lately' && JSON.stringify(pills(view.host)) === '["My work","Lately","Growth"]' && headers(view.host).length === 0,
+      `With My work empty the dock opens on Lately, its pills the panel's tabs, with no section headers: ${selected(view.host)} ${JSON.stringify(pills(view.host))}`);
     const root = document.documentElement;
     assert(root.dataset.assistantDock === 'open' && root.style.getPropertyValue('--assistant-dock-width') === '540px', 'Home makes room for the dock’s 540 px while it shows');
     pill(view.host, 'lately')?.click();
@@ -2156,7 +2149,7 @@ async function opensTheConversationOverHome(): Promise<void> {
     await settle();
     const card = element<HTMLElement>('.assistant-zoom__card', view.host, 'A message from Home opens the conversation window');
     assert(view.calls.sent.length === 1 && view.calls.sent[0][0] === 'home-1', `It goes to the conversation Home named: ${JSON.stringify(view.calls.sent)}`);
-    assert(before === 'Today0/2' && selected(view.host) === before && card.closest('.assistant-panel') === null, `The dock keeps its view, under the window: ${before}`);
+    assert(before === 'Lately' && selected(view.host) === before && card.closest('.assistant-panel') === null, `The dock keeps its view, under the window: ${before}`);
     const reply = element<HTMLTextAreaElement>('.assistant-zoom__foot textarea', card, 'The window has its reply box');
     assert(reply.placeholder === 'Reply…' && document.activeElement === reply, `The reply box takes focus: ${reply.placeholder}`);
     assert(card.querySelector('.assistant-zoom__title')?.textContent === 'What needs my attention first?' && card.querySelector('.agt-user') !== null,

@@ -13,10 +13,8 @@
  */
 import { useSyncExternalStore } from 'react';
 import { subscribeRunningTasks } from '../agents/RunningTasks';
-import { closedRatio } from '../home/today';
-import type { AgendaDto } from '../types';
 
-export const PANEL_TABS = ['today', 'mywork', 'running', 'lately', 'growth'] as const;
+export const PANEL_TABS = ['mywork', 'running', 'lately', 'growth'] as const;
 export type PanelTab = typeof PANEL_TABS[number];
 
 /** The user's last pick, null until they make one; whether it is fixed; and whether Running may take the panel while tasks run. */
@@ -24,10 +22,9 @@ export type PanelTabs = { pick: PanelTab | null; pinned: boolean; auto: boolean 
 
 export type PanelTabEvent = { type: 'pick'; tab: PanelTab } | { type: 'pin'; shown: PanelTab } | { type: 'running'; before: number; after: number };
 
-/** The tab the panel opens on when nothing runs and nothing is picked: Today while picks wait, then My work while it holds work, then Lately. */
-export function defaultPanelTab(agenda: AgendaDto | null, work: number): PanelTab {
-  const { closed, total } = closedRatio(agenda?.items ?? []);
-  return closed < total ? 'today' : work > 0 ? 'mywork' : 'lately';
+/** The tab the panel opens on when nothing runs and nothing is picked: My work while it holds work, else Lately. Today stays in Up front. */
+export function defaultPanelTab(work: number): PanelTab {
+  return work > 0 ? 'mywork' : 'lately';
 }
 
 /**
@@ -68,7 +65,7 @@ function stored(): PanelTabs {
   catch { return { pick: null, pinned: false, auto: true }; }
 }
 
-/** The tabs, how many tasks run, and the default tab as Home or the dock last read today's picks and My work. */
+/** The tabs, how many tasks run, and the default tab as Home or the dock last read My work. */
 type Snapshot = { tabs: PanelTabs; running: number; fallback: PanelTab };
 
 let snapshot: Snapshot | null = null;
@@ -121,7 +118,7 @@ export function togglePanelPin(): void {
   update({ ...now, tabs: panelTabsAfter(now.tabs, { type: 'pin', shown: shownPanelTab(now.tabs, now.running, now.fallback) }) });
 }
 
-/** Sets the tab the panel opens on, from today's picks and My work as Home or the dock read them. */
+/** Sets the tab the panel opens on, from My work as Home or the dock read it. */
 export function publishPanelDefault(tab: PanelTab): void {
   const now = current();
   if (now.fallback !== tab) update({ ...now, fallback: tab });
