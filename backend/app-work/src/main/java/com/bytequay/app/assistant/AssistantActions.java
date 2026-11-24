@@ -77,6 +77,7 @@ import java.util.stream.Stream;
 
 import static com.bytequay.agent.spi.ProviderApprovalRequest.QUESTION_TOOL;
 import static com.bytequay.agent.spi.ToolSchemas.object;
+import static com.bytequay.app.assistant.AssistantToolCalls.read;
 import static com.bytequay.app.utils.ContextText.clip;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
@@ -127,6 +128,7 @@ class AssistantActions
             .put(Operation.DISMISS_FINDINGS, ImmutableSet.of("op", "words", "review", "findings"))
             .buildOrThrow();
     private static final Map<String, Operation> OPERATIONS = Maps.uniqueIndex(FIELDS.keySet(), operation -> operation.name().toLowerCase(Locale.ROOT));
+    private static final Map<String, Set<String>> OP_FIELDS = ImmutableMap.copyOf(Maps.transformValues(OPERATIONS, FIELDS::get));
     /** The operations the "change Epics and work items" switch allows; each stays local. */
     private static final Set<Operation> WORK = Sets.immutableEnumSet(Operation.MARK_EPIC, Operation.ADD_TO_EPIC, Operation.CREATE_WORK_ITEM);
     private static final Set<Kind> START_FROM = ImmutableSet.of(Kind.WORK, Kind.ISSUE, Kind.JIRA, Kind.PR);
@@ -487,10 +489,10 @@ class AssistantActions
                 request = parse(arguments);
             }
             catch (JsonProcessingException invalid) {
-                return reply("error", "arguments are not JSON");
+                return AssistantToolCalls.reply("error", "arguments are not JSON");
             }
             catch (IllegalArgumentException invalid) {
-                return reply("error", invalid.getMessage());
+                return AssistantToolCalls.reply("error", invalid.getMessage());
             }
             Result result;
             try {
@@ -516,18 +518,14 @@ class AssistantActions
             Optional<String> reason = receipt.outcome() == Outcome.DONE ? Optional.empty() : Optional.of(result.line());
             store.addAction(AssistantAction.of(message, request.operation(), request.target(), request.words(), receipt.outcome(), reason, result.result(), clock.instant()));
             receipts.accept(AssistantItem.receipt(message.conversationId(), clock.instant(), result.line(), receipt));
-            return reply(receipt.outcome().name().toLowerCase(Locale.ROOT), result.line());
+            return AssistantToolCalls.reply(receipt.outcome().name().toLowerCase(Locale.ROOT), result.line());
         }
 
         private Request parse(String arguments)
                 throws JsonProcessingException
         {
-            checkArgument(arguments.length() <= MAXIMUM_ARGUMENTS, "arguments are too long");
-            JsonNode body = mapper.readTree(arguments.isBlank() ? "{}" : arguments);
-            checkArgument(body.isObject(), "arguments must be an object");
-            Operation operation = OPERATIONS.get(body.path("op").asText(""));
-            checkArgument(operation != null, "op must be one of %s", String.join(", ", OPERATIONS.keySet()));
-            body.fieldNames().forEachRemaining(field -> checkArgument(FIELDS.get(operation).contains(field), "%s takes no %s", body.path("op").asText(), field));
+            JsonNode body = read(mapper, arguments, MAXIMUM_ARGUMENTS, OP_FIELDS);
+            Operation operation = OPERATIONS.get(body.path("op").asText());
             checkArgument(body.path("words").isTextual(), "words are required");
             Request request = new Request(operation, body.path("words").asText(), body);
             switch (operation) {
@@ -882,17 +880,7 @@ class AssistantActions
             return "assistant:" + UUID.nameUUIDFromBytes(identity(request).getBytes(StandardCharsets.UTF_8));
         }
 
-        /** What the tool tells the assistant; the user reads the same line in the receipt. */
-        private String reply(String outcome, String line)
-        {
-            try {
-                return mapper.writeValueAsString(ImmutableMap.of("outcome", outcome, "message", line));
-            }
-            catch (JsonProcessingException impossible) {
-                return "{\"outcome\":\"" + outcome + "\"}";
-            }
-        }
-    }
+        /** What the tool tells the assistant; the user reads the same line in the receipt. */    }
 
     /** The strings of an array field, each trimmed and not blank. */
     private static List<String> names(JsonNode body, String field)

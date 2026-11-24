@@ -60,6 +60,8 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static com.bytequay.agent.spi.ToolSchemas.object;
+import static com.bytequay.app.assistant.AssistantToolCalls.read;
+import static com.bytequay.app.assistant.AssistantToolCalls.reply;
 import static com.bytequay.app.utils.ContextText.clip;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -197,12 +199,8 @@ class AssistantRules
     private String call(AssistantItem message, Consumer<AssistantItem> items, AtomicInteger offered, String arguments)
     {
         try {
-            checkArgument(arguments.length() <= MAXIMUM_ARGUMENTS, "arguments are too long");
-            JsonNode body = mapper.readTree(arguments.isBlank() ? "{}" : arguments);
-            checkArgument(body.isObject(), "arguments must be an object");
-            String op = body.path("op").asText("");
-            checkArgument(FIELDS.containsKey(op), "op must be one of %s", String.join(", ", FIELDS.keySet()));
-            body.fieldNames().forEachRemaining(field -> checkArgument(FIELDS.get(op).contains(field), "%s takes no %s", op, field));
+            JsonNode body = read(mapper, arguments, MAXIMUM_ARGUMENTS, FIELDS);
+            String op = body.path("op").asText();
             if (op.equals("offer")) {
                 return offer(message, items, offered, body);
             }
@@ -379,16 +377,6 @@ class AssistantRules
     }
 
     /** What the tool tells the assistant came of an offer. */
-    private String reply(String outcome, String message)
-    {
-        try {
-            return mapper.writeValueAsString(ImmutableMap.of("outcome", outcome, "message", message));
-        }
-        catch (JsonProcessingException impossible) {
-            return "{\"outcome\":\"" + outcome + "\"}";
-        }
-    }
-
     /** The user's own work since {@code since}, newest first, and the rules they saved. */
     record History(Instant since, List<Count> counts, List<Review> reviews, List<Started> tasks, List<Merged> merged, List<Saved> rules) {}
 

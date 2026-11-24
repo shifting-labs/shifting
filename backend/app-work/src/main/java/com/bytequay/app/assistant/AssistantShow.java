@@ -36,7 +36,6 @@ import org.springframework.stereotype.Component;
 
 import java.time.Clock;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -45,6 +44,8 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 import static com.bytequay.agent.spi.ToolSchemas.object;
+import static com.bytequay.app.assistant.AssistantToolCalls.read;
+import static com.bytequay.app.assistant.AssistantToolCalls.reply;
 import static com.bytequay.app.utils.ContextText.clip;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
@@ -156,12 +157,8 @@ class AssistantShow
     private String call(AssistantItem message, AssistantContext context, Consumer<AssistantItem> items, String arguments)
     {
         try {
-            checkArgument(arguments.length() <= MAXIMUM_ARGUMENTS, "arguments are too long");
-            JsonNode body = mapper.readTree(arguments.isBlank() ? "{}" : arguments);
-            checkArgument(body.isObject(), "arguments must be an object");
-            String op = body.path("op").asText("");
-            checkArgument(FIELDS.containsKey(op), "op must be one of %s", String.join(", ", FIELDS.keySet()));
-            body.fieldNames().forEachRemaining(field -> checkArgument(FIELDS.get(op).contains(field), "%s takes no %s", op, field));
+            JsonNode body = read(mapper, arguments, MAXIMUM_ARGUMENTS, FIELDS);
+            String op = body.path("op").asText();
             return switch (op) {
                 case "list" -> list(message, context, items, body);
                 case "open" -> open(message, context, items, body);
@@ -297,15 +294,4 @@ class AssistantShow
         return Optional.of(body.path(field).asText("").strip()).filter(value -> !value.isEmpty());
     }
 
-    /** What the tool tells the assistant: what came of the call, and the refs it dropped, if any. */
-    private String reply(String outcome, String message, List<String> dropped)
-    {
-        try {
-            return mapper.writeValueAsString(dropped.isEmpty() ? ImmutableMap.of("outcome", outcome, "message", message)
-                    : ImmutableMap.of("outcome", outcome, "message", message, "dropped", dropped));
-        }
-        catch (JsonProcessingException impossible) {
-            return "{\"outcome\":\"" + outcome + "\"}";
-        }
-    }
-}
+    /** What the tool tells the assistant: what came of the call, and the refs it dropped, if any. */}
