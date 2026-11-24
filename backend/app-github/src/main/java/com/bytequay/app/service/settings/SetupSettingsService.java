@@ -35,15 +35,17 @@ public class SetupSettingsService
     private final AppSettingsStore store;
     private final AppSettingsService appSettings;
     private final ModelSettingsService models;
+    private final ModelCatalogs catalogs;
     private final LaneAgents lanes;
     private final ObjectMapper mapper;
 
     public SetupSettingsService(AppSettingsStore store, AppSettingsService appSettings,
-            ModelSettingsService models, LaneAgents lanes, ObjectMapper mapper)
+            ModelSettingsService models, ModelCatalogs catalogs, LaneAgents lanes, ObjectMapper mapper)
     {
         this.store = requireNonNull(store, "store is null");
         this.appSettings = requireNonNull(appSettings, "appSettings is null");
         this.models = requireNonNull(models, "models is null");
+        this.catalogs = requireNonNull(catalogs, "catalogs is null");
         this.lanes = requireNonNull(lanes, "lanes is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
     }
@@ -103,7 +105,7 @@ public class SetupSettingsService
         models.validateSelection(model.configId(), model.model(), model.effort(), Optional.empty());
         AgentLaneId lane = new AgentLaneId(model.configId());
         lanes.checkWorkspaceAccess(lane, Optional.empty());
-        if (probe || !models.lastCheckedReady(lane)) {
+        if (probe || !catalogs.lastCheckedReady(lane)) {
             WorkflowAgentTasks.requireReady(lanes, lane, Optional.of(model.model()));
         }
         return model;

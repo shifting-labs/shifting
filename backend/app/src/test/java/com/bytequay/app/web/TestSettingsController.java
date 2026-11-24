@@ -21,6 +21,7 @@ import com.bytequay.app.service.settings.AppSettingsService;
 import com.bytequay.app.service.settings.AppTheme;
 import com.bytequay.app.service.settings.ClaudeAccount;
 import com.bytequay.app.service.settings.CodexAccount;
+import com.bytequay.app.service.settings.ModelCatalogs;
 import com.bytequay.app.service.settings.ModelSettingsService;
 import com.bytequay.app.service.settings.QuietHours;
 import com.bytequay.core.domain.Workspace;
@@ -57,9 +58,10 @@ class TestSettingsController
             new ClaudeAccount("3fc79e41-f2c8-4d04-b4fc-bc6e658f4e56", "Work", Optional.of("work@example.com"), Optional.empty(), Optional.empty());
 
     private final ModelSettingsService models = mock(ModelSettingsService.class);
+    private final ModelCatalogs catalogs = mock(ModelCatalogs.class);
     private final AppSettingsService settings = mock(AppSettingsService.class);
     private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
-    private final SettingsController controller = new SettingsController(models, settings, workspaces);
+    private final SettingsController controller = new SettingsController(models, catalogs, settings, workspaces);
 
     /** Boot's own serialization settings, so the test asserts the wire format the renderer parses. */
     private static ObjectMapper appMapper()
@@ -82,7 +84,7 @@ class TestSettingsController
     {
         mvc().perform(delete("/api/settings/claude-accounts/" + WORK.id())).andExpect(status().isOk());
         verify(models).removeClaudeAccount(WORK.id());
-        verify(models, never()).refreshCatalogs();
+        verify(catalogs, never()).refreshCatalogs();
         verify(models).get();
     }
 
@@ -93,8 +95,8 @@ class TestSettingsController
         when(models.addClaudeAccount("Work", "work@example.com", Optional.empty())).thenReturn(WORK);
         mvc().perform(post("/api/settings/claude-accounts").contentType(MediaType.APPLICATION_JSON).content("{\"label\":\"Work\",\"email\":\"work@example.com\"}"))
                 .andExpect(status().isOk());
-        verify(models).checkNewLane(WORK.laneId());
-        verify(models, never()).refreshCatalogs();
+        verify(catalogs).checkNewLane(WORK.laneId());
+        verify(catalogs, never()).refreshCatalogs();
         verify(models).get(Optional.empty());
     }
 
@@ -120,7 +122,7 @@ class TestSettingsController
     {
         mvc().perform(post("/api/settings/claude-accounts").contentType(MediaType.APPLICATION_JSON).content("{\"label\":\"Work\"}"))
                 .andExpect(status().isBadRequest());
-        verifyNoInteractions(models);
+        verifyNoInteractions(models, catalogs);
     }
 
     @Test
@@ -130,12 +132,12 @@ class TestSettingsController
         mvc().perform(post("/api/settings/claude-accounts/gateway").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"label\":\"Work\",\"gatewayUrl\":\"https://llm.example.com\"}"))
                 .andExpect(status().isBadRequest());
-        verifyNoInteractions(models);
+        verifyNoInteractions(models, catalogs);
         when(models.addClaudeGateway("Work", "https://llm.example.com", "sk-gateway", Optional.empty())).thenReturn(WORK);
         mvc().perform(post("/api/settings/claude-accounts/gateway").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"label\":\"Work\",\"gatewayUrl\":\"https://llm.example.com\",\"token\":\"sk-gateway\"}"))
                 .andExpect(status().isOk());
-        verify(models).checkNewLane(WORK.laneId());
+        verify(catalogs).checkNewLane(WORK.laneId());
         verify(models).get(Optional.empty());
     }
 
@@ -145,13 +147,13 @@ class TestSettingsController
     {
         mvc().perform(post("/api/settings/codex-accounts").contentType(MediaType.APPLICATION_JSON).content("{\"label\":\"Work\"}"))
                 .andExpect(status().isBadRequest());
-        verifyNoInteractions(models);
+        verifyNoInteractions(models, catalogs);
         CodexAccount account = new CodexAccount(WORK.id(), "Work", Optional.of("work@example.com"), Optional.empty(), Optional.empty());
         when(models.addCodexAccount("Work", "work@example.com", Optional.empty())).thenReturn(account);
         mvc().perform(post("/api/settings/codex-accounts").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"label\":\"Work\",\"email\":\"work@example.com\"}"))
                 .andExpect(status().isOk());
-        verify(models).checkNewLane(account.laneId());
+        verify(catalogs).checkNewLane(account.laneId());
     }
 
     @Test
@@ -161,13 +163,13 @@ class TestSettingsController
         mvc().perform(post("/api/settings/codex-accounts/gateway").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"label\":\"Work\",\"gatewayUrl\":\"https://llm.example.com/v1\"}"))
                 .andExpect(status().isBadRequest());
-        verifyNoInteractions(models);
+        verifyNoInteractions(models, catalogs);
         CodexAccount account = new CodexAccount(WORK.id(), "Work", Optional.empty(), Optional.of("https://llm.example.com/v1"), Optional.empty());
         when(models.addCodexGateway("Work", account.gatewayUrl().orElseThrow(), "sk-gateway", Optional.empty())).thenReturn(account);
         mvc().perform(post("/api/settings/codex-accounts/gateway").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"label\":\"Work\",\"gatewayUrl\":\"https://llm.example.com/v1\",\"token\":\"sk-gateway\"}"))
                 .andExpect(status().isOk());
-        verify(models).checkNewLane(account.laneId());
+        verify(catalogs).checkNewLane(account.laneId());
         verify(models).selectCodexAccount(account);
     }
 
@@ -176,9 +178,9 @@ class TestSettingsController
             throws Exception
     {
         mvc().perform(post("/api/settings/models/refresh")).andExpect(status().isOk());
-        verify(models).refreshCatalogs(false);
+        verify(catalogs).refreshCatalogs(false);
         mvc().perform(post("/api/settings/models/refresh").param("force", "true")).andExpect(status().isOk());
-        verify(models).refreshCatalogs(true);
+        verify(catalogs).refreshCatalogs(true);
     }
 
     @Test

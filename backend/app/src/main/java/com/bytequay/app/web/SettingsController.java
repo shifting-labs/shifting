@@ -18,6 +18,7 @@ import com.bytequay.app.service.settings.AppPreferences;
 import com.bytequay.app.service.settings.AppSettingsService;
 import com.bytequay.app.service.settings.CliAccount;
 import com.bytequay.app.service.settings.CodexAccount;
+import com.bytequay.app.service.settings.ModelCatalogs;
 import com.bytequay.app.service.settings.ModelSettingsService;
 import com.bytequay.app.service.settings.ModelSettingsService.ModelSettings;
 import com.bytequay.app.service.settings.QuietHours;
@@ -43,12 +44,14 @@ import static java.util.Objects.requireNonNull;
 public class SettingsController
 {
     private final ModelSettingsService models;
+    private final ModelCatalogs catalogs;
     private final AppSettingsService settings;
     private final WorkspaceStore workspaces;
 
-    public SettingsController(ModelSettingsService models, AppSettingsService settings, WorkspaceStore workspaces)
+    public SettingsController(ModelSettingsService models, ModelCatalogs catalogs, AppSettingsService settings, WorkspaceStore workspaces)
     {
         this.models = requireNonNull(models, "models is null");
+        this.catalogs = requireNonNull(catalogs, "catalogs is null");
         this.settings = requireNonNull(settings, "settings is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
     }
@@ -67,7 +70,7 @@ public class SettingsController
     @PostMapping("/models/refresh")
     public ModelSettings refreshModels(@RequestParam(defaultValue = "false") boolean force, @RequestParam Optional<String> workspaceId)
     {
-        models.refreshCatalogs(force);
+        catalogs.refreshCatalogs(force);
         return models.get(workspaceId);
     }
 
@@ -119,7 +122,7 @@ public class SettingsController
     {
         Optional<String> workspaceId = checkGateway(request);
         CodexAccount account = models.addCodexGateway(request.label(), request.gatewayUrl(), request.token(), workspaceId);
-        models.checkNewLane(account.laneId());
+        catalogs.checkNewLane(account.laneId());
         models.selectCodexAccount(account);
         return models.get(workspaceId);
     }
@@ -148,7 +151,7 @@ public class SettingsController
     private ModelSettings added(CliAccount account, Optional<String> workspaceId)
     {
         // After the account's transaction commits, so the check never holds the database connection.
-        models.checkNewLane(account.laneId());
+        catalogs.checkNewLane(account.laneId());
         return models.get(workspaceId);
     }
 

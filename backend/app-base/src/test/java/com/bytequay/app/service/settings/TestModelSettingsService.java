@@ -24,6 +24,7 @@ import com.bytequay.app.service.InMemoryAppSettingsStore;
 import com.bytequay.app.service.settings.ModelSettingsService.ModelOption;
 import com.bytequay.app.service.settings.ModelSettingsService.ModelSettings;
 import com.bytequay.core.domain.ModelApiKey;
+import com.bytequay.core.store.AppSettingsStore;
 import com.bytequay.core.store.ModelApiKeyStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
@@ -63,6 +64,7 @@ class TestModelSettingsService
     private Agent codexAgent;
     private InMemoryAppSettingsStore settingsStore;
     private InMemoryModelApiKeyStore apiKeys;
+    private ModelCatalogs catalogs;
     private ModelSettingsService service;
     private Clock clock;
 
@@ -94,11 +96,11 @@ class TestModelSettingsService
         apiKeys = new InMemoryModelApiKeyStore();
         clock = mock(Clock.class);
         when(clock.instant()).thenReturn(Instant.parse("2026-08-23T10:00:00Z"));
-        service = new ModelSettingsService(
-                lanes, apiKeys, new ClaudeAccounts(settingsStore, new ObjectMapper()), new CodexAccounts(settingsStore, new ObjectMapper()),
-                settingsStore, MAPPER, clock);
-        service.seedCatalogs();
-        service.refreshCatalogs();
+        Settings created = settings(apiKeys, settingsStore, clock);
+        catalogs = created.catalogs();
+        service = created.service();
+        catalogs.seedCatalogs();
+        catalogs.refreshCatalogs();
     }
 
     @Test
@@ -108,7 +110,7 @@ class TestModelSettingsService
         when(lanes.require(account.laneId())).thenReturn(codexAgent);
         when(lanes.label(account.laneId())).thenReturn("Codex · Work");
         when(lanes.status(account.laneId())).thenReturn(new AgentProviderStatus(account.laneId(), Readiness.READY, Optional.of("0.164.0"), "Configured", AgentCapabilities.none()));
-        service.checkNewLane(account.laneId());
+        catalogs.checkNewLane(account.laneId());
         service.selectCodexAccount(account);
         assertThat(service.get().providers()).noneMatch(provider -> provider.id().equals(account.laneId().value()));
         assertThat(service.get(Optional.of("repository")).providers()).anyMatch(provider -> provider.id().equals(account.laneId().value()) && !provider.models().isEmpty());
@@ -133,7 +135,7 @@ class TestModelSettingsService
         when(lanes.label(any())).thenReturn("Claude · Work");
         service.setAgentModel(AgentModelType.DEVELOPMENT, "claude", "opus", Optional.of("Max"));
         ClaudeAccount account = service.addClaudeAccount("Work", "work@example.com", Optional.of("downstream"));
-        service.refreshMissingCatalogs(ImmutableList.of(new AgentProviderStatus(account.laneId(), Readiness.AUTHENTICATION_REQUIRED,
+        catalogs.refreshMissingCatalogs(ImmutableList.of(new AgentProviderStatus(account.laneId(), Readiness.AUTHENTICATION_REQUIRED,
                 Optional.empty(), "Sign in", AgentCapabilities.none())));
         assertThat(service.get(Optional.of("downstream")).agents()).allSatisfy(agent -> {
             assertThat(agent.configId()).isEqualTo(account.laneId().value());
@@ -177,9 +179,7 @@ class TestModelSettingsService
         assertThat(service.agentModel(AgentModelType.DEVELOPMENT, Optional.of("repo-b")).configId()).isEqualTo(personal.laneId().value());
         service.setWorkspaceOverride("repo-a", AgentModelType.REVIEW, work.laneId().value(), "sonnet", Optional.of("Medium"));
         assertThat(service.agentModel(AgentModelType.REVIEW, Optional.of("repo-a")).label()).isEqualTo("Claude · Work");
-        ModelSettingsService restarted = new ModelSettingsService(
-                lanes, apiKeys, new ClaudeAccounts(settingsStore, new ObjectMapper()), new CodexAccounts(settingsStore, new ObjectMapper()),
-                settingsStore, MAPPER, clock);
+        ModelSettingsService restarted = settings(apiKeys, settingsStore, clock).service();
         assertThat(restarted.agentModel(AgentModelType.DEVELOPMENT, Optional.of("repo-a")).configId()).isEqualTo(work.laneId().value());
         service.clearWorkspaceOverride("repo-a", AgentModelType.DEVELOPMENT);
         assertThat(service.agentModel(AgentModelType.DEVELOPMENT, Optional.of("repo-b")).configId()).isEqualTo(personal.laneId().value());
@@ -193,7 +193,7 @@ class TestModelSettingsService
         ClaudeAccounts accounts = new ClaudeAccounts(settingsStore, new ObjectMapper());
         ClaudeAccount work = accounts.add("Work", "work@example.com", Optional.empty());
         when(lanes.label(work.laneId())).thenReturn("Claude · Work");
-        service.refreshMissingCatalogs(ImmutableList.of(new AgentProviderStatus(work.laneId(), Readiness.READY, Optional.empty(), "Ready", AgentCapabilities.none())));
+        catalogs.refreshMissingCatalogs(ImmutableList.of(new AgentProviderStatus(work.laneId(), Readiness.READY, Optional.empty(), "Ready", AgentCapabilities.none())));
         service.setAgentModel(AgentModelType.DEVELOPMENT, work.laneId().value(), "opus", Optional.empty());
         service.setWorkspaceOverride("repo-a", AgentModelType.DEVELOPMENT, work.laneId().value(), "opus", Optional.empty());
         accounts.remove(work.id());
@@ -215,7 +215,7 @@ class TestModelSettingsService
                 new AgentProviderStatus(AgentLaneId.CLAUDE_CLI, Readiness.AUTHENTICATION_REQUIRED, Optional.empty(), "sign in required", AgentCapabilities.none()),
                 new AgentProviderStatus(CODEX, Readiness.AUTHENTICATION_REQUIRED, Optional.empty(), "sign in required", AgentCapabilities.none()),
                 new AgentProviderStatus(work.laneId(), Readiness.READY, Optional.empty(), "Signed in as work@example.com", AgentCapabilities.none())));
-        service.refreshMissingCatalogs(lanes.statuses());
+        catalogs.refreshMissingCatalogs(lanes.statuses());
         assertThat(service.agentModel(AgentModelType.DEVELOPMENT).configId()).isEqualTo("claude");
         service.setWorkspaceOverride("repo-a", AgentModelType.DEVELOPMENT, work.laneId().value(), "opus", Optional.of("High"));
         assertThat(service.agentModel(AgentModelType.DEVELOPMENT, Optional.of("repo-a")).configId()).isEqualTo(work.laneId().value());
@@ -271,7 +271,7 @@ class TestModelSettingsService
                 ImmutableSet.of("image/png", "image/jpeg"));
         when(lanes.statuses()).thenReturn(ImmutableList.of(new AgentProviderStatus(new AgentLaneId("claude"), Readiness.READY, Optional.of("2.1.259"), "ready", capabilities)));
 
-        service.refreshMissingCatalogs(lanes.statuses());
+        catalogs.refreshMissingCatalogs(lanes.statuses());
         var provider = service.get().providers().getFirst();
 
         assertThat(provider.capabilities()).isEqualTo(capabilities);
@@ -312,7 +312,7 @@ class TestModelSettingsService
                 new AgentProviderStatus(new AgentLaneId("claude"), Readiness.READY, Optional.of("2.1.4"), "ready", AgentCapabilities.none())));
         when(lanes.label(lane)).thenReturn("DeepSeek · personal-deepseek");
 
-        service.refreshMissingCatalogs(lanes.statuses());
+        catalogs.refreshMissingCatalogs(lanes.statuses());
         var provider = service.get().providers().getFirst();
         assertThat(provider.models()).extracting(ModelOption::id)
                 .containsExactly("deepseek-flash", "deepseek-v4-pro");
@@ -452,13 +452,8 @@ class TestModelSettingsService
     @Test
     void aMissingCatalogStillAnswersInsteadOfFailingEverySurface()
     {
-        ModelSettingsService fresh = new ModelSettingsService(
-                lanes,
-                new InMemoryModelApiKeyStore(),
-                new ClaudeAccounts(settingsStore, new ObjectMapper()), new CodexAccounts(settingsStore, new ObjectMapper()),
-                new InMemoryAppSettingsStore(),
-                MAPPER,
-                Clock.fixed(Instant.parse("2026-08-23T10:00:00Z"), ZoneOffset.UTC));
+        ModelSettingsService fresh = settings(new InMemoryModelApiKeyStore(), new InMemoryAppSettingsStore(), Clock.fixed(Instant.parse("2026-08-23T10:00:00Z"), ZoneOffset.UTC))
+                .service();
 
         AgentModelSetting development = fresh.agentModel(AgentModelType.DEVELOPMENT);
 
@@ -473,7 +468,7 @@ class TestModelSettingsService
                 new AgentProviderStatus(new AgentLaneId("claude"), Readiness.AUTHENTICATION_REQUIRED, Optional.of("2.1.4"), "sign in required", AgentCapabilities.none()),
                 new AgentProviderStatus(CODEX, Readiness.READY, Optional.of("0.145.0"), "ready", AgentCapabilities.none())));
 
-        service.refreshMissingCatalogs(lanes.statuses());
+        catalogs.refreshMissingCatalogs(lanes.statuses());
         assertThat(service.get().agents()).allSatisfy(agent -> {
             assertThat(agent.explicit()).isFalse();
             assertThat(agent.configId()).isEqualTo("codex");
@@ -488,7 +483,7 @@ class TestModelSettingsService
                 new AgentProviderStatus(new AgentLaneId("claude"), Readiness.AUTHENTICATION_REQUIRED, Optional.of("2.1.4"), "sign in required", AgentCapabilities.none()),
                 new AgentProviderStatus(CODEX, Readiness.CLI_MISSING, Optional.empty(), "not installed", AgentCapabilities.none())));
 
-        service.refreshMissingCatalogs(lanes.statuses());
+        catalogs.refreshMissingCatalogs(lanes.statuses());
         assertThat(service.agentModel(AgentModelType.DEVELOPMENT).configId()).isEqualTo("claude");
     }
 
@@ -510,14 +505,14 @@ class TestModelSettingsService
     void automaticRefreshReusesRecentChecksThenDiscoversNewModels()
     {
         clearInvocations(lanes, codexAgent);
-        service.refreshCatalogs(false);
+        catalogs.refreshCatalogs(false);
         verify(lanes, never()).statuses();
         verify(codexAgent, never()).models();
 
         when(clock.instant()).thenReturn(Instant.parse("2026-08-23T10:06:00Z"));
         when(codexAgent.models()).thenReturn(ImmutableList.of(
                 new Model("gpt-6.1-sol", "GPT-6.1 Sol", "", ImmutableList.of("high"), Optional.of("high"), true, ImmutableList.of(), true)));
-        service.refreshCatalogs(false);
+        catalogs.refreshCatalogs(false);
 
         verify(lanes).statuses();
         verify(codexAgent).models();
@@ -532,7 +527,7 @@ class TestModelSettingsService
                 new Model(
                         "gpt-6-sol", "GPT-6-Sol", "Next frontier model.",
                         ImmutableList.of("low", "high"), Optional.of("low"), true, ImmutableList.of(), false)));
-        service.refreshCatalogs();
+        catalogs.refreshCatalogs();
 
         var codex = service.get().providers().get(1);
         assertThat(codex.models()).extracting(ModelOption::id).containsExactly("gpt-6-sol");
@@ -543,26 +538,20 @@ class TestModelSettingsService
     @Test
     void fillsOnlyAMissingCatalogSoAFixedProviderNeedsNoRestart()
     {
-        ModelSettingsService fresh = new ModelSettingsService(
-                lanes,
-                new InMemoryModelApiKeyStore(),
-                new ClaudeAccounts(settingsStore, new ObjectMapper()), new CodexAccounts(settingsStore, new ObjectMapper()),
-                new InMemoryAppSettingsStore(),
-                MAPPER,
-                Clock.fixed(Instant.parse("2026-08-23T10:00:00Z"), ZoneOffset.UTC));
+        Settings fresh = settings(new InMemoryModelApiKeyStore(), new InMemoryAppSettingsStore(), Clock.fixed(Instant.parse("2026-08-23T10:00:00Z"), ZoneOffset.UTC));
         when(codexAgent.models()).thenReturn(ImmutableList.of(
                 new Model(
                         "gpt-6-sol", "GPT-6-Sol", "Next frontier model.",
                         ImmutableList.of("low", "high"), Optional.of("low"), true, ImmutableList.of(), false)));
 
         // A provider that became usable after startup has no catalog; this is what fills it.
-        fresh.refreshMissingCatalogs(lanes.statuses());
-        assertThat(fresh.get().providers().get(1).models()).extracting(ModelOption::id)
+        fresh.catalogs().refreshMissingCatalogs(lanes.statuses());
+        assertThat(fresh.service().get().providers().get(1).models()).extracting(ModelOption::id)
                 .containsExactly("gpt-6-sol");
 
         // A provider that already has one is not probed again, so a status read stays cheap.
         reset(codexAgent);
-        fresh.refreshMissingCatalogs(lanes.statuses());
+        fresh.catalogs().refreshMissingCatalogs(lanes.statuses());
         verify(codexAgent, never()).models();
     }
 
@@ -570,7 +559,7 @@ class TestModelSettingsService
     void probeFailureKeepsTheStoredCatalog()
     {
         when(lanes.require(CODEX)).thenThrow(new IllegalStateException("codex is gone"));
-        service.refreshCatalogs();
+        catalogs.refreshCatalogs();
 
         var codex = service.get().providers().get(1);
         assertThat(codex.selectedModel()).isEqualTo("gpt-5.6-sol");
@@ -585,17 +574,11 @@ class TestModelSettingsService
                 "{\"version\":\"seed-1\",\"defaultModelId\":\"opus\",\"models\":"
                         + "[{\"id\":\"opus\",\"name\":\"Opus 5\",\"description\":\"\","
                         + "\"efforts\":[\"High\"],\"defaultEffort\":\"High\"}]}");
-        ModelSettingsService upgraded = new ModelSettingsService(
-                lanes,
-                new InMemoryModelApiKeyStore(),
-                new ClaudeAccounts(settingsStore, new ObjectMapper()), new CodexAccounts(settingsStore, new ObjectMapper()),
-                store,
-                MAPPER,
-                Clock.fixed(Instant.parse("2026-08-23T10:00:00Z"), ZoneOffset.UTC));
-        upgraded.seedCatalogs();
-        upgraded.refreshCatalogs();
+        Settings upgraded = settings(new InMemoryModelApiKeyStore(), store, Clock.fixed(Instant.parse("2026-08-23T10:00:00Z"), ZoneOffset.UTC));
+        upgraded.catalogs().seedCatalogs();
+        upgraded.catalogs().refreshCatalogs();
 
-        var claude = upgraded.get().providers().getFirst();
+        var claude = upgraded.service().get().providers().getFirst();
         assertThat(claude.models()).extracting(ModelOption::name)
                 .containsExactly("Fable", "Opus", "Sonnet", "Haiku");
     }
@@ -603,18 +586,23 @@ class TestModelSettingsService
     @Test
     void catalogsComeOnlyFromTheStore()
     {
-        ModelSettingsService unseeded = new ModelSettingsService(
-                lanes,
-                new InMemoryModelApiKeyStore(),
-                new ClaudeAccounts(settingsStore, new ObjectMapper()), new CodexAccounts(settingsStore, new ObjectMapper()),
-                new InMemoryAppSettingsStore(),
-                MAPPER,
-                Clock.fixed(Instant.parse("2026-08-23T10:00:00Z"), ZoneOffset.UTC));
-        unseeded.refreshCatalogs();
-        var claude = unseeded.get().providers().getFirst();
+        Settings unseeded = settings(new InMemoryModelApiKeyStore(), new InMemoryAppSettingsStore(), Clock.fixed(Instant.parse("2026-08-23T10:00:00Z"), ZoneOffset.UTC));
+        unseeded.catalogs().refreshCatalogs();
+        var claude = unseeded.service().get().providers().getFirst();
         assertThat(claude.models()).isEmpty();
         assertThat(claude.selectedModel()).isEmpty();
     }
+
+    /** One settings service and the catalogs it reads, sharing stores the way the application context does. */
+    private Settings settings(ModelApiKeyStore apiKeys, AppSettingsStore store, Clock clock)
+    {
+        CodexAccounts codexAccounts = new CodexAccounts(settingsStore, new ObjectMapper());
+        ModelCatalogs catalogs = new ModelCatalogs(lanes, apiKeys, codexAccounts, store, MAPPER, clock);
+        ClaudeAccounts claudeAccounts = new ClaudeAccounts(settingsStore, new ObjectMapper());
+        return new Settings(catalogs, new ModelSettingsService(catalogs, lanes, apiKeys, claudeAccounts, codexAccounts, store, MAPPER, clock));
+    }
+
+    private record Settings(ModelCatalogs catalogs, ModelSettingsService service) {}
 
     private static final class InMemoryModelApiKeyStore
             implements ModelApiKeyStore

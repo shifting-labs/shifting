@@ -30,19 +30,19 @@ import static java.util.Objects.requireNonNull;
 @Component
 public class ModelCatalogStartupJob
 {
-    private final ModelSettingsService models;
+    private final ModelCatalogs catalogs;
     private final ExecutorService executor;
 
-    public ModelCatalogStartupJob(ModelSettingsService models, @Qualifier(IO_EXECUTOR) ExecutorService executor)
+    public ModelCatalogStartupJob(ModelCatalogs catalogs, @Qualifier(IO_EXECUTOR) ExecutorService executor)
     {
-        this.models = requireNonNull(models, "models is null");
+        this.catalogs = requireNonNull(catalogs, "catalogs is null");
         this.executor = requireNonNull(executor, "executor is null");
     }
 
     @EventListener(ApplicationReadyEvent.class)
     public void onApplicationReady()
     {
-        models.seedCatalogs();
-        executor.execute(models::refreshCatalogs);
+        catalogs.seedCatalogs();
+        executor.execute(catalogs::refreshCatalogs);
     }
 }

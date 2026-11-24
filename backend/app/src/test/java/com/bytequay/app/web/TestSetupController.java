@@ -16,6 +16,7 @@ package com.bytequay.app.web;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.service.InMemoryAppSettingsStore;
 import com.bytequay.app.service.settings.AppSettingsService;
+import com.bytequay.app.service.settings.ModelCatalogs;
 import com.bytequay.app.service.settings.ModelSettingsService;
 import com.bytequay.app.service.settings.SetupSettingsService;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -37,7 +38,7 @@ class TestSetupController
             throws Exception
     {
         SetupSettingsService settings = new SetupSettingsService(new InMemoryAppSettingsStore(), mock(AppSettingsService.class),
-                mock(ModelSettingsService.class), mock(LaneAgents.class), new ObjectMapper());
+                mock(ModelSettingsService.class), mock(ModelCatalogs.class), mock(LaneAgents.class), new ObjectMapper());
         MockMvc http = standaloneSetup(new SetupController(settings)).setControllerAdvice(new GlobalExceptionHandler()).build();
 
         http.perform(get("/api/settings/setup"))

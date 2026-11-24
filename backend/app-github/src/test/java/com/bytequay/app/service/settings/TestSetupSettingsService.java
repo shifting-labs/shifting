@@ -46,10 +46,11 @@ class TestSetupSettingsService
 
     private final InMemoryAppSettingsStore store = new InMemoryAppSettingsStore();
     private final ModelSettingsService models = mock(ModelSettingsService.class);
+    private final ModelCatalogs catalogs = mock(ModelCatalogs.class);
     private final LaneAgents lanes = mock(LaneAgents.class);
     private final ObjectMapper mapper = new ObjectMapper().registerModule(new Jdk8Module());
     private final AppSettingsService appSettings = new AppSettingsService(store, mapper, Clock.systemUTC(), lanes);
-    private final SetupSettingsService setup = new SetupSettingsService(store, appSettings, models, lanes, mapper);
+    private final SetupSettingsService setup = new SetupSettingsService(store, appSettings, models, catalogs, lanes, mapper);
 
     @Test
     void newInstallResumesAfterSigningInAndNeverRestartsAfterCompletion()
@@ -60,13 +61,13 @@ class TestSetupSettingsService
 
         setup.save(new SetupPreferences(SetupPreferences.Step.GITHUB, false));
         store.put(CredentialService.GITHUB_ACCOUNT_SETTING, "7");
-        SetupSettingsService restarted = new SetupSettingsService(store, appSettings, models, lanes, mapper);
+        SetupSettingsService restarted = new SetupSettingsService(store, appSettings, models, catalogs, lanes, mapper);
         restarted.initialize();
         assertThat(restarted.preferences()).isEqualTo(new SetupPreferences(SetupPreferences.Step.GITHUB, false));
 
         restarted.save(new SetupPreferences(SetupPreferences.Step.COMPLETE, false));
         store.delete(CredentialService.GITHUB_ACCOUNT_SETTING);
-        assertThat(new SetupSettingsService(store, appSettings, models, lanes, mapper).preferences())
+        assertThat(new SetupSettingsService(store, appSettings, models, catalogs, lanes, mapper).preferences())
                 .isEqualTo(new SetupPreferences(SetupPreferences.Step.COMPLETE, false));
     }
 
@@ -111,7 +112,7 @@ class TestSetupSettingsService
     void enablingTrustsTheLastProviderCheckWhileRunsProbeAgain()
     {
         readyAgent();
-        when(models.lastCheckedReady(LANE)).thenReturn(true);
+        when(catalogs.lastCheckedReady(LANE)).thenReturn(true);
 
         assertThat(setup.save(new SetupPreferences(SetupPreferences.Step.FEATURES, true)).assistantEnabled()).isTrue();
         verify(lanes, never()).status(eq(LANE), any());

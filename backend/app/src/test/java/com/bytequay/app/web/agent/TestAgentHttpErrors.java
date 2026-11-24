@@ -63,6 +63,7 @@ import com.bytequay.app.process.ProcessSupervisor;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.service.recent.RecentTouchRecorder;
 import com.bytequay.app.service.settings.AppSettingsService;
+import com.bytequay.app.service.settings.ModelCatalogs;
 import com.bytequay.app.service.settings.ModelSettingsService;
 import com.bytequay.app.web.GlobalExceptionHandler;
 import com.bytequay.app.workitem.WorkItemService;
@@ -178,6 +179,7 @@ class TestAgentHttpErrors
                 mock(AgentMetricsService.class),
                 lanes,
                 mock(ModelSettingsService.class),
+                mock(ModelCatalogs.class),
                 mock(McpServerRegistry.class),
                 mock(AgentResourceService.class),
                 mock(RecentTouchRecorder.class),

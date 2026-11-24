@@ -31,7 +31,7 @@ import com.bytequay.app.repository.github.GitHubRepoClient;
 import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.credentials.CredentialService.GitHubCredential;
 import com.bytequay.app.service.hosting.HostingReadSession;
-import com.bytequay.app.service.settings.ModelSettingsService;
+import com.bytequay.app.service.settings.ModelCatalogs;
 import com.bytequay.app.workspace.WorkspaceCodeSyncResult;
 import com.bytequay.app.workspace.WorkspaceHostingRead;
 import com.bytequay.app.workspace.WorkspaceHostingService;
@@ -175,7 +175,7 @@ abstract class AbstractTestAgentHttpApi
     protected WorkspaceProvisioningService provisioning;
 
     @Autowired
-    private ModelSettingsService models;
+    private ModelCatalogs catalogs;
 
     @Autowired
     protected AgentTaskService tasks;
@@ -253,7 +253,7 @@ abstract class AbstractTestAgentHttpApi
         reset(provisioning);
         when(credentials.resolveGitHubCredential()).thenReturn(new GitHubCredential("pat", new UserProfile("contributor", "Sam", "", "", 0, 0, 0, "", "", "", "")));
         doReturn(new DevelopmentPublicationFacts(Optional.empty(), ImmutableList.of())).when(developmentGit).inspectPublication(any(), any());
-        models.refreshCatalogs();
+        catalogs.refreshCatalogs();
         workspaceId = "agent-http-" + UUID.randomUUID();
         long repositoryId = NEXT_REPOSITORY_ID.incrementAndGet();
         repository = workspacePaths.repository(workspaceId);

@@ -64,6 +64,7 @@ import com.bytequay.app.merge.AutoMergeService;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.service.recent.RecentTouchRecorder;
 import com.bytequay.app.service.settings.AppSettingsService;
+import com.bytequay.app.service.settings.ModelCatalogs;
 import com.bytequay.app.service.settings.ModelSettingsService;
 import com.bytequay.app.web.DevelopmentAutomationDto;
 import com.bytequay.app.web.ci.CiAutofixHttpModels;
@@ -137,6 +138,7 @@ public class AgentController
     private final AgentMetricsService metricsService;
     private final LaneAgents lanes;
     private final ModelSettingsService modelSettings;
+    private final ModelCatalogs catalogs;
     private final McpServerRegistry mcpServers;
     private final AppSettingsService appSettings;
     private final AgentResourceService resourceService;
@@ -167,6 +169,7 @@ public class AgentController
             AgentMetricsService metricsService,
             LaneAgents lanes,
             ModelSettingsService modelSettings,
+            ModelCatalogs catalogs,
             McpServerRegistry mcpServers,
             AgentResourceService resourceService,
             RecentTouchRecorder recent,
@@ -197,6 +200,7 @@ public class AgentController
         this.lanes = requireNonNull(lanes, "lanes is null");
         this.mcpServers = requireNonNull(mcpServers, "mcpServers is null");
         this.modelSettings = requireNonNull(modelSettings, "modelSettings is null");
+        this.catalogs = requireNonNull(catalogs, "catalogs is null");
         this.resourceService = requireNonNull(resourceService, "resourceService is null");
         this.recent = requireNonNull(recent, "recent is null");
         this.pullRequestTasks = requireNonNull(pullRequestTasks, "pullRequestTasks is null");
@@ -892,7 +896,7 @@ public class AgentController
     public List<AgentHttpModels.ProviderStatusResponse> providerStatuses()
     {
         List<AgentProviderStatus> statuses = lanes.statuses();
-        modelSettings.refreshMissingCatalogs(statuses);
+        catalogs.refreshMissingCatalogs(statuses);
         return statuses.stream()
                 .map(AgentHttpModels::providerStatus)
                 .collect(toImmutableList());

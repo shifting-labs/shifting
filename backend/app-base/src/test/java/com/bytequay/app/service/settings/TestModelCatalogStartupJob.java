@@ -26,13 +26,13 @@ class TestModelCatalogStartupJob
     @Test
     void seedsCatalogsThenRefreshesThemOffTheStartupThread()
     {
-        ModelSettingsService models = mock(ModelSettingsService.class);
+        ModelCatalogs catalogs = mock(ModelCatalogs.class);
 
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            new ModelCatalogStartupJob(models, executor).onApplicationReady();
+            new ModelCatalogStartupJob(catalogs, executor).onApplicationReady();
 
-            verify(models).seedCatalogs();
-            verify(models, timeout(5_000)).refreshCatalogs();
+            verify(catalogs).seedCatalogs();
+            verify(catalogs, timeout(5_000)).refreshCatalogs();
         }
     }
 }

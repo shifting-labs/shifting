@@ -46,6 +46,7 @@ import com.bytequay.app.service.github.GhCliService;
 import com.bytequay.app.service.hosting.HostingIntegrations;
 import com.bytequay.app.service.settings.AgentModelType;
 import com.bytequay.app.service.settings.AppSettingsService;
+import com.bytequay.app.service.settings.ModelCatalogs;
 import com.bytequay.app.service.settings.ModelSettingsService;
 import com.bytequay.app.workspace.WorkspaceCodeSyncResult;
 import com.bytequay.app.workspace.WorkspacePaths;
@@ -161,6 +162,8 @@ class TestCompanionCommandIntegration
     @Autowired
     private ModelSettingsService models;
     @Autowired
+    private ModelCatalogs catalogs;
+    @Autowired
     private AppSettingsService settings;
     @Autowired
     private GitCommandRunner git;
@@ -225,7 +228,7 @@ class TestCompanionCommandIntegration
         workspaces.createHosted(workspace, accountId, hosted.id(), Optional.empty());
         Files.writeString(paths.workspace(WORKSPACE).resolve(".bytequay-workspace"), WORKSPACE + "\n101\n");
         when(provisioning.synchronizeCode(WORKSPACE)).thenReturn(WorkspaceCodeSyncResult.success(ImmutableSet.of()));
-        models.refreshCatalogs();
+        catalogs.refreshCatalogs();
         models.setWorkspaceOverride(WORKSPACE, AgentModelType.DEVELOPMENT, AgentLaneId.CODEX_CLI.value(), "test-model", Optional.of("high"));
         models.setWorkspaceOverride(WORKSPACE, AgentModelType.REVIEW, AgentLaneId.CODEX_CLI.value(), "test-model", Optional.of("high"));
         settings.saveDevelopmentAutomation(DevelopmentAutomation.LOCAL_ONLY);

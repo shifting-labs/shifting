@@ -35,6 +35,7 @@ import com.bytequay.app.service.settings.AgentModelType;
 import com.bytequay.app.service.settings.AgentSkillScope;
 import com.bytequay.app.service.settings.AgentSkillService;
 import com.bytequay.app.service.settings.AppSettingsService;
+import com.bytequay.app.service.settings.ModelCatalogs;
 import com.bytequay.app.service.settings.ModelSettingsService;
 import com.bytequay.app.service.settings.SetupPreferences;
 import com.bytequay.app.service.settings.SetupSettingsService;
@@ -214,7 +215,7 @@ class TestAssistantConversation
         AgentProperties properties = new AgentProperties(runtime, Duration.ZERO, "", "codex", temporaryDirectory.resolve("codex-home"), "claude",
                 temporaryDirectory.resolve("claude-home"));
         LaneAgents agents = LaneFixtures.lanes(properties, resources, LaneFixtures.lane(LANE, agent));
-        setup = new SetupSettingsService(settings, mock(AppSettingsService.class), models, agents, AgendaFixtures.mapper());
+        setup = new SetupSettingsService(settings, mock(AppSettingsService.class), models, mock(ModelCatalogs.class), agents, AgendaFixtures.mapper());
         assistant = new AssistantService(store, reader, actions, show, rows, work, following, rules, ruleOffers, skills, setup, agents,
                 properties, AgendaFixtures.mapper(), clock, executor);
     }
