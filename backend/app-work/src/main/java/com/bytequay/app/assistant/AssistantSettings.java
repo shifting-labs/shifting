@@ -22,6 +22,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.google.common.collect.ImmutableMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -92,14 +93,14 @@ public class AssistantSettings
     {
         return settings.get(MOVES).map(value -> {
             try {
-                return Map.copyOf(mapper.readValue(value, MOVES_TYPE));
+                return ImmutableMap.copyOf(mapper.readValue(value, MOVES_TYPE));
             }
             catch (JsonProcessingException unreadable) {
                 // Unreadable moves put every kind back to watching, which is the safe way for them to fail.
                 log.warn("Ignoring unreadable Decide for me moves: {}", unreadable.getMessage());
                 return Arrays.stream(Kind.values()).collect(toImmutableMap(kind -> kind, kind -> new Move(Level.WATCH, Instant.EPOCH)));
             }
-        }).orElse(Map.of());
+        }).orElse(ImmutableMap.of());
     }
 
     public void saveMove(Kind kind, Move move)

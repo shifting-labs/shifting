@@ -268,7 +268,7 @@ class TestCiAutofixService
         when(hosting.storedRead("workspace-1")).thenReturn(route("author"));
         when(hosting.cachedRepositoryId("workspace-1")).thenReturn(Optional.of(route("author").repository().id()));
         when(workspaceStore.findById("workspace-1")).thenReturn(Optional.of(workspace()));
-        AgentCapabilities capabilities = new AgentCapabilities(false, false, false, Set.of(AgentPermissionPolicy.CI_AUTOFIX), Set.of());
+        AgentCapabilities capabilities = new AgentCapabilities(false, false, false, ImmutableSet.of(AgentPermissionPolicy.CI_AUTOFIX), ImmutableSet.of());
         AgentProviderStatus providerStatus = new AgentProviderStatus(AgentLaneId.CLAUDE_CLI, AgentProviderStatus.Readiness.READY, Optional.of("test"), "ready", capabilities);
         when(lanes.capabilities(AgentLaneId.CLAUDE_CLI)).thenReturn(capabilities);
         when(lanes.status(eq(AgentLaneId.CLAUDE_CLI), any())).thenReturn(providerStatus);

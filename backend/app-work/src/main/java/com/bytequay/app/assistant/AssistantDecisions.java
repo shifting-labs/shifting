@@ -55,6 +55,7 @@ import com.bytequay.core.store.DelegatedPickStore;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -338,7 +339,7 @@ public class AssistantDecisions
     public List<Offer> offers()
     {
         if (!enabled()) {
-            return List.of();
+            return ImmutableList.of();
         }
         // ponytail: a question's reply is read from its task's history, too slow for every notice read; no question kind starts below its top.
         return standings(false).stream().filter(standing -> standing.record().ready())
@@ -350,7 +351,7 @@ public class AssistantDecisions
     {
         Map<Kind, Move> moves = settings.moves();
         List<DelegatedPick> recent = picks.listAfter(clock.instant().minus(COMPARED));
-        Map<String, Boolean> replies = questions ? replies(recent) : Map.of();
+        Map<String, Boolean> replies = questions ? replies(recent) : ImmutableMap.of();
         Map<Kind, Tally> tallies = new EnumMap<>(Kind.class);
         for (DelegatedPick pick : recent) {
             Optional<Boolean> agreed = pick.acted() || pick.pick() == Pick.LEAVE ? Optional.empty()
@@ -386,7 +387,7 @@ public class AssistantDecisions
                     for (DelegatedPick pick : asked) {
                         TurnId askedId = TurnId.valueOf(pick.approvalId().substring(QUESTION.length()));
                         List<String> options = all.stream().filter(turn -> turn.id().equals(askedId)).findFirst().flatMap(AgentTurn::developmentResult)
-                                .flatMap(DevelopmentResultReport::question).map(DevelopmentQuestion::options).orElse(List.of());
+                                .flatMap(DevelopmentResultReport::question).map(DevelopmentQuestion::options).orElse(ImmutableList.of());
                         all.stream().dropWhile(turn -> !turn.id().equals(askedId)).skip(1).filter(turn -> !startedByByteQuay(turn)).findFirst()
                                 .map(turn -> said.get(turn.id())).map(AssistantDecisions::plain)
                                 .filter(reply -> options.stream().map(AssistantDecisions::plain).anyMatch(reply::equals))
