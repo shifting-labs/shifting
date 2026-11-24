@@ -318,22 +318,10 @@ class AssistantFollowing
         String line;
         String noticeId;
         Optional<WorkItem> work = workItems.findByIdentity(WorkItemLink.taskIdentity(task.id().toString()));
-        if (notice.filter(found -> found.delivery() == AssistantReport.Delivery.INTERRUPT).isPresent()) {
+        if (notice.filter(found -> found.delivery() == AssistantReport.Delivery.INTERRUPT || (found.reviewId().isPresent() && found.ruleRun().isPresent())).isPresent()) {
             state = AppNotice.state(notice.orElseThrow().kind());
             line = notice.orElseThrow().summaryLine();
             noticeId = notice.orElseThrow().id();
-        }
-        else if (notice.filter(found -> found.reviewId().isPresent() && found.ruleRun().isPresent()).isPresent()) {
-            AppNotice found = notice.orElseThrow();
-            state = switch (found.kind()) {
-                case TURN_FINISHED -> AssistantReport.State.RESULT_READY;
-                case APPROVAL -> AssistantReport.State.APPROVAL_REQUIRED;
-                case QUESTION -> AssistantReport.State.ANSWER_REQUIRED;
-                case NEXT_WORK -> AssistantReport.State.PROPOSAL;
-                case FAILURE, RECOVERY, STUCK, QUEUE_PAUSED, CI_ATTENTION -> AssistantReport.State.ATTENTION;
-            };
-            line = found.summaryLine();
-            noticeId = found.id();
         }
         else if (work.filter(item -> item.state() == WorkItem.State.DONE).isPresent()) {
             state = AssistantReport.State.COMPLETED;
@@ -351,16 +339,9 @@ class AssistantFollowing
             noticeId = "failed:" + task.id();
         }
         else if (notice.isPresent()) {
-            AppNotice found = notice.orElseThrow();
-            state = switch (found.kind()) {
-                case APPROVAL -> AssistantReport.State.APPROVAL_REQUIRED;
-                case QUESTION -> AssistantReport.State.ANSWER_REQUIRED;
-                case NEXT_WORK -> AssistantReport.State.PROPOSAL;
-                case TURN_FINISHED -> AssistantReport.State.RESULT_READY;
-                case FAILURE, RECOVERY, STUCK, QUEUE_PAUSED, CI_ATTENTION -> AssistantReport.State.ATTENTION;
-            };
-            line = found.summaryLine();
-            noticeId = found.id();
+            state = AppNotice.state(notice.orElseThrow().kind());
+            line = notice.orElseThrow().summaryLine();
+            noticeId = notice.orElseThrow().id();
         }
         else {
             state = AssistantReport.State.PROGRESS;
