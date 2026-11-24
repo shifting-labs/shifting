@@ -28,6 +28,7 @@ import com.bytequay.core.domain.AssistantRuleAction;
 import com.bytequay.core.domain.RuleAuthorization;
 import com.bytequay.core.domain.RuleRun;
 import com.bytequay.core.domain.ServedRef;
+import com.bytequay.persistence.sqlite.NativeSql;
 import com.bytequay.persistence.sqlite.converter.JsonColumns;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.ImmutableList;
@@ -48,6 +49,7 @@ import java.util.UUID;
 import java.util.stream.IntStream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.Iterables.getOnlyElement;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -86,8 +88,7 @@ class TestSqliteAssistantStore
         ObjectNode card = (ObjectNode) value.get("report");
         card.put("state", oldState);
         card.remove(ImmutableList.of("sourceTurnId", "assessment", "evidence", "ruleActions", "outcome"));
-        entities.createNativeQuery("update assistant_conversation_item set value = ? where id = ?")
-                .setParameter(1, value.toString()).setParameter(2, report.id()).executeUpdate();
+        NativeSql.update(entities, "update assistant_conversation_item set value = ? where id = ?", value.toString(), report.id());
         entities.clear();
 
         assertThat(store.items(CONVERSATION)).hasSize(2).first().isEqualTo(before);
@@ -278,9 +279,9 @@ class TestSqliteAssistantStore
         entities.flush();
         entities.clear();
         assertThat(store.items(CONVERSATION).getLast()).isEqualTo(draft);
-        Object stored = entities.createNativeQuery("select value from assistant_conversation_item where id = ?").setParameter(1, list.id()).getSingleResult();
+        String stored = getOnlyElement(NativeSql.list(entities, "select value from assistant_conversation_item where id = ?", String.class, list.id()));
         // The refs alone: each row's text is read from the stores when the conversation is drawn.
-        assertThat(stored.toString()).contains("\"text\":\"Waiting on you\"")
+        assertThat(stored).contains("\"text\":\"Waiting on you\"")
                 .contains("\"list\":{\"style\":\"TIMELINE\",\"refs\":[\"pr:owner/repository#31402\",\"task:t1\",\"epic:LOCAL:w1\"]}");
     }
 
@@ -396,8 +397,8 @@ class TestSqliteAssistantStore
         ObjectNode oldJob = JsonColumns.mapper().valueToTree(job);
         oldJob.remove(ImmutableList.of("at", "sourceLine", "report"));
         oldJob.set("item", JsonColumns.mapper().valueToTree(item));
-        entities.createNativeQuery("update assistant_follow set value = ? where id = ?").setParameter(1, oldFollow.toString()).setParameter(2, follow.id()).executeUpdate();
-        entities.createNativeQuery("update assistant_assessment set value = ? where id = ?").setParameter(1, oldJob.toString()).setParameter(2, job.id()).executeUpdate();
+        NativeSql.update(entities, "update assistant_follow set value = ? where id = ?", oldFollow.toString(), follow.id());
+        NativeSql.update(entities, "update assistant_assessment set value = ? where id = ?", oldJob.toString(), job.id());
         entities.clear();
 
         assertThat(follows.follow(CONVERSATION, "task-1")).contains(follow);
@@ -409,7 +410,7 @@ class TestSqliteAssistantStore
         entities.clear();
 
         assertThat(follows.result("task-1", "finished:turn-1", "Result ready")).contains(assessed);
-        assertThat(entities.createNativeQuery("select value from assistant_assessment where id = ?").setParameter(1, job.id()).getSingleResult().toString())
+        assertThat(getOnlyElement(NativeSql.list(entities, "select value from assistant_assessment where id = ?", String.class, job.id())))
                 .contains("\"sourceLine\":\"Result ready\"").doesNotContain("\"item\":");
     }
 

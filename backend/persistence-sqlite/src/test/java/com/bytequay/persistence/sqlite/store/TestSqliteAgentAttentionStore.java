@@ -44,6 +44,7 @@ import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.review.ReviewRun;
 import com.bytequay.core.review.ReviewStep;
+import com.bytequay.persistence.sqlite.NativeSql;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
@@ -150,7 +151,7 @@ class TestSqliteAgentAttentionStore
         tasks.update(fallback.complete(summary, NOW, NOW.plus(Duration.ofDays(30))));
         tasks.update(expired.complete(summary, NOW.minus(Duration.ofDays(9)), NOW.plus(Duration.ofDays(30))));
         entityManager.flush();
-        entityManager.createNativeQuery("UPDATE agent_turn SET development_result = 'not JSON'").executeUpdate();
+        NativeSql.update(entityManager, "UPDATE agent_turn SET development_result = 'not JSON'");
         entityManager.createQuery("UPDATE AgentTaskEntity SET summaryJson = 'not JSON' WHERE summaryJson IS NOT NULL").executeUpdate();
         entityManager.clear();
         assertThat(attention.results(ImmutableSet.of("watched"), NOW.minus(Duration.ofDays(7)), 201))

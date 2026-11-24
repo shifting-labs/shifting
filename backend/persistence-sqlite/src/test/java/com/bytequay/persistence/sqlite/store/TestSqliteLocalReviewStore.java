@@ -23,6 +23,7 @@ import com.bytequay.core.localreview.LocalReviewLearningAnchor;
 import com.bytequay.core.localreview.LocalReviewMessage;
 import com.bytequay.core.localreview.LocalReviewMessage.Author;
 import com.bytequay.core.localreview.LocalReviewThread;
+import com.bytequay.persistence.sqlite.NativeSql;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import jakarta.persistence.EntityManager;
@@ -34,6 +35,7 @@ import java.time.Instant;
 import java.util.Optional;
 
 import static com.bytequay.agent.core.AgentTaskFixtures.created;
+import static com.google.common.collect.Iterables.getOnlyElement;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -79,10 +81,10 @@ class TestSqliteLocalReviewStore
         store.insert(new LocalReviewThread("legacy", "task", "workspace", "owner/repo", 7, "src/Example.java", "LEFT", 3, 4,
                 Optional.empty(), Optional.empty(), "code", true, 0, Instant.EPOCH, Instant.EPOCH, ImmutableList.of(question), ImmutableMap.of(), Optional.empty(), false));
         entityManager.flush();
-        String payload = (String) entityManager.createNativeQuery("select payload from local_review_thread where id = 'legacy'").getSingleResult();
+        String payload = getOnlyElement(NativeSql.list(entityManager, "select payload from local_review_thread where id = 'legacy'", String.class));
         String saved = payload.replace(",\"resolvedByAgent\":false", "").replace("\"inputKey\":\"stable-input\"", "\"inputKey\":\"stable-input\",\"routing\":\"SEND\"");
         assertThat(saved).contains("\"routing\":\"SEND\"").doesNotContain("resolvedByAgent");
-        entityManager.createNativeQuery("update local_review_thread set payload = :payload where id = 'legacy'").setParameter("payload", saved).executeUpdate();
+        NativeSql.update(entityManager, "update local_review_thread set payload = ? where id = 'legacy'", saved);
         entityManager.clear();
 
         LocalReviewThread read = store.find("legacy").orElseThrow();

@@ -18,6 +18,7 @@ import com.bytequay.core.domain.Artifact;
 import com.bytequay.core.domain.ArtifactOffer;
 import com.bytequay.core.domain.ArtifactPage;
 import com.bytequay.core.domain.ArtifactSession;
+import com.bytequay.persistence.sqlite.NativeSql;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -100,9 +101,8 @@ class TestSqliteArtifactStore
         store.save(missed);
         store.save(Artifact.started("a2", "other", "Explain snapshots", AT));
         // A conversation saved before missed questions were kept.
-        entities.createNativeQuery("insert into artifact_conversation (id, workspace_id, working, missed, value) values ('a3', 'workspace', false, false, "
-                + "'{\"id\":\"a3\",\"workspaceId\":\"workspace\",\"title\":\"Older\",\"working\":false,\"session\":null,\"createdAt\":1792984892.21,\"updatedAt\":1792984892.21}')")
-                .executeUpdate();
+        NativeSql.update(entities, "insert into artifact_conversation (id, workspace_id, working, missed, value) values ('a3', 'workspace', false, false, '{\"id\":\"a3\","
+                + "\"workspaceId\":\"workspace\",\"title\":\"Older\",\"working\":false,\"session\":null,\"createdAt\":1792984892.21,\"updatedAt\":1792984892.21}')");
         flush();
 
         assertThat(store.missed()).containsExactly(missed);

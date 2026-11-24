@@ -52,6 +52,7 @@ import com.bytequay.core.review.ReviewValidation;
 import com.bytequay.core.review.ReviewVerification;
 import com.bytequay.core.store.HostingIdentityStore;
 import com.bytequay.core.store.WorkspaceStore;
+import com.bytequay.persistence.sqlite.NativeSql;
 import com.bytequay.persistence.sqlite.converter.JsonColumns;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -476,8 +477,7 @@ class TestSqliteReviewStores
         store.insertReview(newReview("review-1", "workspace-a", "bytequay/sample", 7, "task-1", NOW));
         store.insertRun(newRun("run-1", "review-1"));
         store.insertFinding(newFinding("finding-1", "review-1", "run-1"));
-        entityManager.createNativeQuery("UPDATE agent_review_finding SET anchor_json = json_remove(anchor_json, '$.addedLines') WHERE id = :id")
-                .setParameter("id", "finding-1").executeUpdate();
+        NativeSql.update(entityManager, "UPDATE agent_review_finding SET anchor_json = json_remove(anchor_json, '$.addedLines') WHERE id = ?", "finding-1");
         entityManager.clear();
 
         assertThat(store.findFinding("finding-1").orElseThrow().anchor().orElseThrow().addedLines()).isEmpty();
@@ -490,8 +490,7 @@ class TestSqliteReviewStores
                 "RIGHT", 42, OptionalInt.empty(), "User-edited wording", true, Optional.empty(), Optional.of(HEAD_SHA), OptionalLong.empty());
         ReviewDraft saved = draftStore.save(ReviewDraft.empty("bytequay/sample#7", "bytequay/sample", 7, NOW)
                 .withReview("Retained summary", "REQUEST_CHANGES", NOW).withItems(ImmutableList.of(item), NOW));
-        entityManager.createNativeQuery("UPDATE pr_review_draft SET items_json = json_remove(items_json, '$[0].commitId') WHERE id = :id")
-                .setParameter("id", saved.id()).executeUpdate();
+        NativeSql.update(entityManager, "UPDATE pr_review_draft SET items_json = json_remove(items_json, '$[0].commitId') WHERE id = ?", saved.id());
         entityManager.clear();
 
         ReviewDraft retained = draftStore.find("bytequay/sample#7").orElseThrow();
