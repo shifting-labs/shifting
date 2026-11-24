@@ -1334,7 +1334,7 @@ private struct ReviewCommentEntry: View {
     }
     Group {
       if resolved, !unfolded {
-        fold(place?.short ?? "")
+        fold(place ?? (short: "", full: ""))
       } else {
         card(thread, place: place, resolved: resolved)
       }
@@ -1342,11 +1342,11 @@ private struct ReviewCommentEntry: View {
     .onChange(of: thread?.resolved) { resolvedNow = nil }
   }
 
-  private func fold(_ place: String) -> some View {
+  private func fold(_ place: (short: String, full: String)) -> some View {
     Button { unfolded = true } label: {
       HStack(spacing: 8) {
         DesignIcon("circle-check", size: 15).foregroundStyle(BQ.ok)
-        Text(verbatim: String(localized: "Resolved · \(place)")).foregroundStyle(BQ.fg2).lineLimit(1).truncationMode(.middle)
+        Text(verbatim: String(localized: "Resolved · \(place.short)")).foregroundStyle(BQ.fg2).lineLimit(1).truncationMode(.middle)
         Spacer(minLength: 0)
         DesignIcon("chevron-down", size: 15).foregroundStyle(BQ.fg3)
       }
@@ -1358,6 +1358,8 @@ private struct ReviewCommentEntry: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
+    // The short name shows; VoiceOver reads the full path, as the comment's header does.
+    .accessibilityLabel(String(localized: "Resolved · \(place.full)"))
     .accessibilityHint("Shows the resolved comment")
   }
 
