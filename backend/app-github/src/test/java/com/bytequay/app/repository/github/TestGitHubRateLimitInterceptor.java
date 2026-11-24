@@ -358,7 +358,7 @@ class TestGitHubRateLimitInterceptor
     {
         GitHubRateLimitInterceptor interceptor = interceptor(4);
         call(interceptor, "/repos/owner/repository/pulls/1", "pat", response(HttpStatus.OK, "{}")).close();
-        call(interceptor, "/repos/airlift/airlift/pulls/2", "pat", response(HttpStatus.NOT_MODIFIED, "")).close();
+        call(interceptor, "/repos/other/project/pulls/2", "pat", response(HttpStatus.NOT_MODIFIED, "")).close();
         call(interceptor, "/repos/owner/repository/pulls/3", "pat", response(HttpStatus.NOT_MODIFIED, "")).close();
         call(interceptor, "/repos/owner/repository/pulls/3/reviews", "pat", response(HttpStatus.OK, "[]")).close();
 
@@ -368,7 +368,7 @@ class TestGitHubRateLimitInterceptor
                 tuple("/repos/{o}/{r}/pulls/{n}", 200, 1L),
                 tuple("/repos/{o}/{r}/pulls/{n}", 304, 2L),
                 tuple("/repos/{o}/{r}/pulls/{n}/reviews", 200, 1L));
-        assertThat(snapshot.toString()).doesNotContain("owner", "airlift");
+        assertThat(snapshot.toString()).doesNotContain("owner", "project");
     }
 
     private static String limitMessage(String resource, Instant retryAt)

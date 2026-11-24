@@ -43,14 +43,14 @@ class TestGitHubCommitPullRequests
     void readsOnlyTheMergedPullRequestsThatContainTheCommit()
     {
         server.expect(requestTo(URL)).andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer token")).andRespond(withSuccess("""
-                [{"number":23401,"title":"Fix Hive coercion","html_url":"https://github.com/owner/repository/pull/23401",
+                [{"number":23401,"title":"Fix type coercion","html_url":"https://github.com/owner/repository/pull/23401",
                   "merged_at":"2026-08-03T10:00:00Z","base":{"ref":"master"}},
                  {"number":23402,"title":null,"html_url":null,"merged_at":"2026-08-04T10:00:00Z","base":{"ref":"release"}},
                  {"number":9,"title":"Still open","html_url":"u9","merged_at":null,"base":{"ref":"master"}}]
                 """, MediaType.APPLICATION_JSON));
 
         assertThat(client.fetchMergedPullRequestsWithCommit("token", REPOSITORY, SHA)).containsExactly(
-                new PullRequestAssociation(23401, "Fix Hive coercion", "https://github.com/owner/repository/pull/23401", "master", "2026-08-03T10:00:00Z"),
+                new PullRequestAssociation(23401, "Fix type coercion", "https://github.com/owner/repository/pull/23401", "master", "2026-08-03T10:00:00Z"),
                 new PullRequestAssociation(23402, "", "", "release", "2026-08-04T10:00:00Z"));
     }
 

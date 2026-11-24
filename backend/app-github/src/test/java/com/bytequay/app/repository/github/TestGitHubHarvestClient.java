@@ -103,7 +103,7 @@ class TestGitHubHarvestClient
 
         assertThat(client.findClosedPulls("pat", REPOSITORY, "https://github.com/owner/repository/pull/28755")).containsExactly(expected);
         assertThat(client.findClosedPulls("pat", REPOSITORY, " github.com/Owner/Repository/pull/28755/files#diff-1 ")).containsExactly(expected);
-        assertThatThrownBy(() -> client.findClosedPulls("pat", REPOSITORY, "https://github.com/apache/iceberg/pull/28755"))
+        assertThatThrownBy(() -> client.findClosedPulls("pat", REPOSITORY, "https://github.com/other/project/pull/28755"))
                 .hasMessage("Only a pull request of owner/repository, the repository this workspace learns from, can be learned from");
     }
 

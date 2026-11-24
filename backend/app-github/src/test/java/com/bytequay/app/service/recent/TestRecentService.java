@@ -228,7 +228,7 @@ class TestRecentService
                 NOW,
                 1,
                 "o/r",
-                "Support sorted by nested fields in Iceberg",
+                "Sort rows by nested fields",
                 null));
 
         assertThat(service.search("race", 10)).extracting(RecentRow::itemKey).containsExactly("pr:o/r#1");
@@ -248,7 +248,7 @@ class TestRecentService
                 NOW,
                 1,
                 "o/r",
-                "Support sorted by nested fields",
+                "Sort rows by nested fields",
                 null));
 
         List<RecentWordHit> hits = service.words("race", 10);
@@ -336,7 +336,7 @@ class TestRecentService
                 NOW,
                 1,
                 "o/r",
-                "Support sorted by nested fields",
+                "Sort rows by nested fields",
                 null));
 
         RecentWordHit hit = service.words("race", 10).getFirst();
@@ -541,7 +541,7 @@ class TestRecentService
                 reason,
                 count,
                 1,
-                "Support sorted by nested fields in Iceberg",
+                "Sort rows by nested fields",
                 "o/r",
                 null,
                 "https://github.com/o/r/pull/1",
@@ -552,7 +552,7 @@ class TestRecentService
 
     private static RecentText text(String id, String body, Instant writtenAt)
     {
-        return new RecentText(id, RecentItemType.PULL_REQUEST, "pr:o/r#1", RecentTextKind.COMMENT, body, writtenAt, 1, "o/r", "Support sorted by nested fields", null);
+        return new RecentText(id, RecentItemType.PULL_REQUEST, "pr:o/r#1", RecentTextKind.COMMENT, body, writtenAt, 1, "o/r", "Sort rows by nested fields", null);
     }
 
     private static RecentTouch taskTouch(String itemKey)
@@ -618,7 +618,7 @@ class TestRecentService
                 RecentReason.COMMENTED,
                 0,
                 2,
-                "Iceberg REST catalog auth options",
+                "REST catalog auth options",
                 "o/r",
                 null,
                 "https://github.com/o/r/issues/2",
