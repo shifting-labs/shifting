@@ -15,7 +15,6 @@ package com.bytequay.persistence.sqlite.config;
 
 import com.bytequay.persistence.sqlite.converter.JsonColumns;
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.ImmutableMap;
 import com.zaxxer.hikari.HikariDataSource;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.jpa.boot.spi.IntegratorProvider;
@@ -33,8 +32,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.jdbc.datasource.LazyConnectionDataSourceProxy;
-import org.springframework.jdbc.datasource.lookup.AbstractRoutingDataSource;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import javax.sql.DataSource;
 
@@ -73,24 +70,18 @@ public class SqlitePersistenceConfiguration
         return readers;
     }
 
-    /** The two pools behind one data source, chosen by whether the transaction asking is read-only. */
+    /**
+     * The two pools behind one data source, chosen by whether the transaction asking is read-only. Spring marks a transaction read-only
+     * only after it begins, so the connection is taken at the first statement, when it can tell. A dedicated read-only data source also
+     * leaves the connection's read-only flag alone: sqlite-jdbc refuses to change it, and every read-only transaction threw.
+     */
     @Bean
     @Primary
     DataSource dataSource(@Qualifier("writeDataSource") DataSource writer, @Qualifier("readDataSource") DataSource readers)
     {
-        AbstractRoutingDataSource routing = new AbstractRoutingDataSource()
-        {
-            @Override
-            protected Object determineCurrentLookupKey()
-            {
-                return TransactionSynchronizationManager.isCurrentTransactionReadOnly();
-            }
-        };
-        routing.setTargetDataSources(ImmutableMap.<Object, Object>of(true, readers, false, writer));
-        routing.setDefaultTargetDataSource(writer);
-        routing.afterPropertiesSet();
-        // Spring marks a transaction read-only only after it begins, so the connection is taken at the first statement, when it can tell.
-        return new LazyConnectionDataSourceProxy(routing);
+        LazyConnectionDataSourceProxy proxy = new LazyConnectionDataSourceProxy(writer);
+        proxy.setReadOnlyDataSource(readers);
+        return proxy;
     }
 
     @Bean
