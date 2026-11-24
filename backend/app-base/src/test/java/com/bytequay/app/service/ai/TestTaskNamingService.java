@@ -75,7 +75,7 @@ class TestTaskNamingService
     {
         agent.answering(RESULT);
         String request = "Develop the following GitHub issue\n" + "Boilerplate ".repeat(200)
-                + "\nIssue #31178: TABLESAMPLE emits duplicate tables. Please fix duplicate table samples.\n\t\"quoted\"";
+                + "\nIssue #4012: Sampling emits duplicate rows. Please fix duplicate table samples.\n\t\"quoted\"";
         assertThat(service.generate(AgentLaneId.CODEX_CLI, DEFAULTS, request))
                 .contains(new TaskNames("Fix duplicate table samples", "fix-duplicate-table-samples"));
 
