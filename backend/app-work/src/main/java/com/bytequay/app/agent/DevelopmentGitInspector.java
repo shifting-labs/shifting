@@ -47,6 +47,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 
+import static com.bytequay.app.utils.PullRequestRefUtil.parseRef;
 import static com.bytequay.core.domain.Checks.checkSha;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
@@ -420,7 +421,7 @@ public class DevelopmentGitInspector
         return assignments.findByTaskId(worktree.taskId().toString()).map(assignment -> {
             checkState(assignment.workspaceId().equals(worktree.workspaceId())
                     && assignment.repo().equalsIgnoreCase(workspace(worktree).monitoredRepository().fullName()), "Assigned pull request workspace changed");
-            return PullRequestRef.parse(assignment.repo() + "#" + assignment.number()).orElseThrow();
+            return parseRef(assignment.repo(), assignment.number());
         });
     }
 
