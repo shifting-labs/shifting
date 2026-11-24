@@ -183,6 +183,9 @@ public final class DefaultAgentTurnService
     /** Refuses a key another kind of input already used. The desktop matches this text to clear a draft it already sent. */
     static final String ALREADY_SENT = "This message was already sent";
 
+    /** The development marker message that says delivery ended well; answering for the user and continuing both wait for it. */
+    private static final String DEVELOPMENT_SETTLED = "Development automation settled";
+
     /** How long a passed readiness check spares the next Send on that task from launching the provider CLI again. */
     private static final Duration READINESS_REUSE = Duration.ofMinutes(10);
 
@@ -323,23 +326,14 @@ public final class DefaultAgentTurnService
             DevelopmentQuestion question = asked.developmentResult().filter(DevelopmentResultReport::asks).flatMap(DevelopmentResultReport::question)
                     .orElseThrow(() -> new IllegalArgumentException("The turn asked no question"));
             checkArgument(question.options().contains(answer), "The answer is not one of the question's options");
-            AgentTask task = taskStore.require(taskId);
-            if (task.version() != expectedTaskVersion || runtimeRegistry.developmentStopped(taskId)
-                    || task.developmentDeliveryPending() || task.archivedAt().isPresent()) {
-                throw new AgentConflictException("The task changed or its delivery is held");
-            }
+            AgentTask task = requireUnheldTask(taskId, expectedTaskVersion);
             checkArgument(task.interactive() && task.ownsWorktree() && developmentTurnEligible(task, asked), "Only requested development work is answered for the user");
             List<AgentTurn> history = turnStore.list(taskId);
             if (asked.state() != TurnState.COMPLETED || asked.cancellationRequestedAt().isPresent() || history.isEmpty() || !history.getLast().id().equals(askedTurnId)
-                    || queueStore.listQueued(taskId).stream().anyMatch(input -> !input.state().historical())) {
+                    || queueHead(taskId).isPresent()) {
                 throw new AgentConflictException("Newer work superseded this question");
             }
-            boolean settled = logStore.findLatest(taskId, event -> event.payload() instanceof AgentEventPayload.Lifecycle lifecycle
-                            && lifecycle.phase() == AgentEventPayload.LifecyclePhase.DEVELOPMENT_AUTOMATION_UPDATED, 10_000)
-                    .filter(event -> ((AgentEventPayload.Lifecycle) event.payload()).message().equals("Development automation settled")).isPresent();
-            if (!settled) {
-                throw new AgentConflictException("Development delivery did not settle successfully");
-            }
+            requireDevelopmentSettled(taskId);
             task = requireStartableTaskWithoutReadiness(taskId);
             AgentTurnSettings settings = asked.settings().orElseThrow();
             task = requireReady(task, settings);
@@ -372,24 +366,15 @@ public final class DefaultAgentTurnService
             if (repeated.isPresent()) {
                 return repeated.orElseThrow();
             }
-            AgentTask task = taskStore.require(taskId);
-            if (task.version() != expectedTaskVersion || runtimeRegistry.developmentStopped(taskId)
-                    || task.developmentDeliveryPending() || task.archivedAt().isPresent()) {
-                throw new AgentConflictException("The task changed or its delivery is held");
-            }
+            AgentTask task = requireUnheldTask(taskId, expectedTaskVersion);
             checkArgument(task.interactive() && task.ownsWorktree() && developmentTurnEligible(task, source), "Only requested development work can continue");
             List<AgentTurn> history = turnStore.list(taskId);
             if (history.isEmpty() || !history.getLast().id().equals(observedTurnId)
-                    || queueStore.listQueued(taskId).stream().anyMatch(input -> !input.state().historical())) {
+                    || queueHead(taskId).isPresent()) {
                 throw new AgentConflictException("Newer work superseded this result");
             }
             requireContinuationReady(taskId, source.id());
-            boolean settled = logStore.findLatest(taskId, event -> event.payload() instanceof AgentEventPayload.Lifecycle lifecycle
-                            && lifecycle.phase() == AgentEventPayload.LifecyclePhase.DEVELOPMENT_AUTOMATION_UPDATED, 10_000)
-                    .filter(event -> ((AgentEventPayload.Lifecycle) event.payload()).message().equals("Development automation settled")).isPresent();
-            if (!settled) {
-                throw new AgentConflictException("Development delivery did not settle successfully");
-            }
+            requireDevelopmentSettled(taskId);
             task = requireStartableTaskWithoutReadiness(taskId);
             AgentTurnSettings settings = source.settings().orElseThrow();
             task = requireReady(task, settings);
@@ -429,7 +414,7 @@ public final class DefaultAgentTurnService
         synchronized (runtimeRegistry.taskLock(taskId)) {
             runtimeRegistry.requireStoppedSession(taskId);
             AgentTask task = requireStartableTaskWithoutReadiness(taskId);
-            if (queueStore.listQueued(taskId).stream().anyMatch(input -> !input.state().historical())) {
+            if (queueHead(taskId).isPresent()) {
                 throw new AgentConflictException("Remove or resume the queued question");
             }
             Instant now = Instant.now(clock);
@@ -471,7 +456,7 @@ public final class DefaultAgentTurnService
             runtimeRegistry.requireStoppedSession(taskId);
             // As for Send, a verified branch repair may advance the version while this lock excludes other writers.
             AgentTask task = requireStartableTaskWithoutReadiness(taskId);
-            if (queueStore.listQueued(taskId).stream().anyMatch(input -> !input.state().historical())) {
+            if (queueHead(taskId).isPresent()) {
                 throw new AgentConflictException("Remove queued input before updating the review worktree");
             }
             Instant now = Instant.now(clock);
@@ -592,7 +577,7 @@ public final class DefaultAgentTurnService
         synchronized (runtimeRegistry.taskLock(taskId)) {
             requireDevelopmentOwner(taskId, sourceTurnId);
             AgentTask task = requireStartableTaskWithoutReadiness(taskId, Optional.of(sourceTurnId));
-            updateDevelopmentMarker(task, false, "Development automation settled");
+            updateDevelopmentMarker(task, false, DEVELOPMENT_SETTLED);
             runtimeRegistry.releaseDevelopmentOwner(taskId, sourceTurnId);
         }
         drainPending(outboxStore, eventService, taskId);
@@ -1369,6 +1354,27 @@ public final class DefaultAgentTurnService
         AgentTask task = taskStore.require(taskId);
         if (task.interactive() && task.worktreeMutationClaim().isEmpty() && !task.developmentContinuationUnfinished()) {
             stopChildren.accept(taskId);
+        }
+    }
+
+    /** The task at the version its caller saw, with nothing stopping or holding its development delivery. */
+    private AgentTask requireUnheldTask(TaskId taskId, long expectedTaskVersion)
+    {
+        AgentTask task = taskStore.require(taskId);
+        if (task.version() != expectedTaskVersion || runtimeRegistry.developmentStopped(taskId)
+                || task.developmentDeliveryPending() || task.archivedAt().isPresent()) {
+            throw new AgentConflictException("The task changed or its delivery is held");
+        }
+        return task;
+    }
+
+    private void requireDevelopmentSettled(TaskId taskId)
+    {
+        boolean settled = logStore.findLatest(taskId, event -> event.payload() instanceof AgentEventPayload.Lifecycle lifecycle
+                        && lifecycle.phase() == AgentEventPayload.LifecyclePhase.DEVELOPMENT_AUTOMATION_UPDATED, 10_000)
+                .filter(event -> ((AgentEventPayload.Lifecycle) event.payload()).message().equals(DEVELOPMENT_SETTLED)).isPresent();
+        if (!settled) {
+            throw new AgentConflictException("Development delivery did not settle successfully");
         }
     }
 
