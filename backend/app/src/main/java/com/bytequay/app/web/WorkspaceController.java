@@ -22,12 +22,12 @@ import com.bytequay.app.service.settings.AgentModelType;
 import com.bytequay.app.service.settings.ModelSettingsService;
 import com.bytequay.app.workspace.OldWorkspaceFolder;
 import com.bytequay.app.workspace.OldWorkspaceFolderService;
+import com.bytequay.app.workspace.RelatedWorkspaceAvailability;
 import com.bytequay.app.workspace.WatchRepositoryCommand;
 import com.bytequay.app.workspace.WatchRepositoryPreview;
 import com.bytequay.app.workspace.WorkspaceCommitsSettingsService;
 import com.bytequay.app.workspace.WorkspaceCommitsTarget;
 import com.bytequay.app.workspace.WorkspaceDeletionService;
-import com.bytequay.app.workspace.WorkspaceException;
 import com.bytequay.app.workspace.WorkspaceIssueService;
 import com.bytequay.app.workspace.WorkspaceMetadataService;
 import com.bytequay.app.workspace.WorkspaceRelationships;
@@ -58,7 +58,6 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.request.WebRequest;
 
-import java.nio.file.Files;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -86,6 +85,7 @@ public class WorkspaceController
     private final WorkspaceCommitsSettingsService commitsSettings;
     private final IssueDevelopmentService issueDevelopment;
     private final WorkspaceRelationships relationships;
+    private final RelatedWorkspaceAvailability availability;
     private final WriteVersion writes;
 
     public WorkspaceController(
@@ -100,6 +100,7 @@ public class WorkspaceController
             WorkspaceCommitsSettingsService commitsSettings,
             IssueDevelopmentService issueDevelopment,
             WorkspaceRelationships relationships,
+            RelatedWorkspaceAvailability availability,
             WriteVersion writes)
     {
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
@@ -113,6 +114,7 @@ public class WorkspaceController
         this.commitsSettings = requireNonNull(commitsSettings, "commitsSettings is null");
         this.issueDevelopment = requireNonNull(issueDevelopment, "issueDevelopment is null");
         this.relationships = requireNonNull(relationships, "relationships is null");
+        this.availability = requireNonNull(availability, "availability is null");
         this.writes = requireNonNull(writes, "writes is null");
     }
 
@@ -313,27 +315,16 @@ public class WorkspaceController
         return new RelationshipsResponse(
                 relationships.list(workspaceId).stream()
                         .map(link -> new RelationshipResponse(link.workspaceId(), link.kind(), link.guidance(), link.backportByDefault(),
-                                unavailable(workspaceId, link.workspaceId())))
+                                availability.unavailableReason(workspaceId, link.workspaceId()).orElse(null)))
                         .collect(toImmutableList()),
                 relationships.related(workspaceId).stream()
                         .map(related -> new RelatedResponse(related.workspaceId(), related.position(),
-                                Optional.ofNullable(remotes.get(related.workspaceId())).map(RemoteSource::name).orElse(null), unavailable(workspaceId, related.workspaceId())))
+                                Optional.ofNullable(remotes.get(related.workspaceId())).map(RemoteSource::name).orElse(null),
+                                availability.unavailableReason(workspaceId, related.workspaceId()).orElse(null)))
                         .collect(toImmutableList()),
                 relationships.line(workspaceId).stream()
                         .map(node -> new LineNodeResponse(node.workspaceId(), node.parentWorkspaceId().orElse(null)))
                         .collect(toImmutableList()));
-    }
-
-    private String unavailable(String workspaceId, String relatedId)
-    {
-        try {
-            relationships.requireRelated(workspaceId, relatedId);
-            var local = workspaces.requireLocalRepository(relatedId);
-            return Files.exists(local.repository().resolve(".git")) ? null : "Managed checkout missing at " + local.repository();
-        }
-        catch (IllegalArgumentException | WorkspaceException failure) {
-            return failure.getMessage();
-        }
     }
 
     public record RelationshipsResponse(List<RelationshipResponse> links, List<RelatedResponse> related, List<LineNodeResponse> line) {}

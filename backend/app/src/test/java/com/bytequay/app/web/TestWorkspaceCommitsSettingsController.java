@@ -21,6 +21,7 @@ import com.bytequay.app.service.settings.AgentModelSetting;
 import com.bytequay.app.service.settings.AgentModelType;
 import com.bytequay.app.service.settings.ModelSettingsService;
 import com.bytequay.app.workspace.OldWorkspaceFolderService;
+import com.bytequay.app.workspace.RelatedWorkspaceAvailability;
 import com.bytequay.app.workspace.WorkspaceCommitsSettingsService;
 import com.bytequay.app.workspace.WorkspaceCommitsTarget;
 import com.bytequay.app.workspace.WorkspaceDeletionService;
@@ -74,7 +75,7 @@ class TestWorkspaceCommitsSettingsController
         WorkspaceController controller = new WorkspaceController(workspaces, deletion, mock(OldWorkspaceFolderService.class), mock(PullRequestService.class), refresh,
                 mock(WorkspaceMetadataService.class), mock(WorkspaceIssueService.class),
                 models, settings, mock(IssueDevelopmentService.class),
-                mock(WorkspaceRelationships.class), new WriteVersion());
+                mock(WorkspaceRelationships.class), mock(RelatedWorkspaceAvailability.class), new WriteVersion());
         var mvc = standaloneSetup(controller).build();
 
         mvc.perform(get("/api/workspaces/workspace/settings"))
@@ -119,7 +120,8 @@ class TestWorkspaceCommitsSettingsController
         var controller = new WorkspaceController(workspaces, mock(WorkspaceDeletionService.class), mock(OldWorkspaceFolderService.class), mock(PullRequestService.class),
                 mock(PullRequestRefreshService.class), mock(WorkspaceMetadataService.class), mock(WorkspaceIssueService.class),
                 mock(ModelSettingsService.class),
-                mock(WorkspaceCommitsSettingsService.class), mock(IssueDevelopmentService.class), relationships, new WriteVersion());
+                mock(WorkspaceCommitsSettingsService.class), mock(IssueDevelopmentService.class), relationships,
+                new RelatedWorkspaceAvailability(relationships, workspaces), new WriteVersion());
         var mvc = standaloneSetup(controller).build();
         mvc.perform(get("/api/workspaces/repository/relationships"))
                 .andExpect(status().isOk())

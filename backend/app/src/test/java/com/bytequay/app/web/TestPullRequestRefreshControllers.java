@@ -22,6 +22,7 @@ import com.bytequay.app.service.pr.PullRequestRoute;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.service.settings.ModelSettingsService;
 import com.bytequay.app.workspace.OldWorkspaceFolderService;
+import com.bytequay.app.workspace.RelatedWorkspaceAvailability;
 import com.bytequay.app.workspace.WorkspaceCommitsSettingsService;
 import com.bytequay.app.workspace.WorkspaceDeletionService;
 import com.bytequay.app.workspace.WorkspaceIssueService;
@@ -582,7 +583,7 @@ class TestPullRequestRefreshControllers
                 issues,
                 mock(ModelSettingsService.class),
                 mock(WorkspaceCommitsSettingsService.class), mock(IssueDevelopmentService.class),
-                mock(WorkspaceRelationships.class), new WriteVersion());
+                mock(WorkspaceRelationships.class), mock(RelatedWorkspaceAvailability.class), new WriteVersion());
 
         standaloneSetup(controller).build().perform(post("/api/workspaces/workspace-id/issues/9/close"))
                 .andExpect(status().isNoContent());
@@ -600,7 +601,7 @@ class TestPullRequestRefreshControllers
                 workspaces, deletion, mock(OldWorkspaceFolderService.class), pullRequests(), mock(PullRequestRefreshService.class),
                 mock(WorkspaceMetadataService.class), mock(WorkspaceIssueService.class),
                 mock(ModelSettingsService.class), mock(WorkspaceCommitsSettingsService.class), mock(IssueDevelopmentService.class),
-                mock(WorkspaceRelationships.class), new WriteVersion());
+                mock(WorkspaceRelationships.class), mock(RelatedWorkspaceAvailability.class), new WriteVersion());
         var mvc = standaloneSetup(controller).build();
 
         mvc.perform(delete("/api/workspaces/workspace-id"))
@@ -630,7 +631,7 @@ class TestPullRequestRefreshControllers
                 workspaces, deletion, mock(OldWorkspaceFolderService.class), pullRequests(), refresh,
                 mock(WorkspaceMetadataService.class), mock(WorkspaceIssueService.class),
                 mock(ModelSettingsService.class), mock(WorkspaceCommitsSettingsService.class), mock(IssueDevelopmentService.class),
-                mock(WorkspaceRelationships.class), new WriteVersion());
+                mock(WorkspaceRelationships.class), mock(RelatedWorkspaceAvailability.class), new WriteVersion());
         var mvc = standaloneSetup(controller).build();
 
         mvc.perform(get("/api/workspaces/retired"))
@@ -665,7 +666,7 @@ class TestPullRequestRefreshControllers
                 mock(WorkspaceIssueService.class),
                 mock(ModelSettingsService.class),
                 mock(WorkspaceCommitsSettingsService.class), mock(IssueDevelopmentService.class),
-                mock(WorkspaceRelationships.class), new WriteVersion());
+                mock(WorkspaceRelationships.class), mock(RelatedWorkspaceAvailability.class), new WriteVersion());
 
         controller.syncPullRequests("workspace-id");
 
