@@ -20,6 +20,7 @@ import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.app.workspace.WorkspaceRelationships;
 import com.bytequay.app.workspace.WorkspaceRemoteSourceService;
 import com.bytequay.app.workspace.WorkspaceRemoteSourceService.WorkspaceRemote;
+import com.bytequay.app.workspace.WorkspaceRepositoryService;
 import com.bytequay.core.cherrypick.CherryPickConflictException;
 import com.bytequay.core.domain.CommitEnrichment;
 import com.bytequay.core.domain.CommitEnrichmentSnapshot;
@@ -108,7 +109,8 @@ class TestCherryPickPreviewService
         when(remoteSources.list("workspace-id")).thenReturn(ImmutableList.of(
                 new WorkspaceRemote("origin", upstream.toString()),
                 new WorkspaceRemote("fork", fork.toString())));
-        service = new CherryPickPreviewService(GIT, new CherryPickConflictScout(GIT), enrichment, credentials, remoteSources, hosting, clock, relationships);
+        service = new CherryPickPreviewService(GIT, new CherryPickConflictScout(GIT), enrichment, credentials, remoteSources, hosting, clock, relationships,
+                mock(WorkspaceRepositoryService.class), mock(MergedPullRequestResolver.class));
     }
 
     @Test
@@ -276,7 +278,8 @@ class TestCherryPickPreviewService
         when(remoteSources.list("workspace-id")).thenReturn(ImmutableList.of(
                 new WorkspaceRemote("origin", upstream.toString()),
                 new WorkspaceRemote("fork", target.toString())));
-        service = new CherryPickPreviewService(boundedGit, new CherryPickConflictScout(boundedGit), enrichment, credentials, remoteSources, hosting, clock, relationships);
+        service = new CherryPickPreviewService(boundedGit, new CherryPickConflictScout(boundedGit), enrichment, credentials, remoteSources, hosting, clock, relationships,
+                mock(WorkspaceRepositoryService.class), mock(MergedPullRequestResolver.class));
 
         CherryPickPreview preview = service.preview(command(base, "main"));
 

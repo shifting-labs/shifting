@@ -16,41 +16,29 @@ package com.bytequay.app.web.cherrypick;
 import com.bytequay.app.agent.runtime.AgentProperties;
 import com.bytequay.app.agent.runtime.AgentServingGate;
 import com.bytequay.app.cherrypick.CherryPickPreviewService;
-import com.bytequay.app.cherrypick.MergedPullRequestResolver;
-import com.bytequay.app.cherrypick.PreviewCherryPickRangeCommand;
 import com.bytequay.app.web.GlobalExceptionHandler;
 import com.bytequay.app.web.agent.AgentController;
 import com.bytequay.app.web.agent.AgentRequestFilter;
-import com.bytequay.app.workspace.WorkspaceRepositoryContext;
-import com.bytequay.app.workspace.WorkspaceRepositoryService;
+import com.bytequay.app.workspace.WorkspaceException;
 import com.bytequay.core.cherrypick.CherryPickConflictException;
-import com.bytequay.core.cherrypick.MergedPullRequestRange;
 import com.bytequay.core.domain.PullRequestRef;
-import com.bytequay.core.domain.RemoteSource;
-import com.bytequay.core.domain.RepoRef;
-import com.bytequay.core.domain.Workspace.Topology;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.nio.file.Path;
 import java.time.Duration;
-import java.time.Instant;
-import java.util.OptionalLong;
+import java.util.Optional;
 
 import static com.bytequay.app.agent.runtime.AgentServingGates.readyAgentServingGate;
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -64,30 +52,17 @@ class TestCherryPickPreviewHttpApi
             "sourceBaseRef":"477","sourceTipRef":"478","targetRemote":"injected","targetBranch":"master"}
             """;
 
-    private static final String INJECTED_SOURCE_BODY = """
-            {"sourceRemote":"injected","sourceBaseRef":"477","sourceTipRef":"478","targetBranch":"master"}
-            """;
-
     private static final String EXTRA_SOURCE_BODY = """
             {"sourceRemote":"oss","sourceBaseRef":"477","sourceTipRef":"478","targetBranch":"master"}
             """;
 
-    private static final String ORIGIN_SOURCE_BODY = """
-            {"sourceRemote":"origin","sourceBaseRef":"477","sourceTipRef":"478","targetBranch":"master"}
-            """;
-
-    private WorkspaceRepositoryService workspaces;
     private CherryPickPreviewService previewService;
-    private MergedPullRequestResolver mergedPullRequests;
     private MockMvc mvc;
 
     @BeforeEach
     void setUp()
     {
-        workspaces = mock(WorkspaceRepositoryService.class);
-        when(workspaces.requireReadyRepository("workspace-id")).thenReturn(context("workspace-id", Path.of("/managed/workspace-id/repository"), Topology.FORK, "upstream"));
         previewService = mock(CherryPickPreviewService.class);
-        mergedPullRequests = mock(MergedPullRequestResolver.class);
         AgentProperties properties = new AgentProperties(
                 Path.of("/tmp/agent-runtime"),
                 Duration.ofMinutes(30),
@@ -97,7 +72,7 @@ class TestCherryPickPreviewHttpApi
                 "claude",
                 Path.of("/tmp/agent-claude-home"));
         AgentServingGate servingGate = readyAgentServingGate();
-        mvc = standaloneSetup(new CherryPickPreviewController(workspaces, previewService, mergedPullRequests))
+        mvc = standaloneSetup(new CherryPickPreviewController(previewService))
                 .addFilters(new AgentRequestFilter(properties, new ObjectMapper().findAndRegisterModules(), servingGate))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
@@ -117,7 +92,7 @@ class TestCherryPickPreviewHttpApi
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(BODY))
                 .andExpect(status().isForbidden());
-        verify(previewService, never()).preview(any());
+        verifyNoInteractions(previewService);
     }
 
     @Test
@@ -125,7 +100,7 @@ class TestCherryPickPreviewHttpApi
             throws Exception
     {
         doThrow(new IllegalArgumentException("Source range contains no commits"))
-                .when(previewService).preview(any());
+                .when(previewService).preview(any(), any(), any(), any(), any());
         mvc.perform(post("/api/workspaces/workspace-id/cherry-pick/preview")
                         .header(AgentController.SESSION_HEADER, SESSION)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -134,7 +109,7 @@ class TestCherryPickPreviewHttpApi
                 .andExpect(jsonPath("$.message").value("Source range contains no commits"));
 
         doThrow(new CherryPickConflictException("Local target branch fork-master has diverged"))
-                .when(previewService).preview(any());
+                .when(previewService).preview(any(), any(), any(), any(), any());
         mvc.perform(post("/api/workspaces/workspace-id/cherry-pick/preview")
                         .header(AgentController.SESSION_HEADER, SESSION)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -144,120 +119,49 @@ class TestCherryPickPreviewHttpApi
     }
 
     @Test
-    void derivesLinkedRoutingAndRejectsCherryPickWithoutAnUpstream()
+    void mapsAnInvalidSourceRemoteToUnprocessableEntity()
             throws Exception
     {
-        when(workspaces.requireReadyRepository("direct-id")).thenReturn(context("direct-id", Path.of("/managed/direct-id/repository"), Topology.DIRECT, "origin"));
+        doThrow(WorkspaceException.invalidRemoteSource("Choose a source other than this workspace's origin."))
+                .when(previewService).preview(any(), any(), any(), any(), any());
+        mvc.perform(post("/api/workspaces/direct-id/cherry-pick/preview")
+                        .header(AgentController.SESSION_HEADER, SESSION)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(EXTRA_SOURCE_BODY))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("WORKSPACE_REMOTE_SOURCE_INVALID"))
+                .andExpect(jsonPath("$.message").value("Choose a source other than this workspace's origin."));
+    }
+
+    @Test
+    void passesOnlyTheRequestedSourceAndRangeToThePreview()
+            throws Exception
+    {
         doThrow(new IllegalArgumentException("stop after capture"))
-                .when(previewService).preview(any());
+                .when(previewService).preview(any(), any(), any(), any(), any());
 
         mvc.perform(post("/api/workspaces/workspace-id/cherry-pick/preview")
                         .header(AgentController.SESSION_HEADER, SESSION)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(BODY))
                 .andExpect(status().isBadRequest());
-        mvc.perform(post("/api/workspaces/direct-id/cherry-pick/preview")
-                        .header(AgentController.SESSION_HEADER, SESSION)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(BODY))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.code").value("WORKSPACE_REMOTE_SOURCE_INVALID"));
-
-        ArgumentCaptor<PreviewCherryPickRangeCommand> commands = ArgumentCaptor.forClass(PreviewCherryPickRangeCommand.class);
-        verify(previewService).preview(commands.capture());
-        assertThat(commands.getValue()).satisfies(command -> {
-            assertThat(command.repository()).isEqualTo(Path.of("/managed/workspace-id/repository"));
-            assertThat(command.workspaceId()).isEqualTo("workspace-id");
-            assertThat(command.sourceRepositoryId()).hasValue(202);
-            assertThat(command.sourceRemote()).isEqualTo("upstream");
-            assertThat(command.targetRemote()).isEqualTo("upstream");
-        });
-    }
-
-    @Test
-    void rejectsAnUnconfiguredSourceRemoteAndAcceptsAConfiguredOne()
-            throws Exception
-    {
-        when(workspaces.requireReadyRepository("direct-id")).thenReturn(context(
-                "direct-id",
-                Path.of("/managed/direct-id/repository"),
-                Topology.DIRECT,
-                "origin",
-                new RemoteSource("direct-id", "oss", "https://example.com/oss.git")));
-        doThrow(new IllegalArgumentException("stop after capture"))
-                .when(previewService).preview(any());
-
-        mvc.perform(post("/api/workspaces/direct-id/cherry-pick/preview")
-                        .header(AgentController.SESSION_HEADER, SESSION)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(INJECTED_SOURCE_BODY))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.code").value("WORKSPACE_REMOTE_SOURCE_INVALID"));
-        mvc.perform(post("/api/workspaces/direct-id/cherry-pick/preview")
-                        .header(AgentController.SESSION_HEADER, SESSION)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(ORIGIN_SOURCE_BODY))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.message").value("Choose a source other than this workspace's origin."));
-        verify(previewService, never()).preview(any());
-
         mvc.perform(post("/api/workspaces/direct-id/cherry-pick/preview")
                         .header(AgentController.SESSION_HEADER, SESSION)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(EXTRA_SOURCE_BODY))
                 .andExpect(status().isBadRequest());
 
-        ArgumentCaptor<PreviewCherryPickRangeCommand> commands = ArgumentCaptor.forClass(PreviewCherryPickRangeCommand.class);
-        verify(previewService).preview(commands.capture());
-        assertThat(commands.getValue()).satisfies(command -> {
-            assertThat(command.sourceRemote()).isEqualTo("oss");
-            assertThat(command.sourceRepositoryId()).isEmpty();
-            assertThat(command.targetRemote()).isEqualTo("origin");
-        });
+        verify(previewService).preview("workspace-id", Optional.empty(), "477", "478", "master");
+        verify(previewService).preview("direct-id", Optional.of("oss"), "477", "478", "master");
     }
 
     @Test
-    void keepsTheLinkedUpstreamWhilePreviewingTheRequestedReleaseBranch()
+    void previewsAMergedPullRequestOnlyWhenTheRequestNamesOne()
             throws Exception
     {
-        doThrow(new IllegalArgumentException("stop after capture"))
-                .when(previewService).preview(any());
-
-        mvc.perform(post("/api/workspaces/workspace-id/cherry-pick/preview")
-                        .header(AgentController.SESSION_HEADER, SESSION)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"sourceBaseRef":"477","sourceTipRef":"478","targetRemote":"origin","targetBranch":"release/478"}
-                                """))
-                .andExpect(status().isBadRequest());
-
-        ArgumentCaptor<PreviewCherryPickRangeCommand> commands = ArgumentCaptor.forClass(PreviewCherryPickRangeCommand.class);
-        verify(previewService).preview(commands.capture());
-        assertThat(commands.getValue()).satisfies(command -> {
-            assertThat(command.targetRemote()).isEqualTo("upstream");
-            assertThat(command.targetBranch()).isEqualTo("release/478");
-            assertThat(command.remoteTrackingRef()).isEqualTo("upstream/release/478");
-        });
-    }
-
-    @Test
-    void previewsExactlyTheLandedCommitsOfAMergedPullRequestFromARepoLineSource()
-            throws Exception
-    {
-        when(workspaces.requireReadyRepository("direct-id")).thenReturn(context(
-                "direct-id",
-                Path.of("/managed/direct-id/repository"),
-                Topology.DIRECT,
-                "origin",
-                new RemoteSource("direct-id", "backport-303", "https://github.com/owner/repository.git")
-                        .withRepositoryIdentity(303, RepoRef.of("owner", "repository"))));
-        String base = "a".repeat(40);
-        String merge = "b".repeat(40);
         PullRequestRef pullRequest = PullRequestRef.of("owner", "repository", 28411);
-        var range = new MergedPullRequestRange(pullRequest, 303, "master", Instant.EPOCH, merge, ImmutableList.of(merge), base, ImmutableList.of(merge));
-        when(mergedPullRequests.resolve("direct-id", "backport-303", pullRequest)).thenReturn(range);
         doThrow(new IllegalArgumentException("stop after capture"))
-                .when(previewService).preview(any(), eq(range));
+                .when(previewService).previewPullRequest("direct-id", Optional.of("backport-303"), pullRequest, "release/1");
 
         mvc.perform(post("/api/workspaces/direct-id/cherry-pick/preview-pull-request")
                         .header(AgentController.SESSION_HEADER, SESSION)
@@ -267,24 +171,6 @@ class TestCherryPickPreviewHttpApi
                                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("stop after capture"));
-
-        ArgumentCaptor<PreviewCherryPickRangeCommand> commands = ArgumentCaptor.forClass(PreviewCherryPickRangeCommand.class);
-        verify(previewService).preview(commands.capture(), eq(range));
-        assertThat(commands.getValue()).satisfies(command -> {
-            assertThat(command.sourceRemote()).isEqualTo("backport-303");
-            assertThat(command.sourceRepositoryId()).hasValue(303);
-            assertThat(command.sourceBaseRef()).isEqualTo(base);
-            assertThat(command.sourceTipRef()).isEqualTo(merge);
-            assertThat(command.targetBranch()).isEqualTo("release/1");
-        });
-
-        mvc.perform(post("/api/workspaces/direct-id/cherry-pick/preview-pull-request")
-                        .header(AgentController.SESSION_HEADER, SESSION)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"sourceRemote":"origin","owner":"owner","repo":"repository","number":28411,"targetBranch":"release/1"}
-                                """))
-                .andExpect(status().isUnprocessableEntity());
         mvc.perform(post("/api/workspaces/direct-id/cherry-pick/preview-pull-request")
                         .header(AgentController.SESSION_HEADER, SESSION)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -292,47 +178,8 @@ class TestCherryPickPreviewHttpApi
                                 {"sourceRemote":"backport-303","owner":"owner","repo":"repository","number":0,"targetBranch":"release/1"}
                                 """))
                 .andExpect(status().isBadRequest());
-    }
 
-    @Test
-    void passesAnIdentifiedCustomRemoteRepositoryToThePreview()
-            throws Exception
-    {
-        when(workspaces.requireReadyRepository("direct-id")).thenReturn(context(
-                "direct-id",
-                Path.of("/managed/direct-id/repository"),
-                Topology.DIRECT,
-                "origin",
-                new RemoteSource("direct-id", "oss", "https://github.com/owner/repository.git")
-                        .withRepositoryIdentity(303, RepoRef.of("owner", "repository"))));
-        doThrow(new IllegalArgumentException("stop after capture"))
-                .when(previewService).preview(any());
-
-        mvc.perform(post("/api/workspaces/direct-id/cherry-pick/preview")
-                        .header(AgentController.SESSION_HEADER, SESSION)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(EXTRA_SOURCE_BODY))
-                .andExpect(status().isBadRequest());
-
-        ArgumentCaptor<PreviewCherryPickRangeCommand> commands = ArgumentCaptor.forClass(PreviewCherryPickRangeCommand.class);
-        verify(previewService).preview(commands.capture());
-        assertThat(commands.getValue().sourceRepositoryId()).hasValue(303);
-    }
-
-    private static WorkspaceRepositoryContext context(String workspaceId, Path repository, Topology topology, String sourceRemote, RemoteSource... extraRemotes)
-    {
-        RepoRef selected = RepoRef.of("contributor", "project");
-        RepoRef monitored = topology == Topology.FORK ? RepoRef.of("upstream", "project") : selected;
-        return new WorkspaceRepositoryContext(
-                workspaceId,
-                repository,
-                101,
-                selected,
-                topology == Topology.FORK ? OptionalLong.of(202) : OptionalLong.empty(),
-                monitored,
-                sourceRemote,
-                "origin",
-                "main",
-                ImmutableList.copyOf(extraRemotes));
+        verify(previewService).previewPullRequest("direct-id", Optional.of("backport-303"), pullRequest, "release/1");
+        verifyNoMoreInteractions(previewService);
     }
 }

@@ -156,7 +156,7 @@ class TestCherryPickExecutionService
                 new WorkspaceRemote("origin", "https://github.com/owner/repository.git"),
                 new WorkspaceRemote("downstream", "https://github.com/downstream/repository.git")));
         previews = new CherryPickPreviewService(GIT, new CherryPickConflictScout(GIT), mock(CommitHistoryStore.class), credentials, remoteSources,
-                mock(WorkspaceHostingService.class), CLOCK, relationships);
+                mock(WorkspaceHostingService.class), CLOCK, relationships, mock(WorkspaceRepositoryService.class), mock(MergedPullRequestResolver.class));
         agent = new ScriptedCherryPickAgent(new TestWorktreeService(clone, worktreeParent));
         AgentCapabilities capabilities = new AgentCapabilities(false, false, false, ImmutableSet.of(AgentPermissionPolicy.CHERRY_PICK), ImmutableSet.of());
         lanes = mock(LaneAgents.class);

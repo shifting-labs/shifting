@@ -600,7 +600,7 @@ class TestMergedPullRequestResolver
     private CherryPickPreviewService previews()
     {
         return new CherryPickPreviewService(GIT, new CherryPickConflictScout(GIT), mock(CommitHistoryStore.class),
-                credentials, remotes, hosting, Clock.systemUTC(), mock(WorkspaceRelationships.class));
+                credentials, remotes, hosting, Clock.systemUTC(), mock(WorkspaceRelationships.class), workspaces, resolver);
     }
 
     private PreviewCherryPickRangeCommand command(String base, String tip)

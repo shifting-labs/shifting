@@ -17,14 +17,18 @@ import com.bytequay.app.cherrypick.CherryPickCommitPreview.TargetMatch;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.git.command.GitCommandRunner.Result;
 import com.bytequay.app.service.credentials.CredentialService;
+import com.bytequay.app.workspace.WorkspaceException;
 import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.app.workspace.WorkspaceRelationships;
 import com.bytequay.app.workspace.WorkspaceRemoteSourceService;
 import com.bytequay.app.workspace.WorkspaceRemoteSourceService.WorkspaceRemote;
+import com.bytequay.app.workspace.WorkspaceRepositoryContext;
+import com.bytequay.app.workspace.WorkspaceRepositoryService;
 import com.bytequay.core.cherrypick.CherryPickConflictException;
 import com.bytequay.core.cherrypick.CherryPickExecution;
 import com.bytequay.core.cherrypick.MergedPullRequestRange;
 import com.bytequay.core.domain.CommitEnrichment;
+import com.bytequay.core.domain.PullRequestRef;
 import com.bytequay.core.domain.RepoRef;
 import com.bytequay.core.hosting.HostingRepository;
 import com.bytequay.core.hosting.PullRequestAssociation;
@@ -87,6 +91,8 @@ public class CherryPickPreviewService
     private final WorkspaceHostingService hosting;
     private final Clock clock;
     private final WorkspaceRelationships relationships;
+    private final WorkspaceRepositoryService workspaces;
+    private final MergedPullRequestResolver mergedPullRequests;
     private final Cache<String, CherryPickPreview> cache;
 
     public CherryPickPreviewService(
@@ -97,7 +103,9 @@ public class CherryPickPreviewService
             WorkspaceRemoteSourceService remoteSources,
             WorkspaceHostingService hosting,
             Clock clock,
-            WorkspaceRelationships relationships)
+            WorkspaceRelationships relationships,
+            WorkspaceRepositoryService workspaces,
+            MergedPullRequestResolver mergedPullRequests)
     {
         this.git = requireNonNull(git, "git is null");
         this.conflictScout = requireNonNull(conflictScout, "conflictScout is null");
@@ -107,6 +115,8 @@ public class CherryPickPreviewService
         this.hosting = requireNonNull(hosting, "hosting is null");
         this.clock = requireNonNull(clock, "clock is null");
         this.relationships = requireNonNull(relationships, "relationships is null");
+        this.workspaces = requireNonNull(workspaces, "workspaces is null");
+        this.mergedPullRequests = requireNonNull(mergedPullRequests, "mergedPullRequests is null");
         // One time source drives both the stored expiry and the cache's own, so
         // a preview cannot read as live in one and expired in the other.
         this.cache = CacheBuilder.newBuilder()
@@ -121,6 +131,61 @@ public class CherryPickPreviewService
                     }
                 })
                 .build();
+    }
+
+    /**
+     * Previews a source range from one of the workspace's sources onto its development base.
+     *
+     * @param requestedRemote a configured remote other than origin; absent or blank uses the linked upstream
+     */
+    public CherryPickPreview preview(String workspaceId, Optional<String> requestedRemote, String sourceBaseRef, String sourceTipRef, String targetBranch)
+    {
+        WorkspaceRepositoryContext context = workspaces.requireReadyRepository(workspaceId);
+        String sourceRemote = sourceRemote(context, requestedRemote);
+        return preview(new PreviewCherryPickRangeCommand(
+                context.repository(),
+                workspaceId,
+                context.sourceRepositoryId(sourceRemote),
+                sourceRemote,
+                sourceBaseRef,
+                sourceTipRef,
+                // The target branch tracks the workspace's development base:
+                // the linked upstream when one exists, otherwise origin.
+                context.sourceRemote(),
+                targetBranch));
+    }
+
+    /** Proves the pull request's landed commits in the source remote, then previews exactly those. */
+    public CherryPickPreview previewPullRequest(String workspaceId, Optional<String> requestedRemote, PullRequestRef pullRequest, String targetBranch)
+    {
+        WorkspaceRepositoryContext context = workspaces.requireReadyRepository(workspaceId);
+        String sourceRemote = sourceRemote(context, requestedRemote);
+        MergedPullRequestRange range = mergedPullRequests.resolve(workspaceId, sourceRemote, pullRequest);
+        return preview(new PreviewCherryPickRangeCommand(
+                context.repository(),
+                workspaceId,
+                context.sourceRepositoryId(sourceRemote),
+                sourceRemote,
+                range.sourceBaseSha(),
+                range.mergeSha(),
+                context.sourceRemote(),
+                targetBranch), range);
+    }
+
+    private static String sourceRemote(WorkspaceRepositoryContext context, Optional<String> requested)
+    {
+        Optional<String> explicit = requested.filter(value -> !value.isBlank());
+        if (explicit.isEmpty() && context.sourceRemote().equals(context.targetRemote())) {
+            throw WorkspaceException.invalidRemoteSource("Link an upstream repository in Related workspaces before starting a cherry-pick.");
+        }
+        String sourceRemote = explicit.orElse(context.sourceRemote());
+        if (!context.knownRemote(sourceRemote)) {
+            throw WorkspaceException.invalidRemoteSource("That repository is not a source for this workspace yet. Sync, then try again.");
+        }
+        if (sourceRemote.equals(context.targetRemote())) {
+            throw WorkspaceException.invalidRemoteSource("Choose a source other than this workspace's origin.");
+        }
+        return sourceRemote;
     }
 
     /**
