@@ -19,6 +19,7 @@ import com.bytequay.app.companion.CompanionRequestContract.AssistantMessage;
 import com.bytequay.app.companion.CompanionRequestContract.PullRequestTarget;
 import com.bytequay.app.companion.CompanionRequestContract.Request;
 import com.bytequay.core.domain.AssistantReceipt.Operation;
+import com.bytequay.core.domain.CompanionRequest;
 import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
 
@@ -86,7 +87,7 @@ class TestCompanionAssistantGuard
                 .isInstanceOf(AssistantActionGuard.Refused.class);
         guard.refused(MESSAGE_PREFIX + ID, "action");
         guard.finished(MESSAGE_PREFIX + ID);
-        test.ledger.settle(ID, com.bytequay.core.domain.CompanionRequest.State.COMPLETED, "Message accepted", Optional.empty());
+        test.ledger.settle(ID, CompanionRequest.State.COMPLETED, "Message accepted", Optional.empty());
         assertThat(test.rows.get(ID).protectedOutcome()).isFalse();
         assertThat(test.rows.get(ID).actions()).containsEntry(CompanionRequestLedger.actionHash("action"), "refused");
     }

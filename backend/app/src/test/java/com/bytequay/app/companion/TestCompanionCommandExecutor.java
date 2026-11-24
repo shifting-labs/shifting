@@ -23,7 +23,9 @@ import com.bytequay.agent.core.AgentTurnService;
 import com.bytequay.agent.core.AgentTurnSettings;
 import com.bytequay.agent.core.ApprovalId;
 import com.bytequay.agent.core.ApprovalRequest;
+import com.bytequay.agent.core.AutomationLevel;
 import com.bytequay.agent.core.BlobRef;
+import com.bytequay.agent.core.DevelopmentAutomation;
 import com.bytequay.agent.core.QueuedAgentInput;
 import com.bytequay.agent.core.QueuedInputId;
 import com.bytequay.agent.core.RepositoryIdentity;
@@ -619,8 +621,8 @@ class TestCompanionCommandExecutor
             assertThat(call.<String>getArgument(5)).isEqualTo("companion:" + ID);
             assertThat(call.<TaskId>getArgument(4)).isEqualTo(new TaskId(UUID.nameUUIDFromBytes(("companion:" + ID).getBytes(StandardCharsets.UTF_8))));
             call.<Consumer<Runnable>>getArgument(6).accept(call.getArgument(7));
-            return Optional.of(new ItemTaskStarter.Started(task(), true, "Development model", new com.bytequay.agent.core.DevelopmentAutomation(
-                    false, com.bytequay.agent.core.AutomationLevel.COMMIT, Optional.empty())));
+            return Optional.of(new ItemTaskStarter.Started(task(), true, "Development model", new DevelopmentAutomation(
+                    false, AutomationLevel.COMMIT, Optional.empty())));
         }).when(starts).startWorkItem(any(), any(), anyString(), anyLong(), any(), anyString(), any(), any());
         assertThat(executor(test).execute(request, test.rows.get(ID)).result().workspaceId()).contains("workspace");
         assertThat(test.service.accept(CompanionRequestsFixture.signed(request)).requestId()).isEqualTo(ID);

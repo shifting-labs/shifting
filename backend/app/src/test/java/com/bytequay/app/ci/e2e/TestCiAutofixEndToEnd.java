@@ -823,7 +823,7 @@ class TestCiAutofixEndToEnd
         assertThat(response.required("finishReason").textValue()).isEqualTo("CANCELLED");
         assertThat(cancelled.finishReason()).contains(CiAutofixRun.FinishReason.CANCELLED);
         assertThat(agent.cancellations()).hasSize(1);
-        assertThat(turns.get(com.bytequay.agent.core.TurnId.valueOf(turnId)).state().name())
+        assertThat(turns.get(TurnId.valueOf(turnId)).state().name())
                 .isEqualTo("CANCELLED");
         int inspections = ci.inspectCalls().size();
         harness.tick();

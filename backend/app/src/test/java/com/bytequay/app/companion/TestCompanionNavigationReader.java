@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Instant;
 import java.util.Optional;
 
 import static com.bytequay.app.companion.CompanionRequestContract.MESSAGE_PREFIX;
@@ -123,7 +124,7 @@ class TestCompanionNavigationReader
 
     private static AssistantItem pullReceipt()
     {
-        return AssistantItem.receipt(ID, java.time.Instant.ofEpochMilli(NOW), "Opened pull request",
+        return AssistantItem.receipt(ID, Instant.ofEpochMilli(NOW), "Opened pull request",
                 AssistantReceipt.done(AssistantReceipt.Operation.OPEN, Optional.of(AgendaTarget.pull(5, "example/project", 4, Optional.of("workspace")))), MESSAGE_PREFIX + ID);
     }
 

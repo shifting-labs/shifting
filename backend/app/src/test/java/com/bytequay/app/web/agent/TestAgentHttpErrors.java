@@ -211,10 +211,10 @@ class TestAgentHttpErrors
         when(lanes.status(eq(claude), any())).thenReturn(new AgentProviderStatus(
                 claude,
                 AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED,
-                java.util.Optional.of("2.1.259"),
+                Optional.of("2.1.259"),
                 "Claude sign-in required",
                 AgentCapabilities.none(),
-                java.util.Optional.of("claude auth login")));
+                Optional.of("claude auth login")));
 
         mvc.perform(post("/agent/tasks")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -291,7 +291,7 @@ class TestAgentHttpErrors
         when(turnService.start(any())).thenThrow(new AgentConflictException("active turn"));
         when(taskService.get(TaskId.valueOf(taskId))).thenReturn(created(
                 TaskId.valueOf(taskId),
-                java.util.Optional.of("workspace-1"),
+                Optional.of("workspace-1"),
                 true,
                 "Active task",
                 AgentLaneId.CODEX_CLI,

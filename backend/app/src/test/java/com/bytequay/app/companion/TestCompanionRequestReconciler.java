@@ -28,6 +28,9 @@ import com.bytequay.app.companion.CompanionRequestContract.StartReview;
 import com.bytequay.app.companion.CompanionRequestContract.StartTask;
 import com.bytequay.core.domain.AssistantItem;
 import com.bytequay.core.domain.CompanionRequest;
+import com.bytequay.core.domain.GoalItemKind;
+import com.bytequay.core.domain.WorkItem;
+import com.bytequay.core.domain.WorkItemLink;
 import com.bytequay.core.store.AssistantDelivery;
 import com.bytequay.core.store.AssistantStore;
 import com.bytequay.core.store.WorkItemStore;
@@ -80,9 +83,9 @@ class TestCompanionRequestReconciler
         when(turn.taskId()).thenReturn(id);
         when(turns.findByIdempotencyKey(id, key)).thenReturn(Optional.of(turn));
         assertThat(reconciler.check(ID).state()).isEqualTo(CompanionRequest.State.UNCERTAIN);
-        var link = TestCompanionWorkItemReader.link(com.bytequay.core.domain.GoalItemKind.TASK, id.toString(),
-                com.bytequay.core.domain.WorkItemLink.taskIdentity(id.toString()));
-        when(workItems.find("work")).thenReturn(Optional.of(TestCompanionWorkItemReader.item(com.bytequay.core.domain.WorkItem.State.WORKING, "Criteria",
+        var link = TestCompanionWorkItemReader.link(GoalItemKind.TASK, id.toString(),
+                WorkItemLink.taskIdentity(id.toString()));
+        when(workItems.find("work")).thenReturn(Optional.of(TestCompanionWorkItemReader.item(WorkItem.State.WORKING, "Criteria",
                 ImmutableList.of(link), ImmutableList.of(), ImmutableList.of())));
         assertThat(reconciler.check(ID).state()).isEqualTo(CompanionRequest.State.COMPLETED);
         assertThat(reconciler.check(ID).result().orElseThrow().id()).isEqualTo(id.toString());

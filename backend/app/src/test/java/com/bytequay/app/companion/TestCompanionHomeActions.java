@@ -63,6 +63,7 @@ import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockMakers;
+import org.mockito.Mockito;
 
 import java.nio.file.Path;
 import java.time.Clock;
@@ -139,7 +140,7 @@ class TestCompanionHomeActions
         assertThat(authorized).hasValue(1);
 
         run(CARD, "answer", Optional.of("Keep 3, as plugin/cache does"), false);
-        verify(decisions, org.mockito.Mockito.times(2)).resolve(command.capture());
+        verify(decisions, Mockito.times(2)).resolve(command.capture());
         assertThat(command.getValue().answers()).containsExactlyEntriesOf(ImmutableMap.of("Which retry limit?", "Keep 3, as plugin/cache does"));
         assertThatThrownBy(() -> run(CARD, "answer", Optional.empty(), false)).hasMessage("Write an answer first");
         assertThatThrownBy(() -> run(CARD, "allowForTask", Optional.of("words"), false)).hasMessage("That option takes no words");
