@@ -18,7 +18,7 @@ import com.bytequay.agent.core.AgentTaskTitleService;
 import com.bytequay.agent.core.TaskNames;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.app.service.settings.AgentSkillService;
-import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -88,15 +88,15 @@ public final class TaskNamingService
         try {
             String prompt = INSTRUCTIONS + MAPPER.writeValueAsString(context);
             String answer = helper.answer(laneId, defaults.model(), defaults.effort(), prompt, skills.instructions(), FAILURE);
-            JsonNode names = MAPPER.readTree(answer);
-            if (names == null || !names.isObject() || !names.path("title").isTextual() || !names.path("branch").isTextual()) {
-                return Optional.empty();
-            }
-            return Optional.of(new TaskNames(names.path("title").textValue(), names.path("branch").textValue()));
+            Optional<Names> names = Optional.ofNullable(MAPPER.readValue(answer, Names.class)).filter(read -> read.title() != null && read.branch() != null);
+            return names.map(read -> new TaskNames(read.title(), read.branch()));
         }
         catch (IOException | RuntimeException failure) {
             log.debug("Task naming failed", failure);
             return Optional.empty();
         }
     }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record Names(String title, String branch) {}
 }

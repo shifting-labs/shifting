@@ -15,7 +15,9 @@ package com.bytequay.app.agent.runtime;
 
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentProviderStatus;
-import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
@@ -36,11 +38,11 @@ import java.net.http.HttpResponse;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.StringJoiner;
 import java.util.function.Supplier;
-import java.util.stream.StreamSupport;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
@@ -125,12 +127,13 @@ final class DeepSeekAgent
             if (response.statusCode() != 200) {
                 return status(local, AgentProviderStatus.Readiness.TEMPORARILY_UNAVAILABLE, "DeepSeek model check failed (HTTP " + response.statusCode() + "). Try again later.");
             }
-            JsonNode data = mapper.readTree(response.body()).path("data");
-            if (!data.isArray()) {
+            Optional<List<ListedModel>> data = Optional.ofNullable(mapper.readValue(response.body(), ModelList.class)).map(ModelList::data);
+            if (data.isEmpty()) {
                 return status(local, AgentProviderStatus.Readiness.TEMPORARILY_UNAVAILABLE, "DeepSeek returned an unreadable model list. Try again later.");
             }
-            Set<String> listed = StreamSupport.stream(data.spliterator(), false)
-                    .map(entry -> entry.path("id").asText(""))
+            Set<String> listed = data.orElseThrow().stream()
+                    .filter(Objects::nonNull)
+                    .map(ListedModel::id)
                     .filter(SUPPORTED_MODELS::contains)
                     .collect(toImmutableSet());
             if (listed.isEmpty()) {
@@ -140,6 +143,9 @@ final class DeepSeekAgent
                 return status(local, AgentProviderStatus.Readiness.UNSUPPORTED, "This DeepSeek key does not list the selected model " + model.orElseThrow() + ".");
             }
             return status(local, AgentProviderStatus.Readiness.READY, "DeepSeek API key and model are available");
+        }
+        catch (JsonProcessingException failure) {
+            return status(local, AgentProviderStatus.Readiness.TEMPORARILY_UNAVAILABLE, "DeepSeek returned an unreadable model list. Try again later.");
         }
         catch (IOException failure) {
             return status(local, AgentProviderStatus.Readiness.TEMPORARILY_UNAVAILABLE, "Cannot reach DeepSeek to check the API key. Try again later.");
@@ -177,19 +183,17 @@ final class DeepSeekAgent
                 return unavailable("DeepSeek rejected this API key. Replace it in Models settings.");
             }
             checkArgument(response.statusCode() == 200, "Balance request failed");
-            JsonNode body = mapper.readTree(response.body());
-            JsonNode balances = body.path("balance_infos");
-            checkArgument(body.path("is_available").isBoolean() && balances.isArray() && !balances.isEmpty(), "Invalid balance response");
+            Balances body = mapper.readValue(response.body(), Balances.class);
+            checkArgument(body != null && body.available() != null && body.balances() != null && !body.balances().isEmpty(), "Invalid balance response");
             StringJoiner amounts = new StringJoiner(", ");
-            for (JsonNode balance : balances) {
-                String currency = balance.path("currency").asText();
-                checkArgument(currency.equals("USD") || currency.equals("CNY"), "Invalid balance currency");
-                String total = balance.path("total_balance").asText();
-                checkArgument(total.matches("-?\\d{1,16}(\\.\\d{1,16})?"), "Invalid balance amount");
-                amounts.add(currency + " " + new BigDecimal(total).toPlainString());
+            for (Balance balance : body.balances()) {
+                checkArgument(balance != null && ("USD".equals(balance.currency()) || "CNY".equals(balance.currency())), "Invalid balance currency");
+                String total = balance.total();
+                checkArgument(total != null && total.matches("-?\\d{1,16}(\\.\\d{1,16})?"), "Invalid balance amount");
+                amounts.add(balance.currency() + " " + new BigDecimal(total).toPlainString());
             }
             String message = "Available balance: " + amounts + "."
-                    + (body.path("is_available").booleanValue() ? "" : " Insufficient balance for API calls. Top up your DeepSeek account.");
+                    + (body.available() ? "" : " Insufficient balance for API calls. Top up your DeepSeek account.");
             return unavailable(message);
         }
         catch (IOException | RuntimeException failure) {
@@ -235,4 +239,16 @@ final class DeepSeekAgent
     {
         codex.close();
     }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record ModelList(List<ListedModel> data) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record ListedModel(String id) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record Balances(@JsonProperty("is_available") Boolean available, @JsonProperty("balance_infos") List<Balance> balances) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record Balance(String currency, @JsonProperty("total_balance") String total) {}
 }
