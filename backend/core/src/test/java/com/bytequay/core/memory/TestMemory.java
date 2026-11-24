@@ -34,7 +34,7 @@ class TestMemory
     void matchesPrefixesFilesGlobsAndTheDirectoriesAboveThem()
     {
         Memory memory = memory("Rule", ImmutableList.of("plugin/storage/", "core/spi/pom.xml", "**/Test*.java"));
-        assertThat(memory.match("plugin/storage/src/DeltaLakeWriter.java")).isEqualTo(OptionalInt.of(15));
+        assertThat(memory.match("plugin/storage/src/TableWriter.java")).isEqualTo(OptionalInt.of(15));
         assertThat(memory.match("plugin/storage")).isEqualTo(OptionalInt.of(15));
         assertThat(memory.match("plugin/")).isEqualTo(OptionalInt.of(15));
         assertThat(memory.match("core/spi/pom.xml")).isEqualTo(OptionalInt.of(16));
@@ -92,8 +92,8 @@ class TestMemory
         assertThatThrownBy(() -> new Memory.Previous("", "Rule", ImmutableList.of())).hasMessageContaining("1 to 80 characters");
 
         assertThat(Memory.titleFrom("  Close\ton failure\n overwrites a checkpoint ")).isEqualTo("Close on failure overwrites a checkpoint");
-        assertThat(Memory.titleFrom("When changing streaming Delta Lake checkpoint writes, publish only after the read/write phase succeeds"))
-                .isEqualTo("When changing streaming Delta Lake checkpoint writes, publish only after the…");
+        assertThat(Memory.titleFrom("When changing streaming table store checkpoint writes, publish only after the read/write phase succeeds"))
+                .isEqualTo("When changing streaming table store checkpoint writes, publish only after the…");
         assertThat(Memory.titleFrom("Specification at example.com/" + "x".repeat(100))).hasSize(Memory.MAX_TITLE).endsWith("x…");
     }
 
