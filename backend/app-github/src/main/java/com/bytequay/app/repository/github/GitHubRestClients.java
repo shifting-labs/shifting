@@ -28,7 +28,7 @@ public class GitHubRestClients
     private static final String GITHUB_API_BASE_URL = "https://api.github.com";
     private static final String GITHUB_ACCEPT = "application/vnd.github+json";
     private static final String GITHUB_API_VERSION = "2022-11-28";
-    private static final String USER_AGENT = "bytequay -app";
+    private static final String USER_AGENT = "bytequay-app";
 
     private static final String GITHUB_GRAPHQL_API_URL = "https://api.github.com/graphql";
 
@@ -74,12 +74,7 @@ public class GitHubRestClients
     @Bean
     public RestClient gitHubGraphQLRestClient(GitHubRateLimitInterceptor rateLimit)
     {
-        // GitHub's GraphQL endpoint takes a single POST with
-        // { query, variables }. We use it for review-thread resolution
-        // state (REST doesn't expose it) and the resolve / unresolve
-        // mutations. Same Accept + User-Agent contract as the REST
-        // client; auth is per-request because the PAT differs per
-        // call site.
+        // GraphQL takes one POST of { query, variables }; authorization is per request because the token differs by call site.
         return RestClient.builder()
                 .baseUrl(GITHUB_GRAPHQL_API_URL)
                 .defaultHeader("Accept", "application/json")
@@ -96,7 +91,6 @@ public class GitHubRestClients
         // instead of SimpleClientHttpRequestFactory because the latter is
         // backed by HttpURLConnection, whose setRequestMethod rejects PATCH —
         // breaking GitHub PR edits (PATCH /repos/{o}/{r}/pulls/{n}).
-        //
         HttpClient client = HttpClient.newBuilder()
                 // HTTP/2 puts every request on one connection and keeps it after a timeout, so a connection
                 // the network silently dropped stalled all GitHub calls for minutes. HTTP/1.1 closes it on timeout.
