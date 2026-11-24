@@ -96,6 +96,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
@@ -134,6 +135,9 @@ public class AgentReviewService
     private static final Logger log = LoggerFactory.getLogger(AgentReviewService.class);
     // The states the pull-request store keeps for one the provider no longer shows as open.
     private static final Set<String> ENDED_PULL_REQUEST_STATES = ImmutableSet.of("merged", "closed");
+    /** Every table a listed projection reads apart from pull request rows; a new read in {@code projection} needs its table here. */
+    public static final List<String> LIST_TABLES = ImmutableList.of("agent_review", "agent_review_run", "agent_review_finding", "agent_review_message",
+            "agent_task", "agent_turn", "agent_approval", "agent_queued_input", "pr_review_draft");
 
     private final ReviewWorktreeSync worktreeSync;
 
@@ -279,7 +283,25 @@ public class AgentReviewService
     /** Lists open and closed workspace reviews without inspecting working copies or refreshing the provider. Replays are left out; newest updates come first. */
     public List<AgentReviewProjection> list(String workspaceId)
     {
-        return store.listReviews(workspaceId).stream().filter(review -> review.replay().isEmpty()).map(review -> projection(review, false)).collect(toImmutableList());
+        return listed(workspaceId).map(review -> projection(review, false)).collect(toImmutableList());
+    }
+
+    /**
+     * What {@link #list} shows of each review's pull request, with {@link #LIST_TABLES} versioning the rest: syncs write pull request
+     * rows every few seconds, and the list shows only their title, state, draft flag and link.
+     */
+    public int listedPullRequests(String workspaceId)
+    {
+        List<Integer> shown = listed(workspaceId)
+                .flatMap(review -> review.number().stream().mapToObj(number -> pullRequests.findWorkspaceStored(workspaceId, review.repo(), number)).flatMap(Optional::stream))
+                .map(pullRequest -> Objects.hash(pullRequest.number(), pullRequest.title(), pullRequest.state(), pullRequest.draft(), pullRequest.htmlUrl()))
+                .collect(toImmutableList());
+        return Objects.hash(pullRequests.findWorkspaceHostingRepositoryId(workspaceId), shown);
+    }
+
+    private Stream<AgentReview> listed(String workspaceId)
+    {
+        return store.listReviews(workspaceId).stream().filter(review -> review.replay().isEmpty());
     }
 
     /**

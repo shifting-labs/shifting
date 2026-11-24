@@ -118,7 +118,7 @@ public class ReviewController
         checkText(workspaceId, "workspaceId");
         // Home and Tasks poll this every five seconds, and each review carries its runs' evidence.
         // ponytail: a driver's nested-agent support, probed in memory, reaches a held copy only with the next write.
-        if (request.checkNotModified(writes.current())) {
+        if (request.checkNotModified(writes.current(AgentReviewService.LIST_TABLES) + "-" + reviews.listedPullRequests(workspaceId))) {
             return null;
         }
         return reviews.list(workspaceId).stream().map(ReviewHttpModels::review).collect(toImmutableList());

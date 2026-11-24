@@ -77,6 +77,7 @@ final class ReviewHttpModels
                 projection.pendingApprovals(),
                 projection.byteQuayTurnIds(),
                 projection.draft().map(ReviewHttpModels::draft),
+                // AgentReviewService.listedPullRequests versions these fields for the list.
                 projection.pullRequest().map(pullRequest -> new PullRequestResponse(pullRequest.title(), pullRequest.state(), pullRequest.draft(), pullRequest.htmlUrl())),
                 projection.worktreeSync(),
                 review.replay());

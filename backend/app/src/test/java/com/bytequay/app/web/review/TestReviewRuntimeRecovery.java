@@ -101,6 +101,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -129,9 +130,10 @@ class TestReviewRuntimeRecovery
     private final MemoryService memories = mock(MemoryService.class);
     private final ReviewPublicationService publications = mock(ReviewPublicationService.class);
     private final PullRequestService pullRequests = mock(PullRequestService.class);
+    private final WriteVersion writes = new WriteVersion();
     private final ReviewController controller = new ReviewController(
             reviews, publications, pullRequests, turns, mock(AgentEventService.class), mock(AgentApprovalService.class), recovery, new AgentStreamRegistry(),
-            memories, new WriteVersion());
+            memories, writes);
 
     @Test
     void startPassesAnOptionalReviewConfigurationWithoutChangingTheDefaultRequest()
@@ -245,15 +247,20 @@ class TestReviewRuntimeRecovery
                 .andExpect(jsonPath("$[0].messages[0].queuedInputId").value("queue-1"))
                 .andExpect(jsonPath("$[0].messages[0].messageEventId").value("event-1"))
                 .andReturn().getResponse().getHeader("ETag");
-        // Nothing was written since, so the poll's copy is current.
+        // A pull request sync writes no table the list reads and leaves the fields it shows alone, so the poll's copy is current.
+        writes.written("pull_requests");
         mvc.perform(get("/api/agent-review").param("workspaceId", "workspace-1").header("If-None-Match", etag))
                 .andExpect(status().isNotModified());
         verify(reviews).list("workspace-1");
+        writes.written("agent_review_run");
+        mvc.perform(get("/api/agent-review").param("workspaceId", "workspace-1").header("If-None-Match", etag))
+                .andExpect(status().isOk());
         mvc.perform(get("/api/agent-review").param("workspaceId", "workspace-1").param("repo", "owner/repo").param("number", "7"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(REVIEW_ID));
 
-        verify(reviews).list("workspace-1");
+        verify(reviews, times(2)).list("workspace-1");
+        verify(reviews, times(3)).listedPullRequests("workspace-1");
         verify(reviews).find("workspace-1", "owner/repo", 7);
         verifyNoMoreInteractions(reviews);
         verifyNoInteractions(turns, supervisor, taskStore, turnStore, launchStore);

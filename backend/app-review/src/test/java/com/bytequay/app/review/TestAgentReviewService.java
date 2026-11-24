@@ -2959,6 +2959,28 @@ class TestAgentReviewService
     }
 
     @Test
+    void listedPullRequestsMoveOnlyWithTheFieldsTheListShows()
+    {
+        fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty());
+        when(fixture.pullRequests.findWorkspaceStored(WORKSPACE, REPO, NUMBER)).thenReturn(Optional.of(storedPullRequest("Fix the reader", "open", NOW)));
+        int listed = fixture.service.listedPullRequests(WORKSPACE);
+
+        when(fixture.pullRequests.findWorkspaceStored(WORKSPACE, REPO, NUMBER)).thenReturn(Optional.of(storedPullRequest("Fix the reader", "open", NOW.plusSeconds(60))));
+        assertThat(fixture.service.listedPullRequests(WORKSPACE)).isEqualTo(listed);
+
+        when(fixture.pullRequests.findWorkspaceStored(WORKSPACE, REPO, NUMBER)).thenReturn(Optional.of(storedPullRequest("Fix the reader", "merged", NOW)));
+        assertThat(fixture.service.listedPullRequests(WORKSPACE)).isNotEqualTo(listed);
+    }
+
+    private static PullRequest storedPullRequest(String title, String state, Instant updatedAt)
+    {
+        return new PullRequest(
+                12L, REPO, NUMBER, title, "alice", "url", NOW, updatedAt, PullRequest.Origin.AUTHORED,
+                ImmutableList.of(), null, false, null, null, null, ImmutableList.of(), null,
+                0, 0, 0, state, null, null, null, null, null, null, null, null, null, null);
+    }
+
+    @Test
     void projectionShowsTheSavedDraftWithoutRequiringHostingAuthentication()
     {
         ReviewDraft saved = ReviewDraft.empty("saved-draft", REPO, NUMBER, NOW).withReview("User notes", "COMMENT", NOW);
