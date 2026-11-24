@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.mcp;
 
+import com.bytequay.core.domain.McpServerConfig.Transport;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -55,7 +56,6 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 import static com.google.common.base.Preconditions.checkArgument;
-import static java.util.Locale.ROOT;
 
 @Component
 public class McpClientRuntime
@@ -76,13 +76,9 @@ public class McpClientRuntime
         this.mapper = mapper;
     }
 
-    public McpConnection connect(String transport, String target, List<String> args, Map<String, String> environment, Supplier<Optional<String>> bearerToken)
+    public McpConnection connect(Transport transport, String target, List<String> args, Map<String, String> environment, Supplier<Optional<String>> bearerToken)
     {
-        boolean local = switch (transport.toLowerCase(ROOT)) {
-            case "http" -> false;
-            case "stdio" -> true;
-            default -> throw new IllegalArgumentException("Unknown MCP transport");
-        };
+        boolean local = transport == Transport.STDIO;
         checkArgument(local || environment.isEmpty(), "Environment variables apply only to local commands");
         Optional<URI> uri = local ? Optional.empty() : Optional.of(McpOAuth.endpoint(URI.create(target)));
         // The SDK adds its defaults, such as PATH and HOME, to these variables.

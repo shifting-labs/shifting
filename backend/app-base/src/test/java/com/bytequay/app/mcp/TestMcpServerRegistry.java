@@ -74,7 +74,7 @@ class TestMcpServerRegistry
     {
         Workspace workspace = mock(Workspace.class, withSettings().mockMaker(MockMakers.INLINE));
         when(workspaces.findById("work")).thenReturn(Optional.of(workspace));
-        when(runtime.connect(anyString(), anyString(), anyList(), anyMap(), ArgumentMatchers.<Supplier<Optional<String>>>any())).thenReturn(connection);
+        when(runtime.connect(any(), anyString(), anyList(), anyMap(), ArgumentMatchers.<Supplier<Optional<String>>>any())).thenReturn(connection);
         when(connection.tools()).thenReturn(ImmutableList.of(new McpRemoteTool("search", "Search docs", "{\"type\":\"object\"}")));
         when(connection.call("search", "{}")).thenReturn("result");
         when(connection.isOpen()).thenAnswer(_ -> open.get());
@@ -95,7 +95,7 @@ class TestMcpServerRegistry
         verify(connection, timeout(3000)).tools();
         assertThat(registry.list(Optional.empty())).filteredOn(row -> row.id().equals("second"))
                 .singleElement().extracting(McpServerView::status).isEqualTo(DISCONNECTED);
-        verify(runtime).connect(anyString(), anyString(), anyList(), anyMap(), ArgumentMatchers.<Supplier<Optional<String>>>any());
+        verify(runtime).connect(any(), anyString(), anyList(), anyMap(), ArgumentMatchers.<Supplier<Optional<String>>>any());
     }
 
     @Test
@@ -162,7 +162,7 @@ class TestMcpServerRegistry
         when(store.list()).thenReturn(ImmutableList.of(new McpServerStore.Saved("docs", config, true, true)));
         when(store.credential("docs")).thenReturn(Optional.of("signed-in"));
         when(oauth.expire("signed-in")).thenReturn(Optional.of("expired"));
-        when(runtime.connect(anyString(), anyString(), anyList(), anyMap(), ArgumentMatchers.<Supplier<Optional<String>>>any()))
+        when(runtime.connect(any(), anyString(), anyList(), anyMap(), ArgumentMatchers.<Supplier<Optional<String>>>any()))
                 .thenThrow(new McpAuthenticationException("rejected")).thenReturn(connection);
         assertThat(registry.connect("docs").getFirst().status()).isEqualTo(CONNECTED);
         McpToolOffer tool = registry.tools("work", selected).getFirst();
@@ -190,7 +190,7 @@ class TestMcpServerRegistry
         assertThat(registry.save(Optional.of(id), edited, Optional.empty(), Optional.empty()).getFirst().hasEnvironment()).isTrue();
         verify(store).save(id, edited, false, Optional.of(saved));
         registry.connect(id);
-        verify(runtime).connect(anyString(), anyString(), anyList(), eq(ImmutableMap.of("DB_PASSWORD", "secret")), ArgumentMatchers.<Supplier<Optional<String>>>any());
+        verify(runtime).connect(any(), anyString(), anyList(), eq(ImmutableMap.of("DB_PASSWORD", "secret")), ArgumentMatchers.<Supplier<Optional<String>>>any());
     }
 
     @Test

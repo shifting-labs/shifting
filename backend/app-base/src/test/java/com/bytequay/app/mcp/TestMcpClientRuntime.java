@@ -14,6 +14,7 @@
 package com.bytequay.app.mcp;
 
 import com.bytequay.app.json.JsonContracts;
+import com.bytequay.core.domain.McpServerConfig.Transport;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -79,9 +80,9 @@ public class TestMcpClientRuntime
         try {
             String target = "http://127.0.0.1:" + server.getAddress().getPort() + "/mcp";
             var runtime = new McpClientRuntime(JSON);
-            assertThatThrownBy(() -> runtime.connect("http", target, ImmutableList.of(), ImmutableMap.of(), () -> Optional.of("wrong")))
+            assertThatThrownBy(() -> runtime.connect(Transport.HTTP, target, ImmutableList.of(), ImmutableMap.of(), () -> Optional.of("wrong")))
                     .isInstanceOf(McpAuthenticationException.class);
-            try (var connection = runtime.connect("http", target, ImmutableList.of(), ImmutableMap.of(), () -> Optional.of(token.get()))) {
+            try (var connection = runtime.connect(Transport.HTTP, target, ImmutableList.of(), ImmutableMap.of(), () -> Optional.of(token.get()))) {
                 assertThat(connection.tools()).extracting(McpRemoteTool::name).containsExactly("search");
                 token.set("rotated");
                 assertThat(connection.call("search", "{\"q\":\"checklist\"}")).contains("checklist");
@@ -99,7 +100,7 @@ public class TestMcpClientRuntime
     void startsAStdioServer()
     {
         var args = ImmutableList.of("-cp", System.getProperty("java.class.path"), TestMcpClientRuntime.class.getName());
-        try (var connection = new McpClientRuntime(JSON).connect("stdio", JAVA, args, ImmutableMap.of(), Optional::empty)) {
+        try (var connection = new McpClientRuntime(JSON).connect(Transport.STDIO, JAVA, args, ImmutableMap.of(), Optional::empty)) {
             assertThat(connection.tools()).extracting(McpRemoteTool::name).containsExactly("search");
             assertThat(connection.call("search", "{\"q\":\"handbook\"}")).contains("handbook");
         }
@@ -111,7 +112,7 @@ public class TestMcpClientRuntime
     void anExitedStdioServerClosesItsConnection(String protocol)
     {
         var args = ImmutableList.of("-cp", System.getProperty("java.class.path"), TestMcpClientRuntime.class.getName(), protocol);
-        try (var connection = new McpClientRuntime(JSON).connect("stdio", JAVA, args, ImmutableMap.of(), Optional::empty)) {
+        try (var connection = new McpClientRuntime(JSON).connect(Transport.STDIO, JAVA, args, ImmutableMap.of(), Optional::empty)) {
             assertThat(connection.isOpen()).isTrue();
             // The legacy client would otherwise wait out the two-minute call timeout.
             assertThatThrownBy(() -> connection.call("search", "{\"q\":\"exit\"}")).isInstanceOf(IllegalStateException.class);
@@ -127,7 +128,7 @@ public class TestMcpClientRuntime
         String inherited = System.getenv().keySet().stream().filter(name -> name.matches("\\w+") && !defaults.contains(name)).findFirst().orElse("MCP_TEST_UNSET");
         var args = ImmutableList.of("-cp", System.getProperty("java.class.path"), TestMcpClientRuntime.class.getName(), protocol);
         var environment = ImmutableMap.of("MCP_TEST_SECRET", "saved-value");
-        try (var connection = new McpClientRuntime(JSON).connect("stdio", JAVA, args, environment, Optional::empty)) {
+        try (var connection = new McpClientRuntime(JSON).connect(Transport.STDIO, JAVA, args, environment, Optional::empty)) {
             assertThat(connection.call("search", "{\"q\":\"env:" + inherited + "\"}")).contains("saved-value|null");
         }
     }

@@ -312,7 +312,7 @@ public class McpServerRegistry
             Optional<McpConnection> opened = Optional.empty();
             try {
                 McpServerConfig config = attempt.config;
-                McpConnection connection = runtime.connect(config.transport().name(), config.target(), config.args(), environment(attempt), () -> accessToken(attempt));
+                McpConnection connection = runtime.connect(config.transport(), config.target(), config.args(), environment(attempt), () -> accessToken(attempt));
                 opened = Optional.of(connection);
                 List<McpRemoteTool> tools = ImmutableList.copyOf(connection.tools());
                 synchronized (this) {
