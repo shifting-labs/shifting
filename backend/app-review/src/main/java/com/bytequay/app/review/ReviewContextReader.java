@@ -59,6 +59,7 @@ import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.hash.Hashing;
 import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
@@ -95,6 +96,7 @@ import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
 /** Context reads and evidence capture for an already authorized review-tool call. The caller owns the review lock. */
+@Component
 final class ReviewContextReader
 {
     /** Reads of today's GitHub data, which would show a replay of past code what happened after it. */

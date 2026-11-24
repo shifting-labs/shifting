@@ -237,9 +237,9 @@ class TestReviewTools
         });
         memoryStore = new InMemoryMemoryStore();
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
-        tools = new ReviewTools(store, pullRequests, selectedPullRequests, selectedPullRequestDiffs, selectedCommitPullRequests, historySources,
-                issues, events, workspaces, git, objectMapper, locks, assignments, sourceAssignments,
-                new MemoryService(memoryStore, new InMemoryAppSettingsStore(), objectMapper, clock), memoryStore, localRuns, clock);
+        ReviewContextReader context = new ReviewContextReader(store, pullRequests, selectedPullRequests, selectedPullRequestDiffs, selectedCommitPullRequests,
+                historySources, issues, events, workspaces, git, objectMapper, clock, locks, assignments, sourceAssignments);
+        tools = new ReviewTools(store, context, objectMapper, locks, assignments, new MemoryService(memoryStore, new InMemoryAppSettingsStore(), objectMapper, clock), memoryStore, localRuns, clock);
 
         when(workspaces.requireReadyRepository(WORKSPACE_ID)).thenReturn(workspaceRepository());
         when(git.run(repository, "show", HEAD_SHA + ":" + DIFF_PATH)).thenReturn(new GitCommandRunner.Result(0, "alpha\nbeta\ngamma\n", false));

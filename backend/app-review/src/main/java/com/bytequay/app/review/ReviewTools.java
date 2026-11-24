@@ -13,19 +13,10 @@
  */
 package com.bytequay.app.review;
 
-import com.bytequay.agent.core.AgentEventService;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.spi.ReviewBridge;
 import com.bytequay.agent.spi.ToolArguments;
-import com.bytequay.app.context.ContextHistoryReader;
-import com.bytequay.app.context.SelectedCommitPullRequestReader;
-import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.memory.MemoryService;
-import com.bytequay.app.service.pr.PullRequestService;
-import com.bytequay.app.service.pr.SelectedPullRequestDiffReader;
-import com.bytequay.app.service.pr.SelectedPullRequestReader;
-import com.bytequay.app.workspace.WorkspaceIssueService;
-import com.bytequay.app.workspace.WorkspaceRepositoryService;
 import com.bytequay.core.domain.DiffFile;
 import com.bytequay.core.memory.Memory;
 import com.bytequay.core.memory.MemoryStore;
@@ -55,7 +46,6 @@ import com.bytequay.core.review.ReviewTestCheck;
 import com.bytequay.core.review.ReviewThreadVerdict;
 import com.bytequay.core.review.ReviewValidation;
 import com.bytequay.core.review.ReviewVerification;
-import com.bytequay.core.store.PullRequestTaskStore;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -146,19 +136,10 @@ public class ReviewTools
 
     public ReviewTools(
             AgentReviewStore store,
-            PullRequestService pullRequests,
-            SelectedPullRequestReader selectedPullRequests,
-            SelectedPullRequestDiffReader selectedPullRequestDiffs,
-            SelectedCommitPullRequestReader selectedCommitPullRequests,
-            ContextHistoryReader historySources,
-            WorkspaceIssueService issues,
-            AgentEventService events,
-            WorkspaceRepositoryService workspaces,
-            GitCommandRunner git,
+            ReviewContextReader context,
             ObjectMapper objectMapper,
             ReviewLocks locks,
             ReviewToolAssignment assignments,
-            PullRequestTaskStore sourceAssignments,
             MemoryService memories,
             MemoryStore memoryStore,
             LocalRunStore localRuns,
@@ -172,8 +153,7 @@ public class ReviewTools
         this.clock = requireNonNull(clock, "clock is null");
         this.locks = requireNonNull(locks, "locks is null");
         this.assignments = requireNonNull(assignments, "assignments is null");
-        this.context = new ReviewContextReader(store, pullRequests, selectedPullRequests, selectedPullRequestDiffs, selectedCommitPullRequests, historySources,
-                issues, events, workspaces, git, objectMapper, clock, locks, assignments, sourceAssignments);
+        this.context = requireNonNull(context, "context is null");
     }
 
     /** The bridge for one review-owned task, or empty for any other task. */
