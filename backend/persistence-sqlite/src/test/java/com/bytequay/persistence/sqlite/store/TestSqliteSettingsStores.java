@@ -22,6 +22,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 import java.nio.file.Path;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -77,8 +78,8 @@ class TestSqliteSettingsStores
                 "ws-identity",
                 "oss",
                 "https://github.com/owner/repository.git",
-                java.util.Optional.of(166_515_022L),
-                java.util.Optional.of(RepoRef.of("owner", "repository")));
+                Optional.of(166_515_022L),
+                Optional.of(RepoRef.of("owner", "repository")));
 
         remoteSources.save(identified);
         assertThat(remoteSources.findByWorkspace("ws-identity")).containsExactly(identified);
@@ -87,8 +88,8 @@ class TestSqliteSettingsStores
                 "ws-identity",
                 "oss",
                 "https://github.com/apache/iceberg.git",
-                java.util.Optional.of(172_455_077L),
-                java.util.Optional.of(RepoRef.of("apache", "iceberg")));
+                Optional.of(172_455_077L),
+                Optional.of(RepoRef.of("apache", "iceberg")));
         remoteSources.save(updated);
         assertThat(remoteSources.findByWorkspace("ws-identity")).containsExactly(updated);
 

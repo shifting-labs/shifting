@@ -71,6 +71,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.net.URI;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -905,10 +906,10 @@ class TestSqliteReviewStores
 
     private static List<ReviewPerspectiveAssessment> perspectives()
     {
-        return java.util.Arrays.stream(ReviewPerspectiveAssessment.Perspective.values())
+        return Arrays.stream(ReviewPerspectiveAssessment.Perspective.values())
                 .map(perspective -> new ReviewPerspectiveAssessment(perspective, "Is the resource closed?", ImmutableList.of("Cleanup"), ImmutableList.of(REVIEW_TOOLS),
                         ImmutableList.of("ev-1"), ReviewPerspectiveAssessment.Status.CHECKED, "Read the cleanup path"))
-                .collect(com.google.common.collect.ImmutableList.toImmutableList());
+                .collect(ImmutableList.toImmutableList());
     }
 
     private static ReviewFinding newFinding(String id, String reviewId, String runId)

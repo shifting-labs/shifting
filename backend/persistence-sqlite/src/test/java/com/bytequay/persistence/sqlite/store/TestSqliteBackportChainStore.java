@@ -18,10 +18,12 @@ import com.bytequay.core.backport.BackportChain.Acceptance;
 import com.bytequay.core.backport.BackportChain.Hop;
 import com.bytequay.core.backport.BackportChain.Route;
 import com.bytequay.core.backport.BackportChain.State;
+import com.bytequay.core.cherrypick.CherryPickExecution;
 import com.bytequay.core.cherrypick.MergedPullRequestRange;
 import com.bytequay.core.domain.PullRequestRef;
 import com.bytequay.core.domain.RepoRef;
 import com.google.common.collect.ImmutableList;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -39,7 +41,7 @@ class TestSqliteBackportChainStore
     private SqliteBackportChainStore store;
 
     @Autowired
-    private jakarta.persistence.EntityManager entities;
+    private EntityManager entities;
 
     @Autowired
     private SqliteWorkspacePurge purge;
@@ -51,7 +53,7 @@ class TestSqliteBackportChainStore
         var source = new MergedPullRequestRange(PullRequestRef.of("test", "p4", 12), 4, "main", Instant.EPOCH,
                 "b".repeat(40), ImmutableList.of("c".repeat(40)), "a".repeat(40), ImmutableList.of("b".repeat(40)));
         var hop = chain.hops().getFirst().withSource(source)
-                .withPlan(new BackportChain.Plan("d".repeat(40), new com.bytequay.core.cherrypick.CherryPickExecution.PullRequestDraft("Backport", "Saved")))
+                .withPlan(new BackportChain.Plan("d".repeat(40), new CherryPickExecution.PullRequestDraft("Backport", "Saved")))
                 .withExecution(UUID.randomUUID().toString()).publishing();
         var saved = store.save(chain.withHop(0, hop, Instant.EPOCH).withState(State.STOPPING, Optional.of("Stop requested"), Instant.EPOCH));
         entities.clear();
