@@ -19,10 +19,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.AttributeConverter;
 
 /**
- * Base for the JPA attribute converters that persist a value as a JSON text
- * column. Every converter carried the same null/empty guards and try/catch
- * around {@link ObjectMapper}; subclasses now only declare the value type and
- * the human-readable label for error messages.
+ * Base for the JPA attribute converters that persist a value as a JSON text column: it holds the null and empty guards and
+ * the {@link ObjectMapper} error handling, so a subclass declares only the value type and the label its errors use.
  *
  * @param <T> the attribute type
  */

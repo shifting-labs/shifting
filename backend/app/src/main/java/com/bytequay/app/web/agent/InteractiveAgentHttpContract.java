@@ -52,14 +52,7 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
-/**
- * Workspace-safe HTTP shapes for the interactive task surface.
- *
- * <p>These records become the public route contract after the application can
- * resolve a workspace to a verified managed worktree. Keeping the replacement
- * shape separate until then avoids a half-migrated endpoint that still trusts
- * renderer paths.
- */
+/** Workspace-safe HTTP shapes for the interactive task surface: requests name a workspace, never a renderer path. */
 final class InteractiveAgentHttpContract
 {
     private InteractiveAgentHttpContract() {}

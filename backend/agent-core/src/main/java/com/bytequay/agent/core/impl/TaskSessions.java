@@ -61,8 +61,8 @@ import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.joining;
 
 /**
- * Task turns on the agent API. The turn service keeps planning a session as it always has, as an {@link AgentSessionContext}; this turns
- * that plan into the API's session options, opens and reuses the task's session, and starts its turns.
+ * Task turns on the agent API: this turns the turn service's {@link AgentSessionContext} plan into the API's session options,
+ * opens and reuses the task's session, and starts its turns.
  */
 public final class TaskSessions
 {
@@ -186,7 +186,7 @@ public final class TaskSessions
     }
 
     /**
-     * Starts a turn and waits, as a provider's own start did, until the provider has it.
+     * Starts a turn and waits until the provider has it.
      *
      * @throws AgentUnavailableException when the provider never had the turn
      * @throws AgentDeliveryUncertainException when it may or may not have

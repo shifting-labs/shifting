@@ -586,7 +586,7 @@ class AssistantActions
             if (off.isPresent()) {
                 return Optional.of(Result.refused(operation, off.orElseThrow(), Fix.SETTINGS));
             }
-            // Check 3, for every tool that acts on the user's words.
+            // Every action must rest on words the user actually wrote.
             Optional<String> unsaid = UserWords.unsaid(message.text(), request.words());
             if (unsaid.isPresent()) {
                 return Optional.of(Result.refused(operation, unsaid.orElseThrow()));

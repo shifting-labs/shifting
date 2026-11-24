@@ -130,12 +130,8 @@ final class GitHubDiscussionReader
     }
 
     List<PrTimelineEvent> fetchPrTimeline(String pat, PullRequestRef pr) {
-        // GitHub returns timeline events oldest-first, capped at per_page=100
-        // per request. Long-lived PRs blow past 100 events easily (force
-        // pushes + reviews + comments add up), and without pagination the
-        // newest activity gets silently dropped — see #27922 where replies
-        // continued weeks beyond the first page. Walk pages until we get a
-        // short page or hit the safety cap.
+        // GitHub returns timeline events oldest first, 100 a page. A long-lived pull request has more, and without paging its
+        // newest activity would be dropped, so walk pages until a short one or the safety cap.
         List<GitHubTimelineEvent> events = paginator
                 .paginate(pat, "/repos/{owner}/{repo}/issues/{number}/timeline",
                         new ParameterizedTypeReference<List<GitHubTimelineEvent>>() {}, pr.owner(), pr.repo(), pr.number());
