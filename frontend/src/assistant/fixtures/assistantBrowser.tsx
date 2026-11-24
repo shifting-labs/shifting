@@ -2107,7 +2107,6 @@ async function sendsAsyncFromHome(): Promise<void> {
   } as unknown as Bridge;
   try {
     window.localStorage.removeItem('bytequay.assistant.async');
-    window.localStorage.removeItem('bytequay.assistant.dismissedTasks');
     flushSync(() => fixture.root.render(<HomeComposer />));
     await settle();
     element<HTMLButtonElement>('.assistant-async', fixture.host, 'Home’s composer has the Async switch').click();
@@ -2120,7 +2119,7 @@ async function sendsAsyncFromHome(): Promise<void> {
     assert(requests.length === 1 && sent.quiet === true && sent.message === 'Summarize the review on #31377' && typeof sent.conversation === 'string',
       `With Async on, Send starts its own conversation without opening the Assistant: ${JSON.stringify(requests)}`);
     assert(input.placeholder === 'Describe work to run in the background…', `Async says what Send will do: ${input.placeholder}`);
-    // The Assistant's latest conversations: today's as chips under the composer, the ones still at work first; all of them in the history.
+    // The task at work shows as a pill under the composer; the Assistant's latest conversations fill the history.
     window.dispatchEvent(new CustomEvent(CONVERSATIONS_EVENT, { detail: [
       { id: 'c9', title: 'What needs my attention first?', updatedAt: at(100_000), running: false },
       { id: 'c41', title: '@contribute owner/repo Start #41: parallelize manifest reads', updatedAt: at(55_000), running: false },
@@ -2129,27 +2128,16 @@ async function sendsAsyncFromHome(): Promise<void> {
     ] }));
     await settle();
     await settle();
-    const chips = () => [...fixture.host.querySelectorAll<HTMLElement>('.task-chip')];
-    const titles = () => chips().map(chip => chip.querySelector('.task-chip__title')?.textContent);
-    assert(JSON.stringify(titles()) === '["Read manifests in parallel","What needs my attention first?"]',
-      `Today's work, the running task first and titled by its pull request, never its raw request: ${JSON.stringify(titles())}`);
-    const [working, answered] = chips();
-    assert(working.classList.contains('is-running') && working.querySelector('.assistant-spinner') !== null && working.querySelector('.task-chip__progress') !== null
-      && working.querySelector('.task-chip__sub')?.textContent === 'Working…' && working.title.startsWith('@contribute') && working.querySelector('.task-chip__dismiss') === null,
-      `A running chip spins, shows its step and a moving line, keeps the request on hover, and cannot be dismissed: ${working.outerHTML}`);
-    assert(answered.classList.contains('is-done') && answered.querySelector('.task-chip__sub')?.textContent === 'Two reviews wait on you.'
-      && /^\d+:\d\d$/.test(answered.querySelector('.task-chip__time')?.textContent ?? ''), `A finished chip shows its answer's headline and how long it took: ${answered.textContent}`);
-    element<HTMLButtonElement>('.task-chip__open', answered, 'A chip opens').click();
-    await settle();
-    const details = element<HTMLElement>('.task-details', fixture.host, 'Its details open under the row');
-    assert(details.querySelector('.task-details__headline')?.textContent === 'Two reviews wait on you.' && details.textContent?.includes('Prompt · What needs my attention first?') === true,
-      `The details give the result and the request: ${details.textContent}`);
-    buttonIn(details, 'Continue in chat')?.click();
-    assert(requests.at(-1)?.conversation === 'c9', 'Continue in chat opens its conversation');
-    element<HTMLButtonElement>('.task-chip__dismiss', answered, 'A finished chip can be dismissed').click();
-    await settle();
-    assert(JSON.stringify(titles()) === '["Read manifests in parallel"]' && fixture.host.querySelector('.task-details') === null
-      && window.localStorage.getItem('bytequay.assistant.dismissedTasks')?.includes('c9') === true, `Dismiss takes the chip and its details away: ${JSON.stringify(titles())}`);
+    const pills = [...fixture.host.querySelectorAll<HTMLElement>('.task-pills [role="listitem"]')];
+    const pill = pills[0];
+    assert(pills.length === 1 && pill.querySelector('.task-pill__title')?.textContent === 'Parallelize manifest reads'
+      && pill.querySelector('.task-pill__now')?.textContent === 'Working' && /^\d+:\d\d$/.test(pill.querySelector('[role="timer"]')?.textContent ?? '')
+      && pill.querySelector('.task-pill__spin') !== null && pill.querySelector('.task-pill__bar') !== null && !pill.classList.contains('is-new'),
+      `The running task is a pill: its title, its step, its clock, a spinner and a moving line; already running, it is not marked new: ${pill?.outerHTML}`);
+    const pillBox = pill.getBoundingClientRect();
+    assert(Math.round(pillBox.height) === 36 && pill.scrollWidth <= pill.clientWidth, `A pill is one 36px line that fits its column: ${pillBox.height} ${pill.scrollWidth}/${pill.clientWidth}`);
+    pill.click();
+    assert(requests.at(-1)?.view === 'running' && requests.at(-1)?.card === 't41', `A pill opens its task in Running: ${JSON.stringify(requests.at(-1))}`);
     element<HTMLButtonElement>('button[aria-label="Conversations"]', fixture.host, 'The history is one click away').click();
     await settle();
     const groups = [...fixture.host.querySelectorAll('.assistant-home__history [role="group"]')].map(group => group.getAttribute('aria-label'));
@@ -2170,7 +2158,6 @@ async function sendsAsyncFromHome(): Promise<void> {
   finally {
     window.removeEventListener('bytequay:assistant-open', listen);
     window.localStorage.removeItem('bytequay.assistant.async');
-    window.localStorage.removeItem('bytequay.assistant.dismissedTasks');
     fixture.dispose();
     window.bridge = base;
   }
@@ -2394,7 +2381,7 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
         before: 48, added: 12, next: 120 },
       { key: 'owner/repo:plugin/catalog', folder: 'plugin/catalog', name: null, share: 21, trend: 'steady', opened: 1, reviewed: 3, merged: 1, level: 'contributor',
         before: 18, added: 5, next: 40 }] };
-    // Today's work under the composer: a task at work, one waiting on an approval, an answer, and a failure.
+    // The work under the composer: the task at work as a pill; the requests behind it, answered or failed, fill the history.
     const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
     const said = (id: string, kind: AssistantItemDto['kind'], text: string, ms: number, more: Partial<AssistantItemDto> = {}): AssistantItemDto =>
       ({ id, conversationId: '', at: ago(ms), kind, text, targets: {}, notReady: false, receipt: null, list: null, draft: null, report: null, ...more });
@@ -2419,7 +2406,6 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
       <AssistantDoors lately={lately} agenda={AGENDA} work={items} growth={GROWTH} /><HomeComposer /></div></main>));
     preview = { dispose };
     await new Promise(resolve => setTimeout(resolve, 600));
-    document.querySelector<HTMLButtonElement>('.task-chip.is-waiting .task-chip__open')?.click();
   }
   else mounted.render(true, name === 'landing' || name === 'clear' ? undefined : { view: recap ? 'all' : name });
   // The medal moment turns and sparkles; the picture waits for its card and medals to settle.

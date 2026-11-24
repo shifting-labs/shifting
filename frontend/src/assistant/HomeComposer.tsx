@@ -21,7 +21,7 @@ import { IconButton } from '../cards/Card';
 import { clockTime } from '../home/today';
 import type { AssistantSummaryDto } from '../types';
 import { CONVERSATIONS_EVENT, SUGGESTION, localDay, newShortcut, openAssistant, takesSuggestion } from './model';
-import TaskChips from './TaskChips';
+import TaskPills from './TaskPills';
 import '../css/assistant.css';
 
 const ASYNC_KEY = 'bytequay.assistant.async';
@@ -169,7 +169,7 @@ export default function HomeComposer({ away }: { away?: () => void } = {}) {
           </div>
         </>}
       </div>
-      <TaskChips conversations={conversations} />
+      <TaskPills />
     </div>
   );
 }
