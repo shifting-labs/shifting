@@ -212,7 +212,7 @@ public class LaneAgents
                 return codex.build();
             };
         }
-        if (codexEnabled && lane.value().startsWith(WorkflowAgentTasks.DEEPSEEK_LANE_PREFIX)) {
+        if (codexEnabled && lane.usesDeepSeekKey()) {
             ModelApiKey key = deepSeekKey(lane);
             Supplier<Optional<String>> secret = () -> keys.findSecretById(key.id());
             return _ -> new DeepSeekAgent(lane, codex(properties, properties.codexHome().resolve("deepseek").resolve(key.id()), keepSessions)
@@ -241,7 +241,7 @@ public class LaneAgents
 
     private ModelApiKey deepSeekKey(AgentLaneId lane)
     {
-        return keys.findById(lane.value().substring(WorkflowAgentTasks.DEEPSEEK_LANE_PREFIX.length()))
+        return keys.findById(lane.value().substring(AgentLaneId.DEEPSEEK_KEY_PREFIX.length()))
                 .filter(found -> found.provider().equals("DeepSeek"))
                 .orElseThrow(() -> new AgentProviderUnavailableException(new AgentProviderStatus(lane, AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED, Optional.empty(),
                         "DeepSeek key removed. Add a new key for a new task; this task keeps its original key lane.", AgentCapabilities.none())));
@@ -265,7 +265,7 @@ public class LaneAgents
         if (codexEnabled) {
             codexAccounts.list().forEach(account -> statuses.add(checked(account.laneId(), "Codex account could not be checked. Try again.")));
             keys.findAll().stream().filter(key -> key.provider().equals("DeepSeek"))
-                    .map(key -> new AgentLaneId(WorkflowAgentTasks.DEEPSEEK_LANE_PREFIX + key.id()))
+                    .map(key -> new AgentLaneId(AgentLaneId.DEEPSEEK_KEY_PREFIX + key.id()))
                     .forEach(lane -> statuses.add(checked(lane, "DeepSeek key lane could not be checked. Try again.")));
         }
         return statuses.build();
@@ -318,7 +318,7 @@ public class LaneAgents
         if (lane.value().startsWith(AgentLaneId.CODEX_ACCOUNT_PREFIX)) {
             return "Codex · " + codexAccount(lane).label();
         }
-        if (codexEnabled && lane.value().startsWith(WorkflowAgentTasks.DEEPSEEK_LANE_PREFIX)) {
+        if (codexEnabled && lane.usesDeepSeekKey()) {
             return "DeepSeek · " + deepSeekKey(lane).alias();
         }
         throw new AgentUnavailableException("Agent lane is not configured: " + lane);
@@ -355,7 +355,7 @@ public class LaneAgents
     static AgentProviderStatus status(AgentLaneId lane, AgentStatus status)
     {
         Capabilities api = status.capabilities();
-        boolean deepSeek = lane.value().startsWith(WorkflowAgentTasks.DEEPSEEK_LANE_PREFIX);
+        boolean deepSeek = lane.usesDeepSeekKey();
         AgentCapabilities capabilities = new AgentCapabilities(!deepSeek, api.subagents(), api.steering(), ImmutableSet.copyOf(AgentPermissionPolicy.values()),
                 api.attachmentTypes());
         AgentProviderStatus.Readiness readiness = switch (status.readiness()) {

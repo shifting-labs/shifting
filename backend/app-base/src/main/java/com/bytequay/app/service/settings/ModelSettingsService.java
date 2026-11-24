@@ -42,7 +42,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
-import static com.bytequay.app.agent.runtime.WorkflowAgentTasks.DEEPSEEK_LANE_PREFIX;
+import static com.bytequay.agent.spi.AgentLaneId.DEEPSEEK_KEY_PREFIX;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
@@ -211,7 +211,7 @@ public class ModelSettingsService
                 continue;
             }
             String id = status.laneId().value();
-            if (id.startsWith(DEEPSEEK_LANE_PREFIX)) {
+            if (id.startsWith(DEEPSEEK_KEY_PREFIX)) {
                 // Its two-model catalog is ByteQuay-owned and needs no App Server probe per saved key.
                 continue;
             }
@@ -260,7 +260,7 @@ public class ModelSettingsService
                 .filter(status -> codexAccounts.availableIn(status.laneId().value(), workspaceId))
                 .filter(status -> !status.laneId().value().startsWith(AgentLaneId.CLAUDE_ACCOUNT_PREFIX)
                         || claudeAccounts.find(status.laneId().value()).filter(account -> account.availableIn(workspaceId)).isPresent())
-                .filter(status -> (!status.laneId().value().startsWith(DEEPSEEK_LANE_PREFIX)
+                .filter(status -> (!status.laneId().usesDeepSeekKey()
                         && !status.laneId().value().startsWith(AgentLaneId.CLAUDE_ACCOUNT_PREFIX))
                         || cliCatalog(status.laneId().value()).isPresent())
                 .map(this::provider)
@@ -397,7 +397,7 @@ public class ModelSettingsService
         apiKeys.save(key, secret);
         // Only DeepSeek keys get an agent lane; the other providers have nothing to check.
         if (provider.equals("DeepSeek")) {
-            checkNewLane(new AgentLaneId(DEEPSEEK_LANE_PREFIX + key.id()));
+            checkNewLane(new AgentLaneId(DEEPSEEK_KEY_PREFIX + key.id()));
         }
         return get();
     }
@@ -549,7 +549,7 @@ public class ModelSettingsService
         return providerStatuses.get().stream()
                 .filter(AgentProviderStatus::available)
                 .map(status -> status.laneId().value())
-                .filter(laneId -> !laneId.startsWith(DEEPSEEK_LANE_PREFIX))
+                .filter(laneId -> !laneId.startsWith(DEEPSEEK_KEY_PREFIX))
                 .filter(laneId -> !laneId.startsWith(AgentLaneId.CLAUDE_ACCOUNT_PREFIX) && !laneId.startsWith(AgentLaneId.CODEX_ACCOUNT_PREFIX))
                 .filter(laneId -> cliCatalog(laneId).filter(catalog -> !catalog.models().isEmpty()).isPresent())
                 .findFirst()
@@ -673,8 +673,8 @@ public class ModelSettingsService
                 return Optional.empty();
             }
         }
-        if (laneId.startsWith(DEEPSEEK_LANE_PREFIX)) {
-            String keyId = laneId.substring(DEEPSEEK_LANE_PREFIX.length());
+        if (laneId.startsWith(DEEPSEEK_KEY_PREFIX)) {
+            String keyId = laneId.substring(DEEPSEEK_KEY_PREFIX.length());
             return apiKeys.findById(keyId)
                     .filter(key -> key.provider().equals("DeepSeek"))
                     .map(key -> new Catalog("DeepSeek · " + key.alias(), DEEPSEEK_MODELS, DEEPSEEK_MODELS.getFirst().id()));

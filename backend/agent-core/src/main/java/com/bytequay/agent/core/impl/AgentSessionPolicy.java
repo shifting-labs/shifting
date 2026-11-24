@@ -160,7 +160,7 @@ final class AgentSessionPolicy
     private Optional<CodeQueryBridge> codeQueriesBridge(AgentTask task)
     {
         return task.taskWorktree()
-                .filter(worktree -> !task.laneId().value().startsWith("deepseek-key-"))
+                .filter(worktree -> !task.laneId().usesDeepSeekKey())
                 .map(worktree -> new CodeQueryBridge(query -> queryForAgent(worktree, query), CODE_QUERY_INSTRUCTIONS));
     }
 

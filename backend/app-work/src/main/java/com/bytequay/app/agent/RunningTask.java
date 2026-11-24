@@ -14,7 +14,6 @@
 package com.bytequay.app.agent;
 
 import com.bytequay.agent.spi.AgentLaneId;
-import com.bytequay.app.agent.runtime.WorkflowAgentTasks;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -30,7 +29,7 @@ public record RunningTask(String id, String workspaceId, String title, String re
 {
     public static String agent(AgentLaneId lane)
     {
-        return lane.usesClaude() ? "Claude" : lane.value().startsWith(WorkflowAgentTasks.DEEPSEEK_LANE_PREFIX) ? "DeepSeek" : "Codex";
+        return lane.usesClaude() ? "Claude" : lane.usesDeepSeekKey() ? "DeepSeek" : "Codex";
     }
 
     public enum Kind { TASK, REVIEW, CHERRY_PICK, CI_FIX }

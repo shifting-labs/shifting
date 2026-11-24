@@ -33,6 +33,7 @@ import com.bytequay.agent.core.TurnState;
 import com.bytequay.agent.core.WorktreeMutationClaim;
 import com.bytequay.agent.core.WorktreeService;
 import com.bytequay.agent.core.WorktreeSnapshot;
+import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentTurnFailureKind;
 import com.bytequay.agent.spi.CiDescriptionProposal;
 import com.bytequay.app.agent.runtime.AgentStartupRecovery;
@@ -1020,7 +1021,7 @@ public class CiAutofixService
 
     private static String authenticationRecovery(CiAutofixRun run)
     {
-        return run.scope().laneId().startsWith("deepseek-key-") ? "DeepSeek key needs attention. Check it in Models settings." : "Agent provider sign-in required";
+        return run.scope().laneId().startsWith(AgentLaneId.DEEPSEEK_KEY_PREFIX) ? "DeepSeek key needs attention. Check it in Models settings." : "Agent provider sign-in required";
     }
 
     private CiAutofixRun inspectCompletedAttempt(CiAutofixRun run, CiAutofixAttempt attempt, CiHeadSnapshot snapshot, Instant now)

@@ -38,8 +38,6 @@ import java.util.function.Supplier;
  */
 public final class WorkflowAgentTasks
 {
-    public static final String DEEPSEEK_LANE_PREFIX = "deepseek-key-";
-
     private WorkflowAgentTasks() {}
 
     /**

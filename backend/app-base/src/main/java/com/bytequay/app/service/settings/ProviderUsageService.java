@@ -30,7 +30,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 
-import static com.bytequay.app.agent.runtime.WorkflowAgentTasks.DEEPSEEK_LANE_PREFIX;
+import static com.bytequay.agent.spi.AgentLaneId.DEEPSEEK_KEY_PREFIX;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
@@ -77,7 +77,7 @@ public class ProviderUsageService
                 return new Usage(accountId, Optional.empty(), ImmutableList.of(), clock.instant(),
                         Optional.of("Usage limits aren’t available for this API-key account. Check your provider’s billing dashboard."));
             }
-            laneId = DEEPSEEK_LANE_PREFIX + keyId;
+            laneId = DEEPSEEK_KEY_PREFIX + keyId;
         }
         AgentLaneId lane = new AgentLaneId(laneId);
         try {
