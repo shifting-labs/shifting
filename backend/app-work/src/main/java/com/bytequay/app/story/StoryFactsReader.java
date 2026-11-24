@@ -43,6 +43,7 @@ import com.bytequay.core.domain.AssistantItem;
 import com.bytequay.core.domain.Gain;
 import com.bytequay.core.domain.GainRecord;
 import com.bytequay.core.domain.PullRequest;
+import com.bytequay.core.domain.PullRequestRef;
 import com.bytequay.core.domain.Story;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.memory.Memory;
@@ -83,8 +84,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static com.bytequay.app.utils.ContextText.clip;
@@ -109,7 +108,6 @@ public class StoryFactsReader
     private static final Duration KEPT = Duration.ofDays(90);
     private static final Duration AROUND = Duration.ofDays(1);
     private static final String MAKE_THE_PAGE = "Make the page.";
-    private static final Pattern NUMBERED = Pattern.compile("(.+/.+)#(\\d+)");
     // Turns ByteQuay sends on its own, whose words are not the user's.
     private static final List<String> MACHINE_TURNS = ImmutableList.of("review-fix:", "assistant-continuation:", "related-work:", "ci-restart:", "ci-autofix:");
     private static final Set<Activity.Verb> REVIEWS = ImmutableSet.of(Activity.Verb.APPROVED, Activity.Verb.CHANGES_REQUESTED, Activity.Verb.REVIEWED);
@@ -254,10 +252,10 @@ public class StoryFactsReader
         List<Gain> found = gained.getOrDefault(lower(subject), ImmutableList.of()).stream().map(GainRecord::gain).collect(toImmutableList());
         Optional<Gain> best = found.stream().filter(gain -> gain.kind() == Gain.Kind.SHIPPED || gain.kind() == Gain.Kind.UNBLOCKED).max(Comparator.comparingInt(Gain::effort))
                 .or(() -> found.stream().max(Comparator.comparingInt(Gain::effort)));
-        Matcher numbered = NUMBERED.matcher(subject);
-        if (numbered.matches()) {
-            String repo = numbered.group(1);
-            int number = Integer.parseInt(numbered.group(2));
+        Optional<PullRequestRef> numbered = PullRequestRef.parse(subject);
+        if (numbered.isPresent()) {
+            String repo = numbered.get().repoFullName();
+            int number = numbered.get().number();
             Optional<PullRequest> pr = pullRequests.findIdByRepoAndNumber(repo, number).flatMap(pullRequests::findById);
             List<AgentTask> behind = Optional.ofNullable(watched.get(lower(repo))).flatMap(workspace -> pullRequestTasks.find(workspace.id(), repo, number)).stream()
                     .collect(toImmutableList());
@@ -480,9 +478,9 @@ public class StoryFactsReader
 
     private static boolean numbered(String subject, int number, Optional<String> url)
     {
-        Matcher matcher = NUMBERED.matcher(subject);
-        return matcher.matches() && Integer.parseInt(matcher.group(2)) == number
-                && url.map(link -> lower(link).contains("/" + lower(matcher.group(1)) + "/")).orElse(true);
+        return PullRequestRef.parse(subject)
+                .filter(ref -> ref.number() == number && url.map(link -> lower(link).contains("/" + lower(ref.repoFullName()) + "/")).orElse(true))
+                .isPresent();
     }
 
     private static Optional<TaskId> taskId(String value)

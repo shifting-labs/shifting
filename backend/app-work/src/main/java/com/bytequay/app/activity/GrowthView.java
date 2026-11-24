@@ -18,6 +18,7 @@ import com.bytequay.app.story.StoryLinks;
 import com.bytequay.core.domain.AgendaTarget;
 import com.bytequay.core.domain.Gain;
 import com.bytequay.core.domain.GainRecord;
+import com.bytequay.core.domain.PullRequestRef;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.store.ActivityStore;
 import com.bytequay.core.store.AppSettingsStore;
@@ -42,8 +43,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -71,8 +70,6 @@ public class GrowthView
             .put("go-to", "goto")
             .put("story", "story")
             .buildOrThrow();
-
-    private static final Pattern NUMBERED = Pattern.compile("(.+/.+)#(\\d+)");
 
     private final GainStore gains;
     private final AreaProfiles profiles;
@@ -199,16 +196,10 @@ public class GrowthView
     /** Where an item opens: a stored pull request, else an issue of a watched repository; a task or work item in its repository's workspace. */
     private Optional<AgendaTarget> target(String subject, Optional<String> repository, Map<String, String> watched)
     {
-        Matcher numbered = NUMBERED.matcher(subject);
-        if (numbered.matches()) {
-            String repo = numbered.group(1);
-            int number;
-            try {
-                number = Integer.parseInt(numbered.group(2));
-            }
-            catch (NumberFormatException tooLong) {
-                return Optional.empty();
-            }
+        Optional<PullRequestRef> numbered = PullRequestRef.parse(subject);
+        if (numbered.isPresent()) {
+            String repo = numbered.get().repoFullName();
+            int number = numbered.get().number();
             Optional<String> workspace = Optional.ofNullable(watched.get(repo.toLowerCase(Locale.ROOT)));
             Optional<Long> pull = Optional.ofNullable(pullRequestIds.get(subject)).or(() -> pullRequests.findIdByRepoAndNumber(repo, number));
             pull.ifPresent(id -> pullRequestIds.put(subject, id));

@@ -18,6 +18,7 @@ import com.bytequay.core.domain.Activity;
 import com.bytequay.core.domain.AreaNaming;
 import com.bytequay.core.domain.DiffFile;
 import com.bytequay.core.domain.PullRequest;
+import com.bytequay.core.domain.PullRequestRef;
 import com.bytequay.core.store.ActivityStore;
 import com.bytequay.core.store.AreaNamingStore;
 import com.bytequay.core.store.PrDiffStore;
@@ -44,8 +45,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
@@ -70,7 +69,6 @@ public class AreaProfiles
     private static final int AREAS_PER_ITEM = 3;
     private static final int TITLES = 5;
     private static final List<String> SOURCES = ImmutableList.of("activity", "area_naming");
-    private static final Pattern NUMBERED = Pattern.compile("(.+/.+)#(\\d+)");
 
     private final ActivityStore activities;
     private final AreaNamingStore namings;
@@ -241,16 +239,7 @@ public class AreaProfiles
     /** The stored pull request a subject such as "acme/warehouse#12" names, when it is one. */
     static Optional<Long> pullRequestId(PullRequestStore pullRequests, String subject)
     {
-        Matcher numbered = NUMBERED.matcher(subject);
-        if (!numbered.matches()) {
-            return Optional.empty();
-        }
-        try {
-            return pullRequests.findIdByRepoAndNumber(numbered.group(1), Integer.parseInt(numbered.group(2)));
-        }
-        catch (NumberFormatException tooLong) {
-            return Optional.empty();
-        }
+        return PullRequestRef.parse(subject).flatMap(ref -> pullRequests.findIdByRepoAndNumber(ref.repoFullName(), ref.number()));
     }
 
     private List<String> labels(long pullRequestId)

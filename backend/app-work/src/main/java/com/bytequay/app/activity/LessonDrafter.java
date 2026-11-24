@@ -27,6 +27,7 @@ import com.bytequay.app.service.settings.ModelSettingsService;
 import com.bytequay.core.domain.Gain;
 import com.bytequay.core.domain.GainRecord;
 import com.bytequay.core.domain.LessonDraft;
+import com.bytequay.core.domain.PullRequestRef;
 import com.bytequay.core.domain.RepoRef;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.memory.MemorySource;
@@ -136,13 +137,13 @@ public class LessonDrafter
         }
         tried = now;
         Gain gain = hardest.get().gain();
-        String repository = repository(gain.subject());
+        PullRequestRef ref = PullRequestRef.parse(gain.subject()).orElseThrow();
+        String repository = ref.repoFullName();
         AgentModelSetting model = models.agentModel(AgentModelType.DEVELOPMENT, Optional.empty());
         AgentLaneId lane = new AgentLaneId(model.configId());
         agents.checkWorkspaceAccess(lane, Optional.empty());
         WorkflowAgentTasks.requireReady(agents, lane, Optional.of(model.model()));
-        String[] name = repository.split("/", 2);
-        Optional<PullDiscussion> discussion = github.discussion(credentials.resolveGitHubCredential().token(), RepoRef.of(name[0], name[1]), number(gain.subject()));
+        Optional<PullDiscussion> discussion = github.discussion(credentials.resolveGitHubCredential().token(), RepoRef.of(ref.owner(), ref.repo()), ref.number());
         String answer = textOnly.answer(model, facts(hardest.get(), discussion), INSTRUCTIONS, "The day's lesson could not be drafted", MAXIMUM_RUNTIME, "lesson-draft");
         answered = today;
         String area = hardest.get().area();
@@ -156,16 +157,16 @@ public class LessonDrafter
         return records.stream()
                 .filter(record -> !record.gain().at().isBefore(start) && record.gain().effort() >= DRAFT_EFFORT)
                 .filter(record -> record.gain().kind() == Gain.Kind.SHIPPED || record.gain().kind() == Gain.Kind.UNBLOCKED)
-                .filter(record -> record.gain().subject().matches(".+/.+#[1-9][0-9]*") && repositories.containsKey(repository(record.gain().subject())))
+                .filter(record -> PullRequestRef.parse(record.gain().subject()).map(PullRequestRef::repoFullName).filter(repositories::containsKey).isPresent())
                 .sorted(Comparator.comparingInt((GainRecord record) -> record.gain().effort()).reversed().thenComparing(record -> record.gain().at()))
-                .filter(record -> !learned(repositories.get(repository(record.gain().subject())), record.gain().subject()))
+                .filter(record -> !learned(repositories.get(PullRequestRef.parse(record.gain().subject()).orElseThrow().repoFullName()), record.gain().subject()))
                 .findFirst();
     }
 
     /** Whether a memory already rests on the change: a lesson kept from it, or a source in it. */
     private boolean learned(String workspaceId, String subject)
     {
-        int number = number(subject);
+        int number = PullRequestRef.parse(subject).orElseThrow().number();
         return memories.list(workspaceId).stream().flatMap(memory -> memory.sources().stream())
                 .anyMatch(source -> source.user().filter(part -> part.where() == MemorySource.Where.LESSON && part.id().equals(subject)).isPresent()
                         || source.pullRequest().filter(part -> part.number() == number).isPresent());
@@ -205,15 +206,5 @@ public class LessonDrafter
         return Optional.of(text)
                 .filter(value -> !value.isEmpty() && !value.replaceAll("[.!]$", "").toUpperCase(Locale.ROOT).equals(NONE))
                 .filter(value -> value.length() <= LessonDraft.MAX_TEXT && value.split(" ").length >= 3);
-    }
-
-    private static String repository(String subject)
-    {
-        return subject.substring(0, subject.lastIndexOf('#'));
-    }
-
-    private static int number(String subject)
-    {
-        return Integer.parseInt(subject.substring(subject.lastIndexOf('#') + 1));
     }
 }

@@ -63,7 +63,8 @@ class TestLessonDrafter
                 record(Gain.Kind.UNBLOCKED, "owner/repository#14", "2026-11-18T08:00:00Z", 8),
                 record(Gain.Kind.SHIPPED, "other/repository#3", "2026-11-18T08:30:00Z", 9),
                 record(Gain.Kind.CLOSED, "work:7", "2026-11-18T07:00:00Z", 1),
-                record(Gain.Kind.SHIPPED, "owner/repository#15", "2026-11-18T09:30:00Z", 3));
+                record(Gain.Kind.SHIPPED, "owner/repository#15", "2026-11-18T09:30:00Z", 3),
+                record(Gain.Kind.SHIPPED, "owner/repository#99999999999", "2026-11-18T09:40:00Z", 20));
         // A review comment from #14 is already a memory, so #14 has its lesson.
         memories.save(new Memory("m1", "ws1", Memory.Kind.RULE, "Readers", "Close every reader.", ImmutableList.of(), ImmutableList.of(MemorySource.pullRequest(
                 "https://github.com/owner/repository/pull/14#discussion_r1", "Close it.", NOW, new MemorySource.PullRequestPart(14, MemorySource.Part.REVIEW_COMMENT,

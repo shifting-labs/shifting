@@ -23,6 +23,7 @@ import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.core.domain.DiffFile;
 import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.PullRequestDetail;
+import com.bytequay.core.domain.PullRequestRef;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.hosting.HostingProvider;
 import com.bytequay.core.review.AgentReview;
@@ -48,7 +49,6 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Comparator.comparing;
@@ -120,10 +120,9 @@ public class ResultDigestService
 
     private Optional<ResultDigest.Pull> pull(String ref)
     {
-        int at = ref.lastIndexOf('#');
-        checkArgument(at > 0 && at < ref.length() - 1, "pullRequest is not owner/repo#number: %s", ref);
-        String repo = ref.substring(0, at);
-        int number = Integer.parseInt(ref.substring(at + 1));
+        PullRequestRef parsed = PullRequestRef.parse(ref).orElseThrow(() -> new IllegalArgumentException("pullRequest is not owner/repo#number: " + ref));
+        String repo = parsed.repoFullName();
+        int number = parsed.number();
         Optional<PullRequest> row = pullRequests.findIdByRepoAndNumber(repo, number).flatMap(pullRequests::findById);
         if (row.isEmpty()) {
             return Optional.empty();
