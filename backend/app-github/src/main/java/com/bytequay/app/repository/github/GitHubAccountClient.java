@@ -196,33 +196,11 @@ public class GitHubAccountClient
             ContributionGqlCalendar cal = calendar.orElseThrow();
             List<ContributionGqlWeek> rawWeeks = cal.weeks() != null ? cal.weeks() : ImmutableList.of();
             checkState(!rawWeeks.isEmpty(), "GitHub contribution calendar returned no weeks");
-            List<ContributionCalendar.Week> weeks =
-                    rawWeeks.stream()
-                            .map(
-                                    w ->
-                                            new ContributionCalendar.Week(
-                                                    (w.contributionDays() == null
-                                                                    ? List.<ContributionGqlDay>of()
-                                                                    : w.contributionDays())
-                                                            .stream()
-                                                                    .map(
-                                                                            d ->
-                                                                                    new ContributionCalendar
-                                                                                            .Day(
-                                                                                            LocalDate
-                                                                                                    .parse(
-                                                                                                            d
-                                                                                                                    .date()),
-                                                                                            d
-                                                                                                                    .contributionCount()
-                                                                                                            == null
-                                                                                                    ? 0
-                                                                                                    : d
-                                                                                                            .contributionCount(),
-                                                                                            d
-                                                                                                    .color()))
-                                                                    .collect(toImmutableList())))
-                            .collect(toImmutableList());
+            List<ContributionCalendar.Week> weeks = rawWeeks.stream()
+                    .map(week -> new ContributionCalendar.Week(Optional.ofNullable(week.contributionDays()).orElse(ImmutableList.of()).stream()
+                            .map(day -> new ContributionCalendar.Day(LocalDate.parse(day.date()), Optional.ofNullable(day.contributionCount()).orElse(0), day.color()))
+                            .collect(toImmutableList())))
+                    .collect(toImmutableList());
             int total = cal.totalContributions() == null ? 0 : cal.totalContributions();
             return new ContributionCalendar(total, weeks);
         }
