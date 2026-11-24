@@ -222,18 +222,18 @@ public class SqliteAgentTaskStore
         recentTexts.deleteByItemKey("task:" + id);
         reviewThreads.deleteByTaskId(id);
         // A development task's local runs go with it; an Agent review's runs outlive its task, like the review's other records.
-        entities.createNativeQuery("DELETE FROM local_run_output WHERE run_id IN (SELECT id FROM local_run WHERE task_id = :taskId)"
-                        + " AND NOT EXISTS (SELECT 1 FROM agent_review WHERE task_id = :taskId)")
+        entities.createQuery("DELETE FROM LocalRunOutputEntity output WHERE output.id IN (SELECT run.id FROM LocalRunEntity run WHERE run.taskId = :taskId)"
+                        + " AND NOT EXISTS (SELECT review FROM AgentReviewEntity review WHERE review.taskId = :taskId)")
                 .setParameter("taskId", id).executeUpdate();
-        entities.createNativeQuery("DELETE FROM local_run WHERE task_id = :taskId AND NOT EXISTS (SELECT 1 FROM agent_review WHERE task_id = :taskId)")
+        entities.createQuery("DELETE FROM LocalRunEntity run WHERE run.taskId = :taskId AND NOT EXISTS (SELECT review FROM AgentReviewEntity review WHERE review.taskId = :taskId)")
                 .setParameter("taskId", id).executeUpdate();
-        entities.createNativeQuery("DELETE FROM pull_request_task WHERE id = :taskId").setParameter("taskId", id).executeUpdate();
-        entities.createNativeQuery("DELETE FROM pull_request_replacement WHERE task_id = :taskId").setParameter("taskId", id).executeUpdate();
-        entities.createNativeQuery("DELETE FROM turn_snapshot WHERE task_id = :taskId").setParameter("taskId", id).executeUpdate();
-        entities.createNativeQuery("DELETE FROM issue_task WHERE id = :taskId").setParameter("taskId", id).executeUpdate();
-        entities.createNativeQuery("DELETE FROM jira_issue_task WHERE id = :taskId").setParameter("taskId", id).executeUpdate();
-        entities.createNativeQuery("DELETE FROM review_fix_reply WHERE task_id = :taskId").setParameter("taskId", id).executeUpdate();
-        entities.createNativeQuery("DELETE FROM auto_merge WHERE task_id = :taskId").setParameter("taskId", id).executeUpdate();
+        entities.createQuery("DELETE FROM PullRequestTaskEntity row WHERE row.id = :taskId").setParameter("taskId", id).executeUpdate();
+        entities.createQuery("DELETE FROM PullRequestReplacementEntity row WHERE row.id = :taskId").setParameter("taskId", id).executeUpdate();
+        entities.createQuery("DELETE FROM TurnSnapshotEntity row WHERE row.taskId = :taskId").setParameter("taskId", id).executeUpdate();
+        entities.createQuery("DELETE FROM IssueTaskEntity row WHERE row.id = :taskId").setParameter("taskId", id).executeUpdate();
+        entities.createQuery("DELETE FROM JiraIssueTaskEntity row WHERE row.id = :taskId").setParameter("taskId", id).executeUpdate();
+        entities.createQuery("DELETE FROM ReviewFixReplyEntity row WHERE row.taskId = :taskId").setParameter("taskId", id).executeUpdate();
+        entities.createQuery("DELETE FROM AutoMergeEntity row WHERE row.id = :taskId").setParameter("taskId", id).executeUpdate();
         // A launch names its owner, the task or one of its turns; nothing else ties it to the task.
         List<String> owners = Stream.concat(Stream.of(id), turns.findByTaskIdOrderByCreatedAtAsc(id).stream().map(AgentTurnEntity::getId))
                 .collect(toImmutableList());
