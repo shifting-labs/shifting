@@ -15,9 +15,6 @@ package com.bytequay.app.repository.github;
 
 import com.bytequay.core.domain.PrMergeQueueRemoval;
 import com.bytequay.core.domain.PrMergeQueueRemoval.FailedCheck;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.MissingNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
@@ -34,6 +31,8 @@ import java.util.Set;
 
 import static com.bytequay.app.repository.github.GitHubApiSupport.graphql;
 import static com.bytequay.app.repository.github.GitHubApiSupport.graphqlData;
+import static com.bytequay.app.repository.github.GitHubApiSupport.nonBlank;
+import static com.bytequay.app.repository.github.GitHubApiSupport.presentNodes;
 import static java.util.Objects.requireNonNull;
 
 /** Optional enrichment: REST timeline events remain usable when GraphQL details are unavailable. */
@@ -64,60 +63,93 @@ final class GitHubMergeQueueTimeline
     {
         Map<String, PrMergeQueueRemoval> result = new LinkedHashMap<>();
         for (List<String> batch : Lists.partition(ids, 50)) {
-            for (JsonNode event : fetch(pat, batch, Optional.empty())) {
-                text(event, "id").filter(batch::contains).ifPresent(id -> result.put(id, removal(pat, id, event)));
+            for (RemovalEvent event : fetch(pat, batch, Optional.empty())) {
+                nonBlank(event.id()).filter(batch::contains).ifPresent(id -> result.put(id, removal(pat, id, event)));
             }
         }
         return ImmutableMap.copyOf(result);
     }
 
-    private PrMergeQueueRemoval removal(String pat, String id, JsonNode event)
+    private PrMergeQueueRemoval removal(String pat, String id, RemovalEvent event)
     {
-        Optional<String> reason = text(event, "reason");
-        Optional<String> commitUrl = text(event.path("beforeCommit"), "url");
+        Optional<String> commitUrl = event.commitUrl();
         List<FailedCheck> checks = new ArrayList<>();
-        JsonNode page = event;
+        Optional<RemovalEvent> page = Optional.of(event);
         Optional<String> cursor = Optional.empty();
         for (int index = 0; index < 10; index++) {
             // A missing later page must not erase the reason or links already retrieved.
-            if (!commitUrl.equals(text(page.path("beforeCommit"), "url"))) {
+            if (!commitUrl.equals(page.flatMap(RemovalEvent::commitUrl))) {
                 break;
             }
-            JsonNode contexts = page.path("beforeCommit").path("statusCheckRollup").path("contexts");
-            for (JsonNode check : contexts.path("nodes")) {
-                boolean checkRun = check.has("name");
-                String state = text(check, checkRun ? "conclusion" : "state").orElse("");
-                if (checkRun ? FAILED_CONCLUSIONS.contains(state) : state.equals("FAILURE") || state.equals("ERROR")) {
-                    text(check, checkRun ? "name" : "context").ifPresent(name ->
-                            checks.add(new FailedCheck(name, text(check, checkRun ? "detailsUrl" : "targetUrl"))));
-                }
-            }
-            JsonNode pageInfo = contexts.path("pageInfo");
-            Optional<String> next = text(pageInfo, "endCursor");
-            if (!pageInfo.path("hasNextPage").asBoolean() || next.isEmpty() || next.equals(cursor)) {
+            Optional<CheckContexts> contexts = page.flatMap(RemovalEvent::beforeCommit).flatMap(RemovedCommit::statusCheckRollup).flatMap(Rollup::contexts);
+            contexts.map(CheckContexts::nodes).orElse(ImmutableList.of()).forEach(check -> check.failure().ifPresent(checks::add));
+            Optional<PageInfo> pageInfo = contexts.flatMap(CheckContexts::pageInfo);
+            Optional<String> next = nonBlank(pageInfo.flatMap(PageInfo::endCursor));
+            if (!pageInfo.map(PageInfo::hasNextPage).orElse(false) || next.isEmpty() || next.equals(cursor)) {
                 break;
             }
             cursor = next;
-            page = fetch(pat, ImmutableList.of(id), cursor).path(0);
+            page = fetch(pat, ImmutableList.of(id), cursor).stream().findFirst();
         }
-        return new PrMergeQueueRemoval(reason, commitUrl, checks.stream().distinct().toList());
+        return new PrMergeQueueRemoval(nonBlank(event.reason()), commitUrl, checks.stream().distinct().toList());
     }
 
-    private JsonNode fetch(String pat, List<String> ids, Optional<String> cursor)
+    private List<RemovalEvent> fetch(String pat, List<String> ids, Optional<String> cursor)
     {
         Map<String, Object> variables = new LinkedHashMap<>();
         variables.put("ids", ids);
         cursor.ifPresent(value -> variables.put("after", value));
         try {
-            return graphqlData(graphql(client, pat, QUERY, variables), ObjectNode.class).data().<JsonNode>map(data -> data.path("nodes")).orElse(MissingNode.getInstance());
+            return graphqlData(graphql(client, pat, QUERY, variables), RemovalNodes.class).data().map(RemovalNodes::nodes).orElse(ImmutableList.of());
         }
         catch (RestClientException ignored) {
-            return MissingNode.getInstance();
+            return ImmutableList.of();
         }
     }
 
-    private static Optional<String> text(JsonNode node, String field)
+    private record RemovalNodes(List<RemovalEvent> nodes)
     {
-        return Optional.ofNullable(node.path(field).textValue()).filter(value -> !value.isBlank());
+        private RemovalNodes
+        {
+            nodes = presentNodes(nodes);
+        }
     }
+
+    /** A node of another type matches none of the query's fields, so it reads as an event without an id. */
+    private record RemovalEvent(Optional<String> id, Optional<String> reason, Optional<RemovedCommit> beforeCommit)
+    {
+        Optional<String> commitUrl()
+        {
+            return nonBlank(beforeCommit.flatMap(RemovedCommit::url));
+        }
+    }
+
+    private record RemovedCommit(Optional<String> url, Optional<Rollup> statusCheckRollup) {}
+
+    private record Rollup(Optional<CheckContexts> contexts) {}
+
+    private record CheckContexts(List<CheckContext> nodes, Optional<PageInfo> pageInfo)
+    {
+        private CheckContexts
+        {
+            nodes = presentNodes(nodes);
+        }
+    }
+
+    /** A check run, which always has a name, or a commit status. */
+    private record CheckContext(Optional<String> name, Optional<String> conclusion, Optional<String> detailsUrl, Optional<String> context, Optional<String> state,
+            Optional<String> targetUrl)
+    {
+        Optional<FailedCheck> failure()
+        {
+            boolean checkRun = name.isPresent();
+            String result = (checkRun ? conclusion : state).orElse("");
+            if (checkRun ? !FAILED_CONCLUSIONS.contains(result) : !result.equals("FAILURE") && !result.equals("ERROR")) {
+                return Optional.empty();
+            }
+            return nonBlank(checkRun ? name : context).map(label -> new FailedCheck(label, nonBlank(checkRun ? detailsUrl : targetUrl)));
+        }
+    }
+
+    private record PageInfo(boolean hasNextPage, Optional<String> endCursor) {}
 }

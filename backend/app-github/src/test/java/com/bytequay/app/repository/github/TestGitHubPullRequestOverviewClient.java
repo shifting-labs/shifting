@@ -226,7 +226,7 @@ class TestGitHubPullRequestOverviewClient
                         {"variables":{"ids":["removed-1","removed-3"]}}
                         """))
                 .andRespond(withSuccess("""
-                        {"data":{"nodes":[
+                        {"data":{"nodes":[null,
                           {"id":"removed-3","reason":"merge_conflict","beforeCommit":null},
                           {"id":"removed-1","reason":"failed_checks","beforeCommit":{
                             "url":"https://github.com/owner/repo/commit/queue-sha","statusCheckRollup":{"contexts":{
