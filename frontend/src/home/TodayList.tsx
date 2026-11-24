@@ -218,36 +218,17 @@ export function keptIn(agenda: AgendaDto, item: AgendaItemDto): KeptLessonDto | 
   return item.area === null ? undefined : agenda.lessons[item.area];
 }
 
-export function PickCard({ item, scope, now, after, label, lesson, read, focused, onOpen, onMark, onStart, onGotIt, onFold }: {
-  item: AgendaItemDto;
-  scope: TodayScope;
-  now: number;
-  /** The finished pick this one was suggested under. */
-  after?: AgendaItemDto;
-  /** A label of its own over the card, such as Growth's Grow next; a compass unless it brings its own icon. */
-  label?: { name: string; note: string; tip: string; icon?: LucideIcon };
-  /** The newest lesson the user kept in the pick's area, recalled before starting. */
-  lesson?: KeptLessonDto;
-  /** What the newest activity on it says, once read: shown in place of the stored why line. */
-  read?: EventReadDto;
-  /** Pointed at from the stretch marker's Next: outlined for a moment so the eye finds it. */
-  focused: boolean;
-  onOpen: (target: AgendaTargetDto) => void;
-  onMark: TodayAgenda['mark'];
-  onStart: TodayAgenda['start'];
-  /** Clears the pick as seen; asks only. */
-  onGotIt?: TodayAgenda['gotIt'];
-  /** Folds the card to a line, as the other open picks show. */
-  onFold?: () => void;
-}) {
+/**
+ * A pick's main step and what it says: start its pull request's review or open the one at work, rerun its failed checks, start a task
+ * for it, or else open it. `perform` does the step and rejects with why it could not; `opens` says the step only opens something.
+ */
+export function usePickStep(item: AgendaItemDto, key: string, onOpen: (target: AgendaTargetDto) => void, onStart: TodayAgenda['start']) {
   const [starting, setStarting] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [rerunning, setRerunning] = useState(false);
-  // The review this card started, until the running list shows it.
+  // The review this pick started, until the running list shows it.
   const [started, setStarted] = useState<string | null>(null);
   const tasks = useRunningTasks();
-  const key = pickKey(item.target, scope, item.where);
-  const waited = item.reason === 'asked' && item.at !== null ? waitedText(item.at, now) : null;
   const starts = item.action === 'start' && STARTS.includes(item.target.kind);
   const { repo, number, workspaceId } = item.target;
   const reruns = item.action === 'rerun' && repo !== null && number !== null;
@@ -273,34 +254,73 @@ export function PickCard({ item, scope, now, after, label, lesson, read, focused
   const opensReview = reviews && reviewId !== null;
   // The button opens a change to merge or a draft to mark ready, so it says Open rather than a step it does not take.
   const action: AgendaAction = item.action === 'merge' || item.action === 'mark_ready' ? 'open' : item.action;
-  const Primary = ACTION_ICONS[action];
-  const sameArea = after !== undefined && after.area !== null && after.area === item.area;
-  const afterKey = after === undefined ? '' : shortKey(pickKey(after.target, scope, after.where));
   const open = () => {
     // Opening a pick is a weak sign it was worth showing; the open never waits on it.
     void window.bridge.openedPick(item.ref).catch(() => undefined);
     onOpen(item.target);
   };
-  const run = <T,>(step: () => Promise<T>, done?: (value: T) => void) => {
-    setStarting(true);
+  const perform = async (): Promise<void> => {
     setRefusal(null);
-    void step().then(done).catch((cause: unknown) => setRefusal(errorMessage(cause))).finally(() => setStarting(false));
-  };
-  const primary = () => {
-    if (reviews) {
-      if (reviewId !== null) onOpen(reviewTarget(workspaceId, reviewId));
+    if (reviews && repo !== null && number !== null && workspaceId !== null) {
+      if (reviewId !== null) { onOpen(reviewTarget(workspaceId, reviewId)); return; }
       // A review with nothing new to run opens instead, showing where it stands.
-      else run(() => reviewPull(workspaceId, repo, number), review => reviewRunning(review) ? setStarted(review.id) : onOpen(reviewTarget(workspaceId, review.id)));
+      const review = await reviewPull(workspaceId, repo, number);
+      if (reviewRunning(review)) setStarted(review.id);
+      else onOpen(reviewTarget(workspaceId, review.id));
       return;
     }
-    if (reruns) {
+    if (reruns && repo !== null && number !== null) {
       const route = item.target.accountId != null ? { accountId: item.target.accountId } : item.target.workspaceId ?? undefined;
-      run(() => window.bridge.rerunFailedPrChecks(repo, number, route), () => setRerunning(true));
+      await window.bridge.rerunFailedPrChecks(repo, number, route);
+      setRerunning(true);
       return;
     }
-    if (starts) run(() => onStart(item.ref));
+    if (starts) await onStart(item.ref);
     else open();
   };
+  const run = () => {
+    setStarting(true);
+    void perform().catch((cause: unknown) => setRefusal(errorMessage(cause))).finally(() => setStarting(false));
+  };
+  return {
+    action, opensReview, reviews, reruns, working, state, starting, rerunning, refusal, open, perform, run,
+    label: opensReview ? 'Open review' : ACTION_LABELS[action],
+    icon: opensReview ? ArrowUpRight : ACTION_ICONS[action],
+    title: opensReview ? `Open the review task of ${key}` : reviews ? `Start a review task for ${key}` : `${ACTION_LABELS[action]} ${key}`,
+    /** The step only opens something, so nothing waits on it. */
+    opens: opensReview || !reviews && !reruns && !starts,
+  };
+}
+
+export function PickCard({ item, scope, now, after, label, lesson, read, focused, onOpen, onMark, onStart, onGotIt, onFold }: {
+  item: AgendaItemDto;
+  scope: TodayScope;
+  now: number;
+  /** The finished pick this one was suggested under. */
+  after?: AgendaItemDto;
+  /** A label of its own over the card, such as Growth's Grow next; a compass unless it brings its own icon. */
+  label?: { name: string; note: string; tip: string; icon?: LucideIcon };
+  /** The newest lesson the user kept in the pick's area, recalled before starting. */
+  lesson?: KeptLessonDto;
+  /** What the newest activity on it says, once read: shown in place of the stored why line. */
+  read?: EventReadDto;
+  /** Pointed at from the stretch marker's Next: outlined for a moment so the eye finds it. */
+  focused: boolean;
+  onOpen: (target: AgendaTargetDto) => void;
+  onMark: TodayAgenda['mark'];
+  onStart: TodayAgenda['start'];
+  /** Clears the pick as seen; asks only. */
+  onGotIt?: TodayAgenda['gotIt'];
+  /** Folds the card to a line, as the other open picks show. */
+  onFold?: () => void;
+}) {
+  const key = pickKey(item.target, scope, item.where);
+  const waited = item.reason === 'asked' && item.at !== null ? waitedText(item.at, now) : null;
+  const { repo, number, workspaceId } = item.target;
+  const step = usePickStep(item, key, onOpen, onStart);
+  const { reviews, reruns, working, state, starting, rerunning, refusal, open, icon: Primary } = step;
+  const sameArea = after !== undefined && after.area !== null && after.area === item.area;
+  const afterKey = after === undefined ? '' : shortKey(pickKey(after.target, scope, after.where));
   const kind = pickKind(item);
   const meta = [waited === null ? null : `waiting ${waited}`, item.size].filter(Boolean).join(' · ');
   const running = rerunning ? 'Its checks are rerunning.' : item.running ?? null;
@@ -351,10 +371,9 @@ export function PickCard({ item, scope, now, after, label, lesson, read, focused
         </div>
         <ActionRow
           start={<>
-            <button type="button" className="assistant-button is-primary" disabled={starting || rerunning} onClick={primary}
-              title={opensReview ? `Open the review task of ${key}` : reviews ? `Start a review task for ${key}` : `${ACTION_LABELS[action]} ${key}`}>
-              {starting ? <LoaderCircle size={13} className="pick-spin" aria-hidden="true" /> : opensReview ? <ArrowUpRight size={13} aria-hidden="true" /> : <Primary size={13} aria-hidden="true" />}
-              {opensReview ? 'Open review' : ACTION_LABELS[action]}
+            <button type="button" className="assistant-button is-primary" disabled={starting || rerunning} onClick={step.run} title={step.title}>
+              {starting ? <LoaderCircle size={13} className="pick-spin" aria-hidden="true" /> : <Primary size={13} aria-hidden="true" />}
+              {step.label}
             </button>
             {(reviews || reruns) && (
               <button type="button" className="assistant-button" title={`Open ${key}`} onClick={open}>Open PR<ArrowUpRight size={13} aria-hidden="true" /></button>

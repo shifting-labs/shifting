@@ -41,6 +41,8 @@
   --fg-strong: light-dark(#24292f, var(--dark-text));
   --fg-muted: light-dark(#57606a, var(--dark-muted));
   --fg-subtle: light-dark(#59636e, var(--dark-muted));
+  /* Small-capital section labels over lists and cards. */
+  --fg-section: light-dark(#656d76, var(--dark-muted));
   --fg-dim: light-dark(#8c959f, var(--dark-dim));
   --fg-link: light-dark(#0969da, var(--dark-blue));
   --fg-success: light-dark(#1a7f37, var(--dark-green));

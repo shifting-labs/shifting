@@ -161,6 +161,8 @@ function AppContent() {
   const [assistantRequest, setAssistantRequest] = useState<AssistantRequest | null>(null);
   const assistantRequestDone = useCallback(() => setAssistantRequest(null), []);
   const [notices, setNotices] = useState<AppNotice[]>([]);
+  // Home's Decide tells a decision that arrives from the ones already waiting once the first read is in.
+  const [noticesRead, setNoticesRead] = useState(false);
   const [assistantHasHistory, setAssistantHasHistory] = useState(false);
   const assistantEnabled = setup?.assistantEnabled === true;
   const assistantAvailable = assistantEnabled && availability.development;
@@ -363,7 +365,7 @@ function AppContent() {
 
   useEffect(() => {
     let received = false;
-    const show = (state: NoticeSnapshot) => setNotices(state.notices);
+    const show = (state: NoticeSnapshot) => { setNotices(state.notices); setNoticesRead(true); };
     const stop = window.bridge.onAppNotices?.(state => { received = true; show(state); });
     void window.bridge.readAppNotices?.().then(state => { if (!received) show(state); }).catch(() => {});
     return () => { received = true; stop?.(); };
@@ -822,6 +824,7 @@ function AppContent() {
             <HomePage
               allWork={page === 'work'}
               assistantChat={assistantAvailable}
+              notices={noticesRead ? notices : null}
               onOpenAssistant={onHome && !dockShown && assistantAccessible ? () => setDockOpen(true) : undefined}
               onSelectRepo={openPr}
               onOpenWorkspace={openWorkspace}

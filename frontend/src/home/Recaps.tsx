@@ -13,7 +13,7 @@
  */
 import { useEffect, useState } from 'react';
 import {
-  AlarmClock, CalendarRange, Check, CheckCheck, FileText, GitMerge, Lightbulb, Link2, Sparkles, Sprout, Sunset, ThumbsDown, ThumbsUp, Undo2, UserRoundCheck,
+  AlarmClock, CalendarRange, Check, CheckCheck, FileText, GitMerge, Lightbulb, Link2, Sparkles, Sprout, ThumbsDown, ThumbsUp, Undo2, UserRoundCheck,
   type LucideIcon,
 } from 'lucide-react';
 import { weekStart } from '../calendar/model';
@@ -24,13 +24,15 @@ import { LevelRings } from '../assistant/Lately';
 import { StoryButton, storyOf } from '../artifacts/StoryButton';
 import { IconButton } from '../cards/Card';
 import type { AgendaItemDto, AgendaTargetDto, RecapDayDto, RecapLineDto, RecapWeekDto, StoryLinkDto, WeeklyReportMarkDto } from '../types';
-import { AreaBar, EffortTicks, LEVEL_NAMES, LessonRow, areaGrowthTip, effortTip, showsAsCard, subjectOf } from './DoneCard';
+import { EffortTicks, LEVEL_NAMES, LessonRow, effortTip, showsAsCard, subjectOf } from './DoneCard';
 import { ACTION_ICONS, ACTION_LABELS, KeyButton } from './TodayList';
 import { standupText } from './done';
 import { areaFolder, areaNames, dayText, pickKey, shortDay, shortKey, subjectNumber } from './today';
 import type { TodayAgenda } from './useTodayAgenda';
 import type { WorkItem } from './work';
 import '../css/recap.css';
+// Your day draws with the Up front window's buttons and labels.
+import '../css/upfront.css';
 
 /** A recap names at most this many finished items. */
 const LINES = 5;
@@ -106,9 +108,12 @@ function RecapHead({ label, date, on, onToggle }: { label: string; date: string;
   );
 }
 
+/** How a finished line leads, in the day's own words. */
+const LEADS: Record<RecapLineDto['kind'], string> = { shipped: 'Merged', unblocked: 'Review merged', learned: 'Learned', closed: 'Closed' };
+
 /**
- * The day's recap: what finished, the hardest first, what it gained and which areas grew, then each pick still open with one click to
- * carry them all to tomorrow, and the day as stand-up notes. "Worth it?" is optional and stays on this Mac.
+ * The day's recap as Home's Today ends it: what finished, the hardest first, with a tick per unit of effort; what it gained as chips;
+ * each pick still open, with one click to carry them all to tomorrow; the day as stand-up notes; and "Worth it?", optional, on this Mac.
  */
 export function DayRecap({ day, today, work, onRate, onOpen, stories = {} }: {
   day: RecapDayDto;
@@ -120,21 +125,21 @@ export function DayRecap({ day, today, work, onRate, onOpen, stories = {} }: {
   /** The story each finished item is told in, by its subject in lower case. */
   stories?: Record<string, StoryLinkDto>;
 }) {
-  const [key, setKey] = useState(false);
   const [kept, setKept] = useState<string[]>([]);
   const items = today.agenda?.items ?? [];
   const open = items.filter(item => item.status === 'open' || item.status === 'tomorrow');
   const waiting = open.filter(item => item.status === 'open');
   const of = (kind: RecapLineDto['kind']) => day.finished.filter(line => line.kind === kind);
   const levels = day.grew.filter(area => area.levelChanged);
-  const tallies = [
+  const learned = of('learned').length;
+  const gains = [
     ...(Object.keys(KINDS) as RecapLineDto['kind'][]).map(kind => ({
-      kind: kind as string, icon: KINDS[kind].icon, label: KINDS[kind].label, count: of(kind).length,
-      tip: of(kind).map(line => `${KINDS[kind].name}: ${line.title}`).join('\n'),
+      key: kind as string, icon: KINDS[kind].icon, text: kind === 'learned' ? `${learned} ${learned === 1 ? 'lesson' : 'lessons'} kept` : `${of(kind).length} ${KINDS[kind].label}`,
+      count: of(kind).length, tip: of(kind).map(line => `${KINDS[kind].name}: ${line.title}`).join('\n'),
     })),
-    { kind: 'grown', icon: Sprout, label: levels.length === 1 ? 'level' : 'levels', count: levels.length,
-      tip: levels.map(area => `${areaFolder(area.area)} reached ${LEVEL_NAMES[area.level]}`).join('\n') },
-  ].filter(tally => tally.count > 0);
+    ...levels.map(area => ({ key: `grown:${area.area}`, icon: Sprout, text: `${areaFolder(area.area)} · ${LEVEL_NAMES[area.level]}`, count: 1,
+      tip: `${areaFolder(area.area)} reached ${LEVEL_NAMES[area.level]}` })),
+  ].filter(gain => gain.count > 0);
   const keep = () => {
     setKept(waiting.map(item => item.ref));
     waiting.forEach(item => today.mark(item.ref, 'TOMORROW'));
@@ -147,96 +152,77 @@ export function DayRecap({ day, today, work, onRate, onOpen, stories = {} }: {
   const rating = (worth: boolean) => day.worth === worth ? null : worth;
   // While its change's done card is fresh, the draft sits there; after that, here.
   const lesson = day.lesson !== null && !items.some(item => subjectOf(item) === day.lesson?.subject && showsAsCard(item, Date.now())) ? day.lesson : null;
+  const finished = day.finished.length;
+  const verdict = `${finished} finished${finished > 1 ? ', hardest first' : ''}.${learned > 0 ? ` ${learned} ${learned === 1 ? 'lesson' : 'lessons'} kept.` : ''}`;
+  const isKept = waiting.length === 0 && kept.length > 0;
 
   return (
-    <section className="today recap" aria-label="Day recap">
-      <RecapHead label="Today" date={`${dayText(day.day)} · recap`} on={key} onToggle={() => setKey(value => !value)} />
-      {key && <GainsKey />}
-      <div className="recap-card">
-        <div className="recap-card__head">
-          <Sunset size={14} className="recap-card__icon" aria-hidden="true" />
-          <span className="recap-card__title">{dayText(day.day)}</span>
-          <span className="assistant-spacer" />
-          <span className="recap-card__ask" title="Optional and private: was today's work worth it?">Worth it?</span>
-          <IconButton label="Worth it" pressed={day.worth === true} tone={day.worth === true ? 'selected' : undefined} onClick={() => onRate(rating(true))}>
-            <ThumbsUp size={14} aria-hidden="true" />
-          </IconButton>
-          <IconButton label="Not worth it" pressed={day.worth === false} tone={day.worth === false ? 'selected' : undefined} onClick={() => onRate(rating(false))}>
-            <ThumbsDown size={14} aria-hidden="true" />
-          </IconButton>
-        </div>
-        <div className="recap-card__grid">
-          <div className="recap-column">
-            <span className="recap-label">Finished · hardest first</span>
+    <section className="your-day" aria-label="Your day">
+      <div className="your-day__main">
+        <div className="your-day__head"><span className="your-day__pill">Your day</span><span className="your-day__date">{dayText(day.day)}</span></div>
+        <span className="your-day__verdict">{verdict}</span>
+        {finished > 0 && (
+          <div className="your-day__list" role="list" aria-label="Finished, hardest first">
             {day.finished.slice(0, LINES).map(line => {
-              const Icon = KINDS[line.kind].icon;
               const story = storyOf(stories, line.subject);
               return (
-                <div key={`${line.kind}:${line.subject}`} className="recap-finished" title={lineTip(line)}>
-                  <Icon size={14} className={`recap-kind is-${line.kind}`} aria-hidden="true" />
-                  <span className="recap-finished__title">{line.title}</span>
-                  <span className="recap-finished__key">{subjectNumber(line.subject)}</span>
-                  <span className="recap-finished__effort">
-                    <span className="recap-finished__track"><span style={{ width: `${Math.min(100, line.effort / MAX_EFFORT * 100)}%` }} /></span>
-                    <span className="recap-finished__number">{line.effort}</span>
-                  </span>
+                <div key={`${line.kind}:${line.subject}`} role="listitem" className="your-day__row" title={lineTip(line)}>
+                  <span className="your-day__ticks" title={`Effort ${line.effort} of ${MAX_EFFORT}`}>{Array.from({ length: line.effort }, (_, index) => <span key={index} />)}</span>
+                  <span className="your-day__line"><span className="your-day__lead">{LEADS[line.kind]}</span> {line.title}</span>
+                  <span className="your-day__key">{shortSubject(line.subject)}</span>
                   {story !== undefined && <StoryButton story={story} iconOnly />}
                 </div>
               );
             })}
           </div>
-          <div className="recap-column">
-            <span className="recap-label">Gained</span>
-            <div className="recap-tallies">
-              {tallies.map(({ kind, icon: Icon, label, count, tip }) => (
-                <span key={kind} className="recap-tally" title={tip}><Icon size={13} className={`recap-kind is-${kind}`} aria-hidden="true" /><span className="recap-tally__n">{count}</span>{label}</span>
-              ))}
-            </div>
-            {day.grew.map(area => {
-              const grown = { key: area.area, before: area.before, added: area.after - area.before, level: area.level, levelChanged: area.levelChanged };
-              return <div key={area.area} className="recap-grew" title={areaGrowthTip(grown)}><AreaBar area={grown} /></div>;
-            })}
-          </div>
-        </div>
-        {lesson !== null && (
-          <div className="recap-draft">
-            <span className="recap-label">Lesson</span>
-            <LessonRow lesson={lesson} onChanged={today.reload} />
+        )}
+        {gains.length > 0 && (
+          <div className="your-day__gains">
+            {gains.map(({ key, icon: Icon, text, tip }) => <span key={key} className="your-day__gain" title={tip}><Icon size={13} className={`recap-kind is-${key.split(':')[0]}`} aria-hidden="true" />{text}</span>)}
           </div>
         )}
+        {lesson !== null && <div className="recap-draft"><span className="recap-label">Lesson</span><LessonRow lesson={lesson} onChanged={today.reload} /></div>}
         {open.length > 0 && (
-          <div className="recap-open">
-            <span className="recap-label">Still open</span>
+          <div className="your-day__open">
+            <span className="upfront-group__label">Still open</span>
             {open.map(item => {
               const Icon = ACTION_ICONS[item.action];
               return (
-                <div key={item.ref} className="recap-line" title={`${ACTION_LABELS[item.action]}: ${item.title}`}>
-                  <Icon size={14} className={`recap-line__icon is-${item.reason}`} aria-hidden="true" />
-                  <span className="recap-line__lead">{ACTION_LABELS[item.action]}</span>
-                  <button type="button" className="recap-line__title" onClick={() => onOpen(item.target)}>{item.title}</button>
-                  <span className="recap-line__key">{pickShortKey(item)}</span>
-                  {item.status === 'tomorrow' && <AlarmClock size={13} className="recap-line__kept" aria-label="Kept for tomorrow" />}
+                <div key={item.ref} className="your-day__still" title={`${ACTION_LABELS[item.action]}: ${item.title}`}>
+                  <Icon size={14} className="your-day__still-icon" aria-hidden="true" />
+                  <button type="button" className="your-day__still-title" onClick={() => onOpen(item.target)}>{item.title}</button>
+                  <span className="your-day__still-meta">{pickShortKey(item)}</span>
+                  {item.status === 'tomorrow' && <span className="your-day__still-kept"><AlarmClock size={12} aria-hidden="true" />tomorrow</span>}
                 </div>
               );
             })}
           </div>
         )}
-        <div className="recap-actions">
-          {waiting.length > 0 && (
-            <button type="button" className="assistant-button is-primary" title="Carry these to tomorrow's picks" onClick={keep}>
-              <AlarmClock size={13} aria-hidden="true" />Keep for tomorrow
-            </button>
-          )}
-          {waiting.length === 0 && kept.length > 0 && <>
-            <span className="recap-kept"><Check size={13} aria-hidden="true" />Kept for tomorrow</span>
-            <button type="button" className="assistant-text-button" title="Put them back on today's picks" onClick={undo}><Undo2 size={12} aria-hidden="true" />Undo</button>
-          </>}
-          <span className="recap-copy"><CopyLinkButton label="stand-up" showLabel value={standup} /></span>
-        </div>
+      </div>
+      <div className="your-day__foot">
+        <span className="your-day__copy"><CopyLinkButton label="stand-up" showLabel value={standup} /></span>
+        <span className="your-day__divider" aria-hidden="true" />
+        <span className="your-day__ask" title="Optional and private: was today's work worth it?">Worth it?</span>
+        <IconButton label="Worth it" pressed={day.worth === true} tone={day.worth === true ? 'selected' : undefined} onClick={() => onRate(rating(true))}>
+          <ThumbsUp size={14} aria-hidden="true" />
+        </IconButton>
+        <IconButton label="Not worth it" pressed={day.worth === false} tone={day.worth === false ? 'selected' : undefined} onClick={() => onRate(rating(false))}>
+          <ThumbsDown size={14} aria-hidden="true" />
+        </IconButton>
+        <span className="upfront__spacer" />
+        {isKept && <button type="button" className="upfront-link is-small" title="Put them back on today's picks" onClick={undo}><Undo2 size={12} aria-hidden="true" />Undo</button>}
+        {(waiting.length > 0 || isKept) && (
+          <button type="button" className="upfront-button is-primary" disabled={isKept} title="Carry the still-open threads to tomorrow’s picks" onClick={keep}>
+            {isKept ? <Check size={14} aria-hidden="true" /> : <AlarmClock size={14} aria-hidden="true" />}{isKept ? 'Kept for tomorrow' : 'Keep for tomorrow'}
+          </button>
+        )}
       </div>
     </section>
   );
 }
+
+/** "repo#12" for "owner/repo#12"; another subject as it is. */
+const shortSubject = (subject: string): string => subject.replace(/^[^/#\s]+\/(?=[^#\s]+#\d+$)/, '');
 
 /** "9–13 Nov", or "30 Oct – 3 Nov" across months. */
 /** The week's report from its look-back: written for it now, or opened in the Calendar beside its week. */

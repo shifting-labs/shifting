@@ -1732,9 +1732,10 @@ async function asksTheTurnsQuestionWithItsAnswers(): Promise<void> {
       'It is a Question, with View conversation for its task and Dismiss to put it away');
     assert(card.querySelector('.assistant-card__source')?.textContent === 'owner/repository#58 · Rename the retry setting · Claude',
       `The card names the pull request the decision is about: ${card.querySelector('.assistant-card__source')?.textContent}`);
-    const rows = [...card.querySelectorAll<HTMLLabelElement>('.assistant-choice')];
-    assert(rows.length === 2 && rows[0].textContent === keep && rows[0].classList.contains('is-picked') && !rows[1].classList.contains('is-picked'),
-      'Each answer is a row, the recommendation picked first');
+    const rows = [...card.querySelectorAll<HTMLButtonElement>('.assistant-choice')];
+    assert(rows.length === 2 && rows[0].querySelector('.assistant-choice__label')?.textContent === keep && rows[0].classList.contains('is-picked')
+      && !rows[1].classList.contains('is-picked') && rows[0].querySelector('.assistant-choice__tag')?.textContent === 'Recommended',
+      'Each answer is a row, the recommendation picked first and labelled');
     const edge = card.getBoundingClientRect().right;
     assert(Math.abs(rows[0].getBoundingClientRect().width - rows[1].getBoundingClientRect().width) < 1 && rows[0].getBoundingClientRect().right <= edge
       && rows[0].getBoundingClientRect().height > 40, `The answers share one width and a long one wraps inside the card: ${rows[0].getBoundingClientRect().height}`);
@@ -1783,7 +1784,7 @@ async function suggestsWhatToSendNext(): Promise<void> {
     const card = element<HTMLElement>(`.assistant-card[data-card="${stopped.id}"]`, view.host, 'The stop waits on the user');
     assert(card.querySelector('.assistant-card__verdict')?.textContent === why, `It says why it stopped: ${card.textContent}`);
     const answers = [...card.querySelectorAll('.assistant-choice')];
-    assert(answers.map(row => row.textContent).join('|') === 'Update the description|Leave it' && answers[0].classList.contains('is-picked'),
+    assert(answers.map(row => row.querySelector('.assistant-choice__label')?.textContent).join('|') === 'Update the description|Leave it' && answers[0].classList.contains('is-picked'),
       'The Assistant’s suggestions are the answers, its recommendation picked first');
     buttonIn(card, 'Send choice')?.click();
     await settle();
@@ -2188,13 +2189,14 @@ async function recapsTheDayAndTheWeek(): Promise<void> {
     await settle();
     pill(day.host, 'all')?.click();
     await settle();
-    const recap = element<HTMLElement>('.recap', day.host, 'A due recap shows on All');
+    const recap = element<HTMLElement>('.your-day', day.host, 'A due recap shows on All');
     assert(day.host.querySelector('.today-picks') === null && day.host.querySelector('.lately-card') === null, 'The recap takes the place of the picks and Lately');
     const body = element<HTMLElement>('.assistant-body', day.host, 'The panel has a body');
     assert(body.scrollWidth <= body.clientWidth, `Nothing is wider than the panel: ${body.scrollWidth} > ${body.clientWidth}`);
-    const finished = [...recap.querySelectorAll<HTMLElement>('.recap-finished__title')];
-    assert(finished.length === 3 && finished[0].scrollWidth > finished[0].clientWidth, 'A long title ends in an ellipsis, on one line');
-    assert(JSON.stringify([...recap.querySelectorAll('.recap-line__lead')].map(each => each.textContent)) === '["Start","Review"]', 'Both open picks are still open');
+    const finished = [...recap.querySelectorAll<HTMLElement>('.your-day__line')];
+    assert(finished.length === 3 && finished.every(each => each.getBoundingClientRect().height < 24 && getComputedStyle(each).textOverflow === 'ellipsis'),
+      'A long title ends in an ellipsis, on one line');
+    assert(JSON.stringify([...recap.querySelectorAll<HTMLElement>('.your-day__still')].map(each => each.title.split(':')[0])) === '["Start","Review"]', 'Both open picks are still open');
     recap.querySelector<HTMLButtonElement>('button[aria-label="Worth it"]')?.click();
     await settle();
     assert(JSON.stringify(rated) === '[true]' && recap.querySelector('button[aria-label="Worth it"]')?.getAttribute('aria-pressed') === 'true', 'Worth it is kept on the day');
@@ -2210,7 +2212,7 @@ async function recapsTheDayAndTheWeek(): Promise<void> {
     pill(week.host, 'all')?.click();
     await settle();
     // Home shows the look-back; All keeps its one step up under the picks, with no Tomorrow.
-    assert(week.host.querySelector('.recap') === null, 'The look-back is on Home, not All');
+    assert(week.host.querySelector('.recap, .your-day') === null, 'The look-back is on Home, not All');
     const step = element<HTMLElement>('[data-pick="pr:owner/repository#31390"]', week.host, 'The first look has a step up').closest('.today-pick') as HTMLElement;
     assert(step.querySelector('.today-pick__label-name')?.textContent === 'Step up' && step.querySelector('.today-pick__label-note')?.textContent === 'plugin/storage',
       `Its label names the area: ${step.querySelector('.today-pick__label')?.textContent}`);

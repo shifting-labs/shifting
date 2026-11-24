@@ -43,16 +43,20 @@ const day: RecapDayDto = {
 };
 
 describe('the day recap', () => {
-  it('leads with the hardest of at most five items, and tallies all of them', () => {
+  it('leads with the hardest of at most five items, a tick per unit of effort, and tallies all of them', () => {
     const html = renderToStaticMarkup(<DayRecap day={day} today={today([])} work={[]} onRate={() => {}} onOpen={() => {}} />);
-    expect(html).toContain('Fri 13 Nov · recap');
-    expect(html.match(/class="recap-finished"/g)).toHaveLength(5);
+    expect(html).toContain('<span class="your-day__pill">Your day</span><span class="your-day__date">Fri 13 Nov</span>');
+    expect(html).toContain('6 finished, hardest first. 1 lesson kept.');
+    expect(html.match(/class="your-day__row"/g)).toHaveLength(5);
     expect(html.indexOf('Title of owner/repo#12')).toBeLessThan(html.indexOf('Title of owner/repo#34'));
     expect(html).toContain('title="Shipped: Title of owner/repo#12 (#12) · Effort 9 of 14 · size L, 640 lines · 2 review rounds after the first · 11 days open · 1 failed check fixed"');
-    expect(html).toContain('style="width:64.28571428571429%"');
-    expect(html).toContain('<span class="recap-tally__n">3</span>closed');
-    expect(html).toContain('<span class="recap-tally__n">1</span>level');
-    expect(html).toContain('title="plugin/storage grew by 9 effort, to 48 all time. Its level is now Regular."');
+    expect(html).toContain('<span class="your-day__lead">Merged</span> Title of owner/repo#12</span><span class="your-day__key">repo#12</span>');
+    expect(html).toContain('<span class="your-day__lead">Review merged</span>');
+    expect(html.match(/title="Effort 9 of 14">((<span><\/span>)+)/)?.[1].match(/<span>/g)).toHaveLength(9);
+    expect(html).toContain('3 closed</span>');
+    expect(html).toContain('1 lesson kept</span>');
+    expect(html).toContain('title="plugin/storage reached Regular"');
+    expect(html).toContain('plugin/storage · Regular</span>');
     expect(html).toContain('aria-label="Worth it" aria-pressed="true"');
     expect(html).not.toContain('Still open');
     expect(html).not.toContain('Keep for tomorrow');
@@ -63,10 +67,9 @@ describe('the day recap', () => {
   it('lists what is still open, with one click to carry it to tomorrow', () => {
     const html = renderToStaticMarkup(<DayRecap day={day} today={today([pick(57, 'open', 'reply'), pick(41, 'tomorrow', 'rerun', 'unfinished'), pick(8, 'less', 'review')])}
       work={[]} onRate={() => {}} onOpen={() => {}} />);
-    expect(html.match(/class="recap-line"/g)).toHaveLength(2);
-    expect(html).toContain('recap-line__icon is-asked"');
-    expect(html).toContain('Reply</span>');
-    expect(html).toContain('aria-label="Kept for tomorrow"');
+    expect(html.match(/class="your-day__still"/g)).toHaveLength(2);
+    expect(html).toContain('title="Reply: Change 57"');
+    expect(html).toContain('class="your-day__still-kept"');
     expect(html).toContain('Keep for tomorrow');
   });
 });
@@ -80,7 +83,7 @@ describe('the day\'s drafted lesson in the recap', () => {
     const html = recap([]);
     expect(html).toContain('<div class="recap-draft"><span class="recap-label">Lesson</span>');
     expect(html).toContain('Read snapshot ids from committed metadata, not the staged copy.');
-    expect(html.indexOf('recap-card__grid')).toBeLessThan(html.indexOf('recap-draft'));
+    expect(html.indexOf('your-day__list')).toBeLessThan(html.indexOf('recap-draft'));
   });
 
   it('stays on the done card while that card is fresh', () => {

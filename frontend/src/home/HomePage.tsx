@@ -29,6 +29,8 @@ import {
   type AttentionItem,
 } from './attention';
 import AssistantDoors from './AssistantDoors';
+import UpFront from './UpFront';
+import type { AppNotice } from '../notices/contracts';
 import { WeekRecap } from './Recaps';
 import { openTarget } from './TodayList';
 import { AllMyWork } from './MyWork';
@@ -53,6 +55,8 @@ type Props = {
   assistantChat?: boolean;
   /** Opens the Assistant's dock, while the user has it closed. */
   onOpenAssistant?: () => void;
+  /** What waits on the user, for the Up front window's Decide; null until the first read. */
+  notices?: AppNotice[] | null;
 };
 
 function HomePage({
@@ -62,6 +66,7 @@ function HomePage({
   allWork = false,
   assistantChat = false,
   onOpenAssistant,
+  notices = null,
 }: Props) {
   const { profile, workspaces, loading, workspaceError, addWorkspace, candidates, work, jiraError, attentionError, issueAttentionError } = useMyWork({ ended: allWork });
   useEffect(() => publishShownWork(allWork ? null : work), [allWork, work]);
@@ -71,7 +76,7 @@ function HomePage({
   const handled = useHandled();
   const today = useTodayAgenda();
   const lately = useLately();
-  const { recap } = useRecap(today.agenda);
+  const { recap, rate } = useRecap(today.agenda);
   const { growth, see } = useGrowth();
   const moment = useMedalMoment(growth, see, medal => openAssistant({ view: 'growth', medal }));
   // Last week on its first look, else this week so far, as the Assistant's week view shows it.
@@ -106,6 +111,7 @@ function HomePage({
       <div className="mw-home">
         {week !== null && <WeekRecap week={week} soFar={recap?.week == null} items={today.agenda?.items ?? []} onOpen={openTarget} stories={recap?.stories ?? {}} />}
         {moment.node}
+        <UpFront notices={notices} today={today} recap={recap} rate={rate} work={work} onOpenPanel={() => openAssistant({ view: 'all' })} />
         <AssistantDoors lately={lately} agenda={today.agenda} work={work} growth={growth} />
         {assistantChat && <HomeComposer />}
       </div>

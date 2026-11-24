@@ -149,7 +149,7 @@ async function picksAreCardsThatFit(): Promise<void> {
       openPr.push([...card.querySelectorAll('button')].some(each => each.textContent === 'Open PR'));
       assert(item.reason === 'asked' || !card.querySelector('.assistant-card__side')?.textContent?.includes('waiting'), 'Only an ask says how long someone waited');
     }
-    assert(JSON.stringify(kinds) === '["Re-review","Unfinished","Focus","Explore","Unfinished"]', `Each pick's badge says what it is: ${JSON.stringify(kinds)}`);
+    assert(JSON.stringify(kinds) === '["Re-review","Unfinished","Your focus","Explore","Unfinished"]', `Each pick's badge says what it is: ${JSON.stringify(kinds)}`);
     assert(JSON.stringify(subjects) === '["Open pull request","Open pull request","Open pull request","Draft pull request","Work item"]',
       `Each pick's line opens with what it is and, for a pull request, its state: ${JSON.stringify(subjects)}`);
     assert(openPr.join() === 'true,false,true,true,false', 'Only a pick whose button acts in place, such as Review, also offers Open PR');

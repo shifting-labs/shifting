@@ -1,0 +1,638 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import {
+  AlarmClock, Check, ChevronDown, ChevronUp, CircleHelp, CircleMinus, Clock, CornerDownRight, History, Hourglass, MessageCircleQuestion, Scale, Sun, Undo2,
+  type LucideIcon,
+} from 'lucide-react';
+import { subscribeRunningTasks } from '../agents/RunningTasks';
+import type { RunningTask } from '../agents/runningTaskModel';
+import { ApprovalCard, NoticeCard, StatePill } from '../assistant/Cards';
+import { ResultCard, type CardHost } from '../assistant/ResultCards';
+import { decisionOrder, waitingCards, type WaitingCard } from '../assistant/model';
+import { useDigests } from '../assistant/useDigests';
+import { APPROVAL_NOTICE, noticeLabel, type AppNotice } from '../notices/contracts';
+import type { AgendaItemDto, RecapDto } from '../types';
+import { useNow } from '../useNow';
+import type { WorkItem } from './work';
+import { BACK_MS, HOLD_MS, HoldContext, holdState, shownHold, undoSeconds, useHolds, type Held, type HoldScope, type HoldSubject, type HoldWords } from './hold';
+import { REASONS } from './PickParts';
+import PicksSheet from './PicksSheet';
+import { DayRecap } from './Recaps';
+import { RefChips, noticeRefs, pickRefs, repoKey, type RefItem } from './RefChips';
+import { dayText, pickKey, waitedText } from './today';
+import { openTarget, usePickStep } from './TodayList';
+import type { TodayAgenda } from './useTodayAgenda';
+import '../css/upfront.css';
+
+export type UpFrontTab = 'decide' | 'today' | 'finished';
+
+/** Where a decision waits in the queue: questions and approvals first, then results to decide, next steps, and news last. */
+export type DecideGroup = 'wait' | 'results' | 'next' | 'fyi';
+
+const GROUP_ORDER: readonly DecideGroup[] = ['wait', 'results', 'next', 'fyi'];
+
+/** A card's place in Decide; done work and running tasks have none. */
+export function decideGroup(card: WaitingCard): DecideGroup | null {
+  if (card.group === 'running') return null;
+  if (card.lane === undefined) return 'wait';
+  if (card.lane === 'done') return null;
+  if (card.lane === 'fyi') return 'fyi';
+  return card.lane === 'decide' || card.notice.reviewId !== null ? 'results' : 'next';
+}
+
+/** Decide's queue, one card at a time: by group, the soonest deadline first among questions, else the longest waiting. */
+export function decideQueue(cards: WaitingCard[]): WaitingCard[] {
+  const decisions = decisionOrder(cards.map(card => card.group === 'finished' ? { ...card, group: 'decision' as const } : card));
+  return GROUP_ORDER.flatMap(group => decisions.filter(card => decideGroup(card) === group));
+}
+
+/** The window's own state between renders: the tab the user picked, the new-decision countdown, and how many decisions they saw. */
+export type WindowState = {
+  tab: UpFrontTab | null;
+  back: { at: number; paused: boolean } | null;
+  /** The last decision was just answered: Decide says so for a moment before Today takes over. */
+  settling: boolean;
+  seen: number;
+};
+
+export const INITIAL_WINDOW: WindowState = { tab: null, back: null, settling: false, seen: 0 };
+
+/** The tab shown: the user's pick, else Today while a new decision counts down, else Decide while anything waits. */
+export const shownTab = (state: WindowState, count: number): UpFrontTab =>
+  state.tab ?? (state.back !== null ? 'today' : count > 0 || state.settling ? 'decide' : 'today');
+
+/**
+ * The window after the decision count moved from `previous` to `count`: a new decision while Today is open starts a countdown
+ * instead of switching, which pauses while the user asks about a pick and restarts when they leave it; at its end Decide shows.
+ */
+export function nextWindow(state: WindowState, previous: number, count: number, asking: boolean, now: number): WindowState {
+  let next = state;
+  if (count > previous && state.back === null && !state.settling && (state.tab === 'today' || state.tab === null && previous === 0)) {
+    next = { ...state, back: { at: now, paused: false }, tab: null };
+  }
+  else if (state.back !== null) {
+    if (count === 0) next = { ...state, back: null };
+    else if (asking && !state.back.paused) next = { ...state, back: { ...state.back, paused: true } };
+    else if (!asking && state.back.paused) next = { ...state, back: { at: now, paused: false } };
+    else if (!asking && now - state.back.at >= BACK_MS) next = { ...state, back: null, tab: null };
+  }
+  const tab = shownTab(next, count);
+  return (tab === 'decide' || count < next.seen) && next.seen !== count ? { ...next, seen: count } : next;
+}
+
+/** Decisions finished in the last day, kept on this Mac so Finished survives a restart. */
+type FinishedDecision = Pick<Held, 'key' | 'pending' | 'done' | 'tone' | 'verdict' | 'by' | 'options' | 'chosen' | 'recommended' | 'refs'> & {
+  /** The short key; `key` is the card's own. */
+  itemKey: string;
+  at: number;
+  failed: string | null;
+};
+
+const FINISHED_KEY = 'bytequay.home.finished';
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function storedFinished(now: number): FinishedDecision[] {
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(FINISHED_KEY) ?? '[]');
+    return Array.isArray(parsed) ? (parsed as FinishedDecision[]).filter(row => typeof row?.at === 'number' && now - row.at < DAY_MS) : [];
+  }
+  catch { return []; }
+}
+
+function saveFinished(rows: FinishedDecision[]) {
+  try { window.localStorage.setItem(FINISHED_KEY, JSON.stringify(rows)); }
+  catch { /* Finished still shows this session's decisions. */ }
+}
+
+const NO_NOTICES: AppNotice[] = [];
+
+/** The running tasks and the cards Decide queues, read from the notices and their digests; ready once both reads answered. */
+function useDecisionCards(notices: AppNotice[] | null): { cards: WaitingCard[]; ready: boolean } {
+  const [tasks, setTasks] = useState<RunningTask[]>([]);
+  useEffect(() => subscribeRunningTasks(setTasks), []);
+  const read = notices ?? NO_NOTICES;
+  const { digests, ready } = useDigests(read);
+  const cards = useMemo(() => waitingCards(read, tasks, digests), [read, tasks, digests]);
+  return { cards, ready: notices !== null && ready };
+}
+
+/** Where a card's links go from Home: the item's own layer, or the notice's task. */
+const HOST: CardHost = {
+  show: openTarget,
+  openNotice: id => void window.bridge.openAppNotice(id),
+  openUrl: url => void window.bridge.openInAppBrowser(url),
+};
+
+/**
+ * Home's Up front window: Decide, Today and Finished, plus the date. Decide shows one decision at a time, questions first; Today one pick
+ * with the next two as lines; Finished what the user handled today and decided in the last day. Every action waits five seconds with
+ * Undo before it runs, then stays a moment in the past tense.
+ */
+export default function UpFront({ notices, today, recap, rate, work, onOpenPanel }: {
+  /** Null until the app's first read, so the decisions already waiting are not taken for new ones. */
+  notices: AppNotice[] | null;
+  today: TodayAgenda;
+  recap: RecapDto | null;
+  rate: (worth: boolean | null) => void;
+  work: WorkItem[];
+  /** Opens the Assistant panel on a view, such as Lately for the week. */
+  onOpenPanel: (view: 'lately') => void;
+}) {
+  const { cards, ready } = useDecisionCards(notices);
+  const { holds, hold, undo, toggle, acted } = useHolds();
+  const [state, setState] = useState<WindowState>(INITIAL_WINDOW);
+  const [sheet, setSheet] = useState(false);
+  const [finished, setFinished] = useState<FinishedDecision[]>(() => storedFinished(Date.now()));
+  const queue = decideQueue(cards).filter(card => !acted(card.key));
+  const count = queue.length;
+  const tab = shownTab(state, count);
+  const now = useNow(holds.some(each => holdState(each, Date.now()) !== 'gone') || state.back !== null);
+  // Unknown until the first reads answer: what waits then is not news.
+  const previous = useRef<number | null>(null);
+
+  // The countdown, the seen count and Decide's moment after the last answer all follow the decision count and the clock.
+  useEffect(() => {
+    const before = previous.current;
+    if (before === null && !ready) return;
+    previous.current = count;
+    setState(current => {
+      const next = nextWindow(current, before ?? count, count, false, Date.now());
+      return next === current ? current : next;
+    });
+  }, [count, now, ready]);
+
+  // A decision that ran is kept for Finished, the last day of them, on this Mac.
+  useEffect(() => {
+    const ran = holds.filter(each => !each.key.startsWith('pick:') && (each.phase === 'done' || each.phase === 'failed'));
+    setFinished(current => {
+      const known = new Set(current.map(row => row.key));
+      const added = ran.filter(each => !known.has(each.key)).map((each): FinishedDecision => ({
+        key: each.key, itemKey: each.itemKey, pending: each.pending, done: each.done, tone: each.tone, verdict: each.verdict, by: each.by, options: each.options,
+        chosen: each.chosen, recommended: each.recommended, refs: each.refs, at: each.doneAt ?? Date.now(), failed: each.error,
+      }));
+      if (added.length === 0) return current;
+      const next = [...added, ...current].filter(row => Date.now() - row.at < DAY_MS);
+      saveFinished(next);
+      return next;
+    });
+  }, [holds]);
+
+  const holdCard = useCallback((card: NoticeItem, refs: RefItem[]) => (words: HoldWords, run: () => Promise<void>, subject?: Partial<HoldSubject>) => {
+    const was = count;
+    const item = refs.find(ref => ref.kind === 'pr')?.key ?? card.notice.repository.slice(card.notice.repository.lastIndexOf('/') + 1);
+    hold(card.key, words, { verdict: cardVerdict(card), itemKey: item, by: cardBy(card.notice), refs, ...subject }, run);
+    // The last decision answered: Decide says so for a moment, then Today takes over.
+    if (was === 1) {
+      setState(current => ({ ...current, settling: true }));
+      window.setTimeout(() => setState(current => ({ ...current, settling: false, tab: current.tab === 'decide' ? null : current.tab })), 1400);
+    }
+  }, [count, hold]);
+
+  // ⌘↵ sends the open decision's primary, outside any text field.
+  const head = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const send = (event: KeyboardEvent) => {
+      if (!event.metaKey || event.key !== 'Enter' || event.defaultPrevented || tab !== 'decide') return;
+      if (event.target instanceof HTMLElement && event.target.closest('textarea, input, [contenteditable="true"]') !== null) return;
+      const primary = head.current?.querySelector<HTMLButtonElement>('.assistant-button.is-primary:not(:disabled)');
+      if (primary === null || primary === undefined) return;
+      event.preventDefault();
+      primary.click();
+    };
+    window.addEventListener('keydown', send);
+    return () => window.removeEventListener('keydown', send);
+  }, [tab]);
+
+  const agenda = today.agenda;
+  const picks = (agenda?.items ?? []).filter(item => item.status !== 'fyi' && item.status !== 'seen');
+  const done = picks.filter(item => item.status === 'done').length;
+  const decisionHolds = holds.filter(each => !each.key.startsWith('pick:'));
+  const pickHolds = holds.filter(each => each.key.startsWith('pick:'));
+  const handledPicks = picks.filter(item => item.status === 'done' || item.status === 'tomorrow' || item.status === 'less');
+  // Finished counts the decisions, as its tooltip says; today's handled picks show there without counting.
+  const finishedCount = finished.length;
+  const date = agenda === null ? dayText(new Date().toISOString().slice(0, 10)) : dayText(agenda.day);
+  const pick = (next: UpFrontTab) => setState(current => ({ ...current, tab: next, back: null, settling: false }));
+
+  const tabs: { id: UpFrontTab; label: string; icon: LucideIcon; count: string | null; tip: string }[] = [
+    { id: 'decide', label: 'Decide', icon: Scale, count: count > 0 ? String(count) : null, tip: 'Decisions and results: questions from agents first, then results to decide' },
+    { id: 'today', label: 'Today', icon: Sun, count: picks.length > 0 ? `${done}/${picks.length}` : null, tip: 'Today’s picks: finite, they keep their place' },
+    { id: 'finished', label: 'Finished', icon: History, count: finishedCount > 0 ? String(finishedCount) : null, tip: 'Decisions you made in the last 24 hours, newest first' },
+  ];
+
+  return (
+    <section className="upfront" aria-label="Up front">
+      <div className="upfront__bar">
+        <div className="upfront__tabs" role="tablist" aria-label="Up front">
+          {tabs.map(each => (
+            <button key={each.id} type="button" role="tab" aria-selected={tab === each.id} className={`upfront__tab is-${each.id}${tab === each.id ? ' is-on' : ''}`}
+              title={each.tip} onClick={() => pick(each.id)}>
+              <each.icon size={14} className="upfront__tab-icon" aria-hidden="true" />{each.label}
+              {each.count !== null && <span className="upfront__tab-count">{each.count}</span>}
+              {each.id === 'decide' && tab === 'today' && count > state.seen && <span className="upfront__tab-dot" title="New since you looked" />}
+            </button>
+          ))}
+        </div>
+        <span className="upfront__meta">{tab === 'finished' ? 'last 24 hours' : date}</span>
+        <span className="upfront__spacer" />
+        {tab === 'today' && (
+          <button type="button" className="upfront__why" aria-haspopup="dialog"
+            title="How picks are chosen: the four reasons, and controls to pin, mute or turn personalization off" onClick={() => setSheet(true)}>
+            <CircleHelp size={13} aria-hidden="true" />Why these
+          </button>
+        )}
+      </div>
+      <div className="upfront__body" ref={head}>
+        {tab === 'decide' && <Decide queue={queue} holds={decisionHolds} now={now} settling={state.settling} onHold={holdCard} onUndo={undo} onToggle={toggle} />}
+        {tab === 'today' && <>
+          {state.back !== null && queue[0] !== undefined && (
+            <BackBanner back={state.back} verdict={cardVerdict(queue[0])} now={now}
+              onStay={() => pick('today')} onGo={() => setState(current => ({ ...current, back: null, tab: null }))} />
+          )}
+          <Today today={today} picks={picks} holds={pickHolds} now={now} hold={hold} undo={undo} acted={acted} recap={recap} rate={rate} work={work}
+            quiet={count === 0} onWeek={() => onOpenPanel('lately')} />
+        </>}
+        {tab === 'finished' && <Finished picks={handledPicks} decisions={finished} now={now} />}
+      </div>
+      {sheet && <PicksSheet onClose={() => setSheet(false)} onChanged={today.reload} />}
+    </section>
+  );
+}
+
+/** A card's verdict line for its rows: the question or result as the notice says it. */
+function cardVerdict(card: WaitingCard): string {
+  if (!('notice' in card)) return card.task.title;
+  const { notice } = card;
+  return notice.kind === 'QUESTION' || notice.kind === 'APPROVAL' ? notice.message.split('\n')[0] || notice.title : notice.pullRequestTitle ?? notice.title;
+}
+
+/** A card about a notice, not a running task. */
+type NoticeItem = Extract<WaitingCard, { notice: AppNotice }>;
+
+const cardBy = (notice: AppNotice): string => [notice.title, notice.repository].filter(part => part !== '').join(' · ');
+
+/** Decide: the held or lingering action on top, the open decision, then the one after it and how many more. */
+function Decide({ queue, holds, now, settling, onHold, onUndo, onToggle }: {
+  queue: WaitingCard[];
+  holds: Held[];
+  now: number;
+  settling: boolean;
+  onHold: (card: NoticeItem, refs: RefItem[]) => HoldScope['hold'];
+  onUndo: (key: string) => void;
+  onToggle: (key: string) => void;
+}) {
+  const shown = shownHold(holds, now);
+  const [first, second] = queue;
+  if (first === undefined && shown === null) {
+    return <div className="upfront-note" role="status"><Check size={14} aria-hidden="true" />{settling ? 'All decided. Today is next.' : 'Nothing to decide right now.'}</div>;
+  }
+  return <>
+    <div className="upfront-group">
+      <span className="upfront-group__label">Queue</span>
+      {queue.length > 0 && <><span className="upfront-group__count">1 of {queue.length}</span><span className="upfront-group__meta">one at a time · questions first</span></>}
+    </div>
+    {shown !== null && <HeldRow held={shown} now={now} onUndo={() => onUndo(shown.key)} onToggle={() => onToggle(shown.key)} />}
+    {first !== undefined && 'notice' in first && <DecisionCard key={first.key} card={first} onHold={onHold} />}
+    {second !== undefined && 'notice' in second && (
+      <div className="upfront-next" title={`Comes up after this one: ${cardVerdict(second)}`}>
+        <CornerDownRight size={14} className="upfront-next__icon" aria-hidden="true" />
+        <span className="upfront-next__label">Next</span>
+        <PeekPill card={second} />
+        <span className="upfront-next__title">{cardVerdict(second)}</span>
+        <span className="upfront__spacer" />
+        {queue.length > 2 && <span className="upfront-next__more">+{queue.length - 2}</span>}
+      </div>
+    )}
+  </>;
+}
+
+/** The next decision's kind, as its card's tag says it. */
+function PeekPill({ card }: { card: NoticeItem }) {
+  const { notice } = card;
+  const group = decideGroup(card);
+  const [text, tone] = notice.kind === 'FAILURE' ? ['Failed', 'danger'] : notice.kind === 'QUESTION' ? ['Question', 'warn'] : notice.kind === 'APPROVAL' ? ['Approval', 'warn']
+    : group === 'fyi' ? ['FYI', 'muted'] : group === 'results' ? [notice.reviewId === null ? 'Result' : 'Review', 'warn'] : group === 'next' ? ['Next step', 'success'] : [noticeLabel(notice), 'warn'];
+  return <StatePill text={text} tone={tone as 'warn'} />;
+}
+
+/** The open decision: the Assistant's own card for it, inside the window's hold, with what it links to under its verdict. */
+function DecisionCard({ card, onHold }: {
+  card: NoticeItem;
+  onHold: (card: NoticeItem, refs: RefItem[]) => HoldScope['hold'];
+}) {
+  const { notice } = card;
+  const refs = noticeRefs(notice);
+  const scope: HoldScope = { hold: onHold(card, refs), refs: <RefChips refs={refs} onOpen={ref => openTarget(ref.target)} />, fyi: card.lane === 'fyi' };
+  const open = () => HOST.openNotice(notice.id);
+  return (
+    <HoldContext.Provider value={scope}>
+      {card.lane !== undefined ? <ResultCard notice={notice} lane={card.lane} digest={card.digest} host={HOST} />
+        : notice.id.startsWith(APPROVAL_NOTICE) ? <ApprovalCard notice={notice} focused={false} conversation={null} onAnswered={() => {}} onOpen={open} />
+          : <NoticeCard notice={notice} focused={false} digest={card.digest} onOpen={open} onClear={() => void window.bridge.removeAppNotice(notice.id)} />}
+    </HoldContext.Provider>
+  );
+}
+
+/** An action waiting in the hold with Undo and a draining bar, or one that ran, in the past tense, fading after a while; a click opens it. */
+function HeldRow({ held, now, onUndo, onToggle }: { held: Held; now: number; onUndo: () => void; onToggle: () => void }) {
+  const waiting = held.phase === 'held' || held.phase === 'running';
+  const failed = held.phase === 'failed';
+  const Icon = waiting ? Clock : held.icon;
+  const style = { '--hold-ms': '5000ms', '--linger-ms': '12000ms' } as CSSProperties;
+  return (
+    <div className={`upfront-held${waiting ? ' is-held' : ' is-sent'}${held.open ? ' is-open' : ''}${failed ? ' is-failed' : ''}`} role="status" style={style}>
+      <div className="upfront-held__row" onClick={waiting ? undefined : onToggle} aria-expanded={waiting ? undefined : held.open}
+        title={waiting ? undefined : held.open ? 'Fold' : 'See what you chose and what it links to'}>
+        <Icon size={14} className={`upfront-held__icon${failed ? ' is-danger' : waiting ? '' : ` is-${held.tone ?? 'success'}`}`} aria-hidden="true" />
+        <span className="upfront-held__outcome" title={failed ? held.error ?? undefined : waiting ? held.pending : held.done}>
+          {failed ? `Couldn’t finish: ${held.pending.replace(/…$/, '')}` : waiting ? held.pending : held.done}
+        </span>
+        <span className="upfront-held__verdict">{held.verdict}</span>
+        <span className="upfront-held__key">{held.itemKey}</span>
+        <span className="upfront__spacer" />
+        {waiting ? <>
+          <button type="button" className="upfront-undo" disabled={held.phase === 'running'}
+            title="Held for 5 seconds before ByteQuay sends it. Undo cancels it and brings the card back." onClick={onUndo}>
+            <Undo2 size={13} aria-hidden="true" />Undo {undoSeconds(held, now)}s
+          </button>
+          {/* With reduced motion the bar steps down each second instead of draining (upfront.css). */}
+          <span className="upfront-held__bar is-drain" aria-hidden="true" style={{ '--left': `${undoSeconds(held, now) / (HOLD_MS / 1000) * 100}%` } as CSSProperties}><span /></span>
+        </> : <>
+          <span className="upfront-held__when" title="Sent. It can’t be undone from here.">just now</span>
+          {held.open ? <ChevronUp size={14} className="upfront-held__chevron" aria-hidden="true" /> : <ChevronDown size={14} className="upfront-held__chevron" aria-hidden="true" />}
+          {!held.open && <span className="upfront-held__bar is-linger" aria-hidden="true"><span /></span>}
+        </>}
+      </div>
+      {held.open && <HeldDetail verdict={held.verdict} options={held.options} chosen={held.chosen} recommended={held.recommended} by={[held.done, held.by].join(' · ')} refs={held.refs ?? []} />}
+    </div>
+  );
+}
+
+/** What an action answered: the question, the options with the one chosen, who asked, and what it links to. */
+function HeldDetail({ verdict, options, chosen, recommended, by, refs }: {
+  verdict: string; options?: string[]; chosen?: number; recommended?: number; by: string; refs: RefItem[];
+}) {
+  return (
+    <div className="upfront-detail">
+      <span className="upfront-detail__question">{verdict}</span>
+      {options !== undefined && options.length > 0 && (
+        <div className="upfront-detail__options">
+          {options.map((option, index) => (
+            <div key={option} className={`upfront-detail__option${index === chosen ? ' is-chosen' : ''}`}>
+              {index === chosen ? <Check size={14} aria-hidden="true" /> : <span className="upfront-detail__dot" aria-hidden="true" />}
+              <span>{option}</span>
+              <span className="upfront__spacer" />
+              <span className="upfront-detail__tag">{[index === chosen ? 'your choice' : '', index === recommended ? 'recommended' : ''].filter(Boolean).join(' · ')}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      <span className="upfront-detail__by">{by}</span>
+      <RefChips refs={refs} onOpen={ref => openTarget(ref.target)} />
+    </div>
+  );
+}
+
+/** A new decision while Today is open: it waits ten seconds before Decide takes over, or the user stays or goes now. */
+function BackBanner({ back, verdict, now, onStay, onGo }: {
+  back: NonNullable<WindowState['back']>; verdict: string; now: number; onStay: () => void; onGo: () => void;
+}) {
+  const left = back.paused ? BACK_MS : Math.max(0, BACK_MS - (now - back.at));
+  return (
+    <div className="upfront-back" role="status">
+      <Scale size={15} className="upfront-back__icon" aria-hidden="true" />
+      <span className="upfront-back__lead">New decision waiting</span>
+      <span className="upfront-back__verdict" title={verdict}>{verdict}</span>
+      <span className="upfront-back__note">{back.paused ? 'paused while you ask' : `back to Decide in ${Math.ceil(left / 1000)}s`}</span>
+      <button type="button" className="upfront-button" title="Stay on Today. The decision waits in Decide." onClick={onStay}>Stay here</button>
+      <button type="button" className="upfront-button is-primary" onClick={onGo}>Go now</button>
+      <span className="upfront-back__bar" aria-hidden="true"><span style={{ width: `${(left / BACK_MS * 100).toFixed(1)}%` }} className={back.paused ? 'is-paused' : undefined} /></span>
+    </div>
+  );
+}
+
+const PICK_WORDS: Record<'tomorrow' | 'less', HoldWords> = {
+  tomorrow: { pending: 'Setting aside', done: 'Tomorrow', icon: AlarmClock, tone: 'muted' },
+  less: { pending: 'Fewer like this', done: 'Less like this', icon: CircleMinus, tone: 'muted' },
+};
+
+/** Today: one pick as a card with the next two as lines, how many more, and the day's wrap-up once nothing is left. */
+function Today({ today, picks, holds, now, hold, undo, acted, recap, rate, work, quiet, onWeek }: {
+  today: TodayAgenda;
+  picks: AgendaItemDto[];
+  holds: Held[];
+  now: number;
+  hold: ReturnType<typeof useHolds>['hold'];
+  undo: (key: string) => void;
+  acted: (key: string) => boolean;
+  recap: RecapDto | null;
+  rate: (worth: boolean | null) => void;
+  work: WorkItem[];
+  /** Nothing waits in Decide either. */
+  quiet: boolean;
+  onWeek: () => void;
+}) {
+  const [headRef, setHeadRef] = useState<string | null>(null);
+  const open = picks.filter(item => item.status === 'open' && !acted(`pick:${item.ref}`));
+  const head = open.find(item => item.ref === headRef) ?? open[0];
+  const ordered = head === undefined ? [] : [head, ...open.filter(item => item !== head)];
+  const shown = shownHold(holds, now);
+  const done = picks.filter(item => item.status === 'done').length;
+  const tomorrow = picks.filter(item => item.status === 'tomorrow').length;
+  const meta = [done > 0 ? `${done} done` : '', tomorrow > 0 ? `${tomorrow} tomorrow` : ''].filter(Boolean).join(' · ');
+  if (picks.length === 0) {
+    if (!quiet) return null;
+    return (
+      <div className="upfront-quiet">
+        <Sun size={18} className="upfront-quiet__icon" aria-hidden="true" />
+        <span className="upfront-quiet__title">Nothing to decide, nothing picked</span>
+        <span className="upfront-quiet__note">A quiet day loses nothing.</span>
+        <button type="button" className="upfront-link" onClick={onWeek}>See this week</button>
+      </div>
+    );
+  }
+  if (open.length === 0 && shown === null) {
+    return <>
+      <div className="upfront-caught" role="status">
+        <span className="upfront-caught__tile" aria-hidden="true"><Check size={13} /></span>
+        <span className="upfront-caught__title">All caught up</span>
+        <span className="upfront-caught__facts">{[done > 0 ? `${done} finished` : '', tomorrow > 0 ? `${tomorrow} tomorrow` : ''].filter(Boolean).join(' · ')}</span>
+      </div>
+      {recap?.day != null && <DayRecap day={recap.day} today={today} work={work} onRate={rate} onOpen={openTarget} stories={recap.stories} />}
+    </>;
+  }
+  return <>
+    <div className="upfront-group">
+      <span className="upfront-group__label">Today</span>
+      {open.length > 0 && <span className="upfront-group__count">1 of {open.length}</span>}
+      {meta !== '' && <span className="upfront-group__meta">{meta}</span>}
+    </div>
+    {shown !== null && <HeldRow held={shown} now={now} onUndo={() => undo(shown.key)} onToggle={() => undefined} />}
+    {ordered.slice(0, 3).map((item, index) => index === 0
+      ? <PickHead key={item.ref} item={item} today={today} now={now} hold={hold} />
+      : <PickPeek key={item.ref} item={item} now={now} onHead={() => setHeadRef(item.ref)} />)}
+    {open.length > 3 && <div className="upfront-more"><CornerDownRight size={14} aria-hidden="true" />+{open.length - 3} more today · they move up as you finish</div>}
+  </>;
+}
+
+const pickTitle = (item: AgendaItemDto) => item.title;
+
+/** A pick's key without its owner, "repo#34", as rows show it; a key with no number stays whole. */
+const pickShort = (item: AgendaItemDto, key: string): string => item.target.repo !== null && item.target.number !== null ? repoKey(item.target.repo, item.target.number) : key;
+
+/** A pick's reason as a tinted tag with its icon; an explore pick's is dashed. */
+function ReasonTag({ item }: { item: AgendaItemDto }) {
+  const reason = REASONS[item.reason];
+  return <span className={`upfront-reason is-${item.reason}`} title={reason.tip}><reason.icon size={12} aria-hidden="true" />{reason.label}</span>;
+}
+
+/** The size of a pick as a square, small to extra large. */
+function SizeMark({ size }: { size: AgendaItemDto['size'] }) {
+  if (size === null) return null;
+  return <span className="upfront-size" title={`Size ${size}`}><span className={`is-${size.toLowerCase()}`} /></span>;
+}
+
+/** The pick at the head of Today: why it is here, what it is, and its step, held five seconds like every action here. */
+function PickHead({ item, today, now, hold }: { item: AgendaItemDto; today: TodayAgenda; now: number; hold: ReturnType<typeof useHolds>['hold'] }) {
+  const key = pickKey(item.target, 'global', item.where);
+  const step = usePickStep(item, key, openTarget, today.start);
+  const waited = item.reason === 'asked' && item.at !== null ? waitedText(item.at, now) : null;
+  const refs = pickRefs(item, key);
+  const subject = { verdict: pickTitle(item), itemKey: pickShort(item, key), by: [REASONS[item.reason].label, item.size === null ? null : `size ${item.size}`, key].filter(Boolean).join(' · '), refs };
+  const held = (words: HoldWords, run: () => Promise<void>) => hold(`pick:${item.ref}`, words, subject, run);
+  const Icon = step.icon;
+  const primary = () => {
+    if (step.opens) { step.run(); return; }
+    held({ pending: step.reviews ? 'Starting review' : step.reruns ? 'Rerunning checks' : 'Starting', done: step.reviews ? 'Review started' : step.reruns ? 'Checks rerun' : 'Started',
+      icon: step.icon, tone: 'link' }, step.perform);
+  };
+  return (
+    <div className={`upfront-pick${step.working ? ' is-working' : ''}`} role="group" aria-label={item.title}>
+      <div className="upfront-pick__main">
+        <div className="upfront-pick__line">
+          <ReasonTag item={item} />
+          {item.upNextOf !== null && <span className="upfront-upnext">Up next</span>}
+          <span className="upfront-pick__key" title={key}>{key}</span>
+          <span className="upfront__spacer" />
+          {waited !== null && <span className="upfront-pick__wait" title={`Waited ${waited} for you`}><Hourglass size={12} aria-hidden="true" />{waited}</span>}
+          <SizeMark size={item.size} />
+        </div>
+        <span className="upfront-pick__title">{item.title}</span>
+        {item.why !== '' && <span className="upfront-pick__why">{item.why}</span>}
+        <RefChips refs={refs} onOpen={ref => openTarget(ref.target)} />
+        {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
+      </div>
+      <div className="upfront-pick__foot">
+        <button type="button" className="upfront-ask" title="Ask the Assistant about this pick. The composer moves here." disabled>
+          <MessageCircleQuestion size={14} aria-hidden="true" /><span>Ask about this pick…</span>
+        </button>
+        <button type="button" className="upfront-button" title="Set aside until tomorrow" onClick={() => held(PICK_WORDS.tomorrow, async () => today.mark(item.ref, 'TOMORROW'))}>
+          <AlarmClock size={14} aria-hidden="true" />Tomorrow
+        </button>
+        <button type="button" className="upfront-button is-icon" aria-label="Less like this" title="Less like this"
+          onClick={() => held(PICK_WORDS.less, async () => today.mark(item.ref, 'LESS'))}><CircleMinus size={14} aria-hidden="true" /></button>
+        <button type="button" className="upfront-button is-primary" disabled={step.starting || step.rerunning} title={step.title} onClick={primary}>
+          <Icon size={14} aria-hidden="true" />{step.label}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** An open pick after the head, one line; a click makes it the head. */
+function PickPeek({ item, now, onHead }: { item: AgendaItemDto; now: number; onHead: () => void }) {
+  const key = pickKey(item.target, 'global', item.where);
+  const waited = item.reason === 'asked' && item.at !== null ? waitedText(item.at, now) : null;
+  return (
+    <button type="button" className="upfront-peek" title={`${item.title} · ${key} · ${item.why}`} onClick={onHead}>
+      <ReasonTag item={item} />
+      <span className="upfront-peek__title">{item.title}</span>
+      <span className="upfront-peek__key">{pickShort(item, key)}</span>
+      <span className="upfront__spacer" />
+      {waited !== null && <span className="upfront-pick__wait"><Hourglass size={12} aria-hidden="true" />{waited}</span>}
+      <ChevronDown size={14} className="upfront-peek__chevron" aria-hidden="true" />
+    </button>
+  );
+}
+
+const SHOWN_WORK = 3;
+
+/** Finished: today's picks the user handled, newest first, then the decisions of the last day; each row opens to what it was. */
+function Finished({ picks, decisions, now }: { picks: AgendaItemDto[]; decisions: FinishedDecision[]; now: number }) {
+  const [all, setAll] = useState(false);
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const flip = (key: string) => setOpen(current => {
+    const next = new Set(current);
+    if (!next.delete(key)) next.add(key);
+    return next;
+  });
+  const work = picks.toSorted((left, right) => (right.doneAt === null ? 0 : Date.parse(right.doneAt)) - (left.doneAt === null ? 0 : Date.parse(left.doneAt)));
+  const shownWork = all ? work : work.slice(0, SHOWN_WORK);
+  const when = (at: number | null) => at === null ? 'earlier today' : now - at < 60_000 ? 'now' : `${Math.floor((now - at) / 60_000)}m`;
+  const ago = (at: number) => now - at < 60_000 ? 'now' : now - at < 3_600_000 ? `${Math.floor((now - at) / 60_000)}m` : `${Math.floor((now - at) / 3_600_000)}h`;
+  if (work.length === 0 && decisions.length === 0) return <div className="upfront-note" role="status">Nothing finished in the last day.</div>;
+  return <>
+    {work.length > 0 && <>
+      <div className="upfront-group"><span className="upfront-group__label">Today’s work</span><span className="upfront-group__count">{work.length}</span></div>
+      <div className="upfront-list" role="list" aria-label="Today’s work you handled">
+        {shownWork.map(item => {
+          const key = pickKey(item.target, 'global', item.where);
+          const out = item.status === 'tomorrow' ? 'Tomorrow' : item.status === 'less' ? 'Less like this'
+            : item.finish?.kind === 'review' ? 'Review merged' : item.finish?.kind === 'shipped' ? 'Merged' : item.doneText ?? 'Done';
+          const Icon = item.status === 'tomorrow' ? AlarmClock : item.status === 'less' ? CircleMinus : Check;
+          const rowKey = `pick:${item.ref}`;
+          const why = item.why === '' ? '' : `${item.why.charAt(0).toUpperCase()}${item.why.slice(1)}.`;
+          return (
+            <div key={item.ref} role="listitem" className="upfront-list__item">
+              <div className="upfront-list__row" onClick={() => flip(rowKey)} aria-expanded={open.has(rowKey)} title={`${out} · ${item.title} · ${key}`}>
+                <Icon size={14} className={item.status === 'done' ? 'is-success' : 'is-muted'} aria-hidden="true" />
+                <span className="upfront-list__text"><span className="upfront-list__out">{out}</span><span className="upfront-list__what">{item.title}</span>
+                  <span className="upfront-list__key">{pickShort(item, key)}</span></span>
+                <span className="upfront-list__when">{when(item.doneAt === null ? null : Date.parse(item.doneAt))}</span>
+                {open.has(rowKey) ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+              </div>
+              {open.has(rowKey) && <HeldDetail verdict={why || item.title} by={[REASONS[item.reason].label, item.size === null ? null : `size ${item.size}`, key].filter(Boolean).join(' · ')}
+                refs={pickRefs(item, key)} />}
+            </div>
+          );
+        })}
+      </div>
+      {work.length > SHOWN_WORK && (
+        <button type="button" className="upfront-link is-small" onClick={() => setAll(value => !value)}>
+          {all ? 'Show fewer' : `Show all ${work.length}`}{all ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
+        </button>
+      )}
+      {decisions.length > 0 && <div className="upfront-group"><span className="upfront-group__label">Decisions</span><span className="upfront-group__count">{decisions.length}</span></div>}
+    </>}
+    {decisions.length > 0 && (
+      <div className="upfront-list" role="list" aria-label="Decided in the last 24 hours">
+        {decisions.map(row => (
+          <div key={row.key} role="listitem" className="upfront-list__item">
+            <div className="upfront-list__row" onClick={() => flip(row.key)} aria-expanded={open.has(row.key)} title={`${row.done} · ${row.verdict} · ${row.itemKey}`}>
+              {row.failed === null ? <Check size={14} className={`is-${row.tone ?? 'success'}`} aria-hidden="true" /> : <Clock size={14} className="is-danger" aria-hidden="true" />}
+              <span className="upfront-list__text"><span className="upfront-list__out">{row.failed === null ? row.done : `Couldn’t finish: ${row.pending}`}</span>
+                <span className="upfront-list__what">{row.verdict}</span><span className="upfront-list__key">{row.itemKey}</span></span>
+              <span className="upfront-list__when">{ago(row.at)}</span>
+              {open.has(row.key) ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+            </div>
+            {open.has(row.key) && <HeldDetail verdict={row.verdict} options={row.options} chosen={row.chosen} recommended={row.recommended} by={[row.done, row.by].join(' · ')}
+              refs={row.refs ?? []} />}
+          </div>
+        ))}
+      </div>
+    )}
+  </>;
+}
+

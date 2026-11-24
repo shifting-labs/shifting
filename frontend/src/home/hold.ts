@@ -1,0 +1,129 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import type { LucideIcon } from 'lucide-react';
+import type { RefItem } from './RefChips';
+
+/** Every action from Home's Up front window waits this long, with Undo, before it does anything. */
+export const HOLD_MS = 5000;
+/** A done action's row stays this long in the past tense, then fades out. */
+export const LINGER_MS = 12000;
+/** A new decision while Today is open waits this long before Decide takes over. */
+export const BACK_MS = 10000;
+
+/** What a held action says: while held ("Approving"), once done ("Approved"), and its icon. */
+export type HoldWords = { pending: string; done: string; icon: LucideIcon; tone?: 'success' | 'muted' | 'link' };
+
+/** What the card was, kept so its row reads the same after its notice or pick is gone. */
+export type HoldSubject = {
+  verdict: string;
+  /** The short key of what it is about, such as "repo#34". */
+  itemKey: string;
+  /** Who or what raised it, such as "Claude · task title". */
+  by: string;
+  /** The options a question offered, the one sent, and the recommended one, for the row's expanded view. */
+  options?: string[];
+  chosen?: number;
+  recommended?: number;
+  /** The linked items, drawn as chips when the row opens. */
+  refs?: RefItem[];
+};
+
+export type Held = HoldWords & HoldSubject & {
+  key: string;
+  at: number;
+  phase: 'held' | 'running' | 'done' | 'failed';
+  doneAt: number | null;
+  error: string | null;
+  /** The row is open, so it stays until folded again. */
+  open: boolean;
+};
+
+/** Where a held action stands at `now`: still undoable, lingering in the past tense, or gone from the window. */
+export function holdState(held: Held, now: number): 'held' | 'running' | 'lingering' | 'gone' {
+  if (held.phase === 'held') return 'held';
+  if (held.phase === 'running') return 'running';
+  if (held.open) return 'lingering';
+  return held.doneAt !== null && now - held.doneAt <= LINGER_MS ? 'lingering' : 'gone';
+}
+
+/** Whole seconds of the hold left, as Undo counts them down: 5 to 1. */
+export const undoSeconds = (held: Pick<Held, 'at'>, now: number): number =>
+  Math.min(HOLD_MS / 1000, Math.max(1, Math.ceil((held.at + HOLD_MS - now) / 1000)));
+
+/** The newest action still shown: held, running, lingering, or open. */
+export function shownHold(holds: readonly Held[], now: number): Held | null {
+  return holds.filter(held => holdState(held, now) !== 'gone').sort((left, right) => right.at - left.at)[0] ?? null;
+}
+
+/** Holds of one window: each action waits HOLD_MS, then runs; Undo inside the hold cancels it with no side effect. */
+export function useHolds(): {
+  holds: Held[];
+  hold: (key: string, words: HoldWords, subject: HoldSubject, run: () => Promise<void>) => void;
+  undo: (key: string) => void;
+  toggle: (key: string) => void;
+  /** Whether a card's own action is held or ran, so the queue moves past it. */
+  acted: (key: string) => boolean;
+} {
+  const [holds, setHolds] = useState<Held[]>([]);
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    const pending = timers.current;
+    return () => pending.forEach(timer => clearTimeout(timer));
+  }, []);
+  const patch = useCallback((key: string, change: (held: Held) => Held | null) => setHolds(current => current.flatMap(held => {
+    if (held.key !== key) return [held];
+    const next = change(held);
+    return next === null ? [] : [next];
+  })), []);
+  const hold = useCallback((key: string, words: HoldWords, subject: HoldSubject, run: () => Promise<void>) => {
+    clearTimeout(timers.current.get(key));
+    setHolds(current => [...current.filter(held => held.key !== key),
+      { ...words, ...subject, key, at: Date.now(), phase: 'held', doneAt: null, error: null, open: false }]);
+    timers.current.set(key, setTimeout(() => {
+      timers.current.delete(key);
+      patch(key, held => ({ ...held, phase: 'running' }));
+      void run().then(
+        () => patch(key, held => ({ ...held, phase: 'done', doneAt: Date.now() })),
+        (cause: unknown) => patch(key, held => ({ ...held, phase: 'failed', doneAt: Date.now(), error: cause instanceof Error ? cause.message : String(cause) })));
+    }, HOLD_MS));
+  }, [patch]);
+  const undo = useCallback((key: string) => {
+    const timer = timers.current.get(key);
+    if (timer === undefined) return;
+    clearTimeout(timer);
+    timers.current.delete(key);
+    patch(key, () => null);
+  }, [patch]);
+  // Folding an open row starts its linger again, so it does not vanish the moment it closes.
+  const toggle = useCallback((key: string) => patch(key, held => held.open ? { ...held, open: false, doneAt: held.doneAt === null ? null : Date.now() } : { ...held, open: true }), [patch]);
+  const acted = useCallback((key: string) => holds.some(held => held.key === key && held.phase !== 'failed'), [holds]);
+  return { holds, hold, undo, toggle, acted };
+}
+
+/**
+ * A card drawn in the Up front window: its actions go through the window's hold, and the window adds what the card shows of its own,
+ * such as its linked items. Outside the window there is no scope and actions run at once.
+ */
+export type HoldScope = {
+  hold: (words: HoldWords, run: () => Promise<void>, subject?: Partial<HoldSubject>) => void;
+  /** The card's linked items, drawn under its verdict. */
+  refs?: ReactNode;
+  /** An FYI card's only action is Mark read. */
+  fyi?: boolean;
+};
+
+export const HoldContext = createContext<HoldScope | null>(null);
+
+export const useHoldScope = (): HoldScope | null => useContext(HoldContext);

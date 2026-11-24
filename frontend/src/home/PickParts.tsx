@@ -11,16 +11,15 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { AtSign, Compass, Flag, Focus, LoaderCircle, type LucideIcon } from 'lucide-react';
+import { AtSign, CircleDashed, Compass, Focus, LoaderCircle, type LucideIcon } from 'lucide-react';
 import type { PickReason } from '../types';
 
 /** Each reason's tile: a tinted square with its icon, never a side line; the word beside the key repeats it without color. */
 export const REASONS: Record<PickReason, { label: string; icon: LucideIcon; phrase: string; tip: string }> = {
-  asked: { label: 'Asked', icon: AtSign, phrase: 'Someone waits on you', tip: 'Asked of you: someone waits on your review or answer.' },
-  unfinished: { label: 'Unfinished', icon: Flag, phrase: 'Yours, close to done', tip: 'Unfinished: your own work, a step or two from done.' },
-  focus: { label: 'Focus', icon: Focus, phrase: 'Your areas', tip: 'Your focus: work by others in the areas you have been busy in lately.' },
-  explore: { label: 'Explore', icon: Compass, phrase: 'Small, next door, once a day',
-    tip: 'Explore: a small item in a neighboring area. At most one a day, always beside familiar work.' },
+  asked: { label: 'Asked of you', icon: AtSign, phrase: 'Someone waits on you', tip: 'Someone asked you, or it changed since your review' },
+  unfinished: { label: 'Unfinished', icon: CircleDashed, phrase: 'Yours, close to done', tip: 'Yours and one step from done' },
+  focus: { label: 'Your focus', icon: Focus, phrase: 'Your areas', tip: 'In the area you work in most lately' },
+  explore: { label: 'Explore', icon: Compass, phrase: 'Small, next door, once a day', tip: 'A small step into a neighboring area' },
 };
 
 /** The tile that says why a pick is here: a tinted square with the reason's icon; an explore pick's is dashed instead. */
