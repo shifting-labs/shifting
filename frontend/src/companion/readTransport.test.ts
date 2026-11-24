@@ -142,3 +142,17 @@ it('routes the conversation reads of a task to their fixed backend paths', () =>
     expect(() => readRequests([{ request: signed, query: { kind: 'taskTurnFile', workspaceID: 'workspace', taskID: task, turnID: turn, path } }])).toThrow();
   }
 });
+
+it('routes a linked Jira ticket by its cloud and id and keeps only its display fields', () => {
+  const query = { kind: 'jiraTicket' as const, cloudID: 'cloud', issueID: '10088' };
+  const signed = { payload: 'YQ==', signature: 'YQ==' };
+  expect(readRequests([{ request: signed, query: { ...query, url: '/execute' } }])).toEqual([{ request: signed, query }]);
+  expect(readRoute(query)).toBe('/jira-tickets/cloud/10088');
+  const ticket = { version: 1, generatedAt: 2, cloudID: 'cloud', issueID: '10088', key: 'STOR-88', url: 'https://example.atlassian.net/browse/STOR-88',
+    title: 'Manifest stats are missing', status: 'In progress', category: 'indeterminate', reporter: { name: 'riley' }, assignee: null, priority: 'High',
+    description: 'Old tables have no column stats.', comments: [{ author: 'riley', body: 'Seen on the archive tables too.', at: 1 }], updatedAt: 1 };
+  expect(JSON.parse(Buffer.from(readProjection(query, { ...ticket, token: 'private' }), 'base64').toString())).toEqual(ticket);
+  expect(() => readProjection(query, { ...ticket, issueID: '10089' })).toThrow();
+  expect(() => readProjection(query, { ...ticket, comments: Array(11).fill(ticket.comments[0]) })).toThrow();
+});
+

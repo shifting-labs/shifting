@@ -32,7 +32,7 @@ class TestCompanionReadController
     private final CompanionWorkReader work = mock(CompanionWorkReader.class);
     private final CompanionPullRequestReviewReader reviews = mock(CompanionPullRequestReviewReader.class);
     private final CompanionPullRequestRefresh refresh = mock(CompanionPullRequestRefresh.class);
-    private final CompanionReadController controller = new CompanionReadController(pairing, catalog, conversations, work, reviews, refresh);
+    private final CompanionReadController controller = new CompanionReadController(pairing, catalog, conversations, work, reviews, refresh, mock(CompanionJiraReader.class));
 
     @Test
     void everyReadRequiresAPairedPhone()

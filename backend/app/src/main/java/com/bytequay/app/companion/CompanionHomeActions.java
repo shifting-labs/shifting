@@ -31,9 +31,12 @@ import com.bytequay.app.agenda.AgendaRefs;
 import com.bytequay.app.agenda.AgendaService;
 import com.bytequay.app.agenda.ItemTaskStarter;
 import com.bytequay.app.assistant.AssistantFindings;
+import com.bytequay.app.assistant.AssistantService;
 import com.bytequay.app.companion.CompanionCommandExecutor.Outcome;
 import com.bytequay.app.companion.CompanionCommandExecutor.Refused;
 import com.bytequay.app.companion.CompanionHomeContract.Act;
+import com.bytequay.app.companion.CompanionHomeContract.Ask;
+import com.bytequay.app.companion.CompanionHomeContract.AskFinding;
 import com.bytequay.app.companion.CompanionHomeContract.Decide;
 import com.bytequay.app.companion.CompanionHomeContract.Findings;
 import com.bytequay.app.companion.CompanionHomeContract.GotIt;
@@ -44,6 +47,7 @@ import com.bytequay.app.companion.CompanionHomeContract.Option;
 import com.bytequay.app.companion.CompanionHomeContract.Pull;
 import com.bytequay.app.companion.CompanionHomeContract.Rate;
 import com.bytequay.app.companion.CompanionHomeContract.RequestReview;
+import com.bytequay.app.companion.CompanionHomeContract.ResolveFinding;
 import com.bytequay.app.companion.CompanionHomeContract.ResolveThread;
 import com.bytequay.app.companion.CompanionHomeContract.Restart;
 import com.bytequay.app.companion.CompanionHomeContract.ResumeReview;
@@ -54,6 +58,7 @@ import com.bytequay.app.companion.CompanionHomeContract.Words;
 import com.bytequay.app.companion.CompanionRequestContract.ContinueTask;
 import com.bytequay.app.companion.CompanionRequestContract.HomeAction;
 import com.bytequay.app.discussion.ReviewFixService;
+import com.bytequay.app.home.CardThreads;
 import com.bytequay.app.home.HomeDecisions;
 import com.bytequay.app.review.AgentReviewProjection;
 import com.bytequay.app.review.AgentReviewService;
@@ -74,6 +79,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -81,6 +87,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static java.util.Objects.requireNonNull;
 
@@ -110,11 +117,13 @@ public class CompanionHomeActions
     private final AssistantFindings findings;
     private final PullRequestService pulls;
     private final HomeDecisions decided;
+    private final CardThreads threads;
+    private final AssistantService assistant;
     private final Clock clock;
 
     public CompanionHomeActions(CompanionHomeReader home, AgentApprovalStore approvals, AgentApprovalService decisions, AgentTaskStore tasks, AgentTurnService turns,
             AgendaService agenda, ItemTaskStarter starts, AgentReviewService reviews, ReviewFixService reviewFixes, AssistantFindings findings, PullRequestService pulls,
-            HomeDecisions decided, Clock clock)
+            HomeDecisions decided, CardThreads threads, AssistantService assistant, Clock clock)
     {
         this.home = requireNonNull(home, "home is null");
         this.approvals = requireNonNull(approvals, "approvals is null");
@@ -128,6 +137,8 @@ public class CompanionHomeActions
         this.findings = requireNonNull(findings, "findings is null");
         this.pulls = requireNonNull(pulls, "pulls is null");
         this.decided = requireNonNull(decided, "decided is null");
+        this.threads = requireNonNull(threads, "threads is null");
+        this.assistant = requireNonNull(assistant, "assistant is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -137,25 +148,23 @@ public class CompanionHomeActions
      */
     Outcome run(HomeAction action, String key, Runnable authorize, Function<ContinueTask, Outcome> words)
     {
-        Act act;
-        String done;
-        String label = "";
         // What the card was, read before the step runs, as the step may take the card away.
-        Optional<CompanionHomeReader.Logged> logged = action.undo() ? Optional.empty() : home.logged(action.card());
-        if (action.undo()) {
-            act = home.undo(action.card(), action.option()).orElseThrow(() -> new Refused("That can no longer be taken back"));
-            done = "Taken back";
+        Optional<CompanionHomeReader.Logged> logged = home.logged(action.card());
+        Option option = home.offered(action.card()).flatMap(offered -> offered.stream().filter(each -> each.id().equals(action.option())).findFirst())
+                .orElseThrow(() -> new Refused("This card has changed"));
+        require(option.act().isPresent(), "That opens on the phone");
+        boolean asks = option.act().orElseThrow() instanceof Ask || option.act().orElseThrow() instanceof AskFinding;
+        boolean worded = asks || option.id().equals("answer");
+        require(action.text().isPresent() == worded || option.id().equals("reply"), worded ? "Write it first" : "That option takes no words");
+        Act act = asks ? option.act().orElseThrow() : action.text().map(text -> worded(option.act().orElseThrow(), text)).orElse(option.act().orElseThrow());
+        // A review's Post sends the findings the user left in their review.
+        if (act instanceof Findings findings && !findings.fix() && !action.findings().isEmpty()) {
+            List<String> chosen = findings.labels().stream().filter(action.findings()::contains).collect(toImmutableList());
+            require(!chosen.isEmpty(), "Those findings are no longer open");
+            act = new Findings(findings.reviewId(), chosen, false);
         }
-        else {
-            Option option = home.offered(action.card()).flatMap(offered -> offered.stream().filter(each -> each.id().equals(action.option())).findFirst())
-                    .orElseThrow(() -> new Refused("This card has changed"));
-            require(option.act().isPresent(), "That opens on the phone");
-            boolean answers = option.id().equals("answer");
-            require(action.text().isPresent() == answers || option.id().equals("reply"), answers ? "Write an answer first" : "That option takes no words");
-            act = action.text().map(text -> worded(option.act().orElseThrow(), text)).orElse(option.act().orElseThrow());
-            done = option.done();
-            label = option.label();
-        }
+        String done = option.done();
+        String label = option.label();
         Optional<String> workspace = switch (act) {
             case Words value -> Optional.of(value.workspaceId());
             case Held value -> Optional.of(value.workspaceId());
@@ -273,10 +282,31 @@ public class CompanionHomeActions
                 home.setHidden(value.cardId(), value.hidden());
                 yield Optional.empty();
             }
+            case Ask value -> {
+                authorize.run();
+                String conversation = threads.open(value.thread());
+                assistant.send(conversation, action.text().orElseThrow(), value.visible(), value.onScreen(), key, authorize);
+                yield Optional.of(new Outcome("Asked the Assistant", new CompanionRequest.Result("assistantMessage", conversation, Optional.empty()), false));
+            }
+            case AskFinding value -> {
+                authorize.run();
+                checked(() -> reviews.ask(value.reviewId(), Optional.of(value.findingId()), Optional.empty(), value.revision(), action.text().orElseThrow(), key),
+                        "The review can no longer be asked");
+                yield Optional.empty();
+            }
+            case ResolveFinding value -> {
+                authorize.run();
+                checked(() -> value.resolved() ? reviews.resolveFinding(value.reviewId(), value.findingId(), value.version(), "")
+                        : reviews.reopenFinding(value.reviewId(), value.findingId(), value.version()), "That finding changed; read it again");
+                yield Optional.empty();
+            }
         };
-        if (!(act instanceof Rate)) {
-            String chosen = label;
-            logged.ifPresent(card -> record(action, done, card, chosen));
+        if (outcome.isPresent() && act instanceof Ask) {
+            return outcome.orElseThrow();
+        }
+        // Rating the day, and asking or resolving a finding, decide nothing the log keeps.
+        if (!(act instanceof Rate || act instanceof AskFinding || act instanceof ResolveFinding)) {
+            logged.ifPresent(card -> record(action, done, card, label));
         }
         CompanionRequest.Result result = new CompanionRequest.Result("homeAction", action.card(), workspace);
         return new Outcome(done, result, outcome.map(Outcome::uncertain).orElse(false));

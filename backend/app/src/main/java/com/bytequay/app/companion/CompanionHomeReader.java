@@ -30,7 +30,8 @@ import com.bytequay.app.agenda.AgendaView;
 import com.bytequay.app.agenda.ItemTaskStarter;
 import com.bytequay.app.agent.RunningTask;
 import com.bytequay.app.agent.RunningTaskReader;
-import com.bytequay.app.companion.CompanionHomeContract.Act;
+import com.bytequay.app.companion.CompanionHomeContract.Ask;
+import com.bytequay.app.companion.CompanionHomeContract.AskFinding;
 import com.bytequay.app.companion.CompanionHomeContract.Card;
 import com.bytequay.app.companion.CompanionHomeContract.Confirm;
 import com.bytequay.app.companion.CompanionHomeContract.DayLine;
@@ -51,6 +52,7 @@ import com.bytequay.app.companion.CompanionHomeContract.Pick;
 import com.bytequay.app.companion.CompanionHomeContract.Pull;
 import com.bytequay.app.companion.CompanionHomeContract.Rate;
 import com.bytequay.app.companion.CompanionHomeContract.RequestReview;
+import com.bytequay.app.companion.CompanionHomeContract.ResolveFinding;
 import com.bytequay.app.companion.CompanionHomeContract.ResolveThread;
 import com.bytequay.app.companion.CompanionHomeContract.Restart;
 import com.bytequay.app.companion.CompanionHomeContract.ResumeReview;
@@ -264,41 +266,12 @@ public class CompanionHomeReader
     /** What the card, pick, row or day with this id offers now, its Dismiss included; empty once it is gone. */
     Optional<List<Option>> offered(String id)
     {
-        if (id.startsWith("decision:")) {
+        Optional<List<Option>> shown = Optional.ofNullable(derive().offered().get(id));
+        if (shown.isEmpty() && id.startsWith("decision:")) {
             // The phone may answer a decision it knows only from its snapshot, which lists every waiting card, so it is found by itself.
             return decision(id.substring("decision:".length()), Optional.empty()).filter(card -> !hidden().contains(card.id())).map(CompanionHomeReader::offered);
         }
-        return Optional.ofNullable(derive().offered().get(id));
-    }
-
-    /** How to take back an earlier option on this card, where the Mac can. */
-    Optional<Act> undo(String id, String option)
-    {
-        Optional<AgendaView.Item> pick = id.startsWith("pick:") ? agenda.today(Optional.empty()).items().stream()
-                .filter(item -> item.ref().equals(id.substring("pick:".length()))).findFirst() : Optional.empty();
-        return switch (option) {
-            case "dismiss" -> hidden().contains(id) ? Optional.of(new Hide(id, false))
-                    : pick.filter(item -> item.status().equals("seen")).map(item -> new GotIt(item.ref(), false));
-            case "tomorrow" -> pick.filter(item -> item.status().equals("tomorrow")).map(item -> new Mark(ImmutableList.of(item.ref()), Optional.empty()));
-            case "done" -> pick.filter(item -> item.status().equals("done") && item.byYou()).map(item -> new Mark(ImmutableList.of(item.ref()), Optional.empty()));
-            case "markReady" -> notices.taskAlerts().stream().filter(notice -> resultId(notice).equals(id)).findFirst()
-                    .flatMap(notice -> notice.pullRequest().flatMap(CompanionHomeReader::numbered).flatMap(ref -> stored(ref.repo(), ref.number())
-                            .filter(pr -> !pr.draft() && open(pr)).map(pr -> new Pull("markDraft", notice.workspaceId(), ref.repo(), ref.number(), Optional.empty()))));
-            // The option names the thread or the reviewer, so either is taken back even once the card has moved on.
-            default -> {
-                if (option.matches("resolve:\\d{1,18}")) {
-                    yield pick.map(AgendaView.Item::target).filter(target -> target.kind() == AgendaTarget.Kind.PULL && target.workspaceId().isPresent())
-                            .map(target -> new ResolveThread(target.workspaceId().orElseThrow(), target.repo().orElseThrow(), target.number().orElseThrow(),
-                                    Long.parseLong(option.substring("resolve:".length())), false));
-                }
-                if (option.startsWith("requestReview:") && id.startsWith("result:")) {
-                    String login = option.substring("requestReview:".length());
-                    yield notices.taskAlerts().stream().filter(notice -> resultId(notice).equals(id)).findFirst().flatMap(notice -> notice.pullRequest()
-                            .flatMap(CompanionHomeReader::numbered).map(ref -> new RequestReview(notice.workspaceId(), ref.repo(), ref.number(), login, false)));
-                }
-                yield Optional.empty();
-            }
-        };
+        return shown;
     }
 
     /** Keeps a card off the phone's Home, or brings it back; marks older than any card's source go on the way. */
@@ -395,7 +368,8 @@ public class CompanionHomeReader
         Map<String, Logged> logged = new LinkedHashMap<>();
         List<Card> threaded = new ArrayList<>();
         for (Card card : cards) {
-            offered.put(card.id(), offered(card));
+            String key = keys.get(card.id());
+            offered.put(card.id(), Stream.concat(offered(card).stream(), Stream.concat(Stream.of(ask(card, key)), findingOptions(card).stream())).collect(toImmutableList()));
             logged.put(card.id(), new Logged(card.verdict(), card.subject().ref(), card.options().stream().map(Option::label).collect(toImmutableList())));
             threaded.add(withThread(card, threads.find(keys.get(card.id()))));
         }
@@ -408,7 +382,7 @@ public class CompanionHomeReader
                 .map(item -> pick(item, view)).collect(toImmutableList());
         for (Pick pick : picks) {
             offered.put(pick.id(), Stream.of(Optional.of(pick.primary()).filter(primary -> primary.act().isPresent()), Optional.of(mark(pick.id(), "tomorrow")),
-                    Optional.of(mark(pick.id(), "less"))).flatMap(Optional::stream).collect(toImmutableList()));
+                    Optional.of(mark(pick.id(), "less")), Optional.of(ask(pick))).flatMap(Optional::stream).collect(toImmutableList()));
             logged.put(pick.id(), new Logged(pick.title(), pick.subject().ref(), ImmutableList.of(pick.primary().label(), "Tomorrow", "Less like this")));
             keys.put(pick.id(), pick.id());
         }
@@ -439,6 +413,42 @@ public class CompanionHomeReader
     Optional<Logged> logged(String id)
     {
         return Optional.ofNullable(derive().logged().get(id));
+    }
+
+    /**
+     * Asking about a card: its words go to the card's own Assistant conversation with the card as what is on screen, as the Mac's own
+     * card asks; a decision also names its notice.
+     */
+    private static Option ask(Card card, String key)
+    {
+        Subject subject = card.subject();
+        Optional<String> onScreen = key.startsWith("pick:") ? Optional.of(key.substring("pick:".length()))
+                : subject.kind().equals("pullRequest") ? Optional.of("pr:" + subject.ref().toLowerCase(Locale.ROOT)) : card.taskId().map(task -> "task:" + task);
+        List<String> visible = key.startsWith("pick:") || key.startsWith("needs:") ? ImmutableList.of() : ImmutableList.of(key);
+        return new Option("ask", "Ask", "Asked", Optional.empty(), false, Optional.of(new Ask(key, visible, onScreen)));
+    }
+
+    private static Option ask(Pick pick)
+    {
+        return new Option("ask", "Ask", "Asked", Optional.empty(), false,
+                Optional.of(new Ask(pick.id(), ImmutableList.of(), Optional.of(pick.id().substring("pick:".length())))));
+    }
+
+    /** A review card's findings: ask the reviewer about one, resolve it, or open it again, each named by the finding's label. */
+    private static List<Option> findingOptions(Card card)
+    {
+        if (card.review().isEmpty()) {
+            return ImmutableList.of();
+        }
+        String review = card.review().orElseThrow();
+        return card.findings().stream().flatMap(finding -> Stream.of(
+                new Option("finding.ask:" + finding.label(), "Ask the reviewer", "Asked the reviewer", Optional.empty(), false,
+                        Optional.of(new AskFinding(review, finding.id(), finding.revision()))),
+                new Option("finding.resolve:" + finding.label(), "Resolve", "Resolved", Optional.empty(), false,
+                        Optional.of(new ResolveFinding(review, finding.id(), finding.version(), true))),
+                new Option("finding.reopen:" + finding.label(), "Reopen", "Reopened", Optional.empty(), false,
+                        Optional.of(new ResolveFinding(review, finding.id(), finding.version(), false)))))
+                .collect(toImmutableList());
     }
 
     private static List<Option> offered(Card card)
@@ -557,7 +567,8 @@ public class CompanionHomeReader
                         Optional.of(new Decide(approvalId, true, false, ImmutableMap.of())));
                 case ALLOW_FOR_TASK -> new Option("allowForTask", "Allow for this task", "Allowed for this task", confirm, false,
                         Optional.of(new Decide(approvalId, true, true, ImmutableMap.of())));
-                case DENY -> new Option("deny", "Deny", "Denied", Optional.empty(), false, Optional.of(new Decide(approvalId, false, false, ImmutableMap.of())));
+                case DENY -> new Option("deny", "Deny", "Denied", Optional.of(new Confirm(agent + " stops before this step and asks how to go on.", "Deny")), false,
+                        Optional.of(new Decide(approvalId, false, false, ImmutableMap.of())));
             });
         }
         // The Assistant's own pick for this card goes first.
@@ -666,7 +677,8 @@ public class CompanionHomeReader
 
     private static Option stop(String taskId, String turnId)
     {
-        return new Option("stop", "Stop this turn", "Stopped", Optional.empty(), false, Optional.of(new StopTurn(taskId, turnId)));
+        return new Option("stop", "Stop this turn", "Stopped", Optional.of(new Confirm("Stops the task after the current command. Changes so far stay on the branch.", "Stop")),
+                false, Optional.of(new StopTurn(taskId, turnId)));
     }
 
     /** Failed work, and the way forward the Mac's own card offers: retry a turn, re-review, or fix or rerun failing checks. */

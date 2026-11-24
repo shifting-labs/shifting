@@ -239,7 +239,8 @@ public final class CompanionHomeContract
 
     /** What an option does on the Mac. */
     public sealed interface Act
-            permits Decide, Words, StopTurn, Restart, Held, Mark, GotIt, Start, Review, Pull, ResolveThread, RequestReview, Findings, ResumeReview, Hide, Rate {}
+            permits Decide, Words, StopTurn, Restart, Held, Mark, GotIt, Start, Review, Pull, ResolveThread, RequestReview, Findings, ResumeReview, Hide, Rate, Ask, AskFinding,
+            ResolveFinding {}
 
     /**
      * Answers a task's card.
@@ -340,5 +341,28 @@ public final class CompanionHomeContract
 
     /** Answers the day's "Worth it?"; empty clears the answer. */
     public record Rate(Optional<Boolean> worth)
+            implements Act {}
+
+    /**
+     * Sends the phone user's question to the card's own Assistant conversation, begun now when it has none, with the card as what is on
+     * screen.
+     *
+     * @param thread the key the card's conversation is kept under, as the Mac's own Home names the card
+     */
+    public record Ask(String thread, List<String> visible, Optional<String> onScreen)
+            implements Act
+    {
+        public Ask
+        {
+            visible = ImmutableList.copyOf(visible);
+        }
+    }
+
+    /** Asks the review's agent about one finding, in the phone user's words. */
+    public record AskFinding(String reviewId, String findingId, int revision)
+            implements Act {}
+
+    /** Resolves one of a review's findings on the Mac, or opens it again. */
+    public record ResolveFinding(String reviewId, String findingId, long version, boolean resolved)
             implements Act {}
 }

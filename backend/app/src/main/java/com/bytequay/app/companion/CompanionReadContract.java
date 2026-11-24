@@ -52,6 +52,26 @@ public final class CompanionReadContract
         }
     }
 
+    /**
+     * A Jira ticket as the Mac last saved it, for the phone's item sheet: no Jira call, and nothing the Mac did not already store.
+     *
+     * @param category the status category: new, indeterminate or done
+     * @param comments the newest last
+     */
+    public record JiraTicket(int version, long generatedAt, @JsonProperty("cloudID") String cloudId, @JsonProperty("issueID") String issueId, String key, String url,
+            String title, String status, String category, Optional<Person> reporter, Optional<Person> assignee, Optional<String> priority, String description,
+            List<JiraComment> comments, long updatedAt)
+    {
+        public JiraTicket
+        {
+            comments = ImmutableList.copyOf(comments);
+        }
+    }
+
+    public record Person(String name) {}
+
+    public record JiraComment(String author, String body, long at) {}
+
     /** A private review's findings for one pull request head; no investigation, source file contents, or tool logs cross this boundary. */
     public record Review(int version, long generatedAt, String workspaceID, long hostingAccountID, long hostingRepositoryID, int number, String expectedHead,
             Optional<Long> validatedAt, boolean stale, int page, int pageSize, Optional<ReviewSummary> review, List<Finding> findings, boolean hasNext, boolean truncated)

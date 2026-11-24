@@ -217,7 +217,7 @@ class TestCompanionCommandExecutor
             throws Exception
     {
         CompanionRequestsFixture test = new CompanionRequestsFixture();
-        HomeAction action = new HomeAction("pick:pr:sample/app#142", "done", Optional.empty(), false);
+        HomeAction action = new HomeAction("pick:pr:sample/app#142", "done", Optional.empty(), ImmutableList.of());
         Request request = request(action);
         test.service.accept(CompanionRequestsFixture.signed(request));
         CompanionCommandExecutor.Outcome done = new CompanionCommandExecutor.Outcome("Done", new CompanionRequest.Result("homeAction", action.card(), Optional.empty()), false);
@@ -236,7 +236,7 @@ class TestCompanionCommandExecutor
             throws Exception
     {
         CompanionRequestsFixture test = new CompanionRequestsFixture();
-        HomeAction action = new HomeAction("pick:pr:sample/app#142", "tomorrow", Optional.empty(), false);
+        HomeAction action = new HomeAction("pick:pr:sample/app#142", "tomorrow", Optional.empty(), ImmutableList.of());
         // The phone keeps a Home answer for a day; the Mac picks it up two hours later, when it wakes.
         Request request = new Request(1, ID, PHONE, MAC, ACCOUNT, NOW, NOW + CompanionRequestContract.DAY, action);
         test.service.accept(CompanionRequestsFixture.signed(request));

@@ -32,9 +32,11 @@ import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
+import com.bytequay.app.agenda.AgendaRefs;
 import com.bytequay.app.agenda.AgendaService;
 import com.bytequay.app.agenda.ItemTaskStarter;
 import com.bytequay.app.assistant.AssistantFindings;
+import com.bytequay.app.assistant.AssistantService;
 import com.bytequay.app.companion.CompanionCommandExecutor.Outcome;
 import com.bytequay.app.companion.CompanionHomeContract.Act;
 import com.bytequay.app.companion.CompanionHomeContract.Decide;
@@ -52,6 +54,7 @@ import com.bytequay.app.companion.CompanionHomeContract.Words;
 import com.bytequay.app.companion.CompanionRequestContract.ContinueTask;
 import com.bytequay.app.companion.CompanionRequestContract.HomeAction;
 import com.bytequay.app.discussion.ReviewFixService;
+import com.bytequay.app.home.CardThreads;
 import com.bytequay.app.home.HomeDecisions;
 import com.bytequay.app.review.AgentReviewService;
 import com.bytequay.app.service.pr.PullRequestRead;
@@ -81,6 +84,7 @@ import static com.bytequay.agent.core.AgentTaskFixtures.created;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
@@ -105,8 +109,12 @@ class TestCompanionHomeActions
     private final AgendaService agenda = mock(AgendaService.class);
     private final PullRequestService pulls = mock(PullRequestService.class);
     private final HomeDecisions log = mock(HomeDecisions.class);
+    private final CardThreads threads = mock(CardThreads.class);
+    private final AssistantService assistant = mock(AssistantService.class);
+    private final AgentReviewService reviews = mock(AgentReviewService.class);
+    private final AssistantFindings findings = mock(AssistantFindings.class);
     private final CompanionHomeActions actions = new CompanionHomeActions(home, approvals, decisions, tasks, turns, agenda, mock(ItemTaskStarter.class),
-            mock(AgentReviewService.class), mock(ReviewFixService.class), mock(AssistantFindings.class), pulls, log, Clock.fixed(NOW, ZoneOffset.UTC));
+            reviews, mock(ReviewFixService.class), findings, pulls, log, threads, assistant, Clock.fixed(NOW, ZoneOffset.UTC));
     private final AtomicInteger authorized = new AtomicInteger();
     private final AtomicReference<ContinueTask> sent = new AtomicReference<>();
     private final Function<ContinueTask, Outcome> words = input -> {
@@ -118,11 +126,11 @@ class TestCompanionHomeActions
     void refusesAnOptionTheCardNoLongerOffersBeforeAnythingIsAuthorized()
     {
         offers(CARD, option("allowOnce", new Decide(APPROVAL, true, false, ImmutableMap.of())));
-        assertThatThrownBy(() -> run(CARD, "deny", Optional.empty(), false)).isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessage("This card has changed");
+        assertThatThrownBy(() -> run(CARD, "deny", Optional.empty())).isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessage("This card has changed");
         when(home.offered("decision:gone")).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> run("decision:gone", "allowOnce", Optional.empty(), false)).hasMessage("This card has changed");
+        assertThatThrownBy(() -> run("decision:gone", "allowOnce", Optional.empty())).hasMessage("This card has changed");
         offers("pick:pr:owner/repo#12", new Option("open", "Open", "Opened", Optional.empty(), true, Optional.empty()));
-        assertThatThrownBy(() -> run("pick:pr:owner/repo#12", "open", Optional.empty(), false)).hasMessage("That opens on the phone");
+        assertThatThrownBy(() -> run("pick:pr:owner/repo#12", "open", Optional.empty())).hasMessage("That opens on the phone");
         assertThat(authorized).hasValue(0);
         verifyNoInteractions(decisions, agenda);
     }
@@ -133,7 +141,7 @@ class TestCompanionHomeActions
         pending(ImmutableList.of(ProviderApprovalRequest.Decision.ALLOW_ONCE, ProviderApprovalRequest.Decision.ALLOW_FOR_TASK, ProviderApprovalRequest.Decision.DENY));
         offers(CARD, option("allowForTask", new Decide(APPROVAL, true, true, ImmutableMap.of())),
                 option("answer", new Decide(APPROVAL, true, false, ImmutableMap.of("Which retry limit?", ""))));
-        Outcome outcome = run(CARD, "allowForTask", Optional.empty(), false);
+        Outcome outcome = run(CARD, "allowForTask", Optional.empty());
         assertThat(outcome.message()).isEqualTo("Done allowForTask");
         assertThat(outcome.result()).isEqualTo(new CompanionRequest.Result("homeAction", CARD, Optional.empty()));
         ArgumentCaptor<ResolveApprovalCommand> command = ArgumentCaptor.forClass(ResolveApprovalCommand.class);
@@ -142,11 +150,11 @@ class TestCompanionHomeActions
         assertThat(command.getValue().forTask()).isTrue();
         assertThat(authorized).hasValue(1);
 
-        run(CARD, "answer", Optional.of("Keep 3, as plugin/cache does"), false);
+        run(CARD, "answer", Optional.of("Keep 3, as plugin/cache does"));
         verify(decisions, Mockito.times(2)).resolve(command.capture());
         assertThat(command.getValue().answers()).containsExactlyEntriesOf(ImmutableMap.of("Which retry limit?", "Keep 3, as plugin/cache does"));
-        assertThatThrownBy(() -> run(CARD, "answer", Optional.empty(), false)).hasMessage("Write an answer first");
-        assertThatThrownBy(() -> run(CARD, "allowForTask", Optional.of("words"), false)).hasMessage("That option takes no words");
+        assertThatThrownBy(() -> run(CARD, "answer", Optional.empty())).hasMessage("Write it first");
+        assertThatThrownBy(() -> run(CARD, "allowForTask", Optional.of("words"))).hasMessage("That option takes no words");
     }
 
     @Test
@@ -154,12 +162,12 @@ class TestCompanionHomeActions
     {
         pending(ImmutableList.of(ProviderApprovalRequest.Decision.ALLOW_ONCE, ProviderApprovalRequest.Decision.DENY));
         offers(CARD, option("allowForTask", new Decide(APPROVAL, true, true, ImmutableMap.of())));
-        assertThatThrownBy(() -> run(CARD, "allowForTask", Optional.empty(), false)).hasMessage("That answer is not offered by this decision");
+        assertThatThrownBy(() -> run(CARD, "allowForTask", Optional.empty())).hasMessage("That answer is not offered by this decision");
         ApprovalRequest expired = new ApprovalRequest(ApprovalId.valueOf(APPROVAL), TaskId.valueOf(TASK), TurnId.valueOf(TURN), card(ImmutableList.of(
                 ProviderApprovalRequest.Decision.DENY)), NOW.minusSeconds(600));
         when(approvals.find(ApprovalId.valueOf(APPROVAL))).thenReturn(Optional.of(AgentApproval.pending(expired)));
         offers(CARD, option("deny", new Decide(APPROVAL, false, false, ImmutableMap.of())));
-        assertThatThrownBy(() -> run(CARD, "deny", Optional.empty(), false)).hasMessage("That decision expired or was already answered");
+        assertThatThrownBy(() -> run(CARD, "deny", Optional.empty())).hasMessage("That decision expired or was already answered");
         verifyNoInteractions(decisions);
     }
 
@@ -170,44 +178,64 @@ class TestCompanionHomeActions
                 RepositoryIdentity.valueOf("owner/repo"), Path.of("/tmp/task-worktree"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW)));
         offers("notice:question:" + TURN, option("choice.0", new Words("workspace", TASK, Optional.of("Rebase now"))),
                 option("answer", new Words("workspace", TASK, Optional.empty())));
-        Outcome outcome = run("notice:question:" + TURN, "choice.0", Optional.empty(), false);
+        Outcome outcome = run("notice:question:" + TURN, "choice.0", Optional.empty());
         assertThat(sent.get().text()).isEqualTo("Rebase now");
         assertThat(outcome.result().kind()).isEqualTo("homeAction");
         assertThat(outcome.result().workspaceId()).contains("workspace");
-        run("notice:question:" + TURN, "answer", Optional.of("Rebase after the release"), false);
+        run("notice:question:" + TURN, "answer", Optional.of("Rebase after the release"));
         assertThat(sent.get().text()).isEqualTo("Rebase after the release");
     }
 
     @Test
-    void ticksAPickOffAndTakesItBackOnlyWhereTheMacCan()
+    void ticksAPickOffAndRefusesWhatTheMacNoLongerOffers()
     {
         String pick = "pick:issue:owner/repo#61";
         offers(pick, option("done", new Mark(ImmutableList.of("issue:owner/repo#61"), Optional.of(AgendaDay.Mark.DONE))),
                 option("dismiss", new GotIt("issue:owner/repo#61", true)));
-        run(pick, "done", Optional.empty(), false);
+        run(pick, "done", Optional.empty());
         verify(agenda).mark("issue:owner/repo#61", Optional.of(AgendaDay.Mark.DONE));
-        when(home.undo(pick, "done")).thenReturn(Optional.of(new Mark(ImmutableList.of("issue:owner/repo#61"), Optional.empty())));
-        assertThat(run(pick, "done", Optional.empty(), true).message()).isEqualTo("Taken back");
-        verify(agenda).mark("issue:owner/repo#61", Optional.empty());
-        when(home.undo(pick, "dismiss")).thenReturn(Optional.of(new GotIt("issue:owner/repo#61", false)));
-        run(pick, "dismiss", Optional.empty(), true);
-        verify(agenda).undoGotIt("issue:owner/repo#61");
-        when(home.undo(pick, "tomorrow")).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> run(pick, "tomorrow", Optional.empty(), true)).hasMessage("That can no longer be taken back");
+        run(pick, "dismiss", Optional.empty());
+        verify(agenda).gotIt("issue:owner/repo#61");
+        assertThatThrownBy(() -> run(pick, "tomorrow", Optional.empty())).hasMessage("This card has changed");
+    }
+
+    @Test
+    void asksGoToTheCardsOwnThreadAndTheReviewerAndPostSendsOnlyTheChosenFindings()
+    {
+        offers("result:" + TURN, option("ask", new CompanionHomeContract.Ask("finished:" + TURN, ImmutableList.of("finished:" + TURN), Optional.of("pr:owner/repo#58"))),
+                option("finding.ask:F-1", new CompanionHomeContract.AskFinding("review", "finding-1", 2)),
+                option("finding.resolve:F-1", new CompanionHomeContract.ResolveFinding("review", "finding-1", 4, true)),
+                option("postFindings", new CompanionHomeContract.Findings("review", ImmutableList.of("F-1", "F-2", "F-3"), false)));
+        when(threads.open("finished:" + TURN)).thenReturn("4f6c2f0e-6f1d-4b8e-9d3a-1c2b3d4e5f60");
+        assertThatThrownBy(() -> run("result:" + TURN, "ask", Optional.empty())).hasMessage("Write it first");
+        Outcome asked = run("result:" + TURN, "ask", Optional.of("Why only the recent ones?"));
+        assertThat(asked.result().kind()).isEqualTo("assistantMessage");
+        assertThat(asked.result().id()).isEqualTo("4f6c2f0e-6f1d-4b8e-9d3a-1c2b3d4e5f60");
+        verify(assistant).send(eq("4f6c2f0e-6f1d-4b8e-9d3a-1c2b3d4e5f60"), eq("Why only the recent ones?"), eq(ImmutableList.of("finished:" + TURN)),
+                eq(Optional.of("pr:owner/repo#58")), eq("companion:key"), any());
+
+        run("result:" + TURN, "finding.ask:F-1", Optional.of("Is 20 s the timeout everywhere?"));
+        verify(reviews).ask("review", Optional.of("finding-1"), Optional.empty(), 2, "Is 20 s the timeout everywhere?", "companion:key");
+        run("result:" + TURN, "finding.resolve:F-1", Optional.empty());
+        verify(reviews).resolveFinding("review", "finding-1", 4, "");
+        verify(log, never()).record(any());
+
+        run("result:" + TURN, "postFindings", Optional.empty(), ImmutableList.of("F-3", "F-1", "F-9"));
+        verify(findings).post(AgendaRefs.review("review"), ImmutableList.of("F-1", "F-3"));
     }
 
     @Test
     void ratesTheDayAndLogsEachDecisionButTheRating()
     {
         offers("day:2026-11-10", option("worth.up", new Rate(Optional.of(true))));
-        run("day:2026-11-10", "worth.up", Optional.empty(), false);
+        run("day:2026-11-10", "worth.up", Optional.empty());
         verify(agenda).rate(Optional.of(true));
         verify(log, never()).record(any());
 
         offers("pick:issue:owner/repo#61", option("tomorrow", new Mark(ImmutableList.of("issue:owner/repo#61"), Optional.of(AgendaDay.Mark.TOMORROW))));
         when(home.logged("pick:issue:owner/repo#61")).thenReturn(Optional.of(new CompanionHomeReader.Logged("Manifest reads time out", "owner/repo#61",
                 ImmutableList.of("Start", "tomorrow", "Less like this"))));
-        run("pick:issue:owner/repo#61", "tomorrow", Optional.empty(), false);
+        run("pick:issue:owner/repo#61", "tomorrow", Optional.empty());
         ArgumentCaptor<HomeDecision> logged = ArgumentCaptor.forClass(HomeDecision.class);
         verify(log).record(logged.capture());
         assertThat(logged.getValue().source()).isEqualTo(HomeDecision.Source.PHONE);
@@ -221,16 +249,16 @@ class TestCompanionHomeActions
     void dismissKeepsACardOffHomeAndStopEndsOnlyTheRunningTurn()
     {
         offers("notice:stuck:1", option("dismiss", new Hide("notice:stuck:1", true)), option("stop", new StopTurn(TASK, TURN)));
-        run("notice:stuck:1", "dismiss", Optional.empty(), false);
+        run("notice:stuck:1", "dismiss", Optional.empty());
         verify(home).setHidden("notice:stuck:1", true);
         AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
         when(turn.taskId()).thenReturn(TaskId.valueOf(TASK));
         when(turn.id()).thenReturn(TurnId.valueOf(TURN));
         when(turn.state()).thenReturn(TurnState.COMPLETED);
         when(turns.get(TurnId.valueOf(TURN))).thenReturn(turn);
-        assertThatThrownBy(() -> run("notice:stuck:1", "stop", Optional.empty(), false)).hasMessage("That turn is no longer running");
+        assertThatThrownBy(() -> run("notice:stuck:1", "stop", Optional.empty())).hasMessage("That turn is no longer running");
         when(turn.state()).thenReturn(TurnState.RUNNING);
-        run("notice:stuck:1", "stop", Optional.empty(), false);
+        run("notice:stuck:1", "stop", Optional.empty());
         verify(turns).cancel(TurnId.valueOf(TURN));
     }
 
@@ -248,7 +276,7 @@ class TestCompanionHomeActions
         String words = "Continue where you left off; the last step had no output for 22 min.";
         offers("notice:stuck:1", option("restart", new Restart(TASK, TURN, words)));
 
-        assertThat(run("notice:stuck:1", "restart", Optional.empty(), false).message()).isEqualTo("Done restart");
+        assertThat(run("notice:stuck:1", "restart", Optional.empty()).message()).isEqualTo("Done restart");
         verify(turns).cancel(TurnId.valueOf(TURN));
         ArgumentCaptor<StartAgentTurnCommand> follow = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
         verify(turns, timeout(5000)).start(follow.capture());
@@ -269,33 +297,32 @@ class TestCompanionHomeActions
         when(pulls.refreshForAction(route)).thenReturn(detail);
         offers("result:" + TURN, option("markReady", new Pull("markReady", "workspace", "owner/repo", 58, Optional.empty())),
                 option("rebase", new Pull("rebase", "workspace", "owner/repo", 58, Optional.empty())));
-        run("result:" + TURN, "markReady", Optional.empty(), false);
+        run("result:" + TURN, "markReady", Optional.empty());
         verify(pulls).markReadyForReview(route);
-        run("result:" + TURN, "rebase", Optional.empty(), false);
+        run("result:" + TURN, "rebase", Optional.empty());
         verify(pulls).updateBranch(route, "a".repeat(40), true);
         when(detail.draft()).thenReturn(false);
-        assertThatThrownBy(() -> run("result:" + TURN, "markReady", Optional.empty(), false)).hasMessage("It's already ready for review");
+        assertThatThrownBy(() -> run("result:" + TURN, "markReady", Optional.empty())).hasMessage("It's already ready for review");
         verify(pulls, never()).markDraft(any());
 
         when(pulls.prepareRead("workspace", "owner/repo", 41)).thenReturn(route);
         offers("pick:pr:owner/repo#41", option("resolve:881", new ResolveThread("workspace", "owner/repo", 41, 881, true)));
-        run("pick:pr:owner/repo#41", "resolve:881", Optional.empty(), false);
+        run("pick:pr:owner/repo#41", "resolve:881", Optional.empty());
         verify(pulls).setReviewThreadResolved(route, 881, true);
-        when(home.undo("pick:pr:owner/repo#41", "resolve:881")).thenReturn(Optional.of(new ResolveThread("workspace", "owner/repo", 41, 881, false)));
-        run("pick:pr:owner/repo#41", "resolve:881", Optional.empty(), true);
-        verify(pulls).setReviewThreadResolved(route, 881, false);
 
         offers("result:" + TURN, option("requestReview:riley", new RequestReview("workspace", "owner/repo", 58, "riley", true)));
-        run("result:" + TURN, "requestReview:riley", Optional.empty(), false);
+        run("result:" + TURN, "requestReview:riley", Optional.empty());
         verify(pulls).updateReviewerRequest(route, "riley", true);
-        when(home.undo("result:" + TURN, "requestReview:riley")).thenReturn(Optional.of(new RequestReview("workspace", "owner/repo", 58, "riley", false)));
-        run("result:" + TURN, "requestReview:riley", Optional.empty(), true);
-        verify(pulls).updateReviewerRequest(route, "riley", false);
     }
 
-    private Outcome run(String card, String option, Optional<String> text, boolean undo)
+    private Outcome run(String card, String option, Optional<String> text)
     {
-        return actions.run(new HomeAction(card, option, text, undo), "companion:key", authorized::incrementAndGet, words);
+        return run(card, option, text, ImmutableList.of());
+    }
+
+    private Outcome run(String card, String option, Optional<String> text, List<String> findings)
+    {
+        return actions.run(new HomeAction(card, option, text, findings), "companion:key", authorized::incrementAndGet, words);
     }
 
     private void offers(String card, Option... options)

@@ -266,24 +266,7 @@ class TestCompanionRequestService
     }
 
     @Test
-    void anUndoThatArrivesBeforeItsAnswerRanTakesTheAnswerBackThere()
-            throws Exception
-    {
-        CompanionRequestsFixture test = new CompanionRequestsFixture();
-        test.service.accept(CompanionRequestsFixture.signed(home(1, "pick:pr:owner/repo#41", "tomorrow", false)));
-        test.service.accept(CompanionRequestsFixture.signed(home(2, "pick:pr:owner/repo#41", "tomorrow", true)));
-        test.service.recover();
-        test.service.dispatch();
-
-        assertThat(test.rows.get(id(1)).state()).isEqualTo(CompanionRequest.State.REJECTED);
-        assertThat(test.rows.get(id(1)).message()).isEqualTo("Taken back before the Mac ran it");
-        assertThat(test.rows.get(id(2)).state()).isEqualTo(CompanionRequest.State.COMPLETED);
-        assertThat(test.rows.get(id(2)).message()).isEqualTo("Taken back");
-        verifyNoInteractions(test.commands);
-    }
-
-    @Test
-    void homeAnswersToOneCardRunInOrderSoAnUndoWaitsForItsRunningAnswer()
+    void homeAnswersToOneCardRunInOrder()
             throws Exception
     {
         CompanionRequestsFixture test = new CompanionRequestsFixture();
@@ -292,13 +275,13 @@ class TestCompanionRequestService
         when(test.commands.execute(any(), any())).thenReturn(new CompanionCommandExecutor.Outcome("Kept for tomorrow",
                 new CompanionRequest.Result("homeAction", "pick:pr:owner/repo#41", Optional.empty()), false));
         test.service.recover();
-        test.service.accept(CompanionRequestsFixture.signed(home(1, "pick:pr:owner/repo#41", "tomorrow", false)));
+        test.service.accept(CompanionRequestsFixture.signed(home(1, "pick:pr:owner/repo#41", "tomorrow")));
         test.service.dispatch();
         assertThat(started).hasSize(1);
 
-        // While the answer runs, its Undo waits; an answer to another card does not.
-        test.service.accept(CompanionRequestsFixture.signed(home(2, "pick:pr:owner/repo#41", "tomorrow", true)));
-        test.service.accept(CompanionRequestsFixture.signed(home(3, "pick:pr:owner/repo#42", "tomorrow", false)));
+        // While the answer runs, the next answer to its card waits; an answer to another card does not.
+        test.service.accept(CompanionRequestsFixture.signed(home(2, "pick:pr:owner/repo#41", "less")));
+        test.service.accept(CompanionRequestsFixture.signed(home(3, "pick:pr:owner/repo#42", "tomorrow")));
         test.service.dispatch();
         assertThat(started).hasSize(2);
         assertThat(test.rows.get(id(2)).state()).isEqualTo(CompanionRequest.State.ACCEPTED);
@@ -312,9 +295,10 @@ class TestCompanionRequestService
         verify(test.commands, times(2)).execute(any(), any());
     }
 
-    private static Request home(int index, String card, String option, boolean undo)
+    private static Request home(int index, String card, String option)
     {
-        return new Request(1, id(index), PHONE, MAC, ACCOUNT, NOW + index, NOW + 60_000, new CompanionRequestContract.HomeAction(card, option, Optional.empty(), undo));
+        return new Request(1, id(index), PHONE, MAC, ACCOUNT, NOW + index, NOW + 60_000,
+                new CompanionRequestContract.HomeAction(card, option, Optional.empty(), ImmutableList.of()));
     }
 
     private static String id(int index)

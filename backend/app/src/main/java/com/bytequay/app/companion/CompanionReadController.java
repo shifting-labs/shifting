@@ -36,9 +36,10 @@ public class CompanionReadController
     private final CompanionWorkReader work;
     private final CompanionPullRequestReviewReader reviews;
     private final CompanionPullRequestRefresh refresh;
+    private final CompanionJiraReader jira;
 
     public CompanionReadController(CompanionPairingService pairing, CompanionCatalogService catalog, CompanionConversationReader conversations, CompanionWorkReader work,
-            CompanionPullRequestReviewReader reviews, CompanionPullRequestRefresh refresh)
+            CompanionPullRequestReviewReader reviews, CompanionPullRequestRefresh refresh, CompanionJiraReader jira)
     {
         this.pairing = requireNonNull(pairing, "pairing is null");
         this.catalog = requireNonNull(catalog, "catalog is null");
@@ -46,6 +47,7 @@ public class CompanionReadController
         this.work = requireNonNull(work, "work is null");
         this.reviews = requireNonNull(reviews, "reviews is null");
         this.refresh = requireNonNull(refresh, "refresh is null");
+        this.jira = requireNonNull(jira, "jira is null");
     }
 
     @GetMapping("/catalog")
@@ -85,6 +87,14 @@ public class CompanionReadController
     {
         pairing.requirePaired();
         return work.workItems(workspaceId);
+    }
+
+    /** A linked Jira ticket for the phone's item sheet, as the Mac saved it. */
+    @GetMapping("/jira-tickets/{cloudId}/{issueId}")
+    public CompanionReadContract.JiraTicket jiraTicket(@PathVariable String cloudId, @PathVariable String issueId)
+    {
+        pairing.requirePaired();
+        return jira.ticket(cloudId, issueId);
     }
 
     @GetMapping("/task-results")

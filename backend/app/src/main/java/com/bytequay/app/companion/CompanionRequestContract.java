@@ -243,13 +243,14 @@ public final class CompanionRequestContract
     }
 
     /**
-     * Takes one option of a card the phone's Home showed, or takes an earlier one back. The Mac reads the card again and refuses an option
-     * it no longer offers.
+     * Takes one option of a card the phone's Home showed, once its hold on the phone ended. The Mac reads the card again and refuses an
+     * option it no longer offers.
      *
-     * @param card the card, row, focus or recap id the Home read issued
-     * @param text the phone user's own words: an edited drafted reply, or an answer to a question card
+     * @param card the card, pick, row or day id the Home read issued
+     * @param text the phone user's own words: an answer, or a question about the card or one of its findings
+     * @param findings the findings a review card's Post sends, by their labels
      */
-    public record HomeAction(String card, String option, Optional<String> text, boolean undo)
+    public record HomeAction(String card, String option, Optional<String> text, List<String> findings)
             implements Operation
     {
         public HomeAction
@@ -258,6 +259,8 @@ public final class CompanionRequestContract
             checkArgument(option != null && option.matches("[a-zA-Z0-9_.:-]{1,64}"), "Invalid card option");
             requireNonNull(text, "text is null");
             text.ifPresent(value -> CompanionRequestContract.text(value, 32 * 1024));
+            findings = ImmutableList.copyOf(findings);
+            checkArgument(findings.size() <= 10 && findings.stream().allMatch(label -> label.matches("[a-zA-Z0-9_.:-]{1,64}")), "Invalid findings");
         }
     }
 

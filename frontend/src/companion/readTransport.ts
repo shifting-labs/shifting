@@ -26,6 +26,8 @@ export type ReadQuery = { kind: 'catalog' | 'conversations' | 'assistantHome' }
   | { kind: 'taskStep'; workspaceID: string; taskID: string; turnID: string; step: number }
   | { kind: 'taskTurnFile'; workspaceID: string; taskID: string; turnID: string; path: string }
   | { kind: 'workItem'; workspaceID: string; workItemID: string }
+  // A linked Jira ticket for the phone's item sheet, as this Mac saved it.
+  | { kind: 'jiraTicket'; cloudID: string; issueID: string }
   // The phone reads pull requests from GitHub or GitLab itself; only a private review's findings come from this Mac.
   | { kind: 'pullRequestReview'; workspaceID: string; number: number; expectedHead: string; page: number; pageSize: number };
 export type ReadRequest = { request: SignedRequest; query: ReadQuery };
@@ -119,6 +121,10 @@ function path(value: unknown): string {
 const reviewSummary = fields({ id, state: text(32), taskID: id, updatedAt: number, observedHead: nullable(head), active: boolean, runState: nullable(text(32)) });
 const finding = fields({ id, title: text(2000), body: text(8192), severity: nullable(text(32)), state: text(32), validatedHead: head, outdated: boolean,
   path: nullable(path), side: nullable(text(5)), startLine: nullable(positive), endLine: nullable(positive), code: nullable(text(512)), truncated: boolean });
+const person = fields({ name: text(200) });
+const jiraTicket = fields({ version, generatedAt: number, cloudID: id, issueID: id, key: text(64), url: text(2000), title: text(2000), status: text(100), category: text(32),
+  reporter: nullable(person), assignee: nullable(person), priority: nullable(text(100)), description: text(4000),
+  comments: list(fields({ author: text(200), body: text(2000), at: number }), 10), updatedAt: number });
 const schemas: Record<ReadQuery['kind'], Parse> = {
   assistantHome: parseAssistantHome,
   task: parseTaskRead,
@@ -126,6 +132,7 @@ const schemas: Record<ReadQuery['kind'], Parse> = {
   taskStep: parseTaskStep,
   taskTurnFile: parseTaskTurnFile,
   workItem: parseWorkItemRead,
+  jiraTicket,
   pullRequestReview: fields({ ...envelope, workspaceID: id, hostingAccountID: positive, hostingRepositoryID: positive, number: positive, expectedHead: head,
     validatedAt: nullable(number), stale: boolean, page: positive, pageSize: positive, hasNext: boolean, review: nullable(reviewSummary), findings: list(finding, 50) }),
   catalog: fields({ ...envelope, workspaces: list(workspace, 100), circles: list(circle, 100), mac: fields({ model: nullable(text(64)), version: text(32) }) }),
@@ -145,6 +152,7 @@ function query(value: unknown): ReadQuery {
       return { kind: row.kind, conversationID, limit: integer(row.limit, 1, 50) };
     }
     case 'workItem': return { kind: row.kind, workspaceID: id(row.workspaceID), workItemID: id(row.workItemID) };
+    case 'jiraTicket': return { kind: row.kind, cloudID: id(row.cloudID), issueID: id(row.issueID) };
     case 'task': {
       const taskID = id(row.taskID);
       if (!UUID.test(taskID)) throw new Error('Invalid companion task.');
@@ -196,6 +204,7 @@ export function readRoute(query: ReadQuery): string {
     case 'conversations': return '/conversations';
     case 'messages': return `/conversations/${encodeURIComponent(query.conversationID)}?limit=${query.limit}`;
     case 'workItem': return `/read/workspaces/${encodeURIComponent(query.workspaceID)}/work-items/${encodeURIComponent(query.workItemID)}`;
+    case 'jiraTicket': return `/jira-tickets/${encodeURIComponent(query.cloudID)}/${encodeURIComponent(query.issueID)}`;
     case 'task': return `/read/workspaces/${encodeURIComponent(query.workspaceID)}/tasks/${encodeURIComponent(query.taskID)}`;
     case 'taskTurns': return `/read/workspaces/${encodeURIComponent(query.workspaceID)}/tasks/${encodeURIComponent(query.taskID)}/turns${query.before === null ? ''
       : `?${new URLSearchParams({ before: query.before })}`}`;
@@ -221,7 +230,8 @@ export function readProjection(query: ReadQuery, value: unknown): string {
     || (query.kind === 'task' || query.kind === 'taskTurns' || query.kind === 'taskStep' || query.kind === 'taskTurnFile') && projection.taskID !== query.taskID
     || query.kind === 'taskStep' && (projection.turnID !== query.turnID || projection.step !== query.step)
     || query.kind === 'taskTurnFile' && (projection.turnID !== query.turnID || projection.path !== query.path)
-    || query.kind === 'workItem' && projection.workItemID !== query.workItemID) throw new Error('The projection does not match the selected query.');
+    || query.kind === 'workItem' && projection.workItemID !== query.workItemID
+    || query.kind === 'jiraTicket' && (projection.cloudID !== query.cloudID || projection.issueID !== query.issueID)) throw new Error('The projection does not match the selected query.');
   if (query.kind === 'messages' && (projection.messages as unknown[]).length > query.limit
     || query.kind === 'pullRequestReview' && (projection.findings as unknown[]).length > query.pageSize) throw new Error('The projection exceeds the selected page.');
   const encoded = Buffer.from(JSON.stringify(projection));

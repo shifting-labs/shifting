@@ -137,8 +137,7 @@ public class CompanionRequestService
         }
         store.deleteSettledBefore(clock.millis() - RECEIPT_LIFETIME, clock.millis());
         List<CompanionRequest> pending = store.pending(128).stream().sorted(Comparator.comparingLong(CompanionRequest::acceptedAt)).toList();
-        // Home answers to one card run one at a time, in the order they came, so an Undo never overtakes the answer it takes back. An Undo
-        // that arrives while its answer still waits takes it back here, before it runs.
+        // Home answers to one card run one at a time, in the order they came.
         Set<String> busy = new HashSet<>();
         for (CompanionRequest value : pending) {
             if (value.state() != CompanionRequest.State.ACCEPTED || running.contains(value.id())) {
@@ -156,21 +155,8 @@ public class CompanionRequestService
                 continue;
             }
             String card = action.orElseThrow().card();
-            if (busy.contains(card)) {
-                continue;
-            }
-            if (!next.containsKey(card)) {
-                next.put(card, value);
-                continue;
-            }
-            CompanionRequest first = next.get(card);
-            HomeAction answer = home(first).orElseThrow();
-            HomeAction undo = action.orElseThrow();
-            if (undo.undo() && !answer.undo() && answer.option().equals(undo.option())) {
-                ledger.settle(first.id(), CompanionRequest.State.REJECTED, "Taken back before the Mac ran it", Optional.empty());
-                ledger.settle(value.id(), CompanionRequest.State.COMPLETED, "Taken back", Optional.of(new CompanionRequest.Result("homeAction", card, Optional.empty())));
-                next.remove(card);
-                busy.add(card);
+            if (!busy.contains(card)) {
+                next.putIfAbsent(card, value);
             }
         }
         next.values().forEach(this::start);

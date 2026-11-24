@@ -40,7 +40,6 @@ import com.bytequay.app.companion.CompanionHomeContract.Decide;
 import com.bytequay.app.companion.CompanionHomeContract.Fact;
 import com.bytequay.app.companion.CompanionHomeContract.Finding;
 import com.bytequay.app.companion.CompanionHomeContract.GotIt;
-import com.bytequay.app.companion.CompanionHomeContract.Hide;
 import com.bytequay.app.companion.CompanionHomeContract.Home;
 import com.bytequay.app.companion.CompanionHomeContract.Mark;
 import com.bytequay.app.companion.CompanionHomeContract.Option;
@@ -203,7 +202,8 @@ class TestCompanionHomeReader
         assertThat(shown.asked()).contains("Claude · your task");
         assertThat(shown.options().get(2).act()).contains(new Decide(ApprovalId.valueOf(APPROVAL).toString(), true, true, ImmutableMap.of()));
         assertThat(shown.deadline()).contains(NOW.plusSeconds(60).toEpochMilli());
-        assertThat(reader.offered(shown.id()).orElseThrow()).extracting(Option::id).containsExactly("allowOnce", "deny", "allowForTask", "dismiss");
+        assertThat(reader.offered(shown.id()).orElseThrow()).extracting(Option::id).containsExactly("allowOnce", "deny", "allowForTask", "dismiss", "ask");
+        assertThat(shown.options().get(1).confirm().orElseThrow().button()).isEqualTo("Deny");
     }
 
     @Test
@@ -242,7 +242,8 @@ class TestCompanionHomeReader
         assertThat(question.subject().title()).isEmpty();
         assertThat(question.options()).extracting(Option::id).containsExactly("choice.0", "choice.1");
         assertThat(question.options().getFirst().act()).contains(new Words("workspace", TASK, Optional.of("Rebase now")));
-        assertThat(reader.offered(question.id()).orElseThrow().getLast().act()).contains(new Words("workspace", TASK, Optional.empty()));
+        assertThat(reader.offered(question.id()).orElseThrow()).filteredOn(option -> option.id().equals("answer")).singleElement()
+                .satisfies(answer -> assertThat(answer.act()).contains(new Words("workspace", TASK, Optional.empty())));
         Card looks = home.cards().get(1);
         assertThat(looks.kind()).isEqualTo("stuck");
         assertThat(looks.verdict()).isEqualTo("No output for 22 min; the last step was Running tests.");
@@ -277,7 +278,6 @@ class TestCompanionHomeReader
                 "Continue where you left off; the last step had no output for 22 min."));
         assertThat(reader.offered("row:" + TASK).orElseThrow()).extracting(Option::id).containsExactly("restart");
         assertThat(dismissed.rows().getLast().stuck().orElseThrow().action().orElseThrow().label()).isEqualTo("Restart");
-        assertThat(reader.undo("notice:" + stuck.id(), "dismiss")).contains(new Hide("notice:" + stuck.id(), false));
     }
 
     @Test
@@ -326,7 +326,6 @@ class TestCompanionHomeReader
         PullRequest ready = stored(58, false, "clean");
         when(pullRequests.findIdByRepoAndNumber("owner/repo", 58)).thenReturn(Optional.of(ready.id()));
         when(pullRequests.findById(ready.id())).thenReturn(Optional.of(ready));
-        assertThat(reader.undo("result:" + TURN, "markReady")).contains(new Pull("markDraft", "workspace", "owner/repo", 58, Optional.empty()));
 
         // The snapshot names a result by the task's latest development result, which a later summary refinement does not move.
         AgentTurn developed = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
@@ -363,7 +362,6 @@ class TestCompanionHomeReader
         assertThat(ask.id()).isEqualTo("requestReview:riley");
         assertThat(ask.label()).isEqualTo("Ask riley to review");
         assertThat(ask.act()).contains(new RequestReview("workspace", "owner/repo", 58, "riley", true));
-        assertThat(reader.undo("result:" + TURN, "requestReview:riley")).contains(new RequestReview("workspace", "owner/repo", 58, "riley", false));
 
         // Someone who reviewed this change before comes first.
         when(pullService.findPullRequestDetail("owner/repo", 58)).thenReturn(Optional.of(before));
@@ -413,6 +411,7 @@ class TestCompanionHomeReader
         assertThat(first.replying()).isTrue();
         assertThat(delivered.findings().getLast().postable()).isFalse();
         assertThat(delivered.options()).extracting(Option::id).containsExactly("postFindings", "fixFindings");
+        assertThat(reader.offered(delivered.id()).orElseThrow()).extracting(Option::id).contains("finding.ask:F-2", "finding.resolve:F-2", "finding.reopen:F-1");
         assertThat(delivered.options().get(1).label()).isEqualTo("Fix the 3 findings");
         assertThat(delivered.options().getFirst().act()).contains(new CompanionHomeContract.Findings("review", ImmutableList.of("F-1", "F-2", "F-3"), false));
     }
@@ -452,8 +451,8 @@ class TestCompanionHomeReader
         assertThat(review.primary().label()).isEqualTo("Re-review");
         assertThat(review.primary().act()).contains(new CompanionHomeContract.Review("workspace", "owner/repo", 47));
         assertThat(home.picks().getLast().upNext()).isTrue();
-        assertThat(reader.offered("pick:" + next.ref()).orElseThrow()).extracting(Option::id).containsExactly("start", "tomorrow", "less");
-        assertThat(reader.offered("pick:" + next.ref()).orElseThrow().getLast().act()).contains(new Mark(ImmutableList.of(next.ref()), Optional.of(AgendaDay.Mark.LESS)));
+        assertThat(reader.offered("pick:" + next.ref()).orElseThrow()).extracting(Option::id).containsExactly("start", "tomorrow", "less", "ask");
+        assertThat(reader.offered("pick:" + next.ref()).orElseThrow().get(2).act()).contains(new Mark(ImmutableList.of(next.ref()), Optional.of(AgendaDay.Mark.LESS)));
         assertThat(home.done()).isEqualTo(1);
         assertThat(home.tomorrow()).isEqualTo(1);
         assertThat(home.yourDay()).isEmpty();
@@ -472,7 +471,7 @@ class TestCompanionHomeReader
         assertThat(picks.getFirst().primary().opens()).isTrue();
         assertThat(picks.get(1).primary().id()).isEqualTo("open");
         // The phone merges by itself; the Mac takes only Tomorrow and Less like this.
-        assertThat(reader.offered("pick:" + merge.ref()).orElseThrow()).extracting(Option::id).containsExactly("tomorrow", "less");
+        assertThat(reader.offered("pick:" + merge.ref()).orElseThrow()).extracting(Option::id).containsExactly("tomorrow", "less", "ask");
     }
 
     @Test
@@ -588,7 +587,6 @@ class TestCompanionHomeReader
         assertThat(reply.options()).extracting(Option::id).containsExactly("reply", "resolve:881", "tomorrow");
         assertThat(reply.context()).containsExactly("It is a question to you.", "Drafted reply: Yes, I’ll read it from storage.retry.max.");
         assertThat(reply.options().get(1).act()).contains(new ResolveThread("workspace", "owner/repo", 41, 881, true));
-        assertThat(reader.undo(reply.id(), "resolve:881")).contains(new ResolveThread("workspace", "owner/repo", 41, 881, false));
         // A thread already resolved, or a newest comment elsewhere, offers no resolve.
         when(payload.resolved()).thenReturn(true);
         assertThat(reader.home().cards().getFirst().options()).extracting(Option::id).containsExactly("reply", "tomorrow");
@@ -601,18 +599,6 @@ class TestCompanionHomeReader
         when(comment.inReplyToId()).thenReturn(inReplyToId);
         when(comment.timestamp()).thenReturn(at);
         return comment;
-    }
-
-    @Test
-    void undoTakesBackOnlyWhatTheMacStillShowsAsDone()
-    {
-        AgendaTarget issue = AgendaTarget.issue("owner/repo", 61, "workspace");
-        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(item("issue:owner/repo#61", "focus", "start", issue, "tomorrow", Optional.empty()),
-                item("issue:owner/repo#62", "focus", "start", issue, "seen", Optional.empty())), ImmutableMap.of()));
-        assertThat(reader.undo("pick:issue:owner/repo#61", "tomorrow")).contains(new Mark(ImmutableList.of("issue:owner/repo#61"), Optional.empty()));
-        assertThat(reader.undo("pick:issue:owner/repo#61", "done")).isEmpty();
-        assertThat(reader.undo("pick:issue:owner/repo#62", "dismiss")).contains(new GotIt("issue:owner/repo#62", false));
-        assertThat(reader.undo("pick:issue:owner/repo#61", "allowOnce")).isEmpty();
     }
 
     @Test
@@ -682,6 +668,9 @@ class TestCompanionHomeReader
         assertThat(news.links().get(1).ticket()).contains(new Ticket("cloud-1", "10088"));
         assertThat(news.thread()).contains("4f6c2f0e-6f1d-4b8e-9d3a-1c2b3d4e5f60");
         assertThat(reader.threadKey(news.id())).contains("finished:" + TURN);
+        assertThat(reader.offered(news.id()).orElseThrow()).filteredOn(option -> option.id().equals("ask")).singleElement()
+                .satisfies(ask -> assertThat(ask.act()).contains(new CompanionHomeContract.Ask("finished:" + TURN, ImmutableList.of("finished:" + TURN),
+                        Optional.of("pr:owner/repo#58"))));
         assertThat(home.decisions()).singleElement().satisfies(decision -> {
             assertThat(decision.where()).isEqualTo("mac");
             assertThat(decision.chosen()).contains(0);
