@@ -31,6 +31,7 @@ import { BACK_MS, HOLD_MS, HoldContext, holdState, shownHold, undoSeconds, useHo
 import { REASONS } from './PickParts';
 import PicksSheet from './PicksSheet';
 import { DayRecap } from './Recaps';
+import { openItemZoom } from './ItemZoom';
 import { RefChips, noticeRefs, pickRefs, repoKey, type RefItem } from './RefChips';
 import { dayText, pickKey, waitedText } from './today';
 import { openTarget, usePickStep } from './TodayList';
@@ -352,7 +353,7 @@ function DecisionCard({ card, onHold }: {
   const onScreen = pull?.target.repo != null && pull.target.number !== null ? `pr:${pull.target.repo.toLowerCase()}#${pull.target.number}` : `task:${notice.taskId}`;
   const about = [pull?.key ?? notice.repository.slice(notice.repository.lastIndexOf('/') + 1), notice.pullRequestTitle ?? notice.title].join(' · ');
   const scope: HoldScope = {
-    hold: onHold(card, refs), refs: <RefChips refs={refs} onOpen={ref => openTarget(ref.target)} />, fyi: card.lane === 'fyi',
+    hold: onHold(card, refs), refs: <RefChips refs={refs} onOpen={openItemZoom} />, fyi: card.lane === 'fyi',
     ask: asks ? {
       active,
       pill: <AskPill id={card.key} placeholder={placeholder} />,
@@ -426,7 +427,7 @@ function HeldDetail({ verdict, options, chosen, recommended, by, refs }: {
         </div>
       )}
       <span className="upfront-detail__by">{by}</span>
-      <RefChips refs={refs} onOpen={ref => openTarget(ref.target)} />
+      <RefChips refs={refs} onOpen={openItemZoom} />
     </div>
   );
 }
@@ -561,7 +562,7 @@ function PickHead({ item, today, now, hold }: { item: AgendaItemDto; today: Toda
         </div>
         <span className="upfront-pick__title">{item.title}</span>
         {item.why !== '' && <span className="upfront-pick__why">{item.why}</span>}
-        <RefChips refs={refs} onOpen={ref => openTarget(ref.target)} />
+        <RefChips refs={refs} onOpen={openItemZoom} />
         {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
         <CardThread messages={thread.messages} active={active} running={thread.running} answerer={ASSISTANT} />
       </div>

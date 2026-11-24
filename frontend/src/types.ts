@@ -2145,6 +2145,8 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   lookupPullRequest: (repo: string, number: number, route?: PullRequestRoute) => Promise<PullRequestDto>;
   /** The description a detail read cached, without reaching the provider or marking the PR viewed; null until one did. */
   findStoredPullRequestDescription: (repo: string, number: number, route?: PullRequestRoute) => Promise<{ body: string | null }>;
+  /** What a detail read stored, without reaching the provider or marking the pull request viewed; null until one did. */
+  findStoredPullRequestDetail: (repo: string, number: number, route?: PullRequestRoute) => Promise<PullRequestDetailDto | null>;
   setPrMonitored: (prId: number, monitored: boolean, route?: PullRequestRoute) => Promise<PullRequestDto>;
   setPrAttentionHandled: (handled: import('./home/attention').Handled) => Promise<void>;
   /** The Needs attention marks every build and the assistant share. */
