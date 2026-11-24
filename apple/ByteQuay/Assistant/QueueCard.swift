@@ -238,11 +238,48 @@ struct QueueCard: View {
           Text(hint).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).frame(maxWidth: .infinity)
         }
       }
-      AskPill(placeholder: askPlaceholder, key: key) { words in
-        memory.asking = HomeMemory.Asking(key: key, finding: nil, typed: words)
+      HStack(spacing: 4) {
+        AskPill(placeholder: askPlaceholder, key: key) { words in
+          memory.asking = HomeMemory.Asking(key: key, finding: nil, typed: words)
+        }
+        .dimmed(holding != nil)
+        dismissButton
       }
-      .dimmed(holding != nil)
       quietRow
+    }
+  }
+
+  private var dismissable: Bool {
+    card.map { $0.kind != .approval && $0.kind != .fyi } ?? false
+  }
+
+  /// Dismiss, Got it or Mark read as an X beside the Ask pill; while it holds, Undo and the count.
+  @ViewBuilder private var dismissButton: some View {
+    if dismissable, let card {
+      let held = holding?.control == "dismiss"
+      Button {
+        if held {
+          actions.undo(key)
+        } else if holding == nil {
+          start(card.dismiss, control: "dismiss")
+        }
+      } label: {
+        Group {
+          if held, let hold = holding {
+            HStack(spacing: 3) {
+              DesignIcon("undo-2", size: 14)
+              HoldCount(start: hold.startedAt)
+            }
+            .bqFont(14, 18, relativeTo: .subheadline).monospacedDigit()
+          } else {
+            DesignIcon("x", size: 18)
+          }
+        }
+        .foregroundStyle(BQ.fg2).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .opacity(holding != nil && !held ? 0.4 : 1)
+      .accessibilityLabel(held ? String(localized: "Undo \(card.dismiss.label)") : card.dismiss.label)
     }
   }
 
@@ -315,38 +352,16 @@ struct QueueCard: View {
     return buttons
   }
 
+  /// The quiet row: the review, the task's conversation or the pull request, when the card has one.
   @ViewBuilder private var quietRow: some View {
-    let link = quietLink
-    let dismissable = card.map { $0.kind != .approval && $0.kind != .fyi } ?? false
-    if link != nil || dismissable {
+    if let link = quietLink {
       HStack(spacing: 0) {
-        if let link {
-          Button(action: link.1) {
-            Text(link.0).bqFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
-          }
-          .buttonStyle(.plain)
-          .dimmed(holding != nil)
+        Button(action: link.1) {
+          Text(link.0).bqFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .dimmed(holding != nil)
         Spacer(minLength: 0)
-        if dismissable, let card {
-          Button {
-            if holding?.control == "dismiss" {
-              actions.undo(key)
-            } else if holding == nil {
-              start(card.dismiss, control: "dismiss")
-            }
-          } label: {
-            HStack(spacing: 4) {
-              Text(holding?.control == "dismiss" ? String(localized: "Undo") : card.dismiss.label)
-              if let hold = holding, hold.control == "dismiss" {
-                HoldCount(start: hold.startedAt)
-              }
-            }
-            .bqFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
-          }
-          .buttonStyle(.plain)
-          .opacity(holding != nil && holding?.control != "dismiss" ? 0.4 : 1)
-        }
       }
       .padding(.horizontal, -8).padding(.top, -2).padding(.bottom, -4)
     }
