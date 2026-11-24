@@ -250,6 +250,35 @@ struct GitHubClientTests {
     #expect(page.files.map(\.viewed) == [true, false])
   }
 
+  /// A read sends back the ETag of the answer it kept, and an unchanged answer (304) reuses that one, with its next page; a
+  /// permalink's file reads the same way.
+  @Test func unchangedAnswersAreReusedByTheirETag() async throws {
+    let token = HostingStub.route { request in
+      if request.url.hasSuffix("graphql") {
+        return StubResponse(json: #"{"data": {"repository": null}}"#)
+      }
+      if request.ifNoneMatch == "\"v1\"" {
+        return StubResponse(status: 304, json: "")
+      }
+      if request.url.contains("/contents/") {
+        return StubResponse(json: #"{"content": "b25lCnR3bwo="}"#, headers: ["ETag": "\"v1\""])
+      }
+      return StubResponse(json: #"[{"filename": "a.swift", "status": "modified", "additions": 1, "deletions": 0, "patch": "@@ -1 +1 @@\n+x"}]"#,
+                          headers: ["ETag": "\"v1\"", "Link": #"<https://api.github.com/repos/example/project/pulls/12/files?page=2>; rel="next""#])
+    }
+    defer { HostingStub.forget(token) }
+    let first = try await client(token).files(repository: "example/project", number: 12, after: nil)
+    let second = try await client(token).files(repository: "example/project", number: 12, after: nil)
+    #expect(second.files == first.files && second.next == "2" && first.files.count == 1)
+    let sha = String(repeating: "a", count: 40)
+    let text = try await client(token).file(repository: "example/project", path: "src/a.swift", ref: sha)
+    #expect(try await client(token).file(repository: "example/project", path: "src/a.swift", ref: sha) == text && text == "one\ntwo\n")
+    // Each address sent its tag back the second time; the viewed marks were read once for both pages.
+    let reads = HostingStub.requests(token)
+    #expect(reads.filter { !$0.url.hasSuffix("graphql") }.map(\.ifNoneMatch) == [nil, "\"v1\"", nil, "\"v1\""])
+    #expect(reads.count { $0.url.hasSuffix("graphql") } == 1)
+  }
+
   @Test func commitsReadEveryPageOldestFirst() async throws {
     let token = HostingStub.route { request in
       request.url.hasSuffix("page=1")

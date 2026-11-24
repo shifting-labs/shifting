@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import Foundation
+import os
 
 /// Reads pull requests with the GraphQL API, and changed files with REST, which carries each file's patch.
 struct GitHubClient: HostingClient {
@@ -462,8 +463,20 @@ struct GitHubClient: HostingClient {
     let repository: Repository?
   }
 
-  /// Each of the first 100 changed files and whether this sign-in marked it viewed; nil when GitHub didn't answer.
+  /// Each pull request's viewed marks, read once for all its pages of files: GraphQL has no unchanged answers to reuse.
+  private static let viewed = OSAllocatedUnfairLock(initialState: [String: (at: Date, marks: [String: Bool])]())
+
+  private func viewedKey(_ repository: String, _ number: Int) -> String {
+    "\(token.hashValue):\(repository)#\(number)"
+  }
+
+  /// Each of the first 100 changed files and whether this sign-in marked it viewed; nil when GitHub didn't answer. One read
+  /// serves the next 30 seconds of pages.
   private func viewedFiles(repository: String, number: Int) async -> [String: Bool]? {
+    let key = viewedKey(repository, number)
+    if let kept = Self.viewed.withLock({ $0[key] }), Date.now.timeIntervalSince(kept.at) < 30 {
+      return kept.marks
+    }
     guard let (owner, name) = try? Self.split(repository),
           let data: ViewedData = try? await graphQL("""
           query($owner: String!, $name: String!, $number: Int!) {
@@ -471,7 +484,9 @@ struct GitHubClient: HostingClient {
           }
           """, ["owner": owner, "name": name, "number": number])
     else { return nil }
-    return Dictionary((data.repository?.pullRequest?.files?.nodes ?? []).compactMap { $0.map { ($0.path, $0.viewerViewedState == "VIEWED") } }) { first, _ in first }
+    let marks = Dictionary((data.repository?.pullRequest?.files?.nodes ?? []).compactMap { $0.map { ($0.path, $0.viewerViewedState == "VIEWED") } }) { first, _ in first }
+    Self.viewed.withLock { $0[key] = (.now, marks) }
+    return marks
   }
 
   func setViewed(repository: String, number: Int, path: String, viewed: Bool) async throws {
@@ -487,6 +502,7 @@ struct GitHubClient: HostingClient {
       // Nothing was sent yet.
       throw HostingWriteError.refused((error as? HostingClientError ?? .unavailable).localizedDescription)
     }
+    Self.viewed.withLock { _ = $0.removeValue(forKey: viewedKey(repository, number)) }
     let field = viewed ? "markFileAsViewed" : "unmarkFileAsViewed"
     _ = try await mutate("mutation($id: ID!, $path: String!) { \(field)(input: { pullRequestId: $id, path: $path }) { clientMutationId } }", ["id": id, "path": path])
   }

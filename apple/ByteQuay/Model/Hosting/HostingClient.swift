@@ -390,18 +390,73 @@ extension HostingClient {
   }
 }
 
+/// The host's REST answers by sign-in and address, each with its ETag: a read sends the tag back, and an unchanged answer (304),
+/// which GitHub doesn't count against the rate limit, reuses the one kept. Kept in memory only.
+actor HostingResponseCache {
+  static let shared = HostingResponseCache()
+  struct Entry: Sendable {
+    let etag: String
+    let data: Data
+    let headers: [String: String]
+  }
+
+  private var entries: [String: Entry] = [:]
+  private var order: [String] = []
+  // ponytail: the latest 200 answers; the oldest goes first.
+  private let capacity = 200
+
+  func entry(_ key: String) -> Entry? {
+    entries[key]
+  }
+
+  func keep(_ entry: Entry, for key: String) {
+    if entries.updateValue(entry, forKey: key) == nil {
+      order.append(key)
+    }
+    while order.count > capacity {
+      entries.removeValue(forKey: order.removeFirst())
+    }
+  }
+
+  /// A sign-in's key for an address, without the token itself.
+  static func key(token: String, url: URL) -> String {
+    "\(token.hashValue):\(url.absoluteString)"
+  }
+}
+
 enum HostingHTTP {
-  /// GitHub and GitLab both accept a personal access token as a bearer token.
-  static func send(_ request: URLRequest, token: String, session: URLSession) async throws -> (Data, HTTPURLResponse) {
+  /// GitHub and GitLab both accept a personal access token as a bearer token. A read sends back the ETag of the answer kept for
+  /// its address, and an unchanged answer reuses that one.
+  static func send(_ request: URLRequest, token: String, session: URLSession, cache: HostingResponseCache = .shared) async throws -> (Data, HTTPURLResponse) {
     var request = request
     request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
     request.setValue("application/json", forHTTPHeaderField: "Accept")
     request.timeoutInterval = 30
+    let read = (request.httpMethod ?? "GET") == "GET"
+    let key = request.url.map { HostingResponseCache.key(token: token, url: $0) }
+    let kept = if read, let key {
+      await cache.entry(key)
+    } else {
+      HostingResponseCache.Entry?.none
+    }
+    if let kept {
+      request.setValue(kept.etag, forHTTPHeaderField: "If-None-Match")
+      request.cachePolicy = .reloadIgnoringLocalCacheData
+    }
     let data: Data
     let response: URLResponse
     do { (data, response) = try await session.data(for: request) }
     catch { throw HostingClientError.unavailable }
     guard let http = response as? HTTPURLResponse else { throw HostingClientError.invalidResponse }
+    if http.statusCode == 304, let kept, let url = http.url,
+       let same = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: kept.headers)
+    {
+      return (kept.data, same)
+    }
+    if read, let key, (200 ..< 300).contains(http.statusCode), let etag = http.value(forHTTPHeaderField: "ETag") {
+      let headers = Dictionary(uniqueKeysWithValues: http.allHeaderFields.compactMap { name, value in (name as? String).map { ($0, "\(value)") } })
+      await cache.keep(.init(etag: etag, data: data, headers: headers), for: key)
+    }
     switch http.statusCode {
     case 200 ..< 300: return (data, http)
     case 401: throw HostingClientError.unauthorized
