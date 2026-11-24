@@ -1110,13 +1110,13 @@ class TestCiAutofixService
     {
         CiAutofixRun run = descriptionProposal();
         service = service(store, Clock.fixed(NOW.plus(Duration.ofDays(3)), ZoneOffset.UTC));
-        service.proposeDescription(taskId, turnId, new CiDescriptionProposal(200, "Fixes #31178.", "- Fixes #31178."));
+        service.proposeDescription(taskId, turnId, new CiDescriptionProposal(200, "Fixes #4012.", "- Fixes #4012."));
         when(turnService.get(turnId)).thenReturn(terminalTurn(TurnState.COMPLETED, Optional.empty()));
         run = service.advance(run.id());
         run = service.advance(run.id());
         assertThat(run.attempts().getFirst().descriptionChange().orElseThrow().writeStartedAt()).isPresent();
-        verify(writer).updateDescription(targeting(HOSTED), eq(PULL_REQUEST.number()), eq("- Fixes #31178."));
-        when(contents.description(any(), eq(PULL_REQUEST.number()))).thenReturn("- Fixes #31178.");
+        verify(writer).updateDescription(targeting(HOSTED), eq(PULL_REQUEST.number()), eq("- Fixes #4012."));
+        when(contents.description(any(), eq(PULL_REQUEST.number()))).thenReturn("- Fixes #4012.");
         run = service.advance(run.id());
         assertThat(run.attempts().getFirst().descriptionChange().orElseThrow().appliedAt()).isPresent();
         // Even a passing rerun of the original event is not proof of the edited description.
@@ -1147,9 +1147,9 @@ class TestCiAutofixService
     void refusesChangedDescriptionsAndStaleProposalTurns()
     {
         CiAutofixRun run = descriptionProposal();
-        assertThatThrownBy(() -> service.proposeDescription(taskId, TurnId.random(), new CiDescriptionProposal(200, "Fixes #31178.", "- Fixes #31178.")))
+        assertThatThrownBy(() -> service.proposeDescription(taskId, TurnId.random(), new CiDescriptionProposal(200, "Fixes #4012.", "- Fixes #4012.")))
                 .hasMessageContaining("no longer current");
-        assertThatThrownBy(() -> service.proposeDescription(taskId, turnId, new CiDescriptionProposal(999, "Fixes #31178.", "- Fixes #31178.")))
+        assertThatThrownBy(() -> service.proposeDescription(taskId, turnId, new CiDescriptionProposal(999, "Fixes #4012.", "- Fixes #4012.")))
                 .hasMessageContaining("not part of this repair");
         when(turnService.get(turnId)).thenReturn(terminalTurn(TurnState.COMPLETED, Optional.empty()));
         run = service.advance(run.id());
@@ -1167,7 +1167,7 @@ class TestCiAutofixService
         when(turnService.get(turnId)).thenReturn(terminalTurn(TurnState.COMPLETED, Optional.empty()));
         run = service.advance(run.id());
         doAnswer(_ -> {
-            when(contents.description(any(), eq(PULL_REQUEST.number()))).thenReturn("- Fixes #31178.");
+            when(contents.description(any(), eq(PULL_REQUEST.number()))).thenReturn("- Fixes #4012.");
             throw new IllegalStateException("response lost");
         }).when(writer).updateDescription(any(), anyInt(), any());
         CiAutofixRun current = run;
@@ -1219,7 +1219,7 @@ class TestCiAutofixService
         when(turnService.get(turnId)).thenReturn(terminalTurn(TurnState.COMPLETED, Optional.empty()));
         run = service.advance(run.id());
         run = service.advance(run.id());
-        when(contents.description(any(), eq(PULL_REQUEST.number()))).thenReturn("- Fixes #31178.");
+        when(contents.description(any(), eq(PULL_REQUEST.number()))).thenReturn("- Fixes #4012.");
         run = service.advance(run.id());
         when(ci.inspect(any(), anyInt())).thenReturn(descriptionSnapshot("completed", Optional.of("failure"), false));
         run = service.advance(run.id());
@@ -1233,9 +1233,9 @@ class TestCiAutofixService
     private CiAutofixRun descriptionProposal()
     {
         CiAutofixRun run = service.start(startCommand("description"));
-        when(contents.description(any(), eq(PULL_REQUEST.number()))).thenReturn("Fixes #31178.");
+        when(contents.description(any(), eq(PULL_REQUEST.number()))).thenReturn("Fixes #4012.");
         when(gitService.inspectAgentResult(any())).thenReturn(CiGitInspection.noChange());
-        service.proposeDescription(taskId, turnId, new CiDescriptionProposal(200, "Fixes #31178.", "- Fixes #31178."));
+        service.proposeDescription(taskId, turnId, new CiDescriptionProposal(200, "Fixes #4012.", "- Fixes #4012."));
         verify(writer, never()).updateDescription(any(), anyInt(), any());
         return service.get(run.id());
     }
