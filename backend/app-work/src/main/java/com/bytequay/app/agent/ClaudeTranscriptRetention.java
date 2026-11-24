@@ -18,7 +18,6 @@ import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.service.settings.ClaudeAccounts;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -51,11 +50,11 @@ final class ClaudeTranscriptRetention
     private final Duration retention;
     private final Clock clock;
 
-    ClaudeTranscriptRetention(AgentProperties properties, ClaudeAccounts accounts, @Value("${bytequay.agent.session-retention-days:30}") int days, Clock clock)
+    ClaudeTranscriptRetention(AgentProperties properties, ClaudeAccounts accounts, Clock clock)
     {
         this.home = properties.claudeHome();
         this.accounts = requireNonNull(accounts, "accounts is null");
-        this.retention = LaneAgents.sessions(days);
+        this.retention = LaneAgents.KEEP_SESSIONS;
         this.clock = requireNonNull(clock, "clock is null");
     }
 

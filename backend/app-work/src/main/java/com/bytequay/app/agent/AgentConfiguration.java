@@ -104,7 +104,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -123,10 +122,9 @@ public class AgentConfiguration
 
     @Bean
     @ConditionalOnProperty(name = "bytequay.agent.codex-enabled", havingValue = "true")
-    public CliLane codexLane(AgentProperties properties, @Value("${bytequay.agent.session-retention-days:30}") int sessionRetentionDays)
+    public CliLane codexLane(AgentProperties properties)
     {
-        Duration keep = LaneAgents.sessions(sessionRetentionDays);
-        return new CliLane(AgentLaneId.CODEX_CLI, "Codex", _ -> LaneAgents.codex(properties, properties.codexHome(), keep).build());
+        return new CliLane(AgentLaneId.CODEX_CLI, "Codex", _ -> LaneAgents.codex(properties, properties.codexHome()).build());
     }
 
     @Bean

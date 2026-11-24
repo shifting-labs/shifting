@@ -71,7 +71,6 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
 
@@ -87,6 +86,8 @@ public class LaneAgents
     private static final Logger log = LoggerFactory.getLogger(LaneAgents.class);
     /** The server name ByteQuay's tools have always had; its prompts, metrics and saved conversations name them by it. */
     private static final String TOOL_SERVER = "bytequay";
+    /** How long the CLIs keep a conversation's transcript after its last use; an older one can no longer be resumed. */
+    public static final Duration KEEP_SESSIONS = Duration.ofDays(30);
 
     private final List<CliLane> cliLanes;
     private final ClaudeAccounts claudeAccounts;
@@ -97,7 +98,6 @@ public class LaneAgents
     private final ObjectMapper mapper;
     private final boolean codexEnabled;
     private final boolean claudeEnabled;
-    private final Duration keepSessions;
     private final Map<Lane, Agent> agents = new ConcurrentHashMap<>();
     // Each lane's last status check, so a capability read never waits for the CLI.
     private final Map<AgentLaneId, AgentProviderStatus> checked = new ConcurrentHashMap<>();
@@ -111,8 +111,7 @@ public class LaneAgents
             AgentResourceService resources,
             ObjectMapper mapper,
             @Value("${bytequay.agent.codex-enabled:false}") boolean codexEnabled,
-            @Value("${bytequay.agent.claude-enabled:false}") boolean claudeEnabled,
-            @Value("${bytequay.agent.session-retention-days:30}") int sessionRetentionDays)
+            @Value("${bytequay.agent.claude-enabled:false}") boolean claudeEnabled)
     {
         this.cliLanes = ImmutableList.copyOf(cliLanes);
         this.claudeAccounts = requireNonNull(claudeAccounts, "claudeAccounts is null");
@@ -123,20 +122,12 @@ public class LaneAgents
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.codexEnabled = codexEnabled;
         this.claudeEnabled = claudeEnabled;
-        this.keepSessions = sessions(sessionRetentionDays);
     }
 
-    /** How long the CLIs keep a conversation's transcript after its last use; an older one can no longer be resumed. */
-    public static Duration sessions(int retentionDays)
+    /** The Codex CLI the app's settings name, working in {@code home}, which keeps transcripts for {@link #KEEP_SESSIONS}. */
+    public static Codex.Builder codex(AgentProperties properties, Path home)
     {
-        checkArgument(retentionDays >= 1, "session-retention-days must be at least one day");
-        return Duration.ofDays(retentionDays);
-    }
-
-    /** The Codex CLI the app's settings name, working in {@code home}, which keeps transcripts for {@code keepSessions}. */
-    public static Codex.Builder codex(AgentProperties properties, Path home, Duration keepSessions)
-    {
-        return Codex.builder().executable(Path.of(properties.codexExecutable())).home(home).stateDirectory(state(properties)).keepSessionsFor(keepSessions)
+        return Codex.builder().executable(Path.of(properties.codexExecutable())).home(home).stateDirectory(state(properties)).keepSessionsFor(KEEP_SESSIONS)
                 .toolServerName(TOOL_SERVER);
     }
 
@@ -202,7 +193,7 @@ public class LaneAgents
         if (lane.value().startsWith(AgentLaneId.CODEX_ACCOUNT_PREFIX)) {
             CodexAccount account = codexAccount(lane);
             return _ -> {
-                Codex.Builder codex = codex(properties, properties.codexHome().resolve("accounts").resolve(account.id()), keepSessions);
+                Codex.Builder codex = codex(properties, properties.codexHome().resolve("accounts").resolve(account.id()));
                 if (account.gatewayUrl().isPresent()) {
                     codex.gateway(URI.create(account.gatewayUrl().orElseThrow()), () -> keys.findSecretById(account.id()).orElse(null));
                 }
@@ -215,7 +206,7 @@ public class LaneAgents
         if (codexEnabled && lane.usesDeepSeekKey()) {
             ModelApiKey key = deepSeekKey(lane);
             Supplier<Optional<String>> secret = () -> keys.findSecretById(key.id());
-            return _ -> new DeepSeekAgent(lane, codex(properties, properties.codexHome().resolve("deepseek").resolve(key.id()), keepSessions)
+            return _ -> new DeepSeekAgent(lane, codex(properties, properties.codexHome().resolve("deepseek").resolve(key.id()))
                     .deepSeek(() -> secret.get().orElse(null)).build(), secret, mapper);
         }
         throw new AgentUnavailableException("Agent lane is not configured: " + lane);
