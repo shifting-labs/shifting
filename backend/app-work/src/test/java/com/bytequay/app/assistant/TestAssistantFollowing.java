@@ -317,6 +317,28 @@ class TestAssistantFollowing
     }
 
     @Test
+    void offersNothingToSendWhenTheReadLeavesNothingToTheUser()
+    {
+        follows.remove(CONVERSATION, TASK.toString());
+        when(task.interactive()).thenReturn(true);
+        when(task.archivedAt()).thenReturn(Optional.empty());
+        when(tasks.listRecent(20)).thenReturn(ImmutableList.of(task));
+        answering("{\"summary\":\"The pull request is ready and its checks pass.\",\"options\":[\"Mark the pull request ready for review\"],"
+                + "\"attention\":\"NONE\",\"reason\":\"No user action is needed.\",\"nextStep\":\"NONE\"}");
+        following.poll(conversations::add);
+        queued.removeFirst().run();
+        assertThat(follows.jobs.values()).singleElement().satisfies(job -> {
+            assertThat(job.state()).isEqualTo(AssistantAssessment.State.QUIET);
+            assertThat(job.report().options()).isEmpty();
+        });
+
+        // Asked what to send next, the Assistant's suggestions stand.
+        following.request(CONVERSATION, "task:" + TASK, "What could I send it next?", conversations::add);
+        queued.removeFirst().run();
+        assertThat(conversations.items(CONVERSATION).getLast().report().orElseThrow().options()).containsExactly("Mark the pull request ready for review");
+    }
+
+    @Test
     void readsAnAssessmentInACodeFence()
     {
         answering("```json\n" + answer("The observed checks passed.", false) + "\n```");

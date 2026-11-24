@@ -237,8 +237,8 @@ class AssistantFollowing
 
     /**
      * Reads every development turn that finished recently in a task no chat or rule follows, so a finish that delivered nothing and
-     * asked nothing reaches the user only when the Assistant finds it needs them, and every finish that does reach them suggests what
-     * to send next. A finish read before is read again once its line changes, such as its pull request's checks finishing after the
+     * asked nothing reaches the user only when the Assistant finds it needs them, and every finish it finds needs them suggests what to
+     * send next. A finish read before is read again once its line changes, such as its pull request's checks finishing after the
      * first hour, since its card shows the earlier read until then. It looks only after a turn, a task or a pull request changed.
      */
     private void judgeRecent()
@@ -624,7 +624,10 @@ class AssistantFollowing
         }
         if (assessment.isPresent()) {
             Interpretation answer = assessment.orElseThrow();
-            report = report.assessed(answer.summary()).suggesting(answer.options());
+            // A read nobody asked for that leaves nothing to the user offers nothing to send the task, as its instructions say, whatever it
+            // suggested: such suggestions ask for steps nothing calls for, such as marking ready a pull request that already is.
+            boolean nothingLeft = !job.requested() && answer.attention() == Attention.NONE && handBack == HandBack.NONE;
+            report = report.assessed(answer.summary()).suggesting(nothingLeft ? ImmutableList.of() : answer.options());
             if (report.delivery() != AssistantReport.Delivery.INTERRUPT) {
                 boolean interrupt = !job.requested() && (answer.attention() == Attention.DECISION || answer.attention() == Attention.RISK || handBack != HandBack.NONE
                         || job.conversationId().isEmpty() && answer.attention() == Attention.REQUESTED_NOTIFICATION);
