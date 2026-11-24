@@ -178,8 +178,8 @@ private struct SheetFrame<Content: View>: View {
       .frame(maxHeight: height)
     }
     .padding(EdgeInsets(top: 10, leading: 18, bottom: 22, trailing: 18))
-    .background(BQ.surface, in: RoundedRectangle(cornerRadius: 32))
-    .shadow(color: .black.opacity(0.18), radius: 15, y: -4)
+    // Only the sheet casts the shadow; on the whole view every bordered row inside would cast its own.
+    .background { RoundedRectangle(cornerRadius: 32).fill(BQ.surface).shadow(color: .black.opacity(0.18), radius: 15, y: -4) }
     .padding(.horizontal, 8)
     .padding(.bottom, 8)
     .padding(.top, 70)
