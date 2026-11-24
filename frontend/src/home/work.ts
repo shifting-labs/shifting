@@ -13,7 +13,7 @@
  */
 import { plural } from '@bytequay/ui/displayText';
 import { taskCardState, taskLastMessage, type WorkspaceTask } from '../agents/attention';
-import { taskArchived, taskStatePill } from '../agents/taskStatus';
+import { taskArchived } from '../agents/taskStatus';
 import { pullRequestIsMine } from '../pulls/model';
 import { isDecision, type AppNotice } from '../notices/contracts';
 import { laneLabel } from '../settings/model';
@@ -250,8 +250,8 @@ export function isOwnWork(item: AttentionItem, viewerLogin: string | null): bool
 
 /**
  * Everything the viewer is working on: open Jira tickets and issues assigned to them, issues they opened anywhere, local work in
- * progress, open tasks of their own, and their open pull requests that none of those already deliver. Each task and pull request belongs
- * to one piece of work.
+ * progress, and their open pull requests that none of those already deliver. Each task and pull request belongs to one piece of work;
+ * a task is a link on it, never a row of its own.
  */
 export function myWorkItems({ candidates, tasks, activity, work, viewerLogin, authored = [], ended = false, decisions = new Map() }: {
   candidates: AttentionItem[];
@@ -350,21 +350,6 @@ export function myWorkItems({ candidates, tasks, activity, work, viewerLogin, au
     }, linked, named, rows, activity, decisions));
   }
 
-  for (const entry of live) {
-    if (claimed.has(entry.task.id) || !ended && entry.task.state !== 'OPEN') continue;
-    claim([entry]);
-    const card = workItem({
-      key: `task:${entry.task.id}`, source: 'local', label: '', title: entry.task.title, updatedAt: entry.task.updatedAt,
-      ended: entry.task.state !== 'OPEN' ? taskStatePill(entry.task).label : taskArchived(entry.task) ? 'Archived' : null,
-      target: target('TASK', { workspaceId: entry.task.workspaceId, id: entry.task.id }),
-    }, [entry], [], rows, activity, decisions);
-    // Nothing ends a task when its pull request merges, so an idle one stays open with only ended pull requests until archived.
-    const settled = card.ended === null && card.running === null && card.decision === null && card.prs.length > 0
-      && card.prs.every(pr => pr.state === 'merged' || pr.state === 'closed');
-    if (settled && !ended) continue;
-    items.push(settled ? { ...card, ended: card.prs.some(pr => pr.state === 'merged') ? 'Merged' : 'Closed' } : card);
-  }
-
   const delivered = new Set(items.flatMap(item => item.prs.map(pr => prKey(pr.repo, pr.number))));
   for (const item of candidates) {
     const pr = item.pr;
@@ -377,6 +362,28 @@ export function myWorkItems({ candidates, tasks, activity, work, viewerLogin, au
       target: target('PULL', { repo: item.repo, number: item.number, id: String(pr.id), workspaceId: item.workspaceId, accountId: item.accountId ?? null }),
     }, claim(linked), [{ repo: item.repo, number: item.number, title: item.title, state: prState(pr), row: pr, workspaceId: item.workspaceId, accountId: item.accountId ?? null }],
     rows, activity, decisions));
+  }
+
+  // A task is never work of its own: it shows on the pull request, issue, ticket or work item it delivers. One whose pull request no
+  // row holds leads with that pull request; one with no pull request yet shows only in Running and its task list.
+  const listed = new Set(items.flatMap(item => item.prs.map(pr => prKey(pr.repo, pr.number))));
+  const unlisted = new Map<string, WorkspaceTask[]>();
+  for (const entry of live) {
+    const pr = entry.task.pullRequest;
+    if (claimed.has(entry.task.id) || pr == null || !ended && entry.task.state !== 'OPEN') continue;
+    const key = prKey(entry.workspace.repository, pr.number);
+    if (!listed.has(key)) unlisted.set(key, [...unlisted.get(key) ?? [], entry]);
+  }
+  for (const linked of unlisted.values()) {
+    const { task, workspace } = linked[0];
+    const pr = task.pullRequest;
+    const state = pr == null ? 'open' : prState(pr);
+    if (pr == null || !ended && (state === 'merged' || state === 'closed')) continue;
+    items.push(workItem({
+      key: `pull:${prKey(workspace.repository, pr.number)}`, source: 'pr', label: `${repoName(workspace.repository)}#${pr.number}`, title: pr.title,
+      updatedAt: task.updatedAt, ended: state === 'merged' ? 'Merged' : state === 'closed' ? 'Closed' : null,
+      target: target('PULL', { repo: workspace.repository, number: pr.number, workspaceId: workspace.id }),
+    }, claim(linked), [], rows, activity, decisions));
   }
 
   return items.sort((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt));

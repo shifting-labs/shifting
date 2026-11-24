@@ -16,7 +16,6 @@ import { previewTask } from '../agents/fixtures/previewBridge';
 import { jiraAttentionItem } from '../jira/attention';
 import { jiraIssue } from '../jira/fixtures/jira';
 import { pr } from '../pulls/fixtures/pullRequest';
-import { laneLabel } from '../settings/model';
 import type { JiraTaskSource } from '../jira/contracts';
 import type { AppNotice } from '../notices/contracts';
 import type { AuthoredIssueDto, PullRequestDto } from '../types';
@@ -101,10 +100,10 @@ describe('My work', () => {
 
   it('moves linked local work when its PR receives feedback', () => {
     const task = { ...previewTask('ws1', 'task-1'), pullRequest: { number: 7, title: 'Change 7', state: 'open', draft: false } };
-    expect(lanes([mine(7, { latestActivity: feedback() })], [task])).toEqual([['', 'needs', 'Respond to review feedback']]);
+    expect(lanes([mine(7, { latestActivity: feedback() })], [task])).toEqual([['repository#7', 'needs', 'Respond to review feedback']]);
   });
 
-  it('keeps a task that waits on a decision in its pull request’s lane, marked exactly while Decision holds its notice', () => {
+  it('marks a pull request whose task waits on a decision, exactly while Decision holds its notice; a task alone is no row', () => {
     const waiting = (id: string, number: number | null, scope: string[]) => {
       const task = { ...previewTask('ws1', id), ...(number === null ? {} : { pullRequest: { number, title: `Change ${number}`, state: 'open', draft: false } }) };
       const pendingApproval = { approvalId: `a-${id}`, occurredAt: '2026-08-15T00:00:00Z', title: 'Run', detail: 'mvn test', approvalKind: 'COMMAND', scope };
@@ -118,14 +117,12 @@ describe('My work', () => {
     const build = (notices: AppNotice[]) => myWorkItems({ candidates: [mine(7, { requestedReviewers: ['ana'] })],
       tasks: [local, reviewed, stuck].map(({ task }) => ({ task, workspace })), work: [], viewerLogin: 'me', decisions: decisionMarks(notices),
       activity: { 'task-1': local.activity, 'task-2': reviewed.activity, 'task-3': stuck.activity } })
-      .map(item => [item.title, item.lane, item.decision, item.next]).sort();
+      .map(item => [item.title, item.lane, item.decision, item.next, item.task?.id ?? null]).sort();
     expect(build([notice('task-1', 'APPROVAL'), notice('task-2', 'QUESTION'), notice('task-3', 'STUCK'), notice('task-3', 'FAILURE')])).toEqual([
-      [local.task.title, 'progress', 'Approval', null],
-      [reviewed.task.title, 'review', 'Question', null],
-      [stuck.task.title, 'progress', 'Stuck', null],
-    ].sort());
+      ['Change 7', 'review', 'Question', null, 'task-2'],
+    ]);
     // Once Decision no longer holds the notice, answered or cleared, the card loses its mark, whatever the task last said.
-    expect(build([notice('task-2', 'QUESTION')]).filter(([, , decision]) => decision !== null)).toEqual([[reviewed.task.title, 'review', 'Question', null]]);
+    expect(build([])).toEqual([['Change 7', 'review', null, null, 'task-2']]);
   });
 
   it('lists a ticket with the task and pull request delivering it once, and leaves others’ pull requests out', () => {
@@ -185,16 +182,15 @@ describe('My work', () => {
     expect(myWorkItems(input)).toEqual([]);
     expect(myWorkItems({ ...input, ended: true }).map(item => [item.label, item.ended, item.repos, item.agents])).toEqual([
       ['repository#9', 'Merged', ['owner/repository'], []],
-      ['', 'Completed', ['owner/repository'], [laneLabel(done.laneId)]],
     ]);
   });
 
-  it('ends an idle open task whose pull request merged instead of keeping it In progress', () => {
+  it('leads a task with its own pull request when no row holds it, and drops it once that pull request merged', () => {
     const merged = { ...previewTask('ws1', 'task-1'), title: 'Backport a fix', pullRequest: { number: 9, title: 'Change 9', state: 'merged', draft: false } };
     const drafted = { ...previewTask('ws1', 'task-2'), title: 'Draft a fix', pullRequest: { number: 10, title: 'Change 10', state: 'open', draft: true } };
     const input: Parameters<typeof myWorkItems>[0] = { candidates: [], tasks: [merged, drafted].map(task => ({ task, workspace })), activity: {}, work: [], viewerLogin: 'me' };
-    expect(myWorkItems(input).map(item => [item.title, item.lane, item.ended])).toEqual([['Draft a fix', 'progress', null]]);
-    expect(myWorkItems({ ...input, ended: true }).map(item => [item.title, item.ended]).sort()).toEqual([['Backport a fix', 'Merged'], ['Draft a fix', null]]);
+    expect(myWorkItems(input).map(item => [item.source, item.title, item.lane, item.ended, item.task?.id ?? null])).toEqual([['pr', 'Change 10', 'progress', null, 'task-2']]);
+    expect(myWorkItems({ ...input, ended: true }).map(item => [item.title, item.ended]).sort()).toEqual([['Change 10', null], ['Change 9', 'Merged']]);
   });
 });
 
