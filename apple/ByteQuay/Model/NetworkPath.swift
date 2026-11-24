@@ -15,16 +15,21 @@ import Foundation
 import Network
 import Observation
 
-/// Whether this iPhone has any network path, for the header's Offline line.
+/// Whether this iPhone has any network path, for the header's Offline line, and whether it is on Wi-Fi, for a Mac's page.
 @MainActor @Observable
 final class NetworkPath {
   private(set) var isOffline = false
+  private(set) var isOnWiFi = true
   @ObservationIgnored private let monitor = NWPathMonitor()
 
   init() {
     monitor.pathUpdateHandler = { [weak self] path in
       let offline = path.status != .satisfied
-      Task { @MainActor in self?.isOffline = offline }
+      let wifi = path.usesInterfaceType(.wifi)
+      Task { @MainActor in
+        self?.isOffline = offline
+        self?.isOnWiFi = wifi
+      }
     }
     monitor.start(queue: DispatchQueue(label: "network-path"))
   }

@@ -16,7 +16,8 @@ import Foundation
 import Observation
 
 struct OutboxEntry: Codable, Identifiable, Sendable {
-  enum Delivery: String, Codable, Sendable { case localUnsent, unconfirmed, cloudSubmitted }
+  /// Where the request went: `link` is the same-Wi-Fi link, whose answer came with it.
+  enum Delivery: String, Codable, Sendable { case localUnsent, unconfirmed, cloudSubmitted, link }
   enum State: Equatable { case localUnsent, deliveryUnconfirmed, cloudSubmitted, accepted, completed, rejected, uncertain, expiredUnsent, outcomeUnknown }
 
   let signedRequest: SignedPayload
@@ -88,9 +89,27 @@ struct OutboxEntry: Codable, Identifiable, Sendable {
     }
     switch delivery {
     case .localUnsent: return .localUnsent
-    case .unconfirmed: return .deliveryUnconfirmed
+    case .unconfirmed, .link: return .deliveryUnconfirmed
     case .cloudSubmitted: return .cloudSubmitted
     }
+  }
+
+  /// Going or gone through iCloud: saved there, or on its way while its Mac isn't on the link. A link answer comes with its receipt.
+  func throughICloud(linked: Bool) -> Bool {
+    delivery == .cloudSubmitted || delivery != .link && receipt == nil && !linked
+  }
+
+  /// From this phone's send to its Mac taking it, or finishing it when `done`.
+  func took(done: Bool = false) -> TimeInterval? {
+    receipt.map { max(0, TimeInterval(done ? $0.updatedAt : $0.acceptedAt) / 1000 - request.createdAt.timeIntervalSince1970) }
+  }
+
+  /// "0.3 s", "11 s", "2 min".
+  static func took(_ seconds: TimeInterval) -> String {
+    if seconds < 9.95 {
+      return String(localized: "\(seconds.formatted(.number.precision(.fractionLength(1)))) s")
+    }
+    return seconds < 60 ? String(localized: "\(Int(seconds.rounded())) s") : String(localized: "\(Int(seconds / 60)) min")
   }
 
   private enum CodingKeys: String, CodingKey { case signedRequest, macPublicKey, phonePublicKey, delivery, signedReceipt, inspection, review, withdrawnAt }
@@ -250,7 +269,9 @@ final class RemoteOutbox {
       try replace(attempted)
       if entry.delivery == .localUnsent, let viaLink, let signed = await viaLink(.request(entry.signedRequest), entry.id) {
         try check(current)
-        if (try? adopt(signed, for: attempted, now: now)) != nil {
+        var linked = attempted
+        linked.delivery = .link
+        if (try? adopt(signed, for: linked, now: now)) != nil {
           message = nil
           return
         }

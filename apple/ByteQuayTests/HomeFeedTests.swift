@@ -70,6 +70,14 @@ struct HomeFeedTests {
     #expect(queues.cards.first?.card.id == "pick:issue:owner/repo#61" && queues.cardLines.map(\.id) == ["\(mac)/decision:ap1", "\(mac)/decision:q1"])
   }
 
+  /// An answer in iCloud stays on its way however slow; only one that never got there in time, or whose Mac is away, says so.
+  @Test func anAnswerInICloudNeverFailsWhileICloudIsTrying() {
+    #expect(Feed.unanswered(.cloudSubmitted, option: "choice.0", away: false, waited: 600) == .sending(option: "choice.0"))
+    #expect(Feed.unanswered(.deliveryUnconfirmed, option: "choice.0", away: false, waited: 61) == .failed(option: "choice.0", message: nil))
+    #expect(Feed.unanswered(.localUnsent, option: "choice.0", away: false, waited: 5) == .sending(option: "choice.0"))
+    #expect(Feed.unanswered(.cloudSubmitted, option: "choice.0", away: true, waited: 5) == .queued(option: "choice.0"))
+  }
+
   /// A phone that just opened doesn't call its Mac offline from an old mark; one that hasn't synced for five minutes says so
   /// before blaming the Mac.
   @Test func aMacIsOfflineOnlyOnceThePhoneHasHeardFromICloud() {

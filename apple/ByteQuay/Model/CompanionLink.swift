@@ -24,6 +24,16 @@ protocol LinkChannel: AnyObject {
   func cancel()
 }
 
+/// How a Mac is reached now, as Settings, the Mac's page and the Mac picker say it.
+enum LinkRoute: Equatable {
+  /// The app just opened and the link may still come up, so for 2 s nothing says iCloud.
+  case looking
+  case link
+  /// The link dropped and is trying again; meanwhile a tap goes by iCloud.
+  case reconnecting
+  case iCloud
+}
+
 /// The same-Wi-Fi link to each paired Mac while the app is open. It finds a Mac by its Bonjour tag, opens TLS 1.3, and trusts the
 /// link only after the Mac's signed welcome; iCloud carries whatever the link can't, and everything while the app is closed.
 @MainActor
@@ -33,6 +43,15 @@ final class CompanionLink {
   private(set) var isDenied = false
   /// Macs whose welcome checked out; sends to them go by the link.
   private(set) var linkedMacs: Set<UUID> = []
+  /// Paired Macs Bonjour shows on this network now.
+  private(set) var foundMacs: Set<UUID> = []
+  /// The user said Continue to the Local Network explainer, after pairing or on a Mac's page. Until then the app never looks for
+  /// Macs, so iOS never asks.
+  private(set) var isAsked: Bool
+  /// Each Mac's route as shown. It changes at most once every 2 s, so it never flashes between the link and iCloud.
+  private(set) var routes: [UUID: LinkRoute] = [:]
+  /// The app opened, or the link started looking, under 2 s ago: a Mac not linked yet reads as looking.
+  private(set) var isLooking = false
 
   /// A receipt, projection or snapshot a verified Mac sent.
   @ObservationIgnored var onMessage: ((UUID, LinkMessage) -> Void)?
@@ -45,6 +64,19 @@ final class CompanionLink {
   /// Requests and reads waiting for their answer, by the request ID it carries.
   @ObservationIgnored private var answers: [UUID: CheckedContinuation<SignedPayload?, Never>] = [:]
   @ObservationIgnored private let log = Logger(subsystem: "io.github.shifting-labs.bytequay.companion", category: "Link")
+  @ObservationIgnored private let defaults: UserDefaults
+  /// Macs whose verified link dropped, until it comes back or the next try fails.
+  @ObservationIgnored private var reconnecting: Set<UUID> = []
+  @ObservationIgnored private var changedAt: [UUID: Date] = [:]
+  @ObservationIgnored private var settling: Set<UUID> = []
+  @ObservationIgnored private var lookedAt: Date?
+
+  static let askedKey = "linkAsked"
+
+  init(defaults: UserDefaults = .standard) {
+    self.defaults = defaults
+    isAsked = defaults.bool(forKey: Self.askedKey)
+  }
 
   private final class Link {
     let channel: LinkChannel
@@ -56,6 +88,23 @@ final class CompanionLink {
     }
   }
 
+  /// The route a Mac shows: settled once it has one, until then what the link knows now.
+  func route(_ macID: UUID) -> LinkRoute {
+    routes[macID] ?? raw(macID)
+  }
+
+  /// The user agreed to look for Macs on this network; the next start asks iOS.
+  func allow() {
+    defaults.set(true, forKey: Self.askedKey)
+    isAsked = true
+  }
+
+  /// The app came to the front: for 2 s, while the link comes up, a Mac reads as looking.
+  func opening() {
+    guard isAsked, !isDenied else { return }
+    look()
+  }
+
   /// Looks for the paired Macs, or follows a change in which are paired. The first look asks for Local Network access.
   func start(grants: [PairingGrant], phone: DeviceIdentity, browse: Bool = true) {
     self.phone = phone
@@ -63,7 +112,12 @@ final class CompanionLink {
     for macID in links.keys where self.grants[macID] == nil {
       drop(macID)
     }
+    defer { settleAll() }
     guard browse, !self.grants.isEmpty, browser == nil else { return connectFound() }
+    // Opening the app already looked; looking again later would read looking, iCloud, looking.
+    if lookedAt == nil {
+      look()
+    }
     let browser = NWBrowser(for: .bonjourWithTXTRecord(type: LinkProtocol.serviceType, domain: nil), using: NWParameters())
     browser.stateUpdateHandler = { [weak self] state in
       MainActor.assumeIsolated { self?.browsing(state) }
@@ -88,6 +142,13 @@ final class CompanionLink {
     for id in answers.keys {
       answer(id, with: nil)
     }
+    // The next open starts over from looking.
+    foundMacs = []
+    reconnecting = []
+    routes = [:]
+    changedAt = [:]
+    isLooking = false
+    lookedAt = nil
   }
 
   /// False unless this Mac's link is verified; the caller then uses iCloud.
@@ -142,6 +203,8 @@ final class CompanionLink {
           link.frames.limit = LinkProtocol.maximumFrameBytes
           failures[macID] = nil
           linkedMacs.insert(macID)
+          reconnecting.remove(macID)
+          settle(macID)
         }
         switch message {
         case let .receipt(signed):
@@ -164,7 +227,14 @@ final class CompanionLink {
   /// The link broke or was refused: iCloud carries this Mac, and the link tries again after 1, 2, 4… up to 30 seconds.
   func failed(_ channel: LinkChannel, to macID: UUID) {
     guard current(channel, macID) != nil else { return }
+    // A verified link that drops says it is reconnecting; a try that fails after that leaves the Mac on iCloud.
+    if linkedMacs.contains(macID) {
+      reconnecting.insert(macID)
+    } else {
+      reconnecting.remove(macID)
+    }
     drop(macID)
+    settle(macID)
     guard phone != nil else { return }
     let count = (failures[macID] ?? 0) + 1
     failures[macID] = count
@@ -191,6 +261,7 @@ final class CompanionLink {
     case let .waiting(error), let .failed(error):
       if case let .dns(code) = error, code == DNSServiceErrorType(kDNSServiceErr_PolicyDenied) {
         isDenied = true
+        settleAll()
       }
       if case .failed = state {
         log.error("Looking for Macs on this network stopped: \(String(describing: error), privacy: .public)")
@@ -199,6 +270,7 @@ final class CompanionLink {
       }
     case .ready:
       isDenied = false
+      settleAll()
     default:
       break
     }
@@ -212,6 +284,12 @@ final class CompanionLink {
       found[macID] = result.endpoint
     }
     endpoints = found
+    foundMacs = Set(found.keys)
+    // A Mac gone from this network is not coming back by the link soon.
+    for macID in reconnecting where found[macID] == nil {
+      reconnecting.remove(macID)
+      settle(macID)
+    }
     connectFound()
   }
 
@@ -230,6 +308,51 @@ final class CompanionLink {
   private func drop(_ macID: UUID) {
     links.removeValue(forKey: macID)?.channel.cancel()
     linkedMacs.remove(macID)
+  }
+
+  private func look() {
+    let started = Date.now
+    lookedAt = started
+    isLooking = true
+    Task { [weak self] in
+      try? await Task.sleep(for: .seconds(2))
+      guard let self, lookedAt == started else { return }
+      isLooking = false
+      settleAll()
+    }
+  }
+
+  private func raw(_ macID: UUID) -> LinkRoute {
+    if linkedMacs.contains(macID) {
+      return .link
+    }
+    if reconnecting.contains(macID) {
+      return .reconnecting
+    }
+    return isLooking && !isDenied ? .looking : .iCloud
+  }
+
+  /// Shows a Mac's route now, or once 2 s have passed since it last changed; leaving "looking" may come at once.
+  private func settle(_ macID: UUID) {
+    let next = raw(macID)
+    guard routes[macID] != next else { return }
+    let wait = changedAt[macID].map { 2 - Date.now.timeIntervalSince($0) } ?? 0
+    if wait <= 0 || routes[macID] == nil || routes[macID] == .looking {
+      routes[macID] = next
+      changedAt[macID] = .now
+    } else if settling.insert(macID).inserted {
+      Task { [weak self] in
+        try? await Task.sleep(for: .seconds(wait))
+        self?.settling.remove(macID)
+        self?.settle(macID)
+      }
+    }
+  }
+
+  private func settleAll() {
+    for macID in grants.keys {
+      settle(macID)
+    }
   }
 }
 

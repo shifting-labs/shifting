@@ -15,8 +15,8 @@ import ByteQuaySync
 import SwiftUI
 
 /// A card once its action left the phone, folded into one 44-point line: the outcome's tile, its past tense, the verdict and key,
-/// "just now", a dashed line and a grey bar draining 10 s. Waiting on an asleep Mac it says so with Cancel; failed, Retry. A tap opens
-/// what it was.
+/// "just now", a dashed line and a grey bar draining 10 s. Through iCloud it first says where the tap is and how long that usually
+/// takes, and drains from delivery. Waiting on an asleep Mac it says so with Cancel; failed, Retry. A tap opens what it was.
 struct FoldedRow: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
@@ -24,6 +24,8 @@ struct FoldedRow: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let line: FoldedLine
   let actions: HomeActions
+  /// Moves on when a tap has been in iCloud long enough to call it slow.
+  @State private var now = Date.now
 
   var body: some View {
     let look = look
@@ -31,12 +33,25 @@ struct FoldedRow: View {
       HStack(spacing: 6) {
         Button(action: toggle) {
           HStack(spacing: 10) {
-            DesignIcon(look.icon, size: 15).foregroundStyle(look.hue.color)
-              .frame(width: 28, height: 28).background(look.hue.tint(0.18), in: RoundedRectangle(cornerRadius: 8))
+            Group {
+              if look.spinning {
+                Spinner(size: 15, icon: look.icon)
+              } else {
+                DesignIcon(look.icon, size: 15)
+              }
+            }
+            .foregroundStyle(look.hue.color)
+            .frame(width: 28, height: 28).background(look.hue.tint(0.18), in: RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 0) {
               Text(look.label).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg)
                 .frame(maxWidth: .infinity, alignment: .leading)
-              Text(look.sub).bqFont(13, 17, relativeTo: .footnote).foregroundStyle(BQ.fg2).lineLimit(1).truncationMode(.tail)
+              HStack(spacing: 4) {
+                if let icon = look.subIcon {
+                  DesignIcon(icon, size: 13)
+                }
+                Text(look.sub).lineLimit(1).truncationMode(.tail)
+              }
+              .bqFont(13, 17, relativeTo: .footnote).foregroundStyle(BQ.fg2)
             }
           }
           .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -51,7 +66,7 @@ struct FoldedRow: View {
           }
           .buttonStyle(.plain)
           .fixedSize()
-        } else {
+        } else if look.bar {
           Text("just now").bqFont(13, 17, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.trailing, 4).fixedSize()
         }
       }
@@ -66,12 +81,44 @@ struct FoldedRow: View {
       RoundedRectangle(cornerRadius: 18).strokeBorder(BQ.line, style: look.dashed ? StrokeStyle(lineWidth: 1.5, dash: [5, 4]) : StrokeStyle(lineWidth: 1))
     }
     .overlay(alignment: .bottom) {
-      if case let .held(hold, phase) = line, case let .lingering(at) = hold.phase, !hold.open, phase == .idle || isSending(phase) {
+      if case let .held(hold, phase) = line, case let .lingering(at) = hold.phase, !hold.open, look.bar, phase == .idle || isSending(phase) {
         DrainBar(start: at, duration: HomeHold.lingerFor, color: BQ.fg3)
       }
     }
     .clipShape(RoundedRectangle(cornerRadius: 18))
     .transition(reduceMotion ? .identity : .opacity)
+    .task(id: slowAt) {
+      guard let slowAt, slowAt > .now else { return }
+      try? await Task.sleep(for: .seconds(slowAt.timeIntervalSinceNow))
+      now = .now
+    }
+    .task(id: deliveredAt) {
+      if case let .held(hold, _) = line, let deliveredAt, case let .lingering(at) = hold.phase, at < deliveredAt {
+        actions.delivered(hold.key)
+      }
+    }
+  }
+
+  /// Where the held action's answer is.
+  private var travel: AnswerTravel? {
+    guard case let .held(hold, _) = line else { return nil }
+    if store.isPreview {
+      return memory.previewTravel[hold.key]
+    }
+    return Feed.latestAnswer(in: sync.outbox.visibleEntries, mac: hold.mac, card: hold.item)
+      .map { AnswerTravel($0, linked: LinkFacts(store: store, sync: sync).route(hold.mac) == .link) }
+  }
+
+  /// When a tap still in iCloud turns slow.
+  private var slowAt: Date? {
+    guard let travel, travel.iCloud, travel.deliveredAt == nil else { return nil }
+    return travel.sentAt.addingTimeInterval(Feed.slowICloud)
+  }
+
+  /// When its Mac took an answer that went through iCloud.
+  private var deliveredAt: Date? {
+    guard let travel, travel.iCloud, !store.isPreview else { return nil }
+    return travel.deliveredAt
   }
 
   private func isSending(_ phase: CardPhase) -> Bool {
@@ -99,8 +146,12 @@ struct FoldedRow: View {
     let hue: Hue
     let label: String
     let sub: String
+    var subIcon: String?
+    var spinning = false
     var wash = BQ.surface
     var dashed = true
+    /// "just now" and the draining bar: the action is where it was going.
+    var bar = true
     var act: (String, () -> Void)?
   }
 
@@ -124,7 +175,7 @@ struct FoldedRow: View {
       }) {
         return waiting
       }
-      return Look(icon: hold.icon, hue: hold.hue, label: hold.past, sub: sub)
+      return iCloudLook(hold, phase: phase, mac: feed.mac(hold.mac)) ?? Look(icon: hold.icon, hue: hold.hue, label: hold.past, sub: sub)
     case let .waiting(card):
       let option = card.phase.option ?? card.card.dismiss.id
       let chosen = card.card.options.first { $0.id == option } ?? card.card.dismiss
@@ -138,6 +189,33 @@ struct FoldedRow: View {
       let option = pick.phase.option ?? pick.value.primary.id
       return waitingLook(phase: pick.phase, mac: pick.mac, present: option == pick.value.primary.id ? HomeHold.present(pick.value.primary) : String(localized: "Setting aside"),
                          key: pick.value.subject.ref, cancel: {}, retry: {}) ?? Look(icon: "check", hue: .green, label: pick.value.title, sub: pick.value.subject.ref)
+    }
+  }
+
+  /// Through iCloud: on its way, usually 5–15 s; after 30 s slow but still going, never failed; once taken, how long it took.
+  private func iCloudLook(_ hold: HomeHold, phase: CardPhase, mac: MacBadge) -> Look? {
+    guard let travel, travel.iCloud else { return nil }
+    switch phase {
+    case .sending:
+      if now.timeIntervalSince(travel.sentAt) < Feed.slowICloud {
+        return Look(icon: "loader", hue: .blue, label: hold.present, sub: String(localized: "Through iCloud · usually 5–15 s"), subIcon: "cloud", spinning: true,
+                    dashed: false, bar: false)
+      }
+      return Look(icon: "cloud", hue: .grey, label: String(localized: "Still on its way: \(chosen(hold))"),
+                  sub: String(localized: "iCloud is slow right now · \(mac.name) will get it"), subIcon: "clock", dashed: false, bar: false)
+    case .sent:
+      let took = travel.took.map(OutboxEntry.took) ?? ""
+      return Look(icon: hold.icon, hue: hold.hue, label: hold.past, sub: String(localized: "Delivered through iCloud · \(took)"))
+    default:
+      return nil
+    }
+  }
+
+  /// The chosen option's own words.
+  private func chosen(_ hold: HomeHold) -> String {
+    switch hold.subject {
+    case let .card(card): card.options.first { $0.id == hold.option }?.label ?? (card.dismiss.id == hold.option ? card.dismiss.label : hold.past)
+    case let .pick(pick): pick.primary.id == hold.option ? pick.primary.label : hold.past
     }
   }
 

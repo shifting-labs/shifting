@@ -45,11 +45,12 @@
       ["runNoPlan", "doneQuiet", "stopped", "long"].contains(state ?? "")
     }
 
-    /// Messages that wait, as the drawn states show them.
-    static var queued: [(text: String, offline: Bool)] {
+    /// Messages that wait, as the drawn states show them; `iCloud` is one still on its way there.
+    static var queued: [(text: String, offline: Bool, iCloud: Bool)] {
       switch state {
-      case "runPlan": [("Also report the cache hit rate.", false)]
-      case "offline": [("Skip the benchmark for now.", true)]
+      case "runPlan": [("Also report the cache hit rate.", false, false)]
+      case "offline": [("Skip the benchmark for now.", true, false)]
+      case "queuedICloud": [("Skip the docs for now", false, false), ("Skip the docs for now", false, true)]
       default: []
       }
     }
@@ -264,7 +265,7 @@
     private static var turns: [Turn] {
       let second = { (state: String, steps: [String]) in Turn(request: benchmark, state: state, steps: steps) }
       switch state {
-      case "runPlan", "planOpen", "offline": return [first, second("running", ["read1", "create1", "pom", "runLive"])]
+      case "runPlan", "planOpen", "offline", "queuedICloud": return [first, second("running", ["read1", "create1", "pom", "runLive"])]
       case "waitApproval": return [first, second("running", ["read1", "create1", "pom", "runWait"])]
       case "waitQuestion": return [first, second("running", ["read1", "create1", "pom", "run1"])]
       case "runNoPlan":
@@ -367,7 +368,7 @@
     /// How long the header says the task ran.
     private static var ran: Double {
       switch state {
-      case "runPlan", "planOpen", "offline": 240
+      case "runPlan", "planOpen", "offline", "queuedICloud": 240
       case "runNoPlan": 120
       case "donePR": 720
       case "doneQuiet": 48
@@ -455,7 +456,7 @@
       let running = status == .running || status == .waiting
       let plan: Any = state == "stress"
         ? (1 ... 9).map { ["text": $0 == 7 ? "checking heap settings on the CI runner against the local JVM" : "Step \($0)", "state": $0 < 7 ? "COMPLETED" : $0 == 7 ? "IN_PROGRESS" : "PENDING"] }
-        : ["runPlan", "planOpen", "offline"].contains(state ?? "")
+        : ["runPlan", "planOpen", "offline", "queuedICloud"].contains(state ?? "")
         ? [["text": "Read the reader and the cache", "state": "COMPLETED"], ["text": "Add LargeTableBench", "state": "COMPLETED"],
            ["text": "Register the benchmark in pom.xml", "state": "COMPLETED"], ["text": "Run the catalog tests", "state": "IN_PROGRESS"],
            ["text": "Report the timings", "state": "PENDING"]] : NSNull()

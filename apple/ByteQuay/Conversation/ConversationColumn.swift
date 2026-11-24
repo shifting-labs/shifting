@@ -17,7 +17,7 @@ import SwiftUI
 enum TalkItem: Identifiable {
   case earlier(loading: Bool, load: () -> Void)
   case bubble(id: String, text: String, generated: String?)
-  case queued(id: String, text: String, status: String, sendNow: (() -> Void)?, undo: () -> Void)
+  case queued(id: String, text: String, status: String, icon: String = "clock", sendNow: (() -> Void)?, undo: () -> Void)
   case step(StepRowModel)
   case fold(id: String, text: String, tone: TalkPiece.Tone, steps: [StepRowModel])
   case reply(id: String, markdown: String)
@@ -32,7 +32,7 @@ enum TalkItem: Identifiable {
   var id: String {
     switch self {
     case .earlier: "earlier"
-    case let .bubble(id, _, _), let .queued(id, _, _, _, _), let .fold(id, _, _, _), let .reply(id, _), let .meta(id, _, _, _, _), let .files(id, _, _),
+    case let .bubble(id, _, _), let .queued(id, _, _, _, _, _), let .fold(id, _, _, _), let .reply(id, _), let .meta(id, _, _, _, _), let .files(id, _, _),
          let .pullRequest(id, _, _, _, _, _), let .quiet(id, _, _), let .card(id, _), let .caption(id, _): id
     case let .step(step): step.id
     }
@@ -120,7 +120,7 @@ struct ConversationColumn: View {
     switch item {
     case let .earlier(loading, load): EarlierTurns(loading: loading, action: load)
     case let .bubble(_, text, generated): RequestBubble(text: text, generated: generated)
-    case let .queued(_, text, status, sendNow, undo): QueuedBubble(text: text, status: status, sendNow: sendNow, undo: undo)
+    case let .queued(_, text, status, icon, sendNow, undo): QueuedBubble(text: text, status: status, icon: icon, sendNow: sendNow, undo: undo)
     case let .step(step): row(step)
     case let .fold(id, text, tone, steps):
       VStack(alignment: .leading, spacing: 0) {

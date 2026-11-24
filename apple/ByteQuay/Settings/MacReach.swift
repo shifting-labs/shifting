@@ -1,0 +1,146 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import SwiftUI
+
+/// Sample data's link facts, set by the sample and by UI fixtures.
+struct PreviewLink {
+  var routes: [UUID: LinkRoute] = [SampleData.studio: .link]
+  var isDenied = false
+  var isAsked = true
+  var isOnWiFi = true
+  var found: Set<UUID> = [SampleData.studio]
+}
+
+/// What the phone knows about reaching its Macs, live from the link or from sample data.
+@MainActor
+struct LinkFacts {
+  let isDenied: Bool
+  let isAsked: Bool
+  let isOnWiFi: Bool
+  let found: Set<UUID>
+  private let route: (UUID) -> LinkRoute
+
+  init(store: AppStore, sync: CompanionSyncService) {
+    if store.isPreview {
+      let preview = store.previewLink
+      isDenied = preview.isDenied
+      isAsked = preview.isAsked
+      isOnWiFi = preview.isOnWiFi
+      found = preview.found
+      route = { preview.routes[$0] ?? .iCloud }
+    } else {
+      let link = sync.link
+      isDenied = link.isDenied
+      isAsked = link.isAsked
+      isOnWiFi = sync.isOnWiFi
+      found = link.foundMacs
+      route = { link.route($0) }
+    }
+  }
+
+  func route(_ macID: UUID) -> LinkRoute {
+    route(macID)
+  }
+}
+
+/// How a Mac is reached, as Settings › Macs, the Mac's page and the Mac picker say it. Asleep and offline keep their own words;
+/// an awake Mac shows its route.
+enum MacReach: Equatable {
+  case needsUpdate
+  case asleep(since: Date)
+  case offline(lastSeen: Date)
+  case online(LinkRoute)
+
+  @MainActor static func of(_ mac: MacBadge, store: AppStore, facts: LinkFacts) -> MacReach {
+    if mac.needsUpdate {
+      return .needsUpdate
+    }
+    let route = facts.route(mac.id)
+    // A Mac on the link is plainly there, whatever its last status said.
+    if route == .link {
+      return .online(.link)
+    }
+    let state = store.isPreview ? store.previewMacStates[mac.id] : nil
+    if state == .asleep || !store.isPreview && store.sleeping[mac.id] != nil {
+      return .asleep(since: store.sleeping[mac.id] ?? mac.lastContact)
+    }
+    if case let .offline(since) = state {
+      return .offline(lastSeen: since)
+    }
+    if !store.isPreview, !mac.online {
+      return .offline(lastSeen: mac.lastContact)
+    }
+    return .online(route)
+  }
+
+  /// The line under a Mac's name.
+  func line(denied: Bool, now: Date = .now) -> (icon: String?, text: String, color: Color) {
+    switch self {
+    case .needsUpdate: ("triangle-alert", String(localized: "Update ByteQuay on this Mac"), BQ.warn)
+    case .asleep: ("moon", String(localized: "Asleep · iCloud"), BQ.warn)
+    case let .offline(lastSeen): ("wifi-off", String(localized: "Offline · last seen \(Feed.ago(lastSeen, now: now))"), BQ.fg2)
+    case .online(.looking): (nil, String(localized: "Online"), BQ.fg2)
+    case .online(.link): ("wifi", String(localized: "Wi-Fi link"), BQ.ok)
+    case .online(.reconnecting), .online(.iCloud):
+      ("cloud", denied ? String(localized: "iCloud · Local Network off") : String(localized: "iCloud"), BQ.fg2)
+    }
+  }
+}
+
+/// A Mac's reach as one quiet line: its icon and words in the state's color.
+struct ReachLine: View {
+  let reach: MacReach
+  let denied: Bool
+
+  var body: some View {
+    let line = reach.line(denied: denied)
+    HStack(spacing: 5) {
+      if let icon = line.icon {
+        DesignIcon(icon, size: 13)
+      }
+      Text(line.text)
+    }
+    .bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(line.color)
+    .accessibilityElement(children: .ignore).accessibilityLabel(line.text)
+  }
+}
+
+/// A state's glyph in its color on its tint, as a row's leading tile.
+struct TintTile: View {
+  let icon: String
+  let color: Color
+  let tint: Color
+  var spinning = false
+
+  var body: some View {
+    Group {
+      if spinning {
+        Spinner(size: 17, icon: icon)
+      } else {
+        DesignIcon(icon, size: 17)
+      }
+    }
+    .foregroundStyle(color)
+    .frame(width: 32, height: 32).background(tint, in: RoundedRectangle(cornerRadius: 9))
+  }
+}
+
+/// A Mac's glyph in a quiet tile, before its name.
+struct MacTile: View {
+  let icon: String
+
+  var body: some View {
+    TintTile(icon: icon, color: BQ.fg2, tint: BQ.pill)
+  }
+}

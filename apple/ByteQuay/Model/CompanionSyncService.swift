@@ -116,6 +116,11 @@ final class CompanionSyncService {
   private(set) var message: String?
   /// When every Mac and receipt last refreshed completely.
   private(set) var lastSyncedAt: Date?
+  /// This iPhone is on Wi-Fi, where a Mac's link can be found.
+  var isOnWiFi: Bool {
+    network.isOnWiFi
+  }
+
   /// This iPhone has no network path; sends wait as Not sent.
   var isOffline: Bool {
     network.isOffline
@@ -537,7 +542,8 @@ final class CompanionSyncService {
       default: break
       }
     }
-    link.start(grants: paired.map(\.grant), phone: phone)
+    // Until the user says Continue to the Local Network explainer, the app doesn't look, so iOS doesn't ask.
+    link.start(grants: paired.map(\.grant), phone: phone, browse: link.isAsked)
   }
 
   func cancelRefresh() {

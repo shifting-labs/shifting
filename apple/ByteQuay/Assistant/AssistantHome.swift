@@ -229,12 +229,31 @@ struct HomeActions {
     }
   }
 
-  /// A lingering line goes at its time; one the user opened waits until it is folded again.
+  /// A lingering line goes at its time; one the user opened waits until it is folded again, and one whose answer is still on its
+  /// way through iCloud until its Mac takes it.
   func fade(_ key: String, at: Date) {
-    guard let hold = memory.hold(key), hold.phase == .lingering(at: at), !hold.open else { return }
+    guard let hold = memory.hold(key), hold.phase == .lingering(at: at), !hold.open, !travelling(hold) else { return }
     withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : .easeOut(duration: 0.3)) {
       memory.holds.removeAll { $0.key == key }
     }
+  }
+
+  /// The answer reached its Mac through iCloud: its line lingers from now, as one on the link does from its tap.
+  func delivered(_ key: String) {
+    guard let index = memory.holds.firstIndex(where: { $0.key == key }), case .lingering = memory.holds[index].phase else { return }
+    let at = Date.now
+    memory.holds[index].phase = .lingering(at: at)
+    guard !memory.frozen else { return }
+    Task { @MainActor in
+      try? await Task.sleep(for: .seconds(HomeHold.lingerFor))
+      fade(key, at: at)
+    }
+  }
+
+  /// The held action's answer, while it is still on its way.
+  func travelling(_ hold: HomeHold) -> Bool {
+    guard !store.isPreview, let entry = Feed.latestAnswer(in: sync.outbox.visibleEntries, mac: hold.mac, card: hold.item) else { return false }
+    return [.localUnsent, .deliveryUnconfirmed, .cloudSubmitted].contains(entry.state())
   }
 
   /// Opens or folds a held or lingering line; a line folded after its time goes.

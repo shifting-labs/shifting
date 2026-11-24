@@ -105,6 +105,27 @@ struct HomeModel {
   }
 }
 
+/// Where a held action's answer is, for its folded line: whether it goes through iCloud, when it left, and once its Mac took it,
+/// when and how long that took.
+struct AnswerTravel: Equatable {
+  let iCloud: Bool
+  let sentAt: Date
+  var deliveredAt: Date?
+  var took: TimeInterval?
+
+  init(iCloud: Bool, sentAt: Date, deliveredAt: Date? = nil, took: TimeInterval? = nil) {
+    self.iCloud = iCloud
+    self.sentAt = sentAt
+    self.deliveredAt = deliveredAt
+    self.took = took
+  }
+
+  init(_ entry: OutboxEntry, linked: Bool) {
+    self.init(iCloud: entry.throughICloud(linked: linked), sentAt: entry.request.createdAt,
+              deliveredAt: entry.receipt.map { Date(timeIntervalSince1970: TimeInterval($0.acceptedAt) / 1000) }, took: entry.took())
+  }
+}
+
 /// Where a held action stands on the phone: counting down with Undo, then folded into one past-tense line that lingers.
 struct HomeHold: Equatable {
   enum Phase: Equatable {
@@ -211,6 +232,8 @@ final class HomeMemory {
   var saving: [String: Saving] = [:]
   /// Sample data's answers, played out here since nothing is sent.
   var previewPhases: [String: CardPhase] = [:]
+  /// Sample data's answers on their way, by hold key, since the sample sends nothing.
+  var previewTravel: [String: AnswerTravel] = [:]
   /// A card a notification landed on, highlighted for 2 s.
   var highlighted: String?
   /// Actions held or lingering, by the card's or pick's key, in the order they were tapped.
@@ -270,8 +293,10 @@ final class HomeMemory {
 }
 
 extension Feed {
-  /// How long a sent answer may go without a receipt while its Mac is awake before it counts as unanswered.
-  static let answerTimeout: TimeInterval = 60
+  /// How long an answer may go without reaching iCloud while its Mac is awake before it counts as not sent.
+  nonisolated static let answerTimeout: TimeInterval = 60
+  /// After this long in iCloud, a sending row says iCloud is slow right now.
+  nonisolated static let slowICloud: TimeInterval = 30
 
   func home(memory: HomeMemory) -> HomeModel {
     var reads: [(MacBadge, ReadAssistantHome)] = []
@@ -432,15 +457,21 @@ extension Feed {
     }
   }
 
+  /// An answer its Mac hasn't taken: queued while the Mac is away; saved in iCloud it is still on its way however slow, never
+  /// "failed" while iCloud is trying; one that never reached iCloud in time failed.
+  nonisolated static func unanswered(_ state: OutboxEntry.State, option: String, away: Bool, waited: TimeInterval) -> CardPhase {
+    if away {
+      return .queued(option: option)
+    }
+    return state != .cloudSubmitted && waited > answerTimeout ? .failed(option: option, message: nil) : .sending(option: option)
+  }
+
   func phase(_ entry: OutboxEntry?, mac: MacBadge) -> CardPhase {
     guard let entry, case let .homeAction(_, option, _, _) = entry.request.operation else { return .idle }
     let away = macState(mac).isAway
     switch entry.state(now: now) {
     case .localUnsent, .deliveryUnconfirmed, .cloudSubmitted:
-      if away {
-        return .queued(option: option)
-      }
-      return now.timeIntervalSince(entry.request.createdAt) > Self.answerTimeout ? .failed(option: option, message: nil) : .sending(option: option)
+      return Self.unanswered(entry.state(now: now), option: option, away: away, waited: now.timeIntervalSince(entry.request.createdAt))
     case .accepted, .completed:
       return .sent(option: option, at: Date(milliseconds: entry.receipt?.acceptedAt ?? Self.milliseconds(now)))
     case .rejected:
@@ -456,7 +487,7 @@ extension Feed {
     if store.isPreview {
       return store.previewMacStates[mac.id] ?? .normal
     }
-    return Self.macState(asleep: store.sleeping.contains(mac.id), mac: mac, synced: sync.lastSyncedAt, now: now)
+    return Self.macState(asleep: store.sleeping[mac.id] != nil, mac: mac, synced: sync.lastSyncedAt, now: now)
   }
 
   static func macState(asleep: Bool, mac: MacBadge, synced: Date?, now: Date) -> MacState {

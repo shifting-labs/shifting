@@ -65,27 +65,17 @@ struct SettingsHome: View {
             }
           }
         }
-        GroupedSection(header: String(localized: "Macs")) {
+        let facts = LinkFacts(store: store, sync: sync)
+        GroupedSection(header: String(localized: "Macs"),
+                       footer: facts.isDenied && !feed.macs.isEmpty ? String(localized: "Local Network is off for ByteQuay, so your Macs are reached through iCloud and taps take a few seconds. Turn it on in iOS Settings › ByteQuay › Local Network.") : nil)
+        {
           ForEach(feed.macs) { mac in
             link(.mac(mac.id)) {
               HStack(spacing: 12) {
-                DesignIcon(mac.icon, size: 18).foregroundStyle(mac.color).frame(width: 30, height: 30).background(BQ.raised, in: RoundedRectangle(cornerRadius: 8))
+                MacTile(icon: mac.icon)
                 VStack(alignment: .leading, spacing: 1) {
                   Text(mac.name).bqFont(17, 22).foregroundStyle(BQ.fg)
-                  // While online, how this iPhone reaches it: the same-Wi-Fi link, or iCloud.
-                  let wifi: Bool? = mac.online && !mac.needsUpdate ? sync.link.linkedMacs.contains(mac.id) : nil
-                  HStack(spacing: 5) {
-                    Circle().fill(mac.dot).frame(width: 7, height: 7)
-                    Text(mac.label())
-                    if let wifi {
-                      Text(verbatim: "·")
-                      DesignIcon(wifi ? "wifi" : "cloud", size: 13)
-                      Text(wifi ? "Wi-Fi" : "iCloud")
-                    }
-                  }
-                  .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(mac.needsUpdate ? BQ.warn : BQ.fg2)
-                  .accessibilityElement(children: .ignore)
-                  .accessibilityLabel(wifi.map { $0 ? String(localized: "Online, over Wi-Fi") : String(localized: "Online, through iCloud") } ?? mac.label())
+                  ReachLine(reach: .of(mac, store: store, facts: facts), denied: facts.isDenied)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 DesignIcon("chevron-right", size: 17).foregroundStyle(BQ.fg3)
@@ -95,14 +85,17 @@ struct SettingsHome: View {
             }
           }
           link(.pair) {
-            HStack(spacing: 12) {
-              DesignIcon("plus", size: 20).frame(width: 30, height: 30)
-              Text("Pair a Mac").bqFont(17, 22)
-              Spacer()
-            }
-            .foregroundStyle(BQ.brandText).padding(.horizontal, 16).frame(minHeight: 52).contentShape(Rectangle()).rowSeparator()
+            GroupedRow(title: String(localized: "Pair a Mac")) { TintTile(icon: "plus", color: BQ.info, tint: BQ.infoTint) }
           }
           .accessibilityIdentifier("pairMac")
+        }
+        if facts.isDenied, !feed.macs.isEmpty {
+          GroupedSection {
+            Button { OpenSettingsButton.open() } label: {
+              GroupedRow(title: String(localized: "Open Settings"), chevron: true) { TintTile(icon: "settings", color: BQ.info, tint: BQ.infoTint) }
+            }
+            .buttonStyle(.plain)
+          }
         }
         GroupedSection(header: String(localized: "This iPhone")) {
           ForEach(HostingAccount.Provider.allCases, id: \.self) { provider in
@@ -230,16 +223,11 @@ private struct MacPage: View {
   var body: some View {
     let mac = Feed(store: store, sync: sync).mac(macID)
     let facts = store.macFacts[macID]
+    let link = LinkFacts(store: store, sync: sync)
+    let reach = MacReach.of(mac, store: store, facts: link)
     SettingsPage(title: mac.name) {
-      VStack(spacing: 8) {
-        DesignIcon(mac.icon, size: 30).foregroundStyle(mac.color).frame(width: 62, height: 62).background(BQ.surface, in: RoundedRectangle(cornerRadius: 16))
-        HStack(spacing: 6) {
-          Circle().fill(mac.dot).frame(width: 7, height: 7)
-          Text(mac.label())
-        }
-        .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(mac.needsUpdate ? BQ.warn : BQ.fg2)
-      }
-      .frame(maxWidth: .infinity)
+      MacHero(mac: mac, reach: reach)
+      MacConnection(mac: mac, reach: reach, link: link)
       GroupedSection(header: String(localized: "Repositories"), footer: String(localized: "Edit on the Mac")) {
         let repositories = store.repositories.filter { $0.macID == macID }
         if repositories.isEmpty {
@@ -287,7 +275,7 @@ private struct MacPage: View {
 }
 
 /// Pair a Mac: the six-digit code from the Mac, typed on a keypad; it pairs once the sixth digit is in.
-private struct PairPage: View {
+struct PairPage: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   @Environment(\.dismiss) private var dismiss
@@ -296,11 +284,27 @@ private struct PairPage: View {
   @State private var failed: String?
   @State private var pairedBefore: Set<UUID> = []
 
+  #if DEBUG
+    /// A UI fixture's Mac, shown as just paired with the Local Network explainer on sample data.
+    static var fixtureExplainer: String?
+  #endif
+
   var body: some View {
     let newMac = sync.paired.first { !pairedBefore.contains($0.id) && $0.grant.status == .active }
+    let explainer = newMac.flatMap { sync.link.isAsked ? nil : $0.grant.macName } ?? fixtureExplainer
     VStack(spacing: 0) {
-      NavHeader(title: String(localized: "Pair a Mac")) { BackButton() } trailing: { EmptyView() }
-      if !sync.isEnabled || store.isPreview {
+      NavHeader(title: explainer.map { String(localized: "Paired with \($0)") } ?? String(localized: "Pair a Mac")) { BackButton() } trailing: { EmptyView() }
+      if let explainer {
+        ScrollView {
+          LinkExplainer(macName: explainer) { allowed in
+            if allowed, !store.isPreview {
+              sync.link.allow()
+              Task { await sync.startLink(store: store) }
+            }
+            dismiss()
+          }
+        }
+      } else if !sync.isEnabled || store.isPreview {
         Text(store.isPreview ? "Exit sample data to pair a Mac." : "iCloud pairing is not available in this build.")
           .bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg2).multilineTextAlignment(.center).padding(.top, 60).padding(.horizontal, 24)
         Spacer()
@@ -359,7 +363,7 @@ private struct PairPage: View {
         keypad
       }
     }
-    .background(BQ.page)
+    .background(explainer == nil ? BQ.page : BQ.grouped)
     .toolbar(.hidden, for: .navigationBar)
     .task {
       pairedBefore = Set(sync.paired.map(\.id))
@@ -395,6 +399,14 @@ private struct PairPage: View {
     }
     .padding(.horizontal, 6).padding(.top, 8).padding(.bottom, 4)
     .background(BQ.grouped)
+  }
+
+  private var fixtureExplainer: String? {
+    #if DEBUG
+      store.isPreview ? Self.fixtureExplainer : nil
+    #else
+      nil
+    #endif
   }
 
   private func press(_ key: String) {
@@ -659,19 +671,6 @@ private struct CloudPage: View {
   @Environment(CloudConnectionService.self) private var connection
   @Environment(Shell.self) private var shell
 
-  /// Off without Local Network; otherwise whether a Mac is reached directly, naming which when more than one is paired.
-  private var linkStatus: String {
-    if sync.link.isDenied {
-      return String(localized: "Off")
-    }
-    let macs = Feed(store: store, sync: sync).macs
-    let linked = macs.filter { sync.link.linkedMacs.contains($0.id) }
-    if linked.isEmpty {
-      return String(localized: "Not connected")
-    }
-    return macs.count > 1 ? String(localized: "Connected to \(ListFormatter.localizedString(byJoining: linked.map(\.name)))") : String(localized: "Connected")
-  }
-
   var body: some View {
     SettingsPage(title: String(localized: "iCloud")) {
       ICloudNotice()
@@ -685,13 +684,6 @@ private struct CloudPage: View {
           GroupedRow(title: String(localized: "Requests"), value: waiting > 0 ? String(localized: "\(waiting) waiting") : String(localized: "All delivered"), chevron: true)
         }
         .buttonStyle(.plain)
-      }
-      let denied = sync.link.isDenied && !store.isPreview
-      GroupedSection(footer: denied ? String(localized: "Turn on Local Network for ByteQuay in Settings to reach your Mac directly on the same Wi-Fi. Until then, everything goes through iCloud.") : nil) {
-        GroupedRow(title: String(localized: "Same Wi-Fi link"), value: linkStatus)
-      }
-      if denied {
-        OpenSettingsButton()
       }
       if !store.isPreview {
         Button { Task { await connection.check() } } label: {
@@ -710,6 +702,25 @@ struct RequestsPage: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
 
+  /// A request's state as one line: done or delivered with how long it took, waiting through iCloud while it travels there,
+  /// otherwise its state with the Mac and when it was sent.
+  nonisolated static func line(_ entry: OutboxEntry, mac: MacBadge, linked: Bool, now: Date = .now) -> (icon: String, tone: Tone, text: String, spinning: Bool, cloud: Bool) {
+    let delivery = Delivery.of(entry, mac: mac, now: now)
+    switch entry.state(now: now) {
+    case .completed:
+      return (delivery.icon, delivery.tone, entry.took(done: true).map { String(localized: "Done on \(mac.name) · \(OutboxEntry.took($0))") } ?? delivery.label, false, false)
+    case .accepted:
+      let took = entry.took().map(OutboxEntry.took) ?? ""
+      return (delivery.icon, delivery.tone, entry.throughICloud(linked: linked) ? String(localized: "Delivered through iCloud · \(took)") : String(localized: "Delivered to \(mac.name) · \(took)"),
+              false, false)
+    case .cloudSubmitted where mac.online, .deliveryUnconfirmed where entry.throughICloud(linked: linked) && mac.online:
+      return ("loader", .info, String(localized: "Waiting · through iCloud"), true, true)
+    default:
+      let label = delivery.label.contains(mac.name) ? delivery.label : "\(delivery.label) · \(mac.name)"
+      return (delivery.icon, delivery.tone, "\(label) · \(Feed.clock(entry.request.createdAt, now: now))", false, false)
+    }
+  }
+
   /// Saved here or on its way, not yet accepted by its Mac.
   static func waiting(_ sync: CompanionSyncService) -> Int {
     sync.outbox.visibleEntries.count { [.localUnsent, .deliveryUnconfirmed, .cloudSubmitted].contains($0.state()) }
@@ -717,6 +728,7 @@ struct RequestsPage: View {
 
   var body: some View {
     let feed = Feed(store: store, sync: sync)
+    let facts = LinkFacts(store: store, sync: sync)
     let entries = sync.outbox.visibleEntries.reversed()
     SettingsPage(title: String(localized: "Requests")) {
       if entries.isEmpty {
@@ -724,21 +736,30 @@ struct RequestsPage: View {
       } else {
         GroupedSection {
           ForEach(Array(entries), id: \.id) { entry in
-            let mac = feed.mac(entry.request.destinationMacID)
-            HStack(alignment: .top, spacing: 10) {
-              DesignIcon("send", size: 16).foregroundStyle(BQ.fg2).padding(.top, 2)
-              VStack(alignment: .leading, spacing: 4) {
-                Text(entry.title).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
-                HStack(spacing: 8) {
-                  Delivery.of(entry, mac: mac).chip
-                  Text(mac.name)
-                  Text(Feed.clock(entry.request.createdAt))
+            let line = Self.line(entry, mac: feed.mac(entry.request.destinationMacID), linked: facts.route(entry.request.destinationMacID) == .link)
+            HStack(spacing: 10) {
+              Group {
+                if line.spinning {
+                  Spinner(size: 15, icon: line.icon)
+                } else {
+                  DesignIcon(line.icon, size: 15)
                 }
-                .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+              }
+              .foregroundStyle(line.tone.foreground).frame(width: 28, height: 28).background(line.tone.background, in: RoundedRectangle(cornerRadius: 8))
+              VStack(alignment: .leading, spacing: 0) {
+                Text(entry.title).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+                HStack(spacing: 4) {
+                  if line.cloud {
+                    DesignIcon("cloud", size: 13)
+                  }
+                  Text(line.text)
+                }
+                .bqFont(13, 17, relativeTo: .footnote).foregroundStyle(BQ.fg2)
               }
               .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, 16).padding(.vertical, 10).rowSeparator()
+            .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 52).rowSeparator()
+            .accessibilityElement(children: .combine)
             .contextMenu {
               if entry.state() == .localUnsent || entry.state() == .deliveryUnconfirmed {
                 Button("Retry the same request") { Task { await sync.retryRequest(entry.id, store: store) } }

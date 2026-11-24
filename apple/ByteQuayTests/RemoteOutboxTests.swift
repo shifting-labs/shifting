@@ -189,9 +189,20 @@ struct RemoteOutboxTests {
     }
     #expect(await f.cloud.writes.count == 1 && sent.count == 2)
     #expect(outbox.visibleEntries.first { $0.id == unanswered }?.state(now: f.now) == .cloudSubmitted)
+    // Each remembers its way, which its sending rows say; a saved one keeps it.
+    let viaLink = try #require(outbox.visibleEntries.first { $0.id == linked })
+    let viaICloud = try #require(outbox.visibleEntries.first { $0.id == unanswered })
+    #expect(!viaLink.throughICloud(linked: false) && viaICloud.throughICloud(linked: true))
+    let restored = try JSONDecoder().decode(OutboxEntry.self, from: JSONEncoder().encode(viaLink))
+    #expect(restored.delivery == .link && restored.took() == viaLink.took())
+    let mac = MacBadge(id: f.mac.id, name: "Studio Mac", icon: "laptop", colorIndex: 0, online: true, needsUpdate: false, lastContact: f.now)
+    #expect(RequestsPage.line(viaICloud, mac: mac, linked: true, now: f.now).text == "Waiting · through iCloud")
     // A later receipt over the link, such as the request completing, updates its entry; one for nothing waiting is ignored.
     try outbox.adoptLinkReceipt(f.signedReceipt(entry, status: .completed, revision: 2), now: f.now)
     #expect(outbox.visibleEntries.first { $0.id == linked }?.state(now: f.now) == .completed)
+    let done = try #require(outbox.visibleEntries.first { $0.id == linked })
+    #expect(RequestsPage.line(done, mac: mac, linked: true, now: f.now).text.hasPrefix("Done on Studio Mac · "))
+    #expect(OutboxEntry.took(0.3) == "0.3 s" && OutboxEntry.took(11.2) == "11 s" && OutboxEntry.took(150) == "2 min")
     try outbox.adoptLinkReceipt(f.signedReceipt(entry, status: .accepted, revision: 1), now: f.now)
     #expect(outbox.visibleEntries.first { $0.id == linked }?.state(now: f.now) == .completed)
   }

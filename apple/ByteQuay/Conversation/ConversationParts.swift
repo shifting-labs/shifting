@@ -46,6 +46,8 @@ struct RequestBubble: View {
 struct QueuedBubble: View {
   let text: String
   let status: String
+  /// "loader" while it travels through iCloud.
+  var icon = "clock"
   var sendNow: (() -> Void)?
   let undo: () -> Void
 
@@ -53,7 +55,7 @@ struct QueuedBubble: View {
     VStack(alignment: .trailing, spacing: 2) {
       RequestBubble(text: text).opacity(0.6)
       HStack(spacing: 2) {
-        DesignIcon("clock", size: 13).padding(.trailing, 3)
+        DesignIcon(icon, size: 13).padding(.trailing, 3)
         Text(status)
         if let sendNow {
           Button(action: sendNow) {

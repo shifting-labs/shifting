@@ -161,6 +161,7 @@
           switch key {
           case "decide": decide(actions)
           case "hold": hold(actions)
+          case "sending": sending(actions)
           case "today": today()
           case "finished": CatalogWindow(caption: "Decisions row expanded", setup: { $0.tab = .finished }) {
               CatalogData.home(cards: [], picks: [], done: 1, tomorrow: 1, board: .busy, mac: CatalogData.mac(0))
@@ -216,11 +217,29 @@
       }
     }
 
+    /// The Wi-Fi link design's sending rows: an answer on the link, through iCloud, slow, and waiting on an asleep Mac.
+    @ViewBuilder private func sending(_ actions: HomeActions) -> some View {
+      let shown = ["Sent · lingering", "iCloud · on its way", "iCloud · delivered", "iCloud · slow (after 30 s)", "Mac asleep when the hold ends"]
+      ForEach(Array(foldedLines.filter { shown.contains($0.0) }.enumerated()), id: \.offset) { _, entry in
+        caption(entry.0)
+        FoldedRow(line: entry.1, actions: actions)
+      }
+    }
+
     private var foldedLines: [(String, FoldedLine)] {
       let now = Date.now
       var lines: [(String, FoldedLine)] = []
       if let hold = memory.hold("\(CatalogData.mac(23).id.uuidString.lowercased())/decision:q1") {
         lines.append(("Sent · lingering", .held(hold, .idle)))
+      }
+      if let hold = memory.hold("\(CatalogData.mac(29).id.uuidString.lowercased())/decision:q1") {
+        lines.append(("iCloud · on its way", .held(hold, .sending(option: "choice.0"))))
+      }
+      if let hold = memory.hold("\(CatalogData.mac(30).id.uuidString.lowercased())/decision:q1") {
+        lines.append(("iCloud · delivered", .held(hold, .sent(option: "choice.0", at: now))))
+      }
+      if let hold = memory.hold("\(CatalogData.mac(31).id.uuidString.lowercased())/decision:q1") {
+        lines.append(("iCloud · slow (after 30 s)", .held(hold, .sending(option: "choice.0"))))
       }
       if let hold = memory.hold("\(CatalogData.mac(24).id.uuidString.lowercased())/decision:ap1") {
         lines.append(("Expanded", .held(hold, .idle)))
@@ -313,10 +332,10 @@
       }
     }
 
-    static func held(key: String, mac: MacBadge, subject: HomeHold.Subject, option: String, past: String, icon: String, hue: Hue, linger: TimeInterval? = nil,
-                     left: TimeInterval = 3, open: Bool = false) -> HomeHold
+    static func held(key: String, mac: MacBadge, subject: HomeHold.Subject, option: String, present: String? = nil, past: String, icon: String, hue: Hue,
+                     linger: TimeInterval? = nil, left: TimeInterval = 3, open: Bool = false) -> HomeHold
     {
-      var hold = HomeHold(key: key, mac: mac.id, subject: subject, option: option, control: option == "merge" ? "bprimary" : "o\(option)", present: past, past: past,
+      var hold = HomeHold(key: key, mac: mac.id, subject: subject, option: option, control: option == "merge" ? "bprimary" : "o\(option)", present: present ?? past, past: past,
                           icon: icon, hue: hue, text: nil, findings: nil, startedAt: Date.now.addingTimeInterval(-(HomeHold.holdFor - left)))
       if let linger {
         hold.phase = .lingering(at: Date.now.addingTimeInterval(-(HomeHold.lingerFor - linger)))
@@ -338,7 +357,7 @@
           }
         }
       }
-      guard key == "hold" else { return }
+      guard key == "hold" || key == "sending" else { return }
       memory.frozen = true
       var holds: [HomeHold] = []
       func id(_ mac: Int, _ card: String) -> String {
@@ -361,6 +380,14 @@
                                hue: .purple, left: 4))
         holds.append(Self.held(key: id(28, "pick:pr:p5"), mac: CatalogData.mac(28), subject: .pick(p5.value), option: "merge", past: "Merged", icon: "git-merge",
                                hue: .purple, linger: 10))
+        // Through iCloud: on its way, then delivered after 11 s, and slow after 30 s.
+        for (index, (sent, took)) in [(4.0, nil), (11.0, 11.0), (35.0, nil)].enumerated() {
+          let mac = 29 + index
+          holds.append(Self.held(key: id(mac, "decision:q1"), mac: CatalogData.mac(mac), subject: .card(q1), option: "choice.0", present: "Sending: Only the 4 recent tables",
+                                 past: "Sent: Only the 4 recent tables", icon: "check", hue: .green, linger: took == nil ? 10 : 8))
+          memory.previewTravel[id(mac, "decision:q1")] = AnswerTravel(iCloud: true, sentAt: Date.now.addingTimeInterval(-sent), deliveredAt: took.map { _ in .now },
+                                                                      took: took)
+        }
       }
       memory.holds = holds
     }

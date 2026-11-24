@@ -188,11 +188,14 @@ struct HomeComposer: View {
 
 /// "Send to": each paired Mac with its state, the chosen one checked.
 struct SendToSheet: View {
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
   let macs: [MacBadge]
   let selected: UUID?
   let pick: (UUID) -> Void
 
   var body: some View {
+    let facts = LinkFacts(store: store, sync: sync)
     SheetTitle(text: "Send to")
     VStack(spacing: 8) {
       ForEach(macs) { mac in
@@ -202,11 +205,7 @@ struct SendToSheet: View {
               .frame(width: 40, height: 40).background(BQ.raised, in: RoundedRectangle(cornerRadius: 10))
             VStack(alignment: .leading, spacing: 0) {
               Text(mac.name).bqFont(17, 22, weight: .semibold).foregroundStyle(BQ.fg)
-              HStack(spacing: 6) {
-                Circle().fill(mac.dot).frame(width: 7, height: 7)
-                Text(mac.label())
-              }
-              .bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(mac.needsUpdate ? BQ.warn : BQ.fg2)
+              ReachLine(reach: .of(mac, store: store, facts: facts), denied: facts.isDenied)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if mac.id == selected {

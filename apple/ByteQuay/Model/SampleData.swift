@@ -74,6 +74,16 @@ enum SampleData {
 
   // MARK: Snapshots
 
+  /// UI fixtures can give Travel Mac a real-length name.
+  static var travelName: String {
+    #if DEBUG
+      if ProcessInfo.processInfo.arguments.contains("--ui-long-macs") {
+        return "Travel Mac in the upstairs office (MacBook Pro 14-inch)"
+      }
+    #endif
+    return "Travel Mac"
+  }
+
   /// A design board the UI fixtures draw instead of the usual sample: its Macs with no tasks of their own, and its Home reads.
   nonisolated(unsafe) static var fixtureBoard: SampleHome.Board?
 
@@ -104,7 +114,7 @@ enum SampleData {
       }
     }
     let finished = [id(4): at(8, 53, now: now), id(5): at(7, 40, now: now)]
-    return [(studio, "Studio Mac"), (travel, "Travel Mac")].compactMap { mac, name in
+    return [(studio, "Studio Mac"), (travel, travelName)].compactMap { mac, name in
       let rows = tasks.filter { $0.mac == mac }.compactMap { task in
         let start = ms((finished[task.id] ?? now).addingTimeInterval(-task.minutes * 60))
         return try? SnapshotProjection.Task(id: task.id, workspaceID: task.workspace, title: task.title, repository: task.repo, kind: task.kind, targetID: task.id,

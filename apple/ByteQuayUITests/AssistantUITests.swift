@@ -51,8 +51,8 @@ final class AssistantUITests: XCTestCase {
     func choose(_ name: String) {
       app.buttons["New task, attach, choose Mac"].tap()
       app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Choose Mac")).firstMatch.tapWhenStill()
-      // The sheet's row says whether the Mac is online; the header's Mac button is only its name.
-      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", name, "Online")).firstMatch.tapWhenStill()
+      // The sheet's row says how the Mac is reached; the header's Mac button is only its name.
+      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND (label CONTAINS %@ OR label CONTAINS %@)", name, "Wi-Fi link", "iCloud")).firstMatch.tapWhenStill()
     }
     field.tap()
     field.typeText("Keep this draft")

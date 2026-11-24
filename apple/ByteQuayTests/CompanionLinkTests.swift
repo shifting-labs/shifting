@@ -138,4 +138,45 @@ struct CompanionLinkTests {
     try fixture.link.received(LinkFrames.encode(.projection(signed)), on: fixture.channel, from: fixture.mac.id)
     #expect(fixture.channel.cancelled && fixture.link.linkedMacs.isEmpty)
   }
+
+  @Test func theRouteChangesAtMostOnceEveryTwoSecondsAndADropReconnectsBeforeICloud() async throws {
+    let fixture = try LinkFixture()
+    let route = { fixture.link.route(fixture.mac.id) }
+    #expect(route() == .iCloud)
+    try fixture.handshake()
+    // It showed iCloud a moment ago, so the link shows once two seconds have passed: never iCloud, link, iCloud in a blink.
+    #expect(route() == .iCloud)
+    #expect(await eventually { route() == .link })
+    fixture.link.failed(fixture.channel, to: fixture.mac.id)
+    #expect(route() == .link)
+    #expect(await eventually { route() == .reconnecting })
+    // The next try fails too: the Mac stays on iCloud.
+    let retry = StandInChannel()
+    fixture.link.attach(retry, to: fixture.mac.id)
+    fixture.link.failed(retry, to: fixture.mac.id)
+    #expect(route() == .reconnecting)
+    #expect(await eventually { route() == .iCloud })
+  }
+
+  @Test func onlyAfterContinueDoesOpeningTheAppLookForTwoSeconds() async throws {
+    let defaults = try #require(UserDefaults(suiteName: "link-\(UUID().uuidString)"))
+    let link = CompanionLink(defaults: defaults)
+    let mac = UUID()
+    link.opening()
+    #expect(!link.isAsked && link.route(mac) == .iCloud)
+    link.allow()
+    #expect(CompanionLink(defaults: defaults).isAsked)
+    link.opening()
+    #expect(link.route(mac) == .looking)
+    #expect(await eventually { link.route(mac) == .iCloud })
+  }
+
+  /// Waits for a route change a timer makes, a little over two seconds out, with room for a busy machine.
+  private func eventually(_ condition: () -> Bool) async -> Bool {
+    let end = Date.now.addingTimeInterval(8)
+    while !condition(), Date.now < end {
+      try? await Task.sleep(for: .milliseconds(50))
+    }
+    return condition()
+  }
 }

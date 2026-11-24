@@ -132,11 +132,15 @@ struct TaskScreen: View {
       case let .quiet(icon, text): items.append(.quiet(id: "quiet-\(index)", icon: icon, text: text))
       }
     }
+    let linked = LinkFacts(store: store, sync: sync).route(task.macID) == .link
     for entry in page.queued {
       let offline = page.offline != nil || entry.state() == .localUnsent
+      // On its way to the Mac's queue: by iCloud that takes seconds, so it says so.
+      let travelling = !offline && entry.throughICloud(linked: linked)
       items.append(.queued(id: "queued-\(entry.id)", text: page.text(of: entry),
-                           status: offline ? String(localized: "Queued · sends when \(mac.name) is back") : String(localized: "Queued · after this turn"),
-                           sendNow: nil)
+                           status: offline ? String(localized: "Queued · sends when \(mac.name) is back")
+                             : travelling ? String(localized: "Queued · on its way through iCloud") : String(localized: "Queued · after this turn"),
+                           icon: travelling ? "loader" : "clock", sendNow: nil)
       {
         Task { await sync.withdraw(entry.id) }
         })
@@ -155,8 +159,9 @@ struct TaskScreen: View {
     }
     for (index, fixture) in Self.fixtureQueued(store).enumerated() {
       items.append(.queued(id: "fixture-\(index)", text: fixture.text,
-                           status: fixture.offline ? String(localized: "Queued · sends when \(mac.name) is back") : String(localized: "Queued · after this turn"),
-                           sendNow: fixture.offline ? nil : {}) {})
+                           status: fixture.offline ? String(localized: "Queued · sends when \(mac.name) is back")
+                             : fixture.iCloud ? String(localized: "Queued · on its way through iCloud") : String(localized: "Queued · after this turn"),
+                           icon: fixture.iCloud ? "loader" : "clock", sendNow: fixture.offline || fixture.iCloud ? nil : {}) {})
     }
     if let decision = page.decision {
       items.append(.card(id: "decision-\(decision.id)", AnyView(TaskDecisionCard(decision: decision))))
@@ -249,7 +254,7 @@ struct TaskScreen: View {
 
   // MARK: Design fixtures
 
-  private static func fixtureQueued(_ store: AppStore) -> [(text: String, offline: Bool)] {
+  private static func fixtureQueued(_ store: AppStore) -> [(text: String, offline: Bool, iCloud: Bool)] {
     #if DEBUG
       store.isPreview ? TalkFixture.queued : []
     #else
