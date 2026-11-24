@@ -147,7 +147,7 @@ class TestContextBuildStore
                 ContextBuild.Capture.empty(),
                 new ContextBuild.Check(
                         "check",
-                        "plugin/iceberg/",
+                        "plugin/catalog/",
                         Optional.empty(),
                         "Brief"));
     }

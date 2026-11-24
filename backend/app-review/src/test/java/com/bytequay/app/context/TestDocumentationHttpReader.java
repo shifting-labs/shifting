@@ -206,8 +206,8 @@ class TestDocumentationHttpReader
     void readsAGitHubFilePageAsItsRawTextAndKeepsItsGitHubAddress()
             throws Exception
     {
-        RegisteredContextSource protocol = new RegisteredContextSource("https://github.com/delta-io/delta/blob/master/PROTOCOL.md");
-        String markdown = "# Delta Transaction Log Protocol\n\nIntro\n\n## Add File and Remove File\n\nPaths are URI encoded.\n\n```\n# not a heading\n```\n"
+        RegisteredContextSource protocol = new RegisteredContextSource("https://github.com/other/project/blob/master/PROTOCOL.md");
+        String markdown = "# Table Transaction Log Protocol\n\nIntro\n\n## Add File and Remove File\n\nPaths are URI encoded.\n\n```\n# not a heading\n```\n"
                 + "## Add File and Remove File\n\nA repeat.\n";
         when(client.executeOpen(isNull(), any(), isNull())).thenReturn(response("text/plain; charset=utf-8", markdown));
 
@@ -215,13 +215,13 @@ class TestDocumentationHttpReader
 
         ArgumentCaptor<ClassicHttpRequest> request = ArgumentCaptor.forClass(ClassicHttpRequest.class);
         verify(client).executeOpen(isNull(), request.capture(), isNull());
-        assertThat(request.getValue().getUri()).isEqualTo(URI.create("https://raw.githubusercontent.com/delta-io/delta/master/PROTOCOL.md"));
+        assertThat(request.getValue().getUri()).isEqualTo(URI.create("https://raw.githubusercontent.com/other/project/master/PROTOCOL.md"));
         assertThat(result.resolvedUrl()).isEqualTo(protocol.url());
         assertThat(result.text()).isEqualTo(markdown);
         assertThat(result.sections()).containsEntry("add-file-and-remove-file", markdown.indexOf("## Add File"))
                 .containsEntry("add-file-and-remove-file-1", markdown.lastIndexOf("## Add File"))
-                .containsKey("delta-transaction-log-protocol");
-        assertThat(DocumentationHttpReader.fetched(URI.create("https://github.com/delta-io/delta"))).isEqualTo(URI.create("https://github.com/delta-io/delta"));
+                .containsKey("table-transaction-log-protocol");
+        assertThat(DocumentationHttpReader.fetched(URI.create("https://github.com/other/project"))).isEqualTo(URI.create("https://github.com/other/project"));
         assertThat(DocumentationHttpReader.fetched(URI.create("https://docs.example.com/a/b/blob/c/d"))).isEqualTo(URI.create("https://docs.example.com/a/b/blob/c/d"));
     }
 

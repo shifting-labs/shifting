@@ -62,7 +62,7 @@ class TestContextSpecCheckTools
     private static final TaskId TASK = TaskId.valueOf("11111111-1111-4111-8111-111111111111");
     private static final TurnId TURN = TurnId.valueOf("22222222-2222-4222-8222-222222222222");
     private static final String SHA = "a".repeat(40);
-    private static final String SPEC = "https://github.com/delta-io/delta/blob/master/PROTOCOL.md";
+    private static final String SPEC = "https://github.com/other/project/blob/master/PROTOCOL.md";
     private final ObjectMapper mapper = new ObjectMapper().registerModule(new Jdk8Module()).registerModule(new JavaTimeModule());
     private final AgentTaskStore tasks = mock(AgentTaskStore.class);
     private final ContextBuildStore store = new ContextBuildStore(new InMemoryAppSettingsStore(), tasks, mapper);

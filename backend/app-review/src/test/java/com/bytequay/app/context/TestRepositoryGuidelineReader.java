@@ -128,22 +128,22 @@ final class TestRepositoryGuidelineReader
             throws IOException
     {
         write("CONTRIBUTING.md", "Base rules.\n");
-        write("plugin/delta/AGENTS.md", "Delta rules.\n");
-        write("plugin/iceberg/AGENTS.md", "Iceberg rules, unchanged by this PR.\n");
+        write("plugin/storage/AGENTS.md", "Storage rules.\n");
+        write("plugin/catalog/AGENTS.md", "Catalog rules, unchanged by this PR.\n");
         String base = commit();
         write("CONTRIBUTING.md", "The pull request rewrote the rules.\n");
-        write("plugin/delta/src/Writer.java", "class Writer {}\n");
+        write("plugin/storage/src/Writer.java", "class Writer {}\n");
         String head = commit();
         AgentReview review = pullRequestReview("review", "workspace", "example/project", 7, taskId.toString(), Instant.EPOCH)
                 .withPullRequest(7, OptionalLong.of(1), Instant.EPOCH);
         when(reviews.findReviewByTask(taskId.toString())).thenReturn(Optional.of(review));
-        when(reviews.listRuns("review")).thenReturn(ImmutableList.of(run(1, base, head, "CONTRIBUTING.md"), run(2, base, head, "plugin/delta/src/Writer.java")));
+        when(reviews.listRuns("review")).thenReturn(ImmutableList.of(run(1, base, head, "CONTRIBUTING.md"), run(2, base, head, "plugin/storage/src/Writer.java")));
 
         Reference guidelines = reader.read(task(head));
 
-        assertThat(guidelines.guidelines()).containsExactly("CONTRIBUTING.md", "plugin/delta/AGENTS.md");
-        assertThat(guidelines.text()).contains("at commit " + base).contains("Base rules.").contains("Delta rules.")
-                .doesNotContain("rewrote", "Iceberg rules");
+        assertThat(guidelines.guidelines()).containsExactly("CONTRIBUTING.md", "plugin/storage/AGENTS.md");
+        assertThat(guidelines.text()).contains("at commit " + base).contains("Base rules.").contains("Storage rules.")
+                .doesNotContain("rewrote", "Catalog rules");
     }
 
     @Test
@@ -170,7 +170,7 @@ final class TestRepositoryGuidelineReader
             throws IOException
     {
         write("AGENTS.md", "Root rules.\n");
-        write("plugin/delta/AGENTS.md", "Delta rules.\n");
+        write("plugin/storage/AGENTS.md", "Storage rules.\n");
         String base = commit();
         AgentTask fresh = task(base);
         AgentTask resumed = fresh.withSessionReference(new AgentSessionRef(AgentLaneId.CODEX_CLI, 1, "conversation"), Instant.EPOCH);
@@ -190,9 +190,9 @@ final class TestRepositoryGuidelineReader
         assertThat(reader.read(resumed)).isEqualTo(Reference.NONE);
         assertThat(reader.read(fresh).guidelines()).containsExactly("AGENTS.md");
 
-        ReviewRun changedScope = run(2, base, base, "plugin/delta/Writer.java");
+        ReviewRun changedScope = run(2, base, base, "plugin/storage/Writer.java");
         when(reviews.listRuns("review")).thenReturn(ImmutableList.of(firstRun, changedScope));
-        assertThat(reader.read(resumed).guidelines()).containsExactly("AGENTS.md", "plugin/delta/AGENTS.md");
+        assertThat(reader.read(resumed).guidelines()).containsExactly("AGENTS.md", "plugin/storage/AGENTS.md");
         write("AGENTS.md", "Updated base rules.\n");
         String updatedBase = commit();
         when(reviews.listRuns("review")).thenReturn(ImmutableList.of(firstRun, run(2, updatedBase, updatedBase, "README.md")));

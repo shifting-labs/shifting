@@ -87,8 +87,8 @@ class TestContextSpecCheckService
     private static final TurnId TURN = TurnId.random();
     private static final String SHA = "a".repeat(40);
     private static final RepoRef REPO = RepoRef.of("owner", "repository");
-    private static final String SPEC = "https://github.com/delta-io/delta/blob/master/PROTOCOL.md";
-    private static final String GUIDE = "https://docs.delta.io/latest/delta-batch.html";
+    private static final String SPEC = "https://github.com/other/project/blob/master/PROTOCOL.md";
+    private static final String GUIDE = "https://docs.example.com/latest/batch.html";
     private static final String TEST = "plugin/storage/src/test/java/TestCheckpointKeys.java";
     private static final String COMMAND = "./mvnw -pl plugin/storage test -Dtest=TestCheckpointKeys";
     private static final Instant NOW = Instant.parse("2026-10-01T00:00:00Z");
@@ -212,7 +212,7 @@ class TestContextSpecCheckService
         ContextBuild build = build(Optional.empty());
 
         assertThatThrownBy(() -> service.saveCandidates(build, ImmutableList.of(new ContextSpecCheckService.Found(Predicted.DIVERGES, "Other spec", "MUST x",
-                "https://iceberg.apache.org/spec/#manifests", ImmutableList.of("plugin/storage/src/Writer.java:1-2"), "why", 2, Optional.empty())),
+                "https://docs.example.com/spec/#manifests", ImmutableList.of("plugin/storage/src/Writer.java:1-2"), "why", 2, Optional.empty())),
                 Optional.empty(), ImmutableList.of(), ImmutableList.of(), this::searched))
                 .hasMessageContaining("is not a spec of this check");
         assertThatThrownBy(() -> service.saveCandidates(build, ImmutableList.of(new ContextSpecCheckService.Found(Predicted.DIVERGES, "Elsewhere", "MUST x",
@@ -226,26 +226,26 @@ class TestContextSpecCheckService
         assertThatThrownBy(() -> service.saveCandidates(build, ImmutableList.of(found(Predicted.DIVERGES, "Unknown report", 2, Optional.of(7))),
                 Optional.empty(), ImmutableList.of(), ImmutableList.of(), this::searched))
                 .hasMessageContaining("#7 was not returned by this turn's report search");
-        assertThatThrownBy(() -> service.saveCandidates(build, ImmutableList.of(), Optional.of(ImmutableList.of("https://iceberg.apache.org/spec/")),
+        assertThatThrownBy(() -> service.saveCandidates(build, ImmutableList.of(), Optional.of(ImmutableList.of("https://docs.example.com/spec/")),
                 ImmutableList.of(), ImmutableList.of(), this::searched))
-                .hasMessageContaining("specs: https://iceberg.apache.org/spec/ is not a page of this check");
+                .hasMessageContaining("specs: https://docs.example.com/spec/ is not a page of this check");
         assertThat(current().candidates()).isEmpty();
     }
 
     @Test
     void aCheckMayProposeAtMostTwoSpecificationsTheCodeDoesNotLinkOnceItReadThem()
     {
-        String iceberg = "https://iceberg.apache.org/spec/";
-        String parquet = "https://parquet.apache.org/docs/file-format/";
-        String avro = "https://avro.apache.org/docs/1.11.1/specification/";
+        String tableFormat = "https://docs.example.com/spec/";
+        String fileFormat = "https://formats.example.com/docs/file-format/";
+        String schemaFormat = "https://schemas.example.com/docs/1.11.1/specification/";
         store.save(WORKSPACE, Optional.empty(), check(ContextSpecCheck.State.CHECKING, ImmutableList.of()));
-        ContextBuild read = build(Optional.empty(), new ContextBuild.Capture(ImmutableMap.of("page:" + iceberg, "capture-1", "page:" + parquet, "capture-2",
-                "page:" + avro, "capture-3"), ImmutableList.of(), ImmutableList.of()));
+        ContextBuild read = build(Optional.empty(), new ContextBuild.Capture(ImmutableMap.of("page:" + tableFormat, "capture-1", "page:" + fileFormat, "capture-2",
+                "page:" + schemaFormat, "capture-3"), ImmutableList.of(), ImmutableList.of()));
 
-        assertThatThrownBy(() -> service.saveCandidates(read, ImmutableList.of(), Optional.of(ImmutableList.of(SPEC, iceberg, parquet, avro)), ImmutableList.of(),
+        assertThatThrownBy(() -> service.saveCandidates(read, ImmutableList.of(), Optional.of(ImmutableList.of(SPEC, tableFormat, fileFormat, schemaFormat)), ImmutableList.of(),
                 ImmutableList.of(), this::searched)).hasMessage("specs: propose at most 2 specifications the code doesn't link");
-        service.saveCandidates(read, ImmutableList.of(), Optional.of(ImmutableList.of(SPEC, iceberg, parquet)), ImmutableList.of(), ImmutableList.of(), this::searched);
-        assertThat(current().checkedAgainst()).containsExactly(SPEC, iceberg, parquet);
+        service.saveCandidates(read, ImmutableList.of(), Optional.of(ImmutableList.of(SPEC, tableFormat, fileFormat)), ImmutableList.of(), ImmutableList.of(), this::searched);
+        assertThat(current().checkedAgainst()).containsExactly(SPEC, tableFormat, fileFormat);
         // A directory whose code links no page still starts a check, which proposes the specification.
         assertThat(new ContextSpecCheckService.StartRequest("key", 0, "plugin/catalog/", ImmutableList.of(), 3).specs()).isEmpty();
     }
@@ -291,7 +291,7 @@ class TestContextSpecCheckService
                 .hasMessageContaining("[performance] are not labels of this repository");
         assertThat(current().candidate("c1").status()).isEqualTo(Status.REPRODUCING);
 
-        Candidate settled = service.saveResult(build, TURN, confirmed(COMMAND, ImmutableList.of("delta-lake")));
+        Candidate settled = service.saveResult(build, TURN, confirmed(COMMAND, ImmutableList.of("table-format")));
 
         assertThat(settled.status()).isEqualTo(Status.CONFIRMED);
         verify(localWork).record(WORKSPACE, "plugin/storage/", settled);
@@ -300,7 +300,7 @@ class TestContextSpecCheckService
         assertThat(settled.test().orElseThrow().source()).contains("keysByDeletionVector");
         ContextSpecCheck.Draft draft = settled.draft().orElseThrow();
         assertThat(draft.title()).isEqualTo("Checkpoints key removes by path only");
-        assertThat(draft.labels()).containsExactly("delta-lake");
+        assertThat(draft.labels()).containsExactly("table-format");
         assertThat(draft.body())
                 .startsWith("A checkpoint keeps one of two removes.")
                 .contains("> The checkpoint MUST contain the remove actions keyed by path and deletion vector.")
@@ -360,11 +360,11 @@ class TestContextSpecCheckService
         reproducing();
 
         Candidate settled = service.saveResult(build(Optional.of(new ContextBuild.Reproduction("c1", "Checkpoints key removes by path only"))), TURN,
-                new ContextSpecCheckService.Result(Status.NOT_REPRODUCED, "Needs a Hive metastore container", Optional.empty(), Optional.empty(),
+                new ContextSpecCheckService.Result(Status.NOT_REPRODUCED, "Needs a database container", Optional.empty(), Optional.empty(),
                         Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), ImmutableList.of()));
 
         assertThat(settled.status()).isEqualTo(Status.NOT_REPRODUCED);
-        assertThat(settled.reason()).contains("Needs a Hive metastore container");
+        assertThat(settled.reason()).contains("Needs a database container");
         assertThat(settled.test()).isEmpty();
     }
 
@@ -459,7 +459,7 @@ class TestContextSpecCheckService
     void thePlanningBriefAsksTheCheckToFindTheSpecsAmongTheLinkedPages()
     {
         ContextSpecCheck check = check(ContextSpecCheck.State.CHECKING, ImmutableList.of());
-        String scala = "https://github.com/delta-io/delta/blob/f5ebfbb/spark/src/main/scala/Checkpoints.scala";
+        String scala = "https://github.com/other/project/blob/f5ebfbb/engine/src/main/scala/Checkpoints.scala";
         ContextSpecCheck earlier = new ContextSpecCheck("check-0", "plugin/storage/", SHA, "old",
                 ImmutableList.of(SPEC), ImmutableList.of(SPEC), ImmutableList.of(), ContextSpecCheck.State.DONE, ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), 0,
                 8, Optional.empty(), NOW, Optional.of(NOW));
@@ -555,7 +555,7 @@ class TestContextSpecCheckService
     private static ContextSpecCheck check(ContextSpecCheck.State state, List<Candidate> candidates)
     {
         return new ContextSpecCheck("check-1", "plugin/storage/", SHA, "check-request", ImmutableList.of(SPEC, GUIDE), ImmutableList.of(),
-                ImmutableList.of("delta-lake", "correctness"), state, candidates, ImmutableList.of(),
+                ImmutableList.of("table-format", "correctness"), state, candidates, ImmutableList.of(),
                 ImmutableList.of(), 0, 8, Optional.empty(), NOW, state.active() ? Optional.empty() : Optional.of(NOW));
     }
 

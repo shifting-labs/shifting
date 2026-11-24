@@ -97,7 +97,7 @@ class TestContextBuildService
 {
     private static final String WORKSPACE = "workspace";
     private static final String SHA = "a".repeat(40);
-    private static final String DIRECTORY = "plugin/iceberg/";
+    private static final String DIRECTORY = "plugin/catalog/";
     private static final Instant NOW = Instant.parse("2026-01-01T00:00:00Z");
     private static final Instant DELETE_AFTER = NOW.plus(Duration.ofDays(7));
     private static final Path REPOSITORY_PATH = Path.of("/tmp/context-check-repository");
@@ -424,7 +424,7 @@ class TestContextBuildService
     {
         ContextSpecCheck.Predicted predicted = ContextSpecCheck.Predicted.DIVERGES;
         ContextSpecCheck.Candidate candidate = new ContextSpecCheck.Candidate("c1", predicted.type(), predicted, "Gap", "MUST x", "https://example.com/spec#x",
-                ImmutableList.of("plugin/iceberg/README.md:1-2"), "why", 2, Optional.empty(), status, Optional.empty(), Optional.empty(), Optional.empty(),
+                ImmutableList.of("plugin/catalog/README.md:1-2"), "why", 2, Optional.empty(), status, Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty());
         return new ContextSpecCheck("check-1", DIRECTORY, SHA, "check", ImmutableList.of("https://example.com/spec"), ImmutableList.of("https://example.com/spec"),
                 ImmutableList.of(), ContextSpecCheck.State.REPRODUCING, ImmutableList.of(candidate), ImmutableList.of(), ImmutableList.of(), 1, 8, Optional.empty(), NOW,

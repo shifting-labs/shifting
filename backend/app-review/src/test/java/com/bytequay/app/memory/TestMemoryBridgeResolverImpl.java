@@ -120,19 +120,19 @@ class TestMemoryBridgeResolverImpl
         store.save(rule("m2", "workspace", "Adding connector table properties", "Document every new table property on the connector's page.",
                 ImmutableList.of("plugin/"), 31201, 30877));
         store.save(rule("m3", "workspace", "Leave cleanup of unfinished output to abort().", ImmutableList.of("plugin/storage/")));
-        store.save(rule("m4", "workspace", "Iceberg rule", ImmutableList.of("plugin/catalog/")));
+        store.save(rule("m4", "workspace", "Catalog rule", ImmutableList.of("plugin/catalog/")));
         store.save(rule("m5", "other", "Another workspace", ImmutableList.of()));
         AgentTask task = task(true, "workspace");
         MemoryBridge bridge = resolver.resolve(task.id().toString()).orElseThrow();
 
-        JsonNode byPath = call(bridge, "{\"action\":\"SEARCH\",\"path\":\"plugin/storage/src/main/java/DeltaLakeWriter.java\"}");
+        JsonNode byPath = call(bridge, "{\"action\":\"SEARCH\",\"path\":\"plugin/storage/src/main/java/TableWriter.java\"}");
         assertThat(byPath.path("memories").findValuesAsText("id")).containsExactly("m3", "m2", "m1");
         assertThat(byPath.path("memories").get(1).path("source").asText()).isEqualTo("PR #31201 @alice · 2 PRs");
         assertThat(byPath.path("memories").get(1).path("title").asText()).isEqualTo("Adding connector table properties");
         assertThat(byPath.path("memories").findValues("text")).isEmpty();
         assertThat(byPath.path("memories").findValues("sources")).isEmpty();
         assertThat(byPath.path("memories").get(2).path("scope").asText()).isEqualTo("repository");
-        assertThat(byPath.path("activityLine").asText()).isEqualTo("Searched memory in plugin/storage/src/main/java/DeltaLakeWriter.java · 3 memories");
+        assertThat(byPath.path("activityLine").asText()).isEqualTo("Searched memory in plugin/storage/src/main/java/TableWriter.java · 3 memories");
 
         JsonNode byDirectory = call(bridge, "{\"action\":\"SEARCH\",\"path\":\"plugin\",\"query\":\"RULE\"}");
         assertThat(byDirectory.path("memories").findValuesAsText("id")).containsExactly("m4");
@@ -261,36 +261,36 @@ class TestMemoryBridgeResolverImpl
     void readsAllRelatedMemoryWithoutOwnMemoriesAndRechecksEachCall()
             throws Exception
     {
-        Workspace destination = new Workspace("iceberg", "Iceberg", 2, RepoRef.of("apache", "iceberg"), Optional.empty(), Optional.empty(),
-                2, RepoRef.of("apache", "iceberg"), Workspace.Topology.DIRECT, "main", "https://github.com/apache/iceberg.git",
-                Optional.empty(), Optional.empty(), "/managed/iceberg", Optional.empty(), Optional.empty(), 0, Instant.EPOCH, Instant.EPOCH,
+        Workspace destination = new Workspace("warehouse", "Warehouse", 2, RepoRef.of("upstream", "repository"), Optional.empty(), Optional.empty(),
+                2, RepoRef.of("upstream", "repository"), Workspace.Topology.DIRECT, "main", "https://github.com/upstream/repository.git",
+                Optional.empty(), Optional.empty(), "/managed/warehouse", Optional.empty(), Optional.empty(), 0, Instant.EPOCH, Instant.EPOCH,
                 HostingServer.GITHUB_COM);
-        when(relationships.requireReadable("workspace", "iceberg")).thenReturn(destination);
+        when(relationships.requireReadable("workspace", "warehouse")).thenReturn(destination);
         for (int number = 1; number <= 25; number++) {
-            store.save(rule("m" + number, "iceberg", "Rule " + number, ImmutableList.of()));
+            store.save(rule("m" + number, "warehouse", "Rule " + number, ImmutableList.of()));
         }
         AgentTask task = task(true, "workspace");
         MemoryBridge bridge = resolver.resolve(task.id().toString()).orElseThrow();
-        JsonNode page = call(bridge, "{\"action\":\"SEARCH\",\"workspaceId\":\"iceberg\",\"page\":2}");
+        JsonNode page = call(bridge, "{\"action\":\"SEARCH\",\"workspaceId\":\"warehouse\",\"page\":2}");
         assertThat(page.path("memories")).hasSize(5);
-        assertThat(page.path("workspaceId").asText()).isEqualTo("iceberg");
-        assertThat(page.path("repository").asText()).isEqualTo("apache/iceberg");
+        assertThat(page.path("workspaceId").asText()).isEqualTo("warehouse");
+        assertThat(page.path("repository").asText()).isEqualTo("upstream/repository");
         assertThat(page.path("memories").get(0).path("version").asInt()).isEqualTo(1);
-        JsonNode memory = call(bridge, "{\"action\":\"READ\",\"workspaceId\":\"iceberg\",\"id\":\"m1\"}");
+        JsonNode memory = call(bridge, "{\"action\":\"READ\",\"workspaceId\":\"warehouse\",\"id\":\"m1\"}");
         assertThat(memory.path("sources").isArray()).isTrue();
         assertThat(memory.path("version").asInt()).isEqualTo(1);
-        assertThatThrownBy(() -> call(bridge, "{\"action\":\"REPORT\",\"workspaceId\":\"iceberg\",\"id\":\"m1\",\"reason\":\"bad\"}"))
+        assertThatThrownBy(() -> call(bridge, "{\"action\":\"REPORT\",\"workspaceId\":\"warehouse\",\"id\":\"m1\",\"reason\":\"bad\"}"))
                 .hasMessageContaining("Only SEARCH and READ");
-        assertThatThrownBy(() -> call(bridge, "{\"action\":\"REMEMBER\",\"workspaceId\":\"iceberg\",\"kind\":\"RULE\",\"text\":\"Keep private\"}"))
+        assertThatThrownBy(() -> call(bridge, "{\"action\":\"REMEMBER\",\"workspaceId\":\"warehouse\",\"kind\":\"RULE\",\"text\":\"Keep private\"}"))
                 .hasMessageContaining("Only SEARCH and READ");
         assertThat(memories.list("workspace")).isEmpty();
-        memories.saveSwitches("iceberg", new MemorySwitches(true, false));
-        assertThatThrownBy(() -> call(bridge, "{\"action\":\"SEARCH\",\"workspaceId\":\"iceberg\"}"))
+        memories.saveSwitches("warehouse", new MemorySwitches(true, false));
+        assertThatThrownBy(() -> call(bridge, "{\"action\":\"SEARCH\",\"workspaceId\":\"warehouse\"}"))
                 .hasMessageContaining("Related workspace memory is disabled");
         assertThat(resolver.resolve(task.id().toString())).isPresent(); // Local REMEMBER remains available.
-        memories.saveSwitches("iceberg", new MemorySwitches(true, true));
-        when(relationships.requireReadable("workspace", "iceberg")).thenThrow(new IllegalArgumentException("Related workspace is unavailable"));
-        assertThatThrownBy(() -> call(bridge, "{\"action\":\"SEARCH\",\"workspaceId\":\"iceberg\"}"))
+        memories.saveSwitches("warehouse", new MemorySwitches(true, true));
+        when(relationships.requireReadable("workspace", "warehouse")).thenThrow(new IllegalArgumentException("Related workspace is unavailable"));
+        assertThatThrownBy(() -> call(bridge, "{\"action\":\"SEARCH\",\"workspaceId\":\"warehouse\"}"))
                 .hasMessageContaining("unavailable");
         when(tasks.find(task.id())).thenReturn(Optional.of(task.fail("Failed", NOW, NOW.plus(Duration.ofDays(7)))));
         assertThatThrownBy(() -> call(bridge, "{\"action\":\"SEARCH\"}")).hasMessageContaining("Task is unavailable");

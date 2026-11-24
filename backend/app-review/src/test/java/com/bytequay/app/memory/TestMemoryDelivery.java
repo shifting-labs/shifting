@@ -96,9 +96,9 @@ class TestMemoryDelivery
     {
         store.save(rule("m1", "workspace", "Keep refactors in their own commits.", ImmutableList.of()));
         store.save(rule("m2", "workspace", "Recurring rule seen in three PRs.", ImmutableList.of(), 1, 2, 3));
-        store.save(rule("m3", "workspace", "Delta writes leave cleanup to abort().", ImmutableList.of("plugin/storage/")));
+        store.save(rule("m3", "workspace", "Storage writes leave cleanup to abort().", ImmutableList.of("plugin/storage/")));
         store.save(rule("m4", "workspace", "Connector docs list every property.", ImmutableList.of("plugin/")));
-        store.save(rule("m5", "workspace", "Iceberg rule", ImmutableList.of("plugin/catalog/")));
+        store.save(rule("m5", "workspace", "Catalog rule", ImmutableList.of("plugin/catalog/")));
         String start = initialCommit();
         AgentTask task = task(start);
 
@@ -109,7 +109,7 @@ class TestMemoryDelivery
         assertThat(first.guidelines()).isEmpty();
         assertThat(first.text()).doesNotContain("Showing ");
 
-        write("plugin/storage/src/DeltaLakeWriter.java", "class DeltaLakeWriter { void finish() {} }\n");
+        write("plugin/storage/src/TableWriter.java", "class TableWriter { void finish() {} }\n");
         Reference later = delivery.reference(task, turn(true));
         assertThat(later.memories()).extracting(TurnMemory::id).containsExactly("m3", "m4", "m2", "m1");
 
@@ -122,19 +122,19 @@ class TestMemoryDelivery
     void aReviewGetsTheMemoryScopedToItsChangedPathsAndFlaggedMemoryWithItsFlag()
     {
         store.save(rule("m1", "workspace", "Repository rule.", ImmutableList.of()));
-        store.save(rule("m3", "workspace", "Delta Lake writer cleanup", "Delta writes leave cleanup to abort().", ImmutableList.of("plugin/storage/"))
+        store.save(rule("m3", "workspace", "Table writer cleanup", "Storage writes leave cleanup to abort().", ImmutableList.of("plugin/storage/"))
                 .reported(new MemoryReport("The writer cleans up in finish() now", "", "task", NOW), NOW));
-        store.save(rule("m5", "workspace", "Iceberg rule", ImmutableList.of("plugin/catalog/")));
+        store.save(rule("m5", "workspace", "Catalog rule", ImmutableList.of("plugin/catalog/")));
         AgentTask review = created(taskId, Optional.of("workspace"), false, "Review", new AgentLaneId("codex"), new RepositoryIdentity("owner", "repository"),
                 repository, AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
         when(reviews.findReviewByTask(taskId.toString())).thenReturn(Optional.of(pullRequestReview("review", "workspace", "owner/repository", 1, taskId.toString(), NOW)));
-        when(reviews.listRuns("review")).thenReturn(ImmutableList.of(run("plugin/storage/src/DeltaLakeWriter.java")));
+        when(reviews.listRuns("review")).thenReturn(ImmutableList.of(run("plugin/storage/src/TableWriter.java")));
 
         Reference reference = delivery.reference(review, turn(true));
         assertThat(reference.memories()).extracting(TurnMemory::id).containsExactly("m3", "m1");
         assertThat(reference.memories().getFirst().line())
-                .isEqualTo("Delta Lake writer cleanup (PR #31201 @alice) Flagged: reported wrong: The writer cleans up in finish() now.");
-        assertThat(reference.text()).contains("[m3] Delta Lake writer cleanup (PR #31201 @alice)").doesNotContain("leave cleanup to abort()");
+                .isEqualTo("Table writer cleanup (PR #31201 @alice) Flagged: reported wrong: The writer cleans up in finish() now.");
+        assertThat(reference.text()).contains("[m3] Table writer cleanup (PR #31201 @alice)").doesNotContain("leave cleanup to abort()");
 
         memories.saveSwitches("workspace", new MemorySwitches(false, true));
         assertThat(delivery.reference(review, turn(true))).isEqualTo(Reference.NONE);
@@ -214,21 +214,21 @@ class TestMemoryDelivery
     void aSecondReaderGetsTheTextOfMatchingRulesButNoRecipes()
     {
         store.save(rule("m1", "workspace", "Keep refactors in their own commits.", ImmutableList.of()));
-        store.save(rule("m2", "workspace", "Iceberg rule", ImmutableList.of("plugin/catalog/")));
-        store.save(rule("m3", "workspace", "Delta rule", ImmutableList.of("plugin/storage/")));
+        store.save(rule("m2", "workspace", "Catalog rule", ImmutableList.of("plugin/catalog/")));
+        store.save(rule("m3", "workspace", "Storage rule", ImmutableList.of("plugin/storage/")));
         Memory recipe = rule("m4", "workspace", "Run the module's tests with ./mvnw test -pl plugin/catalog.", ImmutableList.of("plugin/catalog/"));
         store.save(new Memory(recipe.id(), recipe.workspaceId(), Memory.Kind.RECIPE, recipe.title(), recipe.text(), recipe.scope(), recipe.sources(), recipe.origin(),
                 recipe.version(), recipe.previous(), recipe.delivered(), recipe.cited(), recipe.reports(), recipe.createdAt(), recipe.updatedAt()));
         AgentReview review = pullRequestReview("review", "workspace", "owner/repository", 31244, taskId.toString(), NOW);
 
-        List<Memory> rules = delivery.rules(review, run("plugin/catalog/src/main/java/IcebergMetadata.java"));
+        List<Memory> rules = delivery.rules(review, run("plugin/catalog/src/main/java/CatalogMetadata.java"));
 
         assertThat(rules).extracting(Memory::id).containsExactly("m2", "m1");
-        assertThat(rules.getFirst().text()).isEqualTo("Iceberg rule");
+        assertThat(rules.getFirst().text()).isEqualTo("Catalog rule");
         assertThat(store.find("m2").orElseThrow().delivered()).isZero();
 
         memories.saveSwitches("workspace", new MemorySwitches(false, true));
-        assertThat(delivery.rules(review, run("plugin/catalog/src/main/java/IcebergMetadata.java"))).isEmpty();
+        assertThat(delivery.rules(review, run("plugin/catalog/src/main/java/CatalogMetadata.java"))).isEmpty();
     }
 
     private void replay(boolean memory, Instant cutoff)

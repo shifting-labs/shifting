@@ -43,7 +43,7 @@ import static org.mockito.Mockito.when;
 
 class TestSelectedDocumentationReader
 {
-    private static final String URL = "https://iceberg.apache.org/spec/";
+    private static final String URL = "https://docs.example.com/spec/";
     private static final Instant READ_AT = Instant.parse("2026-01-01T00:00:00Z");
 
     private final DocumentationHttpReader http = mock(DocumentationHttpReader.class);
@@ -145,7 +145,7 @@ class TestSelectedDocumentationReader
     void aCaptureBelongsToItsPage()
     {
         SelectedDocumentationReader.Page captured = first();
-        assertThatThrownBy(() -> reader.readPage("https://iceberg.apache.org/view-spec/", Optional.of(captured.captureId()), 1, Optional.empty()))
+        assertThatThrownBy(() -> reader.readPage("https://docs.example.com/view-spec/", Optional.of(captured.captureId()), 1, Optional.empty()))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("409");
         verify(http).read(any());
     }

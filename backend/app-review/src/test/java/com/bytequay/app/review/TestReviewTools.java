@@ -2648,7 +2648,7 @@ class TestReviewTools
     {
         readSource();
         List<Map<String, Object>> validations = ImmutableList.of(assessment(1, "REJECTED"));
-        String text = "Live Snowflake tests stopped at login: the account credentials were not supplied.";
+        String text = "Live cloud tests stopped at login: the account credentials were not supplied.";
         // A sentence alone, a warning with no refs, and a warning backed only by a source read were never attempted checks.
         for (Object unproven : ImmutableList.of(
                 text,
@@ -2663,7 +2663,7 @@ class TestReviewTools
             assertThat(store.findRun(RUN_ID).orElseThrow().coverage()).isEmpty();
         }
 
-        commandRan(TurnId.random(), "SnowflakeSQLException: Incorrect username or password was specified.");
+        commandRan(TurnId.random(), "CloudSQLException: Incorrect username or password was specified.");
         String ref = call("review_get_context", ImmutableMap.of("kind", "command_output")).at("/commands/0/evidenceRef").asText();
         Map<String, Object> proven = ImmutableMap.<String, Object>builder()
                 .putAll(finish("proven", validations))
@@ -2678,9 +2678,9 @@ class TestReviewTools
     {
         readSource();
         String findingId = call("review_save_finding", finding("finding", "Clarify encoding", "A2", ImmutableList.of(evidence("E1")))).path("findingId").asText();
-        commandRan(TurnId.random(), "SnowflakeSQLException: Incorrect username or password was specified.");
+        commandRan(TurnId.random(), "CloudSQLException: Incorrect username or password was specified.");
         String commandRef = call("review_get_context", ImmutableMap.of("kind", "command_output")).at("/commands/0/evidenceRef").asText();
-        String warning = "Live Snowflake authentication tests could not run because account credentials were not supplied.";
+        String warning = "Live cloud authentication tests could not run because account credentials were not supplied.";
         List<Map<String, Object>> warnings = ImmutableList.of(ImmutableMap.of("text", warning, "evidenceRefs", ImmutableList.of(commandRef)));
         Map<String, Object> unresolved = ImmutableMap.<String, Object>builder()
                 .putAll(finish("unresolved", ImmutableList.of(assessment(1, "UNRESOLVED"))))

@@ -149,11 +149,11 @@ class TestMemoryService
     @Test
     void specsBecomeMemoriesThatWidenToNewDirectoriesButNeverChangeTheUsers()
     {
-        String spec = "https://github.com/delta-io/delta/blob/master/PROTOCOL.md";
+        String spec = "https://github.com/other/project/blob/master/PROTOCOL.md";
         memories.rememberSpecs("workspace", "plugin/storage/", ImmutableList.of(spec, spec), "task-1");
         Memory saved = memories.list("workspace").getFirst();
         assertThat(saved.kind()).isEqualTo(Memory.Kind.SPEC);
-        assertThat(saved.title()).isEqualTo("Specification at github.com/delta-io/delta/blob/master/PROTOCOL.md");
+        assertThat(saved.title()).isEqualTo("Specification at github.com/other/project/blob/master/PROTOCOL.md");
         assertThat(saved.scope()).containsExactly("plugin/storage/");
         assertThat(saved.origin().description()).isEqualTo("Spec check of plugin/storage/");
 
@@ -163,7 +163,7 @@ class TestMemoryService
         assertThat(widened.scope()).containsExactly("plugin/storage/", "lib/storage-common/");
         assertThat(widened.previous().orElseThrow().scope()).containsExactly("plugin/storage/");
 
-        memories.edit("workspace", widened.id(), widened.version(), "Delta protocol", "The Delta protocol governs these modules.");
+        memories.edit("workspace", widened.id(), widened.version(), "Storage protocol", "The storage protocol governs these modules.");
         memories.rememberSpecs("workspace", "plugin/files/", ImmutableList.of(spec), "task-4");
         assertThat(memories.list("workspace")).singleElement().satisfies(memory -> assertThat(memory.scope()).doesNotContain("plugin/files/"));
     }
@@ -175,7 +175,7 @@ class TestMemoryService
             create("Rule " + number);
         }
         assertThatThrownBy(() -> create("One more")).hasMessageContaining("at most 300 memories");
-        memories.rememberSpecs("workspace", "plugin/", ImmutableList.of("https://iceberg.apache.org/spec/"), "task");
+        memories.rememberSpecs("workspace", "plugin/", ImmutableList.of("https://docs.example.com/spec/"), "task");
         assertThat(memories.list("workspace")).hasSize(MemoryService.MAX_WORKSPACE_MEMORIES);
     }
 

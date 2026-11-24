@@ -31,7 +31,7 @@ import static org.assertj.core.api.Assertions.tuple;
 
 class TestContextSpecModule
 {
-    private static final String PROTOCOL = "https://github.com/delta-io/delta/blob/master/PROTOCOL.md";
+    private static final String PROTOCOL = "https://github.com/other/project/blob/master/PROTOCOL.md";
 
     @TempDir
     private Path repository;
@@ -44,22 +44,22 @@ class TestContextSpecModule
     {
         command("init", "-q");
         write("pom.xml", "<project/>\n");
-        write("plugin/delta/pom.xml", "<project/>\n");
-        write("plugin/delta/src/main/java/Checkpoints.java", """
+        write("plugin/storage/pom.xml", "<project/>\n");
+        write("plugin/storage/src/main/java/Checkpoints.java", """
                 // %1$s#action-reconciliation
                 // %1$s#add-file-and-remove-file and %1$s#deletion-vectors
                 // Licensed under http://www.apache.org/licenses/LICENSE-2.0
                 """.formatted(PROTOCOL));
         // Tests, docs and bundled third-party code say nothing about what a module implements.
-        write("plugin/delta/src/test/java/TestCheckpoints.java", "// https://docs.delta.io/latest/a.html#one https://docs.delta.io/latest/a.html#two "
-                + "https://docs.delta.io/latest/a.html#three https://docs.delta.io/latest/a.html#four\n");
-        write("plugin/hive/pom.xml", "<project/>\n");
-        write("plugin/hive/src/main/java/Partitions.java", "// https://docs.aws.amazon.com/glue/latest/dg/partitions.html#keys\n");
+        write("plugin/storage/src/test/java/TestCheckpoints.java", "// https://guide.format.test/latest/a.html#one https://guide.format.test/latest/a.html#two "
+                + "https://guide.format.test/latest/a.html#three https://guide.format.test/latest/a.html#four\n");
+        write("plugin/catalog/pom.xml", "<project/>\n");
+        write("plugin/catalog/src/main/java/Partitions.java", "// https://docs.cloud.test/catalog/latest/partitions.html#keys\n");
         write("plugin/empty/pom.xml", "<project/>\n");
         write("web/package.json", "{}\n");
-        write("web/vendor/vis.js", "// https://tc39.es/ecma262/#sec-a https://tc39.es/ecma262/#sec-b https://tc39.es/ecma262/#sec-c https://tc39.es/ecma262/#sec-d\n");
+        write("web/vendor/vis.js", "// https://spec.script.test/latest/#sec-a https://spec.script.test/latest/#sec-b https://spec.script.test/latest/#sec-c https://spec.script.test/latest/#sec-d\n");
         write("docs/pom.xml", "<project/>\n");
-        write("docs/src/main/sphinx/delta.md", PROTOCOL + "#checkpoints\n");
+        write("docs/src/main/sphinx/storage.md", PROTOCOL + "#checkpoints\n");
         command("add", ".");
         command("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "Fixture");
         ContextBaseline baseline = new ContextBaseline("main", command("rev-parse", "HEAD").strip());
@@ -67,8 +67,8 @@ class TestContextSpecModule
         assertThat(ContextSpecModule.scan(git, workspace(), baseline))
                 .extracting(ContextSpecModule::directory, ContextSpecModule::page, ContextSpecModule::sections, ContextSpecModule::links)
                 .containsExactly(
-                        tuple("plugin/delta/", Optional.of(PROTOCOL), 3, 3),
-                        tuple("plugin/hive/", Optional.of("https://docs.aws.amazon.com/glue/latest/dg/partitions.html"), 1, 1),
+                        tuple("plugin/storage/", Optional.of(PROTOCOL), 3, 3),
+                        tuple("plugin/catalog/", Optional.of("https://docs.cloud.test/catalog/latest/partitions.html"), 1, 1),
                         tuple("plugin/empty/", Optional.empty(), 0, 0),
                         tuple("web/", Optional.empty(), 0, 0));
     }

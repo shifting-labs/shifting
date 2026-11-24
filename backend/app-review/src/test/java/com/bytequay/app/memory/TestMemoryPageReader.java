@@ -68,7 +68,7 @@ class TestMemoryPageReader
             throws IOException
     {
         git.run(repository, "init", "-q");
-        write("plugin/storage/src/DeltaLakeWriter.java", "class DeltaLakeWriter {}\n");
+        write("plugin/storage/src/TableWriter.java", "class TableWriter {}\n");
         write("CONTRIBUTING.md", "x".repeat(20 * 1024));
         write(".github/DEVELOPMENT.md", "Run one module with -pl.\n");
         git.run(repository, "add", "-A");
@@ -77,10 +77,10 @@ class TestMemoryPageReader
         when(builds.baseline("workspace")).thenReturn(Optional.of(new ContextBaseline("master", head)));
         when(workspaces.requireReadyRepository("workspace")).thenReturn(new WorkspaceRepositoryContext("workspace", repository, 1, RepoRef.of("owner", "repository"),
                 OptionalLong.empty(), RepoRef.of("owner", "repository"), "origin", "origin", "master", ImmutableList.of()));
-        store.save(rule("m1", "workspace", "Delta rule", ImmutableList.of("plugin/storage/", "plugin/gone/", "**/Test*.java")));
+        store.save(rule("m1", "workspace", "Storage rule", ImmutableList.of("plugin/storage/", "plugin/gone/", "**/Test*.java")));
         store.save(rule("m2", "workspace", "Docs rule", ImmutableList.of("CONTRIBUTING.md", "docs/connector")));
         store.save(rule("m3", "workspace", "Repository rule", ImmutableList.of()));
-        store.save(rule("m4", "workspace", "Delta directory rule", ImmutableList.of("plugin/storage", "plugin/gone")));
+        store.save(rule("m4", "workspace", "Storage directory rule", ImmutableList.of("plugin/storage", "plugin/gone")));
 
         MemoryPageReader.MemoryPage page = reader.page("workspace");
 

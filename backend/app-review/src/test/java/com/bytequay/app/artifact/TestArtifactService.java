@@ -250,7 +250,7 @@ class TestArtifactService
     void talksThenOffersThenMakesThePageBesideTheChat()
     {
         agent.add(turn -> {
-            turn.step("Grep", "74:import com.example.iceberg.delete.DeleteManager;", Optional.of("Find where deletes are read"));
+            turn.step("Grep", "74:import com.example.warehouse.delete.DeleteManager;", Optional.of("Find where deletes are read"));
             // Codex's commentary is whole once its item completes, though not final: it is what Codex writes before it asks.
             turn.emit(new AgentEvent.Message(Source.root(), "note-1:completed", AgentEvent.MessageKind.ANSWER, "Deletes are read here."));
             turn.step("Read", "public class DeleteManager", Optional.empty());
@@ -259,14 +259,14 @@ class TestArtifactService
             turn.say("They are applied per data file at scan time. The read path or the write path?");
             return completed();
         });
-        ArtifactView started = artifacts.start(WORKSPACE, "Teach me how Iceberg position deletes work");
+        ArtifactView started = artifacts.start(WORKSPACE, "Teach me how Warehouse position deletes work");
         assertThat(started.artifact().working()).isTrue();
         String id = started.artifact().id();
         ArtifactView answered = waitUntilAnswered(id);
 
         // The turn reads as a task's turn does; streamed pieces stay out, and the reply event makes the final answer redundant.
         assertThat(transcript(id)).containsExactly(
-                "user: Teach me how Iceberg position deletes work",
+                "user: Teach me how Warehouse position deletes work",
                 "turn_started: Turn started",
                 "tool Grep completed",
                 "answer: Deletes are read here.",
@@ -284,7 +284,7 @@ class TestArtifactService
         assertThat(first.workingDirectory()).isEqualTo(runtime.resolve("artifacts").resolve(WORKSPACE));
         assertThat(first.tools()).extracting(Tool::name, Tool::subagents)
                 .containsExactly(tuple("artifact_offer", false), tuple("artifact_save", false));
-        assertThat(prompts.getFirst()).contains("main at commit " + commit, "Teach me how Iceberg position deletes work").doesNotContain("Earlier in this conversation");
+        assertThat(prompts.getFirst()).contains("main at commit " + commit, "Teach me how Warehouse position deletes work").doesNotContain("Earlier in this conversation");
         assertThat(answered.offers()).isEmpty();
 
         agent.add(turn -> {
