@@ -179,9 +179,7 @@ public class DefaultGoogleWorkspace
                 }
                 synchronized (this) {
                     GoogleSnapshot current = connected();
-                    save(new GoogleSnapshot(current.accountId(), current.email(), current.name(), current.agentAccess(), mail.build(), query,
-                            text(results, "nextPageToken"), Instant.now().toString(), current.calendars(), current.events(), current.calendarId(),
-                            current.timeMin(), current.timeMax(), current.calendarSavedAt()));
+                    save(current.withMail(mail.build(), query, text(results, "nextPageToken"), Instant.now().toString()));
                 }
             }
         });
@@ -220,8 +218,7 @@ public class DefaultGoogleWorkspace
                         : OffsetDateTime.parse(event.start()).toInstant())).collect(ImmutableList.toImmutableList());
                 synchronized (this) {
                     GoogleSnapshot current = connected();
-                    save(new GoogleSnapshot(current.accountId(), current.email(), current.name(), current.agentAccess(), current.mail(), current.query(),
-                            current.nextPageToken(), current.mailSavedAt(), choices.build(), sorted, calendarId, timeMin, timeMax, Instant.now().toString()));
+                    save(current.withCalendar(choices.build(), sorted, calendarId, timeMin, timeMax, Instant.now().toString()));
                 }
             }
         });
@@ -376,10 +373,8 @@ public class DefaultGoogleWorkspace
                 session.call("gmail_modify", ImmutableMap.of("messageId", messageId, "removeLabelIds", ImmutableList.of("INBOX")));
                 synchronized (this) {
                     GoogleSnapshot current = connected();
-                    save(new GoogleSnapshot(current.accountId(), current.email(), current.name(), current.agentAccess(),
-                            current.mail().stream().filter(mail -> !mail.id().equals(messageId)).collect(ImmutableList.toImmutableList()), current.query(),
-                            current.nextPageToken(), current.mailSavedAt(), current.calendars(), current.events(), current.calendarId(),
-                            current.timeMin(), current.timeMax(), current.calendarSavedAt()));
+                    List<GoogleSnapshot.Mail> kept = current.mail().stream().filter(mail -> !mail.id().equals(messageId)).collect(ImmutableList.toImmutableList());
+                    save(current.withMail(kept, current.query(), current.nextPageToken(), current.mailSavedAt()));
                 }
             }
         });

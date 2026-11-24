@@ -53,6 +53,16 @@ public record GoogleSnapshot(
         return new GoogleSnapshot(accountId, email, name, allowed, mail, query, nextPageToken, mailSavedAt, calendars, events, calendarId, timeMin, timeMax, calendarSavedAt);
     }
 
+    public GoogleSnapshot withMail(List<Mail> mail, String query, String nextPageToken, String mailSavedAt)
+    {
+        return new GoogleSnapshot(accountId, email, name, agentAccess, mail, query, nextPageToken, mailSavedAt, calendars, events, calendarId, timeMin, timeMax, calendarSavedAt);
+    }
+
+    public GoogleSnapshot withCalendar(List<Calendar> calendars, List<Event> events, String calendarId, String timeMin, String timeMax, String calendarSavedAt)
+    {
+        return new GoogleSnapshot(accountId, email, name, agentAccess, mail, query, nextPageToken, mailSavedAt, calendars, events, calendarId, timeMin, timeMax, calendarSavedAt);
+    }
+
     public record Mail(String id, String threadId, String subject, String from, String to, String date, String snippet, String body, boolean unread) {}
 
     public record Calendar(String id, String summary) {}
