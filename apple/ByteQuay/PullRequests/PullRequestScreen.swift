@@ -1330,7 +1330,9 @@ private struct ReviewCommentEntry: View {
     let thread = event.thread
     let resolved = resolvedNow ?? thread?.resolved ?? false
     let place = thread.map { thread in
-      (short: PullRequestScreen.place(thread.path, line: thread.line, among: paths), full: thread.line.map { "\(thread.path):\($0)" } ?? thread.path)
+      // An outdated one has no line now, so it names the line it was written on, as its hunk's numbers do.
+      let line = thread.line ?? thread.originalLine
+      return (short: PullRequestScreen.place(thread.path, line: line, among: paths), full: line.map { "\(thread.path):\($0)" } ?? thread.path)
     }
     Group {
       if resolved, !unfolded {

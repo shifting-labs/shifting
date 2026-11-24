@@ -213,7 +213,7 @@ enum HostedPullRequests {
                  }, truncated: thread.comments.count > 50,
                  // A cut hunk would lose the lines the comment is on, which come last.
                  hunk: thread.hunk.flatMap { bounded($0, 64 * 1024).1 ? nil : $0 },
-                 id: thread.id.flatMap { $0.utf8.count <= 256 ? $0 : nil }, canResolve: thread.canResolve)
+                 id: thread.id.flatMap { $0.utf8.count <= 256 ? $0 : nil }, canResolve: thread.canResolve, originalLine: thread.originalLine)
   }
 
   static func files(_ page: HostingFilePage, repository: Repository, number: Int, head: String, page index: Int, now: Date) -> ReadPRFiles {

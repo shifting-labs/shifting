@@ -208,7 +208,7 @@ struct GitHubClient: HostingClient {
     query($owner: String!, $name: String!, $number: Int!, $after: String) {
       repository(owner: $owner, name: $name) {
         pullRequest(number: $number) {
-          reviewThreads(first: 100) { nodes { id isResolved isOutdated path line diffSide viewerCanResolve viewerCanUnresolve
+          reviewThreads(first: 100) { nodes { id isResolved isOutdated path line originalLine diffSide viewerCanResolve viewerCanUnresolve
             opening: comments(first: 1) { nodes { diffHunk } }
             comments(first: 50) { nodes { id body createdAt author { login } } } } }
           timelineItems(first: 30, after: $after, itemTypes: [ISSUE_COMMENT, PULL_REQUEST_REVIEW, REVIEW_REQUESTED_EVENT, MERGED_EVENT, CLOSED_EVENT, REOPENED_EVENT]) {
@@ -217,7 +217,7 @@ struct GitHubClient: HostingClient {
               __typename
               ... on IssueComment { id author { login } authorAssociation createdAt body \(Self.reactions) }
               ... on PullRequestReview { id author { login } authorAssociation submittedAt createdAt state body \(Self.reactions)
-                comments(first: 30) { nodes { id path line outdated body author { login } \(Self.reactions) } } }
+                comments(first: 30) { nodes { id path line originalLine outdated body author { login } \(Self.reactions) } } }
               ... on ReviewRequestedEvent { id actor { login } createdAt requestedReviewer { ... on User { login } ... on Team { slug } } }
               ... on MergedEvent { id actor { login } createdAt }
               ... on ClosedEvent { id actor { login } createdAt }
@@ -788,6 +788,7 @@ struct GitHubClient: HostingClient {
       let isOutdated: Bool?
       let path: String?
       let line: Int?
+      let originalLine: Int?
       let diffSide: String?
       /// The first comment's diff hunk: the diff from its hunk's header down to the line the thread is on.
       let opening: Connection<Opening>?
@@ -807,12 +808,12 @@ struct GitHubClient: HostingClient {
         guard let path else { return nil }
         return HostingThread(path: path, line: line, resolved: isResolved, outdated: isOutdated ?? false,
                              comments: comments.nodes.compactMap(\.self).map { HostingComment(actor: $0.author?.login ?? "ghost", body: $0.body ?? "", at: $0.createdAt) },
-                             side: diffSide, hunk: hunk, id: id, canResolve: canResolve)
+                             side: diffSide, hunk: hunk, id: id, canResolve: canResolve, originalLine: originalLine)
       }
     }
 
     struct ReviewComment: Decodable {
-      let id: String; let path: String; let line: Int?; let outdated: Bool; let body: String; let author: Login?; let reactionGroups: [Group]?
+      let id: String; let path: String; let line: Int?; let originalLine: Int?; let outdated: Bool; let body: String; let author: Login?; let reactionGroups: [Group]?
     }
 
     struct Group: Decodable {
@@ -853,7 +854,7 @@ struct GitHubClient: HostingClient {
             return HostingEvent(id: comment.id, event: "review_comment", actor: comment.author?.login, at: submittedAt ?? createdAt, body: "",
                                 thread: HostingThread(path: comment.path, line: comment.line, resolved: thread?.isResolved ?? false, outdated: comment.outdated,
                                                       comments: [HostingComment(actor: comment.author?.login ?? "ghost", body: comment.body)], hunk: thread?.hunk,
-                                                      id: thread?.id, canResolve: thread?.canResolve ?? false),
+                                                      id: thread?.id, canResolve: thread?.canResolve ?? false, originalLine: comment.originalLine),
                                 subject: comment.id, reactions: Group.reactions(comment.reactionGroups), review: id)
           }
           // The review heads its line comments, as GitHub's "X reviewed · N comments" does.

@@ -227,6 +227,8 @@ struct HostingThread: Equatable, Sendable {
   /// The host's id for it, and whether this sign-in may resolve it, or unresolve it once resolved; GitHub only.
   var id: String?
   var canResolve = false
+  /// The line it was written on, which an outdated one still names; GitHub only.
+  var originalLine: Int?
 }
 
 struct HostingEvent: Equatable, Sendable {

@@ -176,14 +176,14 @@ struct GitHubClientTests {
                                      "opening": {"nodes": [{"diffHunk": "@@ -9,2 +9,2 @@\\n keep\\n+let name = 1"}]},
                                      "comments": {"nodes": [{"id": "comment-1", "body": "Rename this", "createdAt": "2033-05-18T03:05:00Z", "author": {"login": "example-user"}},
                                                             {"id": "comment-9", "body": "Renamed", "createdAt": null, "author": null}]}},
-                                    {"isResolved": false, "isOutdated": true, "path": "src/App.swift", "line": null, "diffSide": "LEFT", "comments": {"nodes": [{"id": "comment-2"}]}}]},
+                                    {"isResolved": false, "isOutdated": true, "path": "src/App.swift", "line": null, "originalLine": 7, "diffSide": "LEFT", "comments": {"nodes": [{"id": "comment-2"}]}}]},
         "timelineItems": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": [
           {"__typename": "IssueComment", "id": "issue-1", "author": {"login": "author-user"}, "createdAt": "2033-05-18T03:00:00Z", "body": "Ready for review",
            "reactionGroups": [{"content": "THUMBS_UP", "viewerHasReacted": true, "reactors": {"totalCount": 2}}, {"content": "EYES", "viewerHasReacted": false, "reactors": {"totalCount": 0}}]},
           {"__typename": "PullRequestReview", "id": "review-1", "author": {"login": "example-user"}, "submittedAt": "2033-05-18T03:05:00Z", "createdAt": "2033-05-18T03:04:00Z",
            "state": "CHANGES_REQUESTED", "body": "Two notes", "comments": {"nodes": [
              {"id": "comment-1", "path": "src/App.swift", "line": 10, "outdated": false, "body": "Rename this", "author": {"login": "example-user"}},
-             {"id": "comment-2", "path": "src/App.swift", "line": null, "outdated": true, "body": "Old line", "author": {"login": "example-user"}}]}},
+             {"id": "comment-2", "path": "src/App.swift", "line": null, "originalLine": 7, "outdated": true, "body": "Old line", "author": {"login": "example-user"}}]}},
           {"__typename": "PullRequestReview", "id": "review-2", "author": {"login": "example-user"}, "submittedAt": null, "createdAt": "2033-05-18T03:06:00Z",
            "state": "COMMENTED", "body": "", "comments": {"nodes": [{"id": "comment-3", "path": "README.md", "line": 2, "outdated": false, "body": "Typo", "author": null}]}},
           {"__typename": "ReviewRequestedEvent", "id": "request-1", "actor": {"login": "author-user"}, "createdAt": "2033-05-18T03:30:00Z", "requestedReviewer": {"slug": "reviewers"}},
@@ -209,6 +209,8 @@ struct GitHubClientTests {
     // It carries the thread's id and whether this sign-in may change it: a resolved one by Unresolve; a thread read without them can't.
     #expect(page.events[2].thread?.id == "PRRT_1" && page.events[2].thread?.canResolve == true)
     #expect(page.events[3].thread?.id == nil && page.events[3].thread?.canResolve == false)
+    // An outdated one still names the line it was written on, for its header.
+    #expect(page.events[3].thread?.originalLine == 7 && page.threads.map(\.originalLine) == [nil, 7])
   }
 
   /// One person asking several reviewers at once reads as one line naming them, as on GitHub; a later request stays its own.

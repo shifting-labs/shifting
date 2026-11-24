@@ -207,10 +207,12 @@ struct ReadPRThread: Decodable, Equatable, Sendable {
   /// GitHub's id for it, and whether this iPhone's sign-in may resolve it, or unresolve it once resolved.
   var id: String?
   var canResolve: Bool?
+  /// The line it was written on, which names an outdated one's place once `line` is gone.
+  var originalLine: Int?
 
   fileprivate func validate() throws {
     try validatePath(path)
-    if let line {
+    for line in [line, originalLine].compactMap(\.self) {
       try ReadBounds.prNumber(line)
     }
     if let hunk {
