@@ -79,6 +79,7 @@ import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static java.util.Comparator.comparing;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -258,7 +259,7 @@ class TestAssistantFollowing
             assertThat(job.report().options()).containsExactly("Update the description", "Leave it", "Open the pull request");
         });
 
-        // Nothing is read again until a turn or a task changes.
+        // Nothing is read again until a turn, a task or a pull request changes.
         following.poll(conversations::add);
         verify(tasks, times(1)).listRecent(20);
     }
@@ -282,6 +283,37 @@ class TestAssistantFollowing
                 old.workItemId(), NOW.minus(Duration.ofHours(2)), old.expiresAt())));
         create().poll(conversations::add);
         assertThat(follows.jobs).isEmpty();
+    }
+
+    @Test
+    void readsAFinishAgainOnceItsPullRequestsChecksFinishAfterTheFirstHour()
+    {
+        follows.remove(CONVERSATION, TASK.toString());
+        when(task.interactive()).thenReturn(true);
+        when(task.archivedAt()).thenReturn(Optional.empty());
+        when(tasks.listRecent(20)).thenReturn(ImmutableList.of(task));
+        when(notices.current(anyCollection())).thenReturn(ImmutableList.of(finished("PR #7 · checks running. The rebase is pushed.", NOW.minus(Duration.ofMinutes(5)))));
+        following.poll(conversations::add);
+        queued.removeFirst().run();
+        assertThat(follows.queued()).isEmpty();
+
+        // The checks pass after the first hour, and only the pull request changed: the card shows the read of the running checks until the
+        // passing ones are read too.
+        AppNotice passed = finished("PR #7 · checks passing. The rebase is pushed.", NOW.minus(Duration.ofMinutes(65)));
+        when(notices.current(anyCollection())).thenReturn(ImmutableList.of(passed));
+        writes.written("pull_requests");
+        following.poll(conversations::add);
+        assertThat(follows.queued()).singleElement().satisfies(job -> {
+            assertThat(job.sourceLine()).isEqualTo(passed.summaryLine());
+            assertThat(job.conversationId()).isEmpty();
+        });
+        queued.removeFirst().run();
+        assertThat(follows.result(TASK.toString(), passed.id(), passed.summaryLine())).map(AssistantAssessment::sourceLine).contains(passed.summaryLine());
+
+        // Read once, the line is not read again.
+        writes.written("pull_requests");
+        following.poll(conversations::add);
+        assertThat(follows.queued()).isEmpty();
     }
 
     @Test
@@ -840,6 +872,12 @@ class TestAssistantFollowing
         return report.offer();
     }
 
+    private static AppNotice finished(String message, Instant at)
+    {
+        return new AppNotice("finished:" + TURN, AppNotice.Kind.TURN_FINISHED, TASK.toString(), "workspace", Optional.of(TURN.toString()), Optional.empty(), "Fix the test",
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), message, "owner/repository", "claude", Optional.empty(), at, Optional.empty());
+    }
+
     private static AppNotice notice(AppNotice.Kind kind, String message)
     {
         return new AppNotice("notice:" + kind, kind, TASK.toString(), "workspace", Optional.of(TURN.toString()), Optional.empty(), "Fix the test", Optional.empty(),
@@ -906,11 +944,14 @@ class TestAssistantFollowing
             return watching.values().stream().anyMatch(follow -> follow.taskId().equals(taskId));
         }
 
+        // As the stored follows answer: a finished read of the shown line wins, and until it is read, the newest finished read of an earlier line.
         @Override
         public Optional<AssistantAssessment> result(String taskId, String noticeId, String sourceLine)
         {
-            return jobs.values().stream().filter(job -> job.taskId().equals(taskId) && job.report().noticeId().equals(noticeId)
-                    && job.sourceLine().equals(sourceLine) && !job.requested()).findFirst();
+            return jobs.values().stream().filter(job -> job.taskId().equals(taskId) && job.report().noticeId().equals(noticeId) && !job.requested()
+                            && job.state() != AssistantAssessment.State.SUPERSEDED && (job.sourceLine().equals(sourceLine) || job.state() != AssistantAssessment.State.QUEUED))
+                    .max(comparing((AssistantAssessment job) -> job.state() != AssistantAssessment.State.QUEUED).thenComparing(job -> job.sourceLine().equals(sourceLine))
+                            .thenComparing(job -> job.state() == AssistantAssessment.State.PUBLISHED).thenComparing(AssistantAssessment::at));
         }
 
         @Override

@@ -128,9 +128,10 @@ class AssistantFollowing
 
     /** The request an inbox read answers, for a finished turn no chat follows; it also marks that read as the inbox's own. */
     static final String JUDGE = "Say what this finished turn delivered or why it stopped, whether the user needs to see it now, and what they could send it next.";
-    /** The recently updated tasks each pass looks at, after a turn or task changed, for a finished turn not read yet. */
+    /** The recently updated tasks each pass looks at, after a turn, a task or a pull request changed, for a finished turn to read. */
     private static final int JUDGED_TASKS = 20;
-    private static final List<String> JUDGED_TABLES = ImmutableList.of("agent_turn", "agent_task");
+    /** A finished turn's line names its pull request's standing, such as checks running, so a pull request's change can call for a read. */
+    private static final List<String> JUDGED_TABLES = ImmutableList.of("agent_turn", "agent_task", "pull_requests");
     // ponytail: a turn that ended while ByteQuay was closed this long stays an ordinary result rather than alerting late.
     private static final Duration JUDGED_WINDOW = Duration.ofHours(1);
     /** As long as an option may be: the phone takes at most this many bytes of one. */
@@ -237,7 +238,8 @@ class AssistantFollowing
     /**
      * Reads every development turn that finished recently in a task no chat or rule follows, so a finish that delivered nothing and
      * asked nothing reaches the user only when the Assistant finds it needs them, and every finish that does reach them suggests what
-     * to send next. It looks only after a turn or task changed.
+     * to send next. A finish read before is read again once its line changes, such as its pull request's checks finishing after the
+     * first hour, since its card shows the earlier read until then. It looks only after a turn, a task or a pull request changed.
      */
     private void judgeRecent()
     {
@@ -250,12 +252,20 @@ class AssistantFollowing
                 .map(AgentTask::id).collect(toImmutableList());
         Instant since = clock.instant().minus(JUDGED_WINDOW);
         for (AppNotice notice : recent.isEmpty() ? ImmutableList.<AppNotice>of() : notices.current(recent)) {
-            if (notice.kind() == AppNotice.Kind.TURN_FINISHED && notice.reviewId().isEmpty() && notice.ruleRun().isEmpty() && notice.occurredAt().isAfter(since)) {
+            if (notice.kind() == AppNotice.Kind.TURN_FINISHED && notice.reviewId().isEmpty() && notice.ruleRun().isEmpty()
+                    && (notice.occurredAt().isAfter(since) || readBefore(notice))) {
                 tasks.find(TaskId.valueOf(notice.taskId())).flatMap(task -> snapshot(task, Optional.of(notice))).filter(Snapshot::interpret)
                         .ifPresent(snapshot -> enqueue(Optional.empty(), snapshot, JUDGE, false));
             }
         }
         judged = version;
+    }
+
+    /** Whether the card shows the Assistant's read of an earlier line of this finish, so its current line waits for a read of its own. */
+    private boolean readBefore(AppNotice notice)
+    {
+        String line = notice.summaryLine();
+        return follows.result(notice.taskId(), notice.id(), line).filter(read -> !read.sourceLine().equals(line)).isPresent();
     }
 
     /** The result tool schedules interpretation and returns immediately. The ordinary result facts remain readable meanwhile. */
