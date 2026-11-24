@@ -44,6 +44,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import static com.bytequay.core.domain.Checks.isSha;
 import static com.bytequay.core.domain.Failures.message;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -262,6 +263,14 @@ public class GitCommandRunner
      * Returns the requested {@code --git-path} markers that currently exist, in request order,
      * or empty when Git cannot say where they live. Callers must treat empty as unsafe.
      */
+    /** The SHA a successful {@code ls-remote} names for {@code ref}, when its whole reply is that one ref with a full SHA. */
+    public static Optional<String> remoteSha(Result result, String ref)
+    {
+        String[] fields = result.output().strip().split("\\s+", -1);
+        boolean clear = result.successful() && !result.truncated() && fields.length == 2 && fields[1].equals(ref) && isSha(fields[0]);
+        return clear ? Optional.of(fields[0]) : Optional.empty();
+    }
+
     public Optional<Set<String>> openMarkers(Path worktree, List<String> markers)
     {
         List<Path> paths = gitPaths(worktree, markers);

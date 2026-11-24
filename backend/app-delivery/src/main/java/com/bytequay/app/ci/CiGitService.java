@@ -42,7 +42,6 @@ import static com.bytequay.app.ci.CiPushResult.Outcome.REJECTED;
 import static com.bytequay.app.ci.CiPushResult.Outcome.RETRYABLE;
 import static com.bytequay.app.ci.CiPushResult.Outcome.STALE;
 import static com.bytequay.app.ci.CiPushResult.Outcome.UNCERTAIN;
-import static com.bytequay.core.domain.Checks.isSha;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
@@ -387,15 +386,7 @@ public class CiGitService
     private Optional<String> remoteHead(Path worktree, String remote, String headRef, Map<String, String> environment)
     {
         Result result = runner.run(worktree, TRANSPORT_TIMEOUT, environment, ImmutableList.of("ls-remote", "--exit-code", remote, "refs/heads/" + headRef));
-        if (!result.successful()) {
-            return Optional.empty();
-        }
-        String[] fields = result.output().strip().split("\\s+", 2);
-        if (fields.length != 2 || !fields[1].equals("refs/heads/" + headRef)
-                || !isSha(fields[0])) {
-            return Optional.empty();
-        }
-        return Optional.of(fields[0]);
+        return GitCommandRunner.remoteSha(result, "refs/heads/" + headRef);
     }
 
     private List<Commit> commits(Path worktree, String baseSha, String headSha)

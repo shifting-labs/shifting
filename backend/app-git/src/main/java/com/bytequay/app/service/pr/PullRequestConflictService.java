@@ -95,19 +95,17 @@ public class PullRequestConflictService
             String baseRef = "refs/heads/" + identity.baseBranch();
             Result remote = git.run(local.repository(), Duration.ofMinutes(2), authentication,
                     ImmutableList.of("ls-remote", "--exit-code", "--refs", "--", url, baseRef));
-            String[] target = remote.output().strip().split("\\s+", -1);
-            if (!remote.successful() || remote.truncated() || target.length != 2 || !isSha(target[0]) || !target[1].equals(baseRef)) {
-                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not read the current target branch. Check repository access and retry.");
-            }
+            String target = GitCommandRunner.remoteSha(remote, baseRef)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not read the current target branch. Check repository access and retry."));
             // Fetch exact remote commits without moving local branches, tracking refs, or FETCH_HEAD.
             Result fetched = git.run(local.repository(), Duration.ofMinutes(2), authentication,
                     ImmutableList.of("fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--no-auto-maintenance", "--", url,
-                            target[0], identity.headSha()));
+                            target, identity.headSha()));
             if (!fetched.successful() || fetched.truncated()) {
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not fetch the PR and target branch. Check repository access and retry.");
             }
             Result merged = git.runStdout(local.repository(), 1, "--no-replace-objects", "merge-tree", "--write-tree", "--name-only", "-z", "--no-messages",
-                    target[0], identity.headSha());
+                    target, identity.headSha());
             return new PullRequestConflicts(identity.baseBranch(), conflictPaths(merged));
         });
     }

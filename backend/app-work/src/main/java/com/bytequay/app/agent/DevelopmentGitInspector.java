@@ -322,10 +322,7 @@ public class DevelopmentGitInspector
         }
         else {
             checkState(result.successful(), "Cannot verify the remote development branch; check repository access");
-            String[] values = result.output().strip().split("\\s+", -1);
-            checkState(values.length == 2 && values[1].equals(ref), "Remote development branch response was ambiguous");
-            checkSha(values[0], "remote SHA");
-            remoteHead = Optional.of(values[0]);
+            remoteHead = Optional.of(GitCommandRunner.remoteSha(result, ref).orElseThrow(() -> new IllegalStateException("Remote development branch response was ambiguous")));
         }
         List<PullRequestIdentity> matches = assigned.<List<PullRequestIdentity>>map(ImmutableList::of)
                 .orElseGet(() -> reader.identitiesByHead(selected.target(), route.headRepository(), route.headBranch()));
