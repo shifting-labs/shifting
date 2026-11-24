@@ -13,8 +13,9 @@
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import type { AgendaDto, AgendaItemDto, GrowthDto, LatelyAreaDto, LatelyDto } from '../types';
-import AssistantDoors, { growthBars, reviewsWaiting, shareStrip } from '../home/AssistantDoors';
+import type { AgendaDto, AgendaItemDto, LatelyAreaDto, LatelyDto } from '../types';
+import { PanelTabRow, reviewsWaiting, shareStrip } from '../home/AssistantDoors';
+import type { WorkItem } from '../home/work';
 import { LatelyBlock, type Thread } from './Lately';
 
 const area = (key: string, share: number, extra: Partial<LatelyAreaDto> = {}): LatelyAreaDto => ({
@@ -41,29 +42,34 @@ describe('the doors on Home', () => {
     expect(reviewsWaiting(null)).toBe(0);
   });
 
-  it('shows today as squares with closed over all, set aside included, and All caught up when nothing was picked', () => {
-    const html = renderToStaticMarkup(<AssistantDoors lately={null} agenda={agenda([pick('a', 'done', 'merge'), pick('b', 'open', 'review'), pick('c', 'tomorrow', 'review')])} work={[]}
-      growth={null} />);
-    expect(html).toContain('<span class="is-done"></span><span class="is-open"></span><span class="is-tomorrow"></span>');
-    expect(html).toContain('Today<span class="assistant-door__count">2/3</span>');
-    expect(html).not.toContain('My work');
-    expect(renderToStaticMarkup(<AssistantDoors lately={null} agenda={agenda([])} work={[]} growth={null} />)).toContain('All caught up');
+  const row = (props: Partial<Parameters<typeof PanelTabRow>[0]> = {}) => renderToStaticMarkup(
+    <PanelTabRow shown="mywork" pinned={false} running={0} lately={null} agenda={null} work={[]} onPick={() => {}} onPin={() => {}} {...props} />);
+  const item = (lane: WorkItem['lane']) => ({ lane }) as WorkItem;
+
+  it('leads with My work: a dot for each lane that holds work and the count, or an inbox when nothing is open', () => {
+    const html = row({ work: [item('needs'), item('needs'), item('review')] });
+    expect(html).toContain('<span class="mw-dot is-review"></span><span class="mw-dot is-needs"></span></span>My work<span class="assistant-door__count">3</span>');
+    expect(html).toContain('title="My work: In review · Needs you. The panel’s default view."');
+    expect(row()).toContain('title="My work: nothing open"');
+    expect(row()).toContain('assistant-door__icon');
   });
 
-  it('opens Growth from a door of bars that rise with all-time effort over the last weeks, and has no door to the week Home leads with', () => {
-    const growth: GrowthDto = { weeks: ['2026-10-26', '2026-11-02', '2026-11-09', '2026-11-16'], medals: [], seen: '2026-11-20T00:00:00Z', stories: {}, areas: [
-      { key: 'owner/repo:plugin/storage', level: 'regular', mastery: 50, trend: 'rising', effort: [30, 30, 40, 50], milestones: [] },
-      { key: 'owner/repo:plugin/catalog', level: 'new', mastery: 6, trend: null, effort: [0, 2, 2, 6], milestones: [] }] };
-    // All-time effort 30, 32, 42 and 56, drawn from the lowest to the highest; a stretch with nothing finished stays flat.
-    expect(growthBars(growth)).toEqual([4, 5, 8, 12]);
-    expect(growthBars({ ...growth, areas: [{ ...growth.areas[0], effort: [50, 50, 50, 50] }] })).toEqual([4, 4, 4, 4]);
-    expect(growthBars({ ...growth, weeks: [...growth.weeks, ...growth.weeks, '2026-11-23'], areas: [] })).toHaveLength(8);
-    const html = renderToStaticMarkup(<AssistantDoors lately={null} agenda={null} work={[]} growth={growth} />);
-    expect(html).toContain('data-door="growth"');
-    expect(html).toContain('<span class="assistant-door__bars" aria-hidden="true"><span style="height:4px"></span><span style="height:5px"></span>'
-      + '<span style="height:8px"></span><span style="height:12px"></span></span>Growth</button>');
-    expect(html).not.toContain('data-door="week"');
-    expect(renderToStaticMarkup(<AssistantDoors lately={null} agenda={null} work={[]} growth={null} />)).not.toContain('Growth');
+  it('shows Running only while tasks run, with how many, then Lately with the reviews waiting, then Growth', () => {
+    expect(row()).not.toContain('data-door="running"');
+    const html = row({ running: 2, agenda: agenda([pick('a', 'open', 'review')]) });
+    expect(html.indexOf('data-door="mywork"')).toBeLessThan(html.indexOf('data-door="running"'));
+    expect(html).toContain('Running<span class="assistant-door__count">2</span>');
+    expect(html).toContain('title="This week, then your areas over 14 days; 1 review waits on you"');
+    expect(html).toContain('Growth</button>');
+    expect(html).toContain('role="tablist" aria-label="Assistant panel views"');
+  });
+
+  it('marks the tab the panel shows, and says when the pin fixes it there', () => {
+    const html = row({ shown: 'lately', pinned: true });
+    expect(html).toMatch(/aria-selected="true" class="assistant-door is-on" data-door="lately" title="[^"]* · fixed"/);
+    expect(html.match(/aria-selected="true"/g)).toHaveLength(1);
+    expect(html).toContain('aria-pressed="true" aria-label="Unfix the panel tab"');
+    expect(row()).toContain('aria-pressed="false" aria-label="Fix the panel tab"');
   });
 });
 

@@ -11,10 +11,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { CircleCheck, GitPullRequestArrow } from 'lucide-react';
-import { openAssistant } from '../assistant/model';
-import type { AgendaDto, GrowthDto, LatelyDto } from '../types';
-import { closedRatio } from './today';
+import type { ReactNode } from 'react';
+import { GitPullRequestArrow, Inbox, LoaderCircle, Pin, Sprout } from 'lucide-react';
+import { openAssistant, type AssistantView } from '../assistant/model';
+import { pickPanelTab, togglePanelPin, usePanelTabs, type PanelTab } from '../assistant/panelTabs';
+import type { AgendaDto, LatelyDto } from '../types';
 import { WORK_LANES, type WorkItem } from './work';
 import '../css/lately.css';
 
@@ -33,65 +34,69 @@ export function reviewsWaiting(agenda: AgendaDto | null): number {
   return agenda?.items.filter(item => item.status === 'open' && (item.action === 'review' || item.action === 're_review')).length ?? 0;
 }
 
-const GROWTH_BARS = 8;
+/** The view each panel tab opens in the Assistant. */
+const VIEWS: Record<PanelTab, AssistantView> = { mywork: 'mywork', running: 'running', lately: 'all', growth: 'growth' };
 
-/**
- * The Growth door's bars: all-time effort over every area at the end of each of the last weeks, drawn from the lowest to the highest of
- * them, so finished work shows as a rise and a quiet stretch as a flat line.
- */
-export function growthBars(growth: GrowthDto): number[] {
-  const totals = growth.weeks.map((_, week) => growth.areas.reduce((sum, area) => sum + (area.effort[week] ?? 0), 0)).slice(-GROWTH_BARS);
-  const low = Math.min(...totals);
-  const span = Math.max(1, Math.max(...totals) - low);
-  return totals.map(total => 4 + Math.round(8 * (total - low) / span));
+/** Shows a tab in the Assistant's panel, as the user's pick. */
+export function openPanelTab(tab: PanelTab): void {
+  pickPanelTab(tab);
+  openAssistant({ view: VIEWS[tab] });
 }
 
+const PIN_TIPS = {
+  on: 'Fixed: the panel stays on the tab you pick, even when tasks start or finish. Click to switch back to Auto.',
+  off: 'Auto: the panel switches to Running while tasks run, then back to your tab. Click to fix the panel on the selected tab.',
+};
+
 /**
- * Home's doors into the Assistant: what the user has been doing lately, today's picks, their work and their growth, each as a small picture,
- * some with a count, which opens that view. The week's look-back leads Home itself, so it has no door.
+ * The panel's tabs over Home's composer: My work, Running while tasks run, Lately and Growth, each a pill with a small picture and a count
+ * where one helps. The tab the panel shows is marked; the pin fixes it there.
  */
-export default function AssistantDoors({ lately, agenda, work, growth }: { lately: LatelyDto | null; agenda: AgendaDto | null; work: WorkItem[]; growth: GrowthDto | null }) {
+export function PanelTabRow({ shown, pinned, running, lately, agenda, work, onPick, onPin }: {
+  shown: PanelTab;
+  pinned: boolean;
+  running: number;
+  lately: LatelyDto | null;
+  agenda: AgendaDto | null;
+  work: WorkItem[];
+  onPick: (tab: PanelTab) => void;
+  onPin: () => void;
+}) {
   const reviews = reviewsWaiting(agenda);
-  const picks = (agenda?.items ?? []).filter(item => item.status !== 'fyi');
-  const { closed } = closedRatio(picks);
   const lanes = WORK_LANES.filter(lane => work.some(item => item.lane === lane.id));
+  const door = (tab: PanelTab, tip: string, picture: ReactNode, label: string, count: ReactNode = null) => (
+    <button key={tab} type="button" role="tab" aria-selected={shown === tab} className={`assistant-door${shown === tab ? ' is-on' : ''}`} data-door={tab}
+      title={shown === tab && pinned ? `${tip} · fixed` : tip} onClick={() => onPick(tab)}>
+      {picture}{label}{count}
+    </button>
+  );
   return (
-    <div className="assistant-doors" role="group" aria-label="Assistant views">
-      <button type="button" className="assistant-door" data-door="all" onClick={() => openAssistant({ view: 'all' })}
-        title={reviews > 0 ? `Lately: your areas over 14 days; ${reviews} ${reviews === 1 ? 'review waits' : 'reviews wait'} on you` : 'Lately: your areas over 14 days'}>
-        <span className="assistant-door__strip" aria-hidden="true">
-          {shareStrip(lately).map((segment, index) => <span key={index} style={{ flex: `${segment.flex} 1 0`, background: segment.color }} />)}
-        </span>
-        Lately
-        {reviews > 0 && <span className="assistant-door__count is-reviews"><GitPullRequestArrow size={12} aria-hidden="true" />{reviews}</span>}
+    <div className="assistant-doors">
+      <div className="assistant-doors__tabs" role="tablist" aria-label="Assistant panel views">
+        {lanes.length > 0
+          ? door('mywork', `My work: ${lanes.map(lane => lane.name).join(' · ')}. The panel’s default view.`,
+            <span className="assistant-door__dots" aria-hidden="true">{lanes.map(lane => <span key={lane.id} className={`mw-dot is-${lane.id}`} />)}</span>,
+            'My work', <span className="assistant-door__count">{work.length}</span>)
+          : door('mywork', 'My work: nothing open', <Inbox size={13} className="assistant-door__icon" aria-hidden="true" />, 'My work')}
+        {running > 0 && door('running', 'Running: step-by-step details. The panel switches here while tasks run, then back to your last pick.',
+          <LoaderCircle size={13} className="assistant-door__spin" aria-hidden="true" />, 'Running', <span className="assistant-door__count">{running}</span>)}
+        {door('lately', `This week, then your areas over 14 days${reviews > 0 ? `; ${reviews} ${reviews === 1 ? 'review waits' : 'reviews wait'} on you` : ''}`,
+          <span className="assistant-door__strip" aria-hidden="true">
+            {shareStrip(lately).map((segment, index) => <span key={index} style={{ flex: `${segment.flex} 1 0`, background: segment.color }} />)}
+          </span>,
+          'Lately', reviews > 0 && <span className="assistant-door__count is-reviews"><GitPullRequestArrow size={12} aria-hidden="true" />{reviews}</span>)}
+        {door('growth', 'Growth: every area over time, with medals', <Sprout size={13} className="assistant-door__growth" aria-hidden="true" />, 'Growth')}
+      </div>
+      <button type="button" className="assistant-doors__pin" aria-pressed={pinned} aria-label={pinned ? 'Unfix the panel tab' : 'Fix the panel tab'}
+        title={pinned ? PIN_TIPS.on : PIN_TIPS.off} onClick={onPin}>
+        <Pin size={14} aria-hidden="true" />
       </button>
-      {agenda !== null && (picks.length > 0
-        ? (
-          <button type="button" className="assistant-door" data-door="today" onClick={() => openAssistant({ view: 'today' })}
-            title={`Today's picks: ${picks.length - closed} of ${picks.length} still open. Filled: done · outline: open · dashed: set aside`}>
-            <span className="assistant-door__squares" aria-hidden="true">{picks.map(item => <span key={item.ref} className={`is-${item.status}`} />)}</span>
-            Today<span className="assistant-door__count">{closed}/{picks.length}</span>
-          </button>
-        )
-        : (
-          <button type="button" className="assistant-door" data-door="today" title="Nothing picked today" onClick={() => openAssistant({ view: 'today' })}>
-            <CircleCheck size={13} className="assistant-door__done" aria-hidden="true" />All caught up
-          </button>
-        ))}
-      {work.length > 0 && (
-        <button type="button" className="assistant-door" data-door="mywork" onClick={() => openAssistant({ view: 'mywork' })}
-          title={`${lanes.map(lane => lane.name).join(' · ')} · open in the Assistant`}>
-          <span className="assistant-door__dots" aria-hidden="true">{lanes.map(lane => <span key={lane.id} className={`mw-dot is-${lane.id}`} />)}</span>
-          My work<span className="assistant-door__count">{work.length}</span>
-        </button>
-      )}
-      {growth !== null && (
-        <button type="button" className="assistant-door" data-door="growth" onClick={() => openAssistant({ view: 'growth' })}
-          title="Growth: all-time effort over your areas, one bar per week">
-          <span className="assistant-door__bars" aria-hidden="true">{growthBars(growth).map((height, index) => <span key={index} style={{ height }} />)}</span>
-          Growth
-        </button>
-      )}
     </div>
   );
+}
+
+/** Home's row of the Assistant panel's tabs, on the tabs the dock shares. */
+export default function AssistantDoors({ lately, agenda, work }: { lately: LatelyDto | null; agenda: AgendaDto | null; work: WorkItem[] }) {
+  const { shown, running, tabs } = usePanelTabs();
+  return <PanelTabRow shown={shown} pinned={tabs.pinned} running={running} lately={lately} agenda={agenda} work={work} onPick={openPanelTab} onPin={togglePanelPin} />;
 }

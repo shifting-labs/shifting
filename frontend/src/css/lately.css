@@ -193,16 +193,18 @@
   .lately-thread.is-running > svg { animation: none; }
 }
 
-/* Home's doors: one rounded row of small pictures, each opening its view in the Assistant. */
+/* The Assistant panel's tabs over Home's composer: a rounded row of pills, each with a small picture, and the pin at its end. */
 .assistant-doors {
   display: flex;
-  flex-wrap: wrap;
+  min-width: 0;
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
   border: 1px solid var(--assistant-line);
   border-radius: 10px;
 }
+
+.assistant-doors__tabs { display: flex; min-width: 0; flex: 1; flex-wrap: wrap; align-items: center; gap: 8px; }
 
 .assistant-door {
   display: inline-flex;
@@ -223,6 +225,8 @@
 }
 
 .assistant-door:hover { background: var(--assistant-pill-hover); }
+/* The tab the panel shows. */
+.assistant-door.is-on { border-color: var(--fg-dim); background: var(--surface-elevated); }
 
 .assistant-door__strip {
   display: inline-flex;
@@ -236,26 +240,15 @@
   border-radius: 1.5px;
 }
 
-.assistant-door__squares,
 .assistant-door__dots {
   display: inline-flex;
   align-items: center;
   gap: 3px;
 }
 
-.assistant-door__squares > span {
-  width: 8px;
-  height: 8px;
-  box-sizing: border-box;
-  border-radius: 2px;
-}
-
-.assistant-door__squares > .is-done,
-.assistant-door__squares > .is-seen { background: var(--heatmap-4); }
-.assistant-door__squares > .is-open { border: 1.2px solid var(--fg-muted); }
-.assistant-door__squares > .is-tomorrow,
-.assistant-door__squares > .is-less { border: 1.2px dashed var(--fg-dim); }
-.assistant-door__done { color: var(--fg-success); }
+.assistant-door__icon { color: var(--fg-muted); }
+.assistant-door__spin { color: var(--fg-link); animation: bq-spin 1.6s linear infinite; }
+.assistant-door__growth { color: var(--fg-success); }
 
 .assistant-door__count {
   display: inline-flex;
@@ -267,15 +260,24 @@
 
 .assistant-door__count.is-reviews > svg { color: var(--fg-warning); }
 
-/* The Growth door: one bar per recent week, rising with all-time effort. */
-.assistant-door__bars { display: inline-flex; height: 12px; align-items: flex-end; gap: 2px; }
-.assistant-door__bars > span { width: 3px; border-radius: 1px; background: var(--heatmap-4); }
+/* An icon-only toggle: no border, a tint on hover, filled while the tab is fixed. */
+.assistant-doors__pin {
+  display: inline-flex;
+  height: 24px;
+  box-sizing: border-box;
+  flex: none;
+  align-items: center;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
 
-/* The door to the view the dock shows is marked as the open pill is. */
-:root[data-assistant-view="all"] .assistant-door[data-door="all"],
-:root[data-assistant-view="today"] .assistant-door[data-door="today"],
-:root[data-assistant-view="mywork"] .assistant-door[data-door="mywork"],
-:root[data-assistant-view="growth"] .assistant-door[data-door="growth"] {
-  border-color: var(--fg-dim);
-  background: var(--surface-elevated);
+.assistant-doors__pin:hover:not([aria-pressed="true"]) { background: var(--assistant-pill-hover); color: var(--fg-default); }
+.assistant-doors__pin[aria-pressed="true"] { background: var(--fg-default); color: var(--surface-canvas); }
+
+@media (prefers-reduced-motion: reduce) {
+  .assistant-door__spin { animation: none; }
 }

@@ -133,7 +133,7 @@ function HomePage({
         {week !== null && <WeekRecap week={week} soFar={recap?.week == null} items={today.agenda?.items ?? []} onOpen={openTarget} stories={recap?.stories ?? {}} />}
         {moment.node}
         <UpFront notices={notices} today={today} recap={recap} rate={rate} work={work} onOpenPanel={() => openAssistant({ view: 'all' })} />
-        <AssistantDoors lately={lately} agenda={today.agenda} work={work} growth={growth} />
+        <AssistantDoors lately={lately} agenda={today.agenda} work={work} />
         {assistantChat && <HomeComposer away={askId === null ? undefined : leaveAsk} />}
       </div>
       </AskContext.Provider>

@@ -2403,7 +2403,7 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
       listRunningTasks: async () => [RUNNING, { ...RUNNING, id: 'task-1', kind: 'TASK', status: 'WAITING', pullRequestNumber: null }],
     } as unknown as Bridge;
     flushSync(() => root.render(<main className="home-main" style={{ padding: 28, maxWidth: 760 }}><div className="mw-home">
-      <AssistantDoors lately={lately} agenda={AGENDA} work={items} growth={GROWTH} /><HomeComposer /></div></main>));
+      <AssistantDoors lately={lately} agenda={AGENDA} work={items} /><HomeComposer /></div></main>));
     preview = { dispose };
     await new Promise(resolve => setTimeout(resolve, 600));
   }
