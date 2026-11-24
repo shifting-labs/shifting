@@ -17,6 +17,9 @@ import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.Month;
+import java.time.Year;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeFormatterBuilder;
 /**
@@ -48,6 +51,44 @@ public class InstantToTextConverter
     @Override
     public Instant convertToEntityAttribute(String dbData)
     {
-        return dbData == null ? null : Instant.parse(dbData);
+        return dbData == null ? null : parse(dbData);
+    }
+
+    /**
+     * Reads the fixed-width text {@link #format} writes without {@link Instant#parse}, whose formatter allocates about a kilobyte a value
+     * and a pull request list reads tens of thousands. Any other text goes through {@link Instant#parse}, which also reports bad text.
+     */
+    private static Instant parse(String text)
+    {
+        if (text.length() != 30 || text.charAt(4) != '-' || text.charAt(7) != '-' || text.charAt(10) != 'T' || text.charAt(13) != ':'
+                || text.charAt(16) != ':' || text.charAt(19) != '.' || text.charAt(29) != 'Z') {
+            return Instant.parse(text);
+        }
+        int year = digits(text, 0, 4);
+        int month = digits(text, 5, 7);
+        int day = digits(text, 8, 10);
+        int hour = digits(text, 11, 13);
+        int minute = digits(text, 14, 16);
+        int second = digits(text, 17, 19);
+        int nanos = digits(text, 20, 29);
+        if ((year | day | hour | minute | second | nanos) < 0 || month < 1 || month > 12 || day < 1 || day > Month.of(month).length(Year.isLeap(year))
+                || hour > 23 || minute > 59 || second > 59) {
+            return Instant.parse(text);
+        }
+        return Instant.ofEpochSecond(LocalDate.of(year, month, day).toEpochDay() * 86_400 + hour * 3_600 + minute * 60 + second, nanos);
+    }
+
+    /** The number the digits in {@code [from, to)} spell, or -1 when one is not a digit. */
+    private static int digits(String text, int from, int to)
+    {
+        int value = 0;
+        for (int index = from; index < to; index++) {
+            int digit = text.charAt(index) - '0';
+            if (digit < 0 || digit > 9) {
+                return -1;
+            }
+            value = value * 10 + digit;
+        }
+        return value;
     }
 }

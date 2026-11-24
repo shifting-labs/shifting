@@ -20,9 +20,12 @@ import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.SplittableRandom;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TestInstantToTextConverter
 {
@@ -64,6 +67,26 @@ class TestInstantToTextConverter
                             .containsExactlyElementsOf(ordered.subList(index, ordered.size() - 1));
                 }
             }
+        }
+    }
+
+    @Test
+    void readsWhatItWritesAndAnyOtherIsoInstant()
+    {
+        InstantToTextConverter converter = new InstantToTextConverter();
+        SplittableRandom random = new SplittableRandom(7);
+        for (int index = 0; index < 10_000; index++) {
+            Instant instant = Instant.ofEpochSecond(random.nextLong(Instant.parse("0000-01-01T00:00:00Z").getEpochSecond(), Instant.parse("9999-12-31T23:59:59Z").getEpochSecond()),
+                    random.nextInt(1_000_000_000));
+            assertThat(converter.convertToEntityAttribute(converter.convertToDatabaseColumn(instant))).isEqualTo(instant);
+        }
+        for (String text : ImmutableList.of("2024-02-29T23:59:59.999999999Z", "1969-12-31T23:59:59.000000001Z", "2026-11-16T15:09:14Z", "2026-11-16T15:09:14.5Z",
+                "+10000-01-01T00:00:00.000000000Z", "2016-12-31T23:59:60.000000000Z", "2026-11-16T24:00:00.000000000Z")) {
+            assertThat(converter.convertToEntityAttribute(text)).as(text).isEqualTo(Instant.parse(text));
+        }
+        for (String text : ImmutableList.of("2026-02-29T00:00:00.000000000Z", "2026-13-01T00:00:00.000000000Z", "2026-11-16T15:60:00.000000000Z",
+                "2026-11-16T15:09:1x.000000000Z")) {
+            assertThatThrownBy(() -> converter.convertToEntityAttribute(text)).as(text).isInstanceOf(DateTimeParseException.class);
         }
     }
 
