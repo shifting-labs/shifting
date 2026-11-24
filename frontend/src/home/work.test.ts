@@ -20,6 +20,7 @@ import { laneLabel } from '../settings/model';
 import type { JiraTaskSource } from '../jira/contracts';
 import type { AppNotice } from '../notices/contracts';
 import type { AuthoredIssueDto, PullRequestDto } from '../types';
+import type { GoalItemDto, WorkItemDto } from '../workitems/contracts';
 import { QUESTION_TOOL, issueAttentionItem, pullRequestItem, type AttentionItem } from './attention';
 import { decisionMarks, isOwnWork, myWorkItems, workPrStatus } from './work';
 
@@ -159,6 +160,24 @@ describe('My work', () => {
     ]);
   });
 
+  it('joins local work started from an issue or a ticket to that row, with its task and pull request, instead of listing it twice', () => {
+    const assigned = { ...issueAttentionItem(issue(11), 'owner/repository', 'ws1'), kind: 'assigned' as const };
+    const ticket = jiraAttentionItem(jiraIssue);
+    const task = { ...previewTask('ws1', 'task-1'), title: 'Fix the issue' };
+    const other = { ...previewTask('ws1', 'task-2'), title: 'Fix the ticket', pullRequest: { number: 7, title: 'Change 7', state: 'open', draft: false } };
+    const items = myWorkItems({ candidates: [assigned, ticket], tasks: [{ task, workspace }, { task: other, workspace }], activity: {}, viewerLogin: 'me', work: [
+      localWork('note-issue', 'Issue 11', [link('ISSUE', 'owner/repository#11'), link('TASK', 'task-1')]),
+      localWork('note-ticket', 'The ticket', [link('JIRA', `connection:${jiraIssue.cloudId}:${jiraIssue.id}`), link('TASK', 'task-2'),
+        link('PULL_REQUEST', 'owner/repository#7')]),
+      localWork('note-alone', 'Write the release notes', []),
+    ] });
+    expect(items.map(item => [item.source, item.title, item.note?.id ?? null, item.task?.id ?? null, item.prs.map(each => each.number)]).sort()).toEqual([
+      ['issue', 'Issue 11', 'note-issue', 'task-1', []],
+      ['jira', ticket.title, 'note-ticket', 'task-2', [7]],
+      ['local', 'Write the release notes', null, null, []],
+    ]);
+  });
+
   it('lists ended work only for All my work, with how it ended and who worked on it', () => {
     const done = { ...previewTask('ws1', 'task-1'), state: 'COMPLETED', updatedAt: '2026-08-15T00:01:00Z' };
     const input: Parameters<typeof myWorkItems>[0] = { candidates: [mine(9, { state: 'merged', updatedAt: '2026-08-15T00:02:00Z' })], tasks: [{ task: done, workspace }],
@@ -178,6 +197,15 @@ describe('My work', () => {
     expect(myWorkItems({ ...input, ended: true }).map(item => [item.title, item.ended]).sort()).toEqual([['Backport a fix', 'Merged'], ['Draft a fix', null]]);
   });
 });
+
+function link(kind: GoalItemDto['kind'], key: string): GoalItemDto {
+  return { kind, key, label: key, title: key, state: 'WORKING', status: 'Open', blocked: false, url: null, activity: null, addedAt: '2026-08-15T00:00:00Z' };
+}
+
+function localWork(id: string, title: string, links: GoalItemDto[]): WorkItemDto {
+  return { id, workspaceId: 'ws1', isEpic: false, contextLinks: [], title, kind: 'DEVELOP', acceptanceCriteria: '', completionRule: 'MERGED_DELIVERY', state: 'WORKING',
+    revision: 0, priority: 'NORMAL', blockedBy: [], links, history: [], createdAt: '2026-08-15T00:00:00Z', updatedAt: '2026-08-15T00:00:00Z' };
+}
 
 function feedback(event = 'commented', actor: string | null = 'ana'): NonNullable<PullRequestDto['latestActivity']> {
   return { event, actor, timestamp: '2026-08-15T00:01:00Z', state: event === 'reviewed' ? 'COMMENTED' : null, label: null, requestedReviewer: null };

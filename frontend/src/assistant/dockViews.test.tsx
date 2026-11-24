@@ -16,7 +16,7 @@ import { describe, expect, it } from 'vitest';
 import type { RunningTask } from '../agents/runningTaskModel';
 import type { WorkItem } from '../home/work';
 import type { AgentTaskDto } from '../types';
-import { DockPills, DockRunningCard, MyWorkList, stepOf, workRow } from './DockViews';
+import { DockPills, DockRunningCard, LANE_ROWS, MyWorkList, stepOf, workRow } from './DockViews';
 
 const target = { workspaceId: 'w', repo: 'owner/repo', number: 52, id: null, connectionId: null, cloudId: null };
 const work = (overrides: Partial<WorkItem>): WorkItem => ({
@@ -40,6 +40,21 @@ describe('My work in the dock', () => {
     expect(row).toMatchObject({ type: 'issue', spinning: true, title: 'Views read stale cache entries', label: '#52', event: 'agent task at work · reading code', today: false });
     expect(row.links).toEqual([]);
     expect(workRow(work({ source: 'jira', label: 'DATA-342', repos: [], target: { ...target, kind: 'JIRA', number: null } }), new Set())).toMatchObject({ label: 'DATA-342', repo: 'Jira' });
+  });
+
+  it('links the local work started from the issue as its note, with no title when it repeats the row’s', () => {
+    const note = { id: 'note-1', workspaceId: 'w1', title: 'Views read stale cache entries' };
+    expect(workRow(work({ note }), new Set()).links.map(link => [link.kind, link.key, link.title, link.target.kind])).toEqual([['local', 'Note', '', 'WORK']]);
+    expect(workRow(work({ note: { ...note, title: 'Cache notes' } }), new Set()).links[0].title).toBe('Cache notes');
+  });
+
+  it('shows a lane’s first four rows and the rest behind Show more', () => {
+    const many = Array.from({ length: LANE_ROWS + 2 }, (_, index) => work({ key: `w${index}`, title: `Work ${index}` }));
+    const html = renderToStaticMarkup(<MyWorkList items={many} today={new Set()} onOpen={() => {}} />);
+    expect(html.match(/role="listitem"/g)).toHaveLength(LANE_ROWS);
+    expect(html).toContain('<span>Needs you</span><span class="dock-work__count">6</span>');
+    expect(html).toContain('aria-expanded="false">Show 2 more</button>');
+    expect(renderToStaticMarkup(<MyWorkList items={many.slice(0, LANE_ROWS)} today={new Set()} onOpen={() => {}} />)).not.toContain('Show');
   });
 
   it('lists the lanes that hold work, what needs the user first, each with its count', () => {

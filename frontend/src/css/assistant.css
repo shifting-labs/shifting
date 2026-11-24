@@ -2483,6 +2483,20 @@
 .dock-work__link-title { min-width: 0; overflow: hidden; color: var(--fg-muted); text-overflow: ellipsis; white-space: nowrap; }
 .dock-work__age { padding-top: 2px; color: var(--fg-dim); font-size: 12px; font-variant-numeric: tabular-nums; }
 
+/* The rest of a long lane, a click away: a quiet text button under its rows. */
+.dock-work__more {
+  align-self: flex-start;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.dock-work__more:hover { color: var(--fg-default); }
+
 .dock-run {
   display: flex;
   min-width: 0;

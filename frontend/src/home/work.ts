@@ -84,6 +84,8 @@ export type WorkItem = {
   agents: string[];
   /** An issue the viewer opened and nobody assigned to them: it waits on others. */
   authored?: true;
+  /** The local work item started from this issue or ticket: it joins this row, with its tasks and pull requests, rather than listing twice. */
+  note?: { id: string; workspaceId: string; title: string };
 };
 
 function target(kind: AgendaTargetDto['kind'], fields: Partial<AgendaTargetDto>): AgendaTargetDto {
@@ -172,6 +174,7 @@ function workItem(
   rows: ReadonlyMap<string, PullRequestDto>,
   activity: Record<string, AgentTaskActivityDto>,
   decisions: ReadonlyMap<string, string>,
+  note: WorkItemDto | null = null,
 ): WorkItem {
   const prs = new Map(named.map(pr => [prKey(pr.repo, pr.number), pr]));
   for (const { task, workspace } of tasks) {
@@ -192,7 +195,9 @@ function workItem(
   const lane = workLane(list);
   return {
     ...base,
-    updatedAt: [...tasks.map(({ task: linked }) => linked.updatedAt), ...list.flatMap(pr => pr.row === null ? [] : [pr.row.updatedAt])].reduce(later, base.updatedAt),
+    ...(note === null ? {} : { note: { id: note.id, workspaceId: note.workspaceId, title: note.title } }),
+    updatedAt: [...tasks.map(({ task: linked }) => linked.updatedAt), ...list.flatMap(pr => pr.row === null ? [] : [pr.row.updatedAt]),
+      ...note === null ? [] : [note.updatedAt]].reduce(later, base.updatedAt),
     task,
     running: task === null || chosen?.state.spinning !== true ? null : {
       laneId: task.laneId, agent: laneLabel(task.laneId), since: task.mutationClaim?.acquiredAt ?? task.updatedAt,
@@ -208,6 +213,23 @@ function workItem(
       .filter((repo): repo is string => repo !== null))],
     agents: [...new Set(tasks.map(({ task: linked }) => laneLabel(linked.laneId)))],
   };
+}
+
+/** The tasks a local work item names. */
+const workTasks = (entry: WorkItemDto): ReadonlySet<string> => new Set(entry.links.filter(link => link.kind === 'TASK').map(link => link.key));
+
+/** The pull requests a local work item names, in full where the attention rows hold them. */
+function workPrs(entry: WorkItemDto, rows: ReadonlyMap<string, PullRequestDto>): WorkPr[] {
+  return entry.links.flatMap((link): WorkPr[] => {
+    if (link.kind !== 'PULL_REQUEST') return [];
+    const row = rows.get(link.key.toLowerCase());
+    if (row !== undefined) {
+      return [{ repo: row.repo, number: row.number, title: row.title, state: prState(row), row, workspaceId: row.workspaceId ?? entry.workspaceId, accountId: row.accountId ?? null }];
+    }
+    const split = link.key.lastIndexOf('#');
+    return [{ repo: link.key.slice(0, split), number: Number(link.key.slice(split + 1)), title: link.title, row: null,
+      state: link.state === 'MERGED' ? 'merged' : link.state === 'ENDED' ? 'closed' : 'open', workspaceId: entry.workspaceId, accountId: null }];
+  });
 }
 
 /**
@@ -253,26 +275,50 @@ export function myWorkItems({ candidates, tasks, activity, work, viewerLogin, au
     return linked;
   };
   const items: WorkItem[] = [];
+  const local = work.filter(entry => !entry.isEpic && entry.state !== 'PLANNED' && (ended || entry.state === 'WORKING'));
+  // Local work started from an issue or a ticket is that issue's or ticket's work: it joins that row, with its tasks and pull requests,
+  // instead of listing a second time under the same title.
+  const started = new Map<string, WorkItemDto>();
+  for (const entry of local) {
+    for (const link of entry.links) {
+      if (link.kind === 'ISSUE') started.set(`issue:${link.key.toLowerCase()}`, entry);
+      else if (link.kind === 'JIRA') started.set(`jira:${link.key.split(':').slice(1).join(':')}`.toLowerCase(), entry);
+    }
+  }
+  const joined = new Set<string>();
+  const join = (key: string): WorkItemDto | null => {
+    const entry = started.get(key.toLowerCase());
+    if (entry === undefined || joined.has(entry.id)) return null;
+    joined.add(entry.id);
+    return entry;
+  };
+  const noteTasks = (note: WorkItemDto | null): ReadonlySet<string> => note === null ? new Set() : workTasks(note);
 
   for (const item of candidates) {
     const jira = item.jira;
     if (jira === undefined || !ended && jira.status.category === 'done') continue;
-    const linked = claim(live.filter(({ task }) => task.id === jira.task?.id || task.jiraSource?.cloudId === jira.cloudId && task.jiraSource.issueId === jira.id));
+    const note = join(`jira:${jira.cloudId}:${jira.id}`);
+    const named = noteTasks(note);
+    const linked = claim(live.filter(({ task }) => task.id === jira.task?.id || task.jiraSource?.cloudId === jira.cloudId && task.jiraSource.issueId === jira.id
+      || named.has(task.id)));
     items.push(workItem({
       key: item.key, source: 'jira', label: jira.key, title: item.title, updatedAt: item.updatedAt,
       ended: jira.status.category === 'done' ? jira.status.name : null,
       target: target('JIRA', { id: jira.id, connectionId: jira.connectionId, cloudId: jira.cloudId }),
-    }, linked, [], rows, activity, decisions));
+    }, linked, note === null ? [] : workPrs(note, rows), rows, activity, decisions, note));
   }
 
   for (const item of candidates) {
     if (item.type !== 'issue' || item.jira !== undefined || item.kind !== 'assigned' || !ended && item.issueState === 'closed') continue;
-    const linked = claim(live.filter(({ task, workspace }) => task.issueSource?.number === item.number && workspace.repository.toLowerCase() === item.repo.toLowerCase()));
+    const note = join(`issue:${item.repo}#${item.number}`);
+    const named = noteTasks(note);
+    const linked = claim(live.filter(({ task, workspace }) => task.issueSource?.number === item.number && workspace.repository.toLowerCase() === item.repo.toLowerCase()
+      || named.has(task.id)));
     items.push(workItem({
       key: item.key, source: 'issue', label: `${repoName(item.repo)}#${item.number}`, title: item.title, updatedAt: item.updatedAt,
       ended: item.issueState === 'closed' ? 'Closed' : null,
       target: target('ISSUE', { workspaceId: item.workspaceId, repo: item.repo, number: item.number }),
-    }, linked, [], rows, activity, decisions));
+    }, linked, note === null ? [] : workPrs(note, rows), rows, activity, decisions, note));
   }
 
   // An issue assigned to the viewer is their work and is already listed; one they only opened waits on others.
@@ -281,29 +327,22 @@ export function myWorkItems({ candidates, tasks, activity, work, viewerLogin, au
     const key = `${issue.repo}#${issue.number}`;
     if (listedIssues.has(key.toLowerCase())) continue;
     const workspaceId = candidates.find(item => item.type === 'issue' && `${item.repo}#${item.number}`.toLowerCase() === key.toLowerCase())?.workspaceId ?? null;
+    const note = join(`issue:${key}`);
+    const named = noteTasks(note);
     const linked = claim(live.filter(({ task, workspace }) => task.issueSource?.number === issue.number
-      && workspace.repository.toLowerCase() === issue.repo.toLowerCase()));
+      && workspace.repository.toLowerCase() === issue.repo.toLowerCase() || named.has(task.id)));
     const card = workItem({
       key, source: 'issue', label: `${repoName(issue.repo)}#${issue.number}`, title: issue.title, updatedAt: issue.updatedAt, ended: null,
       target: target('ISSUE', { workspaceId, repo: issue.repo, number: issue.number }),
-    }, linked, [], rows, activity, decisions);
+    }, linked, note === null ? [] : workPrs(note, rows), rows, activity, decisions, note);
     items.push({ ...card, lane: card.lane === 'progress' ? 'review' : card.lane, authored: true });
   }
 
-  for (const entry of work) {
-    if (entry.isEpic || entry.state === 'PLANNED' || !ended && entry.state !== 'WORKING') continue;
-    const taskIds = new Set(entry.links.filter(link => link.kind === 'TASK').map(link => link.key));
+  for (const entry of local) {
+    if (joined.has(entry.id)) continue;
+    const taskIds = workTasks(entry);
     const linked = claim(live.filter(({ task }) => taskIds.has(task.id)));
-    const named = entry.links.flatMap((link): WorkPr[] => {
-      if (link.kind !== 'PULL_REQUEST') return [];
-      const row = rows.get(link.key.toLowerCase());
-      if (row !== undefined) {
-        return [{ repo: row.repo, number: row.number, title: row.title, state: prState(row), row, workspaceId: row.workspaceId ?? entry.workspaceId, accountId: row.accountId ?? null }];
-      }
-      const split = link.key.lastIndexOf('#');
-      return [{ repo: link.key.slice(0, split), number: Number(link.key.slice(split + 1)), title: link.title, row: null,
-        state: link.state === 'MERGED' ? 'merged' : link.state === 'ENDED' ? 'closed' : 'open', workspaceId: entry.workspaceId, accountId: null }];
-    });
+    const named = workPrs(entry, rows);
     items.push(workItem({
       key: `work:${entry.id}`, source: 'local', label: '', title: entry.title, updatedAt: entry.updatedAt,
       ended: entry.state === 'DONE' ? 'Done' : entry.state === 'DROPPED' ? 'Dropped' : null,

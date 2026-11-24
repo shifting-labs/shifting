@@ -97,6 +97,10 @@ export function workRow(item: WorkItem, today: ReadonlySet<string>): WorkRow {
     : { kind: item.source === 'local' ? 'local' : item.source, key: item.source === 'local' ? 'Note' : item.label, title: item.title, target: item.target };
   const task: RefItem | null = item.task === null ? null
     : { kind: 'task', key: 'Task', title: item.task.title, target: { ...none, kind: 'TASK', id: item.task.id, workspaceId: item.task.workspaceId } };
+  const title = pr?.title ?? item.title;
+  // The local work started from this issue or ticket; its title says nothing new when it repeats the row's.
+  const note: RefItem | null = item.note === undefined ? null : { kind: 'local', key: 'Note', title: item.note.title === title ? '' : item.note.title,
+    target: { ...none, kind: 'WORK', id: item.note.id, workspaceId: item.note.workspaceId } };
   const event = item.next ?? (item.running !== null ? `agent task at work · ${item.running.text}` : null) ?? (pr === null ? null : workPrStatus(pr).text)
     ?? item.decision ?? 'updated';
   const issueKey = item.target.number === null ? item.label : `#${item.target.number}`;
@@ -104,26 +108,32 @@ export function workRow(item: WorkItem, today: ReadonlySet<string>): WorkRow {
     key: item.key,
     type: pr !== null ? (pr.state === 'draft' ? 'draft' : 'pr') : item.source === 'pr' ? 'pr' : item.source,
     spinning: item.running !== null,
-    title: pr?.title ?? item.title,
+    title,
     label: pr !== null ? `#${pr.number}` : item.source === 'jira' ? item.label : item.source === 'local' ? '' : issueKey,
     repo: pr?.repo ?? item.repos[0] ?? WORK_SOURCES[item.source].label,
     event,
     age: relativeTime(item.updatedAt, { suffix: false }),
     today: item.keys.some(key => today.has(key)),
-    links: [own, task].filter((each): each is RefItem => each !== null),
+    links: [own, note, task].filter((each): each is RefItem => each !== null),
     target: pr === null ? item.target : { ...none, kind: 'PULL', repo: pr.repo, number: pr.number, workspaceId: pr.workspaceId, accountId: pr.accountId ?? undefined },
   };
 }
 
 /** The design's order: what needs the user first. */
 const LANE_ORDER: WorkLane[] = ['needs', 'progress', 'review', 'ready'];
+/** How many rows a lane shows before Show more. */
+export const LANE_ROWS = 4;
 
 function TypeIcon({ icon: Icon, size, className }: { icon: LucideIcon | 'jira'; size: number; className?: string }) {
   return Icon === 'jira' ? <SourceIcon source="jira" size={size} /> : <Icon size={size} className={className} aria-hidden="true" />;
 }
 
-/** My work in the dock: each lane that holds work, its dot, name and count, over its rows. A row opens its item; a link opens that one. */
+/**
+ * My work in the dock: each lane that holds work, its dot, name and count, over its first rows and Show more for the rest. A row opens its
+ * item; a link opens that one.
+ */
 export function MyWorkList({ items, today, onOpen }: { items: WorkItem[]; today: ReadonlySet<string>; onOpen: (target: AgendaTargetDto) => void }) {
+  const [opened, setOpened] = useState<ReadonlySet<WorkLane>>(new Set());
   const lanes = LANE_ORDER.flatMap(id => {
     const rows = items.filter(item => item.lane === id).map(item => workRow(item, today));
     return rows.length === 0 ? [] : [{ id, name: WORK_LANES.find(lane => lane.id === id)?.name ?? id, rows }];
@@ -135,7 +145,7 @@ export function MyWorkList({ items, today, onOpen }: { items: WorkItem[]; today:
         <div key={lane.id} className="dock-work__lane">
           <div className="dock-work__head"><span className={`mw-dot is-${lane.id}`} aria-hidden="true" /><span>{lane.name}</span><span className="dock-work__count">{lane.rows.length}</span></div>
           <div role="list" aria-label={lane.name} className="dock-work__rows">
-            {lane.rows.map(row => {
+            {(opened.has(lane.id) ? lane.rows : lane.rows.slice(0, LANE_ROWS)).map(row => {
               const type = TYPES[row.type];
               return (
                 <div key={row.key} role="listitem" className="dock-work__row" title={`${row.title} · ${row.repo}${row.label === '' ? '' : ` ${row.label}`} · ${row.event}`}
@@ -167,6 +177,15 @@ export function MyWorkList({ items, today, onOpen }: { items: WorkItem[]; today:
               );
             })}
           </div>
+          {lane.rows.length > LANE_ROWS && (
+            <button type="button" className="dock-work__more" aria-expanded={opened.has(lane.id)} onClick={() => setOpened(current => {
+              const next = new Set(current);
+              if (!next.delete(lane.id)) next.add(lane.id);
+              return next;
+            })}>
+              {opened.has(lane.id) ? 'Show less' : `Show ${lane.rows.length - LANE_ROWS} more`}
+            </button>
+          )}
         </div>
       ))}
     </div>
