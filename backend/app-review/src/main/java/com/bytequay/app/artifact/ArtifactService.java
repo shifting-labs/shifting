@@ -29,21 +29,16 @@ import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentSessionRef;
-import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
-import com.bytequay.app.agent.runtime.AgentProperties;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.agent.runtime.StoppableTurn;
 import com.bytequay.app.agent.runtime.WorkflowAgentTasks;
-import com.bytequay.app.context.ContextBaseline;
-import com.bytequay.app.context.ContextBuildService;
-import com.bytequay.app.git.command.GitCommandRunner;
+import com.bytequay.app.artifact.ArtifactCheckouts.Checkout;
 import com.bytequay.app.service.settings.AgentModelSetting;
 import com.bytequay.app.service.settings.AgentModelType;
 import com.bytequay.app.service.settings.ModelSettingsService;
 import com.bytequay.app.workspace.WorkspaceDataOwner;
-import com.bytequay.app.workspace.WorkspaceRepositoryService;
 import com.bytequay.core.discussion.DiscussionSession;
 import com.bytequay.core.domain.Artifact;
 import com.bytequay.core.domain.ArtifactOffer;
@@ -58,8 +53,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Maps;
-import com.google.common.io.MoreFiles;
-import com.google.common.io.RecursiveDeleteOption;
 import io.github.shiftinglabs.codej.AgentEvent;
 import io.github.shiftinglabs.codej.Question;
 import io.github.shiftinglabs.codej.SessionOptions;
@@ -73,8 +66,6 @@ import org.springframework.stereotype.Service;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -166,30 +157,23 @@ public class ArtifactService
     private final ArtifactStore store;
     private final ModelSettingsService models;
     private final LaneAgents agents;
-    private final WorkspaceRepositoryService repositories;
-    private final ContextBuildService builds;
-    private final GitCommandRunner git;
+    private final ArtifactCheckouts checkouts;
     private final ObjectMapper mapper;
     private final Clock clock;
-    private final Path checkouts;
     private final ExecutorService executor;
     // ponytail: one turn per workspace, held in memory; startup records any turn a restart cut short as failed.
     private final Map<String, Run> running = new ConcurrentHashMap<>();
 
-    ArtifactService(ArtifactStore store, ModelSettingsService models, LaneAgents agents, WorkspaceRepositoryService repositories,
-            ContextBuildService builds, GitCommandRunner git, AgentProperties properties, ObjectMapper mapper, Clock clock, @Qualifier(IO_EXECUTOR) ExecutorService executor)
+    ArtifactService(ArtifactStore store, ModelSettingsService models, LaneAgents agents, ArtifactCheckouts checkouts, ObjectMapper mapper, Clock clock,
+            @Qualifier(IO_EXECUTOR) ExecutorService executor)
     {
         this.store = requireNonNull(store, "store is null");
         this.models = requireNonNull(models, "models is null");
         this.agents = requireNonNull(agents, "agents is null");
-        this.repositories = requireNonNull(repositories, "repositories is null");
-        this.builds = requireNonNull(builds, "builds is null");
-        this.git = requireNonNull(git, "git is null");
+        this.checkouts = requireNonNull(checkouts, "checkouts is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
         this.executor = requireNonNull(executor, "executor is null");
-        // Beside each run's own directory, where the drivers treat it as no task's checkout.
-        this.checkouts = properties.runtimeRoot().toAbsolutePath().normalize().resolve("artifacts");
     }
 
     public List<ArtifactRow> list(String workspaceId)
@@ -344,7 +328,7 @@ public class ArtifactService
     {
         Optional.ofNullable(running.remove(workspaceId)).ifPresent(Run::stop);
         store.deleteWorkspace(workspaceId);
-        deleteCheckout(workspaceId);
+        checkouts.delete(workspaceId);
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -428,7 +412,7 @@ public class ArtifactService
             agents.checkWorkspaceAccess(lane, Optional.of(artifact.workspaceId()));
             WorkflowAgentTasks.requireReady(agents, lane);
             models.validateSelection(lane.value(), model.model(), model.effort(), Optional.empty());
-            Checkout checkout = checkout(artifact.workspaceId());
+            Checkout checkout = checkouts.checkout(artifact.workspaceId());
             // A conversation belongs to its agent; on another one it goes on in a fresh session.
             Optional<ArtifactSession> session = artifact.session().filter(value -> value.laneId().equals(lane.value()));
             Optional<LaneAgents.Answer> resumed = session.flatMap(value -> resume(run, artifact, model, checkout, value, prompt(checkout, message, Optional.empty())));
@@ -738,66 +722,6 @@ public class ArtifactService
         StringBuilder prompt = new StringBuilder("The checkout is ").append(checkout.branch()).append(" at commit ").append(checkout.commit()).append(".\n\n");
         seed.ifPresent(text -> prompt.append(text).append('\n'));
         return prompt.append("The user's message:\n").append(message).toString();
-    }
-
-    record Checkout(Path folder, String branch, String commit) {}
-
-    /**
-     * The workspace's artifact checkout at the default branch's head: a shared clone of the workspace's repository, which borrows its
-     * objects and, unlike a worktree, is not registered with it. Its path never changes, because Claude finds a saved conversation by its
-     * working directory.
-     */
-    private Checkout checkout(String workspaceId)
-    {
-        Path repository = repositories.requireReadyRepository(workspaceId).repository();
-        ContextBaseline baseline = builds.baseline(workspaceId)
-                .orElseThrow(() -> new AgentUnavailableException("The repository's default branch is not readable yet"));
-        Path folder = checkouts.resolve(workspaceId);
-        try {
-            return moved(repository, folder, baseline);
-        }
-        catch (AgentUnavailableException failure) {
-            // A clone left half-made, or one whose borrowed objects the repository has since pruned, is made again once.
-            log.info("Making the artifact checkout of workspace {} again: {}", workspaceId, failure.getMessage());
-            deleteCheckout(workspaceId);
-            return moved(repository, folder, baseline);
-        }
-    }
-
-    private Checkout moved(Path repository, Path folder, ContextBaseline baseline)
-    {
-        try {
-            if (Files.notExists(folder.resolve(".git"))) {
-                Files.createDirectories(checkouts);
-                git(checkouts, "clone", "--shared", "--no-checkout", "--quiet", repository.toString(), folder.toString());
-            }
-        }
-        catch (IOException failure) {
-            throw new AgentUnavailableException("Could not prepare the artifact checkout", failure);
-        }
-        git(folder, "checkout", "--detach", "--force", "--quiet", baseline.sha());
-        return new Checkout(folder, baseline.branch(), baseline.sha());
-    }
-
-    private void git(Path directory, String... arguments)
-    {
-        GitCommandRunner.Result result = git.run(directory, arguments);
-        if (!result.successful()) {
-            throw new AgentUnavailableException("Could not prepare the artifact checkout: " + ellipsize(result.output().strip(), REASON));
-        }
-    }
-
-    private void deleteCheckout(String workspaceId)
-    {
-        Path folder = checkouts.resolve(workspaceId);
-        try {
-            if (Files.exists(folder)) {
-                MoreFiles.deleteRecursively(folder, RecursiveDeleteOption.ALLOW_INSECURE);
-            }
-        }
-        catch (IOException failure) {
-            log.warn("Could not remove the artifact checkout of workspace {}", workspaceId, failure);
-        }
     }
 
     /** One turn being answered. Stop cancels it, or cancels it as soon as it starts. */
