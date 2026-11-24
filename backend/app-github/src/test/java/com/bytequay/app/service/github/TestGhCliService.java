@@ -56,22 +56,10 @@ class TestGhCliService
                 .thenReturn(new GitCommandRunner.Result(0, "gho_secret\n", false));
         GhCliService service = new GhCliService(runner);
 
-        assertThat(service.currentToken("/fake/gh")).hasValue("gho_secret");
-        assertThat(service.currentToken("/fake/gh")).hasValue("gho_secret");
+        assertThat(service.readToken("/fake/gh")).isEqualTo("gho_secret");
+        assertThat(service.readToken("/fake/gh")).isEqualTo("gho_secret");
 
         verify(runner, times(1)).runCommand(any(), any(), any(), eq(8192));
-    }
-
-    @Test
-    void aLoggedOutGhYieldsNoLiveTokenRatherThanThrowing()
-            throws Exception
-    {
-        GitCommandRunner runner = mock(GitCommandRunner.class);
-        when(runner.runCommand(any(), any(), any(), eq(8192)))
-                .thenReturn(new GitCommandRunner.Result(1, "gh auth login", false));
-        GhCliService service = new GhCliService(runner);
-
-        assertThat(service.currentToken("/fake/gh")).isEmpty();
     }
 
     @Test

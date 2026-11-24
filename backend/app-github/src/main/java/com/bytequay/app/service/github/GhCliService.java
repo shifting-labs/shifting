@@ -92,7 +92,7 @@ public class GhCliService
     public String readToken(HostingServer server)
     {
         checkArgument(server.equals(HostingServer.GITHUB_COM), "The GitHub CLI signs in to github.com only");
-        return currentToken().orElseGet(this::readToken);
+        return readToken();
     }
 
     /** Absolute path to the {@code gh} binary, or empty when it isn't installed. */
@@ -113,45 +113,19 @@ public class GhCliService
                         + "(/opt/homebrew/bin, /usr/local/bin, or PATH).")));
     }
 
-    /** Binary-path seam so the read is testable without a real gh on disk. */
-    String readToken(String gh)
-    {
-        String token = run(ImmutableList.of(gh, "auth", "token"));
-        cached.set(new CachedToken(token, Instant.now()));
-        return token;
-    }
-
     /**
-     * gh's current token, or empty when gh is missing / logged out. Unlike
-     * {@link #readToken()} this never throws — it backs the resolution
-     * fallback, where a dead gh should degrade to the stored copy rather
-     * than fail the request.
-     *
-     * <p>Cached for {@link #TOKEN_TTL} so a dashboard refresh (dozens of API
-     * calls) doesn't spawn a keychain-reading subprocess per call.
+     * Binary-path seam so the read is testable without a real gh on disk. A read is cached for {@link #TOKEN_TTL}, so a dashboard
+     * refresh of dozens of API calls doesn't start a keychain-reading process for each; a failed read is not cached.
      */
-    public Optional<String> currentToken()
-    {
-        return findBinary().flatMap(this::currentToken);
-    }
-
-    /** Binary-path seam, as {@link #readToken(String)}. */
-    Optional<String> currentToken(String gh)
+    String readToken(String gh)
     {
         CachedToken hit = cached.get();
         if (hit != null && Duration.between(hit.readAt(), Instant.now()).compareTo(TOKEN_TTL) < 0) {
-            return Optional.of(hit.token());
+            return hit.token();
         }
-        try {
-            String token = run(ImmutableList.of(gh, "auth", "token"));
-            cached.set(new CachedToken(token, Instant.now()));
-            return Optional.of(token);
-        }
-        catch (ResponseStatusException e) {
-            // Logged out, or the keychain is locked. run() already logged the
-            // detail; the caller falls back to whatever is stored.
-            return Optional.empty();
-        }
+        String token = run(ImmutableList.of(gh, "auth", "token"));
+        cached.set(new CachedToken(token, Instant.now()));
+        return token;
     }
 
     /** Runs one gh subcommand and returns its trimmed stdout. */
