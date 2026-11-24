@@ -122,10 +122,8 @@ public final class ManagedWorktreeService
                     throw conflict("The generated task branch already exists");
                 }
 
-                Result created = git.run(repository, ImmutableList.of("worktree", "add", "--quiet", "-b", branch, requestedPath.toString(), command.startCommit()));
-                if (!created.successful()) {
-                    throw new AgentStorageException("Cannot create task worktree: " + diagnostic(created));
-                }
+                List<String> add = ImmutableList.of("worktree", "add", "--quiet", "-b", branch, requestedPath.toString(), command.startCommit());
+                requireOutput(git.run(repository, add), "create task worktree");
 
                 try {
                     TaskWorktree worktree = recordedWorktree(command, requestedPath.toRealPath(), branch);
@@ -286,10 +284,7 @@ public final class ManagedWorktreeService
                 throw conflict("Task worktree has an open Git operation");
             }
 
-            Result removed = git.run(repository, ImmutableList.of("worktree", "remove", worktree.canonicalWorktree().toString()));
-            if (!removed.successful()) {
-                throw new AgentStorageException("Cannot remove task worktree: " + diagnostic(removed));
-            }
+            requireOutput(git.run(repository, ImmutableList.of("worktree", "remove", worktree.canonicalWorktree().toString())), "remove task worktree");
             if (registeredWorktreePaths(repository).contains(worktree.canonicalWorktree())
                     || !Files.notExists(worktree.canonicalWorktree(), LinkOption.NOFOLLOW_LINKS)) {
                 throw new AgentStorageException("Git did not fully remove the task worktree");
@@ -313,16 +308,10 @@ public final class ManagedWorktreeService
             if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
                 // Deleting the task is deleting its work, so dirty files are no refusal; ownership still is.
                 verifyOwnedWorktree(workspace, repository, worktree);
-                Result removed = git.run(repository, ImmutableList.of("worktree", "remove", "--force", path.toString()));
-                if (!removed.successful()) {
-                    throw new AgentStorageException("Cannot remove task worktree: " + diagnostic(removed));
-                }
+                requireOutput(git.run(repository, ImmutableList.of("worktree", "remove", "--force", path.toString())), "remove task worktree");
             }
             if (registeredWorktreePaths(repository).contains(path)) {
-                Result pruned = git.run(repository, "worktree", "prune");
-                if (!pruned.successful()) {
-                    throw new AgentStorageException("Cannot prune task worktree: " + diagnostic(pruned));
-                }
+                requireOutput(git.run(repository, "worktree", "prune"), "prune task worktree");
             }
             if (registeredWorktreePaths(repository).contains(path) || Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
                 throw new AgentStorageException("Git did not fully remove the task worktree");
@@ -330,10 +319,7 @@ public final class ManagedWorktreeService
             processes.forgetWorktree(worktree);
             if (branchExists(repository, worktree.generatedBranch())) {
                 log.info("Deleting generated branch {} of task {}", worktree.generatedBranch(), worktree.taskId());
-                Result deleted = git.run(repository, ImmutableList.of("branch", "-D", worktree.generatedBranch()));
-                if (!deleted.successful()) {
-                    throw new AgentStorageException("Cannot delete task branch: " + diagnostic(deleted));
-                }
+                requireOutput(git.run(repository, ImmutableList.of("branch", "-D", worktree.generatedBranch())), "delete task branch");
             }
         });
     }
