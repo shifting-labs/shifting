@@ -1558,7 +1558,7 @@ class TestDevelopmentFollowupCoordinator
      */
     private void verifyCreated(RepoRef headRepository, String branch, String base, String title, String body, boolean draft)
     {
-        var target = org.mockito.ArgumentCaptor.forClass(HostingTarget.class);
+        var target = ArgumentCaptor.forClass(HostingTarget.class);
         verify(writes).create(target.capture(), eq(headRepository), eq(branch), eq(base), eq(title), eq(body), eq(draft));
         assertThat(target.getValue().repository()).isEqualTo(HostingTestFixture.route(route.server(), route.baseRepository().fullName(), "token").repository());
         assertThat(target.getValue().access().token()).isEqualTo("token");

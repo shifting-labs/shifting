@@ -90,6 +90,7 @@ import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -825,7 +826,7 @@ class TestAssistantActions
         assertThat(work.defaults().model()).contains("gpt-6.1-sol");
         assertThat(work.defaults().effort()).isEmpty();
 
-        when(issues.find(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(77))).thenReturn(Optional.of(new RepositoryIssue(901, 77, "Snapshot ids in $snapshots", "body", "marlo-t", "", "https://github.com/owner/repository/issues/77",
+        when(issues.find(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.eq(77))).thenReturn(Optional.of(new RepositoryIssue(901, 77, "Snapshot ids in $snapshots", "body", "marlo-t", "", "https://github.com/owner/repository/issues/77",
                 ImmutableList.of(), ImmutableList.of(), 0, NOW, NOW.minusSeconds(60))));
         act(message("start #77", ImmutableList.of(), Optional.of("issue:owner/repository#77")),
                 "{\"op\":\"start_task\",\"from\":\"issue:owner/repository#77\",\"words\":\"start #77\"}");

@@ -15,6 +15,7 @@ package com.bytequay.app.workitem;
 
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.TaskState;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentUnitOfWork;
 import com.bytequay.app.jira.JiraService;
@@ -684,12 +685,12 @@ class TestWorkItemService
         })).hasMessageContaining("changed");
         WorkItemView current = find(item.id());
         AgentTask attempt = task();
-        when(attempt.state()).thenReturn(com.bytequay.agent.core.TaskState.OPEN);
+        when(attempt.state()).thenReturn(TaskState.OPEN);
         when(tasks.find(attempt.id())).thenReturn(Optional.of(attempt));
         service.admitAttempt("workspace", item.id(), current.revision(), () -> service.persistAttempt(attempt, item.id()));
         WorkItemView working = find(item.id());
         assertThatThrownBy(() -> service.requireNewAttempt("workspace", item.id(), working.revision())).hasMessageContaining("existing task");
-        when(attempt.state()).thenReturn(com.bytequay.agent.core.TaskState.COMPLETED);
+        when(attempt.state()).thenReturn(TaskState.COMPLETED);
         service.requireNewAttempt("workspace", item.id(), working.revision());
         assertThatThrownBy(() -> service.requireNewAttempt("other", item.id(), working.revision())).hasMessageContaining("belongs to workspace");
     }

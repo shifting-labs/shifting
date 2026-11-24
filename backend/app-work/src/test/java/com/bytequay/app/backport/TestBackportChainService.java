@@ -28,9 +28,11 @@ import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.app.agent.RelatedWorkspaceWork;
 import com.bytequay.app.backport.BackportChainService.Request;
+import com.bytequay.app.cherrypick.CherryPickCommitPreview;
 import com.bytequay.app.cherrypick.CherryPickExecutionService;
 import com.bytequay.app.cherrypick.CherryPickPreview;
 import com.bytequay.app.cherrypick.CherryPickPreviewService;
+import com.bytequay.app.cherrypick.ConflictPreview;
 import com.bytequay.app.cherrypick.MergedPullRequestResolver;
 import com.bytequay.app.cherrypick.PreviewCherryPickRangeCommand;
 import com.bytequay.app.cherrypick.StartCherryPickExecutionCommand;
@@ -82,6 +84,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.Mockito;
 
 import java.net.URI;
 import java.nio.file.Path;
@@ -626,7 +629,7 @@ class TestBackportChainService
         assertThat(current(chain).reason()).contains("CI cancelled; inspect retained work");
         verify(delivery).deliverChain(chain.id(), 0, false);
         verify(executions).start(any(), anyString(), any(), any());
-        org.mockito.Mockito.verifyNoInteractions(ci);
+        Mockito.verifyNoInteractions(ci);
     }
 
     @Test
@@ -818,10 +821,10 @@ class TestBackportChainService
                 repo, branch, TARGET, repo, "main", BASE, state, false, "test");
     }
 
-    private static com.bytequay.app.cherrypick.CherryPickCommitPreview commit(String sha)
+    private static CherryPickCommitPreview commit(String sha)
     {
-        return new com.bytequay.app.cherrypick.CherryPickCommitPreview(1, sha, BASE, "Fix", "test", NOW, ImmutableList.of("file"),
-                false, Optional.empty(), false, com.bytequay.app.cherrypick.ConflictPreview.clean(), Optional.empty());
+        return new CherryPickCommitPreview(1, sha, BASE, "Fix", "test", NOW, ImmutableList.of("file"),
+                false, Optional.empty(), false, ConflictPreview.clean(), Optional.empty());
     }
 
     private static CherryPickExecution execution(String key, String workspace, String sourceSha, boolean empty)

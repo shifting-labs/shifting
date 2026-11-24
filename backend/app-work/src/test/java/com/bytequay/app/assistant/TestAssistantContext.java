@@ -95,6 +95,7 @@ import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.codej.Tool;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 
 import java.nio.file.Path;
 import java.time.Clock;
@@ -451,7 +452,7 @@ class TestAssistantContext
     {
         when(pullRequests.findAttentionCandidates()).thenReturn(ImmutableList.of(pull(7, 31402, "Retry Iceberg commit on conflict", NOW.minusSeconds(60)),
                 pull(8, 31377, "Add Iceberg snapshot cache", NOW.minusSeconds(7200))));
-        when(issues.findPage(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(0), org.mockito.ArgumentMatchers.eq(200))).thenReturn(new RepositoryIssuePage(1, RepoRef.of("owner", "repository"),
+        when(issues.findPage(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.eq(0), ArgumentMatchers.eq(200))).thenReturn(new RepositoryIssuePage(1, RepoRef.of("owner", "repository"),
                 ImmutableList.of(new RepositoryIssue(901, 77, "Snapshot ids in $snapshots", "body", "marlo-t", "", "https://github.com/owner/repository/issues/77", ImmutableList.of(),
                         ImmutableList.of(), 0, NOW.minusSeconds(86400), NOW.minusSeconds(600))), 0, 200, 1, false, Optional.empty()));
         when(jira.searchableCachedIssues()).thenReturn(ImmutableList.of(new JiraIssue("connection", "cloud", "10042", "ICE-7", "https://company.atlassian.net/browse/ICE-7",

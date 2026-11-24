@@ -41,6 +41,7 @@ import com.bytequay.integration.jira.JiraIssue;
 import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.mockito.MockMakers;
 import org.springframework.beans.factory.ObjectProvider;
 
@@ -97,7 +98,7 @@ class TestGoalReferenceReader
 
         RepositoryIssue issue = new RepositoryIssue(90, 31190, "Delta Lake checkpoint drops deletion vectors", "", "alice", "",
                 "https://github.com/owner/repository/issues/31190", ImmutableList.of(), ImmutableList.of(), 0, NOW, NOW);
-        when(issues.find(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(31190))).thenReturn(Optional.of(issue));
+        when(issues.find(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.eq(31190))).thenReturn(Optional.of(issue));
         when(issues.findPage(any(), any(), anyInt(), anyInt()))
                 .thenReturn(new RepositoryIssuePage(7L, REPO, ImmutableList.of(issue), 0, 500, 1, false, Optional.of(NOW)));
         when(development.findTask("github.com", 90)).thenReturn(Optional.of(mock(IssueTask.class, withSettings().mockMaker(MockMakers.INLINE))));
@@ -125,7 +126,7 @@ class TestGoalReferenceReader
     void absentOpenIssueCacheIsUnknownEvenAfterASuccessfulSync()
     {
         GoalItem saved = new GoalItem(GoalItemKind.ISSUE, "owner/repository#31190", "#31190", "Saved issue", NOW);
-        when(issues.find(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(31190))).thenReturn(Optional.empty());
+        when(issues.find(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.eq(31190))).thenReturn(Optional.empty());
         assertThat(reader.view(WORKSPACE, saved).state()).isEqualTo(GoalItemState.UNKNOWN);
         assertThat(reader.view(WORKSPACE, saved).title()).isEqualTo("Saved issue");
     }

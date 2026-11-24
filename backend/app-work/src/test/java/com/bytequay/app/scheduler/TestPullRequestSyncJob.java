@@ -26,11 +26,14 @@ import com.bytequay.core.hosting.HostingServer;
 import com.bytequay.core.store.WorkspaceStore;
 import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.Optional;
 
 import static org.mockito.Mockito.doThrow;
@@ -117,12 +120,12 @@ class TestPullRequestSyncJob
         clock.advance(Duration.ofMinutes(10));
         job.tick();
         verify(refreshService).refreshScheduledDashboard();
-        verify(refreshService, org.mockito.Mockito.times(2)).warmRecentDetails(30);
+        verify(refreshService, Mockito.times(2)).warmRecentDetails(30);
 
         clock.advance(Duration.ofMinutes(21));
         job.tick();
-        verify(refreshService, org.mockito.Mockito.times(2)).refreshScheduledDashboard();
-        verify(refreshService, org.mockito.Mockito.times(3)).warmRecentDetails(30);
+        verify(refreshService, Mockito.times(2)).refreshScheduledDashboard();
+        verify(refreshService, Mockito.times(3)).warmRecentDetails(30);
     }
 
     @Test
@@ -230,13 +233,13 @@ class TestPullRequestSyncJob
         }
 
         @Override
-        public java.time.ZoneId getZone()
+        public ZoneId getZone()
         {
-            return java.time.ZoneOffset.UTC;
+            return ZoneOffset.UTC;
         }
 
         @Override
-        public Clock withZone(java.time.ZoneId zone)
+        public Clock withZone(ZoneId zone)
         {
             return this;
         }

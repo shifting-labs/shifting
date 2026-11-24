@@ -23,6 +23,7 @@ import com.bytequay.core.hosting.HostingServer;
 import com.bytequay.core.store.WorkspaceStore;
 import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 
 import java.net.URI;
 import java.time.Duration;
@@ -53,8 +54,8 @@ class TestIssueSyncJob
         verify(issues).refreshIssuesOlderThan("first", Duration.ofHours(4));
         verify(issues).refreshIssuesOlderThan("second", Duration.ofHours(4));
         verify(issues).refreshIssuesOlderThan("third", Duration.ofHours(4));
-        verify(issues, times(4)).refreshIssuesOlderThan(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any());
-        verify(issues, never()).refreshIssues(org.mockito.ArgumentMatchers.anyString());
+        verify(issues, times(4)).refreshIssuesOlderThan(ArgumentMatchers.anyString(), ArgumentMatchers.any());
+        verify(issues, never()).refreshIssues(ArgumentMatchers.anyString());
     }
 
     private static Workspace workspace(String id, long repositoryId)

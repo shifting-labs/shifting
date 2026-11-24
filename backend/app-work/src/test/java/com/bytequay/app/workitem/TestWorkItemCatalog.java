@@ -37,6 +37,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockMakers;
+import org.mockito.Mockito;
 
 import java.time.Instant;
 import java.util.List;
@@ -262,7 +263,7 @@ class TestWorkItemCatalog
         verify(fixture.work).changeContextLinks("workspace", "owner", 0, ImmutableList.of(saved), "");
         fixture.catalog.unlinkContext("workspace", "owner", 0, "target");
         fixture.catalog.unlinkContext("workspace", "owner", 0, saved.targetId());
-        verify(fixture.work, org.mockito.Mockito.times(2)).changeContextLinks("workspace", "owner", 0, ImmutableList.of(), "Unlinked context: Saved title");
+        verify(fixture.work, Mockito.times(2)).changeContextLinks("workspace", "owner", 0, ImmutableList.of(), "Unlinked context: Saved title");
     }
 
     @Test
@@ -385,7 +386,7 @@ class TestWorkItemCatalog
         String id = WorkItemLink.issueIdentity("github.com", selected.id());
         when(fixture.issues.findByRemoteId(101, selected.id())).thenReturn(Optional.of(selected));
         UnifiedWorkItem expected = fixture.catalog.list("workspace").stream().filter(item -> item.id().equals(id)).findFirst().orElseThrow();
-        verify(fixture.issues, org.mockito.Mockito.times(10)).findPage(any(), any(), anyInt(), eq(100));
+        verify(fixture.issues, Mockito.times(10)).findPage(any(), any(), anyInt(), eq(100));
         verify(fixture.jira).cachedIssues();
         clearInvocations(fixture.issues, fixture.store, fixture.work, fixture.jira);
 

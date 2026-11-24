@@ -56,6 +56,7 @@ import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockMakers;
+import org.mockito.Mockito;
 
 import java.io.IOException;
 import java.net.URI;
@@ -147,7 +148,7 @@ class TestDevelopmentGitInspector
                 worktree, AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
         inspector = new DevelopmentGitInspector(worktreeService, workspaces, git, credentials,
                 integrations(pullRequests(HostingProvider.GITHUB, pullRequests, mock(PullRequestWriter.class))), hosting, assignments, cachedPullRequests);
-        org.mockito.Mockito.clearInvocations(pullRequests);
+        Mockito.clearInvocations(pullRequests);
     }
 
     @Test
