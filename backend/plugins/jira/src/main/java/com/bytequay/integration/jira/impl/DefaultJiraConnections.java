@@ -90,10 +90,10 @@ public class DefaultJiraConnections
     public synchronized JiraDtos.Connection connect()
     {
         URI base = authOrigin.orElseThrow(() -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Jira sign-in is not configured for this installation."));
-        JsonNode result = http.request(base.resolve("/v1/connections"), "POST", Optional.empty(), Optional.of(ImmutableMap.of()));
-        String id = segment(result.path("id").asText());
+        PairingRow result = JiraMapping.row(http.request(base.resolve("/v1/connections"), "POST", Optional.empty(), Optional.of(ImmutableMap.of())), PairingRow.class);
+        String id = segment(result.id().orElse(""));
         checkArgument(store.find(id).isEmpty(), "Jira sign-in returned an existing connection id");
-        String secret = result.path("pairingToken").asText();
+        String secret = result.pairingToken().orElse("");
         checkArgument(secret.length() >= 32 && secret.length() <= 1024, "Invalid Jira pairing response");
         JiraDtos.Connection pending = pending(id, base, result, Optional.empty(), ImmutableList.of());
         store.save(new JiraConnectionStore.Connection(id, base.toString(), secret, json.encode(pending)));
@@ -106,8 +106,7 @@ public class DefaultJiraConnections
         String origin = siteUrl(site);
         String authenticationEmail = tokenEmail(email);
         validateToken(token);
-        JsonNode tenant = http.request(URI.create(origin + "/_edge/tenant_info"), "GET", Optional.empty(), Optional.empty());
-        String cloudId = tenant.path("cloudId").asText();
+        String cloudId = JiraMapping.row(http.request(URI.create(origin + "/_edge/tenant_info"), "GET", Optional.empty(), Optional.empty()), TenantRow.class).cloudId().orElse("");
         checkArgument(cloudId.matches("[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}"), "Jira returned an invalid site identity");
         JiraDtos.Site target = new JiraDtos.Site(cloudId.toLowerCase(Locale.ROOT), URI.create(origin).getHost(), origin);
         String id = UUID.randomUUID().toString();
@@ -134,16 +133,15 @@ public class DefaultJiraConnections
     private JiraDtos.Connection verifyToken(String id, JiraDtos.Site site, String email, String token, Optional<JiraDtos.Account> expected)
     {
         validateToken(token);
-        JsonNode user = http.basicRequest(apiUri(site.id(), "/rest/api/3/myself"), "GET", email, token, Optional.empty());
-        if (!user.path("active").asBoolean() || !user.path("accountType").asText().equals("atlassian")) {
+        UserRow user = JiraMapping.row(http.basicRequest(apiUri(site.id(), "/rest/api/3/myself"), "GET", email, token, Optional.empty()), UserRow.class);
+        if (!user.active().orElse(false) || !user.accountType().orElse("").equals("atlassian")) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Use an API token belonging to your active Atlassian account.");
         }
-        JiraDtos.Account account = account(user).orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Jira returned no account identity."));
+        JiraDtos.Account account = account(user.accountId(), user.displayName(), user.emailAddress());
         if (expected.isPresent() && !expected.orElseThrow().accountId().equals(account.accountId())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Use an API token for the original Jira account, or add a separate account.");
         }
-        JiraDtos.Account profile = new JiraDtos.Account(account.accountId(), account.displayName(), JiraMapping.text(user, "emailAddress"));
-        return new JiraDtos.Connection(id, "connected", ImmutableList.of(site), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(profile), Optional.empty(),
+        return new JiraDtos.Connection(id, "connected", ImmutableList.of(site), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(account), Optional.empty(),
                 "api_token", Optional.of(email));
     }
 
@@ -182,9 +180,10 @@ public class DefaultJiraConnections
         // The broker may replace the grant even when its reconnect response never reaches us.
         accessTokens.keySet().removeIf(key -> key.connectionId().equals(id));
         changes++;
-        JsonNode result;
+        PairingRow result;
         try {
-            result = http.request(base.resolve("/v1/connections/" + segment(id) + "/reconnect"), "POST", Optional.of(saved.credential()), Optional.of(ImmutableMap.of()));
+            result = JiraMapping.row(http.request(base.resolve("/v1/connections/" + segment(id) + "/reconnect"), "POST", Optional.of(saved.credential()),
+                    Optional.of(ImmutableMap.of())), PairingRow.class);
         }
         catch (ResponseStatusException failure) {
             if (failure.getStatusCode().value() == 401 || failure.getStatusCode().value() == 404
@@ -193,7 +192,7 @@ public class DefaultJiraConnections
             }
             throw failure;
         }
-        checkArgument(id.equals(result.path("id").asText()), "Jira reconnect changed connection identity");
+        checkArgument(id.equals(result.id().orElse("")), "Jira reconnect changed connection identity");
         return save(saved, pending(id, base, result, previous.account(), previous.sites()));
     }
 
@@ -216,9 +215,10 @@ public class DefaultJiraConnections
                 throw failure;
             }
         }
-        JsonNode status;
+        StatusRow status;
         try {
-            status = http.request(broker(saved.authUrl()).resolve("/v1/connections/" + segment(id)), "GET", Optional.of(saved.credential()), Optional.empty());
+            status = JiraMapping.row(http.request(broker(saved.authUrl()).resolve("/v1/connections/" + segment(id)), "GET", Optional.of(saved.credential()), Optional.empty()),
+                    StatusRow.class);
         }
         catch (ResponseStatusException failure) {
             if (failure.getStatusCode().value() == 401 || failure.getStatusCode().value() == 404) {
@@ -226,18 +226,18 @@ public class DefaultJiraConnections
             }
             throw failure;
         }
-        String state = status.path("state").asText();
+        String state = status.state().orElse("");
         checkArgument(ImmutableList.of("pending", "connected", "error").contains(state), "Invalid Jira connection state");
-        Optional<JiraDtos.Account> account = account(status.path("account"));
+        Optional<JiraDtos.Account> account = status.account().map(row -> account(row.accountId(), row.displayName(), row.email()));
         if (state.equals("connected") && (account.isEmpty() || previous.account().isPresent()
                 && !previous.account().orElseThrow().accountId().equals(account.orElseThrow().accountId()))) {
             return save(saved, error(previous, "This sign-in did not match the original Jira account. Reconnect with that account, or add a separate account."));
         }
-        List<JiraDtos.Site> sites = state.equals("connected") ? ImmutableList.copyOf(status.path("sites")).stream()
-                .map(site -> new JiraDtos.Site(segment(site.path("id").asText()), site.path("name").asText(), siteUrl(site.path("url").asText())))
+        List<JiraDtos.Site> sites = state.equals("connected") ? status.sites().stream()
+                .map(site -> new JiraDtos.Site(segment(site.id().orElse("")), site.name().orElse(""), siteUrl(site.url().orElse(""))))
                 .collect(toImmutableList()) : previous.sites();
-        Optional<String> error = state.equals("error") ? Optional.of("Jira sign-in failed. Reconnect this account.")
-                : JiraMapping.text(status, "error").map(ignored -> "Sign-in did not change this account. Reconnect with the original account, or add another account.");
+        Optional<String> error = state.equals("error") ? Optional.of("Jira sign-in failed. Reconnect this account.") : status.error().filter(value -> !value.isBlank())
+                .map(ignored -> "Sign-in did not change this account. Reconnect with the original account, or add another account.");
         return save(saved, new JiraDtos.Connection(id, state, sites, state.equals("pending") ? previous.authorizationUrl() : Optional.empty(),
                 state.equals("pending") ? previous.pairingCode() : Optional.empty(), error, account.or(previous::account), Optional.empty(), "oauth", Optional.empty()));
     }
@@ -344,11 +344,11 @@ public class DefaultJiraConnections
         if (changes == seen && cached != null && clock.instant().plusSeconds(30).isBefore(cached.expiresAt())) {
             return cached.value();
         }
-        JsonNode token = http.request(broker(saved.authUrl()).resolve("/v1/connections/" + segment(saved.id()) + "/token"),
-                "POST", Optional.of(saved.credential()), Optional.of(ImmutableMap.of("cloudId", cloudId)));
-        String value = token.path("accessToken").asText();
+        TokenRow token = JiraMapping.row(http.request(broker(saved.authUrl()).resolve("/v1/connections/" + segment(saved.id()) + "/token"),
+                "POST", Optional.of(saved.credential()), Optional.of(ImmutableMap.of("cloudId", cloudId))), TokenRow.class);
+        String value = token.accessToken().orElse("");
         checkArgument(!value.isBlank() && value.length() <= 16384, "Invalid Jira access token response");
-        Instant expiresAt = Instant.parse(token.path("expiresAt").asText());
+        Instant expiresAt = Instant.parse(token.expiresAt().orElse(""));
         checkArgument(expiresAt.isAfter(clock.instant()), "Jira returned an expired access token");
         if (changes == seen) {
             accessTokens.put(key, new AccessToken(value, expiresAt));
@@ -368,12 +368,12 @@ public class DefaultJiraConnections
         return uri;
     }
 
-    private JiraDtos.Connection pending(String id, URI base, JsonNode result, Optional<JiraDtos.Account> account, List<JiraDtos.Site> sites)
+    private JiraDtos.Connection pending(String id, URI base, PairingRow result, Optional<JiraDtos.Account> account, List<JiraDtos.Site> sites)
     {
-        String authorization = result.path("authorizationUrl").asText();
+        String authorization = result.authorizationUrl().orElse("");
         URI target = URI.create(authorization);
         checkArgument(base.getScheme().equals(target.getScheme()) && base.getAuthority().equals(target.getAuthority()), "Unexpected Jira sign-in origin");
-        String code = result.path("pairingCode").asText();
+        String code = result.pairingCode().orElse("");
         checkArgument(code.matches("[A-Fa-f0-9]{8}"), "Invalid Jira pairing code");
         return new JiraDtos.Connection(id, "pending", sites, Optional.of(authorization), Optional.of(code), Optional.empty(), account, Optional.empty(), "oauth", Optional.empty());
     }
@@ -384,15 +384,12 @@ public class DefaultJiraConnections
                 previous.authType(), previous.tokenEmail());
     }
 
-    private static Optional<JiraDtos.Account> account(JsonNode account)
+    private static JiraDtos.Account account(Optional<String> accountId, Optional<String> displayName, Optional<String> email)
     {
-        if (account.isNull() || account.isMissingNode()) {
-            return Optional.empty();
-        }
-        String id = account.path("accountId").asText();
-        String name = account.path("displayName").asText();
+        String id = accountId.orElse("");
+        String name = displayName.orElse("");
         checkArgument(!id.isBlank() && id.length() <= 256 && !name.isBlank() && name.length() <= 512, "Invalid Jira account identity");
-        return Optional.of(new JiraDtos.Account(id, name, JiraMapping.text(account, "email")));
+        return new JiraDtos.Account(id, name, email.filter(value -> !value.isBlank()));
     }
 
     private List<JiraDtos.Connection> snapshots()
@@ -454,4 +451,25 @@ public class DefaultJiraConnections
     {
         return store.find(segment(id)).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Jira connection not found."));
     }
+
+    /** The sign-in service's answer to a new connection or a reconnect; only a new connection carries a pairing token. */
+    private record PairingRow(Optional<String> id, Optional<String> pairingToken, Optional<String> authorizationUrl, Optional<String> pairingCode) {}
+
+    private record TenantRow(Optional<String> cloudId) {}
+
+    private record UserRow(Optional<Boolean> active, Optional<String> accountType, Optional<String> accountId, Optional<String> displayName, Optional<String> emailAddress) {}
+
+    private record StatusRow(Optional<String> state, Optional<AccountRow> account, List<SiteRow> sites, Optional<String> error)
+    {
+        private StatusRow
+        {
+            sites = Optional.ofNullable(sites).map(ImmutableList::copyOf).orElse(ImmutableList.of());
+        }
+    }
+
+    private record AccountRow(Optional<String> accountId, Optional<String> displayName, Optional<String> email) {}
+
+    private record SiteRow(Optional<String> id, Optional<String> name, Optional<String> url) {}
+
+    private record TokenRow(Optional<String> accessToken, Optional<String> expiresAt) {}
 }

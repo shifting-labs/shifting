@@ -322,7 +322,7 @@ final class JiraMapping
     }
 
     /** A missing or non-object node reads as a row with nothing in it, as the field-by-field reads this replaced did. */
-    private static <T> T row(JsonNode value, Class<T> type)
+    static <T> T row(JsonNode value, Class<T> type)
     {
         try {
             return ROWS.treeToValue(value.isObject() ? value : ROWS.createObjectNode(), type);
