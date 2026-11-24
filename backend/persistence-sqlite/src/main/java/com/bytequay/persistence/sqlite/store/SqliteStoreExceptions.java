@@ -19,6 +19,7 @@ import com.bytequay.core.review.ReviewConflictException;
 import com.bytequay.core.store.StorageException;
 import org.springframework.dao.DataAccessException;
 
+import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
 
@@ -60,23 +61,24 @@ final class SqliteStoreExceptions
     static RuntimeException mapConstraint(String message, DataAccessException failure,
             BiFunction<String, Throwable, RuntimeException> conflict, BiFunction<String, Throwable, RuntimeException> storage)
     {
-        String detail = constraintDetail(failure);
-        if (detail == null) {
+        Optional<String> found = constraintDetail(failure);
+        if (found.isEmpty()) {
             return storage.apply("Database write failed", failure);
         }
+        String detail = found.orElseThrow();
         if (detail.contains("SQLITE_CONSTRAINT_CHECK") || detail.contains("SQLITE_CONSTRAINT_NOTNULL")) {
             return storage.apply("Database rejected the write: " + detail, failure);
         }
         return conflict.apply(message, failure);
     }
 
-    private static String constraintDetail(Throwable failure)
+    private static Optional<String> constraintDetail(Throwable failure)
     {
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
             if (cause.getMessage() != null && cause.getMessage().contains("SQLITE_CONSTRAINT")) {
-                return cause.getMessage();
+                return Optional.of(cause.getMessage());
             }
         }
-        return null;
+        return Optional.empty();
     }
 }
