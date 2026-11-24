@@ -27,7 +27,7 @@ import com.bytequay.app.agent.runtime.ReviewFixTurns;
 import com.bytequay.app.agent.runtime.TaskInput;
 import com.bytequay.app.notices.ResultDigest;
 import com.bytequay.app.notices.ResultDigestService;
-import com.bytequay.app.review.AgentReviewService;
+import com.bytequay.app.review.ReviewFindingService;
 import com.bytequay.core.domain.AgendaTarget;
 import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
@@ -68,19 +68,19 @@ public class AssistantFindings
 
     private final ResultDigestService digests;
     private final AgentReviewStore reviews;
-    private final AgentReviewService reviewService;
+    private final ReviewFindingService reviewFindings;
     private final AgentTaskStore tasks;
     private final AgentTurnService turns;
     private final PullRequestTaskService pullRequestTasks;
     private final LaneAgents lanes;
     private final AssistantPullRequests pulls;
 
-    AssistantFindings(ResultDigestService digests, AgentReviewStore reviews, AgentReviewService reviewService, AgentTaskStore tasks, AgentTurnService turns,
+    AssistantFindings(ResultDigestService digests, AgentReviewStore reviews, ReviewFindingService reviewFindings, AgentTaskStore tasks, AgentTurnService turns,
             PullRequestTaskService pullRequestTasks, LaneAgents lanes, AssistantPullRequests pulls)
     {
         this.digests = requireNonNull(digests, "digests is null");
         this.reviews = requireNonNull(reviews, "reviews is null");
-        this.reviewService = requireNonNull(reviewService, "reviewService is null");
+        this.reviewFindings = requireNonNull(reviewFindings, "reviewFindings is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.turns = requireNonNull(turns, "turns is null");
         this.pullRequestTasks = requireNonNull(pullRequestTasks, "pullRequestTasks is null");
@@ -132,7 +132,7 @@ public class AssistantFindings
         Reviewed reviewed = reviewed(ref);
         List<ResultDigest.Finding> chosen = reviewed.chosen(labels);
         each(chosen, "Resolved", finding -> {
-            reviewService.resolveFinding(reviewed.review().id(), finding.id(), finding.version(), DISMISSED);
+            reviewFindings.resolveFinding(reviewed.review().id(), finding.id(), finding.version(), DISMISSED);
             return Optional.empty();
         });
         String on = reviewed.pull().map(pull -> " on “" + clip(pull.title(), TITLE) + "”").orElse("");

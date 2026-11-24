@@ -62,6 +62,7 @@ import com.bytequay.app.home.CardThreads;
 import com.bytequay.app.home.HomeDecisions;
 import com.bytequay.app.review.AgentReviewProjection;
 import com.bytequay.app.review.AgentReviewService;
+import com.bytequay.app.review.ReviewFindingService;
 import com.bytequay.app.service.pr.PullRequestRead;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.core.domain.CompanionRequest;
@@ -113,6 +114,7 @@ public class CompanionHomeActions
     private final AgendaService agenda;
     private final ItemTaskStarter starts;
     private final AgentReviewService reviews;
+    private final ReviewFindingService reviewFindings;
     private final ReviewFixService reviewFixes;
     private final AssistantFindings findings;
     private final PullRequestService pulls;
@@ -122,8 +124,8 @@ public class CompanionHomeActions
     private final Clock clock;
 
     public CompanionHomeActions(CompanionHomeReader home, AgentApprovalStore approvals, AgentApprovalService decisions, AgentTaskStore tasks, AgentTurnService turns,
-            AgendaService agenda, ItemTaskStarter starts, AgentReviewService reviews, ReviewFixService reviewFixes, AssistantFindings findings, PullRequestService pulls,
-            HomeDecisions decided, CardThreads threads, AssistantService assistant, Clock clock)
+            AgendaService agenda, ItemTaskStarter starts, AgentReviewService reviews, ReviewFindingService reviewFindings, ReviewFixService reviewFixes,
+            AssistantFindings findings, PullRequestService pulls, HomeDecisions decided, CardThreads threads, AssistantService assistant, Clock clock)
     {
         this.home = requireNonNull(home, "home is null");
         this.approvals = requireNonNull(approvals, "approvals is null");
@@ -133,6 +135,7 @@ public class CompanionHomeActions
         this.agenda = requireNonNull(agenda, "agenda is null");
         this.starts = requireNonNull(starts, "starts is null");
         this.reviews = requireNonNull(reviews, "reviews is null");
+        this.reviewFindings = requireNonNull(reviewFindings, "reviewFindings is null");
         this.reviewFixes = requireNonNull(reviewFixes, "reviewFixes is null");
         this.findings = requireNonNull(findings, "findings is null");
         this.pulls = requireNonNull(pulls, "pulls is null");
@@ -290,14 +293,14 @@ public class CompanionHomeActions
             }
             case AskFinding value -> {
                 authorize.run();
-                checked(() -> reviews.ask(value.reviewId(), Optional.of(value.findingId()), Optional.empty(), value.revision(), action.text().orElseThrow(), key),
+                checked(() -> reviewFindings.ask(value.reviewId(), Optional.of(value.findingId()), Optional.empty(), value.revision(), action.text().orElseThrow(), key),
                         "The review can no longer be asked");
                 yield Optional.empty();
             }
             case ResolveFinding value -> {
                 authorize.run();
-                checked(() -> value.resolved() ? reviews.resolveFinding(value.reviewId(), value.findingId(), value.version(), "")
-                        : reviews.reopenFinding(value.reviewId(), value.findingId(), value.version()), "That finding changed; read it again");
+                checked(() -> value.resolved() ? reviewFindings.resolveFinding(value.reviewId(), value.findingId(), value.version(), "")
+                        : reviewFindings.reopenFinding(value.reviewId(), value.findingId(), value.version()), "That finding changed; read it again");
                 yield Optional.empty();
             }
         };

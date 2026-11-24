@@ -61,6 +61,7 @@ import com.bytequay.app.companion.CompanionRequestContract.Steer;
 import com.bytequay.app.companion.CompanionRequestContract.Stop;
 import com.bytequay.app.companion.CompanionRequestContract.TaskTarget;
 import com.bytequay.app.review.AgentReviewService;
+import com.bytequay.app.review.ReviewFindingService;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.service.settings.SetupPreferences;
 import com.bytequay.app.service.settings.SetupSettingsService;
@@ -124,6 +125,7 @@ class TestCompanionCommandExecutor
     private final CompanionSignIns signIns = mock(CompanionSignIns.class);
     private final SetupSettingsService setup = mock(SetupSettingsService.class);
     private final AgentReviewService reviews = mock(AgentReviewService.class);
+    private final ReviewFindingService reviewFindings = mock(ReviewFindingService.class);
     private final AgentReviewStore reviewStore = mock(AgentReviewStore.class);
     private final AgentTurnService turns = mock(AgentTurnService.class);
     private final AgentTaskStore tasks = mock(AgentTaskStore.class);
@@ -518,11 +520,11 @@ class TestCompanionCommandExecutor
         CompanionRequest.Result result = executor(test).execute(request, test.rows.get(ID)).result();
         assertThat(result.kind()).isEqualTo("review");
         assertThat(result.id()).isEqualTo("review");
-        verify(reviews).sendMessage("review", task.version(), "Why does this race?", "companion:" + ID, AgentReviewService.Delivery.TURN);
+        verify(reviewFindings).sendMessage("review", task.version(), "Why does this race?", "companion:" + ID, ReviewFindingService.Delivery.TURN);
         verifyNoInteractions(turns);
 
-        doThrow(new ReviewConflictException("The review has ended")).when(reviews)
-                .sendMessage(anyString(), anyLong(), anyString(), anyString(), eq(AgentReviewService.Delivery.TURN));
+        doThrow(new ReviewConflictException("The review has ended")).when(reviewFindings)
+                .sendMessage(anyString(), anyLong(), anyString(), anyString(), eq(ReviewFindingService.Delivery.TURN));
         assertThatThrownBy(() -> executor(test).execute(request, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class);
         // A turn under the request's key means the review accepted it, so the failure is not a safe refusal.
         when(turnStore.findByIdempotencyKey(task.id(), "companion:" + ID)).thenReturn(Optional.of(mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE))));
@@ -688,7 +690,7 @@ class TestCompanionCommandExecutor
 
     private CompanionCommandExecutor executor(CompanionRequestsFixture test, Clock clock)
     {
-        return new CompanionCommandExecutor(assistant, home, setup, starts, reviews, reviewStore, turns, tasks, turnStore, queues, catalog, workItems,
+        return new CompanionCommandExecutor(assistant, home, setup, starts, reviews, reviewFindings, reviewStore, turns, tasks, turnStore, queues, catalog, workItems,
                 approvals, decisions,
                 mock(WorkspaceHostingService.class), mock(PullRequestService.class), test.pairing,
                 clock, sources, signIns);

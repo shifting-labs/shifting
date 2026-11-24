@@ -50,6 +50,7 @@ import com.bytequay.app.process.ProcessSupervisor;
 import com.bytequay.app.review.AgentReviewProjection;
 import com.bytequay.app.review.AgentReviewService;
 import com.bytequay.app.review.ReviewConfiguration;
+import com.bytequay.app.review.ReviewFindingService;
 import com.bytequay.app.review.ReviewPublicationService;
 import com.bytequay.app.service.hosting.HostingReadSession;
 import com.bytequay.app.service.pr.PullRequestRead;
@@ -119,6 +120,7 @@ class TestReviewRuntimeRecovery
     private static final Instant NOW = Instant.parse("2026-09-07T15:00:00Z");
     private final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules().disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
     private final AgentReviewService reviews = mock(AgentReviewService.class);
+    private final ReviewFindingService findings = mock(ReviewFindingService.class);
     private final AgentTurnService turns = mock(AgentTurnService.class);
     private final ProcessSupervisor supervisor = mock(ProcessSupervisor.class);
     private final AgentTaskStore taskStore = mock(AgentTaskStore.class, CALLS_REAL_METHODS);
@@ -132,7 +134,7 @@ class TestReviewRuntimeRecovery
     private final PullRequestService pullRequests = mock(PullRequestService.class);
     private final WriteVersion writes = new WriteVersion();
     private final ReviewController controller = new ReviewController(
-            reviews, publications, pullRequests, turns, mock(AgentEventService.class), mock(AgentApprovalService.class), recovery, new AgentStreamRegistry(),
+            reviews, findings, publications, pullRequests, turns, mock(AgentEventService.class), mock(AgentApprovalService.class), recovery, new AgentStreamRegistry(),
             memories, writes);
 
     @Test
@@ -176,8 +178,8 @@ class TestReviewRuntimeRecovery
                         .content("{\"findingId\":\"finding-1\",\"targetRevision\":2,\"message\":\"Why?\"}"))
                 .andExpect(status().isOk());
 
-        verify(reviews).ask(REVIEW_ID, Optional.empty(), Optional.empty(), 2, "Why?", "ask-1");
-        verify(reviews).ask(REVIEW_ID, Optional.of("finding-1"), Optional.empty(), 2, "Why?", "ask-2");
+        verify(findings).ask(REVIEW_ID, Optional.empty(), Optional.empty(), 2, "Why?", "ask-1");
+        verify(findings).ask(REVIEW_ID, Optional.of("finding-1"), Optional.empty(), 2, "Why?", "ask-2");
     }
 
     @Test
@@ -297,7 +299,7 @@ class TestReviewRuntimeRecovery
         mvc.perform(post("/api/agent-review/{reviewId}/findings/finding-1/resolve", REVIEW_ID).contentType("application/json")
                         .content("{\"expectedVersion\":0,\"reason\":\"We validate input at the API boundary.\",\"remember\":true}"))
                 .andExpect(status().isOk());
-        verify(reviews).resolveFinding(REVIEW_ID, "finding-1", 0, "We validate input at the API boundary.");
+        verify(findings).resolveFinding(REVIEW_ID, "finding-1", 0, "We validate input at the API boundary.");
         verify(memories).rememberReason("workspace-1", "Unchecked input", "We validate input at the API boundary.", "src/App.java",
                 new MemorySource.UserPart(MemorySource.Where.RESOLVE, REVIEW_ID, "finding-1"));
 
@@ -306,7 +308,7 @@ class TestReviewRuntimeRecovery
         mvc.perform(post("/api/agent-review/{reviewId}/findings/finding-1/resolve", REVIEW_ID).contentType("application/json")
                         .content("{\"expectedVersion\":0,\"reason\":\"\"}"))
                 .andExpect(status().isOk());
-        verify(reviews).resolveFinding(REVIEW_ID, "finding-1", 0, "");
+        verify(findings).resolveFinding(REVIEW_ID, "finding-1", 0, "");
         verifyNoMoreInteractions(memories);
     }
 
@@ -317,8 +319,8 @@ class TestReviewRuntimeRecovery
         when(reviews.get(REVIEW_ID)).thenReturn(projection());
         controller.message(REVIEW_ID, "send", new ReviewHttpModels.MessageRequest("Explain the change", Optional.of("TURN"), null));
         controller.message(REVIEW_ID, "queue", new ReviewHttpModels.MessageRequest("Check the next line", Optional.of("QUEUE"), null));
-        verify(reviews).sendMessage(REVIEW_ID, task().version(), "Explain the change", "send", AgentReviewService.Delivery.TURN);
-        verify(reviews).sendMessage(REVIEW_ID, task().version(), "Check the next line", "queue", AgentReviewService.Delivery.QUEUE);
+        verify(findings).sendMessage(REVIEW_ID, task().version(), "Explain the change", "send", ReviewFindingService.Delivery.TURN);
+        verify(findings).sendMessage(REVIEW_ID, task().version(), "Check the next line", "queue", ReviewFindingService.Delivery.QUEUE);
         verifyNoInteractions(turns);
     }
 

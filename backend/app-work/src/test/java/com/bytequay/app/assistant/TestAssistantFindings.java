@@ -31,7 +31,7 @@ import com.bytequay.app.agent.PullRequestTaskService;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.notices.ResultDigest;
 import com.bytequay.app.notices.ResultDigestService;
-import com.bytequay.app.review.AgentReviewService;
+import com.bytequay.app.review.ReviewFindingService;
 import com.bytequay.core.domain.AgendaTarget;
 import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
@@ -75,13 +75,13 @@ class TestAssistantFindings
 
     private final ResultDigestService digests = mock(ResultDigestService.class);
     private final AgentReviewStore reviews = mock(AgentReviewStore.class);
-    private final AgentReviewService reviewService = mock(AgentReviewService.class);
+    private final ReviewFindingService reviewFindings = mock(ReviewFindingService.class);
     private final AgentTaskStore tasks = mock(AgentTaskStore.class);
     private final AgentTurnService turns = mock(AgentTurnService.class);
     private final PullRequestTaskService pullRequestTasks = mock(PullRequestTaskService.class);
     private final LaneAgents lanes = mock(LaneAgents.class);
     private final AssistantPullRequests pulls = mock(AssistantPullRequests.class);
-    private final AssistantFindings findings = new AssistantFindings(digests, reviews, reviewService, tasks, turns, pullRequestTasks, lanes, pulls);
+    private final AssistantFindings findings = new AssistantFindings(digests, reviews, reviewFindings, tasks, turns, pullRequestTasks, lanes, pulls);
 
     @BeforeEach
     void setUp()
@@ -252,11 +252,11 @@ class TestAssistantFindings
     {
         AssistantWork.Done done = findings.dismiss(REF, ImmutableList.of("F-3", "F-1"));
 
-        verify(reviewService).resolveFinding("r1", "f3", 3, "Dismissed from the Assistant");
-        verify(reviewService).resolveFinding("r1", "f1", 3, "Dismissed from the Assistant");
+        verify(reviewFindings).resolveFinding("r1", "f3", 3, "Dismissed from the Assistant");
+        verify(reviewFindings).resolveFinding("r1", "f1", 3, "Dismissed from the Assistant");
         assertThat(done).isEqualTo(new AssistantWork.Done("Resolved F-3, F-1 privately on “Fix cache eviction”", Optional.of("example/harbor#12"), Optional.of(REVIEW), REF));
 
-        when(reviewService.resolveFinding("r1", "f1", 3, "Dismissed from the Assistant")).thenThrow(new ReviewConflictException("The finding changed; reload before resolving"));
+        when(reviewFindings.resolveFinding("r1", "f1", 3, "Dismissed from the Assistant")).thenThrow(new ReviewConflictException("The finding changed; reload before resolving"));
         assertThatThrownBy(() -> findings.dismiss(REF, ImmutableList.of("F-3", "F-1"))).hasMessage("Resolved F-3; F-1 failed: The finding changed; reload before resolving");
         assertThatThrownBy(() -> findings.dismiss(REF, ImmutableList.of("F-1"))).isInstanceOf(ReviewConflictException.class);
     }

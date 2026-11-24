@@ -57,6 +57,7 @@ import com.bytequay.app.discussion.ReviewFixService;
 import com.bytequay.app.home.CardThreads;
 import com.bytequay.app.home.HomeDecisions;
 import com.bytequay.app.review.AgentReviewService;
+import com.bytequay.app.review.ReviewFindingService;
 import com.bytequay.app.service.pr.PullRequestRead;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.core.domain.AgendaDay;
@@ -112,9 +113,10 @@ class TestCompanionHomeActions
     private final CardThreads threads = mock(CardThreads.class);
     private final AssistantService assistant = mock(AssistantService.class);
     private final AgentReviewService reviews = mock(AgentReviewService.class);
+    private final ReviewFindingService reviewFindings = mock(ReviewFindingService.class);
     private final AssistantFindings findings = mock(AssistantFindings.class);
     private final CompanionHomeActions actions = new CompanionHomeActions(home, approvals, decisions, tasks, turns, agenda, mock(ItemTaskStarter.class),
-            reviews, mock(ReviewFixService.class), findings, pulls, log, threads, assistant, Clock.fixed(NOW, ZoneOffset.UTC));
+            reviews, reviewFindings, mock(ReviewFixService.class), findings, pulls, log, threads, assistant, Clock.fixed(NOW, ZoneOffset.UTC));
     private final AtomicInteger authorized = new AtomicInteger();
     private final AtomicReference<ContinueTask> sent = new AtomicReference<>();
     private final Function<ContinueTask, Outcome> words = input -> {
@@ -215,9 +217,9 @@ class TestCompanionHomeActions
                 eq(Optional.of("pr:owner/repo#58")), eq("companion:key"), any());
 
         run("result:" + TURN, "finding.ask:F-1", Optional.of("Is 20 s the timeout everywhere?"));
-        verify(reviews).ask("review", Optional.of("finding-1"), Optional.empty(), 2, "Is 20 s the timeout everywhere?", "companion:key");
+        verify(reviewFindings).ask("review", Optional.of("finding-1"), Optional.empty(), 2, "Is 20 s the timeout everywhere?", "companion:key");
         run("result:" + TURN, "finding.resolve:F-1", Optional.empty());
-        verify(reviews).resolveFinding("review", "finding-1", 4, "");
+        verify(reviewFindings).resolveFinding("review", "finding-1", 4, "");
         verify(log, never()).record(any());
 
         run("result:" + TURN, "postFindings", Optional.empty(), ImmutableList.of("F-3", "F-1", "F-9"));

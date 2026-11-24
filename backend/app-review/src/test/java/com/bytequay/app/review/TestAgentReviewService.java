@@ -1174,7 +1174,7 @@ class TestAgentReviewService
                 });
                 assertThat(reconciling.await(5, TimeUnit.SECONDS)).isTrue();
                 assertThatThrownBy(() -> reconciled.get(100, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
-                var localComment = executor.submit(() -> fixture.service.sendMessage(reviewId, 0, "Explain this line", "local-comment", AgentReviewService.Delivery.TURN));
+                var localComment = executor.submit(() -> fixture.findings.sendMessage(reviewId, 0, "Explain this line", "local-comment", ReviewFindingService.Delivery.TURN));
                 assertThatThrownBy(() -> localComment.get(100, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
                 continueStartup.countDown();
                 assertThat(started.get(5, TimeUnit.SECONDS).runs().getLast().state()).isEqualTo(ReviewRun.State.RUNNING);
@@ -1199,7 +1199,7 @@ class TestAgentReviewService
         String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
         String runId = fixture.store.listRuns(reviewId).getLast().id();
 
-        ReviewMessage message = fixture.service.ask(reviewId, Optional.empty(), Optional.empty(), 1, "  Why is the parser reset here?  ", "ask-864");
+        ReviewMessage message = fixture.findings.ask(reviewId, Optional.empty(), Optional.empty(), 1, "  Why is the parser reset here?  ", "ask-864");
 
         assertThat(message.body()).isEqualTo("Why is the parser reset here?");
         assertThat(message.author()).isEqualTo(ReviewMessage.Author.USER);
@@ -1246,15 +1246,15 @@ class TestAgentReviewService
             fixture.acceptedTurns.put(command.idempotencyKey(), accepted);
             return accepted;
         }).when(fixture.turns).start(any(StartAgentTurnCommand.class));
-        ReviewMessage message = fixture.service.ask(reviewId, Optional.empty(), Optional.of(cardId), 1, "Why this approach?", "ask-912");
+        ReviewMessage message = fixture.findings.ask(reviewId, Optional.empty(), Optional.of(cardId), 1, "Why this approach?", "ask-912");
         assertThat(message.cardId()).contains(cardId);
         assertThat(message.runId()).isEqualTo(original.id());
         ArgumentCaptor<StartAgentTurnCommand> started = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
         verify(fixture.turns, times(2)).start(started.capture());
         assertThat(started.getValue().message()).contains("review_reply targeting " + cardId, "Selected card:\nFix the parser reset");
-        assertThatThrownBy(() -> fixture.service.ask(reviewId, Optional.empty(), Optional.of(original.id() + ":commit:unknown"), 1, "Explain", "ask-918"))
+        assertThatThrownBy(() -> fixture.findings.ask(reviewId, Optional.empty(), Optional.of(original.id() + ":commit:unknown"), 1, "Explain", "ask-918"))
                 .hasMessageContaining("unknown commit");
-        assertThatThrownBy(() -> fixture.service.ask(reviewId, Optional.empty(), Optional.of("another-run:purpose"), 1, "Explain", "ask-920"))
+        assertThatThrownBy(() -> fixture.findings.ask(reviewId, Optional.empty(), Optional.of("another-run:purpose"), 1, "Explain", "ask-920"))
                 .hasMessageContaining("does not belong");
     }
 
@@ -1294,7 +1294,7 @@ class TestAgentReviewService
                 return AgentTurn.accepted(TURN_TWO, TASK_ID, command.idempotencyKey(), SETTINGS, NOW);
             });
         }
-        fixture.service.ask(reviewId, Optional.empty(), Optional.empty(), 1, "Check the upstream behavior", "ask-961");
+        fixture.findings.ask(reviewId, Optional.empty(), Optional.empty(), 1, "Check the upstream behavior", "ask-961");
     }
 
     @Test
@@ -1311,7 +1311,7 @@ class TestAgentReviewService
             return queuedInput();
         });
 
-        ReviewMessage message = fixture.service.ask(reviewId, Optional.empty(), Optional.empty(), 1, "Does this handle an empty patch?", "ask-979");
+        ReviewMessage message = fixture.findings.ask(reviewId, Optional.empty(), Optional.empty(), 1, "Does this handle an empty patch?", "ask-979");
 
         assertThat(message.queuedInputId()).contains(QUEUED_INPUT.toString());
         assertThat(message.turnId()).isEmpty();
@@ -1341,7 +1341,7 @@ class TestAgentReviewService
             doThrow(failure).when(fixture.turns).start(any(StartAgentTurnCommand.class));
         }
 
-        assertThatThrownBy(() -> fixture.service.ask(reviewId, Optional.empty(), Optional.of(cardId), 1, "Explain the parser reset", "ask-1010"))
+        assertThatThrownBy(() -> fixture.findings.ask(reviewId, Optional.empty(), Optional.of(cardId), 1, "Explain the parser reset", "ask-1010"))
                 .isSameAs(failure);
 
         // No answer can come, so the question does not stay looking sent; the caller shows the error and keeps the text to ask again.
@@ -1377,7 +1377,7 @@ class TestAgentReviewService
             }).when(fixture.turns).start(any(StartAgentTurnCommand.class));
         }
 
-        assertThatThrownBy(() -> fixture.service.ask(reviewId, Optional.empty(), Optional.empty(), 1, "Explain the parser reset", "ask-1047"))
+        assertThatThrownBy(() -> fixture.findings.ask(reviewId, Optional.empty(), Optional.empty(), 1, "Explain the parser reset", "ask-1047"))
                 .isSameAs(failure);
 
         ReviewMessage saved = fixture.store.listMessages(reviewId).getFirst();
@@ -1394,7 +1394,7 @@ class TestAgentReviewService
         String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
         when(fixture.tasks.get(TASK_ID)).thenReturn(busyTask());
         when(fixture.turns.enqueue(any(QueueAgentInputCommand.class))).thenReturn(queuedInput());
-        ReviewMessage message = fixture.service.ask(reviewId, Optional.empty(), Optional.empty(), 1, "Explain this limitation", "ask-1065");
+        ReviewMessage message = fixture.findings.ask(reviewId, Optional.empty(), Optional.empty(), 1, "Explain this limitation", "ask-1065");
         QueuedAgentInput queued = queuedInput();
         when(fixture.queueStore.find(QUEUED_INPUT)).thenReturn(Optional.of(queued));
         AgentReviewProjection.MessageView waiting = fixture.service.get(reviewId).messages().getFirst();
@@ -1435,10 +1435,10 @@ class TestAgentReviewService
                 original.revised("Reset the parser again", "Body", Optional.empty(), Optional.of("major"), original.anchor(), ImmutableList.of(), HEAD, NOW));
 
         assertThat(revised.revision()).isEqualTo(2);
-        assertThatThrownBy(() -> fixture.service.ask(reviewId, Optional.of(revised.id()), Optional.empty(), 1, "Still true?", "ask-1107"))
+        assertThatThrownBy(() -> fixture.findings.ask(reviewId, Optional.of(revised.id()), Optional.empty(), 1, "Still true?", "ask-1107"))
                 .isInstanceOf(ReviewConflictException.class)
                 .hasMessageContaining("revised to revision 2");
-        assertThatThrownBy(() -> fixture.service.ask(reviewId, Optional.empty(), Optional.empty(), 4, "Still true?", "ask-1110"))
+        assertThatThrownBy(() -> fixture.findings.ask(reviewId, Optional.empty(), Optional.empty(), 4, "Still true?", "ask-1110"))
                 .isInstanceOf(ReviewConflictException.class)
                 .hasMessageContaining("The summary was revised to revision 1");
 
@@ -1458,8 +1458,8 @@ class TestAgentReviewService
             when(fixture.turns.enqueue(any(QueueAgentInputCommand.class))).thenReturn(queuedInput());
         }
 
-        ReviewMessage first = fixture.service.ask(reviewId, Optional.of(withdrawn.id()), Optional.empty(), withdrawn.revision(), "Why was this withdrawn?", "ask-1131");
-        ReviewMessage second = fixture.service.ask(reviewId, Optional.of(withdrawn.id()), Optional.empty(), withdrawn.revision(), "Which check confirmed the fix?", "ask-1132");
+        ReviewMessage first = fixture.findings.ask(reviewId, Optional.of(withdrawn.id()), Optional.empty(), withdrawn.revision(), "Why was this withdrawn?", "ask-1131");
+        ReviewMessage second = fixture.findings.ask(reviewId, Optional.of(withdrawn.id()), Optional.empty(), withdrawn.revision(), "Which check confirmed the fix?", "ask-1132");
 
         assertThat(fixture.store.listMessages(reviewId)).containsExactly(first, second);
         assertThat(second.findingId()).contains(withdrawn.id());
@@ -1472,7 +1472,7 @@ class TestAgentReviewService
         verify(fixture.turns, times(queued ? 2 : 0)).enqueue(any(QueueAgentInputCommand.class));
 
         fixture.store.updateReview(fixture.store.findReview(reviewId).orElseThrow().closed(NOW));
-        assertThatThrownBy(() -> fixture.service.ask(reviewId, Optional.of(withdrawn.id()), Optional.empty(), withdrawn.revision(), "One more question", "ask-1145"))
+        assertThatThrownBy(() -> fixture.findings.ask(reviewId, Optional.of(withdrawn.id()), Optional.empty(), withdrawn.revision(), "One more question", "ask-1145"))
                 .isInstanceOf(ReviewConflictException.class)
                 .hasMessageContaining("The review has ended");
         assertThat(fixture.store.listMessages(reviewId)).containsExactly(first, second);
@@ -1485,19 +1485,19 @@ class TestAgentReviewService
         String runId = fixture.store.listRuns(reviewId).getLast().id();
         ReviewFinding stored = fixture.store.insertFinding(finding("finding-1", reviewId, runId, 1, ReviewFinding.State.OPEN));
 
-        ReviewFinding resolved = fixture.service.resolveFinding(reviewId, stored.id(), stored.version(), "  Fixed in a follow-up  ");
+        ReviewFinding resolved = fixture.findings.resolveFinding(reviewId, stored.id(), stored.version(), "  Fixed in a follow-up  ");
         assertThat(resolved.state()).isEqualTo(ReviewFinding.State.RESOLVED);
         assertThat(resolved.stateReason()).contains("Fixed in a follow-up");
         assertThat(resolved.version()).isEqualTo(stored.version() + 1);
 
-        ReviewFinding reopened = fixture.service.reopenFinding(reviewId, stored.id(), resolved.version());
+        ReviewFinding reopened = fixture.findings.reopenFinding(reviewId, stored.id(), resolved.version());
         assertThat(reopened.state()).isEqualTo(ReviewFinding.State.OPEN);
         assertThat(reopened.stateReason()).isEmpty();
 
-        assertThatThrownBy(() -> fixture.service.resolveFinding(reviewId, stored.id(), stored.version(), "again"))
+        assertThatThrownBy(() -> fixture.findings.resolveFinding(reviewId, stored.id(), stored.version(), "again"))
                 .isInstanceOf(ReviewConflictException.class)
                 .hasMessageContaining("reload before resolving");
-        assertThatThrownBy(() -> fixture.service.reopenFinding(reviewId, stored.id(), reopened.version()))
+        assertThatThrownBy(() -> fixture.findings.reopenFinding(reviewId, stored.id(), reopened.version()))
                 .isInstanceOf(ReviewConflictException.class)
                 .hasMessageContaining("Only a locally resolved finding can be reopened");
         assertThat(fixture.store.findFinding(stored.id()).orElseThrow().state()).isEqualTo(ReviewFinding.State.OPEN);
@@ -1510,41 +1510,41 @@ class TestAgentReviewService
         String runId = fixture.store.listRuns(reviewId).getLast().id();
         ReviewFinding stored = fixture.store.insertFinding(finding("finding-1", reviewId, runId, 1, ReviewFinding.State.OPEN));
 
-        ReviewFinding resolved = fixture.service.resolveFromDeveloper(reviewId, stored.id(), "developer-task", true);
+        ReviewFinding resolved = fixture.findings.resolveFromDeveloper(reviewId, stored.id(), "developer-task", true);
         assertThat(resolved.state()).isEqualTo(ReviewFinding.State.RESOLVED);
         assertThat(resolved.resolvedByTaskId()).contains("developer-task");
         assertThat(resolved.stateReason()).isEmpty();
         assertThat(resolved.version()).isEqualTo(stored.version() + 1);
         // Already resolved: a repeat, also from another task, changes nothing.
-        assertThat(fixture.service.resolveFromDeveloper(reviewId, stored.id(), "another-task", true)).isEqualTo(resolved);
+        assertThat(fixture.findings.resolveFromDeveloper(reviewId, stored.id(), "another-task", true)).isEqualTo(resolved);
 
-        ReviewFinding reopened = fixture.service.resolveFromDeveloper(reviewId, stored.id(), "developer-task", false);
+        ReviewFinding reopened = fixture.findings.resolveFromDeveloper(reviewId, stored.id(), "developer-task", false);
         assertThat(reopened.state()).isEqualTo(ReviewFinding.State.OPEN);
         assertThat(reopened.resolvedByTaskId()).isEmpty();
-        assertThat(fixture.service.resolveFromDeveloper(reviewId, stored.id(), "developer-task", false)).isEqualTo(reopened);
+        assertThat(fixture.findings.resolveFromDeveloper(reviewId, stored.id(), "developer-task", false)).isEqualTo(reopened);
 
         // The user's own resolution keeps its reason and is not the agent's to reopen.
-        ReviewFinding mine = fixture.service.resolveFinding(reviewId, stored.id(), reopened.version(), "Handled elsewhere");
-        assertThat(fixture.service.resolveFromDeveloper(reviewId, stored.id(), "developer-task", true)).isEqualTo(mine);
+        ReviewFinding mine = fixture.findings.resolveFinding(reviewId, stored.id(), reopened.version(), "Handled elsewhere");
+        assertThat(fixture.findings.resolveFromDeveloper(reviewId, stored.id(), "developer-task", true)).isEqualTo(mine);
         assertThat(mine.resolvedByTaskId()).isEmpty();
-        assertThatThrownBy(() -> fixture.service.resolveFromDeveloper(reviewId, stored.id(), "developer-task", false))
+        assertThatThrownBy(() -> fixture.findings.resolveFromDeveloper(reviewId, stored.id(), "developer-task", false))
                 .isInstanceOf(ReviewConflictException.class)
                 .hasMessageContaining("only the user reopens");
         assertThat(fixture.store.findFinding(stored.id()).orElseThrow()).isEqualTo(mine);
 
         // The user reopens what a development agent resolved, and the finding then names no task.
-        fixture.service.reopenFinding(reviewId, stored.id(), mine.version());
-        ReviewFinding byDeveloper = fixture.service.resolveFromDeveloper(reviewId, stored.id(), "developer-task", true);
+        fixture.findings.reopenFinding(reviewId, stored.id(), mine.version());
+        ReviewFinding byDeveloper = fixture.findings.resolveFromDeveloper(reviewId, stored.id(), "developer-task", true);
         assertThat(byDeveloper.resolvedByTaskId()).contains("developer-task");
-        ReviewFinding byUser = fixture.service.reopenFinding(reviewId, stored.id(), byDeveloper.version());
+        ReviewFinding byUser = fixture.findings.reopenFinding(reviewId, stored.id(), byDeveloper.version());
         assertThat(byUser.state()).isEqualTo(ReviewFinding.State.OPEN);
         assertThat(byUser.resolvedByTaskId()).isEmpty();
 
         ReviewFinding withdrawn = fixture.store.insertFinding(finding("finding-2", reviewId, runId, 2, ReviewFinding.State.WITHDRAWN));
-        assertThatThrownBy(() -> fixture.service.resolveFromDeveloper(reviewId, withdrawn.id(), "developer-task", true))
+        assertThatThrownBy(() -> fixture.findings.resolveFromDeveloper(reviewId, withdrawn.id(), "developer-task", true))
                 .isInstanceOf(ReviewConflictException.class)
                 .hasMessageContaining("withdrew");
-        assertThatThrownBy(() -> fixture.service.resolveFromDeveloper(reviewId, "missing", "developer-task", true)).isInstanceOf(ReviewNotFoundException.class);
+        assertThatThrownBy(() -> fixture.findings.resolveFromDeveloper(reviewId, "missing", "developer-task", true)).isInstanceOf(ReviewNotFoundException.class);
     }
 
     @Test
@@ -1554,7 +1554,7 @@ class TestAgentReviewService
         String runId = fixture.store.listRuns(reviewId).getLast().id();
         ReviewFinding stored = fixture.store.insertFinding(finding("finding-1", reviewId, runId, 1, ReviewFinding.State.OPEN));
 
-        ReviewMessage reply = fixture.service.replyFromDeveloper(reviewId, stored.id(), "developer-task", "reply-1", "  Fixed in abc1234  ");
+        ReviewMessage reply = fixture.findings.replyFromDeveloper(reviewId, stored.id(), "developer-task", "reply-1", "  Fixed in abc1234  ");
         assertThat(reply.author()).isEqualTo(ReviewMessage.Author.AGENT);
         assertThat(reply.developerTaskId()).contains("developer-task");
         assertThat(reply.findingId()).contains(stored.id());
@@ -1563,16 +1563,16 @@ class TestAgentReviewService
         assertThat(reply.turnId()).isEmpty();
         assertThat(reply.queuedInputId()).isEmpty();
 
-        assertThat(fixture.service.replyFromDeveloper(reviewId, stored.id(), "developer-task", "reply-1", "Fixed in abc1234")).isEqualTo(reply);
+        assertThat(fixture.findings.replyFromDeveloper(reviewId, stored.id(), "developer-task", "reply-1", "Fixed in abc1234")).isEqualTo(reply);
         assertThat(fixture.store.listMessages(reviewId)).containsExactly(reply);
-        assertThatThrownBy(() -> fixture.service.replyFromDeveloper(reviewId, stored.id(), "developer-task", "reply-1", "Rejected instead"))
+        assertThatThrownBy(() -> fixture.findings.replyFromDeveloper(reviewId, stored.id(), "developer-task", "reply-1", "Rejected instead"))
                 .isInstanceOf(ReviewConflictException.class)
                 .hasMessageContaining("reused");
-        assertThatThrownBy(() -> fixture.service.replyFromDeveloper(reviewId, stored.id(), "another-task", "reply-1", "Fixed in abc1234"))
+        assertThatThrownBy(() -> fixture.findings.replyFromDeveloper(reviewId, stored.id(), "another-task", "reply-1", "Fixed in abc1234"))
                 .isInstanceOf(ReviewConflictException.class);
-        assertThatThrownBy(() -> fixture.service.replyFromDeveloper(reviewId, "missing", "developer-task", "reply-2", "Fixed"))
+        assertThatThrownBy(() -> fixture.findings.replyFromDeveloper(reviewId, "missing", "developer-task", "reply-2", "Fixed"))
                 .isInstanceOf(ReviewNotFoundException.class);
-        assertThatThrownBy(() -> fixture.service.replyFromDeveloper(reviewId, stored.id(), "developer-task", "reply-3", "  "))
+        assertThatThrownBy(() -> fixture.findings.replyFromDeveloper(reviewId, stored.id(), "developer-task", "reply-3", "  "))
                 .isInstanceOf(ReviewInvalidRequestException.class);
 
         // Only the review's own start asked for a turn: a developer's reply is a record, not a question to the reviewer.
@@ -1583,7 +1583,7 @@ class TestAgentReviewService
 
         // An ended review keeps its findings on screen, so the reply is still recorded there.
         fixture.service.end(reviewId);
-        assertThat(fixture.service.replyFromDeveloper(reviewId, stored.id(), "developer-task", "reply-4", "Rejected: the caller already checks this").developerTaskId())
+        assertThat(fixture.findings.replyFromDeveloper(reviewId, stored.id(), "developer-task", "reply-4", "Rejected: the caller already checks this").developerTaskId())
                 .contains("developer-task");
     }
 
@@ -1832,7 +1832,7 @@ class TestAgentReviewService
         settleCurrentTurn(fixture, explaining);
         fixture.service.reconcile(reviewId);
 
-        ReviewMessage question = fixture.service.ask(reviewId, Optional.of(finding.id()), Optional.empty(), finding.revision(), "Is this still an issue?", "ask-1511");
+        ReviewMessage question = fixture.findings.ask(reviewId, Optional.of(finding.id()), Optional.empty(), finding.revision(), "Is this still an issue?", "ask-1511");
 
         assertThat(question.runId()).isEqualTo(initial.id());
         assertThat(question.findingId()).contains(finding.id());
@@ -2679,7 +2679,7 @@ class TestAgentReviewService
         completeCleanReview(fixture, beginValidation(fixture, first));
         fixture.service.reconcile(reviewId);
         ReviewFinding finding = fixture.store.insertFinding(finding("finding-1", reviewId, first.id(), 1, ReviewFinding.State.OPEN));
-        fixture.service.resolveFinding(reviewId, finding.id(), finding.version(), "Addressed locally");
+        fixture.findings.resolveFinding(reviewId, finding.id(), finding.version(), "Addressed locally");
         String newerBase = "3".repeat(40);
         String rewrittenMergeBase = "4".repeat(40);
         when(fixture.git.run(REPOSITORY, "rev-parse", "--verify", "refs/remotes/origin/main^{commit}")).thenReturn(ok(newerBase));
@@ -2696,7 +2696,7 @@ class TestAgentReviewService
         fixture.service.reconcile(reviewId);
         assertThat(fixture.store.findRun(second.id()).orElseThrow().state()).isEqualTo(ReviewRun.State.ACCEPTED);
 
-        ReviewFinding reopened = fixture.service.reopenFinding(reviewId, finding.id(), resolved.version());
+        ReviewFinding reopened = fixture.findings.reopenFinding(reviewId, finding.id(), resolved.version());
         assertThat(reopened.outdated()).isTrue();
         assertThat(fixture.store.listRuns(reviewId)).hasSize(2);
 
@@ -3067,14 +3067,14 @@ class TestAgentReviewService
     {
         String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
 
-        ReviewMessage first = fixture.service.ask(reviewId, Optional.empty(), Optional.empty(), 1, "Why is the parser reset here?", "question-1");
-        ReviewMessage retried = fixture.service.ask(reviewId, Optional.empty(), Optional.empty(), 1, "Why is the parser reset here?", "question-1");
+        ReviewMessage first = fixture.findings.ask(reviewId, Optional.empty(), Optional.empty(), 1, "Why is the parser reset here?", "question-1");
+        ReviewMessage retried = fixture.findings.ask(reviewId, Optional.empty(), Optional.empty(), 1, "Why is the parser reset here?", "question-1");
 
         assertThat(retried.id()).isEqualTo(first.id());
         assertThat(fixture.store.listMessages(reviewId)).hasSize(1);
         // One turn for the review itself and one for the question, not a second one for the retry.
         verify(fixture.turns, times(2)).start(any(StartAgentTurnCommand.class));
-        assertThatThrownBy(() -> fixture.service.ask(reviewId, Optional.empty(), Optional.empty(), 1, "Something else", "question-1"))
+        assertThatThrownBy(() -> fixture.findings.ask(reviewId, Optional.empty(), Optional.empty(), 1, "Something else", "question-1"))
                 .isInstanceOf(ReviewConflictException.class).hasMessageContaining("reused");
     }
 
@@ -4119,7 +4119,9 @@ class TestAgentReviewService
         private final ReviewChecker checker = mock(ReviewChecker.class);
         private final TaskDiscussionService discussions = mock(TaskDiscussionService.class);
         private final Map<String, AgentTurn> acceptedTurns = new LinkedHashMap<>();
+        private final ReviewLocks locks = new ReviewLocks();
         private final AgentReviewService service;
+        private final ReviewFindingService findings;
 
         private Fixture()
         {
@@ -4160,8 +4162,9 @@ class TestAgentReviewService
                     sweeps,
                     checker,
                     discussions,
-                    new ReviewLocks(),
+                    locks,
                     CLOCK);
+            findings = new ReviewFindingService(store, tasks, turns, locks, CLOCK);
             doAnswer(invocation -> {
                 Consumer<AgentTask> action = invocation.getArgument(2);
                 action.accept(tasks.get(invocation.getArgument(0)));

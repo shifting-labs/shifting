@@ -28,6 +28,7 @@ import com.bytequay.app.config.WriteVersion;
 import com.bytequay.app.memory.MemoryService;
 import com.bytequay.app.review.AgentReviewProjection;
 import com.bytequay.app.review.AgentReviewService;
+import com.bytequay.app.review.ReviewFindingService;
 import com.bytequay.app.review.ReviewPublicationService;
 import com.bytequay.app.service.pr.PullRequestRoute;
 import com.bytequay.app.service.pr.PullRequestService;
@@ -78,6 +79,7 @@ import static java.util.Objects.requireNonNull;
 public class ReviewController
 {
     private final AgentReviewService reviews;
+    private final ReviewFindingService findings;
     private final ReviewPublicationService publications;
     private final PullRequestService pullRequests;
     private final AgentTurnService turns;
@@ -90,6 +92,7 @@ public class ReviewController
 
     public ReviewController(
             AgentReviewService reviews,
+            ReviewFindingService findings,
             ReviewPublicationService publications,
             PullRequestService pullRequests,
             AgentTurnService turns,
@@ -101,6 +104,7 @@ public class ReviewController
             WriteVersion writes)
     {
         this.reviews = requireNonNull(reviews, "reviews is null");
+        this.findings = requireNonNull(findings, "findings is null");
         this.publications = requireNonNull(publications, "publications is null");
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
         this.turns = requireNonNull(turns, "turns is null");
@@ -238,7 +242,7 @@ public class ReviewController
             @RequestBody ReviewHttpModels.AskRequest request)
     {
         checkText(idempotencyKey, "Idempotency-Key");
-        reviews.ask(
+        findings.ask(
                 reviewId,
                 request.findingId().filter(id -> !id.isBlank()),
                 request.cardId().filter(id -> !id.isBlank()),
@@ -264,9 +268,9 @@ public class ReviewController
         SendTiming.mark("review.request.begin", task.id(), "-", reviewId);
         String delivery = request.delivery().orElse("TURN").toUpperCase(Locale.ROOT);
         switch (delivery) {
-            case "TURN" -> reviews.sendMessage(reviewId, task.version(), request.message(), idempotencyKey, AgentReviewService.Delivery.TURN);
+            case "TURN" -> findings.sendMessage(reviewId, task.version(), request.message(), idempotencyKey, ReviewFindingService.Delivery.TURN);
             case "STEER" -> turns.steer(new SteerAgentTurnCommand(steeredTurn(task, request.turnId()), request.message(), ImmutableList.of(), idempotencyKey));
-            case "QUEUE" -> reviews.sendMessage(reviewId, task.version(), request.message(), idempotencyKey, AgentReviewService.Delivery.QUEUE);
+            case "QUEUE" -> findings.sendMessage(reviewId, task.version(), request.message(), idempotencyKey, ReviewFindingService.Delivery.QUEUE);
             default -> throw new ReviewInvalidRequestException("delivery must be TURN, STEER or QUEUE");
         }
         ReviewHttpModels.ReviewResponse response = ReviewHttpModels.review(reviews.get(reviewId));
@@ -304,7 +308,7 @@ public class ReviewController
         String reason = request.reason().orElse("");
         // Checked before resolving, so a reason that cannot be remembered leaves the finding open.
         Optional<ReviewFinding> remembered = request.remember().orElse(false) ? Optional.of(rememberedFinding(reviewId, findingId, reason)) : Optional.empty();
-        reviews.resolveFinding(reviewId, findingId, request.expectedVersion(), reason);
+        findings.resolveFinding(reviewId, findingId, request.expectedVersion(), reason);
         AgentReviewProjection resolved = reviews.get(reviewId);
         remembered.ifPresent(finding -> memories.rememberReason(resolved.review().workspaceId(), finding.title(), reason, finding.anchor().orElseThrow().path(),
                 new MemorySource.UserPart(MemorySource.Where.RESOLVE, reviewId, findingId)));
@@ -325,7 +329,7 @@ public class ReviewController
             @PathVariable String findingId,
             @RequestBody Optional<ReviewHttpModels.ResolveFindingRequest> request)
     {
-        reviews.reopenFinding(reviewId, findingId, required(request.map(ReviewHttpModels.ResolveFindingRequest::expectedVersion), "expectedVersion"));
+        findings.reopenFinding(reviewId, findingId, required(request.map(ReviewHttpModels.ResolveFindingRequest::expectedVersion), "expectedVersion"));
         return ReviewHttpModels.review(reviews.get(reviewId));
     }
 

@@ -63,6 +63,7 @@ import com.bytequay.app.companion.CompanionRequestContract.Steer;
 import com.bytequay.app.companion.CompanionRequestContract.Stop;
 import com.bytequay.app.companion.CompanionRequestContract.TaskTarget;
 import com.bytequay.app.review.AgentReviewService;
+import com.bytequay.app.review.ReviewFindingService;
 import com.bytequay.app.service.pr.PullRequestRead;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.service.settings.SetupSettingsService;
@@ -101,6 +102,7 @@ public class CompanionCommandExecutor
     private final SetupSettingsService setup;
     private final ItemTaskStarter starts;
     private final AgentReviewService reviews;
+    private final ReviewFindingService reviewFindings;
     private final AgentReviewStore reviewStore;
     private final AgentTurnService turns;
     private final AgentTaskStore tasks;
@@ -118,15 +120,16 @@ public class CompanionCommandExecutor
     private final CompanionSignIns signIns;
 
     public CompanionCommandExecutor(AssistantService assistant, CompanionHomeActions home, SetupSettingsService setup, ItemTaskStarter starts, AgentReviewService reviews,
-            AgentReviewStore reviewStore, AgentTurnService turns, AgentTaskStore tasks, AgentTurnStore turnStore, QueuedInputStore queues, CompanionCatalogService catalog,
-            CompanionWorkItemReader workItems, AgentApprovalStore approvals, AgentApprovalService decisions, WorkspaceHostingService hosting, PullRequestService pulls,
-            CompanionPairingService pairing, Clock clock, CompanionSourceStore sources, CompanionSignIns signIns)
+            ReviewFindingService reviewFindings, AgentReviewStore reviewStore, AgentTurnService turns, AgentTaskStore tasks, AgentTurnStore turnStore, QueuedInputStore queues,
+            CompanionCatalogService catalog, CompanionWorkItemReader workItems, AgentApprovalStore approvals, AgentApprovalService decisions, WorkspaceHostingService hosting,
+            PullRequestService pulls, CompanionPairingService pairing, Clock clock, CompanionSourceStore sources, CompanionSignIns signIns)
     {
         this.assistant = requireNonNull(assistant, "assistant is null");
         this.home = requireNonNull(home, "home is null");
         this.setup = requireNonNull(setup, "setup is null");
         this.starts = requireNonNull(starts, "starts is null");
         this.reviews = requireNonNull(reviews, "reviews is null");
+        this.reviewFindings = requireNonNull(reviewFindings, "reviewFindings is null");
         this.reviewStore = requireNonNull(reviewStore, "reviewStore is null");
         this.turns = requireNonNull(turns, "turns is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
@@ -319,7 +322,7 @@ public class CompanionCommandExecutor
             String reviewId = review.orElseThrow().id();
             try {
                 // As the Reviewer composer sends it: under the review lock, only while the review is open.
-                reviews.sendMessage(reviewId, input.expectedTaskVersion(), input.text(), key, AgentReviewService.Delivery.TURN);
+                reviewFindings.sendMessage(reviewId, input.expectedTaskVersion(), input.text(), key, ReviewFindingService.Delivery.TURN);
             }
             catch (RuntimeException failure) {
                 // sendMessage has no admission callback; a turn under this request's key is what proves the review accepted it.

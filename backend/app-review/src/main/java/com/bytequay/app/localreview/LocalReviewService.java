@@ -30,7 +30,7 @@ import com.bytequay.agent.core.store.QueuedInputStore;
 import com.bytequay.agent.spi.DevelopmentLearningSummary;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.app.agent.runtime.TaskInput;
-import com.bytequay.app.review.AgentReviewService;
+import com.bytequay.app.review.ReviewFindingService;
 import com.bytequay.app.workspace.TaskPullRequestOwnership;
 import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.localreview.LocalReviewLearningAnchor;
@@ -73,7 +73,7 @@ public class LocalReviewService
     private final LocalReviewStore store;
     private final AgentTaskService tasks;
     private final AgentReviewStore reviews;
-    private final AgentReviewService reviewTasks;
+    private final ReviewFindingService reviewFindings;
     private final AgentTurnService turns;
     private final AgentTurnStore turnStore;
     private final QueuedInputStore queueStore;
@@ -82,12 +82,12 @@ public class LocalReviewService
     private final Striped<Lock> locks = Striped.lock(64);
 
     public LocalReviewService(LocalReviewStore store, AgentTaskService tasks, AgentTurnService turns, AgentTurnStore turnStore, QueuedInputStore queueStore,
-            AgentReviewStore reviews, AgentReviewService reviewTasks, TaskPullRequestOwnership pullRequestOwnership, Clock clock)
+            AgentReviewStore reviews, ReviewFindingService reviewFindings, TaskPullRequestOwnership pullRequestOwnership, Clock clock)
     {
         this.store = requireNonNull(store, "store is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.reviews = requireNonNull(reviews, "reviews is null");
-        this.reviewTasks = requireNonNull(reviewTasks, "reviewTasks is null");
+        this.reviewFindings = requireNonNull(reviewFindings, "reviewFindings is null");
         this.turns = requireNonNull(turns, "turns is null");
         this.turnStore = requireNonNull(turnStore, "turnStore is null");
         this.queueStore = requireNonNull(queueStore, "queueStore is null");
@@ -157,7 +157,7 @@ public class LocalReviewService
             checkArgument(operationKey != null && !operationKey.isBlank() && operationKey.length() <= 100, "Invalid operation key");
             // The same key on the same finding names the same reply, so a retry returns it instead of adding another.
             String messageId = UUID.nameUUIDFromBytes(("developer-reply:" + taskId + ":" + findingId + ":" + operationKey).getBytes(UTF_8)).toString();
-            return reviewTasks.replyFromDeveloper(target.review().id(), findingId, taskId, messageId, normalizedBody(body));
+            return reviewFindings.replyFromDeveloper(target.review().id(), findingId, taskId, messageId, normalizedBody(body));
         });
     }
 
@@ -171,7 +171,7 @@ public class LocalReviewService
         return findingsForAgent(taskId).stream().filter(value -> value.finding().id().equals(findingId)).findFirst().map(target -> {
             boolean answered = target.messages().stream().anyMatch(message -> message.developerTaskId().equals(Optional.of(taskId)));
             checkArgument(!resolved || answered || target.finding().state() != ReviewFinding.State.OPEN, "Reply on the finding with what you changed before resolving it");
-            return reviewTasks.resolveFromDeveloper(target.review().id(), findingId, taskId, resolved);
+            return reviewFindings.resolveFromDeveloper(target.review().id(), findingId, taskId, resolved);
         });
     }
 
@@ -402,7 +402,7 @@ public class LocalReviewService
             boolean queue = turnStore.findActive(taskId).isPresent();
             if (!development) {
                 AgentReview review = reviews.findReviewByTask(thread.taskId()).orElseThrow();
-                reviewTasks.sendMessage(review.id(), expectedTaskVersion, prompt, key, queue ? AgentReviewService.Delivery.QUEUE : AgentReviewService.Delivery.TURN);
+                reviewFindings.sendMessage(review.id(), expectedTaskVersion, prompt, key, queue ? ReviewFindingService.Delivery.QUEUE : ReviewFindingService.Delivery.TURN);
             }
             else {
                 TaskInput.send(turns, taskId, expectedTaskVersion, prompt, key, queue, automation);

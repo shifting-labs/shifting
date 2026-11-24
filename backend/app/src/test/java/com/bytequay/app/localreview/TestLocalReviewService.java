@@ -45,8 +45,8 @@ import com.bytequay.agent.spi.DevelopmentLearningSummary;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.ProviderTurnRef;
 import com.bytequay.app.git.command.GitCommandRunner;
-import com.bytequay.app.review.AgentReviewService;
 import com.bytequay.app.review.IdeRuntimeService;
+import com.bytequay.app.review.ReviewFindingService;
 import com.bytequay.app.web.GlobalExceptionHandler;
 import com.bytequay.app.web.agent.LocalReviewController;
 import com.bytequay.app.web.agent.TaskLearningController;
@@ -120,7 +120,7 @@ import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standal
 class TestLocalReviewService
 {
     private final LocalReviewStore store = mock(LocalReviewStore.class);
-    private final AgentReviewService reviewTasks = mock(AgentReviewService.class);
+    private final ReviewFindingService reviewFindings = mock(ReviewFindingService.class);
     private final AgentReviewStore reviews = mock(AgentReviewStore.class);
     private final AgentTaskService tasks = mock(AgentTaskService.class);
     private final AgentTurnService turns = mock(AgentTurnService.class);
@@ -165,7 +165,7 @@ class TestLocalReviewService
         turn = AgentTurn.accepted(TurnId.random(), taskId, "turn", settings, Instant.EPOCH)
                 .markDeliveryStarted(Instant.EPOCH).running(new ProviderTurnRef("provider"), Optional.empty());
         ManagedWorktreeService worktrees = new ManagedWorktreeService(paths, workspaces, new GitCommandRunner(), mock(IdeRuntimeService.class));
-        service = new LocalReviewService(store, tasks, turns, turnStore, queueStore, reviews, reviewTasks,
+        service = new LocalReviewService(store, tasks, turns, turnStore, queueStore, reviews, reviewFindings,
                 new TaskPullRequestOwnership(workspaces, mock(PullRequestTaskStore.class), pullRequests, worktrees), clock);
         when(store.find(anyString())).thenAnswer(call -> Optional.ofNullable(stored.get(call.getArgument(0))));
         when(store.listByTask(anyString())).thenAnswer(call -> stored.values().stream()
@@ -449,7 +449,7 @@ class TestLocalReviewService
             assertThat(prompt).contains("reply_local_review_comment", "Answer within this private review").doesNotContain("finish and commit the change");
             accepted.put(call.getArgument(3), turn);
             return null;
-        }).when(reviewTasks).sendMessage(eq("review"), eq(0L), anyString(), anyString(), eq(AgentReviewService.Delivery.TURN));
+        }).when(reviewFindings).sendMessage(eq("review"), eq(0L), anyString(), anyString(), eq(ReviewFindingService.Delivery.TURN));
 
         LocalReviewView comment = create(0);
         assertThat(comment.taskVersion()).isEqualTo(task.version());
@@ -496,12 +496,12 @@ class TestLocalReviewService
 
         ReviewMessage saved = new ReviewMessage("reply", "another-task", Optional.of("finding-another-task"), Optional.empty(), ReviewMessage.Author.AGENT,
                 "Fixed in abc1234", 1, "run", Optional.empty(), Optional.empty(), 0, Instant.EPOCH, Optional.of(taskId.toString()));
-        when(reviewTasks.replyFromDeveloper(eq("another-task"), eq("finding-another-task"), eq(taskId.toString()), anyString(), eq("Fixed in abc1234"))).thenReturn(saved);
+        when(reviewFindings.replyFromDeveloper(eq("another-task"), eq("finding-another-task"), eq(taskId.toString()), anyString(), eq("Fixed in abc1234"))).thenReturn(saved);
         assertThat(service.replyToFindingFromAgent(taskId.toString(), "finding-another-task", "  Fixed in abc1234  ", "key-1")).contains(saved);
         assertThat(service.replyToFindingFromAgent(taskId.toString(), "finding-another-task", "Fixed in abc1234", "key-1")).contains(saved);
         service.replyToFindingFromAgent(taskId.toString(), "finding-another-task", "Fixed in abc1234", "key-2");
         ArgumentCaptor<String> replyIds = ArgumentCaptor.forClass(String.class);
-        verify(reviewTasks, times(3)).replyFromDeveloper(eq("another-task"), eq("finding-another-task"), eq(taskId.toString()), replyIds.capture(), eq("Fixed in abc1234"));
+        verify(reviewFindings, times(3)).replyFromDeveloper(eq("another-task"), eq("finding-another-task"), eq(taskId.toString()), replyIds.capture(), eq("Fixed in abc1234"));
         // A retried key names the same reply, so the review service returns the saved one instead of adding another.
         assertThat(replyIds.getAllValues().get(0)).isEqualTo(replyIds.getAllValues().get(1)).isNotEqualTo(replyIds.getAllValues().get(2));
 
@@ -509,7 +509,7 @@ class TestLocalReviewService
         assertThat(service.replyToFindingFromAgent(taskId.toString(), "finding-another-pull-request", "Fixed", "key-3")).isEmpty();
         assertThat(service.replyToFindingFromAgent(taskId.toString(), "finding-ended", "Fixed", "key-4")).isEmpty();
         assertThatThrownBy(() -> service.replyToFindingFromAgent(taskId.toString(), "finding-own", "Fixed", " ")).hasMessageContaining("operation key");
-        verify(reviewTasks, times(3)).replyFromDeveloper(anyString(), anyString(), anyString(), anyString(), anyString());
+        verify(reviewFindings, times(3)).replyFromDeveloper(anyString(), anyString(), anyString(), anyString(), anyString());
     }
 
     @Test
@@ -520,15 +520,15 @@ class TestLocalReviewService
         when(reviews.listFindings(anyString())).thenAnswer(call -> ImmutableList.of(finding("finding-" + call.getArgument(0), call.getArgument(0))));
         ReviewFinding open = finding("finding-own", "own");
         ReviewFinding resolved = open.resolvedByDeveloper(taskId.toString(), Instant.EPOCH);
-        when(reviewTasks.resolveFromDeveloper("own", "finding-own", taskId.toString(), true)).thenReturn(resolved);
-        when(reviewTasks.resolveFromDeveloper("own", "finding-own", taskId.toString(), false)).thenReturn(open);
+        when(reviewFindings.resolveFromDeveloper("own", "finding-own", taskId.toString(), true)).thenReturn(resolved);
+        when(reviewFindings.resolveFromDeveloper("own", "finding-own", taskId.toString(), false)).thenReturn(open);
 
         // The card's reason is the agent's own reply, so resolving without one is refused; another task's reply is not its own.
         assertThatThrownBy(() -> service.resolveFindingFromAgent(taskId.toString(), "finding-own", true)).hasMessageContaining("Reply on the finding");
         when(reviews.listMessages("own")).thenReturn(ImmutableList.of(new ReviewMessage("earlier", "own", Optional.of("finding-own"), Optional.empty(),
                 ReviewMessage.Author.AGENT, "Fixed", 1, "run", Optional.empty(), Optional.empty(), 0, Instant.EPOCH, Optional.of(TaskId.random().toString()))));
         assertThatThrownBy(() -> service.resolveFindingFromAgent(taskId.toString(), "finding-own", true)).hasMessageContaining("Reply on the finding");
-        verify(reviewTasks, never()).resolveFromDeveloper(anyString(), anyString(), anyString(), eq(true));
+        verify(reviewFindings, never()).resolveFromDeveloper(anyString(), anyString(), anyString(), eq(true));
 
         when(reviews.listMessages("own")).thenReturn(ImmutableList.of(new ReviewMessage("reply", "own", Optional.of("finding-own"), Optional.empty(),
                 ReviewMessage.Author.AGENT, "Fixed in abc1234", 1, "run", Optional.empty(), Optional.empty(), 0, Instant.EPOCH, Optional.of(taskId.toString()))));
@@ -537,13 +537,13 @@ class TestLocalReviewService
 
         // An id it may not read falls through to the task's own comments.
         assertThat(service.resolveFindingFromAgent(taskId.toString(), "finding-another-pull-request", true)).isEmpty();
-        verify(reviewTasks, times(2)).resolveFromDeveloper(anyString(), anyString(), anyString(), anyBoolean());
+        verify(reviewFindings, times(2)).resolveFromDeveloper(anyString(), anyString(), anyString(), anyBoolean());
 
         // A finding someone already resolved needs no reply: the review service leaves it with whoever resolved it.
         ReviewFinding mine = open.withState(ReviewFinding.State.RESOLVED, Optional.of("Handled elsewhere"), Instant.EPOCH);
         when(reviews.listFindings("own")).thenReturn(ImmutableList.of(mine));
         when(reviews.listMessages("own")).thenReturn(ImmutableList.of());
-        when(reviewTasks.resolveFromDeveloper("own", "finding-own", taskId.toString(), true)).thenReturn(mine);
+        when(reviewFindings.resolveFromDeveloper("own", "finding-own", taskId.toString(), true)).thenReturn(mine);
         assertThat(service.resolveFindingFromAgent(taskId.toString(), "finding-own", true)).contains(mine);
     }
 

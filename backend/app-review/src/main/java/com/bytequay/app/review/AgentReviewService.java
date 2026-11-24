@@ -26,13 +26,11 @@ import com.bytequay.agent.core.CompleteAgentTaskCommand;
 import com.bytequay.agent.core.CreateAgentTaskCommand;
 import com.bytequay.agent.core.QueuedAgentInput;
 import com.bytequay.agent.core.QueuedInputId;
-import com.bytequay.agent.core.SendTiming;
 import com.bytequay.agent.core.StartAgentTurnCommand;
 import com.bytequay.agent.core.TaskBranches;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskState;
 import com.bytequay.agent.core.TaskWorktree;
-import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.UpdateAgentTaskDefaultsCommand;
 import com.bytequay.agent.core.WorktreeMutationClaim;
 import com.bytequay.agent.core.WorktreeService;
@@ -44,7 +42,6 @@ import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentProviderUnavailableException;
 import com.bytequay.app.agent.runtime.LaneAgents;
-import com.bytequay.app.agent.runtime.TaskInput;
 import com.bytequay.app.agent.runtime.WorkflowAgentTasks;
 import com.bytequay.app.discussion.TaskDiscussionService;
 import com.bytequay.app.git.ReviewExperiments;
@@ -75,7 +72,6 @@ import com.bytequay.core.review.ReviewFinding;
 import com.bytequay.core.review.ReviewInvalidRequestException;
 import com.bytequay.core.review.ReviewInvestigation;
 import com.bytequay.core.review.ReviewMessage;
-import com.bytequay.core.review.ReviewNotFoundException;
 import com.bytequay.core.review.ReviewRun;
 import com.bytequay.core.review.ReviewStep;
 import com.bytequay.core.review.ReviewValidation;
@@ -121,13 +117,13 @@ import static com.bytequay.core.domain.Checks.abbreviate;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
-import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
 
 /**
  * The one application service that owns private pull-request reviews: their agent task, runs,
  * summaries, findings and discussions. Publication is the user's and lives in
- * {@link ReviewPublicationService}; task execution stays in the agent service.
+ * {@link ReviewPublicationService}, as the user's questions, messages and finding decisions live in
+ * {@link ReviewFindingService}; task execution stays in the agent service.
  */
 @Service
 public class AgentReviewService
@@ -803,217 +799,6 @@ public class AgentReviewService
             }
             startDeveloperQueue(reviewId);
             return projection(reviewId);
-        });
-    }
-
-    /**
-     * A private question on the summary or a finding: a turn when idle, a visible queue entry when busy. The key names the
-     * question, so a retry whose answer was lost returns it instead of asking again.
-     */
-    public ReviewMessage ask(String reviewId, Optional<String> findingId, Optional<String> cardId, int targetRevision, String message, String idempotencyKey)
-    {
-        requireNonNull(findingId, "findingId is null");
-        requireNonNull(cardId, "cardId is null");
-        if (findingId.isPresent() && cardId.isPresent()) {
-            throw new ReviewInvalidRequestException("A question must target either a finding or a summary card");
-        }
-        String text = requireNonNull(message, "message is null").strip();
-        if (text.isEmpty()) {
-            throw new ReviewInvalidRequestException("message must not be blank");
-        }
-        if (requireNonNull(idempotencyKey, "idempotencyKey is null").isBlank()) {
-            throw new ReviewInvalidRequestException("idempotencyKey must not be blank");
-        }
-        String messageId = UUID.nameUUIDFromBytes(("review-ask:" + reviewId + ":" + idempotencyKey).getBytes(UTF_8)).toString();
-        return withLock(locks.lock(reviewId), () -> {
-            Optional<ReviewMessage> asked = store.findMessage(messageId);
-            if (asked.isPresent()) {
-                ReviewMessage existing = asked.orElseThrow();
-                if (!existing.reviewId().equals(reviewId) || !existing.findingId().equals(findingId) || !existing.cardId().equals(cardId) || !existing.body().equals(text)) {
-                    throw new ReviewConflictException("The question key was reused for a different question");
-                }
-                return existing;
-            }
-            AgentReview review = requireOpen(reviewId);
-            ReviewRun run = cardId.map(id -> ReviewCards.requireRun(store, reviewId, id))
-                    .orElseGet(() -> latestFindingsRun(store.listRuns(reviewId)).orElseThrow(() -> new ReviewConflictException("The review has no findings run yet")));
-            String label;
-            String reassessmentNote = "";
-            if (findingId.isPresent()) {
-                ReviewFinding finding = requireFinding(review, findingId.orElseThrow());
-                if (finding.revision() != targetRevision) {
-                    throw new ReviewConflictException("The finding was revised to revision " + finding.revision() + "; reload before asking");
-                }
-                label = finding.id();
-                if (finding.outdated()) {
-                    reassessmentNote = "\n\nThis finding is pending reassessment in the current review scope. "
-                            + "Check its claim against the current base and head before standing behind it.";
-                }
-            }
-            else {
-                int revision = run.summary().map(summary -> summary.revision()).orElse(1);
-                if (revision != targetRevision) {
-                    throw new ReviewConflictException("The summary was revised to revision " + revision + "; reload before asking");
-                }
-                label = cardId.orElse("summary");
-            }
-            String prompt = ReviewPrompts.question(label, targetRevision, run, text)
-                    + reassessmentNote
-                    + cardId.map(id -> "\n\nSelected card:\n" + ReviewCards.content(run, id)).orElse("");
-            TaskId taskId = TaskId.valueOf(review.taskId());
-            AgentTask task = tasks.get(taskId);
-            // A synchronous launch can resolve this discussion before start returns its turn ID.
-            ReviewMessage question = store.insertMessage(new ReviewMessage(
-                    messageId,
-                    reviewId,
-                    findingId,
-                    cardId,
-                    ReviewMessage.Author.USER,
-                    text,
-                    targetRevision,
-                    run.id(),
-                    Optional.empty(),
-                    Optional.empty(),
-                    0,
-                    Instant.now(clock), Optional.empty()));
-            String requestKey = "review-ask:" + messageId;
-            try {
-                return attachQuestionDelivery(question, TaskInput.send(turns, taskId, task.version(), prompt, requestKey, !idle(task), Optional.empty()));
-            }
-            catch (RuntimeException failure) {
-                try {
-                    Optional<ReviewMessage> attached = TaskInput.accepted(turns, taskId, requestKey).map(accepted -> attachQuestionDelivery(question, accepted));
-                    if (attached.isEmpty()) {
-                        // Nothing accepted it, so no answer can come; kept, it would look sent forever. The caller sees why and can ask again.
-                        store.deleteMessage(question.id());
-                    }
-                }
-                catch (RuntimeException recoveryFailure) {
-                    if (failure != recoveryFailure) {
-                        failure.addSuppressed(recoveryFailure);
-                    }
-                }
-                throw failure;
-            }
-        });
-    }
-
-    private ReviewMessage attachQuestionDelivery(ReviewMessage question, TaskInput.Accepted accepted)
-    {
-        Optional<String> turnId = accepted.turnId().map(Object::toString);
-        Optional<String> queuedId = accepted.queuedInputId().map(Object::toString);
-        return store.updateMessage(new ReviewMessage(
-                question.id(),
-                question.reviewId(),
-                question.findingId(),
-                question.cardId(),
-                question.author(),
-                question.body(),
-                question.targetRevision(),
-                question.runId(),
-                turnId,
-                queuedId,
-                question.version(),
-                question.createdAt(),
-                question.developerTaskId()));
-    }
-
-    /** Admits a discussion input under the same lock as review head updates and closure. */
-    public void sendMessage(String reviewId, long expectedTaskVersion, String message, String idempotencyKey, Delivery delivery)
-    {
-        SendTiming.mark("review.lock.wait", "-", "-", reviewId);
-        withLock(locks.lock(reviewId), () -> {
-            TaskId taskId = TaskId.valueOf(requireOpen(reviewId).taskId());
-            SendTiming.mark("review.lock.acquired", taskId, "-", reviewId);
-            TaskInput.Accepted accepted = TaskInput.send(turns, taskId, expectedTaskVersion, message, idempotencyKey, delivery == Delivery.QUEUE, Optional.empty());
-            SendTiming.mark("review.admission.end", taskId, accepted.turnId().map(TurnId::toString).orElse("-"), reviewId);
-            return null;
-        });
-    }
-
-    /**
-     * Records a development agent's private reply on a finding. It starts no reviewer turn and leaves the finding's state alone.
-     *
-     * @param developerTaskId the development task whose agent replies
-     * @param messageId the caller's identity for this reply; repeating it with the same reply returns the saved one
-     * @throws com.bytequay.core.review.ReviewConflictException when the identity already holds a different message
-     */
-    public ReviewMessage replyFromDeveloper(String reviewId, String findingId, String developerTaskId, String messageId, String body)
-    {
-        requireNonNull(developerTaskId, "developerTaskId is null");
-        requireNonNull(messageId, "messageId is null");
-        String text = requireNonNull(body, "body is null").strip();
-        if (text.isEmpty()) {
-            throw new ReviewInvalidRequestException("body must not be blank");
-        }
-        return withLock(locks.lock(reviewId), () -> {
-            ReviewFinding finding = requireFinding(store.requireReview(reviewId), findingId);
-            Optional<ReviewMessage> saved = store.findMessage(messageId);
-            if (saved.isPresent()) {
-                ReviewMessage reply = saved.orElseThrow();
-                if (!reply.developerTaskId().equals(Optional.of(developerTaskId)) || !reply.findingId().equals(Optional.of(finding.id())) || !reply.body().equals(text)) {
-                    throw new ReviewConflictException("The reply identity was reused for a different message");
-                }
-                return reply;
-            }
-            return store.insertMessage(new ReviewMessage(messageId, reviewId, Optional.of(finding.id()), Optional.empty(), ReviewMessage.Author.AGENT, text,
-                    finding.revision(), finding.runId(), Optional.empty(), Optional.empty(), 0, Instant.now(clock), Optional.of(developerTaskId)));
-        });
-    }
-
-    public ReviewFinding resolveFinding(String reviewId, String findingId, long expectedVersion, String reason)
-    {
-        return withLock(locks.lock(reviewId), () -> {
-            ReviewFinding finding = requireFinding(store.requireReview(reviewId), findingId);
-            if (finding.version() != expectedVersion) {
-                throw new ReviewConflictException("The finding changed; reload before resolving");
-            }
-            if (finding.state() == ReviewFinding.State.WITHDRAWN) {
-                throw new ReviewConflictException("The agent withdrew this finding");
-            }
-            return store.updateFinding(finding.withState(ReviewFinding.State.RESOLVED, Optional.of(reason == null ? "" : reason.strip()), Instant.now(clock)));
-        });
-    }
-
-    /**
-     * Resolves a finding for the development agent that fixed it, or reopens one a development agent resolved. A finding
-     * that is already resolved keeps whoever resolved it, and one the user resolved is the user's to reopen.
-     *
-     * @param developerTaskId the development task whose agent decides
-     * @throws com.bytequay.core.review.ReviewConflictException when the reviewer withdrew the finding, or the agent would reopen the user's resolution
-     */
-    public ReviewFinding resolveFromDeveloper(String reviewId, String findingId, String developerTaskId, boolean resolved)
-    {
-        requireNonNull(developerTaskId, "developerTaskId is null");
-        return withLock(locks.lock(reviewId), () -> {
-            ReviewFinding finding = requireFinding(store.requireReview(reviewId), findingId);
-            if (finding.state() == ReviewFinding.State.WITHDRAWN) {
-                throw new ReviewConflictException("The reviewer withdrew this finding");
-            }
-            if (resolved) {
-                return finding.state() == ReviewFinding.State.RESOLVED ? finding : store.updateFinding(finding.resolvedByDeveloper(developerTaskId, Instant.now(clock)));
-            }
-            if (finding.state() == ReviewFinding.State.OPEN) {
-                return finding;
-            }
-            if (finding.resolvedByTaskId().isEmpty()) {
-                throw new ReviewConflictException("The user resolved this finding, and only the user reopens it");
-            }
-            return store.updateFinding(finding.withState(ReviewFinding.State.OPEN, Optional.empty(), Instant.now(clock)));
-        });
-    }
-
-    public ReviewFinding reopenFinding(String reviewId, String findingId, long expectedVersion)
-    {
-        return withLock(locks.lock(reviewId), () -> {
-            ReviewFinding finding = requireFinding(store.requireReview(reviewId), findingId);
-            if (finding.version() != expectedVersion) {
-                throw new ReviewConflictException("The finding changed; reload before reopening");
-            }
-            if (finding.state() != ReviewFinding.State.RESOLVED) {
-                throw new ReviewConflictException("Only a locally resolved finding can be reopened");
-            }
-            return store.updateFinding(finding.withState(ReviewFinding.State.OPEN, Optional.empty(), Instant.now(clock)));
         });
     }
 
@@ -1740,7 +1525,7 @@ public class AgentReviewService
         }
     }
 
-    private boolean idle(AgentTask task)
+    static boolean idle(AgentTask task)
     {
         return task.state() == TaskState.OPEN && task.worktreeMutationClaim().isEmpty();
     }
@@ -1751,25 +1536,23 @@ public class AgentReviewService
         return runs.isEmpty() ? Optional.empty() : Optional.of(runs.getLast());
     }
 
-    private static Optional<ReviewRun> latestFindingsRun(List<ReviewRun> runs)
+    static Optional<ReviewRun> latestFindingsRun(List<ReviewRun> runs)
     {
         return runs.stream().filter(run -> !run.explanationOnly()).reduce((first, second) -> second);
     }
 
     private AgentReview requireOpen(String reviewId)
     {
+        return requireOpen(store, reviewId);
+    }
+
+    static AgentReview requireOpen(AgentReviewStore store, String reviewId)
+    {
         AgentReview review = store.requireReview(reviewId);
         if (review.state() != AgentReview.State.OPEN) {
             throw new ReviewConflictException("The review has ended");
         }
         return review;
-    }
-
-    private ReviewFinding requireFinding(AgentReview review, String findingId)
-    {
-        return store.findFinding(findingId)
-                .filter(finding -> finding.reviewId().equals(review.id()))
-                .orElseThrow(() -> new ReviewNotFoundException("Finding not found: " + findingId));
     }
 
     static String normalize(String repo)
@@ -1790,13 +1573,6 @@ public class AgentReviewService
             throw new ReviewConflictException("The chosen commits are not consecutive commits of this pull request; choose them again");
         }
         return snapshot.commits().subList(first, first + shas.size());
-    }
-
-    /** Whether a message starts the reviewer's next turn now or waits behind the running one. */
-    public enum Delivery
-    {
-        TURN,
-        QUEUE
     }
 
     enum CompletionAction
