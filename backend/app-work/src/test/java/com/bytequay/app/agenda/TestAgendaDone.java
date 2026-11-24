@@ -13,6 +13,9 @@
  */
 package com.bytequay.app.agenda;
 
+import com.bytequay.agent.core.AgentTask;
+import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.app.agent.IssueDevelopmentService;
 import com.bytequay.app.jira.JiraService;
 import com.bytequay.core.domain.AgendaDay;
@@ -37,6 +40,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockMakers;
 import org.springframework.beans.factory.ObjectProvider;
 
 import java.time.Clock;
@@ -52,6 +56,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 class TestAgendaDone
 {
@@ -64,10 +69,11 @@ class TestAgendaDone
     private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
     private final RepositoryIssueStore issues = mock(RepositoryIssueStore.class);
     private final IssueDevelopmentService issueDevelopment = mock(IssueDevelopmentService.class);
+    private final AgentTaskStore tasks = mock(AgentTaskStore.class);
     private final PickSettingsService picks = mock(PickSettingsService.class);
     private final EventReadStore reads = mock(EventReadStore.class);
     private final AgendaDone done = new AgendaDone(pullRequests, workItems, mock(EpicStore.class), mock(RecentStore.class), jira, workspaces, issues, issueDevelopment,
-            picks, reads, Clock.fixed(MADE.plusSeconds(3600), ZoneOffset.UTC));
+            tasks, picks, reads, Clock.fixed(MADE.plusSeconds(3600), ZoneOffset.UTC));
 
     {
         when(picks.get()).thenReturn(PickSettings.DEFAULT);
@@ -152,6 +158,7 @@ class TestAgendaDone
         assertThat(status(day(start, ImmutableMap.of()), start).text()).contains("Started");
     }
 
+    /** Started at the moment its task was made, so Finished shows the time. */
     @Test
     void anIssueReadsStartedOnceItHasATask()
     {
@@ -165,9 +172,19 @@ class TestAgendaDone
 
         when(issueDevelopment.metadata("ws1", 901)).thenReturn(new IssueDevelopmentService.Metadata("ISSUE:github.com:901", false, Optional.empty()));
         assertThat(status(day(start, ImmutableMap.of()), start).state()).isEqualTo(AgendaDone.Status.State.OPEN);
-        when(issueDevelopment.metadata("ws1", 901))
-                .thenReturn(new IssueDevelopmentService.Metadata("ISSUE:github.com:901", false, Optional.of(new IssueDevelopmentService.TaskLink("t1", "ws1"))));
-        assertThat(status(day(start, ImmutableMap.of()), start).text()).contains("Started");
+        TaskId taskId = TaskId.random();
+        when(issueDevelopment.metadata("ws1", 901)).thenReturn(new IssueDevelopmentService.Metadata("ISSUE:github.com:901", false,
+                Optional.of(new IssueDevelopmentService.TaskLink(taskId.toString(), "ws1"))));
+        assertThat(status(day(start, ImmutableMap.of()), start)).satisfies(status -> {
+            assertThat(status.text()).contains("Started");
+            assertThat(status.at()).isEmpty();
+        });
+
+        AgentTask task = mock(AgentTask.class, withSettings().mockMaker(MockMakers.INLINE));
+        Instant made = MADE.plusSeconds(300);
+        when(task.createdAt()).thenReturn(made);
+        when(tasks.find(taskId)).thenReturn(Optional.of(task));
+        assertThat(status(day(start, ImmutableMap.of()), start).at()).contains(made);
     }
 
     private AgendaDone.Status status(AgendaDay day, AgendaItem item)

@@ -13,6 +13,9 @@
  */
 package com.bytequay.app.agenda;
 
+import com.bytequay.agent.core.AgentTask;
+import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.app.agent.IssueDevelopmentService;
 import com.bytequay.app.jira.JiraService;
 import com.bytequay.core.domain.AgendaDay;
@@ -61,13 +64,14 @@ class AgendaDone
     private final WorkspaceStore workspaces;
     private final RepositoryIssueStore issues;
     private final IssueDevelopmentService issueDevelopment;
+    private final AgentTaskStore tasks;
     private final PickSettingsService picks;
     private final EventReadStore reads;
     private final Clock clock;
 
     AgendaDone(PullRequestStore pullRequests, WorkItemStore workItems, EpicStore epics, RecentStore recent, ObjectProvider<JiraService> jira,
-            WorkspaceStore workspaces, RepositoryIssueStore issues, IssueDevelopmentService issueDevelopment, PickSettingsService picks, EventReadStore reads,
-            Clock clock)
+            WorkspaceStore workspaces, RepositoryIssueStore issues, IssueDevelopmentService issueDevelopment, AgentTaskStore tasks, PickSettingsService picks,
+            EventReadStore reads, Clock clock)
     {
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
         this.workItems = requireNonNull(workItems, "workItems is null");
@@ -77,6 +81,7 @@ class AgendaDone
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.issues = requireNonNull(issues, "issues is null");
         this.issueDevelopment = requireNonNull(issueDevelopment, "issueDevelopment is null");
+        this.tasks = requireNonNull(tasks, "tasks is null");
         this.picks = requireNonNull(picks, "picks is null");
         this.reads = requireNonNull(reads, "reads is null");
         this.clock = requireNonNull(clock, "clock is null");
@@ -226,7 +231,7 @@ class AgendaDone
         return AgendaRefs.issueWorkspace(ref, workspaces)
                 .flatMap(workspace -> issues.find(workspaces, workspace, ref.number())
                         .flatMap(issue -> issueDevelopment.metadata(workspace.id(), issue.id()).developmentTask()))
-                .map(task -> Status.done("Started", Optional.empty()));
+                .map(task -> Status.done("Started", created(task.taskId())));
     }
 
     private Optional<Status> jira(String id)
@@ -238,7 +243,18 @@ class AgendaDone
         Optional<JiraIssue> issue = jira.getObject().cachedIssue(id.substring(0, colon), id.substring(colon + 1));
         return issue.flatMap(ticket -> "done".equals(ticket.status().category())
                 ? Optional.of(Status.done("Done in Jira", ticket.completedAt()))
-                : ticket.task().map(ignored -> Status.done("Started", Optional.empty())));
+                : ticket.task().map(task -> Status.done("Started", created(task.id()))));
+    }
+
+    /** When a started item's task was made, which is when its Start ran; unknown when the task is gone. */
+    private Optional<Instant> created(String taskId)
+    {
+        try {
+            return tasks.find(TaskId.valueOf(taskId)).map(AgentTask::createdAt);
+        }
+        catch (IllegalArgumentException malformed) {
+            return Optional.empty();
+        }
     }
 
     private Optional<PullRequest> pullRequest(String repo, int number)

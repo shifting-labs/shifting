@@ -16,6 +16,7 @@ package com.bytequay.app.agenda;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.DevelopmentAutomation;
 import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.app.activity.AreaProfile;
 import com.bytequay.app.activity.AreaProfiles;
 import com.bytequay.app.activity.Finishes;
@@ -141,7 +142,8 @@ class TestAgendaService
         // Marks decide; no stored fact closes anything here.
         PickSettingsService picks = new PickSettingsService(settings, AgendaFixtures.mapper(), clock);
         AgendaDone done = new AgendaDone(mock(PullRequestStore.class), mock(WorkItemStore.class), mock(EpicStore.class), mock(RecentStore.class),
-                mock(ObjectProvider.class), mock(WorkspaceStore.class), mock(RepositoryIssueStore.class), mock(IssueDevelopmentService.class), picks, reads, clock);
+                mock(ObjectProvider.class), mock(WorkspaceStore.class), mock(RepositoryIssueStore.class), mock(IssueDevelopmentService.class), mock(AgentTaskStore.class),
+                picks, reads, clock);
         agenda = new AgendaService(store, reader, calendars, done, new AgendaSettings(settings, AgendaFixtures.mapper()), picks, areas, growth, mock(Finishes.class),
                 starts, mock(Lessons.class), activities, mock(StoryLinks.class), reads, live, clock);
     }
