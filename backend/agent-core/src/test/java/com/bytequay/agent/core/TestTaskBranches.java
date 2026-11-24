@@ -85,8 +85,8 @@ class TestTaskBranches
     @Test
     void validatesGeneratedNamesWithoutCuttingOffTheIssueNumber()
     {
-        TaskNames names = new TaskNames("Fix duplicate table samples", "fix-dup-table-sample-issue-31178");
-        assertThat(names.branch()).endsWith("issue-31178");
+        TaskNames names = new TaskNames("Fix duplicate table samples", "fix-dup-table-sample-issue-4012");
+        assertThat(names.branch()).endsWith("issue-4012");
         for (String invalid : new String[] {"main", "fix/issue", "-fix-issue", "fix..issue", "fix--issue", "fix-issue.lock", "fix-" + "a".repeat(61)}) {
             assertThatThrownBy(() -> new TaskNames("Fix samples", invalid)).isInstanceOf(IllegalArgumentException.class);
         }
@@ -97,7 +97,7 @@ class TestTaskBranches
     @Test
     void rejectsUnsafeOrWrongTaskBranchesAndRetainsRecordedBranches()
     {
-        TaskWorktree.checkGeneratedBranch(TASK_ID, "contributor/bytequay/fix-dup-table-sample-issue-31178");
+        TaskWorktree.checkGeneratedBranch(TASK_ID, "contributor/bytequay/fix-dup-table-sample-issue-4012");
         String branch = TaskBranches.generate(TASK_ID, "user", "Fix bug");
         TaskWorktree.checkGeneratedBranch(TASK_ID, branch);
         TaskWorktree.checkGeneratedBranch(TASK_ID, "bytequay/task/" + TASK_ID);
@@ -111,7 +111,7 @@ class TestTaskBranches
         for (String invalid : new String[] {
                 "other/branch", "user/bytequay/../fix-c587a121", "user/bytequay/fix.lock-c587a121",
                 "user..name/bytequay/fix-c587a121", "user.lock/bytequay/fix-c587a121", ".user/bytequay/fix-c587a121",
-                "user/bytequay/fix@{1}-c587a121", "fix-dup-table-sample-issue-31178",
+                "user/bytequay/fix@{1}-c587a121", "fix-dup-table-sample-issue-4012",
                 "bytequay/task/00000000-a71d-40a1-9755-3f6ee9db0547"}) {
             assertThatThrownBy(() -> new TaskWorktree(TASK_ID, "workspace", RepositoryIdentity.valueOf("org/repo"),
                     Path.of("/tmp").resolve(TASK_ID.toString()), invalid, "a".repeat(40)))

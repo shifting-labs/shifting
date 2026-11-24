@@ -144,7 +144,7 @@ class TestDefaultAgentTaskService
     void persistsGeneratedNamesBeforeAnyTurnStarts()
     {
         CreateInteractiveAgentTaskCommand input = interactiveCommand(TaskId.random());
-        TaskNames names = new TaskNames("Fix duplicate table samples", "fix-dup-table-sample-issue-31178");
+        TaskNames names = new TaskNames("Fix duplicate table samples", "fix-dup-table-sample-issue-4012");
         AgentTask task = service.createInteractive(new CreateInteractiveAgentTaskCommand(
                 input.taskId(), input.workspaceId(), input.laneId(), input.physicalRepository(), input.startCommit(), "user/bytequay/" + names.branch(),
                 "Develop the following GitHub issue", input.defaults(), input.creationFingerprint(), Optional.of(names), false));
