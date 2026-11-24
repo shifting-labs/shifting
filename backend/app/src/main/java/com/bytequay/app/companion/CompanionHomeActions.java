@@ -34,7 +34,6 @@ import com.bytequay.app.assistant.AssistantFindings;
 import com.bytequay.app.companion.CompanionCommandExecutor.Outcome;
 import com.bytequay.app.companion.CompanionCommandExecutor.Refused;
 import com.bytequay.app.companion.CompanionHomeContract.Act;
-import com.bytequay.app.companion.CompanionHomeContract.Carry;
 import com.bytequay.app.companion.CompanionHomeContract.Decide;
 import com.bytequay.app.companion.CompanionHomeContract.Findings;
 import com.bytequay.app.companion.CompanionHomeContract.GotIt;
@@ -43,6 +42,7 @@ import com.bytequay.app.companion.CompanionHomeContract.Hide;
 import com.bytequay.app.companion.CompanionHomeContract.Mark;
 import com.bytequay.app.companion.CompanionHomeContract.Option;
 import com.bytequay.app.companion.CompanionHomeContract.Pull;
+import com.bytequay.app.companion.CompanionHomeContract.Rate;
 import com.bytequay.app.companion.CompanionHomeContract.RequestReview;
 import com.bytequay.app.companion.CompanionHomeContract.ResolveThread;
 import com.bytequay.app.companion.CompanionHomeContract.Restart;
@@ -54,15 +54,17 @@ import com.bytequay.app.companion.CompanionHomeContract.Words;
 import com.bytequay.app.companion.CompanionRequestContract.ContinueTask;
 import com.bytequay.app.companion.CompanionRequestContract.HomeAction;
 import com.bytequay.app.discussion.ReviewFixService;
+import com.bytequay.app.home.HomeDecisions;
 import com.bytequay.app.review.AgentReviewProjection;
 import com.bytequay.app.review.AgentReviewService;
 import com.bytequay.app.service.pr.PullRequestRead;
 import com.bytequay.app.service.pr.PullRequestService;
-import com.bytequay.core.domain.AgendaDay;
 import com.bytequay.core.domain.CompanionRequest;
+import com.bytequay.core.domain.HomeDecision;
 import com.bytequay.core.domain.PullRequestDetail;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -74,6 +76,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -92,6 +95,8 @@ public class CompanionHomeActions
     // A cancelled provider normally exits within seconds; one that hangs past this leaves the task for the user.
     private static final Duration RESTART_WAIT = Duration.ofMinutes(10);
     private static final Duration RESTART_POLL = Duration.ofSeconds(1);
+    // Options that set something aside rather than act, which the log draws in grey.
+    private static final Set<String> QUIET = ImmutableSet.of("dismiss", "tomorrow", "less", "keep", "stop");
 
     private final CompanionHomeReader home;
     private final AgentApprovalStore approvals;
@@ -104,11 +109,12 @@ public class CompanionHomeActions
     private final ReviewFixService reviewFixes;
     private final AssistantFindings findings;
     private final PullRequestService pulls;
+    private final HomeDecisions decided;
     private final Clock clock;
 
     public CompanionHomeActions(CompanionHomeReader home, AgentApprovalStore approvals, AgentApprovalService decisions, AgentTaskStore tasks, AgentTurnService turns,
             AgendaService agenda, ItemTaskStarter starts, AgentReviewService reviews, ReviewFixService reviewFixes, AssistantFindings findings, PullRequestService pulls,
-            Clock clock)
+            HomeDecisions decided, Clock clock)
     {
         this.home = requireNonNull(home, "home is null");
         this.approvals = requireNonNull(approvals, "approvals is null");
@@ -121,6 +127,7 @@ public class CompanionHomeActions
         this.reviewFixes = requireNonNull(reviewFixes, "reviewFixes is null");
         this.findings = requireNonNull(findings, "findings is null");
         this.pulls = requireNonNull(pulls, "pulls is null");
+        this.decided = requireNonNull(decided, "decided is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -132,6 +139,9 @@ public class CompanionHomeActions
     {
         Act act;
         String done;
+        String label = "";
+        // What the card was, read before the step runs, as the step may take the card away.
+        Optional<CompanionHomeReader.Logged> logged = action.undo() ? Optional.empty() : home.logged(action.card());
         if (action.undo()) {
             act = home.undo(action.card(), action.option()).orElseThrow(() -> new Refused("That can no longer be taken back"));
             done = "Taken back";
@@ -144,6 +154,7 @@ public class CompanionHomeActions
             require(action.text().isPresent() == answers || option.id().equals("reply"), answers ? "Write an answer first" : "That option takes no words");
             act = action.text().map(text -> worded(option.act().orElseThrow(), text)).orElse(option.act().orElseThrow());
             done = option.done();
+            label = option.label();
         }
         Optional<String> workspace = switch (act) {
             case Words value -> Optional.of(value.workspaceId());
@@ -189,11 +200,9 @@ public class CompanionHomeActions
                 value.refs().forEach(ref -> checked(() -> agenda.mark(ref, value.mark()), "That pick is no longer on today's list"));
                 yield Optional.empty();
             }
-            case Carry value -> {
+            case Rate value -> {
                 authorize.run();
-                Optional<AgendaDay.Mark> mark = value.carried() ? Optional.of(AgendaDay.Mark.TOMORROW) : Optional.empty();
-                value.refs().forEach(ref -> checked(() -> agenda.mark(ref, mark), "That pick is no longer on today's list"));
-                home.setCarried(value.recapId(), value.carried() ? value.refs() : ImmutableList.of());
+                agenda.rate(value.worth());
                 yield Optional.empty();
             }
             case GotIt value -> {
@@ -265,8 +274,29 @@ public class CompanionHomeActions
                 yield Optional.empty();
             }
         };
+        if (!(act instanceof Rate)) {
+            String chosen = label;
+            logged.ifPresent(card -> record(action, done, card, chosen));
+        }
         CompanionRequest.Result result = new CompanionRequest.Result("homeAction", action.card(), workspace);
         return new Outcome(done, result, outcome.map(Outcome::uncertain).orElse(false));
+    }
+
+    /** Keeps the decision for both Finished tabs; the step already ran, so a log that fails only loses its row. */
+    private void record(HomeAction action, String done, CompanionHomeReader.Logged card, String label)
+    {
+        String option = action.option();
+        int chosen = card.options().indexOf(label);
+        String tone = option.equals("deny") ? "danger" : QUIET.contains(option) ? "neutral" : "success";
+        String outcome = option.startsWith("choice.") || option.equals("answer") ? "Sent: " + action.text().orElse(done.replaceFirst("^Answered: ", "")) : done;
+        try {
+            decided.record(new HomeDecision(UUID.randomUUID().toString(), action.card(), outcome.length() > 400 ? outcome.substring(0, 400) : outcome, Optional.of(option), tone,
+                    card.verdict(), card.key(), card.options(), chosen < 0 ? Optional.empty() : Optional.of(chosen), HomeDecision.Source.PHONE, Optional.empty(), Optional.empty(),
+                    clock.instant()));
+        }
+        catch (RuntimeException failure) {
+            log.warn("Could not log the Home decision on {}", action.card(), failure);
+        }
     }
 
     /** The turn a stuck card names, while it still runs, under the request's authority. */

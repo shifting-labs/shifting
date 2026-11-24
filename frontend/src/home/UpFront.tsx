@@ -23,7 +23,8 @@ import { ResultCard, type CardHost } from '../assistant/ResultCards';
 import { decisionOrder, waitingCards, type WaitingCard } from '../assistant/model';
 import { useDigests } from '../assistant/useDigests';
 import { APPROVAL_NOTICE, noticeLabel, type AppNotice } from '../notices/contracts';
-import type { AgendaItemDto, RecapDto } from '../types';
+import type { AgendaItemDto, HomeDecisionDto, RecapDto } from '../types';
+import { pollVisible } from '../ide/pollVisible';
 import { useNow } from '../useNow';
 import type { WorkItem } from './work';
 import { ASSISTANT, AskPill, CardComposer, CardThread, PICK_QUESTIONS, useAsk, useCardThread } from './askInCard';
@@ -93,28 +94,62 @@ export function nextWindow(state: WindowState, previous: number, count: number, 
   return (tab === 'decide' || count < next.seen) && next.seen !== count ? { ...next, seen: count } : next;
 }
 
-/** Decisions finished in the last day, kept on this Mac so Finished survives a restart. */
-type FinishedDecision = Pick<Held, 'key' | 'pending' | 'done' | 'tone' | 'verdict' | 'by' | 'options' | 'chosen' | 'recommended' | 'refs'> & {
-  /** The short key; `key` is the card's own. */
+/** A decision of the last day as Finished lists it: this Mac's own with the detail its row wrote, a phone's from the shared log. */
+type FinishedDecision = Pick<Held, 'pending' | 'done' | 'verdict' | 'by' | 'options' | 'chosen' | 'recommended' | 'refs'> & {
+  key: string;
+  /** The short key; `key` is the log's own. */
   itemKey: string;
+  tone: 'success' | 'muted' | 'link' | 'danger';
   at: number;
   failed: string | null;
 };
 
-const FINISHED_KEY = 'bytequay.home.finished';
-const DAY_MS = 24 * 60 * 60 * 1000;
+/** What this Mac's row keeps beside the shared log's fields, so it reads the same when it opens. */
+type RowDetail = { by: string; pending: string; recommended: number | null; refs: RefItem[] };
 
-function storedFinished(now: number): FinishedDecision[] {
+function rowDetail(value: string | null): RowDetail | null {
   try {
-    const parsed: unknown = JSON.parse(window.localStorage.getItem(FINISHED_KEY) ?? '[]');
-    return Array.isArray(parsed) ? (parsed as FinishedDecision[]).filter(row => typeof row?.at === 'number' && now - row.at < DAY_MS) : [];
+    const parsed: unknown = value === null ? null : JSON.parse(value);
+    if (parsed === null || typeof parsed !== 'object') return null;
+    const row = parsed as Partial<RowDetail>;
+    return typeof row.by === 'string' && typeof row.pending === 'string' && Array.isArray(row.refs)
+      ? { by: row.by, pending: row.pending, recommended: typeof row.recommended === 'number' ? row.recommended : null, refs: row.refs } : null;
   }
-  catch { return []; }
+  catch { return null; }
 }
 
-function saveFinished(rows: FinishedDecision[]) {
-  try { window.localStorage.setItem(FINISHED_KEY, JSON.stringify(rows)); }
-  catch { /* Finished still shows this session's decisions. */ }
+const TONES: Record<HomeDecisionDto['tone'], FinishedDecision['tone']> = { success: 'success', danger: 'danger', neutral: 'muted', info: 'link' };
+
+function finishedOf(row: HomeDecisionDto): FinishedDecision {
+  const detail = rowDetail(row.detail);
+  return { key: row.id, itemKey: row.key, pending: detail?.pending ?? row.outcome, done: row.outcome, tone: TONES[row.tone], verdict: row.verdict,
+    by: detail?.by ?? (row.source === 'PHONE' ? 'from iPhone' : 'on this Mac'), options: row.options.length > 0 ? row.options : undefined, chosen: row.chosen ?? undefined,
+    recommended: detail?.recommended ?? undefined, refs: detail?.refs, at: Date.parse(row.at), failed: row.failed };
+}
+
+/**
+ * The last day's decisions from the Mac's shared log, which the phone's Finished lists too: each action this Home ran goes into it once,
+ * picks included so the phone can say where they were handled; Finished itself lists decisions only.
+ */
+function useFinished(holds: Held[]): FinishedDecision[] {
+  const [rows, setRows] = useState<HomeDecisionDto[]>([]);
+  const logged = useRef(new Set<string>());
+  const load = useCallback(async () => {
+    try { setRows(await window.bridge.homeDecisions()); }
+    catch { /* The rows on screen stay until the next read. */ }
+  }, []);
+  useEffect(() => pollVisible(load, 60_000), [load]);
+  useEffect(() => {
+    const ran = holds.filter(each => (each.phase === 'done' || each.phase === 'failed') && !logged.current.has(`${each.key}:${each.at}`));
+    if (ran.length === 0) return;
+    ran.forEach(each => logged.current.add(`${each.key}:${each.at}`));
+    void Promise.allSettled(ran.map(each => window.bridge.recordHomeDecision({
+      card: each.key, outcome: each.done, tone: each.tone === 'muted' ? 'neutral' : each.tone === 'link' ? 'info' : 'success', verdict: each.verdict, key: each.itemKey,
+      options: each.options ?? [], chosen: each.chosen ?? null, failed: each.error,
+      detail: JSON.stringify({ by: each.by, pending: each.pending, recommended: each.recommended ?? null, refs: each.refs ?? [] } satisfies RowDetail),
+    }))).then(load);
+  }, [holds, load]);
+  return useMemo(() => rows.filter(row => !row.card.startsWith('pick:')).map(finishedOf), [rows]);
 }
 
 const NO_NOTICES: AppNotice[] = [];
@@ -163,7 +198,7 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
   const asking = ask.id?.startsWith('pick:') === true;
   const [state, setState] = useState<WindowState>(INITIAL_WINDOW);
   const [sheet, setSheet] = useState(false);
-  const [finished, setFinished] = useState<FinishedDecision[]>(() => storedFinished(Date.now()));
+  const finished = useFinished(holds);
   // A held card stays at the head of the queue until its action runs; it no longer counts as waiting.
   const queue = decideQueue(cards).filter(card => !ran(card.key));
   const count = queue.filter(card => heldOf(card.key) === null).length;
@@ -182,22 +217,6 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
       return next === current ? current : next;
     });
   }, [count, now, ready, asking]);
-
-  // A decision that ran is kept for Finished, the last day of them, on this Mac.
-  useEffect(() => {
-    const ran = holds.filter(each => !each.key.startsWith('pick:') && (each.phase === 'done' || each.phase === 'failed'));
-    setFinished(current => {
-      const known = new Set(current.map(row => row.key));
-      const added = ran.filter(each => !known.has(each.key)).map((each): FinishedDecision => ({
-        key: each.key, itemKey: each.itemKey, pending: each.pending, done: each.done, tone: each.tone, verdict: each.verdict, by: each.by, options: each.options,
-        chosen: each.chosen, recommended: each.recommended, refs: each.refs, at: each.doneAt ?? Date.now(), failed: each.error,
-      }));
-      if (added.length === 0) return current;
-      const next = [...added, ...current].filter(row => Date.now() - row.at < DAY_MS);
-      saveFinished(next);
-      return next;
-    });
-  }, [holds]);
 
   const holdCard = useCallback((card: NoticeItem, refs: RefItem[]) => (words: HoldWords, run: () => Promise<void>, subject?: Partial<HoldSubject>) => {
     const was = count;
@@ -668,7 +687,7 @@ function Finished({ picks, decisions, now }: { picks: AgendaItemDto[]; decisions
         {decisions.map(row => (
           <div key={row.key} role="listitem" className="upfront-list__item">
             <div className="upfront-list__row" onClick={() => flip(row.key)} aria-expanded={open.has(row.key)} title={`${row.done} · ${row.verdict} · ${row.itemKey}`}>
-              {row.failed === null ? <Check size={14} className={`is-${row.tone ?? 'success'}`} aria-hidden="true" /> : <Clock size={14} className="is-danger" aria-hidden="true" />}
+              {row.failed === null ? <Check size={14} className={`is-${row.tone}`} aria-hidden="true" /> : <Clock size={14} className="is-danger" aria-hidden="true" />}
               <span className="upfront-list__text"><span className="upfront-list__out">{row.failed === null ? row.done : `Couldn’t finish: ${row.pending}`}</span>
                 <span className="upfront-list__what">{row.verdict}</span><span className="upfront-list__key">{row.itemKey}</span></span>
               <span className="upfront-list__when">{ago(row.at)}</span>

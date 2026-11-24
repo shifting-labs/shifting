@@ -1773,6 +1773,16 @@ function registerIpc(): void {
     backendJson(`${backendBase()}/api/agenda/today/marks`, jsonInit('PUT', { ref, mark: mark === 'DONE' || mark === 'TOMORROW' || mark === 'LESS' ? mark : null }, agentHeaders())));
   ipcMain.handle('agenda:start', (_event, ref: unknown) => backendJson(`${backendBase()}/api/agenda/today/start`, jsonInit('POST', { ref }, agentHeaders())));
   ipcMain.handle('agenda:opened', (_event, ref: unknown) => backendJson(`${backendBase()}/api/agenda/today/opened`, jsonInit('POST', { ref }, agentHeaders())));
+  ipcMain.handle('home:decisions', () => backendJson(`${backendBase()}/api/home/decisions`, { headers: agentHeaders() }));
+  ipcMain.handle('home:decided', (_event, decision: unknown) => backendJson(`${backendBase()}/api/home/decisions`, jsonInit('POST', decision, agentHeaders())));
+  ipcMain.handle('home:card-thread', async (_event, card: unknown, create: unknown) => {
+    if (typeof card !== 'string' || card === '') throw new Error('Invalid card.');
+    const thread: unknown = create === true
+      ? await backendJson(`${backendBase()}/api/home/card-threads`, jsonInit('POST', { card }, agentHeaders()))
+      : await backendJson(`${backendBase()}/api/home/card-threads?card=${encodeURIComponent(card)}`, { headers: agentHeaders() });
+    const id = thread !== null && typeof thread === 'object' ? (thread as { conversationId?: unknown }).conversationId : null;
+    return typeof id === 'string' ? id : null;
+  });
   ipcMain.handle('agenda:got-it', (_event, ref: unknown) => backendJson(`${backendBase()}/api/agenda/today/got-it`, jsonInit('POST', { ref }, agentHeaders())));
   ipcMain.handle('agenda:picks', () => backendJson(`${backendBase()}/api/agenda/picks`, { headers: agentHeaders() }));
   ipcMain.handle('assistant:lately', sharedRead(() => backendJson(`${backendBase()}/api/assistant/lately`, { headers: agentHeaders() })));

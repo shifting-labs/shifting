@@ -37,13 +37,13 @@ import com.bytequay.app.agenda.ItemTaskStarter;
 import com.bytequay.app.assistant.AssistantFindings;
 import com.bytequay.app.companion.CompanionCommandExecutor.Outcome;
 import com.bytequay.app.companion.CompanionHomeContract.Act;
-import com.bytequay.app.companion.CompanionHomeContract.Carry;
 import com.bytequay.app.companion.CompanionHomeContract.Decide;
 import com.bytequay.app.companion.CompanionHomeContract.GotIt;
 import com.bytequay.app.companion.CompanionHomeContract.Hide;
 import com.bytequay.app.companion.CompanionHomeContract.Mark;
 import com.bytequay.app.companion.CompanionHomeContract.Option;
 import com.bytequay.app.companion.CompanionHomeContract.Pull;
+import com.bytequay.app.companion.CompanionHomeContract.Rate;
 import com.bytequay.app.companion.CompanionHomeContract.RequestReview;
 import com.bytequay.app.companion.CompanionHomeContract.ResolveThread;
 import com.bytequay.app.companion.CompanionHomeContract.Restart;
@@ -52,11 +52,13 @@ import com.bytequay.app.companion.CompanionHomeContract.Words;
 import com.bytequay.app.companion.CompanionRequestContract.ContinueTask;
 import com.bytequay.app.companion.CompanionRequestContract.HomeAction;
 import com.bytequay.app.discussion.ReviewFixService;
+import com.bytequay.app.home.HomeDecisions;
 import com.bytequay.app.review.AgentReviewService;
 import com.bytequay.app.service.pr.PullRequestRead;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.core.domain.AgendaDay;
 import com.bytequay.core.domain.CompanionRequest;
+import com.bytequay.core.domain.HomeDecision;
 import com.bytequay.core.domain.PullRequestDetail;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
@@ -102,8 +104,9 @@ class TestCompanionHomeActions
     private final AgentTurnService turns = mock(AgentTurnService.class);
     private final AgendaService agenda = mock(AgendaService.class);
     private final PullRequestService pulls = mock(PullRequestService.class);
+    private final HomeDecisions log = mock(HomeDecisions.class);
     private final CompanionHomeActions actions = new CompanionHomeActions(home, approvals, decisions, tasks, turns, agenda, mock(ItemTaskStarter.class),
-            mock(AgentReviewService.class), mock(ReviewFixService.class), mock(AssistantFindings.class), pulls, Clock.fixed(NOW, ZoneOffset.UTC));
+            mock(AgentReviewService.class), mock(ReviewFixService.class), mock(AssistantFindings.class), pulls, log, Clock.fixed(NOW, ZoneOffset.UTC));
     private final AtomicInteger authorized = new AtomicInteger();
     private final AtomicReference<ContinueTask> sent = new AtomicReference<>();
     private final Function<ContinueTask, Outcome> words = input -> {
@@ -118,7 +121,7 @@ class TestCompanionHomeActions
         assertThatThrownBy(() -> run(CARD, "deny", Optional.empty(), false)).isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessage("This card has changed");
         when(home.offered("decision:gone")).thenReturn(Optional.empty());
         assertThatThrownBy(() -> run("decision:gone", "allowOnce", Optional.empty(), false)).hasMessage("This card has changed");
-        offers("pick:pr:owner/repo#12", new Option("open", "Open", "Opened", Optional.empty(), false, true, Optional.empty()));
+        offers("pick:pr:owner/repo#12", new Option("open", "Open", "Opened", Optional.empty(), true, Optional.empty()));
         assertThatThrownBy(() -> run("pick:pr:owner/repo#12", "open", Optional.empty(), false)).hasMessage("That opens on the phone");
         assertThat(authorized).hasValue(0);
         verifyNoInteractions(decisions, agenda);
@@ -194,19 +197,24 @@ class TestCompanionHomeActions
     }
 
     @Test
-    void recapCarryKeepsWhichPicksItSetAsideAndUndoPutsThoseBack()
+    void ratesTheDayAndLogsEachDecisionButTheRating()
     {
-        List<String> open = ImmutableList.of("issue:owner/repo#61", "pr:owner/repo#62");
-        offers("recap:2026-11-10", option("carry", new Carry("recap:2026-11-10", open, true)));
-        run("recap:2026-11-10", "carry", Optional.empty(), false);
-        verify(agenda).mark("issue:owner/repo#61", Optional.of(AgendaDay.Mark.TOMORROW));
-        verify(agenda).mark("pr:owner/repo#62", Optional.of(AgendaDay.Mark.TOMORROW));
-        verify(home).setCarried("recap:2026-11-10", open);
-        when(home.undo("recap:2026-11-10", "carry")).thenReturn(Optional.of(new Carry("recap:2026-11-10", ImmutableList.of("pr:owner/repo#62"), false)));
-        run("recap:2026-11-10", "carry", Optional.empty(), true);
-        verify(agenda).mark("pr:owner/repo#62", Optional.empty());
-        verify(agenda, never()).mark("issue:owner/repo#61", Optional.empty());
-        verify(home).setCarried("recap:2026-11-10", ImmutableList.of());
+        offers("day:2026-11-10", option("worth.up", new Rate(Optional.of(true))));
+        run("day:2026-11-10", "worth.up", Optional.empty(), false);
+        verify(agenda).rate(Optional.of(true));
+        verify(log, never()).record(any());
+
+        offers("pick:issue:owner/repo#61", option("tomorrow", new Mark(ImmutableList.of("issue:owner/repo#61"), Optional.of(AgendaDay.Mark.TOMORROW))));
+        when(home.logged("pick:issue:owner/repo#61")).thenReturn(Optional.of(new CompanionHomeReader.Logged("Manifest reads time out", "owner/repo#61",
+                ImmutableList.of("Start", "tomorrow", "Less like this"))));
+        run("pick:issue:owner/repo#61", "tomorrow", Optional.empty(), false);
+        ArgumentCaptor<HomeDecision> logged = ArgumentCaptor.forClass(HomeDecision.class);
+        verify(log).record(logged.capture());
+        assertThat(logged.getValue().source()).isEqualTo(HomeDecision.Source.PHONE);
+        assertThat(logged.getValue().option()).contains("tomorrow");
+        assertThat(logged.getValue().tone()).isEqualTo("neutral");
+        assertThat(logged.getValue().chosen()).contains(1);
+        assertThat(logged.getValue().outcome()).isEqualTo("Done tomorrow");
     }
 
     @Test
@@ -297,7 +305,7 @@ class TestCompanionHomeActions
 
     private static Option option(String id, Act act)
     {
-        return new Option(id, id, "Done " + id, Optional.empty(), false, false, Optional.of(act));
+        return new Option(id, id, "Done " + id, Optional.empty(), false, Optional.of(act));
     }
 
     private void pending(List<ProviderApprovalRequest.Decision> offered)

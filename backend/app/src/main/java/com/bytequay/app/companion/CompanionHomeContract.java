@@ -34,53 +34,72 @@ public final class CompanionHomeContract
     private CompanionHomeContract() {}
 
     /**
-     * @param picksDone today's picks no longer open, FYI lines left out as Today leaves them out
-     * @param doneToday picks finished today and work delivered today
+     * @param cards the Decide queue; the phone orders it
+     * @param picks today's open picks in the Mac's order, the current one first
+     * @param done today's picks finished
+     * @param tomorrow today's picks set aside for tomorrow, Less like this included
+     * @param yourDay the day's recap once nothing is left open
+     * @param rows tasks at work, the longest running first
+     * @param work today's handled picks, newest first
+     * @param decisions the decisions of the last 24 hours, on this Mac and its phones, newest first
      */
-    public record Home(int version, long generatedAt, String day, Optional<String> summary, int picksDone, int picksTotal, int doneToday, List<Card> cards,
-            List<Row> rows, Optional<Recap> recap, List<Line> lines, Optional<Focus> focus, List<Pick> picks)
+    public record Home(int version, long generatedAt, String day, List<Card> cards, List<Pick> picks, int done, int tomorrow, Optional<YourDay> yourDay,
+            List<Row> rows, List<Handled> work, List<Decided> decisions)
     {
         public Home
         {
             cards = ImmutableList.copyOf(cards);
-            rows = ImmutableList.copyOf(rows);
-            lines = ImmutableList.copyOf(lines);
             picks = ImmutableList.copyOf(picks);
+            rows = ImmutableList.copyOf(rows);
+            work = ImmutableList.copyOf(work);
+            decisions = ImmutableList.copyOf(decisions);
         }
     }
 
     /**
-     * One card: a decision or ask that needs the user, or delivered work with a next step.
+     * One card of the Decide queue: a decision or ask that needs the user, a result to decide, a next step, or news.
      *
-     * @param kind approval, question, needs, failed, stuck, review, rereview, reply, mention or delivered; a phone leaves out a card whose kind
-     *     it doesn't know
+     * @param kind question, approval, mention, reply, failed, stuck, review, outdated, draft, delivered or fyi; a phone leaves out a card
+     *     whose kind it doesn't know
+     * @param links the other items the card's subject is linked to, its own subject left out
      * @param since when it became the user's, which line 1 counts from; empty when that moment is not known, as no wait beats a wrong one
      * @param options the recommended one first
-     * @param dismiss Dismiss or Got it, with what it does on the Mac
-     * @param draft a drafted reply the user may edit; it posts only on their tap
+     * @param dismiss Dismiss, Got it or Mark read, with what it does on the Mac
+     * @param asked who asks, as the context's Asked by row says it
+     * @param draft a drafted reply that its option posts
+     * @param review the agent review a review card's findings come from
+     * @param thread the Assistant conversation the card's asks go to, once it has one
      * @param answer a question card's answer in the phone user's own words, which the phone offers as a text field; never sent
      */
-    public record Card(String id, String kind, Subject subject, @JsonProperty("taskID") Optional<String> taskId, Optional<Long> deadline, Optional<Long> since, String verdict,
-            Optional<String> command, List<Fact> facts, List<Option> options, Option dismiss, List<String> context, Optional<String> draft,
+    public record Card(String id, String kind, Subject subject, List<Subject> links, @JsonProperty("taskID") Optional<String> taskId, Optional<Long> deadline,
+            Optional<Long> since, String verdict, Optional<String> command, List<Fact> facts, List<Option> options, Option dismiss, List<String> context,
+            Optional<String> asked, Optional<String> draft, @JsonProperty("reviewID") Optional<String> review, List<Finding> findings, Optional<String> thread,
             @JsonIgnore Optional<Option> answer)
     {
         public Card
         {
+            links = ImmutableList.copyOf(links);
             facts = ImmutableList.copyOf(facts);
             options = ImmutableList.copyOf(options);
             context = ImmutableList.copyOf(context);
+            findings = ImmutableList.copyOf(findings);
             requireNonNull(answer, "answer is null");
         }
     }
 
     /**
-     * @param kind pullRequest, issue or task
-     * @param state open, draft, merged or closed for a pull request; open or closed for an issue; running, waiting, failed or done for a task
-     * @param ref "owner/repo#41", or the task's title
-     * @param title the pull request's or issue's title; a task's ref already is its title
+     * @param kind pullRequest, issue, task, jira or note (a local work item)
+     * @param state open, draft, merged or closed for a pull request; open or closed for an issue; running, waiting, failed or done for a task;
+     *     the status category for a Jira ticket; the work item's state for a note
+     * @param ref "owner/repo#41", a Jira key, or the task's or note's title
+     * @param title the pull request's, issue's or ticket's title; a task's or a note's ref already is its title
+     * @param author who opened the pull request or issue
+     * @param ticket the Jira ticket, for its sheet
      */
-    public record Subject(String kind, String state, String ref, Optional<String> title, @JsonProperty("workspaceID") Optional<String> workspaceId, Optional<Integer> number,
-            @JsonProperty("taskID") Optional<String> taskId, @JsonProperty("workItemID") Optional<String> workItemId) {}
+    public record Subject(String kind, String state, String ref, Optional<String> title, Optional<String> author, @JsonProperty("workspaceID") Optional<String> workspaceId,
+            Optional<Integer> number, @JsonProperty("taskID") Optional<String> taskId, @JsonProperty("workItemID") Optional<String> workItemId, Optional<Ticket> ticket) {}
+
+    public record Ticket(@JsonProperty("cloudID") String cloudId, @JsonProperty("issueID") String issueId) {}
 
     /**
      * @param icon a Lucide icon name
@@ -89,13 +108,11 @@ public final class CompanionHomeContract
     public record Fact(String icon, String text, String tone, boolean mono) {}
 
     /**
-     * @param done the receipt's words, such as "Allowed once"
-     * @param undoable whether the Mac can really take it back
-     * @param opens the phone opens the subject itself and sends nothing
+     * @param done the past tense the phone folds the card into, such as "Allowed once"
+     * @param opens the phone opens the subject itself and sends nothing; on a pick's Merge, the phone merges it itself
      * @param act what the Mac does on the tap; never sent
      */
-    public record Option(String id, String label, String done, Optional<Confirm> confirm, boolean undoable, boolean opens,
-            @JsonIgnore Optional<Act> act)
+    public record Option(String id, String label, String done, Optional<Confirm> confirm, boolean opens, @JsonIgnore Optional<Act> act)
     {
         public Option
         {
@@ -106,49 +123,123 @@ public final class CompanionHomeContract
     public record Confirm(String question, String button) {}
 
     /**
-     * A task at work.
+     * One finding of a review card.
      *
-     * @param step what it does now
-     * @param stuck set when it looks stuck and no card says so
+     * @param label the finding's short name, such as "F-1"
+     * @param place where it is, such as "commit.py:212"; empty for the whole change
+     * @param suggestion the code the finding suggests, when its text carries one
+     * @param resolved resolved on the Mac
+     * @param postable on a line and not yet posted, so it starts in the user's review
+     * @param messages the user's questions about it and the reviewer's answers, oldest first
+     * @param replying the reviewer is answering
      */
-    public record Row(String id, @JsonProperty("taskID") String taskId, String title, Optional<String> step, long startedAt, Optional<Stuck> stuck) {}
-
-    public record Stuck(long since, Optional<Option> action) {}
-
-    public record Recap(String id, String title, long at, List<RecapLine> lines, Option button)
+    public record Finding(String id, String label, Optional<String> severity, String title, String body, Optional<String> place, Optional<String> suggestion,
+            int revision, long version, boolean resolved, boolean postable, List<Message> messages, boolean replying)
     {
-        public Recap
+        public Finding
         {
-            lines = ImmutableList.copyOf(lines);
+            messages = ImmutableList.copyOf(messages);
         }
     }
 
     /**
-     * @param kind shipped, unblocked, learned or closed
+     * @param mine the user's own words; else the answer
      */
-    public record RecapLine(String kind, String text) {}
+    public record Message(boolean mine, String text, long at) {}
 
     /**
-     * @param kind shipped, unblocked, learned, closed or fyi
-     */
-    public record Line(String kind, String text, Optional<String> fact, Optional<Subject> subject) {}
-
-    /**
-     * Today's current open pick.
+     * One of today's picks.
      *
-     * @param icon the button's Lucide icon
+     * @param reason asked, unfinished, focus or explore
+     * @param upNext suggested when the pick it follows finished
+     * @param size S, M, L or XL
+     * @param since when it became the user's, which its wait counts from
+     * @param primary the step its button takes; Tomorrow and Less like this are always offered
+     * @param thread the Assistant conversation the pick's asks go to, once it has one
      */
-    public record Focus(String id, String kind, Subject subject, long since, String title, String why, Option button, String icon) {}
+    public record Pick(String id, String reason, boolean upNext, Subject subject, List<Subject> links, Optional<String> size, Optional<Long> since, String title,
+            String why, Option primary, Optional<String> thread)
+    {
+        public Pick
+        {
+            links = ImmutableList.copyOf(links);
+        }
+    }
 
     /**
-     * @param kind what the pick is: PR, Issue, Task or Work item
-     * @param upNext suggested when the pick it follows finished
+     * A task at work.
+     *
+     * @param step what it does now
+     * @param stuck set when it looks stuck and no card says so
+     * @param links the pull request it works on, and the items it was started from
      */
-    public record Pick(String id, String kind, Optional<Subject> subject, String title, String why, boolean upNext) {}
+    public record Row(String id, @JsonProperty("taskID") String taskId, @JsonProperty("workspaceID") String workspaceId, String title, Optional<String> step, long startedAt,
+            Optional<Stuck> stuck, List<Subject> links)
+    {
+        public Row
+        {
+            links = ImmutableList.copyOf(links);
+        }
+    }
+
+    public record Stuck(long since, Optional<Option> action) {}
+
+    /**
+     * The day's recap, once nothing is left open.
+     *
+     * @param verdict how the day went in one line
+     * @param finished what finished, the hardest first
+     * @param open the picks set aside for tomorrow
+     * @param worth the user's answer to "Worth it?"
+     */
+    public record YourDay(String id, String day, String verdict, List<DayLine> finished, List<DayLine> open, Optional<Boolean> worth)
+    {
+        public YourDay
+        {
+            finished = ImmutableList.copyOf(finished);
+            open = ImmutableList.copyOf(open);
+        }
+    }
+
+    /**
+     * @param kind shipped, unblocked, learned, closed or tomorrow
+     * @param key the item's short key, such as "owner/repo#36"
+     */
+    public record DayLine(String kind, String text, Optional<String> key) {}
+
+    /**
+     * A pick handled today.
+     *
+     * @param kind done, tomorrow or less
+     * @param outcome what closed it, such as "Merged"
+     * @param where where the user handled it on Home: mac or phone; empty when nothing on Home did
+     */
+    public record Handled(String id, String kind, String outcome, Subject subject, String title, Optional<Long> at, Optional<String> where) {}
+
+    /**
+     * A decision made on Home in the last 24 hours.
+     *
+     * @param card the card's key on the device that decided
+     * @param option the option chosen, when a phone chose it
+     * @param tone success, danger, neutral or info, as the outcome's tile colours it
+     * @param key the item's short key
+     * @param options the card's options, the recommended one first
+     * @param chosen which of them was chosen
+     * @param where mac or phone
+     * @param failed why it did not happen, when it failed
+     */
+    public record Decided(String id, String card, String outcome, Optional<String> option, String tone, String verdict, String key, List<String> options,
+            Optional<Integer> chosen, String where, long at, Optional<String> failed)
+    {
+        public Decided
+        {
+            options = ImmutableList.copyOf(options);
+        }
+    }
 
     /** What an option does on the Mac. */
     public sealed interface Act
-            permits Decide, Words, StopTurn, Restart, Held, Mark, Carry, GotIt, Start, Review, Pull, ResolveThread, RequestReview, Findings, ResumeReview, Hide {}
+            permits Decide, Words, StopTurn, Restart, Held, Mark, GotIt, Start, Review, Pull, ResolveThread, RequestReview, Findings, ResumeReview, Hide, Rate {}
 
     /**
      * Answers a task's card.
@@ -188,20 +279,6 @@ public final class CompanionHomeContract
             implements Act
     {
         public Mark
-        {
-            refs = ImmutableList.copyOf(refs);
-        }
-    }
-
-    /**
-     * Carries a recap's open picks to tomorrow and keeps which ones, or puts those back.
-     *
-     * @param carried true to set the picks aside, false to put them back
-     */
-    public record Carry(String recapId, List<String> refs, boolean carried)
-            implements Act
-    {
-        public Carry
         {
             refs = ImmutableList.copyOf(refs);
         }
@@ -259,5 +336,9 @@ public final class CompanionHomeContract
 
     /** Keeps a card off the phone's Home, or brings it back. */
     public record Hide(String cardId, boolean hidden)
+            implements Act {}
+
+    /** Answers the day's "Worth it?"; empty clears the answer. */
+    public record Rate(Optional<Boolean> worth)
             implements Act {}
 }

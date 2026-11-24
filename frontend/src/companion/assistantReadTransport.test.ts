@@ -17,21 +17,27 @@ import { readProjection, readRequests, readRoute } from './readTransport';
 const taskID = 'd8d2cb88-1636-48bd-8221-e45d0d3fdf9e';
 const reference = { kind: 'task', workspaceID: 'workspace', hostingAccountID: 8, hostingRepositoryID: 70, taskID, workItemID: null,
   number: null, title: 'Check the retry behavior', state: 'RUNNING' };
-const subject = { kind: 'pullRequest', state: 'open', ref: 'owner/repo#41', title: 'Retry storage reads', workspaceID: 'workspace', number: 41, taskID: null,
-  workItemID: null };
-const option = { id: 'allowOnce', label: 'Allow once', done: 'Allowed once', confirm: null, undoable: false, opens: false };
-const dismiss = { id: 'dismiss', label: 'Dismiss', done: 'Dismissed', confirm: null, undoable: true, opens: false };
-const card = { id: `decision:${taskID}`, kind: 'approval', subject, taskID, deadline: 300001, since: 1, verdict: 'Claude wants to run the catalog tests.',
+const subject = { kind: 'pullRequest', state: 'open', ref: 'owner/repo#41', title: 'Retry storage reads', author: 'riley', workspaceID: 'workspace', number: 41,
+  taskID: null, workItemID: null, ticket: null };
+const ticket = { ...subject, kind: 'jira', ref: 'STOR-88', title: 'Manifest stats are missing', author: null, number: null, ticket: { cloudID: 'cloud', issueID: '10088' } };
+const option = { id: 'allowOnce', label: 'Allow once', done: 'Allowed once', confirm: null, opens: false };
+const dismiss = { id: 'dismiss', label: 'Dismiss', done: 'Dismissed', confirm: null, opens: false };
+const finding = { id: 'finding', label: 'F-1', severity: 'high', title: 'Backoff passes the lock timeout', body: 'Cap it.', place: 'commit.py:212',
+  suggestion: 'delay = min(delay, 19)', revision: 1, version: 3, resolved: false, postable: true, messages: [{ mine: true, text: 'Everywhere?', at: 1 }], replying: true };
+const card = { id: `decision:${taskID}`, kind: 'approval', subject, links: [ticket], taskID, deadline: 300001, since: 1, verdict: 'Claude wants to run the catalog tests.',
   command: './mvnw test -pl :catalog', facts: [{ icon: 'globe', text: 'network access', tone: 'warn', mono: false }], options: [option], dismiss, context: [],
-  draft: null };
-const home = { version: 1, generatedAt: 2, day: '2026-01-02', summary: 'Storage reader work is close.', picksDone: 1, picksTotal: 5, doneToday: 2, cards: [card],
-  rows: [{ id: `row:${taskID}`, taskID, title: 'Add retry budget', step: 'Editing StorageClient.java', startedAt: 1,
-    stuck: { since: 1, action: { ...option, id: 'stop', label: 'Stop this turn', done: 'Stopped' } } }],
-  recap: { id: 'recap:2026-01-02', title: 'Today', at: 2, lines: [{ kind: 'shipped', text: 'Shipped #58' }], button: { ...dismiss, label: 'Got it', done: 'Got it' } },
-  lines: [{ kind: 'shipped', text: 'Merged owner/repo#36 · Cache manifest lists', fact: '11 days, 3 review rounds', subject: { ...subject, state: 'merged', title: null } }],
-  focus: { id: 'pick:pr:owner/repo#44', kind: 'Re-review', subject, since: 1, title: 'Retry storage reads', why: 'riley pushed fixes', icon: 'eye',
-    button: { ...option, id: 'review', label: 'Re-review', done: 'Re-review started' } },
-  picks: [{ id: 'pick:issue:owner/repo#61', kind: 'Issue', subject: null, title: 'Manifest reads time out', why: 'reported twice this week', upNext: false }] };
+  asked: 'Claude · your task', draft: null, reviewID: null, findings: [], thread: null };
+const pick = { id: 'pick:pr:owner/repo#44', reason: 'asked', upNext: false, subject, links: [], size: 'M', since: 1, title: 'Retry storage reads', why: 'riley pushed fixes',
+  primary: { ...option, id: 'review', label: 'Re-review', done: 'Re-review started' }, thread: taskID };
+const home = { version: 2, generatedAt: 2, day: '2026-01-02', cards: [card, { ...card, id: 'result:review', kind: 'review', reviewID: 'review', findings: [finding] }],
+  picks: [pick], done: 1, tomorrow: 1,
+  yourDay: { id: 'day:2026-01-02', day: '2026-01-02', verdict: '1 finished.', finished: [{ kind: 'shipped', text: 'Merged Cache manifest lists', key: 'owner/repo#36' }],
+    open: [{ kind: 'tomorrow', text: 'Add Parquet stats', key: null }], worth: null },
+  rows: [{ id: `row:${taskID}`, taskID, workspaceID: 'workspace', title: 'Add retry budget', step: 'Editing StorageClient.java', startedAt: 1,
+    stuck: { since: 1, action: { ...option, id: 'stop', label: 'Stop this turn', done: 'Stopped' } }, links: [subject] }],
+  work: [{ id: 'pick:pr:owner/repo#36', kind: 'done', outcome: 'Merged', subject, title: 'Cache manifest lists', at: 1, where: 'phone' }],
+  decisions: [{ id: 'd-1', card: 'approval:a1', outcome: 'Approved', option: null, tone: 'success', verdict: 'Run the migration?', key: 'repo#41', options: ['Approve', 'Deny'],
+    chosen: 0, where: 'mac', at: 1, failed: null }] };
 const conversation = { id: taskID, title: 'Current chat', updatedAt: 1, expiresAt: 86400000, runningReplyID: null };
 const message = { id: 'message', kind: 'REPLY', text: 'A bounded reply', at: 1, truncated: false, navigation: null, references: [reference],
   proposal: null, result: null, report: null };
@@ -45,11 +51,12 @@ it('routes Home through one fixed read and strips what an option does and future
   expect(readRoute({ kind: 'assistantHome' })).toBe('/assistant/home');
   const encoded = readProjection({ kind: 'assistantHome' }, { ...home, providerSession: 'private',
     cards: [{ ...card, approvalToken: 'private', options: [{ ...option, reason: 'dropped', act: { approvalId: 'private' } }], answer: { id: 'answer' } }] });
-  expect(JSON.parse(Buffer.from(encoded, 'base64').toString())).toEqual(home);
+  expect(JSON.parse(Buffer.from(encoded, 'base64').toString())).toEqual({ ...home, cards: [card] });
+  expect(JSON.parse(Buffer.from(readProjection({ kind: 'assistantHome' }, home), 'base64').toString())).toEqual(home);
 });
 
-it('passes a re-review card through, and an ask with no known time', () => {
-  for (const passed of [{ ...home, cards: [{ ...card, kind: 'rereview' }] }, { ...home, cards: [{ ...card, kind: 'review', since: null }] }]) {
+it('passes every Decide kind through, and an ask with no known time', () => {
+  for (const passed of [{ ...home, cards: [{ ...card, kind: 'outdated' }] }, { ...home, cards: [{ ...card, kind: 'fyi', since: null }] }]) {
     expect(JSON.parse(Buffer.from(readProjection({ kind: 'assistantHome' }, passed), 'base64').toString())).toEqual(passed);
   }
 });
@@ -60,8 +67,10 @@ it('rejects excessive cards, unknown kinds and tones, unsafe option ids and over
     { cards: [{ ...card, options: [option, option, option, option] }] }, { cards: [{ ...card, options: [{ ...option, id: 'allow once' }] }] },
     { cards: [{ ...card, verdict: 'x'.repeat(401) }] }, { cards: [{ ...card, subject: { ...subject, state: 'stale' } }] },
     { cards: [{ ...card, subject: { ...subject, title: 'x'.repeat(401) } }] }, { cards: [{ ...card, subject: { ...subject, title: undefined } }] },
-    { cards: [{ ...card, taskID: 'not-a-task' }] },
-    { day: 'yesterday' }, { summary: 'x'.repeat(401) }, { version: 2 }]) {
+    { cards: [{ ...card, taskID: 'not-a-task' }] }, { cards: [{ ...card, kind: 'rereview' }] }, { cards: [{ ...card, links: Array(7).fill(subject) }] },
+    { cards: [{ ...card, findings: Array(11).fill(finding) }] }, { picks: [{ ...pick, reason: 'guess' }] }, { picks: [{ ...pick, size: 'XXL' }] },
+    { decisions: [{ ...home.decisions[0], where: 'cloud' }] }, { decisions: Array(41).fill(home.decisions[0]) },
+    { day: 'yesterday' }, { version: 1 }]) {
     expect(() => readProjection({ kind: 'assistantHome' }, { ...home, ...patch })).toThrow();
   }
 });

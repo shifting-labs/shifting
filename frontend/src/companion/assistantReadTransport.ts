@@ -91,23 +91,30 @@ const optionID: Parse = value => {
   if (!/^[a-zA-Z0-9_.:-]+$/.test(result)) throw new Error('Invalid Assistant option.');
   return result;
 };
-const option = fields({ id: optionID, label: text(200), done: text(200), confirm: nullable(fields({ question: text(600), button: text(80) })), undoable: flag,
-  opens: flag });
-const subject = fields({ kind: oneOf('pullRequest', 'issue', 'task'), state: oneOf('open', 'draft', 'merged', 'closed', 'running', 'waiting', 'failed', 'done'),
-  ref: text(512), title: nullable(text(400)), workspaceID: nullable(id), number: nullable(integer(1, 2147483647)), taskID: nullable(taskID),
-  workItemID: nullable(id) });
-const card = fields({ id, kind: oneOf('approval', 'question', 'needs', 'failed', 'stuck', 'review', 'rereview', 'reply', 'mention', 'delivered'), subject, taskID: nullable(taskID),
-  deadline: nullable(time), since: nullable(time), verdict: text(400), command: nullable(text(4096)),
+const option = fields({ id: optionID, label: text(200), done: text(200), confirm: nullable(fields({ question: text(600), button: text(80) })), opens: flag });
+const subject = fields({ kind: oneOf('pullRequest', 'issue', 'task', 'jira', 'note'),
+  state: oneOf('open', 'draft', 'merged', 'closed', 'running', 'waiting', 'failed', 'done', 'planned', 'working', 'dropped'), ref: text(512), title: nullable(text(400)),
+  author: nullable(text(200)), workspaceID: nullable(id), number: nullable(integer(1, 2147483647)), taskID: nullable(taskID), workItemID: nullable(id),
+  ticket: nullable(fields({ cloudID: id, issueID: id })) });
+const links = list(subject, 6);
+const finding = fields({ id, label: text(40), severity: nullable(text(40)), title: text(600), body: text(4000), place: nullable(text(300)), suggestion: nullable(text(4000)),
+  revision: integer(), version: integer(), resolved: flag, postable: flag, messages: list(fields({ mine: flag, text: text(4000), at: time }), 6), replying: flag });
+const card = fields({ id, kind: oneOf('question', 'approval', 'mention', 'reply', 'failed', 'stuck', 'review', 'outdated', 'draft', 'delivered', 'fyi'), subject, links,
+  taskID: nullable(taskID), deadline: nullable(time), since: nullable(time), verdict: text(400), command: nullable(text(4096)),
   facts: list(fields({ icon: text(40), text: text(300), tone: oneOf('risk', 'warn', 'neutral', 'ok'), mono: flag }), 3),
-  options: list(option, 3), dismiss: option, context: list(text(1000), 6), draft: nullable(text(4000)) });
-const row = fields({ id, taskID, title: text(2000), step: nullable(text(300)), startedAt: time, stuck: nullable(fields({ since: time, action: nullable(option) })) });
-const recap = fields({ id, title: text(80), at: time, lines: list(fields({ kind: oneOf('shipped', 'reviewed', 'unblocked', 'learned', 'closed'), text: text(300) }), 4),
-  button: option });
-const line = fields({ kind: oneOf('shipped', 'unblocked', 'learned', 'closed', 'fyi'), text: text(600), fact: nullable(text(200)), subject: nullable(subject) });
-const focus = fields({ id, kind: text(40), subject, since: time, title: text(2000), why: text(600), button: option, icon: text(40) });
-const pick = fields({ id, kind: text(40), subject: nullable(subject), title: text(2000), why: text(600), upNext: flag });
-const home = fields({ version: integer(1, 1), generatedAt: time, day, summary: nullable(text(400)), picksDone: integer(), picksTotal: integer(), doneToday: integer(),
-  cards: list(card, 24), rows: list(row, 20), recap: nullable(recap), lines: list(line, 20), focus: nullable(focus), picks: list(pick, 12) });
+  options: list(option, 3), dismiss: option, context: list(text(1000), 6), asked: nullable(text(200)), draft: nullable(text(4000)), reviewID: nullable(id),
+  findings: list(finding, 10), thread: nullable(id) });
+const pick = fields({ id, reason: oneOf('asked', 'unfinished', 'focus', 'explore'), upNext: flag, subject, links, size: nullable(oneOf('S', 'M', 'L', 'XL')),
+  since: nullable(time), title: text(2000), why: text(600), primary: option, thread: nullable(id) });
+const row = fields({ id, taskID, workspaceID: id, title: text(2000), step: nullable(text(300)), startedAt: time, stuck: nullable(fields({ since: time, action: nullable(option) })),
+  links });
+const dayLine = fields({ kind: oneOf('shipped', 'unblocked', 'learned', 'closed', 'tomorrow'), text: text(300), key: nullable(text(512)) });
+const yourDay = fields({ id, day, verdict: text(400), finished: list(dayLine, 6), open: list(dayLine, 6), worth: nullable(flag) });
+const handled = fields({ id, kind: oneOf('done', 'tomorrow', 'less'), outcome: text(200), subject, title: text(2000), at: nullable(time), where: nullable(oneOf('mac', 'phone')) });
+const decided = fields({ id, card: text(512), outcome: text(400), option: nullable(optionID), tone: oneOf('success', 'danger', 'neutral', 'info'), verdict: text(600),
+  key: text(512), options: list(text(200), 4), chosen: nullable(integer(0, 3)), where: oneOf('mac', 'phone'), at: time, failed: nullable(text(600)) });
+const home = fields({ version: integer(2, 2), generatedAt: time, day, cards: list(card, 24), picks: list(pick, 12), done: integer(), tomorrow: integer(),
+  yourDay: nullable(yourDay), rows: list(row, 20), work: list(handled, 20), decisions: list(decided, 40) });
 
 /** Home's cards carry each option's label and receipt words; what an option does stays on the Mac. */
 export function parseAssistantHome(value: unknown): unknown {

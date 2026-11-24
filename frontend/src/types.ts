@@ -1679,6 +1679,25 @@ export type AgendaAction = 'start' | 'review' | 're_review' | 'reply' | 'merge' 
 /** Why a pick is on Today: someone asked, the user's own work is close to done, their busiest area, or a small step next door. */
 export type PickReason = 'asked' | 'unfinished' | 'focus' | 'explore';
 
+/** A decision made on Home, kept a day; `detail` is what this Mac's own row wrote, a phone's has none. */
+export type HomeDecisionDto = {
+  id: string;
+  card: string;
+  outcome: string;
+  option: string | null;
+  tone: 'success' | 'danger' | 'neutral' | 'info';
+  verdict: string;
+  key: string;
+  options: string[];
+  chosen: number | null;
+  source: 'MAC' | 'PHONE';
+  failed: string | null;
+  detail: string | null;
+  at: string;
+};
+
+export type HomeDecisionRecord = Pick<HomeDecisionDto, 'card' | 'outcome' | 'tone' | 'verdict' | 'key' | 'options' | 'chosen' | 'failed' | 'detail'>;
+
 export type AgendaItemDto = {
   ref: string;
   reason: PickReason;
@@ -2563,6 +2582,12 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   keepLesson: (keep: boolean, text: string | null) => Promise<LessonDraftDto>;
   /** Notes that the user opened one of today's open picks. */
   openedPick: (ref: string) => Promise<void>;
+  /** The decisions made on Home in the last day, on this Mac and its phones, newest first. */
+  homeDecisions: () => Promise<HomeDecisionDto[]>;
+  /** Keeps a decision this Mac's Home made for both Finished tabs. */
+  recordHomeDecision: (decision: HomeDecisionRecord) => Promise<void>;
+  /** The Assistant conversation a Home card's asks go to, shared with the phone; begun now when `create` and it has none. */
+  cardThread: (card: string, create: boolean) => Promise<string | null>;
   savePicks: (pinned: string[], muted: string[], personalized: boolean) => Promise<PicksDto>;
   undoLess: (ref: string) => Promise<PicksDto>;
   resetPicks: () => Promise<PicksDto>;

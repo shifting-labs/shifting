@@ -64,32 +64,6 @@ export const REVIEWER: Answerer = { name: 'Reviewer', icon: Asterisk, tone: 'rev
 /** The questions a pick offers before anything is typed. */
 export const PICK_QUESTIONS = ['What’s this item?', 'Why does it need me?', 'Why do you recommend it?'];
 
-const THREADS_KEY = 'bytequay.home.cardThreads';
-const THREAD_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
-
-type Threads = Record<string, { id: string; at: number }>;
-
-function storedThreads(): Threads {
-  try {
-    const parsed: unknown = JSON.parse(window.localStorage.getItem(THREADS_KEY) ?? '{}');
-    return parsed !== null && typeof parsed === 'object' ? parsed as Threads : {};
-  }
-  catch { return {}; }
-}
-
-/** The Assistant conversation a card's questions go to, kept on this Mac a week so the card shows its thread when it comes back. */
-function threadOf(key: string, create: boolean): string | null {
-  const threads = storedThreads();
-  const known = threads[key]?.id ?? null;
-  if (known !== null || !create) return known;
-  const id = crypto.randomUUID();
-  const now = Date.now();
-  const kept = Object.fromEntries(Object.entries(threads).filter(([, thread]) => now - thread.at < THREAD_DAYS_MS));
-  try { window.localStorage.setItem(THREADS_KEY, JSON.stringify({ ...kept, [key]: { id, at: now } })); }
-  catch { /* The thread still holds for this visit. */ }
-  return id;
-}
-
 export type ThreadMessage = { id: string; mine: boolean; text: string; at: string; failed: boolean };
 
 /** The messages a card's thread shows: the user's words and the answers, in order. */
@@ -98,9 +72,18 @@ export function threadMessages(items: AssistantItemDto[]): ThreadMessage[] {
     .map(item => ({ id: item.id, mine: item.kind === 'USER', text: item.text, at: item.at, failed: item.kind === 'FAILURE' }));
 }
 
-/** A card's own Assistant conversation: read when the card shows a thread, followed while it answers, and begun by the first question. */
+/**
+ * A card's own Assistant conversation, which the Mac keeps for the card a week and its phones share: read when the card shows a thread,
+ * followed while it answers, and begun by the first question.
+ */
 export function useCardThread(key: string, active: boolean) {
-  const [id, setId] = useState<string | null>(() => threadOf(key, false));
+  const [id, setId] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    setId(null);
+    window.bridge.cardThread(key, false).then(found => { if (live) setId(found); }, () => {});
+    return () => { live = false; };
+  }, [key]);
   const [view, setView] = useState<AssistantViewDto | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -113,12 +96,12 @@ export function useCardThread(key: string, active: boolean) {
   const running = view?.running === true;
   useEffect(() => id !== null && (running || active) ? pollVisible(load, running ? 1000 : 5000) : undefined, [id, load, running, active]);
   const send = useCallback(async (text: string, visible: string[], onScreen: string | null): Promise<boolean> => {
-    const conversation = id ?? threadOf(key, true);
-    if (conversation === null) return false;
-    if (id === null) setId(conversation);
     setSending(true);
     setError(null);
     try {
+      const conversation = id ?? await window.bridge.cardThread(key, true);
+      if (conversation === null) return false;
+      if (id === null) setId(conversation);
       await window.bridge.sendAssistantMessage(conversation, text, visible, onScreen, crypto.randomUUID());
       setView(await window.bridge.getAssistantConversation(conversation));
       return true;
