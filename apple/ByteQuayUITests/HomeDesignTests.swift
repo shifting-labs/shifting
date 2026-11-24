@@ -53,12 +53,14 @@ final class HomeDesignTests: XCTestCase {
 
   @MainActor
   func testTheLargestTextWrapsWithoutScrollingSideways() {
-    for arguments in [["--ui-home", "stress"], ["--ui-cards", "stress"]] {
+    for arguments in [["--ui-home", "busy"], ["--ui-home", "stress"], ["--ui-cards", "stress"]] {
       let app = XCUIApplication()
       app.launchArguments = arguments + ["--ui-frozen", "--ui-design-capture", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
       app.launch()
       XCTAssertTrue(app.scrollViews.firstMatch.waitForExistence(timeout: 10))
       let width = app.frame.width
+      // A row too wide for the screen widens the whole page, which then shifts sideways under the area tabs.
+      XCTAssertLessThanOrEqual(app.scrollViews.firstMatch.frame.width, width + 1, arguments[1])
       // A code suggestion keeps its lines and scrolls inside its own box.
       let code = app.scrollViews.matching(identifier: "code").allElementsBoundByIndex.map(\.frame)
       for element in app.staticTexts.allElementsBoundByIndex where element.frame.width > 0 && !code.contains(where: { $0.contains(element.frame.origin) }) {

@@ -322,6 +322,8 @@ struct NextPeek: View {
     }
     .padding(.horizontal, 4).frame(minHeight: 44)
     .padding(.top, -4)
+    // One line of fixed pieces; past this size they would push the whole page wider than the screen.
+    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     .accessibilityElement(children: .combine)
   }
 }
@@ -345,6 +347,7 @@ struct PeekLine: View {
       }
     }
     .padding(.horizontal, 4).frame(minHeight: 44)
+    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     .contentShape(Rectangle())
   }
 }
@@ -361,7 +364,7 @@ struct SmallPill: View {
       Text(label).lineLimit(1)
     }
     .bqFont(12, 16, weight: .medium, relativeTo: .caption).foregroundStyle(hue.color)
-    .padding(.horizontal, 7).frame(height: 20)
+    .padding(.horizontal, 7).frame(minHeight: 20)
     .background(hue.tint(0.17), in: Capsule())
     .fixedSize()
   }
