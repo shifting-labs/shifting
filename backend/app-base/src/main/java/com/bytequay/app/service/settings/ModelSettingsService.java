@@ -280,8 +280,9 @@ public class ModelSettingsService
     }
 
     @Transactional
-    public void restrictClaudeAccount(String laneId, String workspaceId)
+    public void restrictClaudeAccount(String id, String workspaceId)
     {
+        String laneId = AgentLaneId.CLAUDE_ACCOUNT_PREFIX + id;
         claudeAccounts.restrictToWorkspace(laneId, workspaceId);
         useAccount(workspaceId, laneId);
     }
@@ -320,8 +321,9 @@ public class ModelSettingsService
     }
 
     @Transactional
-    public void restrictCodexAccount(String laneId, String workspaceId)
+    public void restrictCodexAccount(String id, String workspaceId)
     {
+        String laneId = AgentLaneId.CODEX_ACCOUNT_PREFIX + id;
         codexAccounts.restrictToWorkspace(laneId, workspaceId);
         codexAccounts.find(laneId).ifPresent(this::selectCodexAccount);
     }

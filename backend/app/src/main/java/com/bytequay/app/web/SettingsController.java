@@ -159,7 +159,7 @@ public class SettingsController
     public ModelSettings restrictCodexAccount(@PathVariable String id, @RequestBody AccountWorkspaceRequest request)
     {
         requireWorkspace(request.workspaceId());
-        models.restrictCodexAccount("codex-account-" + id, request.workspaceId());
+        models.restrictCodexAccount(id, request.workspaceId());
         return models.get(Optional.of(request.workspaceId()));
     }
 
@@ -174,7 +174,7 @@ public class SettingsController
     public ModelSettings restrictClaudeAccount(@PathVariable String id, @RequestBody AccountWorkspaceRequest request)
     {
         requireWorkspace(request.workspaceId());
-        models.restrictClaudeAccount("claude-account-" + id, request.workspaceId());
+        models.restrictClaudeAccount(id, request.workspaceId());
         return models.get(Optional.of(request.workspaceId()));
     }
 

@@ -113,7 +113,7 @@ class TestSettingsController
         mvc().perform(put("/api/settings/claude-accounts/account-id/workspace").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"workspaceId\":\"downstream\"}"))
                 .andExpect(status().isOk());
-        verify(models).restrictClaudeAccount("claude-account-account-id", "downstream");
+        verify(models).restrictClaudeAccount("account-id", "downstream");
     }
 
     @Test

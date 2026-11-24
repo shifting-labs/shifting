@@ -165,6 +165,21 @@ class TestModelSettingsService
     }
 
     @Test
+    void restrictingAnAccountByItsIdKeepsItsLaneToThatRepository()
+    {
+        when(lanes.label(any())).thenReturn("Claude · Work");
+        ClaudeAccount claude = service.addClaudeAccount("Work", "work@example.com", Optional.empty());
+        service.restrictClaudeAccount(claude.id(), "downstream");
+        assertThat(service.agentModel(AgentModelType.DEVELOPMENT, Optional.of("downstream")).configId()).isEqualTo(claude.laneId().value());
+        assertThatThrownBy(() -> service.validateWorkspaceAccess(claude.laneId().value(), Optional.of("other"))).hasMessage("Claude account unavailable in this repository");
+
+        CodexAccount codex = service.addCodexAccount("Personal", "personal@example.com", Optional.empty());
+        service.restrictCodexAccount(codex.id(), "repository");
+        service.validateWorkspaceAccess(codex.laneId().value(), Optional.of("repository"));
+        assertThatThrownBy(() -> service.validateWorkspaceAccess(codex.laneId().value(), Optional.of("other"))).hasMessage("Codex account unavailable in this repository");
+    }
+
+    @Test
     void workspacesSelectDifferentClaudeAccountsAndKeepTheSameModelCatalog()
     {
         ClaudeAccounts accounts = new ClaudeAccounts(settingsStore, new ObjectMapper());
