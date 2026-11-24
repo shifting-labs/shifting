@@ -39,6 +39,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentMatchers;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -428,11 +429,11 @@ class TestDefaultJiraClient
     void transitionAuthorizesAfterRefreshingItsSourceAndWorkflowButBeforePosting()
             throws Exception
     {
-        java.util.concurrent.atomic.AtomicBoolean refreshed = new java.util.concurrent.atomic.AtomicBoolean();
+        AtomicBoolean refreshed = new AtomicBoolean();
         doAnswer(call -> {
             refreshed.set(true);
             return json("{\"transitions\":[{\"id\":\"2\",\"name\":\"Start\",\"fields\":{}}]}");
-        }).when(remote).request(eq("connection"), eq("cloud"), org.mockito.ArgumentMatchers.contains("/transitions?"), eq("GET"), any());
+        }).when(remote).request(eq("connection"), eq("cloud"), ArgumentMatchers.contains("/transitions?"), eq("GET"), any());
         assertThatThrownBy(() -> jira.transition("connection", "cloud", "1001", UPDATED, "2", ImmutableMap.of(), () -> {
             assertThat(refreshed).isTrue();
             throw new IllegalArgumentException("Authorization expired during refresh");
@@ -444,7 +445,7 @@ class TestDefaultJiraClient
     void numericWorkflowFieldPreservesJsonNumber()
             throws Exception
     {
-        when(remote.request(eq("connection"), eq("cloud"), org.mockito.ArgumentMatchers.contains("/transitions?"), eq("GET"), any()))
+        when(remote.request(eq("connection"), eq("cloud"), ArgumentMatchers.contains("/transitions?"), eq("GET"), any()))
                 .thenReturn(json("""
                         {"transitions":[{"id":"2","name":"Start","to":{"id":"2","name":"Working"},
                         "fields":{"customfield_1":{"name":"Estimate","required":true,"schema":{"type":"number"}}}}]}
@@ -674,7 +675,7 @@ class TestDefaultJiraClient
         assertThat(recovered.issues()).isEqualTo(first.issues());
         assertThat(recovered.nextPageToken()).isEmpty();
         assertThat(recovered.error()).isEmpty();
-        verify(remote, times(2)).request(eq("connection"), eq("cloud"), org.mockito.ArgumentMatchers.contains("nextPageToken=next%2Ftoken"), eq("GET"), any());
+        verify(remote, times(2)).request(eq("connection"), eq("cloud"), ArgumentMatchers.contains("nextPageToken=next%2Ftoken"), eq("GET"), any());
     }
 
     @Test
@@ -693,7 +694,7 @@ class TestDefaultJiraClient
         assertThat(page.error()).isEmpty();
         assertThat(page.issues()).extracting(JiraIssue::id).containsExactly("1001");
         assertThat(requests).singleElement().asString().contains("assignee = currentUser()").doesNotContain("statusCategory");
-        verify(remote, never()).request(eq("connection"), eq("cloud"), org.mockito.ArgumentMatchers.contains("/backlog"), eq("GET"), any());
+        verify(remote, never()).request(eq("connection"), eq("cloud"), ArgumentMatchers.contains("/backlog"), eq("GET"), any());
     }
 
     @Test
@@ -877,7 +878,7 @@ class TestDefaultJiraClient
             throws Exception
     {
         JsonNode fresh = ticket().deepCopy();
-        ((com.fasterxml.jackson.databind.node.ObjectNode) fresh.path("fields")).put("updated", "2026-09-26T02:00:00Z").put("summary", "Already edited");
+        ((ObjectNode) fresh.path("fields")).put("updated", "2026-09-26T02:00:00Z").put("summary", "Already edited");
         cache.write("connection.cloud.issue.1001", JiraMapping.issue("connection", "cloud", "https://example.atlassian.net", fresh));
         when(remote.request(eq("connection"), eq("cloud"), startsWith("/rest/software/"), eq("GET"), any()))
                 .thenReturn(json("{\"issues\":[" + ticket() + "],\"isLast\":true}"));

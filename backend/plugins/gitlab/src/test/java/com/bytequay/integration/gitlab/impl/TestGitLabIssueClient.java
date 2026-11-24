@@ -33,6 +33,7 @@ import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
@@ -355,7 +356,7 @@ class TestGitLabIssueClient
 
     private record Reply(int status, String body, boolean hasNext) {}
 
-    private record MetadataRequest(@com.fasterxml.jackson.annotation.JsonProperty("assignee_ids") java.util.List<Long> assignees, String labels) {}
+    private record MetadataRequest(@com.fasterxml.jackson.annotation.JsonProperty("assignee_ids") List<Long> assignees, String labels) {}
 
     private record CommentRequest(String body) {}
 }
