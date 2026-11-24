@@ -67,6 +67,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
+import static com.bytequay.core.domain.Checks.isSha;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -298,7 +299,7 @@ public class IdeRuntimeService
             Path bundle = Path.of(bundleHome).toRealPath();
             JsonNode manifest = mapper.readTree(bundle.resolve("runtimeManifest.json").toFile());
             String commit = manifest.required("serverCommit").asText();
-            checkState(commit.matches("[0-9a-f]{40}"), "Invalid IDE bundle identity");
+            checkState(isSha(commit), "Invalid IDE bundle identity");
             JsonNode product = mapper.readTree(bundle.resolve("server/product.json").toFile());
             checkState(commit.equals(product.required("commit").asText()), "The IDE client and server do not match");
             Path root = worktree.canonicalWorktree();

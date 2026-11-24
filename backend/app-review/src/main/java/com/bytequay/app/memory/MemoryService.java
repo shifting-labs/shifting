@@ -44,6 +44,7 @@ import java.util.OptionalInt;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
+import static com.bytequay.core.domain.Checks.abbreviate;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
@@ -318,7 +319,7 @@ public class MemoryService
             case PULL_REQUEST -> first.pullRequest().map(part -> "PR #" + part.number() + " @" + part.author() + (part.merged() ? "" : ", closed")).orElseThrow();
             case PAGE -> "Page " + first.url().orElseThrow().replaceFirst("^https://", "");
             case USER -> "the user's words";
-            case COMMAND -> "passed at " + first.command().orElseThrow().commit().substring(0, 7);
+            case COMMAND -> "passed at " + abbreviate(first.command().orElseThrow().commit());
         };
         long pullRequests = memory.sources().stream().flatMap(source -> source.pullRequest().stream()).mapToInt(MemorySource.PullRequestPart::number).distinct().count();
         return pullRequests > 1 ? head + " · " + pullRequests + " PRs" : head;

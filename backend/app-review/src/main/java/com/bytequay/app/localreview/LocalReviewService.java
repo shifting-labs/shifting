@@ -60,6 +60,7 @@ import java.util.concurrent.locks.Lock;
 
 import static com.bytequay.app.utils.ContextText.cut;
 import static com.bytequay.app.utils.Locks.withLock;
+import static com.bytequay.core.domain.Checks.abbreviate;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -246,7 +247,7 @@ public class LocalReviewService
             default -> {
                 var commit = summary.commits().stream().filter(value -> ("commit:" + value.sha()).equals(cardId)).findFirst()
                         .orElseThrow(() -> new IllegalArgumentException("Learning card does not exist"));
-                title = commit.sha().substring(0, 7) + " · " + commit.title();
+                title = abbreviate(commit.sha()) + " · " + commit.title();
                 body = commit.summary();
             }
         }

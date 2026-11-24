@@ -23,6 +23,7 @@ import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.utils.ContextText;
 import com.bytequay.app.workspace.WorkspaceRepositoryContext;
 import com.bytequay.app.workspace.WorkspaceRepositoryService;
+import com.bytequay.core.domain.Checks;
 import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.review.ReviewConflictException;
@@ -53,6 +54,7 @@ import java.util.concurrent.locks.Lock;
 import java.util.function.UnaryOperator;
 
 import static com.bytequay.app.utils.Locks.withLock;
+import static com.bytequay.core.domain.Checks.abbreviate;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
@@ -254,7 +256,7 @@ public class ReviewReplayService
     {
         String pullRef = "refs/bytequay/replay/" + number;
         boolean fetchedPull = false;
-        List<String> candidates = reviewed.stream().flatMap(review -> review.commit().stream()).filter(sha -> sha.matches("[0-9a-f]{40}"))
+        List<String> candidates = reviewed.stream().flatMap(review -> review.commit().stream()).filter(Checks::isSha)
                 .distinct().collect(toImmutableList());
         Optional<String> first = reviewed.getFirst().commit();
         for (String candidate : candidates) {
@@ -264,7 +266,7 @@ public class ReviewReplayService
             }
             if (present(repository, candidate) || (fetch(repository, remote, candidate) && present(repository, candidate))) {
                 return new Head(candidate, first.filter(candidate::equals).isPresent() ? Optional.empty()
-                        : Optional.of("The head of the first maintainer review is gone from GitHub, so this replays " + candidate.substring(0, 7)
+                        : Optional.of("The head of the first maintainer review is gone from GitHub, so this replays " + abbreviate(candidate)
                                 + ", the head of a later maintainer review."));
             }
         }
@@ -280,7 +282,7 @@ public class ReviewReplayService
     {
         checkArgument(pull.baseRef().matches("[A-Za-z0-9._/-]+") && !pull.baseRef().startsWith("-"), "Unexpected base branch %s", pull.baseRef());
         String baseTip = "refs/remotes/" + remote + "/" + pull.baseRef();
-        Optional<String> merge = pull.mergeCommit().filter(sha -> sha.matches("[0-9a-f]{40}"));
+        Optional<String> merge = pull.mergeCommit().filter(Checks::isSha);
         if (merge.map(sha -> !present(repository, sha)).orElse(!present(repository, baseTip))) {
             fetch(repository, remote, "+refs/heads/" + pull.baseRef() + ":" + baseTip);
         }
