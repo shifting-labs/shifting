@@ -13,6 +13,8 @@
  */
 import { flushSync } from 'react-dom';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
+import UpFront from '../../home/UpFront';
+import type { TodayAgenda } from '../../home/useTodayAgenda';
 import '../../index.css';
 import { changeInput, controlTimers, element, runScenarios } from '../../fixtures/harness';
 import type { WorkItemDto } from '../../workitems/contracts';
@@ -1757,6 +1759,66 @@ async function asksTheTurnsQuestionWithItsAnswers(): Promise<void> {
   }
 }
 
+/** A question and Today's picks in Home's Up front window, on a bridge that records what is sent and marked. */
+function upFrontFixture(): { host: HTMLElement; asked: AppNotice; words: unknown[][]; marks: unknown[][]; dispose: () => void } {
+  const asked = { ...notice('question:turn-up', 'QUESTION', 'task-up', 'Rename the retry setting'), pullRequest: 'owner/repository#58',
+    message: 'Keep max_retries working for one more release?' };
+  const words: unknown[][] = [];
+  const marks: unknown[][] = [];
+  const base = window.bridge;
+  window.bridge = { ...base, readNoticeDigests: digests({ [asked.id]: digestOf(asked.id, { options: ['Keep it for one more release', 'Remove it'] }) }),
+    sendWordsToTask: async (...args: unknown[]) => { words.push(args); return { queued: false }; }, listRunningTasks: async () => [] } as unknown as Bridge;
+  const today: TodayAgenda = { agenda: AGENDA, error: null, mark: (...args) => { marks.push(args); }, gotIt: () => {}, start: async () => {}, reload: () => {} };
+  const fixture = createFixtureRoot('main');
+  fixture.host.className = 'home-main';
+  fixture.host.style.cssText = 'padding: 28px; max-width: 760px;';
+  flushSync(() => fixture.root.render(<div className="mw-home"><UpFront notices={[asked]} today={today} recap={null} rate={() => {}} work={[]} onOpenPanel={() => {}} /></div>));
+  return { host: fixture.host, asked, words, marks, dispose: () => { fixture.dispose(); window.bridge = base; } };
+}
+
+/** On Home an action waits out its hold in its own card: the footer gives way to what ByteQuay is about to do, and Undo brings it back. */
+async function holdsAnUpFrontActionInItsCard(): Promise<void> {
+  const view = upFrontFixture();
+  try {
+    await settle();
+    await settle();
+    const card = element<HTMLElement>(`.upfront .assistant-card[data-card="${view.asked.id}"]`, view.host, 'Decide shows the question');
+    assert(buttonIn(card, 'Send choice') === undefined && buttonIn(card, 'Dismiss') !== undefined, 'A question on Home sends the answer clicked, so it has no Send choice');
+    const ask = element<HTMLElement>('.upfront-ask', card, 'The question can be asked about');
+    assert(getComputedStyle(ask).flexBasis === '280px', `A decision card gives its Ask box 280px to grow from: ${getComputedStyle(ask).flexBasis}`);
+    const choices = () => [...card.querySelectorAll<HTMLButtonElement>('.assistant-choice')];
+    choices()[1].click();
+    await settle();
+    const status = card.querySelector<HTMLElement>('.hold-status');
+    assert(view.host.querySelector(`.upfront .assistant-card[data-card="${view.asked.id}"]`) === card && status !== null
+      && status.querySelector('.hold-status__label')?.textContent === 'Sending: Remove it' && status.textContent?.includes('ByteQuay acts in 5s') === true
+      && buttonIn(status, 'Undo 5s') !== undefined && card.querySelector('.assistant-actions') === null,
+      `The card stays where it was, its footer giving way to what is about to happen: ${card.textContent}`);
+    choices()[0].click();
+    await settle();
+    assert(card.querySelector('.hold-status__label')?.textContent === 'Sending: Remove it' && view.words.length === 0,
+      'A second answer inside the hold changes nothing, and nothing is sent yet');
+    buttonIn(status, 'Undo 5s')?.click();
+    await settle();
+    assert(card.querySelector('.hold-status') === null && card.querySelector('.assistant-actions') !== null && view.words.length === 0,
+      'Undo brings the footer back and sends nothing');
+
+    element<HTMLButtonElement>('.upfront__tab.is-today', view.host, 'The window has a Today tab').click();
+    await settle();
+    const pick = element<HTMLElement>('.upfront-pick', view.host, 'Today shows its head pick');
+    const title = pick.querySelector('.upfront-pick__title')?.textContent ?? '';
+    buttonIn(pick, 'Tomorrow')?.click();
+    await settle();
+    assert(pick.querySelector('.hold-status__label')?.textContent === `Setting aside · ${title}` && pick.querySelector('.upfront-pick__foot') === null
+      && view.marks.length === 0, `The pick holds in place, saying what it sets aside: ${pick.textContent}`);
+    buttonIn(element<HTMLElement>('.hold-status', pick, 'The pick says it is held'), 'Undo 5s')?.click();
+    await settle();
+    assert(pick.querySelector('.hold-status') === null && pick.querySelector('.upfront-pick__foot') !== null && view.marks.length === 0,
+      'Undo brings the pick’s footer back and marks nothing');
+  }
+  finally { view.dispose(); }
+}
+
 async function suggestsWhatToSendNext(): Promise<void> {
   const visibility = Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState');
   Object.defineProperty(Document.prototype, 'visibilityState', { configurable: true, get: () => 'visible' });
@@ -2232,7 +2294,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['suggests what to send next', suggestsWhatToSendNext],
     ['keeps rule receipts separate from completion', keepsRuleReceiptsSeparateFromCompletion], ['sends @rules to the Assistant', sendsRulesToTheAssistant],
     ['recaps the day and looks back on the week', recapsTheDayAndTheWeek], ['shows growth and lands new medals', showsGrowthAndLandsNewMedals],
-    ['docks on Home', docksOnHome], ['opens the conversation over Home', opensTheConversationOverHome], ['sends async from Home', sendsAsyncFromHome]]);
+    ['docks on Home', docksOnHome], ['opens the conversation over Home', opensTheConversationOverHome], ['sends async from Home', sendsAsyncFromHome],
+    ['holds an Up front action in its card', holdsAnUpFrontActionInItsCard]]);
 }
 
 const receiptsView = (): AssistantViewDto => {
@@ -2340,8 +2403,25 @@ const PREVIEW_DIGESTS: Record<string, ResultDigest> = {
       { name: 'test (node 20)', state: 'failing', url: 'https://ci.example.com/1' }, { name: 'lint', state: 'failing', url: 'https://ci.example.com/2' }] }) }),
 };
 
-export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | 'all' | 'finished' | 'mywork' | 'home' | 'recap' | 'week' | 'growth' | 'medal'): Promise<void> {
+export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | 'all' | 'finished' | 'mywork' | 'home' | 'recap' | 'week' | 'growth' | 'medal' | 'upfront'
+  | 'upfront-today'): Promise<void> {
   preview?.dispose();
+  if (name === 'upfront' || name === 'upfront-today') {
+    // Home's Up front window with an action just taken: the question's answer, or a pick set aside, held in its card.
+    document.body.style.margin = '0';
+    document.body.style.background = 'var(--bg)';
+    const view = upFrontFixture();
+    preview = view;
+    await new Promise(resolve => setTimeout(resolve, 300));
+    if (name === 'upfront-today') {
+      element<HTMLButtonElement>('.upfront__tab.is-today', view.host, 'The window has a Today tab').click();
+      await new Promise(resolve => setTimeout(resolve, 100));
+      buttonIn(element<HTMLElement>('.upfront-pick', view.host, 'Today shows its head pick'), 'Tomorrow')?.click();
+    }
+    else view.host.querySelectorAll<HTMLButtonElement>('.assistant-choice')[1]?.click();
+    await new Promise(resolve => setTimeout(resolve, 400));
+    return;
+  }
   document.body.style.margin = '0';
   document.body.style.background = 'var(--bg)';
   const approvals = [{ ...NOTICES[0], expiresAt: soon(3) }, { ...notice('approval:a2', 'APPROVAL', 'task-7', 'Move sessions to Redis'), repository: 'acme/api', laneId: 'codex',

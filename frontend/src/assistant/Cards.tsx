@@ -17,7 +17,7 @@ import {
   MessageCircleQuestion, MessageSquareReply, Search, Send, ShieldCheck, ShieldOff, Sparkles, Square, SquareTerminal, Terminal, TriangleAlert, Undo2, Upload, X, XCircle,
   type LucideIcon,
 } from 'lucide-react';
-import { useHoldScope, type HoldSubject, type HoldWords } from '../home/hold';
+import { HOLD_MS, useHoldScope, type HoldSubject, type HoldWords, type Holding } from '../home/hold';
 import { clock, plural } from '@bytequay/ui/displayText';
 import { relativeTime } from '@bytequay/ui/relativeTime';
 import { latestStep, PendingApprovalCard, shellCommand, type ApprovalDecider, type TaskStep } from '../agents/AgentConversation';
@@ -121,10 +121,11 @@ export function CardRow({ strip, state, tip, verdict, source, subject, side, exp
   id?: string;
 }) {
   // In Home's Up front window the card also shows the items it links to, under its verdict, and a thread when asked about; while the
-  // composer is in the card, it takes the footer's place.
+  // composer is in the card, or the card's action waits out its hold, that takes the footer's place.
   const scope = useHoldScope();
   const refs = scope?.refs;
   const ask = scope?.ask;
+  const holding = scope?.holding;
   return (
     <div className={`assistant-card${urgent ? ' is-urgent' : ''}${focused ? ' is-opened' : ''}${ask?.active === true ? ' is-asking' : ''}`}
       data-card={id} data-strip={strip} tabIndex={id === undefined ? undefined : -1}>
@@ -139,7 +140,23 @@ export function CardRow({ strip, state, tip, verdict, source, subject, side, exp
         {children}
         {ask?.thread}
       </div>
-      {ask?.active === true ? ask.composer : actions}
+      {ask?.active === true ? ask.composer : holding !== undefined ? <HoldStatus {...holding} /> : actions}
+    </div>
+  );
+}
+
+/**
+ * A held action inside its card: what ByteQuay is about to do, the seconds left, Undo, and a line draining along the bottom. With reduced
+ * motion the line steps down each second instead (upfront.css).
+ */
+export function HoldStatus({ label, left, onUndo }: Holding) {
+  return (
+    <div className="hold-status" role="status">
+      <Clock size={14} className="hold-status__icon" aria-hidden="true" />
+      <span className="hold-status__label" title={label}>{label}</span>
+      <span className="hold-status__note">ByteQuay acts in {left}s</span>
+      <button type="button" className="hold-status__undo" title="Cancel it before ByteQuay acts" onClick={onUndo}><Undo2 size={13} aria-hidden="true" />Undo {left}s</button>
+      <span className="hold-status__bar" aria-hidden="true" style={{ '--left': `${left / (HOLD_MS / 1000) * 100}%` } as CSSProperties}><span /></span>
     </div>
   );
 }
@@ -333,8 +350,8 @@ export function ContextDrawer({ text, headline, repository, label = 'Context' }:
 }
 
 /**
- * The agent's answers to one question, one row each and all the same width. The recommended one starts picked, filled, and says so;
- * the picked one sends with ⌘↵ or the footer's Send choice, and a click on any one sends that one.
+ * The agent's answers to one question, one row each and all the same width. The recommended one starts picked, filled, and says so.
+ * On Home a click on any one sends that one and ⌘↵ sends the picked one; elsewhere a click picks and the footer's Send choice sends.
  */
 export function Choices({ options, label, value, recommended = 0, disabled, onChange, onSend }: {
   options: { label: string; title?: string }[]; label: string; value: number;
@@ -645,8 +662,8 @@ export function ApprovalCard({ notice, focused, conversation, onAnswered, onOpen
         verdict={single === null ? `${agent} has ${plural(questions.length, 'question')} before it goes on.` : single.question} source={source}
         subject={<NoticeSubject notice={notice} />} state={<StatePill text="Question" />} expiresAt={expiresAt}
         actions={<ActionRow start={<ViewConversation onOpen={onOpen} />}
-          end={single !== null && allow !== undefined && picked !== undefined && <button type="button" className="assistant-button is-primary" disabled={answering}
-            onClick={() => send(picked.label)}><Send size={13} aria-hidden="true" />Send choice</button>} />}>
+          end={scope === null && single !== null && allow !== undefined && picked !== undefined && <button type="button" className="assistant-button is-primary"
+            disabled={answering} onClick={() => send(picked.label)}><Send size={13} aria-hidden="true" />Send choice</button>} />}>
         {single !== null && allow !== undefined
           ? <Choices options={single.options.map(option => ({ label: option.label, title: option.description || undefined }))} label={single.question}
             value={chosen} recommended={Math.max(suggested, 0)} disabled={answering} onChange={setChoice}
@@ -837,7 +854,7 @@ function TaskNoticeCard({ notice, focused, digest, onOpen, onClear }: NoticeCard
         actions={<ActionRow error={answering.error} start={<ViewConversation onOpen={onOpen} />} end={<>
           <button type="button" className="assistant-text-button is-dismiss" title="Hide it without acting"
             onClick={scope === null ? onClear : () => void act(DISMISS_WORDS, async () => onClear())}><EyeOff size={14} aria-hidden="true" />Dismiss</button>
-          {picked >= 0 && <button type="button" className="assistant-button is-primary" disabled={answering.busy}
+          {scope === null && picked >= 0 && <button type="button" className="assistant-button is-primary" disabled={answering.busy}
             onClick={() => send(picked)}><Send size={13} aria-hidden="true" />Send choice</button>}
         </>} />}>
         {details.trim() !== verdict.trim() && <ContextDrawer text={details} headline={verdict} repository={notice.repository} />}

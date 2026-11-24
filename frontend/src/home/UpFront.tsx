@@ -13,12 +13,12 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
-  AlarmClock, Check, ChevronDown, ChevronUp, CircleHelp, CircleMinus, Clock, CornerDownRight, History, Hourglass, Scale, Sun, Undo2,
+  AlarmClock, Check, ChevronDown, ChevronUp, CircleHelp, CircleMinus, Clock, CornerDownRight, History, Hourglass, Scale, Sun,
   type LucideIcon,
 } from 'lucide-react';
 import { subscribeRunningTasks } from '../agents/RunningTasks';
 import type { RunningTask } from '../agents/runningTaskModel';
-import { ApprovalCard, NoticeCard, StatePill } from '../assistant/Cards';
+import { ApprovalCard, HoldStatus, NoticeCard, StatePill } from '../assistant/Cards';
 import { ResultCard, type CardHost } from '../assistant/ResultCards';
 import { decisionOrder, waitingCards, type WaitingCard } from '../assistant/model';
 import { useDigests } from '../assistant/useDigests';
@@ -27,7 +27,7 @@ import type { AgendaItemDto, RecapDto } from '../types';
 import { useNow } from '../useNow';
 import type { WorkItem } from './work';
 import { ASSISTANT, AskPill, CardComposer, CardThread, PICK_QUESTIONS, useAsk, useCardThread } from './askInCard';
-import { BACK_MS, HOLD_MS, HoldContext, holdState, shownHold, undoSeconds, useHolds, type Held, type HoldScope, type HoldSubject, type HoldWords } from './hold';
+import { BACK_MS, HoldContext, LINGER_MS, holdState, shownHold, undoSeconds, useHolds, type Held, type HoldScope, type HoldSubject, type HoldWords, type Holding } from './hold';
 import { REASONS } from './PickParts';
 import PicksSheet from './PicksSheet';
 import { DayRecap } from './Recaps';
@@ -153,19 +153,21 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
   onOpenPanel: (view: 'lately') => void;
 }) {
   const { cards, ready } = useDecisionCards(notices);
-  const { holds, hold: holdAction, undo, toggle, acted } = useHolds();
+  const { holds, hold: holdAction, undo, toggle, heldOf, ran } = useHolds();
   const ask = useAsk();
-  // Resolving the card the composer is in sends the composer back to Home.
+  // Resolving the card the composer is in sends the composer back to Home; a card already waiting out its hold takes no second action.
   const hold = useCallback<typeof holdAction>((key, words, subject, run) => {
+    if (heldOf(key) !== null) return;
     ask.move({ type: 'resolve', key });
     holdAction(key, words, subject, run);
-  }, [ask, holdAction]);
+  }, [ask, holdAction, heldOf]);
   const asking = ask.id?.startsWith('pick:') === true;
   const [state, setState] = useState<WindowState>(INITIAL_WINDOW);
   const [sheet, setSheet] = useState(false);
   const [finished, setFinished] = useState<FinishedDecision[]>(() => storedFinished(Date.now()));
-  const queue = decideQueue(cards).filter(card => !acted(card.key));
-  const count = queue.length;
+  // A held card stays at the head of the queue until its action runs; it no longer counts as waiting.
+  const queue = decideQueue(cards).filter(card => !ran(card.key));
+  const count = queue.filter(card => heldOf(card.key) === null).length;
   const tab = shownTab(state, count);
   const now = useNow(holds.some(each => holdState(each, Date.now()) !== 'gone') || state.back !== null);
   // Unknown until the first reads answer: what waits then is not news.
@@ -209,13 +211,14 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
     }
   }, [count, hold]);
 
-  // ⌘↵ sends the open decision's primary, outside any text field.
+  // ⌘↵ sends the open decision's primary, or a question's picked answer, outside any text field.
   const head = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const send = (event: KeyboardEvent) => {
       if (!event.metaKey || event.key !== 'Enter' || event.defaultPrevented || tab !== 'decide') return;
       if (event.target instanceof HTMLElement && event.target.closest('textarea, input, [contenteditable="true"]') !== null) return;
-      const primary = head.current?.querySelector<HTMLButtonElement>('.assistant-button.is-primary:not(:disabled)');
+      const primary = head.current?.querySelector<HTMLButtonElement>('.assistant-button.is-primary:not(:disabled)')
+        ?? head.current?.querySelector<HTMLButtonElement>('.assistant-choice.is-picked:not(:disabled)');
       if (primary === null || primary === undefined) return;
       event.preventDefault();
       primary.click();
@@ -264,13 +267,13 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
         )}
       </div>
       <div className="upfront__body" ref={head}>
-        {tab === 'decide' && <Decide queue={queue} holds={decisionHolds} now={now} settling={state.settling} onHold={holdCard} onUndo={undo} onToggle={toggle} />}
+        {tab === 'decide' && <Decide queue={queue} holds={decisionHolds} now={now} settling={state.settling} heldOf={heldOf} onHold={holdCard} onUndo={undo} onToggle={toggle} />}
         {tab === 'today' && <>
           {state.back !== null && queue[0] !== undefined && (
             <BackBanner back={state.back} verdict={cardVerdict(queue[0])} now={now}
               onStay={() => pick('today')} onGo={() => setState(current => ({ ...current, back: null, tab: null }))} />
           )}
-          <Today today={today} picks={picks} holds={pickHolds} now={now} hold={hold} undo={undo} acted={acted} recap={recap} rate={rate} work={work}
+          <Today today={today} picks={picks} holds={pickHolds} now={now} hold={hold} undo={undo} heldOf={heldOf} ran={ran} recap={recap} rate={rate} work={work}
             quiet={count === 0} onWeek={() => onOpenPanel('lately')} />
         </>}
         {tab === 'finished' && <Finished picks={handledPicks} decisions={finished} now={now} />}
@@ -292,18 +295,24 @@ type NoticeItem = Extract<WaitingCard, { notice: AppNotice }>;
 
 const cardBy = (notice: AppNotice): string => [notice.title, notice.repository].filter(part => part !== '').join(' · ');
 
-/** Decide: the held or lingering action on top, the open decision, then the one after it and how many more. */
-function Decide({ queue, holds, now, settling, onHold, onUndo, onToggle }: {
+/** What a held action's card shows in place of its footer. */
+const holdingOf = (held: Held | null, now: number, label: string, onUndo: () => void): Holding | undefined =>
+  held === null ? undefined : { label, left: undoSeconds(held, now), onUndo };
+
+/** Decide: the action that ran, lingering on top, the open decision (held in place while it waits out its hold), then the one after it. */
+function Decide({ queue, holds, now, settling, heldOf, onHold, onUndo, onToggle }: {
   queue: WaitingCard[];
   holds: Held[];
   now: number;
   settling: boolean;
+  heldOf: (key: string) => Held | null;
   onHold: (card: NoticeItem, refs: RefItem[]) => HoldScope['hold'];
   onUndo: (key: string) => void;
   onToggle: (key: string) => void;
 }) {
   const shown = shownHold(holds, now);
   const [first, second] = queue;
+  const held = first === undefined ? null : heldOf(first.key);
   if (first === undefined && shown === null) {
     return <div className="upfront-note" role="status"><Check size={14} aria-hidden="true" />{settling ? 'All decided. Today is next.' : 'Nothing to decide right now.'}</div>;
   }
@@ -312,8 +321,10 @@ function Decide({ queue, holds, now, settling, onHold, onUndo, onToggle }: {
       <span className="upfront-group__label">Queue</span>
       {queue.length > 0 && <><span className="upfront-group__count">1 of {queue.length}</span><span className="upfront-group__meta">one at a time · questions first</span></>}
     </div>
-    {shown !== null && <HeldRow held={shown} now={now} onUndo={() => onUndo(shown.key)} onToggle={() => onToggle(shown.key)} />}
-    {first !== undefined && 'notice' in first && <DecisionCard key={first.key} card={first} onHold={onHold} />}
+    {shown !== null && <HeldRow held={shown} onToggle={() => onToggle(shown.key)} />}
+    {first !== undefined && 'notice' in first && (
+      <DecisionCard key={first.key} card={first} onHold={onHold} holding={holdingOf(held, now, held?.pending ?? '', () => onUndo(first.key))} />
+    )}
     {second !== undefined && 'notice' in second && (
       <div className="upfront-next" title={`Comes up after this one: ${cardVerdict(second)}`}>
         <CornerDownRight size={14} className="upfront-next__icon" aria-hidden="true" />
@@ -337,9 +348,10 @@ function PeekPill({ card }: { card: NoticeItem }) {
 }
 
 /** The open decision: the Assistant's own card for it, inside the window's hold, with what it links to under its verdict. */
-function DecisionCard({ card, onHold }: {
+function DecisionCard({ card, onHold, holding }: {
   card: NoticeItem;
   onHold: (card: NoticeItem, refs: RefItem[]) => HoldScope['hold'];
+  holding?: Holding;
 }) {
   const { notice } = card;
   const refs = noticeRefs(notice);
@@ -353,7 +365,7 @@ function DecisionCard({ card, onHold }: {
   const onScreen = pull?.target.repo != null && pull.target.number !== null ? `pr:${pull.target.repo.toLowerCase()}#${pull.target.number}` : `task:${notice.taskId}`;
   const about = [pull?.key ?? notice.repository.slice(notice.repository.lastIndexOf('/') + 1), notice.pullRequestTitle ?? notice.title].join(' · ');
   const scope: HoldScope = {
-    hold: onHold(card, refs), refs: <RefChips refs={refs} onOpen={openItemZoom} />, fyi: card.lane === 'fyi',
+    hold: onHold(card, refs), refs: <RefChips refs={refs} onOpen={openItemZoom} />, fyi: card.lane === 'fyi', holding,
     ask: asks ? {
       active,
       pill: <AskPill id={card.key} placeholder={placeholder} />,
@@ -372,14 +384,14 @@ function DecisionCard({ card, onHold }: {
   );
 }
 
-/** An action waiting in the hold with Undo and a draining bar, or one that ran, in the past tense, fading after a while; a click opens it. */
-function HeldRow({ held, now, onUndo, onToggle }: { held: Held; now: number; onUndo: () => void; onToggle: () => void }) {
-  const waiting = held.phase === 'held' || held.phase === 'running';
+/** An action that ran, in the past tense, fading after a while, or still running once its hold ended; a click opens what it answered. */
+function HeldRow({ held, onToggle }: { held: Held; onToggle: () => void }) {
+  const waiting = held.phase === 'running';
   const failed = held.phase === 'failed';
   const Icon = waiting ? Clock : held.icon;
-  const style = { '--hold-ms': '5000ms', '--linger-ms': '12000ms' } as CSSProperties;
+  const style = { '--linger-ms': `${LINGER_MS}ms` } as CSSProperties;
   return (
-    <div className={`upfront-held${waiting ? ' is-held' : ' is-sent'}${held.open ? ' is-open' : ''}${failed ? ' is-failed' : ''}`} role="status" style={style}>
+    <div className={`upfront-held${waiting ? ' is-running' : ' is-sent'}${held.open ? ' is-open' : ''}${failed ? ' is-failed' : ''}`} role="status" style={style}>
       <div className="upfront-held__row" onClick={waiting ? undefined : onToggle} aria-expanded={waiting ? undefined : held.open}
         title={waiting ? undefined : held.open ? 'Fold' : 'See what you chose and what it links to'}>
         <Icon size={14} className={`upfront-held__icon${failed ? ' is-danger' : waiting ? '' : ` is-${held.tone ?? 'success'}`}`} aria-hidden="true" />
@@ -389,14 +401,7 @@ function HeldRow({ held, now, onUndo, onToggle }: { held: Held; now: number; onU
         <span className="upfront-held__verdict">{held.verdict}</span>
         <span className="upfront-held__key">{held.itemKey}</span>
         <span className="upfront__spacer" />
-        {waiting ? <>
-          <button type="button" className="upfront-undo" disabled={held.phase === 'running'}
-            title="Held for 5 seconds before ByteQuay sends it. Undo cancels it and brings the card back." onClick={onUndo}>
-            <Undo2 size={13} aria-hidden="true" />Undo {undoSeconds(held, now)}s
-          </button>
-          {/* With reduced motion the bar steps down each second instead of draining (upfront.css). */}
-          <span className="upfront-held__bar is-drain" aria-hidden="true" style={{ '--left': `${undoSeconds(held, now) / (HOLD_MS / 1000) * 100}%` } as CSSProperties}><span /></span>
-        </> : <>
+        {!waiting && <>
           <span className="upfront-held__when" title="Sent. It can’t be undone from here.">just now</span>
           {held.open ? <ChevronUp size={14} className="upfront-held__chevron" aria-hidden="true" /> : <ChevronDown size={14} className="upfront-held__chevron" aria-hidden="true" />}
           {!held.open && <span className="upfront-held__bar is-linger" aria-hidden="true"><span /></span>}
@@ -455,15 +460,17 @@ const PICK_WORDS: Record<'tomorrow' | 'less', HoldWords> = {
   less: { pending: 'Fewer like this', done: 'Less like this', icon: CircleMinus, tone: 'muted' },
 };
 
-/** Today: one pick as a card with the next two as lines, how many more, and the day's wrap-up once nothing is left. */
-function Today({ today, picks, holds, now, hold, undo, acted, recap, rate, work, quiet, onWeek }: {
+/** Today: one pick as a card (held in place while its action waits out its hold) with the next two as lines, how many more, and the day's
+ * wrap-up once nothing is left. */
+function Today({ today, picks, holds, now, hold, undo, heldOf, ran, recap, rate, work, quiet, onWeek }: {
   today: TodayAgenda;
   picks: AgendaItemDto[];
   holds: Held[];
   now: number;
   hold: ReturnType<typeof useHolds>['hold'];
   undo: (key: string) => void;
-  acted: (key: string) => boolean;
+  heldOf: (key: string) => Held | null;
+  ran: (key: string) => boolean;
   recap: RecapDto | null;
   rate: (worth: boolean | null) => void;
   work: WorkItem[];
@@ -472,8 +479,8 @@ function Today({ today, picks, holds, now, hold, undo, acted, recap, rate, work,
   onWeek: () => void;
 }) {
   const [headRef, setHeadRef] = useState<string | null>(null);
-  const open = picks.filter(item => item.status === 'open' && !acted(`pick:${item.ref}`));
-  const head = open.find(item => item.ref === headRef) ?? open[0];
+  const open = picks.filter(item => item.status === 'open' && !ran(`pick:${item.ref}`));
+  const head = open.find(item => heldOf(`pick:${item.ref}`) !== null) ?? open.find(item => item.ref === headRef) ?? open[0];
   const ordered = head === undefined ? [] : [head, ...open.filter(item => item !== head)];
   const shown = shownHold(holds, now);
   const done = picks.filter(item => item.status === 'done').length;
@@ -506,10 +513,13 @@ function Today({ today, picks, holds, now, hold, undo, acted, recap, rate, work,
       {open.length > 0 && <span className="upfront-group__count">1 of {open.length}</span>}
       {meta !== '' && <span className="upfront-group__meta">{meta}</span>}
     </div>
-    {shown !== null && <HeldRow held={shown} now={now} onUndo={() => undo(shown.key)} onToggle={() => undefined} />}
-    {ordered.slice(0, 3).map((item, index) => index === 0
-      ? <PickHead key={item.ref} item={item} today={today} now={now} hold={hold} />
-      : <PickPeek key={item.ref} item={item} now={now} onHead={() => setHeadRef(item.ref)} />)}
+    {shown !== null && <HeldRow held={shown} onToggle={() => undefined} />}
+    {ordered.slice(0, 3).map((item, index) => {
+      if (index > 0) return <PickPeek key={item.ref} item={item} now={now} onHead={() => setHeadRef(item.ref)} />;
+      const held = heldOf(`pick:${item.ref}`);
+      return <PickHead key={item.ref} item={item} today={today} now={now} hold={hold}
+        holding={holdingOf(held, now, `${held?.pending ?? ''} · ${item.title}`, () => undo(`pick:${item.ref}`))} />;
+    })}
     {open.length > 3 && <div className="upfront-more"><CornerDownRight size={14} aria-hidden="true" />+{open.length - 3} more today · they move up as you finish</div>}
   </>;
 }
@@ -532,7 +542,14 @@ function SizeMark({ size }: { size: AgendaItemDto['size'] }) {
 }
 
 /** The pick at the head of Today: why it is here, what it is, and its step, held five seconds like every action here. */
-function PickHead({ item, today, now, hold }: { item: AgendaItemDto; today: TodayAgenda; now: number; hold: ReturnType<typeof useHolds>['hold'] }) {
+function PickHead({ item, today, now, hold, holding }: {
+  item: AgendaItemDto;
+  today: TodayAgenda;
+  now: number;
+  hold: ReturnType<typeof useHolds>['hold'];
+  /** The pick's action while it waits out its hold, in place of the footer. */
+  holding?: Holding;
+}) {
   const key = pickKey(item.target, 'global', item.where);
   const step = usePickStep(item, key, openTarget, today.start);
   const waited = item.reason === 'asked' && item.at !== null ? waitedText(item.at, now) : null;
@@ -567,7 +584,7 @@ function PickHead({ item, today, now, hold }: { item: AgendaItemDto; today: Toda
         <CardThread messages={thread.messages} active={active} running={thread.running} answerer={ASSISTANT} />
       </div>
       {active ? <CardComposer id={askId} answerer={ASSISTANT} about={pickShort(item, key)} placeholder="Ask about this pick…" quick={PICK_QUESTIONS}
-        error={thread.error} busy={thread.running} onSend={text => thread.send(text, [], item.ref)} /> : <div className="upfront-pick__foot">
+        error={thread.error} busy={thread.running} onSend={text => thread.send(text, [], item.ref)} /> : holding !== undefined ? <HoldStatus {...holding} /> : <div className="upfront-pick__foot">
         <AskPill id={askId} placeholder="Ask about this pick…" tip="Ask the Assistant about this pick. The composer moves here." />
         <button type="button" className="upfront-button" title="Set aside until tomorrow" onClick={() => held(PICK_WORDS.tomorrow, async () => today.mark(item.ref, 'TOMORROW'))}>
           <AlarmClock size={14} aria-hidden="true" />Tomorrow

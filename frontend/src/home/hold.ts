@@ -19,7 +19,7 @@ import type { RefItem } from './RefChips';
 /** Every action from Home's Up front window waits this long, with Undo, before it does anything. */
 export const HOLD_MS = 5000;
 /** A done action's row stays this long in the past tense, then fades out. */
-export const LINGER_MS = 12000;
+export const LINGER_MS = 10000;
 /** A new decision while Today is open waits this long before Decide takes over. */
 export const BACK_MS = 10000;
 
@@ -63,9 +63,10 @@ export function holdState(held: Held, now: number): 'held' | 'running' | 'linger
 export const undoSeconds = (held: Pick<Held, 'at'>, now: number): number =>
   Math.min(HOLD_MS / 1000, Math.max(1, Math.ceil((held.at + HOLD_MS - now) / 1000)));
 
-/** The newest action still shown: held, running, lingering, or open. */
+/** The newest action shown as a row: one that ran and still lingers, or is open. A held action shows inside its own card instead. */
 export function shownHold(holds: readonly Held[], now: number): Held | null {
-  return holds.filter(held => holdState(held, now) !== 'gone').sort((left, right) => right.at - left.at)[0] ?? null;
+  return holds.filter(held => { const state = holdState(held, now); return state === 'running' || state === 'lingering'; })
+    .sort((left, right) => (right.doneAt ?? right.at) - (left.doneAt ?? left.at))[0] ?? null;
 }
 
 /** Holds of one window: each action waits HOLD_MS, then runs; Undo inside the hold cancels it with no side effect. */
@@ -74,8 +75,10 @@ export function useHolds(): {
   hold: (key: string, words: HoldWords, subject: HoldSubject, run: () => Promise<void>) => void;
   undo: (key: string) => void;
   toggle: (key: string) => void;
-  /** Whether a card's own action is held or ran, so the queue moves past it. */
-  acted: (key: string) => boolean;
+  /** A card's own action while it waits out its hold: the card stays at the head of its queue and says so. */
+  heldOf: (key: string) => Held | null;
+  /** Whether a card's own action ran, so its queue moves past it; a failed one brings the card back. */
+  ran: (key: string) => boolean;
 } {
   const [holds, setHolds] = useState<Held[]>([]);
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
@@ -109,9 +112,13 @@ export function useHolds(): {
   }, [patch]);
   // Folding an open row starts its linger again, so it does not vanish the moment it closes.
   const toggle = useCallback((key: string) => patch(key, held => held.open ? { ...held, open: false, doneAt: held.doneAt === null ? null : Date.now() } : { ...held, open: true }), [patch]);
-  const acted = useCallback((key: string) => holds.some(held => held.key === key && held.phase !== 'failed'), [holds]);
-  return { holds, hold, undo, toggle, acted };
+  const heldOf = useCallback((key: string) => holds.find(held => held.key === key && held.phase === 'held') ?? null, [holds]);
+  const ran = useCallback((key: string) => holds.some(held => held.key === key && (held.phase === 'running' || held.phase === 'done')), [holds]);
+  return { holds, hold, undo, toggle, heldOf, ran };
 }
+
+/** A held action as its card shows it, in place of the card's footer: what it is about to do, the seconds left, and Undo. */
+export type Holding = { label: string; left: number; onUndo: () => void };
 
 /**
  * A card drawn in the Up front window: its actions go through the window's hold, and the window adds what the card shows of its own,
@@ -125,6 +132,8 @@ export type HoldScope = {
   fyi?: boolean;
   /** Asking about the card: its Ask pill, its thread, and the composer while it holds it. */
   ask?: CardAsk;
+  /** The card's own action, while it waits out its hold. */
+  holding?: Holding;
 };
 
 export const HoldContext = createContext<HoldScope | null>(null);
