@@ -27,6 +27,7 @@ import com.bytequay.core.domain.RepositoryPickerUser;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.domain.Workspace.Topology;
 import com.bytequay.core.hosting.HostingServer;
+import com.bytequay.core.hosting.RepositoryMetadataReader;
 import com.bytequay.core.hosting.RepositoryOverview;
 import com.bytequay.core.store.RepositoryMetadataStore;
 import com.bytequay.core.store.WorkspaceStore;
@@ -34,6 +35,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 
 import java.net.URI;
 import java.time.Clock;
@@ -79,16 +81,16 @@ class TestWorkspaceMetadataService
     @BeforeEach
     void setUp()
     {
-        when(workspaceStore.findById(org.mockito.ArgumentMatchers.anyString()))
+        when(workspaceStore.findById(ArgumentMatchers.anyString()))
                 .thenAnswer(invocation -> Optional.ofNullable(workspaces.get(invocation.getArgument(0))));
         when(workspaceStore.findAllRetained()).thenAnswer(invocation -> ImmutableList.copyOf(workspaces.values()));
-        when(workspaceStore.save(org.mockito.ArgumentMatchers.any()))
+        when(workspaceStore.save(ArgumentMatchers.any()))
                 .thenAnswer(invocation -> {
                     Workspace workspace = invocation.getArgument(0);
                     workspaces.put(workspace.id(), workspace);
                     return workspace;
                 });
-        when(metadataStore.find(org.mockito.ArgumentMatchers.anyLong()))
+        when(metadataStore.find(ArgumentMatchers.anyLong()))
                 .thenAnswer(invocation -> Optional.ofNullable(snapshots.get(invocation.getArgument(0))));
         doAnswer(invocation -> {
             long id = invocation.getArgument(0);
@@ -106,13 +108,13 @@ class TestWorkspaceMetadataService
                     previous.contributorsSyncedAt(), previous.pickerUsersSyncedAt(), previous.labelsTopicsSyncedAt()));
             return null;
         }).when(metadataStore).upsertOverview(
-                org.mockito.ArgumentMatchers.anyLong(),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.anyInt(),
-                org.mockito.ArgumentMatchers.anyList(),
-                org.mockito.ArgumentMatchers.anyMap(),
-                org.mockito.ArgumentMatchers.any());
+                ArgumentMatchers.anyLong(),
+                ArgumentMatchers.any(),
+                ArgumentMatchers.any(),
+                ArgumentMatchers.anyInt(),
+                ArgumentMatchers.anyList(),
+                ArgumentMatchers.anyMap(),
+                ArgumentMatchers.any());
         doAnswer(invocation -> {
             long id = invocation.getArgument(0);
             RepoRef repository = invocation.getArgument(1);
@@ -126,10 +128,10 @@ class TestWorkspaceMetadataService
                     Optional.of(syncedAt), previous.pickerUsersSyncedAt(), previous.labelsTopicsSyncedAt()));
             return null;
         }).when(metadataStore).upsertContributors(
-                org.mockito.ArgumentMatchers.anyLong(),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.anyList(),
-                org.mockito.ArgumentMatchers.any());
+                ArgumentMatchers.anyLong(),
+                ArgumentMatchers.any(),
+                ArgumentMatchers.anyList(),
+                ArgumentMatchers.any());
         doAnswer(invocation -> {
             long id = invocation.getArgument(0);
             RepoRef repository = invocation.getArgument(1);
@@ -143,10 +145,10 @@ class TestWorkspaceMetadataService
                     previous.contributorsSyncedAt(), Optional.of(syncedAt), previous.labelsTopicsSyncedAt()));
             return null;
         }).when(metadataStore).replacePickerUsers(
-                org.mockito.ArgumentMatchers.anyLong(),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.anyList(),
-                org.mockito.ArgumentMatchers.any());
+                ArgumentMatchers.anyLong(),
+                ArgumentMatchers.any(),
+                ArgumentMatchers.anyList(),
+                ArgumentMatchers.any());
         doAnswer(invocation -> {
             long id = invocation.getArgument(0);
             RepoRef repository = invocation.getArgument(1);
@@ -161,14 +163,14 @@ class TestWorkspaceMetadataService
                     previous.contributorsSyncedAt(), previous.pickerUsersSyncedAt(), Optional.of(syncedAt)));
             return null;
         }).when(metadataStore).upsertLabelsAndTopics(
-                org.mockito.ArgumentMatchers.anyLong(),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.anyList(),
-                org.mockito.ArgumentMatchers.anyList(),
-                org.mockito.ArgumentMatchers.any());
-        when(workspaceStore.findHostingRepositoryId(org.mockito.ArgumentMatchers.anyString()))
+                ArgumentMatchers.anyLong(),
+                ArgumentMatchers.any(),
+                ArgumentMatchers.anyList(),
+                ArgumentMatchers.anyList(),
+                ArgumentMatchers.any());
+        when(workspaceStore.findHostingRepositoryId(ArgumentMatchers.anyString()))
                 .thenAnswer(invocation -> Optional.ofNullable(workspaces.get(invocation.getArgument(0))).map(Workspace::monitoredRepositoryId));
-        when(hosting.captureRead(org.mockito.ArgumentMatchers.anyString()))
+        when(hosting.captureRead(ArgumentMatchers.anyString()))
                 .thenAnswer(invocation -> WorkspaceIssueTestData.route(workspaces.get(invocation.getArgument(0))));
         service = new WorkspaceMetadataService(workspaceStore, metadataStore, hosting,
                 integrations(metadata(GITHUB, new GitHubIssueClient(gitHub, pullRequests, mock(GitHubPullRequestWriteClient.class)))), avatarCache,
@@ -185,7 +187,7 @@ class TestWorkspaceMetadataService
         workspaces.put("gitlab", gitlab);
         var route = WorkspaceIssueTestData.route(gitlab);
         when(hosting.captureRead("gitlab")).thenReturn(route);
-        var reader = mock(com.bytequay.core.hosting.RepositoryMetadataReader.class);
+        var reader = mock(RepositoryMetadataReader.class);
         when(reader.overview(route.target())).thenReturn(new RepositoryOverview("Project", 3,
                 ImmutableList.of("java"), ImmutableMap.of("Java", 100L)));
         service = new WorkspaceMetadataService(workspaceStore, metadataStore, hosting, integrations(metadata(GITLAB, reader)), avatarCache, Clock.fixed(NOW, ZoneOffset.UTC));
@@ -221,7 +223,7 @@ class TestWorkspaceMetadataService
         assertThat(service.getSnapshot("direct").pickerUsers())
                 .containsExactly(new RepositoryPickerUser(3, "alice", Optional.of("avatar-key"), false));
         assertThat(workspaces.get("direct").lastCodeSyncAt()).contains(NOW);
-        verify(workspaceStore).save(org.mockito.ArgumentMatchers.any());
+        verify(workspaceStore).save(ArgumentMatchers.any());
         verify(gitHub).fetchContributors("token", DIRECT);
         verify(gitHub).fetchLabels("token", DIRECT);
         verify(gitHub).fetchOverview("token", DIRECT);
@@ -270,7 +272,7 @@ class TestWorkspaceMetadataService
 
         service.synchronize("direct");
 
-        verify(workspaceStore, never()).save(org.mockito.ArgumentMatchers.any());
+        verify(workspaceStore, never()).save(ArgumentMatchers.any());
         verify(gitHub, never()).fetchContributors("token", DIRECT);
         verify(gitHub, never()).fetchLabels("token", DIRECT);
         verify(gitHub, never()).fetchOverview("token", DIRECT);
@@ -432,10 +434,10 @@ class TestWorkspaceMetadataService
         assertThat(workspaces.get("direct").lastCodeSyncAt()).contains(NOW);
         assertThat(workspaces.get("direct").lastMetadataSyncAt()).isEmpty();
         verify(metadataStore, never()).upsertContributors(
-                org.mockito.ArgumentMatchers.anyLong(),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.anyList(),
-                org.mockito.ArgumentMatchers.any());
+                ArgumentMatchers.anyLong(),
+                ArgumentMatchers.any(),
+                ArgumentMatchers.anyList(),
+                ArgumentMatchers.any());
     }
 
     private static RepositoryOverview overview()

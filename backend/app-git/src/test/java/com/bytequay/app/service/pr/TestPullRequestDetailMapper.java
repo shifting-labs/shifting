@@ -149,8 +149,8 @@ class TestPullRequestDetailMapper
                         new PrReviewState(null, "bob", null, false, "APPROVED", Instant.parse("2026-08-20T10:00:00Z"), null, null, null),
                         new PrReviewState(null, "bob", null, false, "CHANGES_REQUESTED", Instant.parse("2026-08-20T11:00:00Z"), null, null, null)),
                 ImmutableList.of(
-                        new PrTimelineEvent(2L, "renamed", "alice", Instant.parse("2026-08-20T10:02:00Z"), null, java.util.Optional.empty()),
-                        new PrTimelineEvent(1L, "labeled", "github-actions[bot]", Instant.parse("2026-08-20T10:01:00Z"), null, label, java.util.Optional.empty())),
+                        new PrTimelineEvent(2L, "renamed", "alice", Instant.parse("2026-08-20T10:02:00Z"), null, Optional.empty()),
+                        new PrTimelineEvent(1L, "labeled", "github-actions[bot]", Instant.parse("2026-08-20T10:01:00Z"), null, label, Optional.empty())),
                 ImmutableList.of(
                         new PrCheckRunState(1L, "build", "completed", "failure", null, "check_run", null, null),
                         new PrCheckRunState(2L, "license", "completed", "success", null, "check_run", null, null)),

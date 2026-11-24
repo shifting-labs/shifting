@@ -39,6 +39,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentMatchers;
 
 import java.net.URI;
 import java.time.Clock;
@@ -82,11 +83,11 @@ class TestWorkspaceIssueService
     @BeforeEach
     void setUp()
     {
-        when(workspaceStore.findById(org.mockito.ArgumentMatchers.anyString()))
+        when(workspaceStore.findById(ArgumentMatchers.anyString()))
                 .thenAnswer(invocation -> Optional.ofNullable(workspaces.get(invocation.getArgument(0))));
-        when(workspaceStore.findHostingRepositoryId(org.mockito.ArgumentMatchers.anyString()))
+        when(workspaceStore.findHostingRepositoryId(ArgumentMatchers.anyString()))
                 .thenAnswer(invocation -> Optional.ofNullable(workspaces.get(invocation.getArgument(0))).map(Workspace::monitoredRepositoryId));
-        when(hosting.captureRead(org.mockito.ArgumentMatchers.anyString()))
+        when(hosting.captureRead(ArgumentMatchers.anyString()))
                 .thenAnswer(invocation -> WorkspaceIssueTestData.route(workspaces.get(invocation.getArgument(0))));
         service = new WorkspaceIssueService(workspaceStore, issueStore, detailStore, hosting,
                 integrations(issues(GITHUB, new GitHubIssueClient(issueReads, timelineReads, issueWrites))), recent, Clock.fixed(NOW, ZoneOffset.UTC),
@@ -102,8 +103,8 @@ class TestWorkspaceIssueService
                 new HostingServer(GITLAB, URI.create("https://gitlab.com"), URI.create("https://gitlab.com/api/v4")));
         workspaces.put("gitlab", gitlab);
         var route = WorkspaceIssueTestData.route(gitlab);
-        var client = mock(com.bytequay.core.hosting.IssueClient.class);
-        when(client.comment(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(7), org.mockito.ArgumentMatchers.eq("Comment")))
+        var client = mock(IssueClient.class);
+        when(client.comment(ArgumentMatchers.any(), ArgumentMatchers.eq(7), ArgumentMatchers.eq("Comment")))
                 .thenReturn(event(1, "commented", NOW));
         service = new WorkspaceIssueService(workspaceStore, issueStore, detailStore, hosting, integrations(issues(GITLAB, client)), recent,
                 Clock.fixed(NOW, ZoneOffset.UTC), mock(AppSettingsStore.class));

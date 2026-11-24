@@ -118,8 +118,10 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.MockMakers;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.boot.web.context.WebServerApplicationContext;
 import org.springframework.boot.web.server.WebServer;
@@ -259,10 +261,10 @@ class TestPullRequestService
         lenient().when(requests.readingAccounts(anySet()))
                 .thenAnswer(invocation -> invocation.<Set<Long>>getArgument(0).stream().collect(toImmutableMap(id -> id, id -> ImmutableSet.of(10L))));
         lenient().when(detailStore.findCredentialScope(anyLong())).thenReturn(Optional.of(read(PullRequestRef.of("owner", "repo", 7)).scope()));
-        org.mockito.Mockito.lenient().when(diffStore.findDefaultEtags(anyLong())).thenReturn(PrDiffEtags.none());
+        Mockito.lenient().when(diffStore.findDefaultEtags(anyLong())).thenReturn(PrDiffEtags.none());
         // Without stored ETags every source answers with a body.
         lenient().when(gitHub.probeDiscussion(anyString(), any(), any())).thenReturn(new DiscussionProbe(false, ImmutableMap.of()));
-        org.mockito.Mockito.lenient().when(credentialService.resolveGitHubToken()).thenReturn("pat");
+        Mockito.lenient().when(credentialService.resolveGitHubToken()).thenReturn("pat");
         lenient().when(credentialService.resolveGitHubCredential()).thenReturn(
                 new GitHubCredential("pat", new UserProfile("me", "Me", "", "", 0, 0, 0, "", "", "", "")));
     }
@@ -1150,7 +1152,7 @@ class TestPullRequestService
         candidates.set(1, storedPullRequest("merged", REVIEWED_AT.plusSeconds(60), REVIEWED_AT));
         service.syncAttentionSummaries();
         verify(summaries).fetchSummaries("pat", ImmutableList.of(PullRequestRef.of("owner", "repo", 91), PullRequestRef.of("owner", "repo", 7)), "me");
-        verify(summaries, never()).fetchSummaries(eq("pat"), org.mockito.ArgumentMatchers.argThat(refs -> refs.contains(PullRequestRef.of("owner", "repo", 92))), eq("me"));
+        verify(summaries, never()).fetchSummaries(eq("pat"), ArgumentMatchers.argThat(refs -> refs.contains(PullRequestRef.of("owner", "repo", 92))), eq("me"));
     }
 
     @Test
@@ -1212,7 +1214,7 @@ class TestPullRequestService
 
         verify(gitHub, times(10)).searchPullRequestsPaged(eq("pat"), anyString(), anyInt(), eq(100));
         // A checkpoint held at the limit would make this query fail the same way every turn.
-        verify(syncSettings).put(org.mockito.ArgumentMatchers.startsWith("hosting.discovery."), anyString());
+        verify(syncSettings).put(ArgumentMatchers.startsWith("hosting.discovery."), anyString());
     }
 
     @ParameterizedTest

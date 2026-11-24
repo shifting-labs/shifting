@@ -38,6 +38,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentMatchers;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -96,11 +97,11 @@ class TestWorkspaceIssueRefresh
         when(workspaceStore.findAllRetained()).thenAnswer(invocation -> ImmutableList.copyOf(workspaces.values()));
         when(workspaceStore.isWatched(anyString())).thenReturn(true);
         when(workspaceStore.findByHostingRepositoryId(anyLong())).thenCallRealMethod();
-        when(workspaceStore.findById(org.mockito.ArgumentMatchers.anyString()))
+        when(workspaceStore.findById(ArgumentMatchers.anyString()))
                 .thenAnswer(invocation -> Optional.ofNullable(workspaces.get(invocation.getArgument(0))));
-        when(workspaceStore.findHostingRepositoryId(org.mockito.ArgumentMatchers.anyString()))
+        when(workspaceStore.findHostingRepositoryId(ArgumentMatchers.anyString()))
                 .thenAnswer(invocation -> Optional.ofNullable(workspaces.get(invocation.getArgument(0))).map(Workspace::monitoredRepositoryId));
-        when(hosting.captureRead(org.mockito.ArgumentMatchers.anyString()))
+        when(hosting.captureRead(ArgumentMatchers.anyString()))
                 .thenAnswer(invocation -> WorkspaceIssueTestData.route(workspaces.get(invocation.getArgument(0))));
         service = new WorkspaceIssueService(workspaceStore, issueStore, detailStore, hosting,
                 integrations(issues(GITHUB, new GitHubIssueClient(gitHub, issueReads, mock(GitHubPullRequestWriteClient.class)))),
@@ -180,8 +181,8 @@ class TestWorkspaceIssueRefresh
         when(issueStore.findPage(300, UPSTREAM, 0, 50)).thenReturn(persisted);
 
         assertThat(service.refreshIssues("fork")).isSameAs(persisted);
-        verify(issueStore).saveSyncPage(org.mockito.ArgumentMatchers.eq(300L), org.mockito.ArgumentMatchers.eq(ImmutableList.of(issue(1))));
-        verify(issueStore).completeSync(org.mockito.ArgumentMatchers.eq(300L), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(NOW));
+        verify(issueStore).saveSyncPage(ArgumentMatchers.eq(300L), ArgumentMatchers.eq(ImmutableList.of(issue(1))));
+        verify(issueStore).completeSync(ArgumentMatchers.eq(300L), ArgumentMatchers.any(), ArgumentMatchers.eq(NOW));
     }
 
     @Test
@@ -214,9 +215,9 @@ class TestWorkspaceIssueRefresh
 
         var order = inOrder(gitHub, issueStore);
         order.verify(gitHub).fetchOpenIssuesPage("token", DIRECT, 1);
-        order.verify(issueStore).saveSyncPage(org.mockito.ArgumentMatchers.eq(100L), org.mockito.ArgumentMatchers.eq(ImmutableList.of(issue(1))));
+        order.verify(issueStore).saveSyncPage(ArgumentMatchers.eq(100L), ArgumentMatchers.eq(ImmutableList.of(issue(1))));
         order.verify(gitHub).fetchOpenIssuesPage("token", DIRECT, 2);
-        order.verify(issueStore).saveSyncPage(org.mockito.ArgumentMatchers.eq(100L), org.mockito.ArgumentMatchers.eq(ImmutableList.of(issue(2))));
+        order.verify(issueStore).saveSyncPage(ArgumentMatchers.eq(100L), ArgumentMatchers.eq(ImmutableList.of(issue(2))));
     }
 
     @ParameterizedTest
@@ -238,7 +239,7 @@ class TestWorkspaceIssueRefresh
             }
         })
                 .isInstanceOfSatisfying(WorkspaceException.class, failure -> assertThat(failure.code()).isEqualTo("ISSUE_SYNC_FAILED"));
-        verify(issueStore, never()).completeSync(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+        verify(issueStore, never()).completeSync(ArgumentMatchers.anyLong(), ArgumentMatchers.any(), ArgumentMatchers.any());
         verify(detailStore, never()).save(any());
     }
 
@@ -406,7 +407,7 @@ class TestWorkspaceIssueRefresh
 
         assertThatThrownBy(service::refreshRecentIssues).as(reason).isSameAs(failure);
 
-        verify(gitHub, never()).fetchChangedIssuesPage(eq("token"), eq(UPSTREAM), any(), org.mockito.ArgumentMatchers.anyInt());
+        verify(gitHub, never()).fetchChangedIssuesPage(eq("token"), eq(UPSTREAM), any(), ArgumentMatchers.anyInt());
         verify(settings, never()).put(anyString(), anyString());
     }
 
