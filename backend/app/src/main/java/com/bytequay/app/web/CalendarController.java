@@ -27,9 +27,10 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
 import java.util.List;
 
+import static com.bytequay.app.web.RequestDays.checkSpan;
+import static com.bytequay.app.web.RequestDays.day;
 import static java.util.Objects.requireNonNull;
 
 @RestController
@@ -52,7 +53,7 @@ public class CalendarController
     {
         LocalDate first = day(from);
         LocalDate last = day(to);
-        checkSpan(first, last);
+        checkSpan(first, last, CalendarService.MAXIMUM_DAYS);
         return calendar.days(first, last);
     }
 
@@ -61,7 +62,7 @@ public class CalendarController
     {
         LocalDate first = day(from);
         LocalDate last = day(to);
-        checkSpan(first, last);
+        checkSpan(first, last, CalendarService.MAXIMUM_DAYS);
         return calendar.busy(first, last);
     }
 
@@ -93,22 +94,5 @@ public class CalendarController
             throw new ResponseStatusException(HttpStatusCode.valueOf(400), "The report's text is missing");
         }
         return reports.save(day(week), request.text());
-    }
-
-    private static void checkSpan(LocalDate first, LocalDate last)
-    {
-        if (last.isBefore(first) || !first.plusDays(CalendarService.MAXIMUM_DAYS).isAfter(last)) {
-            throw new ResponseStatusException(HttpStatusCode.valueOf(400), "Choose up to " + CalendarService.MAXIMUM_DAYS + " days, from before to");
-        }
-    }
-
-    private static LocalDate day(String value)
-    {
-        try {
-            return LocalDate.parse(value);
-        }
-        catch (DateTimeParseException e) {
-            throw new ResponseStatusException(HttpStatusCode.valueOf(400), "Days are yyyy-MM-dd");
-        }
     }
 }

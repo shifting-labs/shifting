@@ -15,16 +15,15 @@ package com.bytequay.app.web;
 
 import com.bytequay.app.service.done.DoneService;
 import com.bytequay.core.domain.DoneActivity;
-import org.springframework.http.HttpStatusCode;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
 
+import static com.bytequay.app.web.RequestDays.checkSpan;
+import static com.bytequay.app.web.RequestDays.day;
 import static java.util.Objects.requireNonNull;
 
 @RestController
@@ -43,19 +42,7 @@ public class DoneController
     {
         LocalDate first = day(from);
         LocalDate last = day(to);
-        if (last.isBefore(first) || !first.plusDays(DoneService.MAXIMUM_DAYS).isAfter(last)) {
-            throw new ResponseStatusException(HttpStatusCode.valueOf(400), "Choose up to " + DoneService.MAXIMUM_DAYS + " days, from before to");
-        }
+        checkSpan(first, last, DoneService.MAXIMUM_DAYS);
         return done.done(first, last);
-    }
-
-    private static LocalDate day(String value)
-    {
-        try {
-            return LocalDate.parse(value);
-        }
-        catch (DateTimeParseException e) {
-            throw new ResponseStatusException(HttpStatusCode.valueOf(400), "Days are yyyy-MM-dd");
-        }
     }
 }
