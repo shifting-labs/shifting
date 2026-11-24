@@ -47,6 +47,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
+import static com.bytequay.core.domain.McpServerConfig.loopback;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.nio.charset.StandardCharsets.US_ASCII;
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -288,11 +289,6 @@ public class McpOAuth
             throw failed("A remote MCP server cannot direct authentication to a loopback address");
         }
         return value;
-    }
-
-    private static boolean loopback(URI value)
-    {
-        return "localhost".equalsIgnoreCase(value.getHost()) || "127.0.0.1".equals(value.getHost()) || "[::1]".equals(value.getHost());
     }
 
     private static URI wellKnown(URI uri, String name)

@@ -60,9 +60,14 @@ public record McpServerConfig(String name, Transport transport, String target, L
             }
             checkArgument(args.isEmpty(), "A remote server does not take command arguments");
             checkArgument(uri.getHost() != null && uri.getUserInfo() == null && uri.getFragment() == null, "Enter a server URL without credentials or a fragment");
-            boolean loopback = "localhost".equalsIgnoreCase(uri.getHost()) || "127.0.0.1".equals(uri.getHost()) || "[::1]".equals(uri.getHost());
-            checkArgument("https".equalsIgnoreCase(uri.getScheme()) || (loopback && "http".equalsIgnoreCase(uri.getScheme())), "Use HTTPS or a loopback HTTP address");
+            checkArgument("https".equalsIgnoreCase(uri.getScheme()) || (loopback(uri) && "http".equalsIgnoreCase(uri.getScheme())), "Use HTTPS or a loopback HTTP address");
         }
+    }
+
+    /** Whether the address names this Mac, the only host a server may reach over plain HTTP. */
+    public static boolean loopback(URI uri)
+    {
+        return "localhost".equalsIgnoreCase(uri.getHost()) || "127.0.0.1".equals(uri.getHost()) || "[::1]".equals(uri.getHost());
     }
 
     public boolean allows(String workspaceId)
