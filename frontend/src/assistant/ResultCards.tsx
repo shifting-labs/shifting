@@ -46,6 +46,8 @@ import {
   type ActionId, type DigestCommand, type DigestFinding, type DigestPull, type DigestReview, type Lane, type ResultDigest,
 } from './results';
 import { settledToday, useSettled } from './settled';
+import { useHoldScope } from '../home/hold';
+import { ReviewFindings, inReview, useFullReview } from '../home/ReviewFindings';
 
 /** Where a card's links go: an item's detail, the notice's own task or review page, or a web page in the app's browser. */
 export type CardHost = {
@@ -267,6 +269,16 @@ function ReviewResultCard({ notice, lane, digest, host, children }: CardProps) {
   const [asking, setAsking] = useState<string[] | null>(null);
   const review = digest?.review ?? null;
   const pull = digest?.pull ?? null;
+  // In Home's Up front window each finding is the review's own card, all start in the review, and Post sends the ones still in it.
+  const scope = useHoldScope();
+  const [full, setFull] = useFullReview(scope !== null ? notice.reviewId : null);
+  const [excluded, setExcluded] = useState<ReadonlySet<string>>(() => new Set());
+  const exclude = (findingId: string, out: boolean) => setExcluded(current => {
+    const next = new Set(current);
+    if (out) next.add(findingId);
+    else next.delete(findingId);
+    return next;
+  });
   const recommended = recommend(notice, digest);
   const draftPending = useDraftPending(notice, recommended === 'approve');
   const target = pullTarget(notice);
@@ -282,6 +294,10 @@ function ReviewResultCard({ notice, lane, digest, host, children }: CardProps) {
   const moved = headMoved(review);
   const open = openFindings(review);
   const own = review.fixTask !== null;
+  const posting = full === null ? open : open.filter(finding => {
+    const dto = full.findings.find(each => each.id === finding.id);
+    return dto !== undefined && inReview(full, dto, excluded);
+  });
   const name = pullName(notice, pull);
   const number = pull?.number ?? pullOf(notice)?.number;
   const primary = ((): CardAction | null => {
@@ -295,11 +311,12 @@ function ReviewResultCard({ notice, lane, digest, host, children }: CardProps) {
           settleCard({ noticeId: notice.id, icon: CircleCheck, tone: 'success', lead: 'Approved', rest: `${name} · at ${sha(review.reviewedHead)}`, link: viewOn(digest, host) });
         } };
       case 'merge': return mergeAction(notice, pull, name, digest, host);
-      case 'post-findings': return { id: 'post', label: `Post ${plural(open.length, 'comment')}`, icon: MessageSquare, run: async () => {
-        const posted = await postFindings(notice, review, open);
-        if (!posted) { host.openNotice(notice.id); return; }
-        settleCard({ noticeId: notice.id, icon: MessageSquare, lead: `Posted ${plural(open.length, 'comment')}`, rest: name, link: viewOn(digest, host, 'View review') });
-      } };
+      case 'post-findings': return { id: 'post', label: posting.length === 0 ? 'Post comments' : `Post ${plural(posting.length, 'comment')}`, icon: MessageSquare,
+        blocked: posting.length === 0 ? 'Add a finding to your review first' : undefined, run: async () => {
+          const posted = await postFindings(notice, review, posting);
+          if (!posted) { host.openNotice(notice.id); return; }
+          settleCard({ noticeId: notice.id, icon: MessageSquare, lead: `Posted ${plural(posting.length, 'comment')}`, rest: name, link: viewOn(digest, host, 'View review') });
+        } };
       case 'fix-findings': return { id: 'fix', label: `Fix ${plural(open.length, 'finding')}`, icon: Wrench, run: async () => {
         if (notice.reviewId === null) return;
         const taskId = await fixFindings(notice.reviewId, open);
@@ -329,8 +346,10 @@ function ReviewResultCard({ notice, lane, digest, host, children }: CardProps) {
         onAsk={askAbout === null ? undefined : () => setAsking(current => current === null ? askSuggestions(digest) : null)} />}>
       {children}
       <RuleReceipt notice={notice} />
-      {!moved && open.length > 0 && notice.reviewId !== null && <Findings notice={notice} reviewId={notice.reviewId} findings={open} own={own} host={host}
-        onAsk={askAbout === null ? undefined : suggestions => setAsking(suggestions)} />}
+      {!moved && open.length > 0 && notice.reviewId !== null && (scope !== null && full !== null
+        ? <ReviewFindings cardKey={notice.id} review={full} findings={open} excluded={excluded} onReview={setFull} onExclude={exclude} />
+        : <Findings notice={notice} reviewId={notice.reviewId} findings={open} own={own} host={host}
+          onAsk={askAbout === null ? undefined : suggestions => setAsking(suggestions)} />)}
       {asking !== null && askAbout !== null && <ResultDiscussion report={askAbout} suggestions={asking} scope="Ask about this review"
         placeholder={open.length > 0 ? `Ask about ${open.map(finding => finding.label).join(', ')} or the diff` : 'Ask about this review or the diff'} onClose={() => setAsking(null)} />}
     </CardRow>

@@ -769,3 +769,10 @@
 @media (prefers-reduced-motion: reduce) {
   .card-thread__spin { animation: none; }
 }
+
+/* A review card's findings: each the review's own private finding card. */
+.upfront-findings { display: flex; min-width: 0; flex-direction: column; gap: 8px; }
+.upfront-finding { min-width: 0; }
+.upfront-finding.is-asking > .lrc { border-color: color-mix(in oklab, var(--fg-link) 55%, var(--assistant-line)); }
+.upfront-finding .card-composer { margin: 0 12px 12px; }
+.upfront-finding .lrc__foot.has-ask .upfront-ask { flex: 1 1 180px; }

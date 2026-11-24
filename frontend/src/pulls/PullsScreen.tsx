@@ -43,6 +43,7 @@ import { useResizablePane } from '../useResizablePane';
 import { workspaceReviewTaskRoute } from '../workspaces/model';
 import { useZoom, ZoomActions, ZoomScrim, type ZoomControls } from '../Zoom';
 import AgentReviewTab, { type ReviewNavigationTarget } from './agent-review/AgentReviewTab';
+import { takePullChanges } from './changesRequest';
 import type { AgentReviewDto, ReviewDraftDto, ReviewDraftItemDto, ReviewEvent } from './agent-review/contracts';
 import { draftCommentCommit, mergeReviewFindings, openFindings, pendingDraftCount, reviewStatus } from './agent-review/model';
 import { PanelViewButtons, TaskTitleMenu, VIEW_ICONS, type PanelView } from '../agents/TaskTopBar';
@@ -837,6 +838,19 @@ function PullsContent({
   if (detailTab === 'review' && summaryTabKey !== reviewKey) setSummaryTabKey(reviewKey);
   const workspaceId = currentReviewContext?.workspaceId;
   const review = currentReviewContext?.review ?? null;
+  // Home's review card asked for this pull request's Changes at a finding: shown once the review is here.
+  useEffect(() => {
+    if (review === null || selectedPrRepo === undefined || selectedPrNumber === undefined) return;
+    const target = takePullChanges(selectedPrRepo, selectedPrNumber);
+    if (target === null) return;
+    changes.changeCommitRange(null);
+    setReviewNavigation(target);
+    setFocusFindingId(null);
+    setReviewCardFocus(null);
+    setDetailTab('files');
+    // The setters and the range reset are stable; only a new review or selection can answer the request.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [review, selectedPrRepo, selectedPrNumber]);
   const reviewLoading = reviewKey !== null && currentReviewContext === null;
   const reviewError = currentReviewContext?.error ?? null;
   const authored = viewerLogin ? (detail?.author ?? selectedPr?.author)?.toLowerCase() === viewerLogin.toLowerCase() : selectedPr?.origin === 'AUTHORED';

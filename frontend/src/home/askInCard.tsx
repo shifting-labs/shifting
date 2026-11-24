@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowUp, ChevronDown, ChevronRight, CornerLeftUp, CornerRightDown, LoaderCircle, MessageCircleQuestion, MessagesSquare, Sparkles, type LucideIcon } from 'lucide-react';
+import { ArrowUp, Asterisk, ChevronDown, ChevronRight, CornerLeftUp, CornerRightDown, LoaderCircle, MessageCircleQuestion, MessagesSquare, Sparkles, type LucideIcon } from 'lucide-react';
 import { relativeTime } from '@bytequay/ui/relativeTime';
 import Avatar from '../Avatar';
 import Composer from '../Composer';
@@ -59,6 +59,7 @@ export const useAsk = (): Ask => useContext(AskContext);
 export type Answerer = { name: string; icon: LucideIcon; tone: 'assistant' | 'reviewer' };
 
 export const ASSISTANT: Answerer = { name: 'Assistant', icon: Sparkles, tone: 'assistant' };
+export const REVIEWER: Answerer = { name: 'Reviewer', icon: Asterisk, tone: 'reviewer' };
 
 /** The questions a pick offers before anything is typed. */
 export const PICK_QUESTIONS = ['What’s this item?', 'Why does it need me?', 'Why do you recommend it?'];

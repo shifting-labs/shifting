@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useReviewDraft } from '../ReviewDrafts';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { relativeTime } from '@bytequay/ui/relativeTime';
 import { Chevron } from '../../Chevron';
 import { ProviderIcon } from '../../agents/ProviderIcon';
@@ -68,6 +68,7 @@ export default function ReviewFindingCard({
   actions,
   busy = false,
   defaultOpen,
+  ask,
 }: {
   review: AgentReviewDto;
   finding: ReviewFindingDto;
@@ -79,6 +80,11 @@ export default function ReviewFindingCard({
   actions: FindingActions;
   busy?: boolean;
   defaultOpen?: boolean;
+  /**
+   * Home's composer in place of the card's own Ask: its pill leads the footer, and while the composer is in the finding it takes the
+   * footer's place.
+   */
+  ask?: { pill: ReactNode; composer: ReactNode | null; active: boolean };
 }) {
   const [walkthroughOpen, setWalkthroughOpen] = useState(false);
   const [evidenceOpen, setEvidenceOpen] = useState(false);
@@ -321,14 +327,14 @@ export default function ReviewFindingCard({
             prefix: lines.side === 'LEFT' ? '-' : completeExcerpt && finding.addedLines?.includes(lines.startLine + index) ? '+' : ' ',
             text,
           }))} />}
-        controls={composer !== 'draft' && <footer className={`lrc__foot${composer === null ? '' : ' is-composing'}`}>
+        controls={ask?.active === true ? ask.composer : composer !== 'draft' && <footer className={`lrc__foot${composer === null ? '' : ' is-composing'}${ask === undefined ? '' : ' has-ask'}`}>
           {responding && <span className="pr-local-review__progress" role="status"><span className="sr-only">Agent responding</span></span>}
           {editor}
 
-          {composer === null && (
-            <button type="button" className="lrc__ask" disabled={actionsDisabled || review.state === 'CLOSED'} title={waitingReason ?? undefined}
+          {composer === null && (ask === undefined
+            ? <button type="button" className="lrc__ask" disabled={actionsDisabled || review.state === 'CLOSED'} title={waitingReason ?? undefined}
               onClick={() => openComposer('ask', '')}>Ask reviewer</button>
-          )}
+            : ask.pill)}
           {composer === null && !withdrawn && <>
             {actions.onRequestFix !== undefined && finding.state === 'OPEN' && <button type="button" className="lrc__action" disabled={actionsDisabled} title={waitingReason ?? undefined}
               onClick={() => openComposer('fix', 'Please investigate and address this finding.')}>Request fix</button>}
@@ -338,7 +344,7 @@ export default function ReviewFindingCard({
                 {projection === 'review' ? 'View in Changes' : 'Open in Summary'}
               </button>
             )}
-            <span className="agr-spacer" />
+            {ask === undefined && <span className="agr-spacer" />}
             {finding.state === 'OPEN' && (
               <button type="button" className="lrc__action" disabled={actionsDisabled} title={waitingReason ?? undefined}
                 onClick={() => openComposer('resolve', '')}>Resolve</button>

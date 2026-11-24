@@ -190,7 +190,9 @@ export function EvidenceLine({ icon: Icon, children }: { icon: LucideIcon; child
 }
 
 /** One click a card offers; a confirm string makes the click ask in place first. */
-export type CardAction = { id: string; label: string; icon?: LucideIcon; run: () => Promise<void>; confirm?: string };
+export type CardAction = { id: string; label: string; icon?: LucideIcon; run: () => Promise<void>; confirm?: string;
+  /** Why the action cannot run yet; the button shows it and stays off. */
+  blocked?: string };
 
 /** Actions that only open something, or a box on the card: Home's hold never delays them. */
 const OPENS: ReadonlySet<string> = new Set(['open', 'open-review', 'open-pr', 'open-task', 'open-checks', 'continue', 'draft', 'activate']);
@@ -269,7 +271,8 @@ export function ActionBar({ primary: given, secondary = [], onAsk, asking = fals
   }
   const button = (action: CardAction, main: boolean) => {
     const Icon = action.icon;
-    return <button key={action.id} type="button" className={`assistant-button${main ? ' is-primary' : ''}`} data-action={action.id} disabled={busy} onClick={() => click(action)}>
+    return <button key={action.id} type="button" className={`assistant-button${main ? ' is-primary' : ''}`} data-action={action.id} disabled={busy || action.blocked !== undefined}
+      title={action.blocked} onClick={() => click(action)}>
       {Icon !== undefined && <Icon size={13} aria-hidden="true" />}{action.label}
     </button>;
   };
