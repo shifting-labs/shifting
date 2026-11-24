@@ -20,7 +20,9 @@ export function useNow(ticking: boolean): number {
     if (!ticking) return;
     setNow(Date.now());
     const timer = window.setInterval(() => setNow(Date.now()), 1_000);
-    return () => window.clearInterval(timer);
+    // Stopping reads the clock once more. A caller that stops it by the time, such as Up front once its last row has lingered, would
+    // otherwise go on drawing the last tick's time: that row would stay, faded out, as empty space.
+    return () => { window.clearInterval(timer); setNow(Date.now()); };
   }, [ticking]);
   return now;
 }

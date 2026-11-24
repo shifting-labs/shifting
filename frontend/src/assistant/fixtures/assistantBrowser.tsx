@@ -15,9 +15,10 @@ import { flushSync } from 'react-dom';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import UpFront from '../../home/UpFront';
 import { AskContext, type Ask } from '../../home/askInCard';
+import { HOLD_MS, LINGER_MS } from '../../home/hold';
 import type { TodayAgenda } from '../../home/useTodayAgenda';
 import '../../index.css';
-import { changeInput, controlTimers, element, runScenarios } from '../../fixtures/harness';
+import { changeInput, controlTimers, element, runScenarios, until } from '../../fixtures/harness';
 import type { WorkItemDto } from '../../workitems/contracts';
 import type { AgentReviewDto, ReviewDraftDto } from '../../pulls/agent-review/contracts';
 import { pr, prDetail } from '../../pulls/fixtures/pullRequest';
@@ -1765,23 +1766,26 @@ async function asksTheTurnsQuestionWithItsAnswers(): Promise<void> {
 
 /** A question and Today's picks in Home's Up front window, on a bridge that records what is sent and marked. */
 /** Home's Up front window with a question to decide; asking puts Home's composer in that question's card. */
-function upFrontFixture(asking = false): { host: HTMLElement; asked: AppNotice; words: unknown[][]; marks: unknown[][]; dispose: () => void } {
+function upFrontFixture(asking = false): { host: HTMLElement; asked: AppNotice; words: unknown[][]; marks: unknown[][]; redraw: () => void; dispose: () => void } {
   const asked = { ...notice('question:turn-up', 'QUESTION', 'task-up', 'Rename the retry setting'), pullRequest: 'owner/repository#58',
     message: 'Keep max_retries working for one more release?' };
   const words: unknown[][] = [];
   const marks: unknown[][] = [];
   const base = window.bridge;
   window.bridge = { ...base, readNoticeDigests: digests({ [asked.id]: digestOf(asked.id, { options: ['Keep it for one more release', 'Remove it'] }) }),
-    sendWordsToTask: async (...args: unknown[]) => { words.push(args); return { queued: false }; }, listRunningTasks: async () => [] } as unknown as Bridge;
+    sendWordsToTask: async (...args: unknown[]) => { words.push(args); return { queued: false }; }, listRunningTasks: async () => [],
+    homeDecisions: async () => [], recordHomeDecision: async () => {} } as unknown as Bridge;
   const today: TodayAgenda = { agenda: AGENDA, error: null, mark: (...args) => { marks.push(args); }, gotIt: () => {}, start: async () => {}, reload: () => {} };
   const fixture = createFixtureRoot('main');
   fixture.host.className = 'home-main';
   fixture.host.style.cssText = 'padding: 28px; max-width: 760px;';
   const ask: Ask = { id: asking ? asked.id : null, move: () => {}, enter: () => {}, leave: () => {}, viewer: null };
-  flushSync(() => fixture.root.render(<AskContext.Provider value={ask}><div className="mw-home">
+  // Each draw passes a new list, as Home's own redraws do.
+  const draw = () => flushSync(() => fixture.root.render(<AskContext.Provider value={ask}><div className="mw-home">
     <UpFront notices={[asked]} today={today} recap={null} rate={() => {}} work={[]} onOpenPanel={() => {}} />
   </div></AskContext.Provider>));
-  return { host: fixture.host, asked, words, marks, dispose: () => { fixture.dispose(); window.bridge = base; } };
+  draw();
+  return { host: fixture.host, asked, words, marks, redraw: draw, dispose: () => { fixture.dispose(); window.bridge = base; } };
 }
 
 /** A card holding the composer sends with the design's round 28px button, its arrow in the middle; the shared composer pads it as a label. */
@@ -1843,6 +1847,36 @@ async function holdsAnUpFrontActionInItsCard(): Promise<void> {
       'Undo brings the pick’s footer back and marks nothing');
   }
   finally { view.dispose(); }
+}
+
+/**
+ * A sent answer stays a moment as a row in the past tense over a draining line, then leaves. Home redrawing between the clock's ticks once
+ * the linger is over must not leave the row behind: its fade has ended, so it would stay as empty space above the next decision.
+ */
+async function letsTheSentRowGoOnceItLingered(): Promise<void> {
+  const clock = Date.now;
+  let skipped = 0;
+  Date.now = () => clock() + skipped;
+  const timers = controlTimers(HOLD_MS);
+  const view = upFrontFixture();
+  try {
+    await settle();
+    await settle();
+    const card = element<HTMLElement>(`.upfront .assistant-card[data-card="${view.asked.id}"]`, view.host, 'Decide shows the question');
+    card.querySelectorAll<HTMLButtonElement>('.assistant-choice')[1]?.click();
+    await settle();
+    assert(timers.tick() > 0, 'The answer waits out its hold, then goes');
+    await until(() => view.host.querySelector('.upfront-held.is-sent') !== null, 'The sent answer stays a moment in the past tense');
+    const row = element<HTMLElement>('.upfront-held.is-sent', view.host, 'The row shows');
+    assert(row.querySelector('.upfront-held__outcome')?.textContent === 'Sent: Remove it' && row.querySelector('.upfront-held__bar.is-linger') !== null
+      && getComputedStyle(row).opacity === '1', `It says what was sent, over the line that drains until it leaves: ${row.textContent}`);
+    skipped = LINGER_MS + 500;
+    view.redraw();
+    await settle();
+    await settle();
+    assert(view.host.querySelector('.upfront-held') === null, 'Once it has lingered, the row leaves, even when Home redraws before the clock ticks');
+  }
+  finally { view.dispose(); timers.restore(); Date.now = clock; }
 }
 
 async function suggestsWhatToSendNext(): Promise<void> {
@@ -2322,7 +2356,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['keeps rule receipts separate from completion', keepsRuleReceiptsSeparateFromCompletion], ['sends @rules to the Assistant', sendsRulesToTheAssistant],
     ['recaps the day and looks back on the week', recapsTheDayAndTheWeek], ['shows growth and lands new medals', showsGrowthAndLandsNewMedals],
     ['docks on Home', docksOnHome], ['opens the conversation over Home', opensTheConversationOverHome], ['sends async from Home', sendsAsyncFromHome],
-    ['holds an Up front action in its card', holdsAnUpFrontActionInItsCard], ['centers the send arrow in a card’s composer', centersTheSendArrowInACardsComposer]]);
+    ['holds an Up front action in its card', holdsAnUpFrontActionInItsCard], ['centers the send arrow in a card’s composer', centersTheSendArrowInACardsComposer],
+    ['lets the sent row go once it lingered', letsTheSentRowGoOnceItLingered]]);
 }
 
 const receiptsView = (): AssistantViewDto => {
