@@ -22,7 +22,6 @@ import com.bytequay.agent.core.QueuedInputId;
 import com.bytequay.agent.core.SendTiming;
 import com.bytequay.agent.core.SteerAgentTurnCommand;
 import com.bytequay.agent.core.TurnId;
-import com.bytequay.agent.core.WorktreeMutationClaim;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.app.agent.runtime.AgentStartupRecovery;
 import com.bytequay.app.config.WriteVersion;
@@ -369,9 +368,8 @@ public class ReviewController
     public List<AgentHttpModels.PendingApprovalResponse> pendingApprovals(@PathVariable String reviewId)
     {
         AgentTask task = reviews.task(reviewId);
-        return task.worktreeMutationClaim()
-                .filter(claim -> claim.kind() == WorktreeMutationClaim.Kind.TURN)
-                .map(claim -> approvals.listPending(TurnId.valueOf(claim.ownerId())).stream()
+        return task.claimingTurnId()
+                .map(turnId -> approvals.listPending(turnId).stream()
                         .map(AgentHttpModels::pendingApproval)
                         .collect(toImmutableList()))
                 .orElse(ImmutableList.of());
@@ -382,10 +380,7 @@ public class ReviewController
     public AgentHttpModels.ApprovalResponse resolveApproval(@PathVariable String reviewId, @PathVariable String approvalId, @RequestBody ResolveApprovalRequest request)
     {
         AgentTask task = reviews.task(reviewId);
-        TurnId turnId = task.worktreeMutationClaim()
-                .filter(claim -> claim.kind() == WorktreeMutationClaim.Kind.TURN)
-                .map(claim -> TurnId.valueOf(claim.ownerId()))
-                .orElseThrow(() -> new ReviewNotFoundException("This review has no turn awaiting approval"));
+        TurnId turnId = task.claimingTurnId().orElseThrow(() -> new ReviewNotFoundException("This review has no turn awaiting approval"));
         if (approvals.listPending(turnId).stream().noneMatch(pending -> pending.id().toString().equals(approvalId))) {
             throw new ReviewNotFoundException("Approval not found for this review: " + approvalId);
         }

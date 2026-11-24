@@ -465,8 +465,7 @@ public class ContextBuildService
 
     private Optional<AgentTurn> activeTurn(AgentTask task)
     {
-        return task.worktreeMutationClaim().filter(claim -> claim.kind() == WorktreeMutationClaim.Kind.TURN)
-                .flatMap(claim -> turnStore.find(TurnId.valueOf(claim.ownerId()))).filter(turn -> !turn.state().terminal());
+        return task.claimingTurnId().flatMap(turnStore::find).filter(turn -> !turn.state().terminal());
     }
 
     private String digest(Object request)

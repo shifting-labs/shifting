@@ -17,7 +17,6 @@ import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskState;
 import com.bytequay.agent.core.TurnId;
-import com.bytequay.agent.core.WorktreeMutationClaim;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentUnitOfWork;
 import com.bytequay.agent.spi.ReviewBridge;
@@ -95,8 +94,7 @@ public class ContextSpecCheckTools
 
     private ReviewBridge bridge(AgentTask task, ContextBuild build)
     {
-        Optional<TurnId> turn = task.worktreeMutationClaim().filter(claim -> claim.kind() == WorktreeMutationClaim.Kind.TURN)
-                .map(claim -> TurnId.valueOf(claim.ownerId()));
+        Optional<TurnId> turn = task.claimingTurnId();
         String taskId = task.id().toString();
         Tool read = readTool(taskId, turn);
         return new ReviewBridge(((ContextBuild.Check) build.work()).reproduction().isEmpty()

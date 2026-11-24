@@ -1708,10 +1708,7 @@ public class AgentReviewService
     /** The turn holding the task's worktree claim, if one is accepted or running. */
     private Optional<AgentTurn> activeTurn(AgentTask task)
     {
-        return task.worktreeMutationClaim()
-                .filter(claim -> claim.kind() == WorktreeMutationClaim.Kind.TURN)
-                .map(claim -> turns.get(TurnId.valueOf(claim.ownerId())))
-                .filter(turn -> turn.state().active());
+        return task.claimingTurnId().map(turns::get).filter(turn -> turn.state().active());
     }
 
     private static void requireNoLocalRun(AgentTask task)

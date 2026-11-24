@@ -341,6 +341,12 @@ public record AgentTask(
         return taskWorktree.map(value -> value.taskId().equals(id)).orElse(false);
     }
 
+    /** The turn holding the worktree mutation claim, when a turn holds it. */
+    public Optional<TurnId> claimingTurnId()
+    {
+        return worktreeMutationClaim.filter(claim -> claim.kind() == WorktreeMutationClaim.Kind.TURN).map(claim -> TurnId.valueOf(claim.ownerId()));
+    }
+
     public AgentTask withBranch(String branch, Instant now)
     {
         requireState(TaskState.OPEN);

@@ -17,7 +17,6 @@ import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskState;
 import com.bytequay.agent.core.TurnId;
-import com.bytequay.agent.core.WorktreeMutationClaim;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentUnitOfWork;
 import com.bytequay.agent.spi.ReviewBridge;
@@ -92,8 +91,7 @@ public class MemoryHarvestTools
 
     private ReviewBridge bridge(AgentTask task)
     {
-        Optional<TurnId> turn = task.worktreeMutationClaim().filter(claim -> claim.kind() == WorktreeMutationClaim.Kind.TURN)
-                .map(claim -> TurnId.valueOf(claim.ownerId()));
+        Optional<TurnId> turn = task.claimingTurnId();
         String taskId = task.id().toString();
         return new ReviewBridge(ImmutableList.of(
                 ReviewTool.of("repository_context_harvest_threads", "Read this harvest's maintainer threads, " + PAGE_SIZE + " a page; page 1 also lists the "
