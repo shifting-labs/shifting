@@ -52,6 +52,6 @@ public record JiraActivity(
         requireNonNull(from, "from is null");
         requireNonNull(to, "to is null");
         requireNonNull(note, "note is null");
-        fields = ImmutableList.copyOf(requireNonNull(fields, "fields is null"));
+        fields = ImmutableList.copyOf(fields);
     }
 }
