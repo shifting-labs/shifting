@@ -267,7 +267,6 @@ public class AgentConfiguration
             BridgeResolver<TaskPublicationBridge> taskPublications,
             BridgeResolver<TaskPullRequestEditBridge> pullRequestEdits,
             BridgeResolver<DevelopmentResultBridge> developmentResults,
-            ObjectProvider<DevelopmentFollowupCoordinator> developmentFollowups,
             @Qualifier(IO_EXECUTOR) Executor ioExecutor)
     {
         return new DefaultAgentTurnService(
@@ -304,7 +303,7 @@ public class AgentConfiguration
                         .taskPublications(taskPublications)
                         .pullRequestEdits(pullRequestEdits)
                         .developments(developmentResults)
-                        .draftPullRequests((taskId, title, body) -> developmentFollowups.getObject().publishDraftPullRequest(taskId, title, body))
+                        .draftPullRequests((taskId, title, body) -> development.getObject().publishDraftPullRequest(taskId, title, body))
                         .build(),
                 new ReviewTurnInputResolver()
                 {
