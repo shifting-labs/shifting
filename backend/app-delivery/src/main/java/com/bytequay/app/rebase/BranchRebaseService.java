@@ -50,6 +50,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.locks.Lock;
 
@@ -523,7 +524,7 @@ public class BranchRebaseService
                 stoppedCommit,
                 expectedHead,
                 attempt,
-                rebase.id() + ":" + type.name().toLowerCase(java.util.Locale.ROOT)
+                rebase.id() + ":" + type.name().toLowerCase(Locale.ROOT)
                         + ":" + expectedHead + ":" + attempt,
                 clock.instant());
     }

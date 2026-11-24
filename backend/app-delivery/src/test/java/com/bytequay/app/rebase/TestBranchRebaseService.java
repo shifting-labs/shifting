@@ -216,7 +216,7 @@ class TestBranchRebaseService
         BranchRebase started = service.start(command("recover-clean"));
 
         assertThat(driver.begin(repository, tips.original(), tips.base()).kind())
-                .isEqualTo(com.bytequay.app.git.command.SequenceState.Kind.COMPLETED);
+                .isEqualTo(SequenceState.Kind.COMPLETED);
         String rebased = head(repository);
         BranchRebase recovered = service.advance(started.id());
 
@@ -285,7 +285,7 @@ class TestBranchRebaseService
         BranchRebase.ActionJournal action = rebase.journal().orElseThrow();
 
         assertThat(driver.continueRebase(repository, action.expectedHead(), action.stoppedCommitSha().orElseThrow()).kind())
-                .isEqualTo(com.bytequay.app.git.command.SequenceState.Kind.COMPLETED);
+                .isEqualTo(SequenceState.Kind.COMPLETED);
         BranchRebase recovered = service.advance(rebase.id());
 
         assertThat(recovered.status()).isEqualTo(Status.FINISHED);
@@ -306,7 +306,7 @@ class TestBranchRebaseService
         BranchRebase.ActionJournal action = rebase.journal().orElseThrow();
 
         assertThat(driver.skipEmpty(repository, action.expectedHead(), action.stoppedCommitSha().orElseThrow()).kind())
-                .isEqualTo(com.bytequay.app.git.command.SequenceState.Kind.COMPLETED);
+                .isEqualTo(SequenceState.Kind.COMPLETED);
         BranchRebase recovered = service.advance(rebase.id());
 
         assertThat(recovered.status()).isEqualTo(Status.FINISHED);

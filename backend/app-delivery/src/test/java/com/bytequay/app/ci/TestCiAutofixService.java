@@ -32,6 +32,7 @@ import com.bytequay.agent.core.AgentTaskService;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnService;
 import com.bytequay.agent.core.AgentTurnSettings;
+import com.bytequay.agent.core.BlobRef;
 import com.bytequay.agent.core.CompleteAgentTaskCommand;
 import com.bytequay.agent.core.CreateAgentTaskCommand;
 import com.bytequay.agent.core.DevelopmentTurnOrigin;
@@ -276,7 +277,7 @@ class TestCiAutofixService
         when(provisioning.synchronizeCode("workspace-1")).thenReturn(WorkspaceCodeSyncResult.success(ImmutableSet.of()));
         when(ci.inspect(any(), anyInt())).thenReturn(snapshot);
         when(contents.identity(any(), anyInt())).thenAnswer(_ -> identity(snapshot));
-        when(ciLogs.read(any(), any(), any())).thenReturn(new BoundedCiLog(Optional.of(new com.bytequay.agent.core.BlobRef(
+        when(ciLogs.read(any(), any(), any())).thenReturn(new BoundedCiLog(Optional.of(new BlobRef(
                 runtime.relativize(log).toString(),
                 "text/plain",
                 Files.size(log))), false, ImmutableList.of("error: compilation failed"), Optional.empty(), Optional.empty(), true));

@@ -70,6 +70,7 @@ import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mockito;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -193,14 +194,14 @@ class TestCherryPickExecutionService
         String base = singleChange();
         CherryPickPreview preview = preview(base);
         StartCherryPickExecutionCommand command = command(preview, ImmutableList.of(), "dependency-check");
-        org.mockito.Mockito.doThrow(new IllegalArgumentException("Dependency transfer blocked"))
+        Mockito.doThrow(new IllegalArgumentException("Dependency transfer blocked"))
                 .when(relationships).requireTransferAllowed(Optional.of(preview.sourceRepository()), preview.repository());
         assertThatThrownBy(() -> service.start(command, WORKSPACE_ID, clone, PHYSICAL_REPOSITORY)).hasMessage("Dependency transfer blocked");
         assertThat(store.listRecent(10)).isEmpty();
-        org.mockito.Mockito.reset(relationships);
+        Mockito.reset(relationships);
         CherryPickExecution execution = service.start(command, WORKSPACE_ID, clone, PHYSICAL_REPOSITORY);
         assertThat(execution.workspace().sourceRepository()).contains(preview.sourceRepository());
-        org.mockito.Mockito.doThrow(new IllegalArgumentException("Dependency transfer blocked"))
+        Mockito.doThrow(new IllegalArgumentException("Dependency transfer blocked"))
                 .when(relationships).requireTransferAllowed(Optional.of(preview.sourceRepository()), preview.repository());
         assertThatThrownBy(() -> service.start(command, WORKSPACE_ID, clone, PHYSICAL_REPOSITORY)).hasMessage("Dependency transfer blocked");
         assertThat(store.listRecent(10)).hasSize(1);
@@ -867,14 +868,14 @@ class TestCherryPickExecutionService
         CherryPickExecution started = start(base, ImmutableList.of());
         Path worktree = started.workspace().worktree();
         GitSequencerDriver driver = new GitSequencerDriver(GIT);
-        com.bytequay.app.git.command.SequenceState empty = driver.beginCherryPick(worktree, started.currentTargetSha(), source);
-        assertThat(empty.kind()).isEqualTo(com.bytequay.app.git.command.SequenceState.Kind.STOPPED_EMPTY);
+        SequenceState empty = driver.beginCherryPick(worktree, started.currentTargetSha(), source);
+        assertThat(empty.kind()).isEqualTo(SequenceState.Kind.STOPPED_EMPTY);
         CherryPickExecution journalled = store.save(started
                 .withStep(Step.APPLYING, CLOCK.instant())
                 .withJournal(new ActionJournal(ActionType.SKIP_EMPTY, Optional.of(source), started.currentTargetSha(), 1, "skip", CLOCK.instant()), CLOCK.instant()));
 
         assertThat(driver.skipEmpty(worktree, started.currentTargetSha(), source).kind())
-                .isEqualTo(com.bytequay.app.git.command.SequenceState.Kind.COMPLETED);
+                .isEqualTo(SequenceState.Kind.COMPLETED);
         CherryPickExecution finished = runToCompletion(journalled);
 
         assertThat(finished.status()).isEqualTo(Status.FINISHED);
@@ -894,7 +895,7 @@ class TestCherryPickExecutionService
         CherryPickExecution started = start(base, ImmutableList.of());
         Path worktree = started.workspace().worktree();
         GitSequencerDriver driver = new GitSequencerDriver(GIT);
-        com.bytequay.app.git.command.SequenceState conflict = driver.beginCherryPick(worktree, started.currentTargetSha(), source);
+        SequenceState conflict = driver.beginCherryPick(worktree, started.currentTargetSha(), source);
         CherryPickExecution journalled = store.save(started
                 .recordConflict(source, conflictPaths(conflict), CLOCK.instant())
                 .withStep(Step.RESOLVING, CLOCK.instant())
@@ -1293,7 +1294,7 @@ class TestCherryPickExecutionService
         throw new AssertionError("execution did not reach conflict-pair finalization");
     }
 
-    private static List<CherryPickItem.ConflictPath> conflictPaths(com.bytequay.app.git.command.SequenceState state)
+    private static List<CherryPickItem.ConflictPath> conflictPaths(SequenceState state)
     {
         return state.conflicts().stream()
                 .map(conflict -> new CherryPickItem.ConflictPath(

@@ -23,6 +23,7 @@ import com.bytequay.app.workspace.WorkspaceRemoteSourceService.WorkspaceRemote;
 import com.bytequay.core.cherrypick.CherryPickConflictException;
 import com.bytequay.core.domain.CommitEnrichment;
 import com.bytequay.core.domain.CommitEnrichmentSnapshot;
+import com.bytequay.core.domain.RepoRef;
 import com.bytequay.core.hosting.HostingRepository;
 import com.bytequay.core.store.CommitHistoryStore;
 import com.google.common.collect.ImmutableList;
@@ -32,6 +33,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 
 import java.io.IOException;
 import java.net.URI;
@@ -40,6 +43,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -110,8 +114,8 @@ class TestCherryPickPreviewService
     @Test
     void rejectsDependencyTransfersBeforeFetchingOrScouting()
     {
-        org.mockito.Mockito.doThrow(new IllegalArgumentException("Dependency transfer blocked"))
-                .when(relationships).requireTransferAllowed(org.mockito.ArgumentMatchers.<com.bytequay.core.domain.RepoRef>any(), org.mockito.ArgumentMatchers.any());
+        Mockito.doThrow(new IllegalArgumentException("Dependency transfer blocked"))
+                .when(relationships).requireTransferAllowed(ArgumentMatchers.<RepoRef>any(), ArgumentMatchers.any());
         assertThatThrownBy(() -> service.preview(new PreviewCherryPickRangeCommand(clone, "workspace-id", OptionalLong.empty(),
                 "origin", head(upstream), "origin/main", "fork", "main"))).hasMessage("Dependency transfer blocked");
         assertThat(git(clone, "branch", "--list")).isEmpty();
@@ -485,13 +489,13 @@ class TestCherryPickPreviewService
         }
 
         @Override
-        public java.time.ZoneId getZone()
+        public ZoneId getZone()
         {
             return ZoneOffset.UTC;
         }
 
         @Override
-        public Clock withZone(java.time.ZoneId zone)
+        public Clock withZone(ZoneId zone)
         {
             return this;
         }

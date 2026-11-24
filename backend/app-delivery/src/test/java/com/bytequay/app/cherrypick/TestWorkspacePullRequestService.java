@@ -53,6 +53,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 
 import java.net.URI;
 import java.nio.file.Path;
@@ -97,7 +99,7 @@ class TestWorkspacePullRequestService
         Fixture fixture = fixture(directWorkspace(), true);
         BackportChain chain = chain(fixture);
         doThrow(new IllegalArgumentException("Dependency transfer blocked")).when(fixture.relationships())
-                .requireTransferAllowed(org.mockito.ArgumentMatchers.<Optional<RepoRef>>any(), any());
+                .requireTransferAllowed(ArgumentMatchers.<Optional<RepoRef>>any(), any());
         assertThatThrownBy(() -> fixture.service().deliverChain(chain.id(), 0, false))
                 .hasMessage("Dependency transfer blocked");
         verifyNoInteractions(fixture.git(), fixture.pullRequests());
@@ -243,7 +245,7 @@ class TestWorkspacePullRequestService
         var chain = chain(fixture);
         AtomicReference<BackportChain> saved = new AtomicReference<>(chain);
         when(fixture.chains().find(chain.id())).thenAnswer(_ -> Optional.of(saved.get()));
-        org.mockito.Mockito.doAnswer(_ -> {
+        Mockito.doAnswer(_ -> {
             saved.set(chain.withState(BackportChain.State.STOPPING, Optional.of("Stop"), NOW));
             return null;
         }).when(fixture.git()).pushBranch(any(), any(), any());
