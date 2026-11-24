@@ -565,6 +565,15 @@ class TestAssistantDecisions
         return new DelegatedPick(id, TASK.toString(), kind, pick, answers, "You asked for it.", true, acted, false, at);
     }
 
+    @Test
+    void aTitleCardCountsAsAPullRequestTextEditAndOtherChangesAsOther()
+    {
+        assertThat(AssistantDecisions.kind(card(TaskPullRequestEditBridge.TITLE_TOOL_NAME, "Rename task PR", "Rename it").providerRequest()))
+                .isEqualTo(Kind.PR_DESCRIPTION);
+        assertThat(AssistantDecisions.kind(card(TaskPullRequestEditBridge.READY_TOOL_NAME, "Mark task PR ready for review", "Mark it").providerRequest()))
+                .isEqualTo(Kind.OTHER);
+    }
+
     private static ApprovalRequest card(String tool, String title, String detail)
     {
         return card(TURN, tool, title, detail);

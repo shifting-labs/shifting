@@ -790,7 +790,7 @@ public class AppNoticeService
     {
         return switch (kind) {
             case PUSH -> "Pushes";
-            case PR_DESCRIPTION -> "PR description edits";
+            case PR_DESCRIPTION -> "PR title and description edits";
             case REVIEW_REPLIES -> "Review replies";
             case CLOSE -> "Closing the task's PR";
             case REPLACE -> "Moving the task's PR";

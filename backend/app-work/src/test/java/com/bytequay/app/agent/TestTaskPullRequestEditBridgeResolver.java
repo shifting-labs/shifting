@@ -27,6 +27,7 @@ import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.TaskPublicationBridge.Prepared;
+import com.bytequay.agent.spi.TaskPullRequestEditBridge;
 import com.bytequay.agent.spi.TaskPullRequestEditBridge.Edit;
 import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.BeforeEach;
@@ -77,6 +78,22 @@ class TestTaskPullRequestEditBridgeResolver
         when(publications.updateDescription(id, turn.id(), edit)).thenReturn(prepared);
         assertThat(resolver.resolve(id.toString()).orElseThrow().prepare().apply(edit)).isSameAs(prepared);
         verify(publications).updateDescription(id, turn.id(), edit);
+    }
+
+    @Test
+    void bindsEveryOtherPullRequestChangeToTheCurrentTurn()
+    {
+        Prepared prepared = new Prepared("preview", () -> "done", Optional.empty());
+        Optional<String> said = Optional.of("rename it");
+        when(publications.retitle(id, turn.id(), "New", said)).thenReturn(prepared);
+        when(publications.setDraft(id, turn.id(), false, said)).thenReturn(prepared);
+        when(publications.requestReviewers(id, turn.id(), ImmutableList.of("alice"), said)).thenReturn(prepared);
+        when(publications.comment(id, turn.id(), "Rebased", said)).thenReturn(prepared);
+        TaskPullRequestEditBridge bridge = resolver.resolve(id.toString()).orElseThrow();
+        assertThat(bridge.retitle().apply("New", said)).isSameAs(prepared);
+        assertThat(bridge.draft().apply(false, said)).isSameAs(prepared);
+        assertThat(bridge.reviewers().apply(ImmutableList.of("alice"), said)).isSameAs(prepared);
+        assertThat(bridge.comment().apply("Rebased", said)).isSameAs(prepared);
     }
 
     @Test

@@ -517,7 +517,7 @@ public class AssistantDecisions
         if (tools.contains(TaskPublicationBridge.PUSH_TOOL_NAME)) {
             return Kind.PUSH;
         }
-        if (tools.contains(TaskPullRequestEditBridge.TOOL_NAME)) {
+        if (tools.contains(TaskPullRequestEditBridge.TOOL_NAME) || tools.contains(TaskPullRequestEditBridge.TITLE_TOOL_NAME)) {
             return Kind.PR_DESCRIPTION;
         }
         if (tools.contains(TaskPublicationBridge.THREADS_TOOL_NAME)) {

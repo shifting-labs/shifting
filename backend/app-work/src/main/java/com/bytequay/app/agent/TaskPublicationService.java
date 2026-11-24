@@ -33,6 +33,7 @@ import com.bytequay.app.workspace.WorkspaceHostingRead;
 import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.core.domain.PrTimelineComment;
 import com.bytequay.core.domain.PullRequest;
+import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.domain.PullRequestDetail.ActivityItem;
 import com.bytequay.core.domain.PullRequestIdentity;
 import com.bytequay.core.domain.UserWords;
@@ -60,9 +61,10 @@ import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
 /**
- * Pushes a development task's branch, closes or edits its own pull request, and replies to and resolves its review threads with ByteQuay's
- * credentials, so the task's agent never asks the user to run git or gh. Each action is prepared with what it will do, runs at once when the
- * user's own words in the turn ask for it and otherwise after an Allow once, and rechecks the task, the branch and the remote right before it writes.
+ * Pushes a development task's branch; closes, renames, edits, readies or drafts its own pull request; asks for reviews and comments on it; and
+ * replies to and resolves its review threads, all with ByteQuay's credentials, so the task's agent never asks the user to run git or gh. Each
+ * action is prepared with what it will do, runs at once when the user's own words in the turn ask for it and otherwise after an Allow once, and
+ * rechecks the task, the branch and the remote right before it writes.
  */
 @Service
 public class TaskPublicationService
@@ -182,6 +184,145 @@ public class TaskPublicationService
                 + ". Its title and branch are kept.\n\nNew complete description:\n" + edit.body();
         return new Prepared(preview, () -> withLock(operations.get(id), () -> updateDescriptionNow(id, turnId, workspaceId, linked.number(), selected, original, edit)),
                 descriptionAuthorization(id, turnId, edit.words()));
+    }
+
+    /** Renames the task's own open pull request, keeping its description and branch. */
+    public Prepared retitle(TaskId id, TurnId turnId, String title, Optional<String> said)
+    {
+        Linked pr = ownOpen(id, turnId);
+        String wanted = title.strip();
+        String before = pr.detail().title();
+        if (before.equals(wanted)) {
+            return new Prepared("Title already set", () -> "PR #" + pr.number() + " already has that title; nothing was changed.", Optional.of("nothing to change"));
+        }
+        String preview = "Rename " + pr.where() + " from “" + before + "” to “" + wanted + "”. Its description and branch are kept.";
+        return new Prepared(preview, () -> withLock(operations.get(id), () -> {
+            Linked current = again(id, turnId, pr, true);
+            checkState(current.detail().title().equals(before), "The PR title changed after the rename was prepared; read it again");
+            pullRequests.updateTitle(current.route(), wanted);
+            checkState(pullRequests.refreshForAction(current.route()).title().equals(wanted), "Remote result unknown: the new title was not verified; read the PR");
+            return "Renamed PR #" + pr.number() + " to “" + wanted + "”.";
+        }), authorization(id, turnId, said, "title", "retitle"));
+    }
+
+    /** Marks the task's own open pull request ready for review, or turns it back into a draft. */
+    public Prepared setDraft(TaskId id, TurnId turnId, boolean draft, Optional<String> said)
+    {
+        Linked pr = ownOpen(id, turnId);
+        String unchanged = "PR #" + pr.number() + " is already " + (draft ? "a draft" : "ready for review") + "; nothing was changed.";
+        if (pr.detail().draft() == draft) {
+            return new Prepared(draft ? "Already a draft" : "Already ready for review", () -> unchanged, Optional.of("nothing to change"));
+        }
+        String preview = (draft ? "Turn " : "Mark ") + pr.where() + " “" + ellipsize(pr.detail().title(), TITLE) + "” " + (draft ? "back into a draft." : "ready for review.");
+        return new Prepared(preview, () -> withLock(operations.get(id), () -> {
+            Linked current = again(id, turnId, pr, true);
+            if (current.detail().draft() == draft) {
+                return unchanged;
+            }
+            if (draft) {
+                pullRequests.markDraft(current.route());
+            }
+            else {
+                pullRequests.markReadyForReview(current.route());
+            }
+            checkState(pullRequests.refreshForAction(current.route()).draft() == draft, "Remote result unknown: the draft state was not verified; read the PR");
+            return draft ? "Turned PR #" + pr.number() + " back into a draft." : "Marked PR #" + pr.number() + " ready for review.";
+        }), authorization(id, turnId, said, draft ? "draft" : "ready"));
+    }
+
+    /** Asks people or teams to review the task's own open pull request; asking again is harmless, so a partial failure can simply be retried. */
+    public Prepared requestReviewers(TaskId id, TurnId turnId, List<String> reviewers, Optional<String> said)
+    {
+        Linked pr = ownOpen(id, turnId);
+        List<String> asked = reviewers.stream().distinct().collect(toImmutableList());
+        String preview = "Ask " + String.join(", ", asked) + " to review " + pr.where() + " “" + ellipsize(pr.detail().title(), TITLE) + "”.";
+        // Words asking for a review authorize only the reviewers they name.
+        Optional<String> authorization = said.filter(text -> asked.stream().allMatch(login -> UserWords.names(text, login)))
+                .flatMap(_ -> authorization(id, turnId, said, "review", "reviews", "reviewer", "reviewers"));
+        return new Prepared(preview, () -> withLock(operations.get(id), () -> {
+            Linked current = again(id, turnId, pr, true);
+            List<String> done = new ArrayList<>();
+            for (String login : asked) {
+                try {
+                    pullRequests.updateReviewerRequest(current.route(), login, true);
+                }
+                catch (RuntimeException failure) {
+                    throw new IllegalStateException((done.isEmpty() ? "" : "Asked " + String.join(", ", done) + ". ") + "Could not ask " + login + ": "
+                            + Optional.ofNullable(failure.getMessage()).orElse("request failed"), failure);
+                }
+                done.add(login);
+            }
+            return "Asked " + String.join(", ", done) + " to review PR #" + pr.number() + ".";
+        }), authorization);
+    }
+
+    /** Posts a top-level comment on the task's pull request as the user. */
+    public Prepared comment(TaskId id, TurnId turnId, String body, Optional<String> said)
+    {
+        Linked pr = linked(id, turnId);
+        String preview = "Comment on " + pr.where() + ":\n\n" + body;
+        return new Prepared(preview, () -> withLock(operations.get(id), () -> {
+            Linked current = again(id, turnId, pr, false);
+            try {
+                pullRequests.commentOnPullRequest(current.route(), body);
+            }
+            catch (RuntimeException failure) {
+                // A lost response may still have posted, so a blind retry could post the comment twice.
+                throw new IllegalStateException("Comment outcome unknown: " + Optional.ofNullable(failure.getMessage()).orElse("request failed")
+                        + ". Read the PR's comments before trying again.", failure);
+            }
+            return "Commented on PR #" + pr.number() + ".";
+        }), authorization(id, turnId, said, "comment"));
+    }
+
+    /** The task's linked pull request as its host has it now, read and written through the workspace's account. */
+    private Linked linked(TaskId id, TurnId turnId)
+    {
+        AgentTask task = requireTask(id, turnId);
+        PullRequest linked = ownership.linkedPullRequest(task).orElseThrow(() -> new IllegalStateException("This task has no linked pull request"));
+        String workspaceId = task.workspaceId().orElseThrow(() -> new IllegalStateException("This task has no workspace"));
+        PullRequestRead route = pullRequests.prepareRead(workspaceId, linked.repo(), linked.number());
+        return new Linked(route, pullRequests.refreshForAction(route));
+    }
+
+    private Linked ownOpen(TaskId id, TurnId turnId)
+    {
+        Linked pr = linked(id, turnId);
+        checkState(pr.open(), "The task's pull request is not open");
+        checkState(pr.own(), "Only your own task pull request can be changed");
+        return pr;
+    }
+
+    // The task, its pull request or its account may have changed while an approval card waited.
+    private Linked again(TaskId id, TurnId turnId, Linked prepared, boolean ownOpen)
+    {
+        Linked current = ownOpen ? ownOpen(id, turnId) : linked(id, turnId);
+        checkState(current.route().scope().equals(prepared.route().scope()) && current.number() == prepared.number() && current.route().login().equals(prepared.route().login()),
+                "The task's pull request or hosting account changed; prepare it again");
+        return current;
+    }
+
+    private record Linked(PullRequestRead route, PullRequestDetail detail)
+    {
+        int number()
+        {
+            return route.number();
+        }
+
+        boolean open()
+        {
+            return detail.mergedAt() == null && "open".equals(detail.state());
+        }
+
+        boolean own()
+        {
+            return route.login().equalsIgnoreCase(Optional.ofNullable(detail.author()).orElse(""));
+        }
+
+        String where()
+        {
+            return route.repository().webUrl() + " PR #" + route.number() + " as " + route.login();
+        }
     }
 
     /** The open review threads on the task's pull request as the host has them now, each named by the comment id a reply or resolve takes. */
@@ -428,9 +569,10 @@ public class TaskPublicationService
         return integrations.of(selected.target()).contents().identity(selected.target(), number);
     }
 
-    private Optional<String> authorization(TaskId id, TurnId turnId, Optional<String> said, String action)
+    private Optional<String> authorization(TaskId id, TurnId turnId, Optional<String> said, String... actions)
     {
-        return words.authorize(id, turnId, said, action).map(quoted -> "the user asked: “" + quoted + "”");
+        return Stream.of(actions).map(action -> words.authorize(id, turnId, said, action)).flatMap(Optional::stream).findFirst()
+                .map(quoted -> "the user asked: “" + quoted + "”");
     }
 
     /** The task's open conversation, in the turn that asked, with nothing else waiting to change it. */

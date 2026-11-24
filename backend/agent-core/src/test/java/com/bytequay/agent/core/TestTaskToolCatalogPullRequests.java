@@ -62,13 +62,15 @@ class TestTaskToolCatalogPullRequests
         queries.add(query);
         return "Read current PR";
     })));
+    private final List<String> changes = new CopyOnWriteArrayList<>();
     private final AtomicReference<Optional<TaskPullRequestEditBridge>> edit = new AtomicReference<>(Optional.of(new TaskPullRequestEditBridge(request -> {
         edits.add(request);
         return new TaskPublicationBridge.Prepared("Update owner/repo#7\n" + request.body(), () -> {
             writes.incrementAndGet();
             return "Updated PR #7 description";
         }, request.words().filter("update its description"::equals));
-    })));
+    }, (title, words) -> change("title " + title, words), (draft, words) -> change("draft " + draft, words),
+            (reviewers, words) -> change("reviewers " + reviewers, words), (body, words) -> change("comment " + body, words))));
     private final TaskToolCatalog catalog = TaskToolCatalog.builder()
             .pullRequestLookups(taskId -> lookup.get())
             .pullRequestEdits(taskId -> edit.get())
@@ -232,6 +234,70 @@ class TestTaskToolCatalogPullRequests
             assertThatThrownBy(() -> tool.call(arguments)).isInstanceOf(IllegalArgumentException.class);
         }
         assertThat(edits).isEmpty();
+    }
+
+    @Test
+    void offersEachPullRequestChangeToTheRootAgentOnly()
+    {
+        Map<String, Tool> tools = tools(failing());
+        for (String name : ImmutableList.of(TaskPullRequestEditBridge.TITLE_TOOL_NAME, TaskPullRequestEditBridge.READY_TOOL_NAME, TaskPullRequestEditBridge.DRAFT_TOOL_NAME,
+                TaskPullRequestEditBridge.REVIEWERS_TOOL_NAME, TaskPullRequestEditBridge.COMMENT_TOOL_NAME)) {
+            assertThat(tools.get(name).subagents()).as(name).isFalse();
+        }
+        assertThat(catalog.forSession("task", new AgentPermissionScope(AgentPermissionPolicy.CI_AUTOFIX, SessionAccess.FULL, false, true), failing()).tools())
+                .extracting(Tool::name).doesNotContain(TaskPullRequestEditBridge.TITLE_TOOL_NAME, TaskPullRequestEditBridge.COMMENT_TOOL_NAME);
+    }
+
+    @Test
+    void passesEachChangeAndTheUsersWordsToTheBridge()
+            throws Exception
+    {
+        Map<String, Tool> tools = tools(failing());
+        assertThat(tools.get(TaskPullRequestEditBridge.TITLE_TOOL_NAME).call("{\"title\":\"Remove redundant executeExclusively\",\"words\":\"change the title\"}"))
+                .isEqualTo("did title Remove redundant executeExclusively");
+        assertThat(tools.get(TaskPullRequestEditBridge.READY_TOOL_NAME).call("{\"words\":\"mark it ready\"}")).isEqualTo("did draft false");
+        assertThat(tools.get(TaskPullRequestEditBridge.DRAFT_TOOL_NAME).call("{\"words\":\"make it a draft\"}")).isEqualTo("did draft true");
+        assertThat(tools.get(TaskPullRequestEditBridge.REVIEWERS_TOOL_NAME).call("{\"reviewers\":[\" alice \",\"org/team\"],\"words\":\"ask alice and org/team to review\"}"))
+                .isEqualTo("did reviewers [alice, org/team]");
+        assertThat(tools.get(TaskPullRequestEditBridge.COMMENT_TOOL_NAME).call("{\"body\":\"Rebased\",\"words\":\"comment that it's rebased\"}"))
+                .isEqualTo("did comment Rebased");
+        assertThat(changes).hasSize(5);
+    }
+
+    @Test
+    void anUnaskedChangeWaitsForItsCard()
+            throws Exception
+    {
+        AtomicReference<ProviderApprovalRequest> asked = new AtomicReference<>();
+        Tool tool = tools((request, timeout) -> {
+            asked.set(request);
+            return CompletableFuture.completedFuture(ProviderApprovalDecision.deny());
+        }).get(TaskPullRequestEditBridge.TITLE_TOOL_NAME);
+        assertThat(tool.call("{\"title\":\"New\"}")).isEqualTo("Not approved. The title was not changed. Do not retry without a new user request.");
+        assertThat(asked.get().title()).isEqualTo("Rename task PR");
+        assertThat(asked.get().detail()).isEqualTo("preview title New");
+        assertThat(asked.get().requestedPermissions()).containsExactly(TaskPullRequestEditBridge.TITLE_TOOL_NAME);
+        assertThat(changes).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"title\":\" \"}", "{\"title\":7}", "{\"title\":\"New\",\"number\":8}",
+            "{\"reviewers\":[]}", "{\"reviewers\":[\"\"]}", "{\"reviewers\":\"alice\"}", "{\"body\":\"\"}", "{\"draft\":true}"})
+    void invalidChangesPrepareNothing(String arguments)
+    {
+        Map<String, Tool> tools = tools(failing());
+        String name = arguments.contains("reviewers") ? TaskPullRequestEditBridge.REVIEWERS_TOOL_NAME : arguments.contains("body") ? TaskPullRequestEditBridge.COMMENT_TOOL_NAME
+                : arguments.contains("draft") ? TaskPullRequestEditBridge.READY_TOOL_NAME : TaskPullRequestEditBridge.TITLE_TOOL_NAME;
+        assertThatThrownBy(() -> tools.get(name).call(arguments)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(changes).isEmpty();
+    }
+
+    private TaskPublicationBridge.Prepared change(String change, Optional<String> words)
+    {
+        return new TaskPublicationBridge.Prepared("preview " + change, () -> {
+            changes.add(change);
+            return "did " + change;
+        }, words);
     }
 
     private Map<String, Tool> tools(AgentApprovalHandler approvals)

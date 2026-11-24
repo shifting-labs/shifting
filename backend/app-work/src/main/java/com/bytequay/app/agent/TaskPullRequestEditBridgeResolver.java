@@ -24,7 +24,7 @@ import java.util.Optional;
 
 import static java.util.Objects.requireNonNull;
 
-/** Offers description updates to the active user turn of an open, attended development task. */
+/** Offers edits of its pull request to the active user turn of an open, attended development task. */
 @Component
 public class TaskPullRequestEditBridgeResolver
         implements BridgeResolver<TaskPullRequestEditBridge>
@@ -45,6 +45,11 @@ public class TaskPullRequestEditBridgeResolver
         return publications.getObject().offered(id)
                 .flatMap(task -> turns.findActive(id))
                 .filter(turn -> turn.developmentOrigin().isEmpty() && turn.cancellationRequestedAt().isEmpty())
-                .map(turn -> new TaskPullRequestEditBridge(edit -> publications.getObject().updateDescription(id, turn.id(), edit)));
+                .map(turn -> new TaskPullRequestEditBridge(
+                        edit -> publications.getObject().updateDescription(id, turn.id(), edit),
+                        (title, said) -> publications.getObject().retitle(id, turn.id(), title, said),
+                        (draft, said) -> publications.getObject().setDraft(id, turn.id(), draft, said),
+                        (reviewers, said) -> publications.getObject().requestReviewers(id, turn.id(), reviewers, said),
+                        (body, said) -> publications.getObject().comment(id, turn.id(), body, said)));
     }
 }

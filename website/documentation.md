@@ -898,6 +898,12 @@ before writing and stops if someone changed it while the update was being
 prepared. The agent keeps the other sections and verifies the saved description
 afterwards.
 
+Ask it to rename its PR, mark it ready for review or turn it back into a draft,
+ask people or teams to review it, or comment on it. When your message says
+title, ready, draft, or comment, or says review and names each reviewer, it
+acts at once; otherwise a card such as **Rename task PR** shows the change and
+asks first. Only a comment can go on a PR someone else opened.
+
 Every step after Auto-Commit writes to GitHub, and repairs use your model
 allowance. The stop square above the composer halts automation and keeps your
 draft. CI watching runs while ByteQuay is open and resumes after a restart.

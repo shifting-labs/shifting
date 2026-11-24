@@ -229,6 +229,20 @@ public final class TaskToolCatalog
             "expectedBody", ImmutableMap.of("type", "string", "maxLength", TaskPullRequestEditBridge.MAXIMUM_BODY_CHARACTERS),
             "body", ImmutableMap.of("type", "string", "maxLength", TaskPullRequestEditBridge.MAXIMUM_BODY_CHARACTERS),
             "words", WORDS), "expectedBody", "body"));
+    private static final String RUNS_ON_WORDS = "Runs at once on the user's own words in this turn, else waits for an in-app Allow once / Deny approval; root agent only";
+    private static final String TITLE_DESCRIPTION = "Rename this task's own open pull request, keeping its description and branch. " + RUNS_ON_WORDS;
+    private static final String TITLE_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
+            "title", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", TaskPullRequestEditBridge.MAXIMUM_TITLE_CHARACTERS), "words", WORDS), "title"));
+    private static final String READY_DESCRIPTION = "Mark this task's own draft pull request ready for review. " + RUNS_ON_WORDS;
+    private static final String DRAFT_DESCRIPTION = "Turn this task's own open pull request back into a draft. " + RUNS_ON_WORDS;
+    private static final String REVIEWERS_DESCRIPTION = "Ask people (logins) or teams (org/team) to review this task's own open pull request. " + RUNS_ON_WORDS;
+    private static final String REVIEWERS_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
+            "reviewers", ImmutableMap.of("type", "array", "minItems", 1, "maxItems", TaskPullRequestEditBridge.MAXIMUM_REVIEWERS,
+                    "items", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 100)), "words", WORDS), "reviewers"));
+    private static final String COMMENT_DESCRIPTION = "Post a top-level comment on this task's pull request as the user; "
+            + "reply on review threads with reply_task_pull_request_threads instead. " + RUNS_ON_WORDS;
+    private static final String COMMENT_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
+            "body", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", TaskPullRequestEditBridge.MAXIMUM_BODY_CHARACTERS), "words", WORDS), "body"));
     private static final String DEVELOPMENT_RESULT_DESCRIPTION = "Report current root development readiness; the user's accepted automation settings control delivery";
     private static final int MAXIMUM_DRAFT_TITLE_CHARACTERS = 256;
     private static final int MAXIMUM_DRAFT_BODY_CHARACTERS = 60_000;
@@ -459,6 +473,25 @@ public final class TaskToolCatalog
             });
             pullRequestEdits.resolve(taskId).ifPresent(ignored -> {
                 tools.add(pullRequestEditTool(taskId, approvals));
+                tools.add(pullRequestChangeTool(taskId, approvals, TaskPullRequestEditBridge.TITLE_TOOL_NAME, TITLE_DESCRIPTION, TITLE_SCHEMA, "Rename task PR",
+                        "The title was not changed.", input -> {
+                            String title = text(input, "title", TaskPullRequestEditBridge.MAXIMUM_TITLE_CHARACTERS);
+                            return (bridge, words) -> bridge.retitle().apply(title, words);
+                        }, "title"));
+                tools.add(pullRequestChangeTool(taskId, approvals, TaskPullRequestEditBridge.READY_TOOL_NAME, READY_DESCRIPTION, WORDS_SCHEMA,
+                        "Mark task PR ready for review", "It is still a draft.", _ -> (bridge, words) -> bridge.draft().apply(false, words)));
+                tools.add(pullRequestChangeTool(taskId, approvals, TaskPullRequestEditBridge.DRAFT_TOOL_NAME, DRAFT_DESCRIPTION, WORDS_SCHEMA,
+                        "Turn task PR into a draft", "It was not changed.", _ -> (bridge, words) -> bridge.draft().apply(true, words)));
+                tools.add(pullRequestChangeTool(taskId, approvals, TaskPullRequestEditBridge.REVIEWERS_TOOL_NAME, REVIEWERS_DESCRIPTION, REVIEWERS_SCHEMA,
+                        "Request reviews on task PR", "No review was requested.", input -> {
+                            List<String> reviewers = reviewers(input.get("reviewers"));
+                            return (bridge, words) -> bridge.reviewers().apply(reviewers, words);
+                        }, "reviewers"));
+                tools.add(pullRequestChangeTool(taskId, approvals, TaskPullRequestEditBridge.COMMENT_TOOL_NAME, COMMENT_DESCRIPTION, COMMENT_SCHEMA,
+                        "Comment on task PR", "Nothing was posted.", input -> {
+                            String body = text(input, "body", TaskPullRequestEditBridge.MAXIMUM_BODY_CHARACTERS);
+                            return (bridge, words) -> bridge.comment().apply(body, words);
+                        }, "body"));
                 instructions.add(TaskPullRequestEditBridge.INSTRUCTION);
             });
         }
@@ -878,6 +911,46 @@ public final class TaskToolCatalog
                 throw new IllegalStateException("PR description update stopped: " + message(failure), failure);
             }
         });
+    }
+
+    /** A change to the task's pull request whose arguments are checked before its bridge is found, run as {@link #authorized} allows. */
+    private Tool pullRequestChangeTool(String taskId, AgentApprovalHandler approvals, String name, String description, String schema, String card, String unchanged,
+            Function<JsonNode, BiFunction<TaskPullRequestEditBridge, Optional<String>, TaskPublicationBridge.Prepared>> request, String... fields)
+    {
+        String invalid = name + " takes " + (fields.length == 0 ? "" : String.join(", ", fields) + " and ") + "optionally the user's words, at most "
+                + MAX_WORDS_CHARACTERS + " characters";
+        return Tool.withSchema(name, description, schema, arguments -> {
+            JsonNode input = input(arguments, invalid);
+            Optional<String> words = words(input, invalid, fields);
+            BiFunction<TaskPullRequestEditBridge, Optional<String>, TaskPublicationBridge.Prepared> prepare = request.apply(input);
+            try {
+                TaskPullRequestEditBridge bridge = pullRequestEdits.resolve(taskId).orElseThrow(() -> new IllegalStateException("Pull request edits are no longer available"));
+                return authorized(prepare.apply(bridge, words), approvals, card, name, "The preview is too long to approve", 64 * 1024,
+                        "Approval expired. " + unchanged, "Not approved. " + unchanged);
+            }
+            catch (RuntimeException failure) {
+                throw new IllegalStateException(card + " stopped: " + message(failure), failure);
+            }
+        });
+    }
+
+    private static String text(JsonNode input, String field, int maximum)
+    {
+        JsonNode value = input.get(field);
+        checkArgument(value.isTextual() && !value.asText().isBlank() && value.asText().length() <= maximum, "%s must be text of at most %s characters", field, maximum);
+        return value.asText();
+    }
+
+    private static List<String> reviewers(JsonNode reviewers)
+    {
+        checkArgument(reviewers.isArray() && !reviewers.isEmpty() && reviewers.size() <= TaskPullRequestEditBridge.MAXIMUM_REVIEWERS,
+                "reviewers must list 1 to %s logins or org/team names", TaskPullRequestEditBridge.MAXIMUM_REVIEWERS);
+        ImmutableList.Builder<String> logins = ImmutableList.builder();
+        for (JsonNode reviewer : reviewers) {
+            checkArgument(reviewer.isTextual() && !reviewer.asText().isBlank() && reviewer.asText().length() <= 100, "Each reviewer must be a login or org/team name");
+            logins.add(reviewer.asText().strip());
+        }
+        return logins.build();
     }
 
     /** Runs a prepared write at once when the user's own words asked for it, and otherwise only once they allow it on a card. */

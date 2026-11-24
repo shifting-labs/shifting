@@ -54,6 +54,7 @@ import com.bytequay.core.domain.PullRequestIdentity;
 import com.bytequay.core.domain.PullRequestRef;
 import com.bytequay.core.domain.PullRequestTask;
 import com.bytequay.core.domain.RepoRef;
+import com.bytequay.core.domain.UserWords;
 import com.bytequay.core.hosting.HostingProvider;
 import com.bytequay.core.hosting.HostingTarget;
 import com.bytequay.core.hosting.PullRequestContentReader;
@@ -78,6 +79,7 @@ import static com.bytequay.app.service.hosting.HostingIntegrationFixtures.pullRe
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -134,6 +136,8 @@ class TestTaskPublicationService
     private String author = "contributor";
     private String pullRequestHead = HEAD;
     private String body = "Keep this context.\n\nRelated work: original commit.";
+    private String prTitle = "Old title";
+    private boolean prDraft = true;
 
     @BeforeEach
     void setUp()
@@ -577,6 +581,137 @@ class TestTaskPublicationService
             when(replacements.eligible(id)).thenReturn(Optional.of(current));
             assertThat(service.offered(id)).as(lane.value()).contains(current);
         }
+    }
+
+    @Test
+    void renamesTheTaskPullRequestAndVerifiesTheNewTitle()
+    {
+        PullRequestRead route = pullRequest();
+        doAnswer(call -> {
+            prTitle = call.getArgument(1);
+            return null;
+        }).when(requests).updateTitle(eq(route), any());
+        Prepared prepared = service.retitle(id, turn.id(), " Remove redundant executeExclusively ", Optional.empty());
+        assertThat(prepared.description()).isEqualTo("Rename https://github.com/owner/repo PR #11 as contributor from “Old title” to “Remove redundant executeExclusively”. "
+                + "Its description and branch are kept.");
+        assertThat(prepared.authorization()).isEmpty();
+        verify(requests, never()).updateTitle(any(), any());
+        assertThat(prepared.execute().get()).isEqualTo("Renamed PR #11 to “Remove redundant executeExclusively”.");
+        verify(requests).updateTitle(route, "Remove redundant executeExclusively");
+        Prepared again = service.retitle(id, turn.id(), "Remove redundant executeExclusively", Optional.empty());
+        assertThat(again.authorization()).isPresent();
+        assertThat(again.execute().get()).contains("already has that title");
+        verify(requests, times(1)).updateTitle(any(), any());
+    }
+
+    @Test
+    void aRenameRefusesATitleChangedMeanwhileAndAnUnverifiedResult()
+    {
+        PullRequestRead route = pullRequest();
+        Prepared prepared = service.retitle(id, turn.id(), "New", Optional.empty());
+        prTitle = "Someone else's title";
+        assertThatThrownBy(() -> prepared.execute().get()).hasMessageContaining("title changed");
+        verify(requests, never()).updateTitle(any(), any());
+        Prepared unverified = service.retitle(id, turn.id(), "New", Optional.empty());
+        assertThatThrownBy(() -> unverified.execute().get()).hasMessageContaining("Remote result unknown");
+        verify(requests).updateTitle(route, "New");
+    }
+
+    @Test
+    void marksTheTaskPullRequestReadyAndBackIntoADraft()
+    {
+        PullRequestRead route = pullRequest();
+        doAnswer(_ -> {
+            prDraft = false;
+            return null;
+        }).when(requests).markReadyForReview(route);
+        doAnswer(_ -> {
+            prDraft = true;
+            return null;
+        }).when(requests).markDraft(route);
+        Prepared ready = service.setDraft(id, turn.id(), false, Optional.empty());
+        assertThat(ready.description()).isEqualTo("Mark https://github.com/owner/repo PR #11 as contributor “Old title” ready for review.");
+        assertThat(ready.execute().get()).isEqualTo("Marked PR #11 ready for review.");
+        assertThat(service.setDraft(id, turn.id(), false, Optional.empty()).execute().get()).contains("already ready for review");
+        assertThat(service.setDraft(id, turn.id(), true, Optional.empty()).execute().get()).isEqualTo("Turned PR #11 back into a draft.");
+        verify(requests, times(1)).markReadyForReview(route);
+        verify(requests, times(1)).markDraft(route);
+    }
+
+    @Test
+    void asksEachReviewerOnceAndNamesWhoWasAskedBeforeAFailure()
+    {
+        PullRequestRead route = pullRequest();
+        Prepared prepared = service.requestReviewers(id, turn.id(), ImmutableList.of("alice", "alice", "org/team"), Optional.empty());
+        assertThat(prepared.description()).isEqualTo("Ask alice, org/team to review https://github.com/owner/repo PR #11 as contributor “Old title”.");
+        assertThat(prepared.execute().get()).isEqualTo("Asked alice, org/team to review PR #11.");
+        verify(requests, times(1)).updateReviewerRequest(route, "alice", true);
+        verify(requests, times(1)).updateReviewerRequest(route, "org/team", true);
+        doThrow(new IllegalStateException("not a collaborator")).when(requests).updateReviewerRequest(route, "bob", true);
+        assertThatThrownBy(() -> service.requestReviewers(id, turn.id(), ImmutableList.of("alice", "bob"), Optional.empty()).execute().get())
+                .hasMessage("Asked alice. Could not ask bob: not a collaborator");
+    }
+
+    @Test
+    void wordsAuthorizeOnlyTheChangeTheyName()
+    {
+        pullRequest();
+        when(words.authorize(eq(id), eq(turn.id()), any(), anyString())).thenAnswer(call -> UserWords.names(call.<Optional<String>>getArgument(2).orElse(""),
+                call.getArgument(3)) ? call.getArgument(2) : Optional.empty());
+        assertThat(service.retitle(id, turn.id(), "New", Optional.of("change the title")).authorization()).contains("the user asked: “change the title”");
+        assertThat(service.retitle(id, turn.id(), "New", Optional.of("mark it ready")).authorization()).isEmpty();
+        assertThat(service.setDraft(id, turn.id(), false, Optional.of("mark it ready")).authorization()).contains("the user asked: “mark it ready”");
+        assertThat(service.setDraft(id, turn.id(), false, Optional.of("change the title")).authorization()).isEmpty();
+        assertThat(service.requestReviewers(id, turn.id(), ImmutableList.of("alice"), Optional.of("ask @alice to review")).authorization()).isPresent();
+        assertThat(service.requestReviewers(id, turn.id(), ImmutableList.of("alice", "bob"), Optional.of("ask @alice to review")).authorization()).isEmpty();
+        assertThat(service.comment(id, turn.id(), "Rebased", Optional.of("comment that it's rebased")).authorization()).isPresent();
+        assertThat(service.comment(id, turn.id(), "Rebased", Optional.of("ask @alice to review")).authorization()).isEmpty();
+    }
+
+    @Test
+    void commentsOnTheLinkedPullRequestAndCallsAFailedPostUnknown()
+    {
+        author = "someone-else";
+        PullRequestRead route = pullRequest();
+        Prepared prepared = service.comment(id, turn.id(), "Rebased on main.", Optional.empty());
+        assertThat(prepared.description()).isEqualTo("Comment on https://github.com/owner/repo PR #11 as contributor:\n\nRebased on main.");
+        assertThat(prepared.execute().get()).isEqualTo("Commented on PR #11.");
+        verify(requests).commentOnPullRequest(route, "Rebased on main.");
+        doThrow(new IllegalStateException("timeout")).when(requests).commentOnPullRequest(any(), any());
+        assertThatThrownBy(() -> prepared.execute().get()).hasMessageContaining("Comment outcome unknown", "before trying again");
+    }
+
+    @Test
+    void onlyTheTasksOwnOpenPullRequestIsRenamedReadiedOrReviewed()
+    {
+        pullRequest();
+        author = "someone-else";
+        assertThatThrownBy(() -> service.retitle(id, turn.id(), "New", Optional.empty())).hasMessageContaining("Only your own");
+        assertThatThrownBy(() -> service.requestReviewers(id, turn.id(), ImmutableList.of("alice"), Optional.empty())).hasMessageContaining("Only your own");
+        author = "contributor";
+        Prepared prepared = service.setDraft(id, turn.id(), false, Optional.empty());
+        state = PullRequestIdentity.State.CLOSED;
+        assertThatThrownBy(() -> service.retitle(id, turn.id(), "New", Optional.empty())).hasMessageContaining("not open");
+        assertThatThrownBy(() -> prepared.execute().get()).hasMessageContaining("not open");
+        when(ownership.linkedPullRequest(task)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.comment(id, turn.id(), "Rebased", Optional.empty())).hasMessageContaining("no linked pull request");
+        verify(requests, never()).updateTitle(any(), any());
+        verify(requests, never()).markReadyForReview(any());
+        verify(requests, never()).updateReviewerRequest(any(), any(), anyBoolean());
+        verify(requests, never()).commentOnPullRequest(any(), any());
+    }
+
+    /** The task's pull request #11 as its host has it now, from the fields above. */
+    private PullRequestRead pullRequest()
+    {
+        PullRequestRead route = new PullRequestRead(selected.session(), selected.repository(), 11, selected.login());
+        PullRequestDetail detail = mock(PullRequestDetail.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(detail.title()).thenAnswer(_ -> prTitle);
+        when(detail.draft()).thenAnswer(_ -> prDraft);
+        when(detail.state()).thenAnswer(_ -> state == PullRequestIdentity.State.OPEN ? "open" : "closed");
+        when(detail.author()).thenAnswer(_ -> author);
+        when(requests.refreshForAction(route)).thenReturn(detail);
+        return route;
     }
 
     /** One open thread, 101 answered by 102, and one resolved outdated thread, 201. */
