@@ -15,16 +15,18 @@ package com.bytequay.app.artifact;
 
 import com.bytequay.agent.spi.ReviewTool;
 import com.bytequay.agent.spi.ToolArguments;
-import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.codej.Tool;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import static com.bytequay.agent.spi.ToolSchemas.object;
 
 /** The writer's two tools: offering a page once the scope is settled, and saving it, each checked so that a refusal says what to fix. */
 final class ArtifactTools
@@ -56,10 +58,9 @@ final class ArtifactTools
      */
     static Tool offer(Function<Offer, String> offer)
     {
-        ImmutableMap<String, Object> schema = ImmutableMap.of("type", "object", "additionalProperties", false, "required", ImmutableList.of("title", "covers"),
-                "properties", ImmutableMap.of(
-                        "title", ImmutableMap.of("type", "string", "maxLength", MAXIMUM_TITLE, "description", "The page's title"),
-                        "covers", ImmutableMap.of("type", "string", "maxLength", MAXIMUM_COVERS, "description", "One sentence on what the page would cover")));
+        Map<String, Object> schema = object(ImmutableMap.of(
+                "title", ImmutableMap.of("type", "string", "maxLength", MAXIMUM_TITLE, "description", "The page's title"),
+                "covers", ImmutableMap.of("type", "string", "maxLength", MAXIMUM_COVERS, "description", "One sentence on what the page would cover")), "title", "covers");
         return ReviewTool.of("artifact_offer", "Offer to turn the conversation into a page once its scope is settled. The user answers with a button.", schema,
                 arguments -> {
                     Optional<Offer> read = ToolArguments.object(arguments).map(node -> new Offer(node.path("title").asText("").strip(), node.path("covers").asText("").strip()));
@@ -81,12 +82,11 @@ final class ArtifactTools
      */
     static Tool save(Function<Page, String> save)
     {
-        ImmutableMap<String, Object> schema = ImmutableMap.of("type", "object", "additionalProperties", false, "required", ImmutableList.of("title", "html"),
-                "properties", ImmutableMap.of(
-                        "title", ImmutableMap.of("type", "string", "maxLength", MAXIMUM_TITLE, "description", "The page's title"),
-                        "html", ImmutableMap.of("type", "string", "description", "The whole HTML document, linking theme.css"),
-                        "page", ImmutableMap.of("type", "string", "description", "The key of a page you saved before, such as p1, to save its next version; "
-                                + "leave it out for a new page")));
+        Map<String, Object> schema = object(ImmutableMap.of(
+                "title", ImmutableMap.of("type", "string", "maxLength", MAXIMUM_TITLE, "description", "The page's title"),
+                "html", ImmutableMap.of("type", "string", "description", "The whole HTML document, linking theme.css"),
+                "page", ImmutableMap.of("type", "string", "description", "The key of a page you saved before, such as p1, to save its next version; "
+                        + "leave it out for a new page")), "title", "html");
         return ReviewTool.of("artifact_save", "Save a page for the user. Each save is a new version the user can step back from.", schema, arguments -> {
             Optional<Page> read = ToolArguments.object(arguments).map(node -> new Page(node.path("title").asText("").strip(), node.path("html").asText(""),
                     Optional.of(node.path("page").asText("").strip()).filter(key -> !key.isEmpty())));
