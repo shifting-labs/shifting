@@ -89,6 +89,8 @@ function subscribe(listener: () => void): () => void {
     stopReading?.();
     stopReading = null;
     seen = null;
+    // Shown again, the panel starts from the saved pick, and Running may take it again.
+    snapshot = null;
   };
 }
 

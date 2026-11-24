@@ -14,20 +14,20 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   Activity, ArrowUpRight, Check, ChevronDown, ChevronRight, Circle, CircleArrowUp, CircleCheck, CircleDot, Clock, EyeOff, FolderPen, GitCommitHorizontal, Globe, ListTodo, LoaderCircle, MessageCircle,
-  MessageCircleQuestion, MessageSquareReply, Search, Send, ShieldCheck, ShieldOff, Sparkles, SquareTerminal, Terminal, TriangleAlert, Undo2, Upload, X, XCircle,
+  MessageCircleQuestion, MessageSquareReply, Search, Send, ShieldCheck, ShieldOff, Sparkles, Square, SquareTerminal, Terminal, TriangleAlert, Undo2, Upload, X, XCircle,
   type LucideIcon,
 } from 'lucide-react';
 import { useHoldScope, type HoldSubject, type HoldWords } from '../home/hold';
 import { clock, plural } from '@bytequay/ui/displayText';
 import { relativeTime } from '@bytequay/ui/relativeTime';
-import { latestStep, PendingApprovalCard, type ApprovalDecider, type TaskStep } from '../agents/AgentConversation';
+import { latestStep, PendingApprovalCard, shellCommand, type ApprovalDecider, type TaskStep } from '../agents/AgentConversation';
 import { DECIDE_FOR_ME } from '../agents/contracts';
 import { useAssistantSuggestion } from '../agents/assistantSuggestion';
 import { approvalDecisions, approvalQuestions } from '../agents/model';
 import { RUNNING_TASK_TYPES, type RunningTask } from '../agents/runningTaskModel';
 import { TaskTypeIcon } from '../agents/TaskListCards';
 import { TASK_TYPES, type TaskType } from '../agents/taskList';
-import { formatDuration } from '../agents/transcript';
+import { currentPlan, formatDuration, projectTranscript, type PlanStep, type TranscriptTurn } from '../agents/transcript';
 import { SourceIcon } from '../cards/Card';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { renderMarkdown } from '../agents/markdown';
@@ -434,7 +434,11 @@ export function DeadlineTimer({ expiresAt }: { expiresAt: string }) {
 }
 
 /** Stop, asked first, since it ends the turn's work. */
-export function StopButton({ turnId }: { turnId: string }) {
+export function StopButton({ turnId, stop: plain = false }: {
+  turnId: string;
+  /** A running card's own Stop, in the danger colour; the confirmation is the same. */
+  stop?: boolean;
+}) {
   const [asking, setAsking] = useState(false);
   const [state, setState] = useState<'idle' | 'stopping' | 'stopped'>('idle');
   const [error, setError] = useState<string | null>(null);
@@ -446,7 +450,10 @@ export function StopButton({ turnId }: { turnId: string }) {
       .catch((cause: unknown) => { setState('idle'); setError(errorMessage(cause)); }).finally(() => setAsking(false));
   };
   return <>
-    <button type="button" className="assistant-button" disabled={state === 'stopping'} title={error ?? undefined} onClick={() => setAsking(true)}>Stop work…</button>
+    {plain
+      ? <button type="button" className="assistant-button is-stop" disabled={state === 'stopping'} title={error ?? 'Stop this task; nothing it changed is merged'}
+        onClick={() => setAsking(true)}><Square size={12} aria-hidden="true" />Stop</button>
+      : <button type="button" className="assistant-button" disabled={state === 'stopping'} title={error ?? undefined} onClick={() => setAsking(true)}>Stop work…</button>}
     {asking && (
       <ConfirmDialog title="Stop this work?" confirmLabel="Stop work" destructive busy={state === 'stopping'} onConfirm={stop} onCancel={() => setAsking(false)}>
         The current turn in this task stops. Its saved changes stay, and other work continues.
@@ -889,15 +896,26 @@ export function OfferLine({ notice, offer, commits }: { notice: AppNotice; offer
   </div>;
 }
 
-type Live = { step: TaskStep | null; turnId: string | null };
+type Live = { step: TaskStep | null; turnId: string | null; plan: PlanStep[] | null; output: string[] | null };
 
-/** The task's newest step and its current turn, from its latest history page. */
+/** The newest command of the current turn and the last lines it printed. */
+function latestOutput(turns: TranscriptTurn[]): string[] | null {
+  const command = turns.at(-1)?.blocks.flatMap(block => block.kind === 'activity' ? block.members : []).findLast(member => member.kind === 'command');
+  if (command?.kind !== 'command') return null;
+  const lines = (command.output ?? '').split('\n').map(line => line.trimEnd()).filter(line => line !== '').slice(-2);
+  return [`$ ${shellCommand(command.command)}`, ...lines];
+}
+
+/** The task's newest step, its current turn, its plan and its latest output, from its latest history page. */
 export function useLive(taskId: string): Live {
-  const [live, setLive] = useState<Live>({ step: null, turnId: null });
+  const [live, setLive] = useState<Live>({ step: null, turnId: null, plan: null, output: null });
   useEffect(() => pollVisible(async () => {
     try {
       const events: AgentEventEnvelope[] = (await window.bridge.readAgentHistory(taskId)).events;
-      setLive({ step: latestStep(events), turnId: events.findLast(event => event.turnId !== null)?.turnId ?? null });
+      // ponytail: latestStep projects the same events again; fold the two into one projection if many tasks run at once.
+      const turns = projectTranscript(events);
+      setLive({ step: latestStep(events), turnId: events.findLast(event => event.turnId !== null)?.turnId ?? null, plan: currentPlan(turns)?.steps ?? null,
+        output: latestOutput(turns) });
     }
     catch { /* The last step stays through a failed read. */ }
   }, STEP_POLL_MS), [taskId]);

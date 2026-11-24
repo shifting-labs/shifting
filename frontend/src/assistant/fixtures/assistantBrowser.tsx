@@ -1993,18 +1993,21 @@ async function showsGrowthAndLandsNewMedals(): Promise<void> {
 /** On Home the Assistant docks in the side column's place, with its pills and no composer of its own. */
 async function docksOnHome(): Promise<void> {
   docked = true;
+  window.localStorage.removeItem('bytequay.assistant.panel');
   const view = mount();
   try {
     await settle();
     const panel = element<HTMLElement>('.assistant-panel', view.host, 'The Assistant shows');
     assert(panel.classList.contains('is-docked') && panel.querySelector('.assistant-backdrop') === null, 'On Home it docks, with nothing dimmed behind it');
     assert(panel.querySelector('textarea') === null && panel.querySelector('.assistant-pill') !== null, 'The dock keeps its pills, and Home’s composer answers into it');
-    assert(selected(view.host) === 'All' && headers(view.host)[0] === 'Decision · 2 waiting', `The dock opens on All: ${selected(view.host)} ${JSON.stringify(headers(view.host))}`);
+    assert(selected(view.host) === 'My work' && JSON.stringify(pills(view.host)) === '["My work","Lately","Growth"]' && headers(view.host).length === 0,
+      `The dock opens on My work, its pills the panel's tabs, with no section headers: ${selected(view.host)} ${JSON.stringify(pills(view.host))}`);
     const root = document.documentElement;
     assert(root.dataset.assistantDock === 'open' && root.style.getPropertyValue('--assistant-dock-width') === '540px', 'Home makes room for the dock’s 540 px while it shows');
-    pill(view.host, 'today')?.click();
+    pill(view.host, 'lately')?.click();
     await settle();
-    assert(root.dataset.assistantView === 'today', `Home marks the door to the view the dock shows: ${root.dataset.assistantView}`);
+    assert(selected(view.host) === 'Lately' && window.localStorage.getItem('bytequay.assistant.panel') === '{"pick":"lately","pinned":false}',
+      `A pill is the user's pick, which Home's row shares: ${selected(view.host)} ${window.localStorage.getItem('bytequay.assistant.panel')}`);
     // Dragging the edge left widens the dock in steps of 10 px, no wider than 760 px, and the width stays once the drag ends.
     const edge = element<HTMLElement>('.assistant-dock-edge', panel, 'The dock’s edge can be dragged');
     edge.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 600, buttons: 1 }));
@@ -2030,7 +2033,7 @@ async function docksOnHome(): Promise<void> {
     window.localStorage.removeItem('bytequay.assistant.dock-width');
     // Only its close button folds it: Esc and opening a notice's task leave it open for the way back to Home.
     press(element<HTMLElement>('.assistant-float', panel, 'The dock has its body'), 'Escape');
-    pill(view.host, 'decision')?.click();
+    view.render(true, { view: 'decision' });
     await settle();
     buttonIn(cards(view.host)[1], 'Open task')?.click();
     await settle();
@@ -2040,23 +2043,24 @@ async function docksOnHome(): Promise<void> {
     assert(Number(view.calls.closed) === 1, 'Its close button closes it');
     view.render(false);
     await settle();
-    assert(root.dataset.assistantDock === undefined && root.style.getPropertyValue('--assistant-dock-width') === '' && root.dataset.assistantView === undefined,
-      'Closed, it gives the room back');
+    assert(root.dataset.assistantDock === undefined && root.style.getPropertyValue('--assistant-dock-width') === '', 'Closed, it gives the room back');
   }
-  finally { docked = false; view.dispose(); }
+  finally { docked = false; view.dispose(); window.localStorage.removeItem('bytequay.assistant.panel'); }
 }
 
 /** On Home a message opens its conversation in a window over the page, apart from the dock, which keeps its view. */
 async function opensTheConversationOverHome(): Promise<void> {
   docked = true;
+  window.localStorage.removeItem('bytequay.assistant.panel');
   const view = mount();
   try {
     await settle();
+    const before = selected(view.host);
     view.render(true, { message: 'What needs my attention first?', conversation: 'home-1' });
     await settle();
     const card = element<HTMLElement>('.assistant-zoom__card', view.host, 'A message from Home opens the conversation window');
     assert(view.calls.sent.length === 1 && view.calls.sent[0][0] === 'home-1', `It goes to the conversation Home named: ${JSON.stringify(view.calls.sent)}`);
-    assert(selected(view.host) === 'All' && card.closest('.assistant-panel') === null, 'The dock keeps its view, under the window');
+    assert(before === 'My work' && selected(view.host) === before && card.closest('.assistant-panel') === null, `The dock keeps its view, under the window: ${before}`);
     const reply = element<HTMLTextAreaElement>('.assistant-zoom__foot textarea', card, 'The window has its reply box');
     assert(reply.placeholder === 'Reply…' && document.activeElement === reply, `The reply box takes focus: ${reply.placeholder}`);
     assert(card.querySelector('.assistant-zoom__title')?.textContent === 'What needs my attention first?' && card.querySelector('.agt-user') !== null,

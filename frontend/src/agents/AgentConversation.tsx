@@ -269,6 +269,9 @@ function commandLabel(member: CommandMember): string {
 // Codex runs each command through a login shell; a step shows the command inside it.
 const LOGIN_SHELL = /^\S*\/(?:ba|z)?sh -l?c (["'])([\s\S]*)\1$/;
 
+/** A command as its step names it: what runs inside Codex's login shell. */
+export const shellCommand = (command: string): string => command.replace(LOGIN_SHELL, '$2');
+
 /** A task card's step; it ran from its first event to its last, and endedAt is null while it still runs. */
 export type TaskStep = { text: string; startedAt: number; endedAt: number | null };
 
@@ -289,7 +292,7 @@ export function latestStep(events: AgentEventEnvelope[]): TaskStep | null {
     return { text: verb === undefined ? label : label.slice(ACTION_VERBS[verb].length + 1), ...times };
   }
   const action = member.description === null ? member.actions.find((each) => each.kind !== 'OTHER') : undefined;
-  const text = action === undefined ? member.description ?? member.command.replace(LOGIN_SHELL, '$2') : actionTarget(action);
+  const text = action === undefined ? member.description ?? shellCommand(member.command) : actionTarget(action);
   return { text: text || 'Running command', ...times };
 }
 

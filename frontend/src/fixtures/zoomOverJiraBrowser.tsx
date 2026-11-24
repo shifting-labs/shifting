@@ -221,19 +221,15 @@ async function myWorkOverHome(): Promise<void> {
     const pill = () => [...document.querySelectorAll<HTMLButtonElement>('.assistant-doors .assistant-door')].find(item => item.textContent?.startsWith('My work') === true) ?? null;
     await until(() => pill() !== null, 'Home’s My work door counts the Jira ticket in progress');
     pill()?.click();
-    const card = () => [...document.querySelectorAll<HTMLElement>('.assistant-float .mw-card')].find(item => item.textContent?.includes(ticket.title)) ?? null;
-    await until(() => card() !== null, 'The door opens My work in the Assistant, where the ticket is a card');
+    const card = () => [...document.querySelectorAll<HTMLElement>('.assistant-float .dock-work__row')].find(item => item.textContent?.includes(ticket.title)) ?? null;
+    await until(() => card() !== null, 'The door opens My work in the Assistant, where the ticket is a row');
     const assistant = element<HTMLElement>('.assistant-float');
-    const board = element('.mw-boardview', assistant);
-    button('Jira', board).click();
+    const list = element('.dock-work', assistant);
     // On Home the Assistant docks beside the page and Home's own composer takes the words.
     const draft = element<HTMLTextAreaElement>('.assistant-home textarea');
     changeInput(draft, 'Check this ticket after reading its issue');
     await settle();
     const originalCard = card();
-    // Home's door opens the whole board; whatever lane is focused must be the same on return.
-    const focusedLane = () => board.querySelector('.mw-lane.is-focused')?.getAttribute('aria-label') ?? null;
-    const lane = focusedLane();
     card()?.click();
     await until(() => ticketLayer()?.matches(':modal') ?? false, 'The My work card opened the ticket');
     // On Home the dock stays in place under a layer, as the page does.
@@ -257,9 +253,8 @@ async function myWorkOverHome(): Promise<void> {
     assert(!onTop(assistant), 'The Assistant stays covered until every detail it opened closes');
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await until(() => issueLayer() === null && onTop(assistant), 'Closing the last detail restores My work');
-    assert(document.querySelector('.mw-boardview') === board && card() === originalCard && button('Jira', board).getAttribute('aria-selected') === 'true'
-      && draft.value === 'Check this ticket after reading its issue' && focusedLane() === lane,
-    'Returning restores the same board, source filter, focused lane and draft');
+    assert(document.querySelector('.dock-work') === list && card() === originalCard && draft.value === 'Check this ticket after reading its issue',
+      'Returning restores the same My work rows and draft');
 
     card()?.click();
     await until(() => ticketLayer()?.matches(':modal') ?? false, 'The retained card can open its ticket again');
@@ -279,7 +274,7 @@ async function doorOpensTheDockWithoutAnAgent(): Promise<void> {
     assert(document.querySelector('.assistant-panel.is-docked') === null && document.querySelector('.assistant-home') === null,
       'Without an agent Home has no composer and no dock until asked');
     door()?.click();
-    await until(() => document.querySelector('.assistant-panel.is-docked .mw-boardview') !== null, 'The door opens My work in the dock anyway');
+    await until(() => document.querySelector('.assistant-panel.is-docked :is(.dock-work, .dock-empty)') !== null, 'The door opens My work in the dock anyway');
   }, { getModelSettings: none, refreshModelSettings: none });
 }
 
@@ -294,14 +289,11 @@ async function myWorkPullReturnsToTheBoard(): Promise<void> {
     const ready = () => [...document.querySelectorAll<HTMLButtonElement>('.assistant-doors .assistant-door')].find(item => item.textContent?.startsWith('My work') === true);
     await until(() => ready() !== undefined, 'Home counts the ready pull requests in My work');
     ready()?.click();
-    const card = () => [...document.querySelectorAll<HTMLElement>('.assistant-float .mw-card')].find(item => item.textContent?.includes(pulls[3].title));
-    await until(() => document.querySelector('.assistant-float .mw-boardview') !== null, 'My work opens');
+    const card = () => [...document.querySelectorAll<HTMLElement>('.assistant-float .dock-work__row')].find(item => item.textContent?.includes(pulls[3].title));
+    await until(() => document.querySelector('.assistant-float .dock-work') !== null, 'My work opens');
     const assistant = element<HTMLElement>('.assistant-float');
-    const board = element('.mw-boardview', assistant);
-    button('PR', board).click();
-    await settle();
-    button('Show 1 more', board).click();
-    await until(() => card() !== undefined, 'The expanded ready lane includes the fourth card');
+    const list = element('.dock-work', assistant);
+    await until(() => card() !== undefined, 'The ready lane lists the fourth pull request');
     // On Home the Assistant docks beside the page and Home's own composer takes the words.
     const draft = element<HTMLTextAreaElement>('.assistant-home textarea');
     changeInput(draft, 'Review the remaining ready changes');
@@ -310,21 +302,16 @@ async function myWorkPullReturnsToTheBoard(): Promise<void> {
     scroller.scrollTop = scroller.scrollHeight;
     const scroll = scroller.scrollTop;
     const originalCard = card();
-    // Home's door opens the whole board; whatever lane is focused must be the same on return.
-    const focusedLane = () => board.querySelector('.mw-lane.is-focused')?.getAttribute('aria-label') ?? null;
-    const lane = focusedLane();
-    assert(originalCard !== undefined && scroll > 0, 'The expanded board scrolls to its final card');
+    assert(originalCard !== undefined, 'The ready pull request is a row');
     originalCard.focus();
     originalCard.click();
     const pullLayer = () => document.querySelector<HTMLElement>('.pull-detail.zoom-card:not(.issues-detail)');
     await until(() => pullLayer()?.textContent?.includes(pulls[3].title) ?? false, 'Clicking the ready card opens its pull request');
-    assert(onTop(pullLayer()) && !onTop(assistant) && window.location.hash === '#/home', 'The pull request is interactive above the retained board');
+    assert(onTop(pullLayer()) && !onTop(assistant) && window.location.hash === '#/home', 'The pull request is interactive above the retained rows');
     pullLayer()?.querySelector<HTMLButtonElement>('[aria-label="Close pull request details"]')?.click();
     await until(() => pullLayer() === null && onTop(assistant), 'Closing the pull request returns to My work');
-    assert(document.querySelector('.mw-boardview') === board && card() === originalCard && button('PR', board).getAttribute('aria-selected') === 'true'
-      && button('Show less', board).getAttribute('aria-expanded') === 'true' && scroller.scrollTop === scroll && draft.value === 'Review the remaining ready changes',
-    'The same board keeps its source, expanded lane, scroll position and draft');
-    assert(focusedLane() === lane, 'The board keeps its lane focus');
+    assert(document.querySelector('.dock-work') === list && card() === originalCard && scroller.scrollTop === scroll && draft.value === 'Review the remaining ready changes',
+      'The same rows keep their scroll position and the draft');
 
     originalCard.click();
     await until(() => pullLayer()?.textContent?.includes(pulls[3].title) ?? false, 'The same card reopens its detail');
@@ -343,8 +330,8 @@ async function myWorkPullReturnsToTheBoard(): Promise<void> {
     await until(() => document.querySelector('.assistant-float') !== null, 'The Assistant opens above the existing issue');
     const reopened = element<HTMLElement>('.assistant-float');
     button('My work', reopened).click();
-    await until(() => reopened.querySelector('.mw-card') !== null, 'My work reloads over the existing issue');
-    const firstCard = [...reopened.querySelectorAll<HTMLElement>('.mw-card')].find(item => item.textContent?.includes(pulls[0].title));
+    await until(() => reopened.querySelector('.dock-work__row') !== null, 'My work reloads over the existing issue');
+    const firstCard = [...reopened.querySelectorAll<HTMLElement>('.dock-work__row')].find(item => item.textContent?.includes(pulls[0].title));
     assert(firstCard !== undefined, 'The ready pull request is listed');
     firstCard.click();
     await until(() => onTop(pullLayer()), 'A pull request opens above the Assistant and earlier issue');
@@ -352,9 +339,6 @@ async function myWorkPullReturnsToTheBoard(): Promise<void> {
     await until(() => pullLayer() === null && onTop(reopened), 'The Assistant returns while the earlier issue stays open');
     // The dock comes back above the earlier issue at the window's right; the issue stays open beside it.
     assert(issueLayer() !== null, 'Returning stops at the Assistant instead of unwinding the earlier issue');
-    button('All my work →', reopened).click();
-    await until(() => window.location.hash === '#/work' && document.querySelector('.assistant-float') === null && issueLayer() === null,
-      'Opening All my work leaves the Assistant and reference layers for its page');
   }, {
     fetchAttentionPrs: async () => pulls,
     fetchPullRequestDetailByRef: async (_repo, number) => detail(number),
@@ -432,7 +416,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['links open tickets, issues and web pages on top of whatever opened them', ticketLinksOverThePage],
     ['the Assistant opens above a Jira ticket', assistantOverTicket],
     ['My work opens and starts tickets on top of Home', myWorkOverHome],
-    ['My work pull requests return to the retained board', myWorkPullReturnsToTheBoard],
+    ['My work pull requests return to the retained rows', myWorkPullReturnsToTheBoard],
     ['a Home door opens the dock without an agent', doorOpensTheDockWithoutAnAgent],
     ['Local Epic cards and task links retain the underlying layers', localWorkAndTasksOverEpic],
   ]);
