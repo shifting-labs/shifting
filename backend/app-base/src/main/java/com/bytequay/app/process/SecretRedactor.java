@@ -31,7 +31,7 @@ public final class SecretRedactor
 
     private SecretRedactor(List<String> secrets)
     {
-        this.secrets = ImmutableList.copyOf(requireNonNull(secrets, "secrets is null"));
+        this.secrets = ImmutableList.copyOf(secrets);
     }
 
     /**

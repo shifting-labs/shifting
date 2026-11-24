@@ -39,7 +39,7 @@ public record SequenceState(Kind kind, String head, Optional<String> stoppedComm
         requireNonNull(kind, "kind is null");
         requireNonNull(head, "head is null");
         requireNonNull(stoppedCommit, "stoppedCommit is null");
-        conflicts = ImmutableList.copyOf(requireNonNull(conflicts, "conflicts is null"));
+        conflicts = ImmutableList.copyOf(conflicts);
         requireNonNull(diagnostics, "diagnostics is null");
         checkArgument(conflicts.size() <= MAX_PATHS, "conflicts exceeds " + MAX_PATHS + " values");
         checkArgument(diagnostics.length() <= MAX_DIAGNOSTIC_CHARACTERS, "diagnostics exceeds " + MAX_DIAGNOSTIC_CHARACTERS + " characters");
@@ -77,7 +77,7 @@ public record SequenceState(Kind kind, String head, Optional<String> stoppedComm
         {
             requireNonNull(path, "path is null");
             requireNonNull(type, "type is null");
-            stages = ImmutableList.copyOf(requireNonNull(stages, "stages is null"));
+            stages = ImmutableList.copyOf(stages);
         }
 
         /** One immutable side recorded by {@code git ls-files -u}. */
