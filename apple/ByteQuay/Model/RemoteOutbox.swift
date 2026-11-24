@@ -277,19 +277,44 @@ final class RemoteOutbox {
     if kept.count != entries.count {
       try? save(kept)
     }
-    var complete = true
-    for entry in entries where entry.request.accountScope == scope && entry.delivery != .localUnsent && !entry.isFinal {
-      guard !busy.contains(entry.id) else { complete = false; continue }
-      busy.insert(entry.id)
+    let open = entries.filter { $0.request.accountScope == scope && $0.delivery != .localUnsent && !$0.isFinal }
+    let waiting = open.filter { !busy.contains($0.id) }
+    guard !waiting.isEmpty else { return waiting.count == open.count }
+    busy.formUnion(waiting.map(\.id))
+    defer { busy.subtract(waiting.map(\.id)) }
+    let keys = waiting.map { CloudDocument.key(.remoteReceipt, id: $0.id) }
+    // One request for them all, not one each: an Assistant message's receipt stays open for weeks. A record that can't be read
+    // fails the whole request, so then each is read on its own.
+    var batch: [String: CloudDocument]?
+    do {
+      batch = try await cloud.documents(for: keys, accountScope: scope)
+      try check(current)
+    } catch CloudKitConnectionError.invalidCloudData {
+      batch = nil
+    } catch CloudKitConnectionError.unsupportedVersion {
+      batch = nil
+    } catch {
+      if generation == current {
+        message = Self.safeMessage(error)
+      }
+      return false
+    }
+    var complete = waiting.count == open.count
+    for (entry, key) in zip(waiting, keys) {
       do {
-        _ = try await readReceipt(entry, via: cloud, generation: current, now: now)
+        if let batch {
+          if let document = batch[key] {
+            try adoptReceipt(document, for: entry, now: now)
+          }
+        } else {
+          _ = try await readReceipt(entry, via: cloud, generation: current, now: now)
+        }
       } catch {
         complete = false
         if generation == current {
           message = Self.safeMessage(error)
         }
       }
-      busy.remove(entry.id)
       if generation != current || Task.isCancelled {
         return false
       }
@@ -351,9 +376,13 @@ final class RemoteOutbox {
     let document = try await cloud.document(for: CloudDocument.key(.remoteReceipt, id: entry.id), accountScope: entry.request.accountScope)
     try check(current)
     guard let document else { return false }
+    try adoptReceipt(document, for: entry, now: now)
+    return true
+  }
+
+  private func adoptReceipt(_ document: CloudDocument, for entry: OutboxEntry, now: Date) throws {
     guard document.kind == .remoteReceipt, document.macID == entry.request.destinationMacID else { throw OutboxError.invalidReceipt }
     try adopt(SignedPayload.decode(document.payload), for: entry, expiresAt: document.expiresAt, now: now)
-    return true
   }
 
   /// A receipt the Mac sent over the link after its first answer, such as a request completing. A request busy with iCloud

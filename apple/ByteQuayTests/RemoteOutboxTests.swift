@@ -480,6 +480,22 @@ struct RemoteOutboxTests {
     #expect(await f.cloud.reads == reads)
   }
 
+  @Test func refreshReadsEveryOpenReceiptInOneRequest() async throws {
+    let f = try OutboxFixture()
+    defer { f.clean() }
+    let outbox = f.outbox()
+    for text in ["First question", "Second question", "Third question"] {
+      let id = try outbox.enqueue(.assistantMessage(conversationID: "conversation", text: text), grant: f.grant, phone: f.phone, now: f.now)
+      await outbox.deliver(id, via: f.cloud, grant: f.grant, now: f.now)
+      try await f.publish(#require(outbox.visibleEntries.first { $0.id == id }), status: .completed, revision: 2)
+    }
+    let reads = await f.cloud.reads
+    await outbox.refresh(via: f.cloud, now: f.now)
+    #expect(await f.cloud.batches == 1)
+    #expect(await f.cloud.reads == reads)
+    #expect(outbox.visibleEntries.count == 3 && outbox.visibleEntries.allSatisfy { $0.receipt?.status == .completed })
+  }
+
   @Test func unsignedAndExpiredUnsentRequestsNeverReachCloud() async throws {
     let f = try OutboxFixture()
     defer { f.clean() }
@@ -580,6 +596,13 @@ private actor OutboxCloud: CompanionCloud {
   func document(for key: String, accountScope _: String) -> CloudDocument? {
     reads += 1
     return documents[key]
+  }
+
+  private(set) var batches = 0
+
+  func documents(for keys: [String], accountScope _: String) -> [String: CloudDocument] {
+    batches += 1
+    return documents.filter { keys.contains($0.key) }
   }
 
   func publish(_ document: CloudDocument) {
