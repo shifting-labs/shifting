@@ -155,6 +155,8 @@ process.stderr.on('error', ignoreOutputError);
 
 app.setName('ByteQuay');
 app.commandLine.appendSwitch('js-flags', '--max-old-space-size=1024');
+// Chromium sizes each session's HTTP cache from free disk space, and the GitHub browser's grew past a gigabyte; this caps every session.
+app.commandLine.appendSwitch('disk-cache-size', String(512 * 1024 * 1024));
 
 let mainWindow: BrowserWindow | null = null;
 let prNotificationState: PrNotificationState | null = null;
