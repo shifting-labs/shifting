@@ -834,7 +834,6 @@ public class AgentReviewService
         });
     }
 
-    /** Idempotent progression of the current run from durable task facts: acceptance, completion repair, and pause. */
     /** Lets the checker take up candidates that the running investigation recorded or its second reader listed. */
     public void checkCandidates(String reviewId)
     {
@@ -842,6 +841,7 @@ public class AgentReviewService
                 .ifPresent(run -> checker.nudge(review, run, tasks.get(TaskId.valueOf(review.taskId())))));
     }
 
+    /** Idempotent progression of the current run from durable task facts: acceptance, completion repair, and pause. */
     public void reconcile(String reviewId)
     {
         withLock(locks.lock(reviewId), () -> {
@@ -1340,12 +1340,6 @@ public class AgentReviewService
                 + "the reviewed head `" + abbreviate(reviewed.headSha()) + "`, so that review was carried to this head without another pass."), now), findings);
     }
 
-    /**
-     * Fast-forwards the generated branch to a descendant head. When the pull request history was
-     * rewritten, a user action realigns the worktree from the last reviewed head. Experiments are
-     * temporarily stashed and restored at the new head; unrelated local commits are refused.
-     * Ignored build output survives both moves, and a head that tracks one of its paths is refused.
-     */
     /** Starts a commits review when commits are chosen, else a full or incremental one. */
     private void startRun(AgentReview review, Snapshot snapshot, WorkspaceRepositoryContext workspace, int ordinal, Optional<ReviewRun> previous, List<ReviewFinding> findings,
             List<ReviewCommit> selected, Optional<String> focus)

@@ -307,6 +307,12 @@ final class ReviewWorktreeSync
 
     private record SyncFailure(String head, String reason) {}
 
+    /**
+     * Fast-forwards the generated branch to a descendant head. When the pull request history was
+     * rewritten, a user action realigns the worktree from the last reviewed head. Experiments are
+     * temporarily stashed and restored at the new head; unrelated local commits are refused.
+     * Ignored build output survives both moves, and a head that tracks one of its paths is refused.
+     */
     void moveWorktree(AgentTask task, Optional<String> reviewedHead, String headSha, WorkspaceRepositoryContext workspace)
     {
         if (!task.ownsWorktree()) {
