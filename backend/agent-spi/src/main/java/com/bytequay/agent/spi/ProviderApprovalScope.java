@@ -46,24 +46,17 @@ public record ProviderApprovalScope(Operation operation, List<String> hosts, Opt
 
     public enum Operation
     {
-        NETWORK_ACCESS("network-access"),
-        GITHUB_READ("github-read");
-
-        private final String key;
-
-        Operation(String key)
-        {
-            this.key = key;
-        }
+        NETWORK_ACCESS,
+        GITHUB_READ;
 
         public String key()
         {
-            return key;
+            return name().toLowerCase(Locale.ROOT).replace('_', '-');
         }
 
         public static Optional<Operation> fromKey(String key)
         {
-            return Arrays.stream(values()).filter(operation -> operation.key.equals(key)).findFirst();
+            return Arrays.stream(values()).filter(operation -> operation.key().equals(key)).findFirst();
         }
     }
 }

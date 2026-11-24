@@ -17,6 +17,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 import static com.bytequay.core.domain.Checks.checkText;
@@ -78,22 +79,20 @@ public record RuleDefinition(
     /** An event ByteQuay matches in code, with the jobs and the agreeing actions that fit it. */
     public enum Event
     {
-        REVIEW_REQUESTED("review-requested", true, ImmutableSet.of(Action.REVIEW, Action.TASK), ImmutableSet.of(Agreement.REVIEWED)),
-        PULL_REQUEST_UPDATED("pull-request-updated", true, ImmutableSet.of(Action.REVIEW, Action.TASK), ImmutableSet.of(Agreement.REVIEWED)),
-        ISSUE_ASSIGNED("issue-assigned", false, ImmutableSet.of(Action.TASK), ImmutableSet.of(Agreement.STARTED_TASK)),
-        PULL_REQUEST_BEHIND("pull-request-behind", true, ImmutableSet.of(Action.REBASE, Action.TASK), ImmutableSet.of(Agreement.UPDATED_BRANCH)),
-        PULL_REQUEST_MERGED("pull-request-merged", true, ImmutableSet.of(Action.BACKPORT, Action.TASK), ImmutableSet.of(Agreement.OPENED_BACKPORT)),
-        PULL_REQUEST_READY("pull-request-ready", true, ImmutableSet.of(Action.MERGE), ImmutableSet.of(Agreement.MERGED)),
-        PERMISSION_REQUESTED("permission-requested", false, ImmutableSet.of(Action.ALLOW), ImmutableSet.of(Agreement.ALLOWED));
+        REVIEW_REQUESTED(true, ImmutableSet.of(Action.REVIEW, Action.TASK), ImmutableSet.of(Agreement.REVIEWED)),
+        PULL_REQUEST_UPDATED(true, ImmutableSet.of(Action.REVIEW, Action.TASK), ImmutableSet.of(Agreement.REVIEWED)),
+        ISSUE_ASSIGNED(false, ImmutableSet.of(Action.TASK), ImmutableSet.of(Agreement.STARTED_TASK)),
+        PULL_REQUEST_BEHIND(true, ImmutableSet.of(Action.REBASE, Action.TASK), ImmutableSet.of(Agreement.UPDATED_BRANCH)),
+        PULL_REQUEST_MERGED(true, ImmutableSet.of(Action.BACKPORT, Action.TASK), ImmutableSet.of(Agreement.OPENED_BACKPORT)),
+        PULL_REQUEST_READY(true, ImmutableSet.of(Action.MERGE), ImmutableSet.of(Agreement.MERGED)),
+        PERMISSION_REQUESTED(false, ImmutableSet.of(Action.ALLOW), ImmutableSet.of(Agreement.ALLOWED));
 
-        private final String key;
         private final boolean pullRequest;
         private final Set<Action> actions;
         private final Set<Agreement> agreements;
 
-        Event(String key, boolean pullRequest, Set<Action> actions, Set<Agreement> agreements)
+        Event(boolean pullRequest, Set<Action> actions, Set<Agreement> agreements)
         {
-            this.key = key;
             this.pullRequest = pullRequest;
             this.actions = actions;
             this.agreements = agreements;
@@ -101,7 +100,7 @@ public record RuleDefinition(
 
         public String key()
         {
-            return key;
+            return name().toLowerCase(Locale.ROOT).replace('_', '-');
         }
 
         /** Whether the event is about a pull request, so that its changed files can be matched against {@code paths}. */
@@ -124,46 +123,32 @@ public record RuleDefinition(
     /** The job a rule does, each through a flow ByteQuay already has. */
     public enum Action
     {
-        REVIEW("review"),
-        TASK("task"),
-        REBASE("rebase"),
-        BACKPORT("backport"),
-        MERGE("merge"),
-        ALLOW("allow");
-
-        private final String key;
-
-        Action(String key)
-        {
-            this.key = key;
-        }
+        REVIEW,
+        TASK,
+        REBASE,
+        BACKPORT,
+        MERGE,
+        ALLOW;
 
         public String key()
         {
-            return key;
+            return name().toLowerCase(Locale.ROOT).replace('_', '-');
         }
     }
 
     /** The user's own action that shows a run agreed with them. */
     public enum Agreement
     {
-        REVIEWED("reviewed"),
-        STARTED_TASK("started-task"),
-        UPDATED_BRANCH("updated-branch"),
-        OPENED_BACKPORT("opened-backport"),
-        MERGED("merged"),
-        ALLOWED("allowed");
-
-        private final String key;
-
-        Agreement(String key)
-        {
-            this.key = key;
-        }
+        REVIEWED,
+        STARTED_TASK,
+        UPDATED_BRANCH,
+        OPENED_BACKPORT,
+        MERGED,
+        ALLOWED;
 
         public String key()
         {
-            return key;
+            return name().toLowerCase(Locale.ROOT).replace('_', '-');
         }
     }
 }

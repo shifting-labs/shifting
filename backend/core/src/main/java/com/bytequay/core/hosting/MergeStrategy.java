@@ -19,23 +19,16 @@ import java.util.stream.Stream;
 /** How a request is merged; {@link #DEFAULT} leaves the choice to the provider integration. */
 public enum MergeStrategy
 {
-    DEFAULT("default"),
-    WHEN_READY("when-ready"),
-    QUEUE("queue"),
-    MERGE("merge"),
-    SQUASH("squash"),
-    REBASE("rebase");
+    DEFAULT,
+    WHEN_READY,
+    QUEUE,
+    MERGE,
+    SQUASH,
+    REBASE;
 
-    private final String value;
-
-    MergeStrategy(String value)
-    {
-        this.value = value;
-    }
-
-    /** An absent strategy is the default one. */
+    /** A strategy by its kebab-case name, such as when-ready; an absent strategy is the default one. */
     public static Optional<MergeStrategy> parse(String value)
     {
-        return value == null ? Optional.of(DEFAULT) : Stream.of(values()).filter(strategy -> strategy.value.equalsIgnoreCase(value.trim())).findFirst();
+        return value == null ? Optional.of(DEFAULT) : Stream.of(values()).filter(strategy -> strategy.name().replace('_', '-').equalsIgnoreCase(value.trim())).findFirst();
     }
 }
