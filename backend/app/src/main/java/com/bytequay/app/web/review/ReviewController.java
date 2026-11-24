@@ -18,9 +18,7 @@ import com.bytequay.agent.core.AgentEventService;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnService;
-import com.bytequay.agent.core.ApprovalId;
 import com.bytequay.agent.core.QueuedInputId;
-import com.bytequay.agent.core.ResolveApprovalCommand;
 import com.bytequay.agent.core.SendTiming;
 import com.bytequay.agent.core.SteerAgentTurnCommand;
 import com.bytequay.agent.core.TurnId;
@@ -44,7 +42,6 @@ import com.bytequay.core.review.ReviewFinding;
 import com.bytequay.core.review.ReviewInvalidRequestException;
 import com.bytequay.core.review.ReviewNotFoundException;
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.ImmutableMap;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -392,11 +389,7 @@ public class ReviewController
         if (approvals.listPending(turnId).stream().noneMatch(pending -> pending.id().toString().equals(approvalId))) {
             throw new ReviewNotFoundException("Approval not found for this review: " + approvalId);
         }
-        return AgentHttpModels.approval(approvals.resolve(new ResolveApprovalCommand(
-                ApprovalId.valueOf(approvalId),
-                request.decision(),
-                Boolean.TRUE.equals(request.forTask()),
-                request.answers() == null ? ImmutableMap.of() : ImmutableMap.copyOf(request.answers()))));
+        return AgentHttpModels.approval(approvals.resolve(request.command(approvalId)));
     }
 
     // ---- the user's local pending review ----

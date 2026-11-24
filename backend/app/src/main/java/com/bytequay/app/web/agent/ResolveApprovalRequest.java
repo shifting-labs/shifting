@@ -14,11 +14,24 @@
 package com.bytequay.app.web.agent;
 
 import com.bytequay.agent.core.ApprovalDecision;
+import com.bytequay.agent.core.ApprovalId;
+import com.bytequay.agent.core.ResolveApprovalCommand;
+import com.google.common.collect.ImmutableMap;
 
 import java.util.Map;
+
+import static com.google.common.base.Preconditions.checkArgument;
 
 public record ResolveApprovalRequest(
         ApprovalDecision.Decision decision,
         Boolean forTask,
         /** What the user answered a question tool with, keyed by question. */
-        Map<String, String> answers) {}
+        Map<String, String> answers)
+{
+    public ResolveApprovalCommand command(String approvalId)
+    {
+        checkArgument(decision != null, "decision is null");
+        Map<String, String> answered = answers == null ? ImmutableMap.of() : ImmutableMap.copyOf(answers);
+        return new ResolveApprovalCommand(ApprovalId.valueOf(approvalId), decision, Boolean.TRUE.equals(forTask), answered);
+    }
+}

@@ -28,7 +28,6 @@ import com.bytequay.agent.core.AgentTaskNotFoundException;
 import com.bytequay.agent.core.AgentTaskService;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnService;
-import com.bytequay.agent.core.ApprovalId;
 import com.bytequay.agent.core.ArchiveAgentTaskCommand;
 import com.bytequay.agent.core.CompleteAgentTaskCommand;
 import com.bytequay.agent.core.DevelopmentAutomation;
@@ -36,7 +35,6 @@ import com.bytequay.agent.core.QueueAgentInputCommand;
 import com.bytequay.agent.core.QueuedAgentInput;
 import com.bytequay.agent.core.QueuedInputId;
 import com.bytequay.agent.core.RenameAgentTaskCommand;
-import com.bytequay.agent.core.ResolveApprovalCommand;
 import com.bytequay.agent.core.StartAgentTurnCommand;
 import com.bytequay.agent.core.SteerAgentTurnCommand;
 import com.bytequay.agent.core.StoreAgentAttachmentCommand;
@@ -80,7 +78,6 @@ import com.bytequay.core.domain.RepoRef;
 import com.bytequay.core.store.PullRequestTaskStore;
 import com.bytequay.core.store.TaskListDetailsStore;
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Lists;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -787,12 +784,7 @@ public class AgentController
     @PostMapping("/approvals/{approvalId}")
     public AgentHttpModels.ApprovalResponse resolveApproval(@PathVariable String approvalId, @RequestBody ResolveApprovalRequest request)
     {
-        checkArgument(request.decision() != null, "decision is null");
-        return AgentHttpModels.approval(approvalService.resolve(new ResolveApprovalCommand(
-                ApprovalId.valueOf(approvalId),
-                request.decision(),
-                Boolean.TRUE.equals(request.forTask()),
-                request.answers() == null ? ImmutableMap.of() : ImmutableMap.copyOf(request.answers()))));
+        return AgentHttpModels.approval(approvalService.resolve(request.command(approvalId)));
     }
 
     @PostMapping("/tasks/{taskId}/complete")
