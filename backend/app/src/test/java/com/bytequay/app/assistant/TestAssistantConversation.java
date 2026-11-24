@@ -168,7 +168,7 @@ class TestAssistantConversation
         });
         when(reader.running()).thenReturn(new AssistantReader.Page(new AssistantReader.Entries("running", ImmutableList.of()),
                 ImmutableMap.of("task:t1", Optional.of(TASK), "ws:ws1", Optional.empty())));
-        when(reader.cards(anyList())).thenAnswer(call -> call.<List<String>>getArgument(0).stream().map(ref -> ref + ": Retry Iceberg commit · Allow Claude Bash")
+        when(reader.cards(anyList())).thenAnswer(call -> call.<List<String>>getArgument(0).stream().map(ref -> ref + ": Retry Warehouse commit · Allow Claude Bash")
                 .collect(toImmutableList()));
         when(actions.tool(any(), any(), any())).thenReturn(ReviewTool.of("assistant_act", "Act", ImmutableMap.of("type", "object"), arguments -> "{}"));
         when(show.tool(any(), any(), any())).thenReturn(ReviewTool.of("assistant_show", "Show", ImmutableMap.of("type", "object"), arguments -> "{}"));
@@ -281,7 +281,7 @@ class TestAssistantConversation
                 .contains("Recent work (14 days): Largest areas: Storage plugins 42% rising.", "On screen: pr:owner/repository#31402",
                         "The user's standing instructions, their Global skills in Settings; follow them unless their message says otherwise:\n"
                                 + "## Branches\nRebase onto main; never merge main into a branch.\n",
-                        "- approval:a1: Retry Iceberg commit · Allow Claude Bash", "The user's message:\nwhat's waiting on me?")
+                        "- approval:a1: Retry Warehouse commit · Allow Claude Bash", "The user's message:\nwhat's waiting on me?")
                 .doesNotContain("Earlier in this conversation");
         assertThat(prompts.get(1)).contains("Cards on screen: none").doesNotContain("Earlier in this conversation");
         assertThat(store.conversations.get(C1).served()).containsOnlyKeys("task:t1", "ws:ws1");
@@ -304,12 +304,12 @@ class TestAssistantConversation
     void aCardsReceiptWithNoConversationOnScreenBeginsOne()
     {
         ApprovalId approval = ApprovalId.random();
-        when(actions.buttonReceipt(approval, C2)).thenReturn(AssistantItem.receipt(C2, now.get(), "Allowed once · Retry Iceberg commit",
+        when(actions.buttonReceipt(approval, C2)).thenReturn(AssistantItem.receipt(C2, now.get(), "Allowed once · Retry Warehouse commit",
                 AssistantReceipt.done(AssistantReceipt.Operation.ANSWER_APPROVAL, Optional.of(TASK))));
 
         assistant.answered(C2, approval.toString());
 
-        assertThat(assistant.conversations()).containsExactly(new AssistantSummary(C2, "Allowed once · Retry Iceberg commit", now.get(), false));
+        assertThat(assistant.conversations()).containsExactly(new AssistantSummary(C2, "Allowed once · Retry Warehouse commit", now.get(), false));
         assertThat(assistant.conversation(C2).items()).extracting(AssistantItem::kind).containsExactly(RECEIPT);
         assertThat(agent.opened()).isEmpty();
     }
@@ -353,7 +353,7 @@ class TestAssistantConversation
         waitForReply();
         assertThat(prompts).hasSize(3);
         assertThat(prompts.get(1)).endsWith("The user's message:\nsecond");
-        assertThat(prompts.get(2)).contains("On screen: task:t1", "- approval:a1: Retry Iceberg commit · Allow Claude Bash").endsWith("The user's message:\nthird");
+        assertThat(prompts.get(2)).contains("On screen: task:t1", "- approval:a1: Retry Warehouse commit · Allow Claude Bash").endsWith("The user's message:\nthird");
         assertThat(store.items(C1)).extracting(AssistantItem::text).containsExactly("first", "third", "Nothing waits on you.", "Answer task:t1 first.");
         assertThat(store.items(C2)).extracting(AssistantItem::kind).containsExactly(USER, REPLY);
         assertThat(assistant.conversation(C1).waiting()).isEmpty();
@@ -510,7 +510,7 @@ class TestAssistantConversation
             AssistantItem message = call.getArgument(0);
             Consumer<AssistantItem> receipts = call.getArgument(2);
             return ReviewTool.of("assistant_act", "Act", ImmutableMap.of("type", "object"), arguments -> {
-                receipts.accept(AssistantItem.receipt(message.conversationId(), now.get(), "Allowed once · Retry Iceberg commit", allowed));
+                receipts.accept(AssistantItem.receipt(message.conversationId(), now.get(), "Allowed once · Retry Warehouse commit", allowed));
                 return "{\"outcome\":\"done\"}";
             });
         }).when(actions).tool(any(), any(), any());
@@ -535,7 +535,7 @@ class TestAssistantConversation
         verify(rows, never()).rows(any());
 
         AgendaTarget pull = AgendaTarget.pull(1, "owner/repository", 31402, Optional.of("ws1"));
-        AssistantRow row = new AssistantRow("pr:owner/repository#31402", AssistantRow.Kind.PULL, "Retry Iceberg commit on conflict", Optional.of("#31402"), Optional.of("open"),
+        AssistantRow row = new AssistantRow("pr:owner/repository#31402", AssistantRow.Kind.PULL, "Retry Warehouse commit on conflict", Optional.of("#31402"), Optional.of("open"),
                 Optional.of("failing"), Optional.empty(), Optional.of(0), false, false, false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), Optional.empty(), pull);
         AssistantList shown = new AssistantList(AssistantList.Style.CARDS, ImmutableList.of("pr:owner/repository#31402", "task:gone"));
@@ -559,10 +559,10 @@ class TestAssistantConversation
             throws Exception
     {
         AssistantDraft draft = new AssistantDraft("ws1", "owner/repository", "Track the snapshot work.", "w9");
-        AssistantItem drafted = AssistantItem.draft(C1, now.get(), "Iceberg snapshot metadata", draft);
+        AssistantItem drafted = AssistantItem.draft(C1, now.get(), "Warehouse snapshot metadata", draft);
         store.add(AssistantItem.user(C1, now.get(), "a new issue for the snapshot work, as an epic", ImmutableList.of(), Optional.empty(), "key-1"));
         store.add(drafted);
-        when(work.drafted(eq(draft), eq(C1), any())).thenReturn(AssistantItem.receipt(C1, now.get(), "Created “Iceberg snapshot ids” as an Epic",
+        when(work.drafted(eq(draft), eq(C1), any())).thenReturn(AssistantItem.receipt(C1, now.get(), "Created “Warehouse snapshot ids” as an Epic",
                 new AssistantReceipt(AssistantReceipt.Operation.CREATE_EPIC, AssistantReceipt.Outcome.DONE, Optional.of("owner/repository#123"),
                         Optional.of(AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "w9")), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty())));
 

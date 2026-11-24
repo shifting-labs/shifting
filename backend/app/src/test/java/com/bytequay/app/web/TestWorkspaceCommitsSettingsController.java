@@ -104,16 +104,16 @@ class TestWorkspaceCommitsSettingsController
         var workspaces = mock(WorkspaceRepositoryService.class);
         var relationships = mock(WorkspaceRelationships.class);
         when(relationships.list("repository")).thenReturn(ImmutableList.of(
-                new WorkspaceRelationships.Relationship("iceberg", WorkspaceRelationships.Kind.DEPENDENCY, "Version in pom.xml", false)));
+                new WorkspaceRelationships.Relationship("warehouse", WorkspaceRelationships.Kind.DEPENDENCY, "Version in pom.xml", false)));
         when(relationships.related("repository")).thenReturn(ImmutableList.of(
-                new WorkspaceRelationships.Related("iceberg", WorkspaceRelationships.Position.DEPENDENCY, "Version in pom.xml"),
+                new WorkspaceRelationships.Related("warehouse", WorkspaceRelationships.Position.DEPENDENCY, "Version in pom.xml"),
                 new WorkspaceRelationships.Related("oss", WorkspaceRelationships.Position.UPSTREAM, "")));
         when(relationships.line("repository")).thenReturn(ImmutableList.of(
                 new WorkspaceRelationships.LineNode("oss", Optional.empty()), new WorkspaceRelationships.LineNode("repository", Optional.of("oss"))));
         when(relationships.lineRemotes("repository")).thenReturn(ImmutableMap.of("oss", new RemoteSource("repository", "backport-1", "https://github.com/oss/oss.git",
                 Optional.of(1L), Optional.of(RepoRef.of("oss", "oss")))));
-        when(workspaces.requireLocalRepository("iceberg")).thenReturn(new WorkspaceRepositoryContext("iceberg", directory, 2,
-                RepoRef.of("apache", "iceberg"), OptionalLong.empty(), RepoRef.of("apache", "iceberg"), "origin", "origin", "main", ImmutableList.of()));
+        when(workspaces.requireLocalRepository("warehouse")).thenReturn(new WorkspaceRepositoryContext("warehouse", directory, 2,
+                RepoRef.of("upstream", "repository"), OptionalLong.empty(), RepoRef.of("upstream", "repository"), "origin", "origin", "main", ImmutableList.of()));
         when(workspaces.requireLocalRepository("oss")).thenReturn(new WorkspaceRepositoryContext("oss", directory, 1,
                 RepoRef.of("oss", "oss"), OptionalLong.empty(), RepoRef.of("oss", "oss"), "origin", "origin", "main", ImmutableList.of()));
         var controller = new WorkspaceController(workspaces, mock(WorkspaceDeletionService.class), mock(OldWorkspaceFolderService.class), mock(PullRequestService.class),
