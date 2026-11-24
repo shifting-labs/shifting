@@ -76,12 +76,12 @@ class TestWorkspaceRelationships
     void dependencyBlocksBothDirectionsAndKnownPushForksWhileOtherManualRoutesStayAllowed()
     {
         Workspace repository = add("repository", 1);
-        Workspace iceberg = add("iceberg", 2);
-        Workspace push = add("iceberg-push", 3);
-        workspaces.save(push.withRepositoryRouting(push.selectedRepository(), Optional.of(2L), Optional.of(iceberg.monitoredRepository()),
-                2, iceberg.monitoredRepository(), "main", push.originCloneUrl(), Optional.of("main"), Optional.of(iceberg.originCloneUrl()), Instant.EPOCH));
-        relationships.save("repository", new WorkspaceRelationships.Relationship("iceberg-push", DEPENDENCY, "Library", false));
-        assertThatThrownBy(() -> relationships.requireTransferAllowed(repository.monitoredRepository(), iceberg.monitoredRepository()))
+        Workspace library = add("library", 2);
+        Workspace push = add("library-push", 3);
+        workspaces.save(push.withRepositoryRouting(push.selectedRepository(), Optional.of(2L), Optional.of(library.monitoredRepository()),
+                2, library.monitoredRepository(), "main", push.originCloneUrl(), Optional.of("main"), Optional.of(library.originCloneUrl()), Instant.EPOCH));
+        relationships.save("repository", new WorkspaceRelationships.Relationship("library-push", DEPENDENCY, "Library", false));
+        assertThatThrownBy(() -> relationships.requireTransferAllowed(repository.monitoredRepository(), library.monitoredRepository()))
                 .hasMessageContaining("cannot cherry-pick");
         assertThatThrownBy(() -> relationships.requireTransferAllowed(push.selectedRepository(), repository.monitoredRepository()))
                 .hasMessageContaining("cannot cherry-pick");
@@ -89,7 +89,7 @@ class TestWorkspaceRelationships
                 .hasMessageContaining("no saved source repository");
         relationships.requireTransferAllowed(Optional.empty(), RepoRef.of("other", "project"));
         relationships.requireTransferAllowed(RepoRef.of("other", "project"), repository.monitoredRepository());
-        relationships.save("repository", new WorkspaceRelationships.Relationship("iceberg-push", FORK, "Fork", false));
+        relationships.save("repository", new WorkspaceRelationships.Relationship("library-push", FORK, "Fork", false));
         relationships.requireTransferAllowed(push.selectedRepository(), repository.monitoredRepository());
     }
 

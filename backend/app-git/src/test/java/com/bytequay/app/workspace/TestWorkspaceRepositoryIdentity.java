@@ -74,19 +74,19 @@ class TestWorkspaceRepositoryIdentity
     void reusesWatchedSelectedAndUpstreamIdentitiesAndPersistsThem()
     {
         Workspace selected = directWorkspace("selected", 101, RepoRef.of("owner", "repository"));
-        Workspace linked = linkedWorkspace("linked", 202, RepoRef.of("contributor", "iceberg"), 303, RepoRef.of("apache", "iceberg"));
+        Workspace linked = linkedWorkspace("linked", 202, RepoRef.of("contributor", "project"), 303, RepoRef.of("upstream", "project"));
         RemoteSource selectedRemote = new RemoteSource("target", "oss", "https://github.com/OWNER/repository.git");
-        RemoteSource upstreamRemote = new RemoteSource("target", "iceberg", "https://github.com/apache/iceberg");
+        RemoteSource upstreamRemote = new RemoteSource("target", "upstream", "https://github.com/upstream/project");
         when(workspaces.findAllRetained()).thenReturn(ImmutableList.of(selected, linked));
         when(remoteSources.findByWorkspace("target"))
                 .thenReturn(ImmutableList.of(selectedRemote, upstreamRemote));
 
         assertThat(service.requireLocalRepository("target").extraRemotes()).containsExactly(
                 selectedRemote.withRepositoryIdentity(101, RepoRef.of("owner", "repository")),
-                upstreamRemote.withRepositoryIdentity(303, RepoRef.of("apache", "iceberg")));
+                upstreamRemote.withRepositoryIdentity(303, RepoRef.of("upstream", "project")));
 
         verify(remoteSources).save(selectedRemote.withRepositoryIdentity(101, RepoRef.of("owner", "repository")));
-        verify(remoteSources).save(upstreamRemote.withRepositoryIdentity(303, RepoRef.of("apache", "iceberg")));
+        verify(remoteSources).save(upstreamRemote.withRepositoryIdentity(303, RepoRef.of("upstream", "project")));
     }
 
     @Test
