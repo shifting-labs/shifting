@@ -2074,7 +2074,7 @@ public final class DefaultAgentTurnService
     {
         runningTurn.completion().whenComplete((result, failure) -> {
             try {
-                finishTurn(turn, runningTurn, result, failure, true);
+                finishTurn(turn, runningTurn, Optional.ofNullable(result), Optional.ofNullable(failure), true);
             }
             catch (RuntimeException settleFailure) {
                 // Nothing reads the stage whenComplete returns. The handle stays registered, so any later read of the task
@@ -2092,7 +2092,8 @@ public final class DefaultAgentTurnService
         });
     }
 
-    private void finishTurn(AgentTurn observedTurn, RunningTurn runningTurn, AgentTurnResult providerResult, Throwable completionFailure, boolean liveCompletion)
+    private void finishTurn(AgentTurn observedTurn, RunningTurn runningTurn, Optional<AgentTurnResult> providerResult, Optional<Throwable> completionFailure,
+            boolean liveCompletion)
     {
         boolean notifyDevelopment = false;
         // The provider's response reader must not wait for the steer lock: its holder can be
@@ -2101,13 +2102,13 @@ public final class DefaultAgentTurnService
             synchronized (runtimeRegistry.taskLock(observedTurn.taskId())) {
                 AgentTurn turn = turnStore.require(observedTurn.id());
                 if (!turn.state().terminal()) {
-                    if (completionFailure == null) {
-                        AgentTurnResult result = requireNonNull(providerResult, "providerResult is null");
+                    if (completionFailure.isEmpty()) {
+                        AgentTurnResult result = providerResult.orElseThrow();
                         TurnState terminalState = terminalState(result.state());
                         persistTerminalTurn(turn, terminalState, result.terminalReason(), result.providerQuiescent(), result.failureKind(), false);
                     }
                     else {
-                        persistTerminalTurn(turn, TurnState.INTERRUPTED, Optional.of(failureMessage(completionFailure)), false);
+                        persistTerminalTurn(turn, TurnState.INTERRUPTED, Optional.of(failureMessage(completionFailure.orElseThrow())), false);
                     }
                 }
                 if (liveCompletion) {
@@ -2367,13 +2368,13 @@ public final class DefaultAgentTurnService
                 return;
             }
             if (completion.isCancelled()) {
-                finishTurn(turn, runningTurn, null, new IllegalStateException("Provider completion stage was cancelled"), false);
+                finishTurn(turn, runningTurn, Optional.empty(), Optional.of(new IllegalStateException("Provider completion stage was cancelled")), false);
             }
             else if (completion.isCompletedExceptionally()) {
-                finishTurn(turn, runningTurn, null, completion.exceptionNow(), false);
+                finishTurn(turn, runningTurn, Optional.empty(), Optional.of(completion.exceptionNow()), false);
             }
             else {
-                finishTurn(turn, runningTurn, completion.resultNow(), null, false);
+                finishTurn(turn, runningTurn, Optional.of(completion.resultNow()), Optional.empty(), false);
             }
         });
     }
