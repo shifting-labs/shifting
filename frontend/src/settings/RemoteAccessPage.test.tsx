@@ -18,9 +18,9 @@ import { RemoteAccessContents } from './RemoteAccessPage';
 
 const base: CompanionView = { enabled: false, availability: 'disabled', macName: null, invitation: null, pendingPhone: null,
   phones: [], localNetworkDenied: false, lastSyncedAt: null, contentBytes: null, message: null };
-function render(value: Partial<CompanionView>) {
-  return renderToStaticMarkup(<RemoteAccessContents value={{ ...base, ...value }} busy={false} name="Office Mac" setName={() => {}} copied={false} now={100}
-    act={() => {}} copy={() => {}} />);
+function render(value: Partial<CompanionView>, now = 100) {
+  return renderToStaticMarkup(<RemoteAccessContents value={{ ...base, ...value }} busy={false} name="Office Mac" setName={() => {}} copied={false} now={now}
+    act={() => {}} copy={() => {}} openLocalNetwork={() => {}} />);
 }
 
 it('keeps unavailable and unpaired builds honest', () => {
@@ -42,4 +42,24 @@ it('requires separate explicit approval and hides expired invitations and claims
   const html = render({ ...value, invitation: { ...value.invitation, expiresAt: 99 }, pendingPhone: { ...value.pendingPhone, expiresAt: 99 } });
   expect(html).not.toContain('123456');
   expect(html).not.toContain('Approve iPhone');
+});
+
+it('shows each phone on the Wi-Fi link or when it last reached this Mac, and the Mac\'s Local Network', () => {
+  const now = Date.UTC(2026, 10, 25, 12);
+  const phones: CompanionView['phones'] = [
+    { grantID: 'a', name: 'Work iPhone', pairedAt: Date.UTC(2026, 10, 2, 12), reachedAt: now, linked: true },
+    { grantID: 'b', name: 'Personal iPhone 16 Pro Max (kept in the car)', pairedAt: null, reachedAt: now - 3 * 60_000, linked: false },
+    { grantID: 'c', name: 'Spare iPhone', pairedAt: null, reachedAt: null, linked: false },
+  ];
+  const html = render({ enabled: true, phones }, now);
+  expect(html).toContain('Connected over Wi-Fi now');
+  expect(html).toContain('Paired Nov 2');
+  expect(html).toContain('Last reached 3 min ago · iCloud');
+  expect(html).toContain('iPhones on the same Wi-Fi connect directly; elsewhere they use iCloud');
+  expect(html).toContain('Off also stops the Wi-Fi link.');
+  expect(html).not.toContain('Open Privacy Settings');
+  const denied = render({ enabled: true, phones, localNetworkDenied: true }, now);
+  expect(denied).toContain('Local Network is off for ByteQuay, so iPhones reach this Mac only through iCloud');
+  expect(denied).toContain('Open Privacy Settings…');
+  expect(render({ enabled: false })).not.toContain('Wi-Fi link</div>');
 });

@@ -40,6 +40,8 @@ export interface CompanionBridge {
   createCompanionInvitation(): Promise<CompanionView>;
   approveCompanion(invitationID: string, claimID: string): Promise<CompanionView>;
   revokeCompanion(grantID: string): Promise<CompanionView>;
+  /** System Settings' Local Network page, where the Mac's Wi-Fi link is allowed. */
+  openLocalNetworkPrivacy(): Promise<void>;
   onCompanionChanged(listener: (value: CompanionView) => void): () => void;
 }
 

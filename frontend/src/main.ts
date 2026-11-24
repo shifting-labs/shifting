@@ -1241,6 +1241,7 @@ function registerIpc(): void {
   });
   ipcMain.handle('voice:download-translation', () => dictation.downloadTranslation());
   ipcMain.handle('voice:privacy', () => shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone'));
+  ipcMain.handle('companion:local-network', () => shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork'));
   const dictationId = (id: unknown): string => {
     if (typeof id !== 'string' || id === '') throw new Error('Malformed dictation');
     return id;

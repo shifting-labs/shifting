@@ -39,6 +39,7 @@ export async function run(): Promise<{ name: string }[]> {
       return publish({ phones: [{ grantID: 'grant', name: 'My iPhone', pairedAt: Date.now(), reachedAt: null, linked: false }], pendingPhone: null, invitation: null });
     },
     revokeCompanion: async () => publish({ phones: [] }),
+    openLocalNetworkPrivacy: async () => {},
     onCompanionChanged: callback => { receive = callback; return () => { receive = undefined; }; },
   };
   window.bridge = bridge as Bridge;

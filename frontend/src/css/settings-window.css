@@ -322,6 +322,39 @@
 .setw-dot.is-warn { background: light-dark(#bf8700, #785b20); }
 .setw-dot.is-bad { background: light-dark(#cf222e, #b63d49); }
 
+/* iPhone access: how the Mac's Wi-Fi link stands, and each phone's route as a pill. */
+.setw-link-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.setw-link-note.is-warn { color: light-dark(#9a6700, #d4a72c); }
+
+.setw-route-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.setw-route {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  color: light-dark(#57606a, #a9b2bf);
+  background: light-dark(#eff1f3, #30353e);
+}
+
+.setw-route.is-link {
+  color: light-dark(#1a7f37, #7dce96);
+  background: light-dark(#dafbe1, #233b2c);
+}
+
 .setw-status {
   display: flex;
   align-items: center;
