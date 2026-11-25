@@ -391,6 +391,9 @@ final class RemoteOutbox {
 
   static let hardLifetime: TimeInterval = 90 * 86400
 
+  /// How long after its request expired a receipt can still arrive.
+  static let receiptWait: TimeInterval = 3 * 86400
+
   /// This local note never settles the receipt, releases protection, or changes delivery eligibility.
   func markReviewed(_ observed: OutboxEntry, now: Date = .now) throws {
     guard let entry = entries.first(where: { $0.id == observed.id }), entry.request.accountScope == activeScope, !busy.contains(entry.id),
@@ -489,22 +492,20 @@ final class RemoteOutbox {
     } catch { throw OutboxError.storageUnavailable }
   }
 
-  /// A settled entry leaves 30 days after it settles; one with no receipt leaves 30 days after its request expired,
-  /// since the Mac never starts an expired request and publishes any earlier outcome well within that time. Even one whose
-  /// outcome stays protected leaves after `hardLifetime`, about when the Mac drops it.
+  /// A settled entry leaves 30 days after it settles. One with no receipt leaves `receiptWait` after its request expired, when no
+  /// receipt can still come: the Mac never starts an expired request, and iCloud keeps a receipt 3 days. Until then it shows as
+  /// its outcome unknown. Even one whose outcome stays protected leaves after `hardLifetime`, about when the Mac drops it.
   private static func current(_ entries: [OutboxEntry], now: Date) -> [OutboxEntry] {
     entries.filter { entry in
       guard now.timeIntervalSince(entry.request.createdAt) < hardLifetime else { return false }
       if let withdrawnAt = entry.withdrawnAt, entry.receipt == nil {
         return now.timeIntervalSince(withdrawnAt) < withdrawnFor
       }
-      let settledAt: TimeInterval = if let receipt = entry.receipt {
-        receipt.status.isTerminal && !receipt.protectedOutcome
-          ? max(entry.request.expiresAt.timeIntervalSince1970, Double(receipt.updatedAt) / 1000) : .infinity
-      } else {
-        entry.request.expiresAt.timeIntervalSince1970
+      guard let receipt = entry.receipt else {
+        return entry.request.expiresAt.timeIntervalSince1970 + receiptWait > now.timeIntervalSince1970
       }
-      return settledAt + 30 * 86400 > now.timeIntervalSince1970
+      guard receipt.status.isTerminal, !receipt.protectedOutcome else { return true }
+      return max(entry.request.expiresAt.timeIntervalSince1970, Double(receipt.updatedAt) / 1000) + 30 * 86400 > now.timeIntervalSince1970
     }
   }
 

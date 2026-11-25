@@ -464,7 +464,7 @@ struct RemoteOutboxTests {
     #expect(try Data(contentsOf: f.file) == before)
   }
 
-  @Test func requestsWithoutAReceiptLeaveThirtyDaysAfterExpiry() async throws {
+  @Test func requestsWithoutAReceiptLeaveOnceNoReceiptCanStillCome() async throws {
     let f = try OutboxFixture()
     defer { f.clean() }
     let outbox = f.outbox()
@@ -472,9 +472,12 @@ struct RemoteOutboxTests {
     let start = try outbox.enqueue(.startTask(workspaceID: "workspace", prompt: "Inspect tests"), grant: f.grant, phone: f.phone, now: f.now)
     await outbox.deliver(stop, via: f.cloud, grant: f.grant, now: f.now)
     await outbox.deliver(start, via: f.cloud, grant: f.grant, now: f.now)
-    await outbox.refresh(via: f.cloud, now: f.now.addingTimeInterval(30 * 86400 + 301))
+    #expect(outbox.visibleEntries.first { $0.id == stop }?.state(now: f.now.addingTimeInterval(301)) == .outcomeUnknown)
+    await outbox.refresh(via: f.cloud, now: f.now.addingTimeInterval(RemoteOutbox.receiptWait + 301))
     #expect(outbox.visibleEntries.map(\.id) == [start])
     #expect(f.outbox().visibleEntries.map(\.id) == [start])
+    await outbox.refresh(via: f.cloud, now: f.now.addingTimeInterval(86400 + RemoteOutbox.receiptWait + 1))
+    #expect(outbox.visibleEntries.isEmpty)
   }
 
   /// One entry an older app saved in a format this one no longer reads, such as a Home answer with a field since removed, must
