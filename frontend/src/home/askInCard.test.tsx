@@ -14,7 +14,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { AssistantItemDto } from '../types';
-import { ASSISTANT, AskContext, CardComposer, CardThread, PICK_QUESTIONS, askAfter, threadMessages, type Ask, type ThreadMessage } from './askInCard';
+import { ASSISTANT, AskContext, CardComposer, CardThread, PICK_QUESTIONS, askAfter, pickQuestions, threadMessages, type Ask, type ThreadMessage } from './askInCard';
 
 describe('Where the composer goes', () => {
   it('moves into the card asked about and back on Esc, Leave or the dashed bar', () => {
@@ -64,6 +64,12 @@ describe('A card’s thread', () => {
     expect(html).toContain('<strong>four</strong>');
     expect(html).toContain('Assistant is replying…');
     expect(html).not.toContain('2 messages');
+  });
+
+  it('offers a pick’s questions only before the first question', () => {
+    expect(pickQuestions({ messages: [], running: false })).toBe(PICK_QUESTIONS);
+    expect(pickQuestions({ messages: [], running: true })).toEqual([]);
+    expect(pickQuestions({ messages, running: false })).toEqual([]);
   });
 
   it('draws nothing before the first question', () => {

@@ -28,7 +28,7 @@ import type { AgendaCalendarDto, AgendaItemDto, AgendaTargetDto, HoldUntil, Home
 import { pollVisible } from '../ide/pollVisible';
 import { useNow } from '../useNow';
 import type { WorkItem } from './work';
-import { ASSISTANT, AskPill, CardComposer, CardThread, PICK_QUESTIONS, useAsk, useCardThread } from './askInCard';
+import { ASSISTANT, AskPill, CardComposer, CardThread, pickQuestions, useAsk, useCardThread } from './askInCard';
 import { BACK_MS, HoldContext, LINGER_MS, holdState, shownHold, undoSeconds, useHolds, type Held, type HoldScope, type HoldSubject, type HoldWords, type Holding } from './hold';
 import { REASONS } from './PickParts';
 import PicksSheet from './PicksSheet';
@@ -676,7 +676,7 @@ function PickHead({ item, today, now, hold, holding }: {
         {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
         <CardThread messages={thread.messages} active={active} running={thread.running} answerer={ASSISTANT} />
       </div>
-      {active ? <CardComposer id={askId} answerer={ASSISTANT} about={pickShort(item, key)} placeholder="Ask about this pick…" quick={PICK_QUESTIONS}
+      {active ? <CardComposer id={askId} answerer={ASSISTANT} about={pickShort(item, key)} placeholder="Ask about this pick…" quick={pickQuestions(thread)}
         error={thread.error} busy={thread.running} onSend={text => thread.send(text, [], item.ref)} /> : holding !== undefined ? <HoldStatus {...holding} /> : <div className="upfront-pick__foot">
         <AskPill id={askId} placeholder="Ask about this pick…" tip="Ask the Assistant about this pick. The composer moves here." />
         <button type="button" className="upfront-button" title="Set aside until tomorrow" onClick={() => held(PICK_WORDS.tomorrow, async () => today.mark(item.ref, 'TOMORROW'))}>
@@ -834,7 +834,7 @@ function QueueItemCard({ card, today, now, hold, holding }: {
         {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
         <CardThread messages={thread.messages} active={active} running={thread.running} answerer={ASSISTANT} />
       </div>
-      {active ? <CardComposer id={card.key} answerer={ASSISTANT} about={pickShort(item, key)} placeholder="Ask about this…" quick={PICK_QUESTIONS}
+      {active ? <CardComposer id={card.key} answerer={ASSISTANT} about={pickShort(item, key)} placeholder="Ask about this…" quick={pickQuestions(thread)}
         error={thread.error} busy={thread.running} onSend={text => thread.send(text, [], item.ref)} /> : holding !== undefined ? <HoldStatus {...holding} /> : <div className="upfront-pick__foot">
         <AskPill id={card.key} placeholder="Ask about this…" tip="Ask the Assistant about this. The composer moves here." />
         <button type="button" className="upfront-button" aria-haspopup="menu" title="Hold it until later; it comes back with its wait"

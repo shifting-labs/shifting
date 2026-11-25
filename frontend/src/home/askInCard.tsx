@@ -66,6 +66,10 @@ export const PICK_QUESTIONS = ['What’s this item?', 'Why does it need me?', 'W
 
 export type ThreadMessage = { id: string; mine: boolean; text: string; at: string; failed: boolean };
 
+/** A pick's questions until its thread has its first question. */
+export const pickQuestions = (thread: { messages: ThreadMessage[]; running: boolean }): string[] =>
+  thread.messages.length === 0 && !thread.running ? PICK_QUESTIONS : [];
+
 /** The messages a card's thread shows: the user's words and the answers, in order. */
 export function threadMessages(items: AssistantItemDto[]): ThreadMessage[] {
   return items.filter(item => item.kind === 'USER' || item.kind === 'REPLY' || item.kind === 'FAILURE')
@@ -198,7 +202,7 @@ export function CardComposer({ id, answerer, about, placeholder, quick = [], err
           <CornerRightDown size={13} aria-hidden="true" />Leave<kbd>Esc</kbd>
         </button>
       </div>
-      {quick.length > 0 && (
+      {quick.length > 0 && draft === '' && (
         <div className="card-composer__quick">
           {quick.map(question => <button key={question} type="button" disabled={busy} onMouseDown={event => event.preventDefault()} onClick={() => send(question)}>{question}</button>)}
         </div>
