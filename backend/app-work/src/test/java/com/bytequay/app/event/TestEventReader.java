@@ -16,6 +16,7 @@ package com.bytequay.app.event;
 import com.bytequay.app.agenda.PickSettingsService;
 import com.bytequay.app.agent.IssueDevelopmentService;
 import com.bytequay.app.agent.runtime.LaneAgents;
+import com.bytequay.app.assistant.AssistantSettings;
 import com.bytequay.app.service.ai.TextOnlyHelper;
 import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.pr.PullRequestService;
@@ -90,7 +91,8 @@ class TestEventReader
     private final IssueDevelopmentService issues = mock(IssueDevelopmentService.class);
     private final AgendaStore agendas = mock(AgendaStore.class);
     private final EventReader reader = spy(new EventReader(rows, pullRequests, details, workspaces, hosting, issues, reads, agendas,
-            new PickSettingsService(settings, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC)), settings, credentials, mock(ModelSettingsService.class),
+            new PickSettingsService(settings, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC)), new AssistantSettings(settings, new ObjectMapper()), credentials,
+            mock(ModelSettingsService.class),
             mock(LaneAgents.class), mock(TextOnlyHelper.class), new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC)));
 
     @Test
@@ -163,7 +165,6 @@ class TestEventReader
                 Workspace.Topology.DIRECT, "main", "https://github.com/owner/repo.git", Optional.empty(), Optional.empty(), "/tmp/ws1", Optional.empty(), Optional.empty(), 0,
                 NOW, NOW, HostingServer.GITHUB_COM);
         when(credentials.cachedLogin()).thenReturn(Optional.of("me"));
-        when(settings.get(EventReader.OFF)).thenReturn(Optional.empty());
         when(workspaces.findAll()).thenReturn(ImmutableList.of(workspace));
         when(hosting.viewerLogin("ws1")).thenReturn(Optional.of("me"));
         when(issues.attention("ws1")).thenReturn(new RepositoryIssuePage(1L, workspace.monitoredRepository(),
@@ -296,9 +297,10 @@ class TestEventReader
         when(details.find(1)).thenReturn(Optional.of(asked));
         doReturn("{\"needsYou\": true, \"happening\": \"riley asks you to look at the change.\", \"why\": \"You are asked directly.\"}").when(reader).ask(anyString());
 
-        when(settings.get(EventReader.OFF)).thenReturn(Optional.of("true"));
+        // Read what people ask, turned off in Settings → Rules.
+        when(settings.get("assistant.permissions")).thenReturn(Optional.of("{\"readAsks\":false}"));
         reader.readNew();
-        when(settings.get(EventReader.OFF)).thenReturn(Optional.empty());
+        when(settings.get("assistant.permissions")).thenReturn(Optional.empty());
         when(reads.countAfter(any())).thenReturn((long) EventReader.READS_PER_DAY);
         reader.readNew();
         verify(reads, never()).save(any());
@@ -312,7 +314,6 @@ class TestEventReader
     private void watch(PullRequest... open)
     {
         when(credentials.cachedLogin()).thenReturn(Optional.of("me"));
-        when(settings.get(EventReader.OFF)).thenReturn(Optional.empty());
         ImmutableSet<Long> ids = ImmutableList.copyOf(open).stream().map(PullRequest::id).collect(ImmutableSet.toImmutableSet());
         when(rows.findAttentionCandidates()).thenReturn(ImmutableList.copyOf(open));
         when(pullRequests.findMentioned(any())).thenReturn(ids);

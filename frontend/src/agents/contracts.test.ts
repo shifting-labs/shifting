@@ -90,8 +90,9 @@ describe('rule authorization bridge contract', () => {
 
   it('retains the displayed revision and exact permission scope', () => {
     const rule = { id: 'build', version: 2, text: 'rule', mode: 'AUTO', paused: false, recordSince: '2026-11-01T10:00:00Z', rule: definition,
-      runs: 3, agreed: 0, edited: 0, disagreed: 0 };
+      runs: 3, agreed: 0, edited: 0, disagreed: 0, builtIn: false };
     expect(parseAgentRules([rule])).toEqual([rule]);
+    expect(parseAgentRules([{ ...rule, builtIn: true }])[0].builtIn).toBe(true);
     expect(() => parseAgentRules([{ ...rule, version: '2' }])).toThrow(/version/);
     expect(() => parseAgentRuleDefinition({ ...definition, hosts: '*' })).toThrow(/hosts/);
   });

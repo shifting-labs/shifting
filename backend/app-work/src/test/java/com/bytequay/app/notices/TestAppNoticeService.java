@@ -48,6 +48,8 @@ import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.ProviderTurnRef;
 import com.bytequay.agent.spi.TaskPublicationBridge;
 import com.bytequay.app.assistant.AssistantDecisions;
+import com.bytequay.app.assistant.AssistantPermissions;
+import com.bytequay.app.assistant.AssistantSettings;
 import com.bytequay.app.config.WriteVersion;
 import com.bytequay.app.discussion.ReviewFixService;
 import com.bytequay.app.rules.RuleWork;
@@ -148,8 +150,9 @@ class TestAppNoticeService
     private final ObjectProvider<AssistantDecisions> decided = decided();
     // The stores are mocks, so a test that changes a review's runs or findings moves their version as the store's write would.
     private final WriteVersion writes = new WriteVersion();
+    private final AssistantSettings assistant = new AssistantSettings(new InMemoryAppSettingsStore(), new ObjectMapper());
     private final AppNoticeService service = new AppNoticeService(tasks, turns, approvals, queues, reviews, pullRequests, ownership, ciRuns, next, artifacts, workspaces,
-            watchdog, rules, ruleWork, follows, reviewFixes, decided, writes);
+            watchdog, rules, ruleWork, follows, reviewFixes, decided, writes, assistant);
     private final AgentTask task = created(TaskId.random(), Optional.of("workspace"), true, "Fix recovery", new AgentLaneId("codex"),
             new RepositoryIdentity("owner", "repo"), Path.of("/tmp/notice-worktree"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
 
@@ -327,7 +330,7 @@ class TestAppNoticeService
         when(retainedRules.recentRuns()).thenReturn(ImmutableList.of());
         when(retainedRules.pendingRuns()).thenReturn(ImmutableList.of(pending));
         AppNoticeService retained = new AppNoticeService(tasks, turns, approvals, queues, reviews, pullRequests, ownership, ciRuns, next, artifacts, workspaces,
-                watchdog, retainedRules, ruleWork, follows, reviewFixes, decided, writes);
+                watchdog, retainedRules, ruleWork, follows, reviewFixes, decided, writes, assistant);
 
         assertThat(retained.alerts()).singleElement().satisfies(notice -> {
             assertThat(notice.kind()).isEqualTo(AppNotice.Kind.FAILURE);
@@ -716,6 +719,15 @@ class TestAppNoticeService
         assertThat(service.current()).singleElement().extracting(AppNotice::delivery).isEqualTo(AssistantReport.Delivery.PASSIVE);
         show(task.withSettledDevelopmentContinuation(true, NOW.plusSeconds(25)), work, publication);
         assertThat(service.current()).singleElement().extracting(AppNotice::delivery).isEqualTo(AssistantReport.Delivery.PASSIVE);
+    }
+
+    @Test
+    void withQuietFinishesOffEveryFinishedTurnTellsTheUser()
+    {
+        assistant.save(new AssistantPermissions(false, false, false, false, true, true, true, true, false));
+        show(task, turn().withDevelopmentResult(new DevelopmentResultReport(true, Optional.of("Committed the parser.")))
+                .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(10)));
+        assertThat(service.current()).singleElement().extracting(AppNotice::delivery).isEqualTo(AssistantReport.Delivery.ANNOUNCE);
     }
 
     @Test

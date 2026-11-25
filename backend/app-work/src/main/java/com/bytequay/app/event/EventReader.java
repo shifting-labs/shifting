@@ -20,6 +20,7 @@ import com.bytequay.app.agenda.PickSettingsService;
 import com.bytequay.app.agent.IssueDevelopmentService;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.agent.runtime.WorkflowAgentTasks;
+import com.bytequay.app.assistant.AssistantSettings;
 import com.bytequay.app.service.ai.TextOnlyHelper;
 import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.pr.PullRequestService;
@@ -38,7 +39,6 @@ import com.bytequay.core.domain.RepositoryIssue;
 import com.bytequay.core.domain.StoredPrDetail;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.store.AgendaStore;
-import com.bytequay.core.store.AppSettingsStore;
 import com.bytequay.core.store.EventReadStore;
 import com.bytequay.core.store.PrDetailStore;
 import com.bytequay.core.store.PullRequestStore;
@@ -90,8 +90,6 @@ import static java.util.Objects.requireNonNull;
 @Component
 public class EventReader
 {
-    /** Set to "true" to stop reading events with the model. */
-    public static final String OFF = "events.read.off";
     static final int READS_PER_PASS = 10;
     static final int READS_PER_DAY = 150;
     static final int REFRESHES_PER_PASS = 5;
@@ -149,7 +147,7 @@ public class EventReader
     private final EventReadStore reads;
     private final AgendaStore agendas;
     private final PickSettingsService picks;
-    private final AppSettingsStore settings;
+    private final AssistantSettings assistant;
     private final CredentialService credentials;
     private final ModelSettingsService models;
     private final LaneAgents agents;
@@ -162,7 +160,7 @@ public class EventReader
     private final Set<String> tried = ConcurrentHashMap.newKeySet();
 
     public EventReader(PullRequestStore pullRequestRows, PullRequestService pullRequests, PrDetailStore details, WorkspaceStore workspaces, WorkspaceHostingService hosting,
-            IssueDevelopmentService issues, EventReadStore reads, AgendaStore agendas, PickSettingsService picks, AppSettingsStore settings, CredentialService credentials,
+            IssueDevelopmentService issues, EventReadStore reads, AgendaStore agendas, PickSettingsService picks, AssistantSettings assistant, CredentialService credentials,
             ModelSettingsService models, LaneAgents agents, TextOnlyHelper textOnly, ObjectMapper mapper, Clock clock)
     {
         this.pullRequestRows = requireNonNull(pullRequestRows, "pullRequestRows is null");
@@ -174,7 +172,7 @@ public class EventReader
         this.reads = requireNonNull(reads, "reads is null");
         this.agendas = requireNonNull(agendas, "agendas is null");
         this.picks = requireNonNull(picks, "picks is null");
-        this.settings = requireNonNull(settings, "settings is null");
+        this.assistant = requireNonNull(assistant, "assistant is null");
         this.credentials = requireNonNull(credentials, "credentials is null");
         this.models = requireNonNull(models, "models is null");
         this.agents = requireNonNull(agents, "agents is null");
@@ -235,7 +233,7 @@ public class EventReader
     void readNew()
     {
         Optional<String> viewer = credentials.cachedLogin();
-        if (viewer.isEmpty() || settings.get(OFF).filter("true"::equals).isPresent()) {
+        if (viewer.isEmpty() || !assistant.permissions().readAsks()) {
             return;
         }
         Instant now = clock.instant();

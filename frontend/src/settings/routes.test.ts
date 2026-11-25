@@ -42,11 +42,14 @@ describe('settings routes', () => {
     expect(matchesSearch(entryFor('shortcuts'), 'navigation')).toBe(true);
   });
 
-  it('keeps Today and Assistant together on one Agents page', () => {
+  it('keeps Today and Assistant together on one Agents page, and the built-in rules on Rules', () => {
     expect(settingsRoute('features')).toBe('#/settings/agents/features');
-    for (const row of ['today', 'working days', 'enable assistant', 'assistant can start tasks']) {
+    for (const row of ['working days', 'enable assistant', 'assistant can start tasks']) {
       expect(SETTINGS_ENTRIES.filter(entry => matchesSearch(entry, row)).map(entry => entry.section)).toEqual(['features']);
     }
+    // Today's picks is a built-in rule, so "today" finds both pages.
+    expect(SETTINGS_ENTRIES.filter(entry => matchesSearch(entry, 'today')).map(entry => entry.section)).toEqual(['features', 'rules']);
+    expect(SETTINGS_ENTRIES.filter(entry => matchesSearch(entry, 'decide for me')).map(entry => entry.section)).toEqual(['rules']);
   });
 
   it('places Jira accounts under Integrations', () => {

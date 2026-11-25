@@ -14,7 +14,9 @@
 import { useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
-import type { AgentRuleDefinitionDto, AgentRuleDto, AgentRuleRunDto } from '../../types';
+import type {
+  AgentRuleAction, AgentRuleAgreement, AgentRuleDefinitionDto, AgentRuleDto, AgentRuleEvent, AgentRuleRunDto, AssistantDecisionRecordDto, AssistantPermissionsDto, Bridge,
+} from '../../types';
 import RulesPage from '../RulesPage';
 import { assert, changeInput, element, settle } from '../../fixtures/harness';
 import { errorMessage } from '../../errorMessage';
@@ -53,7 +55,40 @@ function read(text: string): AgentRuleDefinitionDto {
 }
 
 function saved(id: string, text: string, paused = false): AgentRuleDto {
-  return { id, version: 1, text, mode: 'OBSERVE', paused, recordSince: '2026-11-03T08:00:00Z', rule: read(text), runs: 0, agreed: 0, edited: 0, disagreed: 0 };
+  return { id, version: 1, text, mode: 'OBSERVE', paused, recordSince: '2026-11-03T08:00:00Z', rule: read(text), runs: 0, agreed: 0, edited: 0, disagreed: 0, builtIn: false };
+}
+
+/** A rule ByteQuay ships, as the backend lists it. */
+function shipped(id: string, name: string, event: AgentRuleEvent, action: AgentRuleAction, agreement: AgentRuleAgreement): AgentRuleDto {
+  const text = `---\nname: ${name}\nwhen: ${event}\ndoes: ${action}\nagrees-when: ${agreement}\n---\nDo it well.`;
+  return { ...saved(id, text), builtIn: true, rule: { ...read(text), name, event, action, agreement, repositories: [] } };
+}
+
+const BUILT_INS = [
+  shipped('builtin-prepare-reviews', 'Prepare reviews', 'REVIEW_REQUESTED', 'REVIEW', 'REVIEWED'),
+  shipped('builtin-assigned-issues', 'Start on assigned issues', 'ISSUE_ASSIGNED', 'TASK', 'STARTED_TASK'),
+  shipped('builtin-merge-when-ready', 'Merge when ready', 'PULL_REQUEST_READY', 'MERGE', 'MERGED'),
+];
+
+const PERMISSIONS: AssistantPermissionsDto = {
+  startTasks: false, answerTasks: false, changeWork: false, markAttention: false, changePullRequests: true, decideForMe: true,
+  todayPicks: true, readAsks: true, quietFinishes: true,
+};
+const DECISIONS: AssistantDecisionRecordDto[] = [{ kind: 'PUSH', level: 'ACT', cap: 'ACT', compared: 4, agreed: 4, acted: 2, wrong: 0, ready: false }];
+
+/** The Assistant's switches behind the built-in rows, so a scenario sees each save the page sends. */
+const assistant = { permissions: PERMISSIONS, saved: [] as AssistantPermissionsDto[] };
+
+function installBridge() {
+  assistant.permissions = PERMISSIONS;
+  assistant.saved = [];
+  const bridge: Partial<Bridge> = {
+    getAssistantPermissions: async () => assistant.permissions,
+    saveAssistantPermissions: async next => { assistant.saved.push(next); assistant.permissions = next; return next; },
+    getAssistantDecisions: async () => DECISIONS,
+    moveAssistantDecision: async () => DECISIONS,
+  };
+  Object.defineProperty(window, 'bridge', { value: bridge, configurable: true, writable: true });
 }
 
 /** The shell's own save wiring around the real page, with a backend that answers at once. */
@@ -84,12 +119,17 @@ function Harness({ initial }: { initial: AgentRuleDto[] }) {
 }
 
 function fixture(initial: AgentRuleDto[] = []) {
+  installBridge();
   const { host, root, dispose } = createFixtureRoot();
   flushSync(() => root.render(<Harness initial={initial} />));
   // While a dialog is open it owns the controls, so "Save rule" means its button.
   const scope = (): ParentNode => host.querySelector('.setw-dialog') ?? host;
   return {
-    rows: () => [...host.querySelectorAll('.setw-row')].map(row => row.textContent ?? ''),
+    // The user's own rules; the built-in ones have their own section.
+    rows: () => [...host.querySelectorAll('section[aria-label="Active rules"] .setw-row, section[aria-label="Learning and suggestions"] .setw-row')]
+      .map(row => row.textContent ?? ''),
+    builtIns: () => [...host.querySelectorAll('section[aria-label="Built in"] .setw-row')].map(row => row.textContent ?? ''),
+    switchOn: (label: string) => host.querySelector(`button[role="switch"][aria-label="${label}"]`)?.getAttribute('aria-checked') === 'true',
     dialog: () => host.querySelector('.setw-dialog'),
     said: () => host.querySelector('[aria-label="What the rule says"]')?.textContent ?? null,
     alert: () => scope().querySelector('[role="alert"]')?.textContent ?? null,
@@ -233,6 +273,36 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       'Activation says the prose timing condition is not executable policy');
     await view.click('Cancel');
   }, [{ ...saved('rule-5', RULE), rule: { ...read(RULE), event: 'PULL_REQUEST_READY', action: 'MERGE', agreement: 'MERGED', body: 'Only on Fridays.' } }]);
+
+  await check('lists the built-in rules first, each with a switch that turns it off and on again', async view => {
+    const rows = view.builtIns();
+    assert(rows.length === 8 && rows[0].startsWith('Today’s picksEach morning') && rows[1].startsWith('Read what people ask') && rows[2].startsWith('Decide for me')
+      && rows[3].startsWith('Pushes') && rows[4].startsWith('Quiet finishes')
+      && rows[5].includes('Prepare reviewsA review is requested from you · prepares a review, drafts only · Observe')
+      && rows[7].includes('Merge when readyYour pull request is approved and checks pass · merges it · Observe'),
+    `The Assistant's own rules come first, then the rule files: ${rows.join(' | ')}`);
+    assert(view.rows().length === 0, `Your own sections list none of them: ${view.rows().join(' | ')}`);
+    await view.click('Run Quiet finishes');
+    assert(assistant.saved.at(-1)?.quietFinishes === false && assistant.saved.at(-1)?.decideForMe === true && !view.switchOn('Run Quiet finishes'),
+      'Turning Quiet finishes off saves only that switch');
+    await view.click('Run Quiet finishes');
+    assert(assistant.saved.at(-1)?.quietFinishes === true && view.switchOn('Run Quiet finishes'), 'It turns on again');
+    await view.click('Run Decide for me');
+    assert(!view.builtIns().some(row => row.startsWith('Pushes')), 'Decide for me off hides its kinds');
+    await view.click('Run Prepare reviews');
+    assert(view.builtIns().find(row => row.startsWith('Prepare reviews'))?.includes('· Paused') === true, 'A built-in rule pauses like your own');
+  }, BUILT_INS);
+
+  await check('shows a built-in rule’s text and what it says, with nothing to save or remove', async view => {
+    await view.click('View Prepare reviews');
+    const dialog = view.dialog();
+    assert(dialog?.querySelector('.setw-dialog-head')?.textContent?.includes('Built-in rule') === true, 'The box says the rule is built in');
+    assert(dialog !== null && element<HTMLTextAreaElement>('textarea[aria-label="Rule text"]', dialog, 'The rule box is missing').readOnly, 'Its text cannot be edited');
+    assert(view.said()?.includes('When: A review is requested from you') === true, `It says what the rule does without a check: ${view.said()}`);
+    assert(!(dialog?.textContent ?? '').includes('Remove rule') && !(dialog?.textContent ?? '').includes('Check rule'), 'Nothing removes or rechecks it');
+    await view.click('Done');
+    assert(view.dialog() === null, 'Done closes the box');
+  }, BUILT_INS);
 
   return results;
 }

@@ -1831,10 +1831,12 @@ function registerIpc(): void {
     backendJson(`${backendBase()}/agent/notices/digests`, jsonInit('POST', Array.isArray(notices) ? notices : [], agentHeaders())));
   ipcMain.handle('settings:assistant', () => backendJson(`${backendBase()}/api/settings/assistant`, { headers: agentHeaders() }));
   ipcMain.handle('settings:assistant:save', (_event, permissions: unknown) => {
-    const value = permissions as Partial<Record<'startTasks' | 'answerTasks' | 'changeWork' | 'markAttention' | 'changePullRequests' | 'decideForMe', unknown>> | null;
+    const value = permissions as Partial<Record<'startTasks' | 'answerTasks' | 'changeWork' | 'markAttention' | 'changePullRequests' | 'decideForMe'
+      | 'todayPicks' | 'readAsks' | 'quietFinishes', unknown>> | null;
     return backendJson(`${backendBase()}/api/settings/assistant`, jsonInit('PUT', {
       startTasks: value?.startTasks === true, answerTasks: value?.answerTasks === true, changeWork: value?.changeWork === true, markAttention: value?.markAttention === true,
       changePullRequests: value?.changePullRequests === true, decideForMe: value?.decideForMe === true,
+      todayPicks: value?.todayPicks === true, readAsks: value?.readAsks === true, quietFinishes: value?.quietFinishes === true,
     }, agentHeaders()));
   });
   ipcMain.handle('assistant:decisions', () => backendJson(`${backendBase()}/api/assistant/decisions`, { headers: agentHeaders() }));

@@ -35,7 +35,7 @@ import java.util.Map;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static java.util.Objects.requireNonNull;
 
-/** The assistant's switches in Settings → Agents → Features. */
+/** The assistant's switches in Settings → Agents → Features and Rules. */
 @Component
 public class AssistantSettings
 {
@@ -43,7 +43,7 @@ public class AssistantSettings
     private static final String KEY = "assistant.permissions";
     private static final String MOVES = "assistant.decide-for-me.moves";
     private static final TypeReference<Map<Kind, Move>> MOVES_TYPE = new TypeReference<>() {};
-    private static final AssistantPermissions OFF = new AssistantPermissions(false, false, false, false, false, false);
+    private static final AssistantPermissions OFF = new AssistantPermissions(false, false, false, false, false, false, false, false, false);
 
     private final AppSettingsStore settings;
     private final ObjectMapper mapper;

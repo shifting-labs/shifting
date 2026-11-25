@@ -19,8 +19,8 @@ import { AUTO_SEND_SECONDS, saveAutoSend, useAutoSend } from '../dictation/useDi
 import { SETUP_CHANGED } from '../onboarding/setup';
 import { errorMessage } from '../errorMessage';
 import { plural } from '@bytequay/ui/displayText';
-import type { AgendaDay, AgendaScheduleDto, AssistantDecisionLevel, AssistantDecisionRecordDto, AssistantPermissionsDto, SetupPreferencesDto } from '../types';
-import { Badge, Segmented, SelectPill, SettingsCard, SettingsRow, Toggle, type SegmentedOption } from './primitives';
+import type { AgendaDay, AgendaScheduleDto, AssistantPermissionsDto, SetupPreferencesDto } from '../types';
+import { SelectPill, SettingsCard, SettingsRow, Toggle } from './primitives';
 import { settingsRoute } from './routes';
 
 const DAYS: { day: AgendaDay; letter: string; name: string }[] = [
@@ -154,16 +154,14 @@ function AssistantFeature() {
   );
 }
 
-/** What the Assistant panel may do from the user's words. Every switch starts off. */
+/** What the Assistant panel may do from the user's words; Decide for me and the other built-in rules are on the Rules page. */
 function AssistantPermissionRows({ onError }: { onError: (failure: unknown) => void }) {
   const [value, setValue] = useState<AssistantPermissionsDto | null>(null);
-  const [records, setRecords] = useState<AssistantDecisionRecordDto[]>([]);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let current = true;
     void window.bridge.getAssistantPermissions().then(next => { if (current) setValue(next); }).catch(onError);
-    void window.bridge.getAssistantDecisions?.().then(next => { if (current) setRecords(next); }).catch((): void => undefined);
     return () => { current = false; };
   }, [onError]);
 
@@ -171,12 +169,6 @@ function AssistantPermissionRows({ onError }: { onError: (failure: unknown) => v
   const save = (next: AssistantPermissionsDto) => {
     setBusy(true);
     window.bridge.saveAssistantPermissions(next).then(setValue).catch(onError).finally(() => setBusy(false));
-  };
-  const move = (kind: string, level: AssistantDecisionLevel) => {
-    const moving = window.bridge.moveAssistantDecision;
-    if (moving === undefined || busy) return;
-    setBusy(true);
-    moving(kind, level).then(setRecords).catch(onError).finally(() => setBusy(false));
   };
   return <>
     <SettingsRow title="Assistant can start tasks" subtitle={<>Uses your <a href={settingsRoute('workflow')}>Workflow</a> automation.</>}>
@@ -197,43 +189,7 @@ function AssistantPermissionRows({ onError }: { onError: (failure: unknown) => v
       <Toggle label="Assistant can change pull requests" on={value.changePullRequests} disabled={busy}
         onChange={changePullRequests => save({ ...value, changePullRequests })} />
     </SettingsRow>
-    <SettingsRow title="Decide for me" subtitle="Reads each card a task raises against what you asked for in that task. Act decides for you, Suggest
-      shows its pick on the card, Watch only keeps it.">
-      <Toggle label="Decide for me" on={value.decideForMe} disabled={busy} onChange={decideForMe => save({ ...value, decideForMe })} />
-    </SettingsRow>
-    {value.decideForMe && records.length > 0 && <div className="setw-decide-kinds">
-      {records.map(record => {
-        const name = DECISION_KINDS[record.kind] ?? record.kind;
-        const counts = decisionCounts(record);
-        return <SettingsRow key={record.kind} title={name} badge={record.ready ? <Badge>Ready to move up</Badge> : undefined}
-          subtitle={counts.length === 0 ? undefined : <span className="setw-decide-counts">
-            {counts.map(count => <span key={count.title} title={count.title}>{count.text}</span>)}
-          </span>}>
-          <Segmented label={`${name}: how far the Assistant goes`} value={record.level} options={decisionLevels(record.cap)} onChange={level => move(record.kind, level)} />
-        </SettingsRow>;
-      })}
-    </div>}
   </>;
-}
-
-const DECISION_KINDS: Record<string, string> = {
-  PUSH: 'Pushes', PR_DESCRIPTION: 'PR title and description edits', REVIEW_REPLIES: 'Review replies', CLOSE: 'Closing the task’s PR', REPLACE: 'Moving the task’s PR',
-  QUESTION: 'Question cards', GO_ON: 'Questions to go on', CHOICE: 'Choices at a turn’s end', COMMAND: 'Commands', FILE_CHANGE: 'File changes', OTHER: 'Other cards',
-};
-const DECISION_LEVELS: SegmentedOption<AssistantDecisionLevel>[] = [{ value: 'WATCH', label: 'Watch' }, { value: 'SUGGEST', label: 'Suggest' }, { value: 'ACT', label: 'Act' }];
-
-/** The levels a kind can stand at; one the Assistant cannot carry out stops at Suggest. */
-export function decisionLevels(cap: AssistantDecisionLevel): SegmentedOption<AssistantDecisionLevel>[] {
-  return DECISION_LEVELS.slice(0, DECISION_LEVELS.findIndex(level => level.value === cap) + 1);
-}
-
-/** What happened for a kind, as counts with their sentence on hover; nothing for what has not happened. */
-export function decisionCounts(record: AssistantDecisionRecordDto): { text: string; title: string }[] {
-  return [
-    ...record.acted > 0 ? [{ text: `✓ ${record.acted}`, title: `Decided for you ${plural(record.acted, 'time')}` }] : [],
-    ...record.wrong > 0 ? [{ text: `✗ ${record.wrong}`, title: `You marked ${plural(record.wrong, 'answer')} wrong` }] : [],
-    ...record.compared > 0 ? [{ text: `${record.agreed}/${record.compared}`, title: `Its pick matched your own answer ${record.agreed} of ${plural(record.compared, 'time')}` }] : [],
-  ];
 }
 
 /** What the Voice card says under its switch: the first check this Mac fails, and the one thing the user can do about it. */

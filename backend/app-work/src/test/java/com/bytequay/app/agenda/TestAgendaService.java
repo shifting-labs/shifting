@@ -26,6 +26,8 @@ import com.bytequay.app.agenda.AgendaSnapshot.Mine;
 import com.bytequay.app.agenda.AgendaSnapshot.Other;
 import com.bytequay.app.agenda.AgendaSnapshot.RefInfo;
 import com.bytequay.app.agent.IssueDevelopmentService;
+import com.bytequay.app.assistant.AssistantPermissions;
+import com.bytequay.app.assistant.AssistantSettings;
 import com.bytequay.app.service.InMemoryAppSettingsStore;
 import com.bytequay.app.story.StoryLinks;
 import com.bytequay.core.domain.Activity;
@@ -145,7 +147,7 @@ class TestAgendaService
                 mock(ObjectProvider.class), mock(WorkspaceStore.class), mock(RepositoryIssueStore.class), mock(IssueDevelopmentService.class), mock(AgentTaskStore.class),
                 picks, reads, clock);
         agenda = new AgendaService(store, reader, calendars, done, new AgendaSettings(settings, AgendaFixtures.mapper()), picks, areas, growth, mock(Finishes.class),
-                starts, mock(Lessons.class), activities, mock(StoryLinks.class), reads, live, clock);
+                starts, mock(Lessons.class), activities, mock(StoryLinks.class), reads, live, new AssistantSettings(settings, AgendaFixtures.mapper()), clock);
     }
 
     @Test
@@ -220,6 +222,17 @@ class TestAgendaService
         agenda.today(Optional.empty());
         verify(activities, times(1)).saveAll(ImmutableList.of(new Activity("PICK_FINISHED:owner/repo#101@2026-11-13", MORNING, Activity.Verb.PICK_FINISHED,
                 Optional.of("owner/repo"), "owner/repo#101", "Parallelize manifest reads")));
+    }
+
+    @Test
+    void withTodaysPicksOffTodayKeepsOnlyWhatWaitsOnTheUser()
+    {
+        new AssistantSettings(settings, AgendaFixtures.mapper()).save(new AssistantPermissions(false, false, false, false, true, true, false, true, true));
+
+        AgendaView view = agenda.today(Optional.empty());
+        assertThat(view.items()).isEmpty();
+        assertThat(view.stepUp()).isEmpty();
+        assertThat(view.waiting()).extracting(waiting -> waiting.item().ref()).containsExactly("pr:owner/repo#34", "pr:owner/gateway#612");
     }
 
     @Test

@@ -35,6 +35,7 @@ import com.bytequay.agent.spi.DevelopmentQuestion;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.QuestionToolInput;
 import com.bytequay.app.assistant.AssistantDecisions;
+import com.bytequay.app.assistant.AssistantSettings;
 import com.bytequay.app.config.WriteVersion;
 import com.bytequay.app.discussion.ReviewFixService;
 import com.bytequay.app.rules.RuleWork;
@@ -137,6 +138,7 @@ public class AppNoticeService
     // The Assistant's decisions hold notices here too, so they are looked up when the alerts are read, not when this service is built.
     private final ObjectProvider<AssistantDecisions> decisions;
     private final WriteVersion writes;
+    private final AssistantSettings assistant;
     // Kept until a review run or finding is written; most rebuilds follow writes elsewhere, such as a pull request sync.
     private volatile Verdicts verdicts = new Verdicts("", new ConcurrentHashMap<>());
 
@@ -158,7 +160,8 @@ public class AppNoticeService
             AssistantFollowStore follows,
             ReviewFixService reviewFixes,
             ObjectProvider<AssistantDecisions> decisions,
-            WriteVersion writes)
+            WriteVersion writes,
+            AssistantSettings assistant)
     {
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.turns = requireNonNull(turns, "turns is null");
@@ -178,6 +181,7 @@ public class AppNoticeService
         this.reviewFixes = requireNonNull(reviewFixes, "reviewFixes is null");
         this.decisions = requireNonNull(decisions, "decisions is null");
         this.writes = requireNonNull(writes, "writes is null");
+        this.assistant = requireNonNull(assistant, "assistant is null");
     }
 
     /** Keeps a waiting card out of the notices while the Assistant reads it for the user. */
@@ -660,8 +664,10 @@ public class AppNoticeService
                 .orElse("The latest response is ready to read.");
         AppNotice notice = notice(task, review, overview, Optional.of(turn), "finished:" + turn.id(), AppNotice.Kind.TURN_FINISHED, message, turn.endedAt().orElseThrow(),
                 Optional.empty(), delivered);
-        return published || verdict.filter(found -> found.turnIds().contains(turn.id().toString())).isPresent()
-                ? notice.delivered(AssistantReport.Delivery.ANNOUNCE, "The turn delivered its work: a pushed branch, a pull request or a review's verdict.") : notice;
+        if (published || verdict.filter(found -> found.turnIds().contains(turn.id().toString())).isPresent()) {
+            return notice.delivered(AssistantReport.Delivery.ANNOUNCE, "The turn delivered its work: a pushed branch, a pull request or a review's verdict.");
+        }
+        return assistant.permissions().quietFinishes() ? notice : notice.delivered(AssistantReport.Delivery.ANNOUNCE, "Quiet finishes is off, so every finished turn tells you.");
     }
 
     /** The pull request's standing, then the agent's account of the work from its readiness report. */

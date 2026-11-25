@@ -170,7 +170,7 @@ class TestAssistantActions
     private final AssistantActionGuard guard = mock(AssistantActionGuard.class);
     private final AssistantFindings findings = mock(AssistantFindings.class);
     private final ObjectMapper mapper = AgendaFixtures.mapper();
-    private final AtomicReference<AssistantPermissions> allowed = new AtomicReference<>(new AssistantPermissions(true, true, true, true, true, true));
+    private final AtomicReference<AssistantPermissions> allowed = new AtomicReference<>(new AssistantPermissions(true, true, true, true, true, true, true, true, true));
     private final List<AssistantItem> receipts = new ArrayList<>();
     private final AgentTask task = task("Retry Warehouse commit on conflict");
     private final Workspace repository = new Workspace("ws1", "Repository", 1, RepoRef.of("owner", "repository"), Optional.empty(), Optional.empty(), 1,
@@ -245,12 +245,12 @@ class TestAssistantActions
     @Test
     void refusesWhileItsSwitchIsOff()
     {
-        allowed.set(new AssistantPermissions(false, true, true, true, true, true));
+        allowed.set(new AssistantPermissions(false, true, true, true, true, true, true, true, true));
         AssistantItem message = message("start one in repository: add a metadata table", ImmutableList.of());
         act(message, ImmutableMap.of("ws:ws1", SERVED), "{\"op\":\"start_task\",\"workspace\":\"ws:ws1\",\"words\":\"add a metadata table\"}");
         assertRefused("Starting tasks is off", Optional.of(SETTINGS));
 
-        allowed.set(new AssistantPermissions(true, false, true, true, true, true));
+        allowed.set(new AssistantPermissions(true, false, true, true, true, true, true, true, true));
         card(ProviderApprovalRequest.Kind.COMMAND, ImmutableList.of("Bash"), "{}", true);
         act(message("deny it", ImmutableList.of(CARD)), "{\"op\":\"answer_approval\",\"approval\":\"" + CARD + "\",\"decision\":\"deny\",\"words\":\"deny it\"}");
         assertRefused("Answering tasks is off", Optional.of(SETTINGS));
@@ -494,7 +494,7 @@ class TestAssistantActions
                 + "\",\"body\":\"Looks good to me\",\"words\":\"comment on #31402\"}");
         assertRefused("“Looks good to me” isn't in your message", Optional.empty());
 
-        allowed.set(new AssistantPermissions(true, true, true, true, false, true));
+        allowed.set(new AssistantPermissions(true, true, true, true, false, true, true, true, true));
         act(message("close #31402", ImmutableList.of(), Optional.of(pr)), "{\"op\":\"close_pull_request\",\"pr\":\"" + pr + "\",\"words\":\"close #31402\"}");
         assertRefused("Changing pull requests is off", Optional.of(SETTINGS));
         verify(pulls, never()).close(any(), any());
@@ -537,7 +537,7 @@ class TestAssistantActions
         assertThat(receipts.getLast().receipt().orElseThrow()).isEqualTo(new AssistantReceipt(AssistantReceipt.Operation.MERGE, DONE, Optional.of("example/harbor#12 · squash"),
                 Optional.of(opens), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of("squash and merge #12")));
 
-        allowed.set(new AssistantPermissions(true, true, true, true, false, true));
+        allowed.set(new AssistantPermissions(true, true, true, true, false, true, true, true, true));
         act(message("merge #12", ImmutableList.of(), Optional.of(pr)), "{\"op\":\"merge\",\"pr\":\"" + pr + "\",\"words\":\"merge #12\"}");
         assertRefused("Changing pull requests is off", Optional.of(SETTINGS));
         assertThat(act(message("merge it", ImmutableList.of()), "{\"op\":\"merge\",\"words\":\"merge it\"}")).contains("merge needs a pr: ref");
@@ -585,7 +585,7 @@ class TestAssistantActions
         assertRefused("Your message says not to touch F-3", Optional.empty());
         act(message("post F-1", ImmutableList.of()), "{\"op\":\"post_findings\",\"review\":\"review:r1\",\"findings\":[\"F-1\"],\"words\":\"post F-1\"}");
         assertRefused("That isn't on screen", Optional.empty());
-        allowed.set(new AssistantPermissions(true, true, true, true, false, true));
+        allowed.set(new AssistantPermissions(true, true, true, true, false, true, true, true, true));
         act(message("drop the nit", ImmutableList.of(), Optional.of(review)), "{\"op\":\"dismiss_findings\",\"review\":\"review:r1\",\"findings\":[\"F-3\"],"
                 + "\"words\":\"drop the nit\"}");
         assertRefused("Changing pull requests is off", Optional.of(SETTINGS));
@@ -946,7 +946,7 @@ class TestAssistantActions
     @Test
     void refusesWorkChangesWhileTheirSwitchIsOff()
     {
-        allowed.set(new AssistantPermissions(true, true, false, true, true, true));
+        allowed.set(new AssistantPermissions(true, true, false, true, true, true, true, true, true));
         act(message("make #77 an epic", ImmutableList.of()), ImmutableMap.of("issue:owner/repository#77", SERVED),
                 "{\"op\":\"mark_epic\",\"item\":\"issue:owner/repository#77\",\"words\":\"make #77 an epic\"}");
         assertRefused("Changing Epics and work items is off", Optional.of(SETTINGS));
@@ -1107,7 +1107,7 @@ class TestAssistantActions
     @Test
     void refusesToAcknowledgeWhileItsSwitchIsOff()
     {
-        allowed.set(new AssistantPermissions(true, true, true, false, true, true));
+        allowed.set(new AssistantPermissions(true, true, true, false, true, true, true, true, true));
         act(message("clear the metadata cache PR", ImmutableList.of()), ImmutableMap.of("pr:owner/repository#31402", SERVED),
                 "{\"op\":\"acknowledge\",\"item\":\"pr:owner/repository#31402\",\"words\":\"clear the metadata cache PR\"}");
         assertRefused("Acknowledging and snoozing is off", Optional.of(SETTINGS));

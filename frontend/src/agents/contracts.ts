@@ -683,6 +683,7 @@ export function parseAgentRules(value: unknown): AgentRuleDto[] {
       agreed: count(source.agreed, `${path}.agreed`),
       edited: count(source.edited, `${path}.edited`),
       disagreed: count(source.disagreed, `${path}.disagreed`),
+      builtIn: flag(source.builtIn, `${path}.builtIn`),
     };
   });
 }

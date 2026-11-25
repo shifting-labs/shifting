@@ -14,7 +14,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { VoiceState } from '../dictation/contracts';
-import { decisionCounts, decisionLevels, downloadProgress, FeatureCard, voiceFooter, voiceSwitchDisabled } from './FeaturesPage';
+import { downloadProgress, FeatureCard, voiceFooter, voiceSwitchDisabled } from './FeaturesPage';
 
 const agent = vi.hoisted(() => ({ loading: false, development: false }));
 vi.mock('../agents/availability', () => ({ useAgentAvailability: () => agent }));
@@ -90,20 +90,5 @@ describe('Voice card', () => {
     expect(voiceSwitchDisabled(false, undefined, false)).toBe(true);
     expect(voiceSwitchDisabled(true, 'microphone-denied', false)).toBe(false);
     expect(voiceSwitchDisabled(false, 'ready', true)).toBe(true);
-  });
-
-  it('offers each kind of decision only the levels it can reach', () => {
-    expect(decisionLevels('ACT').map(level => level.label)).toEqual(['Watch', 'Suggest', 'Act']);
-    expect(decisionLevels('SUGGEST').map(level => level.label)).toEqual(['Watch', 'Suggest']);
-  });
-
-  it('counts what happened for a kind, with the sentence on hover, and hides what did not', () => {
-    const record = { kind: 'PUSH', level: 'ACT' as const, cap: 'ACT' as const, compared: 0, agreed: 0, acted: 0, wrong: 0, ready: false };
-    expect(decisionCounts(record)).toEqual([]);
-    expect(decisionCounts({ ...record, acted: 3, wrong: 1, compared: 5, agreed: 4 })).toEqual([
-      { text: '✓ 3', title: 'Decided for you 3 times' },
-      { text: '✗ 1', title: 'You marked 1 answer wrong' },
-      { text: '4/5', title: 'Its pick matched your own answer 4 of 5 times' },
-    ]);
   });
 });

@@ -11,15 +11,16 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useRef, useState } from 'react';
-import { Check, CircleSlash, Clock, Minus, Pencil, PencilLine, ShieldCheck } from 'lucide-react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { Check, CircleSlash, Clock, Eye, Minus, Pencil, PencilLine, ShieldCheck } from 'lucide-react';
 import { plural, shortDate } from '@bytequay/ui/displayText';
 import { errorMessage } from '../errorMessage';
 import { useAsyncAction } from '../useAsyncAction';
 import type {
   AgentRuleAction, AgentRuleAgreement, AgentRuleDefinitionDto, AgentRuleDto, AgentRuleEvent, AgentRuleMode, AgentRuleRunDto, AgentRuleVerdict,
+  AssistantDecisionLevel, AssistantDecisionRecordDto, AssistantPermissionsDto,
 } from '../types';
-import { AddAction, Dialog, SettingsCard, SettingsRow, Toggle } from './primitives';
+import { AddAction, Badge, Dialog, Segmented, SettingsCard, SettingsRow, Toggle, type SegmentedOption } from './primitives';
 import { settingsRoute } from './routes';
 
 /** Each event in the words a rule's row and its check show. */
@@ -41,6 +42,41 @@ const RULE_ACTIONS: Record<AgentRuleAction, string> = {
   ALLOW: 'Allows the matching request once',
   MERGE: 'Merges your approved pull request when checks pass',
 };
+
+/** What a built-in rule's row says it does, shorter than the Activate dialog's words. */
+const BUILT_IN_DOES: Partial<Record<AgentRuleAction, string>> = {
+  REVIEW: 'prepares a review, drafts only',
+  TASK: 'starts a task that commits on this Mac',
+  MERGE: 'merges it',
+};
+
+/** The built-in rules that are ByteQuay's own behavior rather than rule files, in the order the page lists them. */
+const BEHAVIORS: { key: 'todayPicks' | 'readAsks' | 'decideForMe' | 'quietFinishes'; title: string; subtitle: string }[] = [
+  { key: 'todayPicks', title: 'Today’s picks', subtitle: 'Each morning · picks a few things to do first' },
+  { key: 'readAsks', title: 'Read what people ask', subtitle: 'Someone asks, mentions you or replies · says whether it needs you and drafts the reply' },
+  { key: 'decideForMe', title: 'Decide for me', subtitle: 'A task asks you something · answers as you would, as far as each kind goes' },
+  { key: 'quietFinishes', title: 'Quiet finishes', subtitle: 'A task ends with nothing for you · sends no alert' },
+];
+
+const DECISION_KINDS: Record<string, string> = {
+  PUSH: 'Pushes', PR_DESCRIPTION: 'PR title and description edits', REVIEW_REPLIES: 'Review replies', CLOSE: 'Closing the task’s PR', REPLACE: 'Moving the task’s PR',
+  QUESTION: 'Question cards', GO_ON: 'Questions to go on', CHOICE: 'Choices at a turn’s end', COMMAND: 'Commands', FILE_CHANGE: 'File changes', OTHER: 'Other cards',
+};
+const DECISION_LEVELS: SegmentedOption<AssistantDecisionLevel>[] = [{ value: 'WATCH', label: 'Watch' }, { value: 'SUGGEST', label: 'Suggest' }, { value: 'ACT', label: 'Act' }];
+
+/** The levels a kind can stand at; one the Assistant cannot carry out stops at Suggest. */
+export function decisionLevels(cap: AssistantDecisionLevel): SegmentedOption<AssistantDecisionLevel>[] {
+  return DECISION_LEVELS.slice(0, DECISION_LEVELS.findIndex(level => level.value === cap) + 1);
+}
+
+/** What happened for a kind, as counts with their sentence on hover; nothing for what has not happened. */
+export function decisionCounts(record: AssistantDecisionRecordDto): { text: string; title: string }[] {
+  return [
+    ...record.acted > 0 ? [{ text: `✓ ${record.acted}`, title: `Decided for you ${plural(record.acted, 'time')}` }] : [],
+    ...record.wrong > 0 ? [{ text: `✗ ${record.wrong}`, title: `You marked ${plural(record.wrong, 'answer')} wrong` }] : [],
+    ...record.compared > 0 ? [{ text: `${record.agreed}/${record.compared}`, title: `Its pick matched your own answer ${record.agreed} of ${plural(record.compared, 'time')}` }] : [],
+  ];
+}
 
 const RULE_AGREEMENTS: Record<AgentRuleAgreement, string> = {
   REVIEWED: 'you review it',
@@ -69,13 +105,15 @@ const shown = (run: AgentRuleRunDto): { label: string; icon: typeof Check; tone:
   // A suggestion is turned down by Dismiss or by leaving it, not only by its time passing.
   : { ...VERDICTS[run.verdict], ...(run.suggestion && run.verdict === 'DISAGREED' ? { label: 'You did not take it' } : {}), tone: run.verdict.toLowerCase() };
 
+// Narrower than the built-in Prepare reviews, so the example is a rule worth adding beside it.
 const EXAMPLE = `---
-name: Review PRs that need me
+name: Review storage changes
 when: review-requested
+paths: src/storage/**
 does: review
 agrees-when: reviewed
 ---
-Review it for correctness first, then nits. Draft comments only.`;
+Check migrations and locking first. Draft comments only.`;
 
 /** Where a rule applies beyond its event, in the order its header names them. */
 function filters(rule: AgentRuleDefinitionDto): string {
@@ -147,27 +185,36 @@ export default function RulesPage({ rules, busy, error, onCheck, onRecord, onSav
     opened.current = null;
     setEditing(null);
   };
+  const row = (rule: AgentRuleDto) => <SettingsRow key={rule.id} title={rule.rule.name}
+    subtitle={[RULE_EVENTS[rule.rule.event], rule.builtIn ? BUILT_IN_DOES[rule.rule.action] ?? '' : '', record(rule), rule.paused ? 'Paused' : MODES[rule.mode]]
+      .filter(part => part !== '').join(' · ')}>
+    {rule.mode !== 'AUTO' && ['REVIEW', 'MERGE', 'ALLOW'].includes(rule.rule.action) && <button type="button" className="setw-btn"
+      disabled={busy} aria-label={`Activate ${rule.rule.name}`} onClick={() => setActivating(rule)}>Activate…</button>}
+    <button type="button" className="setw-btn is-quiet" aria-label={`${rule.builtIn ? 'View' : 'Edit'} ${rule.rule.name}`} disabled={busy} onClick={() => edit(rule)}>
+      {rule.builtIn ? <Eye size={12} strokeWidth={2} /> : <Pencil size={12} strokeWidth={2} />}<span>{rule.builtIn ? 'View' : 'Edit'}</span>
+    </button>
+    <Toggle on={!rule.paused} label={`Run ${rule.rule.name}`} disabled={busy} onChange={() => onPause(rule)} />
+  </SettingsRow>;
 
   return (
     <div className="setw-page">
       <h1>Rules</h1>
       {error !== null && <div className="setw-error" role="alert">{error}</div>}
 
-      <p className="setw-footnote">Active rules authorize matching actions. Learning rules observe your work or prepare suggestions for review.</p>
+      <p className="setw-footnote">Built-in rules come with ByteQuay, and any of them can be turned off. Active rules authorize matching actions. Learning rules observe your work or prepare suggestions for review.</p>
+      <section aria-label="Built in">
+        <div className="setw-section"><span className="setw-section-title">Built in</span></div>
+        <SettingsCard>
+          <BuiltInBehaviors />
+          {rules.filter(rule => rule.builtIn).map(row)}
+        </SettingsCard>
+      </section>
       {(['AUTO', 'LEARNING'] as const).map(group => {
-        const entries = rules.filter(rule => group === 'AUTO' ? rule.mode === 'AUTO' : rule.mode !== 'AUTO');
+        const entries = rules.filter(rule => !rule.builtIn && (group === 'AUTO' ? rule.mode === 'AUTO' : rule.mode !== 'AUTO'));
         return <section key={group} aria-label={group === 'AUTO' ? 'Active rules' : 'Learning and suggestions'}>
           <div className="setw-section"><span className="setw-section-title">{group === 'AUTO' ? 'Active rules' : 'Learning and suggestions'}</span></div>
           <SettingsCard footer={group === 'LEARNING' ? <AddAction label="Paste a rule" onClick={() => setEditing('new')} /> : undefined}>
-            {entries.map(rule => <SettingsRow key={rule.id} title={rule.rule.name}
-              subtitle={[RULE_EVENTS[rule.rule.event], record(rule), rule.paused ? 'Paused' : MODES[rule.mode]].filter(part => part !== '').join(' · ')}>
-              {rule.mode !== 'AUTO' && ['REVIEW', 'MERGE', 'ALLOW'].includes(rule.rule.action) && <button type="button" className="setw-btn"
-                disabled={busy} aria-label={`Activate ${rule.rule.name}`} onClick={() => setActivating(rule)}>Activate…</button>}
-              <button type="button" className="setw-btn is-quiet" aria-label={`Edit ${rule.rule.name}`} disabled={busy} onClick={() => edit(rule)}>
-                <Pencil size={12} strokeWidth={2} /><span>Edit</span>
-              </button>
-              <Toggle on={!rule.paused} label={`Run ${rule.rule.name}`} disabled={busy} onChange={() => onPause(rule)} />
-            </SettingsRow>)}
+            {entries.map(row)}
             {entries.length === 0 && <div className="setw-row-empty">{group === 'AUTO' ? 'No active rules' : 'No learning rules'}</div>}
           </SettingsCard>
         </section>;
@@ -184,11 +231,60 @@ export default function RulesPage({ rules, busy, error, onCheck, onRecord, onSav
           onCancel={close}
           onSave={async text => { await onSave(text, editing === 'new' ? null : editing.id); close(); }}
           onMoveDown={editing === 'new' || editing.mode === 'OBSERVE' ? undefined : () => { close(); onMoveDown(editing); }}
-          onRemove={editing === 'new' ? undefined : () => { close(); onRemove(editing); }}
+          onRemove={editing === 'new' || editing.builtIn ? undefined : () => { close(); onRemove(editing); }}
         />
       )}
     </div>
   );
+}
+
+/** Today's picks, Read what people ask, Decide for me and Quiet finishes: the Assistant's own switches, read and saved here. */
+function BuiltInBehaviors() {
+  const [value, setValue] = useState<AssistantPermissionsDto | null>(null);
+  const [records, setRecords] = useState<AssistantDecisionRecordDto[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const fail = useCallback((failure: unknown) => setProblem(errorMessage(failure)), []);
+
+  useEffect(() => {
+    let current = true;
+    void window.bridge.getAssistantPermissions().then(next => { if (current) setValue(next); }).catch(fail);
+    void window.bridge.getAssistantDecisions?.().then(next => { if (current) setRecords(next); }).catch((): void => undefined);
+    return () => { current = false; };
+  }, [fail]);
+
+  if (value === null) return problem === null ? <div className="setw-row-empty">Loading the built-in rules…</div> : <div className="setw-error" role="alert">{problem}</div>;
+  const save = (next: AssistantPermissionsDto) => {
+    setBusy(true);
+    setProblem(null);
+    window.bridge.saveAssistantPermissions(next).then(setValue).catch(fail).finally(() => setBusy(false));
+  };
+  const move = (kind: string, level: AssistantDecisionLevel) => {
+    const moving = window.bridge.moveAssistantDecision;
+    if (moving === undefined || busy) return;
+    setBusy(true);
+    moving(kind, level).then(setRecords).catch(fail).finally(() => setBusy(false));
+  };
+  return <>
+    {problem !== null && <div className="setw-error" role="alert">{problem}</div>}
+    {BEHAVIORS.map(behavior => <Fragment key={behavior.key}>
+      <SettingsRow title={behavior.title} subtitle={behavior.subtitle}>
+        <Toggle label={`Run ${behavior.title}`} on={value[behavior.key]} disabled={busy} onChange={on => save({ ...value, [behavior.key]: on })} />
+      </SettingsRow>
+      {behavior.key === 'decideForMe' && value.decideForMe && records.length > 0 && <div className="setw-decide-kinds">
+        {records.map(record => {
+          const name = DECISION_KINDS[record.kind] ?? record.kind;
+          const counts = decisionCounts(record);
+          return <SettingsRow key={record.kind} title={name} badge={record.ready ? <Badge>Ready to move up</Badge> : undefined}
+            subtitle={counts.length === 0 ? undefined : <span className="setw-decide-counts">
+              {counts.map(count => <span key={count.title} title={count.title}>{count.text}</span>)}
+            </span>}>
+            <Segmented label={`${name}: how far the Assistant goes`} value={record.level} options={decisionLevels(record.cap)} onChange={level => move(record.kind, level)} />
+          </SettingsRow>;
+        })}
+      </div>}
+    </Fragment>)}
+  </>;
 }
 
 function RuleDialog({ rule, runs, onCheck, onSave, onCancel, onMoveDown, onRemove }: {
@@ -200,8 +296,10 @@ function RuleDialog({ rule, runs, onCheck, onSave, onCancel, onMoveDown, onRemov
   onMoveDown?: () => void;
   onRemove?: () => void;
 }) {
+  // A built-in rule's text is ByteQuay's, so its box shows what the rule says and its record, and saves nothing.
+  const fixed = rule !== null && rule.builtIn;
   const [text, setText] = useState(rule?.text ?? '');
-  const [checked, setChecked] = useState<AgentRuleDefinitionDto | null>(null);
+  const [checked, setChecked] = useState<AgentRuleDefinitionDto | null>(rule !== null && rule.builtIn ? rule.rule : null);
   const [problem, setProblem] = useState<string | null>(null);
   // A reply to an older text would describe what is no longer in the box, so only the latest text's reply is shown.
   const latest = useRef(text);
@@ -218,13 +316,13 @@ function RuleDialog({ rule, runs, onCheck, onSave, onCancel, onMoveDown, onRemov
 
   return (
     <Dialog
-      title={rule === null ? 'Paste a rule' : 'Edit rule'}
-      confirmLabel="Save rule"
-      confirmDisabled={!ready}
+      title={fixed ? 'Built-in rule' : rule === null ? 'Paste a rule' : 'Edit rule'}
+      confirmLabel={fixed ? 'Done' : 'Save rule'}
+      confirmDisabled={!fixed && !ready}
       destructive={onRemove === undefined ? undefined : (
         <button type="button" className="setw-btn is-danger" disabled={busy} onClick={onRemove}>Remove rule</button>
       )}
-      onConfirm={() => { if (ready) void run(() => onSave(text)); }}
+      onConfirm={() => { if (fixed) onCancel(); else if (ready) void run(() => onSave(text)); }}
       onCancel={() => { if (!busy) onCancel(); }}
     >
       {error !== null && <div className="setw-error" role="alert">{error}</div>}
@@ -233,13 +331,14 @@ function RuleDialog({ rule, runs, onCheck, onSave, onCancel, onMoveDown, onRemov
         rows={12}
         value={text}
         disabled={busy}
+        readOnly={fixed}
         aria-label="Rule text"
         maxLength={20000}
         placeholder={EXAMPLE}
         onChange={event => { latest.current = event.target.value; setText(event.target.value); setChecked(null); setProblem(null); }}
       />
       <div className="setw-rule-actions">
-        <button type="button" className="setw-btn" disabled={!ready} onClick={check}>Check rule</button>
+        {!fixed && <button type="button" className="setw-btn" disabled={!ready} onClick={check}>Check rule</button>}
         {onMoveDown !== undefined && <button type="button" className="setw-btn" disabled={busy} onClick={onMoveDown}>Move down to Observe</button>}
       </div>
       {problem !== null && <div className="setw-error" role="alert">{problem}</div>}
@@ -270,7 +369,8 @@ function RuleDialog({ rule, runs, onCheck, onSave, onCancel, onMoveDown, onRemov
         </div>
       )}
       <div className="setw-dialog-hint">
-        {rule === null ? 'A saved rule starts in Observe' : rule.mode === 'AUTO' ? 'Editing an active rule returns it to Observe. Review and activate the saved revision again.' : 'A changed header starts a new record in Observe; a new name or new instructions keep it'}
+        {fixed ? 'ByteQuay ships this rule. Its switch turns it off; to change what it does, write your own rule.'
+          : rule === null ? 'A saved rule starts in Observe' : rule.mode === 'AUTO' ? 'Editing an active rule returns it to Observe. Review and activate the saved revision again.' : 'A changed header starts a new record in Observe; a new name or new instructions keep it'}
       </div>
     </Dialog>
   );

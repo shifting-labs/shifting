@@ -1504,6 +1504,8 @@ export type AgentRuleDto = {
   /** Suggestions the user kept only after changing them. */
   edited: number;
   disagreed: number;
+  /** ByteQuay ships it: its text is fixed, and it can be paused but not removed. */
+  builtIn: boolean;
 };
 
 export type AgentRuleVerdict = 'PENDING' | 'AGREED' | 'EDITED' | 'DISAGREED';
@@ -2066,7 +2068,11 @@ export type AssistantReceiptDto = {
 };
 
 /** What the Assistant may do from the user's words; each starts off. Changing Epics and work items, and marking Needs attention, stay local. */
-export type AssistantPermissionsDto = { startTasks: boolean; answerTasks: boolean; changeWork: boolean; markAttention: boolean; changePullRequests: boolean; decideForMe: boolean };
+export type AssistantPermissionsDto = {
+  startTasks: boolean; answerTasks: boolean; changeWork: boolean; markAttention: boolean; changePullRequests: boolean; decideForMe: boolean;
+  /** The built-in rules that are the Assistant's own behavior, each on until the user turns it off. */
+  todayPicks: boolean; readAsks: boolean; quietFinishes: boolean;
+};
 /** How often the Assistant's pick for one kind of task card matched the user's own answer, and how often it answered the card itself. */
 /** How far the Assistant goes with one kind of decision: keep its pick, show it on the card, or carry it out. */
 export type AssistantDecisionLevel = 'WATCH' | 'SUGGEST' | 'ACT';

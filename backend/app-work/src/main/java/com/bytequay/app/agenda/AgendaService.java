@@ -21,6 +21,7 @@ import com.bytequay.app.activity.AreaProfiles;
 import com.bytequay.app.activity.Finishes;
 import com.bytequay.app.activity.Growth;
 import com.bytequay.app.agenda.AgendaSnapshot.RefInfo;
+import com.bytequay.app.assistant.AssistantSettings;
 import com.bytequay.app.story.StoryLinks;
 import com.bytequay.core.domain.Activity;
 import com.bytequay.core.domain.AgendaCalendar;
@@ -104,12 +105,13 @@ public class AgendaService
     private final StoryLinks stories;
     private final EventReadStore reads;
     private final PickLive live;
+    private final AssistantSettings assistant;
     private final Clock clock;
     private final Map<String, BusyRead> busyReads = new ConcurrentHashMap<>();
 
     public AgendaService(AgendaStore store, AgendaReader reader, AgendaCalendarReader calendars, AgendaDone done, AgendaSettings settings, PickSettingsService picks,
             AreaProfiles areas, Growth growth, Finishes finishes, ItemTaskStarter starts, Lessons lessons, ActivityStore activities, StoryLinks stories,
-            EventReadStore reads, PickLive live, Clock clock)
+            EventReadStore reads, PickLive live, AssistantSettings assistant, Clock clock)
     {
         this.store = requireNonNull(store, "store is null");
         this.reader = requireNonNull(reader, "reader is null");
@@ -126,6 +128,7 @@ public class AgendaService
         this.stories = requireNonNull(stories, "stories is null");
         this.reads = requireNonNull(reads, "reads is null");
         this.live = requireNonNull(live, "live is null");
+        this.assistant = requireNonNull(assistant, "assistant is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -152,13 +155,15 @@ public class AgendaService
         requireNonNull(workspaceId, "workspaceId is null");
         AgendaDay day = current();
         Map<String, AgendaDone.Status> statuses = done.statuses(day);
-        List<AgendaItem> shownItems = day.items().stream().filter(item -> workspaceId.isEmpty() || item.workspaceId().equals(workspaceId)).toList();
+        // With Today's picks off, Today keeps only what waits on the user.
+        boolean picking = assistant.permissions().todayPicks();
+        List<AgendaItem> shownItems = day.items().stream().filter(item -> picking && (workspaceId.isEmpty() || item.workspaceId().equals(workspaceId))).toList();
         Map<String, PickLive.Live> running = live.of(shownItems.stream().filter(item -> statuses.getOrDefault(item.ref(), AgendaDone.Status.OPEN).open()).toList());
         List<AgendaView.Item> items = shownItems.stream()
                 .map(item -> item(item, statuses.getOrDefault(item.ref(), AgendaDone.Status.OPEN), running.getOrDefault(item.ref(), PickLive.Live.NONE)))
                 .collect(toImmutableList());
         // The step up goes only to the global list, under the week's look-back.
-        Optional<AgendaView.Item> stepUp = day.stepUp().filter(ignored -> workspaceId.isEmpty()).map(item -> item(item, done.status(day, item), PickLive.Live.NONE));
+        Optional<AgendaView.Item> stepUp = day.stepUp().filter(ignored -> picking && workspaceId.isEmpty()).map(item -> item(item, done.status(day, item), PickLive.Live.NONE));
         List<AgendaView.Item> shown = Stream.concat(items.stream(), stepUp.stream()).toList();
         List<AgendaView.Item> open = shown.stream().filter(item -> item.status().equals("open")).toList();
         // The queue belongs to the global view: a workspace's own picks answer no one.
