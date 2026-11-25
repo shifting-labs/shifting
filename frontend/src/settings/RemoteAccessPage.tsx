@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Cloud, TriangleAlert, Wifi } from 'lucide-react';
+import { Cloud, Smartphone, TriangleAlert, Wifi } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { CompanionView } from '../companion/contracts';
 import { errorMessage } from '../errorMessage';
@@ -46,30 +46,28 @@ export function RemoteAccessContents({ value, busy, name, setName, copied, now, 
   const unavailable = value.availability === 'unavailable';
   return <div className="setw-page">
     <h1>iPhone access</h1>
-    <p className="setw-section-note">Pair your iPhone to see current tasks on this Mac. Both devices must use the same iCloud account.</p>
     {value.message !== null && <div className={value.availability === 'error' ? 'setw-error' : 'setw-row-empty'} role={value.availability === 'error' ? 'alert' : 'status'}>{value.message}</div>}
-    <SettingsCard footer={<div className="setw-foot-row"><span>{unavailable ? 'This build cannot connect to iCloud. Use a signed ByteQuay companion build.'
-      : 'ByteQuay must be open and this Mac awake. Task history and tool logs stay on this Mac.'}</span></div>}>
-      <SettingsRow title="Allow iPhone access" subtitle="Shares current task summaries through your private iCloud database. Off also stops the Wi-Fi link.">
+    <SettingsCard footer={unavailable ? <div className="setw-foot-row"><span>This build cannot connect to iCloud. Use a signed ByteQuay companion build.</span></div> : undefined}>
+      <SettingsRow title="Allow iPhone access" subtitle="Paired iPhones can see and answer this Mac’s work. The work still runs on this Mac. Off also stops the Wi-Fi link.">
         <Toggle label="Allow iPhone access" on={value.enabled} disabled={!value.enabled && (busy || unavailable || !name.trim())}
           onChange={enabled => act(enabled ? 'enable' : 'disable')} />
       </SettingsRow>
-      <SettingsRow title="Mac name" subtitle="Shown beside this Mac’s tasks on your phone.">
+      <SettingsRow title="Mac name">
         <input aria-label="Mac name" className="setw-input" value={value.enabled ? value.macName ?? name : name} disabled={busy || value.enabled}
           maxLength={120} onChange={event => setName(event.target.value)} />
       </SettingsRow>
-      {value.enabled && <SettingsRow title="Wi-Fi link" subtitle={value.localNetworkDenied
-        ? <span className="setw-link-note is-warn"><TriangleAlert size={13} aria-hidden />Local Network is off for ByteQuay, so iPhones reach this Mac only through iCloud</span>
-        : <span className="setw-link-note"><span className="setw-dot is-ok" />iPhones on the same Wi-Fi connect directly; elsewhere they use iCloud</span>}>
-        {value.localNetworkDenied && <button type="button" className="setw-btn" onClick={openLocalNetwork}>Open Privacy Settings…</button>}
-      </SettingsRow>}
-      <SettingsRow title="iCloud connection" subtitle={value.lastSyncedAt === null ? 'No successful sync yet.' : `Last synced ${new Date(value.lastSyncedAt).toLocaleString()}`}>
+      <SettingsRow title="iCloud connection" subtitle={value.lastSyncedAt === null ? 'No successful sync yet.'
+        : <span className="setw-link-note"><span className="setw-dot is-ok" />Connected · last sync {new Date(value.lastSyncedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>}>
         <button type="button" className="setw-btn" disabled={busy || unavailable} onClick={() => act('check')}>Check connection</button>
       </SettingsRow>
       {value.contentBytes !== null && <SettingsRow title="Synced storage" subtitle={value.contentBytes > 100_000_000
-        ? 'More than 100 MB was found, which points to a problem. ByteQuay removed copies it can rebuild.'
-        : 'Measured by the daily cleanup. Normal use takes a few MB of your iCloud storage.'}>
-        <span>{(value.contentBytes / 1_000_000).toFixed(1)} MB</span>
+        ? 'More than 100 MB was found, which points to a problem. ByteQuay removed copies it can rebuild.' : undefined}>
+        <span className="setw-row-value">{Math.round(value.contentBytes / 1_000_000)} MB in iCloud</span>
+      </SettingsRow>}
+      {value.enabled && <SettingsRow title="Wi-Fi link" subtitle={value.localNetworkDenied
+        ? <span className="setw-link-note is-warn"><TriangleAlert size={13} aria-hidden />Local Network is off for ByteQuay, so iPhones reach this Mac only through iCloud</span>
+        : 'iPhones on the same Wi-Fi connect directly; elsewhere they use iCloud'}>
+        {value.localNetworkDenied && <button type="button" className="setw-btn" onClick={openLocalNetwork}>Open Privacy Settings…</button>}
       </SettingsRow>}
     </SettingsCard>
     {value.enabled && <>
@@ -91,11 +89,17 @@ export function RemoteAccessContents({ value, busy, name, setName, copied, now, 
       </SettingsCard>
     </>}
     <div className="setw-section"><span className="setw-section-title">Paired iPhones</span></div>
-    <SettingsCard footer={<div className="setw-foot-row"><span>Removing a phone withdraws its ByteQuay access. Its already downloaded copies are cleared when it reconnects.</span></div>}>
-      {value.phones.length === 0 ? <div className="setw-row-empty">No iPhones paired.</div> : value.phones.map(phone => <SettingsRow key={phone.grantID} title={phone.name}
-        subtitle={<PhoneRoute phone={phone} now={now} />}>
-        <button type="button" className="setw-btn" disabled={busy} onClick={() => act('revoke', phone.grantID)}>Remove</button>
-      </SettingsRow>)}
+    <SettingsCard>
+      {value.phones.length === 0 ? <div className="setw-row-empty">No iPhones paired.</div> : value.phones.map(phone => <div key={phone.grantID} className="setw-row setw-phone">
+        <span className="setw-phone-tile"><Smartphone size={16} aria-hidden /></span>
+        <div className="setw-row-main">
+          <div className="setw-row-title setw-phone-name">{phone.name}</div>
+          <div className="setw-row-sub"><PhoneRoute phone={phone} now={now} /></div>
+        </div>
+        <div className="setw-row-controls">
+          <button type="button" className="setw-btn is-danger" disabled={busy} onClick={() => act('revoke', phone.grantID)}>Remove</button>
+        </div>
+      </div>)}
     </SettingsCard>
   </div>;
 }

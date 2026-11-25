@@ -63,3 +63,15 @@ it('shows each phone on the Wi-Fi link or when it last reached this Mac, and the
   expect(denied).toContain('Open Privacy Settings…');
   expect(render({ enabled: false })).not.toContain('Wi-Fi link</div>');
 });
+
+it('says what iPhone access shares, the iCloud connection and the synced storage, and removes a phone in red', () => {
+  const now = Date.UTC(2026, 10, 25, 12);
+  const html = render({ enabled: true, lastSyncedAt: now, contentBytes: 38_200_000,
+    phones: [{ grantID: 'a', name: 'Work iPhone', pairedAt: null, reachedAt: null, linked: false }] }, now);
+  expect(html).toContain('Paired iPhones can see and answer this Mac’s work.');
+  expect(html).toContain('Connected · last sync');
+  expect(html).toContain('38 MB in iCloud');
+  expect(html).toContain('setw-btn is-danger');
+  expect(html.indexOf('>iCloud connection<')).toBeLessThan(html.indexOf('>Wi-Fi link<'));
+  expect(render({ enabled: true })).toContain('No successful sync yet.');
+});

@@ -355,6 +355,26 @@
   background: light-dark(#dafbe1, #233b2c);
 }
 
+.setw-phone { gap: 12px; }
+
+.setw-row-value { color: light-dark(#8e8e93, var(--dark-dim)); }
+
+.setw-phone-tile {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: light-dark(#eff1f3, #30353e);
+}
+
+.setw-phone-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .setw-status {
   display: flex;
   align-items: center;
