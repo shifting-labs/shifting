@@ -240,7 +240,12 @@ without a model; a model only names areas and suggests where to explore, and
 code checks what it says. Rewards follow finished work,
 sized by the effort behind it, never time spent or items opened. Mastery never
 fades, and nothing counts down to the next level. Each moment of reward ends in
-a next step, and a new level or medal is shown once.
+a next step, and a new level or medal is shown once. The same outcomes tell
+agents, as counted facts and never as scores, what went well and what did not:
+which findings the user uses, how merged changes went in each area, which of
+the hand-over's picks the user corrected, and which explored areas they came
+back to. The notes reviews and development tasks get are listed for the user,
+who can stop any of them.
 
 ### Keep work local
 

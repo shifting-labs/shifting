@@ -55,7 +55,7 @@
           <ol>
             <li><em>Quiet finishes</em> and <em>quiet asks</em>, which surface finished agent work, and other people's activity on the user's work, only when it delivered a result or requires the user, and keep what then waits on the user in one queue, people first, with each item prepared so that one action can finish it, and everything the assistant does unasked written as a rule that starts by watching and reports what it did and why;</li>
             <li><em>Picks</em>, a finite, explainable work recommender adapted from industrial feed recommenders;</li>
-            <li><em>Gains</em>, a reward model that presents finished work in proportion to its effort, tells large bodies of work as stories, and links each reward to the next task.</li>
+            <li><em>Gains</em>, a reward model that presents finished work in proportion to its effort, tells large bodies of work as stories, links each reward to the next task, and tells agents, as facts, what went well and what did not.</li>
           </ol>
           <p>
             Ranking and scoring are deterministic; a language model is used only in bounded, validated steps. We
@@ -151,7 +151,8 @@
               </li>
               <li>
                 <strong>Gains:</strong> a reward model for finished work that is effort-proportional, informational
-                and private, presented at six time scales, each ending in a next step (section 9).
+                and private, presented at six time scales, each ending in a next step, whose records also tell
+                agents what went well (section 9).
               </li>
               <li>
                 <strong>An evaluation plan</strong> that measures finished work and its perceived worth, with
@@ -658,7 +659,8 @@ on settled(i):         queue.remove(i)   <span class="algo-note"># withdrawn, me
               <em>watch</em> the pick is only kept, at <em>suggest</em> it shows on the card, and at <em>act</em> a
               confident pick is carried out, with a receipt in the task and its report and a control to mark it wrong.
               After five answers in a row agree with the assistant's pick, it offers to move the kind up; an answer
-              marked wrong moves the kind down. Acting only on a confident read, and learning from the user's own
+              marked wrong moves the kind down. Each read also sees up to three recent cards like it that the user
+              decided otherwise (section 9.7). Acting only on a confident read, and learning from the user's own
               answers, follow the principles of mixed-initiative interfaces [<a href="#ref-horvitz">45</a>].
             </p>
             <p>
@@ -1277,6 +1279,25 @@ recap(window):                         <span class="algo-note"># a stretch, a da
               day's most effortful finished change of effort 4 or more that has none, in a repository the user works on
               locally; the user keeps, edits or discards it, so what was learned is put into words [<a href="#ref-distefano">68</a>].
             </p>
+            <h3>9.7 From outcomes to the agents</h3>
+            <p>
+              A gain tells the user what their work achieved; the records behind it can also tell the agents what went
+              well and what did not. Each agent gets outcome notes: one-line facts counted from the user's own records
+              when the agent starts, each with its count and its window and never with points, levels or medals, so a
+              reward does not become the agents' target either [<a href="#ref-strathern">67</a>]. No model writes a note.
+            </p>
+            <ul>
+              <li><strong>Reviews</strong> learn which findings the user uses. For each severity over 90 days, a finding is used when it was posted or fixed by a task, and left when the user resolved it without either or it stayed open on unchanged code when its review closed. Five settled findings that lean three to one or more make a Keep doing or Change note.</li>
+              <li><strong>Development tasks</strong> learn how the user's merged changes went, for the repository and for each area. Two of the latest five that needed two or more extra review rounds or a fixed check make a Change note; otherwise two in three that merged after the first round with nothing to fix make a Keep doing note, from three changes on. A task gets the repository's note until it changes files, then the notes of the areas it touches.</li>
+              <li><strong>The hand-over</strong> (section 5.5) learns from the user's corrections: each read also sees up to three recent cards of its kind in the same repository that the user decided otherwise.</li>
+              <li><strong>Exploration</strong> learns what was worth trying. The daily model step (section 7.3) also hears, for each area offered to explore in the last 30 days, whether the user came back with work of their own there within 14 days, did nothing, or asked for less, and proposes areas close to the ones the user came back to.</li>
+            </ul>
+            <p>
+              The notes for reviews and development tasks follow the memory a turn starts with, so the turn's receipt
+              lists what the agent was told, and a replay gets none. The memory page lists them, and That's wrong stops
+              agents getting a note; the hidden notes are the only state kept. A note that cannot be read is left out
+              without costing the turn its memory.
+            </p>
           </section>
 
           <section id="serve">
@@ -1386,7 +1407,8 @@ recap(window):                         <span class="algo-note"># a stretch, a da
               <li><strong>Caught-up days:</strong> days that end with nothing open.</li>
               <li><strong>Perceived worth:</strong> the share of daily ratings marked worthwhile, the reward's own measure.</li>
               <li><strong>Return to growth:</strong> the share of gains followed by the user's own action in the same area within three days.</li>
-              <li><strong>Effortful work:</strong> the share of finished changes with effort 6 or more; a guardrail that rewards do not shift users toward easy work.</li>
+              <li><strong>Effortful work:</strong> the share of finished changes with effort 6 or more; a guardrail that rewards do not shift users toward easy work, and that outcome notes do not shift agents toward small changes.</li>
+              <li><strong>Outcome notes:</strong> per area, the extra review rounds and check repairs of changes made with a task, before and after the notes; the share of review findings used, by severity; and how often the hand-over's pick matches the user's answer.</li>
               <li><strong>Lessons:</strong> lessons kept per week, including kept drafts.</li>
               <li><strong>After-hours work:</strong> the share of actions outside the user's usual hours; a guardrail that must not rise.</li>
             </ul>
@@ -1404,7 +1426,7 @@ recap(window):                         <span class="algo-note"># a stretch, a da
             <p>
               <strong>Implemented.</strong> Everything sections 5 to 11 describe is implemented in ByteQuay: quiet
               finishes, quiet asks and the queue with its holds and prepared steps, the hand-over of agents' decisions,
-              rules with their levels, the built-in rules and the assistant's account, the ledger and its collectors, generic area keys, the focus profile and its daily model step, the context in
+              rules with their levels, the built-in rules and the assistant's account, outcome notes for agents, the ledger and its collectors, generic area keys, the focus profile and its daily model step, the context in
               the assistant panel and chat, picks with their controls, and gains with effort, mastery, levels, medals,
               done cards, recaps, stories and the growth view.
             </p>
@@ -1414,6 +1436,8 @@ recap(window):                         <span class="algo-note"># a stretch, a da
               <li>Keeping each day's candidates and their points, so that new weights can be replayed on them before they change.</li>
               <li>Counting in the account what it does not read yet (section 5.6): finishes kept quiet, drafted replies, and agent work that finished before the user first opened the item, which needs a record of that first open.</li>
               <li>Rules that fix failing checks or update a branch that fell behind, each of which needs a step that stops before pushing.</li>
+              <li>Review notes per area rather than per repository, and development notes that name the check that failed, which needs the check's name kept when it is fixed.</li>
+              <li>Deciding from the same outcomes who does which work: the user where they are growing, and agents for chores that bring the user no gain.</li>
               <li>Quiet asks for failing checks, which need the check logs read in the background.</li>
               <li>Quiet asks for review requests sent to a team the user belongs to, which need the user's team memberships.</li>
               <li>A daily model step that merges near-duplicate areas, such as a test folder and the code it tests, and groups the titles of items without paths into areas.</li>
@@ -1444,6 +1468,7 @@ recap(window):                         <span class="algo-note"># a stretch, a da
               <li>A confident read in a handed-over kind can still be wrong; its receipt makes the mistake visible and moves the kind down, but does not undo it.</li>
               <li>A watching rule judges itself by one action of the user's within its window, so a user who does the same work later, or another way, counts as disagreeing, which delays the offer to move up.</li>
               <li>Waiting removed assumes the user would have taken their usual time; for a kind with few answers of the user's own, the median rests on little data.</li>
+              <li>Outcome notes rest on what the records hold: many findings carry no severity and fall into one unrated group, and a change counts only in the area it changed most.</li>
             </ul>
           </section>
 
@@ -1456,7 +1481,8 @@ recap(window):                         <span class="algo-note"># a stretch, a da
               their manipulative patterns is designed to give a finite list a user can work through and close.
               Keeping what waits on the user in one prepared queue, apart from the work the user chooses, is meant to
               answer the people who wait without costing the user their plan. Presenting each gain in proportion to its
-              effort and linking it to the next step is meant to close the motivational loop that most tools leave open; section 12 describes how this will be tested.
+              effort and linking it to the next step is meant to close the motivational loop that most tools leave open,
+              and telling agents the same outcomes as facts is meant to close it for them; section 12 describes how this will be tested.
             </p>
           </section>
 
@@ -1484,6 +1510,10 @@ recap(window):                         <span class="algo-note"># a stretch, a da
                   <tr><td></td><td>Daily limit; record</td><td>3 starts per rule and 10 in all, merges aside; 30 days</td><td>5.6</td></tr>
                   <tr><td>Account</td><td>Home; Assistant tab</td><td>The last day; the last 7 days</td><td>5.6</td></tr>
                   <tr><td></td><td>Waiting removed</td><td>The median of the user's own answers to each kind of card over 30 days</td><td>5.6</td></tr>
+                  <tr><td>Outcome notes</td><td>Window; evidence</td><td>90 days; 5 settled findings of a severity, 3 merged changes in an area</td><td>9.7</td></tr>
+                  <tr><td></td><td>Leans</td><td>Findings: Keep doing at 75% used or more, Change at 25% or less. Changes: Change when 2 of the latest 5 needed 2 or more extra rounds or a fixed check, otherwise Keep doing when 2 in 3 merged after the first round with nothing to fix</td><td>9.7</td></tr>
+                  <tr><td></td><td>Lines; corrections</td><td>At most 3 area notes per development turn; at most 3 corrected cards per hand-over read, from the last 30 days</td><td>9.7</td></tr>
+                  <tr><td></td><td>Exploration</td><td>Offers of the last 30 days; came back with own work within 14 days</td><td>9.7</td></tr>
                   <tr><td>Ledger</td><td>Retention</td><td>90 days</td><td>6</td></tr>
                   <tr><td>Areas</td><td>Container threshold</td><td>5 sibling folders</td><td>7.1</td></tr>
                   <tr><td>Focus</td><td>Half-life <var>h</var>; window <var>W</var></td><td>5 days; 14 days</td><td>7.2</td></tr>
