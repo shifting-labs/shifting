@@ -2225,8 +2225,10 @@ async function holdsAnUpFrontActionInItsCard(): Promise<void> {
  */
 async function letsTheSentRowGoOnceItLingered(): Promise<void> {
   const clock = Date.now;
+  const start = clock();
   let skipped = 0;
-  Date.now = () => clock() + skipped;
+  // A still clock: the hold's timer asks for the time left, which is all of HOLD_MS only while no time passes.
+  Date.now = () => start + skipped;
   const timers = controlTimers(HOLD_MS);
   const view = upFrontFixture();
   try {

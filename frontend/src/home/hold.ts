@@ -81,33 +81,33 @@ export function useHolds(): {
   ran: (key: string) => boolean;
 } {
   const [holds, setHolds] = useState<Held[]>([]);
-  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
-  useEffect(() => {
-    const pending = timers.current;
-    return () => pending.forEach(timer => clearTimeout(timer));
-  }, []);
+  // The action of each hold still waiting; it leaves when it runs or is undone.
+  const runs = useRef(new Map<string, () => Promise<void>>());
   const patch = useCallback((key: string, change: (held: Held) => Held | null) => setHolds(current => current.flatMap(held => {
     if (held.key !== key) return [held];
     const next = change(held);
     return next === null ? [] : [next];
   })), []);
-  const hold = useCallback((key: string, words: HoldWords, subject: HoldSubject, run: () => Promise<void>) => {
-    clearTimeout(timers.current.get(key));
-    setHolds(current => [...current.filter(held => held.key !== key),
-      { ...words, ...subject, key, at: Date.now(), phase: 'held', doneAt: null, error: null, open: false }]);
-    timers.current.set(key, setTimeout(() => {
-      timers.current.delete(key);
+  // Timers follow the holds rather than the clicks: a hot reload re-runs this effect but keeps the holds, and must not strand one.
+  useEffect(() => {
+    const timers = holds.filter(held => held.phase === 'held').map(({ key, at }) => setTimeout(() => {
+      const run = runs.current.get(key);
+      if (run === undefined) return;
+      runs.current.delete(key);
       patch(key, held => ({ ...held, phase: 'running' }));
       void run().then(
         () => patch(key, held => ({ ...held, phase: 'done', doneAt: Date.now() })),
         (cause: unknown) => patch(key, held => ({ ...held, phase: 'failed', doneAt: Date.now(), error: cause instanceof Error ? cause.message : String(cause) })));
-    }, HOLD_MS));
-  }, [patch]);
+    }, at + HOLD_MS - Date.now()));
+    return () => timers.forEach(timer => clearTimeout(timer));
+  }, [holds, patch]);
+  const hold = useCallback((key: string, words: HoldWords, subject: HoldSubject, run: () => Promise<void>) => {
+    runs.current.set(key, run);
+    setHolds(current => [...current.filter(held => held.key !== key),
+      { ...words, ...subject, key, at: Date.now(), phase: 'held', doneAt: null, error: null, open: false }]);
+  }, []);
   const undo = useCallback((key: string) => {
-    const timer = timers.current.get(key);
-    if (timer === undefined) return;
-    clearTimeout(timer);
-    timers.current.delete(key);
+    if (!runs.current.delete(key)) return;
     patch(key, () => null);
   }, [patch]);
   // Folding an open row starts its linger again, so it does not vanish the moment it closes.
