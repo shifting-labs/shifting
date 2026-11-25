@@ -260,8 +260,9 @@
 
 .assistant-door__count.is-reviews > svg { color: var(--fg-warning); }
 
-/* An icon-only toggle: no border, a tint on hover, filled while the tab is fixed. */
-.assistant-doors__pin {
+/* Icon-only toggles: no border, a tint on hover; the pin fills while the tab is fixed. */
+.assistant-doors__pin,
+.assistant-doors__panel {
   display: inline-flex;
   height: 24px;
   box-sizing: border-box;
@@ -275,7 +276,8 @@
   cursor: pointer;
 }
 
-.assistant-doors__pin:hover:not([aria-pressed="true"]) { background: var(--assistant-pill-hover); color: var(--fg-default); }
+.assistant-doors__pin:hover:not([aria-pressed="true"]),
+.assistant-doors__panel:hover { background: var(--assistant-pill-hover); color: var(--fg-default); }
 .assistant-doors__pin[aria-pressed="true"] { background: var(--fg-default); color: var(--surface-canvas); }
 
 @media (prefers-reduced-motion: reduce) {

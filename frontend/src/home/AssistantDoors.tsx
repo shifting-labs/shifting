@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useEffect, type ReactNode } from 'react';
-import { GitPullRequestArrow, Inbox, LoaderCircle, Pin, Sprout } from 'lucide-react';
+import { GitPullRequestArrow, Inbox, LoaderCircle, PanelRightClose, PanelRightOpen, Pin, Sprout } from 'lucide-react';
 import { openAssistant, type AssistantView } from '../assistant/model';
 import { defaultPanelTab, pickPanelTab, publishPanelDefault, togglePanelPin, usePanelTabs, type PanelTab } from '../assistant/panelTabs';
 import type { AgendaDto, AgendaItemDto, LatelyDto } from '../types';
@@ -51,9 +51,10 @@ const PIN_TIPS = {
 
 /**
  * The panel's tabs over Home's composer: My work, Running while tasks run, Lately and Growth, each a pill with a small picture and a count
- * where one helps. The tab the panel shows is marked; the pin fixes it there. Today stays in Up front.
+ * where one helps. The tab the panel shows is marked; the pin fixes it there, and the last button folds or unfolds the panel. Today stays in
+ * Up front.
  */
-export function PanelTabRow({ shown, pinned, running, lately, agenda, work, onPick, onPin }: {
+export function PanelTabRow({ shown, pinned, running, lately, agenda, work, onPick, onPin, panelOpen = false, onTogglePanel }: {
   shown: PanelTab;
   pinned: boolean;
   running: number;
@@ -62,6 +63,9 @@ export function PanelTabRow({ shown, pinned, running, lately, agenda, work, onPi
   work: WorkItem[];
   onPick: (tab: PanelTab) => void;
   onPin: () => void;
+  panelOpen?: boolean;
+  /** Folds or unfolds the panel; absent while the panel cannot show. */
+  onTogglePanel?: () => void;
 }) {
   const reviews = reviewsWaiting(agenda);
   const lanes = WORK_LANES.filter(lane => work.some(item => item.lane === lane.id));
@@ -92,14 +96,27 @@ export function PanelTabRow({ shown, pinned, running, lately, agenda, work, onPi
         title={pinned ? PIN_TIPS.on : PIN_TIPS.off} onClick={onPin}>
         <Pin size={14} aria-hidden="true" />
       </button>
+      {onTogglePanel !== undefined && (
+        <button type="button" className="assistant-doors__panel" aria-expanded={panelOpen} aria-label={panelOpen ? 'Fold the panel' : 'Unfold the panel'}
+          title={panelOpen ? 'Fold the panel (⌘J)' : 'Unfold the panel (⌘J)'} onClick={onTogglePanel}>
+          {panelOpen ? <PanelRightClose size={15} aria-hidden="true" /> : <PanelRightOpen size={15} aria-hidden="true" />}
+        </button>
+      )}
     </div>
   );
 }
 
 /** Home's row of the Assistant panel's tabs, on the tabs the dock shares. */
-export default function AssistantDoors({ lately, agenda, work }: { lately: LatelyDto | null; agenda: AgendaDto | null; work: WorkItem[] }) {
+export default function AssistantDoors({ lately, agenda, work, panelOpen, onTogglePanel }: {
+  lately: LatelyDto | null;
+  agenda: AgendaDto | null;
+  work: WorkItem[];
+  panelOpen?: boolean;
+  onTogglePanel?: () => void;
+}) {
   const { shown, running, tabs } = usePanelTabs();
   const fallback = defaultPanelTab(work.length);
   useEffect(() => { publishPanelDefault(fallback); }, [fallback]);
-  return <PanelTabRow shown={shown} pinned={tabs.pinned} running={running} lately={lately} agenda={agenda} work={work} onPick={openPanelTab} onPin={togglePanelPin} />;
+  return <PanelTabRow shown={shown} pinned={tabs.pinned} running={running} lately={lately} agenda={agenda} work={work} onPick={openPanelTab} onPin={togglePanelPin}
+    panelOpen={panelOpen} onTogglePanel={onTogglePanel} />;
 }

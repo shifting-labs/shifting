@@ -825,7 +825,8 @@ function AppContent() {
               allWork={page === 'work'}
               assistantChat={assistantAvailable}
               notices={noticesRead ? notices : null}
-              onOpenAssistant={onHome && !dockShown && assistantAccessible ? () => setDockOpen(true) : undefined}
+              assistantDocked={dockShown}
+              onToggleAssistant={onHome && assistantAccessible ? () => setDockOpen(!dockShown) : undefined}
               onSelectRepo={openPr}
               onOpenWorkspace={openWorkspace}
               onStartIssue={(workspaceId, issueNumber) => navigateTo(workspaceIssueTaskRoute(workspaceId, issueNumber), 'push')}

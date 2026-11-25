@@ -1102,32 +1102,6 @@
 /* The docked Assistant is Home's right column while it shows; its width is the user's (assistant.css). */
 :root[data-assistant-dock="open"] .home-page { padding-right: min(var(--assistant-dock-width), 60vw); }
 
-/* With the dock closed, a pill at the corner opens it again. */
-.assistant-reopen {
-  position: absolute;
-  z-index: 5;
-  right: 16px;
-  bottom: 16px;
-  display: inline-flex;
-  height: 32px;
-  box-sizing: border-box;
-  align-items: center;
-  gap: 8px;
-  padding: 0 12px;
-  border: 1px solid var(--line-default);
-  border-radius: 16px;
-  background: var(--surface-elevated);
-  color: var(--fg-default);
-  font: inherit;
-  font-size: 12.5px;
-  box-shadow: 0 6px 20px light-dark(rgb(31 35 40 / 16%), rgb(0 0 0 / 25%));
-  cursor: pointer;
-}
-
-.assistant-reopen:focus-visible { outline: 2px solid var(--control-strong); outline-offset: 2px; }
-.assistant-reopen__dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--fg-link); }
-.assistant-reopen__key { color: var(--fg-dim); }
-
 /* Home's Needs attention as its design draws it: the head, then one list of rows on the card colour, each row an icon, the title with its
    key, state and Today, then who, where and what happened, and its age. Circles' and the workspace's lists keep the shared rows. */
 .atn-section.is-home { display: flex; flex-direction: column; gap: 8px; }

@@ -52,8 +52,10 @@ type Props = {
   allWork?: boolean;
   /** The Assistant can be messaged, so its composer shows under My work. */
   assistantChat?: boolean;
-  /** Opens the Assistant's dock, while the user has it closed. */
-  onOpenAssistant?: () => void;
+  /** Whether the Assistant's dock shows beside Home. */
+  assistantDocked?: boolean;
+  /** Folds or unfolds the Assistant's dock; absent while it cannot show. */
+  onToggleAssistant?: () => void;
   /** What waits on the user, for the Up front window's Decide; null until the first read. */
   notices?: AppNotice[] | null;
 };
@@ -64,7 +66,8 @@ function HomePage({
   onStartIssue,
   allWork = false,
   assistantChat = false,
-  onOpenAssistant,
+  assistantDocked = false,
+  onToggleAssistant,
   notices = null,
 }: Props) {
   const { profile, workspaces, loading, workspaceError, addWorkspace, candidates, work, jiraError, attentionError, issueAttentionError } = useMyWork({ ended: allWork });
@@ -128,7 +131,7 @@ function HomePage({
       <div className="mw-home">
         {moment.node}
         <UpFront notices={notices} today={today} recap={recap} rate={rate} work={work} onOpenPanel={() => openAssistant({ view: 'all' })} />
-        <AssistantDoors lately={lately} agenda={today.agenda} work={work} />
+        <AssistantDoors lately={lately} agenda={today.agenda} work={work} panelOpen={assistantDocked} onTogglePanel={onToggleAssistant} />
         {assistantChat && <HomeComposer away={askId === null ? undefined : leaveAsk} />}
       </div>
       </AskContext.Provider>
@@ -176,12 +179,6 @@ function HomePage({
       />
 
       </main>
-
-      {onOpenAssistant !== undefined && (
-        <button type="button" className="assistant-reopen" title="Open the Assistant (⌘J)" onClick={onOpenAssistant}>
-          <span className="assistant-reopen__dot" aria-hidden="true" />Assistant<span className="assistant-reopen__key">⌘J</span>
-        </button>
-      )}
 
       {showModal && (
         <AddRepoModal

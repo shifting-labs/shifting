@@ -72,6 +72,17 @@ describe('the doors on Home', () => {
     expect(html).toContain('aria-pressed="true" aria-label="Unfix the panel tab"');
     expect(row()).toContain('aria-pressed="false" aria-label="Fix the panel tab"');
   });
+
+  it('ends with the fold button after the pin, only while the panel can show', () => {
+    expect(row()).not.toContain('assistant-doors__panel');
+    const open = row({ panelOpen: true, onTogglePanel: () => {} });
+    expect(open.indexOf('assistant-doors__pin')).toBeLessThan(open.indexOf('assistant-doors__panel'));
+    expect(open).toContain('aria-expanded="true" aria-label="Fold the panel"');
+    expect(open).toContain('lucide-panel-right-close');
+    const folded = row({ onTogglePanel: () => {} });
+    expect(folded).toContain('aria-expanded="false" aria-label="Unfold the panel"');
+    expect(folded).toContain('lucide-panel-right-open');
+  });
 });
 
 describe('Lately', () => {
