@@ -113,6 +113,9 @@ final class IssuesAndTasksUITests: XCTestCase {
     item.tap()
     XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "unused since 2.6")).firstMatch.waitForExistence(timeout: 5))
     XCTAssertFalse(app.staticTexts["No description."].exists)
+    // Made on the Mac, it has no author to name or show.
+    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Updated ")).firstMatch.exists)
+    XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Unknown")).firstMatch.exists)
   }
 
   @MainActor

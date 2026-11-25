@@ -410,11 +410,17 @@ struct IssueScreen: View {
         .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).frame(minHeight: 30)
     }
     HStack(spacing: 10) {
-      let author = detail.author ?? String(localized: "Unknown")
-      Avatar(repository: summary?.repository ?? "", login: author, size: 36)
+      // A local item made on the Mac has no author: no name and no face, rather than whoever on GitHub is called "Unknown".
+      if let author = detail.author {
+        Avatar(repository: summary?.repository ?? "", login: author, size: 36)
+      }
       VStack(alignment: .leading, spacing: 0) {
-        (Text(author).fontWeight(.bold) + Text(" · \(Feed.shortAge(Date(milliseconds: detail.updatedAt)))").foregroundColor(BQ.fg2))
-          .bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
+        if let author = detail.author {
+          (Text(author).fontWeight(.bold) + Text(" · \(Feed.shortAge(Date(milliseconds: detail.updatedAt)))").foregroundColor(BQ.fg2))
+            .bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
+        } else {
+          Text("Updated \(Feed.ago(Date(milliseconds: detail.updatedAt)))").bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg2)
+        }
         MacLabel(mac: mac).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
       }
     }

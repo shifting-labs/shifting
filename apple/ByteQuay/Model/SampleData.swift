@@ -836,7 +836,7 @@ extension SampleData {
   static func workItems(now: Date) -> [WorkItemSummary] {
     issues.map { issue in
       WorkItemSummary(id: issue.id, macID: issue.mac, title: issue.title, repository: "sample/\(issue.workspace)", summary: "", sourceLabel: issue.ref,
-                      statusLabel: issue.closed ? "DONE" : "PLANNED", source: issue.source, ref: issue.source == .local ? nil : issue.ref, author: issue.author,
+                      statusLabel: issue.closed ? "DONE" : "PLANNED", source: issue.source, ref: issue.source == .local ? nil : issue.ref, author: issue.source == .local ? nil : issue.author,
                       labels: issue.labels, comments: issue.comments, workspaceID: issue.workspace, updatedAt: now.addingTimeInterval(-issue.hours * 3600))
     }
   }
@@ -861,7 +861,7 @@ extension SampleData {
         // A local item's words are its own context; a sourced one's are its issue or ticket's.
         acceptanceCriteria: issue.source == .local ? issue.body : "", completionRule: "ACCEPTED_RESULT", isEpic: false, source: source, sourceLabel: label,
         sourceTitle: issue.title, sourceBody: issue.source == .local ? "" : issue.body, sourceTruncated: false,
-        author: issue.author, labels: issue.labels, startAvailability: issue.closed ? .terminal : .available, taskLinks: [], pullRequestLinks: [], contextLinks: [],
+        author: issue.source == .local ? nil : issue.author, labels: issue.labels, startAvailability: issue.closed ? .terminal : .available, taskLinks: [], pullRequestLinks: [], contextLinks: [],
         epicID: nil, blockedBy: [], truncated: false
       )
       return (ReadAddress(macID: issue.mac, query: .workItem(workspaceID: issue.workspace, workItemID: issue.id)), .workItem(detail))
