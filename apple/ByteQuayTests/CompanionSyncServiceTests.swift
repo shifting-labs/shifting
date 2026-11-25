@@ -233,6 +233,20 @@ struct CompanionSyncServiceTests {
     #expect(!service.allMacsLinked)
   }
 
+  @Test func eachSyncMessageIsTitledByWhatWentWrong() {
+    #expect(SyncNotice(CloudKitConnectionError.signInNeeded.localizedDescription) == .signIn)
+    #expect(SyncNotice(CloudKitConnectionError.temporarilyUnavailable.localizedDescription) == .wait)
+    #expect(SyncNotice(CloudKitConnectionError.connectionFailed.localizedDescription) == .offline)
+    #expect(SyncNotice(CloudKitConnectionError.storageFull.localizedDescription) == .full)
+    #expect(SyncNotice(CompanionSyncService.versionNote(CompanionProtocol.version + 1, macName: "Studio Mac") ?? "") == .update)
+    #expect(SyncNotice(PairingError.revoked.localizedDescription) == .pairing)
+    #expect(SyncNotice("Studio Mac isn't confirming this iPhone. If its iPhone access settings don't list this iPhone, forget that Mac here and pair again.") == .pairing)
+    #expect(SyncNotice(PairingError.notYetValid.localizedDescription) == .clock)
+    #expect(SyncNotice(OutboxError.full.localizedDescription) == .notSent)
+    #expect(SyncNotice("What iCloud has for Studio Mac didn't check out. ByteQuay reads it again on the next refresh.") == .refresh)
+    #expect(Set([SyncNotice.signIn, .wait, .full, .offline, .update, .pairing, .clock, .locked, .notSent, .refresh].map(\.title)).count == 10)
+  }
+
   @Test func thirtyDaySourceRebuildPreservesEveryPendingRequest() async throws {
     let f = try SyncFixture()
     defer { f.clean() }

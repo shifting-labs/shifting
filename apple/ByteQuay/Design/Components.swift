@@ -521,6 +521,8 @@ struct BackButton: View {
 struct NoticeRow: View {
   let icon: String
   let text: String
+  /// The reason, in plain words, under the title.
+  var detail: String?
   var tone: Tone = .bad
   var action: String?
   var busy = false
@@ -529,7 +531,13 @@ struct NoticeRow: View {
   var body: some View {
     HStack(spacing: 10) {
       DesignIcon(icon, size: 17).foregroundStyle(tone.foreground)
-      Text(text).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(text).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+        if let detail {
+          Text(detail).bqFont(13, 17, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
       if busy {
         Spinner(size: 16).foregroundStyle(BQ.fg2).padding(.horizontal, 10)
       } else if let action {

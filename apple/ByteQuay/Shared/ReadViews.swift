@@ -75,25 +75,64 @@ struct ReadPolling: ViewModifier {
   }
 }
 
-/// The iCloud refresh failure with Retry, the same on the Assistant, Work and iCloud pages; the hint carries the reason. When
-/// only signing in to iCloud again fixes it, it says so and opens Settings instead.
+/// What went wrong, titled by its kind with the reason under it, the same on the Assistant, Work and iCloud pages, with Retry.
+/// When only signing in to iCloud again fixes it, it opens Settings instead.
 struct ICloudNotice: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
 
   var body: some View {
     if let message = sync.message, !store.isPreview {
-      if CloudKitConnectionError.isFixedInSettings(message) {
-        NoticeRow(icon: "triangle-alert", text: String(localized: "Sign in to iCloud again"), action: String(localized: "Open Settings")) {
+      let kind = SyncNotice(message)
+      if kind == .signIn {
+        NoticeRow(icon: "triangle-alert", text: kind.title, detail: message, action: String(localized: "Open Settings")) {
           OpenSettingsButton.open()
         }
-        .accessibilityHint(message)
       } else {
-        NoticeRow(icon: "triangle-alert", text: String(localized: "Couldn’t refresh from iCloud"), action: String(localized: "Retry"), busy: sync.isRefreshing) {
+        NoticeRow(icon: "triangle-alert", text: kind.title, detail: message, action: String(localized: "Retry"), busy: sync.isRefreshing) {
           Task { _ = await sync.refresh(store: store, asked: true) }
         }
-        .accessibilityHint(message)
       }
+    }
+  }
+}
+
+/// The kind of problem a shown sync message is about, which titles its notice.
+enum SyncNotice: Equatable {
+  case signIn, wait, full, offline, update, pairing, clock, locked, notSent, refresh
+
+  init(_ message: String) {
+    let pairing: [PairingError] = [.expired, .revoked, .wrongAccount, .wrongDevice, .invalidSignature, .invalidInvitationProof, .codeRejected]
+    let notSent: [OutboxError] = [.storageUnavailable, .full, .unavailable, .expired, .invalidReceipt, .requestChanged]
+    self = switch message {
+    case _ where CloudKitConnectionError.isFixedInSettings(message): .signIn
+    case CloudKitConnectionError.temporarilyUnavailable.localizedDescription, CloudKitConnectionError.busy.localizedDescription: .wait
+    case CloudKitConnectionError.storageFull.localizedDescription: .full
+    case CloudKitConnectionError.connectionFailed.localizedDescription: .offline
+    case CloudKitConnectionError.unsupportedVersion.localizedDescription, PairingError.unsupportedVersion.localizedDescription: .update
+    case _ where message.hasPrefix("Update ByteQuay"): .update
+    case PairingError.notYetValid.localizedDescription: .clock
+    case PairingError.keychainUnavailable.localizedDescription: .locked
+    case _ where pairing.contains(where: { $0.localizedDescription == message }) || message.contains("isn't confirming this iPhone")
+      || message.hasPrefix("Remove an old pairing") || message.hasPrefix("This invitation already has") || message.hasSuffix("Approve this iPhone in ByteQuay on your Mac."):
+      .pairing
+    case _ where notSent.contains(where: { $0.localizedDescription == message }): .notSent
+    default: .refresh
+    }
+  }
+
+  var title: String {
+    switch self {
+    case .signIn: String(localized: "Sign in to iCloud again")
+    case .wait: String(localized: "iCloud asked ByteQuay to wait")
+    case .full: String(localized: "iCloud storage is full")
+    case .offline: String(localized: "Can’t reach iCloud")
+    case .update: String(localized: "ByteQuay needs an update")
+    case .pairing: String(localized: "Check this iPhone’s pairing")
+    case .clock: String(localized: "Check the date and time")
+    case .locked: String(localized: "Unlock this iPhone")
+    case .notSent: String(localized: "Couldn’t send to your Mac")
+    case .refresh: String(localized: "Couldn’t refresh from iCloud")
     }
   }
 }

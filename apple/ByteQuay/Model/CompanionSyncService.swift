@@ -419,7 +419,9 @@ final class CompanionSyncService {
           if paired.first(where: { $0.id == entry.id })?.unconfirmedSince != nil {
             message = "\(entry.grant.macName) isn't confirming this iPhone. If its iPhone access settings don't list this iPhone, forget that Mac here and pair again."
           } else if asked || snapshots[entry.id] == nil {
-            message = Self.safeMessage(error)
+            // A record that didn't check out is iCloud trailing or racing the link, not a pairing problem.
+            message = error as? PairingError == .invalidData
+              ? "What iCloud has for \(entry.grant.macName) didn't check out. ByteQuay reads it again on the next refresh." : Self.safeMessage(error)
           }
         }
         // Per Mac, so a revoked Mac leaves before another Mac's read finishes; the store assigns only what changed.
