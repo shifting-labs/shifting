@@ -457,8 +457,8 @@ says what it would allow and why, and a question comes with its answer already
 chosen, so one click agrees. Choices about how to build something, commands and
 file changes are never decided for you.
 
-Each kind of card stands at **Act**, **Suggest** or **Watch** in
-**Settings → Agents → Features**, next to how often its pick matched your own
+Each kind of card stands at **Act**, **Suggest** or **Watch** under Decide for
+me in **Settings → Agents → Rules**, next to how often its pick matched your own
 answer. After you agree with it five times in a row, the Assistant offers to
 move that kind up a level. **Wrong** on anything it decided moves that kind
 down a level. Turn Decide for me off to answer every card yourself.
@@ -946,6 +946,24 @@ from recently merged PRs. Without a clear convention, its title is
 A rule names something that happens, such as a review requested from you, and
 the work ByteQuay could do then. A new rule only watches: it records what it
 would have done, and whether you then did that work yourself.
+
+ByteQuay comes with seven rules, listed first under **Built in** in **Settings →
+Agents → Rules**. Each has a switch that turns it off and on again:
+
+- **Today's picks** picks a few things to do first each morning. Off, Today
+  lists only what waits on you.
+- **Read what people ask** reads new activity that may ask something of you,
+  says whether it needs you, and drafts the reply.
+- **Decide for me** answers a task's cards as you would, as far as each kind
+  goes.
+- **Quiet finishes** keeps a finished turn quiet when it delivered nothing and
+  asks nothing. Off, every finished turn tells you.
+- **Prepare reviews**, **Start on assigned issues** and **Merge when ready**
+  start in **Observe**, so they only record what they would have done until
+  their record earns a move up, as your own rules do.
+
+**View** shows a built-in rule's text and what it says. Its text can't be
+edited and the rule can't be removed; to change what one does, write your own.
 
 1. Choose **Rules** in the Assistant's composer, or open **Settings → Agents →
    Rules**. Choose **Paste a rule**.

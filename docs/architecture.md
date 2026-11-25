@@ -1322,6 +1322,14 @@ authorizes the revision shown. The approval boundary matches typed operations an
 publishing a pending request, and persists the resolution and rule attribution
 together. Generic shell text is insufficient to authorize a permission.
 
+Built-in rule files live in the same setting under fixed ids, at the text the
+app ships. A read saves any that are missing, in Observe from that moment, and
+replaces an older shipped text as an edit would, which withdraws an activation.
+They do not count toward the 50-rule limit and cannot be edited or removed, only
+paused. The Assistant's own built-in rules are switches in its settings beside
+Decide for me: Today's picks, Read what people ask and Quiet finishes, each read
+as on when saved settings predate it.
+
 Rule-triggered merges refresh the PR and validate the owned current head,
 approval, checks, permissions, and rule scope before calling the existing merge
 operation. Task automation and Rules share a persisted PR operation reservation,

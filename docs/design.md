@@ -226,6 +226,13 @@ card. The result retains the rule's name and revision so the user can understand
 what was done on their behalf. Actions whose remote outcome is uncertain remain
 visible and are not silently retried.
 
+Built-in rules make the concept visible from the first day rather than after a
+month of history. They cover what ByteQuay already does unasked, Today's picks,
+reading what people ask, Decide for me and quiet finishes, and rule files that
+start by only observing: preparing reviews, starting on assigned issues and
+merging when ready. Each can be turned off. ByteQuay owns their text, so a user
+changes what one does by writing their own rule.
+
 ### Reward finished work
 
 Picks come from the user's own actions by fixed rules, so the list works
