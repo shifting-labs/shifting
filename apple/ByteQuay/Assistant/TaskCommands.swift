@@ -13,10 +13,10 @@
  */
 import SwiftUI
 
-/// The Mac's "@" task commands in a panel above an Assistant composer: the shortcuts once its @ button opens it, the commands
-/// matching what follows a typed "@", the Mac's repositories after a command, @contribute's focus after its repository, and for
-/// @fix, @review and @backport the issues or pull requests its words find. A choice fills the field and closes the shortcuts; the
-/// Mac starts @contribute, @fix and @review in the named repository itself, and its Assistant reads @backport.
+/// The Mac's task commands in a panel above an Assistant composer: the shortcuts once its @ button opens it, the commands matching
+/// a typed "@" or "/", the Mac's repositories after @repo-, /contribute or @backport, /contribute's focus after its repository, and
+/// for @backport the merged pull requests its words find. A choice fills the field and closes the shortcuts. The Mac sends what
+/// follows @repo- to that repository as a new task, as its own task composer would, /contribute included; its Assistant reads @backport.
 struct TaskCommandSuggestions: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
@@ -32,18 +32,29 @@ struct TaskCommandSuggestions: View {
     let title: String
     var detail: String?
     /// The field's text once chosen.
-    let text: String
+    var text: String
+
+    func with(_ text: String) -> Option {
+      var option = self
+      option.text = text
+      return option
+    }
   }
 
-  /// The design's icons; the words stay the Mac's, which say what each command really does.
+  /// What a panel lists, which its header says.
+  enum Kind {
+    case shortcuts, repositories, focus
+  }
+
+  /// The design's icons; the words stay the Mac's, which say what each command really does. @repo- takes its repository right
+  /// after the dash, so the list of repositories opens next.
   static let commands = [
-    (name: "contribute", label: "Contribute", detail: "Find one small, worthwhile improvement", icon: "git-pull-request-arrow"),
-    (name: "fix", label: "Fix", detail: "Fix an open issue", icon: "wrench"),
-    (name: "review", label: "Review", detail: "Review someone else’s open PR", icon: "sparkles"),
-    (name: "backport", label: "Backport", detail: "Backport a PR through related workspaces", icon: "git-branch"),
+    Option(icon: "book-marked", title: "@repo-", detail: "Send this message to a watched repository", text: "@repo-"),
+    Option(icon: "git-pull-request-arrow", title: "/contribute", detail: "Find one small, worthwhile improvement", text: "/contribute "),
+    Option(icon: "git-branch", title: "@backport", detail: "Backport a PR through related workspaces", text: "@backport "),
   ]
 
-  /// The Mac's TaskCommand.FOCUSES: the word after @contribute's repository that narrows it to one kind of change.
+  /// The Mac's TaskCommand.FOCUSES: the word after /contribute and its repository that narrows it to one kind of change.
   static let focuses = [
     (name: "bug", detail: "A problem users hit, with a regression test", icon: "bug"),
     (name: "performance", detail: "Faster or leaner, with before and after numbers", icon: "gauge"),
@@ -52,37 +63,78 @@ struct TaskCommandSuggestions: View {
     (name: "docs", detail: "Docs or messages that disagree with the code", icon: "book-open"),
   ]
 
-  /// After @fix, @review or @backport and a repository: the words that search its issues or pull requests, until one is chosen.
-  static func itemSearch(_ draft: String, repositories: [String]) -> (command: String, repository: String, query: String)? {
-    guard let match = draft.wholeMatch(of: /(?i)\s*@(fix|review|backport)[ \t]+(\S+)[ \t]+(.*)/),
-          let repository = repositories.first(where: { $0.caseInsensitiveCompare(match.2) == .orderedSame })
-    else { return nil }
-    let query = match.3.trimmingCharacters(in: .whitespaces)
-    // A chosen item's "title #123 " ends the search; the words after it are the user's own.
-    guard query.firstMatch(of: /#\d+\s/) == nil, query.count <= 100 else { return nil }
-    return (match.1.lowercased(), repository, query)
+  /// The @ button's shortcuts. @repo- and /contribute lead the message, so words already typed move after the @repo- whose
+  /// repository is still to choose; @backport, which the Mac's Assistant reads anywhere, follows them.
+  static func shortcuts(_ draft: String) -> [Option] {
+    let words = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !words.isEmpty else { return commands }
+    return [commands[0].with("@repo- \(words)"), commands[1].with("/contribute @repo- \(words)"), commands[2].with("\(words) @backport ")]
   }
 
-  /// What to offer for the text so far: nil offers the shortcuts, and an empty list nothing.
-  static func options(_ draft: String, repositories: [String]) -> [Option]? {
+  /// What @repo- puts before the words, as the Mac's list does: the repository's name alone, or owner/name for a name two of the
+  /// Mac's repositories share.
+  static func tag(_ repository: String, among repositories: [String]) -> String {
+    let name = { (full: String) in full.split(separator: "/").last.map(String.init) ?? full }
+    return repositories.count(where: { name($0).caseInsensitiveCompare(name(repository)) == .orderedSame }) > 1 ? repository : name(repository)
+  }
+
+  /// The repository a leading @repo- names, also after /contribute, which needs one: the text before it, what of its name is typed,
+  /// and the words after it, which only a shortcut picked with words already typed leaves there.
+  static func repositorySlot(_ draft: String) -> (head: String, query: String, tail: String)? {
+    // The word after /contribute is the name, with or without its @repo-.
+    if let match = draft.wholeMatch(of: /(?i)(\s*\/contribute[ \t]+)(\S*)/) {
+      let word = match.2.lowercased()
+      return (String(match.1), word.hasPrefix("@repo-") ? String(match.2.dropFirst(6)) : "@repo-".hasPrefix(word) ? "" : String(match.2), "")
+    }
+    if let match = draft.wholeMatch(of: /(?i)(\s*)@repo-(\S*)/) {
+      return (String(match.1), String(match.2), "")
+    }
+    if let match = draft.wholeMatch(of: /(?is)(\s*(?:\/contribute[ \t]+)?)@repo-[ \t]+(\S.*)/) {
+      return (String(match.1), "", String(match.2))
+    }
+    return nil
+  }
+
+  /// After @backport and a repository: the words that search its merged pull requests, until one is chosen.
+  static func itemSearch(_ draft: String, repositories: [String]) -> (repository: String, query: String)? {
+    guard let match = draft.wholeMatch(of: /(?i)\s*@backport[ \t]+(\S+)[ \t]+(.*)/),
+          let repository = repositories.first(where: { $0.caseInsensitiveCompare(match.1) == .orderedSame })
+    else { return nil }
+    let query = match.2.trimmingCharacters(in: .whitespaces)
+    // A chosen item's "title #123 " ends the search; the words after it are the user's own.
+    guard query.firstMatch(of: /#\d+\s/) == nil, query.count <= 100 else { return nil }
+    return (repository, query)
+  }
+
+  /// What to offer for the text so far: nil offers the shortcuts, and no options nothing.
+  static func options(_ draft: String, repositories: [String]) -> (kind: Kind, options: [Option])? {
     if draft.isEmpty {
       return nil
     }
-    if let match = draft.wholeMatch(of: /\s*@([^\s@]*)/) {
+    if let slot = repositorySlot(draft) {
+      let query = slot.query.lowercased()
+      return (.repositories, repositories.filter { query.isEmpty || $0.lowercased().contains(query) }.map {
+        Option(icon: "book-marked", title: $0, text: "\(slot.head)@repo-\(tag($0, among: repositories)) \(slot.tail)")
+      })
+    }
+    if let match = draft.wholeMatch(of: /(?i)(\s*(?:\/contribute[ \t]+@repo-\S+|@repo-\S+[ \t]+\/contribute)[ \t]+)(\S*)/) {
+      let typed = match.2.lowercased()
+      return (.focus, focuses.filter { $0.name.hasPrefix(typed) }.map { Option(icon: $0.icon, title: $0.name, detail: $0.detail, text: "\(match.1)\($0.name) ") })
+    }
+    // A slash command leads the message, or follows its @repo-.
+    if let match = draft.wholeMatch(of: /(?i)(\s*(?:@repo-\S+[ \t]+)?)(\/\S*)/) {
+      let typed = match.2.lowercased()
+      return (.shortcuts, commands.filter { $0.title.hasPrefix(typed) }.map { $0.with(match.1 + $0.text) })
+    }
+    if let match = draft.wholeMatch(of: /\s*(@[^\s@]*)/) {
       let typed = match.1.lowercased()
-      return commands.filter { $0.name.hasPrefix(typed) }.map { Option(icon: $0.icon, title: "@\($0.name)", detail: $0.detail, text: "@\($0.name) ") }
+      return (.shortcuts, commands.filter { $0.title.hasPrefix(typed) })
     }
-    if let match = draft.wholeMatch(of: /(?i)\s*@(contribute|fix|review|backport)[ \t]+(\S*)/) {
-      let command = match.1.lowercased()
-      let typed = match.2.lowercased()
-      return repositories.filter { typed.isEmpty || $0.lowercased().contains(typed) }
-        .map { Option(icon: "book-marked", title: $0, text: "@\(command) \($0) ") }
+    if let match = draft.wholeMatch(of: /(?i)\s*@backport[ \t]+(\S*)/) {
+      let typed = match.1.lowercased()
+      return (.repositories, repositories.filter { typed.isEmpty || $0.lowercased().contains(typed) }.map { Option(icon: "book-marked", title: $0, text: "@backport \($0) ") })
     }
-    if let match = draft.wholeMatch(of: /(?i)\s*@contribute[ \t]+(\S+)[ \t]+(\S*)/) {
-      let typed = match.2.lowercased()
-      return focuses.filter { $0.name.hasPrefix(typed) }.map { Option(icon: $0.icon, title: $0.name, detail: $0.detail, text: "@contribute \(match.1) \($0.name) ") }
-    }
-    return []
+    return (.shortcuts, [])
   }
 
   var body: some View {
@@ -91,29 +143,22 @@ struct TaskCommandSuggestions: View {
     if let search = Self.itemSearch(draft, repositories: repositories),
        let repository = watched.first(where: { $0.name == search.repository })
     {
-      ItemSuggestions(command: search.command, repository: repository, query: search.query) { label in
-        pick("@\(search.command) \(repository.name) \(label) ")
+      ItemSuggestions(repository: repository, query: search.query) { label in
+        pick("@backport \(repository.name) \(label) ")
       }
-    } else if let options = Self.options(draft, repositories: repositories), !options.isEmpty {
-      panel(label, options: options)
+    } else if let found = Self.options(draft, repositories: repositories), !found.options.isEmpty {
+      panel(title(found.kind), options: found.options)
     } else if shell.shortcutsOpen {
-      // From the @ button: a pick adds the command after any words already typed.
-      let lead = draft.isEmpty || draft.last?.isWhitespace == true ? draft : draft + " "
-      panel(String(localized: "Shortcuts"), options: Self.commands.map {
-        Option(icon: $0.icon, title: "@\($0.name)", detail: $0.detail, text: lead + "@\($0.name) ")
-      })
+      panel(String(localized: "Shortcuts"), options: Self.shortcuts(draft))
     }
   }
 
-  /// What the panel lists, as its header says it.
-  private var label: String {
-    if draft.wholeMatch(of: /\s*@([^\s@]*)/) != nil {
-      return String(localized: "Shortcuts")
+  private func title(_ kind: Kind) -> String {
+    switch kind {
+    case .shortcuts: String(localized: "Shortcuts")
+    case .repositories: String(localized: "Repositories · \(Feed(store: store, sync: sync).mac(macID).name)")
+    case .focus: String(localized: "Focus")
     }
-    if draft.wholeMatch(of: /(?i)\s*@(contribute|fix|review|backport)[ \t]+(\S*)/) != nil {
-      return String(localized: "Repositories · \(Feed(store: store, sync: sync).mac(macID).name)")
-    }
-    return String(localized: "Focus")
   }
 
   /// The design's panel: a quiet header, then rows of a tinted tile, a title and one line of description; five rows at most.
@@ -159,13 +204,11 @@ struct TaskCommandSuggestions: View {
   }
 }
 
-/// The issues or pull requests a command's words find in one repository, read from GitHub or GitLab with this iPhone's sign-in,
-/// as the Mac offers them: open issues for @fix, others' open pull requests for @review, merged ones for @backport; an exact
-/// number leads. A choice puts the item's title and number in the message, as the Mac shows it.
+/// The merged pull requests @backport's words find in one repository, read from GitHub or GitLab with this iPhone's sign-in, as
+/// the Mac offers them; an exact number leads. A choice puts the item's title and number in the message, as the Mac shows it.
 struct ItemSuggestions: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
-  let command: String
   let repository: WatchedRepository
   let query: String
   let pick: (String) -> Void
@@ -179,10 +222,10 @@ struct ItemSuggestions: View {
   }
 
   var body: some View {
-    let key = "\(command)|\(repository.scopedID)|\(query)"
+    let key = "\(repository.scopedID)|\(query)"
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 8) {
-        Text(command == "fix" ? "Open issues" : command == "review" ? "Open pull requests from others" : "Merged pull requests")
+        Text("Merged pull requests")
           .fontWeight(.semibold).foregroundStyle(BQ.fg).layoutPriority(1)
         Spacer(minLength: 0)
         Text("Search by title or number").foregroundStyle(BQ.fg2)
@@ -250,20 +293,15 @@ struct ItemSuggestions: View {
   private func search() async throws -> [Item] {
     if store.isPreview {
       // Sample data reads nothing; its pull requests stand in.
-      return store.pullRequests.filter { $0.macID == repository.macID && $0.workspaceID == repository.id && (command == "backport") == ($0.state == .merged) }
+      return store.pullRequests.filter { $0.macID == repository.macID && $0.workspaceID == repository.id && $0.state == .merged }
         .filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) || String($0.number) == query }
         .map { Item(number: $0.number, title: $0.title, author: $0.author) }
     }
     guard let client = sync.hostSources(for: [repository]).first?.client else {
       throw SearchError(text: String(localized: "Sign in to \(host) in Settings to search \(repository.name) here."))
     }
-    if command == "fix" {
-      let page = try await client.searchIssues(HostingIssueSearch(repositories: [repository.name], involvement: .any, text: query), after: nil)
-      return page.issues.map { Item(number: $0.number, title: $0.title, author: $0.author) }
-    }
-    let page = try await client.searchPullRequests(HostingPullRequestSearch(repositories: [repository.name], closed: command == "backport", text: query), after: nil)
-    return page.pullRequests.map(\.pullRequest)
-      .filter { command == "backport" ? $0.state == .merged : $0.author.caseInsensitiveCompare(page.viewer) != .orderedSame }
+    let page = try await client.searchPullRequests(HostingPullRequestSearch(repositories: [repository.name], closed: true, text: query), after: nil)
+    return page.pullRequests.map(\.pullRequest).filter { $0.state == .merged }
       .map { Item(number: $0.number, title: $0.title, author: $0.author) }
   }
 

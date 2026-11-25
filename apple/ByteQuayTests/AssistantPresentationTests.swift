@@ -95,32 +95,51 @@ struct AssistantPresentationTests {
     "00000000-0000-4000-8000-000000000001"
   }
 
-  /// The composer's "@" follows the Mac: shortcuts when empty, then commands, the Mac's repositories, and @contribute's focus.
+  /// The composer follows the Mac: shortcuts when empty, @repo- and @backport after "@", /contribute after "/", the Mac's
+  /// repositories after @repo-, /contribute or @backport, and /contribute's focus after its repository, in either order.
   @Test @MainActor func taskCommandsOfferCommandsThenRepositoriesThenAFocus() {
-    let repositories = ["example/project", "example/docs", "other/tool"]
+    let repositories = ["example/project", "example/docs", "other/tool", "other/docs"]
     func offered(_ draft: String) -> [String]? {
-      TaskCommandSuggestions.options(draft, repositories: repositories)?.map(\.text)
+      TaskCommandSuggestions.options(draft, repositories: repositories)?.options.map(\.text)
     }
     #expect(offered("") == nil)
-    #expect(offered("@") == ["@contribute ", "@fix ", "@review ", "@backport "])
-    #expect(offered("@re") == ["@review "])
-    #expect(offered("@fix ") == ["@fix example/project ", "@fix example/docs ", "@fix other/tool "])
-    #expect(offered("@Fix EXAMPLE/d") == ["@fix example/docs "])
-    #expect(offered("@contribute example/project ")?.count == 5)
-    #expect(offered("@contribute example/project per") == ["@contribute example/project performance "])
-    // After @fix, @review or @backport and a known repository, the words search its items until a link is chosen.
-    #expect(TaskCommandSuggestions.itemSearch("@fix example/project ", repositories: repositories)?.query == "")
-    #expect(TaskCommandSuggestions.itemSearch("@Review EXAMPLE/DOCS flaky retry", repositories: repositories).map { "\($0.command) \($0.repository) \($0.query)" }
-      == "review example/docs flaky retry")
-    #expect(TaskCommandSuggestions.itemSearch("@fix example/project #12", repositories: repositories)?.query == "#12")
-    for draft in ["@contribute example/project bug", "@fix nowhere/else 12", "@backport example/project Retry the upload #3 too"] {
+    #expect(offered("@") == ["@repo-", "@backport "])
+    #expect(offered("@Re") == ["@repo-"])
+    #expect(offered("/") == ["/contribute "])
+    // @repo- puts in a repository's name alone, or owner/name for a name two share; owner/name is searched.
+    #expect(offered("@repo-") == ["@repo-project ", "@repo-example/docs ", "@repo-tool ", "@repo-other/docs "])
+    #expect(offered("@REPO-ExAmple/") == ["@repo-project ", "@repo-example/docs "])
+    #expect(offered("@repo-oj") == ["@repo-project "])
+    // /contribute takes its repository on either side: the list after it, and "/" after the repository's tag.
+    #expect(offered("/contribute ")?.count == 4 && offered("/contribute @r")?.first == "/contribute @repo-project ")
+    #expect(offered("/contribute @repo-to") == ["/contribute @repo-tool "] && offered("/contribute too") == ["/contribute @repo-tool "])
+    #expect(offered("@repo-tool /") == ["@repo-tool /contribute "])
+    #expect(offered("/contribute @repo-tool ")?.count == 5 && offered("@repo-tool /contribute ")?.count == 5)
+    #expect(offered("/contribute @repo-tool b") == ["/contribute @repo-tool bug "])
+    #expect(offered("@repo-tool /contribute per") == ["@repo-tool /contribute performance "])
+    // @backport keeps owner/name, which the Mac's Assistant reads.
+    #expect(offered("@backport d") == ["@backport example/docs ", "@backport other/docs "])
+    // The @ button's shortcuts move words already typed after an @repo- still to name, and put @backport after them.
+    #expect(TaskCommandSuggestions.shortcuts(" ").map(\.text) == ["@repo-", "/contribute ", "@backport "])
+    #expect(TaskCommandSuggestions.shortcuts("Fix the date picker ").map(\.text)
+      == ["@repo- Fix the date picker", "/contribute @repo- Fix the date picker", "Fix the date picker @backport "])
+    #expect(offered("@repo- Fix it")?.first == "@repo-project Fix it")
+    #expect(offered("/contribute @repo- Fix it")?.last == "/contribute @repo-other/docs Fix it")
+    // After @backport and a known repository, the words search its merged pull requests until a link is chosen.
+    #expect(TaskCommandSuggestions.itemSearch("@backport example/project ", repositories: repositories)?.query == "")
+    #expect(TaskCommandSuggestions.itemSearch("@Backport EXAMPLE/DOCS flaky retry", repositories: repositories).map { "\($0.repository) \($0.query)" }
+      == "example/docs flaky retry")
+    #expect(TaskCommandSuggestions.itemSearch("@backport example/project #12", repositories: repositories)?.query == "#12")
+    for draft in ["@backport nowhere/else 12", "@backport example/project Retry the upload #3 too", "@repo-project fix it"] {
       #expect(TaskCommandSuggestions.itemSearch(draft, repositories: repositories) == nil, "\(draft)")
     }
     // A chosen item reads as the Mac shows it: its title, cut to 40 characters, and its number.
     #expect(ItemSuggestions.label(title: "Retry  the upload", number: 3) == "Retry the upload #3")
     #expect(ItemSuggestions.label(title: String(repeating: "a", count: 50), number: 7) == String(repeating: "a", count: 39) + "… #7")
-    // Plain words, a full command and anything that matches nothing offer nothing.
-    for draft in ["Fix the flaky test", "@fix example/project the date picker", "@nothing", "@fix nowhere"] {
+    // Plain words, a full command, the Mac's former commands and anything that matches nothing offer nothing.
+    for draft in ["Fix the flaky test", "@repo-project fix the date picker", "@repo-tool /contribute bug words", "@repo- ", "@nothing", "@fix", "@review ",
+                  "@contribute ", "/review", "@backport nowhere"]
+    {
       #expect(offered(draft) == [], "\(draft)")
     }
   }

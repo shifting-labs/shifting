@@ -74,14 +74,14 @@ final class AssistantUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Hold to talk"].waitForExistence(timeout: 3))
   }
 
-  /// "+" opens the "@" shortcuts; a pick fills the composer with a command, then a repository, and the send button appears
-  /// beside the text, for a keyboard without a send key.
+  /// "+" opens the shortcuts; /contribute fills the composer and lists the Mac's repositories, a pick puts in its tag, and the
+  /// send button appears beside the text, for a keyboard without a send key.
   @MainActor
   func testShortcutThenRepositoryThenSendButton() {
     let app = launch(["--ui-sample"])
     let plus = app.buttons["New task, attach, choose Mac"]
     XCTAssertTrue(plus.waitForExistence(timeout: 10))
-    let contribute = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "@contribute")).firstMatch
+    let contribute = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "/contribute")).firstMatch
     XCTAssertFalse(contribute.exists)
     let send = app.buttons.matching(identifier: "sendTyped").firstMatch
     XCTAssertFalse(send.exists)
@@ -93,35 +93,62 @@ final class AssistantUITests: XCTestCase {
     let repository = app.buttons["sample/app"]
     XCTAssertTrue(repository.waitForExistence(timeout: 5))
     repository.tap()
-    XCTAssertEqual(homeField(app).value as? String, "@contribute sample/app ")
+    XCTAssertEqual(homeField(app).value as? String, "/contribute @repo-app ")
     send.tap()
     XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
   }
 
-  /// After @review and a repository, the composer lists pull requests to review, as the Mac does; one puts its title and number
-  /// in the message.
+  /// Typed, "@" offers @repo- and then the Mac's repositories; after the tag, "/" offers /contribute and then its focus.
   @MainActor
-  func testReviewSuggestsPullRequestsAndFillsTheLink() {
+  func testTypedRepositoryThenContributeThenFocus() {
+    let app = launch(["--ui-sample"])
+    let field = homeField(app)
+    XCTAssertTrue(field.waitForExistence(timeout: 10))
+    field.tap()
+    field.typeText("@")
+    let tag = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "@repo-")).firstMatch
+    XCTAssertTrue(tag.waitForExistence(timeout: 3))
+    tag.tap()
+    let repository = app.buttons["sample/app"]
+    XCTAssertTrue(repository.waitForExistence(timeout: 5))
+    repository.tap()
+    XCTAssertEqual(homeField(app).value as? String, "@repo-app ")
+    homeField(app).typeText("/")
+    let contribute = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "/contribute")).firstMatch
+    XCTAssertTrue(contribute.waitForExistence(timeout: 3))
+    contribute.tap()
+    XCTAssertEqual(homeField(app).value as? String, "@repo-app /contribute ")
+    let bug = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "bug")).firstMatch
+    XCTAssertTrue(bug.waitForExistence(timeout: 3))
+    capture("Contribution focus")
+    bug.tap()
+    XCTAssertEqual(homeField(app).value as? String, "@repo-app /contribute bug ")
+  }
+
+  /// After @backport and a repository, the composer lists its merged pull requests, as the Mac does; one puts its title and
+  /// number in the message.
+  @MainActor
+  func testBackportSuggestsMergedPullRequestsAndFillsTheLink() {
     let app = launch(["--ui-sample"])
     let plus = app.buttons["New task, attach, choose Mac"]
     XCTAssertTrue(plus.waitForExistence(timeout: 10))
     plus.tap()
     app.buttons["Attach an issue or pull request"].tapWhenStill()
-    let review = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "@review")).firstMatch
-    XCTAssertTrue(review.waitForExistence(timeout: 3))
-    review.tap()
+    let backport = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "@backport")).firstMatch
+    XCTAssertTrue(backport.waitForExistence(timeout: 3))
+    backport.tap()
     let repository = app.buttons["sample/app"]
     XCTAssertTrue(repository.waitForExistence(timeout: 5))
     repository.tap()
-    XCTAssertTrue(app.staticTexts["Open pull requests from others"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["Merged pull requests"].waitForExistence(timeout: 5))
     let item = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", " · ")).firstMatch
     XCTAssertTrue(item.waitForExistence(timeout: 5))
-    capture("Review suggestions")
+    capture("Backport suggestions")
     item.tap()
     let field = homeField(app)
     // The pull request reads as its title and number, as on the Mac.
     let text = field.value as? String ?? ""
-    XCTAssertTrue(text.hasPrefix("@review sample/app ") && text.range(of: #" #\d+ $"#, options: .regularExpression) != nil, text)
+    XCTAssertTrue(text.hasPrefix("@backport sample/app ") && text.range(of: #" #\d+ $"#, options: .regularExpression) != nil, text)
   }
 
   /// Every composer is Home's: one line at rest and while typing, growing with the text up to twelve lines.

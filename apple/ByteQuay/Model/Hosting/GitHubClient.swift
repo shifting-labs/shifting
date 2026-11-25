@@ -122,11 +122,10 @@ struct GitHubClient: HostingClient {
   }
 
   static func terms(_ search: HostingIssueSearch) -> String {
-    let who: [String] = switch search.involvement {
+    let who = switch search.involvement {
     case .assigned: ["assignee:@me"]
     case .created: ["author:@me"]
     case .mentioned: ["mentions:@me"]
-    case .any: []
     }
     let words = search.text.trimmingCharacters(in: .whitespacesAndNewlines)
     return (["is:issue", search.closed ? "is:closed" : "is:open"] + who + search.repositories.map { "repo:\($0)" } + (words.isEmpty ? [] : [words])
