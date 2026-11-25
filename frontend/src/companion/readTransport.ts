@@ -119,8 +119,14 @@ function path(value: unknown): string {
   return result;
 }
 const reviewSummary = fields({ id, state: text(32), taskID: id, updatedAt: number, observedHead: nullable(head), active: boolean, runState: nullable(text(32)) });
+// A finding's actions on the phone need its revision and version, where it stands in the review draft, and its questions; a
+// backend from before them sends none.
+const absentAsNull = (parse: Parse): Parse => value => value === undefined || value === null ? null : parse(value);
+const findingMessage = fields({ mine: boolean, text: text(4000), at: number });
 const finding = fields({ id, title: text(2000), body: text(8192), severity: nullable(text(32)), state: text(32), validatedHead: head, outdated: boolean,
-  path: nullable(path), side: nullable(text(5)), startLine: nullable(positive), endLine: nullable(positive), code: nullable(text(512)), truncated: boolean });
+  path: nullable(path), side: nullable(text(5)), startLine: nullable(positive), endLine: nullable(positive), code: nullable(text(512)), truncated: boolean,
+  revision: absentAsNull(number), version: absentAsNull(number), draft: absentAsNull(text(16)), messages: absentAsNull(list(findingMessage, 6)),
+  replying: absentAsNull(boolean) });
 const person = fields({ name: text(200) });
 const jiraTicket = fields({ version, generatedAt: number, cloudID: id, issueID: id, key: text(64), url: text(2000), title: text(2000), status: text(100), category: text(32),
   reporter: nullable(person), assignee: nullable(person), priority: nullable(text(100)), description: text(4000),

@@ -79,6 +79,11 @@ it('bounds private review pagination and never includes investigation fields', (
   expect(Buffer.from(readProjection(query, value), 'base64').toString()).not.toContain('private');
   // The finding card shows its code line.
   expect(Buffer.from(readProjection(query, value), 'base64').toString()).toContain('"code":"retry(3)"');
+  // Its actions on the phone get what they act on: the revision and version, its place in the draft and its questions.
+  const acting = { ...finding, revision: 3, version: 5, draft: 'included', messages: [{ mine: true, text: 'Why?', at: 1 }], replying: true };
+  const sent = JSON.parse(Buffer.from(readProjection(query, { ...value, findings: [acting] }), 'base64').toString());
+  expect(sent.findings[0]).toMatchObject({ revision: 3, version: 5, draft: 'included', messages: [{ mine: true, text: 'Why?', at: 1 }], replying: true });
+  expect(() => readProjection(query, { ...value, findings: [{ ...acting, messages: Array(7).fill(acting.messages[0]) }] })).toThrow();
   expect(() => readProjection(query, { ...value, page: 1 })).toThrow();
   expect(() => readProjection(query, { ...value, findings: [finding, { ...finding, id: 'second' }] })).toThrow();
   expect(() => readRequests([{ request: signed, query: { ...query, pageSize: 51 } }])).toThrow();
