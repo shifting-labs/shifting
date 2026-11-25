@@ -41,11 +41,12 @@ export function RuleSource({ history }: { history: RuleHistory }) {
   }, [anchor]);
   return <>
     <button type="button" className="rule-source" aria-haspopup="dialog" aria-expanded={anchor !== null} title={`What ${history.rule} did here`}
-      onClick={event => setAnchor(anchor === null ? event.currentTarget.getBoundingClientRect() : null)}>
+      onClick={event => { event.stopPropagation(); setAnchor(anchor === null ? event.currentTarget.getBoundingClientRect() : null); }}>
       <Workflow size={11} aria-hidden="true" />{name}
     </button>
     {anchor !== null && createPortal(
-      <div className="atn-menu-catcher" onClick={() => setAnchor(null)}>
+      // A portal's clicks still reach the label's React parents, such as a row that opens on click.
+      <div className="atn-menu-catcher" onClick={event => { event.stopPropagation(); setAnchor(null); }}>
         <div className="rule-history" role="dialog" aria-label={`What ${history.rule} did`} onClick={event => event.stopPropagation()}
           style={anchorPanel(anchor, WIDTH, HEAD + STEP * history.steps.length, anchor.left)}>
           <div className="rule-history__head"><Workflow size={12} aria-hidden="true" />{name}</div>

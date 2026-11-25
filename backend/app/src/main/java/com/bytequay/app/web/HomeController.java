@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.web;
 
+import com.bytequay.app.assistant.AssistantFinished;
 import com.bytequay.app.home.CardThreads;
 import com.bytequay.app.home.HomeDecisions;
 import com.bytequay.core.domain.HomeDecision;
@@ -41,13 +42,22 @@ public class HomeController
 {
     private final HomeDecisions decisions;
     private final CardThreads threads;
+    private final AssistantFinished finished;
     private final Clock clock;
 
-    public HomeController(HomeDecisions decisions, CardThreads threads, Clock clock)
+    public HomeController(HomeDecisions decisions, CardThreads threads, AssistantFinished finished, Clock clock)
     {
         this.decisions = requireNonNull(decisions, "decisions is null");
         this.threads = requireNonNull(threads, "threads is null");
+        this.finished = requireNonNull(finished, "finished is null");
         this.clock = requireNonNull(clock, "clock is null");
+    }
+
+    /** What the Assistant did without being asked in the last day, which Finished lists apart from the user's own. */
+    @GetMapping("/assistant-finished")
+    public List<AssistantFinished.Item> assistantFinished()
+    {
+        return finished.lastDay();
     }
 
     @GetMapping("/decisions")

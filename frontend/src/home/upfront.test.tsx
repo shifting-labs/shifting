@@ -18,11 +18,12 @@ import { Choices, HoldStatus } from '../assistant/Cards';
 import type { WaitingCard } from '../assistant/model';
 import type { AppNotice } from '../notices/contracts';
 import { BACK_MS, HOLD_MS, LINGER_MS, holdState, shownHold, undoSeconds, type Held } from './hold';
-import type { AgendaItemDto, AgentRuleRunDto, EventReadDto, WaitingDto } from '../types';
+import type { AgendaItemDto, AgentRuleRunDto, AssistantFinishedDto, EventReadDto, WaitingDto } from '../types';
 import { ruleRunHistory } from '../assistant/ResultCards';
 import { pickHistory } from './PickParts';
 import { areaFolder } from './today';
-import { INITIAL_WINDOW, decideGroup, decideQueue, holdChoices, isAgendaCard, isFyi, nextWindow, pinnedHead, queueHistory, shownTab, upFrontQueue, type AgendaCard,
+import { INITIAL_WINDOW, decideGroup, decideQueue, finishedHistory, holdChoices, isAgendaCard, isFyi, nextWindow, pinnedHead, queueHistory, shownTab, upFrontQueue,
+  type AgendaCard,
   type WindowState } from './UpFront';
 
 const notice = (id: string, fields: Partial<AppNotice> = {}): AppNotice => ({
@@ -263,5 +264,32 @@ describe('The rule behind a card', () => {
       'Merge when ready');
     expect(acted.level).toBe('Act');
     expect(acted.steps.map(step => step.label)).toEqual(['What happened', 'Why', 'What it did']);
+  });
+});
+
+describe('What the Assistant did, in Finished', () => {
+  const decided: AssistantFinishedDto = {
+    id: 'approval-push', rule: 'Decide for me', level: 'Act', did: 'Allowed the push', what: 'Rename the retry setting', key: 'owner/repo#4021',
+    because: 'You asked to push once the tests pass.', at: '2026-11-24T09:00:00Z', decided: true, wrong: false,
+  };
+
+  it('says what happened, why, what it did, and whether the user marked a decision wrong', () => {
+    expect(finishedHistory(decided)).toEqual({ rule: 'Decide for me', level: 'Act', steps: [
+      { label: 'What happened', text: 'Rename the retry setting · owner/repo#4021' },
+      { label: 'Why', text: 'You asked to push once the tests pass.' },
+      { label: 'What it did', text: 'Allowed the push' },
+      { label: 'Your answer', text: 'Not marked wrong' },
+    ] });
+    expect(finishedHistory({ ...decided, wrong: true }).steps.at(-1)).toEqual({ label: 'Your answer', text: 'You marked it wrong' });
+  });
+
+  it('explains a rule’s work by its level, with nothing to mark wrong', () => {
+    const prepared = { ...decided, id: 'builtin-prepare-reviews:pr:7', rule: 'Prepare reviews', level: 'Suggest' as const, did: 'Prepared a review', key: null, because: null,
+      decided: false };
+    expect(finishedHistory(prepared).steps).toEqual([
+      { label: 'What happened', text: 'Rename the retry setting' },
+      { label: 'Why', text: 'It prepares the work for you to check' },
+      { label: 'What it did', text: 'Prepared a review' },
+    ]);
   });
 });

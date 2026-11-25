@@ -642,7 +642,7 @@ function useWrongMark(): [WrongState, (target: WrongTarget) => void] {
   return [state, mark];
 }
 
-function WrongDecision({ target }: { target: WrongTarget }): React.JSX.Element {
+export function WrongDecision({ target }: { target: WrongTarget }): React.JSX.Element {
   const [state, mark] = useWrongMark();
   return <button type="button" className="agt-wrong" disabled={state === 'busy' || state === 'done'} title={WRONG_TITLES[state]}
     onClick={() => mark(target)}>{WRONG_LABELS[state]}</button>;

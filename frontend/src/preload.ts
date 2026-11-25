@@ -437,6 +437,7 @@ const bridge: Bridge = {
   keepLesson: invoke('agenda:lesson'),
   openedPick: invoke('agenda:opened'),
   homeDecisions: invoke('home:decisions'),
+  assistantFinished: invoke('home:assistant-finished'),
   recordHomeDecision: invoke('home:decided'),
   cardThread: invoke('home:card-thread'),
   savePicks: invoke('agenda:picks:save'),

@@ -2082,6 +2082,13 @@ export type AssistantDecisionRecordDto = {
   /** The user's last five answers since they last moved this kind agreed, and it can move up. */
   ready: boolean;
 };
+/**
+ * One thing the Assistant did without being asked in the last day: a card Decide for me answered, which the user can mark wrong by its id, or
+ * a pull request a rule acted on or prepared work for.
+ */
+export type AssistantFinishedDto = {
+  id: string; rule: string; level: 'Suggest' | 'Act'; did: string; what: string; key: string | null; because: string | null; at: string; decided: boolean; wrong: boolean;
+};
 /** What the Assistant would pick for a card or question that waits on the user. */
 export type AssistantSuggestionDto = { pick: 'ALLOW' | 'ANSWER'; answers: Record<string, string>; because: string };
 
@@ -2609,6 +2616,8 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   openedPick: (ref: string) => Promise<void>;
   /** The decisions made on Home in the last day, on this Mac and its phones, newest first. */
   homeDecisions: () => Promise<HomeDecisionDto[]>;
+  /** What the Assistant did without being asked in the last day, which Home's Finished lists apart from the user's own. */
+  assistantFinished?: () => Promise<AssistantFinishedDto[]>;
   /** Keeps a decision this Mac's Home made for both Finished tabs. */
   recordHomeDecision: (decision: HomeDecisionRecord) => Promise<void>;
   /** The Assistant conversation a Home card's asks go to, shared with the phone; begun now when `create` and it has none. */

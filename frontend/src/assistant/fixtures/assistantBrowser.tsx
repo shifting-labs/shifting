@@ -27,7 +27,7 @@ import type { AgentEventEnvelope } from '../../agents/events';
 import type { RunningTask } from '../../agents/runningTaskModel';
 import type { AppNotice } from '../../notices/contracts';
 import type {
-  AgendaDto, AgendaTargetDto, AgentHistoryPageDto, EventReadDto, AgentPendingApprovalDto, AssistantItemDto, AssistantListStyle, AssistantReceiptDto, AssistantReportDto, AssistantRowDto,
+  AgendaDto, AgendaTargetDto, AgentHistoryPageDto, EventReadDto, AgentPendingApprovalDto, AssistantFinishedDto, AssistantItemDto, AssistantListStyle, AssistantReceiptDto, AssistantReportDto, AssistantRowDto,
   AssistantSummaryDto, AssistantViewDto, Bridge, GrowthDto, LatelyDto, PullRequestDto, RecapDayDto, RecapWeekDto, WaitingDto,
 } from '../../types';
 import { HomeGrowth, useMedalMoment } from '../Growth';
@@ -1787,20 +1787,24 @@ const QUEUE_CHANGES: WaitingDto = { group: 'work', checks: 'passing', fixable: t
  * @param reads what the newest activity on each queue item says
  * @param question whether the agent's question waits at all
  * @param loading whether Today's read has not answered yet, as on the app's first open; `queue` answers it
+ * @param done what the Assistant did on its own in the last day, for Finished
  */
-function upFrontFixture({ asking = false, waiting = [], id = 'question:turn-up', reads = {}, question = true, loading = false }: { asking?: boolean;
-  waiting?: WaitingDto[]; id?: string; reads?: Record<string, EventReadDto>; question?: boolean; loading?: boolean } = {}): { host: HTMLElement; asked: AppNotice; words: unknown[][]; marks: unknown[][]; held: unknown[][];
+function upFrontFixture({ asking = false, waiting = [], id = 'question:turn-up', reads = {}, question = true, loading = false, done = [] }: { asking?: boolean;
+  waiting?: WaitingDto[]; id?: string; reads?: Record<string, EventReadDto>; question?: boolean; loading?: boolean; done?: AssistantFinishedDto[] } = {}): {
+  host: HTMLElement; asked: AppNotice; words: unknown[][]; marks: unknown[][]; held: unknown[][]; wrongs: unknown[];
   redraw: () => void; queue: (next: WaitingDto[]) => void; dispose: () => void } {
   const asked = { ...notice(id, 'QUESTION', 'task-up', 'Rename the retry setting'), pullRequest: 'owner/repository#58',
     message: 'Keep max_retries working for one more release?' };
   const words: unknown[][] = [];
   const marks: unknown[][] = [];
   const held: unknown[][] = [];
+  const wrongs: unknown[] = [];
   const base = window.bridge;
   window.bridge = { ...base, readNoticeDigests: digests({ [asked.id]: digestOf(asked.id, { options: ['Keep it for one more release', 'Remove it'] }) }),
     sendWordsToTask: async (...args: unknown[]) => { words.push(args); return { queued: false }; }, listRunningTasks: async () => [],
     homeDecisions: async () => [], recordHomeDecision: async () => {}, holdAgendaItem: async (...args: unknown[]) => { held.push(args); return AGENDA; },
-    fixAgendaItem: async () => AGENDA, gotItPick: async () => AGENDA, commentPr: async () => ({}) } as unknown as Bridge;
+    fixAgendaItem: async () => AGENDA, gotItPick: async () => AGENDA, commentPr: async () => ({}), assistantFinished: async () => done,
+    markAssistantDecisionWrong: async (target: unknown) => { wrongs.push(target); } } as unknown as Bridge;
   let today: TodayAgenda = { agenda: loading ? null : { ...AGENDA, waiting, reads }, error: null, mark: (...args) => { marks.push(args); }, gotIt: () => {}, start: async () => {},
     reload: () => {} };
   const fixture = createFixtureRoot('main');
@@ -1812,7 +1816,7 @@ function upFrontFixture({ asking = false, waiting = [], id = 'question:turn-up',
     <UpFront notices={question ? [asked] : []} today={today} recap={null} rate={() => {}} work={[]} onOpenPanel={() => {}} />
   </div></AskContext.Provider>));
   draw();
-  return { host: fixture.host, asked, words, marks, held, redraw: draw, dispose: () => { fixture.dispose(); window.bridge = base; },
+  return { host: fixture.host, asked, words, marks, held, wrongs, redraw: draw, dispose: () => { fixture.dispose(); window.bridge = base; },
     queue: next => { today = { ...today, agenda: { ...AGENDA, waiting: next, reads } }; draw(); } };
 }
 
@@ -1965,6 +1969,48 @@ async function namesTheRuleBehindEachCard(): Promise<void> {
     assert(element<HTMLButtonElement>('.rule-source', pick, 'The pick names its rule').textContent === 'Today’s picks', `A pick names Today’s picks: ${pick.textContent}`);
   }
   finally { picks.dispose(); }
+}
+
+const minutesAgo = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();
+
+/** What the Assistant did on its own in the last day: Decide for me's answer to a push, and a review Prepare reviews prepared. */
+const ASSISTANT_DONE: AssistantFinishedDto[] = [
+  { id: 'approval-push', rule: 'Decide for me', level: 'Act', did: 'Allowed the push', what: 'Rename the retry setting', key: 'owner/repository#4021',
+    because: 'You asked to push once the tests pass.', at: minutesAgo(20), decided: true, wrong: false },
+  { id: 'builtin-prepare-reviews:pr:4022:requested:0', rule: 'Prepare reviews', level: 'Suggest', did: 'Prepared a review', what: 'Cache tag lookups per connection',
+    key: 'owner/repository#4022', because: null, at: minutesAgo(110), decided: false, wrong: false },
+];
+
+/**
+ * Finished lists what the Assistant did on its own apart from the user's own work and decisions; each row names its rule, opens to why,
+ * and Decide for me's answer offers Wrong.
+ */
+async function listsWhatTheAssistantDidInFinished(): Promise<void> {
+  const view = upFrontFixture({ question: false, done: ASSISTANT_DONE });
+  try {
+    await settle();
+    await settle();
+    element<HTMLButtonElement>('.upfront__tab.is-finished', view.host, 'The window has a Finished tab').click();
+    await settle();
+    const list = element<HTMLElement>('[aria-label="Done by the Assistant in the last 24 hours"]', view.host, 'Finished lists the Assistant’s own work');
+    const rows = [...list.querySelectorAll<HTMLElement>('.upfront-list__row')];
+    assert(rows.length === 2 && rows[0].textContent?.includes('Allowed the push') === true && rows[1].textContent?.includes('Prepared a review') === true,
+      `Each thing it did is a row: ${rows.map(row => row.textContent).join(' | ')}`);
+    assert(element<HTMLButtonElement>('.rule-source', rows[0], 'The row names its rule').textContent === 'Decide for me · Act'
+      && element<HTMLButtonElement>('.rule-source', rows[1], 'The row names its rule').textContent === 'Prepare reviews · Suggest', 'Each row names its rule and level');
+    assert(list.querySelector('.agt-wrong') === null, 'Wrong waits in the opened row');
+    rows[0].click();
+    await settle();
+    const item = rows[0].parentElement ?? list;
+    assert(item.textContent?.includes('You asked to push once the tests pass.') === true, `The opened row says why: ${item.textContent}`);
+    element<HTMLButtonElement>('.agt-wrong', item, 'Decide for me’s answer offers Wrong').click();
+    await settle();
+    assert(JSON.stringify(view.wrongs) === JSON.stringify([{ approvalId: 'approval-push' }]), `Wrong names the card: ${JSON.stringify(view.wrongs)}`);
+    rows[1].click();
+    await settle();
+    assert((rows[1].parentElement ?? list).querySelector('.agt-wrong') === null, 'A rule’s own work has no Wrong; its record judges it');
+  }
+  finally { view.dispose(); }
 }
 
 /** A card holding the composer sends with the design's round 28px button, its arrow in the middle; the shared composer pads it as a label. */
@@ -2538,7 +2584,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['holds an Up front action in its card', holdsAnUpFrontActionInItsCard], ['centers the send arrow in a card’s composer', centersTheSendArrowInACardsComposer],
     ['lets the sent row go once it lingered', letsTheSentRowGoOnceItLingered], ['puts people first in Decide', putsPeopleFirstInDecide],
     ['prepares the step of each queue item', preparesTheStepOfEachQueueItem], ['opens on Decide when the queue loads late', opensOnDecideWhenTheQueueLoadsLate],
-    ['names the rule behind each card', namesTheRuleBehindEachCard]]);
+    ['names the rule behind each card', namesTheRuleBehindEachCard], ['lists what the Assistant did in Finished', listsWhatTheAssistantDidInFinished]]);
 }
 
 const receiptsView = (): AssistantViewDto => {
@@ -2647,8 +2693,21 @@ const PREVIEW_DIGESTS: Record<string, ResultDigest> = {
 };
 
 export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | 'all' | 'finished' | 'mywork' | 'home' | 'recap' | 'week' | 'growth' | 'medal' | 'upfront'
-  | 'upfront-today' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history'): Promise<void> {
+  | 'upfront-today' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-finished'): Promise<void> {
   preview?.dispose();
+  if (name === 'upfront-finished') {
+    // Finished with what the Assistant did on its own, Decide for me's answer opened to why and Wrong.
+    document.body.style.margin = '0';
+    document.body.style.background = 'var(--bg)';
+    const view = upFrontFixture({ question: false, done: ASSISTANT_DONE });
+    preview = view;
+    await new Promise(resolve => setTimeout(resolve, 300));
+    element<HTMLButtonElement>('.upfront__tab.is-finished', view.host, 'The window has a Finished tab').click();
+    await new Promise(resolve => setTimeout(resolve, 100));
+    element<HTMLElement>('[aria-label="Done by the Assistant in the last 24 hours"] .upfront-list__row', view.host, 'Finished lists the Assistant’s work').click();
+    await new Promise(resolve => setTimeout(resolve, 300));
+    return;
+  }
   if (name === 'upfront-queue' || name === 'upfront-reply' || name === 'upfront-history') {
     // Decide with riley's review request at its head, ahead of the agent's question and the user's own change; or sam's question with the
     // reply its read drafted, ahead of the user's own change with changes asked for.

@@ -1775,6 +1775,7 @@ function registerIpc(): void {
   ipcMain.handle('agenda:start', (_event, ref: unknown) => backendJson(`${backendBase()}/api/agenda/today/start`, jsonInit('POST', { ref }, agentHeaders())));
   ipcMain.handle('agenda:opened', (_event, ref: unknown) => backendJson(`${backendBase()}/api/agenda/today/opened`, jsonInit('POST', { ref }, agentHeaders())));
   ipcMain.handle('home:decisions', () => backendJson(`${backendBase()}/api/home/decisions`, { headers: agentHeaders() }));
+  ipcMain.handle('home:assistant-finished', () => backendJson(`${backendBase()}/api/home/assistant-finished`, { headers: agentHeaders() }));
   ipcMain.handle('home:decided', (_event, decision: unknown) => backendJson(`${backendBase()}/api/home/decisions`, jsonInit('POST', decision, agentHeaders())));
   ipcMain.handle('home:card-thread', async (_event, card: unknown, create: unknown) => {
     if (typeof card !== 'string' || card === '') throw new Error('Invalid card.');

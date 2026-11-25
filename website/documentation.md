@@ -971,6 +971,12 @@ what happened, why, what the rule did and your answer so far, with a link to
 **Rules**. A card no rule touched, such as your own pull request in **Decide**,
 names none.
 
+**Finished**, at the top of Home, lists what the Assistant did on its own in the
+last day under **The Assistant**: the cards Decide for me answered, and the work
+rules did or prepared. Each row names its rule. Open a row to see why, and
+choose **Wrong** on an answer Decide for me gave so it asks you about that kind
+next time.
+
 1. Choose **Rules** in the Assistant's composer, or open **Settings → Agents →
    Rules**. Choose **Paste a rule**.
 2. Between two `---` lines, name the event (`when`), the work (`does`), and
