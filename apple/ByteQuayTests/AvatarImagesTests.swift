@@ -16,10 +16,12 @@ import Foundation
 import Testing
 import UIKit
 
+/// Serialized: both tests swap the shared avatar folder and the stub that answers avatar requests.
 @MainActor
+@Suite(.serialized)
 struct AvatarImagesTests {
-  /// A downloaded face is saved, and a saved face draws without the network; each address downloads once a run, however many rows
-  /// ask for it at the same time.
+  /// A downloaded face is saved, and a saved face draws without the network; an address downloads once however many rows ask for
+  /// it at the same time, and a saved face is asked for again only once it is a week old.
   @Test func facesAreSavedAndDrawFromDiskOnTheFirstFrame() async throws {
     let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     let (savedDirectory, savedSession) = (AvatarImages.directory, AvatarImages.session)
@@ -57,10 +59,55 @@ struct AvatarImagesTests {
 
     let known = try #require(URL(string: "https://github.com/sample-\(UUID().uuidString).png?size=120"))
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    try png.write(to: #require(AvatarImages.file(known)))
+    let knownFile = try #require(AvatarImages.file(known))
+    try png.write(to: knownFile)
     #expect(AvatarImages.cached(known) != nil && requests(known) == 0)
     _ = await AvatarImages.load(known)
-    _ = await AvatarImages.load(known)
-    #expect(requests(known) == 1)
+    #expect(requests(known) == 0)
+
+    let old = try #require(URL(string: "https://github.com/sample-\(UUID().uuidString).png?size=120"))
+    let oldFile = try #require(AvatarImages.file(old))
+    try png.write(to: oldFile)
+    try FileManager.default.setAttributes([.modificationDate: Date.now.addingTimeInterval(-AvatarImages.refreshAfter - 60)], ofItemAtPath: oldFile.path)
+    _ = await AvatarImages.load(old)
+    _ = await AvatarImages.load(old)
+    #expect(requests(old) == 1)
+  }
+
+  /// The disk keeps the most recently downloaded faces only.
+  @Test func theDiskKeepsAtMostItsLimitOfFaces() async throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let (savedDirectory, savedSession) = (AvatarImages.directory, AvatarImages.session)
+    AvatarImages.directory = directory
+    AvatarImages.session = HostingStub.session
+    let png = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).pngData { context in
+      UIColor.systemTeal.setFill()
+      context.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
+    }
+    HostingStub.route(token: "") { _ in
+      var response = StubResponse(json: "")
+      response.body = png
+      return response
+    }
+    defer {
+      HostingStub.forget("")
+      (AvatarImages.directory, AvatarImages.session) = (savedDirectory, savedSession)
+      try? FileManager.default.removeItem(at: directory)
+    }
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let stale = directory.appending(path: "stale.png")
+    for index in 0 ..< AvatarImages.maximumFiles {
+      let file = index == 0 ? stale : directory.appending(path: "face-\(index).png")
+      try png.write(to: file)
+      try FileManager.default.setAttributes([.modificationDate: Date.now.addingTimeInterval(Double(index - AvatarImages.maximumFiles))], ofItemAtPath: file.path)
+    }
+    let downloaded = try #require(URL(string: "https://github.com/sample-\(UUID().uuidString).png?size=120"))
+    _ = await AvatarImages.load(downloaded)
+    let file = try #require(AvatarImages.file(downloaded))
+    for _ in 0 ..< 100 where FileManager.default.fileExists(atPath: stale.path) {
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    #expect(FileManager.default.fileExists(atPath: file.path) && !FileManager.default.fileExists(atPath: stale.path))
+    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == AvatarImages.maximumFiles)
   }
 }

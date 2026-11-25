@@ -57,14 +57,18 @@ struct Avatar: View {
   }
 }
 
-/// Every avatar image: one address per name whatever size it shows at, one download per address each run, decoded and shrunk off
+/// Every avatar image: one address per name whatever size it shows at, downloaded at most once a week, decoded and shrunk off
 /// the main thread, then kept in memory and on disk, so a face known from an earlier run draws on the first frame instead of its
 /// letter tile. A row that leaves the screen doesn't cancel a download others wait for.
 @MainActor
 enum AvatarImages {
+  /// A repository's people are few and their faces rarely change, so a saved face is asked for again only after this long.
+  static let refreshAfter: TimeInterval = 7 * 86400
+  /// The faces kept on disk; the least recently downloaded go first.
+  static let maximumFiles = 500
   private static let memory = NSCache<NSURL, UIImage>()
   private static var loading: [URL: Task<UIImage?, Never>] = [:]
-  /// Addresses downloaded this run; a face shown from disk still downloads once a run, so a changed avatar replaces it.
+  /// Addresses downloaded this run.
   private static var fresh: Set<URL> = []
   static var directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?.appending(path: "Avatars", directoryHint: .isDirectory)
   static var session = URLSession.shared
@@ -86,7 +90,7 @@ enum AvatarImages {
 
   /// Nil when it can't be read; a saved face or the tile stays, and the next appearance tries again.
   static func load(_ url: URL) async -> UIImage? {
-    if fresh.contains(url), let image = cached(url) {
+    if fresh.contains(url) || savedRecently(url), let image = cached(url) {
       return image
     }
     let download = loading[url] ?? Task {
@@ -100,15 +104,30 @@ enum AvatarImages {
       memory.setObject(image, forKey: url as NSURL)
       fresh.insert(url)
       if let file = file(url) {
+        let limit = maximumFiles
         Task.detached(priority: .utility) {
-          try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+          let folder = file.deletingLastPathComponent()
+          try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
           try? png.write(to: file, options: .atomic)
+          let saved = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+          let oldest = saved.sorted { modified($0) < modified($1) }
+          for extra in oldest.prefix(max(0, saved.count - limit)) {
+            try? FileManager.default.removeItem(at: extra)
+          }
         }
       }
       return image
     }
     loading[url] = download
     return await download.value ?? cached(url)
+  }
+
+  private static func savedRecently(_ url: URL) -> Bool {
+    file(url).map { Date.now.timeIntervalSince(modified($0)) < refreshAfter } ?? false
+  }
+
+  nonisolated static func modified(_ file: URL) -> Date {
+    (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
   }
 
   static func file(_ url: URL) -> URL? {
