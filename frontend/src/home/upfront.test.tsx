@@ -18,8 +18,11 @@ import { Choices, HoldStatus } from '../assistant/Cards';
 import type { WaitingCard } from '../assistant/model';
 import type { AppNotice } from '../notices/contracts';
 import { BACK_MS, HOLD_MS, LINGER_MS, holdState, shownHold, undoSeconds, type Held } from './hold';
-import type { AgendaItemDto, WaitingDto } from '../types';
-import { INITIAL_WINDOW, decideGroup, decideQueue, holdChoices, isAgendaCard, isFyi, nextWindow, pinnedHead, shownTab, upFrontQueue, type AgendaCard,
+import type { AgendaItemDto, AgentRuleRunDto, EventReadDto, WaitingDto } from '../types';
+import { ruleRunHistory } from '../assistant/ResultCards';
+import { pickHistory } from './PickParts';
+import { areaFolder } from './today';
+import { INITIAL_WINDOW, decideGroup, decideQueue, holdChoices, isAgendaCard, isFyi, nextWindow, pinnedHead, queueHistory, shownTab, upFrontQueue, type AgendaCard,
   type WindowState } from './UpFront';
 
 const notice = (id: string, fields: Partial<AppNotice> = {}): AppNotice => ({
@@ -205,5 +208,60 @@ describe('A question’s options', () => {
   it('show no keys where a click only picks', () => {
     const html = renderToStaticMarkup(<Choices options={options} label="Which tables?" value={1} recommended={0} disabled={false} onChange={() => {}} />);
     expect(html).not.toContain('<kbd>');
+  });
+});
+
+describe('The rule behind a card', () => {
+  const read: EventReadDto = {
+    subject: 'owner/repo#34', newest: 'c1', at: '2026-11-24T09:00:00Z', needsYou: true, happening: 'riley asks whether the cache is safe to drop',
+    why: 'You are asked directly', actions: [{ kind: 'REPLY', text: 'Yes, nothing reads it now.' }],
+  };
+
+  it('names Read what people ask only on an item it read, with the reply it drafted', () => {
+    expect(queueHistory(undefined, 'riley asked for your review', false)).toBeNull();
+    expect(queueHistory(read, 'riley asked for your review', true)).toEqual({ rule: 'Read what people ask', steps: [
+      { label: 'What happened', text: 'riley asks whether the cache is safe to drop' },
+      { label: 'Why', text: 'You are asked directly' },
+      { label: 'What it did', text: 'Drafted the reply below for you to edit and send' },
+      { label: 'Your answer', text: 'Waiting for you' },
+    ] });
+    expect(queueHistory({ ...read, happening: '', why: '' }, 'riley asked for your review', false)?.steps).toEqual([
+      { label: 'What happened', text: 'riley asked for your review' },
+      { label: 'Your answer', text: 'Waiting for you' },
+    ]);
+  });
+
+  it('says why Today’s picks chose a pick, from its newest read when there is one, and what the user did with it', () => {
+    const pick = { ...ask(12, 'work', 'review', null).item, reason: 'focus' as const, area: 'owner/repo:plugin/storage', why: 'You changed plugin/storage 6 times this week' };
+    expect(pickHistory(pick)).toEqual({ rule: 'Today’s picks', steps: [
+      { label: 'What happened', text: 'You changed plugin/storage 6 times this week' },
+      { label: 'Why', text: `Your focus: In the area you work in most lately · ${areaFolder('owner/repo:plugin/storage')}` },
+      { label: 'Your answer', text: 'Not done yet' },
+    ] });
+    expect(pickHistory(pick, { ...read, happening: 'sam pushed 2 commits' }).steps[0].text).toBe('sam pushed 2 commits');
+    expect(pickHistory({ ...pick, status: 'done', doneText: 'Reviewed' }).steps.at(-1)).toEqual({ label: 'Your answer', text: 'Reviewed' });
+  });
+
+  it('tells a rule’s run by its level, and leaves out the answer an action the user authorized has none of', () => {
+    const run: AgentRuleRunDto = {
+      subject: 'owner/repo#4021', title: 'Cache block reads', occurredAt: '2026-11-24T09:00:00Z', verdict: 'PENDING', suggestion: true, skipped: null,
+      authorization: null, outcome: 'RESULT_READY',
+    };
+    const suggested = ruleRunHistory(run, 'Prepare reviews');
+    expect(suggested.level).toBe('Suggest');
+    expect(suggested.steps.slice(1)).toEqual([
+      { label: 'Why', text: 'It prepares the work for you to check' },
+      { label: 'What it did', text: 'Finished; the result is ready' },
+      { label: 'Your answer', text: 'Waiting for you' },
+    ]);
+    expect(ruleRunHistory({ ...run, suggestion: false, outcome: null, verdict: 'DISAGREED' }, 'Prepare reviews').steps.slice(1)).toEqual([
+      { label: 'Why', text: 'It only records what it would have done' },
+      { label: 'Your answer', text: 'You did not, in time' },
+    ]);
+    expect(ruleRunHistory({ ...run, skipped: 'Daily limit' }, 'Prepare reviews').steps[2]).toEqual({ label: 'What it did', text: 'Skipped: Daily limit' });
+    const acted = ruleRunHistory({ ...run, suggestion: false, outcome: 'MERGED', authorization: { ruleId: 'merge', ruleName: 'Merge when ready', ruleVersion: 3 } },
+      'Merge when ready');
+    expect(acted.level).toBe('Act');
+    expect(acted.steps.map(step => step.label)).toEqual(['What happened', 'Why', 'What it did']);
   });
 });

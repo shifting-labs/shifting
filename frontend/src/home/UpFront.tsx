@@ -22,15 +22,16 @@ import { ApprovalCard, HoldStatus, NoticeCard, StatePill } from '../assistant/Ca
 import { ResultCard, type CardHost } from '../assistant/ResultCards';
 import { decisionOrder, waitingCards, type WaitingCard } from '../assistant/model';
 import { mergePull } from '../assistant/pullActions';
+import { RuleSource, type RuleHistory } from '../cards/RuleSource';
 import { useDigests } from '../assistant/useDigests';
 import { APPROVAL_NOTICE, noticeLabel, type AppNotice } from '../notices/contracts';
-import type { AgendaCalendarDto, AgendaItemDto, AgendaTargetDto, HoldUntil, HomeDecisionDto, RecapDto, WaitingDto } from '../types';
+import type { AgendaCalendarDto, AgendaItemDto, AgendaTargetDto, EventReadDto, HoldUntil, HomeDecisionDto, RecapDto, WaitingDto } from '../types';
 import { pollVisible } from '../ide/pollVisible';
 import { useNow } from '../useNow';
 import type { WorkItem } from './work';
 import { ASSISTANT, AskPill, CardComposer, CardThread, pickQuestions, useAsk, useCardThread } from './askInCard';
 import { BACK_MS, HoldContext, LINGER_MS, holdState, shownHold, undoSeconds, useHolds, type Held, type HoldScope, type HoldSubject, type HoldWords, type Holding } from './hold';
-import { REASONS } from './PickParts';
+import { REASONS, pickHistory } from './PickParts';
 import PicksSheet from './PicksSheet';
 import { DayRecap } from './Recaps';
 import { RefChips, noticeRefs, openRef, pickRefs, repoKey, type RefItem } from './RefChips';
@@ -666,6 +667,7 @@ function PickHead({ item, today, now, hold, holding }: {
           <ReasonTag item={item} />
           {item.upNextOf !== null && <span className="upfront-upnext">Up next</span>}
           <span className="upfront-pick__key" title={key}>{key}</span>
+          <RuleSource history={pickHistory(item, today.agenda?.reads[item.ref])} />
           <span className="upfront__spacer" />
           {waited !== null && <span className="upfront-pick__wait" title={`Waited ${waited} for you`}><Hourglass size={12} aria-hidden="true" />{waited}</span>}
           <SizeMark size={item.size} />
@@ -718,6 +720,20 @@ function QueueTag({ card }: { card: AgendaCard }) {
   return <StatePill text={text} tone={tone as 'warn'} />;
 }
 
+/**
+ * What Read what people ask made of a queue item, once it read the item's newest activity: what happened, why it needs the user, and the
+ * reply it drafted. People's asks and the user's own pull requests come to the queue by themselves, so an item it never read names no rule.
+ */
+export function queueHistory(read: EventReadDto | undefined, why: string, drafted: boolean): RuleHistory | null {
+  if (read === undefined) return null;
+  return { rule: 'Read what people ask', steps: [
+    { label: 'What happened', text: read.happening || why },
+    ...read.why === '' ? [] : [{ label: 'Why' as const, text: read.why }],
+    ...drafted ? [{ label: 'What it did' as const, text: 'Drafted the reply below for you to edit and send' }] : [],
+    { label: 'Your answer', text: 'Waiting for you' },
+  ] };
+}
+
 /** One way an item can come back, as the Hold menu offers it. */
 type HoldChoice = { id: HoldUntil; label: string; icon: string; hint: string; until: string; time?: string };
 
@@ -763,6 +779,7 @@ function QueueItemCard({ card, today, now, hold, holding }: {
   const draft = card.group === 'people' && repo !== null && number !== null ? read?.actions.find(action => action.kind === 'REPLY')?.text ?? null : null;
   const [reply, setReply] = useState(draft ?? '');
   const why = read?.why ?? item.why;
+  const history = queueHistory(read, item.why, draft !== null);
   const waited = item.at !== null ? waitedText(item.at, now) : null;
   const refs = pickRefs(item, key);
   const subject = { verdict: item.title, itemKey: pickShort(item, key), by: [card.group === 'people' ? 'Waiting on you' : 'Your pull request', key].join(' · '), refs };
@@ -822,6 +839,7 @@ function QueueItemCard({ card, today, now, hold, holding }: {
         <div className="upfront-pick__line">
           <QueueTag card={card} />
           <span className="upfront-pick__key" title={key}>{key}</span>
+          {history !== null && <RuleSource history={history} />}
           <span className="upfront__spacer" />
           {waited !== null && <span className="upfront-pick__wait" title={`Waited ${waited} for you`}><Hourglass size={12} aria-hidden="true" />{waited}</span>}
           <SizeMark size={item.size} />

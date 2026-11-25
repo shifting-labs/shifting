@@ -21,6 +21,7 @@ import type { RunningTask } from '../agents/runningTaskModel';
 import { StoryButton, storyOf } from '../artifacts/StoryButton';
 import { ActionRow, ContextDrawer, StatePill, SubjectIcon, type Tone } from '../assistant/Cards';
 import { IconButton } from '../cards/Card';
+import { RuleSource } from '../cards/RuleSource';
 import { zoomReference } from '../githubReference';
 import { errorMessage } from '../errorMessage';
 import type { AgentReviewDto } from '../pulls/agent-review/contracts';
@@ -30,7 +31,7 @@ import { workspaceAgentTaskRoute, workspaceReviewTaskRoute } from '../workspaces
 import { areaFolder, calendarFact, dayText, doneText, handled, pickKey, shortKey, showsToday, waitedText, type TodayScope } from './today';
 import type { TodayAgenda } from './useTodayAgenda';
 import { DoneCard, EffortTicks, StretchMarker, effortTip, showsAsCard, stretchOf, subjectOf } from './DoneCard';
-import { REASONS } from './PickParts';
+import { REASONS, pickHistory } from './PickParts';
 import { useStoredPullRequest } from '../pulls/PullRequestStateIcon';
 import { AccountPullRequestScope, WorkspacePullRequestScope } from '../pulls/PullRequestWorkspace';
 import RepoAvatar from '../RepoAvatar';
@@ -350,6 +351,7 @@ export function PickCard({ item, scope, now, after, label, lesson, read, focused
             <SubjectIcon subject={item.target} />
             <button type="button" className="pick-number" title={`${REASONS[item.reason].label} · ${key}${item.area === null ? '' : ` · ${areaFolder(item.area)}`}`}
               onClick={open}><PickKey target={item.target} text={key} /></button>
+            <RuleSource history={pickHistory(item, read)} />
             <span className="assistant-card__side">
               {meta !== '' && <span>{meta}</span>}
               {item.target.kind === 'PULL' && repo !== null && number !== null

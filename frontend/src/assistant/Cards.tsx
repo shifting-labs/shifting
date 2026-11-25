@@ -29,6 +29,7 @@ import { TaskTypeIcon } from '../agents/TaskListCards';
 import { TASK_TYPES, type TaskType } from '../agents/taskList';
 import { currentPlan, formatDuration, projectTranscript, type PlanStep, type TranscriptTurn } from '../agents/transcript';
 import { SourceIcon } from '../cards/Card';
+import { RuleSource, type RuleHistory } from '../cards/RuleSource';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { renderMarkdown } from '../agents/markdown';
 import { pollVisible } from '../ide/pollVisible';
@@ -99,13 +100,15 @@ export type Tone = 'accent' | 'warn' | 'danger' | 'success' | 'muted' | 'purple'
  * One card of the Assistant, its content the full width: a line led by its kind as a tinted badge and what it is about, its age or
  * deadline at the end; then the verdict, its evidence as chips, anything the card adds, and its footer of actions.
  */
-export function CardRow({ strip, state, tip, verdict, source, subject, side, expiresAt, evidence, children, actions, urgent = false, focused = false, id }: {
+export function CardRow({ strip, state, tip, verdict, source, rule, subject, side, expiresAt, evidence, children, actions, urgent = false, focused = false, id }: {
   strip?: Strip;
   /** The card's kind, such as Question or Result, as a StatePill. */
   state?: ReactNode;
   tip?: string;
   verdict: string;
   source: string;
+  /** The rule that made the card, named after its source and opening what the rule did. */
+  rule?: RuleHistory;
   /** What the card is about, such as its pull request in its state's colour, before the source. */
   subject?: ReactNode;
   side?: ReactNode;
@@ -132,6 +135,7 @@ export function CardRow({ strip, state, tip, verdict, source, subject, side, exp
       <div className="assistant-card__main">
         <div className="assistant-card__line">
           {state}{subject}<span className="assistant-card__source" title={source}>{source}</span>
+          {rule !== undefined && <RuleSource history={rule} />}
           {(side !== undefined || expiresAt !== undefined) && <span className="assistant-card__side">{side}{expiresAt !== undefined && <DeadlineTimer expiresAt={expiresAt} />}</span>}
         </div>
         <div className="assistant-card__verdict" title={tip}>{plainLine(verdict)}</div>
@@ -202,6 +206,14 @@ export function Chip({ icon, tone, title, mono = false, children }: { icon?: Rea
 }
 
 /** A failure's own error line or the watchdog's, verbatim. */
+/** Decide for me's pick on a card it showed rather than answered: why it would pick that, and that the user still answers. */
+export const decideHistory = (pick: string, because: string): RuleHistory => ({ rule: 'Decide for me', level: 'Suggest', steps: [
+  { label: 'What happened', text: 'The task stopped to ask you' },
+  { label: 'Why', text: because },
+  { label: 'What it did', text: pick },
+  { label: 'Your answer', text: 'Waiting for you' },
+] });
+
 export function EvidenceLine({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
   return <div className="assistant-line-e"><Icon size={12} aria-hidden="true" /><span>{children}</span></div>;
 }
@@ -669,7 +681,9 @@ export function ApprovalCard({ notice, focused, conversation, onAnswered, onOpen
             value={chosen} recommended={Math.max(suggested, 0)} disabled={answering} onChange={setChoice}
             onSend={scope === null ? undefined : index => send(single.options[index].label)} />
           : <div className="assistant-question-form"><PendingApprovalCard approval={approval} onDecide={decide} /></div>}
-        {single !== null && suggested >= 0 && suggestion !== null && <EvidenceLine icon={Sparkles}>Suggested · {suggestion.because}</EvidenceLine>}
+        {single !== null && suggested >= 0 && suggestion !== null && <EvidenceLine icon={Sparkles}>
+          <RuleSource history={decideHistory(`Picked “${single.options[suggested].label}”; one click agrees`, suggestion.because)} />{suggestion.because}
+        </EvidenceLine>}
         {error !== null && <p className="assistant-card__fail" role="alert">{error}</p>}
       </CardRow>
     );
@@ -696,7 +710,9 @@ export function ApprovalCard({ notice, focused, conversation, onAnswered, onOpen
       {approval === undefined && <div className="assistant-dim">Loading…</div>}
       {approval !== undefined && lines !== null && lines.runs === null && why === null && lines.needs.length === 0 && approval.detail !== ''
         && <pre className="assistant-command is-block">{approval.detail}</pre>}
-      {suggestion?.pick === 'ALLOW' && <EvidenceLine icon={Sparkles}>Would allow · {suggestion.because}</EvidenceLine>}
+      {suggestion?.pick === 'ALLOW' && <EvidenceLine icon={Sparkles}>
+        <RuleSource history={decideHistory('Would allow it once', suggestion.because)} />{suggestion.because}
+      </EvidenceLine>}
       {approval !== undefined && !approval.actionable && <div className="assistant-dim">Waiting on the provider</div>}
       {error !== null && <p className="assistant-card__fail" role="alert">{error}</p>}
     </CardRow>
@@ -860,7 +876,9 @@ function TaskNoticeCard({ notice, focused, digest, onOpen, onClear }: NoticeCard
         {details.trim() !== verdict.trim() && <ContextDrawer text={details} headline={verdict} repository={notice.repository} />}
         <Choices options={options.map(label => ({ label }))} label={verdict} value={picked} recommended={Math.max(suggested, 0)} disabled={answering.busy}
           onChange={setChoice} onSend={scope === null ? undefined : send} />
-        {suggested >= 0 && suggestion !== null && <EvidenceLine icon={Sparkles}>Suggested · {suggestion.because}</EvidenceLine>}
+        {suggested >= 0 && suggestion !== null && <EvidenceLine icon={Sparkles}>
+          <RuleSource history={decideHistory(`Picked “${options[suggested]}”; one click agrees`, suggestion.because)} />{suggestion.because}
+        </EvidenceLine>}
         {offer !== null && <OfferLine notice={notice} offer={offer} commits={commits} />}
       </CardRow>
     );

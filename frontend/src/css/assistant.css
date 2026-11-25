@@ -435,6 +435,79 @@
   white-space: nowrap;
 }
 
+/* The rule behind a card, small beside its source: a quiet button that opens what the rule did. */
+.rule-source {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--fg-dim);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.rule-source:hover,
+.rule-source[aria-expanded="true"] {
+  background: var(--assistant-hover);
+  color: var(--fg-default);
+}
+
+.rule-history {
+  position: fixed;
+  width: 300px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-default);
+  border-radius: 10px;
+  background: var(--surface-elevated);
+  box-shadow: 0 14px 40px light-dark(rgba(27, 31, 36, 0.22), rgb(0 0 0 / 39.6%));
+  font-size: 12px;
+  animation: atn-pop 100ms ease-out;
+}
+
+.rule-history__head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 8px;
+  color: var(--fg-muted);
+  font-size: 11px;
+}
+
+.rule-history__steps {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.rule-history__step {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 8px;
+}
+
+.rule-history__step dt { color: var(--fg-muted); }
+
+.rule-history__step dd {
+  margin: 0;
+  color: var(--fg-default);
+  overflow-wrap: anywhere;
+}
+
+.rule-history__rules {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 9px;
+  color: var(--fg-link);
+  font-size: 11px;
+  text-decoration: none;
+}
+
 .assistant-card__subject {
   display: inline-flex;
   flex: none;

@@ -12,7 +12,9 @@
  * limitations under the License.
  */
 import { AtSign, CircleDashed, Compass, Focus, LoaderCircle, type LucideIcon } from 'lucide-react';
-import type { PickReason } from '../types';
+import type { RuleHistory } from '../cards/RuleSource';
+import type { AgendaItemDto, EventReadDto, PickReason } from '../types';
+import { areaFolder } from './today';
 
 /** Each reason's tile: a tinted square with its icon, never a side line; the word beside the key repeats it without color. */
 export const REASONS: Record<PickReason, { label: string; icon: LucideIcon; phrase: string; tip: string }> = {
@@ -21,6 +23,21 @@ export const REASONS: Record<PickReason, { label: string; icon: LucideIcon; phra
   focus: { label: 'Your focus', icon: Focus, phrase: 'Your areas', tip: 'In the area you work in most lately' },
   explore: { label: 'Explore', icon: Compass, phrase: 'Small, next door, once a day', tip: 'A small step into a neighboring area' },
 };
+
+const ANSWERS: Record<AgendaItemDto['status'], string> = {
+  open: 'Not done yet', done: 'Done', tomorrow: 'Set aside until tomorrow', less: 'Less like this', fyi: 'Its newest activity asks nothing of you', seen: 'Got it',
+};
+
+/** How Today's picks chose an item: the fact behind it, read anew when its activity was, its reason, and what the user did with it. */
+export function pickHistory(item: AgendaItemDto, read?: EventReadDto): RuleHistory {
+  const reason = REASONS[item.reason];
+  const happened = read?.happening || item.why;
+  return { rule: 'Today’s picks', steps: [
+    ...happened === '' ? [] : [{ label: 'What happened' as const, text: happened }],
+    { label: 'Why', text: `${reason.label}: ${reason.tip}${item.area === null ? '' : ` · ${areaFolder(item.area)}`}` },
+    { label: 'Your answer', text: item.status === 'done' ? item.doneText ?? ANSWERS.done : ANSWERS[item.status] },
+  ] };
+}
 
 /** The tile that says why a pick is here: a tinted square with the reason's icon; an explore pick's is dashed instead. */
 export function ReasonTile({ reason, size = 26, running }: { reason: PickReason; size?: 24 | 26; running?: string | null }) {

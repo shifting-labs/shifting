@@ -27,9 +27,10 @@ import ReviewComposer from '../pulls/agent-review/ReviewComposer';
 import { recordReviewAttentionAction, useFindingActions } from '../pulls/agent-review/useFindingActions';
 import { findingFixPrompt } from '../pulls/local-review/conversation';
 import { relativeTime } from '@bytequay/ui/relativeTime';
-import { plural, shortSha } from '@bytequay/ui/displayText';
+import { plural, shortDate, shortSha } from '@bytequay/ui/displayText';
+import type { RuleHistory } from '../cards/RuleSource';
 import { laneLabel } from '../settings/model';
-import type { AgendaTargetDto, AssistantReportDto } from '../types';
+import type { AgendaTargetDto, AgentRuleRunDto, AssistantReportDto } from '../types';
 import { errorMessage } from '../errorMessage';
 import { useAsyncAction } from '../useAsyncAction';
 import {
@@ -639,6 +640,27 @@ function FailureCard({ notice, lane, host, children }: CardProps) {
   );
 }
 
+const OUTCOMES: Record<string, string> = {
+  STARTING: 'Starting the work', STARTED: 'Started the work', WAITING: 'Waits for its checks or an approval', QUEUED: 'In the merge queue', MERGED: 'Merged it',
+  RESULT_READY: 'Finished; the result is ready', FAILED: 'Failed', CANCELLED: 'Stopped before it acted', UNKNOWN: 'May have acted before ByteQuay stopped; check the pull request',
+};
+
+/** What a rule did with one run, from its record: what happened, at which level, its work, and what the user did with it. */
+export function ruleRunHistory(run: AgentRuleRunDto, name: string): RuleHistory {
+  const level = run.authorization !== null ? 'Act' : run.suggestion ? 'Suggest' : 'Watch';
+  const did = run.skipped !== null ? `Skipped: ${run.skipped}` : run.outcome === null ? null : OUTCOMES[run.outcome] ?? run.outcome.toLowerCase();
+  // An action the user authorized has nothing of theirs to judge; a suggestion and a watched run do.
+  const answer = level === 'Act' ? null : run.verdict === 'AGREED' ? 'You agreed' : run.verdict === 'EDITED' ? 'You changed it first'
+    : run.verdict === 'DISAGREED' ? run.suggestion ? 'You did not take it' : 'You did not, in time' : 'Waiting for you';
+  return { rule: name, level, steps: [
+    { label: 'What happened', text: `${run.subject} · ${run.title} · ${shortDate(run.occurredAt)}` },
+    { label: 'Why', text: level === 'Act' ? 'You activated it, so it acts without asking'
+      : level === 'Suggest' ? 'It prepares the work for you to check' : 'It only records what it would have done' },
+    ...did === null ? [] : [{ label: 'What it did' as const, text: did }],
+    ...answer === null ? [] : [{ label: 'Your answer' as const, text: answer }],
+  ] };
+}
+
 /** A rule's finished work, asked about in place of its task's result: Open and Dismiss both count toward the rule's record. */
 function RuleResultCard({ notice, lane, digest, host, children }: CardProps) {
   // The rule's id holds no colon; the run's key, which follows it, can.
@@ -651,7 +673,8 @@ function RuleResultCard({ notice, lane, digest, host, children }: CardProps) {
   const verdict = review === null ? sentence(notice.message) : reviewVerdict(review, false, false);
   return (
     <CardRow strip={STRIPS[lane]} verdict={verdict}
-      source={[pullName(notice, pull), notice.repository, `rule ${name}`].join(' · ')} subject={<NoticeSubject notice={notice} />} state={<StatePill text={noticeLabel(notice)} />}
+      source={[pullName(notice, pull), notice.repository, ...notice.ruleRun == null ? [`rule ${name}`] : []].join(' · ')}
+      rule={notice.ruleRun == null ? undefined : ruleRunHistory(notice.ruleRun, name)} subject={<NoticeSubject notice={notice} />} state={<StatePill text={noticeLabel(notice)} />}
       side={<Age at={notice.occurredAt} />}
       evidence={review === null ? undefined : <ReviewChips review={review} pull={null} />}
       actions={<ActionBar secondary={[{ id: 'open', label: 'Open', run: async () => host.openNotice(notice.id) },
@@ -667,7 +690,8 @@ function RuleActionCard({ notice, lane, host, children }: CardProps) {
   const target = pullTarget(notice);
   const failed = notice.kind === 'FAILURE';
   return (
-    <CardRow strip={failed ? 'failed' : STRIPS[lane]} verdict={sentence(notice.message)} source={[heading(notice), notice.repository, 'Rules'].join(' · ')}
+    <CardRow strip={failed ? 'failed' : STRIPS[lane]} verdict={sentence(notice.message)} source={[heading(notice), notice.repository].join(' · ')}
+      rule={run == null ? undefined : ruleRunHistory(run, run.authorization?.ruleName ?? 'Rule')}
       subject={<NoticeSubject notice={notice} />} side={<Age at={notice.occurredAt} />}
       state={failed ? <StatePill text="Failed" tone="danger" /> : run?.outcome === 'QUEUED' ? <StatePill text="Queued" tone="accent" spinning /> : <StatePill text="Result" tone="success" />}
       actions={<ActionBar secondary={[{ id: 'open-pr', label: 'Open PR', run: async () => { if (target !== null) host.show(target); else host.openNotice(notice.id); } }]}

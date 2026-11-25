@@ -1922,6 +1922,51 @@ async function preparesTheStepOfEachQueueItem(): Promise<void> {
   finally { ready.dispose(); }
 }
 
+/**
+ * A card a rule shaped names it, and its history says what happened, why, what the rule did and what the user did; an item no rule read
+ * names none, and a pick names Today's picks.
+ */
+async function namesTheRuleBehindEachCard(): Promise<void> {
+  const read = upFrontFixture({ question: false, waiting: [QUEUE_MENTION], reads: { [QUEUE_MENTION.item.ref]: MENTION_READ } });
+  try {
+    await settle();
+    await settle();
+    const card = element<HTMLElement>('.upfront-pick[aria-label="Cache tag lookups per connection"]', read.host, 'Decide shows sam’s question');
+    const source = element<HTMLButtonElement>('.rule-source', card, 'The card names the rule that read it');
+    assert(source.textContent === 'Read what people ask', `The rule is named: ${source.textContent}`);
+    source.click();
+    await settle();
+    const history = element<HTMLElement>('.rule-history[aria-label="What Read what people ask did"]', document.body, 'Its history opens');
+    const text = history.textContent ?? '';
+    assert(text.includes('What happenedsam asks whether the cache should be per connection.') && text.includes('Whysam asks you which way the cache should go.')
+      && text.includes('What it didDrafted the reply below for you to edit and send') && text.includes('Your answerWaiting for you'), `The history says each step: ${text}`);
+    assert(element<HTMLAnchorElement>('.rule-history__rules', history, 'It links to the rules').getAttribute('href') === '#/settings/agents/rules',
+      'It opens Settings → Rules, where the rule is switched off');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await settle();
+    assert(document.querySelector('.rule-history') === null && source.getAttribute('aria-expanded') === 'false', 'Escape closes it');
+  }
+  finally { read.dispose(); }
+
+  const own = upFrontFixture({ question: false, waiting: [QUEUE_MERGE] });
+  try {
+    await settle();
+    await settle();
+    const card = element<HTMLElement>('.upfront-pick[aria-label="Retry the commit on conflict"]', own.host, 'Decide shows the approved change');
+    assert(card.querySelector('.rule-source') === null, `The user’s own pull request came to the queue by itself: ${card.textContent}`);
+  }
+  finally { own.dispose(); }
+
+  const picks = upFrontFixture({ question: false });
+  try {
+    await settle();
+    await settle();
+    const pick = element<HTMLElement>('.upfront-pick', picks.host, 'Today shows its head pick');
+    assert(element<HTMLButtonElement>('.rule-source', pick, 'The pick names its rule').textContent === 'Today’s picks', `A pick names Today’s picks: ${pick.textContent}`);
+  }
+  finally { picks.dispose(); }
+}
+
 /** A card holding the composer sends with the design's round 28px button, its arrow in the middle; the shared composer pads it as a label. */
 async function centersTheSendArrowInACardsComposer(): Promise<void> {
   const view = upFrontFixture({ asking: true });
@@ -2492,7 +2537,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['docks on Home', docksOnHome], ['opens the conversation over Home', opensTheConversationOverHome], ['sends async from Home', sendsAsyncFromHome],
     ['holds an Up front action in its card', holdsAnUpFrontActionInItsCard], ['centers the send arrow in a card’s composer', centersTheSendArrowInACardsComposer],
     ['lets the sent row go once it lingered', letsTheSentRowGoOnceItLingered], ['puts people first in Decide', putsPeopleFirstInDecide],
-    ['prepares the step of each queue item', preparesTheStepOfEachQueueItem], ['opens on Decide when the queue loads late', opensOnDecideWhenTheQueueLoadsLate]]);
+    ['prepares the step of each queue item', preparesTheStepOfEachQueueItem], ['opens on Decide when the queue loads late', opensOnDecideWhenTheQueueLoadsLate],
+    ['names the rule behind each card', namesTheRuleBehindEachCard]]);
 }
 
 const receiptsView = (): AssistantViewDto => {
@@ -2601,16 +2647,22 @@ const PREVIEW_DIGESTS: Record<string, ResultDigest> = {
 };
 
 export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | 'all' | 'finished' | 'mywork' | 'home' | 'recap' | 'week' | 'growth' | 'medal' | 'upfront'
-  | 'upfront-today' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply'): Promise<void> {
+  | 'upfront-today' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history'): Promise<void> {
   preview?.dispose();
-  if (name === 'upfront-queue' || name === 'upfront-reply') {
+  if (name === 'upfront-queue' || name === 'upfront-reply' || name === 'upfront-history') {
     // Decide with riley's review request at its head, ahead of the agent's question and the user's own change; or sam's question with the
     // reply its read drafted, ahead of the user's own change with changes asked for.
     document.body.style.margin = '0';
     document.body.style.background = 'var(--bg)';
-    preview = name === 'upfront-queue' ? upFrontFixture({ waiting: [QUEUE_MERGE, QUEUE_REVIEW] })
+    const view = name === 'upfront-queue' ? upFrontFixture({ waiting: [QUEUE_MERGE, QUEUE_REVIEW] })
       : upFrontFixture({ question: false, waiting: [QUEUE_CHANGES, QUEUE_MENTION], reads: { [QUEUE_MENTION.item.ref]: MENTION_READ } });
+    preview = view;
     await new Promise(resolve => setTimeout(resolve, 400));
+    // The history of the rule that read sam's question, opened from its card.
+    if (name === 'upfront-history') {
+      element<HTMLButtonElement>('.upfront-pick .rule-source', view.host, 'The card names its rule').click();
+      await new Promise(resolve => setTimeout(resolve, 300));
+    }
     return;
   }
   if (name === 'upfront' || name === 'upfront-today' || name === 'upfront-ask') {
