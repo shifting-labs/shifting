@@ -113,7 +113,7 @@ class AssistantRules
                "You reviewed 9 of the 11 pull requests that touched src/storage". When the offer says what is wrong, fix the file and offer it again.
             4. Then say in a few lines what you offered, or that nothing repeats enough yet, and name ideas that need an event ByteQuay does
                not watch.
-            Offering saves nothing: the user saves a rule from its card, and a saved rule starts by only observing.
+            Offering saves nothing: the user saves a rule from its card, and a saved rule starts at Watch, where it only records what it would have done.
             A rule file is a header between two lines of three dashes, then the rule's instructions in plain words:
             ---
             name: Review pull requests that touch storage

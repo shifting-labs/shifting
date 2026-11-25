@@ -87,7 +87,8 @@ const RULE_AGREEMENTS: Record<AgentRuleAgreement, string> = {
   MERGED: 'you merge the pull request',
 };
 
-const MODES: Record<AgentRuleMode, string> = { OBSERVE: 'Observe', SUGGEST: 'Suggest', AUTO: 'Active' };
+// The same levels Decide for me uses, so every rule on the page reads alike.
+const MODES: Record<AgentRuleMode, string> = { OBSERVE: 'Watch', SUGGEST: 'Suggest', AUTO: 'Act' };
 
 const VERDICTS: Record<AgentRuleVerdict, { label: string; icon: typeof Check }> = {
   AGREED: { label: 'You agreed', icon: Check },
@@ -151,7 +152,7 @@ export default function RulesPage({ rules, busy, error, onCheck, onRecord, onSav
   onSave: (text: string, id: string | null) => Promise<void>;
   onActivate: (rule: AgentRuleDto) => Promise<void>;
   onPause: (rule: AgentRuleDto) => void;
-  /** Back from Suggest to Observe, which is always the user's to do. */
+  /** Back from Suggest to Watch, which is always the user's to do. */
   onMoveDown: (rule: AgentRuleDto) => void;
   onRemove: (rule: AgentRuleDto) => void;
 }) {
@@ -201,7 +202,7 @@ export default function RulesPage({ rules, busy, error, onCheck, onRecord, onSav
       <h1>Rules</h1>
       {error !== null && <div className="setw-error" role="alert">{error}</div>}
 
-      <p className="setw-footnote">Built-in rules come with ByteQuay, and any of them can be turned off. Active rules authorize matching actions. Learning rules observe your work or prepare suggestions for review.</p>
+      <p className="setw-footnote">Built-in rules come with ByteQuay, and any of them can be turned off. Active rules authorize matching actions. Learning rules watch your work or prepare suggestions for review.</p>
       <section aria-label="Built in">
         <div className="setw-section"><span className="setw-section-title">Built in</span></div>
         <SettingsCard>
@@ -339,7 +340,7 @@ function RuleDialog({ rule, runs, onCheck, onSave, onCancel, onMoveDown, onRemov
       />
       <div className="setw-rule-actions">
         {!fixed && <button type="button" className="setw-btn" disabled={!ready} onClick={check}>Check rule</button>}
-        {onMoveDown !== undefined && <button type="button" className="setw-btn" disabled={busy} onClick={onMoveDown}>Move down to Observe</button>}
+        {onMoveDown !== undefined && <button type="button" className="setw-btn" disabled={busy} onClick={onMoveDown}>Move down to Watch</button>}
       </div>
       {problem !== null && <div className="setw-error" role="alert">{problem}</div>}
       {checked !== null && (
@@ -370,7 +371,7 @@ function RuleDialog({ rule, runs, onCheck, onSave, onCancel, onMoveDown, onRemov
       )}
       <div className="setw-dialog-hint">
         {fixed ? 'ByteQuay ships this rule. Its switch turns it off; to change what it does, write your own rule.'
-          : rule === null ? 'A saved rule starts in Observe' : rule.mode === 'AUTO' ? 'Editing an active rule returns it to Observe. Review and activate the saved revision again.' : 'A changed header starts a new record in Observe; a new name or new instructions keep it'}
+          : rule === null ? 'A saved rule starts at Watch' : rule.mode === 'AUTO' ? 'Editing an active rule returns it to Watch. Review and activate the saved revision again.' : 'A changed header starts a new record at Watch; a new name or new instructions keep it'}
       </div>
     </Dialog>
   );

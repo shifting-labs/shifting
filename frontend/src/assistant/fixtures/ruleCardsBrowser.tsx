@@ -128,7 +128,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       try {
         show(false);
         const text = fixture.host.textContent ?? '';
-        assert(text.includes('Review pull requests that touch storage') && text.includes('You reviewed 9 of the 11') && text.includes('Starts in Observe'),
+        assert(text.includes('Review pull requests that touch storage') && text.includes('You reviewed 9 of the 11') && text.includes('Starts at Watch'),
           `The card names the rule and the data behind it: ${text}`);
         const box = element<HTMLTextAreaElement>('textarea', fixture.host);
         assert(box.value === STORAGE, 'The whole rule file shows, to change in place');
@@ -230,7 +230,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       }
       finally { card.dispose(); }
     }],
-    ['moves a rule up or keeps it observing from its card, and says why a move was refused', async () => {
+    ['moves a rule up or keeps it watching from its card, and says why a move was refused', async () => {
       const card = render({ ...MOVE_UP, delivery: 'PASSIVE' });
       try {
         const text = card.host.textContent ?? '';
@@ -239,9 +239,9 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         button('Move to Suggest', card.host).click();
         await settle();
         assert(calls.at(-1) === `up ${RULE}` && card.cleared() === 1, `Move to Suggest moves the rule up and clears the card: ${calls.join(' | ')}`);
-        button('Keep observing', card.host).click();
+        button('Keep watching', card.host).click();
         await settle();
-        assert(calls.at(-1) === `keep ${RULE}` && card.cleared() === 2, `Keep observing keeps it and clears the card: ${calls.join(' | ')}`);
+        assert(calls.at(-1) === `keep ${RULE}` && card.cleared() === 2, `Keep watching keeps it and clears the card: ${calls.join(' | ')}`);
         refused = true;
         button('Move to Suggest', card.host).click();
         await settle();

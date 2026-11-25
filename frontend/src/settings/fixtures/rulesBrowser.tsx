@@ -160,7 +160,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     finally { view.dispose(); }
   };
 
-  await check('pastes a rule, shows what it says, and saves it in Observe', async view => {
+  await check('pastes a rule, shows what it says, and saves it at Watch', async view => {
     assert(view.rows().length === 0, 'No rules are listed before one is saved');
     await view.click('Paste a rule');
     await view.type(RULE);
@@ -172,8 +172,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     assert(view.said() === null, 'Editing the text clears a check of the text before it');
     await view.click('Save rule');
     assert(view.dialog() === null, 'Saving closes the box');
-    assert(view.rows().length === 1 && view.rows()[0].includes('Review PRs that need me') && view.rows()[0].includes('A review is requested from you · Observe'),
-      `The saved rule is listed in Observe: ${view.rows().join(' | ')}`);
+    assert(view.rows().length === 1 && view.rows()[0].includes('Review PRs that need me') && view.rows()[0].includes('A review is requested from you · Watch'),
+      `The saved rule is listed at Watch: ${view.rows().join(' | ')}`);
   });
 
   await check('says why a text is not a rule, on Check and on Save', async view => {
@@ -190,7 +190,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     await view.click('Run Review PRs that need me');
     assert(view.rows()[0].includes('A review is requested from you · Paused'), `Pausing shows on the row: ${view.rows()[0]}`);
     await view.click('Run Review PRs that need me');
-    assert(view.rows()[0].includes('· Observe'), 'Running it again shows its mode');
+    assert(view.rows()[0].includes('· Watch'), 'Running it again shows its mode');
     await view.click('Edit Review PRs that need me');
     assert(view.text() === RULE, 'Edit opens the saved text');
     await view.type(RULE.replace('need me', 'ask for me'));
@@ -202,7 +202,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
   }, [saved('rule-1', RULE)]);
 
   await check('shows a rule\'s record on its row and each run in its box', async view => {
-    assert(view.rows()[0].includes('A review is requested from you · 4 runs · 67% agree · Observe'), `The row counts the record: ${view.rows()[0]}`);
+    assert(view.rows()[0].includes('A review is requested from you · 4 runs · 67% agree · Watch'), `The row counts the record: ${view.rows()[0]}`);
     await view.click('Edit Review PRs that need me');
     const record = view.record();
     assert(record.length === 4 && record[0].startsWith('Waiting for you acme/warehouse#4524Cache block reads')
@@ -213,34 +213,34 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     assert(view.record().length === 0, 'A rule with no runs shows no record');
   }, [{ ...saved('rule-1', RULE), runs: 4, agreed: 2, disagreed: 1 }, saved('rule-2', RULE.replace('need me', 'ask for me'))]);
 
-  await check('moves a rule in Suggest back to Observe and shows what you did with its suggestions', async view => {
+  await check('moves a rule in Suggest back to Watch and shows what you did with its suggestions', async view => {
     assert(view.rows()[0].includes('A review is requested from you · 3 runs · 0% agree · Suggest'), `The row shows the rule in Suggest: ${view.rows()[0]}`);
     await view.click('Edit Review PRs that suggest');
     const record = view.record();
     assert(record.length === 3 && record[0].startsWith('Daily limit acme/warehouse#4533') && record[1].startsWith('You changed it first acme/warehouse#4532')
       && record[2].startsWith('You did not take it acme/warehouse#4531'),
     `The box shows a skipped suggestion's reason, an edited one and one turned down: ${record.join(' | ')}`);
-    await view.click('Move down to Observe');
-    assert(view.dialog() === null && view.rows()[0].includes('· Observe'), `Move down closes the box and observes again: ${view.rows()[0]}`);
+    await view.click('Move down to Watch');
+    assert(view.dialog() === null && view.rows()[0].includes('· Watch'), `Move down closes the box and watches again: ${view.rows()[0]}`);
     await view.click('Edit Review PRs that need me');
-    assert(!(view.dialog()?.textContent ?? '').includes('Move down to Observe'), 'A rule in Observe has nothing to move down');
+    assert(!(view.dialog()?.textContent ?? '').includes('Move down to Watch'), 'A rule at Watch has nothing to move down');
   }, [{ ...saved('rule-3', RULE.replace('need me', 'suggest')), mode: 'SUGGEST', runs: 3, edited: 1, disagreed: 1 }, saved('rule-1', RULE)]);
 
-  await check('activates only the reviewed revision and returns edits to Observe', async view => {
-    assert(view.rows()[0].includes('Observe'), 'A learned rule is not active');
+  await check('activates only the reviewed revision and returns edits to Watch', async view => {
+    assert(view.rows()[0].includes('· Watch'), 'A learned rule is not active');
     await view.click('Activate Review PRs that need me');
     assert(view.dialog()?.querySelector('[aria-label="Authorization scope"]')?.textContent?.includes('acme/warehouse'), 'Activation presents its repository scope');
     assert(view.dialog()?.textContent?.includes('without another approval card'), 'Activation explains automatic authority');
     await view.click('Cancel');
-    assert(view.rows()[0].includes('Observe'), 'Cancelling grants no authority');
+    assert(view.rows()[0].includes('· Watch'), 'Cancelling grants no authority');
     await view.click('Activate Review PRs that need me');
     await view.click('Activate rule');
-    assert(view.dialog() === null && view.rows()[0].includes('Active'), 'The explicit authorization activates the saved revision');
+    assert(view.dialog() === null && view.rows()[0].includes('· Act'), 'The explicit authorization activates the saved revision');
     await view.click('Edit Review PRs that need me');
-    assert(view.dialog()?.textContent?.includes('Editing an active rule returns it to Observe'), 'Editing discloses that the authorization will stop');
+    assert(view.dialog()?.textContent?.includes('Editing an active rule returns it to Watch'), 'Editing discloses that the authorization will stop');
     await view.type(`${RULE}\nCheck retry handling.`);
     await view.click('Save rule');
-    assert(view.rows()[0].includes('Observe'), 'Changed instructions need fresh activation');
+    assert(view.rows()[0].includes('· Watch'), 'Changed instructions need fresh activation');
   }, [saved('rule-1', RULE)]);
 
   await check('opens the Activate dialog for the rule an Assistant card asks about, and lets the card ask again', async view => {
@@ -256,7 +256,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       window.location.hash = '#/settings/agents/rules?activate=rule-3';
       await settle();
       await view.click('Activate rule');
-      assert(view.dialog() === null && view.rows()[0].includes('Active'), 'The explicit click activates the reviewed revision');
+      assert(view.dialog() === null && view.rows()[0].includes('· Act'), 'The explicit click activates the reviewed revision');
     }
     finally { window.location.hash = ''; }
   }, [{ ...saved('rule-3', RULE), mode: 'SUGGEST' }]);
@@ -278,8 +278,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     const rows = view.builtIns();
     assert(rows.length === 8 && rows[0].startsWith('Today’s picksEach morning') && rows[1].startsWith('Read what people ask') && rows[2].startsWith('Decide for me')
       && rows[3].startsWith('Pushes') && rows[4].startsWith('Quiet finishes')
-      && rows[5].includes('Prepare reviewsA review is requested from you · prepares a review, drafts only · Observe')
-      && rows[7].includes('Merge when readyYour pull request is approved and checks pass · merges it · Observe'),
+      && rows[5].includes('Prepare reviewsA review is requested from you · prepares a review, drafts only · Watch')
+      && rows[7].includes('Merge when readyYour pull request is approved and checks pass · merges it · Watch'),
     `The Assistant's own rules come first, then the rule files: ${rows.join(' | ')}`);
     assert(view.rows().length === 0, `Your own sections list none of them: ${view.rows().join(' | ')}`);
     await view.click('Run Quiet finishes');

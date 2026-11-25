@@ -433,7 +433,7 @@ public class AssistantService
         String name = RuleText.parse(text.orElseThrow()).name();
         rules.add(text.orElseThrow());
         append(AssistantItem.receipt(conversationId, clock.instant(), "Saved rule “" + name + "”", new AssistantReceipt(AssistantReceipt.Operation.SAVE_RULE,
-                AssistantReceipt.Outcome.DONE, Optional.of("Starts in Observe"), Optional.empty(), Optional.of("settings/rules"), Optional.empty(), Optional.empty(),
+                AssistantReceipt.Outcome.DONE, Optional.of("Starts at Watch"), Optional.empty(), Optional.of("settings/rules"), Optional.empty(), Optional.empty(),
                 Optional.empty()), key));
     }
 

@@ -21,7 +21,7 @@ const NAME = /^name:[ \t]*(\S.*)$/m;
 
 /**
  * A rule the assistant offered from the user's own work, with the data behind it. The user may change its text in place; Save rule
- * stores it in Observe, as Check rule reads it, and Not now leaves it unsaved. The assistant saves nothing; once answered, the receipt
+ * stores it at Watch, as Check rule reads it, and Not now leaves it unsaved. The assistant saves nothing; once answered, the receipt
  * says what became of it and the card goes.
  */
 export default function RuleOfferCard({ item, answered, onAnswered }: {
@@ -51,7 +51,7 @@ export default function RuleOfferCard({ item, answered, onAnswered }: {
       </div>
       <div className="assistant-draft__actions">
         <Eye size={12} aria-hidden="true" />
-        <span className="assistant-draft__note" title="A new rule only records what it would have done, until its record lets it do more">Starts in Observe</span>
+        <span className="assistant-draft__note" title="A new rule only records what it would have done, until its record lets it do more">Starts at Watch</span>
         <span className="assistant-spacer" />
         <button type="button" className="assistant-button" disabled={busy} onClick={() => void answer(null)}>Not now</button>
         <button type="submit" className="assistant-button is-primary" aria-busy={busy} disabled={busy || text.trim() === ''}>

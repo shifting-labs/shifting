@@ -75,7 +75,7 @@ public final class RuleText
             int colon = line.indexOf(':');
             checkArgument(colon > 0, "Header lines read \"key: value\", not \"%s\"", line.strip());
             String key = line.substring(0, colon).strip();
-            checkArgument(!key.equals("mode"), "Remove the mode line: save a rule in Observe, then explicitly activate it to authorize actions");
+            checkArgument(!key.equals("mode"), "Remove the mode line: a rule is saved at Watch, then explicitly activated to authorize actions");
             checkArgument(KEYS.contains(key), "Unknown header line \"%s\"; a rule may have %s", key, String.join(", ", KEYS));
             checkArgument(header.put(key, line.substring(colon + 1).strip()) == null, "The header has two \"%s\" lines", key);
         }

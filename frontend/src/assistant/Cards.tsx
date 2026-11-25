@@ -755,7 +755,7 @@ function RepliesCard({ notice, focused, onOpen, onClear }: NoticeCardProps) {
 }
 
 /**
- * A rule whose record lets it do more: from Observe, move it up to Suggest or keep it observing for now; from Suggest, review and activate
+ * A rule whose record lets it do more: from Watch, move it up to Suggest or keep it watching for now; from Suggest, review and activate
  * it in Settings, where the click that authorizes it stays, or not now.
  */
 function RuleCard({ notice, focused, onClear }: NoticeCardProps) {
@@ -778,10 +778,10 @@ function RuleCard({ notice, focused, onClear }: NoticeCardProps) {
   // The notice asks, "Agreed 12 of 12 times. Move it to Suggest?"; the record is the evidence, the question is the card.
   const record = notice.message.replace(/\s*Move it to Suggest\?\s*$/, '');
   return (
-    <CardRow strip="decide" id={notice.id} focused={focused} verdict={`${notice.title} is ready to move up to Suggest.`} source="Rule · Observing"
+    <CardRow strip="decide" id={notice.id} focused={focused} verdict={`${notice.title} is ready to move up to Suggest.`} source="Rule · Watching"
       state={<StatePill text={noticeLabel(notice)} tone="accent" />}
       actions={<ActionBar primary={{ id: 'move-up', label: 'Move to Suggest', icon: CircleArrowUp, run: answer(id => window.bridge.moveAgentRuleUp(id)) }}
-        secondary={[{ id: 'keep', label: 'Keep observing', run: answer(id => window.bridge.keepAgentRuleObserving(id)) }]} />}>
+        secondary={[{ id: 'keep', label: 'Keep watching', run: answer(id => window.bridge.keepAgentRuleObserving(id)) }]} />}>
       {record !== '' && <EvidenceLine icon={Activity}>{record}</EvidenceLine>}
     </CardRow>
   );

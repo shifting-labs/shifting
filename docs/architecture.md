@@ -1136,7 +1136,7 @@ what is on screen and what a search of stored items finds, `assistant_act`, and
 `assistant_show`, which changes no data. A conversation in which the user typed
 `@rules` also carries `assistant_rules`: it reads the user's own stored work of
 the last 30 days and offers a rule file the rule parser accepts as a card, and
-only the user's Save stores the rule, in Observe. Each message also carries the
+only the user's Save stores the rule, at Watch. Each message also carries the
 user's enabled Global skills. When the user states a standing choice, such as
 "never push on Fridays", `assistant_show` offers it as a preference card; only
 the user's Save stores it, as an enabled Global skill that every agent turn and
@@ -1323,7 +1323,7 @@ publishing a pending request, and persists the resolution and rule attribution
 together. Generic shell text is insufficient to authorize a permission.
 
 Built-in rule files live in the same setting under fixed ids, at the text the
-app ships. A read saves any that are missing, in Observe from that moment, and
+app ships. A read saves any that are missing, at Watch from that moment, and
 replaces an older shipped text as an edit would, which withdraws an activation.
 They do not count toward the 50-rule limit and cannot be edited or removed, only
 paused. The Assistant's own built-in rules are switches in its settings beside

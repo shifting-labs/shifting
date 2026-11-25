@@ -959,7 +959,7 @@ Agents → Rules**. Each has a switch that turns it off and on again:
 - **Quiet finishes** keeps a finished turn quiet when it delivered nothing and
   asks nothing. Off, every finished turn tells you.
 - **Prepare reviews**, **Start on assigned issues** and **Merge when ready**
-  start in **Observe**, so they only record what they would have done until
+  start at **Watch**, so they only record what they would have done until
   their record earns a move up, as your own rules do.
 
 **View** shows a built-in rule's text and what it says. Its text can't be
@@ -970,16 +970,16 @@ edited and the rule can't be removed; to change what one does, write your own.
 2. Between two `---` lines, name the event (`when`), the work (`does`), and
    what you do when you agree (`agrees-when`). Write the instructions below
    them. The box shows an example.
-3. Choose **Check rule** to see what it reads, then **Save rule**. It starts in
-   **Observe**.
+3. Choose **Check rule** to see what it reads, then **Save rule**. It starts at
+   **Watch**.
 
 To have the Assistant write rules for you, type **@rules** in the Assistant,
 alone or with what to look at, such as `@rules my reviews`. It reads the last
 30 days of your work that ByteQuay keeps on this Mac: reviews, tasks you
 started, and merged pull requests with their backports. It offers up to three
 rules, each on a card with the data behind it. Change the rule on its card if
-you want, then choose **Save rule** or **Not now**. A saved rule starts in
-**Observe**.
+you want, then choose **Save rule** or **Not now**. A saved rule starts at
+**Watch**.
 
 A rule’s row shows its record, such as **12 runs · 83% agree**, and **Edit**
 lists each run. A run agrees when you review the pull request, start a task,
@@ -988,8 +988,8 @@ changing the header starts a new one. The switch pauses a rule.
 
 When a rule’s record shows you agree with it (at least 10 answered runs, 80%
 agreeing), the Assistant asks whether to move it to **Suggest**. Choose **Move
-to Suggest** or **Keep observing**; nothing moves up by itself. **Move down to
-Observe** in the rule’s box moves it back.
+to Suggest** or **Keep watching**; nothing moves up by itself. **Move down to
+Watch** in the rule’s box moves it back.
 
 In Suggest, a review rule reviews the pull request with its instructions as the
 focus and keeps the findings as drafts, and an issue rule starts a task that
@@ -1019,7 +1019,7 @@ you choose **Activate rule** there. **Not now** asks again after 10 more.
    3 requests under Build access** records permission, not whether the work
    succeeded.
 4. Pause a rule with its switch. Editing an active rule returns it to
-   **Observe**; review and activate the saved revision again.
+   **Watch**; review and activate the saved revision again.
 
 Active review rules prepare findings without posting them. A
 `pull-request-ready` rule with `does: merge` can merge your own approved PR
