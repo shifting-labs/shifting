@@ -102,6 +102,19 @@ final class IssuesAndTasksUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Cache the order list")).firstMatch.waitForExistence(timeout: 5))
   }
 
+  /// A local work item has no issue behind it; its description is the context written for it on the Mac.
+  @MainActor
+  func testALocalWorkItemShowsItsContextAsItsDescription() {
+    let app = launch(dark: false)
+    app.buttons["tab-work"].tap()
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Issues")).firstMatch.tap()
+    let item = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Remove the legacy admin export")).firstMatch
+    XCTAssertTrue(item.waitForExistence(timeout: 5))
+    item.tap()
+    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "unused since 2.6")).firstMatch.waitForExistence(timeout: 5))
+    XCTAssertFalse(app.staticTexts["No description."].exists)
+  }
+
   @MainActor
   private func launch(dark: Bool) -> XCUIApplication {
     let app = XCUIApplication()

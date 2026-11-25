@@ -419,12 +419,17 @@ struct IssueScreen: View {
       }
     }
     Text("Description").bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg).padding(.top, 4)
-    let paragraphs = detail.sourceBody.components(separatedBy: "\n\n").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-    if paragraphs.isEmpty {
+    // As on the Mac: the issue or ticket's own words, or a local item's context; context added to a sourced item follows them.
+    let body = detail.sourceBody.trimmingCharacters(in: .whitespacesAndNewlines)
+    let context = detail.acceptanceCriteria.trimmingCharacters(in: .whitespacesAndNewlines)
+    if body.isEmpty, context.isEmpty {
       Text("No description.").bqFont(17, 24).foregroundStyle(BQ.fg)
+    } else {
+      MarkdownView(text: body.isEmpty ? context : body, size: 16, repository: summary?.repository).foregroundStyle(BQ.fg).textSelection(.enabled)
     }
-    ForEach(paragraphs.indices, id: \.self) { index in
-      Text(verbatim: paragraphs[index]).bqFont(17, 24).foregroundStyle(BQ.fg).textSelection(.enabled)
+    if !body.isEmpty, !context.isEmpty, context != body {
+      Text("Local context and acceptance criteria").bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg).padding(.top, 4)
+      MarkdownView(text: context, size: 16, repository: summary?.repository).foregroundStyle(BQ.fg).textSelection(.enabled)
     }
     if !detail.labels.isEmpty {
       FlowRow(spacing: 6, lineSpacing: 6) {

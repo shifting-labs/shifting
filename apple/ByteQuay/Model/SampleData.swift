@@ -857,8 +857,10 @@ extension SampleData {
       }
       let detail = ReadWorkItemDetail(
         version: 1, generatedAt: generated, workspaceID: issue.workspace, workItemID: issue.id, title: issue.title, kind: "DEVELOP",
-        state: issue.closed ? "DONE" : "PLANNED", priority: "NORMAL", revision: 1, updatedAt: generated - Int64(issue.hours * 3_600_000), acceptanceCriteria: "",
-        completionRule: "ACCEPTED_RESULT", isEpic: false, source: source, sourceLabel: label, sourceTitle: issue.title, sourceBody: issue.body, sourceTruncated: false,
+        state: issue.closed ? "DONE" : "PLANNED", priority: "NORMAL", revision: 1, updatedAt: generated - Int64(issue.hours * 3_600_000),
+        // A local item's words are its own context; a sourced one's are its issue or ticket's.
+        acceptanceCriteria: issue.source == .local ? issue.body : "", completionRule: "ACCEPTED_RESULT", isEpic: false, source: source, sourceLabel: label,
+        sourceTitle: issue.title, sourceBody: issue.source == .local ? "" : issue.body, sourceTruncated: false,
         author: issue.author, labels: issue.labels, startAvailability: issue.closed ? .terminal : .available, taskLinks: [], pullRequestLinks: [], contextLinks: [],
         epicID: nil, blockedBy: [], truncated: false
       )
