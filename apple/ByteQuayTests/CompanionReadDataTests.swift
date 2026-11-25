@@ -301,6 +301,32 @@ struct CompanionReadDataTests {
     #expect(missing.originalRequest == nil && missing.currentTurn?.request == nil)
   }
 
+  @Test func openTaskPagesMatchTheirQueryAndBoundEachRow() throws {
+    let query = ReadQuery.openTasks(page: 2, pageSize: 20, search: "storage")
+    let row: [String: Any] = ["workspaceID": "app", "taskID": conversationID, "title": "Add Parquet stats to plugin/storage", "repository": "plugin/storage",
+                              "agent": "Codex", "line": "Stopped after 2 of 3 steps", "at": 1]
+    var value: [String: Any] = ["version": 1, "generatedAt": 2, "truncated": false, "page": 2, "pageSize": 20, "search": "storage", "tasks": [row], "total": 21,
+                                "hasNext": false]
+    guard case let .openTasks(page) = try ReadData.decode(json(value), query: query) else { Issue.record("Expected open tasks"); return }
+    #expect(page.tasks.map(\.line) == ["Stopped after 2 of 3 steps"])
+    let summary = page.tasks[0].summary(macID: SampleData.studio)
+    #expect(summary.workspaceID == "app" && summary.status == .open && summary.updatedAt == Date(milliseconds: 1))
+    // Another search, page or count than asked, or a row that isn't a task, is refused.
+    for (key, wrong) in [("search", NSNull()), ("page", 1), ("hasNext", true), ("total", 0)] as [(String, Any)] {
+      var changed = value
+      changed[key] = wrong
+      #expect(throws: (any Error).self) { try ReadData.decode(json(changed), query: query) }
+    }
+    var bad = row
+    bad["taskID"] = "task"
+    value["tasks"] = [bad]
+    #expect(throws: (any Error).self) { try ReadData.decode(json(value), query: query) }
+    bad = row
+    bad["line"] = String(repeating: "x", count: 301)
+    value["tasks"] = [bad]
+    #expect(throws: (any Error).self) { try ReadData.decode(json(value), query: query) }
+  }
+
   private func json(_ object: [String: Any]) throws -> Data {
     try JSONSerialization.data(withJSONObject: object)
   }

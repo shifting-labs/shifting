@@ -14,132 +14,258 @@
 import ByteQuaySync
 import SwiftUI
 
-/// Tasks on every Mac: Needs you, Running, Results and Stopped, with + for a new one.
+/// Tasks on the chosen Mac or every Mac, with + for a new one: search on top, which asks the Macs about every open task, then
+/// Needs you, Running, Open and Done today, each gone when empty. Open is the open tasks the Macs' status leaves out, five at
+/// first and 20 more a tap.
 struct TaskList: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   @Environment(Overlays.self) private var overlays
   @Environment(Shell.self) private var shell
+  @State private var query = ""
+  /// The words the Macs were asked about, a moment after typing stops.
+  @State private var searched: String?
+  /// Open's pages asked of each Mac; each "Show 20 more" asks for one more.
+  @State private var pages = 1
 
   var body: some View {
     let feed = Feed(store: store, sync: sync)
-    let tasks = store.tasks.filter { store.selectedMacID == nil || $0.macID == store.selectedMacID }
-    let decisions = feed.decisions
-    let results = feed.results(keeping: shell.undo?.key).filter { store.selectedMacID == nil || $0.run.task.macID == store.selectedMacID }
+    let macs = feed.macs.filter { store.selectedMacID == nil || $0.id == store.selectedMacID }
+    let name = macs.count == 1 ? macs[0].name : String(localized: "your Macs")
+    let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    let tasks = store.tasks.filter { task in
+      macs.contains { $0.id == task.macID } && (words.isEmpty || "\(task.title) \(task.repository)".localizedCaseInsensitiveContains(words))
+    }
+    // The sample answers no searches; its pages are searched here instead.
+    let open = OpenTaskPages(macs: macs.map(\.id), pages: pages, search: store.isPreview ? nil : searched, shown: Set(store.tasks.map(\.scopedID)),
+                             matching: store.isPreview ? words : "")
+    { address in
+      if case let .openTasks(page) = sync.reads.state(address.query, macID: address.macID).data {
+        page
+      } else {
+        nil
+      }
+    }
+    let gap = store.isPreview ? nil : sync.macListGap(open.addresses)
+    let groups = groups(tasks, open: open, feed: feed)
     VStack(spacing: 0) {
       NavHeader(title: "Tasks", subtitle: store.selectedMacID.map { feed.mac($0).name } ?? String(localized: "All Macs")) { BackButton() } trailing: {
         GlassButton(icon: "plus", label: "New task") { NewTaskSheet.present(overlays: overlays, feed: feed, store: store) }
       }
-      let decision = { (task: TaskSummary) in decisions.first { $0.task?.id == task.id && $0.mac.id == task.macID } }
-      let deadline = { (task: TaskSummary) in decision(task)?.deadline }
-      // A grouped List, so a result swipes left to Dismiss the way iOS lists do.
-      List {
-        section("Needs you", tasks.filter { $0.status == .needsInput }.sorted { (deadline($0) ?? .distantFuture) < (deadline($1) ?? .distantFuture) }) { task in
-          TaskRow(task: task, mac: feed.mac(task.macID), line: decision(task).map { $0.isQuestion ? String(localized: "Asked you a question") : String(localized: "Waiting for your approval") },
-                  deadline: deadline(task))
-        }
-        section("Running", tasks.filter { $0.status == .running }) { task in
-          TaskRow(task: task, mac: feed.mac(task.macID), line: feed.run(task).step)
-        }
-        if !results.isEmpty {
-          Section {
-            ForEach(results) { result in
-              ResultRow(result: result)
+      HStack(spacing: 8) {
+        DesignIcon("search", size: 17)
+        TextField("Search tasks on \(name)", text: $query).bqFont(16, 21).foregroundStyle(BQ.fg).submitLabel(.search)
+          .accessibilityLabel("Search tasks")
+      }
+      .foregroundStyle(BQ.fg2).padding(.horizontal, 12).frame(minHeight: 40)
+      .background(BQ.pill, in: RoundedRectangle(cornerRadius: 12))
+      .padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 4)
+      ScrollView {
+        LazyVStack(alignment: .leading, spacing: 0) {
+          if let message = gap?.message {
+            NoticeRow(icon: "triangle-alert", text: message, action: String(localized: "Retry")) { Task { await reload(open.addresses) } }
+              .padding(.top, 8)
+          }
+          ForEach(groups, id: \.title) { group in
+            heading(group.title, count: group.count)
+            ForEach(group.rows) { row in
+              Button { shell.workPath.append(row.route) } label: { row.view }.buttonStyle(.plain)
             }
-          } header: {
-            heading("Results", count: results.count)
+            if group.left > 0 {
+              Button { pages += 1 } label: {
+                Text("Show 20 more · \(group.left) left").bqFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.brandText)
+                  .padding(.horizontal, 2).frame(minHeight: 44)
+              }
+              .buttonStyle(.plain)
+            }
+          }
+          if groups.isEmpty {
+            if gap == .loading {
+              LoadingCards().padding(.top, 8)
+            } else if gap == nil {
+              empty(words.isEmpty ? String(localized: "No open tasks on \(name)") : nil)
+            }
           }
         }
-        section("Stopped", tasks.filter { $0.status == .stopped || $0.status == .failed }) { task in
-          TaskRow(task: task, mac: feed.mac(task.macID), line: task.status == .failed ? String(localized: "Failed") : String(localized: "Stopped"))
-        }
-        if tasks.isEmpty {
-          Text("No tasks").bqFont(17, 22).foregroundStyle(BQ.fg2).frame(maxWidth: .infinity).padding(.top, 80).listRowBackground(Color.clear)
-        }
-        Color.clear.frame(height: 90).listRowBackground(Color.clear)
+        .padding(.horizontal, 16).padding(.bottom, 90)
       }
-      .listStyle(.insetGrouped)
-      .listSectionSpacing(.compact)
-      .scrollContentBackground(.hidden)
-      .environment(\.defaultMinListRowHeight, 0)
+      .scrollDismissesKeyboard(.interactively)
+      .refreshable { await reload(open.addresses) }
     }
-    .background(BQ.grouped)
+    .background(BQ.page)
     .toolbar(.hidden, for: .navigationBar)
-  }
-
-  @ViewBuilder private func section(_ title: LocalizedStringKey, _ tasks: [TaskSummary], row: @escaping (TaskSummary) -> TaskRow) -> some View {
-    if !tasks.isEmpty {
-      Section {
-        ForEach(tasks, id: \.scopedID) { task in
-          Button { shell.workPath.append(TaskRoute(macID: task.macID, taskID: task.id)) } label: { row(task) }
-            .buttonStyle(.plain)
-            .listRowInsets(EdgeInsets())
-            .listRowBackground(BQ.page)
-            .listRowSeparatorTint(BQ.sep)
-        }
-      } header: {
-        heading(title, count: tasks.count)
+    .modifier(ReadPolling(addresses: open.addresses))
+    .task(id: words) {
+      if !words.isEmpty {
+        do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+      }
+      // Coming back from a task keeps the pages shown; new words start again from the first.
+      let next = OpenTaskPages.search(words)
+      if next != searched {
+        searched = next
+        pages = 1
       }
     }
   }
 
-  private func heading(_ title: LocalizedStringKey, count: Int) -> some View {
-    HStack(spacing: 6) {
-      Text(title).textCase(.uppercase)
-      Text(String(count))
+  private struct Group {
+    let title: String
+    let count: Int
+    let rows: [Row]
+    /// Open's tasks not shown yet.
+    var left = 0
+  }
+
+  private struct Row: Identifiable {
+    let id: String
+    let route: TaskRoute
+    let view: TaskRow
+  }
+
+  /// The drawn groups in their fixed order, without the empty ones.
+  private func groups(_ tasks: [TaskSummary], open: OpenTaskPages, feed: Feed) -> [Group] {
+    let decisions = feed.decisions
+    let decision = { (task: TaskSummary) in decisions.first { $0.task?.id == task.id && $0.mac.id == task.macID } }
+    let row = { (task: TaskSummary, view: TaskRow) in Row(id: task.scopedID, route: TaskRoute(macID: task.macID, taskID: task.id), view: view) }
+    let needs = tasks.filter { $0.status == .needsInput }.sorted { (decision($0)?.deadline ?? .distantFuture) < (decision($1)?.deadline ?? .distantFuture) }.map { task in
+      let asked = decision(task)
+      let line = asked.map { $0.isQuestion ? $0.question?.text ?? String(localized: "Asked you a question") : String(localized: "Waiting for your approval") }
+      return row(task, TaskRow(title: task.title, line: line ?? String(localized: "Waiting for you"), icon: asked?.isQuestion == true ? "message-circle-question" : "shield-question",
+                               tint: (BQ.warn, BQ.warnTint), age: .since(asked.map { Date(milliseconds: $0.entry.occurredAt) } ?? task.startedAt ?? task.updatedAt)))
     }
-    .bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg2)
-    .textCase(nil).padding(.top, 6)
+    let running = tasks.filter { $0.status == .running }.map { task in
+      row(task, TaskRow(title: task.title, line: feed.run(task).step ?? String(localized: "Running"), icon: "activity", tint: (BQ.warn, Self.runTint),
+                        age: .ticking(task.startedAt ?? task.updatedAt)))
+    }
+    let done = tasks.filter { [.completed, .failed, .stopped].contains($0.status) }.map { task -> (Date, Row) in
+      let entry = store.attentionNow[task.macID]?.first { $0.kind == .result && $0.taskID == task.id }
+      let result = entry.map { Feed.Result(run: feed.run(task), entry: $0) }
+      // A finished task's own end isn't in the Mac's status; its result's time is, else the turn's start stands in.
+      let finished = entry.map { Date(milliseconds: $0.occurredAt) } ?? task.startedAt ?? task.updatedAt
+      let look: (icon: String, tint: (Color, Color), line: String) = switch task.status {
+      case .failed: ("circle-x", (BQ.bad, BQ.badTint), String(localized: "Failed"))
+      case .stopped: ("circle-stop", (BQ.fg2, BQ.pill), String(localized: "Stopped"))
+      default: (result?.result?.pullRequest == nil ? "check" : "git-pull-request", (BQ.ok, BQ.okTint), String(localized: "Finished"))
+      }
+      let line = result?.line ?? ""
+      return (finished, row(task, TaskRow(title: result?.title ?? task.title, line: line.isEmpty ? look.line : line, icon: look.icon, tint: look.tint,
+                                          age: .since(finished))))
+    }.sorted { $0.0 > $1.0 }.map(\.1)
+    let limit = 5 + 20 * (pages - 1)
+    let older = open.rows.prefix(limit).map { item in
+      Row(id: "\(item.macID.uuidString)/\(item.task.taskID)", route: TaskRoute(macID: item.macID, taskID: item.task.taskID, task: item.task.summary(macID: item.macID)),
+          view: TaskRow(title: item.task.title, line: item.task.line, icon: "circle-dashed", tint: (BQ.fg2, BQ.pill), age: .since(Date(milliseconds: item.task.at))))
+    }
+    return [Group(title: String(localized: "Needs you"), count: needs.count, rows: needs), Group(title: String(localized: "Running"), count: running.count, rows: running),
+            Group(title: String(localized: "Open"), count: open.total, rows: older, left: max(0, open.total - older.count)),
+            Group(title: String(localized: "Done today"), count: done.count, rows: done)].filter { !$0.rows.isEmpty }
+  }
+
+  private static let runTint = BQ.color(0xFBF1D8, 0x544A30)
+
+  private func heading(_ title: String, count: Int) -> some View {
+    HStack(spacing: 6) {
+      Text(title).foregroundStyle(BQ.fg)
+      Text(String(count)).fontWeight(.medium).foregroundStyle(BQ.fg2).monospacedDigit()
+    }
+    .bqFont(15, 20, weight: .semibold, relativeTo: .subheadline)
+    .padding(.horizontal, 2).padding(.top, 10).padding(.bottom, 4)
     .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+  }
+
+  /// Nothing open: a green check and the Mac's name; a search that found nothing says only that.
+  private func empty(_ text: String?) -> some View {
+    VStack(spacing: 8) {
+      if let text {
+        DesignIcon("check", size: 22).foregroundStyle(BQ.ok).frame(width: 44, height: 44).background(BQ.okTint, in: RoundedRectangle(cornerRadius: 13))
+        Text(text).bqFont(17, 22, weight: .medium).foregroundStyle(BQ.fg)
+      } else {
+        Text("No matches").bqFont(17, 22).foregroundStyle(BQ.fg2)
+      }
+    }
+    .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.top, 40)
+  }
+
+  private func reload(_ addresses: [ReadAddress]) async {
+    sync.retrySignIns()
+    for address in addresses {
+      await sync.load(address.query, macID: address.macID, store: store, forceRefresh: true)
+    }
   }
 }
 
-/// A task: its state, title, what it is doing when the Mac says, the Mac and repository, and time left or taken.
-struct TaskRow: View {
-  let task: TaskSummary
-  let mac: MacBadge
-  var title: String?
-  /// Its latest status or result summary; none when the Mac sends neither.
-  let line: String?
-  var deadline: Date?
-  var finishedAt: Date?
+/// The Macs' Open pages as one list, newest first, without the tasks their status already shows, with how many match in all.
+struct OpenTaskPages {
+  static let pageSize = 20
+  private(set) var rows: [(macID: UUID, task: ReadOpenTask)] = []
+  private(set) var total = 0
+  /// What to keep asking: each Mac's first page, then each next one the page before says is there, up to `pages`. Every Mac
+  /// gives its newest 20 a page, so the first 5 + 20 × (pages − 1) of the merged list are whole.
+  private(set) var addresses: [ReadAddress] = []
 
-  var body: some View {
-    let look = Self.look(task.status)
-    HStack(alignment: .top, spacing: 12) {
-      Group {
-        if task.status == .running {
-          Spinner(size: 18)
-        } else {
-          DesignIcon(look.icon, size: 18)
+  /// `matching` searches the pages here, for the sample, which answers no searches.
+  init(macs: [UUID], pages: Int, search: String?, shown: Set<String>, matching words: String = "", read: (ReadAddress) -> ReadOpenTasks?) {
+    for mac in macs {
+      for number in 1 ... max(1, pages) {
+        let address = ReadAddress(macID: mac, query: .openTasks(page: number, pageSize: Self.pageSize, search: search))
+        addresses.append(address)
+        guard let page = read(address) else { break }
+        if number == 1 {
+          total += page.total
         }
-      }
-      .foregroundStyle(look.color).padding(.top, 2)
-      VStack(alignment: .leading, spacing: 2) {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-          Text(MarkdownView.title(title ?? task.title)).bqTitle().foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
-          if let deadline {
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-              let left = deadline.timeIntervalSince(context.date)
-              Text(Feed.countdown(left)).monospacedDigit().foregroundStyle(left < 60 ? BQ.warn : BQ.fg2).bqFont(14, 19, relativeTo: .subheadline)
-            }
-          } else {
-            Text(Feed.span(Double(task.runSeconds(finishedAt: finishedAt)))).bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
-          }
-        }
-        if let line, !line.isEmpty {
-          Text(line).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
-        }
-        HStack(spacing: 5) {
-          MacLabel(mac: mac)
-          Text(task.repository).padding(.leading, 4)
-        }
-        .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.top, 2)
+        rows += page.tasks.filter { !shown.contains("\(mac.uuidString)/\($0.taskID)") }.map { (mac, $0) }
+        guard page.hasNext else { break }
       }
     }
-    .padding(.horizontal, 16).padding(.vertical, 12)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background(BQ.page)
+    if !words.isEmpty {
+      rows = rows.filter { "\($0.task.title) \($0.task.repository)".localizedCaseInsensitiveContains(words) }
+      total = rows.count
+    }
+    rows.sort { $0.task.at > $1.task.at }
+  }
+
+  /// What a typed search asks the Macs: its words without control characters, at most 200 bytes; nil for none.
+  static func search(_ text: String) -> String? {
+    var words = String(String.UnicodeScalarView(text.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }))
+    while words.utf8.count > 200 {
+      words.removeLast()
+    }
+    words = words.trimmingCharacters(in: .whitespacesAndNewlines)
+    return words.isEmpty ? nil : words
+  }
+}
+
+/// A task in the list, 56 points: its state tile, title and state line on one line each, and its age, ticking while it runs.
+struct TaskRow: View {
+  enum Age {
+    case since(Date)
+    case ticking(Date)
+  }
+
+  let title: String
+  let line: String
+  let icon: String
+  /// The tile's icon and wash.
+  let tint: (Color, Color)
+  let age: Age
+
+  var body: some View {
+    HStack(spacing: 10) {
+      DesignIcon(icon, size: 16).foregroundStyle(tint.0).frame(width: 30, height: 30).background(tint.1, in: RoundedRectangle(cornerRadius: 9))
+      VStack(alignment: .leading, spacing: 0) {
+        Text(MarkdownView.title(title)).bqFont(15.5, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(1)
+        Text(line).bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).lineLimit(1)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      Group {
+        switch age {
+        case let .since(date): Text(Feed.shortAge(date))
+        case let .ticking(start): Ticker(start: start)
+        }
+      }
+      .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+    }
+    .padding(.vertical, 6).frame(minHeight: 56)
     .contentShape(Rectangle())
     .accessibilityElement(children: .combine)
   }
@@ -151,49 +277,8 @@ struct TaskRow: View {
     case .completed: ("circle-check", BQ.ok, String(localized: "Result"), BQ.okTint)
     case .failed: ("circle-x", BQ.bad, String(localized: "Failed"), BQ.badTint)
     case .stopped: ("circle-stop", BQ.fg2, String(localized: "Stopped"), BQ.pill)
+    case .open: ("circle-dashed", BQ.fg2, String(localized: "Open"), BQ.pill)
     }
-  }
-}
-
-/// A result in Tasks; swiping left dismisses it, which leaves "Dismissed · Undo" for five seconds.
-private struct ResultRow: View {
-  @Environment(AppStore.self) private var store
-  @Environment(Shell.self) private var shell
-  let result: Feed.Result
-
-  var body: some View {
-    let key = Feed.resultKey(macID: result.run.mac.id, id: result.id)
-    Group {
-      if shell.undo?.key == key {
-        HStack(spacing: 10) {
-          DesignIcon("archive", size: 16).foregroundStyle(BQ.fg2)
-          Text("Dismissed · \(result.title)").bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).lineLimit(1)
-            .frame(maxWidth: .infinity, alignment: .leading)
-          Button("Undo") {
-            store.undismissResult(key)
-            shell.undo = nil
-          }
-          .buttonStyle(.plain)
-          .bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.brandText).frame(minHeight: 44)
-        }
-        .padding(.horizontal, 16).frame(minHeight: 56)
-      } else {
-        Button { shell.workPath.append(TaskRoute(macID: result.run.task.macID, taskID: result.run.task.id)) } label: {
-          TaskRow(task: result.run.task, mac: result.run.mac, title: result.title, line: result.line.isEmpty ? nil : result.line,
-                  finishedAt: result.result.map { Date(milliseconds: $0.updatedAt) })
-        }
-        .buttonStyle(.plain)
-        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-          Button("Dismiss", role: .destructive) {
-            store.dismissResult(key)
-            shell.undo = Shell.Undo(title: result.title, key: key)
-          }
-        }
-      }
-    }
-    .listRowInsets(EdgeInsets())
-    .listRowBackground(BQ.page)
-    .listRowSeparatorTint(BQ.sep)
   }
 }
 

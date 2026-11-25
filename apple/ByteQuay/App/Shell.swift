@@ -143,6 +143,8 @@ struct TaskRoute: Hashable {
   let taskID: String
   /// The pull request page it was opened from, which its back button names and its pull request card returns to.
   var fromPullRequest: Int?
+  /// The task as Tasks' Open group read it, for one the Mac's status leaves out; its page reads the rest.
+  var task: TaskSummary?
 }
 
 /// A conversation on one Mac: an existing one, or a new one its first message starts.

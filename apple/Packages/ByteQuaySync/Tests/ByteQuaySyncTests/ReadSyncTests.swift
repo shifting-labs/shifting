@@ -122,6 +122,24 @@ import Testing
   }
 }
 
+@Test func openTaskPagesCarryOnlyTheirPageAndTrimmedSearch() throws {
+  let f = try ReadFixture()
+  for query in [ReadQuery.openTasks(page: 1, pageSize: 20, search: nil), .openTasks(page: 3, pageSize: 20, search: "plugin/storage reader")] {
+    let interest = try f.interest(query)
+    #expect(try ReadInterest.decode(interest.encoded()).query == query)
+    #expect(query.isAnsweredByMac)
+  }
+  #expect(try String(decoding: ReadQuery.openTasks(page: 1, pageSize: 20, search: nil).encoded(), as: UTF8.self).contains("search") == false)
+  // Each search is its own view, beside the unsearched pages.
+  #expect(try f.interest(.openTasks(page: 1, pageSize: 20, search: "reader")).cacheID != f.interest(.openTasks(page: 1, pageSize: 20, search: nil)).cacheID)
+  for unsafe in [ReadQuery.openTasks(page: 0, pageSize: 20, search: nil), .openTasks(page: 1, pageSize: 51, search: nil), .openTasks(page: 1, pageSize: 20, search: ""),
+                 .openTasks(page: 1, pageSize: 20, search: " reader"), .openTasks(page: 1, pageSize: 20, search: "a\u{0}b"),
+                 .openTasks(page: 1, pageSize: 20, search: String(repeating: "x", count: 201))]
+  {
+    #expect(throws: PairingError.invalidData) { try f.interest(unsafe) }
+  }
+}
+
 @Test func failedReadsAreAuthenticatedBoundedAndNeverCarryFreshData() throws {
   let f = try ReadFixture()
   let interest = try f.interest(.catalog)

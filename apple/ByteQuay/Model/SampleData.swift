@@ -178,6 +178,7 @@ enum SampleData {
     reads.append((ReadAddress(macID: studio, query: .assistantHome), SampleHome.home(.busy, travel: false, now: now)))
     reads.append((ReadAddress(macID: travel, query: .assistantHome), SampleHome.home(.first, travel: true, now: now)))
     reads += SampleHome.itemReads(now: now)
+    reads += openTaskReads(now: now)
     for (mac, chats) in Dictionary(grouping: chats(now: now), by: \.mac) {
       reads.append((ReadAddress(macID: mac, query: .conversations), [
         "version": 1, "generatedAt": ms(now), "truncated": false,
@@ -196,6 +197,46 @@ enum SampleData {
       }
     }
     return decoded(reads)
+  }
+
+  /// Tasks' Open group: open tasks idle for a day or more, with a real-length title, each with its page's read.
+  static let openTasks: [(mac: UUID, workspace: String, title: String, line: String, hours: Int)] = [
+    (studio, "engine", "Add Parquet stats to the storage reader", "Stopped after 2 of 3 steps", 26),
+    (studio, "engine", "Migrate the storage plugin to the new reader and drop the legacy manifest cache", "Waiting for your follow-up", 72),
+    (studio, "app", "Cache snapshot listings across readers", "Draft PR sample/app#58", 120),
+    (studio, "engine", "Investigate slow catalog commits under load", "Idle since the last turn", 216),
+    (studio, "docs", "Write the storage reader migration guide", "Idle since the last turn", 336),
+    (studio, "app", "Tidy the retry budget settings page", "Open PR sample/app#152", 380),
+    (studio, "app", "Add a dark mode toggle to the account page", "Idle since the last turn", 480),
+    (studio, "app", "Profile the checkout page on slow networks", "Stopped", 552),
+    (studio, "engine", "Split the webhook worker into its own module", "Failed", 720),
+    (travel, "mobile", "Speed up the order list on older devices", "Waiting for your follow-up", 50),
+    (travel, "engine", "Remove the legacy admin export", "Idle since the last turn", 150),
+  ]
+
+  private static func openTaskReads(now: Date) -> [(ReadAddress, [String: Any])] {
+    let millis = ms(now)
+    var reads: [(ReadAddress, [String: Any])] = []
+    var pages: [UUID: [[String: Any]]] = [:]
+    for (index, task) in openTasks.enumerated() {
+      let taskID = id(200 + index)
+      let at = millis - Int64(task.hours) * 3_600_000
+      let agent = index % 2 == 0 ? "Claude" : "Codex"
+      pages[task.mac, default: []].append(["workspaceID": task.workspace, "taskID": taskID, "title": task.title, "repository": "sample/\(task.workspace)",
+                                           "agent": agent, "line": task.line, "at": at])
+      reads.append((ReadAddress(macID: task.mac, query: .task(workspaceID: task.workspace, taskID: taskID)), [
+        "version": 1, "generatedAt": millis, "workspaceID": task.workspace, "taskID": taskID, "title": task.title, "repository": "sample/\(task.workspace)",
+        "agent": agent, "state": "OPEN", "taskVersion": 3, "interactive": true, "followUpAvailability": "available", "updatedAt": at,
+        "originalRequest": ["turnID": id(300 + index), "text": task.title, "truncated": false], "currentTurn": NSNull(), "latestResult": NSNull(),
+        "queuedInputs": [], "queueTruncated": false, "subagents": [], "subagentsTruncated": false, "decisions": [], "decisionsUnavailable": false, "truncated": false,
+      ]))
+    }
+    for (mac, tasks) in pages {
+      reads.append((ReadAddress(macID: mac, query: .openTasks(page: 1, pageSize: 20, search: nil)), [
+        "version": 1, "generatedAt": millis, "truncated": false, "page": 1, "pageSize": 20, "search": NSNull(), "tasks": tasks, "total": tasks.count, "hasNext": false,
+      ]))
+    }
+    return reads
   }
 
   private static func decoded(_ reads: [(ReadAddress, [String: Any])]) -> [(ReadAddress, ReadData)] {

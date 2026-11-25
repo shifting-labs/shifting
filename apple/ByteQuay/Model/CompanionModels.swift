@@ -22,7 +22,8 @@ struct CompanionMac: Identifiable, Hashable, Sendable {
 }
 
 enum TaskStatus: String, CaseIterable, Sendable {
-  case running, needsInput, completed, failed, stopped
+  /// `open`: idle on its Mac since its last turn, older than its status carries; only Tasks' Open group shows one.
+  case running, needsInput, completed, failed, stopped, open
 }
 
 struct TaskSummary: Identifiable, Hashable, Sendable {
@@ -42,6 +43,8 @@ struct TaskSummary: Identifiable, Hashable, Sendable {
   var pullRequestNumber: Int?
   /// What the Mac runs it as: a task, a pull request's review, a backport or a CI fix.
   var kind = TaskKind.task
+  /// When its current or last turn started, as the Mac's status says; nil for a task the status doesn't carry.
+  var startedAt: Date?
   var scopedID: String {
     "\(macID.uuidString)/\(id)"
   }

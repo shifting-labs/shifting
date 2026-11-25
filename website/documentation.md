@@ -1343,7 +1343,10 @@ on the Mac it came from; the Mac filter in **Work** narrows what you see.
   conversations.
 - **Work:** **Pull requests**, **Issues**, and **Tasks** open their lists;
   a repository opens its pull requests; **Recent** shows what you opened on
-  this phone. **New task** picks a Mac, a repository, and a prompt.
+  this phone. **New task** picks a Mac, a repository, and a prompt. Tasks are
+  grouped as **Needs you**, **Running**, **Open**, and **Done today**; Open
+  holds the Mac's older open tasks, 20 more at a time, and search asks the Mac
+  about every one of them.
 - **Pull requests:** switch between **Review requested**, **Yours**,
   **Watched**, and **Recent**, and filter by state, repository, or Circle. A
   pull request shows its conversation, checks, and files. **Approve**, and

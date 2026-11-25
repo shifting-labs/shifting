@@ -529,7 +529,9 @@ struct ReadTaskTurn: Decodable, Equatable, Sendable, Identifiable {
   /// Someone stopped it, on the Mac or the phone, rather than the Mac ending it.
   let stoppedByYou: Bool
 
-  var id: String { turnID }
+  var id: String {
+    turnID
+  }
 
   fileprivate func validate() throws {
     try taskUUID(turnID)
@@ -677,6 +679,59 @@ struct ReadTaskTurnFile: Decodable, Equatable, Sendable {
       guard (line.number ?? 0) >= 0 else { throw PairingError.invalidData }
     }
     guard added >= 0, removed >= 0, later >= 0 else { throw PairingError.invalidData }
+  }
+}
+
+/// A page of a Mac's open tasks that its snapshot leaves out, newest first: Tasks' Open group, or what a search found.
+struct ReadOpenTasks: Decodable, Equatable, Sendable {
+  let version: Int
+  let generatedAt: Int64
+  let page: Int
+  let pageSize: Int
+  let search: String?
+  let tasks: [ReadOpenTask]
+  /// How many match on every page.
+  let total: Int
+  let hasNext: Bool
+  let truncated: Bool
+
+  func validate() throws {
+    try ReadBounds.envelope(version, generatedAt)
+    guard (1 ... 10000).contains(page), (1 ... 50).contains(pageSize), total >= tasks.count, hasNext == (total > page * pageSize) else { throw PairingError.invalidData }
+    if let search {
+      try ReadBounds.text(search, 200)
+    }
+    try ReadBounds.count(tasks, pageSize)
+    try ReadBounds.unique(tasks.map(\.taskID))
+    try tasks.forEach { try $0.validate() }
+  }
+}
+
+/// An open task as its row shows it: what it last did and when, and where it lives, so the row opens its page.
+struct ReadOpenTask: Decodable, Equatable, Sendable {
+  let workspaceID: String
+  let taskID: String
+  let title: String
+  let repository: String
+  let agent: String
+  /// Such as "Stopped after 2 of 3 steps" or "Draft PR owner/repo#58".
+  let line: String
+  let at: Int64
+
+  fileprivate func validate() throws {
+    try ReadBounds.id(workspaceID)
+    try taskUUID(taskID)
+    try ReadBounds.text(title, 2000)
+    try ReadBounds.text(repository, 1600)
+    try ReadBounds.text(agent, 64)
+    try ReadBounds.text(line, 300)
+    try ReadBounds.time(at)
+  }
+
+  /// The task as its page opens it: idle on its Mac, which its own read then fills in.
+  func summary(macID: UUID) -> TaskSummary {
+    TaskSummary(id: taskID, macID: macID, title: title, repository: repository, agent: agent, status: .open, currentRequest: "", latestResult: nil,
+                updatedAt: Date(milliseconds: at), elapsedSeconds: 0, workspaceID: workspaceID)
   }
 }
 

@@ -26,9 +26,9 @@ struct SampleDataTests {
       #expect(try SampleData.snapshots(now: #require(Calendar.current.date(bySettingHour: hour, minute: 28, second: 0, of: now))).count == 2)
     }
     let reads = SampleData.reads(now: now)
-    // Six task reads, two Home reads, two conversation lists, six chats, then three tickets, a note and three running tasks for
-    // the item sheet and the open running cards.
-    #expect(reads.count == 6 + 2 + 2 + 6 + 3 + 1 + 3)
+    // Six task reads, two Home reads, two conversation lists, six chats, three tickets, a note and three running tasks for the
+    // item sheet and the open running cards, then Tasks' Open page on each Mac and each open task's own read.
+    #expect(reads.count == 6 + 2 + 2 + 6 + 3 + 1 + 3 + 2 + SampleData.openTasks.count)
   }
 
   @Test func sampleModeShowsTheDesignsAssistantPage() throws {

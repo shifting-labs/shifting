@@ -326,16 +326,11 @@ final class Feed {
     Fact(icon: "git-pull-request", text: "#\(pull.number) \(pull.title)", tone: .neutral)
   }
 
-  /// Results not dismissed on this phone, newest first; `keeping` is one just dismissed that can still be undone.
+  /// Results not dismissed on this phone, newest first.
   var results: [Result] {
-    results(keeping: nil)
-  }
-
-  func results(keeping undo: String?) -> [Result] {
     store.attentionNow.flatMap { macID, items in
       items.filter { item in
-        let key = Feed.resultKey(macID: macID, id: item.id)
-        return item.kind == .result && (!store.dismissedResults.contains(key) || key == undo)
+        item.kind == .result && !store.dismissedResults.contains(Feed.resultKey(macID: macID, id: item.id))
       }.compactMap { item -> Result? in
         guard let task = store.tasks.first(where: { $0.macID == macID && $0.id == item.taskID }) else { return nil }
         return Result(run: run(task), entry: item)

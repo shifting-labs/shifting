@@ -35,7 +35,7 @@ struct TaskScreen: View {
   var body: some View {
     let feed = Feed(store: store, sync: sync)
     let mac = feed.mac(route.macID)
-    if let task = store.tasks.first(where: { $0.macID == route.macID && $0.id == route.taskID }) {
+    if let task = store.tasks.first(where: { $0.macID == route.macID && $0.id == route.taskID }) ?? route.task {
       let page = TaskPage(task: task, feed: feed, sync: sync, memory: memory, earlier: earlier)
       let items = items(page, task: task, mac: mac)
       let bottom = ConversationColumn.end(chrome: chrome, dock: page.running && page.offline == nil, plan: page.detail?.currentTurn?.plan != nil,
@@ -439,6 +439,7 @@ struct TaskPage {
     case .completed: ("circle-check", .green, String(localized: "Done · \(span)"))
     case .failed: ("circle-x", .red, String(localized: "Failed · \(span)"))
     case .stopped: ("circle-stop", .grey, String(localized: "Stopped · \(span)"))
+    case .open: ("circle-dashed", .grey, String(localized: "Idle · \(Talk.span(Date.now.timeIntervalSince(task.updatedAt)))"))
     }
   }
 

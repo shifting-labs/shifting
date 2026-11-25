@@ -370,7 +370,7 @@ final class AppStore {
                            latestResult: nil, updatedAt: Date(milliseconds: snapshot.publishedAt),
                            elapsedSeconds: Int(max(0, ((status == .running || status == .needsInput ? millis : snapshot.publishedAt) - task.startedAt) / 1000)),
                            workspaceID: task.workspaceID, pullRequestNumber: task.pullRequestNumber,
-                           kind: kinds[task.kind] ?? .task)
+                           kind: kinds[task.kind] ?? .task, startedAt: Date(milliseconds: task.startedAt))
       }
     })
     let macIDs = Set(macs.map(\.id))

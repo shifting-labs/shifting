@@ -37,9 +37,12 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
   case pullRequestReview(workspaceID: String, number: Int, expectedHead: String, page: Int, pageSize: Int)
   /// A linked Jira ticket as its Mac saved it, for the item sheet.
   case jiraTicket(cloudID: String, issueID: String)
+  /// A page of the open tasks the Mac's snapshot leaves out, newest first; `search` asks the Mac for every one whose title or
+  /// repository has those words.
+  case openTasks(page: Int, pageSize: Int, search: String?)
 
-  private enum Field: String, CodingKey { case kind, conversationID, limit, workspaceID, page, pageSize, number, taskID, expectedHead, path, workItemID, before, turnID, step, cloudID, issueID }
-  private enum Kind: String, Codable { case catalog, conversations, assistantHome, messages, pullRequests, pullRequest, workItems, workItem, taskResults, task, taskTurns, taskStep, taskTurnFile, pullRequestDiscussion, pullRequestFiles, pullRequestPatch, pullRequestReview, jiraTicket }
+  private enum Field: String, CodingKey { case kind, conversationID, limit, workspaceID, page, pageSize, number, taskID, expectedHead, path, workItemID, before, turnID, step, cloudID, issueID, search }
+  private enum Kind: String, Codable { case catalog, conversations, assistantHome, messages, pullRequests, pullRequest, workItems, workItem, taskResults, task, taskTurns, taskStep, taskTurnFile, pullRequestDiscussion, pullRequestFiles, pullRequestPatch, pullRequestReview, jiraTicket, openTasks }
 
   public init(from decoder: any Decoder) throws {
     let v = try decoder.container(keyedBy: Field.self)
@@ -76,6 +79,8 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
       self = try .pullRequestReview(workspaceID: v.decode(String.self, forKey: .workspaceID), number: v.decode(Int.self, forKey: .number),
                                     expectedHead: v.decode(String.self, forKey: .expectedHead), page: v.decode(Int.self, forKey: .page), pageSize: v.decode(Int.self, forKey: .pageSize))
     case .jiraTicket: self = try .jiraTicket(cloudID: v.decode(String.self, forKey: .cloudID), issueID: v.decode(String.self, forKey: .issueID))
+    case .openTasks:
+      self = try .openTasks(page: v.decode(Int.self, forKey: .page), pageSize: v.decode(Int.self, forKey: .pageSize), search: v.decodeIfPresent(String.self, forKey: .search))
     }
     try validate()
   }
@@ -148,6 +153,11 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
       try v.encode(Kind.jiraTicket, forKey: .kind)
       try v.encode(cloudID, forKey: .cloudID)
       try v.encode(issueID, forKey: .issueID)
+    case let .openTasks(page, pageSize, search):
+      try v.encode(Kind.openTasks, forKey: .kind)
+      try v.encode(page, forKey: .page)
+      try v.encode(pageSize, forKey: .pageSize)
+      try v.encodeIfPresent(search, forKey: .search)
     case let .pullRequestPatch(id, number, head, path):
       try v.encode(Kind.pullRequestPatch, forKey: .kind)
       try v.encode(id, forKey: .workspaceID)
@@ -201,6 +211,10 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
     case let .jiraTicket(cloudID, issueID):
       try readID(cloudID)
       try readID(issueID)
+    case let .openTasks(page, pageSize, search):
+      // Words as typed, trimmed; the Mac matches them, so they carry nothing it could take for a path or command.
+      guard (1 ... 10000).contains(page), (1 ... 50).contains(pageSize), search.map({ !$0.isEmpty && $0.utf8.count <= 200 && $0 == $0.trimmingCharacters(in: .whitespacesAndNewlines)
+          && !$0.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) }) ?? true else { throw PairingError.invalidData }
     case let .pullRequestPatch(id, number, head, path):
       try readPullRequest(id, number: number, head: head)
       guard !path.isEmpty, path.utf8.count <= 2048, !path.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { throw PairingError.invalidData }

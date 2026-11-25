@@ -43,7 +43,7 @@ final class IssuesAndTasksUITests: XCTestCase {
   }
 
   @MainActor
-  func testTasksDetailDismissWithUndoAndNewTask() {
+  func testTasksDetailOpenPagesSearchAndNewTask() {
     continueAfterFailure = false
     for dark in [false, true] {
       let app = launch(dark: dark)
@@ -66,16 +66,28 @@ final class IssuesAndTasksUITests: XCTestCase {
       capture("Task · \(suffix)")
       app.buttons["Back to Work"].firstMatch.tap()
 
-      let result = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Ready · 2 turns")).firstMatch
-      for _ in 0 ..< 8 where !result.exists || !result.isHittable {
+      // Open: the Macs' older open tasks, five at first and the rest a tap away; search narrows every group.
+      let more = app.buttons["Show 20 more · 6 left"]
+      for _ in 0 ..< 8 where !more.exists || !more.isHittable {
         app.swipeUp()
       }
-      result.swipeLeft()
-      XCTAssertTrue(app.buttons["Dismiss"].waitForExistence(timeout: 3))
-      app.buttons["Dismiss"].tap()
-      XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 3))
-      app.buttons["Undo"].tap()
-      XCTAssertTrue(result.waitForExistence(timeout: 3))
+      more.tap()
+      let oldest = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Split the webhook worker into its own module")).firstMatch
+      for _ in 0 ..< 6 where !oldest.exists {
+        app.swipeUp()
+      }
+      XCTAssertTrue(oldest.exists)
+      XCTAssertFalse(more.exists)
+      let search = app.textFields["Search tasks"]
+      search.tap()
+      search.typeText("parquet")
+      let parquet = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Add Parquet stats to the storage reader")).firstMatch
+      XCTAssertTrue(parquet.waitForExistence(timeout: 3))
+      XCTAssertFalse(running.exists)
+      capture("Tasks search · \(suffix)")
+      parquet.tap()
+      XCTAssertTrue(app.buttons["Back to Work"].firstMatch.waitForExistence(timeout: 5))
+      app.buttons["Back to Work"].firstMatch.tap()
 
       app.buttons["New task"].firstMatch.tap()
       XCTAssertTrue(app.staticTexts["New task"].waitForExistence(timeout: 5))
