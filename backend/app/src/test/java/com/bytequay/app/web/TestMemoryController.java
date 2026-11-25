@@ -15,6 +15,7 @@ package com.bytequay.app.web;
 
 import com.bytequay.app.memory.ChangeOutcomes;
 import com.bytequay.app.memory.FindingOutcomes;
+import com.bytequay.app.memory.GrowthNotes;
 import com.bytequay.app.memory.MemoryHarvestService;
 import com.bytequay.app.memory.MemoryPageReader;
 import com.bytequay.app.memory.MemoryService;
@@ -57,7 +58,7 @@ class TestMemoryController
             Optional.of("abc"), new MemoryPageReader.HarvestView(Optional.of(new MemoryHarvestService.Cursor(31201, NOW)), Optional.empty()),
             new MemoryPageReader.Outcomes(ImmutableList.of(new FindingOutcomes.Note("findings:medium:KEEP", OutcomeNotes.Kind.KEEP, "medium", 6, 6, false)),
                     ImmutableList.of(new ChangeOutcomes.Note("changes::CHANGE", OutcomeNotes.Kind.CHANGE, Optional.empty(), 2, 5, OptionalLong.of(670), OptionalLong.of(65),
-                            false))));
+                            false)), ImmutableList.of(new GrowthNotes.Note("grow:catalog", "catalog", "Contributor, rising", false))));
 
     private final MemoryService memories = mock(MemoryService.class);
     private final MemoryPageReader pages = mock(MemoryPageReader.class);
@@ -92,7 +93,9 @@ class TestMemoryController
                 .andExpect(jsonPath("$.outcomes.development[0].count").value(2))
                 .andExpect(jsonPath("$.outcomes.development[0].of").value(5))
                 .andExpect(jsonPath("$.outcomes.development[0].roughLines").value(670))
-                .andExpect(jsonPath("$.outcomes.development[0].otherLines").value(65));
+                .andExpect(jsonPath("$.outcomes.development[0].otherLines").value(65))
+                .andExpect(jsonPath("$.outcomes.growing[0].area").value("catalog"))
+                .andExpect(jsonPath("$.outcomes.growing[0].how").value("Contributor, rising"));
     }
 
     @Test

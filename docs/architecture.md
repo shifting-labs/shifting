@@ -875,7 +875,13 @@ days, two of the latest five that needed two or more extra review rounds or a
 fixed check make a Change note, and otherwise two in three that merged after
 the first round with nothing to fix make a Keep doing note; three changes are
 needed. A task that has changed no file yet gets the repository's note, and
-then the notes of the areas its changed paths fall in. A memory block carries
+then the notes of the areas its changed paths fall in. Reviews and tasks also
+get growth notes: the focus profile's areas of the repository whose work is new
+or rising and whose mastery is below Go-to, read through an interface the
+review module defines, since growth is counted above it. A development turn
+that has changed nothing yet gets the three largest, and every turn the ones
+its changed paths fall in; the agents are told to explain the why behind what
+they do and to leave design decisions to the user there. A memory block carries
 the notes after its memories, so the turn's receipt lists them; replays get
 none, and a note that cannot be read costs no memory. The Memory page's
 Outcomes tab shows both kinds, and That's wrong stores the only state: the

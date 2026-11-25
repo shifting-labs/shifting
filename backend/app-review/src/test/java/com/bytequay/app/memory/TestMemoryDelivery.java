@@ -87,8 +87,9 @@ class TestMemoryDelivery
     private final OutcomeNotes notes = new OutcomeNotes(new InMemoryAppSettingsStore(), new ObjectMapper());
     private final GainStore gains = mock(GainStore.class);
     private final WorkspaceRepositoryService workspaces = mock(WorkspaceRepositoryService.class);
+    private final GrowingAreas growing = mock(GrowingAreas.class);
     private final MemoryDelivery delivery = new MemoryDelivery(memories, store, reviews, git, turns, new FindingOutcomes(reviews, notes, Clock.fixed(NOW, ZoneOffset.UTC)),
-            new ChangeOutcomes(gains, workspaces, notes, Clock.fixed(NOW, ZoneOffset.UTC)));
+            new ChangeOutcomes(gains, workspaces, notes, Clock.fixed(NOW, ZoneOffset.UTC)), new GrowthNotes(growing, workspaces, notes));
 
     @TempDir
     private Path root;
@@ -139,14 +140,19 @@ class TestMemoryDelivery
         // Three storage changes merged after the first review round; three docs changes each had a failed check fixed first.
         when(gains.all()).thenReturn(ImmutableList.of(merged("plugin/storage", 1, 0), merged("plugin/storage", 2, 0), merged("plugin/storage", 3, 0),
                 merged("docs", 4, 1), merged("docs", 5, 1), merged("docs", 6, 1)));
+        // The user is growing in the catalog, where this task's work will land.
+        when(growing.of("owner/repository")).thenReturn(ImmutableList.of(new GrowingAreas.Growing("catalog", "Contributor, rising")));
         AgentTask task = task(initialCommit());
 
-        // Before it changes a file, the repository's note: two of the latest five needed a fix.
+        // Before it changes a file, the repository's note: two of the latest five needed a fix; and where the user is growing.
         Reference first = delivery.reference(task, turn(true));
-        assertThat(first.memories()).extracting(TurnMemory::id).containsExactly("outcome-repository");
+        assertThat(first.memories()).extracting(TurnMemory::id).containsExactly("outcome-repository", "outcome-grow-catalog");
         assertThat(first.text()).startsWith("From outcomes: how the user's merged changes went in this repository")
-                .contains("----- BEGIN OUTCOMES -----\nChange · this repository: 2 of the last 5 changes needed 2 or more extra review rounds or a failed check fixed");
+                .contains("----- BEGIN OUTCOMES -----\nChange · this repository: 2 of the last 5 changes needed 2 or more extra review rounds or a failed check fixed")
+                .endsWith("leave design decisions to the user; the code at your commit and the user's requests still come first.\n"
+                        + "----- BEGIN OUTCOMES -----\nGrow · catalog: Contributor, rising.\n----- END OUTCOMES -----");
 
+        // Once it changes the storage plugin, that area's note, and no growth note: it works where the user is not growing.
         write("plugin/storage/src/TableWriter.java", "class TableWriter {}\n");
         assertThat(delivery.reference(task, turn(true)).memories()).containsExactly(new TurnMemory("outcome-plugin/storage",
                 "Keep doing · plugin/storage: 3 of the last 3 changes merged after the first review round, with no failed check to fix."));

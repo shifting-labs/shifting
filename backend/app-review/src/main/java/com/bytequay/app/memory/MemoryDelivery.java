@@ -43,6 +43,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -75,6 +76,9 @@ public class MemoryDelivery
     static final String CHANGES = "From outcomes: how the user's merged changes went in this repository over the last 90 days. An extra round is a "
             + "review round after the first; a fix is a failed check fixed before the change merged. Keep to what went well and change what did not; "
             + "the code at your commit and the user's requests still come first.";
+    static final String GROWTH = "From outcomes: the areas where the user is building skill, by the growth of their finished work and their work of "
+            + "the last two weeks. In these areas, explain the why behind what you do or find, and leave design decisions to the user; the code at "
+            + "your commit and the user's requests still come first.";
 
     private final MemoryService memories;
     private final MemoryStore store;
@@ -83,9 +87,10 @@ public class MemoryDelivery
     private final AgentTurnStore turns;
     private final FindingOutcomes findings;
     private final ChangeOutcomes changes;
+    private final GrowthNotes growth;
 
     public MemoryDelivery(MemoryService memories, MemoryStore store, AgentReviewStore reviews, GitCommandRunner git, AgentTurnStore turns, FindingOutcomes findings,
-            ChangeOutcomes changes)
+            ChangeOutcomes changes, GrowthNotes growth)
     {
         this.memories = requireNonNull(memories, "memories is null");
         this.store = requireNonNull(store, "store is null");
@@ -94,6 +99,7 @@ public class MemoryDelivery
         this.turns = requireNonNull(turns, "turns is null");
         this.findings = requireNonNull(findings, "findings is null");
         this.changes = requireNonNull(changes, "changes is null");
+        this.growth = requireNonNull(growth, "growth is null");
     }
 
     public Reference reference(AgentTask task, AgentTurn turn)
@@ -115,8 +121,10 @@ public class MemoryDelivery
             List<Memory> all = memories.list(workspaceId.orElseThrow()).stream().filter(MemoryService.visibleTo(replay)).collect(toImmutableList());
             List<String> changed = review ? run.map(value -> value.diff().stream().map(DiffFile::filename).collect(toImmutableList())).orElse(ImmutableList.of())
                     : changedPaths(task);
-            List<TurnMemory> notes = replay.isPresent() ? ImmutableList.of() : notes(review, workspaceId.orElseThrow(), changed);
-            Reference selected = withOutcomes(reference(select(all, changed)), review ? FINDINGS : CHANGES, notes);
+            List<TurnMemory> notes = replay.isPresent() ? ImmutableList.of() : safely(workspaceId.orElseThrow(), () -> notes(review, workspaceId.orElseThrow(), changed));
+            List<TurnMemory> grow = replay.isPresent() ? ImmutableList.of() : safely(workspaceId.orElseThrow(), () -> growth.forTurn(workspaceId.orElseThrow(), changed, review)
+                    .stream().map(note -> new TurnMemory("outcome-grow-" + note.area(), note.line())).collect(toImmutableList()));
+            Reference selected = withOutcomes(withOutcomes(reference(select(all, changed)), review ? FINDINGS : CHANGES, notes), GROWTH, grow);
             if (selected.text().isEmpty()) {
                 return Reference.NONE;
             }
@@ -210,10 +218,16 @@ public class MemoryDelivery
     /** A review's notes on findings, or a development turn's on merged changes; a note that cannot be read never costs the memories. */
     private List<TurnMemory> notes(boolean review, String workspaceId, List<String> changed)
     {
+        return review ? findings.visible(workspaceId).stream().map(note -> new TurnMemory("outcome-" + note.severity(), note.line())).collect(toImmutableList())
+                : changes.forTurn(workspaceId, changed).stream().map(note -> new TurnMemory("outcome-" + note.area().orElse("repository"), note.line()))
+                        .collect(toImmutableList());
+    }
+
+    /** Outcome notes that cannot be read are left out; they never cost the turn its memories. */
+    private static List<TurnMemory> safely(String workspaceId, Supplier<List<TurnMemory>> read)
+    {
         try {
-            return review ? findings.visible(workspaceId).stream().map(note -> new TurnMemory("outcome-" + note.severity(), note.line())).collect(toImmutableList())
-                    : changes.forTurn(workspaceId, changed).stream().map(note -> new TurnMemory("outcome-" + note.area().orElse("repository"), note.line()))
-                            .collect(toImmutableList());
+            return read.get();
         }
         catch (RuntimeException failure) {
             log.warn("Outcome notes are left out of a turn in workspace {}", workspaceId, failure);

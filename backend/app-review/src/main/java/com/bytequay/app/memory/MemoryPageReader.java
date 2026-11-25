@@ -55,9 +55,10 @@ public class MemoryPageReader
     private final MemoryHarvestService harvests;
     private final FindingOutcomes findings;
     private final ChangeOutcomes changes;
+    private final GrowthNotes growth;
 
     public MemoryPageReader(MemoryService memories, ContextBuildService builds, WorkspaceRepositoryService workspaces, GitCommandRunner git,
-            RepositoryGuidelineReader guidelines, MemoryHarvestService harvests, FindingOutcomes findings, ChangeOutcomes changes)
+            RepositoryGuidelineReader guidelines, MemoryHarvestService harvests, FindingOutcomes findings, ChangeOutcomes changes, GrowthNotes growth)
     {
         this.memories = requireNonNull(memories, "memories is null");
         this.builds = requireNonNull(builds, "builds is null");
@@ -67,6 +68,7 @@ public class MemoryPageReader
         this.harvests = requireNonNull(harvests, "harvests is null");
         this.findings = requireNonNull(findings, "findings is null");
         this.changes = requireNonNull(changes, "changes is null");
+        this.growth = requireNonNull(growth, "growth is null");
     }
 
     public MemoryPage page(String workspaceId)
@@ -92,7 +94,7 @@ public class MemoryPageReader
         MemoryHarvestService.HarvestState harvest = harvests.state(workspaceId);
         return new MemoryPage(list.stream().map(memory -> new Entry(memory, memory.scope().stream().filter(gone::contains).collect(toImmutableList())))
                 .collect(toImmutableList()), memories.switches(workspaceId), files, head, new HarvestView(harvest.cursor(), harvest.last()),
-                new Outcomes(notes(workspaceId, findings::notes), notes(workspaceId, changes::notes)));
+                new Outcomes(notes(workspaceId, findings::notes), notes(workspaceId, changes::notes), notes(workspaceId, growth::notes)));
     }
 
     private <T> List<T> notes(String workspaceId, Function<String, List<T>> read)
@@ -143,13 +145,14 @@ public class MemoryPageReader
         }
     }
 
-    /** The notes reviews get, most severe first, and those development tasks get, the repository's first. */
-    public record Outcomes(List<FindingOutcomes.Note> reviews, List<ChangeOutcomes.Note> development)
+    /** The notes reviews get, most severe first; those development tasks get, the repository's first; and the areas both coach in. */
+    public record Outcomes(List<FindingOutcomes.Note> reviews, List<ChangeOutcomes.Note> development, List<GrowthNotes.Note> growing)
     {
         public Outcomes
         {
             reviews = ImmutableList.copyOf(reviews);
             development = ImmutableList.copyOf(development);
+            growing = ImmutableList.copyOf(growing);
         }
     }
 

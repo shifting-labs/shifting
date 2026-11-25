@@ -1290,6 +1290,7 @@ recap(window):                         <span class="algo-note"># a stretch, a da
               <li><strong>Reviews</strong> learn which findings the user uses. For each severity over 90 days, a finding is used when it was posted or fixed by a task, and left when the user resolved it without either or it stayed open on unchanged code when its review closed. Five settled findings that lean three to one or more make a Keep doing or Change note.</li>
               <li><strong>Development tasks</strong> learn how the user's merged changes went, for the repository and for each area. Two of the latest five that needed two or more extra review rounds or a fixed check make a Change note; otherwise two in three that merged after the first round with nothing to fix make a Keep doing note, from three changes on. A task gets the repository's note until it changes files, then the notes of the areas it touches.</li>
               <li><strong>The hand-over</strong> (section 5.5) learns from the user's corrections: each read also sees up to three recent cards of its kind in the same repository that the user decided otherwise.</li>
+              <li><strong>Growth</strong> tells reviews and development tasks where the user is building skill: an area whose work of the last two weeks is new or rising and whose mastery is below Go-to. There they are told to explain the why behind what they do and to leave design decisions to the user, so agents coach where the user learns instead of finishing the work for them.</li>
               <li><strong>Exploration</strong> learns what was worth trying. The daily model step (section 7.3) also hears, for each area offered to explore in the last 30 days, whether the user came back with work of their own there within 14 days, did nothing, or asked for less, and proposes areas close to the ones the user came back to.</li>
             </ul>
             <p>
@@ -1437,7 +1438,7 @@ recap(window):                         <span class="algo-note"># a stretch, a da
               <li>Counting in the account what it does not read yet (section 5.6): finishes kept quiet, drafted replies, and agent work that finished before the user first opened the item, which needs a record of that first open.</li>
               <li>Rules that fix failing checks or update a branch that fell behind, each of which needs a step that stops before pushing.</li>
               <li>Review notes per area rather than per repository, and development notes that name the check that failed, which needs the check's name kept when it is fixed.</li>
-              <li>Deciding from the same outcomes who does which work: the user where they are growing, and agents for chores that bring the user no gain.</li>
+              <li>Splitting the work further from the same outcomes: rules that only watch where the user is growing, and a rule that hands chores that bring the user no gain, such as rebases and failed checks, to agents.</li>
               <li>Quiet asks for failing checks, which need the check logs read in the background.</li>
               <li>Quiet asks for review requests sent to a team the user belongs to, which need the user's team memberships.</li>
               <li>A daily model step that merges near-duplicate areas, such as a test folder and the code it tests, and groups the titles of items without paths into areas.</li>

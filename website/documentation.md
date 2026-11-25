@@ -1163,6 +1163,9 @@ last 90 days:
   change. Changes that mostly merged after the first review round, with no
   failed check, say **Keep doing**; two of the latest five that needed more
   rounds or a check fix say **Change**. It takes three merged changes.
+- **Growing areas** are where your recent work is new or rising and you are
+  not yet the go-to person. Reviews and development tasks there explain the why
+  behind what they do and leave design decisions to you.
 
 Choose **That's wrong** to stop agents getting a note, or **Show again**.
 

@@ -40,7 +40,9 @@ export type OutcomeNoteDto = { key: string; kind: 'KEEP' | 'CHANGE'; severity: s
 export type ChangeNoteDto = {
   key: string; kind: 'KEEP' | 'CHANGE'; area: string | null; count: number; of: number; roughLines: number | null; otherLines: number | null; hidden: boolean;
 };
-export type MemoryOutcomesDto = { reviews: OutcomeNoteDto[]; development: ChangeNoteDto[] };
+/** An area where the user is growing, where reviews and tasks explain their choices and leave design decisions to the user. */
+export type GrowthNoteDto = { key: string; area: string; how: string; hidden: boolean };
+export type MemoryOutcomesDto = { reviews: OutcomeNoteDto[]; development: ChangeNoteDto[]; growing: GrowthNoteDto[] };
 export type MemoryPageDto = {
   memories: MemoryDto[]; switches: MemorySwitchesDto; guidelines: GuidelineFileDto[]; head: string | null; harvest: MemoryHarvestDto; outcomes: MemoryOutcomesDto;
 };
@@ -123,7 +125,12 @@ export function parseMemoryPage(value: unknown): MemoryPageDto {
 
 function outcomes(value: unknown): MemoryOutcomesDto {
   const item = object(value, 'outcome notes');
-  return { reviews: list(item.reviews, 'review outcome notes', parseOutcomeNote), development: list(item.development, 'development outcome notes', parseChangeNote) };
+  return { reviews: list(item.reviews, 'review outcome notes', parseOutcomeNote), development: list(item.development, 'development outcome notes', parseChangeNote),
+    growing: list(item.growing, 'growth notes', note => {
+      const found = object(note, 'growth note');
+      return { key: text(found.key, 'growth note key'), area: text(found.area, 'growth note area'), how: text(found.how, 'growth note level'),
+        hidden: flag(found.hidden, 'growth note hidden') };
+    }) };
 }
 
 export function parseChangeNote(value: unknown): ChangeNoteDto {

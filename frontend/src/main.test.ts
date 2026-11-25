@@ -731,7 +731,7 @@ it('routes memory reads and the user’s changes, refusing a forged memory id be
     origin: { user: false, description: 'Learn from my PRs', taskId: 'task' }, version: 1, previous: null, delivered: 3, cited: 1, reports: [],
     createdAt: '2026-10-02T00:00:00Z', updatedAt: '2026-10-02T00:00:00Z' };
   const page: Record<string, unknown> = { memories: [{ memory, missingScope: [] }], switches: { reviews: true, development: true }, guidelines: [], head: 'a'.repeat(40),
-    harvest: { cursor: null, last: null }, outcomes: { reviews: [], development: [] } };
+    harvest: { cursor: null, last: null }, outcomes: { reviews: [], development: [], growing: [] } };
   const fetch = vi.fn(async () => new Response(JSON.stringify(page)));
   vi.stubGlobal('fetch', fetch);
   const base = 'http://127.0.0.1:9527/api/workspaces/workspace%2Fone/memory';

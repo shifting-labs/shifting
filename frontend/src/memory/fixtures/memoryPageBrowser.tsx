@@ -39,6 +39,7 @@ const page: MemoryPageDto = {
       { key: 'findings:low:CHANGE', kind: 'CHANGE', severity: 'low', used: 1, decided: 7, hidden: true }],
     development: [{ key: 'changes::CHANGE', kind: 'CHANGE', area: null, count: 2, of: 5, roughLines: 670, otherLines: 65, hidden: false },
       { key: 'changes:plugin/catalog:KEEP', kind: 'KEEP', area: 'plugin/catalog', count: 3, of: 3, roughLines: null, otherLines: null, hidden: false }],
+    growing: [{ key: 'grow:plugin/storage', area: 'plugin/storage', how: 'Contributor, rising', hidden: false }],
   },
 };
 
@@ -234,29 +235,35 @@ export async function runOutcomes() {
   window.bridge.hideMemoryOutcome = async (_workspace, key, hidden) => {
     hides.push(`${key}:${hidden}`);
     current = { ...current, outcomes: { reviews: current.outcomes.reviews.map(note => note.key === key ? { ...note, hidden } : note),
-      development: current.outcomes.development.map(note => note.key === key ? { ...note, hidden } : note) } };
+      development: current.outcomes.development.map(note => note.key === key ? { ...note, hidden } : note),
+      growing: current.outcomes.growing.map(note => note.key === key ? { ...note, hidden } : note) } };
     return current;
   };
   try {
     await settle();
     element<HTMLButtonElement>('#mem-tab-outcomes', view.host).click(); await settle();
     const rows = () => [...view.host.querySelectorAll<HTMLElement>('.mem-outcome')];
-    assert(rows().length === 4, 'Every note shows');
-    assert(element<HTMLButtonElement>('#mem-tab-outcomes', view.host).textContent?.includes('4') === true, 'The tab counts the notes');
+    const grow = rows()[0];
+    assert(grow?.textContent?.includes('Growing · plugin/storage') === true && grow.textContent.includes('Contributor, rising'), 'A growing area leads');
+    assert(rows().length === 5, 'Every note shows');
+    assert(element<HTMLButtonElement>('#mem-tab-outcomes', view.host).textContent?.includes('5') === true, 'The tab counts the notes');
     const groups = [...view.host.querySelectorAll('.mem-group__label')].map(label => label.textContent);
-    assert(groups.join() === 'Reviews · 2,Development tasks · 2', 'Notes group by the agents that get them');
-    assert(rows()[2].textContent?.includes('Change · This repository') === true && rows()[2].textContent.includes('2/5 needed more'), 'The repository note names its count');
-    assert(rows()[2].querySelector('[title]')?.getAttribute('title')?.includes('a median of 670 changed lines, the others 65') === true, 'Its sizes are on hover');
-    assert(rows()[3].textContent?.includes('Keep doing · plugin/catalog') === true && rows()[3].textContent.includes('3/3 clean'), 'An area note names its area');
-    assert(rows()[0].textContent?.includes('Keep doing · medium findings') === true && rows()[0].textContent.includes('6/6 used'), 'A note names its severity and count');
-    assert(rows()[1].classList.contains('is-hidden') && rows()[1].textContent?.includes('Reviews no longer get it') === true, 'A hidden note says so');
-    button('That’s wrong', rows()[0]).click(); await settle();
-    assert(hides.join() === 'findings:medium:KEEP:true' && rows()[0].classList.contains('is-hidden'), 'That’s wrong hides the note from reviews');
-    button('Show again', rows()[1]).click(); await settle();
-    assert(hides.join() === 'findings:medium:KEEP:true,findings:low:CHANGE:false' && !rows()[1].classList.contains('is-hidden'), 'Show again brings one back');
-    button('That’s wrong', rows()[3]).click(); await settle();
-    assert(hides.at(-1) === 'changes:plugin/catalog:KEEP:true' && rows()[3].textContent?.includes('Development tasks no longer get it') === true,
+    assert(groups.join() === 'Growing areas · 1,Reviews · 2,Development tasks · 2', 'Notes group by the agents that get them');
+    const after = () => rows().slice(1);
+    assert(after()[2].textContent?.includes('Change · This repository') === true && after()[2].textContent.includes('2/5 needed more'), 'The repository note names its count');
+    assert(after()[2].querySelector('[title]')?.getAttribute('title')?.includes('a median of 670 changed lines, the others 65') === true, 'Its sizes are on hover');
+    assert(after()[3].textContent?.includes('Keep doing · plugin/catalog') === true && after()[3].textContent.includes('3/3 clean'), 'An area note names its area');
+    assert(after()[0].textContent?.includes('Keep doing · medium findings') === true && after()[0].textContent.includes('6/6 used'), 'A note names its severity and count');
+    assert(after()[1].classList.contains('is-hidden') && after()[1].textContent?.includes('Reviews no longer get it') === true, 'A hidden note says so');
+    button('That’s wrong', after()[0]).click(); await settle();
+    assert(hides.join() === 'findings:medium:KEEP:true' && after()[0].classList.contains('is-hidden'), 'That’s wrong hides the note from reviews');
+    button('Show again', after()[1]).click(); await settle();
+    assert(hides.join() === 'findings:medium:KEEP:true,findings:low:CHANGE:false' && !after()[1].classList.contains('is-hidden'), 'Show again brings one back');
+    button('That’s wrong', after()[3]).click(); await settle();
+    assert(hides.at(-1) === 'changes:plugin/catalog:KEEP:true' && after()[3].textContent?.includes('Development tasks no longer get it') === true,
       'A development note hides the same way');
+    button('That’s wrong', rows()[0]).click(); await settle();
+    assert(hides.at(-1) === 'grow:plugin/storage:true' && rows()[0].textContent?.includes('Agents no longer get it') === true, 'A growing area hides too');
     return [{ name: 'Outcome notes with That’s wrong and Show again' }];
   } finally { view.close(); }
 }

@@ -113,7 +113,7 @@ public class ChangeOutcomes
     /** The repository's note, then each area's, those that say change first, busiest first; with the ones the user hid. */
     public List<Note> notes(String workspaceId)
     {
-        Optional<String> repository = repository(workspaceId);
+        Optional<String> repository = repository(workspaces, workspaceId);
         if (repository.isEmpty()) {
             return ImmutableList.of();
         }
@@ -150,7 +150,7 @@ public class ChangeOutcomes
     }
 
     /** The deepest area a path falls in. */
-    private static Optional<String> area(Collection<String> areas, String path)
+    static Optional<String> area(Collection<String> areas, String path)
     {
         return areas.stream().filter(area -> path.startsWith(area + "/")).max(comparingInt(String::length));
     }
@@ -196,7 +196,8 @@ public class ChangeOutcomes
         return sorted.size() % 2 == 1 ? sorted.get(middle) : (sorted.get(middle - 1) + sorted.get(middle)) / 2;
     }
 
-    private Optional<String> repository(String workspaceId)
+    /** The repository a workspace monitors, as owner/name, once its checkout exists. */
+    static Optional<String> repository(WorkspaceRepositoryService workspaces, String workspaceId)
     {
         try {
             return Optional.of(workspaces.requireLocalRepository(workspaceId).monitoredRepository().fullName());

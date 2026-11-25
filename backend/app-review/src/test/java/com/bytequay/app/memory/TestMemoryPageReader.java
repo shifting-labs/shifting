@@ -53,8 +53,9 @@ class TestMemoryPageReader
     private final MemoryHarvestService harvests = mock(MemoryHarvestService.class);
     private final FindingOutcomes findings = mock(FindingOutcomes.class);
     private final ChangeOutcomes changes = mock(ChangeOutcomes.class);
+    private final GrowthNotes growth = mock(GrowthNotes.class);
     private final MemoryPageReader reader = new MemoryPageReader(memories, builds, workspaces, git,
-            new RepositoryGuidelineReader(git, mock(AgentReviewStore.class), mock(AgentTurnStore.class)), harvests, findings, changes);
+            new RepositoryGuidelineReader(git, mock(AgentReviewStore.class), mock(AgentTurnStore.class)), harvests, findings, changes, growth);
 
     @BeforeEach
     void harvests()
@@ -113,12 +114,14 @@ class TestMemoryPageReader
         FindingOutcomes.Note note = new FindingOutcomes.Note("findings:low:CHANGE", OutcomeNotes.Kind.CHANGE, "low", 1, 7, true);
         ChangeOutcomes.Note change = new ChangeOutcomes.Note("changes:catalog:KEEP", OutcomeNotes.Kind.KEEP, Optional.of("catalog"), 3, 3, OptionalLong.empty(),
                 OptionalLong.empty(), false);
+        GrowthNotes.Note grow = new GrowthNotes.Note("grow:catalog", "catalog", "Contributor, rising", false);
         when(findings.notes("workspace")).thenReturn(ImmutableList.of(note));
         when(changes.notes("workspace")).thenReturn(ImmutableList.of(change));
-        assertThat(reader.page("workspace").outcomes()).isEqualTo(new MemoryPageReader.Outcomes(ImmutableList.of(note), ImmutableList.of(change)));
+        when(growth.notes("workspace")).thenReturn(ImmutableList.of(grow));
+        assertThat(reader.page("workspace").outcomes()).isEqualTo(new MemoryPageReader.Outcomes(ImmutableList.of(note), ImmutableList.of(change), ImmutableList.of(grow)));
 
         when(findings.notes("workspace")).thenThrow(new IllegalStateException("The review store is closed"));
-        assertThat(reader.page("workspace").outcomes()).isEqualTo(new MemoryPageReader.Outcomes(ImmutableList.of(), ImmutableList.of(change)));
+        assertThat(reader.page("workspace").outcomes()).isEqualTo(new MemoryPageReader.Outcomes(ImmutableList.of(), ImmutableList.of(change), ImmutableList.of(grow)));
     }
 
     private void write(String path, String content)
