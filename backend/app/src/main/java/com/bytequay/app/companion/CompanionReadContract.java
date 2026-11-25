@@ -175,4 +175,28 @@ public final class CompanionReadContract
 
     public record TaskResult(@JsonProperty("taskID") String taskId, String title, String state, @JsonProperty("turnID") Optional<String> turnId,
             Optional<String> text, long updatedAt, long expiresAt, Optional<Long> cardExpiresAt, Optional<Boolean> readyForDelivery, boolean truncated) {}
+
+    /**
+     * A page of the open tasks the Mac's snapshot leaves out, newest first.
+     *
+     * @param search words a task's title or repository has, matched across every open task before paging
+     * @param total how many tasks match, on every page
+     */
+    public record OpenTasks(int version, long generatedAt, int page, int pageSize, Optional<String> search, List<OpenTask> tasks, int total, boolean hasNext,
+            boolean truncated)
+    {
+        public OpenTasks
+        {
+            tasks = ImmutableList.copyOf(tasks);
+        }
+    }
+
+    /**
+     * An open task as its row shows it.
+     *
+     * @param line what it last did, such as "Stopped after 2 of 3 steps" or "Draft PR owner/repo#58"
+     * @param at when it last did something, which the row shows as its age
+     */
+    public record OpenTask(@JsonProperty("workspaceID") String workspaceId, @JsonProperty("taskID") String taskId, String title, String repository, String agent,
+            String line, long at) {}
 }

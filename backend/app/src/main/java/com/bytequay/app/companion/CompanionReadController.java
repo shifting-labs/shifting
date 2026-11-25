@@ -23,6 +23,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.Optional;
+
 import static java.util.Objects.requireNonNull;
 
 /** Authenticated Electron reads for a paired companion. The phone never receives the localhost session credential. */
@@ -37,9 +39,10 @@ public class CompanionReadController
     private final CompanionPullRequestReviewReader reviews;
     private final CompanionPullRequestRefresh refresh;
     private final CompanionJiraReader jira;
+    private final CompanionOpenTaskReader openTasks;
 
     public CompanionReadController(CompanionPairingService pairing, CompanionCatalogService catalog, CompanionConversationReader conversations, CompanionWorkReader work,
-            CompanionPullRequestReviewReader reviews, CompanionPullRequestRefresh refresh, CompanionJiraReader jira)
+            CompanionPullRequestReviewReader reviews, CompanionPullRequestRefresh refresh, CompanionJiraReader jira, CompanionOpenTaskReader openTasks)
     {
         this.pairing = requireNonNull(pairing, "pairing is null");
         this.catalog = requireNonNull(catalog, "catalog is null");
@@ -48,6 +51,7 @@ public class CompanionReadController
         this.reviews = requireNonNull(reviews, "reviews is null");
         this.refresh = requireNonNull(refresh, "refresh is null");
         this.jira = requireNonNull(jira, "jira is null");
+        this.openTasks = requireNonNull(openTasks, "openTasks is null");
     }
 
     @GetMapping("/catalog")
@@ -102,5 +106,14 @@ public class CompanionReadController
     {
         pairing.requirePaired();
         return work.taskResults(workspaceId);
+    }
+
+    /** The open tasks the snapshot leaves out, a page at a time; with search, every open task whose title or repository has the words. */
+    @GetMapping("/open-tasks")
+    public CompanionReadContract.OpenTasks openTasks(@RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int pageSize,
+            @RequestParam("search") Optional<String> search)
+    {
+        pairing.requirePaired();
+        return openTasks.openTasks(page, pageSize, search);
     }
 }

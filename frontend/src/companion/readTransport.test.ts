@@ -161,3 +161,23 @@ it('routes a linked Jira ticket by its cloud and id and keeps only its display f
   expect(() => readProjection(query, { ...ticket, comments: Array(11).fill(ticket.comments[0]) })).toThrow();
 });
 
+it('routes a page of open tasks with its search and keeps only their row fields', () => {
+  const query = { kind: 'openTasks' as const, page: 2, pageSize: 20, search: 'plugin/storage & more' };
+  expect(readRequests([{ request: signed, query: { ...query, workspaceID: 'ignored' } }])).toEqual([{ request: signed, query }]);
+  expect(readRoute(query)).toBe('/open-tasks?page=2&pageSize=20&search=plugin%2Fstorage+%26+more');
+  expect(readRoute({ ...query, search: null })).toBe('/open-tasks?page=2&pageSize=20');
+  for (const search of ['', ' padded ', 'a\nb', 'x'.repeat(201)]) {
+    expect(() => readRequests([{ request: signed, query: { ...query, search } }])).toThrow();
+  }
+  expect(() => readRequests([{ request: signed, query: { ...query, pageSize: 51 } }])).toThrow();
+  const row = { workspaceID: 'app', taskID: 'd8d2cb88-1636-48bd-8221-e45d0d3fdf9e', title: 'Add Parquet stats to plugin/storage', repository: 'plugin/storage',
+    agent: 'Codex', line: 'Stopped after 2 of 3 steps', at: 1 };
+  const page = { version: 1, generatedAt: 2, truncated: false, page: 2, pageSize: 20, search: query.search, tasks: [row], total: 21, hasNext: false };
+  const projected = readProjection(query, { ...page, tasks: [{ ...row, worktreePath: '/private/worktree' }], session: 'private' });
+  expect(JSON.parse(Buffer.from(projected, 'base64').toString())).toEqual(page);
+  expect(() => readProjection(query, { ...page, search: null })).toThrow();
+  expect(() => readProjection(query, { ...page, page: 1 })).toThrow();
+  expect(() => readProjection(query, { ...page, tasks: [{ ...row, taskID: 'task' }] })).toThrow();
+  expect(() => readProjection({ ...query, pageSize: 1 }, { ...page, pageSize: 1, tasks: [row, row] })).toThrow();
+});
+

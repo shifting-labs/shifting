@@ -17,6 +17,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.Optional;
+
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
@@ -32,7 +34,9 @@ class TestCompanionReadController
     private final CompanionWorkReader work = mock(CompanionWorkReader.class);
     private final CompanionPullRequestReviewReader reviews = mock(CompanionPullRequestReviewReader.class);
     private final CompanionPullRequestRefresh refresh = mock(CompanionPullRequestRefresh.class);
-    private final CompanionReadController controller = new CompanionReadController(pairing, catalog, conversations, work, reviews, refresh, mock(CompanionJiraReader.class));
+    private final CompanionOpenTaskReader openTasks = mock(CompanionOpenTaskReader.class);
+    private final CompanionReadController controller = new CompanionReadController(pairing, catalog, conversations, work, reviews, refresh, mock(CompanionJiraReader.class),
+            openTasks);
 
     @Test
     void everyReadRequiresAPairedPhone()
@@ -44,7 +48,8 @@ class TestCompanionReadController
         assertThatThrownBy(() -> controller.workItems("workspace")).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> controller.taskResults("workspace")).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> controller.review(7, "workspace", "a".repeat(40), 1, 20)).isInstanceOf(ResponseStatusException.class);
-        verifyNoInteractions(catalog, conversations, work, reviews, refresh);
+        assertThatThrownBy(() -> controller.openTasks(1, 20, Optional.empty())).isInstanceOf(ResponseStatusException.class);
+        verifyNoInteractions(catalog, conversations, work, reviews, refresh, openTasks);
 
         doNothing().when(pairing).requirePaired();
         controller.catalog();
