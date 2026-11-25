@@ -362,6 +362,15 @@ struct CompanionSyncServiceTests {
     #expect(service.hostListGap(searched: [], macs: [fixture.mac.id], store: store) == .loading)
   }
 
+  /// A list the Macs read, such as Tracked issues, waits for each Mac's answer instead of saying it has nothing.
+  @Test func aMacListBeforeItsFirstAnswerIsLoading() throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    #expect(service.macListGap([]) == nil)
+    #expect(service.macListGap([ReadAddress(macID: fixture.mac.id, query: .workItems(workspaceID: "app"))]) == .loading)
+  }
+
   /// The pair screen shows why no Mac was found, such as no iCloud account, rather than saying no code is waiting.
   @Test func discoveryKeepsItsFailureForThePairScreen() async throws {
     let fixture = try SyncFixture()

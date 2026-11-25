@@ -48,7 +48,7 @@ struct IssueList: View {
     let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
     let items = rows(feed: feed, words: words)
     let macs = feed.macs.map(\.id).filter { store.selectedMacID == nil || $0 == store.selectedMacID }
-    let gap = hosted ? sync.hostListGap(searched: searched, macs: macs, store: store) : nil
+    let gap = hosted ? sync.hostListGap(searched: searched, macs: macs, store: store) : sync.macListGap(addresses)
     VStack(spacing: 0) {
       NavHeader(title: "Issues", subtitle: store.selectedMacID.map { feed.mac($0).name } ?? String(localized: "All Macs")) { BackButton() } trailing: { EmptyView() }
       HStack(spacing: 8) {
@@ -77,14 +77,14 @@ struct IssueList: View {
       .overlay(alignment: .bottom) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
       ScrollView {
         LazyVStack(spacing: 0) {
-          if hosted, let message = search.failure ?? gap?.message {
+          if let message = (hosted ? search.failure : nil) ?? gap?.message {
             NoticeRow(icon: "triangle-alert", text: message, action: String(localized: "Retry")) {
               sync.retrySignIns()
-              Task { await load(force: true) }
+              Task { await reload() }
             }
             .padding(.horizontal, 16).padding(.top, 8)
           }
-          if items.isEmpty, hosted, search.loading || gap == .loading {
+          if items.isEmpty, hosted && search.loading || gap == .loading {
             LoadingCards().padding(.horizontal, 16).padding(.top, 8)
           } else if items.isEmpty, gap == nil {
             Text(emptyText(words)).bqFont(17, 22).foregroundStyle(BQ.fg2).padding(.top, 80)
@@ -103,14 +103,7 @@ struct IssueList: View {
         .padding(.top, 8).padding(.bottom, 24)
       }
       .scrollDismissesKeyboard(.interactively)
-      .refreshable {
-        if hosted {
-          await load(force: true)
-        }
-        for address in addresses {
-          await sync.load(address.query, macID: address.macID, store: store, forceRefresh: true)
-        }
-      }
+      .refreshable { await reload() }
     }
     .background(BQ.page)
     .toolbar(.hidden, for: .navigationBar)
@@ -168,6 +161,15 @@ struct IssueList: View {
 
   private func load(force: Bool = false) async {
     await search.load(filter, sources: sync.hostSources(for: searched), force: force)
+  }
+
+  private func reload() async {
+    if hosted {
+      await load(force: true)
+    }
+    for address in addresses {
+      await sync.load(address.query, macID: address.macID, store: store, forceRefresh: true)
+    }
   }
 
   private func emptyText(_ words: String) -> LocalizedStringKey {

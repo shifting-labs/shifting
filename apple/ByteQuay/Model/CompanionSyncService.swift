@@ -912,13 +912,18 @@ final class CompanionSyncService {
       }
       return nil
     }
-    guard !macs.isEmpty else { return nil }
-    let catalogs = macs.map { reads.state(.catalog, macID: $0) }
-    if catalogs.contains(where: { $0.data == nil }) {
-      return catalogs.lazy.compactMap { $0.data == nil && !$0.isWaiting ? $0.message : nil }.first.map(HostListGap.message) ?? .loading
+    if let gap = macListGap(macs.map { ReadAddress(macID: $0, query: .catalog) }) {
+      return gap
     }
-    guard !store.repositories.contains(where: { macs.contains($0.macID) && store.canRead($0) }) else { return nil }
+    guard !macs.isEmpty, !store.repositories.contains(where: { macs.contains($0.macID) && store.canRead($0) }) else { return nil }
     return .message(String(localized: "Sign in to GitHub or GitLab in Settings to read pull requests and issues on this iPhone."))
+  }
+
+  /// Why a list the Macs read has nothing to show yet: a read still on its way, or why one failed; nil once each has answered.
+  func macListGap(_ addresses: [ReadAddress]) -> HostListGap? {
+    let states = addresses.map { reads.state($0.query, macID: $0.macID) }
+    guard states.contains(where: { $0.data == nil }) else { return nil }
+    return states.lazy.compactMap { $0.data == nil && !$0.isWaiting ? $0.message : nil }.first.map(HostListGap.message) ?? .loading
   }
 
   /// Adds or removes this iPhone's reaction on a pull request comment with its own sign-in; returns why it didn't, if it didn't.
