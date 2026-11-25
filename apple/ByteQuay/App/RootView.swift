@@ -115,12 +115,12 @@ struct RootView: View {
           await DecisionAlertPermission.askIfNeeded()
         }
         // Pushes bring changes; this fallback covers a missed push. While every Mac is on the link, which brings their changes,
-        // it runs every 5 minutes instead, and sooner once a link drops.
+        // it runs every 5 minutes instead, and sooner once a link drops or something fails.
         let refreshed = ContinuousClock.now
         do {
           repeat {
             try await Task.sleep(for: .seconds(60))
-          } while sync.allMacsLinked && ContinuousClock.now - refreshed < .seconds(300)
+          } while sync.refreshesLessOften && ContinuousClock.now - refreshed < .seconds(300)
         } catch { break }
       }
       // The link is for the open app only.

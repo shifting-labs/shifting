@@ -228,7 +228,11 @@ struct CompanionSyncServiceTests {
     service.link.attach(channel, to: f.mac.id)
     service.link.opened(channel, to: f.mac.id, certificate: channel.certificate)
     try channel.handshake(grant: grant)
-    #expect(service.allMacsLinked)
+    #expect(service.allMacsLinked && service.refreshesLessOften)
+    // A failure shown on screen is checked again within the minute, even while linked.
+    await f.cloud.failReads(true)
+    await service.refresh(store: store, asked: true)
+    #expect(service.message != nil && service.allMacsLinked && !service.refreshesLessOften)
     service.link.stop()
     #expect(!service.allMacsLinked)
   }

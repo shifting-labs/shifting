@@ -113,7 +113,7 @@ final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
     }
     // While the app is open and every Mac is on the link, the link already brought what iCloud announces; the app's own
     // refresh covers the rest.
-    if alert == nil, UIApplication.shared.applicationState == .active, sync.allMacsLinked {
+    if alert == nil, UIApplication.shared.applicationState == .active, sync.refreshesLessOften {
       completionHandler(.noData)
       return
     }

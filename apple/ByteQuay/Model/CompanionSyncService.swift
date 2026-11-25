@@ -224,6 +224,12 @@ final class CompanionSyncService {
     return !active.isEmpty && link.linkedMacs.isSuperset(of: active)
   }
 
+  /// iCloud is refreshed less often, and its pushes wait, only while every Mac is linked and nothing failed: a shown failure
+  /// is checked again within the minute, as without the link.
+  var refreshesLessOften: Bool {
+    allMacsLinked && message == nil
+  }
+
   func discoverPairingMacs(store: AppStore) async {
     guard isEnabled, !store.isPreview, !isDiscoveringMacs, !isPairing else { return }
     isDiscoveringMacs = true
