@@ -50,8 +50,11 @@ public class SqliteCompanionSources
         checkState(entities.createNativeQuery("UPDATE companion_source_state SET revision = revision + 1 WHERE id = 'source' AND revision < 9007199254740991")
                 .executeUpdate() == 1, "Source deletion sequence is exhausted");
         CompanionSourceRevision source = current();
-        deletions.saveAndFlush(new CompanionSourceDeletionEntity(new CompanionSourceDeletion(UUID.randomUUID(), source, kind, sourceId, workspaceId,
-                Instant.now().toEpochMilli(), 0, 0)));
+        long now = Instant.now().toEpochMilli();
+        deletions.saveAndFlush(new CompanionSourceDeletionEntity(new CompanionSourceDeletion(UUID.randomUUID(), source, kind, sourceId, workspaceId, now, 0, 0)));
+        // Here too, not only while a phone publishes: a Mac without one would otherwise keep every marker, then send them all to
+        // the first phone it pairs before that phone can read anything.
+        deletions.prune(now - CompanionSourceDeletion.RETENTION_MILLIS, now);
     }
 
     void initialize()

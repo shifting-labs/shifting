@@ -47,7 +47,7 @@ public class CompanionSourceService
         return pairing.publishing(state -> {
             String mac = state.macId().orElseThrow();
             String scope = state.accountScope().orElseThrow();
-            sources.pruneConfirmed(clock.millis());
+            sources.prune(clock.millis());
             var pending = sources.awaitingPublication(scope, clock.millis(), 32).stream().map(value -> Marker.from(mac, scope, value)).collect(toImmutableList());
             var checkpoint = sources.checkpoint(scope).map(value -> new Checkpoint(1, mac, scope, value.source(), value.recent().stream()
                     .map(marker -> new Reference(marker.id(), marker.source().revision())).collect(toImmutableList())));

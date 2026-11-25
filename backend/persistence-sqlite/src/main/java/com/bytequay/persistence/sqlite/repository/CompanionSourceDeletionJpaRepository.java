@@ -38,8 +38,8 @@ public interface CompanionSourceDeletionJpaRepository
     int acknowledge(String id, long revision, String scope, long issuedAt, long expiresAt, long now);
 
     @Modifying
-    @Query("DELETE FROM CompanionSourceDeletionEntity WHERE confirmedAt > 0 AND confirmedAt <= :before AND expiresAt <= :now")
-    int pruneConfirmed(long before, long now);
+    @Query("DELETE FROM CompanionSourceDeletionEntity WHERE expiresAt <= :now AND (confirmedAt = 0 AND deletedAt <= :before OR confirmedAt > 0 AND confirmedAt <= :before)")
+    int prune(long before, long now);
 
     boolean existsByKindAndSourceIdAndDeletedAtGreaterThanEqual(String kind, String sourceId, long createdAt);
 }

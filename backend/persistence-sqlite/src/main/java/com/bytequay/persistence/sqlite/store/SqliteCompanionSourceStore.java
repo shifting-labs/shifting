@@ -91,10 +91,10 @@ public class SqliteCompanionSourceStore
 
     @Override
     @Transactional
-    public void pruneConfirmed(long now)
+    public void prune(long now)
     {
         checkArgument(now >= 0, "Invalid cleanup time");
-        deletions.pruneConfirmed(now - CompanionSourceDeletion.RETENTION_MILLIS, now);
+        deletions.prune(now - CompanionSourceDeletion.RETENTION_MILLIS, now);
     }
 
     @Override

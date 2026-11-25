@@ -35,7 +35,8 @@ public interface CompanionSourceStore
     /** Absent until every retained deletion is confirmed for this account. */
     Optional<Checkpoint> checkpoint(String accountScope);
 
-    void pruneConfirmed(long now);
+    /** Drops markers a retention past their deletion or confirmation once no cloud lease holds them; a phone missing one rebuilds. */
+    void prune(long now);
 
     boolean deletedAfter(CompanionSourceDeletion.Kind kind, String sourceId, long createdAt);
 

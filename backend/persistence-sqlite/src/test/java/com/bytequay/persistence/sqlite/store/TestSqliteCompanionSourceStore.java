@@ -21,6 +21,7 @@ import com.bytequay.core.domain.AssistantConversation;
 import com.bytequay.core.domain.CompanionSourceDeletion;
 import com.bytequay.core.store.CompanionSourceStore.Publication;
 import com.google.common.collect.ImmutableList;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.transaction.TestTransaction;
@@ -50,6 +51,8 @@ class TestSqliteCompanionSourceStore
     private SqliteAgentTaskStore tasks;
     @Autowired
     private SqliteAssistantStore conversations;
+    @Autowired
+    private EntityManager entities;
 
     @Test
     void actualTaskDeletionPreservesOnlyIdentityAndDoesNotRepeat()
@@ -110,23 +113,36 @@ class TestSqliteCompanionSourceStore
         conversations.deleteBefore(now.plusSeconds(1), LocalDate.MIN);
         var markers = store.awaitingPublication(ACCOUNT, now.toEpochMilli() + 1000, 32);
         store.acknowledge(ACCOUNT, markers.stream().map(TestSqliteCompanionSourceStore::publication).collect(toImmutableList()), now.toEpochMilli() + 1001);
-        store.pruneConfirmed(now.toEpochMilli() + 1002 + RETENTION_MILLIS);
+        store.prune(now.toEpochMilli() + 1002 + RETENTION_MILLIS);
         TestTransaction.flagForCommit();
         TestTransaction.end();
         TestTransaction.start();
     }
 
     @Test
-    void lostAcknowledgementKeepsExactLeaseAndNeverPrunesUnpublished()
+    void lostAcknowledgementKeepsExactLeaseUntilTheMarkerIsARetentionOld()
     {
         record();
         long now = Instant.now().toEpochMilli();
         var first = store.awaitingPublication(ACCOUNT, now, 32);
         assertThat(store.awaitingPublication(ACCOUNT, now + 1000, 32)).isEqualTo(first);
         assertThat(store.checkpoint(ACCOUNT)).isEmpty();
-        store.pruneConfirmed(now + RETENTION_MILLIS * 2);
-        assertThat(store.awaitingPublication(ACCOUNT, now + RETENTION_MILLIS * 2, 32)).hasSize(1);
+        store.prune(now + RETENTION_MILLIS / 2);
+        assertThat(store.awaitingPublication(ACCOUNT, now + RETENTION_MILLIS / 2, 32)).hasSize(1);
         assertThat(store.acknowledge(ACCOUNT, first.stream().map(TestSqliteCompanionSourceStore::publication).collect(toImmutableList()), now + RETENTION_MILLIS * 2)).isZero();
+        store.prune(now + RETENTION_MILLIS * 2);
+        assertThat(store.awaitingPublication(ACCOUNT, now + RETENTION_MILLIS * 2, 32)).isEmpty();
+        assertThat(store.checkpoint(ACCOUNT)).isPresent();
+    }
+
+    @Test
+    void aMacWithoutAPhoneKeepsOnlyAMonthOfMarkers()
+    {
+        record();
+        record();
+        entities.createQuery("UPDATE CompanionSourceDeletionEntity SET deletedAt = deletedAt - :age").setParameter("age", RETENTION_MILLIS + 1000).executeUpdate();
+        record();
+        assertThat(store.awaitingPublication(ACCOUNT, Instant.now().toEpochMilli(), 32)).hasSize(1);
     }
 
     @Test
@@ -140,9 +156,9 @@ class TestSqliteCompanionSourceStore
                 .isZero();
         assertThat(store.acknowledge(ACCOUNT, ImmutableList.of(publication(marker)), now + 10)).isEqualTo(1);
         assertThat(store.checkpoint(ACCOUNT).orElseThrow().recent()).containsExactly(marker);
-        store.pruneConfirmed(now + RETENTION_MILLIS);
+        store.prune(now + RETENTION_MILLIS);
         assertThat(store.checkpoint(ACCOUNT).orElseThrow().recent()).containsExactly(marker);
-        store.pruneConfirmed(now + RETENTION_MILLIS + 10);
+        store.prune(now + RETENTION_MILLIS + 10);
         assertThat(store.checkpoint(ACCOUNT).orElseThrow().recent()).isEmpty();
         assertThat(store.current()).isEqualTo(marker.source());
     }
