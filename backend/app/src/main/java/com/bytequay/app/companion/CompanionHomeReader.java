@@ -141,6 +141,8 @@ import static java.util.stream.Collectors.joining;
 public class CompanionHomeReader
 {
     static final String HIDDEN = "companion.home.hidden:";
+    /** The option that asks the Assistant about a card in the phone user's words. */
+    static final String ASK = "ask";
     // A card's source is retained for at most a week, so a Dismiss need not outlive it.
     private static final Duration HIDDEN_KEPT = Duration.ofDays(8);
     private static final int CARDS = 24;
@@ -435,12 +437,12 @@ public class CompanionHomeReader
         Optional<String> onScreen = key.startsWith("pick:") ? Optional.of(key.substring("pick:".length()))
                 : subject.kind().equals("pullRequest") ? Optional.of("pr:" + subject.ref().toLowerCase(Locale.ROOT)) : card.taskId().map(task -> "task:" + task);
         List<String> visible = key.startsWith("pick:") || key.startsWith("needs:") ? ImmutableList.of() : ImmutableList.of(key);
-        return new Option("ask", "Ask", "Asked", Optional.empty(), false, Optional.of(new Ask(key, visible, onScreen)));
+        return new Option(ASK, "Ask", "Asked", Optional.empty(), false, Optional.of(new Ask(key, visible, onScreen)));
     }
 
     private static Option ask(Pick pick)
     {
-        return new Option("ask", "Ask", "Asked", Optional.empty(), false,
+        return new Option(ASK, "Ask", "Asked", Optional.empty(), false,
                 Optional.of(new Ask(pick.id(), ImmutableList.of(), Optional.of(pick.id().substring("pick:".length())))));
     }
 

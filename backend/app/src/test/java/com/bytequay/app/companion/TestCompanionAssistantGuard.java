@@ -16,6 +16,7 @@ package com.bytequay.app.companion;
 import com.bytequay.app.assistant.AssistantActionGuard;
 import com.bytequay.app.companion.CompanionRequestContract.AssistantContext;
 import com.bytequay.app.companion.CompanionRequestContract.AssistantMessage;
+import com.bytequay.app.companion.CompanionRequestContract.HomeAction;
 import com.bytequay.app.companion.CompanionRequestContract.PullRequestTarget;
 import com.bytequay.app.companion.CompanionRequestContract.Request;
 import com.bytequay.core.domain.AssistantReceipt.Operation;
@@ -93,6 +94,23 @@ class TestCompanionAssistantGuard
     }
 
     @Test
+    void cardAskAuthorizesAssistantActionsButNoPhoneWrite()
+            throws Exception
+    {
+        CompanionRequestsFixture test = fixture(new HomeAction("pick:pr:owner/repo#41", CompanionHomeReader.ASK, Optional.of("Fix it"), ImmutableList.of()));
+        CompanionAssistantGuard guard = new CompanionAssistantGuard(test.ledger, test.pairing, test.clock);
+        guard.before(MESSAGE_PREFIX + ID, "start", Operation.START_TASK, "pr:owner/repo#41");
+        guard.before(MESSAGE_PREFIX + ID, "merge", Operation.MERGE, "pr:owner/repo#41");
+        // A card carries no head the phone saw, so the phone's own writes stay with its pull request page.
+        assertThatThrownBy(() -> guard.pullRequest(MESSAGE_PREFIX + ID, Operation.MERGE, "workspace", 7, 41, HEAD)).isInstanceOf(AssistantActionGuard.Refused.class);
+
+        CompanionRequestsFixture tomorrow = fixture(new HomeAction("pick:pr:owner/repo#41", "tomorrow", Optional.empty(), ImmutableList.of()));
+        CompanionAssistantGuard other = new CompanionAssistantGuard(tomorrow.ledger, tomorrow.pairing, tomorrow.clock);
+        assertThatThrownBy(() -> other.before(MESSAGE_PREFIX + ID, "start", Operation.START_TASK, "pr:owner/repo#41"))
+                .isInstanceOf(IllegalStateException.class).hasMessage("This request does not authorize an Assistant action");
+    }
+
+    @Test
     void mobileRetryRequiresANewIntentEvenWhenOriginWasRemoved()
             throws Exception
     {
@@ -107,11 +125,15 @@ class TestCompanionAssistantGuard
     private static CompanionRequestsFixture fixture()
             throws Exception
     {
+        return fixture(new AssistantMessage("sample-conversation", "merge #4", new AssistantContext(ImmutableList.of("pr:example/project#4"), Optional.empty(),
+                ImmutableList.of(new PullRequestTarget("workspace", "7", 4, HEAD)))));
+    }
+
+    private static CompanionRequestsFixture fixture(CompanionRequestContract.Operation operation)
+            throws Exception
+    {
         CompanionRequestsFixture test = new CompanionRequestsFixture();
-        Request request = new Request(1, ID, PHONE, MAC, ACCOUNT, NOW, NOW + 86_400_000,
-                new AssistantMessage("sample-conversation", "merge #4", new AssistantContext(ImmutableList.of("pr:example/project#4"), Optional.empty(),
-                        ImmutableList.of(new PullRequestTarget("workspace", "7", 4, HEAD)))));
-        test.service.accept(CompanionRequestsFixture.signed(request));
+        test.service.accept(CompanionRequestsFixture.signed(new Request(1, ID, PHONE, MAC, ACCOUNT, NOW, NOW + 86_400_000, operation)));
         return test;
     }
 }

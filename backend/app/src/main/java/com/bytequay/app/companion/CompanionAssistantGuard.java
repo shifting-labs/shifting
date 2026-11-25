@@ -15,6 +15,7 @@ package com.bytequay.app.companion;
 
 import com.bytequay.app.assistant.AssistantActionGuard;
 import com.bytequay.app.companion.CompanionRequestContract.AssistantMessage;
+import com.bytequay.app.companion.CompanionRequestContract.HomeAction;
 import com.bytequay.app.companion.CompanionRequestContract.Request;
 import com.bytequay.core.domain.AssistantReceipt.Operation;
 import com.bytequay.core.domain.CompanionRequest;
@@ -61,7 +62,9 @@ public class CompanionAssistantGuard
         }
         CompanionRequest source = origin.orElseThrow();
         Request request = current(source);
-        checkState(request.operation() instanceof AssistantMessage, "This request does not authorize an Assistant action");
+        // A question asked inside a Home card goes to the Assistant as the user's message, as one sent from its chat does.
+        checkState(request.operation() instanceof AssistantMessage || request.operation() instanceof HomeAction home && home.option().equals(CompanionHomeReader.ASK),
+                "This request does not authorize an Assistant action");
         checkState(!OTHER_HOST_WRITES.contains(operation), "Open this action on the Mac; this phone action is not available yet");
         if (PHONE_WRITES.contains(operation) || operation == Operation.ANSWER_APPROVAL || operation == Operation.ANSWER_QUESTION) {
             requirePhone(clock.millis() < Math.min(request.expiresAt(), request.createdAt() + SHORT_LIFETIME), "The phone action expired; send a new message");
