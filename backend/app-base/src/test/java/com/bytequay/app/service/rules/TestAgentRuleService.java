@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 
 import static com.bytequay.app.service.rules.TestRuleText.NETWORK_PERMISSION;
@@ -97,7 +98,44 @@ class TestAgentRuleService
         assertThat(saved.paused()).isFalse();
         assertThat(saved.recordSince()).isEqualTo(SAVED);
         assertThat(saved.rule().name()).isEqualTo("Review PRs that touch storage");
-        assertThat(service(EDITED).list()).containsExactly(saved);
+        assertThat(service(EDITED).list()).first().isEqualTo(saved);
+    }
+
+    @Test
+    void builtInRulesStartObservingAtTheFirstReadAndCanBePausedButNotEditedOrRemoved()
+    {
+        List<AgentRuleView> shipped = service(SAVED).list();
+        assertThat(shipped).extracting(view -> view.rule().name()).containsExactly("Prepare reviews", "Start on assigned issues", "Merge when ready");
+        assertThat(shipped).allSatisfy(view -> {
+            assertThat(view.builtIn()).isTrue();
+            assertThat(view.mode()).isEqualTo(AgentRule.Mode.OBSERVE);
+            assertThat(view.paused()).isFalse();
+            assertThat(view.recordSince()).isEqualTo(SAVED);
+        });
+
+        AgentRuleService later = service(EDITED);
+        assertThat(later.list()).isEqualTo(shipped);
+        assertThat(later.pause(BuiltInRules.MERGE_WHEN_READY, true)).filteredOn(view -> view.id().equals(BuiltInRules.MERGE_WHEN_READY)).singleElement()
+                .satisfies(view -> assertThat(view.paused()).isTrue()).extracting(AgentRuleView::recordSince).isEqualTo(SAVED);
+        assertThatThrownBy(() -> later.update(BuiltInRules.PREPARE_REVIEWS, STORAGE_REVIEW)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("text is fixed");
+        assertThatThrownBy(() -> later.remove(BuiltInRules.PREPARE_REVIEWS)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("not removed");
+        assertThat(later.add(STORAGE_REVIEW)).extracting(AgentRuleView::builtIn).containsExactly(false, true, true, true);
+    }
+
+    @Test
+    void aNewShippedTextReplacesTheSavedOneAsAnEditWould()
+            throws Exception
+    {
+        String older = BuiltInRules.current(ImmutableList.of(), SAVED).getLast().text().replace("Merge your pull request", "Merge it");
+        store.put("agent.rules", mapper.writeValueAsString(ImmutableList.of(
+                new AgentRule(BuiltInRules.MERGE_WHEN_READY, older, AgentRule.Mode.AUTO, false, SAVED, Optional.empty(), 4))));
+
+        AgentRuleView merge = service(EDITED).list().stream().filter(view -> view.id().equals(BuiltInRules.MERGE_WHEN_READY)).findFirst().orElseThrow();
+        assertThat(merge.text()).doesNotContain("Merge it");
+        // Like the user's own edit, new words keep the record and withdraw an activation, which the user then grants again.
+        assertThat(merge.mode()).isEqualTo(AgentRule.Mode.OBSERVE);
+        assertThat(merge.version()).isEqualTo(5);
+        assertThat(merge.recordSince()).isEqualTo(SAVED);
     }
 
     @Test
@@ -130,8 +168,8 @@ class TestAgentRuleService
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("not merge");
         assertThatThrownBy(() -> rules.update(id, "not a rule")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> rules.pause("missing", true)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Unknown rule");
-        assertThat(rules.remove(id)).isEmpty();
-        assertThat(rules.list()).isEmpty();
+        assertThat(rules.remove(id)).allMatch(AgentRuleView::builtIn);
+        assertThat(rules.list()).noneMatch(rule -> rule.id().equals(id));
     }
 
     @Test
@@ -249,6 +287,8 @@ class TestAgentRuleService
     void savingARuleChangesTheRevision()
     {
         AgentRuleService rules = service(SAVED);
+        // The first read saves the built-in rules.
+        rules.list();
         long before = rules.revision();
         String id = rules.add(STORAGE_REVIEW).getFirst().id();
         rules.pause(id, true);

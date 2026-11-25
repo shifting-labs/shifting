@@ -142,7 +142,7 @@ class TestAssistantRules
         assertThat(call(tool, offer(rule("Rebase my branches", "pull-request-behind", "rebase", "updated-branch", ""), "You rebased 5")))
                 .isEqualTo(reply("refused", "Offer at most 3 rules in one reply"));
         assertThat(shown).hasSize(3);
-        assertThat(rules.list()).hasSize(1);
+        assertThat(rules.list()).filteredOn(rule -> !rule.builtIn()).hasSize(1);
     }
 
     @Test
@@ -195,12 +195,20 @@ class TestAssistantRules
         assertThat(history.merged()).containsExactly(new AssistantRules.Merged("acme/warehouse#5", "Change 5", ImmutableList.of("backport-1.2"), days(4),
                 ImmutableList.of("acme/warehouse release-1.2")));
         assertThat(history.rules()).containsExactly(new AssistantRules.Saved("Review pull requests that touch storage", "review-requested", "review",
-                ImmutableList.of("acme/warehouse"), ImmutableList.of("src/storage/**"), ImmutableList.of(), ImmutableList.of(), "observe", false));
+                ImmutableList.of("acme/warehouse"), ImmutableList.of("src/storage/**"), ImmutableList.of(), ImmutableList.of(), "observe", false),
+                builtIn("Prepare reviews", "review-requested", "review"), builtIn("Start on assigned issues", "issue-assigned", "task"),
+                builtIn("Merge when ready", "pull-request-ready", "merge"));
 
         JsonNode read = mapper.readTree(assistantRules.tool(message(), shown::add).call("{\"op\":\"history\"}"));
         assertThat(read.path("reviews").get(0).path("folders").get(0).asText()).isEqualTo("src/storage/");
         assertThat(read.path("tasks").get(0).path("words").asText()).isEqualTo("@fix the importer crash");
         assertThat(shown).isEmpty();
+    }
+
+    /** A rule ByteQuay ships, which the history lists beside the user's own so no offer repeats it. */
+    private static AssistantRules.Saved builtIn(String name, String event, String action)
+    {
+        return new AssistantRules.Saved(name, event, action, ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), "observe", false);
     }
 
     private static String rule(String name, String when, String does, String agrees, String extra)

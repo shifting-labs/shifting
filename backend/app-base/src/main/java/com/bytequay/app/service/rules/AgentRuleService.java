@@ -38,7 +38,7 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
-/** The user's rules, kept like skills as one app setting, and their records. */
+/** The user's rules and the built-in ones, kept like skills as one app setting, and their records. */
 @Service
 public class AgentRuleService
 {
@@ -198,21 +198,27 @@ public class AgentRuleService
     {
         RuleText.parse(text);
         List<AgentRule> current = saved();
-        checkArgument(current.size() < MAXIMUM_RULES, "At most %s rules can be saved", MAXIMUM_RULES);
+        checkArgument(current.stream().filter(rule -> !BuiltInRules.is(rule.id())).count() < MAXIMUM_RULES, "At most %s rules can be saved", MAXIMUM_RULES);
         return save(ImmutableList.<AgentRule>builder()
                 .addAll(current)
                 .add(new AgentRule(UUID.randomUUID().toString(), text, AgentRule.Mode.OBSERVE, false, clock.instant(), Optional.empty(), 0))
                 .build());
     }
 
-    /** A changed header starts a new observation record; editing an active rule always withdraws its authorization. */
     public synchronized List<AgentRuleView> update(String id, String text)
     {
-        RuleDefinition changed = RuleText.parse(text);
-        return replace(id, rule -> RuleText.parse(rule.text()).sameTrigger(changed)
-                ? new AgentRule(id, text, rule.mode() == AgentRule.Mode.AUTO ? AgentRule.Mode.OBSERVE : rule.mode(),
+        checkArgument(!BuiltInRules.is(id), "A built-in rule's text is fixed; write your own rule to change it");
+        RuleText.parse(text);
+        return replace(id, rule -> edited(rule, text, clock.instant()));
+    }
+
+    /** A changed header starts a new observation record; editing an active rule always withdraws its authorization. */
+    static AgentRule edited(AgentRule rule, String text, Instant now)
+    {
+        return RuleText.parse(rule.text()).sameTrigger(RuleText.parse(text))
+                ? new AgentRule(rule.id(), text, rule.mode() == AgentRule.Mode.AUTO ? AgentRule.Mode.OBSERVE : rule.mode(),
                         rule.paused(), rule.recordSince(), rule.keptObserving(), rule.version() + 1)
-                : new AgentRule(id, text, AgentRule.Mode.OBSERVE, rule.paused(), clock.instant(), Optional.empty(), rule.version() + 1));
+                : new AgentRule(rule.id(), text, AgentRule.Mode.OBSERVE, rule.paused(), now, Optional.empty(), rule.version() + 1);
     }
 
     public synchronized List<AgentRuleView> pause(String id, boolean paused)
@@ -222,6 +228,7 @@ public class AgentRuleService
 
     public synchronized List<AgentRuleView> remove(String id)
     {
+        checkArgument(!BuiltInRules.is(id), "A built-in rule can be paused, not removed");
         return save(saved().stream().filter(rule -> !rule.id().equals(id)).collect(toImmutableList()));
     }
 
@@ -250,10 +257,21 @@ public class AgentRuleService
 
     private List<AgentRule> saved()
     {
-        return store.get(SETTINGS_KEY).map(this::decode).orElse(ImmutableList.of());
+        List<AgentRule> stored = store.get(SETTINGS_KEY).map(this::decode).orElse(ImmutableList.of());
+        List<AgentRule> current = BuiltInRules.current(stored, clock.instant());
+        if (!current.equals(stored)) {
+            write(current);
+        }
+        return current;
     }
 
     private List<AgentRuleView> save(List<AgentRule> rules)
+    {
+        write(rules);
+        return views(rules);
+    }
+
+    private void write(List<AgentRule> rules)
     {
         try {
             store.put(SETTINGS_KEY, mapper.writeValueAsString(rules));
@@ -262,12 +280,12 @@ public class AgentRuleService
         catch (JsonProcessingException failure) {
             throw new IllegalStateException("Rules could not be encoded", failure);
         }
-        return views(rules);
     }
 
+    /** The user's own rules as they saved them, then the built-in ones. */
     private List<AgentRuleView> views(List<AgentRule> rules)
     {
-        return rules.stream().map(rule -> AgentRuleView.of(rule, record(rule))).collect(toImmutableList());
+        return rules.stream().sorted(Comparator.comparing(rule -> BuiltInRules.is(rule.id()))).map(rule -> AgentRuleView.of(rule, record(rule))).collect(toImmutableList());
     }
 
     private List<RuleRun> record(AgentRule rule)

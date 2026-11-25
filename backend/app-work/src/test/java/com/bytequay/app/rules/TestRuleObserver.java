@@ -107,6 +107,8 @@ class TestRuleObserver
         when(credentials.cachedLogin()).thenReturn(Optional.of("viewer"));
         when(hosting.viewerLogin(WAREHOUSE.id())).thenReturn(Optional.of("viewer"));
         when(jira.attention()).thenReturn(ImmutableList.of());
+        // The built-in issue rule reads the stored issues on every check.
+        storedIssues();
     }
 
     @Test
