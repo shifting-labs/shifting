@@ -104,8 +104,9 @@ struct AvatarImagesTests {
     let downloaded = try #require(URL(string: "https://github.com/sample-\(UUID().uuidString).png?size=120"))
     _ = await AvatarImages.load(downloaded)
     let file = try #require(AvatarImages.file(downloaded))
-    for _ in 0 ..< 100 where FileManager.default.fileExists(atPath: stale.path) {
-      try await Task.sleep(for: .milliseconds(20))
+    // The save and its cleanup run at utility priority, which a busy test run can hold back for seconds.
+    for _ in 0 ..< 200 where FileManager.default.fileExists(atPath: stale.path) {
+      try await Task.sleep(for: .milliseconds(50))
     }
     #expect(FileManager.default.fileExists(atPath: file.path) && !FileManager.default.fileExists(atPath: stale.path))
     #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == AvatarImages.maximumFiles)
