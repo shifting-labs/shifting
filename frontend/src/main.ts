@@ -88,7 +88,7 @@ import {
 } from './repository-context/contracts';
 import {
   parseMemoryHarvestStarted, parseMemoryId, parseMemoryPage, parseMemoryPullQuery, parseMemoryPulls, parseMemorySwitches, parseMemoryText, parseMemoryTitle,
-  parseMemoryVersion, parseStartMemoryHarvestRequest,
+  parseMemoryVersion, parseOutcomeHide, parseStartMemoryHarvestRequest,
 } from './memory/contracts';
 import { parseMarkReplayRequest, parseReplay, parseReplayId, parseReplays, parseStartReplayRequest } from './memory/replays';
 import {
@@ -1699,6 +1699,8 @@ function registerIpc(): void {
     backendJson(memoryUrl(workspaceId, `/${parseMemoryId(memoryId)}/undo-delete`), { method: 'POST' }).then(parseMemoryPage));
   ipcMain.handle('memory:switches', (_event, workspaceId: string, switches: unknown) =>
     backendJson(memoryUrl(workspaceId, '/switches'), jsonInit('PUT', parseMemorySwitches(switches))).then(parseMemoryPage));
+  ipcMain.handle('memory:outcome', (_event, workspaceId: string, key: unknown, hidden: unknown) =>
+    backendJson(memoryUrl(workspaceId, '/outcomes'), jsonInit('PUT', parseOutcomeHide(key, hidden))).then(parseMemoryPage));
   ipcMain.handle('memory:harvest', (_event, workspaceId: string, request: unknown) =>
     backendJson(memoryUrl(workspaceId, '/harvest'), jsonInit('POST', parseStartMemoryHarvestRequest(request))).then(value => parseMemoryHarvestStarted(value, workspaceId)));
   ipcMain.handle('memory:pulls', (_event, workspaceId: string, query: unknown) =>

@@ -40,6 +40,12 @@ it('shows confirmed findings on the page and opens their retained local work', a
 }, deadline(30_000));
 
 
+it('lists the outcome notes reviews get and hides one on That’s wrong', async () => {
+  const results = await fixture.run<ScenarioResult[]>({
+    body: 'const results = await window.webContents.executeJavaScript("MemoryPageTests.runOutcomes()");' });
+  expect(results).toEqual([{ name: 'Outcome notes with That’s wrong and Show again' }]);
+}, deadline(30_000));
+
 it('retains edited memory text when saving fails and a newer version reloads', async () => {
   const results = await fixture.run<ScenarioResult[]>({
     body: 'const results = await window.webContents.executeJavaScript("MemoryPageTests.runDraftSave()");',

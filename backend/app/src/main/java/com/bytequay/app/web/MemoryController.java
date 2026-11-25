@@ -14,6 +14,7 @@
 package com.bytequay.app.web;
 
 import com.bytequay.app.context.ContextBuildRequest;
+import com.bytequay.app.memory.FindingOutcomes;
 import com.bytequay.app.memory.MemoryHarvestService;
 import com.bytequay.app.memory.MemoryPageReader;
 import com.bytequay.app.memory.MemoryPageReader.MemoryPage;
@@ -45,12 +46,14 @@ public class MemoryController
     private final MemoryService memories;
     private final MemoryPageReader pages;
     private final MemoryHarvestService harvests;
+    private final FindingOutcomes outcomes;
 
-    public MemoryController(MemoryService memories, MemoryPageReader pages, MemoryHarvestService harvests)
+    public MemoryController(MemoryService memories, MemoryPageReader pages, MemoryHarvestService harvests, FindingOutcomes outcomes)
     {
         this.memories = requireNonNull(memories, "memories is null");
         this.pages = requireNonNull(pages, "pages is null");
         this.harvests = requireNonNull(harvests, "harvests is null");
+        this.outcomes = requireNonNull(outcomes, "outcomes is null");
     }
 
     @GetMapping
@@ -109,6 +112,14 @@ public class MemoryController
         return pages.page(workspaceId);
     }
 
+    /** That's wrong on an outcome note, so reviews no longer get it, or Show again. */
+    @PutMapping("/outcomes")
+    public MemoryPage outcome(@PathVariable String workspaceId, @RequestBody OutcomeRequest request)
+    {
+        outcomes.hide(workspaceId, request.key(), request.hidden());
+        return pages.page(workspaceId);
+    }
+
     /**
      * Learn from my PRs, or Learn from this PR when a pull request is named: reads its maintainer threads on GitHub and starts one
      * harvest run over the new ones. GitHub is only read.
@@ -147,6 +158,14 @@ public class MemoryController
         public SwitchesRequest
         {
             checkArgument(reviews != null && development != null, "reviews and development are required");
+        }
+    }
+
+    public record OutcomeRequest(String key, Boolean hidden)
+    {
+        public OutcomeRequest
+        {
+            checkArgument(key != null && hidden != null, "key and hidden are required");
         }
     }
 

@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { AgentSetupNotice, useAgentAvailability } from '../agents/availability';
-import { BookOpen, Bot, ChevronRight, FileText, GitPullRequest, Globe, Quote, SquareTerminal, TriangleAlert, User } from 'lucide-react';
+import { BookOpen, Bot, ChevronRight, FileText, GitPullRequest, Globe, Quote, SquareTerminal, ThumbsDown, ThumbsUp, TriangleAlert, User } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ConfirmDialog } from '../ConfirmDialog';
 import RepoAvatar from '../RepoAvatar';
@@ -31,7 +31,7 @@ import { workItemRoute } from '../workitems/contracts';
 import { workspaceReviewTaskRoute } from '../workspaces/model';
 import { MemoryDrawer } from './MemoryDrawer';
 import { ReplayDrawer, ReplaysSection } from './ReplaysSection';
-import type { MemoryDto, MemoryKind, MemoryPageDto, MemoryPullDto } from './contracts';
+import type { MemoryDto, MemoryKind, MemoryPageDto, MemoryPullDto, OutcomeNoteDto } from './contracts';
 import {
   age,flagged,fromTask,
   kilobytes,
@@ -42,7 +42,7 @@ import { replayRunning, type ReplayDto } from './replays';
 
 const KINDS: MemoryKind[] = ['RULE', 'RECIPE', 'SPEC'];
 const TABS = [
-  ['memories', 'Memories'], ['learn', 'Learn from PRs'], ['needs', 'Needs you'],
+  ['memories', 'Memories'], ['outcomes', 'Outcomes'], ['learn', 'Learn from PRs'], ['needs', 'Needs you'],
   ['specs', 'Spec checks'], ['replays', 'Replays'], ['guidelines', 'Guidelines'],
 ] as const;
 type MemoryTab = typeof TABS[number][0];
@@ -212,7 +212,7 @@ export default function MemoryPage({ workspace }: { workspace: WorkspaceDto }) {
   });
   const saveSwitches = (next: { reviews: boolean; development: boolean }) =>
     change(() => window.bridge.saveMemorySwitches(workspaceId, next), () => say(next.reviews || next.development ? 'Memory switches saved' : 'Agents get no memory now'));
-  const counts: Partial<Record<MemoryTab, number>> = { memories: memories.length, needs: needs.length, specs: checks.length,
+  const counts: Partial<Record<MemoryTab, number>> = { memories: memories.length, outcomes: page.outcomes.length, needs: needs.length, specs: checks.length,
     replays: replays.length, guidelines: page.guidelines.length };
   return <div className="rcp" onKeyDown={onKeyDown}>
     <div className="rcp-content" inert={drawer !== null}>
@@ -353,6 +353,18 @@ export default function MemoryPage({ workspace }: { workspace: WorkspaceDto }) {
                 })}
           </section>}
 
+          {tab === 'outcomes' && <section className="mem-section" aria-label="Outcomes">
+            <h2 className="mem-section__title">From outcomes · {page.outcomes.length}</h2>
+            <div className="mem-muted">Reviews get these lines with their memory: how you handled one severity of agent review findings here over the last
+              90 days.</div>
+            {page.outcomes.length === 0
+              ? <div className="rcp-empty">No notes yet. Once five findings of one severity are posted, fixed or left unused, and most went one way, reviews
+                get a line about it.</div>
+              : <div className="mem-box">{page.outcomes.map(note => <OutcomeRow key={note.key} note={note} busy={busy}
+                onHide={hidden => change(() => window.bridge.hideMemoryOutcome(workspaceId, note.key, hidden),
+                  () => say(hidden ? 'Reviews no longer get this note' : 'Reviews get this note again'))} />)}</div>}
+          </section>}
+
           {tab === 'specs' && <section className="mem-section" aria-label="Spec checks">
             <h2 className="mem-section__title">Spec checks · {ordered.length}</h2>
             {ordered.length === 0
@@ -445,6 +457,21 @@ export default function MemoryPage({ workspace }: { workspace: WorkspaceDto }) {
 }
 
 /** An icon and a count; the sentence is on hover, and a zero shows nothing. */
+/** One outcome note: what reviews are told, its count with the sentence on hover, and That's wrong to stop it, or Show again. */
+function OutcomeRow({ note, busy, onHide }: { note: OutcomeNoteDto; busy: boolean; onHide: (hidden: boolean) => void }) {
+  const keep = note.kind === 'KEEP';
+  return <div className={`mem-outcome${note.hidden ? ' is-hidden' : ''}`}>
+    <span className={`mem-outcome__icon${keep ? '' : ' is-change'}`}>{keep ? <ThumbsUp size={15} aria-hidden="true" /> : <ThumbsDown size={15} aria-hidden="true" />}</span>
+    <span className="mem-outcome__main">
+      <span className="mem-outcome__title">{keep ? 'Keep doing' : 'Change'} · {note.severity} findings</span>
+      <span className="mem-muted" title={`You posted or had fixed ${note.used} of the ${note.decided} ${note.severity} findings you settled in the last 90 days; `
+        + 'the rest you resolved without either, or left open when the pull request closed.'}>
+        {note.used}/{note.decided} used{note.hidden ? ' · Reviews no longer get it' : ''}</span>
+    </span>
+    <button type="button" className="rcp-link" disabled={busy} onClick={() => onHide(!note.hidden)}>{note.hidden ? 'Show again' : 'That’s wrong'}</button>
+  </div>;
+}
+
 function Chip({ icon, count, title, warn = false }: { icon: ReactNode; count: number; title: string; warn?: boolean }) {
   if (count === 0) return null;
   return <span className={`mem-chip${warn ? ' mem-warn' : ''}`} title={`${count} ${title}`}>{icon}{count}</span>;

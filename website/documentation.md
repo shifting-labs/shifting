@@ -1135,6 +1135,12 @@ The agent reads the repository but never changes it.
 2. Check **Rules**, **Recipes**, and **Specs**, and edit or delete entries.
 3. Choose whether **Reviews**, **Development tasks**, or both use memory.
 
+**Memory → Outcomes** shows what reviews learn from the findings you used. A
+severity whose findings you mostly posted or had fixed says **Keep doing**; one
+you mostly left says **Change**. A note appears once five findings of that
+severity in the last 90 days are settled. Choose **That's wrong** to stop
+reviews getting a note, or **Show again**.
+
 **Memory → Check against spec** has an agent compare code with a spec and
 reproduce failures.
 

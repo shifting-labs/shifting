@@ -31,7 +31,11 @@ export type HarvestLastRunDto = {
 };
 /** How far Learn from my PRs has read, and the latest harvest. */
 export type MemoryHarvestDto = { cursor: { number: number; closedAt: string } | null; last: HarvestLastRunDto | null };
-export type MemoryPageDto = { memories: MemoryDto[]; switches: MemorySwitchesDto; guidelines: GuidelineFileDto[]; head: string | null; harvest: MemoryHarvestDto };
+/** What reviews are told about one severity of findings: how many of those the user decided they used, and whether the user hid it as wrong. */
+export type OutcomeNoteDto = { key: string; kind: 'KEEP' | 'CHANGE'; severity: string; used: number; decided: number; hidden: boolean };
+export type MemoryPageDto = {
+  memories: MemoryDto[]; switches: MemorySwitchesDto; guidelines: GuidelineFileDto[]; head: string | null; harvest: MemoryHarvestDto; outcomes: OutcomeNoteDto[];
+};
 /** Learn from my PRs, or Learn from this PR with the pull request and its repository. */
 export type StartMemoryHarvestRequest = { requestKey: string; expectedBuildSequence: number; pull: number | null; repo: string | null };
 /** Whether a run started, and how many pull requests and new maintainer threads it found. */
@@ -105,7 +109,19 @@ export function parseMemoryPage(value: unknown): MemoryPageDto {
     }),
     head: optionalText(item.head),
     harvest: harvest(item.harvest),
+    outcomes: list(item.outcomes, 'outcome notes', parseOutcomeNote),
   };
+}
+
+export function parseOutcomeNote(value: unknown): OutcomeNoteDto {
+  const item = object(value, 'outcome note');
+  return { key: text(item.key, 'outcome note key'), kind: oneOf(item.kind, ['KEEP', 'CHANGE'], 'outcome note kind'), severity: text(item.severity, 'outcome note severity'),
+    used: count(item.used, 'outcome note used'), decided: count(item.decided, 'outcome note decided'), hidden: flag(item.hidden, 'outcome note hidden') };
+}
+
+/** That's wrong, or Show again, on an outcome note. */
+export function parseOutcomeHide(key: unknown, hidden: unknown): { key: string; hidden: boolean } {
+  return { key: text(key, 'outcome note key'), hidden: flag(hidden, 'outcome note hidden') };
 }
 
 function harvest(value: unknown): MemoryHarvestDto {

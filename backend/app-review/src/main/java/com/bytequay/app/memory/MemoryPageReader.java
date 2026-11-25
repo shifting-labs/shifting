@@ -36,8 +36,8 @@ import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
 /**
- * What the Memory page shows: the memories with the scope paths gone from the monitored branch head, the switches, and the guideline
- * files every turn reads. Local reads only; a read that fails leaves its part empty.
+ * What the Memory page shows: the memories with the scope paths gone from the monitored branch head, the switches, the guideline files
+ * every turn reads, and the outcome notes reviews get. Local reads only; a read that fails leaves its part empty.
  */
 @Component
 public class MemoryPageReader
@@ -52,9 +52,10 @@ public class MemoryPageReader
     private final GitCommandRunner git;
     private final RepositoryGuidelineReader guidelines;
     private final MemoryHarvestService harvests;
+    private final FindingOutcomes outcomes;
 
     public MemoryPageReader(MemoryService memories, ContextBuildService builds, WorkspaceRepositoryService workspaces, GitCommandRunner git,
-            RepositoryGuidelineReader guidelines, MemoryHarvestService harvests)
+            RepositoryGuidelineReader guidelines, MemoryHarvestService harvests, FindingOutcomes outcomes)
     {
         this.memories = requireNonNull(memories, "memories is null");
         this.builds = requireNonNull(builds, "builds is null");
@@ -62,6 +63,7 @@ public class MemoryPageReader
         this.git = requireNonNull(git, "git is null");
         this.guidelines = requireNonNull(guidelines, "guidelines is null");
         this.harvests = requireNonNull(harvests, "harvests is null");
+        this.outcomes = requireNonNull(outcomes, "outcomes is null");
     }
 
     public MemoryPage page(String workspaceId)
@@ -86,7 +88,18 @@ public class MemoryPageReader
         Set<String> gone = missing;
         MemoryHarvestService.HarvestState harvest = harvests.state(workspaceId);
         return new MemoryPage(list.stream().map(memory -> new Entry(memory, memory.scope().stream().filter(gone::contains).collect(toImmutableList())))
-                .collect(toImmutableList()), memories.switches(workspaceId), files, head, new HarvestView(harvest.cursor(), harvest.last()));
+                .collect(toImmutableList()), memories.switches(workspaceId), files, head, new HarvestView(harvest.cursor(), harvest.last()), notes(workspaceId));
+    }
+
+    private List<FindingOutcomes.Note> notes(String workspaceId)
+    {
+        try {
+            return outcomes.notes(workspaceId);
+        }
+        catch (RuntimeException failure) {
+            log.warn("The Memory page of workspace {} shows no outcome notes", workspaceId, failure);
+            return ImmutableList.of();
+        }
     }
 
     /** Scope paths without a file or directory at the head; a glob is never reported, since it may match files added later. */
@@ -111,8 +124,9 @@ public class MemoryPageReader
                 .collect(ImmutableSet.toImmutableSet());
     }
 
-    /** The page's memories in their stored order, newest first. */
-    public record MemoryPage(List<Entry> memories, MemorySwitches switches, List<GuidelineView> guidelines, Optional<String> head, HarvestView harvest)
+    /** The page's memories in their stored order, newest first, and the outcome notes, most severe first. */
+    public record MemoryPage(List<Entry> memories, MemorySwitches switches, List<GuidelineView> guidelines, Optional<String> head, HarvestView harvest,
+            List<FindingOutcomes.Note> outcomes)
     {
         public MemoryPage
         {
@@ -121,6 +135,7 @@ public class MemoryPageReader
             guidelines = ImmutableList.copyOf(guidelines);
             requireNonNull(head, "head is null");
             requireNonNull(harvest, "harvest is null");
+            outcomes = ImmutableList.copyOf(outcomes);
         }
     }
 

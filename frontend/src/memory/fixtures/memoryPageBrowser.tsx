@@ -34,6 +34,8 @@ const page: MemoryPageDto = {
     reports: [], missingScope: [], createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
   })),
   switches: { reviews: true, development: true }, guidelines: [], head: '1404575', harvest: { cursor: null, last: null },
+  outcomes: [{ key: 'findings:medium:KEEP', kind: 'KEEP', severity: 'medium', used: 6, decided: 6, hidden: false },
+    { key: 'findings:low:CHANGE', kind: 'CHANGE', severity: 'low', used: 1, decided: 7, hidden: true }],
 };
 
 const finding: ContextSpecCandidateDto = {
@@ -200,12 +202,12 @@ export async function run() {
     assert(recipes !== undefined, 'Recipe filter exists');
     recipes.click(); await settle();
     assert(view.host.querySelectorAll('.mem-row').length === 1, 'Filter applied');
-    for (const id of ['learn', 'needs', 'specs', 'replays', 'guidelines', 'memories']) {
+    for (const id of ['outcomes', 'learn', 'needs', 'specs', 'replays', 'guidelines', 'memories']) {
       tab(id).click(); await settle(); selected(id);
       assert(scroll.scrollTop === 0, 'Switching sections resets the scroll');
     }
     assert(view.host.querySelectorAll('.mem-row').length === 1, 'Memory filters survive tab switching');
-    for (const [key, expected] of [['ArrowLeft', 'guidelines'], ['Home', 'memories'], ['ArrowRight', 'learn'], ['End', 'guidelines']]) {
+    for (const [key, expected] of [['ArrowLeft', 'guidelines'], ['Home', 'memories'], ['ArrowRight', 'outcomes'], ['End', 'guidelines']]) {
       const current = view.host.querySelector('[role="tab"][aria-selected="true"]');
       current?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
       await settle(); selected(expected);
@@ -220,6 +222,31 @@ export async function run() {
   } finally { view.close(); }
 }
 
+
+export async function runOutcomes() {
+  const view = mount();
+  const hides: string[] = [];
+  let current = page;
+  window.bridge.hideMemoryOutcome = async (_workspace, key, hidden) => {
+    hides.push(`${key}:${hidden}`);
+    current = { ...current, outcomes: current.outcomes.map(note => note.key === key ? { ...note, hidden } : note) };
+    return current;
+  };
+  try {
+    await settle();
+    element<HTMLButtonElement>('#mem-tab-outcomes', view.host).click(); await settle();
+    const rows = () => [...view.host.querySelectorAll<HTMLElement>('.mem-outcome')];
+    assert(rows().length === 2, 'Both notes show');
+    assert(element<HTMLButtonElement>('#mem-tab-outcomes', view.host).textContent?.includes('2') === true, 'The tab counts the notes');
+    assert(rows()[0].textContent?.includes('Keep doing · medium findings') === true && rows()[0].textContent.includes('6/6 used'), 'A note names its severity and count');
+    assert(rows()[1].classList.contains('is-hidden') && rows()[1].textContent?.includes('Reviews no longer get it') === true, 'A hidden note says so');
+    button('That’s wrong', rows()[0]).click(); await settle();
+    assert(hides.join() === 'findings:medium:KEEP:true' && rows()[0].classList.contains('is-hidden'), 'That’s wrong hides the note from reviews');
+    button('Show again', rows()[1]).click(); await settle();
+    assert(hides.join() === 'findings:medium:KEEP:true,findings:low:CHANGE:false' && !rows()[1].classList.contains('is-hidden'), 'Show again brings one back');
+    return [{ name: 'Outcome notes with That’s wrong and Show again' }];
+  } finally { view.close(); }
+}
 
 export async function runDraftSave() {
   const view = mount();

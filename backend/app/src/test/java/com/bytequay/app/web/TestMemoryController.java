@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.web;
 
+import com.bytequay.app.memory.FindingOutcomes;
 import com.bytequay.app.memory.MemoryHarvestService;
 import com.bytequay.app.memory.MemoryPageReader;
 import com.bytequay.app.memory.MemoryService;
@@ -50,12 +51,14 @@ class TestMemoryController
     private static final MemoryPageReader.MemoryPage PAGE = new MemoryPageReader.MemoryPage(
             ImmutableList.of(new MemoryPageReader.Entry(MEMORY, ImmutableList.of("plugin/"))), new MemorySwitches(true, false),
             ImmutableList.of(new MemoryPageReader.GuidelineView("CONTRIBUTING.md", 5120, false, "https://github.com/owner/repository/blob/abc/CONTRIBUTING.md")),
-            Optional.of("abc"), new MemoryPageReader.HarvestView(Optional.of(new MemoryHarvestService.Cursor(31201, NOW)), Optional.empty()));
+            Optional.of("abc"), new MemoryPageReader.HarvestView(Optional.of(new MemoryHarvestService.Cursor(31201, NOW)), Optional.empty()),
+            ImmutableList.of(new FindingOutcomes.Note("findings:medium:KEEP", FindingOutcomes.Kind.KEEP, "medium", 6, 6, false)));
 
     private final MemoryService memories = mock(MemoryService.class);
     private final MemoryPageReader pages = mock(MemoryPageReader.class);
     private final MemoryHarvestService harvests = mock(MemoryHarvestService.class);
-    private final MockMvc mvc = standaloneSetup(new MemoryController(memories, pages, harvests)).build();
+    private final FindingOutcomes outcomes = mock(FindingOutcomes.class);
+    private final MockMvc mvc = standaloneSetup(new MemoryController(memories, pages, harvests, outcomes)).build();
 
     @Test
     void readsThePageWithItsMemoriesSwitchesAndGuidelines()
@@ -73,7 +76,12 @@ class TestMemoryController
                 .andExpect(jsonPath("$.memories[0].missingScope[0]").value("plugin/"))
                 .andExpect(jsonPath("$.switches.development").value(false))
                 .andExpect(jsonPath("$.guidelines[0].url").value("https://github.com/owner/repository/blob/abc/CONTRIBUTING.md"))
-                .andExpect(jsonPath("$.head").value("abc"));
+                .andExpect(jsonPath("$.head").value("abc"))
+                .andExpect(jsonPath("$.outcomes[0].key").value("findings:medium:KEEP"))
+                .andExpect(jsonPath("$.outcomes[0].kind").value("KEEP"))
+                .andExpect(jsonPath("$.outcomes[0].used").value(6))
+                .andExpect(jsonPath("$.outcomes[0].decided").value(6))
+                .andExpect(jsonPath("$.outcomes[0].hidden").value(false));
     }
 
     @Test
@@ -106,6 +114,10 @@ class TestMemoryController
         mvc.perform(put("/api/workspaces/workspace/memory/switches").contentType(MediaType.APPLICATION_JSON).content("{\"reviews\":false,\"development\":true}"))
                 .andExpect(status().isOk());
         verify(memories).saveSwitches("workspace", new MemorySwitches(false, true));
+
+        mvc.perform(put("/api/workspaces/workspace/memory/outcomes").contentType(MediaType.APPLICATION_JSON).content("{\"key\":\"findings:medium:KEEP\",\"hidden\":true}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.outcomes[0].severity").value("medium"));
+        verify(outcomes).hide("workspace", "findings:medium:KEEP", true);
     }
 
     @Test

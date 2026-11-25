@@ -718,7 +718,7 @@ it('routes memory reads and the user’s changes, refusing a forged memory id be
     origin: { user: false, description: 'Learn from my PRs', taskId: 'task' }, version: 1, previous: null, delivered: 3, cited: 1, reports: [],
     createdAt: '2026-10-02T00:00:00Z', updatedAt: '2026-10-02T00:00:00Z' };
   const page: Record<string, unknown> = { memories: [{ memory, missingScope: [] }], switches: { reviews: true, development: true }, guidelines: [], head: 'a'.repeat(40),
-    harvest: { cursor: null, last: null } };
+    harvest: { cursor: null, last: null }, outcomes: [] };
   const fetch = vi.fn(async () => new Response(JSON.stringify(page)));
   vi.stubGlobal('fetch', fetch);
   const base = 'http://127.0.0.1:9527/api/workspaces/workspace%2Fone/memory';
@@ -730,6 +730,7 @@ it('routes memory reads and the user’s changes, refusing a forged memory id be
     { name: 'edit', args: ['m12', 1, 'New title', 'New text'], path: '/m12', method: 'PATCH', body: { expectedVersion: 1, title: 'New title', text: 'New text' } },
     { name: 'restore', args: ['m12', 2], path: '/m12/restore', method: 'POST', body: { expectedVersion: 2 } },
     { name: 'switches', args: [{ reviews: false, development: true }], path: '/switches', method: 'PUT', body: { reviews: false, development: true } },
+    { name: 'outcome', args: ['findings:low:CHANGE', true], path: '/outcomes', method: 'PUT', body: { key: 'findings:low:CHANGE', hidden: true } },
   ];
   for (const item of cases) {
     await desktop.handlers.get(`memory:${item.name}`)?.({}, 'workspace/one', ...item.args);
@@ -753,6 +754,7 @@ it('routes memory reads and the user’s changes, refusing a forged memory id be
   expect(() => desktop.handlers.get('memory:pulls')?.({}, 'workspace/one', 'x'.repeat(201))).toThrow('Malformed pull request search');
   expect(() => desktop.handlers.get('memory:harvest')?.({}, 'workspace/one', { ...harvest, repo: null })).toThrow('Malformed harvest request');
   expect(() => desktop.handlers.get('memory:delete')?.({}, 'workspace/one', '../m12')).toThrow('Malformed memory id');
+  expect(() => desktop.handlers.get('memory:outcome')?.({}, 'workspace/one', 'findings:low:CHANGE', 'yes')).toThrow('Malformed outcome note hidden');
   expect(() => desktop.handlers.get('memory:edit')?.({}, 'workspace/one', 'm12', 0, 'Title', 'Text')).toThrow('Malformed memory version');
   expect(() => desktop.handlers.get('memory:edit')?.({}, 'workspace/one', 'm12', 1, ' ', 'Text')).toThrow('Malformed memory title');
   expect(() => desktop.handlers.get('memory:edit')?.({}, 'workspace/one', 'm12', 1, 'Title', '  ')).toThrow('Malformed memory text');

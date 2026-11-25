@@ -860,6 +860,16 @@ edits or discards it. A kept lesson becomes a memory the user owns, scoped to
 the change's area, so agents receive it; a pick shows the newest kept memory of
 its area.
 
+Agent reviews also learn from how the user handled their findings. For each
+severity, counted on every read from the workspace's reviews of the last 90
+days, a finding is used when it was posted or fixed by a task, and left when the
+user resolved it without either or it stayed open on current code when its
+review closed; withdrawn, still pending and replayed findings do not count.
+Five settled findings that lean three to one or more make a Keep doing or
+Change note. A review's memory block carries the notes after its memories, so
+the turn's receipt lists them; replays get none. The Memory page's Outcomes tab
+shows them, and That's wrong stores the only state: the notes the user hid.
+
 A story tells a finished body of work: a change of story size once it merges,
 an Epic once the user concludes it, or finished items the user picks. Its facts
 come from stored rows only: the changes, the tasks behind them with the user's

@@ -51,8 +51,9 @@ class TestMemoryPageReader
     private final ContextBuildService builds = mock(ContextBuildService.class);
     private final WorkspaceRepositoryService workspaces = mock(WorkspaceRepositoryService.class);
     private final MemoryHarvestService harvests = mock(MemoryHarvestService.class);
+    private final FindingOutcomes outcomes = mock(FindingOutcomes.class);
     private final MemoryPageReader reader = new MemoryPageReader(memories, builds, workspaces, git,
-            new RepositoryGuidelineReader(git, mock(AgentReviewStore.class), mock(AgentTurnStore.class)), harvests);
+            new RepositoryGuidelineReader(git, mock(AgentReviewStore.class), mock(AgentTurnStore.class)), harvests, outcomes);
 
     @BeforeEach
     void harvests()
@@ -103,6 +104,17 @@ class TestMemoryPageReader
         assertThat(page.memories()).singleElement().satisfies(entry -> assertThat(entry.missingScope()).isEmpty());
         assertThat(page.guidelines()).isEmpty();
         assertThat(page.head()).isEmpty();
+    }
+
+    @Test
+    void listsTheOutcomeNotesAndShowsNoneWhenTheyCannotBeRead()
+    {
+        FindingOutcomes.Note note = new FindingOutcomes.Note("findings:low:CHANGE", FindingOutcomes.Kind.CHANGE, "low", 1, 7, true);
+        when(outcomes.notes("workspace")).thenReturn(ImmutableList.of(note));
+        assertThat(reader.page("workspace").outcomes()).containsExactly(note);
+
+        when(outcomes.notes("workspace")).thenThrow(new IllegalStateException("The review store is closed"));
+        assertThat(reader.page("workspace").outcomes()).isEmpty();
     }
 
     private void write(String path, String content)

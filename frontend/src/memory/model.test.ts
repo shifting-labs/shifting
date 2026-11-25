@@ -103,12 +103,15 @@ describe('memory contracts', () => {
     const page = parseMemoryPage({ memories: [{ memory: stored, missingScope: ['plugin/'] }], switches: { reviews: true, development: false },
       guidelines: [{ path: 'CONTRIBUTING.md', bytes: 5120, cut: false, url: 'https://github.com/owner/repository/blob/a/CONTRIBUTING.md' }], head: null,
       harvest: { cursor: { number: 31201, closedAt: '2026-10-01T00:00:00Z' }, last: { harvestId: 'h', label: 'Learn from my PRs', startedAt: '2026-10-02T00:00:00Z',
-        endedAt: null, pulls: 3, threads: 7, saved: ['m12'], seenAgain: 1, replaced: 0, outcome: 'RUNNING' } } });
+        endedAt: null, pulls: 3, threads: 7, saved: ['m12'], seenAgain: 1, replaced: 0, outcome: 'RUNNING' } },
+      outcomes: [{ key: 'findings:low:CHANGE', kind: 'CHANGE', severity: 'low', used: 1, decided: 7, hidden: false }] });
     expect(page.memories[0]).toMatchObject({ id: 'm12', title: 'Title', missingScope: ['plugin/'], previous: { title: 'Old title', text: 'Old', scope: ['plugin/'] } });
     expect(page.switches).toEqual({ reviews: true, development: false });
     expect(page.head).toBeNull();
     expect(page.harvest.cursor?.number).toBe(31201);
     expect(page.harvest.last?.saved).toEqual(['m12']);
+    expect(page.outcomes).toEqual([{ key: 'findings:low:CHANGE', kind: 'CHANGE', severity: 'low', used: 1, decided: 7, hidden: false }]);
+    expect(() => parseMemoryPage({ ...page, memories: [], outcomes: [{ ...page.outcomes[0], kind: 'MAYBE' }] })).toThrow('Malformed outcome note kind');
     expect(() => parseMemoryPage({ ...page, memories: [{ memory: { ...stored, kind: 'NOTE' }, missingScope: [] }] })).toThrow('Malformed memory kind');
     expect(() => parseMemoryPage({ ...page, memories: [{ memory: { ...stored, title: null }, missingScope: [] }] })).toThrow('Malformed memory title');
     expect(() => parseMemoryId('m0')).toThrow('Malformed memory id');

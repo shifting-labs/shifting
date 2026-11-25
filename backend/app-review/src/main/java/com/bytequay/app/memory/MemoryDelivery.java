@@ -53,9 +53,10 @@ import static java.util.Objects.requireNonNull;
  * line each, so the agent reads the ones that cover its work with the memory tool instead of receiving every rule's text.
  * A review gets the memories scoped to its changed paths, then the repository-wide ones; a development task gets the repository-wide
  * ones and, once it has changed files, the ones scoped to them. Path matches come first, longest scope first, then those with more
- * sources, newest first, up to 40 lines and 12 KiB. A flagged memory is delivered with its flag. A replay gets memory only on its
- * side of the comparison, and only what it could have known. A block the conversation still holds as the latest one is not sent
- * again. It never fails the turn.
+ * sources, newest first, up to 40 lines and 12 KiB. A flagged memory is delivered with its flag. A review also gets the outcome notes the
+ * user did not hide: which severities of findings they use in this repository. A replay gets memory only on its side of the comparison,
+ * only what it could have known, and no outcome notes. A block the conversation still holds as the latest one is not sent again. It never
+ * fails the turn.
  */
 @Component
 public class MemoryDelivery
@@ -74,14 +75,16 @@ public class MemoryDelivery
     private final AgentReviewStore reviews;
     private final GitCommandRunner git;
     private final AgentTurnStore turns;
+    private final FindingOutcomes outcomes;
 
-    public MemoryDelivery(MemoryService memories, MemoryStore store, AgentReviewStore reviews, GitCommandRunner git, AgentTurnStore turns)
+    public MemoryDelivery(MemoryService memories, MemoryStore store, AgentReviewStore reviews, GitCommandRunner git, AgentTurnStore turns, FindingOutcomes outcomes)
     {
         this.memories = requireNonNull(memories, "memories is null");
         this.store = requireNonNull(store, "store is null");
         this.reviews = requireNonNull(reviews, "reviews is null");
         this.git = requireNonNull(git, "git is null");
         this.turns = requireNonNull(turns, "turns is null");
+        this.outcomes = requireNonNull(outcomes, "outcomes is null");
     }
 
     public Reference reference(AgentTask task, AgentTurn turn)
@@ -101,12 +104,13 @@ public class MemoryDelivery
                 return Reference.NONE;
             }
             List<Memory> all = memories.list(workspaceId.orElseThrow()).stream().filter(MemoryService.visibleTo(replay)).collect(toImmutableList());
-            if (all.isEmpty()) {
+            List<FindingOutcomes.Note> notes = review && replay.isEmpty() ? outcomes.visible(workspaceId.orElseThrow()) : ImmutableList.of();
+            if (all.isEmpty() && notes.isEmpty()) {
                 return Reference.NONE;
             }
             List<String> changed = review ? run.map(value -> value.diff().stream().map(DiffFile::filename).collect(toImmutableList())).orElse(ImmutableList.of())
                     : changedPaths(task);
-            Reference selected = reference(select(all, changed));
+            Reference selected = withOutcomes(reference(select(all, changed)), notes);
             boolean repeated = !selected.memories().isEmpty() && task.sessionReference().isPresent()
                     && ReviewTurnInputResolver.stillInConversation(turns.list(task.id()), previous -> !previous.memories().isEmpty())
                             .filter(previous -> previous.memories().equals(selected.memories())).isPresent();
@@ -192,6 +196,24 @@ public class MemoryDelivery
                 + (count < ordered.size() ? "Showing " + count + " of " + ordered.size() + " matching memories. SEARCH repository_memory for your paths and "
                         + "page through the matching titles or narrow the query to find relevant memories outside this list.\n" : "")
                 + "----- BEGIN REPOSITORY MEMORY -----\n" + lines + "----- END REPOSITORY MEMORY -----");
+    }
+
+    /**
+     * The memory block with the outcome notes after it, each carried like a memory so the turn's receipt shows what the reviewer was told;
+     * an id that names no memory counts no delivery.
+     */
+    static Reference withOutcomes(Reference memory, List<FindingOutcomes.Note> notes)
+    {
+        if (notes.isEmpty()) {
+            return memory;
+        }
+        List<TurnMemory> lines = notes.stream().map(note -> new TurnMemory("outcome-" + note.severity(), note.line())).collect(toImmutableList());
+        String text = "From outcomes: how the user handled agent review findings in this repository over the last 90 days. Used means posted, or "
+                + "fixed by a task; the rest were resolved without either, or left open when the pull request closed. Raise findings the way the user "
+                + "uses them; the code at your commit and the user's requests still come first.\n"
+                + "----- BEGIN OUTCOMES -----\n" + String.join("\n", lines.stream().map(TurnMemory::line).toList()) + "\n----- END OUTCOMES -----";
+        return new Reference(memory.guidelines(), ImmutableList.<TurnMemory>builder().addAll(memory.memories()).addAll(lines).build(),
+                memory.text().isEmpty() ? text : memory.text() + "\n\n" + text);
     }
 
     /** The files the task has changed since its worktree started: commits, edits and new files. Unreadable means none. */

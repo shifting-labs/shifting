@@ -2565,6 +2565,8 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   /** Undo on a transcript's Remembered row: what the agent remembered goes, or its previous version comes back. */
   undoRememberedMemory: (workspaceId: string, memoryId: string) => Promise<MemoryPageDto>;
   saveMemorySwitches: (workspaceId: string, switches: MemorySwitchesDto) => Promise<MemoryPageDto>;
+  /** That's wrong on an outcome note, so reviews no longer get it, or Show again. */
+  hideMemoryOutcome: (workspaceId: string, key: string, hidden: boolean) => Promise<MemoryPageDto>;
   /** Learn from my PRs, or Learn from this PR: reads maintainer threads on GitHub and starts one harvest run over the new ones; GitHub is only read. */
   startMemoryHarvest: (workspaceId: string, request: StartMemoryHarvestRequest) => Promise<MemoryHarvestStartedDto>;
   /** Closed pull requests of the monitored repository with the typed number or title words, read from GitHub, to learn from one. */

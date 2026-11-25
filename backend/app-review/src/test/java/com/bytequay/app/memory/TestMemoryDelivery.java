@@ -38,6 +38,7 @@ import com.bytequay.core.memory.Memory;
 import com.bytequay.core.memory.MemoryReport;
 import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
+import com.bytequay.core.review.ReviewFinding;
 import com.bytequay.core.review.ReviewRun;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
@@ -57,6 +58,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
+import java.util.stream.IntStream;
 
 import static com.bytequay.agent.core.AgentTaskFixtures.created;
 import static com.bytequay.app.memory.MemoryFixtures.NOW;
@@ -76,7 +78,8 @@ class TestMemoryDelivery
     private final MemoryService memories = new MemoryService(store, new InMemoryAppSettingsStore(), new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC));
     private final AgentReviewStore reviews = mock(AgentReviewStore.class);
     private final AgentTurnStore turns = mock(AgentTurnStore.class);
-    private final MemoryDelivery delivery = new MemoryDelivery(memories, store, reviews, git, turns);
+    private final FindingOutcomes outcomes = new FindingOutcomes(reviews, new InMemoryAppSettingsStore(), new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC));
+    private final MemoryDelivery delivery = new MemoryDelivery(memories, store, reviews, git, turns, outcomes);
 
     @TempDir
     private Path root;
@@ -116,6 +119,43 @@ class TestMemoryDelivery
         assertThat(delivery.reference(task, turn(false))).isEqualTo(Reference.NONE);
         memories.saveSwitches("workspace", new MemorySwitches(true, false));
         assertThat(delivery.reference(task, turn(true))).isEqualTo(Reference.NONE);
+    }
+
+    @Test
+    void aReviewGetsTheOutcomeNotesTheUserDidNotHideAfterItsMemory()
+    {
+        AgentTask review = created(taskId, Optional.of("workspace"), false, "Review", new AgentLaneId("codex"), new RepositoryIdentity("owner", "repository"),
+                repository, AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
+        when(reviews.findReviewByTask(taskId.toString())).thenReturn(Optional.of(pullRequestReview("review", "workspace", "owner/repository", 1, taskId.toString(), NOW)));
+        when(reviews.listRuns("review")).thenReturn(ImmutableList.of(run("plugin/storage/src/TableWriter.java")));
+        // An earlier review whose five medium findings the user all posted.
+        when(reviews.listReviews("workspace")).thenReturn(ImmutableList.of(pullRequestReview("earlier", "workspace", "owner/repository", 2, "earlier-task", NOW)));
+        when(reviews.listFindings("earlier")).thenReturn(IntStream.rangeClosed(1, 5).mapToObj(TestMemoryDelivery::posted).collect(toImmutableList()));
+
+        // With no memory saved, the notes make the block on their own.
+        Reference alone = delivery.reference(review, turn(true));
+        assertThat(alone.memories()).containsExactly(new TurnMemory("outcome-medium", "Keep doing · medium findings: the user used 5 of 5."));
+        assertThat(alone.text()).startsWith("From outcomes: how the user handled agent review findings")
+                .endsWith("----- BEGIN OUTCOMES -----\nKeep doing · medium findings: the user used 5 of 5.\n----- END OUTCOMES -----");
+
+        store.save(rule("m1", "workspace", "Repository rule.", ImmutableList.of()));
+        Reference both = delivery.reference(review, turn(true));
+        assertThat(both.memories()).extracting(TurnMemory::id).containsExactly("m1", "outcome-medium");
+        assertThat(both.text()).contains("----- END REPOSITORY MEMORY -----\n\nFrom outcomes: ");
+
+        outcomes.hide("workspace", "findings:medium:KEEP", true);
+        assertThat(delivery.reference(review, turn(true)).memories()).extracting(TurnMemory::id).containsExactly("m1");
+        outcomes.hide("workspace", "findings:medium:KEEP", false);
+        // A replay reviews code from before what the user did with these findings.
+        replay(true, NOW.plusSeconds(1));
+        assertThat(delivery.reference(review, turn(true)).memories()).extracting(TurnMemory::id).containsExactly("m1");
+    }
+
+    private static ReviewFinding posted(int ordinal)
+    {
+        return new ReviewFinding("f" + ordinal, "earlier", "run", ordinal, "Close the reader", "The reader leaks on the error path.", Optional.empty(), Optional.of("Medium"),
+                Optional.empty(), ImmutableList.of(), 1, ReviewFinding.State.RESOLVED, Optional.of(ReviewFinding.POSTED), "head", false, 0, NOW, NOW, ImmutableList.of(),
+                ReviewFinding.Origin.AUTOMATIC, Optional.empty());
     }
 
     @Test

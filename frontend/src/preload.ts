@@ -402,6 +402,7 @@ const bridge: Bridge = {
   undoDeleteMemory: invoke('memory:undo-delete'),
   undoRememberedMemory: invoke('memory:undo-remember'),
   saveMemorySwitches: invoke('memory:switches'),
+  hideMemoryOutcome: invoke('memory:outcome'),
   startMemoryHarvest: invoke('memory:harvest'),
   searchMemoryPulls: invoke('memory:pulls'),
   listReviewReplays: invoke('replay:list'),
