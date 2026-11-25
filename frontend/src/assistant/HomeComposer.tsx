@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, History, LoaderCircle, MessageSquare, SlidersHorizontal, SquarePen } from 'lucide-react';
 import Composer from '../Composer';
 import { AskAwayBar } from '../home/askInCard';
+import { usePickedDraft } from '../agents/usePickedDraft';
 import { useTaskSuggestions } from '../agents/useTaskSuggestions';
 import { settingsRoute } from '../settings/routes';
 import { IconButton } from '../cards/Card';
@@ -72,8 +73,9 @@ export default function HomeComposer({ away }: { away?: () => void } = {}) {
   const [history, setHistory] = useState(false);
   const conversations = useConversations();
   const input = useRef<HTMLTextAreaElement>(null);
-  const suggestions = useTaskSuggestions({ draft, onDraftChange: setDraft, inputRef: input, disabled: false, backport: false, artifacts: false,
-    repository: { preferred: null } });
+  const picks = usePickedDraft(draft, setDraft, input);
+  const suggestions = useTaskSuggestions({ draft: picks.text, onDraftChange: picks.change, onPick: picks.pick, inputRef: input, disabled: false, backport: false,
+    artifacts: false, repository: { preferred: null } });
   const submit = () => {
     const text = draft.trim();
     if (text === '') return;
@@ -126,8 +128,10 @@ export default function HomeComposer({ away }: { away?: () => void } = {}) {
         }}>
         {/* Home unmounts when left, so this takes focus on every return to Home. */}
         <Composer {...suggestions.inputProps} inputRef={input} aria-label="Message the Assistant" placeholder={async ? 'Describe work to run in the background…' : SUGGESTION}
-          value={draft} maxLength={16 * 1024} rows={3} autoFocus onSubmit={submit} submitEnabled={draft.trim() !== ''} header={suggestions.list}
+          value={picks.text} inlineHighlights={picks.highlights} maxLength={16 * 1024} rows={3} autoFocus onSubmit={submit} submitEnabled={draft.trim() !== ''}
+          header={suggestions.list}
           onKeyDown={event => {
+            if (picks.keyDown(event)) return;
             suggestions.inputProps.onKeyDown?.(event);
             if (event.defaultPrevented || async || !takesSuggestion(event, draft)) return;
             event.preventDefault();

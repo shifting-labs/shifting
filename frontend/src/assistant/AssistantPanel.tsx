@@ -23,6 +23,8 @@ import { relativeTime } from '@bytequay/ui/relativeTime';
 import Composer from '../Composer';
 import { renderMarkdown } from '../agents/markdown';
 import { runningTaskRoute } from '../agents/RunningTasks';
+import { usePickedDraft } from '../agents/usePickedDraft';
+import PickedText from '../agents/PickedText';
 import { useTaskSuggestions } from '../agents/useTaskSuggestions';
 import { IconButton, SourceIcon } from '../cards/Card';
 import { MyWorkBoard } from '../home/MyWork';
@@ -163,8 +165,10 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
   const talkOpen = items.length > 0;
   // Messages sent while a reply was written wait in line on the backend, each answered in turn.
   const waitingIds = new Set(chat?.waiting ?? []);
+  const picks = usePickedDraft(draft, setDraft, input);
   // A task command's repository list leads with the repository on screen.
-  const suggestions = useTaskSuggestions({ draft, onDraftChange: setDraft, inputRef: input, disabled: !chatEnabled, backport: false, artifacts: false,
+  const suggestions = useTaskSuggestions({ draft: picks.text, onDraftChange: picks.change, onPick: picks.pick, inputRef: input, disabled: !chatEnabled, backport: false,
+    artifacts: false,
     repository: { preferred: screen === null ? null : /^(?:pr|issue):([^#]+)#/.exec(screen)?.[1] ?? (screen.startsWith('ws:') ? screen.slice(3) : null) } });
 
   useEffect(() => { replying.current = running; }, [running]);
@@ -497,8 +501,9 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
 
   const composer = chatEnabled ? (
     <Composer {...suggestions.inputProps} inputRef={input} aria-label={docked ? 'Reply to the Assistant' : 'Message the Assistant'} placeholder={docked ? 'Reply…' : SUGGESTION}
-      value={draft} maxLength={16 * 1024} busy={sending} onSubmit={() => submitText(draft.trim())}
+      value={picks.text} inlineHighlights={picks.highlights} maxLength={16 * 1024} busy={sending} onSubmit={() => submitText(draft.trim())}
       onKeyDown={event => {
+        if (picks.keyDown(event)) return;
         suggestions.inputProps.onKeyDown?.(event);
         if (event.defaultPrevented) return;
         if (!docked && takesSuggestion(event, draft)) {
@@ -998,7 +1003,7 @@ function Entry({ item, waiting, rows, drafts, offersAnswered, model, retryable, 
   if (item.kind === 'USER') {
     return <>
       <div className="assistant-time">{clockTime(item.at)}</div>
-      <div className={`agt-user${waiting ? ' is-waiting' : ''}`}><div className="agt-user__bubble" title={`Sent at ${clockTime(item.at)}`}>{item.text}</div></div>
+      <div className={`agt-user${waiting ? ' is-waiting' : ''}`}><div className="agt-user__bubble" title={`Sent at ${clockTime(item.at)}`}><PickedText text={item.text} /></div></div>
       {waiting && <div className="assistant-waiting-note"><Clock size={12} aria-hidden="true" />Answers after the current reply</div>}
     </>;
   }

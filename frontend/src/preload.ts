@@ -297,6 +297,7 @@ const bridge: Bridge = {
   previewCherryPickPullRequest: invoke('cherrypick:preview-pull-request'),
   listMergedPullRequests: invoke('prs:merged'),
   getComposerSuggestions: invoke('composer:suggestions'),
+  searchComposerItems: invoke('composer:items'),
   refreshAgentProviderReadiness: invoke('agent:providers:refresh'),
   startCherryPickExecution: invoke('cherrypick:execution:start'),
   getCherryPickExecution: invoke('cherrypick:execution:get'),

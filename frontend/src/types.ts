@@ -52,6 +52,11 @@ type CiStatus = 'PASSING' | 'FAILING' | 'PENDING' | 'NONE';
 /** A workspace id, or the connected account a request no workspace lists opens through. */
 export type PullRequestRoute = string | { accountId: number };
 
+export type ComposerItemKind = 'PR' | 'ISSUE' | 'JIRA' | 'WORK';
+
+/** One item a composer's pr:, issue:, jira: or work: list offers: `number` is "#12", a Jira key, or null for a work item. */
+export type ComposerItemDto = { ref: string; title: string; number: string | null; where: string; at: string };
+
 export type ComposerSuggestionDto = {
   number: number;
   title: string;
@@ -2424,6 +2429,8 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   /** Merged pull requests stored for a workspace's repository, newest merge first. */
   listMergedPullRequests: (workspaceId: string, search: string) => Promise<PullRequestDto[]>;
   getComposerSuggestions: (workspaceId: string, search: string, page?: number) => Promise<ComposerSuggestionDto[]>;
+  /** Stored items of one kind whose title or number contains the search; with a workspace, that repository's only. */
+  searchComposerItems: (kind: ComposerItemKind, search: string, workspaceId?: string) => Promise<ComposerItemDto[]>;
   /**
    * Probes every configured provider and returns its readiness.
    *

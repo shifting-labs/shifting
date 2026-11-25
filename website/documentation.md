@@ -509,6 +509,13 @@ contribution, type **/contribute** before or after the repository, as in
 at once with that repository's agent; the Assistant's model doesn't read the
 message, so it needs none of the switches above.
 
+To point at a pull request, issue, Jira ticket or work item, type **pr:**,
+**issue:**, **jira:** or **work:** anywhere in the message. The list shows what
+ByteQuay has stored in every watched repository; words after the colon keep
+the items whose title or number contains them, as in `pr:retry` or `jira:7`.
+A pick shows its title and number in blue, and the Assistant knows which item
+you mean.
+
 Every action leaves a receipt with **Open**. **Stop work…** asks, then cancels
 the current turn it identifies. The Assistant delegates file edits and commands
 to the task’s agent.
@@ -806,6 +813,14 @@ to insert its title and number as blue text in the composer. Titles longer than
 40 characters are shortened. Hover over the blue text to see the full title;
 click it to open the PR. Add any instructions, then send when ready.
 Escape dismisses the picker.
+
+Type **pr:**, **issue:**, **jira:** or **work:** anywhere in a message to pick
+one of this repository's pull requests, open issues or work items, or a Jira
+ticket linked to it (every cached ticket when none is). Words after the colon
+keep the items whose title or number contains them. A pick shows its title and
+number in blue; Backspace right after it removes it. When you send, the
+task's agent also gets each picked item's stored title, link and description,
+including Jira tickets and work items it can't read itself.
 
 To contribute to a repository, start the message with **/contribute**, choose
 **Contribute** on Home, or ask the Assistant to find a contribution there. The

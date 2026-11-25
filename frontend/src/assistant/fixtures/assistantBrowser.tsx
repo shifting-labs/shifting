@@ -613,6 +613,42 @@ async function sendsWordsToARepository(): Promise<void> {
   finally { window.removeEventListener('bytequay:assistant-open', listen); fixture.dispose(); }
 }
 
+async function picksStoredItems(): Promise<void> {
+  const searched: unknown[][] = [];
+  const view = mount(VIEW, 0, NOTICES, [], undefined, undefined, {
+    listWorkspaces: async () => [],
+    searchComposerItems: async (...args: unknown[]) => {
+      searched.push(args);
+      return args[0] === 'PR'
+        ? [{ ref: 'pr:owner/project#12', title: 'Retry the commit on conflict', number: '#12', where: 'owner/project', at: '2026-11-25T08:00:00Z' }]
+        : [{ ref: 'jira:cloud:10042', title: 'Expire snapshots', number: 'ICE-7', where: 'ICE', at: '2026-11-25T08:00:00Z' }];
+    },
+  } as unknown as Partial<Bridge>);
+  const options = () => [...view.host.querySelectorAll('.agt-mentions [role="option"]')].map(option => option.textContent ?? '');
+  const blue = () => [...view.host.querySelectorAll('.agt-compose__highlights .agt-compose__reference')].map(each => each.textContent);
+  try {
+    await settle();
+    const input = type(view.host, 'Compare pr:ret');
+    await until(() => options().length === 1, 'pr: lists stored pull requests');
+    assert(view.host.querySelector('.agt-mentions')?.getAttribute('aria-label') === 'Pull requests' && options()[0] === 'Retry the commit on conflict#12 · owner/project'
+      && JSON.stringify(searched.at(-1)) === '["PR","ret",null]', `The Assistant searches every repository: ${options()} ${JSON.stringify(searched)}`);
+    enter(input);
+    await settle();
+    assert(input.value === 'Compare Retry the commit on conflict #12 ' && JSON.stringify(blue()) === '["Retry the commit on conflict #12"]' && view.calls.sent.length === 0,
+      `A pick shows its title and number in blue without sending: ${input.value} ${blue()}`);
+    type(view.host, `${input.value}with jira:ice`);
+    await until(() => options().length === 1 && view.host.querySelector('.agt-mentions')?.getAttribute('aria-label') === 'Jira tickets', 'jira: lists cached tickets');
+    enter(input);
+    await settle();
+    assert(JSON.stringify(blue()) === '["Retry the commit on conflict #12","Expire snapshots ICE-7"]', `Each pick stays blue: ${blue()}`);
+    enter(input);
+    await settle();
+    assert(view.calls.sent[0]?.[1] === 'Compare [Retry the commit on conflict #12](pr:owner/project#12) with [Expire snapshots ICE-7](jira:cloud:10042)',
+      `The message carries each pick's ref link: ${view.calls.sent[0]}`);
+  }
+  finally { view.dispose(); }
+}
+
 async function showsRunningTasksAndAll(): Promise<void> {
   const rows = Array.from({ length: 3 }, (_, index) => ({ ...notice(`finished:turn-${index + 3}`, 'TURN_FINISHED', `task-${index + 3}`, `Results task ${index + 3}`),
     occurredAt: `2026-10-16T07:0${index}:00Z` }));
@@ -2639,7 +2675,7 @@ async function recapsTheDayAndTheWeek(): Promise<void> {
 export async function run(): Promise<{ name: string; error?: string }[]> {
   return runScenarios([['floats over the page', floatsOverThePage], ['lands on what needs the user', landsOnWhatNeedsYou], ['shows the day once the user talks', showsTheDayOnceTheUserTalks],
     ['opens one view at a time', opensOneViewAtATime], ['answers with the task’s buttons', answersWithTheTasksButtons], ['sends with what is shown', sendsWithWhatIsShown],
-    ['sends words to a repository', sendsWordsToARepository], ['shows running tasks and All', showsRunningTasksAndAll], ['draws results with their evidence', drawsResultsWithTheirEvidence],
+    ['sends words to a repository', sendsWordsToARepository], ['picks stored items', picksStoredItems], ['shows running tasks and All', showsRunningTasksAndAll], ['draws results with their evidence', drawsResultsWithTheirEvidence],
     ['asks only where the result can answer', asksOnlyWhereTheResultCanAnswer], ['edits a finding before posting it', editsAFindingBeforePostingIt],
     ['opens at a card from its alert', opensAtACardFromItsAlert], ['waits in line while it answers', waitsInLineWhileItAnswers], ['opens My work', opensMyWork], ['takes the list Home shows', takesTheListHomeShows],
     ['stops a running reply', stopsARunningReply], ['shows a list as rows, cards or a timeline', showsAListAsRowsCardsOrATimeline],

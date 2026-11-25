@@ -27,6 +27,7 @@ import type { LocalReviewMessageDto, LocalReviewThreads } from '../pulls/local-r
 import { findingFixRequest } from '../pulls/local-review/conversation';
 import { commentFixRequest, conflictFixRequest, reviewFixRequest } from './taskFix';
 import { linkIssueNumbers } from '../pulls/MarkdownBody';
+import PickedText from './PickedText';
 import { errorMessage } from '../errorMessage';
 import { useTimeLeft } from '../useNow';
 import { MEMORY_CHANGED } from '../memory/model';
@@ -970,7 +971,7 @@ export function TurnView({ turn, repository, workspaceId, first, open, now, mode
                     <div className="agt-user__attribution">ByteQuay · Review request</div>
                   )}
                   {files}
-                  <div>{linkIssueNumbers(user.text, repository)}</div>
+                  <div><PickedText text={user.text} plain={part => linkIssueNumbers(part, repository)} /></div>
                   {user.delivery !== 'TURN' && (
                     <div className="agt-muted agt-small agt-user__delivery">
                       <Glyph icon={user.delivery === 'STEER' ? CornerDownRight : ListPlus} />

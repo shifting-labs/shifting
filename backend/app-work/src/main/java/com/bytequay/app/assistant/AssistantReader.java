@@ -41,6 +41,7 @@ import com.bytequay.app.agent.RunningTaskReader;
 import com.bytequay.app.agent.TaskActivity;
 import com.bytequay.app.agent.TaskActivityReader;
 import com.bytequay.app.agent.TaskMessage;
+import com.bytequay.app.composer.ComposerItems;
 import com.bytequay.app.notices.AppNotice;
 import com.bytequay.app.notices.AppNoticeService;
 import com.bytequay.app.notices.ResultDigest;
@@ -322,6 +323,12 @@ class AssistantReader
                     latest.flatMap(AgentTurn::terminalReason).map(reason -> clip(reason, LINE)), said);
             return new Page(new Entries("result", ImmutableList.of(entry)), ImmutableMap.of(named.ref(), named.target()));
         }).orElseGet(() -> nothing("result"));
+    }
+
+    /** Each item the user's message picked from a composer list that still resolves, with where it opens. */
+    Map<String, AgendaTarget> picked(String text)
+    {
+        return rows.rows(ComposerItems.picked(text)).entrySet().stream().collect(toImmutableMap(Map.Entry::getKey, entry -> entry.getValue().target()));
     }
 
     /** One page of the stored items whose title, number or key matches the query, exact numbers and keys first, then the newest. */

@@ -1876,6 +1876,14 @@ function registerIpc(): void {
     if (typeof page !== 'number' || !Number.isInteger(page) || page < 1 || page > 50) throw new Error('Invalid composer page');
     return backendJson(`${workspaceUrl(workspaceId, '/composer-suggestions')}?${new URLSearchParams({ search, page: String(page) })}`);
   });
+  ipcMain.handle('composer:items', (_event, kind: unknown, search: unknown, workspaceId: unknown) => {
+    if (kind !== 'PR' && kind !== 'ISSUE' && kind !== 'JIRA' && kind !== 'WORK') throw new Error('Invalid composer item kind');
+    if (typeof search !== 'string' || search.length > 200) throw new Error('Invalid composer search');
+    if (workspaceId !== undefined && typeof workspaceId !== 'string') throw new Error('Invalid composer workspace');
+    const query = new URLSearchParams({ kind, search });
+    if (workspaceId !== undefined) query.set('workspaceId', workspaceId);
+    return backendJson(`${backendBase()}/api/composer-items?${query}`);
+  });
   ipcMain.handle('prs:list', (_event, workspaceId: string | undefined, page: number, pageSize: number) =>
     backendJson(`${workspaceId ? workspaceUrl(workspaceId, '/pull-requests') : `${backendBase()}/prs`}?${new URLSearchParams({ page: String(page), size: String(pageSize) })}`));
   ipcMain.handle('prs:attention', sharedRead(async () => {

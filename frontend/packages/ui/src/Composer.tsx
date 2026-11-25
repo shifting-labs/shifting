@@ -29,9 +29,11 @@ export type ComposerProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'c
   submitTitle?: string;
   submitContent?: ReactNode;
   submitShortcut?: 'enter' | 'mod-enter';
-  /** Colors a host-owned reference without changing native textarea editing or layout. */
-  inlineHighlight?: { start: number; end: number; className: string; link?: { href: string; title: string; onOpen: () => void } };
+  /** Colors host-owned references without changing native textarea editing or layout; overlapping or out-of-range ones are left plain. */
+  inlineHighlights?: InlineHighlight[];
 };
+
+export type InlineHighlight = { start: number; end: number; className: string; title?: string; link?: { href: string; title: string; onOpen: () => void } };
 
 /**
  * Times the border light's corners by the card's sides, so it keeps one pace around a card of any shape.
@@ -66,7 +68,7 @@ function useEvenLight(light: RefObject<HTMLElement | null>): void {
 export default function Composer({
   className = '', inputRef, header, notice, children, trailingActions, busy = false,
   onSubmit, submitEnabled, showSubmit = true, submitLabel = 'Send message', submitTitle = submitLabel,
-  submitContent, submitShortcut = 'enter', inlineHighlight, onKeyDown, onCompositionStart, onCompositionEnd, onChange, onScroll, rows = 1, ...input
+  submitContent, submitShortcut = 'enter', inlineHighlights = [], onKeyDown, onCompositionStart, onCompositionEnd, onChange, onScroll, rows = 1, ...input
 }: ComposerProps) {
   const composing = useRef(false);
   const highlights = useRef<HTMLDivElement>(null);
@@ -75,22 +77,29 @@ export default function Composer({
   const [draft, setDraft] = useState(input.defaultValue ?? '');
   const text = String(input.value ?? draft);
   const parts = text.split(/((?<![\p{L}\p{N}_@])@[\p{L}\p{N}_-]+)/gu);
-  const highlighted = inlineHighlight !== undefined && inlineHighlight.start >= 0 && inlineHighlight.end <= text.length && inlineHighlight.end > inlineHighlight.start;
-  const link = highlighted ? inlineHighlight.link : undefined;
+  const highlighted = [...inlineHighlights].sort((a, b) => a.start - b.start)
+    .filter((each, index, all) => each.start >= 0 && each.end <= text.length && each.end > each.start && (index === 0 || each.start >= all[index - 1].end));
+  const linked = highlighted.some(each => each.link !== undefined);
   const keywords = (value: string) => value.split(/((?<![\p{L}\p{N}_@])@[\p{L}\p{N}_-]+)/gu)
     .map((part, index) => index % 2 === 1 ? <span className="agt-compose__keyword" key={index}>{part}</span> : part);
+  const segments: ReactNode[] = [];
+  let at = 0;
+  for (const each of highlighted) {
+    segments.push(<span key={`plain-${each.start}`} aria-hidden="true">{keywords(text.slice(at, each.start))}</span>);
+    const shown = text.slice(each.start, each.end);
+    const link = each.link;
+    segments.push(link === undefined ? <span key={each.start} className={each.className} title={each.title}>{shown}</span>
+      : <a key={each.start} className={each.className} href={link.href} title={link.title} aria-label={link.title}
+        onClick={event => { event.preventDefault(); link.onOpen(); }}>{shown}</a>);
+    at = each.end;
+  }
   const submit = () => { if (submitEnabled) onSubmit(); };
   return <div className={`agt-compose ${className}`.trim()} aria-busy={busy}>
     <span ref={light} className="agt-compose__streamer" aria-hidden="true" />
     {header}
-    <div className={`agt-compose__field${parts.length > 1 || highlighted ? ' has-keywords' : ''}`}>
-      <div ref={highlights} className="agt-compose__highlights" aria-hidden={link === undefined ? true : undefined} style={input.style}>
-        {highlighted ? <><span aria-hidden="true">{keywords(text.slice(0, inlineHighlight.start))}</span>
-          {link === undefined ? <span className={inlineHighlight.className}>{text.slice(inlineHighlight.start, inlineHighlight.end)}</span>
-            : <a className={inlineHighlight.className} href={link.href} title={link.title} aria-label={link.title}
-              onClick={event => { event.preventDefault(); link.onOpen(); }}>{text.slice(inlineHighlight.start, inlineHighlight.end)}</a>}
-          <span aria-hidden="true">{keywords(text.slice(inlineHighlight.end))}{'\n'}</span>
-        </> : <>{keywords(text)}{'\n'}</>}
+    <div className={`agt-compose__field${parts.length > 1 || highlighted.length > 0 ? ' has-keywords' : ''}`}>
+      <div ref={highlights} className="agt-compose__highlights" aria-hidden={linked ? undefined : true} style={input.style}>
+        {highlighted.length > 0 ? <>{segments}<span aria-hidden="true">{keywords(text.slice(at))}{'\n'}</span></> : <>{keywords(text)}{'\n'}</>}
       </div>
       <textarea {...input} ref={inputRef} className="agt-compose__input" rows={rows}
         onChange={event => {

@@ -70,6 +70,7 @@ import com.bytequay.app.assistant.AssistantDecisions;
 import com.bytequay.app.ci.CiAutofixService;
 import com.bytequay.app.ci.CiMemoryService;
 import com.bytequay.app.ci.DevelopmentCiOwnership;
+import com.bytequay.app.composer.ComposerItems;
 import com.bytequay.app.context.RepositoryGuidelineReader;
 import com.bytequay.app.discussion.ReviewFixService;
 import com.bytequay.app.git.command.GitCommandRunner;
@@ -237,6 +238,7 @@ public class AgentConfiguration
             AgentSkillService skills,
             RepositoryGuidelineReader guidelineReader,
             RelatedWorkspaceContext relatedContext,
+            ComposerItems composerItems,
             MemoryDelivery memoryDelivery,
             RecipeChecks recipeChecks,
             TurnSnapshots turnSnapshots,
@@ -308,7 +310,7 @@ public class AgentConfiguration
                     @Override
                     public String prepare(AgentTask task, AgentTurn turn, String message)
                     {
-                        String expanded = TaskCommand.expand(message);
+                        String expanded = composerItems.describe(TaskCommand.expand(message));
                         String input = task.sessionReference().isEmpty()
                                 ? pullRequestTasks.findByTaskId(task.id().toString()).map(assignment -> PullRequestTaskService.appendContext(assignment, expanded)).orElse(expanded)
                                 : expanded;

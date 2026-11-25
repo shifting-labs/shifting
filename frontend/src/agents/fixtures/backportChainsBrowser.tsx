@@ -389,8 +389,13 @@ export async function runComposerSuggestions() {
   const calls: { workspaceId: string; search: string; page: number }[] = [];
   const opened: string[] = [];
   const pending = new Map<string, (items: ComposerSuggestionDto[]) => void>();
+  const picks: unknown[][] = [];
   Object.defineProperty(window, 'bridge', { configurable: true, value: {
     openInAppBrowser: async (url: string) => { opened.push(url); },
+    searchComposerItems: async (...args: unknown[]) => {
+      picks.push(args);
+      return [{ ref: 'issue:workspace-picker:example/repository#7', title: 'Dates drift across time zones', number: '#7', where: 'example/repository', at: '2026-01-01T00:00:00Z' }];
+    },
     getComposerSuggestions: (workspaceId: string, search: string, page = 1): Promise<ComposerSuggestionDto[]> => {
       calls.push({ workspaceId, search, page });
       if (search === 'paged') return Promise.resolve(page === 1 ? Array.from({ length: 20 }, (_, index) => item(200 - index)) : [item(150), item(149)]);
@@ -626,6 +631,22 @@ export async function runComposerSuggestions() {
       scroller.dispatchEvent(new Event('scroll'));
       await settle();
       assert(paged() === pagedBefore + 2, 'A short page ends the list');
+
+      await type('');
+      await type('Fix issue:drift');
+      await until(() => options().length === 1 && list()?.getAttribute('aria-label') === 'Issues', `${surface}: issue: lists the repository's issues`);
+      assert(JSON.stringify(picks.at(-1)) === '["ISSUE","drift","workspace-picker"]', `${surface}: a repository's composer searches only its own items`);
+      await key('Enter');
+      const label = 'Dates drift across time zones #7';
+      assert(value() === `Fix ${label} ` && view.draft() === `Fix [${label}](issue:workspace-picker:example/repository#7) ` && sendCount() === 2,
+        `${surface}: a pick shows its title while the draft keeps its ref link: ${value()} | ${view.draft()}`);
+      assert([...view.host.querySelectorAll('.agt-compose__highlights .agt-compose__reference')].map(each => each.textContent).join() === label,
+        `${surface}: the pick is blue`);
+      await type(`${value()}first`);
+      assert(view.draft() === `Fix [${label}](issue:workspace-picker:example/repository#7) first`, `${surface}: words after a pick keep it`);
+      input.setSelectionRange(4 + label.length, 4 + label.length);
+      await key('Backspace');
+      assert(value() === 'Fix  first' && view.draft() === 'Fix  first' && input.selectionStart === 4, `${surface}: Backspace right after a pick takes it whole: ${value()}`);
     } finally { view.close(); }
   }
   const view = mountComposer('Home', 'workspace-without-backports', false);

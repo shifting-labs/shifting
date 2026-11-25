@@ -115,6 +115,20 @@ it('scopes composer suggestions and encodes literal searches and pages', async (
   expect(fetch).toHaveBeenCalledTimes(2);
 });
 
+it('searches stored composer items in one repository or all of them', async () => {
+  await startMain();
+  const fetch = vi.fn(async () => new Response('[]'));
+  vi.stubGlobal('fetch', fetch);
+  const search = desktop.handlers.get('composer:items');
+  await search?.({}, 'JIRA', 'ice & 7', 'workspace/one');
+  expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:9527/api/composer-items?kind=JIRA&search=ice+%26+7&workspaceId=workspace%2Fone', expect.anything());
+  await search?.({}, 'PR', '');
+  expect(fetch).toHaveBeenLastCalledWith('http://127.0.0.1:9527/api/composer-items?kind=PR&search=', expect.anything());
+  expect(() => search?.({}, 'TASK', '')).toThrow('Invalid composer item kind');
+  expect(() => search?.({}, 'PR', 'a'.repeat(201))).toThrow('Invalid composer search');
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
 it('imports login-shell tool directories before constructing Gemini setup', async () => {
   const backend = await import('./backendProcess');
   const gemini = await import('@bytequay/google/main');

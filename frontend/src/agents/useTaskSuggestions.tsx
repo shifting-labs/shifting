@@ -11,10 +11,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject, type TextareaHTMLAttributes } from 'react';
-import { BookMarked, BookOpen, Bug, Eraser, FileText, FlaskConical, Gauge, GitBranch, GitPullRequest, Plug } from 'lucide-react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type TextareaHTMLAttributes } from 'react';
+import { BookMarked, BookOpen, Bug, CircleDot, Eraser, FileText, FlaskConical, Gauge, GitBranch, GitPullRequest, NotebookPen, Plug } from 'lucide-react';
+import { SourceIcon } from '../cards/Card';
 import { errorMessage } from '../errorMessage';
-import type { ComposerSuggestionDto } from '../types';
+import type { ComposerItemDto, ComposerItemKind, ComposerSuggestionDto } from '../types';
 import { referenceLabel } from './composerReference';
 
 const COMMANDS = [
@@ -35,10 +36,18 @@ const FOCUSES = [
   { name: 'docs', detail: 'Docs or messages that disagree with the code', icon: BookOpen },
 ];
 const BACKPORTS = 'Merged pull requests';
+/** The words that open a list of stored items to pick from, anywhere in the draft. */
+const PICKS: Record<string, { kind: ComposerItemKind; label: string; icon: ReactNode }> = {
+  pr: { kind: 'PR', label: 'Pull requests', icon: <GitPullRequest size={15} aria-hidden="true" /> },
+  issue: { kind: 'ISSUE', label: 'Issues', icon: <CircleDot size={15} aria-hidden="true" /> },
+  jira: { kind: 'JIRA', label: 'Jira tickets', icon: <SourceIcon source="jira" size={15} /> },
+  work: { kind: 'WORK', label: 'Work items', icon: <NotebookPen size={15} aria-hidden="true" /> },
+};
 /** The backend's page size: a full page means there may be more. */
 const PAGE_SIZE = 20;
 type Cursor = { value: string; caret: number; end: number };
 type Search = { query: string; start: number; end: number };
+type PickSearch = Search & { kind: string };
 /** `tag` is what follows @repo-: the name alone, or owner/name for a name two watched repositories share. */
 type Repository = { id: string; name: string; tag: string };
 
@@ -64,6 +73,14 @@ function repositorySearch(cursor: Cursor): Search | null {
   return { ...found, query: typed.startsWith('@repo-') ? found.query.slice(6) : '@repo-'.startsWith(typed) ? '' : found.query };
 }
 
+/** A pr:, issue:, jira: or work: word at the caret, wherever it is, and what follows its colon. Choosing replaces the whole word. */
+function pickSearch(cursor: Cursor): PickSearch | null {
+  const match = /(?:^|\s)((pr|issue|jira|work):\S*)$/i.exec(cursor.value.slice(0, cursor.caret));
+  if (match === null) return null;
+  const found = word(cursor, match[1]);
+  return { ...found, query: found.query.slice(match[2].length + 1), kind: match[2].toLowerCase() };
+}
+
 /** The word after /contribute, which in a composer in no repository comes after its @repo- on either side. */
 function focusSearch(cursor: Cursor, scoped: boolean): Search | null {
   const match = (scoped ? /^\s*(?:\/contribute[ \t]+@repo-\S+|@repo-\S+[ \t]+\/contribute)[ \t]+(\S*)$/i : /^\s*\/contribute[ \t]+(\S*)$/i)
@@ -77,7 +94,7 @@ function focusSearch(cursor: Cursor, scoped: boolean): Search | null {
  * workspace id) leads the list.
  */
 export function useTaskSuggestions({ draft, onDraftChange, workspaceId, inputRef, disabled, backport, artifacts, referenceSelected = false, onChooseReference, repository,
-  onOpenMcp }: {
+  onOpenMcp, onPick }: {
   draft: string;
   onDraftChange: (draft: string) => void;
   workspaceId?: string;
@@ -90,6 +107,8 @@ export function useTaskSuggestions({ draft, onDraftChange, workspaceId, inputRef
   repository?: { preferred: string | null };
   /** Offers /mcp, which opens the MCP server picker. */
   onOpenMcp?: () => void;
+  /** Offers pr:, issue:, jira: and work: lists; puts the chosen item in place of `[start, end)` and gives the caret after it. */
+  onPick?: (start: number, end: number, item: ComposerItemDto) => number;
 }) {
   const listId = useId();
   const scoped = repository !== undefined;
@@ -103,6 +122,7 @@ export function useTaskSuggestions({ draft, onDraftChange, workspaceId, inputRef
   const [chosen, setChosen] = useState(-1);
   const [loaded, setLoaded] = useState<{ key: string; items: ComposerSuggestionDto[]; error: string | null; page: number; more: boolean } | null>(null);
   const [loadingMore, setLoadingMore] = useState<string | null>(null);
+  const [picked, setPicked] = useState<{ key: string; items: ComposerItemDto[]; error: string | null } | null>(null);
   const offered = scoped ? [REPOSITORY] : COMMANDS.filter(entry => entry.name === 'artifacts' ? artifacts : backport);
   const current = !disabled && cursor?.value === draft && cursor.caret === cursor.end ? cursor : null;
   const typed = current === null || referenceSelected || !backport ? null : itemSearch(current);
@@ -112,17 +132,23 @@ export function useTaskSuggestions({ draft, onDraftChange, workspaceId, inputRef
   const result = loaded?.key === key ? loaded : null;
   const items = result?.items ?? [];
   const more = result !== null && loadingMore === result.key;
-  const repositoryWord = !scoped || current === null ? null : repositorySearch(current);
+  const pickWord = current === null || onPick === undefined || search !== null ? null : pickSearch(current);
+  // A repository's composer lists only its own items; one in no repository lists everything stored.
+  const pickScope = scoped ? undefined : workspaceId;
+  const pickKey = pickWord === null ? null : JSON.stringify([pickWord.kind, pickWord.query, pickScope ?? null]);
+  const pickResult = picked?.key === pickKey ? picked : null;
+  const pickItems = pickResult?.items ?? [];
+  const repositoryWord = !scoped || current === null || pickWord !== null ? null : repositorySearch(current);
   const preferred = repository?.preferred?.toLowerCase();
   const leads = (each: Repository) => each.id === repository?.preferred || each.name.toLowerCase() === preferred;
   const found = repositoryWord === null ? null : (repositories ?? [])
     .filter(each => each.name.toLowerCase().includes(repositoryWord.query.toLowerCase()))
     .sort((a, b) => Number(leads(b)) - Number(leads(a)));
-  const focusWord = current === null || search !== null || found !== null ? null : focusSearch(current, scoped);
+  const focusWord = current === null || search !== null || found !== null || pickWord !== null ? null : focusSearch(current, scoped);
   // A word that names no focus closes the list, so Enter sends it as the user's own instructions.
   const focuses = focusWord === null ? null : FOCUSES.filter(each => each.name.startsWith(focusWord.query.toLowerCase()));
   const focusing = focuses !== null && focuses.length > 0 ? focuses : null;
-  const listing = search !== null || found !== null || focusing !== null;
+  const listing = search !== null || pickWord !== null || found !== null || focusing !== null;
   const before = current === null || listing ? null : draft.slice(0, current.caret);
   const mention = before === null ? null : /^\s*@([^\s@]*)$/.exec(before);
   // A slash command leads the draft, or in a composer in no repository follows its @repo-.
@@ -133,9 +159,10 @@ export function useTaskSuggestions({ draft, onDraftChange, workspaceId, inputRef
     : mention === null || current === null ? []
     : offered.filter(entry => entry.name.startsWith((mention[1] + (draft.slice(current.caret).match(/^\S*/)?.[0] ?? '')).toLowerCase()));
   const open = commands.length > 0 || listing;
-  const count = search !== null ? items.length : found !== null ? found.length : focusing !== null ? focusing.length : commands.length;
+  const count = search !== null ? items.length : pickWord !== null ? pickItems.length : found !== null ? found.length : focusing !== null ? focusing.length
+    : commands.length;
   const active = chosen >= 0 && chosen < count ? chosen : focusing !== null && focusWord?.query === '' ? -1 : 0;
-  const optionId = (index: number) => `${listId}-${search !== null ? items[index].number : found !== null ? found[index].id
+  const optionId = (index: number) => `${listId}-${search !== null ? items[index].number : pickWord !== null ? pickItems[index].ref : found !== null ? found[index].id
     : focusing !== null ? focusing[index].name : commands[index].name}`;
   const activeId = count > 0 && active >= 0 ? optionId(active) : undefined;
 
@@ -168,6 +195,20 @@ export function useTaskSuggestions({ draft, onDraftChange, workspaceId, inputRef
     }, query === '' ? 0 : 180);
     return () => { live = false; window.clearTimeout(timer); };
   }, [key, query, workspaceId]);
+
+  const pickKind = pickWord === null ? undefined : PICKS[pickWord.kind].kind;
+  const pickQuery = pickWord?.query;
+  useEffect(() => {
+    if (pickKey === null || pickKind === undefined || pickQuery === undefined) return;
+    let live = true;
+    const timer = window.setTimeout(() => {
+      void window.bridge.searchComposerItems(pickKind, pickQuery, pickScope).then(
+        items => { if (live) setPicked({ key: pickKey, items, error: null }); },
+        failure => { if (live) setPicked({ key: pickKey, items: [], error: errorMessage(failure) }); },
+      );
+    }, pickQuery === '' ? 0 : 180);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [pickKey, pickKind, pickQuery, pickScope]);
 
   const loadMore = () => {
     if (result === null || !result.more || more || query === undefined || !workspaceId) return;
@@ -207,7 +248,8 @@ export function useTaskSuggestions({ draft, onDraftChange, workspaceId, inputRef
     onDraftChange(draft.slice(0, start) + text + draft.slice(end).trimStart());
   };
   const choose = (index: number) => {
-    if (found !== null && repositoryWord !== null) replace(repositoryWord.start, repositoryWord.end, `@repo-${found[index].tag} `);
+    if (pickWord !== null && onPick !== undefined) nextCaret.current = onPick(pickWord.start, pickWord.end, pickItems[index]);
+    else if (found !== null && repositoryWord !== null) replace(repositoryWord.start, repositoryWord.end, `@repo-${found[index].tag} `);
     else if (focusing !== null && focusWord !== null) replace(focusWord.start, focusWord.end, `${focusing[index].name} `);
     else if (slashWord !== null && commands[index] === MCP_COMMAND) {
       onDraftChange(draft.replace(/^\s*\/\S*\s*/, ''));
@@ -271,11 +313,22 @@ export function useTaskSuggestions({ draft, onDraftChange, workspaceId, inputRef
   };
   return {
     inputProps,
-    list: open && <div className={`agt-mentions${search === null && found === null ? '' : ' is-items'}`} id={listId} role="listbox"
-      aria-label={search !== null ? BACKPORTS : found !== null ? 'Repositories' : focusing !== null ? 'Contribution focus' : 'Task suggestions'}
-      aria-busy={search !== null ? result === null || more : found !== null && repositories === null}
+    list: open && <div className={`agt-mentions${search === null && found === null && pickWord === null ? '' : ' is-items'}`} id={listId} role="listbox"
+      aria-label={search !== null ? BACKPORTS : pickWord !== null ? PICKS[pickWord.kind].label : found !== null ? 'Repositories'
+        : focusing !== null ? 'Contribution focus' : 'Task suggestions'}
+      aria-busy={search !== null ? result === null || more : pickWord !== null ? pickResult === null : found !== null && repositories === null}
       onScroll={event => { const list = event.currentTarget; if (search !== null && list.scrollTop + list.clientHeight >= list.scrollHeight - 48) loadMore(); }}>
-      {found !== null ? <>
+      {pickWord !== null ? <>
+        <div className="agt-mentions__heading">{PICKS[pickWord.kind].label}<span>Search by title or number</span></div>
+        {pickItems.map((item, index) => <button key={item.ref} type="button" title={item.title} id={optionId(index)} role="option" aria-selected={index === active}
+          tabIndex={-1} onMouseDown={event => event.preventDefault()} onClick={() => choose(index)}>
+          {PICKS[pickWord.kind].icon}
+          <span className="agt-mentions__item"><strong>{item.title}</strong><span>{[item.number, item.where].filter(Boolean).join(' · ')}</span></span>
+        </button>)}
+        {pickItems.length === 0 && <div className="agt-mentions__status" role="status">
+          {pickResult === null ? 'Searching…' : pickResult.error !== null ? `Could not search: ${pickResult.error}` : 'No matching items'}
+        </div>}
+      </> : found !== null ? <>
         <div className="agt-mentions__heading">Repositories<span>Search by name</span></div>
         {found.map((each, index) => <button key={each.id} type="button" id={optionId(index)} role="option" aria-selected={index === active}
           tabIndex={-1} onMouseDown={event => event.preventDefault()} onClick={() => choose(index)}>

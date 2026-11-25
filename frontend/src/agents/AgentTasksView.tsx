@@ -14,6 +14,8 @@
 
 import { AgentSetupNotice, useAgentAvailability } from './availability';
 import { TaskShortcuts } from './TaskShortcuts';
+import PickedText from './PickedText';
+import { usePickedDraft } from './usePickedDraft';
 import { useTaskSuggestions } from './useTaskSuggestions';
 import { editReferenceDraft, referenceDraft, removeReferenceDraft, type ComposerReference } from './composerReference';
 import { notifyJiraChanged, type JiraIssue } from '../jira/contracts';
@@ -631,7 +633,7 @@ export function StartingAgentTask({ draft, images, laneId, providers, models, se
             <WorkItemPrompt workspaceId={workspaceId} itemId={workItemId} attachments={attachments}>
               <div className="agt-user__bubble">
                 {attachments}
-                <div>{draft.trim()}</div>
+                <div><PickedText text={draft.trim()} /></div>
               </div>
             </WorkItemPrompt>
           </div>
@@ -902,13 +904,16 @@ export function TaskComposer({
   const [asking, setAsking] = useState(false);
   const disabled = busy && !attaching;
   const selected = onReferenceChange === undefined ? null : referenceDraft(draft, reference);
-  const visibleDraft = selected?.text ?? draft;
-  const changeVisibleDraft = (text: string) => {
+  // The @backport reference shows its title first; then each pick shows its label.
+  const changeReferenceDraft = (text: string) => {
     if (selected === null || reference === null) { onDraftChange(text); return; }
     const edited = editReferenceDraft(text, reference);
     onReferenceChange?.(edited.reference);
     onDraftChange(edited.draft);
   };
+  const picks = usePickedDraft(selected?.text ?? draft, changeReferenceDraft, inputRef);
+  const visibleDraft = picks.text;
+  const changeVisibleDraft = picks.change;
   const removeReference = () => {
     if (selected === null) return;
     onReferenceChange?.(null);
@@ -924,6 +929,7 @@ export function TaskComposer({
     artifacts: onAskArtifacts !== undefined, referenceSelected: selected !== null,
     onChooseReference: onReferenceChange === undefined ? undefined : item => onReferenceChange({ item }),
     onOpenMcp: workspaceId && onSelectMcpServers && !busy ? () => setMcpOpen(true) : undefined,
+    onPick: picks.pick,
   });
   const question = onAskArtifacts === undefined ? null : artifactsQuestion(draft);
   const submit = (): void => {
@@ -942,7 +948,7 @@ export function TaskComposer({
   };
   /** Copying the whole field takes the full draft behind its reference rather than the text shown. */
   const copyWholeDraft = (event: React.ClipboardEvent<HTMLTextAreaElement>): boolean => {
-    if (selected === null || event.currentTarget.selectionStart !== 0 || event.currentTarget.selectionEnd !== visibleDraft.length) return false;
+    if (visibleDraft === draft || event.currentTarget.selectionStart !== 0 || event.currentTarget.selectionEnd !== visibleDraft.length) return false;
     event.preventDefault();
     event.clipboardData.setData('text/plain', draft);
     return true;
@@ -965,10 +971,10 @@ export function TaskComposer({
       {issueAttachment}
       <Composer {...suggestions.inputProps} className="is-new-task" inputRef={inputRef} aria-label="Describe a task" placeholder="Let's ship something"
         value={visibleDraft} disabled={disabled} busy={busy || asking} onSubmit={submit}
-        inlineHighlight={selected === null || reference === null ? undefined : {
+        inlineHighlights={[...(selected === null || reference === null ? [] : [{
           start: selected.start, end: selected.end, className: 'agt-compose__reference',
           link: { href: reference.item.url, title: reference.item.title, onOpen: () => { void window.bridge.openInAppBrowser(reference.item.url); } },
-        }}
+        }]), ...picks.highlights]}
         submitEnabled={question !== null ? question !== '' && !busy && !asking : !busy && blocker === null && selection !== null && draft.trim() !== ''}
         submitLabel={question !== null ? 'Ask in Artifacts' : 'Send — creates the task'}
         submitTitle={question !== null ? 'Starts an Artifacts conversation with this question' : 'Sends the first message, which creates the task'}
@@ -995,7 +1001,7 @@ export function TaskComposer({
             event.preventDefault();
             removeReference();
           }
-          else suggestions.inputProps.onKeyDown?.(event);
+          else if (!picks.keyDown(event)) suggestions.inputProps.onKeyDown?.(event);
         }}>
         <ComposerModelControls models={models} model={selection?.model ?? null} effort={selection?.effort} serviceTier={selection?.serviceTier}
           providers={providers} laneId={laneId} onSelectProvider={onSelectProvider} onSelectModel={onSelectModel}
