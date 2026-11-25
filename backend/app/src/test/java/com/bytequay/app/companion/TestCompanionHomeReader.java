@@ -107,6 +107,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -279,6 +280,10 @@ class TestCompanionHomeReader
                 "Continue where you left off; the last step had no output for 22 min."));
         assertThat(reader.offered("row:" + TASK).orElseThrow()).extracting(Option::id).containsExactly("restart");
         assertThat(dismissed.rows().getLast().stuck().orElseThrow().action().orElseThrow().label()).isEqualTo("Restart");
+
+        // A dismiss lasts as long as any card's source: older than that, the mark no longer hides it.
+        settings.put(CompanionHomeReader.HIDDEN + "notice:" + stuck.id(), Long.toString(NOW.minus(Duration.ofDays(8)).minusSeconds(1).toEpochMilli()));
+        assertThat(reader.home().cards()).extracting(Card::id).containsExactly("notice:" + stuck.id());
     }
 
     @Test

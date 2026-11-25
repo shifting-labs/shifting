@@ -298,9 +298,13 @@ public class CompanionHomeReader
         settings.put(key, Stream.concat(Stream.of(Long.toString(now)), lines.stream()).collect(joining("\n")));
     }
 
+    /** A mark past its keep time hides nothing, though it stays stored until the next dismiss clears it. */
     private Set<String> hidden()
     {
-        return settings.keys(HIDDEN).stream().map(key -> key.substring(HIDDEN.length())).collect(toImmutableSet());
+        long since = clock.millis() - HIDDEN_KEPT.toMillis();
+        return settings.keys(HIDDEN).stream()
+                .filter(key -> settings.get(key).map(value -> millis(value.lines().findFirst().orElse(""))).filter(at -> at >= since).isPresent())
+                .map(key -> key.substring(HIDDEN.length())).collect(toImmutableSet());
     }
 
     /**
