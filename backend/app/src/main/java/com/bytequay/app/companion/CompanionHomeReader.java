@@ -518,9 +518,9 @@ public class CompanionHomeReader
                 .orElseGet(() -> taskSubject(task.orElseThrow(), "waiting"));
         Optional<DelegatedPick> pick = delegated.find(approval.request().id().toString());
         try {
-            return Optional.of(card.requestedPermissions().contains(ProviderApprovalRequest.QUESTION_TOOL)
+            return Optional.of(asking(card.requestedPermissions().contains(ProviderApprovalRequest.QUESTION_TOOL)
                     ? question(id, approval, card, agent, subject, taskId, pick)
-                    : approval(id, approval, card, agent, subject, taskId, pick));
+                    : approval(id, approval, card, agent, subject, taskId, pick), agent, task.orElseThrow().title()));
         }
         catch (IllegalArgumentException unreadable) {
             return Optional.empty();
@@ -585,8 +585,8 @@ public class CompanionHomeReader
         pick.filter(found -> found.pick() == DelegatedPick.Pick.ALLOW).ifPresent(_ -> recommend(options, "allowOnce"));
         List<String> context = Stream.of(why.filter(value -> !verdict.contains(lowerFirst(stripped(value)))), Optional.of(card.title()).filter(title -> !title.equals(verdict)))
                 .flatMap(Optional::stream).toList();
-        return asking(card(id, "approval", subject, taskId, Optional.of(approval.request().expiresAt().toEpochMilli()), approval.request().requestedAt(), verdict, command,
-                facts, options, context, Optional.empty()), agent);
+        return card(id, "approval", subject, taskId, Optional.of(approval.request().expiresAt().toEpochMilli()), approval.request().requestedAt(), verdict, command,
+                facts, options, context, Optional.empty());
     }
 
     /** A question a task asks mid-turn: one question's offered answers, one tap each, or the user's own words. */
@@ -599,8 +599,8 @@ public class CompanionHomeReader
         String approvalId = approval.request().id().toString();
         Optional<Long> deadline = Optional.of(approval.request().expiresAt().toEpochMilli());
         if (questions.size() > 1) {
-            return asking(card(id, "question", subject, taskId, deadline, approval.request().requestedAt(), agent + " has " + questions.size() + " questions before it goes on.",
-                    Optional.empty(), ImmutableList.of(), ImmutableList.of(), questions.stream().map(QuestionToolInput.Question::question).toList(), Optional.empty()), agent);
+            return card(id, "question", subject, taskId, deadline, approval.request().requestedAt(), agent + " has " + questions.size() + " questions before it goes on.",
+                    Optional.empty(), ImmutableList.of(), ImmutableList.of(), questions.stream().map(QuestionToolInput.Question::question).toList(), Optional.empty());
         }
         QuestionToolInput.Question only = questions.getFirst();
         List<Option> options = new ArrayList<>();
@@ -618,8 +618,8 @@ public class CompanionHomeReader
         List<String> context = options.size() > OPTIONS ? ImmutableList.of((options.size() - OPTIONS) + " more answers on the Mac") : ImmutableList.of();
         Option words = new Option("answer", "Answer", "Answered", Optional.empty(), false,
                 Optional.of(new Decide(approvalId, true, false, ImmutableMap.of(only.question(), ""))));
-        return asking(card(id, "question", subject, taskId, deadline, approval.request().requestedAt(), only.question(), Optional.empty(), ImmutableList.of(), options,
-                context, Optional.of(words)), agent);
+        return card(id, "question", subject, taskId, deadline, approval.request().requestedAt(), only.question(), Optional.empty(), ImmutableList.of(), options,
+                context, Optional.of(words));
     }
 
     /** A question a turn ended with: its offered answers go to the task as the next message, as the Mac's card sends them. */
@@ -642,7 +642,7 @@ public class CompanionHomeReader
         Card card = card(id, "question", noticeSubject(notice, "waiting"), notice.taskId(), Optional.empty(), notice.occurredAt(), notice.message(), Optional.empty(),
                 ImmutableList.of(), options, notice.report().flatMap(AssistantReport::assessment).filter(read -> !read.equals(notice.message())).stream().toList(),
                 Optional.of(words));
-        return tasks.find(TaskId.valueOf(notice.taskId())).map(task -> asking(card, RunningTask.agent(task.laneId()))).orElse(card);
+        return tasks.find(TaskId.valueOf(notice.taskId())).map(task -> asking(card, RunningTask.agent(task.laneId()), task.title())).orElse(card);
     }
 
     /** A turn the watchdog finds stuck, in its own words, with Restart first and Stop; a review's turn takes Stop only, as its follow-ups go through the review. */
@@ -1020,9 +1020,9 @@ public class CompanionHomeReader
         shown.add(new Option("tomorrow", "Keep for tomorrow", "Kept for tomorrow", Optional.empty(), false,
                 Optional.of(new Mark(ImmutableList.of(item.ref()), Optional.of(AgendaDay.Mark.TOMORROW)))));
         Subject subject = subject(item);
-        // A drafted reply is read under Context, as its option posts it as it is.
+        // The phone shows a drafted reply in its own box, where the user can edit the words its option posts.
         Optional<String> draft = reply.flatMap(EventRead.Action::text).filter(_ -> pull);
-        List<String> context = Stream.concat(Stream.of(read.why()), draft.map(words -> "Drafted reply: " + words).stream()).toList();
+        List<String> context = ImmutableList.of(read.why());
         // When the ask became the user's; with no such moment known, the card shows no wait.
         return card(id, kind, subject, subject.taskId(), Optional.empty(), item.at(), read.happening(), Optional.empty(), ImmutableList.of(), shown, context, draft,
                 gotIt(id), Optional.empty());
@@ -1415,11 +1415,11 @@ public class CompanionHomeReader
                 card.options(), card.dismiss(), card.context(), card.asked(), card.draft(), card.review(), card.findings(), card.thread(), card.answer());
     }
 
-    /** The card's Asked by row: the agent, on the user's own task. */
-    private static Card asking(Card card, String agent)
+    /** The card's Asked by row: the agent, and the user's own task it asks from. */
+    private static Card asking(Card card, String agent, String task)
     {
         return new Card(card.id(), card.kind(), card.subject(), card.links(), card.taskId(), card.deadline(), card.since(), card.verdict(), card.command(), card.facts(),
-                card.options(), card.dismiss(), card.context(), Optional.of(agent + " · your task"), card.draft(), card.review(), card.findings(), card.thread(),
+                card.options(), card.dismiss(), card.context(), Optional.of(text(agent + " · " + task, 200)), card.draft(), card.review(), card.findings(), card.thread(),
                 card.answer());
     }
 

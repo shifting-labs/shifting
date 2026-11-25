@@ -201,7 +201,7 @@ class TestCompanionHomeReader
         assertThat(shown.facts()).extracting(Fact::tone).containsExactly("risk", "risk", "warn");
         assertThat(shown.options()).extracting(Option::id).containsExactly("allowOnce", "deny", "allowForTask");
         assertThat(shown.options().getFirst().confirm()).isPresent();
-        assertThat(shown.asked()).contains("Claude · your task");
+        assertThat(shown.asked()).contains("Claude · Parallelize manifest reads");
         assertThat(shown.options().get(2).act()).contains(new Decide(ApprovalId.valueOf(APPROVAL).toString(), true, true, ImmutableMap.of()));
         assertThat(shown.deadline()).contains(NOW.plusSeconds(60).toEpochMilli());
         assertThat(reader.offered(shown.id()).orElseThrow()).extracting(Option::id).containsExactly("allowOnce", "deny", "allowForTask", "dismiss", "ask");
@@ -606,7 +606,7 @@ class TestCompanionHomeReader
         assertThat(reply.kind()).isEqualTo("reply");
         assertThat(reply.draft()).contains("Yes, I’ll read it from storage.retry.max.");
         assertThat(reply.options()).extracting(Option::id).containsExactly("reply", "resolve:881", "tomorrow");
-        assertThat(reply.context()).containsExactly("It is a question to you.", "Drafted reply: Yes, I’ll read it from storage.retry.max.");
+        assertThat(reply.context()).containsExactly("It is a question to you.");
         assertThat(reply.options().get(1).act()).contains(new ResolveThread("workspace", "owner/repo", 41, 881, true));
         // A thread already resolved, or a newest comment elsewhere, offers no resolve.
         when(payload.resolved()).thenReturn(true);
