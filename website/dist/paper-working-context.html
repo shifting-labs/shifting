@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="A design paper: how ByteQuay records each developer's work, learns their focus, keeps finished agent work quiet unless it matters, recommends the next work with a reason, and makes the gains of finished work visible."
+      content="A design paper: how ByteQuay records each developer's work, learns their focus, keeps finished agent work quiet unless it matters, puts what waits on the user in one prepared queue, recommends the next work with a reason, and makes the gains of finished work visible."
     />
     <meta property="og:type" content="article" />
     <meta property="og:title" content="Quiet by default — ByteQuay" />
@@ -36,7 +36,7 @@
       <div class="design-hero paper-hero">
         <p class="eyebrow">Design paper</p>
         <h1>Quiet by default: working context, work recommendation and reward for developer assistants</h1>
-        <p class="paper-meta">The ByteQuay team · Shifting Labs · Version 3, November 2026</p>
+        <p class="paper-meta">The ByteQuay team · Shifting Labs · Version 4, November 2026</p>
         <button class="button paper-pdf" type="button" onclick="print()">
           <svg viewBox="0 0 256 256" aria-hidden="true">
             <path d="M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0Zm-101.66,5.66a8,8,0,0,0,11.32,0l40-40a8,8,0,0,0-11.32-11.32L136,124.69V32a8,8,0,0,0-16,0v92.69L93.66,98.34a8,8,0,0,0-11.32,11.32Z" />
@@ -53,7 +53,7 @@
             foundation we define three policies:
           </p>
           <ol>
-            <li><em>Quiet finishes</em> and <em>quiet asks</em>, which surface finished agent work, and other people's activity on the user's work, only when it delivered a result or requires the user;</li>
+            <li><em>Quiet finishes</em> and <em>quiet asks</em>, which surface finished agent work, and other people's activity on the user's work, only when it delivered a result or requires the user, and keep what then waits on the user in one queue, people first, with each item prepared so that one action can finish it, and everything the assistant does unasked written as a rule that starts by watching and reports what it did and why;</li>
             <li><em>Picks</em>, a finite, explainable work recommender adapted from industrial feed recommenders;</li>
             <li><em>Gains</em>, a reward model that presents finished work in proportion to its effort, tells large bodies of work as stories, and links each reward to the next task.</li>
           </ol>
@@ -99,7 +99,7 @@
             <ol>
               <li>
                 <strong>Attention leaks.</strong> Every finished task requests review, although most finishes require
-                nothing from the user.
+                nothing from the user, while a request from a person can wait behind the day's plan.
               </li>
               <li>
                 <strong>Context is lost.</strong> Daily plans rank open items by rules that ignore what the user
@@ -132,9 +132,10 @@
             <ol>
               <li>
                 <strong>Quiet finishes and quiet asks:</strong> rules that decide when finished agent work, and other
-                people's activity on the user's work, reach the user; a finish that needs the user arrives as one
-                question with suggested answers, and an ask as a pick that says what happened and why it needs them
-                (section 5).
+                people's activity on the user's work, reach the user; one queue for everything that then waits on the
+                user, people first, in which the assistant prepares each item so that one action can finish it; a
+                hand-over of routine agent decisions that the assistant earns kind by kind; and rules for everything it
+                does unasked, which start by watching and report what they did and why (section 5).
               </li>
               <li>
                 <strong>An activity ledger with generic areas:</strong> a local record of each user's actions, and a
@@ -216,69 +217,77 @@
               Interrupted work is completed faster but with more stress [<a href="#ref-mark">44</a>], and programmers resuming a task spend
               their first minutes rebuilding context [<a href="#ref-parnin">3</a>]. Mixed-initiative interfaces weigh the value of acting
               against the cost of interrupting the user [<a href="#ref-horvitz">45</a>], and holding notifications until a break in the
-              task reduces frustration and reaction time [<a href="#ref-iqbal">46</a>]. Progress in meaningful work, including small wins, is
-              the strongest positive influence on inner work life [<a href="#ref-amabile">47</a>]; developers' good days involve progress
-              and control over their work, and the authors recommend letting developers choose their tasks [<a href="#ref-meyer">48</a>].
-              Motivation depends on autonomy, competence and relatedness [<a href="#ref-ryan">49</a>]. People accelerate as they approach a
-              goal even when the progress is illusory [<a href="#ref-kivetz">50</a>]; because fake progress works, this design reports
+              task reduces frustration and reaction time [<a href="#ref-iqbal">46</a>]. An e-mail prioritization system ranked each
+              message by the expected cost of delaying its review, and alerted only when that cost exceeded the cost of
+              interrupting [<a href="#ref-horvitz-alert">47</a>]. In code review the delay falls on others: in a randomized
+              trial at Microsoft, notifying the person an overdue pull request waited on cut the average completion time of
+              such pull requests by over 60% [<a href="#ref-nudge">48</a>]. Progress in meaningful work, including small wins, is
+              the strongest positive influence on inner work life [<a href="#ref-amabile">49</a>]; developers' good days involve progress
+              and control over their work, and the authors recommend letting developers choose their tasks [<a href="#ref-meyer">50</a>].
+              Motivation depends on autonomy, competence and relatedness [<a href="#ref-ryan">51</a>]. People accelerate as they approach a
+              goal even when the progress is illusory [<a href="#ref-kivetz">52</a>]; because fake progress works, this design reports
               only real progress. Choice overload occurs
-              for complex choices and unclear preferences but averages near zero across studies [<a href="#ref-iyengar">51</a>, <a href="#ref-scheibehenne">52</a>, <a href="#ref-chernev">53</a>]. Interrupted tasks are often resumed [<a href="#ref-ghibellini">54</a>], and a concrete plan for an
-              unfinished goal prevents it from intruding on other work [<a href="#ref-masicampo">55</a>].
+              for complex choices and unclear preferences but averages near zero across studies [<a href="#ref-iyengar">53</a>, <a href="#ref-scheibehenne">54</a>, <a href="#ref-chernev">55</a>]. Interrupted tasks are often resumed [<a href="#ref-ghibellini">56</a>], and a concrete plan for an
+              unfinished goal prevents it from intruding on other work [<a href="#ref-masicampo">57</a>].
             </p>
             <h3>2.4 Reward, effort and mastery</h3>
             <p>
               Dopamine neurons signal the difference between received and predicted reward [<a href="#ref-schultz">9</a>], and
               variable-ratio schedules sustain responding [<a href="#ref-ferster">10</a>]. Video games retain players largely by satisfying
-              needs for competence, autonomy and relatedness [<a href="#ref-ryan-games">56</a>], needs that work can also satisfy. Effort is
+              needs for competence, autonomy and relatedness [<a href="#ref-ryan-games">58</a>], needs that work can also satisfy. Effort is
               costly but also valued: people sometimes choose activities because they are difficult and value the
               results of effort more [<a href="#ref-inzlicht">11</a>], and they value objects they assembled above identical ones they did
               not, provided they completed them [<a href="#ref-norton">12</a>]. Mastery experiences are the most dependable source of
-              self-efficacy [<a href="#ref-bandura">13</a>]. Enjoyment peaks when challenge matches skill [<a href="#ref-csikszentmihalyi">57</a>], expertise
-              develops through practice just beyond current ability with feedback [<a href="#ref-ericsson">58</a>], and specific goals with
-              progress feedback improve performance [<a href="#ref-locke">59</a>].
+              self-efficacy [<a href="#ref-bandura">13</a>]. Enjoyment peaks when challenge matches skill [<a href="#ref-csikszentmihalyi">59</a>], expertise
+              develops through practice just beyond current ability with feedback [<a href="#ref-ericsson">60</a>], and specific goals with
+              progress feedback improve performance [<a href="#ref-locke">61</a>].
             </p>
             <p>
               Rewards can also backfire. Expected tangible rewards reduce intrinsic motivation, whereas informational
-              positive feedback can increase it [<a href="#ref-deci">60</a>]. More than a third of feedback interventions reduce
-              performance, particularly when the feedback directs attention from the task to the self [<a href="#ref-kluger">61</a>]. The
-              effects of gamification are mixed and depend on context and users [<a href="#ref-hamari">62</a>], and a logged streak becomes
-              a goal in itself, so breaking it reduces later engagement [<a href="#ref-silverman">63</a>]. When GitHub removed its streak
-              counter, long streaks of daily contributions became rarer and weekend work fell [<a href="#ref-moldon">64</a>]. When a measure becomes a target,
-              it ceases to be a good measure [<a href="#ref-strathern">65</a>].
+              positive feedback can increase it [<a href="#ref-deci">62</a>]. More than a third of feedback interventions reduce
+              performance, particularly when the feedback directs attention from the task to the self [<a href="#ref-kluger">63</a>]. The
+              effects of gamification are mixed and depend on context and users [<a href="#ref-hamari">64</a>], and a logged streak becomes
+              a goal in itself, so breaking it reduces later engagement [<a href="#ref-silverman">65</a>]. When GitHub removed its streak
+              counter, long streaks of daily contributions became rarer and weekend work fell [<a href="#ref-moldon">66</a>]. When a measure becomes a target,
+              it ceases to be a good measure [<a href="#ref-strathern">67</a>].
             </p>
             <p>
               Reflection converts experience into learning. Articulating what was learned improves later performance
-              more than equivalent additional practice [<a href="#ref-distefano">66</a>], and retrieving knowledge strengthens it more than
-              restudying [<a href="#ref-roediger">67</a>]. Personal informatics systems support collecting and reflecting on data about
-              oneself, and barriers at one stage carry into later stages [<a href="#ref-li-informatics">68</a>]; for software developers,
-              self-monitoring increased awareness of their work and led many to improve their habits [<a href="#ref-meyer-self">69</a>].
-              The end of an experience weighs heavily in how it is remembered [<a href="#ref-kahneman">70</a>].
+              more than equivalent additional practice [<a href="#ref-distefano">68</a>], and retrieving knowledge strengthens it more than
+              restudying [<a href="#ref-roediger">69</a>]. Personal informatics systems support collecting and reflecting on data about
+              oneself, and barriers at one stage carry into later stages [<a href="#ref-li-informatics">70</a>]; for software developers,
+              self-monitoring increased awareness of their work and led many to improve their habits [<a href="#ref-meyer-self">71</a>].
+              The end of an experience weighs heavily in how it is remembered [<a href="#ref-kahneman">72</a>].
             </p>
             <h3>2.5 Explanations, control and manipulation</h3>
             <p>
               Explanations serve distinct aims, among them transparency, scrutability, trust, effectiveness,
-              persuasiveness, efficiency and satisfaction [<a href="#ref-tintarev">71</a>], and their quality can be evaluated on several
-              criteria jointly [<a href="#ref-zhong">72</a>]. What people engage with can differ from what they prefer on reflection
-              [<a href="#ref-kleinberg">73</a>]. Regulators list autoplay and nagging among dark patterns [<a href="#ref-ftc">8</a>]. The EU Digital Services
+              persuasiveness, efficiency and satisfaction [<a href="#ref-tintarev">73</a>], and their quality can be evaluated on several
+              criteria jointly [<a href="#ref-zhong">74</a>]. What people engage with can differ from what they prefer on reflection
+              [<a href="#ref-kleinberg">75</a>]. Regulators list autoplay and nagging among dark patterns [<a href="#ref-ftc">8</a>]. The EU Digital Services
               Act requires platforms to explain the main parameters of their recommender systems in plain language,
               with any options users have to change them, and requires the largest platforms to offer an option not
-              based on profiling [<a href="#ref-dsa">74</a>]. Users
-              leave endless feeds mostly for reasons outside the app and describe the experience as a loop [<a href="#ref-rixen">75</a>].
+              based on profiling [<a href="#ref-dsa">76</a>]. Users
+              leave endless feeds mostly for reasons outside the app and describe the experience as a loop [<a href="#ref-rixen">77</a>].
             </p>
             <h3>2.6 Agent systems</h3>
             <p>
-              DeepSeek's dsh-superagent prototype [<a href="#ref-deepseek">76</a>] describes a router that never waits,
+              DeepSeek's dsh-superagent prototype [<a href="#ref-deepseek">78</a>] describes a router that never waits,
               sends each follow-up to the worker that owns the task, stays quiet by default, reports back
               to the conversation that asked, and asks one question at a time. ByteQuay's assistant follows the same
               router structure; the quiet-finishes rule in section 5 applies the same restraint to finished work.
+              Calendar.help schedules meetings from e-mail like a human assistant: it splits common requests into small
+              steps that are automated where possible and done by human workers otherwise [<a href="#ref-cranshaw">79</a>].
+              The queue in section 5.3 applies a similar split to a developer's asks: the assistant prepares what it can,
+              and the user takes the one step left.
             </p>
             <h3>2.7 Developer context and expertise</h3>
             <p>
               Mylyn builds a task's context from the programmer's interactions, weights each program element by a
               degree of interest, and improved the productivity of industry programmers in a field study
-              [<a href="#ref-kersten">77</a>]. A degree-of-knowledge model combines authorship with interaction to
-              estimate how familiar a developer is with code [<a href="#ref-fritz">78</a>], and the Expertise Browser
-              finds experts from the changes recorded in version control [<a href="#ref-mockus">79</a>]. These models
+              [<a href="#ref-kersten">80</a>]. A degree-of-knowledge model combines authorship with interaction to
+              estimate how familiar a developer is with code [<a href="#ref-fritz">81</a>], and the Expertise Browser
+              finds experts from the changes recorded in version control [<a href="#ref-mockus">82</a>]. These models
               work on the files and program elements of one project. The focus profile and mastery here work on
               folder-level areas across every repository the user works in, from pull-request activity rather than
               editor tracking, for one user and on their own device.
@@ -295,7 +304,9 @@
               why line (section 8.5) names the fact that placed it. The two exceptions, an explore proposal's reason
               and an ask's read, are bounded model text (sections 5 and 7.3). And where item-to-item filtering needs little data
               per customer because it learns from all customers [<a href="#ref-amazon">30</a>], nothing here is learned
-              across users.
+              across users. For what waits on the user, the queue follows the e-mail system of section 2.3 in ranking by
+              the cost of delay [<a href="#ref-horvitz-alert">47</a>], but measures that cost by who waits and for how long,
+              with no learned model.
             </p>
           </section>
 
@@ -316,7 +327,7 @@
               <li><strong>G2 Keep context.</strong> Show what was done, where, and what is in progress, without requiring recall.</li>
               <li><strong>G3 Close the loop.</strong> Show what finished work gained, in proportion to its effort, from a single item to a long history.</li>
               <li><strong>G4 Explain.</strong> Every pick and every gain is explained from facts; the few explanations a model words are bounded reads of those facts (sections 5 and 7.3).</li>
-              <li><strong>G5 Respect choice.</strong> Suggest, never start; every learned preference is visible and reversible.</li>
+              <li><strong>G5 Respect choice.</strong> Suggest, never start, except for the kinds of decisions the user lets the assistant carry out (section 5.5); every learned preference and every hand-over is visible and reversible.</li>
               <li><strong>G6 Generality.</strong> No repository, language, area or user is configured in the rules.</li>
               <li><strong>G7 Locality.</strong> No additional network requests while the user waits; no learning across users.</li>
               <li><strong>G8 Honesty.</strong> Count only real progress; no streaks, points to chase, surprises or endless lists.</li>
@@ -324,7 +335,8 @@
             </ol>
             <p>
               <strong>Non-goals.</strong> Maximizing time in the app, recommending across users, ranking users against
-              each other, and acting without an explicit user action.
+              each other, and writing to the host without the user's click, the user's words, or a decision the user
+              handed to the assistant.
             </p>
           </section>
 
@@ -396,7 +408,7 @@
               <figcaption>
                 Figure 1. The working-context framework. <span class="scroll-hint">On a narrow screen, scroll the figure
                 sideways. </span>Counts, efforts and levels are computed locally from facts; a
-                model only reads finished agent work and new activity (section 5), names areas, writes the summary, proposes
+                model only reads finished agent work, agents' questions and new activity (section 5), names areas, writes the summary, proposes
                 exploration, and drafts lessons and stories for the user to keep. Set-asides, "less like this", pins and
                 mutes adjust the picks directly and are not ledger records.
               </figcaption>
@@ -405,6 +417,7 @@
 
           <section id="finishes">
             <h2>5 Quiet finishes and asks</h2>
+            <h3>5.1 Finishes</h3>
             <p>
               An agent turn, that is, one request to a coding agent together with the work it does in response, can end in four ways that matter to the user (Table 1), besides failing, being stopped or getting stuck. The rule is evaluated for every
               finished turn from local facts; a development task's turn that asked nothing may also get one bounded
@@ -494,10 +507,10 @@ whenever a turn or task changes:
               would have alerted the user 24 times instead of 59, if its read sorted each turn as the count did
               (section 12.1).
             </p>
+            <h3>5.2 Asks</h3>
             <p>
-              <strong>Quiet asks.</strong> Other people's activity reaches the user the same way. Each kind below is
-              read once, after the user's last action there, for what is happening and whether and why it needs the
-              user:
+              Other people's activity reaches the user the same way. Each kind below is read once, after the user's
+              last action there, for what is happening and whether and why it needs the user:
             </p>
             <ul>
               <li><strong>Comments, reviews and thread replies</strong> on the user's pull request, on one that mentions them, or in a review thread they wrote in. A mention alerts only once its read finds that it needs the user.</li>
@@ -506,18 +519,216 @@ whenever a turn or task changes:
               <li><strong>Issues assigned to the user</strong>, read from what they say. The read stays while the issue is open.</li>
             </ul>
             <p>
-              When the read needs the user, an open pick on the item shows it in place of the pick's why line (section
-              8.5) and keeps the pick's own action. Once the user acts after a read on a pull request, the read is
-              dropped, so a pick never repeats a question already answered. A thank-you, or a mention that only refers
-              to the user's earlier work, needs nothing; it becomes an FYI line after the day's picks and sends no alert.
-              A pull request the user chose to watch alerts on any activity. The read also suggests up to three actions
-              from a fixed list, the one most likely to finish it first; they are stored but not yet offered (section 13).
+              When the read needs the user, the item waits in the queue of section 5.3 with the read as its first line.
+              Once the user acts after a read on a pull request, the read is dropped, so the queue never repeats a
+              question already answered. A thank-you, or a mention that only refers to the user's earlier work, needs
+              nothing; it becomes an FYI line after the queue and sends no alert. A pull request the user chose to
+              watch alerts on any activity. The read also suggests up to three actions from a fixed list, the one most
+              likely to finish it first; a drafted reply among them is the reply section 5.4 offers.
             </p>
             <p>
               Activity by bots alone needs no model. The read is one bounded call over the clipped activity, which is
               treated as untrusted text; an answer that fails its checks leaves the ask as it was, so a failed read
               never hides a real question. Nothing is posted for an ask without the user's click, and Got it clears an
               ask with no reward and no penalty, counting only as a look at it, until something newer is read on it.
+            </p>
+            <h3>5.3 One queue for what waits on the user</h3>
+            <p>
+              Picks suit work the user chooses, not an obligation to someone. An earlier version made asks into picks;
+              since a displayed pick is never moved (section 8.3), an ask that arrived once the day's list was full
+              waited for a slot to free, and a freed slot could go to an older item. On one pilot day, none of six asks
+              that arrived after the list was filled joined it (section 12.1), and each hour of such a wait falls on
+              someone else (section 2.3).
+            </p>
+            <p>
+              Everything that waits on the user therefore goes into one queue, which the home page shows one item at a
+              time (section 10). Table 2 lists its groups in order: people first, because a person waiting on the user
+              loses their own time; then agents, whose pause holds up work already running; then the user's own work,
+              which waits on no one else. Within a group, an agent's question goes by the soonest deadline, and
+              everything else by the longest wait. An item in the queue is never also a pick; picks keep the work the
+              user chooses (section 8.1).
+            </p>
+            <div class="table-scroll">
+              <table>
+                <caption>Table 2. The queue's groups, in order, with neutral example values.</caption>
+                <thead>
+                  <tr><th>Group</th><th>Holds</th><th>First line</th></tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>People</td>
+                    <td>A review or re-review asked of the user; a mention, reply or comment whose read needs the user</td>
+                    <td>riley asked for your review: 120 lines in plugin/storage, checks pass</td>
+                  </tr>
+                  <tr>
+                    <td>Agents</td>
+                    <td>An agent paused on a question or an approval; a finish whose read needs the user; a result with a choice, such as review findings ready to post (Table 1)</td>
+                    <td>Keep the old setting as a fallback, or remove it?</td>
+                  </tr>
+                  <tr>
+                    <td>The user's work</td>
+                    <td>The user's own pull request whose next step is theirs: changes requested, checks failing on their last push, a conflict, a draft whose checks pass, or approved and mergeable</td>
+                    <td>sam requested 3 changes on owner/repo#12</td>
+                  </tr>
+                  <tr>
+                    <td>FYI</td>
+                    <td>Delivered results, and activity that asks nothing; listed after the groups and not counted as waiting</td>
+                    <td>riley thanked you on owner/repo#9</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              The item on screen does not change while the user looks at it. A new item takes its place in its group
+              behind the shown one, so even a person never interrupts an answer in progress, and the head changes only
+              when the user acts on or holds the shown item. When nothing waits, the day's picks take the window; a new
+              item then brings the queue back after a ten-second notice that the user can dismiss, which waits while the
+              user asks about a pick.
+            </p>
+            <p>
+              Holding keeps the queue finite without losing anything. The user can hold an item until the next day, or
+              until a fact changes, such as an author's next push, a review request's checks passing, or the end of a
+              calendar event; it then returns to its group with its first wait kept. An item also leaves when facts
+              settle it: a review request withdrawn, a pull request merged or closed, a question answered elsewhere. The
+              queue has no cap, because each item is a real obligation; the design lowers the cost of each item (section
+              5.4) instead of hiding some. Algorithm 2 gives the rule.
+            </p>
+            <figure class="paper-algorithm">
+              <figcaption>Algorithm 2. Ordering what waits on the user.</figcaption>
+<pre>
+on read(i) or stop(i):                   <span class="algo-note"># 5.1, 5.2</span>
+  if i asks nothing of the user:
+    fyi.add(i);  return                  <span class="algo-note"># no alert, not counted</span>
+  if held(i) and not happened(cond(i)):  return
+  queue.add(i, group(i), since = firstWait(i))
+
+head():
+  if shown in queue:  return shown       <span class="algo-note"># never swapped</span>
+  for g in PEOPLE, AGENTS, YOUR_WORK:    <span class="algo-note"># Table 2</span>
+    if queue has items in g:
+      return the soonest deadline in g,
+             else the longest wait in g
+  return picks(), with a line for fyi    <span class="algo-note"># 8.3</span>
+
+on hold(i, until c):                     <span class="algo-note"># next day, next push, checks pass</span>
+  queue.remove(i);  cond(i) = c
+on happened(cond(i)):  queue.add(i, group(i), since = firstWait(i))
+on settled(i):         queue.remove(i)   <span class="algo-note"># withdrawn, merged, answered</span>
+</pre>
+            </figure>
+            <h3>5.4 Preparing each item</h3>
+            <p>
+              Like a secretary, and like Calendar.help for meeting requests (section 2.6), the assistant prepares each
+              item before the user reaches it, from local data and bounded reads, so that one action finishes it in the
+              common case (Table 3). Each item offers its finishing action first, then Hold and, for an ask, Got it;
+              its links open the change. Preparing never writes to the host, and nothing is posted without the user's
+              click.
+            </p>
+            <div class="table-scroll">
+              <table>
+                <caption>Table 3. What the assistant prepares, and the action that finishes the item.</caption>
+                <thead>
+                  <tr><th>Item</th><th>Prepared before the user looks</th><th>First action</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>Review request</td><td>The change's size and checks, and why the user was asked</td><td>Start the agent review, or open its findings, which post only on a further click</td></tr>
+                  <tr><td>Re-review</td><td>Which of the user's review comments the new commits address, as the read says</td><td>Start the agent review of the new commits, or open its findings</td></tr>
+                  <tr><td>Mention, reply or comment that asks</td><td>What is asked, in one sentence, and a drafted reply, shown in full and editable</td><td>Send the reply</td></tr>
+                  <tr><td>Agent question or approval</td><td>The question and its answers, the recommended one first, with the assistant's own pick at suggest (section 5.5)</td><td>The recommended answer</td></tr>
+                  <tr><td>Changes requested on the user's pull request</td><td>What the reviewers asked for, as the read says</td><td>Send the changes asked for to the pull request's own task, which makes them in its working copy</td></tr>
+                  <tr><td>Failing checks on the user's last push</td><td>How many checks failed</td><td>Rerun the failed checks where the user may, or send the failure to the pull request's task</td></tr>
+                  <tr><td>A conflict with the base branch</td><td>That it conflicts, from the stored pull request</td><td>Send the rebase to the pull request's task</td></tr>
+                  <tr><td>One step from done</td><td>Approved and mergeable, or a draft whose checks pass</td><td>Merge, for a user who may, or mark the draft ready</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              After the action, the assistant follows the item so the user does not have to. A started review or task
+              runs in the background and returns to the agents' group only when it needs the user; a sent reply or
+              review closes the item until someone writes again, and a new read then decides whether it returns. Every
+              action waits five seconds with Undo before it runs, and the window lists what the user handled in the last
+              day, so the queue shows what was done as well as what waits.
+            </p>
+            <h3>5.5 Handing decisions over</h3>
+            <p>
+              A secretary who knows what the user wants also answers routine questions for them. For each card an agent
+              raises in a task the user drives, the assistant reads the user's own requests in that task and keeps what
+              it would decide: allow the action, answer with one of the offered options, or leave it to the user. When
+              unsure it leaves it, and it never denies. Each kind of decision has a level the user controls: at
+              <em>watch</em> the pick is only kept, at <em>suggest</em> it shows on the card, and at <em>act</em> a
+              confident pick is carried out, with a receipt in the task and its report and a control to mark it wrong.
+              After five answers in a row agree with the assistant's pick, it offers to move the kind up; an answer
+              marked wrong moves the kind down. Acting only on a confident read, and learning from the user's own
+              answers, follow the principles of mixed-initiative interfaces [<a href="#ref-horvitz">45</a>].
+            </p>
+            <p>
+              A kind can reach act only where the task's own tools check the result again: pushing the task's branch,
+              editing its pull request's title or description, replying to review threads on it or closing it, and
+              answering an agent's question whether to go on with what the user asked. Pushing, editing the description
+              and going on start at act; choices between approaches, commands and file changes never pass suggest, and
+              one switch turns the hand-over off. The items of section 5.4 join the same ladder through rules (section
+              5.6): work prepared locally, such as an agent review of a requested change, moves up like any kind,
+              within a daily limit. A reply or review posted for an ask stays the user's click: an ask comes from
+              someone else, so no request of the user's covers the answer. A merge runs only under a rule the user
+              activated.
+            </p>
+            <h3>5.6 Rules and the assistant's account</h3>
+            <p>
+              The less the assistant asks of the user, the more it does unasked, and work done unasked can be neither
+              trusted nor corrected unless the user sees it. Everything the assistant does without a request is
+              therefore a named rule with one of the three levels of section 5.5, and every result names its rule and
+              opens its history. Seven rules ship with the application, so that a new user meets rules on the first
+              day rather than after weeks of history. Four are the behaviors of sections 5.1, 5.2, 5.5 and 8, each
+              with one switch: quiet finishes, the read of asks, the hand-over of decisions and the day's picks. The
+              other three are written in the format of the user's own rules and start at watch:
+            </p>
+            <ul>
+              <li><strong>Prepare reviews.</strong> A review is requested of the user: an agent review, whose findings stay drafts.</li>
+              <li><strong>Start on assigned issues.</strong> An issue is assigned to the user: a task, whose commits stay on the device.</li>
+              <li><strong>Merge when ready.</strong> The user's pull request is approved and its checks pass: merge it.</li>
+            </ul>
+            <p>
+              A built-in rule's text is fixed and shown read-only, so that it teaches the format; to change one, the
+              user writes a rule of their own. A built-in can be paused but not removed, and only its state is stored:
+              paused or not, its level and its record.
+            </p>
+            <p>
+              Rules are checked every minute. At watch a rule costs nothing: no model call runs and nothing is posted.
+              It records what it would have done and judges each record by what the user then did within the rule's
+              window, three days unless the rule states another; an event first read after its window is not counted.
+              A watching rule judges an event by the test its action applies, because its record is the evidence for
+              moving it up (section 12.1). Once 10 records are answered and 80% of them agree, the assistant offers to
+              move the rule up to suggest, where it prepares the work, at most 3 starts per rule and 10 in all each
+              day. A review rule whose prepared reviews were used as written at the same count and share is offered
+              activation, which is the user's click in the rules' settings. Act runs only under the revision the user
+              activated, checked again immediately before each action: an edit returns an active rule to watch, and
+              an edit that changes when it fires also starts a new record. No rule moves itself up. A rule posts no
+              comment or review; the one write to the host it can make is a merge, which Merge when ready reaches only
+              by the user's activation, never by an offer. Records are kept for 30 days.
+            </p>
+            <p>
+              Every card a rule shaped carries a label with the rule's name and level, such as "Read what people ask
+              · Suggest". The label opens the item's history in up to four steps, each from records the card already
+              holds: what happened, why, what the assistant did, and the user's answer.
+            </p>
+            <p>
+              The queue answers whether anything needs the user now; the account answers whether the assistant is
+              doing the right things. On the home page, the user's own finished items of the last day are followed by
+              the assistant's: the answers it gave and the work its rules prepared or did, each with its label and,
+              for an answer, a control to mark it wrong. The assistant panel's Assistant tab shows the week in four
+              groups: done for the user, prepared, suggested, and what watching rules would have done, which the user
+              judges before moving a rule up. Each count opens exactly the rows it counts, and a group with none is
+              left out. The account is read from the records of picks and rule runs on each look; nothing is stored
+              for it.
+            </p>
+            <p>
+              The account counts time only where it is measured. A card the hand-over answered did not wait for the
+              user, so it counts the time the user takes to answer that kind of card: the median of their own answers
+              over the last 30 days, from the card reaching them to their answer for an approval, and to their reply
+              in the task for a question. The week shows the sum as waiting removed, with its method on hover; a kind
+              the user has not answered themselves adds nothing. An estimate of attention kept, interruptions avoided
+              times a cost per interruption, was left out, because no such cost could be verified from its sources;
+              the account shows only what the user can check.
             </p>
           </section>
 
@@ -527,12 +738,12 @@ whenever a turn or task changes:
               Most desktop tools store only the latest state of each item, so the history of a user's actions is lost
               within days. The ledger stores one record per verb, item and day, locally, for 90 days. Each record holds
               when, what, where and on which item, and collecting again adds no duplicates. Each action has a verb with
-              a weight (Table 2). Area keys are not stored: they are derived whenever the profile is built (section
+              a weight (Table 4). Area keys are not stored: they are derived whenever the profile is built (section
               7.1), so a change in a repository's folders also applies to past records.
             </p>
             <div class="table-scroll">
               <table>
-                <caption>Table 2. Verbs and their initial weights.</caption>
+                <caption>Table 4. Verbs and their initial weights.</caption>
                 <thead>
                   <tr><th>Verb</th><th>Weight</th><th>Note</th></tr>
                 </thead>
@@ -601,11 +812,11 @@ whenever a turn or task changes:
               last seven days, without decay, with those of the seven before: new when there were none before, rising
               above 1.25 times, fading below 0.8 times, and steady otherwise. As with Pinterest's interest clusters
               [<a href="#ref-pinnersage">26</a>], a user has several areas at once, each with its own decaying weight. In the pilot, the
-              top-ranked areas matched the developer's own description of their focus (section 12.1). Algorithm 2
+              top-ranked areas matched the developer's own description of their focus (section 12.1). Algorithm 3
               computes keys and scores.
             </p>
             <figure class="paper-algorithm">
-              <figcaption>Algorithm 2. Area keys and focus scores.</figcaption>
+              <figcaption>Algorithm 3. Area keys and focus scores.</figcaption>
 <pre>
 containers(repo):                      <span class="algo-note"># recomputed as paths arrive</span>
   for each top folder t in seenPaths(repo):
@@ -661,38 +872,37 @@ focus(now):
             <h3>8.1 Candidates</h3>
             <p>Following the two-stage structure of industrial systems [<a href="#ref-covington">5</a>], candidates come from four local sources:</p>
             <ul>
-              <li><strong>Asked of you.</strong> Review requests, re-reviews after new commits, mentions, assigned issues and tickets, and changes requested on the user's own pull requests.</li>
-              <li><strong>Unfinished.</strong> The user's pull requests one step from completion, work in progress, and the next ready item of an epic, a planned group of related work.</li>
+              <li><strong>Asked of you.</strong> Issues and tickets assigned to the user.</li>
+              <li><strong>Unfinished.</strong> The next ready item of an epic, a planned group of related work.</li>
               <li><strong>Focus.</strong> Other people's open pull requests in the user's top areas that do not involve the user, and open issues there that nobody is assigned to and the user did not open.</li>
               <li><strong>Explore.</strong> One small change in an area linked to the user: an area proposed by the model step, a sibling of a focus area under the same container, a change by an author whose changes the user's reviews unblocked three or more times in 90 days, or a faded area, one the user last worked in 14 to 90 days ago at Contributor level or above.</li>
             </ul>
             <p>
-              Agents paused on the user's answer, and idle agent tasks with a result, are not candidates: they reach the
-              user as decision cards and results (section 5).
+              Work that waits on the user is not a candidate: review requests, re-reviews and mentions that need the
+              user, agents paused on the user's answer, idle agent tasks with a result, and the user's own pull
+              requests whose next step is theirs wait in the queue of section 5.3. Assigned issues and tickets stay
+              picks, because they are work to plan rather than a person waiting.
             </p>
             <h3>8.2 Points</h3>
             <p>
-              Each candidate gets integer points from facts, so its explanation can name the largest term (Table 3;
+              Each candidate gets integer points from facts, so its explanation can name the largest term (Table 5;
               every value is listed in Appendix A). Points only rank candidates; the user never earns or collects them.
               As in the weighted sums of Instagram and X [<a href="#ref-meta-explore">6</a>, <a href="#ref-x-2023">28</a>], negative signals subtract; as in
-              YouTube, the score favors completion over opening [<a href="#ref-covington">5</a>]. Asks and unfinished work always precede
+              YouTube, the score favors completion over opening [<a href="#ref-covington">5</a>]. Assigned and unfinished work always precede
               focus.
             </p>
             <div class="table-scroll">
               <table>
-                <caption>Table 3. Initial points. A candidate is shown only with 30 points or more.</caption>
+                <caption>Table 5. Initial points. A candidate is shown only with 30 points or more.</caption>
                 <thead>
                   <tr><th>Fact</th><th>Points</th></tr>
                 </thead>
                 <tbody>
-                  <tr><td>The user's work is one step from done: approved and mergeable</td><td>60</td></tr>
-                  <tr><td>Someone asked: a review, a re-review, a mention, an assignment</td><td>50</td></tr>
-                  <tr><td>Changes requested on the user's pull request</td><td>50</td></tr>
-                  <tr><td>The user's work in flight, next step theirs: failing checks, or a draft whose checks pass</td><td>40</td></tr>
+                  <tr><td>Assigned to the user: an issue or a ticket</td><td>50</td></tr>
                   <tr><td>The next ready item of an epic they work on</td><td>30</td></tr>
                   <tr><td>A small change in an explore area (section 8.1)</td><td>30</td></tr>
                   <tr><td>Set aside for the next day on the previous list</td><td>+40</td></tr>
-                  <tr><td>Each day someone has waited, up to four days</td><td>+10</td></tr>
+                  <tr><td>Each day an assignment has waited, up to four days</td><td>+10</td></tr>
                   <tr><td>Finishing the epic item unblocks further items</td><td>+10</td></tr>
                   <tr><td>Small, on a day with under two free hours</td><td>+5</td></tr>
                   <tr><td>In a focus area: 20, plus up to 20 for the area's share relative to the top area</td><td>20 to 40</td></tr>
@@ -705,9 +915,9 @@ focus(now):
             </div>
             <h3>8.3 Building the list</h3>
             <ul>
-              <li><strong>Size.</strong> Five open picks with four or more free hours, three with two to four, two with less, and only asks on a day off: a day outside the user's working days, or with an all-day event. Free hours are the gaps of 30 minutes or more between 9:00 and 18:00 in the user's calendar; without a calendar, the day counts as free. A finished pick frees its slot.</li>
+              <li><strong>Size.</strong> Five open picks with four or more free hours, three with two to four, two with less, and only assigned issues and tickets on a day off: a day outside the user's working days, or with an all-day event. Free hours are the gaps of 30 minutes or more between 9:00 and 18:00 in the user's calendar; without a calendar, the day counts as free. A finished pick frees its slot.</li>
               <li><strong>Variety.</strong> At most two open picks per area and three per repository, and no two open focus picks by the same author. These are the per-source caps used by the feeds above; they limit concentration but, unlike calibration [<a href="#ref-steck">25</a>], do not match the mix to the user's shares.</li>
-              <li><strong>Exploration.</strong> At most one explore pick per day, never during a cold start (section 7.4), only with at least two free hours, and only beside familiar picks, as Discover Weekly includes a few known tracks [<a href="#ref-discover-weekly">20</a>]: it takes the last open slot from a focus pick, or a free slot once no familiar candidate is left, and never a slot of an ask or the user's own work. Two explore picks in an area left unfinished within 14 days rest that area until they are older than that.</li>
+              <li><strong>Exploration.</strong> At most one explore pick per day, never during a cold start (section 7.4), only with at least two free hours, and only beside familiar picks, as Discover Weekly includes a few known tracks [<a href="#ref-discover-weekly">20</a>]: it takes the last open slot from a focus pick, or a free slot once no familiar candidate is left, and never a slot of assigned or unfinished work. Two explore picks in an area left unfinished within 14 days rest that area until they are older than that.</li>
               <li><strong>Stability.</strong> A displayed pick is never moved or replaced; new picks fill free slots at the end.</li>
               <li><strong>Termination.</strong> When nothing is open and no candidate passes the bar, the list reports "All caught up", as Instagram's feed does [<a href="#ref-caught-up">19</a>]. There is no option to load more.</li>
             </ul>
@@ -717,17 +927,17 @@ focus(now):
               A pick finishes from facts, when its change merges or closes or its work is done or dropped. Its slot
               then goes to one "Up next" suggestion, shown under it, before the list fills any other free slot. Up next
               prefers the same area or watched repository by ten points, which avoids the context rebuilding measured in
-              [<a href="#ref-parnin">3</a>], unless an ask has waited more than a day; that ask is then the Up next. Up next never starts anything. Algorithm 3 builds
+              [<a href="#ref-parnin">3</a>], unless an assigned issue or ticket has waited more than a day; it is then the Up next. Up next never starts anything. Algorithm 4 builds
               and refills the list.
             </p>
             <figure class="paper-algorithm">
-              <figcaption>Algorithm 3. Building the list and the next pick.</figcaption>
+              <figcaption>Algorithm 4. Building the list and the next pick.</figcaption>
 <pre>
 build(now):
   C = asked() ∪ unfinished() ∪ focus() ∪ explore()     <span class="algo-note"># 8.1</span>
   for c in C:
-    c.points = Σ terms(c)                              <span class="algo-note"># Table 3</span>
-    c.why = whyLine(the largest term of c)             <span class="algo-note"># Table 4</span>
+    c.points = Σ terms(c)                              <span class="algo-note"># Table 5</span>
+    c.why = whyLine(the largest term of c)             <span class="algo-note"># Table 6</span>
   C = { c in C : c.points ≥ 30 }
   n = slots(freeHours(now))            <span class="algo-note"># 5, 3, 2, or asks only</span>
   list = picks already on screen       <span class="algo-note"># never moved or swapped</span>
@@ -749,20 +959,19 @@ on finished(pick p):
             <h3>8.5 Explanations</h3>
             <p>
               Each pick carries one reason (asked of you, unfinished, focus, explore) and a short why line generated
-              from its largest points term (Table 4). In these lines, numbers come from facts, and urgency words
+              from its largest points term (Table 6). In these lines, numbers come from facts, and urgency words
               appear only when a fact supports them; a model writes only an explore proposal's reason (section 7.3)
               and an ask's read (section 5).
             </p>
             <div class="table-scroll">
               <table>
-                <caption>Table 4. Why lines.</caption>
+                <caption>Table 6. Why lines.</caption>
                 <thead>
                   <tr><th>Term</th><th>Why</th></tr>
                 </thead>
                 <tbody>
-                  <tr><td>Re-review</td><td>riley pushed 3 commits since your review</td></tr>
-                  <tr><td>One step from done</td><td>Approved, and checks pass</td></tr>
-                  <tr><td>In flight</td><td>A check failed on your last push</td></tr>
+                  <tr><td>Assigned</td><td>Assigned to you</td></tr>
+                  <tr><td>Epic</td><td>Next in Snapshot metadata</td></tr>
                   <tr><td>Focus</td><td>You reviewed 6 changes in plugin/storage lately</td></tr>
                   <tr><td>Explore, sibling</td><td>40 lines in plugin/cache, next to your storage work</td></tr>
                   <tr><td>Explore, faded</td><td>plugin/catalog was your focus 5 weeks ago</td></tr>
@@ -774,16 +983,16 @@ on finished(pick p):
               or an agent task, and what holds it, such as a repair paused until someone with write access reruns a check.
               Both are read from stored state whenever the list is read, because a pick is chosen once but its state
               changes during the day; an agent task at work on a pick's pull request also shows within seconds, from the
-              app's list of running work, and turns the card yellow. Its button names the step it serves: on a review
-              request in a watched repository it starts the agent review, with a second button to open the pull request,
-              and opens the review while it runs; it reruns failed checks only when the user may rerun them, and a merge
-              or a draft to mark ready, which the button can only open, says Open.
+              app's list of running work, and turns the card yellow. Its button names the step it serves: an assigned
+              issue or an epic's item starts its task, and a focus or explore pick in a watched repository starts the
+              agent review of its change, then opens the review while it runs. The queue's cards take the steps of
+              Table 3.
             </p>
             <h3>8.6 Feedback</h3>
             <p>
               Deliberate signals count more than passive ones [<a href="#ref-dw-personal">21</a>], and one negative signal outweighs many
               positive ones [<a href="#ref-x-2023">28</a>]. Finishing a pick adds a ledger action, and opening one adds a weak signal
-              (Table 2). Deferring a pick concerns timing, not preference, so it leaves the profile unchanged; a pick
+              (Table 4). Deferring a pick concerns timing, not preference, so it leaves the profile unchanged; a pick
               kept for the next day leads its kind on that day's list with 40 more points. "Less like this" lowers the
               area's picks (section 7.4). A low-ranked pick that is never opened only decays, because of position bias
               [<a href="#ref-joachims">40</a>]. Work done outside the picks counts fully, so the profile does not narrow to what was
@@ -864,11 +1073,11 @@ on finished(pick p):
             <h3>9.1 What counts as a gain</h3>
             <p>
               A gain is a finished fact that changed something for the user or for others. Viewing, reading and time
-              spent are never gains. Table 5 lists four kinds, each with a line generated from its facts.
+              spent are never gains. Table 7 lists four kinds, each with a line generated from its facts.
             </p>
             <div class="table-scroll">
               <table>
-                <caption>Table 5. Kinds of gain, with example lines in neutral names.</caption>
+                <caption>Table 7. Kinds of gain, with example lines in neutral names.</caption>
                 <thead>
                   <tr><th>Gain</th><th>Fact in the ledger</th><th>Example line</th></tr>
                 </thead>
@@ -907,13 +1116,13 @@ on finished(pick p):
             <p>
               Each area keeps a mastery total, the sum of the efforts of its gains over all time. Mastery does not
               decay, because acquired knowledge does not expire within a short window, and recency is already modeled
-              by the focus profile (section 7.2). Levels name the total in plain words (Table 6); the top level also
+              by the focus profile (section 7.2). Levels name the total in plain words (Table 8); the top level also
               requires that other people ask the user for reviews in that area. An area is <em>growing</em> when its
               trend is rising and its level is Contributor or above.
             </p>
             <div class="table-scroll">
               <table>
-                <caption>Table 6. Levels of an area.</caption>
+                <caption>Table 8. Levels of an area.</caption>
                 <thead>
                   <tr><th>Level</th><th>Mastery</th><th>Always enough to reach it</th></tr>
                 </thead>
@@ -940,17 +1149,17 @@ on finished(pick p):
               reduced motion; the medals then move to their places on the home page. This card
               is the design's one celebration and the one exception to goal G1: it is never a notification and never
               repeats for the same medal. It names the milestone and the work that earned it, so it informs rather than
-              pays [<a href="#ref-deci">60</a>] and marks progress in meaningful work [<a href="#ref-amabile">47</a>].
+              pays [<a href="#ref-deci">62</a>] and marks progress in meaningful work [<a href="#ref-amabile">49</a>].
             </p>
             <h3>9.4 Six time scales</h3>
             <p>
               Gains are presented at six time scales, each at a natural pause and each followed by a next step
-              (Table 7). None of them sends a notification; each waits in the assistant panel or on the home
+              (Table 9). None of them sends a notification; each waits in the assistant panel or on the home
               page.
             </p>
             <div class="table-scroll">
               <table>
-                <caption>Table 7. Gains at six time scales.</caption>
+                <caption>Table 9. Gains at six time scales.</caption>
                 <thead>
                   <tr><th>Moment</th><th>When</th><th>Shows</th><th>Then</th></tr>
                 </thead>
@@ -996,10 +1205,10 @@ on finished(pick p):
             </div>
             <p>
               Recaps lead with the most effortful item and end with the plan, because the peak and the end of an
-              experience dominate how it is remembered [<a href="#ref-kahneman">70</a>], and a plan for each unfinished thread lets the user
-              set it aside [<a href="#ref-masicampo">55</a>]. Recaps are never sent; a user can copy one, for example for a stand-up
+              experience dominate how it is remembered [<a href="#ref-kahneman">72</a>], and a plan for each unfinished thread lets the user
+              set it aside [<a href="#ref-masicampo">57</a>]. Recaps are never sent; a user can copy one, for example for a stand-up
               meeting. The day's recap shows at most five lines and the week's groups its work by area. The daily recap includes an optional rating of whether the work was worthwhile, the reward's own
-              measure (section 12). Algorithm 4 records gains and builds recaps.
+              measure (section 12). Algorithm 5 records gains and builds recaps.
             </p>
             <p>
               <strong>Stories.</strong> A body of work spans days or weeks and many items, so no recap tells it whole.
@@ -1007,7 +1216,7 @@ on finished(pick p):
               decisions and questions, lessons kept, reviews, fixes and merges), bounded in number and length, go to
               one model call, which writes a timeline of at most 12 moments and a summary of what was done, achieved
               and learned. When the user asked questions or kept lessons, the page adds what they learned
-              [<a href="#ref-distefano">66</a>]. A page that
+              [<a href="#ref-distefano">68</a>]. A page that
               fails its format checks is replaced by a plain page that lists the recorded moments. A periodic pass drafts
               one story at a time for changes of effort 9 or more merged in the last three days in a repository the user
               works on locally, concluding an epic drafts its story, and the user can
@@ -1015,7 +1224,7 @@ on finished(pick p):
               it, and the items it tells, their recap lines and medals, and its epic link to it.
             </p>
             <figure class="paper-algorithm">
-              <figcaption>Algorithm 4. Recording a gain and building a recap.</figcaption>
+              <figcaption>Algorithm 5. Recording a gain and building a recap.</figcaption>
 <pre>
 <span class="algo-note"># o: a merge, a merge after a review, an answer,</span>
 <span class="algo-note">#    a kept lesson, a first step, a close</span>
@@ -1038,7 +1247,7 @@ growth(area a):                        <span class="algo-note"># recomputed on e
 
 recap(window):                         <span class="algo-note"># a stretch, a day, a week</span>
   O = outcomes in window, largest effort first
-  lines = gainLines(O)                 <span class="algo-note"># Table 5; day: first 5; week: by area</span>
+  lines = gainLines(O)                 <span class="algo-note"># Table 7; day: first 5; week: by area</span>
   grew = areas whose mastery rose, with their new levels
   next = stretch:  build(now).first
          day:      nextStep(t) for each open thread t
@@ -1050,23 +1259,23 @@ recap(window):                         <span class="algo-note"># a stretch, a da
             <ol>
               <li><strong>Earned.</strong> Only finished facts count; viewing, reading and time do not.</li>
               <li><strong>Proportional.</strong> Presentation and mastery scale with effort, so minor work never appears major.</li>
-              <li><strong>Informational.</strong> A gain states what was done and what it changed, and describes the work, not the user [<a href="#ref-deci">60</a>, <a href="#ref-kluger">61</a>]. A medal names its milestone and the items that earned it, and its one animation is the new-medal card (section 9.3).</li>
+              <li><strong>Informational.</strong> A gain states what was done and what it changed, and describes the work, not the user [<a href="#ref-deci">62</a>, <a href="#ref-kluger">63</a>]. A medal names its milestone and the items that earned it, and its one animation is the new-medal card (section 9.3).</li>
               <li><strong>Predictable.</strong> The same rules apply every time; nothing is random [<a href="#ref-eyal">7</a>, <a href="#ref-ferster">10</a>].</li>
               <li><strong>Private.</strong> There are no leaderboards or comparisons, and nothing is shared with other people unless the user copies it.</li>
-              <li><strong>No streaks.</strong> Nothing counts consecutive days, so a day off costs nothing [<a href="#ref-silverman">63</a>].</li>
-              <li><strong>Gains, not targets.</strong> There is no countdown to the next level; a level changes only as a recorded fact and never becomes the goal [<a href="#ref-strathern">65</a>].</li>
+              <li><strong>No streaks.</strong> Nothing counts consecutive days, so a day off costs nothing [<a href="#ref-silverman">65</a>].</li>
+              <li><strong>Gains, not targets.</strong> There is no countdown to the next level; a level changes only as a recorded fact and never becomes the goal [<a href="#ref-strathern">67</a>].</li>
               <li><strong>Stopping is a valid end.</strong> "All caught up" is a positive end state, and nothing prompts further work after it.</li>
             </ol>
             <h3>9.6 From reward to the next pick</h3>
             <p>
               Each presentation ends with a step forward that favors growth, so a reward leads to further work rather
-              than further browsing. Picks in a growing area earn 5 more points (Table 3), and the growth view's next
+              than further browsing. Picks in a growing area earn 5 more points (Table 5), and the growth view's next
               step is the day's explore pick. The week's look-back offers a step up, a challenge that matches the
-              user's skill and stretches it [<a href="#ref-csikszentmihalyi">57</a>, <a href="#ref-ericsson">58</a>]: an open change one size larger than the user's median
+              user's skill and stretches it [<a href="#ref-csikszentmihalyi">59</a>, <a href="#ref-ericsson">60</a>]: an open change one size larger than the user's median
               over 90 days, in an area where they are a Regular or above. A pick shows the most recent lesson kept for its area, so the lesson is in view
               where it applies. Once a day, the assistant drafts a one-sentence lesson from the
               day's most effortful finished change of effort 4 or more that has none, in a repository the user works on
-              locally; the user keeps, edits or discards it, so what was learned is put into words [<a href="#ref-distefano">66</a>].
+              locally; the user keeps, edits or discards it, so what was learned is put into words [<a href="#ref-distefano">68</a>].
             </p>
           </section>
 
@@ -1075,10 +1284,12 @@ recap(window):                         <span class="algo-note"># a stretch, a da
             <p>
               The context service answers four local reads over the same records: recent work (the summary and focus
               areas with trends and counts), the day's picks (with their reasons, the step up and lessons), due
-              recaps with their gains, and growth (Table 8). On the home page, the assistant panel opens on what waits
-              for the user and what is running, then the day's picks, recent results, and recent work as a one-line
-              summary with bars per area; a due day recap takes the place of the picks and of that line, and the week's
-              look-back takes the line's place on a new week. Elsewhere the panel opens on its conversation. The assistant chat receives the summary and the three
+              recaps with their gains, and growth (Table 10). On the home page, a window at the top shows one item at a
+              time: what waits on the user while anything does, otherwise the day's picks, and on request what the user
+              decided, and what the assistant did, in the last day (section 5.6). Once every pick is done, it reports "All caught up", with the day's recap when it
+              is due. Its first view is the queue of section 5.3. Beside it, the assistant panel opens on running tasks while any run,
+              otherwise on the user's open work, otherwise on recent work, led by the week's look-back when it is due;
+              its Assistant tab holds the assistant's week. Elsewhere the panel opens on its conversation. The assistant chat receives the summary and the three
               largest areas with each message, and its context tool can look up areas, recent gains, growth and the
               last 90 days of activity to answer questions such as "what did I finish in this area?", so conversations
               no longer start without memory. Other outputs, such as a paired phone, read the same context and add no
@@ -1086,7 +1297,7 @@ recap(window):                         <span class="algo-note"># a stretch, a da
             </p>
             <div class="table-scroll">
               <table>
-                <caption>Table 8. Parts of the context, with neutral example values.</caption>
+                <caption>Table 10. Parts of the context, with neutral example values.</caption>
                 <thead>
                   <tr><th>Part</th><th>Contents</th><th>Example</th></tr>
                 </thead>
@@ -1104,21 +1315,21 @@ recap(window):                         <span class="algo-note"># a stretch, a da
 
           <section id="ethics">
             <h2>11 Ethics and privacy</h2>
-            <p>Table 9 lists the feed patterns this design avoids and what it does instead.</p>
+            <p>Table 11 lists the feed patterns this design avoids and what it does instead.</p>
             <div class="table-scroll">
               <table>
-                <caption>Table 9. Patterns avoided.</caption>
+                <caption>Table 11. Patterns avoided.</caption>
                 <thead>
                   <tr><th>Avoided</th><th>Seen in</th><th>Instead</th></tr>
                 </thead>
                 <tbody>
                   <tr><td>Endless feed, autoplay</td><td>Video and music feeds</td><td>A short list that ends; nothing starts by itself</td></tr>
                   <tr><td>Variable rewards</td><td>The Hook model [<a href="#ref-eyal">7</a>]</td><td>The same explained rules every day</td></tr>
-                  <tr><td>Optimizing time spent</td><td>Engagement feeds [<a href="#ref-kleinberg">73</a>]</td><td>Count finished work; never time in the app</td></tr>
-                  <tr><td>Streaks, nagging</td><td>FTC list [<a href="#ref-ftc">8</a>]; streak studies [<a href="#ref-silverman">63</a>]</td><td>No streaks; a day off loses nothing; picks and rewards send no notifications</td></tr>
-                  <tr><td>Points to chase, leaderboards</td><td>Gamified apps [<a href="#ref-hamari">62</a>]</td><td>Facts about the work, and medals that name the work that earned them; private, never ranked</td></tr>
-                  <tr><td>A reward that becomes the target</td><td>Goodhart's law [<a href="#ref-strathern">65</a>]</td><td>No countdown to a level; levels change only as facts</td></tr>
-                  <tr><td>Fake progress</td><td>Goal-gradient studies [<a href="#ref-kivetz">50</a>]</td><td>Count only real closes; size every gain by its effort</td></tr>
+                  <tr><td>Optimizing time spent</td><td>Engagement feeds [<a href="#ref-kleinberg">75</a>]</td><td>Count finished work; never time in the app</td></tr>
+                  <tr><td>Streaks, nagging</td><td>FTC list [<a href="#ref-ftc">8</a>]; streak studies [<a href="#ref-silverman">65</a>]</td><td>No streaks; a day off loses nothing; picks and rewards send no notifications</td></tr>
+                  <tr><td>Points to chase, leaderboards</td><td>Gamified apps [<a href="#ref-hamari">64</a>]</td><td>Facts about the work, and medals that name the work that earned them; private, never ranked</td></tr>
+                  <tr><td>A reward that becomes the target</td><td>Goodhart's law [<a href="#ref-strathern">67</a>]</td><td>No countdown to a level; levels change only as facts</td></tr>
+                  <tr><td>Fake progress</td><td>Goal-gradient studies [<a href="#ref-kivetz">52</a>]</td><td>Count only real closes; size every gain by its effort</td></tr>
                   <tr><td>Silent swaps, hidden weights</td><td>Opaque feeds</td><td>Stable lists; the points table is the explanation</td></tr>
                 </tbody>
               </table>
@@ -1135,7 +1346,7 @@ recap(window):                         <span class="algo-note"># a stretch, a da
               user.
             </p>
             <p>
-              <strong>Transparency and control.</strong> In line with the Digital Services Act [<a href="#ref-dsa">74</a>], a
+              <strong>Transparency and control.</strong> In line with the Digital Services Act [<a href="#ref-dsa">76</a>], a
               plain-language page explains the four reasons and the points, places the controls beside them, lists
               what was learned, explore rests included, and offers profile-free picks as one switch.
             </p>
@@ -1149,13 +1360,16 @@ recap(window):                         <span class="algo-note"># a stretch, a da
               condition and no other user.
             </p>
             <ul>
-              <li><strong>Quiet finishes</strong> (section 5). Over one week before the rule existed, 59 development turns finished: 17 published work, 6 asked a question, and 13 held their work without asking, of which 12 only verified something and had nothing to deliver and 1 needed the user. The other 23 were work turns before the work was published, or turns that changed nothing. The previous rule alerted on every finish; the new rule would have alerted 17 + 6 + 1 = 24 times instead of 59. This is a count over that week, not a run of the rule. It assumes the read would sort each turn as it was sorted for this count; how often the read agrees is not yet measured.</li>
+              <li><strong>Quiet finishes</strong> (section 5.1). Over one week before the rule existed, 59 development turns finished: 17 published work, 6 asked a question, and 13 held their work without asking, of which 12 only verified something and had nothing to deliver and 1 needed the user. The other 23 were work turns before the work was published, or turns that changed nothing. The previous rule alerted on every finish; the new rule would have alerted 17 + 6 + 1 = 24 times instead of 59. This is a count over that week, not a run of the rule. It assumes the read would sort each turn as it was sorted for this count; how often the read agrees is not yet measured.</li>
+              <li><strong>Asks</strong> (section 5.3). On one day, six activities that needed the developer arrived after the day's list was filled: three review requests, two authors answering the developer's reviews with new commits, and changes requested on the developer's own pull request. None of them joined the list: its slots stayed with the picks already shown, and the four slots that finished picks freed went to older items.</li>
               <li><strong>Area keys</strong> (section 7.1). On the changed paths stored for the developer's items in eleven repositories, the container rule found the module level in every monorepo, including folders with dozens of sibling modules, and kept flat repositories flat.</li>
               <li><strong>Focus</strong> (section 7.2). Over a 14-day window, the top-ranked areas matched the developer's own description of their focus, although no rule named those areas.</li>
+              <li><strong>Rules</strong> (section 5.6). In its first hour, the built-in Merge when ready rule recorded 15 would-be merges of the developer's own pull requests: it counted a pull request as ready once its checks passed, although the merge itself also requires an approving review of the current head. A record built on a looser test than its action's would mislead the user's choice to activate the rule, so the rule now applies the merge's own test.</li>
             </ul>
             <p>
-              The pilot shows that the area and focus rules behave as described on real data, and how often the
-              finish rule would have alerted. It does not show that the rules help; section 12.2 describes how that is
+              The pilot shows that the area and focus rules behave as described on real data, how often the
+              finish rule would have alerted, that an ask can wait behind a full list, and that a watching rule's
+              record misleads unless it uses its action's own test. It does not show that the rules help; section 12.2 describes how that is
               to be measured.
             </p>
             <h3>12.2 Plan</h3>
@@ -1165,7 +1379,8 @@ recap(window):                         <span class="algo-note"># a stretch, a da
               <li><strong>Completion:</strong> the share of opened picks closed within two days.</li>
               <li><strong>Up next uptake:</strong> the share of finishes followed by the suggested next pick.</li>
               <li><strong>Time to next pick:</strong> a health check only; shorter is not always better, since rushing increases stress [<a href="#ref-mark">44</a>].</li>
-              <li><strong>Ask latency:</strong> hours from another person's ask to the user's response; a guardrail that must not rise.</li>
+              <li><strong>Ask latency:</strong> hours from another person's ask to the user's response; a guardrail that must not rise, and the queue's own target (section 5.3).</li>
+              <li><strong>Prepared finishes:</strong> the share of queue items finished by their first action (section 5.4).</li>
               <li><strong>Negative signals:</strong> deferral and "Less like this" rates by reason, and bounces (opened, with no action within 20 seconds).</li>
               <li><strong>Exploration retention:</strong> the share of explored areas that receive the user's own actions within 14 days.</li>
               <li><strong>Caught-up days:</strong> days that end with nothing open.</li>
@@ -1188,18 +1403,19 @@ recap(window):                         <span class="algo-note"># a stretch, a da
             <h2>13 Status and future work</h2>
             <p>
               <strong>Implemented.</strong> Everything sections 5 to 11 describe is implemented in ByteQuay: quiet
-              finishes and quiet asks, the ledger and its collectors, generic area keys, the focus profile and its daily model step,
-              the context in the assistant panel and chat, picks with their controls, and gains with effort, mastery,
-              levels, medals, done cards, recaps, stories and the growth view.
+              finishes, quiet asks and the queue with its holds and prepared steps, the hand-over of agents' decisions,
+              rules with their levels, the built-in rules and the assistant's account, the ledger and its collectors, generic area keys, the focus profile and its daily model step, the context in
+              the assistant panel and chat, picks with their controls, and gains with effort, mastery, levels, medals,
+              done cards, recaps, stories and the growth view.
             </p>
             <p><strong>Future work</strong>, each part evaluated on its own:</p>
             <ol>
               <li>Computing the measures of section 12 on the device, then tuning the points from them after two to four weeks of use.</li>
               <li>Keeping each day's candidates and their points, so that new weights can be replayed on them before they change.</li>
+              <li>Counting in the account what it does not read yet (section 5.6): finishes kept quiet, drafted replies, and agent work that finished before the user first opened the item, which needs a record of that first open.</li>
+              <li>Rules that fix failing checks or update a branch that fell behind, each of which needs a step that stops before pushing.</li>
               <li>Quiet asks for failing checks, which need the check logs read in the background.</li>
-              <li>The read's suggested actions as buttons on each ask, the most likely first: a drafted reply, shown in full and editable, that posts only on the user's click; a review; a task; and new suggestions to resolve a thread, rerun failed checks or keep the ask for the next day.</li>
               <li>Quiet asks for review requests sent to a team the user belongs to, which need the user's team memberships.</li>
-              <li>Agents paused on the user's answer, and idle agent tasks with a result, as picks; currently they reach the user only as decision cards and results (section 5).</li>
               <li>A daily model step that merges near-duplicate areas, such as a test folder and the code it tests, and groups the titles of items without paths into areas.</li>
               <li>Stored daily profiles, so that changes in focus can be inspected over time.</li>
               <li>A setting for a fixed end of the working day, for the day recap.</li>
@@ -1223,6 +1439,11 @@ recap(window):                         <span class="algo-note"># a stretch, a da
               <li>Level thresholds and effort buckets are initial values; whether presenting gains changes what users choose to work on is untested.</li>
               <li>The new-medal card departs from quiet presentation on purpose. Whether it draws work toward easy milestones is to be watched through the effortful-work guardrail (section 12), which is not computed yet.</li>
               <li>A story is written by a model from bounded facts, so it can omit or misweigh a moment; it stays a draft until the user keeps it.</li>
+              <li>Ranking people before agents assumes that a waiting person costs more than a paused agent; an agent's question can expire while the user answers people.</li>
+              <li>A prepared draft is shown in full and posts only on the user's click, but a quick click can still send a weak reply in the user's name.</li>
+              <li>A confident read in a handed-over kind can still be wrong; its receipt makes the mistake visible and moves the kind down, but does not undo it.</li>
+              <li>A watching rule judges itself by one action of the user's within its window, so a user who does the same work later, or another way, counts as disagreeing, which delays the offer to move up.</li>
+              <li>Waiting removed assumes the user would have taken their usual time; for a kind with few answers of the user's own, the median rests on little data.</li>
             </ul>
           </section>
 
@@ -1233,26 +1454,36 @@ recap(window):                         <span class="algo-note"># a stretch, a da
               focus without configuration and serving one explained context let an assistant state what was done, what
               is in progress and why the next item deserves attention. Adopting the mechanics of consumer feeds without
               their manipulative patterns is designed to give a finite list a user can work through and close.
-              Presenting each gain in proportion to its effort and linking it to the next step is meant to close the
-              motivational loop that most tools leave open; section 12 describes how this will be tested.
+              Keeping what waits on the user in one prepared queue, apart from the work the user chooses, is meant to
+              answer the people who wait without costing the user their plan. Presenting each gain in proportion to its
+              effort and linking it to the next step is meant to close the motivational loop that most tools leave open; section 12 describes how this will be tested.
             </p>
           </section>
 
           <section id="parameters">
             <h2>Appendix A. Parameters</h2>
             <p>
-              Table 10 lists every tunable value and its initial setting. Each changes only through the procedure in
+              Table 12 lists every tunable value and its initial setting. Each changes only through the procedure in
               section 12.2.
             </p>
             <div class="table-scroll">
               <table>
-                <caption>Table 10. Parameters and their initial values.</caption>
+                <caption>Table 12. Parameters and their initial values.</caption>
                 <thead>
                   <tr><th>Part</th><th>Parameter</th><th>Value</th><th>Section</th></tr>
                 </thead>
                 <tbody>
-                  <tr><td>Quiet finishes</td><td>Read window after a finish</td><td>1 hour</td><td>5</td></tr>
-                  <tr><td></td><td>Suggested answers</td><td>At most 3, the recommended one first</td><td>5</td></tr>
+                  <tr><td>Quiet finishes</td><td>Read window after a finish</td><td>1 hour</td><td>5.1</td></tr>
+                  <tr><td></td><td>Suggested answers</td><td>At most 3, the recommended one first</td><td>5.1</td></tr>
+                  <tr><td>Queue</td><td>Order</td><td>People, agents, the user's own work, then FYI lines; an agent's question by the soonest deadline, everything else by the longest wait</td><td>5.3</td></tr>
+                  <tr><td></td><td>Holds</td><td>Until the next morning, the end of the current calendar event, the next push, or passing checks</td><td>5.3</td></tr>
+                  <tr><td></td><td>Back from the picks; Undo</td><td>After a 10-second notice, paused while the user asks about a pick; 5 seconds before an action runs</td><td>5.3, 5.4</td></tr>
+                  <tr><td>Hand-over</td><td>Levels; moving a kind</td><td>Watch, suggest, act; an offer to move up after 5 agreeing answers in a row; down one level for an answer marked wrong</td><td>5.5</td></tr>
+                  <tr><td>Rules</td><td>Check; window</td><td>Every minute; 3 days unless the rule states another, 7 for assigned issues</td><td>5.6</td></tr>
+                  <tr><td></td><td>Moving up</td><td>An offer to suggest after 10 answered records with 80% agreeing; an offer to activate a review rule after 10 answered prepared reviews with 80% used as written; act only by the user's activation</td><td>5.6</td></tr>
+                  <tr><td></td><td>Daily limit; record</td><td>3 starts per rule and 10 in all, merges aside; 30 days</td><td>5.6</td></tr>
+                  <tr><td>Account</td><td>Home; Assistant tab</td><td>The last day; the last 7 days</td><td>5.6</td></tr>
+                  <tr><td></td><td>Waiting removed</td><td>The median of the user's own answers to each kind of card over 30 days</td><td>5.6</td></tr>
                   <tr><td>Ledger</td><td>Retention</td><td>90 days</td><td>6</td></tr>
                   <tr><td>Areas</td><td>Container threshold</td><td>5 sibling folders</td><td>7.1</td></tr>
                   <tr><td>Focus</td><td>Half-life <var>h</var>; window <var>W</var></td><td>5 days; 14 days</td><td>7.2</td></tr>
@@ -1263,12 +1494,12 @@ recap(window):                         <span class="algo-note"># a stretch, a da
                   <tr><td></td><td>Cold start</td><td>Under 20 actions or under 2 areas; focus from the 3 busiest watched areas at half the area points</td><td>7.4</td></tr>
                   <tr><td>Picks</td><td>Explore links</td><td>A faded area: last worked in 14 to 90 days ago, at Contributor or above; an author: changes the user's reviews unblocked 3 or more times in 90 days</td><td>8.1</td></tr>
                   <tr><td></td><td>Bar</td><td>30 points</td><td>8.2</td></tr>
-                  <tr><td></td><td>Open picks</td><td>5 with 4 or more free hours; 3 with 2 to 4; 2 with less; asks only on a day off</td><td>8.3</td></tr>
+                  <tr><td></td><td>Open picks</td><td>5 with 4 or more free hours; 3 with 2 to 4; 2 with less; only assigned issues and tickets on a day off</td><td>8.3</td></tr>
                   <tr><td></td><td>Free hours</td><td>Calendar gaps of 30 minutes or more between 9:00 and 18:00</td><td>8.3</td></tr>
                   <tr><td></td><td>Caps</td><td>2 per area, 3 per repository, 1 per author among open focus picks</td><td>8.3</td></tr>
                   <tr><td></td><td>Exploration</td><td>At most 1 a day; an area rests while 2 unfinished explore picks fall within 14 days</td><td>8.3</td></tr>
                   <tr><td></td><td>Refill</td><td>On a finish, a mark or Got it; otherwise at most every 10 minutes</td><td>8.4</td></tr>
-                  <tr><td></td><td>Up next</td><td>+10 for the same area or repository, unless an ask waited over a day</td><td>8.4</td></tr>
+                  <tr><td></td><td>Up next</td><td>+10 for the same area or repository, unless an assigned item waited over a day</td><td>8.4</td></tr>
                   <tr><td></td><td>Set aside for the next day</td><td>+40 points on the next day's list</td><td>8.6</td></tr>
                   <tr><td>Gains</td><td>Effort of a change; of a review</td><td>1 to 14; 2 to 5</td><td>9.2</td></tr>
                   <tr><td></td><td>Shown as</td><td>A line up to 3; a done card from 4, for the first hour; with its history and a story from 9</td><td>9.2</td></tr>
@@ -1280,7 +1511,7 @@ recap(window):                         <span class="algo-note"># a stretch, a da
                   <tr><td></td><td>Growth view</td><td>Up to 26 weeks; the top 6 areas</td><td>9.4</td></tr>
                   <tr><td></td><td>Growth bonus; step up</td><td>+5 points; one size above the user's median in the area over 90 days</td><td>9.6</td></tr>
                   <tr><td></td><td>Lesson draft</td><td>At most 1 a day, from the day's hardest finished change of effort 4 or more</td><td>9.6</td></tr>
-                  <tr><td>Model</td><td>Calls</td><td>One bounded read per finish that asked nothing, within an hour of the finish, and again if its pull request changes in that hour; one per new event on the user's items, at most 10 a pass and 150 reads a day; one naming step and one lesson draft a day, retried hourly after a failure; one call per story</td><td>5, 7.3, 9.4, 9.6</td></tr>
+                  <tr><td>Model</td><td>Calls</td><td>One bounded read per finish that asked nothing, within an hour of the finish, and again if its pull request changes in that hour; one per new event on the user's items, at most 10 a pass and 150 reads a day; one per question or approval an agent raises in a task the user drives, for the hand-over; one naming step and one lesson draft a day, retried hourly after a failure; one call per story</td><td>5.1, 5.2, 5.5, 7.3, 9.4, 9.6</td></tr>
                 </tbody>
               </table>
             </div>
@@ -1335,6 +1566,8 @@ recap(window):                         <span class="algo-note"># a stretch, a da
               <li id="ref-mark">G. Mark, D. Gudith, and U. Klocke, "The Cost of Interrupted Work: More Speed and Stress," in <i>Proc. ACM CHI</i>, 2008. [Online]. Available: <a href="https://interruptions.net/literature/Mark-CHI08.pdf">https://interruptions.net/literature/Mark-CHI08.pdf</a></li>
               <li id="ref-horvitz">E. Horvitz, "Principles of Mixed-Initiative User Interfaces," in <i>Proc. ACM CHI</i>, 1999, pp. 159–166, doi: <a href="https://doi.org/10.1145/302979.303030">10.1145/302979.303030</a>.</li>
               <li id="ref-iqbal">S. T. Iqbal and B. P. Bailey, "Effects of Intelligent Notification Management on Users and Their Tasks," in <i>Proc. ACM CHI</i>, 2008, pp. 93–102, doi: <a href="https://doi.org/10.1145/1357054.1357070">10.1145/1357054.1357070</a>.</li>
+              <li id="ref-horvitz-alert">E. Horvitz, A. Jacobs, and D. Hovel, "Attention-Sensitive Alerting," in <i>Proc. UAI</i>, 1999, pp. 305–313, <a href="https://arxiv.org/abs/1301.6707">arXiv:1301.6707</a>.</li>
+              <li id="ref-nudge">C. Maddila et al., "Nudge: Accelerating Overdue Pull Requests Towards Completion," <i>ACM Trans. Softw. Eng. Methodol.</i>, vol. 32, no. 2, art. 35, 2023, <a href="https://arxiv.org/abs/2011.12468">arXiv:2011.12468</a>.</li>
               <li id="ref-amabile">T. M. Amabile and S. J. Kramer, "The Power of Small Wins," <i>Harvard Business Review</i>, 2011. [Online]. Available: <a href="https://hbr.org/2011/05/the-power-of-small-wins">https://hbr.org/2011/05/the-power-of-small-wins</a></li>
               <li id="ref-meyer">A. N. Meyer, E. T. Barr, C. Bird, and T. Zimmermann, "Today Was a Good Day: The Daily Life of Software Developers," <i>IEEE Transactions on Software Engineering</i>, vol. 47, no. 5, pp. 863–880, 2021. [Online]. Available: <a href="https://discovery.ucl.ac.uk/10090507/1/Barr_Today%20was%20a%20Good%20Day.%20The%20Daily%20Life%20of%20Software%20Developers_AAM2.pdf">https://discovery.ucl.ac.uk/10090507/1/Barr_Today%20was%20a%20Good%20Day.%20The%20Daily%20Life%20of%20Software%20Developers_AAM2.pdf</a></li>
               <li id="ref-ryan">R. M. Ryan and E. L. Deci, "Self-Determination Theory and the Facilitation of Intrinsic Motivation, Social Development, and Well-Being," <i>American Psychologist</i>, vol. 55, no. 1, pp. 68–78, 2000. [Online]. Available: <a href="https://selfdeterminationtheory.org/SDT/documents/2000_RyanDeci_SDT.pdf">https://selfdeterminationtheory.org/SDT/documents/2000_RyanDeci_SDT.pdf</a></li>
@@ -1365,6 +1598,7 @@ recap(window):                         <span class="algo-note"># a stretch, a da
               <li id="ref-dsa">European Union, "Regulation (EU) 2022/2065 (Digital Services Act), Articles 25, 27 and 38," <i>Official Journal of the European Union</i>, L 277, 2022. [Online]. Available: <a href="https://eur-lex.europa.eu/eli/reg/2022/2065/oj">https://eur-lex.europa.eu/eli/reg/2022/2065/oj</a></li>
               <li id="ref-rixen">J. O. Rixen et al., "The Loop and Reasons to Break It: Investigating Infinite Scrolling Behaviour in Social Media Applications and Reasons to Stop," <i>Proceedings of the ACM on Human-Computer Interaction</i>, vol. 7, no. MHCI (MobileHCI), art. no. 228, 2023. [Online]. Available: <a href="https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.100/1-hci/hci-paper/2023/4-TheLoopAndHowToBreakIT.pdf">https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.100/1-hci/hci-paper/2023/4-TheLoopAndHowToBreakIT.pdf</a></li>
               <li id="ref-deepseek">DeepSeek, "dsh-superagent: Research prototype and design documents," GitHub repository, 2026. [Online]. Available: <a href="https://github.com/deepseek-ai/dsh-superagent-prototype">https://github.com/deepseek-ai/dsh-superagent-prototype</a></li>
+              <li id="ref-cranshaw">J. Cranshaw et al., "Calendar.help: Designing a Workflow-Based Scheduling Agent with Humans in the Loop," in <i>Proc. ACM CHI</i>, 2017, pp. 2382–2393, <a href="https://arxiv.org/abs/1703.08428">arXiv:1703.08428</a>.</li>
               <li id="ref-kersten">M. Kersten and G. C. Murphy, "Using Task Context to Improve Programmer Productivity," in <i>Proc. ACM SIGSOFT FSE</i>, 2006, pp. 1–11, doi: <a href="https://doi.org/10.1145/1181775.1181777">10.1145/1181775.1181777</a>.</li>
               <li id="ref-fritz">T. Fritz, J. Ou, G. C. Murphy, and E. Murphy-Hill, "A Degree-of-Knowledge Model to Capture Source Code Familiarity," in <i>Proc. IEEE/ACM ICSE</i>, 2010, pp. 385–394, doi: <a href="https://doi.org/10.1145/1806799.1806856">10.1145/1806799.1806856</a>.</li>
               <li id="ref-mockus">A. Mockus and J. D. Herbsleb, "Expertise Browser: A Quantitative Approach to Identifying Expertise," in <i>Proc. IEEE/ACM ICSE</i>, 2002, pp. 503–512, doi: <a href="https://doi.org/10.1145/581339.581401">10.1145/581339.581401</a>.</li>
