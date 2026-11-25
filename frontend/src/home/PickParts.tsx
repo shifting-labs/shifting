@@ -32,7 +32,7 @@ const ANSWERS: Record<AgendaItemDto['status'], string> = {
 export function pickHistory(item: AgendaItemDto, read?: EventReadDto): RuleHistory {
   const reason = REASONS[item.reason];
   const happened = read?.happening || item.why;
-  return { rule: 'Today’s picks', steps: [
+  return { rule: 'Today’s picks', level: 'Suggest', steps: [
     ...happened === '' ? [] : [{ label: 'What happened' as const, text: happened }],
     { label: 'Why', text: `${reason.label}: ${reason.tip}${item.area === null ? '' : ` · ${areaFolder(item.area)}`}` },
     { label: 'Your answer', text: item.status === 'done' ? item.doneText ?? ANSWERS.done : ANSWERS[item.status] },

@@ -221,7 +221,7 @@ describe('The rule behind a card', () => {
 
   it('names Read what people ask only on an item it read, with the reply it drafted', () => {
     expect(queueHistory(undefined, 'riley asked for your review', false)).toBeNull();
-    expect(queueHistory(read, 'riley asked for your review', true)).toEqual({ rule: 'Read what people ask', steps: [
+    expect(queueHistory(read, 'riley asked for your review', true)).toEqual({ rule: 'Read what people ask', level: 'Suggest', steps: [
       { label: 'What happened', text: 'riley asks whether the cache is safe to drop' },
       { label: 'Why', text: 'You are asked directly' },
       { label: 'What it did', text: 'Drafted the reply below for you to edit and send' },
@@ -235,7 +235,7 @@ describe('The rule behind a card', () => {
 
   it('says why Today’s picks chose a pick, from its newest read when there is one, and what the user did with it', () => {
     const pick = { ...ask(12, 'work', 'review', null).item, reason: 'focus' as const, area: 'owner/repo:plugin/storage', why: 'You changed plugin/storage 6 times this week' };
-    expect(pickHistory(pick)).toEqual({ rule: 'Today’s picks', steps: [
+    expect(pickHistory(pick)).toEqual({ rule: 'Today’s picks', level: 'Suggest', steps: [
       { label: 'What happened', text: 'You changed plugin/storage 6 times this week' },
       { label: 'Why', text: `Your focus: In the area you work in most lately · ${areaFolder('owner/repo:plugin/storage')}` },
       { label: 'Your answer', text: 'Not done yet' },

@@ -743,7 +743,7 @@ function QueueTag({ card }: { card: AgendaCard }) {
  */
 export function queueHistory(read: EventReadDto | undefined, why: string, drafted: boolean): RuleHistory | null {
   if (read === undefined) return null;
-  return { rule: 'Read what people ask', steps: [
+  return { rule: 'Read what people ask', level: 'Suggest', steps: [
     { label: 'What happened', text: read.happening || why },
     ...read.why === '' ? [] : [{ label: 'Why' as const, text: read.why }],
     ...drafted ? [{ label: 'What it did' as const, text: 'Drafted the reply below for you to edit and send' }] : [],

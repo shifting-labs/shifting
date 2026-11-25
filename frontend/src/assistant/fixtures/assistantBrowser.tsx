@@ -1938,7 +1938,7 @@ async function namesTheRuleBehindEachCard(): Promise<void> {
     await settle();
     const card = element<HTMLElement>('.upfront-pick[aria-label="Cache tag lookups per connection"]', read.host, 'Decide shows sam’s question');
     const source = element<HTMLButtonElement>('.rule-source', card, 'The card names the rule that read it');
-    assert(source.textContent === 'Read what people ask', `The rule is named: ${source.textContent}`);
+    assert(source.textContent === 'Read what people ask · Suggest', `The rule is named with its level: ${source.textContent}`);
     source.click();
     await settle();
     const history = element<HTMLElement>('.rule-history[aria-label="What Read what people ask did"]', document.body, 'Its history opens');
@@ -1967,7 +1967,7 @@ async function namesTheRuleBehindEachCard(): Promise<void> {
     await settle();
     await settle();
     const pick = element<HTMLElement>('.upfront-pick', picks.host, 'Today shows its head pick');
-    assert(element<HTMLButtonElement>('.rule-source', pick, 'The pick names its rule').textContent === 'Today’s picks', `A pick names Today’s picks: ${pick.textContent}`);
+    assert(element<HTMLButtonElement>('.rule-source', pick, 'The pick names its rule').textContent === 'Today’s picks · Suggest', `A pick names Today’s picks: ${pick.textContent}`);
   }
   finally { picks.dispose(); }
 }

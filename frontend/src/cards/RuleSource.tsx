@@ -20,8 +20,8 @@ import { settingsRoute } from '../settings/routes';
 /** What a rule did with one item, step by step, from the records ByteQuay keeps; a step nothing records is left out. */
 export type RuleHistory = {
   rule: string;
-  /** Watch, Suggest or Act, when the rule's level varies; a rule that only ever suggests leaves it out. */
-  level?: 'Watch' | 'Suggest' | 'Act';
+  /** Every rule names its level, so a rule that only ever suggests reads like any other. */
+  level: 'Watch' | 'Suggest' | 'Act';
   steps: { label: 'What happened' | 'Why' | 'What it did' | 'Your answer'; text: string }[];
 };
 
@@ -32,7 +32,7 @@ const STEP = 34;
 /** The rule behind a card, named small; a click opens what the rule did, and where to switch it off. */
 export function RuleSource({ history }: { history: RuleHistory }) {
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
-  const name = history.level === undefined ? history.rule : `${history.rule} · ${history.level}`;
+  const name = `${history.rule} · ${history.level}`;
   useEffect(() => {
     if (anchor === null) return undefined;
     const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setAnchor(null); };

@@ -965,8 +965,9 @@ Agents → Rules**. Each has a switch that turns it off and on again:
 **View** shows a built-in rule's text and what it says. Its text can't be
 edited and the rule can't be removed; to change what one does, write your own.
 
-A card a rule shaped names it in small text, such as **Read what people ask** on
-a question it read for you or **Today's picks** on a pick. Click the name to see
+A card a rule shaped names it and its level in small text, such as **Read what
+people ask · Suggest** on a question it read for you or **Today's picks ·
+Suggest** on a pick. Click the name to see
 what happened, why, what the rule did and your answer so far, with a link to
 **Rules**. A card no rule touched, such as your own pull request in **Decide**,
 names none.
