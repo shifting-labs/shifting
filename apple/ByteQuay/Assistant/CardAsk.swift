@@ -152,7 +152,12 @@ struct CardThreadView: View {
 
   private func foldLine(_ messages: [ThreadMessage]) -> String {
     let count = messages.count == 1 ? String(localized: "1 message") : String(localized: "\(messages.count) messages")
-    return messages.last { !$0.mine }.map { "\(count) · " + String(localized: "Assistant: \($0.text)") } ?? count
+    return messages.last { !$0.mine }.map { "\(count) · " + String(localized: "Assistant: \(Self.plain($0.text))") } ?? count
+  }
+
+  /// A Markdown reply's words without its marks, such as a link's text without its address, for one line.
+  static func plain(_ markdown: String) -> String {
+    (try? AttributedString(markdown: markdown, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))).map { String($0.characters) } ?? markdown
   }
 }
 
@@ -208,7 +213,8 @@ struct ThreadList: View {
               Text(Feed.clock(message.at)).foregroundStyle(BQ.fg2)
             }
             .bqFont(13, 18, relativeTo: .footnote)
-            Text(message.text).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
+            // Replies are Markdown, with links to the items they name, as in a chat.
+            MarkdownView(text: message.text, size: 15, style: .conversation).foregroundStyle(BQ.fg)
           }
         }
         .accessibilityElement(children: .combine)

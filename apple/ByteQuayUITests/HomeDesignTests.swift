@@ -111,6 +111,17 @@ final class HomeDesignTests: XCTestCase {
   }
 
   /// Any element whose label holds the text: buttons merge their texts into one label.
+  /// A reply in a card's thread reads as a chat's does: a link shows its words, never its Markdown, open or folded to one line.
+  @MainActor
+  func testACardThreadShowsItsRepliesLinksAsWords() {
+    for (frame, text) in [("ask5", "#61 has the numbers"), ("ask6", "2 messages · Assistant: Only 4 tables")] {
+      let app = launch(["--ui-home", frame, "--ui-frozen"], dark: false)
+      XCTAssertTrue(element(app, text).waitForExistence(timeout: 10), frame)
+      XCTAssertFalse(element(app, "](pr:").exists, frame)
+      app.terminate()
+    }
+  }
+
   private func element(_ app: XCUIApplication, _ text: String) -> XCUIElement {
     app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
   }

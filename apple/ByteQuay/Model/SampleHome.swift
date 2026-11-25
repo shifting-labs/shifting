@@ -412,7 +412,7 @@ enum SampleHome {
       "conversation": ["id": q1Thread, "title": "Backfill manifest stats", "updatedAt": millis, "expiresAt": millis + 30 * 86_400_000, "runningReplyID": NSNull()],
       "messages": [message("q1-ask", "USER", "Why only the recent ones?"),
                    message("q1-answer", "REPLY",
-                           "Only 4 tables were written this month. The other 14 still carry the stats from their last write, so backfilling them changes nothing.")],
+                           "Only 4 tables were written this month. The other 14 still carry the stats from their last write, so backfilling them changes nothing; [#61](pr:sample/mobile#61) has the numbers.")],
     ])
   }
 
