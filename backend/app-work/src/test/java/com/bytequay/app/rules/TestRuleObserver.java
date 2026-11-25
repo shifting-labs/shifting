@@ -26,6 +26,7 @@ import com.bytequay.core.domain.HandledAction;
 import com.bytequay.core.domain.HostedIssueSource;
 import com.bytequay.core.domain.IssueTask;
 import com.bytequay.core.domain.PrRawDetail;
+import com.bytequay.core.domain.PrReviewState;
 import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.domain.RepoRef;
@@ -188,13 +189,18 @@ class TestRuleObserver
         when(hosting.viewerLogin(WAREHOUSE.id())).thenReturn(Optional.of("workspace-viewer"));
         PullRequest own = pullRequest(7, "workspace-viewer", null, null, SAVED, "clean", PullRequestDetail.CiStatus.PASSING);
         PullRequest otherAccount = pullRequest(8, "viewer", null, null, SAVED, "clean", PullRequestDetail.CiStatus.PASSING);
-        candidates(own, otherAccount);
+        // Green, but approved on no head yet: not ready, as the merge would not be.
+        PullRequest waiting = pullRequest(9, "workspace-viewer", null, null, SAVED, "clean", PullRequestDetail.CiStatus.PASSING);
+        candidates(own, otherAccount, waiting);
         when(pullRequests.findById(7)).thenReturn(Optional.of(own));
         when(pullRequests.findById(8)).thenReturn(Optional.of(otherAccount));
+        when(pullRequests.findById(9)).thenReturn(Optional.of(waiting));
         PrRawDetail raw = mock(PrRawDetail.class, withSettings().mockMaker(MockMakers.INLINE));
         when(raw.headSha()).thenReturn("head-1");
-        StoredPrDetail detail = new StoredPrDetail(raw, ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), true);
+        StoredPrDetail detail = new StoredPrDetail(raw, ImmutableList.of(new PrReviewState(1L, "reviewer", null, false, "APPROVED", SAVED, "", "", "head-1")),
+                ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), true);
         when(details.find(anyLong())).thenReturn(Optional.of(detail));
+        when(details.find(9L)).thenReturn(Optional.of(new StoredPrDetail(raw, ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), true)));
 
         tick(Duration.ofMinutes(1));
 

@@ -386,7 +386,8 @@ public class AutoMergeService
         return merge(pending.ready(clock.instant()), pr, detail.orElseThrow().raw(), route, authorized);
     }
 
-    static boolean approvedHead(StoredPrDetail detail, String head)
+    /** Approved on {@code head} with no change asked for, from a complete stored detail; a rule's ready event reads it the same way. */
+    public static boolean approvedHead(StoredPrDetail detail, String head)
     {
         if (!detail.reviewsComplete() || !detail.checkRunsComplete() || !detail.unavailableSections().isEmpty()) {
             return false;

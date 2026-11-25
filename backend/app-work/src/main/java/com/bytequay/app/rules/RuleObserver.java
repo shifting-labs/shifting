@@ -14,6 +14,7 @@
 package com.bytequay.app.rules;
 
 import com.bytequay.app.jira.JiraService;
+import com.bytequay.app.merge.AutoMergeService;
 import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.pr.PullRequestDetailRefreshed;
 import com.bytequay.app.service.pr.PullRequestService;
@@ -325,8 +326,10 @@ public class RuleObserver
             case PULL_REQUEST_MERGED -> candidates.get().stream().filter(pr -> pr.mergedAt() != null && pr.mine(viewer))
                     .map(pr -> pullRequest(pr, "merged", pr.mergedAt())).collect(toImmutableList());
             case ISSUE_ASSIGNED -> started(event, viewer, () -> Stream.concat(assignedIssues(viewer.orElseThrow(), now), assignedTickets(now)));
+            // Ready as the merge reads it: green, and approved on its current head with no change asked for.
             case PULL_REQUEST_READY -> open.get().filter(pr -> pr.mine(viewer(pr)) && !pr.draft() && pr.ciStatus() == PullRequestDetail.CiStatus.PASSING)
                     .flatMap(pr -> details.find(pr.id()).stream().filter(detail -> detail.raw().headSha() != null)
+                            .filter(detail -> AutoMergeService.approvedHead(detail, detail.raw().headSha()))
                             .map(detail -> pullRequest(pr, "ready:" + detail.raw().headSha(), now))).collect(toImmutableList());
             // Provider approvals enter through the same rule registry at their request boundary, rather than polling here.
             case PERMISSION_REQUESTED -> ImmutableList.of();
