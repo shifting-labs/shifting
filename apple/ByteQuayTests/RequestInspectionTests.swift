@@ -83,6 +83,22 @@ struct RequestInspectionTests {
     #expect(try entry(answer, origin: .taskWorkspace("workspace")).inspectionQuery == .task(workspaceID: "workspace", taskID: f.taskID))
   }
 
+  /// A finding's action and a review submitted from a pull request's page are saved with that page, as a review started there
+  /// is, and open it again from Requests.
+  @Test func findingActionsAndReviewsFromAPullRequestPageKeepThatPage() throws {
+    let context = try PullRequestActionContext(read: f.read(), request: f.request(), grant: f.grant(), requiresWrite: false, now: f.now)
+    let operations: [RemoteOperation] = [
+      .findingAction(target: context.target, reviewID: "review", findingID: "finding", action: "ask", revision: 1, version: 1, text: "Is this real?"),
+      .submitReview(target: context.target, reviewID: "review", event: "COMMENT", body: nil),
+    ]
+    for operation in operations {
+      let saved = try entry(operation, origin: context.inspectionOrigin)
+      var read = try f.read()
+      read.sourceGrant = try f.grant()
+      #expect(saved.inspectionData(in: read, now: f.now) == read.data)
+    }
+  }
+
   @Test func originMustFitItsOperationAndCannotMoveBetweenSignedRequests() throws {
     let context = try PullRequestActionContext(read: f.read(), request: f.request(), grant: f.grant(), requiresWrite: false, now: f.now)
     let saved = try entry(.startReview(target: context.target, commits: []), origin: context.inspectionOrigin)

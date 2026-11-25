@@ -21,7 +21,9 @@ enum RequestInspectionOrigin: Codable, Equatable, Sendable {
 
   func validate(for operation: RemoteOperation) throws {
     switch (self, operation) {
-    case let (.pullRequest(repository, request), .startReview):
+    // Every request sent from a pull request's page: a review started, a finding acted on, a review submitted.
+    case let (.pullRequest(repository, request), .startReview), let (.pullRequest(repository, request), .findingAction),
+         let (.pullRequest(repository, request), .submitReview):
       guard repository > 0, request > 0 else { throw PairingError.invalidData }
     case let (.taskWorkspace(workspace), .stop(.task)), let (.taskWorkspace(workspace), .steer(.task, _)),
          let (.taskWorkspace(workspace), .replyToDecision):
@@ -142,9 +144,12 @@ extension OutboxEntry {
     case let (.taskResults(workspace), .taskResults(value)) where value.workspaceID == workspace: return data
     case let (.workItem(workspace, item), .workItem(value)) where value.workspaceID == workspace && value.workItemID == item: return data
     case let (.pullRequest(workspace, number), .pullRequest(value)):
-      guard case let .pullRequest(repository, id) = inspection?.origin,
-            value.workspaceID == workspace, value.number == number, value.hostingRepositoryID == repository, value.id == id,
-            case let .startReview(target, _) = request.operation else { return nil }
+      let target: PullRequestTarget? = switch request.operation {
+      case let .startReview(target, _), let .findingAction(target, _, _, _, _, _, _), let .submitReview(target, _, _, _): target
+      default: nil
+      }
+      guard case let .pullRequest(repository, id) = inspection?.origin, let target,
+            value.workspaceID == workspace, value.number == number, value.hostingRepositoryID == repository, value.id == id else { return nil }
       return String(value.hostingAccountID) == target.hostingAccountID ? data : nil
     default: return nil
     }
