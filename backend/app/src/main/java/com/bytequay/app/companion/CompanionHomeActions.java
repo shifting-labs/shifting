@@ -30,6 +30,7 @@ import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.app.agenda.AgendaRefs;
 import com.bytequay.app.agenda.AgendaService;
 import com.bytequay.app.agenda.ItemTaskStarter;
+import com.bytequay.app.agenda.QueueFixes;
 import com.bytequay.app.assistant.AssistantFindings;
 import com.bytequay.app.assistant.AssistantService;
 import com.bytequay.app.companion.CompanionCommandExecutor.Outcome;
@@ -39,6 +40,7 @@ import com.bytequay.app.companion.CompanionHomeContract.Ask;
 import com.bytequay.app.companion.CompanionHomeContract.AskFinding;
 import com.bytequay.app.companion.CompanionHomeContract.Decide;
 import com.bytequay.app.companion.CompanionHomeContract.Findings;
+import com.bytequay.app.companion.CompanionHomeContract.Fix;
 import com.bytequay.app.companion.CompanionHomeContract.GotIt;
 import com.bytequay.app.companion.CompanionHomeContract.Held;
 import com.bytequay.app.companion.CompanionHomeContract.Hide;
@@ -121,11 +123,12 @@ public class CompanionHomeActions
     private final HomeDecisions decided;
     private final CardThreads threads;
     private final AssistantService assistant;
+    private final QueueFixes fixes;
     private final Clock clock;
 
     public CompanionHomeActions(CompanionHomeReader home, AgentApprovalStore approvals, AgentApprovalService decisions, AgentTaskStore tasks, AgentTurnService turns,
             AgendaService agenda, ItemTaskStarter starts, AgentReviewService reviews, ReviewFindingService reviewFindings, ReviewFixService reviewFixes,
-            AssistantFindings findings, PullRequestService pulls, HomeDecisions decided, CardThreads threads, AssistantService assistant, Clock clock)
+            AssistantFindings findings, PullRequestService pulls, HomeDecisions decided, CardThreads threads, AssistantService assistant, QueueFixes fixes, Clock clock)
     {
         this.home = requireNonNull(home, "home is null");
         this.approvals = requireNonNull(approvals, "approvals is null");
@@ -142,6 +145,7 @@ public class CompanionHomeActions
         this.decided = requireNonNull(decided, "decided is null");
         this.threads = requireNonNull(threads, "threads is null");
         this.assistant = requireNonNull(assistant, "assistant is null");
+        this.fixes = requireNonNull(fixes, "fixes is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -237,6 +241,11 @@ public class CompanionHomeActions
                 catch (IllegalArgumentException | ResponseStatusException refused) {
                     throw new Refused("The task could not start; check the pick and the development model on the Mac", refused);
                 }
+                yield Optional.empty();
+            }
+            case Fix value -> {
+                authorize.run();
+                checked(() -> fixes.fix(value.ref()), "The fix could not start; check the pull request and the development model on the Mac");
                 yield Optional.empty();
             }
             case Review value -> {

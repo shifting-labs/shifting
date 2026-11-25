@@ -39,6 +39,7 @@ import com.bytequay.app.companion.CompanionHomeContract.Card;
 import com.bytequay.app.companion.CompanionHomeContract.Decide;
 import com.bytequay.app.companion.CompanionHomeContract.Fact;
 import com.bytequay.app.companion.CompanionHomeContract.Finding;
+import com.bytequay.app.companion.CompanionHomeContract.Fix;
 import com.bytequay.app.companion.CompanionHomeContract.GotIt;
 import com.bytequay.app.companion.CompanionHomeContract.Home;
 import com.bytequay.app.companion.CompanionHomeContract.Mark;
@@ -542,6 +543,26 @@ class TestCompanionHomeReader
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
         when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(untimed), ImmutableMap.of(untimed.ref(), read)));
         assertThat(reader.home().picks().getFirst().since()).isEmpty();
+    }
+
+    /** An ask on the user's own pull request that cannot land until it is fixed leads with Fix, never with setting it aside. */
+    @Test
+    void anAskBlockingTheUsersOwnPullRequestLeadsWithFix()
+    {
+        AgendaTarget pr = AgendaTarget.pull(7, "owner/repo", 41, Optional.of("workspace"));
+        AgendaView.Item yours = item("pr:owner/repo#41", "asked", "reply", pr, "open", Optional.empty());
+        List<EventRead.Action> actions = ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.START_TASK, Optional.empty()),
+                new EventRead.Action(EventRead.Action.Kind.OPEN, Optional.empty()));
+        EventRead read = new EventRead(yours.ref(), NOW.minusSeconds(3600), NOW, true, "Adds retries to failed deletes; approved, merge conflict to resolve.",
+                "riley approved but asked you to resolve the merge conflict.", actions, 1);
+        when(agenda.today(Optional.empty())).thenReturn(new AgendaView("2026-11-10", NOW.minusSeconds(60), ImmutableList.of(), Optional.empty(), Optional.empty(),
+                Optional.empty(), ImmutableMap.of(), ImmutableMap.of(), ImmutableMap.of(yours.ref(), read),
+                ImmutableList.of(new AgendaView.Waiting("work", yours, Optional.of("passing"), true, false))));
+
+        Card card = reader.home().cards().getFirst();
+        assertThat(card.options()).extracting(Option::id).containsExactly("startTask", "tomorrow");
+        assertThat(card.options().getFirst().label()).isEqualTo("Fix");
+        assertThat(card.options().getFirst().act()).contains(new Fix(yours.ref()));
     }
 
     @Test

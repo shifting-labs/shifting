@@ -240,8 +240,8 @@ public final class CompanionHomeContract
 
     /** What an option does on the Mac. */
     public sealed interface Act
-            permits Decide, Words, StopTurn, Restart, Held, Mark, GotIt, Start, Review, Pull, ResolveThread, RequestReview, Findings, ResumeReview, Hide, Rate, Ask, AskFinding,
-            ResolveFinding {}
+            permits Decide, Words, StopTurn, Restart, Held, Mark, GotIt, Start, Fix, Review, Pull, ResolveThread, RequestReview, Findings, ResumeReview, Hide, Rate, Ask,
+            AskFinding, ResolveFinding {}
 
     /**
      * Answers a task's card.
@@ -296,6 +296,10 @@ public final class CompanionHomeContract
      * @param pick a pick whose own step is Start, which starts at most one task a day
      */
     public record Start(String ref, boolean pick)
+            implements Act {}
+
+    /** Has the development task of the user's own pull request make the fix it waits on, as the Mac's own Fix does. */
+    public record Fix(String ref)
             implements Act {}
 
     /** Starts the agent review of a pull request, or runs the open one on what was pushed since. */

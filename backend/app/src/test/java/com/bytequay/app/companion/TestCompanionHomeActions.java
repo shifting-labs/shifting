@@ -35,11 +35,13 @@ import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.app.agenda.AgendaRefs;
 import com.bytequay.app.agenda.AgendaService;
 import com.bytequay.app.agenda.ItemTaskStarter;
+import com.bytequay.app.agenda.QueueFixes;
 import com.bytequay.app.assistant.AssistantFindings;
 import com.bytequay.app.assistant.AssistantService;
 import com.bytequay.app.companion.CompanionCommandExecutor.Outcome;
 import com.bytequay.app.companion.CompanionHomeContract.Act;
 import com.bytequay.app.companion.CompanionHomeContract.Decide;
+import com.bytequay.app.companion.CompanionHomeContract.Fix;
 import com.bytequay.app.companion.CompanionHomeContract.GotIt;
 import com.bytequay.app.companion.CompanionHomeContract.Hide;
 import com.bytequay.app.companion.CompanionHomeContract.Mark;
@@ -115,8 +117,9 @@ class TestCompanionHomeActions
     private final AgentReviewService reviews = mock(AgentReviewService.class);
     private final ReviewFindingService reviewFindings = mock(ReviewFindingService.class);
     private final AssistantFindings findings = mock(AssistantFindings.class);
+    private final QueueFixes fixes = mock(QueueFixes.class);
     private final CompanionHomeActions actions = new CompanionHomeActions(home, approvals, decisions, tasks, turns, agenda, mock(ItemTaskStarter.class),
-            reviews, reviewFindings, mock(ReviewFixService.class), findings, pulls, log, threads, assistant, Clock.fixed(NOW, ZoneOffset.UTC));
+            reviews, reviewFindings, mock(ReviewFixService.class), findings, pulls, log, threads, assistant, fixes, Clock.fixed(NOW, ZoneOffset.UTC));
     private final AtomicInteger authorized = new AtomicInteger();
     private final AtomicReference<ContinueTask> sent = new AtomicReference<>();
     private final Function<ContinueTask, Outcome> words = input -> {
@@ -199,6 +202,15 @@ class TestCompanionHomeActions
         run(pick, "dismiss", Optional.empty());
         verify(agenda).gotIt("issue:owner/repo#61");
         assertThatThrownBy(() -> run(pick, "tomorrow", Optional.empty())).hasMessage("This card has changed");
+    }
+
+    @Test
+    void fixSendsTheOwnPullRequestsFixToItsDevelopmentTask()
+    {
+        offers("pick:pr:owner/repo#41", option("startTask", new Fix("pr:owner/repo#41")));
+        run("pick:pr:owner/repo#41", "startTask", Optional.empty());
+        verify(fixes).fix("pr:owner/repo#41");
+        assertThat(authorized).hasValue(1);
     }
 
     @Test

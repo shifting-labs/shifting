@@ -40,6 +40,7 @@ import com.bytequay.app.companion.CompanionHomeContract.Decided;
 import com.bytequay.app.companion.CompanionHomeContract.Fact;
 import com.bytequay.app.companion.CompanionHomeContract.Finding;
 import com.bytequay.app.companion.CompanionHomeContract.Findings;
+import com.bytequay.app.companion.CompanionHomeContract.Fix;
 import com.bytequay.app.companion.CompanionHomeContract.GotIt;
 import com.bytequay.app.companion.CompanionHomeContract.Handled;
 import com.bytequay.app.companion.CompanionHomeContract.Held;
@@ -325,6 +326,7 @@ public class CompanionHomeReader
         AgendaView view = agenda.today(Optional.empty());
         // The queue's people and the user's own pull requests come first, as they did among the picks; the phone shows them as picks and cards.
         Set<String> queued = view.waiting().stream().map(waiting -> waiting.item().ref()).collect(toImmutableSet());
+        Set<String> fixable = view.waiting().stream().filter(AgendaView.Waiting::fixable).map(waiting -> waiting.item().ref()).collect(toImmutableSet());
         List<AgendaView.Item> items = Stream.concat(view.waiting().stream().map(AgendaView.Waiting::item), view.items().stream()).collect(toImmutableList());
         Set<String> hidden = hidden();
         List<AppNotice> current = notices.taskAlerts().stream().filter(notice -> notice.expiresAt().filter(at -> !at.isAfter(now)).isEmpty()).collect(toImmutableList());
@@ -355,7 +357,7 @@ public class CompanionHomeReader
                     continue;
                 }
                 carded.add(item.ref());
-                Card card = ask(item, read);
+                Card card = ask(item, read, fixable.contains(item.ref()));
                 if (!hidden.contains(card.id())) {
                     keys.put(card.id(), card.id());
                     cards.add(card);
@@ -989,8 +991,12 @@ public class CompanionHomeReader
 
     // ---- Cards from today's picks and stored pull requests ----------------------------------------------------------------------------
 
-    /** An ask whose newest activity says it needs the user: what it says, the steps it suggests, then Keep for tomorrow. */
-    private Card ask(AgendaView.Item item, EventRead read)
+    /**
+     * An ask whose newest activity says it needs the user: what it says, the steps it suggests, then Keep for tomorrow.
+     *
+     * @param fixable the user's own pull request cannot land until its development task makes a fix, which then comes first, as the Mac's own Fix does
+     */
+    private Card ask(AgendaView.Item item, EventRead read, boolean fixable)
     {
         String id = "pick:" + item.ref();
         AgendaTarget target = item.target();
@@ -998,6 +1004,9 @@ public class CompanionHomeReader
         Optional<EventRead.Action> reply = read.actions().stream().filter(action -> action.kind() == EventRead.Action.Kind.REPLY).findFirst();
         String kind = reply.isPresent() ? "reply" : "mention";
         List<Option> options = new ArrayList<>();
+        if (fixable) {
+            options.add(new Option("startTask", "Fix", "Fix started", Optional.empty(), false, Optional.of(new Fix(item.ref()))));
+        }
         for (EventRead.Action action : read.actions()) {
             Optional<Option> option = switch (action.kind()) {
                 // A reply posts as a comment on the pull request, as its page's comment box does; elsewhere the phone opens the subject.
