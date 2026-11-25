@@ -17,6 +17,7 @@ import { relativeTime } from '@bytequay/ui/relativeTime';
 import Avatar from '../Avatar';
 import Composer from '../Composer';
 import { renderMarkdown } from '../agents/markdown';
+import { plainLine } from '../assistant/Cards';
 import { errorMessage } from '../errorMessage';
 import { pollVisible } from '../ide/pollVisible';
 import type { AssistantItemDto, AssistantViewDto } from '../types';
@@ -146,7 +147,7 @@ export function CardThread({ messages, active, running, answerer }: { messages: 
           {open ? <ChevronDown size={14} className="card-thread__chevron" aria-hidden="true" /> : <ChevronRight size={14} className="card-thread__chevron" aria-hidden="true" />}
           <MessagesSquare size={14} className="card-thread__icon" aria-hidden="true" />
           <span className="card-thread__count">{messages.length} {messages.length === 1 ? 'message' : 'messages'}</span>
-          {last !== undefined && <span className="card-thread__last">{last.mine ? 'You' : answerer.name}: {last.text}</span>}
+          {last !== undefined && <span className="card-thread__last">{last.mine ? 'You' : answerer.name}: {last.mine ? last.text : plainLine(last.text)}</span>}
         </button>
       )}
       {shown && (

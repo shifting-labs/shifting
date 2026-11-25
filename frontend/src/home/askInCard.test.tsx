@@ -43,18 +43,18 @@ const item = (id: string, kind: AssistantItemDto['kind'], text: string): Assista
 });
 
 const messages: ThreadMessage[] = threadMessages([
-  item('1', 'USER', 'Which tables does it touch?'), item('2', 'RECEIPT', 'Opened the task'), item('3', 'REPLY', 'The **four** written this month.'),
+  item('1', 'USER', 'Which tables does it touch?'), item('2', 'RECEIPT', 'Opened the task'), item('3', 'REPLY', 'The **four** in [#7](pr:owner/repo#7) written this month.'),
 ]);
 
 describe('A card’s thread', () => {
   it('keeps the user’s words and the answers, in order', () => {
-    expect(messages.map(message => [message.mine, message.text])).toEqual([[true, 'Which tables does it touch?'], [false, 'The **four** written this month.']]);
+    expect(messages.map(message => [message.mine, message.text])).toEqual([[true, 'Which tables does it touch?'], [false, 'The **four** in [#7](pr:owner/repo#7) written this month.']]);
   });
 
   it('folds to one line with the count and the last message once the composer leaves', () => {
     const html = renderToStaticMarkup(<CardThread messages={messages} active={false} running={false} answerer={ASSISTANT} />);
     expect(html).toContain('2 messages');
-    expect(html).toContain('Assistant: The **four** written this month.');
+    expect(html).toContain('Assistant: The four in #7 written this month.');
     expect(html).not.toContain('role="log"');
   });
 
