@@ -151,6 +151,13 @@ final class CompanionLink {
     lookedAt = nil
   }
 
+  /// The app left the foreground. On the way back iOS shows it a moment before it opens, so until then a Mac reads as
+  /// looking, not iCloud then the link.
+  func leave() {
+    stop()
+    isLooking = isAsked && !isDenied
+  }
+
   /// False unless this Mac's link is verified; the caller then uses iCloud.
   @discardableResult
   func send(_ message: LinkMessage, to macID: UUID) -> Bool {

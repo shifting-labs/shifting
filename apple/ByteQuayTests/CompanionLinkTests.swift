@@ -171,6 +171,21 @@ struct CompanionLinkTests {
     #expect(await eventually { link.route(mac) == .iCloud })
   }
 
+  /// Leaving the app drops the link; on the way back the app shows a moment before it opens, and its Mac reads as looking,
+  /// never iCloud then the link.
+  @Test func afterLeavingTheForegroundAMacReadsAsLookingUntilTheNextOpen() async throws {
+    let defaults = try #require(UserDefaults(suiteName: "link-\(UUID().uuidString)"))
+    let link = CompanionLink(defaults: defaults)
+    let mac = UUID()
+    link.leave()
+    #expect(link.route(mac) == .iCloud)
+    link.allow()
+    link.leave()
+    #expect(link.route(mac) == .looking)
+    link.opening()
+    #expect(await eventually { link.route(mac) == .iCloud })
+  }
+
   /// Waits for a route change a timer makes, a little over two seconds out, with room for a busy machine.
   private func eventually(_ condition: () -> Bool) async -> Bool {
     let end = Date.now.addingTimeInterval(8)

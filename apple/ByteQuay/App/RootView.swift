@@ -124,7 +124,7 @@ struct RootView: View {
         } catch { break }
       }
       // The link is for the open app only.
-      sync.link.stop()
+      sync.link.leave()
     }
     // The link starts once the account checks out, beside the rest of that refresh, whose iCloud legs take many seconds at
     // launch; so Home's first read can already go by the link.
