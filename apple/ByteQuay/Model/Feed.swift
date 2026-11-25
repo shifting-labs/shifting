@@ -431,9 +431,11 @@ final class Feed {
   /// "8:53", "Yesterday", "Mon": when something happened, as lists show it.
   nonisolated static func clock(_ date: Date, now: Date = .now) -> String {
     let calendar = Calendar.current
-    // Like the design, a morning time drops its "AM"; an afternoon one keeps "PM".
+    // Like the design, a morning time drops its "AM"; an afternoon one keeps "PM". The hour after midnight keeps its "AM", since
+    // "12:24" alone reads as noon.
     if calendar.isDate(date, inSameDayAs: now) {
-      return date.formatted(date: .omitted, time: .shortened).replacingOccurrences(of: "\u{202F}AM", with: "").replacingOccurrences(of: " AM", with: "")
+      let time = date.formatted(date: .omitted, time: .shortened)
+      return calendar.component(.hour, from: date) == 0 ? time : time.replacingOccurrences(of: "\u{202F}AM", with: "").replacingOccurrences(of: " AM", with: "")
     }
     if calendar.isDateInYesterday(date) {
       return String(localized: "Yesterday")

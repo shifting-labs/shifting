@@ -27,6 +27,15 @@ struct HomeFeedTests {
     return (store, sync)
   }
 
+  /// A morning time drops its "AM", but not in the hour after midnight, where "12:24" alone would read as noon.
+  @Test func aTimeJustAfterMidnightKeepsItsAM() throws {
+    let calendar = Calendar.current
+    let afternoon = try #require(calendar.date(bySettingHour: 15, minute: 0, second: 0, of: now))
+    let midnight = try #require(calendar.date(bySettingHour: 0, minute: 24, second: 0, of: now))
+    #expect(Feed.clock(midnight, now: afternoon) == midnight.formatted(date: .omitted, time: .shortened))
+    #expect(!Feed.clock(now, now: afternoon).contains("AM"))
+  }
+
   /// Decide: the timed asks with the least time left first, then other people's asks, results to decide and news; Mac names
   /// only with two Macs.
   @Test func decidePutsTheMostUrgentFirst() throws {
