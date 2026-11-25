@@ -477,6 +477,22 @@ struct RemoteOutboxTests {
     #expect(f.outbox().visibleEntries.map(\.id) == [start])
   }
 
+  @Test func aProtectedRequestStillLeavesAfterItsHardLifetime() async throws {
+    let f = try OutboxFixture()
+    defer { f.clean() }
+    let outbox = f.outbox()
+    let id = try outbox.enqueue(.assistantMessage(conversationID: "conversation", text: "Pending Assistant work"), grant: f.grant, phone: f.phone, now: f.now)
+    await outbox.deliver(id, via: f.cloud, grant: f.grant, now: f.now)
+    try await f.publish(#require(outbox.visibleEntries.first), status: .completed, revision: 2, protectedOutcome: true)
+    await outbox.refresh(via: f.cloud, now: f.now)
+    #expect(outbox.visibleEntries.first?.receipt?.protectedOutcome == true)
+    await outbox.refresh(via: f.cloud, now: f.now.addingTimeInterval(RemoteOutbox.hardLifetime - 60))
+    #expect(outbox.visibleEntries.map(\.id) == [id])
+    await outbox.refresh(via: f.cloud, now: f.now.addingTimeInterval(RemoteOutbox.hardLifetime))
+    #expect(outbox.visibleEntries.isEmpty)
+    #expect(f.outbox().visibleEntries.isEmpty)
+  }
+
   @Test func refreshStopsReadingFinalReceipts() async throws {
     let f = try OutboxFixture()
     defer { f.clean() }

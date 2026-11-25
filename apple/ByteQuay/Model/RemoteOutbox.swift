@@ -383,6 +383,8 @@ final class RemoteOutbox {
   // what it did.
   static let withdrawnFor: TimeInterval = 120
 
+  static let hardLifetime: TimeInterval = 90 * 86400
+
   /// This local note never settles the receipt, releases protection, or changes delivery eligibility.
   func markReviewed(_ observed: OutboxEntry, now: Date = .now) throws {
     guard let entry = entries.first(where: { $0.id == observed.id }), entry.request.accountScope == activeScope, !busy.contains(entry.id),
@@ -468,9 +470,11 @@ final class RemoteOutbox {
   }
 
   /// A settled entry leaves 30 days after it settles; one with no receipt leaves 30 days after its request expired,
-  /// since the Mac never starts an expired request and publishes any earlier outcome well within that time.
+  /// since the Mac never starts an expired request and publishes any earlier outcome well within that time. Even one whose
+  /// outcome stays protected leaves after `hardLifetime`, about when the Mac drops it.
   private static func current(_ entries: [OutboxEntry], now: Date) -> [OutboxEntry] {
     entries.filter { entry in
+      guard now.timeIntervalSince(entry.request.createdAt) < hardLifetime else { return false }
       if let withdrawnAt = entry.withdrawnAt, entry.receipt == nil {
         return now.timeIntervalSince(withdrawnAt) < withdrawnFor
       }
