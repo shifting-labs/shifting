@@ -40,6 +40,12 @@ public final class CompanionRequestContract
     static final long DAY = 86_400_000;
     static final long SHORT_LIFETIME = 300_000;
     static final long RECEIPT_LIFETIME = 30 * DAY;
+    /** iCloud keeps a settled receipt this long, or renews a protected one by it; the phone keeps its own copy for RECEIPT_LIFETIME. */
+    static final long CLOUD_RECEIPT_LIFETIME = 3 * DAY;
+    /** A sign-in hand-over opens only with the one-time key its phone holds while it waits. */
+    static final long SIGN_IN_RECEIPT_LIFETIME = 3_600_000;
+    /** Even an outcome that stays unknown leaves once untouched this long, and its receipt with its last lease. */
+    static final long HARD_LIFETIME = 90 * DAY;
 
     private CompanionRequestContract() {}
 

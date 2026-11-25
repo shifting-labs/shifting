@@ -30,7 +30,8 @@ public interface CompanionRequestStore
 
     List<CompanionRequest> pending(int limit);
 
-    List<CompanionRequest> awaitingPublication(List<String> grantIds, long protectedLeaseExpiresAt, long republishBefore, int limit);
+    /** Receipts not yet acknowledged at their revision, and protected ones whose cloud lease ends before the given time. */
+    List<CompanionRequest> awaitingPublication(List<String> grantIds, long protectedLeaseExpiresAt, int limit);
 
     List<CompanionRequest> unresolvedAfter(String id, int limit);
 
@@ -38,4 +39,7 @@ public interface CompanionRequestStore
     long countActive();
 
     void deleteSettledBefore(long updatedBefore, long now);
+
+    /** Removes every request, protected or not, unchanged since the given time. */
+    void deleteChangedBefore(long updatedBefore);
 }

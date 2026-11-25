@@ -35,9 +35,9 @@ public interface CompanionRequestJpaRepository
             long cloudLeaseExpiresAt, long cloudPublishedAt, CompanionRequest value);
 
     @Query("SELECT r FROM CompanionRequestEntity r WHERE r.grantId IN :grantIds AND (r.revision > r.cloudRevision "
-            + "OR (r.protectedOutcome = true AND r.cloudLeaseExpiresAt < :protectedLeaseExpiresAt) OR r.cloudPublishedAt < :republishBefore) "
+            + "OR (r.protectedOutcome = true AND r.cloudLeaseExpiresAt < :protectedLeaseExpiresAt)) "
             + "ORDER BY r.cloudPublishedAt ASC, r.updatedAt ASC, r.id ASC")
-    List<CompanionRequestEntity> awaitingPublication(List<String> grantIds, long protectedLeaseExpiresAt, long republishBefore, Pageable page);
+    List<CompanionRequestEntity> awaitingPublication(List<String> grantIds, long protectedLeaseExpiresAt, Pageable page);
 
     @Query("SELECT r FROM CompanionRequestEntity r WHERE r.protectedOutcome = true AND r.state IN ('UNCERTAIN', 'COMPLETED') "
             + "AND r.id > :afterId ORDER BY r.id ASC")
@@ -46,4 +46,6 @@ public interface CompanionRequestJpaRepository
     long countByStateIn(List<String> states);
 
     void deleteByProtectedOutcomeFalseAndUpdatedAtLessThanAndRequestExpiresAtLessThan(long updatedBefore, long now);
+
+    void deleteByUpdatedAtLessThan(long updatedBefore);
 }

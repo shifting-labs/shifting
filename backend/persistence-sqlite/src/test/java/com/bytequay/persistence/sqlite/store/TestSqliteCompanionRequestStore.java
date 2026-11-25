@@ -40,7 +40,10 @@ class TestSqliteCompanionRequestStore
         assertThat(store.replace(done, 1)).isTrue();
         assertThat(store.replace(request.outcome(CompanionRequest.State.UNCERTAIN, "unknown", Optional.empty(), 3000), 1)).isFalse();
         assertThat(store.find("request")).contains(done);
-        assertThat(store.awaitingPublication(ImmutableList.of("grant"), 10_000, 0, 10)).containsExactly(done);
+        assertThat(store.awaitingPublication(ImmutableList.of("grant"), 10_000, 10)).containsExactly(done);
+        // Once acknowledged, a settled receipt never goes to iCloud again.
+        assertThat(store.replace(done.published(50_000, 3000), done.revision())).isTrue();
+        assertThat(store.awaitingPublication(ImmutableList.of("grant"), 10_000, 10)).isEmpty();
     }
 
     @Test
@@ -70,6 +73,10 @@ class TestSqliteCompanionRequestStore
         assertThat(store.find("pending")).isPresent();
         assertThat(store.find("uncertain")).isPresent();
         assertThat(store.find("action")).isPresent();
+        store.deleteChangedBefore(2001);
+        assertThat(store.find("uncertain")).isEmpty();
+        assertThat(store.find("action")).isPresent();
+        assertThat(store.find("pending")).isEmpty();
     }
 
     private static CompanionRequest request(String id, long now)

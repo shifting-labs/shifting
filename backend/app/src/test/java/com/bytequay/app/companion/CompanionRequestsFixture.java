@@ -101,9 +101,9 @@ final class CompanionRequestsFixture
         });
         when(store.pending(anyInt())).thenAnswer(call -> rows.values().stream().filter(value -> value.state() == CompanionRequest.State.ACCEPTED
                 || value.state() == CompanionRequest.State.EXECUTING).limit(call.<Integer>getArgument(0)).toList());
-        when(store.awaitingPublication(any(), anyLong(), anyLong(), anyInt())).thenAnswer(call -> rows.values().stream()
-                .filter(value -> value.revision() > value.cloudRevision() || value.protectedOutcome() && value.cloudLeaseExpiresAt() < call.<Long>getArgument(1)
-                        || value.cloudPublishedAt() < call.<Long>getArgument(2)).limit(call.<Integer>getArgument(3)).toList());
+        when(store.awaitingPublication(any(), anyLong(), anyInt())).thenAnswer(call -> rows.values().stream()
+                .filter(value -> value.revision() > value.cloudRevision() || value.protectedOutcome() && value.cloudLeaseExpiresAt() < call.<Long>getArgument(1))
+                .limit(call.<Integer>getArgument(2)).toList());
         when(store.countActive()).thenAnswer(_ -> rows.values().stream().filter(value -> value.state() == CompanionRequest.State.ACCEPTED
                 || value.state() == CompanionRequest.State.EXECUTING).count());
         doAnswer(call -> {

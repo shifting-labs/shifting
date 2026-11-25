@@ -53,8 +53,11 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 
 import static com.bytequay.app.companion.CompanionHttpContract.base64;
+import static com.bytequay.app.companion.CompanionRequestContract.CLOUD_RECEIPT_LIFETIME;
 import static com.bytequay.app.companion.CompanionRequestContract.DAY;
+import static com.bytequay.app.companion.CompanionRequestContract.HARD_LIFETIME;
 import static com.bytequay.app.companion.CompanionRequestContract.RECEIPT_LIFETIME;
+import static com.bytequay.app.companion.CompanionRequestContract.SIGN_IN_RECEIPT_LIFETIME;
 import static com.bytequay.app.config.AsyncConfig.IO_EXECUTOR;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -138,6 +141,7 @@ public class CompanionRequestService
             return;
         }
         store.deleteSettledBefore(clock.millis() - RECEIPT_LIFETIME, clock.millis());
+        store.deleteChangedBefore(clock.millis() - HARD_LIFETIME);
         List<CompanionRequest> pending = store.pending(128).stream().sorted(Comparator.comparingLong(CompanionRequest::acceptedAt)).toList();
         // Home answers to one card run one at a time, in the order they came, as do the review draft's changes for one pull request.
         Set<String> busy = new HashSet<>();
@@ -247,7 +251,7 @@ public class CompanionRequestService
         }
         List<String> grants = state.grants().stream().filter(grant -> grant.status() == CompanionHttpContract.Grant.Status.ACTIVE).map(CompanionHttpContract.Grant::grantId)
                 .collect(toImmutableList());
-        List<CompanionRequest> found = store.awaitingPublication(grants, Math.floorDiv(clock.millis(), DAY) * DAY + RECEIPT_LIFETIME, clock.millis() - DAY, 33);
+        List<CompanionRequest> found = store.awaitingPublication(grants, Math.floorDiv(clock.millis(), DAY) * DAY + CLOUD_RECEIPT_LIFETIME, 33);
         List<Receipt> kept = new ArrayList<>();
         boolean truncated = found.size() > 32;
         for (CompanionRequest value : found.stream().limit(32).toList()) {
@@ -293,8 +297,9 @@ public class CompanionRequestService
 
     Receipt receipt(CompanionRequest value)
     {
-        long expires = value.protectedOutcome() ? Math.floorDiv(clock.millis(), DAY) * DAY + RECEIPT_LIFETIME
-                : Math.max(Math.addExact(value.updatedAt(), RECEIPT_LIFETIME), Math.addExact(value.requestExpiresAt(), 1));
+        long settled = value.result().flatMap(CompanionRequest.Result::sealed).isPresent() ? SIGN_IN_RECEIPT_LIFETIME : CLOUD_RECEIPT_LIFETIME;
+        long expires = value.protectedOutcome() ? Math.floorDiv(clock.millis(), DAY) * DAY + CLOUD_RECEIPT_LIFETIME
+                : Math.max(Math.addExact(value.updatedAt(), settled), Math.addExact(value.requestExpiresAt(), 1));
         String status = value.state() == CompanionRequest.State.EXECUTING ? "accepted" : value.state().name().toLowerCase(Locale.ROOT);
         String message = value.state() == CompanionRequest.State.COMPLETED && value.protectedOutcome()
                 ? "Assistant accepted the message; an action is still running or its outcome needs checking" : value.message();

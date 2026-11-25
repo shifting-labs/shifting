@@ -71,9 +71,9 @@ public class SqliteCompanionRequestStore
 
     @Override
     @Transactional(readOnly = true)
-    public List<CompanionRequest> awaitingPublication(List<String> grantIds, long protectedLeaseExpiresAt, long republishBefore, int limit)
+    public List<CompanionRequest> awaitingPublication(List<String> grantIds, long protectedLeaseExpiresAt, int limit)
     {
-        return grantIds.isEmpty() ? ImmutableList.of() : requests.awaitingPublication(grantIds, protectedLeaseExpiresAt, republishBefore, PageRequest.of(0, limit)).stream()
+        return grantIds.isEmpty() ? ImmutableList.of() : requests.awaitingPublication(grantIds, protectedLeaseExpiresAt, PageRequest.of(0, limit)).stream()
                 .map(CompanionRequestEntity::toDomain).collect(toImmutableList());
     }
 
@@ -96,5 +96,12 @@ public class SqliteCompanionRequestStore
     public void deleteSettledBefore(long updatedBefore, long now)
     {
         requests.deleteByProtectedOutcomeFalseAndUpdatedAtLessThanAndRequestExpiresAtLessThan(updatedBefore, now);
+    }
+
+    @Override
+    @Transactional
+    public void deleteChangedBefore(long updatedBefore)
+    {
+        requests.deleteByUpdatedAtLessThan(updatedBefore);
     }
 }

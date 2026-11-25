@@ -35,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
@@ -139,7 +140,7 @@ class TestCompanionRequestService
     }
 
     @Test
-    void returnsDispatchedTargetAndKeepsThirtyDayReceiptWithinCloudLease()
+    void returnsDispatchedTargetAndKeepsThreeDayReceiptWithinCloudLease()
             throws Exception
     {
         CompanionRequestsFixture test = new CompanionRequestsFixture();
@@ -154,7 +155,16 @@ class TestCompanionRequestService
         assertThat(receipt.protectedOutcome()).isFalse();
         assertThat(receipt.status()).isEqualTo("completed");
         assertThat(receipt.result().orElseThrow().id()).isEqualTo("message");
-        assertThat(receipt.expiresAt()).isEqualTo(NOW + CompanionRequestContract.RECEIPT_LIFETIME);
+        assertThat(receipt.expiresAt()).isEqualTo(NOW + CompanionRequestContract.CLOUD_RECEIPT_LIFETIME);
+
+        // A sign-in hand-over is useful only to the phone still holding its one-time key, so iCloud keeps it an hour.
+        CompanionRequest settled = test.rows.get(ID);
+        CompanionRequest handOver = settled.outcome(CompanionRequest.State.COMPLETED, "Signed in",
+                Optional.of(new CompanionRequest.Result("signIns", "github.com", Optional.empty(), Optional.of("c2VhbGVk"))), settled.updatedAt());
+        assertThat(test.service.receipt(handOver).expiresAt()).isEqualTo(Math.max(settled.updatedAt() + CompanionRequestContract.SIGN_IN_RECEIPT_LIFETIME,
+                settled.requestExpiresAt() + 1));
+        // Even an outcome that stays unknown leaves once it has been untouched for the hard lifetime; each dispatch sweeps.
+        verify(test.store, atLeastOnce()).deleteChangedBefore(test.clock.millis() - CompanionRequestContract.HARD_LIFETIME);
     }
 
     @Test
