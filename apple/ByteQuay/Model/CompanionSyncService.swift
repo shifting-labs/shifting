@@ -970,8 +970,11 @@ final class CompanionSyncService {
   }
 
   /// Success means the exact request was saved locally; its receipt supplies execution status.
-  /// `quiet` keeps a failure out of the shared message, for requests the app sends on its own.
-  func send(_ operation: RemoteOperation, macID: UUID, store: AppStore, inspectionOrigin: RequestInspectionOrigin? = nil, quiet: Bool = false) async -> UUID? {
+  /// `quiet` keeps a failure out of the shared message, for requests the app sends on its own. `choice` names what the user
+  /// chose, for the notice when it can't go out.
+  func send(_ operation: RemoteOperation, macID: UUID, store: AppStore, inspectionOrigin: RequestInspectionOrigin? = nil, quiet: Bool = false,
+            choice: String? = nil) async -> UUID?
+  {
     guard isEnabled, !store.isPreview, let grant = activeGrant(macID) else { return nil }
     if let note = versionNotes[macID] {
       if !quiet {
@@ -996,11 +999,19 @@ final class CompanionSyncService {
       return id
     } catch {
       if generation == current, !quiet {
-        message = (error as? OutboxError)?.localizedDescription ?? Self.safeMessage(error)
+        message = error is OutboxError ? Self.notSent(grant.macName, choice: choice) : Self.safeMessage(error)
       }
       return nil
     }
   }
+
+  /// A request that couldn't go out, in the user's words: what didn't reach which Mac.
+  nonisolated static func notSent(_ macName: String, choice: String?) -> String {
+    choice.map { "\(macName) didn’t get “\($0)”. \(choiceKept)" } ?? "\(macName) didn’t get your request. \(tryAgain)"
+  }
+
+  nonisolated static let choiceKept = "Your choice is kept."
+  nonisolated static let tryAgain = "Try sending it again."
 
   /// Takes back an answer its Mac hasn't picked up yet; false when it can't.
   func withdraw(_ id: UUID) async -> Bool {
@@ -1401,10 +1412,13 @@ final class CompanionSyncService {
       return "Update ByteQuay on this iPhone to keep using \(macName)."
     }
     if version < CompanionProtocol.version {
-      return "Update ByteQuay on \(macName) to use it from this iPhone."
+      return macName + olderMac
     }
     return nil
   }
+
+  /// How a note about a Mac too old for this iPhone ends; its notice is titled "Update ByteQuay on" that Mac.
+  nonisolated static let olderMac = " runs an older version that can’t read requests from this iPhone."
 
   private static func safeMessage(_ error: any Error) -> String {
     if let error = error as? PairingError {

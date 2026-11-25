@@ -124,7 +124,8 @@ struct FinishedTab: View {
     let look: (icon: String, hue: Hue) = if decided.failed != nil {
       ("circle-alert", .red)
     } else if let option = decided.option {
-      HomeHold.look(option)
+      // Got it and Mark read take a check, as their ✕ did; Dismiss an eye.
+      option == "dismiss" && decided.outcome != String(localized: "Dismissed") ? ("check", .grey) : HomeHold.look(option)
     } else {
       switch decided.tone {
       case .success: ("check", .green)

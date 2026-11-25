@@ -15,8 +15,9 @@ import ByteQuaySync
 import SwiftUI
 
 /// The one card base Decide and Today draw: line 1 (kind, the subject's link, size, the clock or the wait), the title and verdict,
-/// the linked items, the facts, Context, the options, and a footer of three rows (buttons, Ask, quiet links). Every action holds 5 s
-/// on its own control with Undo before it leaves the phone.
+/// the linked items, the facts, Context, a drafted reply, the options, and a footer of three rows (buttons, Ask with the card's ✕, quiet
+/// links). Every action holds 5 s on its own control with Undo before it leaves the phone. A swipe either way does what the ✕ does,
+/// or a pick's Tomorrow, through the same hold; a Question or an Approval only gives a little, as it needs an answer.
 struct QueueCard: View {
   enum Source {
     case decision(HomeModel.Card)
@@ -34,13 +35,39 @@ struct QueueCard: View {
   @State private var commandOpen = false
   @State private var confirming: String?
   @State private var lit = false
+  /// How far the card follows the finger.
+  @State private var swipe: CGFloat
+  /// Past 40 % of the card: letting go commits.
+  @State private var past: Bool
+  /// "Answer to move on", under a card a swipe can't move on.
+  @State private var hint: Bool
+  /// Let go past the threshold: the card flies out, or fades with Reduce Motion, then its hold starts.
+  @State private var leaving = false
+  @State private var size = CGSize.zero
+  private var width: CGFloat {
+    size.width
+  }
 
-  init(source: Source, fresh: Bool = false, showsMac: Bool = false, actions: HomeActions, confirming: String? = nil) {
+  init(source: Source, fresh: Bool = false, showsMac: Bool = false, actions: HomeActions, confirming: String? = nil, contextOpen: Bool = false) {
     self.source = source
     self.fresh = fresh
     self.showsMac = showsMac
     self.actions = actions
     _confirming = State(initialValue: confirming)
+    _contextOpen = State(initialValue: contextOpen)
+    #if DEBUG
+      // A design capture poses its card mid-swipe.
+      let id = switch source {
+      case let .decision(card): card.card.id
+      case let .pick(pick): pick.value.id
+      }
+      let posed = HomeFixture.swiped == id ? HomeFixture.swipe : 0
+    #else
+      let posed: CGFloat = 0
+    #endif
+    _swipe = State(initialValue: posed)
+    _past = State(initialValue: false)
+    _hint = State(initialValue: posed != 0)
   }
 
   private var key: String {
@@ -84,6 +111,34 @@ struct QueueCard: View {
   }
 
   var body: some View {
+    VStack(spacing: 8) {
+      ZStack {
+        if swipe != 0, let action = swipeAction {
+          SwipeTiles(label: action.label, icon: action.icon, past: past)
+        }
+        cardBody
+          .offset(x: swipe)
+          .rotationEffect(.degrees(reduceMotion ? 0 : leaving ? (swipe < 0 ? -6 : 6) : swipe * 0.02))
+          .opacity(leaving && reduceMotion ? 0 : 1)
+      }
+      if hint, swipeAction == nil {
+        Text("Answer to move on").bqFont(13, 18, relativeTo: .footnote).foregroundStyle(Hue.amber.color)
+          .padding(.horizontal, 12).frame(height: 28).background(BQ.color(0xFBF3DF, 0x3D3524), in: Capsule())
+          .transition(.opacity)
+      }
+    }
+    .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+      self.size = size
+      // A posed swipe in a design capture shows the threshold as a finger there would.
+      if swipe != 0, !leaving {
+        past = abs(swipe) > size.width * 0.4
+      }
+    }
+    .modifier(swipeGesture)
+    .allowsHitTesting(!leaving)
+  }
+
+  private var cardBody: some View {
     VStack(alignment: .leading, spacing: 8) {
       lineOne
       texts
@@ -107,11 +162,17 @@ struct QueueCard: View {
         ContextRow(card: card, open: $contextOpen) { task in actions.openTask(task, mac: mac) }
           .dimmed(holding != nil)
       }
+      if let card, let draft = card.draft, memory.asking?.key != key {
+        DraftBox(text: memory.drafts[key] ?? draft) {
+          memory.asking = HomeMemory.Asking(key: key, finding: nil, typed: memory.drafts[key] ?? draft, editing: true)
+        }
+        .dimmed(holding != nil)
+      }
       if let card, card.options.count > 1, memory.asking?.key != key {
         options(card)
       }
       CardThreadView(key: key, mac: mac, thread: card?.thread ?? pick?.thread, subject: askSubject, placeholder: askPlaceholder, quick: pick != nil,
-                     actions: actions)
+                     draftTo: card?.draft == nil ? nil : subject, actions: actions)
       if memory.asking?.key != key {
         footer
       }
@@ -158,7 +219,20 @@ struct QueueCard: View {
     .frame(minHeight: 24)
   }
 
-  @ViewBuilder private var texts: some View {
+  /// The title and verdict, read as one, with the swipe's action for VoiceOver.
+  private var texts: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      titleAndVerdict
+    }
+    .accessibilityElement(children: .combine)
+    .accessibilityActions {
+      if let action = swipeAction {
+        Button(action.label) { action.go() }
+      }
+    }
+  }
+
+  @ViewBuilder private var titleAndVerdict: some View {
     let title = subject.chipTitle ?? pick.map(\.title).flatMap { subject.kind == .task ? nil : $0 }
     if let title {
       Text(title).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
@@ -208,13 +282,14 @@ struct QueueCard: View {
 
   /// Starts the hold on an option, a button or Dismiss; its words for the folded line come from the option.
   private func start(_ option: HomeOption, control: String, findings: [String]? = nil, present: String? = nil, past: String? = nil) {
-    let look = HomeHold.look(option.id)
+    let look = HomeHold.look(option)
     let subject: HomeHold.Subject = switch source {
     case let .decision(item): .card(item.card)
     case let .pick(item): .pick(item.value)
     }
     actions.hold(HomeHold(key: key, mac: mac.id, subject: subject, option: option.id, control: control, present: present ?? HomeHold.present(option),
-                          past: past ?? HomeHold.past(option, kind: card?.kind), icon: look.icon, hue: look.hue, text: nil, findings: findings, startedAt: .now))
+                          past: past ?? HomeHold.past(option, kind: card?.kind), icon: look.icon, hue: look.hue,
+                          text: option.id == "reply" ? memory.drafts[key] : nil, findings: findings, startedAt: .now))
   }
 
   // MARK: Footer
@@ -238,7 +313,7 @@ struct QueueCard: View {
           Text(hint).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).frame(maxWidth: .infinity)
         }
       }
-      HStack(spacing: 4) {
+      HStack(spacing: 2) {
         AskPill(placeholder: askPlaceholder, key: key) { words in
           memory.asking = HomeMemory.Asking(key: key, finding: nil, typed: words)
         }
@@ -249,8 +324,73 @@ struct QueueCard: View {
     }
   }
 
+  /// Question and Approval need an answer, so they have no ✕.
   private var dismissable: Bool {
-    card.map { $0.kind != .approval && $0.kind != .fyi } ?? false
+    card.map { !$0.kind.timed } ?? false
+  }
+
+  /// What a swipe does: what the ✕ does, or a pick's Tomorrow; never a card's own answer, post, merge or start.
+  private var swipeAction: (label: String, icon: String, go: () -> Void)? {
+    if pick != nil {
+      let tomorrow = HomeOption(id: "tomorrow", label: String(localized: "Tomorrow"), done: String(localized: "Tomorrow"), confirm: nil, opens: false)
+      return (tomorrow.label, "sunrise", { start(tomorrow, control: HomeHold.swipe, present: String(localized: "Setting aside")) })
+    }
+    guard dismissable, let card else { return nil }
+    return (card.dismiss.label, HomeHold.look(card.dismiss).icon, { start(card.dismiss, control: HomeHold.swipe) })
+  }
+
+  /// Either way, from 6 points in from the card's edge; never while the composer is in a card or while this card's action counts
+  /// down.
+  private var swipeGesture: SidewaysSwipe {
+    SidewaysSwipe { start in
+      // The pan sees touches beyond the card, so only one that starts on it, 6 points in from its edge, is the card's.
+      guard holding == nil, memory.asking == nil, !leaving, start.x >= 6, CGRect(origin: .zero, size: size).contains(start) else { return false }
+      memory.swipeMoved = true
+      return true
+    } changed: { dx in
+      guard swipeAction != nil else {
+        swipe = (dx < 0 ? -1 : 1) * min(28, abs(dx) * 0.3)
+        hint = true
+        return
+      }
+      swipe = dx
+      let crossed = abs(dx) > width * 0.4
+      if crossed != past {
+        past = crossed
+        if crossed {
+          UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
+      }
+    } ended: { dx, _ in
+      Task { @MainActor in
+        try? await Task.sleep(for: .milliseconds(100))
+        memory.swipeMoved = false
+      }
+      if abs(dx) > width * 0.4, let action = swipeAction {
+        leave(action.go)
+        return
+      }
+      withAnimation(.timingCurve(0.2, 1.4, 0.4, 1, duration: 0.26)) { swipe = 0 }
+      past = false
+      Task { @MainActor in
+        try? await Task.sleep(for: .seconds(1.2))
+        if swipe == 0 {
+          withAnimation(.easeOut(duration: 0.16)) { hint = false }
+        }
+      }
+    }
+  }
+
+  /// The card flies out the way it went, or fades with Reduce Motion; then its hold starts and its row takes its place.
+  private func leave(_ go: @escaping () -> Void) {
+    if reduceMotion {
+      withAnimation(.easeOut(duration: 0.16)) { leaving = true } completion: { go() }
+    } else {
+      withAnimation(.easeIn(duration: 0.22)) {
+        leaving = true
+        swipe = (swipe < 0 ? -1 : 1) * (width + 80)
+      } completion: { go() }
+    }
   }
 
   /// Dismiss, Got it or Mark read as an X beside the Ask pill; while it holds, Undo and the count.
@@ -267,16 +407,17 @@ struct QueueCard: View {
         Group {
           if held, let hold = holding {
             HStack(spacing: 3) {
-              DesignIcon("undo-2", size: 14)
+              DesignIcon("undo-2", size: 15)
               HoldCount(start: hold.startedAt)
             }
-            .bqFont(14, 18, relativeTo: .subheadline).monospacedDigit()
+            .bqFont(13, 17, relativeTo: .footnote).monospacedDigit()
           } else {
-            DesignIcon("x", size: 18)
+            DesignIcon("x", size: 19)
           }
         }
-        .foregroundStyle(BQ.fg2).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+        .foregroundStyle(BQ.fg2).padding(.horizontal, 6).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
       }
+      .padding(.trailing, -6)
       .buttonStyle(.plain)
       .opacity(holding != nil && !held ? 0.4 : 1)
       .accessibilityLabel(held ? String(localized: "Undo \(card.dismiss.label)") : card.dismiss.label)
@@ -340,10 +481,6 @@ struct QueueCard: View {
       buttons.append(FooterButton.Model(control: "o\(option.id)", label: option.label, icon: nil, aria: option.label, kind: option.destructive ? .destructive : .primary) {
         tap(option, control: "o\(option.id)")
       })
-    } else if card.options.isEmpty, card.kind == .fyi {
-      buttons.append(FooterButton.Model(control: "dismiss", label: card.dismiss.label, icon: nil, aria: card.dismiss.label, kind: .primary) {
-        start(card.dismiss, control: "dismiss")
-      })
     } else if card.options.isEmpty, card.kind == .draft {
       buttons.append(FooterButton.Model(control: "bopen", label: String(localized: "Open draft"), icon: nil, aria: String(localized: "Open draft"), kind: .primary) {
         actions.open(card.subject, mac: mac)
@@ -400,7 +537,8 @@ extension HomeHold {
     switch option.id {
     case "allowOnce", "allowForTask": String(localized: "Allowing")
     case "deny": String(localized: "Denying")
-    case "dismiss": option.label == String(localized: "Mark read") ? String(localized: "Marking read") : String(localized: "Dismissing")
+    case "dismiss": option.label == String(localized: "Mark read") ? String(localized: "Marking read")
+      : option.label == String(localized: "Got it") ? String(localized: "Clearing") : String(localized: "Dismissing")
     case "tomorrow": String(localized: "Setting aside")
     case "restart": String(localized: "Restarting")
     case "stop": String(localized: "Stopping")
@@ -415,6 +553,11 @@ extension HomeHold {
       return String(localized: "Sent: \(option.label)")
     }
     return option.done
+  }
+
+  /// The folded line's tile: Got it and Mark read take a check, Dismiss an eye.
+  static func look(_ option: HomeOption) -> (icon: String, hue: Hue) {
+    option.id == "dismiss" && option.label != String(localized: "Dismiss") ? ("check", .grey) : look(option.id)
   }
 
   /// The folded line's tile.
@@ -654,5 +797,58 @@ extension View {
   /// Every other control fades to 40 % and stops responding while an action holds.
   func dimmed(_ on: Bool) -> some View {
     opacity(on ? 0.4 : 1).allowsHitTesting(!on).animation(.easeOut(duration: 0.16), value: on)
+  }
+}
+
+/// What a swiped card leaves behind on both sides: a 44-point tile with the action's icon and its name under it, soft until the
+/// threshold, then filled with ink.
+struct SwipeTiles: View {
+  let label: String
+  let icon: String
+  let past: Bool
+
+  var body: some View {
+    HStack {
+      tile
+      Spacer(minLength: 0)
+      tile
+    }
+    .padding(.horizontal, 16)
+    .animation(.easeOut(duration: 0.12), value: past)
+    .accessibilityHidden(true)
+  }
+
+  private var tile: some View {
+    VStack(spacing: 5) {
+      DesignIcon(icon, size: 20).foregroundStyle(past ? BQ.inverse : BQ.fg2)
+        .frame(width: 44, height: 44).background(past ? BQ.fg : BQ.pill, in: RoundedRectangle(cornerRadius: 13))
+      Text(label).bqFont(13, 16, relativeTo: .footnote).foregroundStyle(BQ.fg2).lineLimit(1).fixedSize()
+    }
+  }
+}
+
+/// A drafted reply under Context: "Draft reply" with Edit, which puts the words in the card's composer, then the words its option
+/// posts.
+struct DraftBox: View {
+  let text: String
+  let edit: () -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      HStack(spacing: 6) {
+        DesignIcon("pen-line", size: 13)
+        Text("Draft reply").frame(maxWidth: .infinity, alignment: .leading)
+        Button(action: edit) {
+          Text("Edit").bqFont(14, 18, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.brandText)
+            .padding(.horizontal, 10).frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(String(localized: "Edit the reply"))
+      }
+      .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+      Text(text).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .padding(.leading, 12).padding(.trailing, 4).padding(.top, 2).padding(.bottom, 8)
+    .background(BQ.raised, in: RoundedRectangle(cornerRadius: 12))
   }
 }

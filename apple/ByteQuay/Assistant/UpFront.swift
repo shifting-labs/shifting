@@ -19,14 +19,18 @@ import SwiftUI
 struct HomeQueues {
   let cards: [HomeModel.Card]
   let picks: [HomeModel.Item<HomePick>]
-  /// Lingering holds and queued or failed answers, as one-line rows, in the order they were tapped.
+  /// Lingering holds, swiped ones still counting, and queued or failed answers, as one-line rows, in the order they were tapped.
   let cardLines: [FoldedLine]
   let pickLines: [FoldedLine]
+  /// Decisions swiped away whose hold still counts: Decide still has them until it ends.
+  let swiping: Int
   let done: Int
   let tomorrow: Int
 
   init(home: HomeModel, memory: HomeMemory) {
-    let lingering = Set(memory.holds.filter { $0.phase != .holding }.map(\.key))
+    // A tapped action counts down on its card; a swiped one folds into its row at once.
+    let held = memory.holds.filter { $0.phase != .holding || $0.swiped }
+    let lingering = Set(held.map(\.key))
     func waits(_ phase: CardPhase) -> Bool {
       switch phase {
       case .queued, .failed: true
@@ -43,13 +47,13 @@ struct HomeQueues {
     }
     self.cards = cards
     self.picks = picks
-    let held = memory.holds.filter { $0.phase != .holding }
     cardLines = held.filter { !$0.isPick }.map { hold in .held(hold, home.cards.first { $0.id == hold.key }?.phase ?? .idle) }
       + home.cards.filter { waits($0.phase) && !lingering.contains($0.id) }.map { .waiting($0) }
     pickLines = held.filter(\.isPick).map { hold in .held(hold, home.picks.first { $0.id == hold.key }?.phase ?? .idle) }
       + home.picks.filter { waits($0.phase) && !lingering.contains($0.id) }.map { .waitingPick($0) }
+    swiping = held.filter { $0.phase == .holding && !$0.isPick }.count
     // A pick whose action just went counts at once, before its Mac's next read does.
-    let sent = held.filter(\.isPick).filter { hold in !home.work.contains { $0.id == hold.key } }
+    let sent = held.filter { $0.isPick && $0.phase != .holding }.filter { hold in !home.work.contains { $0.id == hold.key } }
     done = home.done + sent.filter { !["tomorrow", "less", "dismiss"].contains($0.option) }.count
     tomorrow = home.tomorrow + sent.filter { ["tomorrow", "less"].contains($0.option) }.count
   }
@@ -71,27 +75,63 @@ enum FoldedLine: Identifiable {
   }
 }
 
+extension HomeMemory.Tab {
+  static let order: [Self] = [.decide, .today, .finished]
+
+  var index: Int {
+    Self.order.firstIndex(of: self) ?? 0
+  }
+
+  static func at(_ index: Int) -> Self? {
+    order.indices.contains(index) ? order[index] : nil
+  }
+}
+
 /// Home's Up front window, first under the header: Decide, Today and Finished, with their counts. Decide and Today are queues, one
-/// open card at a time; Finished lists the last day.
+/// open card at a time; Finished lists the last day. A swipe that starts off a card moves between the tabs: the content and the tab's
+/// pill follow the finger, half the width or a flick switches, and either end gives a little and springs back.
 struct UpFront: View {
   @Environment(HomeMemory.self) private var memory
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let home: HomeModel
   let actions: HomeActions
+  /// How far the shown tab's content follows the finger; the tab beside it comes in from that side.
+  @State private var pan: CGFloat = 0
+  @State private var width: CGFloat = 0
+  @State private var height: CGFloat = 0
+  /// The head cards' frames: a swipe that starts on one moves the card instead.
+  @State private var cardFrames: [String: CGRect] = [:]
 
   var body: some View {
     let queues = HomeQueues(home: home, memory: memory)
     let tab = shown(queues)
+    let page = width + 16
+    let beside = pan == 0 ? nil : HomeMemory.Tab.at(tab.index + (pan < 0 ? 1 : -1))
     VStack(alignment: .leading, spacing: 10) {
-      tabs(queues, shown: tab)
-      switch tab {
-      case .decide: decide(queues)
-      case .today: today(queues)
-      case .finished: FinishedTab(home: home, actions: actions)
+      tabs(queues, shown: tab, page: page)
+      ZStack(alignment: .topLeading) {
+        content(tab, queues: queues, main: true).offset(x: pan)
+        if let beside {
+          content(beside, queues: queues, main: false).offset(x: pan + (pan < 0 ? page : -page))
+            .allowsHitTesting(false).accessibilityHidden(true)
+        }
       }
     }
     .id("upfront")
-    .onChange(of: queues.cards.count) { before, count in arrived(before: before, count: count, tab: tab, queues: queues) }
+    .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+      let width = size.width
+      self.width = width
+      height = size.height
+      #if DEBUG
+        // A design capture poses the window mid-swipe.
+        if let posed = HomeFixture.pan(page: width + 16) {
+          pan = posed
+        }
+      #endif
+    }
+    .coordinateSpace(.named(Self.space))
+    .modifier(tabSwipe(tab, page: page))
+    .onChange(of: queues.cards.count + queues.swiping) { before, count in arrived(before: before, count: count, tab: tab, queues: queues) }
     .onChange(of: tab, initial: true) { _, tab in
       if tab == .decide {
         memory.seenDecisions = queues.cards.count
@@ -108,20 +148,33 @@ struct UpFront: View {
     }
   }
 
+  static let space = "upfront"
+
+  private func content(_ tab: HomeMemory.Tab, queues: HomeQueues, main: Bool) -> some View {
+    VStack(alignment: .leading, spacing: 10) {
+      switch tab {
+      case .decide: decide(queues, main: main)
+      case .today: today(queues, main: main)
+      case .finished: FinishedTab(home: home, actions: actions)
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .topLeading)
+  }
+
   private var isAskingPick: Bool {
     memory.asking.map { key in home.picks.contains { $0.id == key.key } } ?? false
   }
 
   /// The user's tab, else Decide while anything waits there, or while the last answer settles, else Today.
   private func shown(_ queues: HomeQueues) -> HomeMemory.Tab {
-    memory.tab ?? (queues.cards.isEmpty && !memory.settling ? .today : .decide)
+    memory.tab ?? (queues.cards.isEmpty && queues.swiping == 0 && !memory.settling ? .today : .decide)
   }
 
   /// A new decision while Today shows starts the banner; never a switch. The last decision answered says so, then Today opens.
   private func arrived(before: Int, count: Int, tab: HomeMemory.Tab, queues: HomeQueues) {
     // Decisions that arrive while Decide shows are seen, so its dot only marks ones that came while elsewhere.
     if tab == .decide {
-      memory.seenDecisions = count
+      memory.seenDecisions = queues.cards.count
     }
     if count > before, tab == .today, memory.bannerSince == nil {
       memory.bannerSince = .now
@@ -139,24 +192,93 @@ struct UpFront: View {
     }
   }
 
+  // MARK: Tab swipe
+
+  /// Never on a card, while the composer is in a card, or while a hold counts down; SidewaysSwipe keeps clear of the screen's left
+  /// edge (iOS's back).
+  private func tabSwipe(_ tab: HomeMemory.Tab, page: CGFloat) -> SidewaysSwipe {
+    SidewaysSwipe { start in
+      // The window sits 16 points in, so 4 points into it is 20 from the screen's edge.
+      // The pan sees touches beyond the window too, such as on Tasks below it, which never switch the tabs.
+      let blocked = memory.asking != nil || memory.holds.contains { $0.phase == .holding } || start.x < 4 || page <= 16
+        || !CGRect(x: 0, y: 0, width: width, height: height).contains(start) || cardFrames.values.contains { $0.contains(start) }
+      if !blocked {
+        memory.swipeMoved = true
+      }
+      return !blocked
+    } changed: { dx in
+      let atEnd = (tab.index == 0 && dx > 0) || (tab.index == HomeMemory.Tab.order.count - 1 && dx < 0)
+      pan = atEnd ? dx * 0.2 : max(-page, min(page, dx))
+    } ended: { dx, velocity in
+      Task { @MainActor in
+        try? await Task.sleep(for: .milliseconds(100))
+        memory.swipeMoved = false
+      }
+      let moved = -dx / page
+      let flick = abs(velocity) > 500 && abs(moved) > 0.08 && (velocity < 0) == (dx < 0)
+      guard abs(moved) > 0.5 || flick, let next = HomeMemory.Tab.at(tab.index + (moved > 0 ? 1 : -1)) else {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { pan = 0 }
+        return
+      }
+      UIImpactFeedbackGenerator(style: .light).impactOccurred()
+      if reduceMotion {
+        land(next)
+        return
+      }
+      // The tab beside slides the rest of the way in; then it is the shown one, where it already sits.
+      withAnimation(.easeOut(duration: 0.2)) {
+        pan = moved > 0 ? -page : page
+      } completion: {
+        land(next)
+      }
+    }
+  }
+
+  private func land(_ next: HomeMemory.Tab) {
+    var instant = Transaction()
+    instant.disablesAnimations = true
+    withTransaction(instant) {
+      memory.tab = next
+      memory.bannerSince = next == .decide ? nil : memory.bannerSince
+      pan = 0
+    }
+  }
+
+  private func select(_ tab: HomeMemory.Tab) {
+    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+      memory.tab = tab
+      memory.bannerSince = tab == .decide ? nil : memory.bannerSince
+    }
+  }
+
+  /// Keeps a head card's frame, so a swipe on it moves the card and not the window.
+  private func swipesItself(_ view: some View, id: String, main: Bool) -> some View {
+    view
+      .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { frame in
+        if main {
+          cardFrames[id] = frame
+        }
+      }
+      .onDisappear { cardFrames[id] = nil }
+  }
+
   // MARK: Tabs
 
-  private func tabs(_ queues: HomeQueues, shown: HomeMemory.Tab) -> some View {
+  private func tabs(_ queues: HomeQueues, shown: HomeMemory.Tab, page: CGFloat) -> some View {
     let total = queues.done + queues.picks.count
     let rows: [(HomeMemory.Tab, String, String, Hue, String?)] = [
       (.decide, String(localized: "Decide"), "scale", .amber, queues.cards.isEmpty ? nil : "\(queues.cards.count)"),
       (.today, String(localized: "Today"), "sun", .blue, total == 0 ? nil : "\(queues.done)/\(total)"),
       (.finished, String(localized: "Finished"), "history", .green, home.decisions.isEmpty ? nil : "\(home.decisions.count)"),
     ]
+    // The pill follows the finger; past either end it gives a little and narrows.
+    let position = CGFloat(shown.index) - (page > 0 ? pan / page : 0)
+    let atEnd = position < 0 || position > CGFloat(HomeMemory.Tab.order.count - 1)
+    let narrow = atEnd ? min(10, abs(pan) * 10 / 24) : 0
     return HStack(spacing: 2) {
       ForEach(rows, id: \.0) { tab, label, icon, hue, count in
         let selected = tab == shown
-        Button {
-          withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
-            memory.tab = tab
-            memory.bannerSince = tab == .decide ? nil : memory.bannerSince
-          }
-        } label: {
+        Button { select(tab) } label: {
           HStack(spacing: 5) {
             DesignIcon(icon, size: 16).foregroundStyle(hue.color)
             Text(label).lineLimit(1).fontWeight(selected ? .semibold : .medium)
@@ -167,11 +289,6 @@ struct UpFront: View {
           .bqFont(14, 18, relativeTo: .subheadline).foregroundStyle(BQ.fg)
           .padding(.horizontal, 4)
           .frame(maxWidth: .infinity, minHeight: 44)
-          .background {
-            if selected {
-              RoundedRectangle(cornerRadius: 13).fill(HomeInk.selectedTab).shadow(color: .black.opacity(0.12), radius: 1.5, y: 1)
-            }
-          }
           .overlay(alignment: .topTrailing) {
             if tab == .decide, !selected, queues.cards.count > memory.seenDecisions {
               Circle().fill(BQ.color(0xBF8700, 0xEAC479)).frame(width: 7, height: 7).padding(.top, 7).padding(.trailing, 8)
@@ -183,6 +300,22 @@ struct UpFront: View {
         .buttonStyle(.plain)
         .accessibilityLabel(label + (count.map { ", \($0)" } ?? ""))
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+        .accessibilityActions {
+          if let next = HomeMemory.Tab.at(shown.index + 1) {
+            Button(String(localized: "Next tab")) { select(next) }
+          }
+          if let previous = HomeMemory.Tab.at(shown.index - 1) {
+            Button(String(localized: "Previous tab")) { select(previous) }
+          }
+        }
+      }
+    }
+    .background(alignment: .leading) {
+      GeometryReader { geometry in
+        let width = (geometry.size.width - 4) / 3
+        RoundedRectangle(cornerRadius: 13).fill(HomeInk.selectedTab).shadow(color: .black.opacity(0.12), radius: 1.5, y: 1)
+          .frame(width: max(0, width - narrow), height: geometry.size.height)
+          .offset(x: position * (width + 2))
       }
     }
     .padding(3)
@@ -195,19 +328,19 @@ struct UpFront: View {
 
   // MARK: Decide
 
-  @ViewBuilder private func decide(_ queues: HomeQueues) -> some View {
+  @ViewBuilder private func decide(_ queues: HomeQueues, main: Bool) -> some View {
     if !queues.cards.isEmpty {
       QueueHead(text: String(localized: "1 of \(queues.cards.count)"))
     }
     ForEach(queues.cardLines) { FoldedRow(line: $0, actions: actions) }
     if let head = queues.cards.first {
-      QueueCard(source: .decision(head), showsMac: home.showsMacNames, actions: actions).id(head.id)
+      swipesItself(QueueCard(source: .decision(head), showsMac: home.showsMacNames, actions: actions), id: head.id, main: main).id(head.id)
       if queues.cards.count > 1 {
         let next = queues.cards[1].card
         NextPeek(label: next.kind.label, icon: next.kind.icon, hue: next.kind.hue, text: next.verdict,
                  more: queues.cards.count > 2 ? "+\(queues.cards.count - 2)" : nil)
       }
-    } else {
+    } else if queues.swiping == 0 {
       QueueNote(icon: "check", hue: .green, title: queues.cardLines.isEmpty && !memory.settling ? String(localized: "Nothing to decide right now.")
         : String(localized: "All decided. Today is next."))
     }
@@ -215,15 +348,12 @@ struct UpFront: View {
 
   // MARK: Today
 
-  @ViewBuilder private func today(_ queues: HomeQueues) -> some View {
+  @ViewBuilder private func today(_ queues: HomeQueues, main: Bool) -> some View {
     if let since = memory.bannerSince, let next = queues.cards.first {
       BackBanner(verdict: next.card.verdict, since: since, paused: memory.bannerPaused) {
         memory.bannerSince = nil
       } go: {
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
-          memory.tab = .decide
-          memory.bannerSince = nil
-        }
+        select(.decide)
       } ended: {
         memory.tab = .decide
         memory.bannerSince = nil
@@ -235,7 +365,7 @@ struct UpFront: View {
       ForEach(queues.pickLines) { FoldedRow(line: $0, actions: actions) }
       // The pick that took the head after the one before it finished, tinted until the next action.
       let fresh = head.value.upNext && memory.holds.contains { $0.isPick && $0.phase != .holding }
-      QueueCard(source: .pick(head), fresh: fresh, showsMac: home.showsMacNames, actions: actions).id(head.id)
+      swipesItself(QueueCard(source: .pick(head), fresh: fresh, showsMac: home.showsMacNames, actions: actions), id: head.id, main: main).id(head.id)
         .transition(reduceMotion ? .identity : .opacity.animation(.easeOut(duration: 0.4)))
       let peeks = Array(queues.picks.dropFirst().prefix(2))
       if !peeks.isEmpty {

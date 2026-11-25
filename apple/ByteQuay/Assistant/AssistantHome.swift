@@ -188,7 +188,8 @@ struct HomeActions {
   /// Starts the 5 s hold on a card's or pick's action: its control counts down with Undo and the rest of the card dims; nothing
   /// leaves the phone until it ends.
   func hold(_ hold: HomeHold) {
-    guard memory.hold(hold.key)?.phase != .holding else { return }
+    // A swipe's lift lands on whatever lies under the finger; it is never a tap there.
+    guard memory.hold(hold.key)?.phase != .holding, !memory.swipeMoved else { return }
     memory.holds.removeAll { $0.key == hold.key }
     memory.holds.append(hold)
     if memory.asking?.key == hold.key {
@@ -276,7 +277,15 @@ struct HomeActions {
       return
     }
     save(key, .answer(option: hold.option)) {
-      await deliver(card: hold.item, option: hold.option, text: hold.text, findings: hold.findings, mac: mac)
+      await deliver(card: hold.item, option: hold.option, text: hold.text, findings: hold.findings, mac: mac, choice: Self.choice(hold))
+    }
+  }
+
+  /// The words of what a hold chose, for the notice when it can't reach its Mac.
+  private static func choice(_ hold: HomeHold) -> String? {
+    switch hold.subject {
+    case let .card(card): card.options.first { $0.id == hold.option }?.label ?? (card.dismiss.id == hold.option ? card.dismiss.label : nil)
+    case let .pick(pick): pick.primary.id == hold.option ? pick.primary.label : nil
     }
   }
 
@@ -312,6 +321,7 @@ struct HomeActions {
 
   /// Sends at once, with no hold: a question asked in a card, a finding resolved, the day rated.
   func send(card: String, option: String, text: String? = nil, mac: MacBadge) {
+    guard !memory.swipeMoved else { return }
     Task { await deliver(card: card, option: option, text: text, findings: nil, mac: mac) }
   }
 
@@ -349,10 +359,10 @@ struct HomeActions {
     }
   }
 
-  private func deliver(card: String, option: String, text: String?, findings: [String]?, mac: MacBadge) async {
+  private func deliver(card: String, option: String, text: String?, findings: [String]?, mac: MacBadge, choice: String? = nil) async {
     if store.isPreview {
       play("\(mac.id.uuidString.lowercased())/\(card)", option: option, mac: mac)
-    } else if await sync.send(.homeAction(card: card, option: option, text: text, findings: findings ?? []), macID: mac.id, store: store) == nil,
+    } else if await sync.send(.homeAction(card: card, option: option, text: text, findings: findings ?? []), macID: mac.id, store: store, choice: choice) == nil,
               let message = sync.message
     {
       overlays.show(toast: message)
@@ -394,11 +404,13 @@ struct HomeActions {
   // MARK: Opening
 
   func openTask(_ id: String, mac: MacBadge) {
+    guard !memory.swipeMoved else { return }
     shell.show(TaskRoute(macID: mac.id, taskID: id))
   }
 
   /// The subject's own page on this iPhone: its pull request, issue or task; a Jira ticket or local note opens the item sheet.
   func open(_ subject: HomeSubject, mac: MacBadge) {
+    guard !memory.swipeMoved else { return }
     switch subject.kind {
     case .task:
       if let id = subject.taskID {

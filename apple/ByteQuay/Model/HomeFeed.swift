@@ -177,6 +177,13 @@ struct HomeHold: Equatable {
     return false
   }
 
+  /// A swipe's hold, which folds the card into its counting row at once and lets the next card take the head.
+  var swiped: Bool {
+    control == Self.swipe
+  }
+
+  /// The control a swipe holds on.
+  static let swipe = "swipe"
   static let holdFor: TimeInterval = 5
   static let lingerFor: TimeInterval = 10
 }
@@ -223,6 +230,8 @@ final class HomeMemory {
     var finding: String?
     /// Words a press and hold on the Ask pill heard, put in the card's composer.
     var typed: String?
+    /// The composer edits the card's drafted reply instead of asking.
+    var editing = false
   }
 
   /// Cards answered here, by `HomeModel.Card.id`, so a queued or failed answer's card stays even after its Mac's read dropped it.
@@ -267,6 +276,10 @@ final class HomeMemory {
     let at: Date
   }
 
+  /// Drafted replies the user edited, by the card's key; the card's option posts these words.
+  var drafts: [String: String] = [:]
+  /// A swipe moved a card or the window: the lift that ends it is no tap on what lies under the finger.
+  var swipeMoved = false
   /// The decision a notification landed on, at the head of Decide.
   var headCard: String?
   /// The item sheet open over Home: a linked Jira ticket or local note.
@@ -512,7 +525,7 @@ extension Feed {
     let subject = HomeSubject(kind: .task, state: .waiting, ref: decision.task?.title ?? decision.entry.title, title: nil, author: nil,
                               workspaceID: decision.entry.workspaceID, number: nil, taskID: decision.entry.taskID, workItemID: nil, ticket: nil)
     let id = "decision:\(decision.id.lowercased())"
-    let asked = decision.task.map { "\($0.agent) · your task" }
+    let asked = decision.task.map { "\($0.agent) · \($0.title)" }
     if let question = decision.question {
       return HomeCard(id: id, kind: .question, subject: subject, links: [], taskID: decision.entry.taskID, deadline: decision.entry.deadline,
                       since: decision.entry.occurredAt, verdict: question.text, command: nil, facts: [],

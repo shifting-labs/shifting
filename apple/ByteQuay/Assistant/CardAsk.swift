@@ -72,6 +72,8 @@ struct CardThreadView: View {
   let placeholder: String
   /// A pick offers three quick asks before anything is asked.
   let quick: Bool
+  /// Where the card's drafted reply goes, when it has one the user can edit.
+  var draftTo: HomeSubject?
   let actions: HomeActions
   @State private var open = false
 
@@ -129,7 +131,15 @@ struct CardThreadView: View {
         .padding(.horizontal, -6)
         .accessibilityValue(String(localized: "Collapsed"))
       }
-      if asking {
+      if asking, memory.asking?.editing == true, let draftTo {
+        // Editing the drafted reply: Send keeps the words on the card, and its option posts them.
+        InCardComposer(key: key, answerer: draftTo.ref, icon: draftTo.look.icon, subject: String(localized: "draft"), placeholder: String(localized: "Edit the reply…"),
+                       quick: [], typed: memory.asking?.typed)
+        { text in
+          memory.drafts[key] = text
+          withAnimation(.easeOut(duration: 0.2)) { memory.asking = nil }
+        }
+      } else if asking {
         InCardComposer(key: key, answerer: String(localized: "Assistant"), subject: subject, placeholder: placeholder,
                        quick: quick && !messages.contains(where: \.mine) ? [String(localized: "What’s this item?"), String(localized: "Why does it need me?"),
                                                                             String(localized: "Why do you recommend it?")] : [],
@@ -242,6 +252,7 @@ struct InCardComposer: View {
   @Environment(Shell.self) private var shell
   let key: String
   let answerer: String
+  var icon = "sparkles"
   let subject: String
   let placeholder: String
   let quick: [String]
@@ -256,7 +267,7 @@ struct InCardComposer: View {
       HStack(spacing: 5) {
         Text("To").foregroundStyle(BQ.fg2).fixedSize()
         HStack(spacing: 3) {
-          DesignIcon("sparkles", size: 12)
+          DesignIcon(icon, size: 12)
           Text(answerer).fontWeight(.medium)
         }
         .foregroundStyle(BQ.brandText).fixedSize()

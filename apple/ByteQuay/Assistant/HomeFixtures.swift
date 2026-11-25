@@ -36,7 +36,10 @@
       case "quiet": .quiet
       case "first": .first
       case "ask3": .review
+      case "ask1", "ask4", "sw4": .question
       case "ask5", "ask6": .answered
+      case "sw1", "sw2", "sw3", "sw6", "sw7", "sw8": .swipe
+      case "sw5": .calm
       case "stress": .stress
       default: SampleHome.Board(rawValue: frame) ?? .busy
       }
@@ -44,6 +47,35 @@
 
     static var catalog: String? {
       argument("--ui-cards")
+    }
+
+    /// The card a swipe frame holds mid-drag, by its id on the Mac, and how far.
+    static var swiped: String? {
+      switch frame {
+      case "sw1", "sw2": "pick:issue:owner/repo#61"
+      case "sw4": "decision:q1"
+      case "sw5": "pick:pr:p1"
+      default: nil
+      }
+    }
+
+    static var swipe: CGFloat {
+      switch frame {
+      case "sw1": -110
+      case "sw2": 160
+      case "sw4": -26
+      case "sw5": -150
+      default: 0
+      }
+    }
+
+    /// How far a tab-swipe frame holds the window: 42 % of the way to Today, or the rubber band past Finished.
+    static func pan(page: CGFloat) -> CGFloat? {
+      switch frame {
+      case "sw6": -0.42 * page
+      case "sw8": -24
+      default: nil
+      }
     }
 
     static let studio = SampleData.studio.uuidString.lowercased()
@@ -78,8 +110,17 @@
         memory.tab = .today
         // After Decide's first appear, which clears the banner.
         Task { @MainActor in memory.bannerSince = now.addingTimeInterval(-3) }
-      case "finished":
+      case "finished", "sw8":
         memory.tab = .finished
+      case "sw5", "sw7":
+        memory.tab = .today
+      case "sw3":
+        // Let go past the threshold: the Mention's row counts down with 4 s left, and the next card is the head.
+        if let mention = SampleHome.card("mn1", now: now) {
+          memory.holds = [HomeHold(key: "\(studio)/\(mention.id)", mac: SampleData.studio, subject: .card(mention), option: "dismiss", control: HomeHold.swipe,
+                                   present: HomeHold.present(mention.dismiss), past: mention.dismiss.done, icon: "eye-off", hue: .grey, text: nil, findings: nil,
+                                   startedAt: now.addingTimeInterval(-1))]
+        }
       case "taskOpen":
         memory.tab = .today
         if let row = CatalogData.row(0, mac: CatalogData.mac(0)) {
@@ -168,6 +209,7 @@
             }
           case "tasks": tasks()
           case "stress": stress(actions)
+          case "notice": notices()
           default: EmptyView()
           }
         }
@@ -181,16 +223,46 @@
       Text(text).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.brandText).padding(.horizontal, 2).padding(.top, 12)
     }
 
-    @ViewBuilder private func decide(_ actions: HomeActions) -> some View {
-      let groups: [(String?, String)] = [("1 · Waiting on you · timed", "q1"), (nil, "ap1"), (nil, "ap2"), ("1 · Waiting on you · another person", "mn1"),
-                                         ("2 · Results to decide", "f1"), (nil, "s1"), (nil, "rv1"), (nil, "od1"), (nil, "dr1"), ("3 · Next steps", "dl1"), ("4 · FYI", "fy1")]
-      ForEach(Array(groups.enumerated()), id: \.offset) { index, entry in
+    /// Every card kind in queue order, with Context opened and the reply's draft in its composer.
+    static let decideGroups: [(String?, String)] = [("1 · Waiting on you · timed, least time left first", "ap2"), (nil, "ap1"), (nil, "q1"),
+                                                    ("Context opened · Asked by + full text", "q1"), ("1 · Waiting on you · another person", "mn1"), (nil, "rp1"),
+                                                    ("Reply · Edit puts the draft in the card’s composer", "rp1"), ("2 · Results to decide", "f1"), (nil, "s1"),
+                                                    (nil, "rv1"), (nil, "od1"), (nil, "dr1"), ("3 · Next steps", "dl1"), ("4 · FYI", "fy1")]
+
+    private func decide(_ actions: HomeActions) -> some View {
+      ForEach(Array(Self.decideGroups.enumerated()), id: \.offset) { index, entry in
         if let text = entry.0 {
           caption(text)
         }
         if let card = CatalogData.card(entry.1, mac: CatalogData.mac(index + 1)) {
-          QueueCard(source: .decision(card), actions: actions)
+          QueueCard(source: .decision(card), actions: actions, contextOpen: entry.0?.hasPrefix("Context opened") == true)
         }
+      }
+    }
+
+    /// The iCloud notice for each kind the design draws, and a long reason.
+    @ViewBuilder private func notices() -> some View {
+      let studio = SampleHome.studioName
+      let rows: [(String, String, String)] = [
+        ("Send failed", OutboxError.unavailable.localizedDescription, "\(studio) didn’t get “Only the 4 recent tables”. Your choice is kept."),
+        ("Refresh failed", "", "Showing what \(studio) sent at 9:41."),
+        ("Signed out", CloudKitConnectionError.signInNeeded.localizedDescription, "iCloud signed this iPhone out, so nothing new can arrive."),
+        ("Mac needs an update", studio + CompanionSyncService.olderMac, studio + CompanionSyncService.olderMac),
+        ("iCloud asked to wait · retries by itself", CloudKitConnectionError.temporarilyUnavailable.localizedDescription,
+         "Too many updates at once. It tries again by itself at 9:47."),
+        ("iCloud storage full", CloudKitConnectionError.storageFull.localizedDescription, "New requests can’t sync until there’s space on your iCloud account."),
+        ("Can’t reach iCloud", CloudKitConnectionError.connectionFailed.localizedDescription,
+         "This iPhone is offline or iCloud isn’t answering. Your taps wait here and send when it’s back."),
+        ("Pairing problem", "\(studio) isn't confirming this iPhone.", "The pairing keys don’t match, maybe after a reset on the Mac."),
+        ("Date and time wrong", PairingError.notYetValid.localizedDescription, "\(studio) rejects requests when the clock is more than 5 minutes out."),
+        ("iPhone locked after a restart · clears on unlock", PairingError.keychainUnavailable.localizedDescription,
+         "iCloud data stays encrypted until this iPhone is unlocked after a restart."),
+        ("Long reason at 375 pt", "", "iCloud says the ByteQuay storage is full on the account signed in on Travel Mac in the upstairs office (MacBook Pro 14-inch). "
+          + "Free up iCloud storage or remove old synced conversations on that Mac."),
+      ]
+      ForEach(rows, id: \.0) { caption, message, reason in
+        self.caption(caption)
+        SyncNoticeRow(kind: SyncNotice(message), reason: reason) {} close: {}
       }
     }
 
@@ -356,6 +428,12 @@
             }
           }
         }
+      }
+      if key == "decide", let index = Self.decideGroups.firstIndex(where: { $0.0?.hasPrefix("Reply · Edit") == true }),
+         let reply = SampleHome.card("rp1", now: .now)
+      {
+        memory.frozen = ProcessInfo.processInfo.arguments.contains("--ui-frozen")
+        memory.asking = HomeMemory.Asking(key: "\(CatalogData.mac(index + 1).id.uuidString.lowercased())/\(reply.id)", typed: reply.draft, editing: true)
       }
       guard key == "hold" || key == "sending" else { return }
       memory.frozen = true

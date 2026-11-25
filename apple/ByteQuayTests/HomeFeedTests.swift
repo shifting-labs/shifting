@@ -41,7 +41,7 @@ struct HomeFeedTests {
   @Test func decidePutsTheMostUrgentFirst() throws {
     let (store, sync) = try sample(.busy)
     let home = Feed(store: store, sync: sync, now: now).home(memory: HomeMemory())
-    #expect(home.cards.map(\.card.id) == ["decision:ap1", "decision:q1", "pick:issue:owner/repo#61", "result:rv1", "result:dr1", "result:fy1"])
+    #expect(home.cards.map(\.card.id) == ["decision:ap1", "decision:q1", "pick:issue:owner/repo#61", "pick:pr:owner/repo#41", "result:rv1", "result:dr1", "result:fy1"])
     #expect(home.picks.count == 4 && home.rows.count == 3 && home.yourDay == nil && !home.showsMacNames)
     let (stressStore, stressSync) = try sample(.stress)
     #expect(Feed(store: stressStore, sync: stressSync, now: now).home(memory: HomeMemory()).showsMacNames)

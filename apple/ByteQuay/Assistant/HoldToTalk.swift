@@ -249,6 +249,10 @@ struct TalkHold: ViewModifier {
             if talk.target == target {
               let point = value.location
               talk.arm(point.x < -50 || point.x > size.width + 50 || point.y < -70 || point.y > size.height + 50)
+            } else if hypot(value.translation.width, value.translation.height) >= 10 {
+              // A finger that moves before the hold begins is a swipe or a scroll, not a press and hold.
+              hold?.cancel()
+              hold = nil
             }
           }
           // A gesture a scroll view cancels never ends here.

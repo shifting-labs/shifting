@@ -32,6 +32,12 @@ enum SampleHome {
     case answered
     /// Long keys, titles and chips on two Macs.
     case stress
+    /// The swipe frames: Decide from the Mention, no tasks.
+    case swipe
+    /// The question frames: Decide from the Question, no tasks.
+    case question
+    /// The busy morning without tasks, for a pick's swipe.
+    case calm
   }
 
   static let studioName = "Studio Mac"
@@ -95,13 +101,13 @@ enum SampleHome {
 
   private static func card(_ id: String, _ kind: String, subject: JSON, links: [JSON] = [], task: Int? = nil, deadline: TimeInterval? = nil, wait: TimeInterval? = nil,
                            verdict: String, command: String? = nil, facts: [(String, String, String, Bool)] = [], options: [JSON] = [], dismiss: JSON = dismiss,
-                           context: [String] = [], asked: String? = nil, findings: [JSON] = [], now: Date) -> JSON
+                           context: [String] = [], asked: String? = nil, draft: String? = nil, findings: [JSON] = [], now: Date) -> JSON
   {
     ["id": id, "kind": kind, "subject": subject, "links": links, "taskID": task.map { SampleData.id($0) } ?? NSNull(),
      "deadline": deadline.map { SampleData.ms(now.addingTimeInterval($0)) } ?? NSNull(),
      "since": (deadline.map { now.addingTimeInterval($0 - 900) } ?? wait.map { now.addingTimeInterval(-$0) }).map(SampleData.ms) ?? NSNull(),
      "verdict": verdict, "command": command ?? NSNull(), "facts": facts.map { ["icon": $0.0, "text": $0.1, "tone": $0.2, "mono": $0.3] }, "options": options,
-     "dismiss": dismiss, "context": context, "asked": asked ?? NSNull(), "draft": NSNull(), "reviewID": findings.isEmpty ? NSNull() : "review-612" as Any,
+     "dismiss": dismiss, "context": context, "asked": asked ?? NSNull(), "draft": draft ?? NSNull(), "reviewID": findings.isEmpty ? NSNull() : "review-612" as Any,
      "findings": findings, "thread": NSNull()]
   }
 
@@ -136,7 +142,7 @@ enum SampleHome {
                   options: (long ? ["Only the 4 tables written this month", "All 18 tables now, about 20 minutes", "The 4 now and the other 14 tonight"]
                     : ["Only the 4 recent tables", "All 18 tables, about 20 minutes"]).enumerated().map { option("choice.\($0.offset)", $0.element, "Sent: \($0.element)") },
                   context: ["The 14 older tables haven’t been written since March, so their stats can’t have drifted.", "The 4 recent tables take about 3 minutes; all 18 take about 20."],
-                  asked: "Claude · your task", now: now)
+                  asked: long ? "Claude · Backfill manifest statistics for every partitioned table in the staging catalog" : "Claude · Backfill manifest stats", now: now)
     let deny = option("deny", "Deny", "Denied", confirm: ("Claude stops before the migration and asks how to go on.", "Deny"))
     let ap1 = card("decision:ap1", "approval", subject: task(long ? "Migrate the catalog schema and backfill snapshot ids for partitioned tables" : "Migrate catalog schema", 32),
                    links: [jira("STOR-131", "Add snapshot_id to the manifests table")], task: 32, deadline: long ? 72 : 552,
@@ -146,16 +152,21 @@ enum SampleHome {
                    facts: long ? [("globe", "network: staging-catalog.example.internal", "warn", false), ("database", "rewrites 1.2 M rows", "risk", false), ("undo-2", "reversible", "neutral", false)]
                      : [("globe", "network access", "warn", false), ("undo-2", "reversible", "neutral", false)],
                    options: [option("allowOnce", "Approve", "Approved"), deny],
-                   context: ["Adds one nullable column to the manifests table. No rows are rewritten.", "V42__rollback.sql removes it again."], asked: "Claude · your task", now: now)
+                   context: ["Adds one nullable column to the manifests table. No rows are rewritten.", "V42__rollback.sql removes it again."],
+                   asked: long ? "Claude · Migrate the catalog schema and backfill snapshot ids for partitioned tables" : "Claude · Migrate catalog schema", now: now)
     let ap2 = card("decision:ap2", "approval", subject: task("Migrate plugin/storage to the new reader", 33), task: 33, deadline: 100,
                    verdict: "Write to the shared Gradle cache outside the worktree?",
                    facts: [("shield-off", "outside the sandbox", "risk", false), ("folder", "~/.gradle/caches/modules-2", "neutral", true)],
                    options: [option("allowOnce", "Allow once", "Allowed once"), option("deny", "Deny", "Denied", confirm: ("The build runs without the cache, about 4 minutes slower.", "Deny"))],
-                   context: ["Gradle wants to reuse the shared dependency cache instead of downloading 1.2 GB again."], asked: "Claude · your task", now: now)
+                   context: ["Gradle wants to reuse the shared dependency cache instead of downloading 1.2 GB again."], now: now)
     let mn1 = card("pick:issue:owner/repo#61", "mention", subject: issue("owner/repo#61", "Manifest reads time out on large tables", author: "riley"), wait: 3 * hour,
                    verdict: "riley asks you to confirm the timeouts come from the reader, not the pool.",
-                   options: [option("startTask", "Start a task to check", "Task started"), option("tomorrow", "Keep for tomorrow", "Kept for tomorrow")], dismiss: gotIt,
+                   options: [option("startTask", "Start a task to check", "Task started"), option("tomorrow", "Keep for tomorrow", "Kept for tomorrow")],
                    context: ["Mentioned by riley in a comment.", "The stack traces point at ManifestReader.readAll."], now: now)
+    let rp1 = card("pick:pr:owner/repo#41", "reply", subject: pull("owner/repo#41", t41, author: "riley"), wait: 2 * hour,
+                   verdict: "riley asks whether the reader pool is bounded. A reply is drafted.", options: [option("reply", "Post reply", "Reply posted")],
+                   context: ["riley commented on ManifestReader.java:88, asking whether the pool can grow without a limit.", "It can’t: the pool is created with storage.reader.threads."],
+                   draft: "Yes, it’s capped at storage.reader.threads (default 8). I’ll add a test that checks the cap.", now: now)
     let f1 = card("result:f1", "failed", subject: pull("owner/repo#52", "Read manifests through the new snapshot reader", author: "yuki"), wait: 6 * minute,
                   verdict: "Two integration tests time out on the new reader.", facts: [("circle-x", "2 of 9 checks failing", "risk", false), ("file-diff", "+420 −30", "neutral", true)],
                   options: [option("fixChecks", "Ask Claude to fix it", "Fix started"), option("rerunChecks", "Rerun failed checks", "Rerunning 2 checks")],
@@ -184,10 +195,11 @@ enum SampleHome {
                    facts: [("circle-check", "12/12", "ok", false), ("file-diff", "+180 −42", "neutral", true)], now: now)
     let dl1 = card("result:dl1", "delivered", subject: pull("owner/repo#41", t41, author: "yuki"), task: 36, wait: hour,
                    verdict: "Pushed 3 commits that answer riley’s comments.", facts: [("circle-check", "12/12", "ok", false)],
-                   options: [option("requestReview:riley", "Ask riley to re-review", "Asked riley"), option("markReady", "Mark ready for review", "Marked ready")], now: now)
+                   options: [option("requestReview:riley", "Ask riley to re-review", "Asked riley"), option("markReady", "Mark ready for review", "Marked ready")], dismiss: gotIt,
+                   now: now)
     let fy1 = card("result:fy1", "fyi", subject: task("Update catalog docs", 37, state: "done"), links: [note("catalog-notes.md", "Docs to refresh after the migration")],
                    task: 37, wait: 2 * hour, verdict: "Updated the catalog docs. Nothing to review.", dismiss: markRead, now: now)
-    return [("q1", q1), ("ap1", ap1), ("ap2", ap2), ("mn1", mn1), ("f1", f1), ("s1", s1), ("rv1", rv1), ("od1", od1), ("dr1", dr1), ("dl1", dl1), ("fy1", fy1)]
+    return [("q1", q1), ("ap1", ap1), ("ap2", ap2), ("mn1", mn1), ("rp1", rp1), ("f1", f1), ("s1", s1), ("rv1", rv1), ("od1", od1), ("dr1", dr1), ("dl1", dl1), ("fy1", fy1)]
   }
 
   /// One design card, decoded as the phone reads it, for the catalogs.
@@ -346,8 +358,13 @@ enum SampleHome {
     var work: [JSON] = []
     var decided: [JSON] = []
     switch board {
-    case .busy, .answered:
-      cards = travel ? [] : self.cards(now: now).filter { ["q1", "ap1", "mn1", "rv1", "dr1", "fy1"].contains($0.key) }.map { sample in
+    case .busy, .answered, .swipe, .question, .calm:
+      let shown = switch board {
+      case .swipe: ["mn1", "f1", "rv1", "dr1", "fy1"]
+      case .question, .answered: ["q1", "mn1", "rv1", "dr1", "fy1"]
+      default: ["q1", "ap1", "mn1", "rp1", "rv1", "dr1", "fy1"]
+      }
+      cards = travel ? [] : self.cards(now: now).filter { shown.contains($0.key) }.map { sample in
         var card = sample.card
         if board == .answered, sample.key == "q1" {
           card["thread"] = q1Thread
@@ -355,7 +372,7 @@ enum SampleHome {
         return card
       }
       picks = travel ? [] : self.picks(now: now).filter { ["p1", "p3", "p4", "p2"].contains($0.key) }.map(\.pick)
-      rows = travel ? [] : running.map { row($0, now: now) }
+      rows = travel || [.swipe, .question, .calm].contains(board) ? [] : running.map { row($0, now: now) }
       (done, tomorrow) = travel ? (0, 0) : (1, 1)
       work = travel ? [] : Array(self.work(now: now).prefix(5))
       decided = travel ? [] : decisions(now: now)
@@ -439,7 +456,9 @@ enum SampleHome {
       "acceptanceCriteria": "Everything in the catalog docs that still describes the old listing path.", "completionRule": "ACCEPTED_RESULT", "isEpic": false,
       "source": NSNull(), "sourceLabel": "", "sourceTitle": "", "sourceBody": "", "sourceTruncated": false, "author": "yuki", "labels": [],
       "startAvailability": "existingTask", "taskLinks": [["taskID": SampleData.id(37), "title": "Update catalog docs", "state": "COMPLETED"]],
-      "pullRequestLinks": [], "contextLinks": [], "epicID": NSNull(), "blockedBy": [], "truncated": false,
+      "pullRequestLinks": [["hostingAccountID": 1, "hostingRepositoryID": 1, "number": 41, "title": t41],
+                           ["hostingAccountID": 1, "hostingRepositoryID": 1, "number": 58, "title": "Cache snapshot listings across readers"]],
+      "contextLinks": [], "epicID": NSNull(), "blockedBy": [], "truncated": false,
     ]))
     for sample in running {
       reads.append((ReadAddress(macID: SampleData.studio, query: .task(workspaceID: "app", taskID: SampleData.id(sample.number))), taskRead(sample, now: now)))

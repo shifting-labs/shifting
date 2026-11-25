@@ -15,7 +15,8 @@ import ByteQuaySync
 import SwiftUI
 
 /// A card once its action left the phone, folded into one 44-point line: the outcome's tile, its past tense, the verdict and key,
-/// "just now", a dashed line and a grey bar draining 10 s. Through iCloud it first says where the tap is and how long that usually
+/// "just now", a dashed line and a grey bar draining 10 s. A swiped card folds at once and counts down here first, with Undo and a
+/// blue bar draining 5 s. Through iCloud it first says where the tap is and how long that usually
 /// takes, and drains from delivery. Waiting on an asleep Mac it says so with Cancel; failed, Retry. A tap opens what it was.
 struct FoldedRow: View {
   @Environment(AppStore.self) private var store
@@ -59,7 +60,22 @@ struct FoldedRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
-        if let act = look.act {
+        if look.undo, case let .held(hold, _) = line {
+          Button { actions.undo(hold.key) } label: {
+            HStack(spacing: 5) {
+              DesignIcon("undo-2", size: 15)
+              Text("Undo")
+              HoldCount(start: hold.startedAt)
+            }
+            .bqFont(14.5, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg).monospacedDigit()
+            .padding(.horizontal, 12).frame(minHeight: 44)
+            .background(BQ.surface, in: Capsule()).overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+            .contentShape(Capsule())
+          }
+          .buttonStyle(.plain)
+          .fixedSize()
+          .accessibilityLabel(String(localized: "Undo \(hold.past)"))
+        } else if let act = look.act {
           Button(action: act.1) {
             Text(act.0).bqFont(14.5, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg)
               .padding(.horizontal, 14).frame(minHeight: 44).background(BQ.pill, in: Capsule()).contentShape(Capsule())
@@ -83,6 +99,8 @@ struct FoldedRow: View {
     .overlay(alignment: .bottom) {
       if case let .held(hold, phase) = line, case let .lingering(at) = hold.phase, !hold.open, look.bar, phase == .idle || isSending(phase) {
         DrainBar(start: at, duration: HomeHold.lingerFor, color: BQ.fg3)
+      } else if look.undo, case let .held(hold, _) = line {
+        DrainBar(start: hold.startedAt, duration: HomeHold.holdFor, color: Hue.blue.color)
       }
     }
     .clipShape(RoundedRectangle(cornerRadius: 18))
@@ -153,6 +171,8 @@ struct FoldedRow: View {
     /// "just now" and the draining bar: the action is where it was going.
     var bar = true
     var act: (String, () -> Void)?
+    /// Still counting down: Undo puts the card back.
+    var undo = false
   }
 
   private var look: Look {
@@ -160,6 +180,9 @@ struct FoldedRow: View {
     switch line {
     case let .held(hold, phase):
       let sub = "\(verdict(hold.subject)) · \(key(hold.subject))"
+      if hold.phase == .holding {
+        return Look(icon: "clock", hue: .blue, label: hold.present, sub: sub, dashed: false, bar: false, undo: true)
+      }
       if let waiting = waitingLook(phase: phase, mac: feed.mac(hold.mac), present: hold.present, key: key(hold.subject), cancel: {
         Task {
           if let card = feed.home(memory: memory).cards.first(where: { $0.id == hold.key }) {

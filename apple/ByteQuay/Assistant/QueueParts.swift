@@ -112,6 +112,11 @@ extension HomeSubject {
     }
   }
 
+  /// A pull request's or issue's "owner/repo", whose host says whether its people's GitHub faces load.
+  var repository: String {
+    String(ref.split(separator: "#").first ?? Substring(ref))
+  }
+
   /// A Jira ticket or a local note opens in the item sheet; the rest open their own page.
   var opensSheet: Bool {
     kind == .jira || kind == .note
@@ -177,7 +182,7 @@ struct SubjectKey: View {
         DesignIcon(look.icon, size: 14).foregroundStyle(look.hue.color)
         KeyText(key: subject.ref)
         if let author = subject.author, subject.kind == .pullRequest || subject.kind == .issue {
-          InitialAvatar(login: author, size: 16)
+          Avatar(repository: subject.repository, login: author, size: 16)
         }
       }
       .bqFont(13.5, 18, weight: .medium, relativeTo: .footnote).foregroundStyle(BQ.brandText)
@@ -272,7 +277,7 @@ struct LinkChip: View {
           Text(title).lineLimit(1).truncationMode(.tail).foregroundStyle(BQ.fg2)
         }
         if let author = subject.author, subject.kind == .pullRequest || subject.kind == .issue {
-          InitialAvatar(login: author, size: 18).padding(.trailing, -4)
+          Avatar(repository: subject.repository, login: author, size: 18).padding(.trailing, -4)
         }
       }
       .bqFont(13.5, 18, relativeTo: .footnote)

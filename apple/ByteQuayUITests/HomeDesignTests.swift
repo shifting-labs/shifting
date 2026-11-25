@@ -22,10 +22,12 @@ final class HomeDesignTests: XCTestCase {
                         ("ask2", "this item?"), ("ask3", "Is 20 s the lock timeout everywhere?"), ("ask4", "Why only the recent ones?"),
                         ("ask5", "Only 4 tables were written this month."), ("ask6", "2 messages · Assistant: Only 4 tables"),
                         ("sheetJira", "Open in Jira"), ("sheetNote", "Docs to refresh after the migration"),
-                        ("taskOpen", "Fix deprecation warnings · step 2 of 3"), ("stress", "Migrate the catalog schema and backfill")]
+                        ("taskOpen", "Fix deprecation warnings · step 2 of 3"), ("stress", "Migrate the catalog schema and backfill"),
+                        ("sw1", "riley asks you to confirm"), ("sw2", "riley asks you to confirm"), ("sw3", "Dismissing"), ("sw4", "Answer to move on"),
+                        ("sw5", "Retry storage reads with jittered backoff"), ("sw6", "1 of 5"), ("sw7", "1 of 4 · 1 done"), ("sw8", "Decisions · last 24 hours")]
   /// Each catalog board and its first caption.
   private let boards = [("decide", "1 · Waiting on you · timed"), ("hold", "Sending · Undo 3s"), ("today", "Head card and peeks"),
-                        ("finished", "Decisions row expanded"), ("tasks", "Open running card"), ("stress", "Approval · under 2 min")]
+                        ("finished", "Decisions row expanded"), ("tasks", "Open running card"), ("stress", "Approval · under 2 min"), ("notice", "Send failed")]
 
   @MainActor
   func testEveryFrameInLightAndDark() {
@@ -110,6 +112,66 @@ final class HomeDesignTests: XCTestCase {
     XCTAssertTrue(deny.exists)
   }
 
+  /// A swipe on a card does what its ✕ does, through the same hold: the card folds into its counting row at once, the next card is the
+  /// head, and Undo puts it back. Held still, so the hold waits for the checks.
+  @MainActor
+  func testASwipeDismissesTheHeadCardThroughTheHold() {
+    let app = launch(["--ui-home", "swipe", "--ui-frozen"], dark: false)
+    let mention = element(app, "riley asks you to confirm the timeouts come from the reader")
+    XCTAssertTrue(mention.waitForExistence(timeout: 10))
+    // Let go before the threshold: the card springs back and nothing holds.
+    drag(app, from: 0.6, to: 0.45, y: mention.frame.midY)
+    XCTAssertTrue(mention.waitForExistence(timeout: 3))
+    XCTAssertFalse(app.buttons["Undo Dismissed"].exists)
+    drag(app, from: 0.8, to: 0.1, y: mention.frame.midY)
+    XCTAssertTrue(app.buttons["Undo Dismissed"].waitForExistence(timeout: 5))
+    XCTAssertTrue(element(app, "Dismissing").exists)
+    // The hold row repeats the verdict; the queue says the card left it.
+    XCTAssertTrue(element(app, "1 of 4").exists)
+    shot("swipe-1-held")
+    app.buttons["Undo Dismissed"].tap()
+    XCTAssertTrue(element(app, "1 of 5").waitForExistence(timeout: 5))
+    XCTAssertFalse(element(app, "Dismissing").exists)
+  }
+
+  /// A Question needs an answer: a swipe only gives a little and starts nothing. ("Answer to move on" is checked on frame sw4.)
+  @MainActor
+  func testASwipeOnAQuestionOnlyGivesALittle() {
+    let app = launch(["--ui-home", "question", "--ui-frozen"], dark: false)
+    let question = element(app, "Backfill all 18 tables, or only the 4 written this month?")
+    XCTAssertTrue(question.waitForExistence(timeout: 10))
+    drag(app, from: 0.8, to: 0.1, y: question.frame.midY)
+    XCTAssertTrue(question.waitForExistence(timeout: 3))
+    XCTAssertFalse(element(app, "Sending").exists)
+    XCTAssertFalse(element(app, "Dismissing").exists)
+  }
+
+  /// A swipe off a card switches the tabs, Decide to Today and back; one from the screen's left edge never does.
+  @MainActor
+  func testASwipeOffACardSwitchesTheTabs() {
+    let app = launch(["--ui-home", "swipe", "--ui-frozen"], dark: false)
+    let head = element(app, "1 of 5")
+    XCTAssertTrue(head.waitForExistence(timeout: 10))
+    // Across the tab row, which is the window's and never a card's.
+    let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Decide'")).firstMatch.frame.midY
+    drag(app, from: 0.85, to: 0.15, y: row)
+    let today = element(app, "1 of 4 · 1 done")
+    XCTAssertTrue(today.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Today'")).firstMatch.isSelected)
+    drag(app, from: 0.15, to: 0.85, y: row)
+    XCTAssertTrue(head.waitForExistence(timeout: 5))
+    drag(app, from: 0.01, to: 0.8, y: row)
+    XCTAssertTrue(head.waitForExistence(timeout: 2))
+    XCTAssertFalse(today.exists)
+  }
+
+  /// A horizontal drag across the screen at one height, between shares of its width.
+  private func drag(_ app: XCUIApplication, from: CGFloat, to: CGFloat, y: CGFloat) {
+    let origin = app.coordinate(withNormalizedOffset: .zero)
+    let start = origin.withOffset(CGVector(dx: app.frame.width * from, dy: y))
+    start.press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: app.frame.width * to, dy: y)), withVelocity: .default, thenHoldForDuration: 0)
+  }
+
   /// Any element whose label holds the text: buttons merge their texts into one label.
   /// A reply in a card's thread reads as a chat's does: a link shows its words, never its Markdown, open or folded to one line.
   @MainActor
@@ -144,8 +206,12 @@ final class HomeDesignTests: XCTestCase {
   private func capture(_ app: XCUIApplication, _ name: String) {
     guard let folder = ProcessInfo.processInfo.environment["BYTEQUAY_HOME_CAPTURE"] else { return }
     // Each text's frame on the first screen, which the style diff compares with the design's boxes.
-    let texts = app.staticTexts.allElementsBoundByIndex.map { ["text": $0.label, "x": $0.frame.minX, "y": $0.frame.minY, "w": $0.frame.width, "h": $0.frame.height] as [String: Any] }
-    let buttons = app.buttons.allElementsBoundByIndex.map { ["text": $0.label, "x": $0.frame.minX, "y": $0.frame.minY, "w": $0.frame.width, "h": $0.frame.height] as [String: Any] }
+    // An element with no place on screen, such as a hidden menu's, has an infinite frame.
+    let placed = { (element: XCUIElement) in [element.frame.minX, element.frame.minY, element.frame.width, element.frame.height].allSatisfy(\.isFinite) }
+    let texts = app.staticTexts.allElementsBoundByIndex.filter(placed)
+      .map { ["text": $0.label, "x": $0.frame.minX, "y": $0.frame.minY, "w": $0.frame.width, "h": $0.frame.height] as [String: Any] }
+    let buttons = app.buttons.allElementsBoundByIndex.filter(placed)
+      .map { ["text": $0.label, "x": $0.frame.minX, "y": $0.frame.minY, "w": $0.frame.width, "h": $0.frame.height] as [String: Any] }
     if let json = try? JSONSerialization.data(withJSONObject: ["screen": [app.frame.width, app.frame.height], "texts": texts, "buttons": buttons]) {
       try? json.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name).json"))
     }

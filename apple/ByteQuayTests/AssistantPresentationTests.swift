@@ -39,7 +39,7 @@ struct AssistantPresentationTests {
       let data = try JSONSerialization.data(withJSONObject: SampleHome.home(board, travel: false, now: Date(timeIntervalSince1970: 2_000_000_000)))
       guard case let .assistantHome(value) = try ReadData.decode(data, query: .assistantHome) else { Issue.record("Expected Home"); return }
       if board == .busy {
-        #expect(value.cards.map(\.kind) == [.question, .approval, .mention, .review, .draft, .fyi])
+        #expect(value.cards.map(\.kind) == [.question, .approval, .mention, .reply, .review, .draft, .fyi])
         #expect(value.cards[1].options.map(\.label) == ["Approve", "Deny"] && value.cards[1].options[1].confirm != nil && value.cards[1].options[0].confirm == nil)
         #expect(value.cards[1].facts.map(\.tone) == [.warn, .neutral])
         #expect(value.rows.count == 3 && value.picks.count == 4 && value.done == 1 && value.tomorrow == 1 && value.yourDay == nil)

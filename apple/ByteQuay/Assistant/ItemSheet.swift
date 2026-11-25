@@ -161,8 +161,7 @@ struct ItemSheet: View {
           state = (ticket.category == "done" ? String(localized: "Done") : ticket.category == "new" ? String(localized: "Open") : ticket.status,
                    ticket.category == "done" ? .green : .blue)
           grid = [ticket.reporter.map { (String(localized: "Reporter"), $0.name, true) }, ticket.assignee.map { (String(localized: "Assignee"), $0.name, true) },
-                  ticket.priority.map { (String(localized: "Priority"), $0, false) },
-                  (String(localized: "Updated"), Feed.ago(Date(milliseconds: ticket.updatedAt)), false)].compactMap(\.self)
+                  ticket.priority.map { (String(localized: "Priority"), $0, false) }, (String(localized: "Status"), ticket.status, false)].compactMap(\.self)
           description = ticket.description
           listTitle = String(localized: "Comments · \(ticket.comments.count)")
           list = ticket.comments.map { Item(face: $0.author, head: "\($0.author) · \(Feed.waited(Date(milliseconds: $0.at)))", text: $0.body) }
@@ -178,9 +177,9 @@ struct ItemSheet: View {
           grid = [item.author.map { (String(localized: "Created by"), $0, true) }, (String(localized: "Updated"), Feed.ago(Date(milliseconds: item.updatedAt)), false),
                   (String(localized: "Priority"), item.priority.capitalized, false)].compactMap(\.self)
           description = item.acceptanceCriteria
-          let links = item.taskLinks.map { Item(icon: ("bot", .grey), head: String(localized: "Task"), text: $0.title) }
-            + item.pullRequestLinks.map { Item(icon: ("git-pull-request", .green), head: String(localized: "Pull request #\($0.number)"), text: $0.title) }
-          listTitle = String(localized: "Linked items · \(links.count)")
+          let links = item.taskLinks.map { Item(icon: ("bot", .grey), text: $0.title) }
+            + item.pullRequestLinks.map { Item(icon: ("git-pull-request", .green), text: "#\($0.number) · \($0.title)") }
+          listTitle = String(localized: "Linked · \(links.count)")
           list = links
         }
       }

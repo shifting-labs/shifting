@@ -76,30 +76,79 @@ struct ReadPolling: ViewModifier {
 }
 
 /// What went wrong, titled by its kind with the reason under it, the same on the Assistant, Work and iCloud pages, with Retry.
-/// When only signing in to iCloud again fixes it, it opens Settings instead.
+/// When only signing in to iCloud again fixes it, it opens Settings instead. Its ✕ puts it away until something else goes wrong.
 struct ICloudNotice: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
+  @Environment(Shell.self) private var shell
+  @State private var closed: String?
 
   var body: some View {
-    if let message = sync.message, !store.isPreview {
+    if let message = sync.message, message != closed, !store.isPreview {
       let kind = SyncNotice(message)
-      if kind == .signIn {
-        NoticeRow(icon: "triangle-alert", text: kind.title, detail: message, action: String(localized: "Open Settings")) {
-          OpenSettingsButton.open()
+      SyncNoticeRow(kind: kind, reason: message, busy: sync.isRefreshing) {
+        switch kind {
+        case .signIn, .clock, .full: OpenSettingsButton.open()
+        case .pairing:
+          shell.area = .settings
+          shell.settingsPath = NavigationPath([SettingsRoute.pair])
+        default: Task { _ = await sync.refresh(store: store, asked: true) }
         }
-      } else {
-        NoticeRow(icon: "triangle-alert", text: kind.title, detail: message, action: String(localized: "Retry"), busy: sync.isRefreshing) {
-          Task { _ = await sync.refresh(store: store, asked: true) }
-        }
+      } close: {
+        closed = message
       }
     }
   }
 }
 
+/// The notice itself: a tinted wash, the kind's tile, its title and reason, the one thing that fixes it, and a ✕.
+struct SyncNoticeRow: View {
+  let kind: SyncNotice
+  let reason: String
+  var busy = false
+  let act: () -> Void
+  let close: () -> Void
+
+  var body: some View {
+    let look = kind.look
+    HStack(alignment: .top, spacing: 10) {
+      DesignIcon(look.icon, size: 15).foregroundStyle(look.hue.color)
+        .frame(width: 28, height: 28).background(look.hue.tint(0.18), in: RoundedRectangle(cornerRadius: 8))
+        .padding(.top, 4)
+      VStack(alignment: .leading, spacing: 1) {
+        Text(kind.title).bqFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+        Text(reason).bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+        if let action = look.action {
+          if busy {
+            Spinner(size: 16).foregroundStyle(BQ.fg2).frame(minHeight: 36)
+          } else {
+            Button(action: act) {
+              Text(action).bqFont(14.5, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.brandText)
+                .padding(.horizontal, 4).frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.leading, -4).padding(.top, -4).padding(.bottom, -8)
+          }
+        }
+      }
+      .padding(.top, 3)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      Button(action: close) {
+        DesignIcon("x", size: 16).foregroundStyle(BQ.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel(String(localized: "Close"))
+    }
+    .padding(.leading, 12).padding(.vertical, 8)
+    .background(look.hue.tint(0.07), in: RoundedRectangle(cornerRadius: 16))
+    .accessibilityElement(children: .contain)
+  }
+}
+
 /// The kind of problem a shown sync message is about, which titles its notice.
 enum SyncNotice: Equatable {
-  case signIn, wait, full, offline, update, pairing, clock, locked, notSent, refresh
+  /// A Mac too old for this iPhone's requests, or one that no longer knows this iPhone, by name when the message has it.
+  case signIn, wait, full, offline, update(mac: String?), pairing(mac: String?), clock, locked, notSent, refresh
 
   init(_ message: String) {
     let pairing: [PairingError] = [.expired, .revoked, .wrongAccount, .wrongDevice, .invalidSignature, .invalidInvitationProof, .codeRejected]
@@ -109,14 +158,17 @@ enum SyncNotice: Equatable {
     case CloudKitConnectionError.temporarilyUnavailable.localizedDescription, CloudKitConnectionError.busy.localizedDescription: .wait
     case CloudKitConnectionError.storageFull.localizedDescription: .full
     case CloudKitConnectionError.connectionFailed.localizedDescription: .offline
-    case CloudKitConnectionError.unsupportedVersion.localizedDescription, PairingError.unsupportedVersion.localizedDescription: .update
-    case _ where message.hasPrefix("Update ByteQuay"): .update
+    case CloudKitConnectionError.unsupportedVersion.localizedDescription, PairingError.unsupportedVersion.localizedDescription: .update(mac: nil)
+    case _ where message.hasSuffix(CompanionSyncService.olderMac): .update(mac: String(message.dropLast(CompanionSyncService.olderMac.count)))
+    case _ where message.hasPrefix("Update ByteQuay"): .update(mac: nil)
     case PairingError.notYetValid.localizedDescription: .clock
     case PairingError.keychainUnavailable.localizedDescription: .locked
-    case _ where pairing.contains(where: { $0.localizedDescription == message }) || message.contains("isn't confirming this iPhone")
-      || message.hasPrefix("Remove an old pairing") || message.hasPrefix("This invitation already has") || message.hasSuffix("Approve this iPhone in ByteQuay on your Mac."):
-      .pairing
-    case _ where notSent.contains(where: { $0.localizedDescription == message }): .notSent
+    case _ where message.contains(Self.unconfirmed): .pairing(mac: message.components(separatedBy: Self.unconfirmed).first)
+    case _ where pairing.contains(where: { $0.localizedDescription == message }) || message.hasPrefix("Remove an old pairing")
+      || message.hasPrefix("This invitation already has") || message.hasSuffix("Approve this iPhone in ByteQuay on your Mac."):
+      .pairing(mac: nil)
+    case _ where notSent.contains(where: { $0.localizedDescription == message }) || message.hasSuffix(CompanionSyncService.choiceKept)
+      || message.hasSuffix(CompanionSyncService.tryAgain): .notSent
     default: .refresh
     }
   }
@@ -127,14 +179,33 @@ enum SyncNotice: Equatable {
     case .wait: String(localized: "iCloud asked ByteQuay to wait")
     case .full: String(localized: "iCloud storage is full")
     case .offline: String(localized: "Can’t reach iCloud")
-    case .update: String(localized: "ByteQuay needs an update")
-    case .pairing: String(localized: "Check this iPhone’s pairing")
-    case .clock: String(localized: "Check the date and time")
-    case .locked: String(localized: "Unlock this iPhone")
+    case let .update(mac): mac.map { String(localized: "Update ByteQuay on \($0)") } ?? String(localized: "ByteQuay needs an update")
+    case let .pairing(mac): mac.map { String(localized: "\($0) doesn’t recognise this iPhone") } ?? String(localized: "Your Mac doesn’t recognise this iPhone")
+    case .clock: String(localized: "Your iPhone’s date and time are off")
+    case .locked: String(localized: "Unlock to load new updates")
     case .notSent: String(localized: "Couldn’t send to your Mac")
     case .refresh: String(localized: "Couldn’t refresh from iCloud")
     }
   }
+
+  /// The tile and the one action; iCloud's wait, an update and a locked iPhone clear by themselves or elsewhere.
+  var look: (icon: String, hue: Hue, action: String?) {
+    switch self {
+    case .notSent: ("circle-alert", .red, String(localized: "Retry"))
+    case .refresh: ("cloud-off", .amber, String(localized: "Retry"))
+    case .signIn: ("user-x", .amber, String(localized: "Open Settings"))
+    case .update: ("circle-arrow-down", .blue, nil)
+    case .wait: ("clock", .amber, nil)
+    case .full: ("hard-drive", .red, String(localized: "Manage Storage"))
+    case .offline: ("wifi-off", .grey, String(localized: "Retry"))
+    case .pairing: ("link-2-off", .red, String(localized: "Pair again"))
+    case .clock: ("clock-alert", .amber, String(localized: "Open Settings"))
+    case .locked: ("lock", .grey, nil)
+    }
+  }
+
+  /// How a Mac that no longer confirms this iPhone is named in its note.
+  private static let unconfirmed = " isn't confirming this iPhone"
 }
 
 /// Opens Settings, for an iCloud sign-in only the user can renew there. iOS opens ByteQuay's own page; its Back leads to the
