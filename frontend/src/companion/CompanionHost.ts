@@ -156,6 +156,9 @@ export class CompanionHost {
   private quickPausedUntil = Number.NEGATIVE_INFINITY;
   private checking = false;
   private readonly opened = new Set<string>();
+  /** After an hour without phone work, a link or a push, the 20-second iCloud turn runs only once a minute. */
+  private phoneActiveAt = Number.NEGATIVE_INFINITY;
+  private turnStartedAt = Number.NEGATIVE_INFINITY;
 
   constructor(private readonly host: Host, private readonly now: () => number = () => performance.now()) {
     this.cooldown = new HelperCooldown(now);
@@ -165,7 +168,12 @@ export class CompanionHost {
 
   async start(): Promise<void> {
     if (this.timer !== undefined || this.stopped) return;
-    this.timer = setInterval(() => { void this.synchronize(); }, 20_000);
+    this.phoneActiveAt = this.now();
+    this.timer = setInterval(() => {
+      const now = this.now();
+      if (now - this.phoneActiveAt > 3_600_000 && now - this.turnStartedAt < 50_000) return;
+      void this.synchronize();
+    }, 20_000);
     this.timer.unref();
     await this.read();
     if (this.state?.enabled || this.cleanupPending) await this.synchronize();
@@ -183,6 +191,7 @@ export class CompanionHost {
 
   private phoneSeen(): void {
     const now = this.now();
+    this.phoneActiveAt = now;
     if (this.stopped || now < this.quickPausedUntil) return;
     this.phoneSeenAt = now;
     if (this.quick !== undefined) return;
@@ -221,6 +230,7 @@ export class CompanionHost {
 
   refreshHint(): void {
     if (this.timer === undefined || this.stopped || this.suspended || !this.state?.enabled && !this.cleanupPending) return;
+    this.phoneActiveAt = this.now();
     this.hinted = true;
     if (this.synchronizing === null) this.scheduleRefresh(this.generation);
   }
@@ -228,6 +238,7 @@ export class CompanionHost {
   /** The link brought a request or read: taken at once, beside any iCloud turn, without calling iCloud. */
   linkHint(): void {
     if (this.timer === undefined || this.stopped || this.suspended || !this.state?.enabled) return;
+    this.phoneActiveAt = this.now();
     this.linkHinted = true;
     if (this.linking === null) void this.exchangeLink();
   }
@@ -265,6 +276,7 @@ export class CompanionHost {
     const linked = new Set(ids(reply.linkedPhones));
     const reached = new Set([...ids(reply.reachedPhones), ...linked, ...[...this.linkedPhones].filter(phone => !linked.has(phone))]);
     this.linkedPhones = linked;
+    if (reached.size > 0) this.phoneActiveAt = this.now();
     this.localNetworkDenied = reply.localNetworkDenied === true;
     this.watchLink(linked.size > 0);
     const now = Date.now();
@@ -441,6 +453,7 @@ export class CompanionHost {
     clearTimeout(this.continuation);
     this.continuation = undefined;
     this.hinted = false;
+    this.turnStartedAt = this.now();
     const generation = this.generation;
     let moreChanges = false;
     let completed = false;

@@ -1046,6 +1046,24 @@ it('runs iCloud turns back to back while requests wait past a turn, and stops wh
   expect(syncs()).toBe(4);
 });
 
+it('after an hour without phone activity, takes an iCloud turn once a minute until a push comes', async () => {
+  vi.useFakeTimers();
+  const { host, helper } = commandFixture();
+  helper.request.mockImplementation(async operation => operation === 'publishReceipts'
+    ? { id, status: 'ok', publishedReceipts: [acknowledgement] } : { id, status: 'ok', requests: [], contentBytes: 0 });
+  const syncs = () => helper.request.mock.calls.filter(([operation]) => operation === 'synchronize').length;
+  await host.start();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(syncs()).toBe(4);
+  await vi.advanceTimersByTimeAsync(3_600_000);
+  const quiet = syncs();
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(syncs() - quiet).toBe(2);
+  host.refreshHint();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(syncs() - quiet).toBe(6);
+});
+
 describe('fast iCloud checks while the phone is active', () => {
   function quickFixture(check: () => HelperReply, requests: () => unknown[]) {
     const base = commandFixture();
