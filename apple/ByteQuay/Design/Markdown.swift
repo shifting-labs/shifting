@@ -55,6 +55,8 @@ struct MarkdownView: View {
       case details(open: Bool)
       /// A line that is only a permalink to code, which GitHub embeds as the lines it names; `text` is its short link.
       case permalink(URL)
+      /// A quote that starts `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]`: GitHub's alert, titled by its kind.
+      case alert(String)
     }
 
     var kind: Kind
@@ -114,6 +116,10 @@ struct MarkdownView: View {
         Disclosure(block: block, open: open, size: size)
       case let .permalink(url):
         PermalinkSnippet(url: url, short: block.text, size: size)
+      case let .alert(kind):
+        let look = Self.alert(kind)
+        Label { Text(look.title) } icon: { DesignIcon(look.icon, size: size - 1) }
+          .bqFont(size, size + 7, weight: .medium).foregroundStyle(look.color)
       }
     }
     if block.quoted {
@@ -293,6 +299,39 @@ struct MarkdownView: View {
     return blocks
   }
 
+  /// Each quote that starts with GitHub's alert marker, such as `[!NOTE]`, gets the alert's title in place of the raw marker.
+  static func alerts(_ blocks: [Block]) -> [Block] {
+    var result: [Block] = []
+    for (index, block) in blocks.enumerated() {
+      let starts = index == 0 || !blocks[index - 1].quoted
+      let text = String(block.text.characters)
+      guard block.quoted, starts, block.kind == .paragraph,
+            let marker = text.prefixMatch(of: /\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*\n?/.ignoresCase())
+      else {
+        result.append(block)
+        continue
+      }
+      result.append(Block(kind: .alert(marker.output.1.uppercased()), quoted: true))
+      var rest = block
+      rest.text = AttributedString(block.text[block.text.index(block.text.startIndex, offsetByCharacters: marker.output.0.count)...])
+      if !String(rest.text.characters).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        result.append(rest)
+      }
+    }
+    return result
+  }
+
+  /// An alert's title, icon and color, as GitHub draws them.
+  static func alert(_ kind: String) -> (title: String, icon: String, color: Color) {
+    switch kind {
+    case "TIP": (String(localized: "Tip"), "lightbulb", BQ.ok)
+    case "IMPORTANT": (String(localized: "Important"), "info", BQ.merged)
+    case "WARNING": (String(localized: "Warning"), "triangle-alert", BQ.warn)
+    case "CAUTION": (String(localized: "Caution"), "octagon-alert", BQ.bad)
+    default: (String(localized: "Note"), "info", BQ.info)
+    }
+  }
+
   /// A link to lines of a file at a commit on GitHub, such as `…/blob/4f50ae6…/src/File.java#L141-L144`.
   static func isPermalink(_ url: URL) -> Bool {
     let parts = url.pathComponents.filter { $0 != "/" }
@@ -324,7 +363,7 @@ struct MarkdownView: View {
   private static func parse(_ text: String, repository: String?) -> [Block] {
     let source = text.replacingOccurrences(of: #"<!--[\s\S]*?(-->|$)"#, with: "", options: .regularExpression)
     return disclosures(source).flatMap { part -> [Block] in
-      guard let summary = part.summary else { return markdown(part.text, repository: repository).flatMap(embeds) }
+      guard let summary = part.summary else { return alerts(markdown(part.text, repository: repository).flatMap(embeds)) }
       let title = markdown(summary, repository: repository).first?.text ?? AttributedString(summary)
       return [Block(kind: .details(open: part.open), text: title, children: parse(part.text, repository: repository))]
     }

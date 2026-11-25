@@ -135,7 +135,9 @@ struct PullRequestTimeline: View {
         VStack(alignment: .leading, spacing: 6) {
           words(event, look: look(event, reviewers: []), verb: true)
           if !event.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            MarkdownView(text: event.body, size: 16, repository: request.repository).foregroundStyle(BQ.fg).textSelection(.enabled)
+            BotFold(bot: event.bot == true) {
+              MarkdownView(text: event.body, size: 16, repository: request.repository).foregroundStyle(BQ.fg).textSelection(.enabled)
+            }
           }
         }
       }
@@ -330,7 +332,9 @@ struct CommentSection: View {
         .padding(.trailing, -12)
       }
       .accessibilityElement(children: .contain)
-      MarkdownView(text: text, size: 16, repository: request.repository).foregroundStyle(BQ.fg).textSelection(.enabled)
+      BotFold(bot: bot) {
+        MarkdownView(text: text, size: 16, repository: request.repository).foregroundStyle(BQ.fg).textSelection(.enabled)
+      }
       if !bot, let subject = event.subject {
         ReactionRow(subject: subject, reactions: event.reactions ?? [], request: request)
       }
@@ -575,7 +579,24 @@ struct ThreadComment: View {
         (Text(comment.actor).fontWeight(.medium).foregroundColor(BQ.fg) + Text(verbatim: time.isEmpty ? "" : " · \(time)").foregroundColor(BQ.fg2))
           .bqFont(15, 20, relativeTo: .subheadline).lineLimit(1)
       }
-      MarkdownView(text: comment.body, size: 16, repository: repository).foregroundStyle(BQ.fg).textSelection(.enabled)
+      BotFold(bot: comment.bot == true) {
+        MarkdownView(text: comment.body, size: 16, repository: repository).foregroundStyle(BQ.fg).textSelection(.enabled)
+      }
+    }
+  }
+}
+
+/// A bot's words, such as a review bot's summary or finding, as a compact card: cut to a few lines with Read more until opened.
+/// Anyone else's show whole.
+struct BotFold<Content: View>: View {
+  let bot: Bool
+  @ViewBuilder var content: Content
+
+  var body: some View {
+    if bot {
+      ReadMore(folded: 160) { content }
+    } else {
+      content
     }
   }
 }

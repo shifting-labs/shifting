@@ -214,6 +214,8 @@ struct HostingComment: Equatable, Sendable {
   let actor: String
   let body: String
   var at: Date?
+  /// Written by an app's account.
+  var bot = false
 }
 
 struct HostingThread: Equatable, Sendable {

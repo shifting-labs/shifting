@@ -238,6 +238,8 @@ struct ReadPRComment: Decodable, Equatable, Sendable {
   let at: Int64?
   let body: String
   let truncated: Bool
+  /// Read from GitHub on this iPhone only: written by an app's account.
+  var bot: Bool?
 
   fileprivate func validate() throws {
     try ReadBounds.optionalPositive(id)

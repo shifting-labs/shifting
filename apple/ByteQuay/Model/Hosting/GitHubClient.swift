@@ -212,7 +212,7 @@ struct GitHubClient: HostingClient {
         pullRequest(number: $number) {
           reviewThreads(first: 100) { nodes { id isResolved isOutdated path line originalLine diffSide viewerCanResolve viewerCanUnresolve
             opening: comments(first: 1) { nodes { diffHunk } }
-            comments(first: 50) { nodes { id body createdAt author { login } } } } }
+            comments(first: 50) { nodes { id body createdAt author { __typename login } } } } }
           timelineItems(first: 30, after: $after, itemTypes: [ISSUE_COMMENT, PULL_REQUEST_REVIEW, REVIEW_REQUESTED_EVENT, MERGED_EVENT, CLOSED_EVENT, REOPENED_EVENT]) {
             pageInfo { hasNextPage endCursor }
             nodes {
@@ -862,7 +862,7 @@ struct GitHubClient: HostingClient {
 
   private struct TimelineData: Decodable {
     struct Thread: Decodable {
-      struct Comment: Decodable { let id: String; let body: String?; let createdAt: Date?; let author: Login? }
+      struct Comment: Decodable { let id: String; let body: String?; let createdAt: Date?; let author: Item.Author? }
       struct Opening: Decodable { let diffHunk: String? }
       let id: String?
       let isResolved: Bool
@@ -890,7 +890,9 @@ struct GitHubClient: HostingClient {
       var thread: HostingThread? {
         guard let path else { return nil }
         return HostingThread(path: path, line: line, resolved: isResolved, outdated: isOutdated ?? false,
-                             comments: comments.nodes.compactMap(\.self).map { HostingComment(actor: $0.author?.login ?? "ghost", body: $0.body ?? "", at: $0.createdAt) },
+                             comments: comments.nodes.compactMap(\.self).map {
+                               HostingComment(actor: $0.author?.login ?? "ghost", body: $0.body ?? "", at: $0.createdAt, bot: $0.author?.__typename == "Bot")
+                             },
                              side: diffSide, hunk: hunk, id: id, canResolve: canResolve, originalLine: originalLine)
       }
     }
@@ -939,7 +941,9 @@ struct GitHubClient: HostingClient {
             if let first = thread?.comments.nodes.first??.id, first != comment.id {
               return nil
             }
-            let replies = thread?.comments.nodes.compactMap(\.self).map { HostingComment(actor: $0.author?.login ?? "ghost", body: $0.body ?? "", at: $0.createdAt) }
+            let replies = thread?.comments.nodes.compactMap(\.self).map {
+              HostingComment(actor: $0.author?.login ?? "ghost", body: $0.body ?? "", at: $0.createdAt, bot: $0.author?.__typename == "Bot")
+            }
             return HostingEvent(id: comment.id, event: "review_comment", actor: comment.author?.login, at: submittedAt ?? createdAt, body: "",
                                 thread: HostingThread(path: comment.path, line: comment.line, resolved: thread?.isResolved ?? false, outdated: comment.outdated,
                                                       comments: replies ?? [HostingComment(actor: comment.author?.login ?? "ghost", body: comment.body)],

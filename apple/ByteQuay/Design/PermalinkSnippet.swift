@@ -81,14 +81,14 @@ struct PermalinkSnippet: View {
   }
 
   /// The first and last line a permalink names, as `#L141-L144` or `#L141`.
-  static func range(_ url: URL) -> ClosedRange<Int>? {
+  nonisolated static func range(_ url: URL) -> ClosedRange<Int>? {
     guard let match = url.fragment?.wholeMatch(of: /L(\d+)(?:-L(\d+))?/), let first = Int(match.output.1) else { return nil }
     let last = match.output.2.flatMap { Int($0) } ?? first
     return last >= first ? first ... last : nil
   }
 
   /// Up to 4 of the named lines from a file's text.
-  static func cut(_ text: String, range: ClosedRange<Int>) -> [String] {
+  nonisolated static func cut(_ text: String, range: ClosedRange<Int>) -> [String] {
     Array(text.split(separator: "\n", omittingEmptySubsequences: false).dropFirst(range.lowerBound - 1).prefix(min(4, range.count)).map(String.init))
   }
 }

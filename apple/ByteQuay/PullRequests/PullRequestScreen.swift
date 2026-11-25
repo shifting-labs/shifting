@@ -1155,10 +1155,11 @@ struct BranchToken: View {
 /// A long text cut at 138 points with a fade and a centred "Read more" over it, as GitHub's app folds a description; opened,
 /// "Show less" sits under the text.
 struct ReadMore<Content: View>: View {
+  /// How tall the text shows until opened.
+  var folded: CGFloat = 138
   @ViewBuilder var content: Content
   @State private var expanded = false
   @State private var height: CGFloat = 0
-  private let folded: CGFloat = 138
 
   var body: some View {
     // Only text well past the fold folds; a little more shows whole.

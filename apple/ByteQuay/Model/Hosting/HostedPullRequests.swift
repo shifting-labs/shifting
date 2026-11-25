@@ -209,7 +209,7 @@ enum HostedPullRequests {
     ReadPRThread(path: bounded(thread.path, 2048).0, line: thread.line, side: thread.side, resolved: thread.resolved, outdated: thread.outdated,
                  comments: thread.comments.prefix(50).map {
                    let (text, cut) = bounded($0.body, 16 * 1024)
-                   return ReadPRComment(id: nil, actor: $0.actor, at: $0.at.map(millis), body: text, truncated: cut)
+                   return ReadPRComment(id: nil, actor: $0.actor, at: $0.at.map(millis), body: text, truncated: cut, bot: $0.bot ? true : nil)
                  }, truncated: thread.comments.count > 50,
                  // A cut hunk would lose the lines the comment is on, which come last.
                  hunk: thread.hunk.flatMap { bounded($0, 64 * 1024).1 ? nil : $0 },

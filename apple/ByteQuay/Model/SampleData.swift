@@ -416,6 +416,12 @@ extension SampleData {
   /// image and small print.
   private static let botSummary = """
   <!-- This is an auto-generated comment: summarize by review-bot -->
+  > [!NOTE]
+  > ## Reviews paused
+  >
+  > This branch changed several times in a row, so automatic reviews are paused. Comment `@review-bot resume` to start them
+  > again, or `@review-bot review` for one review now.
+
   <!-- walkthrough_start -->
 
   <details>
@@ -655,6 +661,7 @@ extension SampleData {
                               truncated: false, subject: "sample-142-6", reactions: [], review: "sample-review-142")
         var bot = event(7, "commented", "review-bot", 44, botSummary, nil)
         bot.association = "NONE"
+        bot.bot = true
         // An open thread with four replies, which folds its middle ones, and one on code the change has since moved.
         let say = { (who: String, minutes: Double, body: String) in ReadPRComment(id: nil, actor: who, at: generated - Int64(minutes * 60000), body: body, truncated: false) }
         let long = ReadPREvent(id: 10, event: "review_comment", actor: "jules", at: generated - 39 * 60000, body: "",

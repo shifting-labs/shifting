@@ -175,7 +175,7 @@ struct GitHubClientTests {
                                      "viewerCanResolve": false, "viewerCanUnresolve": true,
                                      "opening": {"nodes": [{"diffHunk": "@@ -9,2 +9,2 @@\\n keep\\n+let name = 1"}]},
                                      "comments": {"nodes": [{"id": "comment-1", "body": "Rename this", "createdAt": "2033-05-18T03:05:00Z", "author": {"login": "example-user"}},
-                                                            {"id": "comment-9", "body": "Renamed", "createdAt": null, "author": null}]}},
+                                                            {"id": "comment-9", "body": "Renamed", "createdAt": null, "author": {"__typename": "Bot", "login": "helper-bot"}}]}},
                                     {"isResolved": false, "isOutdated": true, "path": "src/App.swift", "line": null, "originalLine": 7, "diffSide": "LEFT", "comments": {"nodes": [{"id": "comment-2"}]}}]},
         "timelineItems": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": [
           {"__typename": "IssueComment", "id": "issue-1", "author": {"login": "author-user"}, "createdAt": "2033-05-18T03:00:00Z", "body": "Ready for review",
@@ -206,7 +206,9 @@ struct GitHubClientTests {
     #expect(page.events[5].thread?.comments.first?.actor == "ghost")
     // Every thread with all its replies, for the files' diffs; an outdated one keeps no line.
     #expect(page.threads.map(\.line) == [10, nil] && page.threads.map(\.side) == ["RIGHT", "LEFT"] && page.threads.map(\.outdated) == [false, true])
-    #expect(page.threads.first?.comments.map(\.actor) == ["example-user", "ghost"] && page.threads.first?.comments.last?.body == "Renamed")
+    #expect(page.threads.first?.comments.map(\.actor) == ["example-user", "helper-bot"] && page.threads.first?.comments.last?.body == "Renamed")
+    // A reply an app wrote is marked, so the page can keep its report compact.
+    #expect(page.threads.first?.comments.map(\.bot) == [false, true])
     #expect(page.events[0].subject == "issue-1" && page.events[0].reactions == [HostingReaction(content: "THUMBS_UP", count: 2, mine: true)])
     #expect(page.events[2].subject == "comment-1" && page.events[2].reactions.isEmpty)
     // A line comment carries the lines its thread is on; a thread read without them has none.

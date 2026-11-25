@@ -131,6 +131,15 @@ struct MarkdownViewTests {
     #expect(line.runs.contains { $0.link?.fragment == "L143" && String(line[$0.range].characters) == "StorageConfig.java#L143" })
   }
 
+  /// A quote that starts with GitHub's alert marker reads as the alert's title, never as the raw `[!NOTE]`; a plain quote stays.
+  @Test func alertMarkersReadAsTheirTitle() {
+    let blocks = MarkdownView.blocks("> [!NOTE]\n> Reviews are paused on this branch.\n\n> Just a quote.")
+    #expect(blocks.map(\.kind) == [.alert("NOTE"), .paragraph, .paragraph] && blocks.allSatisfy(\.quoted))
+    #expect(blocks.map { String($0.text.characters) } == ["", "Reviews are paused on this branch.", "Just a quote."])
+    #expect(MarkdownView.blocks("> [!warning] Mind the cache.").map(\.kind) == [.alert("WARNING"), .paragraph])
+    #expect(MarkdownView.alert("CAUTION").title == "Caution" && MarkdownView.alert("NOTE").title == "Note")
+  }
+
   /// A permalink alone on its line becomes its own block, which embeds the lines it names; one inside a sentence stays a link.
   @Test func aPermalinkAloneOnItsLineEmbedsItsLines() throws {
     let sha = "4f50ae66de7af866c8ad354499a2503c93027be5"
