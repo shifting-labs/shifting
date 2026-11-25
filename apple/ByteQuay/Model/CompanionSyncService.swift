@@ -218,6 +218,12 @@ final class CompanionSyncService {
     !pending.isEmpty || !paired.isEmpty
   }
 
+  /// Every active paired Mac is on the link, which brings its status and receipts as they change, so iCloud has less to add.
+  var allMacsLinked: Bool {
+    let active = paired.filter { $0.grant.status == .active }.map(\.id)
+    return !active.isEmpty && link.linkedMacs.isSuperset(of: active)
+  }
+
   func discoverPairingMacs(store: AppStore) async {
     guard isEnabled, !store.isPreview, !isDiscoveringMacs, !isPairing else { return }
     isDiscoveringMacs = true

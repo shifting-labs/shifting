@@ -213,6 +213,26 @@ struct CompanionSyncServiceTests {
     #expect(channel.answered == 1)
   }
 
+  @Test func allMacsAreLinkedOnlyWhileEveryActiveMacIsOnTheLink() async throws {
+    let f = try SyncFixture()
+    defer { f.clean() }
+    let service = f.service()
+    let store = f.store()
+    let claim = try await f.pair(service, store: store)
+    try await f.publish(claim: claim)
+    await service.refresh(store: store)
+    #expect(!service.allMacsLinked)
+    let grant = try #require(service.paired.first).grant
+    let channel = AnsweringMac(mac: f.mac, link: service.link)
+    service.link.start(grants: [grant], phone: f.phone, browse: false)
+    service.link.attach(channel, to: f.mac.id)
+    service.link.opened(channel, to: f.mac.id, certificate: channel.certificate)
+    try channel.handshake(grant: grant)
+    #expect(service.allMacsLinked)
+    service.link.stop()
+    #expect(!service.allMacsLinked)
+  }
+
   @Test func thirtyDaySourceRebuildPreservesEveryPendingRequest() async throws {
     let f = try SyncFixture()
     defer { f.clean() }
