@@ -56,6 +56,7 @@ import com.bytequay.core.domain.AgendaCalendar;
 import com.bytequay.core.domain.AgendaDay;
 import com.bytequay.core.domain.AgendaTarget;
 import com.bytequay.core.domain.Gain;
+import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.WorkItem;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.review.AgentReviewStore;
@@ -413,12 +414,33 @@ class AssistantReader
             String canonical = AgendaRefs.pull(pr.repo(), pr.number());
             Optional<String> workspace = pullRequests.findHostingIdentity(pr.id())
                     .flatMap(identity -> workspaces.findByHostingRepositoryId(identity.repositoryId())).map(Workspace::id);
+            Optional<String> merge = merge(pr);
+            // The host works mergeability out lazily; one it has not worked out yet is read again for a later look, and says unknown now.
+            if (merge.filter("unknown"::equals).isPresent()) {
+                discussions.refresh(pr);
+            }
             PullRequestFacts facts = new PullRequestFacts(canonical, clip(pr.title(), TITLE), pr.author(), pr.mine(credentials.cachedLogin()),
                     AssistantRows.state(pr), Optional.ofNullable(pr.ciStatus()).map(AssistantReader::lower),
-                    Optional.ofNullable(pr.reviewDecision()).map(decision -> decision.toLowerCase(Locale.ROOT)), pr.mergeBlocked(), pr.requestedReviewers(),
+                    Optional.ofNullable(pr.reviewDecision()).map(decision -> decision.toLowerCase(Locale.ROOT)), merge, pr.requestedReviewers(),
                     Optional.ofNullable(pr.activityAt()).or(() -> Optional.ofNullable(pr.updatedAt())));
             return new Page(new Entries(kind, ImmutableList.of(facts)), ImmutableMap.of(canonical, Optional.of(AgendaTarget.pull(pr.id(), pr.repo(), pr.number(), workspace))));
         });
+    }
+
+    /**
+     * Whether an open pull request can merge now, as its stored row last read it: conflicts, or the host's own state such as behind, blocked or
+     * clean; unknown while the host has not worked it out, which never reads as clean.
+     */
+    private static Optional<String> merge(PullRequest pr)
+    {
+        if (!"open".equals(pr.state())) {
+            return Optional.empty();
+        }
+        String state = Optional.ofNullable(pr.mergeableState()).map(value -> value.toLowerCase(Locale.ROOT)).orElse("unknown");
+        if (Boolean.FALSE.equals(pr.mergeable()) || state.equals("dirty")) {
+            return Optional.of("conflicts");
+        }
+        return Optional.of(pr.mergeable() == null ? "unknown" : state);
     }
 
     private Page task(String kind, Named named)
@@ -587,10 +609,10 @@ class AssistantReader
 
     /**
      * @param mine whether the signed-in user opened it, as the pull request list decides
-     * @param mergeBlocked whether the provider blocks merging it for now, such as for a missing approval or a failing required check
+     * @param merge whether an open pull request can merge now: conflicts, the host's state such as behind, blocked or clean, or unknown
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    record PullRequestFacts(String ref, String title, String author, boolean mine, String state, Optional<String> ci, Optional<String> review, boolean mergeBlocked,
+    record PullRequestFacts(String ref, String title, String author, boolean mine, String state, Optional<String> ci, Optional<String> review, Optional<String> merge,
             List<String> pendingReviewers, Optional<Instant> lastActivity) {}
 
     /**

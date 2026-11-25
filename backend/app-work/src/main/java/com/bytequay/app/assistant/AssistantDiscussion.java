@@ -110,7 +110,7 @@ class AssistantDiscussion
     }
 
     /** Reads the pull request from its host on the IO pool, once at a time; the turn that asked has already answered from the stored copy. */
-    private void refresh(PullRequest pr)
+    void refresh(PullRequest pr)
     {
         if (!refreshing.add(pr.id())) {
             return;

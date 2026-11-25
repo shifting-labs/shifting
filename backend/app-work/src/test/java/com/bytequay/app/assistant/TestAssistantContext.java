@@ -123,6 +123,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -263,7 +264,7 @@ class TestAssistantContext
         assertThat(asked.path("question").asText()).hasSizeLessThanOrEqualTo(160).endsWith("…");
 
         JsonNode screen = read(tool, "screen").path("entries");
-        assertThat(keys(screen.path(0))).isEqualTo(ImmutableSet.of("ref", "title", "author", "mine", "state", "ci", "review", "mergeBlocked", "pendingReviewers",
+        assertThat(keys(screen.path(0))).isEqualTo(ImmutableSet.of("ref", "title", "author", "mine", "state", "ci", "review", "merge", "pendingReviewers",
                 "lastActivity"));
         assertThat(screen.path(0).path("ci").asText()).isEqualTo("failing");
         assertThat(screen.path(0).path("review").asText()).isEqualTo("changes_requested");
@@ -378,6 +379,31 @@ class TestAssistantContext
     }
 
     @Test
+    void saysAPullRequestConflictsAndReadsOneTheHostHasNotWorkedOutAgain()
+            throws Exception
+    {
+        Tool tool = context(Optional.empty(), ImmutableMap.of()).tool();
+        when(pullRequests.findById(7L)).thenReturn(Optional.of(merging(false, "dirty")));
+        assertThat(named(tool, "lookup", "pr:owner/repository#31402").path("entries").path(0).path("merge").asText()).isEqualTo("conflicts");
+        when(pullRequests.findById(7L)).thenReturn(Optional.of(merging(true, "blocked")));
+        assertThat(named(tool, "lookup", "pr:owner/repository#31402").path("entries").path(0).path("merge").asText()).isEqualTo("blocked");
+        verify(discussions, never()).refresh(any());
+
+        // The host answers no mergeability until it has worked it out again; that never reads as clean, and is read again for a later look.
+        PullRequest unknown = merging(null, "unknown");
+        when(pullRequests.findById(7L)).thenReturn(Optional.of(unknown));
+        assertThat(named(tool, "lookup", "pr:owner/repository#31402").path("entries").path(0).path("merge").asText()).isEqualTo("unknown");
+        verify(discussions).refresh(unknown);
+    }
+
+    private static PullRequest merging(Boolean mergeable, String state)
+    {
+        return new PullRequest(7, "owner/repository", 31402, "Retry Warehouse commit on conflict", "reviewer-1", "https://github.com/owner/repository/pull/31402", NOW, NOW,
+                PullRequest.Origin.AUTHORED, ImmutableList.of(), ImmutableMap.of(), false, null, null, null, ImmutableList.of(), PullRequestDetail.CiStatus.PASSING, 10, 2, 3,
+                "open", null, null, mergeable, state, NOW, "retry", null, NOW, null, "APPROVED");
+    }
+
+    @Test
     void looksUpAnyItemByRefAndReadsWhatATaskSaidLast()
             throws Exception
     {
@@ -385,11 +411,11 @@ class TestAssistantContext
         Tool tool = context.tool();
 
         JsonNode pull = named(tool, "lookup", "pr:owner/repository#31402").path("entries").path(0);
-        assertThat(keys(pull)).isEqualTo(ImmutableSet.of("ref", "title", "author", "mine", "state", "ci", "review", "mergeBlocked", "pendingReviewers", "lastActivity"));
+        assertThat(keys(pull)).isEqualTo(ImmutableSet.of("ref", "title", "author", "mine", "state", "ci", "review", "merge", "pendingReviewers", "lastActivity"));
         assertThat(pull.path("pendingReviewers").toString()).isEqualTo("[\"marlo-t\"]");
         // Until the login is known, how the pull request was found says whose it is; once known, the login decides, as the pull request list does.
         assertThat(pull.path("mine").asBoolean()).isTrue();
-        assertThat(pull.path("mergeBlocked").asBoolean()).isFalse();
+        assertThat(pull.path("merge").asText()).isEqualTo("clean");
         when(credentials.cachedLogin()).thenReturn(Optional.of("marlo-t"));
         assertThat(named(tool, "lookup", "pr:owner/repository#31402").path("entries").path(0).path("mine").asBoolean()).isFalse();
         JsonNode work = named(tool, "lookup", "work:w22").path("entries").path(0);
