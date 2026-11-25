@@ -71,7 +71,6 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -124,11 +123,14 @@ public class LaneAgents
         this.claudeEnabled = claudeEnabled;
     }
 
-    /** The Codex CLI the app's settings name, working in {@code home}, which keeps transcripts for {@link #KEEP_SESSIONS}. */
+    /** The SDK's pinned Codex or the executable supplied by the launcher, keeping transcripts in {@code home}. */
     public static Codex.Builder codex(AgentProperties properties, Path home)
     {
-        return Codex.builder().executable(Path.of(properties.codexExecutable())).home(home).stateDirectory(state(properties)).keepSessionsFor(KEEP_SESSIONS)
-                .toolServerName(TOOL_SERVER);
+        Codex.Builder builder = Codex.builder().home(home).stateDirectory(state(properties)).keepSessionsFor(KEEP_SESSIONS).toolServerName(TOOL_SERVER);
+        if (!properties.codexExecutable().isBlank()) {
+            builder.executable(Path.of(properties.codexExecutable()));
+        }
+        return builder;
     }
 
     /** The Claude Code CLI the app's settings name, with its config in {@code home} and what {@code setup} gives every session. */
@@ -321,19 +323,28 @@ public class LaneAgents
      */
     public Set<Path> unconfirmedDirectories()
     {
+        ImmutableSet.Builder<Path> directories = ImmutableSet.builder();
         // Every lane's agent shares one state folder; building any of them stops what an earlier run left there.
         for (CliLane cli : cliLanes) {
             if (!agents.isEmpty()) {
                 break;
             }
             try {
+                if (cli.lane().equals(AgentLaneId.CODEX_CLI) && properties.codexExecutable().isBlank()) {
+                    // Recovery opens SDK state without starting Codex, so it can run before the managed download.
+                    try (Agent recovery = codex(properties, properties.codexHome()).executable(Path.of("codex")).build()) {
+                        directories.addAll(recovery.unconfirmedDirectories());
+                    }
+                    break;
+                }
                 require(cli.lane());
             }
             catch (RuntimeException failure) {
                 log.warn("Could not build {}'s agent to check for processes an earlier run left", cli.lane(), failure);
             }
         }
-        return agents.values().stream().flatMap(agent -> agent.unconfirmedDirectories().stream()).collect(toImmutableSet());
+        agents.values().forEach(agent -> directories.addAll(agent.unconfirmedDirectories()));
+        return directories.build();
     }
 
     private AgentProviderStatus remember(AgentProviderStatus status)

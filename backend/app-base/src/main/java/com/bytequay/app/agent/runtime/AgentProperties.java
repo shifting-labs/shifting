@@ -41,7 +41,6 @@ public record AgentProperties(
         requireNonNull(codexHome, "codexHome is null");
         requireNonNull(claudeExecutable, "claudeExecutable is null");
         requireNonNull(claudeHome, "claudeHome is null");
-        checkText(codexExecutable, "codexExecutable");
         checkText(claudeExecutable, "claudeExecutable");
         checkArgument(!maximumTurnRuntime.isNegative(), "maximumTurnRuntime must not be negative");
     }

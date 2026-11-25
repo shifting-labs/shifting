@@ -24,8 +24,8 @@ import static com.bytequay.app.config.AsyncConfig.IO_EXECUTOR;
 import static java.util.Objects.requireNonNull;
 
 /**
- * Seeds the probe-free model catalogs at startup, then re-probes them off the startup thread. Installed CLIs are never
- * updated here: a CLI below ByteQuay's minimum reports the command that upgrades it, and the user runs it.
+ * Seeds the probe-free model catalogs at startup, then re-probes them off the startup thread, where the SDK can
+ * download its pinned Codex for source runs.
  */
 @Component
 public class ModelCatalogStartupJob

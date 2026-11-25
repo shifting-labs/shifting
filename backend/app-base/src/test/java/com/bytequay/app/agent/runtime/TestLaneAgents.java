@@ -176,6 +176,7 @@ class TestLaneAgents
         assertThat(statuses.getFirst().diagnostic()).doesNotContain("raw provider output");
         // The account's own agent checked its CLI, which is missing here.
         assertThat(statuses.get(2).diagnostic()).contains("no-claude");
+        assertThat(statuses.get(3).readiness()).isEqualTo(AgentProviderStatus.Readiness.CLI_MISSING);
     }
 
     @Test
@@ -192,6 +193,24 @@ class TestLaneAgents
         }));
         assertThat(agents.unconfirmedDirectories()).containsExactly(leftover);
         assertThat(agents.unconfirmedDirectories()).containsExactly(leftover);
+        assertThat(built).hasValue(1);
+    }
+
+    @Test
+    void processRecoveryOpensSdkStateBeforeBuildingTheManagedCodexLane()
+    {
+        properties = new AgentProperties(properties.runtimeRoot(), Duration.ZERO, "token", "", properties.codexHome(), properties.claudeExecutable(), properties.claudeHome());
+        AtomicInteger built = new AtomicInteger();
+        agents = agents(true, new CliLane(AgentLaneId.CODEX_CLI, "Codex", _ -> {
+            built.incrementAndGet();
+            return signedOut(AgentLaneId.CODEX_CLI);
+        }));
+
+        assertThat(agents.unconfirmedDirectories()).isEmpty();
+        assertThat(properties.runtimeRoot().resolve("agent-sdk/processes")).isDirectory();
+        assertThat(built).hasValue(0);
+
+        assertThat(agents.statuses().getFirst().readiness()).isEqualTo(AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED);
         assertThat(built).hasValue(1);
     }
 

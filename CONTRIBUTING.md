@@ -38,13 +38,13 @@ OpenAI's signature. To package without downloading, point
 `BYTEQUAY_CODEX_FROM` at a local install's vendor folder, such as
 `$(npm root -g)/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin`.
 
-Running from source uses the `codex` on your `PATH`, which must be that release
-or newer:
-
-```bash
-npm install -g @openai/codex@0.169.0
-codex --version
-```
+When running from source, the SDK downloads and verifies its pinned Codex on
+first use and caches it for later runs. Rebuilding with a new SDK release picks
+up its corresponding CLI automatically. After a failed download, restart the
+backend to retry. To use a separate install, set `BYTEQUAY_CODEX_EXECUTABLE` to
+an executable that reports the pinned release or newer. The current SDK
+records download checksums for Apple Silicon, so source runs on Intel Macs
+require this override.
 
 To move to a newer Codex, release shifting-codej on it, as its repository
 describes, then set `shifting-codej.version` to that release. The next package
