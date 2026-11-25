@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { describe, expect, it } from 'vitest';
-import { parseUnifiedDiff } from './diffParse';
+import { lineCommentBlocker, parseUnifiedDiff } from './diffParse';
 
 describe('parseUnifiedDiff', () => {
   it('parses hunks with old and new line numbers', () => {
@@ -58,5 +58,23 @@ describe('parseUnifiedDiff', () => {
       '\\ No newline at end of file',
       '+new',
     ].join('\n'))[0].rows).toHaveLength(2);
+  });
+});
+
+describe('lineCommentBlocker', () => {
+  const hunks = parseUnifiedDiff(['@@ -10,3 +10,4 @@', ' unchanged', '-removed', '+added one', '+added two', ' trailing',
+    '@@ -40,1 +41,1 @@', ' later'].join('\n'));
+  const outside = "Line comments go only on lines in this pull request's diff";
+
+  it('allows old-side lines of a hunk, including deleted ones', () => {
+    expect(lineCommentBlocker(hunks, 'LEFT', 10, 12)).toBeNull();
+  });
+
+  it('refuses old-side lines revealed between hunks', () => {
+    expect(lineCommentBlocker(hunks, 'LEFT', 20, 20)).toBe(outside);
+  });
+
+  it('refuses a new-side range that crosses hunks', () => {
+    expect(lineCommentBlocker(hunks, 'RIGHT', 13, 41)).toBe(outside);
   });
 });

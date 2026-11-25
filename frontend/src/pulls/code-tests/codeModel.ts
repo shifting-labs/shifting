@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { parseUnifiedDiff } from '../../diffParse';
+import { lineCommentBlocker, parseUnifiedDiff } from '../../diffParse';
 import type { ReviewFindingDto } from '../agent-review/contracts';
 import type { ReviewCodeFileEntryDto } from './contracts';
 
@@ -109,14 +109,7 @@ export type CommentAnchorFacts = {
 export function githubCommentBlocker(facts: CommentAnchorFacts): string | null {
   if (facts.draft || facts.uncommitted) return 'The displayed file has local edits that are not in the pull request';
   if (!facts.atPrHead) return 'The displayed code is not at the latest pull request revision';
-  const inOneHunk = parseUnifiedDiff(facts.prPatch).some(hunk => {
-    const lines = new Set(hunk.rows.filter(row => row.kind !== 'del').map(row => row.newLine));
-    for (let line = facts.start; line <= facts.end; line++) {
-      if (!lines.has(line)) return false;
-    }
-    return true;
-  });
-  return inOneHunk ? null : "Line comments go only on lines in this pull request's diff";
+  return lineCommentBlocker(parseUnifiedDiff(facts.prPatch), 'RIGHT', facts.start, facts.end);
 }
 
 export { shortSha } from '@bytequay/ui/displayText';

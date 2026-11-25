@@ -69,3 +69,19 @@ export function parseUnifiedDiff(patch: string | null | undefined): DiffHunk[] {
   }
   return hunks;
 }
+
+/**
+ * Why a line comment cannot anchor to this range, or null when it can. GitHub and GitLab resolve line comments
+ * only against the pull request's diff, so every line of the range must sit on `side` in one hunk; lines revealed
+ * around the hunks are refused.
+ */
+export function lineCommentBlocker(hunks: readonly DiffHunk[], side: 'LEFT' | 'RIGHT', start: number, end: number): string | null {
+  const inOneHunk = hunks.some(hunk => {
+    const lines = new Set(hunk.rows.map(row => side === 'LEFT' ? row.oldLine : row.newLine));
+    for (let line = start; line <= end; line++) {
+      if (!lines.has(line)) return false;
+    }
+    return true;
+  });
+  return inOneHunk ? null : "Line comments go only on lines in this pull request's diff";
+}

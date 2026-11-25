@@ -18,7 +18,7 @@ import { Fragment, useEffect, useId, useMemo, useReducer, useRef, useState, type
 import { createPortal } from 'react-dom';
 import Avatar from '../Avatar';
 import CopyLinkButton from '@bytequay/ui/CopyLinkButton';
-import { parseUnifiedDiff, type DiffRow } from '../diffParse';
+import { lineCommentBlocker, parseUnifiedDiff, type DiffRow } from '../diffParse';
 import { pullRequestAttentionKey } from '../home/attention';
 import { recordAttentionAction } from '../home/useAttentionVisit';
 import { relativeTime } from '@bytequay/ui/relativeTime';
@@ -972,6 +972,8 @@ function DiffFileCard({
   };
 
   const comment = () => selection === null ? null : inlineReviewComment(file.filename, reviewBody, selection, headSha ?? null);
+  // Revealed unchanged lines can still go to the agent, but the host would refuse them as review comments.
+  const reviewBlocker = selection === null ? null : lineCommentBlocker(hunks, selection.side, selection.start, selection.end);
 
   // Suggestions change the head file, so deleted (LEFT) lines cannot be suggested.
   const suggestionLines = selection?.side === 'RIGHT' ? sideLines('RIGHT', selection.start, selection.end) : null;
@@ -985,14 +987,14 @@ function DiffFileCard({
 
   const addPending = async () => {
     const value = comment();
-    if (value === null || !review?.canReview || submissionInFlight.current) return;
+    if (value === null || !review?.canReview || reviewBlocker !== null || submissionInFlight.current) return;
     await review.onPendingCommentsChange([...review.pendingComments, value]);
     closeComposer();
   };
 
   const postNow = async () => {
     const value = comment();
-    if (value === null || !review?.canReview || submissionInFlight.current) return;
+    if (value === null || !review?.canReview || reviewBlocker !== null || submissionInFlight.current) return;
     submissionInFlight.current = true;
     setPosting(true);
     setReviewError(null);
@@ -1150,6 +1152,7 @@ function DiffFileCard({
               viewer={viewer}
               review={review}
               canReview={canReview}
+              reviewDisabledReason={reviewBlocker}
               body={reviewBody}
               onBodyChange={setReviewBody}
               preview={preview}
