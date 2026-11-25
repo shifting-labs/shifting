@@ -26,6 +26,7 @@ import com.bytequay.agent.core.ApprovalId;
 import com.bytequay.agent.core.ApprovalRequest;
 import com.bytequay.agent.core.DevelopmentTurnCompletion;
 import com.bytequay.agent.core.LogMark;
+import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.TurnState;
@@ -66,6 +67,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -76,6 +78,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Predicate;
 
 import static com.bytequay.agent.core.AgentEventPayload.ApprovalOutcome.ALLOWED;
 import static com.bytequay.agent.core.AgentEventPayload.ApprovalOutcome.DENIED;
@@ -87,13 +90,15 @@ import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Comparator.comparing;
 import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.groupingBy;
+import static java.util.stream.Collectors.joining;
 
 /**
  * Reads each card a task's agent raises against what the user asked for in that task, and keeps what the Assistant would decide: allow
  * it, answer it with an offered option, or leave it to the user. Each kind of decision stands at a level the user controls: at Act a
  * confident pick is carried out for them, under the Decide for me switch they keep on; at Suggest the pick shows on the card; at Watch
  * it is only kept. Every pick the user answered themselves is compared with their answer, and five agreeing answers in a row since they
- * last moved a kind offer to move it up; an answer the user marks wrong moves its kind down.
+ * last moved a kind offer to move it up; an answer the user marks wrong moves its kind down. Each read also sees the latest cards like
+ * it in the task's repository that the user decided otherwise, so the Assistant learns from their own corrections.
  */
 @Component
 public class AssistantDecisions
@@ -110,6 +115,9 @@ public class AssistantDecisions
     private static final int USER_CHARACTERS = 6000;
     private static final int AGENT_CHARACTERS = 3000;
     private static final int CARD_CHARACTERS = 4000;
+    private static final Duration CORRECTED = Duration.ofDays(30);
+    private static final int CORRECTIONS = 3;
+    private static final int CORRECTION_CHARACTERS = 160;
     static final String INSTRUCTIONS = """
             A coding agent working on the user's task stopped and asks the user to allow an action or answer a question.
             Decide whether the user's own requests in this task already settle it. You have no tools and cannot act.
@@ -117,6 +125,8 @@ public class AssistantDecisions
             Pick ALLOW only when finishing what the user asked clearly needs this action and nothing the user said speaks against it.
             For a card with questions, pick ANSWER with one offered option for each question only when the user's requests make the choice clear.
             Otherwise pick LEAVE, and the user decides. When unsure, pick LEAVE.
+            Earlier cards the user decided otherwise, when listed, show how this user decides: their requests in this task come first,
+            and when the two point different ways, pick LEAVE.
             Return only JSON {"pick":"LEAVE","answers":{},"because":"","confident":false}.
             answers maps each question's exact text to one offered option's exact label, and stays empty unless pick is ANSWER.
             because is one short sentence in plain words, addressed to the user, naming what they asked for or why the choice is theirs.
@@ -134,6 +144,8 @@ public class AssistantDecisions
             request. For such a question, pick ANSWER only with the option that updates them, and only when finishing what the user
             asked clearly needs it and nothing the user said speaks against it.
             Pick ANSWER with the one offered option the user's requests make clear; otherwise pick LEAVE. When unsure, pick LEAVE.
+            Earlier questions the user decided otherwise, when listed, show how this user decides: their requests in this task come
+            first, and when the two point different ways, pick LEAVE.
             Return only JSON {"pick":"LEAVE","answer":"","goOn":false,"prDescription":false,"because":"","confident":false}.
             answer is one offered option's exact text, and stays empty unless pick is ANSWER.
             because is one short sentence in plain words, addressed to the user, naming what they asked for or why the choice is theirs.
@@ -209,7 +221,7 @@ public class AssistantDecisions
         if (task.isEmpty() || turn.isEmpty() || startedByByteQuay(turn.orElseThrow()) && !carriesOutAnswer(turn.orElseThrow(), kind)) {
             return;
         }
-        Read read = read(task.orElseThrow(), turn.orElseThrow(), request);
+        Read read = read(task.orElseThrow(), turn.orElseThrow(), request, kind);
         boolean acted = level(kind) == Level.ACT && read.pick() == Pick.ALLOW && read.confident() && enabled() && allow(request, read.because());
         picks.save(new DelegatedPick(request.id().toString(), request.taskId().toString(), kind, read.pick(), read.answers(), read.because(), read.confident(),
                 acted, false, clock.instant()));
@@ -251,8 +263,9 @@ public class AssistantDecisions
         if (task.isEmpty() || turn.isEmpty()) {
             return;
         }
-        StringBuilder prompt = new StringBuilder(conversation(task.orElseThrow())).append("\nThe question the agent ended its turn with: ").append(question.text())
-                .append("\nOffered options:\n");
+        StringBuilder prompt = new StringBuilder(conversation(task.orElseThrow()))
+                .append(corrections(task.orElseThrow(), pick -> pick.approvalId().startsWith(QUESTION), QUESTION + turnId, "questions"))
+                .append("\nThe question the agent ended its turn with: ").append(question.text()).append("\nOffered options:\n");
         question.options().forEach(option -> prompt.append("- ").append(option).append('\n'));
         QuestionRead read = parseQuestion(ask(task.orElseThrow(), turn.orElseThrow(), prompt.toString(), QUESTION_INSTRUCTIONS, "The Assistant could not read the question"),
                 question);
@@ -393,11 +406,11 @@ public class AssistantDecisions
     {
         Map<Kind, Move> moves = settings.moves();
         List<DelegatedPick> recent = picks.listAfter(clock.instant().minus(COMPARED));
-        Map<String, Boolean> replies = questions ? replies(recent) : ImmutableMap.of();
+        Map<String, String> replies = questions ? replies(recent) : ImmutableMap.of();
         Map<Kind, Tally> tallies = new EnumMap<>(Kind.class);
         for (DelegatedPick pick : recent) {
             Optional<Boolean> agreed = pick.acted() || pick.pick() == Pick.LEAVE ? Optional.empty()
-                    : pick.approvalId().startsWith(QUESTION) ? Optional.ofNullable(replies.get(pick.approvalId())) : answered(pick);
+                    : pick.approvalId().startsWith(QUESTION) ? Optional.ofNullable(replies.get(pick.approvalId())).map(chosen -> agrees(pick, chosen)) : answered(pick);
             tallies.computeIfAbsent(pick.kind(), ignored -> new Tally()).add(pick, agreed, since(moves, pick.kind()));
         }
         return Arrays.stream(Kind.values()).map(kind -> {
@@ -408,20 +421,23 @@ public class AssistantDecisions
         }).toList();
     }
 
-    // Only the user's own answer counts: not an expiry, a stopped turn, or a rule's allow.
     private Optional<Boolean> answered(DelegatedPick pick)
     {
-        return approvals.find(ApprovalId.valueOf(pick.approvalId()))
-                .filter(approval -> approval.outcome().filter(outcome -> outcome == ALLOWED || outcome == DENIED).isPresent())
-                .flatMap(AgentApproval::decision)
-                .filter(decision -> decision.authorization().isEmpty())
-                .map(decision -> agrees(pick, decision));
+        return approvals.find(ApprovalId.valueOf(pick.approvalId())).flatMap(AssistantDecisions::own).map(decision -> agrees(pick, decision));
     }
 
-    // The user's reply to a question a turn ended with counts when it is one of the offered options, as the question's card sends it.
-    private Map<String, Boolean> replies(List<DelegatedPick> recent)
+    // Only the user's own answer counts: not an expiry, a stopped turn, or a rule's allow.
+    private static Optional<ApprovalDecision> own(AgentApproval approval)
     {
-        Map<String, Boolean> replies = new HashMap<>();
+        return approval.outcome().filter(outcome -> outcome == ALLOWED || outcome == DENIED).flatMap(ignored -> approval.decision())
+                .filter(decision -> decision.authorization().isEmpty());
+    }
+
+    // The option the user's reply to a question a turn ended with chose, when the reply is one of the offered options, as the question's card
+    // sends it.
+    private Map<String, String> replies(List<DelegatedPick> recent)
+    {
+        Map<String, String> replies = new HashMap<>();
         recent.stream().filter(pick -> pick.approvalId().startsWith(QUESTION) && !pick.acted() && pick.pick() == Pick.ANSWER).collect(groupingBy(DelegatedPick::taskId))
                 .forEach((taskId, asked) -> {
                     List<AgentTurn> all = turns.list(TaskId.valueOf(taskId)).stream().sorted(comparing(AgentTurn::createdAt)).toList();
@@ -432,8 +448,8 @@ public class AssistantDecisions
                                 .flatMap(DevelopmentResultReport::question).map(DevelopmentQuestion::options).orElse(ImmutableList.of());
                         all.stream().dropWhile(turn -> !turn.id().equals(askedId)).skip(1).filter(turn -> !startedByByteQuay(turn)).findFirst()
                                 .map(turn -> said.get(turn.id())).map(AssistantDecisions::plain)
-                                .filter(reply -> options.stream().map(AssistantDecisions::plain).anyMatch(reply::equals))
-                                .ifPresent(reply -> replies.put(pick.approvalId(), reply.equals(plain(pick.answers().values().iterator().next()))));
+                                .flatMap(reply -> options.stream().filter(option -> plain(option).equals(reply)).findFirst())
+                                .ifPresent(chosen -> replies.put(pick.approvalId(), chosen));
                     }
                 });
         return replies;
@@ -602,11 +618,64 @@ public class AssistantDecisions
         return decision.decision() == ApprovalDecision.Decision.ALLOW && (pick.pick() == Pick.ALLOW || pick.answers().equals(decision.answers()));
     }
 
-    private Read read(AgentTask task, AgentTurn turn, ApprovalRequest request)
+    private static boolean agrees(DelegatedPick pick, String chosen)
+    {
+        return plain(chosen).equals(plain(pick.answers().values().iterator().next()));
+    }
+
+    private Read read(AgentTask task, AgentTurn turn, ApprovalRequest request, Kind kind)
     {
         ProviderApprovalRequest card = request.providerRequest();
-        String prompt = conversation(task) + "\nThe card the agent raised: " + card.title() + "\n" + clip(card.detail(), CARD_CHARACTERS);
+        String prompt = conversation(task) + corrections(task, pick -> pick.kind() == kind && !pick.approvalId().startsWith(QUESTION), request.id().toString(), "cards")
+                + "\nThe card the agent raised: " + card.title() + "\n" + clip(card.detail(), CARD_CHARACTERS);
         return parse(ask(task, turn, prompt, INSTRUCTIONS, "The Assistant could not read the card"), card);
+    }
+
+    /**
+     * The latest earlier {@code cards} like this one in the task's repository, over the last 30 days, that the user decided otherwise: their
+     * own answer differed from the Assistant's pick, or they marked its answer wrong. Up to three lines, newest first; empty when none.
+     */
+    private String corrections(AgentTask task, Predicate<DelegatedPick> like, String current, String cards)
+    {
+        Map<String, Optional<RepositoryIdentity>> repositories = new HashMap<>();
+        List<DelegatedPick> earlier = picks.listAfter(clock.instant().minus(CORRECTED)).stream()
+                .filter(pick -> like.test(pick) && pick.pick() != Pick.LEAVE && (pick.wrong() || !pick.acted()) && !pick.approvalId().equals(current))
+                .filter(pick -> repositories.computeIfAbsent(pick.taskId(), id -> tasks.find(TaskId.valueOf(id)).map(AgentTask::repository))
+                        .filter(repository -> repository.equals(task.repository())).isPresent())
+                .sorted(comparing(DelegatedPick::at).reversed())
+                .toList();
+        Map<String, String> replies = replies(earlier);
+        String lines = earlier.stream().map(pick -> correction(pick, replies)).flatMap(Optional::stream).limit(CORRECTIONS).collect(joining());
+        return lines.isEmpty() ? "" : "\nEarlier " + cards + " like this one in this repository that the user decided otherwise, newest first:\n" + lines;
+    }
+
+    /** What an earlier card asked, what the Assistant picked, and what the user did instead; empty when the user's answer agreed or is unknown. */
+    private Optional<String> correction(DelegatedPick pick, Map<String, String> replies)
+    {
+        boolean question = pick.approvalId().startsWith(QUESTION);
+        Optional<AgentApproval> approval = question ? Optional.empty() : approvals.find(ApprovalId.valueOf(pick.approvalId()));
+        String asked = pick.answers().isEmpty() ? approval.map(found -> found.request().providerRequest().title()).orElse("A card")
+                : String.join(" ", pick.answers().keySet());
+        String picked = pick.pick() == Pick.ALLOW ? "allowed it" : "answered " + quoted(pick.answers().values());
+        Optional<String> theirs = question
+                ? Optional.ofNullable(replies.get(pick.approvalId())).filter(chosen -> !agrees(pick, chosen)).map(chosen -> "answered " + quoted(ImmutableList.of(chosen)))
+                : approval.flatMap(AssistantDecisions::own).filter(decision -> !agrees(pick, decision)).map(AssistantDecisions::decided);
+        Optional<String> did = pick.acted() ? Optional.of("you " + picked + " for the user, and they marked it wrong")
+                : theirs.map(answer -> "you would have " + picked + "; the user " + answer);
+        return did.map(text -> "- " + clip(asked, CORRECTION_CHARACTERS).replace('\n', ' ') + ": " + text + ".\n");
+    }
+
+    private static String decided(ApprovalDecision decision)
+    {
+        if (decision.decision() != ApprovalDecision.Decision.ALLOW) {
+            return "denied it";
+        }
+        return decision.answers().isEmpty() ? "allowed it" : "answered " + quoted(decision.answers().values());
+    }
+
+    private static String quoted(Collection<String> answers)
+    {
+        return answers.stream().map(answer -> "“" + clip(answer, CORRECTION_CHARACTERS / 2).replace('\n', ' ') + "”").collect(joining(", "));
     }
 
     private String ask(AgentTask task, AgentTurn turn, String prompt, String instructions, String failure)

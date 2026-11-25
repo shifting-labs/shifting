@@ -83,7 +83,13 @@ When a card starts waiting for the user, the approval service hands it to the
 Assistant's decisions, which run on their own thread and never hold the card.
 With Decide for me on, one tool-free read on the task's own model compares the
 card with the user's root messages in that task and their enabled Global skills,
-which count as the user's requests. Turns the application started
+which count as the user's requests. The read also gets up to three earlier
+cards like it from the last 30 days in the task's repository that the user
+decided otherwise, newest first: the same kind for an approval, any question for
+a question a turn ended with. A card counts when the user's own answer differed
+from the pick, or when they marked the Assistant's answer wrong. The user's
+requests in the task come first; when the two disagree, the read leaves the
+card. Turns the application started
 are skipped, apart from one description edit described below. The read picks
 allow, answer with an offered option, or leave, and
 the pick is kept in `delegated_pick` beside the card. Each kind of card stands

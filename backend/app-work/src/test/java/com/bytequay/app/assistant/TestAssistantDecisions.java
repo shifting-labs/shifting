@@ -29,6 +29,7 @@ import com.bytequay.agent.core.DevelopmentTurnCompletion;
 import com.bytequay.agent.core.DevelopmentTurnOrigin;
 import com.bytequay.agent.core.EventId;
 import com.bytequay.agent.core.LogMark;
+import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.TurnState;
@@ -134,6 +135,7 @@ class TestAssistantDecisions
         when(task.laneId()).thenReturn(new AgentLaneId("claude"));
         when(task.defaults()).thenReturn(new AgentTaskDefaults(Optional.of("sonnet"), Optional.empty(), AgentPermissionPolicy.AUTO));
         when(task.workspaceId()).thenReturn(Optional.of("workspace"));
+        when(task.repository()).thenReturn(new RepositoryIdentity("owner", "repo"));
         when(turn.settings()).thenReturn(Optional.empty());
         when(turn.developmentOrigin()).thenReturn(Optional.empty());
         when(turn.idempotencyKey()).thenReturn("user-turn");
@@ -168,7 +170,85 @@ class TestAssistantDecisions
         assertThat(prompt.getValue()).contains("Fix the flaky retry test", "- The fix is merged on main now, so yes, rebase it.", "Push task branch",
                 "moving it from cccccccccccc", "which count as their requests:\n## Pushing\nNever force-push a branch someone else pushed to.")
                 // Only the user's enabled Global skills: implementation and review skills are about other work.
-                .doesNotContain("Run the whole suite", "Squash every branch");
+                .doesNotContain("Run the whole suite", "Squash every branch", "Earlier cards");
+    }
+
+    @Test
+    void readsTheLatestCardsLikeThisOneTheUserDecidedOtherwiseInTheSameRepository()
+    {
+        reading("{\"pick\":\"LEAVE\",\"answers\":{},\"because\":\"It is yours to decide.\",\"confident\":false}");
+        corrected("Push to the release branch", Kind.PUSH, Pick.ALLOW, false, AgentEventPayload.ApprovalOutcome.DENIED, NOW.minus(Duration.ofDays(2)));
+        corrected("Push the rebased branch", Kind.PUSH, Pick.ALLOW, true, ALLOWED, NOW.minus(Duration.ofDays(1)));
+        corrected("Push the docs branch", Kind.PUSH, Pick.ALLOW, false, AgentEventPayload.ApprovalOutcome.DENIED, NOW.minus(Duration.ofDays(3)));
+        corrected("Push the tools branch", Kind.PUSH, Pick.ALLOW, false, AgentEventPayload.ApprovalOutcome.DENIED, NOW.minus(Duration.ofDays(4)));
+        // Not corrections: an answer that agreed, another kind, a card the Assistant left, one older than 30 days, and another repository's.
+        corrected("Push the agreed branch", Kind.PUSH, Pick.ALLOW, false, ALLOWED, NOW.minus(Duration.ofHours(1)));
+        corrected("Run the build", Kind.COMMAND, Pick.ALLOW, false, AgentEventPayload.ApprovalOutcome.DENIED, NOW.minus(Duration.ofHours(2)));
+        corrected("Push the left branch", Kind.PUSH, Pick.LEAVE, false, AgentEventPayload.ApprovalOutcome.DENIED, NOW.minus(Duration.ofHours(3)));
+        corrected("Push the stale branch", Kind.PUSH, Pick.ALLOW, false, AgentEventPayload.ApprovalOutcome.DENIED, NOW.minus(Duration.ofDays(31)));
+        TaskId elsewhere = TaskId.random();
+        AgentTask other = mock(AgentTask.class, withSettings().mockMaker(INLINE));
+        when(other.repository()).thenReturn(new RepositoryIdentity("owner", "other"));
+        when(tasks.find(elsewhere)).thenReturn(Optional.of(other));
+        ApprovalRequest otherRepository = card(TaskPublicationBridge.PUSH_TOOL_NAME, "Push in the other repository", "Push");
+        picks.save(new DelegatedPick(otherRepository.id().toString(), elsewhere.toString(), Kind.PUSH, Pick.ALLOW, ImmutableMap.of(), "You asked for it.", true, false,
+                false, NOW.minus(Duration.ofHours(4))));
+        answered(otherRepository, AgentEventPayload.ApprovalOutcome.DENIED, ImmutableMap.of());
+
+        decisions.decide(card(TaskPublicationBridge.PUSH_TOOL_NAME, "Push task branch", "Push bbbbbbbbbbbb"));
+
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        verify(textOnly).answer(any(), any(), any(), prompt.capture(), eq(AssistantDecisions.INSTRUCTIONS), any(), any());
+        assertThat(prompt.getValue()).contains("""
+                Earlier cards like this one in this repository that the user decided otherwise, newest first:
+                - Push the rebased branch: you allowed it for the user, and they marked it wrong.
+                - Push to the release branch: you would have allowed it; the user denied it.
+                - Push the docs branch: you would have allowed it; the user denied it.
+
+                The card the agent raised: Push task branch""")
+                .doesNotContain("tools branch", "agreed branch", "Run the build", "left branch", "stale branch", "other repository");
+    }
+
+    @Test
+    void readsTheUsersOwnRepliesToEarlierQuestionsTheyDecidedOtherwise()
+    {
+        TurnId asked = TurnId.random();
+        AgentTurn earlier = mock(AgentTurn.class, withSettings().mockMaker(INLINE));
+        when(earlier.id()).thenReturn(asked);
+        when(earlier.createdAt()).thenReturn(NOW.minusSeconds(300));
+        when(earlier.developmentOrigin()).thenReturn(Optional.empty());
+        when(earlier.idempotencyKey()).thenReturn("user-earlier");
+        when(earlier.developmentResult()).thenReturn(Optional.of(new DevelopmentResultReport(false, Optional.empty(), Optional.empty(), ImmutableList.of(),
+                Optional.of(new DevelopmentQuestion("Keep the old parser or replace it?", ImmutableList.of("Keep it", "Replace it"))))));
+        AgentTurn reply = mock(AgentTurn.class, withSettings().mockMaker(INLINE));
+        TurnId replyTurn = TurnId.random();
+        when(reply.id()).thenReturn(replyTurn);
+        when(reply.createdAt()).thenReturn(NOW.minusSeconds(200));
+        when(reply.developmentOrigin()).thenReturn(Optional.empty());
+        when(reply.idempotencyKey()).thenReturn("user-reply");
+        when(turn.createdAt()).thenReturn(NOW.minusSeconds(100));
+        when(turns.list(TASK)).thenReturn(ImmutableList.of(earlier, reply, turn));
+        logged(
+                event(1, Optional.of(replyTurn), new AgentEventPayload.UserMessage("Replace it.", ImmutableList.of(), AgentEventPayload.DeliveryKind.TURN)));
+        picks.save(pick("question:" + asked, Kind.CHOICE, Pick.ANSWER, ImmutableMap.of("Keep the old parser or replace it?", "Keep it"), false, NOW.minusSeconds(250)));
+        reading("{\"pick\":\"LEAVE\",\"answer\":\"\",\"goOn\":false,\"prDescription\":false,\"because\":\"It is yours to choose.\",\"confident\":false}");
+
+        decisions.answer(TASK, TURN, new DevelopmentQuestion("Rename the flag now?", ImmutableList.of("Rename it", "Keep the name")));
+
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        verify(textOnly).answer(any(), any(), any(), prompt.capture(), eq(AssistantDecisions.QUESTION_INSTRUCTIONS), any(), any());
+        assertThat(prompt.getValue()).contains("""
+                Earlier questions like this one in this repository that the user decided otherwise, newest first:
+                - Keep the old parser or replace it?: you would have answered “Keep it”; the user answered “Replace it”.
+                """);
+    }
+
+    /** An earlier card in the task's repository, its pick, and how the user answered it. */
+    private void corrected(String title, Kind kind, Pick pick, boolean wrong, AgentEventPayload.ApprovalOutcome outcome, Instant at)
+    {
+        ApprovalRequest request = card(TaskPublicationBridge.PUSH_TOOL_NAME, title, "Push");
+        picks.save(new DelegatedPick(request.id().toString(), TASK.toString(), kind, pick, ImmutableMap.of(), "You asked for it.", true, wrong, wrong, at));
+        answered(request, outcome, ImmutableMap.of());
     }
 
     @Test

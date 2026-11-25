@@ -461,7 +461,10 @@ Each kind of card stands at **Act**, **Suggest** or **Watch** under Decide for
 me in **Settings → Agents → Rules**, next to how often its pick matched your own
 answer. After you agree with it five times in a row, the Assistant offers to
 move that kind up a level. **Wrong** on anything it decided moves that kind
-down a level. Turn Decide for me off to answer every card yourself.
+down a level. It also learns from your answers: each card it reads comes with
+up to three recent cards like it in the same repository where you chose
+differently or chose **Wrong**. Your messages in the task still come first.
+Turn Decide for me off to answer every card yourself.
 
 Ask what reviewers said, such as "what did sam-r ask for on #58?", and it reads
 the reviews, the inline comments with their replies, and the comments ByteQuay
