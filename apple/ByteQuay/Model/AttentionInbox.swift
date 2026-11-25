@@ -75,6 +75,34 @@ final class AttentionInbox {
   }
 
   private struct Saved: Codable { let version: Int; let scope: String; let entries: [AttentionEntry]; let sources: [String: SourceRevision]? }
+
+  /// The saved file read entry by entry; one that no longer reads is nil.
+  private struct Stored: Decodable {
+    struct Readable: Decodable {
+      let entry: AttentionEntry?
+
+      init(from decoder: any Decoder) throws {
+        entry = try? AttentionEntry(from: decoder)
+      }
+    }
+
+    let version: Int
+    let scope: String
+    let entries: [Readable]
+    let sources: [String: SourceRevision]?
+  }
+
+  private func valid(_ entry: AttentionEntry, scope: String) -> Bool {
+    guard entry.accountScope == scope, UUID(uuidString: entry.sourceID) != nil, UUID(uuidString: entry.taskID) != nil,
+          entry.revision >= 0, entry.occurredAt >= 0, entry.expiresAt > entry.occurredAt,
+          entry.readAt.map({ $0 >= entry.occurredAt - 30000 }) ?? true, (entry.display?.macName.utf8.count ?? 0) <= 120,
+          (try? ReadBounds.id(entry.workspaceID)) != nil, (try? ReadBounds.time(entry.occurredAt)) != nil,
+          (try? ReadBounds.time(entry.expiresAt)) != nil, (try? ReadBounds.optionalTime(entry.readAt)) != nil else { return false }
+    guard let item = entry.display?.item else { return true }
+    return key(item, macID: entry.macID) == entry.id && item.taskID.lowercased() == entry.taskID && item.workspaceID == entry.workspaceID
+      && item.revision == entry.revision && item.occurredAt == entry.occurredAt && item.expiresAt == entry.expiresAt
+  }
+
   private var scope: String?
   private var sources: [String: SourceRevision] = [:]
   private var entries: [AttentionEntry] = []
@@ -108,28 +136,18 @@ final class AttentionInbox {
     do {
       let bytes = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? Self.maximumBytes + 1
       guard bytes <= Self.maximumBytes else { throw PairingError.invalidData }
-      let saved = try JSONDecoder().decode(Saved.self, from: Data(contentsOf: file))
-      guard saved.version == 1, saved.entries.count <= Self.maximumCount,
-            Set(saved.entries.map(\.id)).count == saved.entries.count else { throw PairingError.invalidData }
+      let saved = try JSONDecoder().decode(Stored.self, from: Data(contentsOf: file))
+      // An entry an older app saved in a form this one no longer reads, or that no longer checks out, is dropped rather than
+      // making the whole inbox unreadable, which would refuse every later save; the file is saved again without it.
+      let kept = saved.entries.compactMap(\.entry).filter { valid($0, scope: next) }
+      guard saved.version == 1, saved.entries.count <= Self.maximumCount, Set(kept.map(\.id)).count == kept.count else { throw PairingError.invalidData }
       guard saved.scope == next else { try save([]); return }
-      for entry in saved.entries {
-        guard entry.accountScope == next, UUID(uuidString: entry.sourceID) != nil, UUID(uuidString: entry.taskID) != nil,
-              entry.revision >= 0, entry.occurredAt >= 0, entry.expiresAt > entry.occurredAt,
-              entry.readAt.map({ $0 >= entry.occurredAt - 30000 }) ?? true,
-              (entry.display?.macName.utf8.count ?? 0) <= 120 else { throw PairingError.invalidData }
-        try ReadBounds.id(entry.workspaceID)
-        try ReadBounds.time(entry.occurredAt)
-        try ReadBounds.time(entry.expiresAt)
-        try ReadBounds.optionalTime(entry.readAt)
-        if let item = entry.display?.item {
-          guard key(item, macID: entry.macID) == entry.id, item.taskID.lowercased() == entry.taskID,
-                item.workspaceID == entry.workspaceID, item.revision == entry.revision,
-                item.occurredAt == entry.occurredAt, item.expiresAt == entry.expiresAt else { throw PairingError.invalidData }
-        }
-      }
-      guard Dictionary(grouping: saved.entries, by: \.macID).values.allSatisfy({ $0.count <= Self.maximumPerMac }) else { throw PairingError.invalidData }
-      entries = saved.entries
+      guard Dictionary(grouping: kept, by: \.macID).values.allSatisfy({ $0.count <= Self.maximumPerMac }) else { throw PairingError.invalidData }
+      entries = kept
       sources = saved.sources ?? [:]
+      if kept.count < saved.entries.count {
+        try? save(kept)
+      }
       prune(now: now)
     } catch {
       entries = []; readable = false

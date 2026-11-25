@@ -211,6 +211,30 @@ struct AttentionInboxTests {
     #expect(inbox.visible(now: later).map(\.sourceID) == [fresh.id])
   }
 
+  /// An item an older app saved in a form this one no longer reads is dropped; the rest stay, and later updates still save.
+  @Test func anItemThatNoLongerReadsIsDroppedAndTheInboxKeepsSaving() throws {
+    let f = InboxFixture()
+    let file = f.file
+    defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+    let inbox = AttentionInbox(file: file)
+    inbox.activate(scope: f.scope, now: f.now)
+    try inbox.merge(f.snapshot([f.result(), f.decision()]), now: f.now)
+    #expect(inbox.visible(now: f.now).count == 2)
+    var saved = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+    var entries = try #require(saved["entries"] as? [[String: Any]])
+    entries[0]["kind"] = "a kind since removed"
+    saved["entries"] = entries
+    try JSONSerialization.data(withJSONObject: saved).write(to: file)
+
+    let restored = AttentionInbox(file: file)
+    restored.activate(scope: f.scope, now: f.now)
+    #expect(restored.visible(now: f.now).count == 1 && restored.message == nil)
+    let rewritten = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+    #expect((rewritten["entries"] as? [Any])?.count == 1)
+    try restored.merge(f.snapshot([f.result(), f.decision()]), now: f.now)
+    #expect(restored.visible(now: f.now).count == 2 && restored.message == nil)
+  }
+
   @Test func storageFailurePreservesReadStateAndCorruptDataCannotBeOverwritten() throws {
     let f = InboxFixture()
     let file = f.file
