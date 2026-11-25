@@ -185,8 +185,12 @@ struct IssueList: View {
     }
   }
 
-  /// Each visible repository's issues and work items, which its Mac reads.
   private var addresses: [ReadAddress] {
+    Self.trackedReads(store)
+  }
+
+  /// Each visible repository's issues and work items, which its Mac reads.
+  static func trackedReads(_ store: AppStore) -> [ReadAddress] {
     store.isPreview ? [] : store.repositories.filter(\.isVisible).map { ReadAddress(macID: $0.macID, query: .workItems(workspaceID: $0.id)) }
   }
 

@@ -229,6 +229,31 @@ struct AppStoreTests {
     #expect(store.filteredPullRequests(section: .recent).count == 3)
   }
 
+  /// Work home counts the Macs' open work items, so it reads them itself rather than waiting for the Issues page to.
+  @Test func workHomeReadsTheWorkItemsItCounts() throws {
+    let suite = "ByteQuayWorkHome.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
+    let mac = UUID()
+    let now = Date.now
+    let milliseconds = Int64(now.timeIntervalSince1970 * 1000)
+    try store.replaceConnectedSnapshots([
+      MacSnapshot(source: SourceRevision(epoch: mac, revision: 0), macID: mac, accountScope: String(repeating: "a", count: 64), macName: "Test Mac",
+                  publishedAt: milliseconds, expiresAt: milliseconds + 86_400_000, snapshot: SnapshotProjection(tasks: [], truncated: false)),
+    ], now: now)
+    let workspaces = ["app", "library"].map {
+      ReadWorkspace(id: $0, name: $0, repository: "sample/\($0)", watched: true, hostingAccountID: 1, hostingRepositoryID: 2,
+                    provider: "GITHUB", serverHost: "github.com", lastMetadataSyncAt: milliseconds)
+    }
+    let catalog = ReadCatalog(version: 1, generatedAt: milliseconds, workspaces: workspaces, circles: [], truncated: false, mac: ReadMacFacts(model: "Mac Studio", version: "0.6.0"))
+    store.apply(ReadViewState(data: .catalog(catalog), generatedAt: now), query: .catalog, macID: mac)
+    store.setRepositoryVisible(false, id: "library", macID: mac)
+    let reads = WorkHome.countReads(store)
+    #expect(reads.contains(ReadAddress(macID: mac, query: .workItems(workspaceID: "app"))))
+    #expect(!reads.contains(ReadAddress(macID: mac, query: .workItems(workspaceID: "library"))))
+  }
+
   @Test func explicitRepositoryBrowseIncludesOnlyItsHiddenScopeWithoutChangingVisibility() throws {
     let suite = "ByteQuayRepositoryBrowse.\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))

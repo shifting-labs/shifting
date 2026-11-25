@@ -64,8 +64,13 @@ struct WorkHome: View {
       }
     }
     .modifier(ReadPolling(addresses: feed.macs.map { ReadAddress(macID: $0.id, query: .catalog) }))
-    // Pull requests counts yours and those asking for your review from each repository's first page, as Home does.
-    .modifier(ReadPolling(addresses: store.repositories.filter { $0.isVisible && store.canRead($0) }.map(PullRequestList.firstPage), interval: .seconds(120)))
+    .modifier(ReadPolling(addresses: Self.countReads(store), interval: .seconds(120)))
+  }
+
+  /// What My work counts, read here so a count is right before its list has been opened: yours and those asking for your
+  /// review from each repository's first page, as Home does, and the Macs' open work items.
+  static func countReads(_ store: AppStore) -> [ReadAddress] {
+    store.repositories.filter { $0.isVisible && store.canRead($0) }.map(PullRequestList.firstPage) + IssueList.trackedReads(store)
   }
 
   @ViewBuilder private func content(_ feed: Feed) -> some View {
