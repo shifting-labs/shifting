@@ -11,9 +11,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import {
-  AlarmClock, Check, ChevronDown, ChevronUp, CircleHelp, CircleMinus, Clock, CornerDownRight, Eye, GitMerge, History, Hourglass, Scale, Send, Sun, Wrench,
+  AlarmClock, Check, ChevronDown, ChevronUp, CircleHelp, CircleMinus, Clock, CornerDownRight, Eye, GitMerge, History, Hourglass, Moon, Scale, Send, Sun, Wrench,
   type LucideIcon,
 } from 'lucide-react';
 import { subscribeRunningTasks } from '../agents/RunningTasks';
@@ -50,6 +50,20 @@ const DECIDE_EVENT = 'bytequay:upfront-decide';
 
 /** Brings Home's Up front window to Decide, as a line elsewhere that counts what waits there does. */
 export const showDecide = (): void => { window.dispatchEvent(new Event(DECIDE_EVENT)); };
+
+// The window's own light or dark style survives restarts; until the user picks one it follows the app's.
+const SCHEME_KEY = 'bytequay.upfront.scheme';
+const DARK_QUERY = '(prefers-color-scheme: dark)';
+const watchAppScheme = (change: () => void) => {
+  const media = matchMedia(DARK_QUERY);
+  media.addEventListener('change', change);
+  return () => media.removeEventListener('change', change);
+};
+const appDark = () => matchMedia(DARK_QUERY).matches;
+const savedScheme = (): 'light' | 'dark' | null => {
+  const value = window.localStorage.getItem(SCHEME_KEY);
+  return value === 'light' || value === 'dark' ? value : null;
+};
 
 /** Where a decision waits in the queue: questions and approvals first, then results to decide, next steps, and news last. */
 export type DecideGroup = 'wait' | 'results' | 'next' | 'fyi';
@@ -256,6 +270,14 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
   const asking = ask.id?.startsWith('pick:') === true;
   const [state, setState] = useState<WindowState>(INITIAL_WINDOW);
   const [sheet, setSheet] = useState(false);
+  const [scheme, setScheme] = useState(savedScheme);
+  const followsDark = useSyncExternalStore(watchAppScheme, appDark);
+  const dark = scheme === null ? followsDark : scheme === 'dark';
+  const flipScheme = () => {
+    const next = dark ? 'light' : 'dark';
+    window.localStorage.setItem(SCHEME_KEY, next);
+    setScheme(next);
+  };
   const finished = useFinished(holds);
   const assistantDone = useAssistantFinished();
   const waiting = today.agenda?.waiting ?? NO_WAITING;
@@ -342,7 +364,7 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
   ];
 
   return (
-    <section className="upfront" aria-label="Up front">
+    <section className="upfront" aria-label="Up front" style={scheme === null ? undefined : { colorScheme: scheme }}>
       <div className="upfront__bar">
         <div className="upfront__tabs" role="tablist" aria-label="Up front">
           {tabs.map(each => (
@@ -362,6 +384,10 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
             <CircleHelp size={13} aria-hidden="true" />Why these
           </button>
         )}
+        <button type="button" className="upfront__scheme" aria-label="Dark style" aria-pressed={dark}
+          title={dark ? 'Show this window in the light style' : 'Show this window in the dark style'} onClick={flipScheme}>
+          {dark ? <Sun size={14} aria-hidden="true" /> : <Moon size={14} aria-hidden="true" />}
+        </button>
       </div>
       <div className="upfront__body" ref={head}>
         {tab === 'decide' && <Decide queue={queue} holds={decisionHolds} now={now} settling={state.settling} heldOf={heldOf} onHold={holdCard} onHoldItem={holdItem}

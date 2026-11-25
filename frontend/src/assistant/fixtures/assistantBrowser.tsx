@@ -2141,6 +2141,38 @@ async function centersTheSendArrowInACardsComposer(): Promise<void> {
   finally { view.dispose(); }
 }
 
+/** Up front's day/night button turns only that window to the other style, and the next launch opens it the same way. */
+async function keepsUpFrontsChosenStyle(): Promise<void> {
+  localStorage.removeItem('bytequay.upfront.scheme');
+  const style = () => {
+    const view = upFrontFixture();
+    const section = element<HTMLElement>('.upfront', view.host, 'Up front shows');
+    return { view, section, toggle: element<HTMLButtonElement>('.upfront__scheme', section, 'Up front has a day/night button') };
+  };
+  const first = style();
+  try {
+    await settle();
+    assert(first.toggle.getAttribute('aria-pressed') === 'false' && getComputedStyle(first.section).backgroundColor === 'rgb(255, 255, 255)',
+      `It follows the app’s light style until one is picked: ${getComputedStyle(first.section).backgroundColor}`);
+    first.toggle.click();
+    await settle();
+    assert(first.toggle.getAttribute('aria-pressed') === 'true' && getComputedStyle(first.section).backgroundColor === 'rgb(30, 32, 37)'
+      && getComputedStyle(first.view.host).colorScheme !== 'dark', `Only the window turns dark: ${getComputedStyle(first.section).backgroundColor}`);
+  }
+  finally { first.view.dispose(); }
+  const again = style();
+  try {
+    await settle();
+    assert(again.toggle.getAttribute('aria-pressed') === 'true' && getComputedStyle(again.section).backgroundColor === 'rgb(30, 32, 37)',
+      'The dark style is kept for the next launch');
+    again.toggle.click();
+    await settle();
+    assert(getComputedStyle(again.section).backgroundColor === 'rgb(255, 255, 255)' && localStorage.getItem('bytequay.upfront.scheme') === 'light',
+      'A second click turns it back to light and keeps that');
+  }
+  finally { again.view.dispose(); localStorage.removeItem('bytequay.upfront.scheme'); }
+}
+
 /** On Home an action waits out its hold in its own card: the footer gives way to what ByteQuay is about to do, and Undo brings it back. */
 async function holdsAnUpFrontActionInItsCard(): Promise<void> {
   const view = upFrontFixture();
@@ -2691,7 +2723,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['keeps rule receipts separate from completion', keepsRuleReceiptsSeparateFromCompletion], ['sends @rules to the Assistant', sendsRulesToTheAssistant],
     ['recaps the day and looks back on the week', recapsTheDayAndTheWeek], ['shows growth and lands new medals', showsGrowthAndLandsNewMedals],
     ['docks on Home', docksOnHome], ['opens the conversation over Home', opensTheConversationOverHome], ['sends async from Home', sendsAsyncFromHome],
-    ['holds an Up front action in its card', holdsAnUpFrontActionInItsCard], ['centers the send arrow in a card’s composer', centersTheSendArrowInACardsComposer],
+    ['holds an Up front action in its card', holdsAnUpFrontActionInItsCard], ['keeps Up front’s chosen style', keepsUpFrontsChosenStyle], ['centers the send arrow in a card’s composer', centersTheSendArrowInACardsComposer],
     ['lets the sent row go once it lingered', letsTheSentRowGoOnceItLingered], ['puts people first in Decide', putsPeopleFirstInDecide],
     ['prepares the step of each queue item', preparesTheStepOfEachQueueItem], ['opens on Decide when the queue loads late', opensOnDecideWhenTheQueueLoadsLate],
     ['names the rule behind each card', namesTheRuleBehindEachCard], ['lists what the Assistant did in Finished', listsWhatTheAssistantDidInFinished],
