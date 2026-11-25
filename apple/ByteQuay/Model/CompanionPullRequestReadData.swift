@@ -177,6 +177,8 @@ struct ReadPREvent: Decodable, Equatable, Sendable {
   var association: String?
   /// Read from the host on this iPhone only: written by an app's account.
   var bot: Bool?
+  /// Read from the host on this iPhone only: the comment's own page, for Copy link and Open on GitHub.
+  var url: String?
 
   fileprivate func validate() throws {
     try ReadBounds.positive(id)
@@ -192,6 +194,9 @@ struct ReadPREvent: Decodable, Equatable, Sendable {
     }
     if let association {
       try ReadBounds.text(association, 32)
+    }
+    if let url {
+      try ReadBounds.text(url, 2048)
     }
     guard (reactions?.count ?? 0) <= 8 else { throw PairingError.invalidData }
   }

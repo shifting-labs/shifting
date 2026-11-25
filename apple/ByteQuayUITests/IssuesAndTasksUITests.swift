@@ -102,6 +102,17 @@ final class IssuesAndTasksUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Cache the order list")).firstMatch.waitForExistence(timeout: 5))
   }
 
+  /// As on pull request rows, a hosted issue's row shows its repository owner's face and its author's.
+  @MainActor
+  func testAnIssueRowShowsTheRepositoryAndAuthorFaces() {
+    let app = launch(dark: false)
+    app.buttons["tab-work"].tap()
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Issues")).firstMatch.tap()
+    let issue = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Show an estimated delivery date")).firstMatch
+    XCTAssertTrue(issue.waitForExistence(timeout: 5))
+    XCTAssertEqual(issue.identifier, "issueRow.faces2")
+  }
+
   /// A local work item has no issue behind it; its description is the context written for it on the Mac.
   @MainActor
   func testALocalWorkItemShowsItsContextAsItsDescription() {

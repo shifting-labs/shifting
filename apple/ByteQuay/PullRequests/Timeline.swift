@@ -34,6 +34,7 @@ struct PullRequestTimeline: View {
   var paths: [String] = []
   /// Opens a review comment's file at its line.
   var openThread: ((ReadPRThread) -> Void)?
+
   /// Opens the composer for a reply, with any words already spoken.
   var reply: ((ReplyTarget, String) -> Void)?
   @State private var unfolded = false
@@ -142,7 +143,7 @@ struct PullRequestTimeline: View {
         }
       }
     case let .comment(event):
-      CommentSection(event: event, request: request, author: author, time: time(event))
+      CommentSection(event: event, request: request, author: author, time: time(event), link: event.url.flatMap(URL.init(string:)))
     case let .thread(event):
       ThreadCard(event: event, request: request, time: time(event), paths: paths, openThread: openThread, reply: reply)
     case let .gap(count):
@@ -295,10 +296,13 @@ extension View {
 /// A comment as a section across the page: the face, name, age and the author's badges with ··· beside them, the text, then
 /// its reactions. A bot has a square face and a "bot" badge.
 struct CommentSection: View {
+  @Environment(\.openURL) private var openURL
   let event: ReadPREvent
   let request: PullRequestSummary
   let author: String
   let time: String
+  /// The comment on its host's page, for Copy link and Open on GitHub.
+  var link: URL?
 
   var body: some View {
     let actor = event.actor ?? "?"
@@ -325,6 +329,10 @@ struct CommentSection: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         Menu {
           Button { UIPasteboard.general.string = text } label: { Label { Text("Copy text") } icon: { DesignIcon("copy", size: 16) } }
+          if let link {
+            Button { UIPasteboard.general.url = link } label: { Label { Text("Copy link") } icon: { DesignIcon("link", size: 16) } }
+            Button { openURL(link) } label: { Label { Text("Open on GitHub") } icon: { DesignIcon("arrow-up-right", size: 16) } }
+          }
         } label: {
           DesignIcon("ellipsis", size: 18).foregroundStyle(BQ.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
         }

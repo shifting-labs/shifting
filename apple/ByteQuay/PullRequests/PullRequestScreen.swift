@@ -307,7 +307,8 @@ struct PullRequestScreen: View {
     let facts = detail.facts
     let state = pull.stateIcon
     let parts = request.repository.split(separator: "/", maxSplits: 1).map(String.init)
-    // As on GitHub: the repository, a large title, the state filled in, the branches in one sliding row, then who opened it.
+    // As on GitHub: the repository, a large title, the state filled in, the branches, then who opened it. Nothing slides sideways:
+    // long branch names shorten in the middle, and when both are long the head takes its own line.
     return VStack(alignment: .leading, spacing: 12) {
       HStack(spacing: 8) {
         Avatar(repository: request.repository, size: 24)
@@ -316,24 +317,26 @@ struct PullRequestScreen: View {
           .bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg).lineLimit(1)
       }
       Text(MarkdownView.title(detail.title)).bqFont(26, 32, weight: .semibold, relativeTo: .title).foregroundStyle(BQ.fg)
-      ScrollView(.horizontal, showsIndicators: false) {
-        HStack(spacing: 8) {
-          HStack(spacing: 6) {
-            DesignIcon(state.name, size: 16)
-            Text(state.label)
+      FlowRow(spacing: 8, lineSpacing: 8) {
+        HStack(spacing: 6) {
+          DesignIcon(state.name, size: 16)
+          Text(state.label)
+        }
+        .bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(.white)
+        .padding(.horizontal, 14).frame(minHeight: 34).background(Self.stateFill(pull), in: Capsule())
+        if detail.baseRef != nil || detail.headRef != nil {
+          BranchLine(spacing: 6) {
+            if let base = detail.baseRef {
+              BranchToken(name: base)
+              DesignIcon("arrow-left", size: 16).foregroundStyle(BQ.fg2)
+            }
+            if let head = detail.headRef {
+              BranchToken(name: head)
+            }
           }
-          .bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(.white)
-          .padding(.horizontal, 14).frame(minHeight: 34).background(Self.stateFill(pull), in: Capsule())
-          if let base = detail.baseRef {
-            BranchToken(name: base)
-            DesignIcon("arrow-left", size: 16).foregroundStyle(BQ.fg2)
-          }
-          if let head = detail.headRef {
-            BranchToken(name: head)
-          }
+          .frame(minHeight: 34)
         }
       }
-      .scrollClipDisabled()
       authorLine(detail, mac: mac).padding(.top, 4)
       if let openedHead, let head = detail.expectedHead, head != openedHead {
         NoticeRow(icon: "git-commit-horizontal", text: String(localized: "New commits since you opened this"), tone: .warn, action: String(localized: "Refresh")) {
@@ -1147,16 +1150,81 @@ struct BranchToken: View {
   let name: String
 
   var body: some View {
-    Text(name).bqFont(14, 19, mono: true, relativeTo: .footnote).foregroundStyle(BQ.info).lineLimit(1)
-      .padding(.horizontal, 9).padding(.vertical, 6).background(BQ.infoTint, in: RoundedRectangle(cornerRadius: 6))
+    // Shortened in the middle, so both ends stay readable; a tap shows the whole name and copies it.
+    Menu {
+      Section(name) {
+        Button { UIPasteboard.general.string = name } label: { Label { Text("Copy") } icon: { DesignIcon("copy", size: 16) } }
+      }
+    } label: {
+      Text(name).bqFont(14, 19, mono: true, relativeTo: .footnote).foregroundStyle(BQ.info).lineLimit(1).truncationMode(.middle)
+        .padding(.horizontal, 9).padding(.vertical, 6).background(BQ.infoTint, in: RoundedRectangle(cornerRadius: 6))
+    }
+    .accessibilityLabel(String(localized: "Branch \(name)"))
+  }
+}
+
+/// Base, arrow and head on one line while they fit, the longer branch shortened in the middle; when both are long, the head
+/// drops to its own line.
+struct BranchLine: Layout {
+  var spacing: CGFloat = 6
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+    let frames = arrange(proposal.width ?? .infinity, subviews)
+    return CGSize(width: frames.map(\.maxX).max() ?? 0, height: frames.map(\.maxY).max() ?? 0)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+    for (view, frame) in zip(subviews, arrange(proposal.width ?? bounds.width, subviews)) {
+      view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(frame.size))
+    }
+  }
+
+  /// Frames for base, arrow, head; without a base, the arrow and head alone.
+  private func arrange(_ width: CGFloat, _ subviews: Subviews) -> [CGRect] {
+    let natural = subviews.map { $0.sizeThatFits(.unspecified) }
+    func size(_ index: Int, within room: CGFloat) -> CGSize {
+      subviews[index].sizeThatFits(ProposedViewSize(width: max(0, min(natural[index].width, room)), height: nil))
+    }
+    guard subviews.count == 3 else {
+      var x: CGFloat = 0
+      return subviews.indices.map { index in
+        let item = size(index, within: width - x)
+        defer { x += item.width + spacing }
+        return CGRect(origin: CGPoint(x: x, y: 0), size: item)
+      }
+    }
+    let arrow = natural[1]
+    let room = width - arrow.width - spacing * 2
+    let half = room / 2
+    var frames: [CGRect] = []
+    if natural[0].width + natural[2].width <= room || natural[0].width <= half || natural[2].width <= half {
+      // One line: the shorter branch keeps its name, the longer takes what is left.
+      let baseWidth = natural[0].width <= natural[2].width ? natural[0].width : max(half, room - natural[2].width)
+      let base = size(0, within: baseWidth)
+      let head = size(2, within: room - base.width)
+      let line = max(base.height, arrow.height, head.height)
+      frames = [CGRect(x: 0, y: (line - base.height) / 2, width: base.width, height: base.height),
+                CGRect(x: base.width + spacing, y: (line - arrow.height) / 2, width: arrow.width, height: arrow.height),
+                CGRect(x: base.width + arrow.width + spacing * 2, y: (line - head.height) / 2, width: head.width, height: head.height)]
+    } else {
+      let base = size(0, within: room)
+      let line = max(base.height, arrow.height)
+      let head = size(2, within: width)
+      frames = [CGRect(x: 0, y: (line - base.height) / 2, width: base.width, height: base.height),
+                CGRect(x: base.width + spacing, y: (line - arrow.height) / 2, width: arrow.width, height: arrow.height),
+                CGRect(x: 0, y: line + 6, width: head.width, height: head.height)]
+    }
+    return frames
   }
 }
 
 /// A long text cut at 138 points with a fade and a centred "Read more" over it, as GitHub's app folds a description; opened,
-/// "Show less" sits under the text.
+/// "Show less" sits under the text. `below` puts a link-coloured Read more under the fade instead, never over the text, as an
+/// issue's description folds.
 struct ReadMore<Content: View>: View {
   /// How tall the text shows until opened.
   var folded: CGFloat = 138
+  var below = false
   @ViewBuilder var content: Content
   @State private var expanded = false
   @State private var height: CGFloat = 0
@@ -1173,10 +1241,23 @@ struct ReadMore<Content: View>: View {
         .clipped()
         .overlay(alignment: .bottom) {
           if long, !expanded {
-            LinearGradient(colors: [BQ.page.opacity(0), BQ.page], startPoint: .top, endPoint: .bottom).frame(height: 56).allowsHitTesting(false)
+            LinearGradient(colors: [BQ.page.opacity(0), BQ.page], startPoint: .top, endPoint: .bottom).frame(height: below ? 72 : 56).allowsHitTesting(false)
           }
         }
-      if long {
+      if long, below {
+        Button { withAnimation(.easeOut(duration: 0.2)) { expanded.toggle() } } label: {
+          HStack(spacing: 4) {
+            expanded ? Text("Show less") : Text("Read more")
+            DesignIcon(expanded ? "chevron-up" : "chevron-down", size: 15)
+          }
+          .bqFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.brandText)
+          .padding(.horizontal, 2).frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(expanded ? String(localized: "Expanded") : String(localized: "Collapsed"))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 6)
+      } else if long {
         Button { withAnimation(.easeOut(duration: 0.2)) { expanded.toggle() } } label: {
           Label { expanded ? Text("Show less") : Text("Read more") } icon: { DesignIcon(expanded ? "arrow-up" : "arrow-down", size: 15) }
             .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg)

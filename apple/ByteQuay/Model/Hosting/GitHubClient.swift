@@ -216,7 +216,7 @@ struct GitHubClient: HostingClient {
             pageInfo { hasNextPage endCursor }
             nodes {
               __typename
-              ... on IssueComment { id author { __typename login } authorAssociation createdAt body \(Self.reactions) }
+              ... on IssueComment { id url author { __typename login } authorAssociation createdAt body \(Self.reactions) }
               ... on PullRequestReview { id author { __typename login } authorAssociation submittedAt createdAt state body \(Self.reactions)
                 comments(first: 30) { nodes { id path line originalLine outdated body author { login } \(Self.reactions) } } }
               ... on ReviewRequestedEvent { id actor { login } createdAt requestedReviewer { ... on User { login } ... on Team { slug } } }
@@ -923,13 +923,15 @@ struct GitHubClient: HostingClient {
       let requestedReviewer: Reviewer?
       let reactionGroups: [Group]?
       let authorAssociation: String?
+      /// A comment's own page address.
+      let url: String?
 
       func events(threads: [String: Thread]) -> [HostingEvent] {
         guard let id else { return [] }
         switch __typename {
         case "IssueComment":
           return [HostingEvent(id: id, event: "commented", actor: author?.login, at: createdAt, body: body ?? "", thread: nil, subject: id,
-                               reactions: Group.reactions(reactionGroups), association: authorAssociation, bot: author?.__typename == "Bot")]
+                               reactions: Group.reactions(reactionGroups), association: authorAssociation, bot: author?.__typename == "Bot", url: url)]
         case "PullRequestReview":
           let review = HostingEvent(id: id, event: state?.lowercased() ?? "reviewed", actor: author?.login, at: submittedAt ?? createdAt, body: body ?? "", thread: nil,
                                     subject: id, reactions: Group.reactions(reactionGroups), review: id, association: authorAssociation, bot: author?.__typename == "Bot")

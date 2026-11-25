@@ -178,7 +178,8 @@ struct GitHubClientTests {
                                                             {"id": "comment-9", "body": "Renamed", "createdAt": null, "author": {"__typename": "Bot", "login": "helper-bot"}}]}},
                                     {"isResolved": false, "isOutdated": true, "path": "src/App.swift", "line": null, "originalLine": 7, "diffSide": "LEFT", "comments": {"nodes": [{"id": "comment-2"}]}}]},
         "timelineItems": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": [
-          {"__typename": "IssueComment", "id": "issue-1", "author": {"login": "author-user"}, "createdAt": "2033-05-18T03:00:00Z", "body": "Ready for review",
+          {"__typename": "IssueComment", "id": "issue-1", "url": "https://github.com/owner/repo/pull/41#issuecomment-7", "author": {"login": "author-user"},
+           "createdAt": "2033-05-18T03:00:00Z", "body": "Ready for review",
            "reactionGroups": [{"content": "THUMBS_UP", "viewerHasReacted": true, "reactors": {"totalCount": 2}}, {"content": "EYES", "viewerHasReacted": false, "reactors": {"totalCount": 0}}]},
           {"__typename": "PullRequestReview", "id": "review-1", "author": {"login": "example-user"}, "submittedAt": "2033-05-18T03:05:00Z", "createdAt": "2033-05-18T03:04:00Z",
            "state": "CHANGES_REQUESTED", "body": "Two notes", "comments": {"nodes": [
@@ -210,6 +211,8 @@ struct GitHubClientTests {
     // A reply an app wrote is marked, so the page can keep its report compact.
     #expect(page.threads.first?.comments.map(\.bot) == [false, true])
     #expect(page.events[0].subject == "issue-1" && page.events[0].reactions == [HostingReaction(content: "THUMBS_UP", count: 2, mine: true)])
+    // A comment keeps its own page, for Copy link and Open on GitHub.
+    #expect(page.events[0].url == "https://github.com/owner/repo/pull/41#issuecomment-7" && page.events[1].url == nil)
     #expect(page.events[2].subject == "comment-1" && page.events[2].reactions.isEmpty)
     // A line comment carries the lines its thread is on; a thread read without them has none.
     #expect(page.events[2].thread?.hunk == "@@ -9,2 +9,2 @@\n keep\n+let name = 1" && page.events[3].thread?.hunk == nil)

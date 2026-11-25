@@ -37,8 +37,7 @@ struct ChangedFileRow: View {
         Button(action: toggle) {
           HStack(spacing: 10) {
             DesignIcon(expanded ? "chevron-down" : "chevron-right", size: 18).foregroundStyle(BQ.fg2)
-            Text(verbatim: file.path).bqFont(14, 19, mono: true, relativeTo: .subheadline).foregroundStyle(viewed ? BQ.fg3 : BQ.fg)
-              .lineLimit(1).truncationMode(.head).frame(maxWidth: .infinity, alignment: .leading)
+            FilePath(path: file.path, viewed: viewed).frame(maxWidth: .infinity, alignment: .leading)
             (Text(verbatim: "+\(file.additions)").foregroundColor(BQ.ok) + Text(verbatim: " −\(file.deletions)").foregroundColor(BQ.bad))
               .bqFont(12.5, 17, mono: true, relativeTo: .caption)
           }
@@ -118,5 +117,43 @@ private struct FileDiffLine: View {
       .fixedSize(horizontal: false, vertical: true)
       .background(line.kind == .added ? BQ.okTint : line.kind == .removed ? BQ.badTint : .clear)
     }
+  }
+}
+
+/// A changed file's path that never loses its name: the folders, muted, shorten in the middle first; when the name alone
+/// doesn't fit, it wraps at its words and the folders hide.
+struct FilePath: View {
+  let path: String
+  var viewed = false
+
+  var body: some View {
+    let slash = path.lastIndex(of: "/").map { path.index(after: $0) } ?? path.startIndex
+    let folders = String(path[..<slash])
+    let name = String(path[slash...])
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: 0) {
+        if !folders.isEmpty {
+          // No ideal width, so this line is chosen whenever the whole name fits, however short the folders get.
+          Text(verbatim: folders).foregroundStyle(viewed ? BQ.fg3 : BQ.fg2).lineLimit(1).truncationMode(.middle).frame(minWidth: 0, idealWidth: 0)
+        }
+        Text(verbatim: name).foregroundStyle(viewed ? BQ.fg3 : BQ.fg).lineLimit(1).fixedSize()
+      }
+      Text(verbatim: Self.breakable(name)).foregroundStyle(viewed ? BQ.fg3 : BQ.fg).fixedSize(horizontal: false, vertical: true)
+    }
+    .bqFont(14, 19, mono: true, relativeTo: .subheadline)
+  }
+
+  /// A long Java-style name may break before each capital that follows a small letter or digit.
+  static func breakable(_ name: String) -> String {
+    var out = ""
+    var previous: Character?
+    for character in name {
+      if character.isUppercase, previous.map({ $0.isLowercase || $0.isNumber }) == true {
+        out.append("\u{200B}")
+      }
+      out.append(character)
+      previous = character
+    }
+    return out
   }
 }

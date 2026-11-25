@@ -94,6 +94,8 @@ struct IssueList: View {
               IssueRow(item: item, mac: feed.mac(item.macID)).rowSeparator(inset: 0)
             }
             .buttonStyle(.plain)
+            // The faces aren't read aloud, so the row says how many it draws.
+            .accessibilityIdentifier("issueRow.faces\(IssueRow.faces(item))")
           }
           if hosted, search.hasMore || search.loadingMore {
             Spinner(size: 18).foregroundStyle(BQ.fg2).frame(maxWidth: .infinity, minHeight: 64)
@@ -281,13 +283,26 @@ struct IssueRow: View {
   let item: WorkItemSummary
   let mac: MacBadge
 
+  /// The faces a hosted issue's row draws: its repository owner's, and its author's when it has one.
+  static func faces(_ item: WorkItemSummary) -> Int {
+    item.source == .github || item.source == .gitlab ? (item.author == nil ? 1 : 2) : 0
+  }
+
   var body: some View {
     let icon = item.sourceIcon
+    // As on pull request rows: the owner's face beside the repository, the author's beside their name.
+    let hosted = Self.faces(item) > 0
     HStack(alignment: .top, spacing: 12) {
       DesignIcon(icon.name, size: 20).foregroundStyle(icon.color).frame(width: 22).padding(.top, 1)
       VStack(alignment: .leading, spacing: 2) {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-          Text(verbatim: "\(item.repository) \(item.ref ?? String(localized: "Work item"))").lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+          HStack(spacing: 5) {
+            if hosted {
+              Avatar(repository: item.repository, size: 14).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
+            }
+            Text(verbatim: "\(item.repository) \(item.ref ?? String(localized: "Work item"))").lineLimit(1)
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
           if let updated = item.updatedAt {
             Text(Feed.shortAge(updated))
           }
@@ -296,7 +311,12 @@ struct IssueRow: View {
         Text(MarkdownView.title(item.title)).bqTitle().foregroundStyle(BQ.fg)
         FlowRow(spacing: 10, lineSpacing: 4) {
           if let author = item.author {
-            Text(author)
+            HStack(spacing: 6) {
+              if hosted {
+                Avatar(repository: item.repository, login: author, size: 18)
+              }
+              Text(author)
+            }
           }
           if let comments = item.comments, comments > 0 {
             HStack(spacing: 4) {
@@ -431,7 +451,10 @@ struct IssueScreen: View {
     if body.isEmpty, context.isEmpty {
       Text("No description.").bqFont(17, 24).foregroundStyle(BQ.fg)
     } else {
-      MarkdownView(text: body.isEmpty ? context : body, size: 16, repository: summary?.repository).foregroundStyle(BQ.fg).textSelection(.enabled)
+      // A pasted CI log can run thousands of points; past 320 it folds, as the PR page's description does.
+      ReadMore(folded: 320, below: true) {
+        MarkdownView(text: body.isEmpty ? context : body, size: 16, repository: summary?.repository).foregroundStyle(BQ.fg).textSelection(.enabled)
+      }
     }
     if !body.isEmpty, !context.isEmpty, context != body {
       Text("Local context and acceptance criteria").bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg).padding(.top, 4)
@@ -624,7 +647,9 @@ struct HostIssueScreen: View {
     if detail.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
       Text("No description.").bqFont(17, 24).foregroundStyle(BQ.fg)
     } else {
-      MarkdownView(text: detail.body, size: 16, repository: route.repository).foregroundStyle(BQ.fg).textSelection(.enabled)
+      ReadMore(folded: 320, below: true) {
+        MarkdownView(text: detail.body, size: 16, repository: route.repository).foregroundStyle(BQ.fg).textSelection(.enabled)
+      }
     }
     if !issue.labels.isEmpty {
       FlowRow(spacing: 6, lineSpacing: 6) {

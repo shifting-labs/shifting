@@ -273,6 +273,12 @@ final class PullRequestUITests: XCTestCase {
     app.launch()
     let commits = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Commits")).firstMatch
     XCTAssertTrue(commits.waitForExistence(timeout: 10))
+    // The branches wrap instead of sliding, so at 375 points the row can sit under the comment bar, which still counts as hittable.
+    let bar = app.buttons["Add a comment, or press and hold to talk"]
+    for _ in 0 ..< 4 where commits.frame.maxY > bar.frame.minY - 8 {
+      let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+      start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)), withVelocity: .slow, thenHoldForDuration: 0.3)
+    }
     commits.tap()
     XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Read tax rates through the cache")).firstMatch
       .waitForExistence(timeout: 5))
@@ -390,7 +396,8 @@ final class PullRequestUITests: XCTestCase {
     let field = app.textViews["Add a comment"].exists ? app.textViews["Add a comment"] : app.textFields["Add a comment"]
     XCTAssertTrue(field.waitForExistence(timeout: 5))
     field.typeText("Thanks @ri")
-    let riley = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "riley")).firstMatch
+    // The suggestion itself, not the branch chip whose name starts with riley/.
+    let riley = app.buttons.matching(NSPredicate(format: "label == %@", "riley")).firstMatch
     XCTAssertTrue(riley.waitForExistence(timeout: 5))
     riley.tap()
     XCTAssertEqual(field.value as? String, "Thanks @riley ")

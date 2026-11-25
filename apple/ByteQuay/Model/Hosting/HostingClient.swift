@@ -252,6 +252,8 @@ struct HostingEvent: Equatable, Sendable {
   var association: String?
   /// Written by an app's account, which GitHub marks "bot".
   var bot = false
+  /// The comment's own page, where the host gives one.
+  var url: String?
 }
 
 /// One emoji's reactions: `content` is GitHub's name, such as `THUMBS_UP`.
