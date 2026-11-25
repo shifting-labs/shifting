@@ -51,9 +51,10 @@ class TestMemoryPageReader
     private final ContextBuildService builds = mock(ContextBuildService.class);
     private final WorkspaceRepositoryService workspaces = mock(WorkspaceRepositoryService.class);
     private final MemoryHarvestService harvests = mock(MemoryHarvestService.class);
-    private final FindingOutcomes outcomes = mock(FindingOutcomes.class);
+    private final FindingOutcomes findings = mock(FindingOutcomes.class);
+    private final ChangeOutcomes changes = mock(ChangeOutcomes.class);
     private final MemoryPageReader reader = new MemoryPageReader(memories, builds, workspaces, git,
-            new RepositoryGuidelineReader(git, mock(AgentReviewStore.class), mock(AgentTurnStore.class)), harvests, outcomes);
+            new RepositoryGuidelineReader(git, mock(AgentReviewStore.class), mock(AgentTurnStore.class)), harvests, findings, changes);
 
     @BeforeEach
     void harvests()
@@ -109,12 +110,15 @@ class TestMemoryPageReader
     @Test
     void listsTheOutcomeNotesAndShowsNoneWhenTheyCannotBeRead()
     {
-        FindingOutcomes.Note note = new FindingOutcomes.Note("findings:low:CHANGE", FindingOutcomes.Kind.CHANGE, "low", 1, 7, true);
-        when(outcomes.notes("workspace")).thenReturn(ImmutableList.of(note));
-        assertThat(reader.page("workspace").outcomes()).containsExactly(note);
+        FindingOutcomes.Note note = new FindingOutcomes.Note("findings:low:CHANGE", OutcomeNotes.Kind.CHANGE, "low", 1, 7, true);
+        ChangeOutcomes.Note change = new ChangeOutcomes.Note("changes:catalog:KEEP", OutcomeNotes.Kind.KEEP, Optional.of("catalog"), 3, 3, OptionalLong.empty(),
+                OptionalLong.empty(), false);
+        when(findings.notes("workspace")).thenReturn(ImmutableList.of(note));
+        when(changes.notes("workspace")).thenReturn(ImmutableList.of(change));
+        assertThat(reader.page("workspace").outcomes()).isEqualTo(new MemoryPageReader.Outcomes(ImmutableList.of(note), ImmutableList.of(change)));
 
-        when(outcomes.notes("workspace")).thenThrow(new IllegalStateException("The review store is closed"));
-        assertThat(reader.page("workspace").outcomes()).isEmpty();
+        when(findings.notes("workspace")).thenThrow(new IllegalStateException("The review store is closed"));
+        assertThat(reader.page("workspace").outcomes()).isEqualTo(new MemoryPageReader.Outcomes(ImmutableList.of(), ImmutableList.of(change)));
     }
 
     private void write(String path, String content)

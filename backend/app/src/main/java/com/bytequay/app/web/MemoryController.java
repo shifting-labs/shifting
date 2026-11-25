@@ -14,12 +14,12 @@
 package com.bytequay.app.web;
 
 import com.bytequay.app.context.ContextBuildRequest;
-import com.bytequay.app.memory.FindingOutcomes;
 import com.bytequay.app.memory.MemoryHarvestService;
 import com.bytequay.app.memory.MemoryPageReader;
 import com.bytequay.app.memory.MemoryPageReader.MemoryPage;
 import com.bytequay.app.memory.MemoryService;
 import com.bytequay.app.memory.MemorySwitches;
+import com.bytequay.app.memory.OutcomeNotes;
 import com.bytequay.app.repository.github.GitHubHarvestClient.ClosedPull;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -46,9 +46,9 @@ public class MemoryController
     private final MemoryService memories;
     private final MemoryPageReader pages;
     private final MemoryHarvestService harvests;
-    private final FindingOutcomes outcomes;
+    private final OutcomeNotes outcomes;
 
-    public MemoryController(MemoryService memories, MemoryPageReader pages, MemoryHarvestService harvests, FindingOutcomes outcomes)
+    public MemoryController(MemoryService memories, MemoryPageReader pages, MemoryHarvestService harvests, OutcomeNotes outcomes)
     {
         this.memories = requireNonNull(memories, "memories is null");
         this.pages = requireNonNull(pages, "pages is null");

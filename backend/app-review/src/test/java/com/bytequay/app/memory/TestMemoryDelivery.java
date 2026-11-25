@@ -33,13 +33,19 @@ import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.agent.spi.ProviderTurnRef;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.service.InMemoryAppSettingsStore;
+import com.bytequay.app.workspace.WorkspaceRepositoryContext;
+import com.bytequay.app.workspace.WorkspaceRepositoryService;
 import com.bytequay.core.domain.DiffFile;
+import com.bytequay.core.domain.Gain;
+import com.bytequay.core.domain.GainRecord;
+import com.bytequay.core.domain.RepoRef;
 import com.bytequay.core.memory.Memory;
 import com.bytequay.core.memory.MemoryReport;
 import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.review.ReviewFinding;
 import com.bytequay.core.review.ReviewRun;
+import com.bytequay.core.store.GainStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
@@ -78,8 +84,11 @@ class TestMemoryDelivery
     private final MemoryService memories = new MemoryService(store, new InMemoryAppSettingsStore(), new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC));
     private final AgentReviewStore reviews = mock(AgentReviewStore.class);
     private final AgentTurnStore turns = mock(AgentTurnStore.class);
-    private final FindingOutcomes outcomes = new FindingOutcomes(reviews, new InMemoryAppSettingsStore(), new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC));
-    private final MemoryDelivery delivery = new MemoryDelivery(memories, store, reviews, git, turns, outcomes);
+    private final OutcomeNotes notes = new OutcomeNotes(new InMemoryAppSettingsStore(), new ObjectMapper());
+    private final GainStore gains = mock(GainStore.class);
+    private final WorkspaceRepositoryService workspaces = mock(WorkspaceRepositoryService.class);
+    private final MemoryDelivery delivery = new MemoryDelivery(memories, store, reviews, git, turns, new FindingOutcomes(reviews, notes, Clock.fixed(NOW, ZoneOffset.UTC)),
+            new ChangeOutcomes(gains, workspaces, notes, Clock.fixed(NOW, ZoneOffset.UTC)));
 
     @TempDir
     private Path root;
@@ -91,6 +100,8 @@ class TestMemoryDelivery
     {
         // A task's worktree directory is named after the task.
         repository = Files.createDirectories(root.resolve(taskId.toString()));
+        when(workspaces.requireLocalRepository("workspace")).thenReturn(new WorkspaceRepositoryContext("workspace", repository, 1, RepoRef.of("owner", "repository"),
+                OptionalLong.empty(), RepoRef.of("owner", "repository"), "origin", "origin", "main", ImmutableList.of()));
     }
 
     @Test
@@ -122,6 +133,32 @@ class TestMemoryDelivery
     }
 
     @Test
+    void aDevelopmentTaskGetsTheOutcomeNotesOfTheAreasItChanges()
+            throws IOException
+    {
+        // Three storage changes merged after the first review round; three docs changes each had a failed check fixed first.
+        when(gains.all()).thenReturn(ImmutableList.of(merged("plugin/storage", 1, 0), merged("plugin/storage", 2, 0), merged("plugin/storage", 3, 0),
+                merged("docs", 4, 1), merged("docs", 5, 1), merged("docs", 6, 1)));
+        AgentTask task = task(initialCommit());
+
+        // Before it changes a file, the repository's note: two of the latest five needed a fix.
+        Reference first = delivery.reference(task, turn(true));
+        assertThat(first.memories()).extracting(TurnMemory::id).containsExactly("outcome-repository");
+        assertThat(first.text()).startsWith("From outcomes: how the user's merged changes went in this repository")
+                .contains("----- BEGIN OUTCOMES -----\nChange · this repository: 2 of the last 5 changes needed 2 or more extra review rounds or a failed check fixed");
+
+        write("plugin/storage/src/TableWriter.java", "class TableWriter {}\n");
+        assertThat(delivery.reference(task, turn(true)).memories()).containsExactly(new TurnMemory("outcome-plugin/storage",
+                "Keep doing · plugin/storage: 3 of the last 3 changes merged after the first review round, with no failed check to fix."));
+    }
+
+    private static GainRecord merged(String area, int daysAgo, int repairs)
+    {
+        return new GainRecord("owner/repository:" + area, new Gain(Gain.Kind.SHIPPED, NOW.minus(Duration.ofDays(daysAgo)), "owner/repository#" + (4000 + daysAgo),
+                "A change", Optional.of("owner/repository"), 3, Optional.of(new Gain.Facts(100, 1, 0, repairs)), Optional.empty()));
+    }
+
+    @Test
     void aReviewGetsTheOutcomeNotesTheUserDidNotHideAfterItsMemory()
     {
         AgentTask review = created(taskId, Optional.of("workspace"), false, "Review", new AgentLaneId("codex"), new RepositoryIdentity("owner", "repository"),
@@ -143,9 +180,9 @@ class TestMemoryDelivery
         assertThat(both.memories()).extracting(TurnMemory::id).containsExactly("m1", "outcome-medium");
         assertThat(both.text()).contains("----- END REPOSITORY MEMORY -----\n\nFrom outcomes: ");
 
-        outcomes.hide("workspace", "findings:medium:KEEP", true);
+        notes.hide("workspace", "findings:medium:KEEP", true);
         assertThat(delivery.reference(review, turn(true)).memories()).extracting(TurnMemory::id).containsExactly("m1");
-        outcomes.hide("workspace", "findings:medium:KEEP", false);
+        notes.hide("workspace", "findings:medium:KEEP", false);
         // A replay reviews code from before what the user did with these findings.
         replay(true, NOW.plusSeconds(1));
         assertThat(delivery.reference(review, turn(true)).memories()).extracting(TurnMemory::id).containsExactly("m1");

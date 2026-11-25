@@ -31,7 +31,7 @@ import { workItemRoute } from '../workitems/contracts';
 import { workspaceReviewTaskRoute } from '../workspaces/model';
 import { MemoryDrawer } from './MemoryDrawer';
 import { ReplayDrawer, ReplaysSection } from './ReplaysSection';
-import type { MemoryDto, MemoryKind, MemoryPageDto, MemoryPullDto, OutcomeNoteDto } from './contracts';
+import type { MemoryDto, MemoryKind, MemoryPageDto, MemoryPullDto } from './contracts';
 import {
   age,flagged,fromTask,
   kilobytes,
@@ -212,7 +212,10 @@ export default function MemoryPage({ workspace }: { workspace: WorkspaceDto }) {
   });
   const saveSwitches = (next: { reviews: boolean; development: boolean }) =>
     change(() => window.bridge.saveMemorySwitches(workspaceId, next), () => say(next.reviews || next.development ? 'Memory switches saved' : 'Agents get no memory now'));
-  const counts: Partial<Record<MemoryTab, number>> = { memories: memories.length, outcomes: page.outcomes.length, needs: needs.length, specs: checks.length,
+  const outcomeCount = page.outcomes.reviews.length + page.outcomes.development.length;
+  const hideNote = (key: string, hidden: boolean, who: string) => change(() => window.bridge.hideMemoryOutcome(workspaceId, key, hidden),
+    () => say(hidden ? `${who} no longer get this note` : `${who} get this note again`));
+  const counts: Partial<Record<MemoryTab, number>> = { memories: memories.length, outcomes: outcomeCount, needs: needs.length, specs: checks.length,
     replays: replays.length, guidelines: page.guidelines.length };
   return <div className="rcp" onKeyDown={onKeyDown}>
     <div className="rcp-content" inert={drawer !== null}>
@@ -354,15 +357,32 @@ export default function MemoryPage({ workspace }: { workspace: WorkspaceDto }) {
           </section>}
 
           {tab === 'outcomes' && <section className="mem-section" aria-label="Outcomes">
-            <h2 className="mem-section__title">From outcomes · {page.outcomes.length}</h2>
-            <div className="mem-muted">Reviews get these lines with their memory: how you handled one severity of agent review findings here over the last
-              90 days.</div>
-            {page.outcomes.length === 0
-              ? <div className="rcp-empty">No notes yet. Once five findings of one severity are posted, fixed or left unused, and most went one way, reviews
-                get a line about it.</div>
-              : <div className="mem-box">{page.outcomes.map(note => <OutcomeRow key={note.key} note={note} busy={busy}
-                onHide={hidden => change(() => window.bridge.hideMemoryOutcome(workspaceId, note.key, hidden),
-                  () => say(hidden ? 'Reviews no longer get this note' : 'Reviews get this note again'))} />)}</div>}
+            <h2 className="mem-section__title">From outcomes · {outcomeCount}</h2>
+            <div className="mem-muted">Agents get these lines with their memory, from the last 90 days: reviews learn which findings you use, development
+              tasks how your merged changes went.</div>
+            {outcomeCount === 0
+              ? <div className="rcp-empty">No notes yet. A note appears once enough of your work here went one way: five settled findings of one severity, or
+                three merged changes in an area.</div>
+              : <>
+                {page.outcomes.reviews.length > 0 && <div className="mem-group">
+                  <div className="mem-group__label">Reviews · {page.outcomes.reviews.length}</div>
+                  <div className="mem-box">{page.outcomes.reviews.map(note => <OutcomeRow key={note.key} keep={note.kind === 'KEEP'} hidden={note.hidden}
+                    who="Reviews" title={`${note.severity} findings`} count={`${note.used}/${note.decided} used`} busy={busy}
+                    tip={`You posted or had fixed ${note.used} of the ${note.decided} ${note.severity} findings you settled; the rest you resolved without `
+                      + 'either, or left open when the pull request closed.'}
+                    onHide={hidden => hideNote(note.key, hidden, 'Reviews')} />)}</div>
+                </div>}
+                {page.outcomes.development.length > 0 && <div className="mem-group">
+                  <div className="mem-group__label">Development tasks · {page.outcomes.development.length}</div>
+                  <div className="mem-box">{page.outcomes.development.map(note => <OutcomeRow key={note.key} keep={note.kind === 'KEEP'} hidden={note.hidden}
+                    who="Development tasks" title={note.area ?? 'This repository'} busy={busy}
+                    count={note.kind === 'KEEP' ? `${note.count}/${note.of} clean` : `${note.count}/${note.of} needed more`}
+                    tip={note.kind === 'KEEP' ? `${note.count} of your last ${note.of} changes here merged after the first review round, with no failed check to fix.`
+                      : `${note.count} of your last ${note.of} changes here needed 2 or more extra review rounds or a failed check fixed`
+                        + (note.roughLines === null ? '.' : `; they had a median of ${note.roughLines} changed lines, the others ${note.otherLines ?? 0}.`)}
+                    onHide={hidden => hideNote(note.key, hidden, 'Development tasks')} />)}</div>
+                </div>}
+              </>}
           </section>}
 
           {tab === 'specs' && <section className="mem-section" aria-label="Spec checks">
@@ -456,22 +476,21 @@ export default function MemoryPage({ workspace }: { workspace: WorkspaceDto }) {
   </div>;
 }
 
-/** An icon and a count; the sentence is on hover, and a zero shows nothing. */
-/** One outcome note: what reviews are told, its count with the sentence on hover, and That's wrong to stop it, or Show again. */
-function OutcomeRow({ note, busy, onHide }: { note: OutcomeNoteDto; busy: boolean; onHide: (hidden: boolean) => void }) {
-  const keep = note.kind === 'KEEP';
-  return <div className={`mem-outcome${note.hidden ? ' is-hidden' : ''}`}>
+/** One outcome note: what agents are told, its count with the sentence on hover, and That's wrong to stop it, or Show again. */
+function OutcomeRow({ keep, title, count, tip, hidden, who, busy, onHide }: {
+  keep: boolean; title: string; count: string; tip: string; hidden: boolean; who: string; busy: boolean; onHide: (hidden: boolean) => void;
+}) {
+  return <div className={`mem-outcome${hidden ? ' is-hidden' : ''}`}>
     <span className={`mem-outcome__icon${keep ? '' : ' is-change'}`}>{keep ? <ThumbsUp size={15} aria-hidden="true" /> : <ThumbsDown size={15} aria-hidden="true" />}</span>
     <span className="mem-outcome__main">
-      <span className="mem-outcome__title">{keep ? 'Keep doing' : 'Change'} · {note.severity} findings</span>
-      <span className="mem-muted" title={`You posted or had fixed ${note.used} of the ${note.decided} ${note.severity} findings you settled in the last 90 days; `
-        + 'the rest you resolved without either, or left open when the pull request closed.'}>
-        {note.used}/{note.decided} used{note.hidden ? ' · Reviews no longer get it' : ''}</span>
+      <span className="mem-outcome__title">{keep ? 'Keep doing' : 'Change'} · {title}</span>
+      <span className="mem-muted" title={tip}>{count}{hidden ? ` · ${who} no longer get it` : ''}</span>
     </span>
-    <button type="button" className="rcp-link" disabled={busy} onClick={() => onHide(!note.hidden)}>{note.hidden ? 'Show again' : 'That’s wrong'}</button>
+    <button type="button" className="rcp-link" disabled={busy} onClick={() => onHide(!hidden)}>{hidden ? 'Show again' : 'That’s wrong'}</button>
   </div>;
 }
 
+/** An icon and a count; the sentence is on hover, and a zero shows nothing. */
 function Chip({ icon, count, title, warn = false }: { icon: ReactNode; count: number; title: string; warn?: boolean }) {
   if (count === 0) return null;
   return <span className={`mem-chip${warn ? ' mem-warn' : ''}`} title={`${count} ${title}`}>{icon}{count}</span>;

@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { count, flag, object, oneOf, optionalText, text } from '../pulls/wireParse';
+import { count, flag, object, oneOf, optionalCount, optionalText, text } from '../pulls/wireParse';
 import { parseContextBuildView, type ContextBuildViewDto } from '../repository-context/contracts';
 
 export type MemoryKind = 'RULE' | 'RECIPE' | 'SPEC';
@@ -33,8 +33,16 @@ export type HarvestLastRunDto = {
 export type MemoryHarvestDto = { cursor: { number: number; closedAt: string } | null; last: HarvestLastRunDto | null };
 /** What reviews are told about one severity of findings: how many of those the user decided they used, and whether the user hid it as wrong. */
 export type OutcomeNoteDto = { key: string; kind: 'KEEP' | 'CHANGE'; severity: string; used: number; decided: number; hidden: boolean };
+/**
+ * What development tasks are told about how the user's merged changes went in an area, or the repository when the area is null: for keep
+ * doing, the changes that merged clean of all counted; for change, the latest that needed more of the latest five, with median sizes.
+ */
+export type ChangeNoteDto = {
+  key: string; kind: 'KEEP' | 'CHANGE'; area: string | null; count: number; of: number; roughLines: number | null; otherLines: number | null; hidden: boolean;
+};
+export type MemoryOutcomesDto = { reviews: OutcomeNoteDto[]; development: ChangeNoteDto[] };
 export type MemoryPageDto = {
-  memories: MemoryDto[]; switches: MemorySwitchesDto; guidelines: GuidelineFileDto[]; head: string | null; harvest: MemoryHarvestDto; outcomes: OutcomeNoteDto[];
+  memories: MemoryDto[]; switches: MemorySwitchesDto; guidelines: GuidelineFileDto[]; head: string | null; harvest: MemoryHarvestDto; outcomes: MemoryOutcomesDto;
 };
 /** Learn from my PRs, or Learn from this PR with the pull request and its repository. */
 export type StartMemoryHarvestRequest = { requestKey: string; expectedBuildSequence: number; pull: number | null; repo: string | null };
@@ -109,8 +117,20 @@ export function parseMemoryPage(value: unknown): MemoryPageDto {
     }),
     head: optionalText(item.head),
     harvest: harvest(item.harvest),
-    outcomes: list(item.outcomes, 'outcome notes', parseOutcomeNote),
+    outcomes: outcomes(item.outcomes),
   };
+}
+
+function outcomes(value: unknown): MemoryOutcomesDto {
+  const item = object(value, 'outcome notes');
+  return { reviews: list(item.reviews, 'review outcome notes', parseOutcomeNote), development: list(item.development, 'development outcome notes', parseChangeNote) };
+}
+
+export function parseChangeNote(value: unknown): ChangeNoteDto {
+  const item = object(value, 'change note');
+  return { key: text(item.key, 'change note key'), kind: oneOf(item.kind, ['KEEP', 'CHANGE'], 'change note kind'), area: optionalText(item.area, 'change note area'),
+    count: count(item.count, 'change note count'), of: count(item.of, 'change note total'), roughLines: optionalCount(item.roughLines, 'change note size'),
+    otherLines: optionalCount(item.otherLines, 'change note size'), hidden: flag(item.hidden, 'change note hidden') };
 }
 
 export function parseOutcomeNote(value: unknown): OutcomeNoteDto {

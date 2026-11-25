@@ -31,13 +31,14 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Function;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
 /**
  * What the Memory page shows: the memories with the scope paths gone from the monitored branch head, the switches, the guideline files
- * every turn reads, and the outcome notes reviews get. Local reads only; a read that fails leaves its part empty.
+ * every turn reads, and the outcome notes reviews and development tasks get. Local reads only; a read that fails leaves its part empty.
  */
 @Component
 public class MemoryPageReader
@@ -52,10 +53,11 @@ public class MemoryPageReader
     private final GitCommandRunner git;
     private final RepositoryGuidelineReader guidelines;
     private final MemoryHarvestService harvests;
-    private final FindingOutcomes outcomes;
+    private final FindingOutcomes findings;
+    private final ChangeOutcomes changes;
 
     public MemoryPageReader(MemoryService memories, ContextBuildService builds, WorkspaceRepositoryService workspaces, GitCommandRunner git,
-            RepositoryGuidelineReader guidelines, MemoryHarvestService harvests, FindingOutcomes outcomes)
+            RepositoryGuidelineReader guidelines, MemoryHarvestService harvests, FindingOutcomes findings, ChangeOutcomes changes)
     {
         this.memories = requireNonNull(memories, "memories is null");
         this.builds = requireNonNull(builds, "builds is null");
@@ -63,7 +65,8 @@ public class MemoryPageReader
         this.git = requireNonNull(git, "git is null");
         this.guidelines = requireNonNull(guidelines, "guidelines is null");
         this.harvests = requireNonNull(harvests, "harvests is null");
-        this.outcomes = requireNonNull(outcomes, "outcomes is null");
+        this.findings = requireNonNull(findings, "findings is null");
+        this.changes = requireNonNull(changes, "changes is null");
     }
 
     public MemoryPage page(String workspaceId)
@@ -88,16 +91,17 @@ public class MemoryPageReader
         Set<String> gone = missing;
         MemoryHarvestService.HarvestState harvest = harvests.state(workspaceId);
         return new MemoryPage(list.stream().map(memory -> new Entry(memory, memory.scope().stream().filter(gone::contains).collect(toImmutableList())))
-                .collect(toImmutableList()), memories.switches(workspaceId), files, head, new HarvestView(harvest.cursor(), harvest.last()), notes(workspaceId));
+                .collect(toImmutableList()), memories.switches(workspaceId), files, head, new HarvestView(harvest.cursor(), harvest.last()),
+                new Outcomes(notes(workspaceId, findings::notes), notes(workspaceId, changes::notes)));
     }
 
-    private List<FindingOutcomes.Note> notes(String workspaceId)
+    private <T> List<T> notes(String workspaceId, Function<String, List<T>> read)
     {
         try {
-            return outcomes.notes(workspaceId);
+            return read.apply(workspaceId);
         }
         catch (RuntimeException failure) {
-            log.warn("The Memory page of workspace {} shows no outcome notes", workspaceId, failure);
+            log.warn("The Memory page of workspace {} leaves out some outcome notes", workspaceId, failure);
             return ImmutableList.of();
         }
     }
@@ -124,9 +128,9 @@ public class MemoryPageReader
                 .collect(ImmutableSet.toImmutableSet());
     }
 
-    /** The page's memories in their stored order, newest first, and the outcome notes, most severe first. */
+    /** The page's memories in their stored order, newest first, and the outcome notes reviews and development tasks get. */
     public record MemoryPage(List<Entry> memories, MemorySwitches switches, List<GuidelineView> guidelines, Optional<String> head, HarvestView harvest,
-            List<FindingOutcomes.Note> outcomes)
+            Outcomes outcomes)
     {
         public MemoryPage
         {
@@ -135,7 +139,17 @@ public class MemoryPageReader
             guidelines = ImmutableList.copyOf(guidelines);
             requireNonNull(head, "head is null");
             requireNonNull(harvest, "harvest is null");
-            outcomes = ImmutableList.copyOf(outcomes);
+            requireNonNull(outcomes, "outcomes is null");
+        }
+    }
+
+    /** The notes reviews get, most severe first, and those development tasks get, the repository's first. */
+    public record Outcomes(List<FindingOutcomes.Note> reviews, List<ChangeOutcomes.Note> development)
+    {
+        public Outcomes
+        {
+            reviews = ImmutableList.copyOf(reviews);
+            development = ImmutableList.copyOf(development);
         }
     }
 

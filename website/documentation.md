@@ -1135,11 +1135,18 @@ The agent reads the repository but never changes it.
 2. Check **Rules**, **Recipes**, and **Specs**, and edit or delete entries.
 3. Choose whether **Reviews**, **Development tasks**, or both use memory.
 
-**Memory → Outcomes** shows what reviews learn from the findings you used. A
-severity whose findings you mostly posted or had fixed says **Keep doing**; one
-you mostly left says **Change**. A note appears once five findings of that
-severity in the last 90 days are settled. Choose **That's wrong** to stop
-reviews getting a note, or **Show again**.
+**Memory → Outcomes** shows what agents learn from how your work went over the
+last 90 days:
+
+- **Reviews** learn which findings you use. A severity you mostly post or have
+  fixed says **Keep doing**; one you mostly leave says **Change**. It takes five
+  settled findings of that severity.
+- **Development tasks** learn how your merged changes went in the areas they
+  change. Changes that mostly merged after the first review round, with no
+  failed check, say **Keep doing**; two of the latest five that needed more
+  rounds or a check fix say **Change**. It takes three merged changes.
+
+Choose **That's wrong** to stop agents getting a note, or **Show again**.
 
 **Memory → Check against spec** has an agent compare code with a spec and
 reproduce failures.

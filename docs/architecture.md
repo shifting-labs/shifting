@@ -866,9 +866,17 @@ days, a finding is used when it was posted or fixed by a task, and left when the
 user resolved it without either or it stayed open on current code when its
 review closed; withdrawn, still pending and replayed findings do not count.
 Five settled findings that lean three to one or more make a Keep doing or
-Change note. A review's memory block carries the notes after its memories, so
-the turn's receipt lists them; replays get none. The Memory page's Outcomes tab
-shows them, and That's wrong stores the only state: the notes the user hid.
+Change note. Development tasks learn the same way from the gain log: for the
+repository and for each area, over the user's merged changes of the last 90
+days, two of the latest five that needed two or more extra review rounds or a
+fixed check make a Change note, and otherwise two in three that merged after
+the first round with nothing to fix make a Keep doing note; three changes are
+needed. A task that has changed no file yet gets the repository's note, and
+then the notes of the areas its changed paths fall in. A memory block carries
+the notes after its memories, so the turn's receipt lists them; replays get
+none, and a note that cannot be read costs no memory. The Memory page's
+Outcomes tab shows both kinds, and That's wrong stores the only state: the
+notes the user hid.
 
 A story tells a finished body of work: a change of story size once it merges,
 an Epic once the user concludes it, or finished items the user picks. Its facts

@@ -13,8 +13,8 @@
  */
 package com.bytequay.app.memory;
 
-import com.bytequay.app.memory.FindingOutcomes.Kind;
 import com.bytequay.app.memory.FindingOutcomes.Note;
+import com.bytequay.app.memory.OutcomeNotes.Kind;
 import com.bytequay.app.service.InMemoryAppSettingsStore;
 import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
@@ -47,7 +47,8 @@ class TestFindingOutcomes
     private static final Instant RECENT = NOW.minus(Duration.ofDays(3));
 
     private final AgentReviewStore reviews = mock(AgentReviewStore.class);
-    private final FindingOutcomes outcomes = new FindingOutcomes(reviews, new InMemoryAppSettingsStore(), new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC));
+    private final OutcomeNotes notes = new OutcomeNotes(new InMemoryAppSettingsStore(), new ObjectMapper());
+    private final FindingOutcomes outcomes = new FindingOutcomes(reviews, notes, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     void countsEachSeverityTheUserUsedOutOfThoseTheyDecided()
@@ -93,14 +94,15 @@ class TestFindingOutcomes
         when(reviews.listReviews("workspace")).thenReturn(ImmutableList.of(review("open", AgentReview.State.OPEN, false, RECENT)));
         when(reviews.listFindings("open")).thenReturn(findings(times(5, () -> finding(null, ReviewFinding.State.RESOLVED, Optional.of(ReviewFinding.POSTED), Optional.empty()))));
 
-        outcomes.hide("workspace", "findings:unrated:KEEP", true);
+        notes.hide("workspace", "findings:unrated:KEEP", true);
         assertThat(outcomes.notes("workspace")).containsExactly(new Note("findings:unrated:KEEP", Kind.KEEP, "unrated", 5, 5, true));
         assertThat(outcomes.visible("workspace")).isEmpty();
         assertThat(outcomes.visible("other")).isEmpty();
 
-        outcomes.hide("workspace", "findings:unrated:KEEP", false);
+        notes.hide("workspace", "findings:unrated:KEEP", false);
         assertThat(outcomes.visible("workspace")).extracting(Note::key).containsExactly("findings:unrated:KEEP");
-        assertThatThrownBy(() -> outcomes.hide("workspace", "findings:unrated:MAYBE", true)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> notes.hide("workspace", " ", true)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> notes.hide("workspace", "x".repeat(513), true)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @SafeVarargs
