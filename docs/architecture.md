@@ -807,9 +807,12 @@ to a restart reads as failed. Nothing is sent; the user copies the report.
 The focus profile is computed on read from the ledger's last 14 days: each
 area's share, trend and counts by action. Once a day one model call names the
 areas, writes a summary of at most 20 words, and may propose two areas to
-explore among those where others have open changes. Code keeps only names and
-proposals for known areas within their word limits, and everything works
-without that call.
+explore among those where others have open changes. Its facts also say what
+followed each area offered to explore in the last 30 days: the user came back
+with work of their own there within 14 days, did nothing in that time, or asked
+for less of that pick; one still within its 14 days is not judged yet. Code
+keeps only names and proposals for known areas within their word limits, and
+everything works without that call.
 
 An event reader reads what is new on the user's pull requests, on pull requests
 that mention them or ask for their review, and in review threads they wrote in:

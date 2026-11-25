@@ -18,23 +18,33 @@ import com.bytequay.app.service.ai.TextOnlyHelper;
 import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.settings.ModelSettingsService;
 import com.bytequay.core.domain.Activity;
+import com.bytequay.core.domain.AgendaDay;
+import com.bytequay.core.domain.AgendaItem;
+import com.bytequay.core.domain.AgendaTarget;
 import com.bytequay.core.domain.AreaNaming;
+import com.bytequay.core.store.ActivityStore;
+import com.bytequay.core.store.AgendaStore;
 import com.bytequay.core.store.AreaNamingStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class TestAreaNamer
 {
@@ -50,16 +60,78 @@ class TestAreaNamer
             new AreaNamer.OtherArea("owner/repo:plugin/metastore", 3, ImmutableList.of("Fix the cache key for views", "Bound the metastore client cache")),
             new AreaNamer.OtherArea("owner/repo:docs/guides", 1, ImmutableList.of("Explain the storage plugin settings")));
 
-    private final AreaNamer namer = new AreaNamer(mock(AreaProfiles.class), mock(AreaNamingStore.class), mock(PullRequestStore.class), mock(CredentialService.class),
+    private final AreaProfiles profiles = mock(AreaProfiles.class);
+    private final AgendaStore agendas = mock(AgendaStore.class);
+    private final ActivityStore activities = mock(ActivityStore.class);
+    private final AreaNamer namer = new AreaNamer(profiles, mock(AreaNamingStore.class), agendas, activities, mock(PullRequestStore.class), mock(CredentialService.class),
             mock(ModelSettingsService.class), mock(LaneAgents.class), mock(TextOnlyHelper.class), new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     void givesTheModelOnlyCountedFacts()
     {
-        assertThat(AreaNamer.facts(PROFILE, ImmutableList.of())).isEqualTo("""
+        assertThat(AreaNamer.facts(PROFILE, ImmutableList.of(), ImmutableList.of())).isEqualTo("""
                 Areas, the largest share of recent work first:
                 - owner/repo:plugin/storage | 60% | rising | shipped 1, approved 3 | "Evict stale snapshots"; "Cache views by their keys"
                 - owner/repo | 40% | new | prompted 2 | "Add a cache\"""");
+    }
+
+    @Test
+    void tellsTheModelWhatFollowedTheAreasOfferedToExplore()
+    {
+        assertThat(AreaNamer.facts(PROFILE, OTHERS.subList(0, 1), ImmutableList.of(new AreaNamer.Explored("owner/repo:plugin/metastore", AreaNamer.Followed.CAME_BACK, 2),
+                new AreaNamer.Explored("owner/repo:docs/guides", AreaNamer.Followed.NOTHING, 0), new AreaNamer.Explored("owner/repo:connectors", AreaNamer.Followed.LESS, 0))))
+                .endsWith("""
+                        Other areas where others have open changes, the most first:
+                        - owner/repo:plugin/metastore | 3 open | "Fix the cache key for views"; "Bound the metastore client cache"
+
+                        Areas offered to explore in the last 30 days, and what the user did there in the next 14 days:
+                        - owner/repo:plugin/metastore | came back | 2 actions
+                        - owner/repo:docs/guides | nothing
+                        - owner/repo:connectors | asked for less""");
+    }
+
+    @Test
+    void judgesEachAreaOfferedToExploreByTheUsersOwnWorkThereInTheNextTwoWeeks()
+    {
+        Instant metastore = NOW.minus(Duration.ofDays(20));
+        when(agendas.recent(31)).thenReturn(ImmutableList.of(
+                // Newest first: one still within its two weeks, one the user asked less of, one left alone, one taken up, one older than 30 days.
+                day(NOW.minus(Duration.ofDays(3)), explore(4031, "owner/repo:plugin/planner"), ImmutableMap.of()),
+                day(NOW.minus(Duration.ofDays(10)), explore(4030, "owner/repo:connectors"), ImmutableMap.of("pr:owner/repo#4030", AgendaDay.Mark.LESS)),
+                day(NOW.minus(Duration.ofDays(18)), explore(4029, "owner/repo:docs/guides"), ImmutableMap.of()),
+                day(metastore, explore(4021, "owner/repo:plugin/metastore"), ImmutableMap.of()),
+                day(NOW.minus(Duration.ofDays(40)), explore(4019, "owner/repo:plugin/old"), ImmutableMap.of())));
+        Activity reviewed = activity(metastore.plus(Duration.ofDays(2)), Activity.Verb.REVIEWED, "owner/repo#4021");
+        Activity commented = activity(metastore.plus(Duration.ofDays(5)), Activity.Verb.COMMENTED, "owner/repo#4022");
+        // Reading is no work there, and work after the two weeks is late.
+        Activity read = activity(metastore.plus(Duration.ofDays(1)), Activity.Verb.READ, "owner/repo#4023");
+        Activity late = activity(metastore.plus(Duration.ofDays(16)), Activity.Verb.COMMENTED, "owner/repo#4024");
+        when(activities.since(NOW.minus(Duration.ofDays(30)))).thenReturn(ImmutableList.of(reviewed, commented, read, late));
+        when(profiles.mainAreas(any())).thenReturn(Map.of("owner/repo#4021", "owner/repo:plugin/metastore", "owner/repo#4022", "owner/repo:plugin/metastore",
+                "owner/repo#4023", "owner/repo:plugin/metastore", "owner/repo#4024", "owner/repo:plugin/metastore"));
+
+        assertThat(namer.explored(NOW)).containsExactly(new AreaNamer.Explored("owner/repo:connectors", AreaNamer.Followed.LESS, 0),
+                new AreaNamer.Explored("owner/repo:docs/guides", AreaNamer.Followed.NOTHING, 0),
+                new AreaNamer.Explored("owner/repo:plugin/metastore", AreaNamer.Followed.CAME_BACK, 2));
+    }
+
+    private static AgendaDay day(Instant generated, AgendaItem item, Map<String, AgendaDay.Mark> marks)
+    {
+        LocalDate day = LocalDate.ofInstant(generated, ZoneOffset.UTC);
+        return new AgendaDay(day, generated, generated.minus(Duration.ofDays(1)), generated, ImmutableSet.of(), ImmutableList.of(item), marks, Optional.empty(),
+                Optional.empty(), Optional.empty());
+    }
+
+    private static AgendaItem explore(int number, String area)
+    {
+        return new AgendaItem("pr:owner/repo#" + number, AgendaItem.Reason.EXPLORE, AgendaItem.Action.REVIEW, "Explore " + area, "Near your storage work",
+                Optional.empty(), Optional.of("ws1"), AgendaTarget.pull(1, "owner/repo", number, Optional.of("ws1")), Optional.empty(), Optional.of(area),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+    }
+
+    private static Activity activity(Instant at, Activity.Verb verb, String subject)
+    {
+        return new Activity(verb + ":" + subject, at, verb, Optional.of("owner/repo"), subject, "A change");
     }
 
     @Test

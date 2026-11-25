@@ -216,7 +216,9 @@ list uses no model. It never writes to GitHub or starts work on its own.
   requests, and open issues nobody has taken, in the areas you work in most.
 - At most one **Explore** pick a day: a small change near your work, by someone
   whose changes you often review, in an area you left, or in an area the day's
-  summary suggests. Two ignored ones rest that area for 14 days.
+  summary suggests. Two ignored ones rest that area for 14 days. The summary
+  leans toward areas like the ones you came back to after exploring, and away
+  from ones you left or asked less of.
 - Up to five picks, fewer on a busy calendar day, and only asks on a day off.
 - A pick's title, its number and its button open the item; **Start** starts
   suggested work with your saved automation, and **Rerun checks** reruns failed

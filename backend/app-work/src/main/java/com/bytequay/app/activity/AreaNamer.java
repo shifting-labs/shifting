@@ -21,7 +21,12 @@ import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.settings.AgentModelSetting;
 import com.bytequay.app.service.settings.AgentModelType;
 import com.bytequay.app.service.settings.ModelSettingsService;
+import com.bytequay.core.domain.Activity;
+import com.bytequay.core.domain.AgendaDay;
+import com.bytequay.core.domain.AgendaItem;
 import com.bytequay.core.domain.AreaNaming;
+import com.bytequay.core.store.ActivityStore;
+import com.bytequay.core.store.AgendaStore;
 import com.bytequay.core.store.AreaNamingStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -30,6 +35,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.base.CharMatcher;
 import com.google.common.base.Splitter;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -59,8 +65,9 @@ import static java.util.stream.Collectors.joining;
 
 /**
  * Once a day, asks the development model for plain names of the user's areas, a summary of at most 20 words, and at most two areas to
- * explore among those where others have open changes. Code keeps only what passes its checks; the areas and every count still come
- * from the ledger, so a failed or skipped naming leaves folder names, no summary and no proposals.
+ * explore among those where others have open changes, told which areas offered to explore lately the user came back to and which they
+ * left. Code keeps only what passes its checks; the areas and every count still come from the ledger, so a failed or skipped naming
+ * leaves folder names, no summary and no proposals.
  */
 @Component
 public class AreaNamer
@@ -79,6 +86,10 @@ public class AreaNamer
     private static final int OTHER_TITLES = 2;
     private static final Duration RETRY = Duration.ofHours(1);
     private static final Duration MAXIMUM_RUNTIME = Duration.ofMinutes(2);
+    private static final Duration EXPLORED = Duration.ofDays(30);
+    private static final Duration CAME_BACK = Duration.ofDays(14);
+    // Looking, being asked and opening a pick are no work of the user's in an area.
+    private static final Set<Activity.Verb> WEAK = ImmutableSet.of(Activity.Verb.READ, Activity.Verb.ASKED, Activity.Verb.PICK_OPENED);
     private static final String INSTRUCTIONS = """
             You name a developer's areas of recent work, sum up their focus and suggest where to explore, from facts ByteQuay counted. Reply \
             with one JSON object and nothing else: {"summary": "...", "names": [{"area": "<area key>", "name": "..."}], \
@@ -86,11 +97,14 @@ public class AreaNamer
             - summary: at most 20 words on what the user has been working on, plain and factual, with no praise and no advice.
             - names: for each of the user's area keys, a plain name of at most 4 words, such as "Storage plugins" for owner/repo:plugin/storage.
             - explore: at most 2 of the other areas, only ones whose open changes are close to the user's own work, each with why: at most 12 \
-            words naming the link, such as "Caching, like your storage work". Leave it empty when none is close.
+            words naming the link, such as "Caching, like your storage work". Leave it empty when none is close. Prefer areas close to ones the \
+            user came back to after exploring, and propose none like those where they did nothing or asked for less.
             Use only the area keys given, and no number that is not in the facts.""";
 
     private final AreaProfiles profiles;
     private final AreaNamingStore namings;
+    private final AgendaStore agendas;
+    private final ActivityStore activities;
     private final PullRequestStore pullRequests;
     private final CredentialService credentials;
     private final ModelSettingsService models;
@@ -100,11 +114,13 @@ public class AreaNamer
     private final Clock clock;
     private volatile Instant tried = Instant.MIN;
 
-    public AreaNamer(AreaProfiles profiles, AreaNamingStore namings, PullRequestStore pullRequests, CredentialService credentials, ModelSettingsService models,
-            LaneAgents agents, TextOnlyHelper textOnly, ObjectMapper mapper, Clock clock)
+    public AreaNamer(AreaProfiles profiles, AreaNamingStore namings, AgendaStore agendas, ActivityStore activities, PullRequestStore pullRequests,
+            CredentialService credentials, ModelSettingsService models, LaneAgents agents, TextOnlyHelper textOnly, ObjectMapper mapper, Clock clock)
     {
         this.profiles = requireNonNull(profiles, "profiles is null");
         this.namings = requireNonNull(namings, "namings is null");
+        this.agendas = requireNonNull(agendas, "agendas is null");
+        this.activities = requireNonNull(activities, "activities is null");
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
         this.credentials = requireNonNull(credentials, "credentials is null");
         this.models = requireNonNull(models, "models is null");
@@ -125,6 +141,18 @@ public class AreaNamer
 
     /** An area outside the user's own where others have open changes: how many, and the newest titles. */
     record OtherArea(String key, int open, List<String> titles) {}
+
+    /** An area offered to explore in the last 30 days, and what followed in the next 14: the user came back, did nothing, or asked for less. */
+    record Explored(String area, Followed followed, int actions) {}
+
+    enum Followed
+    {
+        CAME_BACK,
+        NOTHING,
+        LESS
+    }
+
+    private record Offer(Instant at, boolean less) {}
 
     @Scheduled(initialDelayString = "PT2M", fixedDelayString = "PT1M", scheduler = "backgroundJobScheduler")
     public void check()
@@ -154,7 +182,7 @@ public class AreaNamer
         agents.checkWorkspaceAccess(lane, Optional.empty());
         WorkflowAgentTasks.requireReady(agents, lane, Optional.of(model.model()));
         List<OtherArea> others = others(profile);
-        String answer = textOnly.answer(model, facts(profile, others), INSTRUCTIONS, "The areas could not be named", MAXIMUM_RUNTIME, "area-naming");
+        String answer = textOnly.answer(model, facts(profile, others, explored(now)), INSTRUCTIONS, "The areas could not be named", MAXIMUM_RUNTIME, "area-naming");
         // A reply with nothing usable is not saved, so yesterday's names stay until the retry an hour later.
         named(answer, profile, others, today, now).ifPresent(namings::save);
         namings.deleteBefore(today.minusDays(KEPT_DAYS));
@@ -178,20 +206,65 @@ public class AreaNamer
                 .collect(toImmutableList());
     }
 
-    /** The facts the model may name, sum up and propose from: each area's key, share, trend, counts and latest titles, then the others' open work. */
-    static String facts(AreaProfile profile, List<OtherArea> others)
+    /**
+     * The areas offered to explore in the last 30 days, the latest offer of each first: asked for less on that pick, came back with work of
+     * the user's own there within 14 days, or nothing once the 14 days passed. One still within its 14 days without work is not judged yet.
+     */
+    List<Explored> explored(Instant now)
+    {
+        Instant since = now.minus(EXPLORED);
+        Map<String, Offer> offers = new LinkedHashMap<>();
+        for (AgendaDay day : agendas.recent((int) EXPLORED.toDays() + 1)) {
+            if (!day.generatedAt().isBefore(since)) {
+                day.items().stream().filter(item -> item.reason() == AgendaItem.Reason.EXPLORE && item.area().isPresent())
+                        .forEach(item -> offers.putIfAbsent(item.area().orElseThrow(), new Offer(day.generatedAt(), day.marks().get(item.ref()) == AgendaDay.Mark.LESS)));
+            }
+        }
+        if (offers.isEmpty()) {
+            return ImmutableList.of();
+        }
+        List<Activity> own = activities.since(since).stream().filter(activity -> !WEAK.contains(activity.verb())).collect(toImmutableList());
+        Map<String, String> areas = profiles.mainAreas(own);
+        ImmutableList.Builder<Explored> explored = ImmutableList.builder();
+        offers.forEach((area, offer) -> {
+            Instant until = offer.at().plus(CAME_BACK);
+            int actions = (int) own.stream()
+                    .filter(activity -> activity.at().isAfter(offer.at()) && !activity.at().isAfter(until) && area.equals(areas.get(activity.subject())))
+                    .count();
+            if (offer.less()) {
+                explored.add(new Explored(area, Followed.LESS, actions));
+            }
+            else if (actions > 0) {
+                explored.add(new Explored(area, Followed.CAME_BACK, actions));
+            }
+            else if (until.isBefore(now)) {
+                explored.add(new Explored(area, Followed.NOTHING, 0));
+            }
+        });
+        return explored.build();
+    }
+
+    /**
+     * The facts the model may name, sum up and propose from: each area's key, share, trend, counts and latest titles, then the others' open
+     * work, then what followed the areas offered to explore lately.
+     */
+    static String facts(AreaProfile profile, List<OtherArea> others, List<Explored> explored)
     {
         String own = "Areas, the largest share of recent work first:\n" + profile.areas().stream()
                 .map(area -> "- %s | %d%% | %s | %s | %s".formatted(area.key(), Math.round(area.share() * 100), area.trend().name().toLowerCase(Locale.ROOT),
                         area.counts().entrySet().stream().map(count -> count.getKey().name().toLowerCase(Locale.ROOT) + " " + count.getValue()).collect(joining(", ")),
                         area.titles().stream().map(title -> "\"" + title + "\"").collect(joining("; "))))
                 .collect(joining("\n"));
-        if (others.isEmpty()) {
-            return own;
-        }
-        return own + "\n\nOther areas where others have open changes, the most first:\n" + others.stream()
+        String open = others.isEmpty() ? "" : "\n\nOther areas where others have open changes, the most first:\n" + others.stream()
                 .map(other -> "- %s | %d open | %s".formatted(other.key(), other.open(), other.titles().stream().map(title -> "\"" + title + "\"").collect(joining("; "))))
                 .collect(joining("\n"));
+        String followed = explored.isEmpty() ? "" : "\n\nAreas offered to explore in the last 30 days, and what the user did there in the next 14 days:\n"
+                + explored.stream().map(each -> "- " + each.area() + " | " + switch (each.followed()) {
+                    case CAME_BACK -> "came back | " + each.actions() + (each.actions() == 1 ? " action" : " actions");
+                    case NOTHING -> "nothing";
+                    case LESS -> "asked for less";
+                }).collect(joining("\n"));
+        return own + open + followed;
     }
 
     /**
