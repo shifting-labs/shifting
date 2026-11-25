@@ -19,10 +19,11 @@ import type { WaitingCard } from '../assistant/model';
 import type { AppNotice } from '../notices/contracts';
 import { BACK_MS, HOLD_MS, LINGER_MS, holdState, shownHold, undoSeconds, type Held } from './hold';
 import type { AgendaItemDto, AgentRuleRunDto, AssistantFinishedDto, EventReadDto, WaitingDto } from '../types';
+import { finishedHistory } from '../assistant/AssistantWeek';
 import { ruleRunHistory } from '../assistant/ResultCards';
 import { pickHistory } from './PickParts';
 import { areaFolder } from './today';
-import { INITIAL_WINDOW, decideGroup, decideQueue, finishedHistory, holdChoices, isAgendaCard, isFyi, nextWindow, pinnedHead, queueHistory, shownTab, upFrontQueue,
+import { INITIAL_WINDOW, decideGroup, decideQueue, holdChoices, isAgendaCard, isFyi, nextWindow, pinnedHead, queueHistory, shownTab, upFrontQueue,
   type AgendaCard,
   type WindowState } from './UpFront';
 
@@ -269,8 +270,8 @@ describe('The rule behind a card', () => {
 
 describe('What the Assistant did, in Finished', () => {
   const decided: AssistantFinishedDto = {
-    id: 'approval-push', rule: 'Decide for me', level: 'Act', did: 'Allowed the push', what: 'Rename the retry setting', key: 'owner/repo#4021',
-    because: 'You asked to push once the tests pass.', at: '2026-11-24T09:00:00Z', decided: true, wrong: false,
+    id: 'approval-push', kind: 'DONE', rule: 'Decide for me', level: 'Act', did: 'Allowed the push', what: 'Rename the retry setting', key: 'owner/repo#4021',
+    because: 'You asked to push once the tests pass.', answer: null, at: '2026-11-24T09:00:00Z', decided: true, wrong: false,
   };
 
   it('says what happened, why, what it did, and whether the user marked a decision wrong', () => {

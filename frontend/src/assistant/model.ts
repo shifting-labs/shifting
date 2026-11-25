@@ -27,7 +27,7 @@ import { workspaceLocationFromRoute, workspaceRoute, type WorkspaceTab } from '.
 export const PILLS = ['all', 'decision', 'running', 'finished', 'today', 'mywork'] as const;
 export type Pill = typeof PILLS[number];
 /** Growth has no pill: Lately and Home's Growth card open it. */
-export type AssistantView = Pill | 'conversation' | 'growth' | 'lately';
+export type AssistantView = Pill | 'conversation' | 'growth' | 'lately' | 'assistant';
 
 /** What an empty composer suggests asking; Tab or → types it in. */
 export const SUGGESTION = 'What needs my attention first?';

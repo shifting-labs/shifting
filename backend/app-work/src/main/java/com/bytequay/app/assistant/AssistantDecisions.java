@@ -424,7 +424,7 @@ public class AssistantDecisions
         return level(kind, settings.moves());
     }
 
-    private static Level level(Kind kind, Map<Kind, Move> moves)
+    static Level level(Kind kind, Map<Kind, Move> moves)
     {
         Level level = Optional.ofNullable(moves.get(kind)).map(Move::level).orElse(start(kind));
         return level.compareTo(cap(kind)) <= 0 ? level : cap(kind);

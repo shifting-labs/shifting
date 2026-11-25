@@ -2083,11 +2083,15 @@ export type AssistantDecisionRecordDto = {
   ready: boolean;
 };
 /**
- * One thing the Assistant did without being asked in the last day: a card Decide for me answered, which the user can mark wrong by its id, or
- * a pull request a rule acted on or prepared work for.
+ * One thing the Assistant did without being asked: done for the user, work prepared for them to check, a pick shown on a card they answered,
+ * or what a watching rule or kind of decision would have done. A card Decide for me answered can be marked wrong by its id.
  */
 export type AssistantFinishedDto = {
-  id: string; rule: string; level: 'Suggest' | 'Act'; did: string; what: string; key: string | null; because: string | null; at: string; decided: boolean; wrong: boolean;
+  id: string; kind: 'DONE' | 'PREPARED' | 'SUGGESTED' | 'WATCHED'; rule: string; level: 'Watch' | 'Suggest' | 'Act'; did: string; what: string; key: string | null;
+  because: string | null;
+  /** What the user then did, as the rule's record judges it. */
+  answer: string | null;
+  at: string; decided: boolean; wrong: boolean;
 };
 /** What the Assistant would pick for a card or question that waits on the user. */
 export type AssistantSuggestionDto = { pick: 'ALLOW' | 'ANSWER'; answers: Record<string, string>; because: string };
@@ -2617,7 +2621,7 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   /** The decisions made on Home in the last day, on this Mac and its phones, newest first. */
   homeDecisions: () => Promise<HomeDecisionDto[]>;
   /** What the Assistant did without being asked in the last day, which Home's Finished lists apart from the user's own. */
-  assistantFinished?: () => Promise<AssistantFinishedDto[]>;
+  assistantFinished?: (days?: 1 | 7) => Promise<AssistantFinishedDto[]>;
   /** Keeps a decision this Mac's Home made for both Finished tabs. */
   recordHomeDecision: (decision: HomeDecisionRecord) => Promise<void>;
   /** The Assistant conversation a Home card's asks go to, shared with the phone; begun now when `create` and it has none. */

@@ -14,7 +14,7 @@
 import { useSyncExternalStore } from 'react';
 import { subscribeRunningTasks } from '../agents/RunningTasks';
 
-export const PANEL_TABS = ['mywork', 'running', 'lately', 'growth'] as const;
+export const PANEL_TABS = ['mywork', 'running', 'lately', 'assistant', 'growth'] as const;
 export type PanelTab = typeof PANEL_TABS[number];
 
 /** The user's last pick, null until they make one; whether it is fixed; and whether Running may take the panel while tasks run. */

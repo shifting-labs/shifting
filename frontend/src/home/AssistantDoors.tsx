@@ -36,7 +36,7 @@ export function reviewsWaiting(agenda: AgendaDto | null): number {
 }
 
 /** The view each panel tab opens in the Assistant. */
-const VIEWS: Record<PanelTab, AssistantView> = { mywork: 'mywork', running: 'running', lately: 'all', growth: 'growth' };
+const VIEWS: Record<PanelTab, AssistantView> = { mywork: 'mywork', running: 'running', lately: 'all', assistant: 'assistant', growth: 'growth' };
 
 /** Shows a tab in the Assistant's panel, as the user's pick. */
 export function openPanelTab(tab: PanelTab): void {

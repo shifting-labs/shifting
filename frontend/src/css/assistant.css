@@ -451,6 +451,13 @@
   cursor: pointer;
 }
 
+.rule-source__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .rule-source:hover,
 .rule-source[aria-expanded="true"] {
   background: var(--assistant-hover);

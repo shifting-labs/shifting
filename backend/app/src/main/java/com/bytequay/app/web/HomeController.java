@@ -53,11 +53,11 @@ public class HomeController
         this.clock = requireNonNull(clock, "clock is null");
     }
 
-    /** What the Assistant did without being asked in the last day, which Finished lists apart from the user's own. */
+    /** What the Assistant did without being asked in the last days, up to a week: Finished reads the last day, the Assistant's week seven. */
     @GetMapping("/assistant-finished")
-    public List<AssistantFinished.Item> assistantFinished()
+    public List<AssistantFinished.Item> assistantFinished(@RequestParam(defaultValue = "1") int days)
     {
-        return finished.lastDay();
+        return finished.within(days);
     }
 
     @GetMapping("/decisions")

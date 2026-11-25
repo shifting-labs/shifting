@@ -13,10 +13,9 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
-  AlarmClock, Check, ChevronDown, ChevronUp, CircleHelp, CircleMinus, Clock, CornerDownRight, Eye, GitMerge, History, Hourglass, Scale, Send, Sparkles, Sun, Wrench,
+  AlarmClock, Check, ChevronDown, ChevronUp, CircleHelp, CircleMinus, Clock, CornerDownRight, Eye, GitMerge, History, Hourglass, Scale, Send, Sun, Wrench,
   type LucideIcon,
 } from 'lucide-react';
-import { WrongDecision } from '../agents/AgentConversation';
 import { subscribeRunningTasks } from '../agents/RunningTasks';
 import type { RunningTask } from '../agents/runningTaskModel';
 import { ApprovalCard, HoldStatus, NoticeCard, StatePill } from '../assistant/Cards';
@@ -24,6 +23,7 @@ import { ResultCard, type CardHost } from '../assistant/ResultCards';
 import { decisionOrder, waitingCards, type WaitingCard } from '../assistant/model';
 import { mergePull } from '../assistant/pullActions';
 import { RuleSource, type RuleHistory } from '../cards/RuleSource';
+import { AssistantRows } from '../assistant/AssistantWeek';
 import { useDigests } from '../assistant/useDigests';
 import { APPROVAL_NOTICE, noticeLabel, type AppNotice } from '../notices/contracts';
 import type {
@@ -196,27 +196,17 @@ function useFinished(holds: Held[]): FinishedDecision[] {
   return useMemo(() => rows.filter(row => !row.card.startsWith('pick:')).map(finishedOf), [rows]);
 }
 
-/** What the Assistant did on its own in the last day, read with Finished's other rows. */
+/** What the Assistant did on its own in the last day, read with Finished's other rows: its work, not what it only suggested or watched. */
 function useAssistantFinished(): AssistantFinishedDto[] {
   const [rows, setRows] = useState<AssistantFinishedDto[]>([]);
   const load = useCallback(async () => {
     const read = window.bridge.assistantFinished;
     if (read === undefined) return;
-    try { setRows(await read()); }
+    try { setRows((await read(1)).filter(row => row.kind === 'DONE' || row.kind === 'PREPARED')); }
     catch { /* The rows on screen stay until the next read. */ }
   }, []);
   useEffect(() => pollVisible(load, 60_000), [load]);
   return rows;
-}
-
-/** What a row of the Assistant's own work says when its rule's name opens. */
-export function finishedHistory(row: AssistantFinishedDto): RuleHistory {
-  return { rule: row.rule, level: row.level, steps: [
-    { label: 'What happened', text: row.key === null ? row.what : `${row.what} · ${row.key}` },
-    { label: 'Why', text: row.because ?? (row.level === 'Act' ? 'You activated it, so it acts without asking' : 'It prepares the work for you to check') },
-    { label: 'What it did', text: row.did },
-    ...row.decided ? [{ label: 'Your answer' as const, text: row.wrong ? 'You marked it wrong' : 'Not marked wrong' }] : [],
-  ] };
 }
 
 const NO_NOTICES: AppNotice[] = [];
@@ -987,27 +977,7 @@ function Finished({ picks, decisions, assistant, now }: { picks: AgendaItemDto[]
     )}
     {assistant.length > 0 && <>
       <div className="upfront-group"><span className="upfront-group__label">The Assistant</span><span className="upfront-group__count">{assistant.length}</span></div>
-      <div className="upfront-list" role="list" aria-label="Done by the Assistant in the last 24 hours">
-        {assistant.map(row => {
-          const rowKey = `assistant:${row.id}`;
-          return (
-            <div key={rowKey} role="listitem" className="upfront-list__item">
-              <div className="upfront-list__row" onClick={() => flip(rowKey)} aria-expanded={open.has(rowKey)}
-                title={`${row.did} · ${row.what}${row.key === null ? '' : ` · ${row.key}`}`}>
-                <Sparkles size={14} className={row.wrong ? 'is-danger' : 'is-link'} aria-hidden="true" />
-                <span className="upfront-list__text"><span className="upfront-list__out">{row.did}</span><span className="upfront-list__what">{row.what}</span>
-                  {row.key !== null && <span className="upfront-list__key">{row.key}</span>}<RuleSource history={finishedHistory(row)} /></span>
-                <span className="upfront-list__when">{ago(Date.parse(row.at))}</span>
-                {open.has(rowKey) ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
-              </div>
-              {open.has(rowKey) && <>
-                <HeldDetail verdict={row.because ?? row.did} by={`${row.rule} · ${row.level}`} refs={[]} />
-                {row.decided && <div className="upfront-detail__wrong">{row.wrong ? <span>Marked wrong</span> : <WrongDecision target={{ approvalId: row.id }} />}</div>}
-              </>}
-            </div>
-          );
-        })}
-      </div>
+      <AssistantRows rows={assistant} label="Done by the Assistant in the last 24 hours" now={now} />
     </>}
   </>;
 }

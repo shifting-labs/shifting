@@ -20,6 +20,7 @@ import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.app.assistant.AssistantFinished.Kind;
 import com.bytequay.app.service.InMemoryAppSettingsStore;
 import com.bytequay.app.service.rules.AgentRuleService;
 import com.bytequay.app.service.rules.InMemoryRuleRunStore;
@@ -38,11 +39,13 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 import static com.bytequay.agent.core.AgentTaskFixtures.created;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -58,10 +61,11 @@ class TestAssistantFinished
     private final TaskPullRequestOwnership ownership = mock(TaskPullRequestOwnership.class);
     private final InMemoryRuleRunStore runs = new InMemoryRuleRunStore();
     private final AgentRuleService rules = new AgentRuleService(new InMemoryAppSettingsStore(), runs, new ObjectMapper().findAndRegisterModules(), CLOCK);
-    private final AssistantFinished finished = new AssistantFinished(picks, tasks, ownership, rules, CLOCK);
+    private final AssistantFinished finished = new AssistantFinished(picks, tasks, ownership, rules, new AssistantSettings(new InMemoryAppSettingsStore(), new ObjectMapper()),
+            CLOCK);
 
     @Test
-    void listsTheCardsDecideForMeAnsweredAndTheWorkRulesDidNewestFirst()
+    void listsWhatDecideForMeAndTheRulesDidNewestFirst()
     {
         AgentTask task = created(TaskId.random(), Optional.of("workspace"), true, "Rename the retry setting", new AgentLaneId("codex"),
                 new RepositoryIdentity("owner", "repo"), Path.of("/tmp/finished-worktree"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
@@ -70,29 +74,50 @@ class TestAssistantFinished
         when(picks.listAfter(NOW.minus(Duration.ofDays(1)))).thenReturn(ImmutableList.of(
                 pick("approval-push", task, DelegatedPick.Kind.PUSH, DelegatedPick.Pick.ALLOW, ImmutableMap.of(), true, false, hoursAgo(3)),
                 pick("question:turn-1", task, DelegatedPick.Kind.GO_ON, DelegatedPick.Pick.ANSWER, ImmutableMap.of("Go on?", "Rebase onto the fix"), true, true, hoursAgo(1)),
-                // Only shown on its card, so the user answered it.
-                pick("approval-choice", task, DelegatedPick.Kind.CHOICE, DelegatedPick.Pick.ANSWER, ImmutableMap.of("Which way?", "Per connection"), false, false, hoursAgo(2))));
+                // Shown on its card, where the user answered; and only kept, where its kind watches.
+                pick("approval-choice", task, DelegatedPick.Kind.CHOICE, DelegatedPick.Pick.ANSWER, ImmutableMap.of("Which way?", "Per connection"), false, false, hoursAgo(2)),
+                pick("approval-command", task, DelegatedPick.Kind.COMMAND, DelegatedPick.Pick.ALLOW, ImmutableMap.of(), false, false, hoursAgo(6))));
         RuleAuthorization merge = new RuleAuthorization("builtin-merge-when-ready", "Merge when ready", 2);
         runs.save(RuleRun.automatic(merge, "pr:7:ready:abc", "owner/repo#4021", "Cache block reads", hoursAgo(5)).started("pr:7").finished(RuleRun.Outcome.MERGED));
         runs.save(RuleRun.suggested("builtin-assigned-issues", "issue:9:github.com", "owner/repo#9", "Importer crashes on empty files", hoursAgo(4)).started("task:t-9"));
-        // What a rule only watched, an action still waiting, and anything older than a day did nothing in the last day.
+        // A watching rule's record, an action still waiting, and one older than the day.
         runs.save(RuleRun.observed("builtin-prepare-reviews", "pr:8:requested:0", "owner/repo#4022", "Split the storage writer", hoursAgo(2)));
         runs.save(RuleRun.automatic(merge, "pr:6:ready:def", "owner/repo#4023", "Retry flaky uploads", hoursAgo(2)).started("pr:6").finished(RuleRun.Outcome.WAITING));
         runs.save(RuleRun.automatic(merge, "pr:5:ready:fed", "owner/repo#4020", "Drop the old cache", NOW.minus(Duration.ofHours(30))).started("pr:5")
                 .finished(RuleRun.Outcome.MERGED));
 
-        assertThat(finished.lastDay()).extracting(AssistantFinished.Item::rule, AssistantFinished.Item::level, AssistantFinished.Item::did,
+        List<AssistantFinished.Item> day = finished.within(1);
+        assertThat(day).extracting(AssistantFinished.Item::kind, AssistantFinished.Item::rule, AssistantFinished.Item::level, AssistantFinished.Item::did,
                 AssistantFinished.Item::what, AssistantFinished.Item::decided, AssistantFinished.Item::wrong).containsExactly(
-                tuple("Decide for me", "Act", "Answered “Rebase onto the fix”", "Rename the retry setting", true, true),
-                tuple("Decide for me", "Act", "Allowed the push", "Rename the retry setting", true, false),
-                tuple("Start on assigned issues", "Suggest", "Started a task", "Importer crashes on empty files", false, false),
-                tuple("Merge when ready", "Act", "Merged", "Cache block reads", false, false));
-        assertThat(finished.lastDay().get(1)).satisfies(push -> {
+                tuple(Kind.DONE, "Decide for me", "Act", "Answered “Rebase onto the fix”", "Rename the retry setting", true, true),
+                tuple(Kind.SUGGESTED, "Decide for me", "Suggest", "Picked “Per connection”", "Rename the retry setting", false, false),
+                tuple(Kind.WATCHED, "Prepare reviews", "Watch", "Would have prepared a review", "Split the storage writer", false, false),
+                tuple(Kind.DONE, "Decide for me", "Act", "Allowed the push", "Rename the retry setting", true, false),
+                tuple(Kind.PREPARED, "Start on assigned issues", "Suggest", "Started a task", "Importer crashes on empty files", false, false),
+                tuple(Kind.DONE, "Merge when ready", "Act", "Merged", "Cache block reads", false, false),
+                tuple(Kind.WATCHED, "Decide for me", "Watch", "Would have allowed it", "Rename the retry setting", false, false));
+        assertThat(day.get(3)).satisfies(push -> {
             assertThat(push.id()).isEqualTo("approval-push");
             assertThat(push.because()).contains("You asked to push once the tests pass.");
             assertThat(push.key()).isEmpty();
         });
-        assertThat(finished.lastDay().get(3).key()).contains("owner/repo#4021");
+        assertThat(day.get(2).answer()).contains("Not yet");
+        assertThat(day.get(4).answer()).contains("Waiting for you");
+        assertThat(day.get(5).key()).contains("owner/repo#4021");
+    }
+
+    @Test
+    void readsUpToAWeek()
+    {
+        when(picks.listAfter(any())).thenReturn(ImmutableList.of());
+        RuleAuthorization merge = new RuleAuthorization("builtin-merge-when-ready", "Merge when ready", 2);
+        runs.save(RuleRun.automatic(merge, "pr:5:ready:fed", "owner/repo#4020", "Drop the old cache", NOW.minus(Duration.ofHours(30))).started("pr:5")
+                .finished(RuleRun.Outcome.MERGED));
+
+        assertThat(finished.within(1)).isEmpty();
+        assertThat(finished.within(7)).extracting(AssistantFinished.Item::what).containsExactly("Drop the old cache");
+        assertThatThrownBy(() -> finished.within(8)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> finished.within(0)).isInstanceOf(IllegalArgumentException.class);
     }
 
     private static DelegatedPick pick(String id, AgentTask task, DelegatedPick.Kind kind, DelegatedPick.Pick pick, Map<String, String> answers, boolean acted,
