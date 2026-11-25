@@ -9,8 +9,15 @@
   background: var(--surface-canvas);
   color: var(--fg-default);
   font-size: 14px;
+  /* The user found this card's text thin and faint: a half step heavier (500 reads as bold) and greys a step stronger. */
+  font-weight: 450;
   line-height: normal;
+  --fg-muted: light-dark(#4c545d, #b6bec9);
+  --fg-section: light-dark(#57606a, #b6bec9);
+  --fg-dim: light-dark(#6e7781, #a6afbc);
 }
+
+.upfront :is(button, input, textarea) { font-weight: inherit; }
 
 .upfront__bar {
   display: flex;
