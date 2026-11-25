@@ -250,6 +250,10 @@ struct ReadTaskActivityStep: Decodable, Equatable, Sendable {
 
   /// One line for a card: "Reading IndexWriter.java", "Running mvn test"; a file shows by its name.
   var title: String {
+    // A tool that said what it did reads as that line, such as "Read Foo.java · lines 1–40".
+    if kind == .tool, !target.isEmpty {
+      return target
+    }
     let name = switch kind {
     case .read, .edit, .add, .delete, .rename: (target as NSString).lastPathComponent
     default: target

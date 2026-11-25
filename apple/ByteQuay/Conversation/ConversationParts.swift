@@ -106,8 +106,15 @@ struct StepRowModel: Identifiable, Equatable {
     case .fetch: String(localized: "Fetch")
     case .subagent: String(localized: "Subagent")
     case .retry: String(localized: "Retrying")
-    case .tool: tool ?? String(localized: "Tool")
+    case .tool: line?.verb ?? tool ?? String(localized: "Tool")
     }
+  }
+
+  /// A tool that said what it did, such as "Read Foo.java · lines 1–40", reads as that line: its first word as the verb, the
+  /// rest as the target, instead of the tool's own name.
+  private var line: (verb: String, rest: String)? {
+    guard kind == .tool, let first = target.split(separator: " ", maxSplits: 1).first else { return nil }
+    return (String(first), String(target.dropFirst(first.count).drop { $0 == " " }))
   }
 
   var icon: String {
@@ -131,7 +138,10 @@ struct StepRowModel: Identifiable, Equatable {
 
   /// A file is named by its file, not its path; the detail shows the path.
   var shownTarget: String {
-    switch kind {
+    if let line {
+      return line.rest
+    }
+    return switch kind {
     case .edit, .create, .delete, .rename, .read: (target as NSString).lastPathComponent.isEmpty ? target : (target as NSString).lastPathComponent
     default: target
     }
@@ -203,7 +213,7 @@ struct StepRow: View {
   }
 
   private var label: String {
-    var parts = [step.verb, step.target]
+    var parts = step.kind == .tool && !step.target.isEmpty ? [step.target] : [step.verb, step.target]
     if let added = step.added {
       parts.append(String(localized: "\(added) lines added, \(step.removed ?? 0) removed"))
     }

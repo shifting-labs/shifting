@@ -20,6 +20,19 @@ struct TaskTalkTests {
   private let first = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b"
   private let second = "7a2d3b4c-5e6f-4a71-8b8c-9d0e1f2a3b4c"
 
+  /// A ByteQuay tool's step reads as the line its result gave, as on the Mac, not the tool's name; one without a line keeps it.
+  @Test func aToolThatSaidWhatItDidReadsAsThatLine() {
+    func row(_ target: String) -> StepRowModel {
+      StepRowModel(id: "1", kind: .tool, tool: "review_get_context", target: target, state: .done, startedAt: .now, duration: nil, added: nil, removed: nil,
+                   detail: nil)
+    }
+    let described = row("Read src/CatalogCache.java · lines 1–40")
+    #expect(described.verb == "Read" && described.shownTarget == "src/CatalogCache.java · lines 1–40")
+    let bare = row("")
+    #expect(bare.verb == "review_get_context" && bare.shownTarget.isEmpty)
+    #expect(ReadTaskActivityStep(kind: .tool, target: "Saved finding · Cache leak", state: .done, at: 0).title == "Saved finding · Cache leak")
+  }
+
   @Test func aFinishedTurnFoldsItsStepsThenShowsItsMessageMetaAndFiles() throws {
     let turns = try decode([turn(first, state: "completed", steps: [step(1, "read"), step(2, "edit", added: 7, removed: 3), step(3, "run")], seconds: 252,
                                  files: [["path": "src/CatalogCache.java", "added": 7, "removed": 3], ["path": "src/ManifestReader.java", "added": 12, "removed": 0]])])
