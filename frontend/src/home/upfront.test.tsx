@@ -58,7 +58,7 @@ describe('Decide queue', () => {
 });
 
 const ask = (number: number, group: WaitingDto['group'], action: AgendaItemDto['action'], at: string | null, status: AgendaItemDto['status'] = 'open'): WaitingDto => ({
-  group, checks: 'failing', fixable: false, item: {
+  group, checks: 'failing', fixable: false, chore: group === 'work' && action !== 'reply', item: {
     ref: `pr:owner/repo#${number}`, reason: group === 'people' ? 'asked' : 'unfinished', action, title: `Change ${number}`, why: 'riley asked for your review', at,
     workspaceId: 'ws', target: { kind: 'PULL', workspaceId: 'ws', repo: 'owner/repo', number, id: null, connectionId: null, cloudId: null }, where: null, area: null,
     size: 'S', upNextOf: null, explore: null, status, byYou: false, doneText: null, doneAt: null, finish: null,

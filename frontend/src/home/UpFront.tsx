@@ -763,6 +763,19 @@ function QueueTag({ card }: { card: AgendaCard }) {
   return <StatePill text={text} tone={tone as 'warn'} />;
 }
 
+/** Why a step of the user's own pull request is a chore, and how it can leave their hands. */
+const CHORE_WHY: Partial<Record<AgendaItemDto['action'], string>> = {
+  rerun: 'Rerun the checks, or let Fix hand the cause to the pull request’s task.',
+  open: 'Fix hands the rebase to the pull request’s task.',
+  merge: 'Merge it, or let the Merge when ready rule do it once you activate it.',
+  mark_ready: 'Mark it ready for review.',
+};
+
+/** A step that brings the user no gain, said on hover. */
+function ChoreMark({ action }: { action: AgendaItemDto['action'] }) {
+  return <span className="upfront-chore" title={`A chore: it brings you no gain. ${CHORE_WHY[action] ?? ''}`.trim()}>Chore</span>;
+}
+
 /**
  * What Read what people ask made of a queue item, once it read the item's newest activity: what happened, why it needs the user, and the
  * reply it drafted. People's asks and the user's own pull requests come to the queue by themselves, so an item it never read names no rule.
@@ -881,6 +894,7 @@ function QueueItemCard({ card, today, now, hold, holding }: {
       <div className="upfront-pick__main">
         <div className="upfront-pick__line">
           <QueueTag card={card} />
+          {card.entry.chore && <ChoreMark action={item.action} />}
           <span className="upfront-pick__key" title={key}>{key}</span>
           {history !== null && <RuleSource history={history} />}
           <span className="upfront__spacer" />

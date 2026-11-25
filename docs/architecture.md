@@ -844,6 +844,9 @@ Because a pick is written when the day fills, what changes during the day is
 read when Today is: an open pull request pick says whether its checks, a
 CI Autofix run or an agent turn on its task are running, and why a CI Autofix
 run is paused; a rerun pick offers Open to a user GitHub would refuse a rerun.
+A step of the user's own pull request that brings them no gain (failing checks,
+a conflict, marking a draft ready, merging) is marked a chore in the queue;
+answering changes asked for is the user's own work, not a chore.
 
 Finished work earns effort from its own facts: size, review rounds, days open,
 failed checks fixed, and a first merge in an area. A fix is a pass after a

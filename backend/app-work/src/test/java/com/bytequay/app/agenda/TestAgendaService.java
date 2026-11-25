@@ -241,9 +241,10 @@ class TestAgendaService
         AgendaView view = agenda.today(Optional.empty());
 
         assertThat(view.waiting()).extracting(AgendaView.Waiting::group, waiting -> waiting.item().ref(), waiting -> waiting.item().action(),
-                waiting -> waiting.item().why(), waiting -> waiting.item().status(), AgendaView.Waiting::fixable).containsExactly(
-                tuple("people", "pr:owner/repo#34", "re_review", "riley pushed 3 commits since your review", "open", false),
-                tuple("work", "pr:owner/gateway#612", "merge", "Approved, and checks pass", "open", false));
+                waiting -> waiting.item().why(), waiting -> waiting.item().status(), AgendaView.Waiting::fixable, AgendaView.Waiting::chore).containsExactly(
+                tuple("people", "pr:owner/repo#34", "re_review", "riley pushed 3 commits since your review", "open", false, false),
+                // Merging brings the user no gain: a chore.
+                tuple("work", "pr:owner/gateway#612", "merge", "Approved, and checks pass", "open", false, true));
         // Only the user's own pull request is theirs to fix.
         assertThat(agenda.yours("pr:owner/gateway#612")).map(AgendaItem::action).contains(AgendaItem.Action.MERGE);
         assertThat(agenda.yours("pr:owner/repo#34")).isEmpty();

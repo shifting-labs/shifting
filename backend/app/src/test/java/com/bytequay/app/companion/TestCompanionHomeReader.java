@@ -472,7 +472,8 @@ class TestCompanionHomeReader
         AgendaView.Item queued = item("issue:owner/repo#70", "asked", "start", AgendaTarget.issue("owner/repo", 70, "workspace"), "open", Optional.empty());
         AgendaView.Item chosen = item("issue:owner/repo#71", "focus", "start", AgendaTarget.issue("owner/repo", 71, "workspace"), "open", Optional.empty());
         when(agenda.today(Optional.empty())).thenReturn(new AgendaView("2026-11-10", NOW.minusSeconds(60), ImmutableList.of(chosen), Optional.empty(), Optional.empty(),
-                Optional.empty(), ImmutableMap.of(), ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(new AgendaView.Waiting("people", queued, Optional.empty(), false))));
+                Optional.empty(), ImmutableMap.of(), ImmutableMap.of(), ImmutableMap.of(),
+                ImmutableList.of(new AgendaView.Waiting("people", queued, Optional.empty(), false, false))));
 
         assertThat(reader.home().picks()).extracting(Pick::id, Pick::less).containsExactly(tuple("pick:" + queued.ref(), false), tuple("pick:" + chosen.ref(), true));
         assertThat(reader.offered("pick:" + queued.ref()).orElseThrow()).extracting(Option::id).containsExactly("start", "tomorrow", "ask");

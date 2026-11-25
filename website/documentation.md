@@ -237,6 +237,10 @@ list uses no model. It never writes to GitHub or starts work on its own.
   for). Your own pull requests show what their unanswered comments say. One that
   asks nothing, such as a thank-you or a mention that only refers to your
   earlier work, is an **FYI** line after the picks, and its alert is not sent.
+- A step on your own pull request that brings you no gain, such as failing
+  checks, a conflict, marking a draft ready or merging, carries a **Chore** mark.
+  Hover it to see how the step can leave your hands, such as **Fix** sending a
+  conflict to the pull request's task.
 - A pick never moves. When one finishes, **Up next** suggests what fits after it.
   Finishing a pick counts toward its area, and opening one counts a little.
 - **How picks are chosen** explains the rules, and **Points** lists what each

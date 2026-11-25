@@ -1789,6 +1789,8 @@ export type WaitingDto = {
   checks: string | null;
   /** The user's own pull request has a fix its task can make: the changes asked for, failing checks or a conflict. */
   fixable: boolean;
+  /** The user's own pull request waits on a step that brings them no gain: failing checks, a conflict, marking a draft ready or merging. */
+  chore: boolean;
 };
 
 /** How long an item of the queue is held: until tomorrow, a time, the next push to its pull request, or its checks passing. */

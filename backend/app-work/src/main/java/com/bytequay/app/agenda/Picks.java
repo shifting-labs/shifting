@@ -33,6 +33,7 @@ import com.bytequay.core.domain.AgendaTarget;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Sets;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -289,6 +290,12 @@ final class Picks
         }
         return action.map(step -> saying(item(ask.ref(), Reason.ASKED, step, ask.title(), info, since, area, ask.lines().map(Size::of), ask.from()), why));
     }
+
+    /**
+     * The steps of the user's own pull request that bring them no gain: fixing red checks, resolving a conflict, marking a draft ready and
+     * merging. Answering changes asked for is the user's own work, not a chore.
+     */
+    public static final Set<Action> CHORES = Sets.immutableEnumSet(Action.RERUN, Action.OPEN, Action.MARK_READY, Action.MERGE);
 
     /**
      * The user's own pull request when its next step is theirs, with the line that says why: answer changes asked for, in a review's decision

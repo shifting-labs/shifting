@@ -1812,17 +1812,17 @@ async function asksTheTurnsQuestionWithItsAnswers(): Promise<void> {
 }
 
 /** What waits on the user besides the agents: riley's review request, which Today also lists, and the user's own approved change. */
-const QUEUE_REVIEW: WaitingDto = { group: 'people', checks: 'failing', fixable: false, item: AGENDA.items[1] };
-const QUEUE_MERGE: WaitingDto = { group: 'work', checks: 'passing', fixable: false, item: { ...AGENDA.items[1], ref: 'pr:owner/repository#4021', reason: 'unfinished',
+const QUEUE_REVIEW: WaitingDto = { group: 'people', checks: 'failing', fixable: false, chore: false, item: AGENDA.items[1] };
+const QUEUE_MERGE: WaitingDto = { group: 'work', checks: 'passing', fixable: false, chore: true, item: { ...AGENDA.items[1], ref: 'pr:owner/repository#4021', reason: 'unfinished',
   action: 'merge', title: 'Retry the commit on conflict', why: 'Approved, and checks pass', at: '2026-10-14T08:00:00Z',
   target: target('PULL', { repo: 'owner/repository', number: 4021 }) } };
 /** sam's question in a mention, with the reply its read drafted, and the user's own change sam asked changes on. */
-const QUEUE_MENTION: WaitingDto = { group: 'people', checks: 'passing', fixable: false, item: { ...AGENDA.items[1], ref: 'pr:owner/repository#4022', action: 'reply',
+const QUEUE_MENTION: WaitingDto = { group: 'people', checks: 'passing', fixable: false, chore: false, item: { ...AGENDA.items[1], ref: 'pr:owner/repository#4022', action: 'reply',
   title: 'Cache tag lookups per connection', why: 'sam mentioned you', at: '2026-10-15T08:00:00Z', target: target('PULL', { repo: 'owner/repository', number: 4022 }) } };
 const MENTION_READ: EventReadDto = { subject: QUEUE_MENTION.item.ref, newest: '2026-10-15T08:00:00Z', at: '2026-10-15T08:01:00Z', needsYou: true,
   happening: 'sam asks whether the cache should be per connection.', why: 'sam asks you which way the cache should go.',
   actions: [{ kind: 'REPLY', text: 'Per connection: a shared cache would leak tags across tenants.' }, { kind: 'OPEN', text: null }] };
-const QUEUE_CHANGES: WaitingDto = { group: 'work', checks: 'passing', fixable: true, item: { ...QUEUE_MERGE.item, ref: 'pr:owner/repository#4023', reason: 'asked',
+const QUEUE_CHANGES: WaitingDto = { group: 'work', checks: 'passing', fixable: true, chore: false, item: { ...QUEUE_MERGE.item, ref: 'pr:owner/repository#4023', reason: 'asked',
   action: 'reply', title: 'Route reads by client tags', why: 'sam requested changes', target: target('PULL', { repo: 'owner/repository', number: 4023 }) } };
 
 /**
@@ -1958,6 +1958,7 @@ async function preparesTheStepOfEachQueueItem(): Promise<void> {
     await settle();
     const card = element<HTMLElement>('.upfront-pick[aria-label="Route reads by client tags"]', own.host, 'Decide shows the user’s change with changes asked for');
     assert(card.textContent?.includes('Changes asked') === true && buttonIn(card, 'Fix') !== undefined, `Changes asked for make the fix the step: ${card.textContent}`);
+    assert(card.querySelector('.upfront-chore') === null, 'Answering changes asked for is the user’s own work, not a chore');
     const next = element<HTMLElement>('.upfront-next', own.host, 'Decide names what comes next');
     assert(next.textContent?.includes('Retry the commit on conflict') === true, `The approved change waits next: ${next.textContent}`);
   }
@@ -1969,6 +1970,8 @@ async function preparesTheStepOfEachQueueItem(): Promise<void> {
     await settle();
     const card = element<HTMLElement>('.upfront-pick[aria-label="Retry the commit on conflict"]', ready.host, 'Decide shows the approved change');
     assert(buttonIn(card, 'Merge') !== undefined && buttonIn(card, 'Got it') === undefined, `An approved change offers Merge and no Got it: ${card.textContent}`);
+    const chore = element<HTMLElement>('.upfront-chore', card, 'Merging says it is a chore');
+    assert(chore.textContent === 'Chore' && chore.title.includes('Merge when ready') === true, `The chore says how it can leave the user’s hands: ${chore.title}`);
   }
   finally { ready.dispose(); }
 }
@@ -2836,7 +2839,7 @@ const PREVIEW_DIGESTS: Record<string, ResultDigest> = {
 };
 
 export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | 'all' | 'finished' | 'mywork' | 'home' | 'recap' | 'week' | 'growth' | 'medal' | 'upfront'
-  | 'upfront-today' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-finished' | 'assistant-week'): Promise<void> {
+  | 'upfront-today' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-chore' | 'upfront-finished' | 'assistant-week'): Promise<void> {
   preview?.dispose();
   if (name === 'assistant-week') {
     // The Assistant's tab with Would have opened.
@@ -2862,12 +2865,13 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
     await new Promise(resolve => setTimeout(resolve, 300));
     return;
   }
-  if (name === 'upfront-queue' || name === 'upfront-reply' || name === 'upfront-history') {
+  if (name === 'upfront-queue' || name === 'upfront-reply' || name === 'upfront-history' || name === 'upfront-chore') {
     // Decide with riley's review request at its head, ahead of the agent's question and the user's own change; or sam's question with the
     // reply its read drafted, ahead of the user's own change with changes asked for.
     document.body.style.margin = '0';
     document.body.style.background = 'var(--bg)';
     const view = name === 'upfront-queue' ? upFrontFixture({ waiting: [QUEUE_MERGE, QUEUE_REVIEW] })
+      : name === 'upfront-chore' ? upFrontFixture({ question: false, waiting: [QUEUE_MERGE] })
       : upFrontFixture({ question: false, waiting: [QUEUE_CHANGES, QUEUE_MENTION], reads: { [QUEUE_MENTION.item.ref]: MENTION_READ } });
     preview = view;
     await new Promise(resolve => setTimeout(resolve, 400));
