@@ -179,11 +179,17 @@ final class RemoteOutbox {
     do {
       let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? Self.maximumBytes + 1
       guard size <= Self.maximumBytes else { throw OutboxError.storageUnavailable }
-      let saved = try JSONDecoder().decode(Saved.self, from: Data(contentsOf: file))
-      guard saved.version == 1, saved.entries.count <= Self.maximumCount, Set(saved.entries.map(\.id)).count == saved.entries.count else { throw OutboxError.storageUnavailable }
-      entries = saved.entries
+      let saved = try JSONDecoder().decode(Stored.self, from: Data(contentsOf: file))
+      let readable = saved.entries.compactMap(\.entry)
+      guard saved.version == 1, saved.entries.count <= Self.maximumCount, Set(readable.map(\.id)).count == readable.count else { throw OutboxError.storageUnavailable }
+      entries = readable
       storageReadable = true
       message = nil
+      // An entry an older app saved in a format this one no longer reads is dropped, so it can't stop every later send; the
+      // file is saved again without it.
+      if readable.count < saved.entries.count {
+        try? save(readable)
+      }
     } catch {
       storageReadable = false
       message = OutboxError.storageUnavailable.localizedDescription
@@ -446,6 +452,20 @@ final class RemoteOutbox {
   }
 
   private struct Saved: Codable { let version: Int; let entries: [OutboxEntry] }
+
+  /// The saved file read entry by entry; one that no longer reads is nil.
+  private struct Stored: Decodable {
+    struct Readable: Decodable {
+      let entry: OutboxEntry?
+
+      init(from decoder: any Decoder) throws {
+        entry = try? OutboxEntry(from: decoder)
+      }
+    }
+
+    let version: Int
+    let entries: [Readable]
+  }
 
   private func save(_ updated: [OutboxEntry], reservingReceipts: Bool = false) throws {
     guard storageReadable, let file else { throw OutboxError.storageUnavailable }

@@ -477,6 +477,39 @@ struct RemoteOutboxTests {
     #expect(f.outbox().visibleEntries.map(\.id) == [start])
   }
 
+  /// One entry an older app saved in a format this one no longer reads, such as a Home answer with a field since removed, must
+  /// not stop every later send: it is dropped, and the rest stay.
+  @Test func anEntryThatNoLongerReadsIsDroppedAndSendsGoOn() throws {
+    let f = try OutboxFixture()
+    defer { f.clean() }
+    let kept = try f.outbox().enqueue(.startTask(workspaceID: "workspace", prompt: "Kept task"), grant: f.grant, phone: f.phone, now: f.now)
+    var saved = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: f.file)) as? [String: Any])
+    var entries = try #require(saved["entries"] as? [[String: Any]])
+    var stale = entries[0]
+    func decoded(_ base64: Any?) throws -> [String: Any] {
+      let data = try #require((base64 as? String).flatMap { Data(base64Encoded: $0) })
+      return try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    }
+    var signed = try #require(stale["signedRequest"] as? [String: Any])
+    var authorization = try decoded(signed["payload"])
+    var request = try decoded(authorization["request"])
+    var operation = try #require(request["operation"] as? [String: Any])
+    operation["undo"] = false
+    request["operation"] = operation
+    request["requestID"] = UUID().uuidString
+    authorization["request"] = try JSONSerialization.data(withJSONObject: request, options: [.sortedKeys]).base64EncodedString()
+    signed["payload"] = try JSONSerialization.data(withJSONObject: authorization, options: [.sortedKeys]).base64EncodedString()
+    stale["signedRequest"] = signed
+    entries.append(stale)
+    saved["entries"] = entries
+    try JSONSerialization.data(withJSONObject: saved).write(to: f.file)
+
+    let relaunched = f.outbox()
+    #expect(relaunched.visibleEntries.map(\.id) == [kept] && relaunched.message == nil)
+    let next = try relaunched.enqueue(.startTask(workspaceID: "workspace", prompt: "Next task"), grant: f.grant, phone: f.phone, now: f.now)
+    #expect(Set(f.outbox().visibleEntries.map(\.id)) == [kept, next])
+  }
+
   @Test func aProtectedRequestStillLeavesAfterItsHardLifetime() async throws {
     let f = try OutboxFixture()
     defer { f.clean() }
