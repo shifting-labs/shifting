@@ -237,6 +237,29 @@ struct CompanionSyncServiceTests {
     #expect(!service.allMacsLinked)
   }
 
+  @Test func aSendWhileICloudAsksToWaitStillGoesToALinkedMac() async throws {
+    let f = try SyncFixture()
+    defer { f.clean() }
+    let service = f.service()
+    let store = f.store()
+    let claim = try await f.pair(service, store: store)
+    try await f.publish(claim: claim)
+    await service.refresh(store: store)
+    await f.cloud.failReads(true, with: .temporarilyUnavailable)
+    let grant = try #require(service.paired.first).grant
+    let channel = AnsweringMac(mac: f.mac, link: service.link)
+    service.link.start(grants: [grant], phone: f.phone, browse: false)
+    service.link.attach(channel, to: f.mac.id)
+    service.link.opened(channel, to: f.mac.id, certificate: channel.certificate)
+    try channel.handshake(grant: grant)
+    let id = await service.send(.startTask(workspaceID: "workspace-1", prompt: "Inspect the build"), macID: f.mac.id, store: store)
+    #expect(id != nil && service.message == nil)
+    service.link.stop()
+    // Without the link, the request waits for iCloud as before, and says why.
+    #expect(await service.send(.startTask(workspaceID: "workspace-1", prompt: "Inspect the build"), macID: f.mac.id, store: store) == nil)
+    #expect(service.message.map(SyncNotice.init) == .wait)
+  }
+
   @Test func eachSyncMessageIsTitledByWhatWentWrong() {
     #expect(SyncNotice(CloudKitConnectionError.signInNeeded.localizedDescription) == .signIn)
     #expect(SyncNotice(CloudKitConnectionError.temporarilyUnavailable.localizedDescription) == .wait)

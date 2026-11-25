@@ -978,7 +978,14 @@ final class CompanionSyncService {
     do {
       let phone = try await identity()
       try checkGeneration(current)
-      try await synchronizeSources(grant: grant, store: store, generation: current)
+      do {
+        try await synchronizeSources(grant: grant, store: store, generation: current)
+      } catch CloudKitConnectionError.temporarilyUnavailable where lane(macID) != nil
+        && paired.first(where: { $0.id == macID })?.sources?.needsRebuild(at: Self.now) == false
+      {
+        // As for a read: iCloud asked this iPhone to wait, and a linked Mac still takes the request under the checkpoint last
+        // verified. The Mac refuses one about a source deleted since.
+      }
       let id = try outbox.enqueue(operation, grant: grant, phone: phone, inspectionOrigin: inspectionOrigin)
       Task { await outbox.deliver(id, via: connection(), grant: grant, viaLink: lane(macID)) }
       return id
