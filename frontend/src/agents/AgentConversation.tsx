@@ -154,6 +154,19 @@ function toolLabel(name: string): string {
   return name.replace(/^mcp__.+?__/, '');
 }
 
+/** The line a ByteQuay tool's JSON result gives for what it did, such as "Read Foo.java · lines 1–40". */
+function activityLine(summary: string): string | null {
+  if (!summary.startsWith('{')) return null;
+  try {
+    const parsed: unknown = JSON.parse(summary);
+    const line = typeof parsed === 'object' && parsed !== null && 'activityLine' in parsed ? parsed.activityLine : null;
+    return typeof line === 'string' && line.trim() !== '' ? line : null;
+  }
+  catch {
+    return null;
+  }
+}
+
 /** A tool payload is usually JSON; folded output reads it as a document rather than one line. */
 function toolDetail(text: string): string {
   const trimmed = text.trim();
@@ -444,7 +457,7 @@ function ActivityView({ block, expanded, onToggle }: {
 /** A compact activity label for the review log. */
 export function memberLabel(member: ActivityMember): string {
   if (member.kind === 'command') return commandLabel(member);
-  if (member.kind === 'tool') return member.description ?? toolLabel(member.name);
+  if (member.kind === 'tool') return member.description ?? activityLine(member.summary) ?? toolLabel(member.name);
   return `${CHANGE_VERBS[member.change] ?? member.change} ${member.path}`;
 }
 

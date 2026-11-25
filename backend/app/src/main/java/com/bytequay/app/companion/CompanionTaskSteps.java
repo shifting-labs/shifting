@@ -20,6 +20,9 @@ import com.bytequay.agent.core.AgentEventPayload.ApprovalOutcome;
 import com.bytequay.agent.core.AgentEventPayload.LifecyclePhase;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.app.companion.CompanionTaskTurnContract.Step;
+import com.fasterxml.jackson.core.JacksonException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 
@@ -43,6 +46,7 @@ import static com.google.common.collect.ImmutableList.toImmutableList;
 final class CompanionTaskSteps
 {
     // Bookkeeping the plan and the Mac already show elsewhere.
+    private static final ObjectMapper JSON = new ObjectMapper();
     private static final Set<String> QUIET_TOOLS = ImmutableSet.of("TodoWrite", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "ToolSearch", "SubagentHandback");
     // Claude names an edit's file only in its receipt, by its absolute path; the row keeps just the file's name.
     private static final Pattern RECEIPT_FILE = Pattern.compile("^(?:The file|File created successfully at:) (\\S+?)[.,]?(?:\\s|$)");
@@ -162,11 +166,15 @@ final class CompanionTaskSteps
                     default -> "tool";
                 };
                 String name = tool.name().replaceFirst("^mcp__[^_]+(?:_[^_]+)*?__", "");
-                String named = tool.description().filter(value -> !value.isBlank()).orElse(tool.summary().isBlank() ? name : tool.summary());
+                // A ByteQuay tool says what it did in its result's activity line, which the Mac's task view shows too.
+                Optional<String> line = tool.description().filter(value -> !value.isBlank()).or(() -> activityLine(tool.summary()));
+                // A JSON result is the tool's output, not a name for the row.
+                String named = line.orElse(tool.summary().isBlank() || tool.summary().startsWith("{") ? name : tool.summary());
                 // A tool known only by its own name shows that name once, as the row's verb.
                 String shown = kind.equals("tool") && (named.equals(tool.name()) || named.equals(name)) ? "" : target(named);
                 Building found = new Building(event, kind, kind.equals("tool") ? Optional.of(text(name, 64)) : Optional.empty(), shown, state(tool.state()),
                         tool.durationMs(), Optional.empty(), Optional.empty(), false);
+                found.described = line.isPresent();
                 yield Optional.of(receiptFile(tool).map(found::named).orElse(found));
             }
             // A rate limit the provider only warns about held nothing up.
@@ -295,6 +303,21 @@ final class CompanionTaskSteps
         return new Diff(Optional.of(added), Optional.of(removed));
     }
 
+    /** The line a ByteQuay tool's JSON result gives for what it did, such as "Read Foo.java · lines 1–40". */
+    private static Optional<String> activityLine(String summary)
+    {
+        if (!summary.startsWith("{")) {
+            return Optional.empty();
+        }
+        try {
+            JsonNode line = JSON.readTree(summary).path("activityLine");
+            return line.isTextual() && !line.asText().isBlank() ? Optional.of(line.asText()) : Optional.empty();
+        }
+        catch (JacksonException e) {
+            return Optional.empty();
+        }
+    }
+
     private static final class Building
     {
         private final long id;
@@ -310,6 +333,8 @@ final class CompanionTaskSteps
         private Optional<Integer> removed;
         private Optional<Long> deniedAt = Optional.empty();
         private long lastAt;
+        /** Named by what the tool said it did, not by its call. */
+        private boolean described;
 
         Building(AgentEventEnvelope event, String kind, Optional<String> tool, String target, String state, Optional<Long> durationMs, Optional<Integer> added,
                 Optional<Integer> removed, boolean fromApproval)
@@ -341,7 +366,8 @@ final class CompanionTaskSteps
             if (event.payload() instanceof AgentEventPayload.ToolActivity tool) {
                 receiptFile(tool).ifPresent(this::named);
             }
-            if (kind.equals("retry")) {
+            // A retry names its latest attempt; a tool, what its result said it did.
+            if (kind.equals("retry") || kind.equals("tool") && later.described) {
                 target = later.target;
             }
             lastAt = later.at;

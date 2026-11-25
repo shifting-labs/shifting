@@ -16,7 +16,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { AgentProviderStatus, AgentQueuedInputDto, AgentTaskDto, AgentTurnDto, ModelOptionDto } from '../types';
 import { runBrowserFixture, deadline } from '../fixtures/browserFixture';
-import { latestStep, TurnView } from './AgentConversation';
+import { latestStep, memberLabel, TurnView } from './AgentConversation';
 import { draftPullRequestRequest } from './DevelopmentFacts';
 import { ciActivity, ciAutofixRequest, ciMessage, ciMessageUnavailable } from './ciAutofix';
 import { parseAgentDevelopmentCi, parseAgentTask, parseAgentTurn, parseCiAutofixRun } from './contracts';
@@ -31,6 +31,15 @@ import contracts from './fixtures/agent-contracts-v1.json';
 import fixture from './fixtures/agent-events-v2.json';
 import { projectTranscript, type CommandAction, type TranscriptTurn } from './transcript';
 import type { LocalReviewMessageDto, LocalReviewThreadDto } from '../pulls/local-review/types';
+
+describe('memberLabel', () => {
+  it('names a ByteQuay tool step by what its result says it did', () => {
+    const tool = { kind: 'tool' as const, id: 'review-1', name: 'mcp__bytequay__review_get_context', state: 'COMPLETED' as const, durationMs: null, description: null };
+    expect(memberLabel({ ...tool, summary: '{"path":"src/A.java","activityLine":"Read src/A.java · lines 1–40"}' })).toBe('Read src/A.java · lines 1–40');
+    expect(memberLabel({ ...tool, summary: '{"path":"src/A.java"}' })).toBe('review_get_context');
+    expect(memberLabel({ ...tool, summary: '' })).toBe('review_get_context');
+  });
+});
 
 describe('subagent outcomes in the parent turn footer', () => {
   function markup(blocks: TranscriptTurn['blocks']): string {

@@ -257,6 +257,23 @@ class TestCompanionTaskTurnReader
     }
 
     @Test
+    void aByteQuayToolStepSaysWhatItsResultSaysItDid()
+    {
+        AgentTurn done = finished(turn(0), TurnState.COMPLETED);
+        when(turns.list(id)).thenReturn(ImmutableList.of(done));
+        when(turns.find(done.id())).thenReturn(Optional.of(done));
+        started(done);
+        long step = tool(done, "review-1", "mcp__bytequay__review_get_context", ActivityState.STARTED, "", Optional.empty());
+        tool(done, "review-1", "mcp__bytequay__review_get_context", ActivityState.COMPLETED,
+                "{\"path\":\"src/CatalogCache.java\",\"activityLine\":\"Read src/CatalogCache.java · lines 1–40\"}", Optional.empty());
+
+        Turn turn = reader.turns("workspace", id.toString(), Optional.empty()).turns().getFirst();
+
+        assertThat(turn.steps()).extracting(row -> row.tool().orElse("") + " | " + row.target()).containsExactly("review_get_context | Read src/CatalogCache.java · lines 1–40");
+        assertThat(reader.step("workspace", id.toString(), done.id().toString(), step).head()).isEqualTo("Read src/CatalogCache.java · lines 1–40");
+    }
+
+    @Test
     void aRefusedStepSaysSoAndWhen()
     {
         AgentTurn done = finished(turn(0), TurnState.COMPLETED);
