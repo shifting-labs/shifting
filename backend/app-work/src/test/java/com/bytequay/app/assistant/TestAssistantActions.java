@@ -885,6 +885,23 @@ class TestAssistantActions
         assertThat(store.actions(message.id()).getLast().result()).contains(assigned.id().toString());
     }
 
+    /** A short ask inside a Home card means what the card asks, so the pull request's task reads the card beside the user's words. */
+    @Test
+    void anAskInsideACardGivesThePullRequestsTaskTheCardBesideTheWords()
+    {
+        String pr = "pr:owner/repository#31402";
+        when(pullRequestTasks.assign("ws1", "owner/repository", 31402, false)).thenReturn(task);
+        doReturn(Optional.empty()).when(turns).findTurnByIdempotencyKey(any(), any());
+        AssistantReader reader = mock(AssistantReader.class);
+        when(reader.card("pick:" + pr)).thenReturn(Optional.of("Retries failed commits; approved, merge conflict to resolve. riley asked you to resolve the conflict."));
+
+        act(message("Fix it now", ImmutableList.of("pick:" + pr), Optional.of(pr)), reader, "{\"op\":\"start_task\",\"from\":\"" + pr + "\",\"words\":\"Fix it now\"}");
+        ArgumentCaptor<StartAgentTurnCommand> turn = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
+        verify(turns).start(turn.capture());
+        assertThat(turn.getValue().message()).isEqualTo("Fix it now\n\nAsked in a Home card that said: “Retries failed commits; approved, merge conflict to resolve. "
+                + "riley asked you to resolve the conflict.”");
+    }
+
     @Test
     void sendsTheWordsToThePullRequestsOpenTask()
     {
@@ -1183,7 +1200,17 @@ class TestAssistantActions
     /** One call through a tool made for the message, as a run makes one; a retried run makes another for the same message. */
     private String act(AssistantItem message, Map<String, ServedRef> served, String arguments)
     {
-        AssistantContext context = new AssistantContext(mock(AssistantReader.class), DAY, message.visible(), message.onScreen(), served, mapper, _ -> {});
+        return act(message, served, mock(AssistantReader.class), arguments);
+    }
+
+    private String act(AssistantItem message, AssistantReader reader, String arguments)
+    {
+        return act(message, ImmutableMap.of(), reader, arguments);
+    }
+
+    private String act(AssistantItem message, Map<String, ServedRef> served, AssistantReader reader, String arguments)
+    {
+        AssistantContext context = new AssistantContext(reader, DAY, message.visible(), message.onScreen(), served, mapper, _ -> {});
         try {
             return actions.tool(message, context, receipts::add).call(arguments);
         }

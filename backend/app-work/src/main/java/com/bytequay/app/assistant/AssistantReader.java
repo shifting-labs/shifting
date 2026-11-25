@@ -61,6 +61,7 @@ import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.store.ActivityStore;
 import com.bytequay.core.store.AgendaStore;
+import com.bytequay.core.store.EventReadStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.WorkItemStore;
 import com.bytequay.core.store.WorkspaceStore;
@@ -81,6 +82,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static com.bytequay.agent.spi.ProviderApprovalRequest.QUESTION_TOOL;
 import static com.bytequay.app.utils.ContextText.clip;
@@ -131,6 +133,7 @@ class AssistantReader
     private final Gains gains;
     private final Growth growth;
     private final ActivityStore ledger;
+    private final EventReadStore reads;
     private final Clock clock;
 
     AssistantReader(
@@ -156,6 +159,7 @@ class AssistantReader
             Gains gains,
             Growth growth,
             ActivityStore ledger,
+            EventReadStore reads,
             Clock clock)
     {
         this.agenda = requireNonNull(agenda, "agenda is null");
@@ -180,6 +184,7 @@ class AssistantReader
         this.gains = requireNonNull(gains, "gains is null");
         this.growth = requireNonNull(growth, "growth is null");
         this.ledger = requireNonNull(ledger, "ledger is null");
+        this.reads = requireNonNull(reads, "reads is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -277,12 +282,29 @@ class AssistantReader
         return new Page(new Entries("waiting", entries.build()), refs);
     }
 
-    /** A line for each card a message lists as visible that still shows: its ref, its task's title and what it says, clipped. */
+    /**
+     * A line for each card a message lists as visible that still shows: a task's notice with its title and what it says, and a Home card about
+     * an item with what the item's newest activity asks, each clipped.
+     */
     List<String> cards(List<String> visible)
     {
-        return notices.current().stream().filter(notice -> visible.contains(notice.id()))
-                .map(notice -> notice.id() + ": " + clip(notice.title(), TITLE) + " · " + clip(notice.message(), TITLE))
+        return Stream.concat(notices.current().stream().filter(notice -> visible.contains(notice.id()))
+                        .map(notice -> notice.id() + ": " + clip(notice.title(), TITLE) + " · " + clip(notice.message(), TITLE)),
+                visible.stream().flatMap(key -> card(key).map(said -> key + ": " + said).stream()))
                 .collect(toImmutableList());
+    }
+
+    /** What a Home card about an item says it needs, as the card shows it from the item's newest activity; empty for any other card. */
+    Optional<String> card(String key)
+    {
+        return subject(key).flatMap(subject -> Optional.ofNullable(reads.find(ImmutableList.of(subject)).get(subject)))
+                .map(read -> clip(read.happening(), LINE) + " " + clip(read.why(), LINE));
+    }
+
+    /** The item a Home card is about: "pick:" on Today and the phone, "wait:" in the Mac's queue. */
+    static Optional<String> subject(String key)
+    {
+        return Stream.of("pick:", "wait:").filter(key::startsWith).findFirst().map(prefix -> key.substring(prefix.length()));
     }
 
     /** Facts about the page a message was sent from. */

@@ -722,7 +722,7 @@ function PickHead({ item, today, now, hold, holding }: {
         <CardThread messages={thread.messages} active={active} running={thread.running} answerer={ASSISTANT} />
       </div>
       {active ? <CardComposer id={askId} answerer={ASSISTANT} about={pickShort(item, key)} placeholder="Ask about this pick…" quick={pickQuestions(thread)}
-        error={thread.error} busy={thread.running} onSend={text => thread.send(text, [], item.ref)} /> : holding !== undefined ? <HoldStatus {...holding} /> : <div className="upfront-pick__foot">
+        error={thread.error} busy={thread.running} onSend={text => thread.send(text, [askId], item.ref)} /> : holding !== undefined ? <HoldStatus {...holding} /> : <div className="upfront-pick__foot">
         <AskPill id={askId} placeholder="Ask about this pick…" tip="Ask the Assistant about this pick. The composer moves here." />
         <button type="button" className="upfront-button" title="Set aside until tomorrow" onClick={() => held(PICK_WORDS.tomorrow, async () => today.mark(item.ref, 'TOMORROW'))}>
           <AlarmClock size={14} aria-hidden="true" />Tomorrow
@@ -910,7 +910,7 @@ function QueueItemCard({ card, today, now, hold, holding }: {
         <CardThread messages={thread.messages} active={active} running={thread.running} answerer={ASSISTANT} />
       </div>
       {active ? <CardComposer id={card.key} answerer={ASSISTANT} about={pickShort(item, key)} placeholder="Ask about this…" quick={pickQuestions(thread)}
-        error={thread.error} busy={thread.running} onSend={text => thread.send(text, [], item.ref)} /> : holding !== undefined ? <HoldStatus {...holding} /> : <div className="upfront-pick__foot">
+        error={thread.error} busy={thread.running} onSend={text => thread.send(text, [card.key], item.ref)} /> : holding !== undefined ? <HoldStatus {...holding} /> : <div className="upfront-pick__foot">
         <AskPill id={card.key} placeholder="Ask about this…" tip="Ask the Assistant about this. The composer moves here." />
         <button type="button" className="upfront-button" aria-haspopup="menu" title="Hold it until later; it comes back with its wait"
           onClick={event => setMenu(event.currentTarget.getBoundingClientRect())}>

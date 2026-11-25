@@ -109,6 +109,12 @@ final class AssistantContext
                 schema, this::call).forSubagents();
     }
 
+    /** What the Home card the message was sent from says the item {@code ref} needs, when it was sent from one about that item. */
+    Optional<String> card(String ref)
+    {
+        return visible.stream().filter(key -> AssistantReader.subject(key).filter(ref::equalsIgnoreCase).isPresent()).findFirst().flatMap(reader::card);
+    }
+
     /** Every ref handed out in this conversation, with the kind of page that named it first. */
     synchronized Map<String, ServedRef> served()
     {

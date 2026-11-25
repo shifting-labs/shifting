@@ -430,22 +430,21 @@ public class CompanionHomeReader
     }
 
     /**
-     * Asking about a card: its words go to the card's own Assistant conversation with the card as what is on screen, as the Mac's own
-     * card asks; a decision also names its notice.
+     * Asking about a card: its words go to the card's own Assistant conversation with the card's item as what is on screen and the card
+     * itself among the cards, as the Mac's own card asks, so a short "fix it" means what the card asks.
      */
     private static Option ask(Card card, String key)
     {
         Subject subject = card.subject();
         Optional<String> onScreen = key.startsWith("pick:") ? Optional.of(key.substring("pick:".length()))
                 : subject.kind().equals("pullRequest") ? Optional.of("pr:" + subject.ref().toLowerCase(Locale.ROOT)) : card.taskId().map(task -> "task:" + task);
-        List<String> visible = key.startsWith("pick:") || key.startsWith("needs:") ? ImmutableList.of() : ImmutableList.of(key);
-        return new Option(ASK, "Ask", "Asked", Optional.empty(), false, Optional.of(new Ask(key, visible, onScreen)));
+        return new Option(ASK, "Ask", "Asked", Optional.empty(), false, Optional.of(new Ask(key, ImmutableList.of(key), onScreen)));
     }
 
     private static Option ask(Pick pick)
     {
         return new Option(ASK, "Ask", "Asked", Optional.empty(), false,
-                Optional.of(new Ask(pick.id(), ImmutableList.of(), Optional.of(pick.id().substring("pick:".length())))));
+                Optional.of(new Ask(pick.id(), ImmutableList.of(pick.id()), Optional.of(pick.id().substring("pick:".length())))));
     }
 
     /** A review card's findings: ask the reviewer about one, resolve it, or open it again, each named by the finding's label. */

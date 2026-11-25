@@ -64,6 +64,7 @@ import com.bytequay.core.domain.Activity;
 import com.bytequay.core.domain.AgendaCalendar;
 import com.bytequay.core.domain.AgendaDay;
 import com.bytequay.core.domain.AgendaTarget;
+import com.bytequay.core.domain.EventRead;
 import com.bytequay.core.domain.Gain;
 import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.PullRequestDetail;
@@ -79,6 +80,7 @@ import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.store.ActivityStore;
 import com.bytequay.core.store.AgendaStore;
 import com.bytequay.core.store.EpicStore;
+import com.bytequay.core.store.EventReadStore;
 import com.bytequay.core.store.PrDetailStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.RepositoryIssueStore;
@@ -167,8 +169,9 @@ class TestAssistantContext
     private final ActivityStore ledger = mock(ActivityStore.class);
     private final Gains gains = mock(Gains.class);
     private final Growth growth = mock(Growth.class);
+    private final EventReadStore reads = mock(EventReadStore.class);
     private final AssistantReader reader = new AssistantReader(agenda, agendas, agendaService, running, notices, approvals, tasks, activities, reviews, digests, discussions,
-            pullRequests, workItems, workspaces, rows, credentials, models, settings, areas, gains, growth, ledger, Clock.fixed(NOW, ZoneOffset.UTC));
+            pullRequests, workItems, workspaces, rows, credentials, models, settings, areas, gains, growth, ledger, reads, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void storesHoldOneDay()
@@ -357,6 +360,21 @@ class TestAssistantContext
         assertThat(assessments).containsExactly("task:" + FINISHED.id());
         assertThat(named(context.tool(), "result", "task:" + UUID.randomUUID()).path("entries").size()).isZero();
         assertThat(assessments).hasSize(1);
+    }
+
+    /** A Home card about an item says what the item's newest activity asks, on the phone's and Today's picks and in the Mac's queue alike. */
+    @Test
+    void aHomeCardSaysWhatItsItemNeeds()
+    {
+        String pr = "pr:owner/repository#31402";
+        when(reads.find(ImmutableList.of(pr))).thenReturn(ImmutableMap.of(pr, new EventRead(pr, NOW, NOW, true, "Retries failed commits; approved, merge conflict to resolve.",
+                "riley approved but asked you to resolve the merge conflict.", ImmutableList.of(), 1)));
+        String said = "Retries failed commits; approved, merge conflict to resolve. riley approved but asked you to resolve the merge conflict.";
+
+        assertThat(reader.cards(ImmutableList.of("pick:" + pr, "wait:pr:owner/repository#9"))).containsExactly("pick:" + pr + ": " + said);
+        AssistantContext context = new AssistantContext(reader, TODAY, ImmutableList.of("wait:" + pr), Optional.of(pr), ImmutableMap.of(), mapper, _ -> {});
+        assertThat(context.card(pr)).contains(said);
+        assertThat(context.card("pr:owner/repository#9")).isEmpty();
     }
 
     @Test

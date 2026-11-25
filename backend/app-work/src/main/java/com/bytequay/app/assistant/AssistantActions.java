@@ -100,6 +100,7 @@ class AssistantActions
     private static final int MAXIMUM_ARGUMENTS = 16 * 1024;
     private static final int REASON = 200;
     private static final String NOTE = "\n\nNote from the user, in their words to the assistant: “%s”";
+    private static final String CARD = "\n\nAsked in a Home card that said: “%s”";
     private static final Map<Operation, Set<String>> FIELDS = ImmutableMap.<Operation, Set<String>>builder()
             .put(Operation.START_TASK, ImmutableSet.of("op", "words", "workspace", "from", "agent", "command"))
             .put(Operation.ANSWER_APPROVAL, ImmutableSet.of("op", "words", "approval", "decision"))
@@ -869,8 +870,10 @@ class AssistantActions
             String key = key(request);
             // A task at work takes the words after its current turn, as a reply to it does.
             boolean working = task.worktreeMutationClaim().isPresent();
+            // Words said inside a card, such as "fix it", mean what the card asks, so the task reads the card beside them.
+            String words = request.words() + context.card(AgendaRefs.pull(pr.repo(), pr.number())).map(CARD::formatted).orElse("");
             TaskInput.Accepted accepted = TaskInput.accepted(turns, task.id(), key)
-                    .orElseGet(() -> TaskInput.send(turns, task.id(), task.version(), request.words(), key, working, Optional.empty()));
+                    .orElseGet(() -> TaskInput.send(turns, task.id(), task.version(), words, key, working, Optional.empty()));
             Optional<AgendaTarget> target = target(task.id());
             target.ifPresent(opens -> context.serve(AgendaRefs.task(task.id().toString()), new ServedRef("act", Optional.of(opens))));
             String line = !had ? "Started “%s”" : accepted.queuedInputId().isPresent() ? "Queued your words for “%s”" : "Sent your words to “%s”";
