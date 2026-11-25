@@ -162,7 +162,7 @@ public class PullRequestLookupBridgeResolver
     private void search(ObjectNode result, HostingTarget target, PullRequestLookupBridge.Query query)
     {
         List<FetchedPullRequest> rows = integrations.of(target).contents()
-                .search(target, query.merged(), Optional.empty(), query.text().orElse(""), query.page(), SEARCH_PAGE_SIZE);
+                .search(target, query.merged(), query.text().orElse(""), query.page(), SEARCH_PAGE_SIZE);
         checkState(rows.size() <= SEARCH_PAGE_SIZE, "Hosting search exceeded its page size");
         result.put("page", query.page()).put("pageSize", SEARCH_PAGE_SIZE).put("state", query.merged() ? "merged" : "open")
                 .put("coverage", "One page of open or merged requests matching title words or a number. Closed unmerged requests are excluded. "

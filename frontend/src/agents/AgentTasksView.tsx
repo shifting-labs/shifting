@@ -922,7 +922,7 @@ export function TaskComposer({
   const [mcpOpen, setMcpOpen] = useState(false);
   const suggestions = useTaskSuggestions({ draft: visibleDraft, onDraftChange: changeVisibleDraft, workspaceId, inputRef, disabled, backport,
     artifacts: onAskArtifacts !== undefined, referenceSelected: selected !== null,
-    onChooseReference: onReferenceChange === undefined ? undefined : (command, item) => onReferenceChange({ command, item }),
+    onChooseReference: onReferenceChange === undefined ? undefined : item => onReferenceChange({ item }),
     onOpenMcp: workspaceId && onSelectMcpServers && !busy ? () => setMcpOpen(true) : undefined,
   });
   const question = onAskArtifacts === undefined ? null : artifactsQuestion(draft);

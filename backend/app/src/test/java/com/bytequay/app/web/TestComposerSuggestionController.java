@@ -21,11 +21,8 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
 
-import static com.bytequay.app.workspace.ComposerSuggestionService.Command.BACKPORT;
-import static com.bytequay.app.workspace.ComposerSuggestionService.Command.FIX;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -38,36 +35,27 @@ class TestComposerSuggestionController
     private final MockMvc mvc = standaloneSetup(new ComposerSuggestionController(suggestions)).build();
 
     @Test
-    void routesCommandSearchAndPageWithinWorkspace()
+    void routesSearchAndPageWithinWorkspace()
             throws Exception
     {
-        when(suggestions.list("workspace", FIX, "part", 2)).thenReturn(ImmutableList.of(new ComposerSuggestion(
-                7, "Repair partial updates", "https://github.com/owner/project/issues/7", "alice", Instant.parse("2026-08-01T00:00:00Z"))));
-        mvc.perform(get("/api/workspaces/workspace/composer-suggestions").param("command", "FIX").param("search", "part").param("page", "2"))
+        when(suggestions.list("workspace", "part", 2)).thenReturn(ImmutableList.of(new ComposerSuggestion(
+                7, "Repair partial updates", "https://github.com/owner/project/pull/7", "alice", Instant.parse("2026-08-01T00:00:00Z"))));
+        mvc.perform(get("/api/workspaces/workspace/composer-suggestions").param("search", "part").param("page", "2"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].number").value(7))
                 .andExpect(jsonPath("$[0].title").value("Repair partial updates"))
-                .andExpect(jsonPath("$[0].url").value("https://github.com/owner/project/issues/7"))
+                .andExpect(jsonPath("$[0].url").value("https://github.com/owner/project/pull/7"))
                 .andExpect(jsonPath("$[0].author").value("alice"));
-        verify(suggestions).list("workspace", FIX, "part", 2);
+        verify(suggestions).list("workspace", "part", 2);
     }
 
     @Test
     void defaultsToTheFirstUnfilteredPage()
             throws Exception
     {
-        when(suggestions.list("workspace", BACKPORT, "", 1)).thenReturn(ImmutableList.of());
-        mvc.perform(get("/api/workspaces/workspace/composer-suggestions").param("command", "BACKPORT"))
+        when(suggestions.list("workspace", "", 1)).thenReturn(ImmutableList.of());
+        mvc.perform(get("/api/workspaces/workspace/composer-suggestions"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
-        verify(suggestions).list("workspace", BACKPORT, "", 1);
-    }
-
-    @Test
-    void rejectsUnknownCommand()
-            throws Exception
-    {
-        mvc.perform(get("/api/workspaces/workspace/composer-suggestions").param("command", "UNKNOWN"))
-                .andExpect(status().isBadRequest());
-        verifyNoInteractions(suggestions);
+        verify(suggestions).list("workspace", "", 1);
     }
 }

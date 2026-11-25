@@ -153,10 +153,10 @@ public class GitHubPullRequestContentReader
     }
 
     @Override
-    public List<FetchedPullRequest> search(HostingTarget target, boolean merged, Optional<String> excludedAuthor, String text, int page, int pageSize)
+    public List<FetchedPullRequest> search(HostingTarget target, boolean merged, String text, int page, int pageSize)
     {
         PullRequestRef ref = ref(target, 1);
-        String qualifiers = (merged ? "is:pr is:merged" : "is:pr is:open") + excludedAuthor.map(login -> " -author:" + login).orElse("");
+        String qualifiers = merged ? "is:pr is:merged" : "is:pr is:open";
         String query = GitHubRepoClient.searchTerms(RepoRef.of(ref.owner(), ref.repo()), qualifiers, text);
         // Search cannot order by merge time; a merge updates its request, so update time comes closest.
         return gitHub.searchPullRequestsPaged(target.access().token(), query, merged ? "updated" : "created", page, pageSize).items();

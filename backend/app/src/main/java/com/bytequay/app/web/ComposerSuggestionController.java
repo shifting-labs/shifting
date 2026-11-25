@@ -15,7 +15,6 @@ package com.bytequay.app.web;
 
 import com.bytequay.app.workspace.ComposerSuggestion;
 import com.bytequay.app.workspace.ComposerSuggestionService;
-import com.bytequay.app.workspace.ComposerSuggestionService.Command;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -38,9 +37,8 @@ public class ComposerSuggestionController
     }
 
     @GetMapping
-    public List<ComposerSuggestion> list(@PathVariable String workspaceId, @RequestParam Command command, @RequestParam(defaultValue = "") String search,
-            @RequestParam(defaultValue = "1") int page)
+    public List<ComposerSuggestion> list(@PathVariable String workspaceId, @RequestParam(defaultValue = "") String search, @RequestParam(defaultValue = "1") int page)
     {
-        return suggestions.list(workspaceId, command, search, page);
+        return suggestions.list(workspaceId, search, page);
     }
 }

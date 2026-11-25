@@ -499,11 +499,15 @@ Ask it to backport a pull request into a repository and it starts a
 **@backport** task there. The pull request doesn't have to be merged: the
 backport waits for the merge, then opens its PR.
 
-To start a task yourself, type **@fix**, **@review** or **@contribute**, choose
-the repository, then the issue or pull request, as in a repository's task
-composer. The repository on screen comes first. The task starts at once with
-that repository's agent; the Assistant's model doesn't read the message, so it
-needs none of the switches above.
+To start a task yourself, type **@repo-** and choose a watched repository; type
+any part of its name to narrow the list. The repository on screen comes first.
+The message then reads `@repo-project` followed by your words, and goes to that
+repository as if you had typed it in its own task composer. Two repositories
+with the same name show their owner too, as in `@repo-owner/project`. For a
+contribution, type **/contribute** before or after the repository, as in
+`/contribute @repo-project bug` or `@repo-project /contribute bug`. The task starts
+at once with that repository's agent; the Assistant's model doesn't read the
+message, so it needs none of the switches above.
 
 Every action leaves a receipt with **Open**. **Stop work…** asks, then cancels
 the current turn it identifies. The Assistant delegates file edits and commands
@@ -789,24 +793,21 @@ is unavailable through gateway accounts.
 3. Check **Automation**, then **Send**. The task gets its own branch and
    working copy.
 
-Choose **Backport**, **Fix issues and failures**, or **Review code and suggest
-changes** above the composer, or type **@backport**, **@fix**, or **@review**
-followed by a space. The picker lists 20 items at a time; scroll down for more.
-Backport lists recently merged PRs of this repository's upstream in its repo
-line, or of this repository at the top of the line; Fix lists this repository's
-newest open issues; and Review lists its newest open PRs by other authors. Type
-a word of a title, or a number, to search within that category. Matching
+Choose **Backport** above the composer, or type **@backport** followed by a
+space. The picker lists 20 items at a time; scroll down for more. It lists
+recently merged PRs of this repository's upstream in its repo line, or of this
+repository at the top of the line. Type a word of a title, or a number, to
+search them. Matching
 ignores capitalization, and a number also finds items that mention it. Only the
 first word after the command is searched; adding a space after it closes the
 picker so you can continue
 writing instructions. Click a result, or use the arrow keys and Enter or Tab,
 to insert its title and number as blue text in the composer. Titles longer than
 40 characters are shortened. Hover over the blue text to see the full title;
-click it to open the issue or PR. Add any instructions, then send when ready.
-Escape dismisses the picker. Review asks for findings and
-suggestions without changing code or publishing a review.
+click it to open the PR. Add any instructions, then send when ready.
+Escape dismisses the picker.
 
-To contribute to a repository, start the message with **@contribute**, choose
+To contribute to a repository, start the message with **/contribute**, choose
 **Contribute** on Home, or ask the Assistant to find a contribution there. The
 task reads the code itself as well as open issues, picks one small, worthwhile
 change, makes it with the evidence that kind of change needs, and fills the
@@ -814,7 +815,7 @@ repository's PR template with only what the title leaves out: the problem, why
 it matters, and how the change solves it. To ask for one kind,
 put a focus right after the command: **bug** (with a regression test),
 **performance** (with before and after measurements), **cleanup** (same
-behavior, simpler code), **tests**, or **docs**, as in `@contribute performance`.
+behavior, simpler code), **tests**, or **docs**, as in `/contribute performance`.
 The composer lists them after the command; type a letter or use the arrow keys
 to pick one, or press Enter to send without one. Add more words to narrow the
 search. If nothing qualifies, the task says so instead of making a change. Your

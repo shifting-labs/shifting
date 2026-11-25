@@ -226,21 +226,23 @@ export async function runComposer() {
         'Completed backport stays colored inline without the description row');
       assert(input.selectionStart === 10 && document.activeElement === input && option() === null, 'Selection keeps caret after command');
       await type('@co');
+      assert(option() === null, `${surface}: contribute is a slash command, not an @ one`);
+      await type('/co');
       assert(view.host.querySelectorAll('[role="option"]').length === 1 && option()?.querySelector('svg') !== null
-        && option()?.textContent === '@contributeFind one small, worthwhile improvement', `${surface}: prefix suggests contribute with its icon and description`);
+        && option()?.textContent === '/contributeFind one small, worthwhile improvement', `${surface}: slash prefix suggests contribute with its icon and description`);
       await key('Enter');
       const options = () => [...view.host.querySelectorAll<HTMLButtonElement>('[role="option"]')];
-      assert(value() === '@contribute ' && view.host.querySelector('.agt-backport-hint') === null && view.sends.length === 0
+      assert(value() === '/contribute ' && view.host.querySelector('.agt-backport-hint') === null && view.sends.length === 0
         && JSON.stringify(options().map(each => each.firstChild?.nextSibling?.textContent)) === '["bug","performance","cleanup","tests","docs"]'
         && options().every(each => each.getAttribute('aria-selected') === 'false') && !input.hasAttribute('aria-activedescendant'),
         'Choosing contribute offers the focus words with none chosen');
       await key('ArrowUp');
       assert(input.getAttribute('aria-activedescendant')?.endsWith('-docs') === true, 'ArrowUp from no focus chooses the last one');
-      await type('@contribute PER');
+      await type('/contribute PER');
       assert(options().length === 1 && option()?.getAttribute('aria-selected') === 'true', 'A typed letter picks the matching focus');
       await key('Enter');
-      assert(value() === '@contribute performance ' && option() === null && view.sends.length === 0, 'Enter completes the focus without sending');
-      await type('@contribute flaky');
+      assert(value() === '/contribute performance ' && option() === null && view.sends.length === 0, 'Enter completes the focus without sending');
+      await type('/contribute flaky');
       assert(option() === null, 'A word that names no focus closes the list');
       await type('@'); await key('Tab');
       assert(value() === '@backport ' && view.sends.length === 0, 'Tab completes bare @ without sending');
@@ -267,16 +269,16 @@ export async function runComposer() {
         await type(text); assert(option() === null, 'Unrelated or completed text has no suggestion');
       }
       assert(pill?.textContent === 'Backport', `${surface}: Backport pill sits next to repository`);
-      const contribute = element<HTMLButtonElement>('[title="Add @contribute to the composer"]', view.host, `${surface}: Contribute shortcut exists`);
+      const contribute = element<HTMLButtonElement>('[title="Add /contribute to the composer"]', view.host, `${surface}: Contribute shortcut exists`);
       await type('Improve error messages'); contribute.click(); await settle();
-      assert(value() === '@contribute Improve error messages' && document.activeElement === input && caret() === 12 && view.sends.length === 0,
+      assert(value() === '/contribute Improve error messages' && document.activeElement === input && caret() === 12 && view.sends.length === 0,
         'Contribute preserves the draft and focuses the input without sending');
       contribute.click(); await settle();
-      assert(value() === '@contribute Improve error messages', 'Repeated clicks do not duplicate Contribute');
+      assert(value() === '/contribute Improve error messages', 'Repeated clicks do not duplicate Contribute');
       pill?.click(); await settle();
       assert(value() === '@backport Improve error messages', 'Switching shortcuts replaces Contribute and preserves the draft');
       contribute.click(); await settle();
-      assert(value() === '@contribute Improve error messages', 'Contribute replaces the previous shortcut');
+      assert(value() === '/contribute Improve error messages', 'Contribute replaces the previous shortcut');
       await type('oss/repo #1234'); pill?.click(); await settle();
       assert(value() === '@backport oss/repo #1234' && document.activeElement === input, 'Pill preserves draft and focuses input');
       pill?.click(); await settle();
@@ -285,12 +287,12 @@ export async function runComposer() {
       assert(value() === '@backport #1234' && view.sends.length === 0, 'Pill completes existing prefix without sending');
       await key('Enter');
       assert(view.sends.join() === '@backport #1234', 'Normal Enter sends the final request once');
-      await type('@contribute '); await key('Enter');
-      assert(view.sends.join() === '@backport #1234,@contribute ', 'Enter with no focus chosen sends the command');
+      await type('/contribute '); await key('Enter');
+      assert(view.sends.join() === '@backport #1234,/contribute ', 'Enter with no focus chosen sends the command');
       if (surface !== 'Home') continue;
       await type('@');
-      assert(view.host.querySelectorAll('[role="option"]').length === 5, 'Bare @ lists backport, fix, review, contribute and artifacts on Home');
-      for (let index = 0; index < 4; index++) await key('ArrowDown');
+      assert(view.host.querySelectorAll('[role="option"]').length === 2, 'Bare @ lists backport and artifacts on Home');
+      await key('ArrowDown');
       assert(input.getAttribute('aria-activedescendant')?.endsWith('-artifacts') === true, 'ArrowDown moves to artifacts');
       await key('Enter');
       assert(value() === '@artifacts ' && caret() === 11, 'Enter completes the chosen suggestion');
@@ -299,7 +301,7 @@ export async function runComposer() {
       option()?.click(); await settle();
       assert(value() === '@artifacts ', 'Click completes artifacts');
       await type('@artifacts What is a checkpoint?'); await key('Enter');
-      assert(view.asks.join() === 'What is a checkpoint?' && view.sends.join() === '@backport #1234,@contribute ' && value() === '', 'Enter asks Artifacts instead of creating a task');
+      assert(view.asks.join() === 'What is a checkpoint?' && view.sends.join() === '@backport #1234,/contribute ' && value() === '', 'Enter asks Artifacts instead of creating a task');
     } finally { view.close(); }
   }
   return [{ name: 'Backport discovery, completion and shortcuts on Home and Tasks only' }];
@@ -379,25 +381,24 @@ export async function runProviderChoice() {
 }
 
 export async function runComposerSuggestions() {
-  type Command = 'BACKPORT' | 'FIX' | 'REVIEW';
   const physical = (window as unknown as { referenceInput: { key: (key: string) => Promise<void>; click: (x: number, y: number) => Promise<void> } }).referenceInput;
-  const item = (command: Command, number: number, title = number === 19 ? 'Improve query planning for nested filters and preserve projected column names' : `Change ${number}`): ComposerSuggestionDto => ({
+  const item = (number: number, title = number === 19 ? 'Improve query planning for nested filters and preserve projected column names' : `Change ${number}`): ComposerSuggestionDto => ({
     number, title, author: 'contributor', updatedAt: '2026-01-01T00:00:00Z',
-    url: `https://github.com/example/repository/${command === 'FIX' ? 'issues' : 'pull'}/${number}`,
+    url: `https://github.com/example/repository/pull/${number}`,
   });
-  const calls: { workspaceId: string; command: Command; search: string; page: number }[] = [];
+  const calls: { workspaceId: string; search: string; page: number }[] = [];
   const opened: string[] = [];
   const pending = new Map<string, (items: ComposerSuggestionDto[]) => void>();
   Object.defineProperty(window, 'bridge', { configurable: true, value: {
     openInAppBrowser: async (url: string) => { opened.push(url); },
-    getComposerSuggestions: (workspaceId: string, command: Command, search: string, page = 1): Promise<ComposerSuggestionDto[]> => {
-      calls.push({ workspaceId, command, search, page });
-      if (search === 'paged') return Promise.resolve(page === 1 ? Array.from({ length: 20 }, (_, index) => item(command, 200 - index)) : [item(command, 150), item(command, 149)]);
+    getComposerSuggestions: (workspaceId: string, search: string, page = 1): Promise<ComposerSuggestionDto[]> => {
+      calls.push({ workspaceId, search, page });
+      if (search === 'paged') return Promise.resolve(page === 1 ? Array.from({ length: 20 }, (_, index) => item(200 - index)) : [item(150), item(149)]);
       if (['old', 'new', 'waiting', 'firstword'].includes(search)) return new Promise(resolve => pending.set(search, resolve));
       if (search === 'failed') return Promise.reject(new Error('Could not load suggestions'));
       if (search === 'missing') return Promise.resolve([]);
-      if (search !== '') return Promise.resolve([item(command, 81, 'Improve dynamic FILTER behavior')]);
-      return Promise.resolve(Array.from({ length: 10 }, (_, index) => item(command, 20 - index)));
+      if (search !== '') return Promise.resolve([item(81, 'Improve dynamic FILTER behavior')]);
+      return Promise.resolve(Array.from({ length: 10 }, (_, index) => item(20 - index)));
     },
   } });
   for (const surface of ['Home', 'Tasks'] as const) {
@@ -415,11 +416,11 @@ export async function runComposerSuggestions() {
       };
       const list = () => view.host.querySelector('[role="listbox"]');
       const sendCount = () => view.sends.length;
-      for (const [command, label] of [['BACKPORT', 'Merged pull requests'], ['FIX', 'Open issues'], ['REVIEW', 'Open pull requests from others']] as const) {
+      for (const [command, label] of [['BACKPORT', 'Merged pull requests']] as const) {
         await type('');
         element<HTMLButtonElement>(`[title="Add @${command.toLowerCase()} to the composer"]`, view.host).click();
         await until(() => options().length === 10, `${surface}/${command}: shortcut shows ten recommended items`);
-        assert(list()?.getAttribute('aria-label') === label && calls.at(-1)?.command === command && calls.at(-1)?.search === '', 'Shortcut reads its own domain');
+        assert(list()?.getAttribute('aria-label') === label && calls.at(-1)?.search === '', 'Shortcut reads merged pull requests');
         assert(calls.at(-1)?.workspaceId === 'workspace-picker', 'Suggestion reads retain the selected workspace');
         assert(options()[0].textContent?.includes('#20') && options()[0].textContent?.includes('Change 20'), 'Rows show number and title');
         assert(input.getAttribute('aria-activedescendant') === options()[0].id, 'First recommendation is associated with input');
@@ -429,8 +430,8 @@ export async function runComposerSuggestions() {
         await key('ArrowDown');
         const secondId = options()[1].id;
         assert(input.getAttribute('aria-activedescendant') === secondId, 'Arrows change active recommendation');
-        await key(command === 'FIX' ? 'Tab' : 'Enter');
-        assert(view.draft() === `@${command.toLowerCase()} ${item(command, 19).url} `, 'Selection retains the canonical URL in the submitted draft');
+        await key('Tab');
+        assert(view.draft() === `@${command.toLowerCase()} ${item(19).url} `, 'Selection retains the canonical URL in the submitted draft');
         const selected = element<HTMLAnchorElement>('.agt-compose__reference', view.host);
         const inlineLabel = selected.textContent ?? '';
         const title = inlineLabel.replace(/ #19$/, '');
@@ -441,13 +442,13 @@ export async function runComposerSuggestions() {
         assert(selected.closest('.agt-compose__highlights') !== null && view.host.querySelector('.agt-compose-reference') === null,
           'The reference is inline text in the composer, without a separate card');
         assert(sendCount() === 0 && list() === null && document.activeElement === input, 'Selecting only edits the focused draft');
-        assert(selected.title === item(command, 19).title && selected.href === item(command, 19).url,
+        assert(selected.title === item(19).title && selected.href === item(19).url,
           'Hover reveals the complete title and the link names the selected target');
         const field = element<HTMLElement>('.agt-compose__field', view.host);
-        if (command === 'REVIEW') field.style.maxWidth = '240px';
+        field.style.maxWidth = '240px';
         await settle();
         const boxes = [...selected.getClientRects()].filter(box => box.width > 0 && box.height > 0);
-        if (command === 'REVIEW') assert(boxes.length > 1, 'The long title wraps in a narrow composer field');
+        assert(boxes.length > 1, 'The long title wraps in a narrow composer field');
         for (const box of boxes) {
           const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
           assert(hit === selected || selected.contains(hit), 'The visible reference receives pointer events above the textarea on every line');
@@ -456,14 +457,14 @@ export async function runComposerSuggestions() {
         const unchanged = view.draft();
         await physical.click(Math.round(boxes[0].x + boxes[0].width / 2), Math.round(boxes[0].y + boxes[0].height / 2));
         await settle();
-        assert(opened.length === beforeOpen + 1 && opened.at(-1) === item(command, 19).url, 'Pointer activation opens the selected issue or PR');
+        assert(opened.length === beforeOpen + 1 && opened.at(-1) === item(19).url, 'Pointer activation opens the selected issue or PR');
         const preceding = [...view.host.querySelectorAll<HTMLButtonElement>('.agt-dock__chips .agt-start')].at(-1);
         assert(preceding !== undefined, 'A shortcut precedes the composer in keyboard order');
         preceding.focus();
         await physical.key('Tab'); await settle();
         assert(document.activeElement === selected, 'Tab reaches the inline reference');
         await physical.key('Enter'); await settle();
-        assert(opened.length === beforeOpen + 2 && opened.at(-1) === item(command, 19).url && view.draft() === unchanged && sendCount() === 0,
+        assert(opened.length === beforeOpen + 2 && opened.at(-1) === item(19).url && view.draft() === unchanged && sendCount() === 0,
           'Keyboard activation opens the target without sending or changing the draft');
         field.style.maxWidth = '';
         input.focus(); input.setSelectionRange(value().length, value().length);
@@ -480,20 +481,20 @@ export async function runComposerSuggestions() {
           'Starting another selection removes the old hidden target');
       }
       await type('keep all this context');
-      element<HTMLButtonElement>('[title="Add @fix to the composer"]', view.host).click();
+      element<HTMLButtonElement>('[title="Add @backport to the composer"]', view.host).click();
       await until(() => options().length === 10, 'A shortcut leaves existing context after the empty query');
       assert(calls.at(-1)?.search === '', 'Existing context is not searched before the caret');
       options()[0].click(); await settle();
-      assert(value() === '@fix Change 20 #20 keep all this context' && view.draft() === `@fix ${item('FIX', 20).url} keep all this context`,
+      assert(value() === '@backport Change 20 #20 keep all this context' && view.draft() === `@backport ${item(20).url} keep all this context`,
         'Selecting preserves visible context and the submitted target');
       await type('');
-      await type('@FiX FILTER');
+      await type('@BackPort FILTER');
       await until(() => options().length === 1 && options()[0].textContent?.includes('#81') === true, 'Typing searches beyond the first recommendations');
-      assert(calls.at(-1)?.command === 'FIX' && calls.at(-1)?.search === 'FILTER', 'Commands ignore case and query words reach the search');
+      assert(calls.at(-1)?.search === 'FILTER', 'Commands ignore case and query words reach the search');
       options()[0].click(); await settle();
-      assert(value() === '@FiX Improve dynamic FILTER behavior #81 ' && sendCount() === 0, 'Click selects inline issue text without exposing its URL or sending');
-      await type('@FiX Improve dynamic FILTER behavior #81 include a regression test');
-      assert(list() === null && view.draft() === `@FiX ${item('FIX', 81).url} include a regression test`, 'Editing instructions retains the selected target without searching');
+      assert(value() === '@BackPort Improve dynamic FILTER behavior #81 ' && sendCount() === 0, 'Click selects inline pull request text without exposing its URL or sending');
+      await type('@BackPort Improve dynamic FILTER behavior #81 include a regression test');
+      assert(list() === null && view.draft() === `@BackPort ${item(81).url} include a regression test`, 'Editing instructions retains the selected target without searching');
       input.select();
       const clipboard = new DataTransfer();
       input.dispatchEvent(new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData: clipboard }));
@@ -503,7 +504,7 @@ export async function runComposerSuggestions() {
         'Pasting the copied request over a selected reference keeps exactly one target');
       input.setSelectionRange(value().length, value().length);
       await key('Enter');
-      assert(sendCount() === 1 && view.sends[0] === `@FiX ${item('FIX', 81).url} include a regression test`, 'Enter sends the selected URL and edited instructions once');
+      assert(sendCount() === 1 && view.sends[0] === `@BackPort ${item(81).url} include a regression test`, 'Enter sends the selected URL and edited instructions once');
       input.select();
       const cut = new DataTransfer();
       input.dispatchEvent(new ClipboardEvent('cut', { bubbles: true, cancelable: true, clipboardData: cut }));
@@ -511,34 +512,33 @@ export async function runComposerSuggestions() {
       assert(cut.getData('text/plain') === view.sends[0] && value() === '' && view.draft() === '' && view.host.querySelector('.agt-compose__reference') === null,
         'Cutting the whole draft copies the URL and clears both the text and selected reference');
 
-      await type('@review filter and check tests');
-      input.setSelectionRange('@review filter'.length, '@review filter'.length);
+      await type('@backport filter and check tests');
+      input.setSelectionRange('@backport filter'.length, '@backport filter'.length);
       input.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowLeft', bubbles: true }));
       await until(() => calls.at(-1)?.search === 'filter' && options().length === 1, 'Caret bounds the query before following instructions');
       options()[0].click(); await settle();
-      assert(value() === '@review Improve dynamic FILTER behavior #81 and check tests' && view.draft() === `@review ${item('REVIEW', 81).url} and check tests`,
+      assert(value() === '@backport Improve dynamic FILTER behavior #81 and check tests' && view.draft() === `@backport ${item(81).url} and check tests`,
         'Selecting preserves the remaining draft');
-      await type('@review and check tests');
-      input.setSelectionRange('@review '.length, '@review '.length);
+      await type('@backport and check tests');
+      input.setSelectionRange('@backport '.length, '@backport '.length);
       input.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowLeft', bubbles: true }));
       await until(() => options().length === 10, 'Deleting the inline reference allows selecting another');
-      assert(view.host.querySelector('.agt-compose__reference') === null && value() === '@review and check tests' && view.draft() === value(),
+      assert(view.host.querySelector('.agt-compose__reference') === null && value() === '@backport and check tests' && view.draft() === value(),
         'Deleting inline reference text removes its canonical URL and keeps the command and instructions');
       options()[0].click(); await settle();
       await key('Backspace', { isComposing: true });
       assert(view.host.querySelector('.agt-compose__reference') !== null, 'IME Backspace keeps the selected reference');
       await key('Backspace');
       await until(() => options().length === 10, 'Backspace at the reference boundary reopens recommendations');
-      assert(view.host.querySelector('.agt-compose__reference') === null && value() === '@review and check tests' && view.draft() === value(),
+      assert(view.host.querySelector('.agt-compose__reference') === null && value() === '@backport and check tests' && view.draft() === value(),
         'Backspace removes the reference without deleting the command or instructions');
       options()[0].click(); await settle();
-      await type('@fix different');
-      assert(view.host.querySelector('.agt-compose__reference') === null && view.draft() === '@fix different', 'Changing command removes the previous hidden target');
+      await type('different');
+      assert(view.host.querySelector('.agt-compose__reference') === null && view.draft() === 'different', 'Removing the command removes the previous hidden target');
 
-      for (const command of ['backport', 'fix', 'review'] as const) {
+      for (const command of ['backport'] as const) {
         await type(`@${command} firstword`);
         await until(() => pending.has('firstword'), `${command}: the first word starts a lookup`);
-        assert(calls.at(-1)?.command === command.toUpperCase(), 'The first word searches the command’s domain');
         const before = calls.length;
         const debounce = controlTimers(180);
         try {
@@ -550,7 +550,7 @@ export async function runComposerSuggestions() {
           await type(`@${command} firstword more instructions`);
           debounce.tick(); await settle();
           assert(list() === null && calls.length === before, `${command}: later prose neither opens nor searches the picker`);
-          pending.get('firstword')?.([item(command.toUpperCase() as Command, 91)]); pending.delete('firstword');
+          pending.get('firstword')?.([item(91)]); pending.delete('firstword');
           await settle();
           assert(list() === null, `${command}: a late first-word response cannot reopen the popup`);
           await type(`@${command} pasted multiple words`);
@@ -562,17 +562,17 @@ export async function runComposerSuggestions() {
           assert(list() === null && calls.length === before, `${command}: continuing to prose cancels a pending debounce`);
         } finally { debounce.restore(); }
         await type(`@${command} pasted`);
-        await until(() => calls.at(-1)?.command === command.toUpperCase() && calls.at(-1)?.search === 'pasted' && options().length === 1,
+        await until(() => calls.at(-1)?.search === 'pasted' && options().length === 1,
           `${command}: deleting back to the first word resumes lookup`);
       }
 
-      await type('@fix old');
+      await type('@backport old');
       await until(() => pending.has('old'), 'Old request begins');
-      await type('@fix new');
+      await type('@backport new');
       await until(() => pending.has('new'), 'New request begins');
-      pending.get('new')?.([item('FIX', 90, 'New result')]); pending.delete('new');
+      pending.get('new')?.([item(90, 'New result')]); pending.delete('new');
       await until(() => options()[0]?.textContent?.includes('New result') === true, 'New response appears');
-      pending.get('old')?.([item('FIX', 89, 'Old result')]); pending.delete('old');
+      pending.get('old')?.([item(89, 'Old result')]); pending.delete('old');
       await settle();
       assert(options().length === 1 && options()[0].textContent?.includes('New result'), 'Late responses cannot replace current matches');
       await key('Escape');
@@ -580,7 +580,7 @@ export async function runComposerSuggestions() {
       assert(list() === null, 'Escape remains closed at the current caret');
 
       for (const query of ['missing', 'failed', 'waiting']) {
-        await type(`@fix ${query}`);
+        await type(`@backport ${query}`);
         await until(() => calls.at(-1)?.search === query, `${query}: request starts`);
         await settle();
         assert(options().length === 0 && view.host.querySelector('[role="status"]') !== null, `${query}: state is visible without a selectable stale row`);
@@ -592,21 +592,21 @@ export async function runComposerSuggestions() {
         await key('Escape');
         assert(list() === null, `${query}: Escape dismisses picker`);
       }
-      pending.get('waiting')?.([item('FIX', 99)]); pending.delete('waiting');
+      pending.get('waiting')?.([item(99)]); pending.delete('waiting');
       await settle();
       assert(list() === null, 'A late response cannot reopen a dismissed picker');
-      await type('@review ');
+      await type('@backport ');
       await until(() => options().length === 10, 'Editing reopens recommendations');
       input.blur(); input.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); await settle();
       assert(list() === null, 'Blur closes the item picker');
-      await type('@fix ');
+      await type('@backport ');
       input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })); await settle();
       await key('Enter', { isComposing: true });
-      assert(list() === null && sendCount() === 1 && value() === '@fix ', 'IME Enter neither selects an item nor sends');
+      assert(list() === null && sendCount() === 1 && value() === '@backport ', 'IME Enter neither selects an item nor sends');
       input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
       await until(() => options().length === 10, 'Composition completion restores recommendations');
       options()[0].click(); await settle();
-      const replacement = '@fix \nhttps://github.com/example/repository/issues/88';
+      const replacement = '@backport \nhttps://github.com/example/repository/pull/88';
       await type(replacement);
       assert(view.host.querySelector('.agt-compose__reference') === null && view.draft() === replacement, 'A multiline pasted target replaces the hidden reference');
       await key('Enter');
@@ -614,7 +614,7 @@ export async function runComposerSuggestions() {
       const paged = () => calls.filter(call => call.search === 'paged').length;
       const pagedBefore = paged();
       await type('');
-      await type('@fix paged');
+      await type('@backport paged');
       await until(() => options().length === 20, 'A full first page shows twenty results');
       const scroller = list() as HTMLElement;
       scroller.scrollTop = scroller.scrollHeight;
@@ -632,19 +632,18 @@ export async function runComposerSuggestions() {
   try {
     await settle();
     assert(view.host.querySelector('[title="Add @backport to the composer"]') === null, 'Unsupported backports remain hidden');
-    for (const command of ['fix', 'review']) {
-      element<HTMLButtonElement>(`[title="Add @${command} to the composer"]`, view.host).click();
-      await until(() => view.host.querySelectorAll('[role="option"]').length === 10 && calls.at(-1)?.command === command.toUpperCase(),
-        `Disabling backports keeps ${command} recommendations available`);
-    }
+    const before = calls.length;
+    const input = element<HTMLTextAreaElement>('textarea', view.host);
+    input.focus(); changeInput(input, '@backport '); await settle();
+    assert(view.host.querySelector('[role="listbox"]') === null && calls.length === before, 'Without backports, @backport lists nothing');
   } finally { view.close(); }
   return [{ name: 'Composer recommendations, search, selection and stale response handling' }];
 }
 
 export async function runReferenceRetry() {
   const workspaceId = 'workspace-reference-retry';
-  const selected: ComposerSuggestionDto = { number: 52, title: 'Keep the selected issue while retrying',
-    url: 'https://github.com/example/repository/issues/52', author: 'contributor', updatedAt: '2026-01-01T00:00:00Z' };
+  const selected: ComposerSuggestionDto = { number: 52, title: 'Keep the selected PR while retrying',
+    url: 'https://github.com/example/repository/pull/52', author: 'contributor', updatedAt: '2026-01-01T00:00:00Z' };
   const bridge = createPreviewBridge(workspaceId);
   const create = bridge.createAgentTask;
   const attempts: CreateAgentTaskRequest[] = [];
@@ -668,13 +667,13 @@ export async function runReferenceRetry() {
   flushSync(() => root.render(<Composer />));
   try {
     await settle();
-    element<HTMLButtonElement>('[title="Add @fix to the composer"]', host).click();
-    await until(() => host.querySelector('[role="option"]') !== null, 'Real task composer loads issue recommendations');
+    element<HTMLButtonElement>('[title="Add @backport to the composer"]', host).click();
+    await until(() => host.querySelector('[role="option"]') !== null, 'Real task composer loads pull request recommendations');
     element<HTMLButtonElement>('[role="option"]', host).click(); await settle();
     const input = element<HTMLTextAreaElement>('textarea', host);
-    changeInput(input, `@fix ${selected.title} #52 retain this context`); await settle();
-    const canonical = `@fix ${selected.url} retain this context`;
-    assert(host.querySelector('.agt-compose__reference')?.textContent?.includes(selected.title), 'Real creation state retains the selected issue');
+    changeInput(input, `@backport ${selected.title} #52 retain this context`); await settle();
+    const canonical = `@backport ${selected.url} retain this context`;
+    assert(host.querySelector('.agt-compose__reference')?.textContent?.includes(selected.title), 'Real creation state retains the selected pull request');
     element<HTMLButtonElement>('.agt-send', host).click();
     await until(() => pending.length === 1 && host.querySelector('textarea[aria-label="Describe a task"]') === null, 'Sending unmounts the composer during startup');
     assert(attempts[0].message === canonical, 'Task creation receives the canonical URL and instructions');
@@ -682,7 +681,7 @@ export async function runReferenceRetry() {
     await until(() => pending.length === 2, 'Creation retries its uncertain request before returning the draft');
     pending[1](new Error('Creation unavailable'));
     await until(() => host.querySelector('textarea[aria-label="Describe a task"]') !== null, 'Failed creation restores the composer');
-    assert(element<HTMLTextAreaElement>('textarea', host).value === `@fix ${selected.title} #52 retain this context`
+    assert(element<HTMLTextAreaElement>('textarea', host).value === `@backport ${selected.title} #52 retain this context`
       && host.querySelector('.agt-compose__reference')?.textContent?.includes(selected.title), 'Failed creation restores the inline title without exposing its URL');
     failing = false;
     element<HTMLButtonElement>('.agt-send', host).click();

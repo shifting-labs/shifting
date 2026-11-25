@@ -51,10 +51,10 @@ public interface PullRequestContentReader
     List<String> recentMergedTitles(HostingTarget target, String baseBranch, Instant since, int limit);
 
     /**
-     * One page of merged requests, newest update first, or else of open requests not by {@code excludedAuthor}, newest first. Non-blank
+     * One page of merged requests, newest update first, or else of open requests, newest first. Non-blank
      * {@code text} narrows them to a title word or a number; a number also finds requests that mention it.
      */
-    List<FetchedPullRequest> search(HostingTarget target, boolean merged, Optional<String> excludedAuthor, String text, int page, int pageSize);
+    List<FetchedPullRequest> search(HostingTarget target, boolean merged, String text, int page, int pageSize);
 
     /** Merged requests that contain commit {@code sha}; a list the provider cannot return in full fails rather than returning part of it. */
     List<PullRequestAssociation> mergedWithCommit(HostingTarget target, String sha);

@@ -29,8 +29,8 @@ import static java.util.stream.Collectors.joining;
  */
 final class TaskCommand
 {
-    private static final Pattern COMMAND = Pattern.compile("^\\s*@(contribute|fix|review)(?:\\s+|$)", CASE_INSENSITIVE);
-    /** A leading focus word narrows {@code @contribute} to one kind of change; any other words stay the user's own instructions. */
+    private static final Pattern COMMAND = Pattern.compile("^\\s*/contribute(?:\\s+|$)", CASE_INSENSITIVE);
+    /** A leading focus word narrows {@code /contribute} to one kind of change; any other words stay the user's own instructions. */
     static final Map<String, String> FOCUSES = ImmutableMap.of(
             "bug", "A bug fix: a concrete problem users or operators hit under realistic conditions, shown by a reproduction, "
                     + "with a regression test that fails before the fix and passes after.",
@@ -76,7 +76,7 @@ final class TaskCommand
 
     private TaskCommand() {}
 
-    /** Replace only a leading command, keeping the selected reference and the user's additional instructions. */
+    /** Replace only a leading command, keeping the user's additional instructions. */
     static String expand(String message)
     {
         Matcher command = COMMAND.matcher(message);
@@ -84,28 +84,12 @@ final class TaskCommand
             return message;
         }
         String rest = message.substring(command.end()).strip();
-        String brief = switch (command.group(1).toLowerCase(ENGLISH)) {
-            case "contribute" -> {
-                String[] words = rest.split("\\s+", 2);
-                Optional<String> focus = Optional.ofNullable(FOCUSES.get(words[0].toLowerCase(ENGLISH)));
-                if (focus.isPresent()) {
-                    rest = words.length > 1 ? words[1] : "";
-                }
-                yield contribute(focus);
-            }
-            case "fix" -> """
-                    Investigate the referenced open issue and fix its root cause in this repository. Read the issue and relevant code first, \
-                    implement the smallest justified fix, and verify it with focused tests. If the issue is missing or ambiguous, ask which \
-                    issue to fix before making changes. Follow this task's selected automation settings for delivery.
-                    """;
-            case "review" -> """
-                    Review the referenced pull request's current changes against its base. Read its description, diff, and relevant code, \
-                    then report actionable findings with file and line references and explain their impact. If no issues are found, say so \
-                    and mention any verification gaps. If the pull request is missing or ambiguous, ask which one to review. This request \
-                    is for review and suggestions only: do not modify files, commit, push, or publish comments, reviews, or approvals.
-                    """;
-            default -> throw new IllegalStateException("Unknown task command");
-        };
+        String[] words = rest.split("\\s+", 2);
+        Optional<String> focus = Optional.ofNullable(FOCUSES.get(words[0].toLowerCase(ENGLISH)));
+        if (focus.isPresent()) {
+            rest = words.length > 1 ? words[1] : "";
+        }
+        String brief = contribute(focus);
         return rest.isEmpty() ? brief.strip() : brief + "\n" + rest;
     }
 

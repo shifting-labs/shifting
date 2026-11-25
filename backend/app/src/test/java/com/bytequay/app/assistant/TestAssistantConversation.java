@@ -944,11 +944,11 @@ class TestAssistantConversation
     void admittedTaskCommandKeepsItsConversationDuringPreparation()
     {
         store.save(AssistantConversation.start(C1, "Old source", now.get().minus(Duration.ofDays(31))));
-        String command = "@fix owner/repository #7 keep it small";
+        String command = "@repo-repository fix #7, keep it small";
         when(actions.startCommand(C1, command, "admitted-command")).thenAnswer(call -> {
             assistant.send(C2, "Another new conversation", ImmutableList.of(), Optional.empty(), "fresh");
             assertThat(store.find(C1)).isPresent();
-            return AssistantItem.receipt(C1, now.get(), "Started @fix", AssistantReceipt.done(AssistantReceipt.Operation.START_TASK, Optional.of(STARTED)));
+            return AssistantItem.receipt(C1, now.get(), "Started a task", AssistantReceipt.done(AssistantReceipt.Operation.START_TASK, Optional.of(STARTED)));
         });
         assistant.send(C1, command, ImmutableList.of(), Optional.empty(), "admitted-command", () -> assertThat(store.find(C1)).isPresent());
         assertThat(store.items(C1)).extracting(AssistantItem::kind).containsExactly(USER, RECEIPT);
@@ -958,7 +958,7 @@ class TestAssistantConversation
     @Test
     void refusedTaskCommandDoesNotPrepareWorkOrCreateAConversation()
     {
-        assertThatThrownBy(() -> assistant.send(C1, "@fix owner/repository #7 keep it small", ImmutableList.of(), Optional.empty(), "refused", () -> {
+        assertThatThrownBy(() -> assistant.send(C1, "@repo-repository fix #7, keep it small", ImmutableList.of(), Optional.empty(), "refused", () -> {
             throw new AgentConflictException("The source was deleted");
         })).isInstanceOf(AgentConflictException.class);
         verify(actions, never()).startCommand(any(), any(), any());
@@ -968,8 +968,8 @@ class TestAssistantConversation
     @Test
     void aTypedTaskCommandStartsItsTaskWithNoModelAndTheTaskReportsBack()
     {
-        String command = "@fix owner/repository #7 keep it small";
-        when(actions.startCommand(C1, command, "cmd-1")).thenAnswer(call -> AssistantItem.receipt(C1, now.get(), "Started @fix",
+        String command = "@repo-repository fix #7, keep it small";
+        when(actions.startCommand(C1, command, "cmd-1")).thenAnswer(call -> AssistantItem.receipt(C1, now.get(), "Started a task",
                 AssistantReceipt.done(AssistantReceipt.Operation.START_TASK, Optional.of(STARTED))));
 
         String sent = assistant.send(C1, command, ImmutableList.of(), Optional.of("pr:owner/repository#31402"), "cmd-1");

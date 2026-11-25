@@ -11,10 +11,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import type { ComposerSuggestionCommand, ComposerSuggestionDto } from '../types';
+import type { ComposerSuggestionDto } from '../types';
 
 export type ComposerReference = {
-  command: ComposerSuggestionCommand;
   item: ComposerSuggestionDto;
 };
 
@@ -26,8 +25,8 @@ export function referenceLabel(item: Pick<ComposerSuggestionDto, 'title' | 'numb
 /** The canonical draft owns the reference; metadata only changes how that exact leading URL is shown. */
 export function referenceDraft(draft: string, reference: ComposerReference | null | undefined): { text: string; start: number; end: number } | null {
   if (!reference) return null;
-  const match = /^(\s*@(backport|fix|review)[ \t]+)(\S+)/i.exec(draft);
-  if (match === null || match[2].toUpperCase() !== reference.command || match[3] !== reference.item.url) return null;
+  const match = /^(\s*@backport[ \t]+)(\S+)/i.exec(draft);
+  if (match === null || match[2] !== reference.item.url) return null;
   const label = referenceLabel(reference.item);
   return { text: match[1] + label + draft.slice(match[0].length), start: match[1].length, end: match[1].length + label.length };
 }
@@ -38,11 +37,10 @@ export function removeReferenceDraft(draft: string, reference: ComposerReference
 }
 
 export function editReferenceDraft(text: string, reference: ComposerReference): { draft: string; reference: ComposerReference | null } {
-  const command = /^(\s*@(backport|fix|review)[ \t]+)([\s\S]*)$/i.exec(text);
+  const command = /^(\s*@backport[ \t]+)([\s\S]*)$/i.exec(text);
   const label = referenceLabel(reference.item);
-  if (command !== null && command[2].toUpperCase() === reference.command && command[3].startsWith(label)
-    && /^(?:\s|$)/.test(command[3].slice(label.length))) {
-    return { draft: command[1] + reference.item.url + command[3].slice(label.length), reference };
+  if (command !== null && command[2].startsWith(label) && /^(?:\s|$)/.test(command[2].slice(label.length))) {
+    return { draft: command[1] + reference.item.url + command[2].slice(label.length), reference };
   }
   return { draft: text, reference: referenceDraft(text, reference) === null ? null : reference };
 }

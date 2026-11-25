@@ -100,19 +100,18 @@ it.each([{ assignees: [] }, { labels: ['bug'] }])('sends only the requested PR m
   }));
 });
 
-it('scopes composer suggestions and encodes literal searches and pages without accepting unknown commands', async () => {
+it('scopes composer suggestions and encodes literal searches and pages', async () => {
   await startMain();
   const fetch = vi.fn(async () => new Response('[]'));
   vi.stubGlobal('fetch', fetch);
   const suggest = desktop.handlers.get('composer:suggestions');
-  await suggest?.({}, 'workspace/one', 'FIX', '#12 & cache');
-  expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:9527/api/workspaces/workspace%2Fone/composer-suggestions?command=FIX&search=%2312+%26+cache&page=1',
+  await suggest?.({}, 'workspace/one', '#12 & cache');
+  expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:9527/api/workspaces/workspace%2Fone/composer-suggestions?search=%2312+%26+cache&page=1',
     expect.objectContaining({ headers: withHeaders({ 'X-ByteQuay-Session': 'test-session' }) }));
-  await suggest?.({}, 'workspace/one', 'FIX', '', 2);
-  expect(fetch).toHaveBeenLastCalledWith('http://127.0.0.1:9527/api/workspaces/workspace%2Fone/composer-suggestions?command=FIX&search=&page=2', expect.anything());
-  expect(() => suggest?.({}, 'workspace/one', 'FIX', '', 51)).toThrow('Invalid composer page');
-  expect(() => suggest?.({}, 'workspace/one', 'UNKNOWN', '')).toThrow('Invalid composer command');
-  expect(() => suggest?.({}, 'workspace/one', 'FIX', 'a'.repeat(501))).toThrow('Invalid composer search');
+  await suggest?.({}, 'workspace/one', '', 2);
+  expect(fetch).toHaveBeenLastCalledWith('http://127.0.0.1:9527/api/workspaces/workspace%2Fone/composer-suggestions?search=&page=2', expect.anything());
+  expect(() => suggest?.({}, 'workspace/one', '', 51)).toThrow('Invalid composer page');
+  expect(() => suggest?.({}, 'workspace/one', 'a'.repeat(501))).toThrow('Invalid composer search');
   expect(fetch).toHaveBeenCalledTimes(2);
 });
 

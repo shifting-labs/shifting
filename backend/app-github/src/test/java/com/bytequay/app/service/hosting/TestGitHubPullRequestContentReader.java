@@ -388,7 +388,7 @@ class TestGitHubPullRequestContentReader
     }
 
     @Test
-    void searchesPagesOfMergedTitleWordsOrOthersOpenRequestNumbers()
+    void searchesPagesOfMergedTitleWordsOrOpenRequestNumbers()
     {
         HostingInstance instance = new HostingInstance(1, GITHUB_SERVER.provider(), GITHUB_SERVER.webBaseUrl(), GITHUB_SERVER.apiBaseUrl());
         HostingRepository repository = new HostingRepository(2, 1, "99", "owner/repo", URI.create("https://github.com/owner/repo"),
@@ -399,10 +399,10 @@ class TestGitHubPullRequestContentReader
                 ImmutableList.of(), null, null, null);
         when(gitHub.searchPullRequestsPaged("pat", "repo:owner/repo is:pr is:merged in:title \"C x\"", "updated", 1, 20))
                 .thenReturn(new PullRequestHistoryPage(ImmutableList.of(merged), false));
-        when(gitHub.searchPullRequestsPaged("pat", "repo:owner/repo is:pr is:open -author:alice 123", "created", 2, 20))
+        when(gitHub.searchPullRequestsPaged("pat", "repo:owner/repo is:pr is:open 123", "created", 2, 20))
                 .thenReturn(new PullRequestHistoryPage(ImmutableList.of(), false));
 
-        assertThat(fetcher.search(target, true, Optional.empty(), " C++ {x} ", 1, 20)).containsExactly(merged);
-        assertThat(fetcher.search(target, false, Optional.of("alice"), "#123", 2, 20)).isEmpty();
+        assertThat(fetcher.search(target, true, " C++ {x} ", 1, 20)).containsExactly(merged);
+        assertThat(fetcher.search(target, false, "#123", 2, 20)).isEmpty();
     }
 }

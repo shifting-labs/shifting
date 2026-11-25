@@ -14,7 +14,6 @@
 package com.bytequay.app.workspace;
 
 import com.bytequay.app.service.hosting.HostingIntegrations;
-import com.bytequay.core.hosting.HostingIntegration;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.collect.ImmutableList;
@@ -25,16 +24,14 @@ import java.time.Duration;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
 import java.util.concurrent.ExecutionException;
-import java.util.stream.Stream;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Throwables.throwIfUnchecked;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
-/** Pages of items for a composer command, newest first, each one provider search, so a long history is never read in full. */
+/** Pages of merged pull requests for @backport, newest first, each one provider search, so a long history is never read in full. */
 @Service
 public class ComposerSuggestionService
 {
@@ -54,9 +51,8 @@ public class ComposerSuggestionService
         this.relationships = requireNonNull(relationships, "relationships is null");
     }
 
-    public List<ComposerSuggestion> list(String workspaceId, Command command, String search, int page)
+    public List<ComposerSuggestion> list(String workspaceId, String search, int page)
     {
-        requireNonNull(command, "command is null");
         requireNonNull(search, "search is null");
         checkArgument(search.length() <= 500, "search must be at most 500 characters");
         // GitHub returns at most the first 1,000 results of a search.
@@ -66,11 +62,11 @@ public class ComposerSuggestionService
         if (!query.isEmpty() && (query.length() > 100 || query.chars().noneMatch(Character::isLetterOrDigit))) {
             return ImmutableList.of();
         }
-        WorkspaceHostingRead route = hosting.storedRead(command == Command.BACKPORT ? backportSource(workspaceId) : workspaceId);
-        CacheKey key = new CacheKey(route.session().cacheScope(), route.repository().id(), route.login(), command, query, page);
+        WorkspaceHostingRead route = hosting.storedRead(backportSource(workspaceId));
+        CacheKey key = new CacheKey(route.session().cacheScope(), route.repository().id(), query, page);
         try {
             // Coalesce loads across keystrokes; failed loads are never cached.
-            return pages.get(key, () -> load(route, command, query, page));
+            return pages.get(key, () -> load(route, query, page));
         }
         catch (ExecutionException | UncheckedExecutionException failure) {
             throwIfUnchecked(failure.getCause());
@@ -88,26 +84,15 @@ public class ComposerSuggestionService
                 .orElse(workspaceId);
     }
 
-    private List<ComposerSuggestion> load(WorkspaceHostingRead route, Command command, String query, int page)
+    private List<ComposerSuggestion> load(WorkspaceHostingRead route, String query, int page)
     {
-        HostingIntegration integration = integrations.of(route.target());
-        Stream<ComposerSuggestion> found = command == Command.FIX
-                ? integration.issues().search(route.target(), query, page, PAGE_SIZE).stream()
-                        .map(issue -> new ComposerSuggestion(issue.number(), issue.title(), issue.htmlUrl(), issue.author(), issue.updatedAt()))
-                : integration.contents().search(route.target(), command == Command.BACKPORT, command == Command.REVIEW ? Optional.of(route.login()) : Optional.empty(),
-                                query, page, PAGE_SIZE).stream()
-                        .map(pr -> new ComposerSuggestion(pr.number(), pr.title(), pr.htmlUrl(), pr.author(), pr.updatedAt()));
         // A number also finds items that mention it; the item itself leads.
         String number = query.startsWith("#") ? query.substring(1) : query;
-        return found.sorted(Comparator.comparing(item -> !Integer.toString(item.number()).equals(number))).collect(toImmutableList());
+        return integrations.of(route.target()).contents().search(route.target(), true, query, page, PAGE_SIZE).stream()
+                .map(pr -> new ComposerSuggestion(pr.number(), pr.title(), pr.htmlUrl(), pr.author(), pr.updatedAt()))
+                .sorted(Comparator.comparing(item -> !Integer.toString(item.number()).equals(number)))
+                .collect(toImmutableList());
     }
 
-    public enum Command
-    {
-        BACKPORT,
-        FIX,
-        REVIEW
-    }
-
-    private record CacheKey(String accountScope, long repositoryId, String login, Command command, String query, int page) {}
+    private record CacheKey(String accountScope, long repositoryId, String query, int page) {}
 }

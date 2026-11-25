@@ -190,12 +190,11 @@ public final class GitLabPullRequestContentReader
     }
 
     @Override
-    public List<FetchedPullRequest> search(HostingTarget target, boolean merged, Optional<String> excludedAuthor, String text, int page, int pageSize)
+    public List<FetchedPullRequest> search(HostingTarget target, boolean merged, String text, int page, int pageSize)
     {
         checkArgument(page > 0 && pageSize > 0 && pageSize <= 100, "Search pages hold 1 to 100 merge requests");
         // Ordering by merge time needs GitLab 17.2; a merge also updates a request, so update time comes closest.
-        String path = projectPath(target) + "/merge_requests?scope=all&state=" + (merged ? "merged" : "opened")
-                + excludedAuthor.map(login -> "&not%5Bauthor_username%5D=" + encode(login)).orElse("") + searchFilter(text)
+        String path = projectPath(target) + "/merge_requests?scope=all&state=" + (merged ? "merged" : "opened") + searchFilter(text)
                 + "&order_by=" + (merged ? "updated_at" : "created_at") + "&sort=desc&per_page=" + pageSize + "&page=" + page;
         GitLabMergeRequestResponse[] requests = get(target.access(), path, GitLabMergeRequestResponse[].class);
         return mapped("merge request", () -> Arrays.stream(requests).map(request -> GitLabPullRequestReader.summary(target, request)).collect(toImmutableList()));

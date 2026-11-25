@@ -28,43 +28,29 @@ class TestTaskCommand
     void replacesLeadingCommandWithBriefAndKeepsTheUsersWords()
     {
         String any = contribute(Optional.empty());
-        assertThat(expand("@contribute")).isEqualTo(any.strip());
-        assertThat(expand("  @Contribute  look at the Warehouse connector")).isEqualTo(any + "\nlook at the Warehouse connector");
+        assertThat(expand("/contribute")).isEqualTo(any.strip());
+        assertThat(expand("  /Contribute  look at the Warehouse connector")).isEqualTo(any + "\nlook at the Warehouse connector");
         assertThat(any).contains("read the source and tests yourself").contains(FOCUSES.values());
     }
 
     @Test
     void leadingFocusWordNarrowsTheContributionToOneKind()
     {
-        assertThat(expand("@contribute Performance in the CSV reader"))
+        assertThat(expand("/contribute Performance in the CSV reader"))
                 .isEqualTo(contribute(Optional.of(FOCUSES.get("performance"))) + "\nin the CSV reader")
                 .contains("Look only for this kind of change:\n- A performance improvement")
                 .doesNotContain(FOCUSES.get("cleanup"));
-        assertThat(expand("@contribute cleanup")).isEqualTo(contribute(Optional.of(FOCUSES.get("cleanup"))).strip());
-        assertThat(expand("@contribute performances")).isEqualTo(contribute(Optional.empty()) + "\nperformances");
+        assertThat(expand("/contribute cleanup")).isEqualTo(contribute(Optional.of(FOCUSES.get("cleanup"))).strip());
+        assertThat(expand("/contribute performances")).isEqualTo(contribute(Optional.empty()) + "\nperformances");
     }
 
     @Test
     void leavesOtherMessagesAlone()
     {
         assertThat(expand("Fix the flaky test")).isEqualTo("Fix the flaky test");
-        assertThat(expand("Please @contribute here")).isEqualTo("Please @contribute here");
-        assertThat(expand("@contributed nothing")).isEqualTo("@contributed nothing");
-        assertThat(expand("@fixes nothing")).isEqualTo("@fixes nothing");
-        assertThat(expand("Please @review this")).isEqualTo("Please @review this");
-    }
-
-    @Test
-    void expandsFixAndReviewWithoutLosingSelectedReferencesOrInstructions()
-    {
-        assertThat(expand("  @Fix https://github.com/owner/repo/issues/12\nKeep the public API"))
-                .startsWith("Investigate the referenced open issue")
-                .endsWith("https://github.com/owner/repo/issues/12\nKeep the public API");
-        assertThat(expand("@REVIEW https://github.com/owner/repo/pull/34"))
-                .startsWith("Review the referenced pull request's current changes")
-                .contains("do not modify files, commit, push, or publish")
-                .endsWith("https://github.com/owner/repo/pull/34");
-        assertThat(expand("@review")).contains("ask which one to review");
-        assertThat(expand("@fix")).contains("ask which issue to fix");
+        assertThat(expand("Please /contribute here")).isEqualTo("Please /contribute here");
+        assertThat(expand("/contributed nothing")).isEqualTo("/contributed nothing");
+        assertThat(expand("@contribute the old way")).isEqualTo("@contribute the old way");
+        assertThat(expand("@fix https://github.com/owner/repo/issues/12")).isEqualTo("@fix https://github.com/owner/repo/issues/12");
     }
 }

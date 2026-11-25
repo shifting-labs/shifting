@@ -15,9 +15,9 @@ import { expect, it } from 'vitest';
 import { editReferenceDraft, referenceDraft, type ComposerReference } from './composerReference';
 
 it('keeps a URL-shaped title stable while editing instructions', () => {
-  const url = 'https://github.com/owner/repo/issues/7';
-  const reference: ComposerReference = { command: 'FIX', item: { title: url, url, number: 7, author: 'contributor', updatedAt: '' } };
-  let draft = `@fix ${url} `;
+  const url = 'https://github.com/owner/repo/pull/7';
+  const reference: ComposerReference = { item: { title: url, url, number: 7, author: 'contributor', updatedAt: '' } };
+  let draft = `@backport ${url} `;
   for (const word of ['add ', 'tests']) {
     const visible = referenceDraft(draft, reference);
     if (visible === null) throw new Error('The selected reference must stay visible');
@@ -26,6 +26,6 @@ it('keeps a URL-shaped title stable while editing instructions', () => {
     expect(edited.reference).toBe(reference);
     draft = edited.draft;
   }
-  expect(draft).toBe(`@fix ${url} add tests`);
-  expect(referenceDraft(draft, reference)?.text).toBe(`@fix ${url} #7 add tests`);
+  expect(draft).toBe(`@backport ${url} add tests`);
+  expect(referenceDraft(draft, reference)?.text).toBe(`@backport ${url} #7 add tests`);
 });

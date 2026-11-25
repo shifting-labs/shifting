@@ -151,9 +151,11 @@ class AssistantActions
             "hour", AttentionMarkService.Snooze.HOUR,
             "tomorrow", AttentionMarkService.Snooze.TOMORROW,
             "monday", AttentionMarkService.Snooze.MONDAY);
-    private static final List<String> COMMANDS = ImmutableList.of("contribute", "backport");
-    // The new-task composer's commands, then the repository the panel's @ list puts after them.
-    private static final Pattern TASK_COMMAND = Pattern.compile("^\\s*@(contribute|fix|review)(?=\\s|$)\\s*(\\S*)", Pattern.CASE_INSENSITIVE);
+    /** The commands start_task takes, each as a repository's task composer writes it. */
+    private static final Map<String, String> COMMANDS = ImmutableMap.of("contribute", "/contribute", "backport", "@backport");
+    // The words that go to a repository the panel's @repo- list put in, before or after the command.
+    private static final Pattern REPOSITORY = Pattern.compile("^\\s*@repo-(\\S+)(?:\\s+|$)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern CONTRIBUTE = Pattern.compile("^\\s*/contribute(?:\\s+|$)", Pattern.CASE_INSENSITIVE);
 
     private final AssistantStore store;
     private final AssistantSettings permissions;
@@ -231,8 +233,8 @@ class AssistantActions
                         + "or the pr: ref of the user's own pull request, whose development task gets the user's words"))
                 .put("agent", ImmutableMap.of("type", "string", "description", "start_task: an agent id from start_options; the repository's default when absent; "
                         + "none for a pr: ref"))
-                .put("command", ImmutableMap.of("type", "string", "enum", COMMANDS, "description", "start_task with workspace: "
-                        + "contribute when the user asks it to find and fix one small, worthwhile problem in the repository, as @contribute does; "
+                .put("command", ImmutableMap.of("type", "string", "enum", ImmutableList.copyOf(COMMANDS.keySet()), "description", "start_task with workspace: "
+                        + "contribute when the user asks it to find and fix one small, worthwhile problem in the repository, as /contribute does; "
                         + "backport, in the workspace a pull request goes to, when the user asks to backport it, as @backport does"))
                 .put("approval", ImmutableMap.of("type", "string", "description", "answer_approval and answer_question: the card's approval: ref"))
                 .put("decision", ImmutableMap.of("type", "string", "enum", ImmutableList.of("allow_once", "deny")))
@@ -334,40 +336,47 @@ class AssistantActions
                 .orElseGet(() -> TaskInput.send(turns, task.id(), task.version(), words, input, task.worktreeMutationClaim().isPresent(), Optional.empty()));
     }
 
-    /** Whether the message starts with a task command, which the app starts itself instead of a model reading it. */
+    /** Whether the message is for a repository, or starts its /contribute, which the app starts itself instead of a model reading it. */
     static boolean isTaskCommand(String text)
     {
-        return TASK_COMMAND.matcher(text).find();
+        return REPOSITORY.matcher(text).find() || CONTRIBUTE.matcher(text).find();
     }
 
     /**
-     * The user's own task command, started with no model between: "@fix owner/name words" starts "@fix words" in that repository, as its
-     * new-task composer would, with its usual agent and the saved automation. Started again under the same key, it is the same task.
+     * The user's own words for a repository, started with no model between: "@repo-name words" starts "words" there as its new-task
+     * composer would, with its usual agent and the saved automation, and "/contribute @repo-name words" starts "/contribute words". Started
+     * again under the same key, it is the same task.
      *
      * @return the receipt, without the key, which the user's message keeps
-     * @throws IllegalArgumentException when no watched repository follows the command
+     * @throws IllegalArgumentException when no single watched repository is named, or nothing is said to it
      * @throws AgentConflictException when the repository's agent is not ready
      */
     AssistantItem startCommand(String conversationId, String text, String key)
     {
-        Matcher command = TASK_COMMAND.matcher(text);
-        checkArgument(command.find(), "That is not a task command");
-        String name = command.group(1).toLowerCase(Locale.ROOT);
-        String repository = command.group(2);
+        Matcher contribute = CONTRIBUTE.matcher(text);
+        boolean contributes = contribute.find();
+        String rest = contributes ? text.substring(contribute.end()) : text;
+        Matcher repository = REPOSITORY.matcher(rest);
+        checkArgument(repository.find(), "Name a watched repository after /contribute, such as @repo-name");
+        String name = repository.group(1);
+        rest = rest.substring(repository.end()).strip();
+        String words = contributes ? ("/contribute " + rest).strip() : rest;
+        checkArgument(!words.isEmpty(), "Say what to do in %s after @repo-%s", name, name);
+        // The list puts in the name alone, and owner/name only for a name two watched repositories share.
         List<Workspace> matches = workspaces.findAll().stream()
-                .filter(found -> found.monitoredRepository().fullName().equalsIgnoreCase(repository)).collect(ImmutableList.toImmutableList());
-        checkArgument(!matches.isEmpty(), "Name a watched repository after @%s, such as owner/name", name);
-        checkArgument(matches.size() == 1, "More than one watched repository matches %s; start from its repository page", repository);
+                .filter(found -> found.monitoredRepository().fullName().equalsIgnoreCase(name) || found.monitoredRepository().repo().equalsIgnoreCase(name))
+                .collect(ImmutableList.toImmutableList());
+        checkArgument(!matches.isEmpty(), "No watched repository is named %s", name);
+        checkArgument(matches.size() == 1, "More than one watched repository is named %s; start from its repository page", name);
         Workspace workspace = matches.getFirst();
-        String rest = text.substring(command.end()).strip();
         guard.before(key, "command", Operation.START_TASK, "ws:" + workspace.id());
         String input = "assistant-command:" + conversationId + ":" + key;
         TaskId taskId = new TaskId(UUID.nameUUIDFromBytes(input.getBytes(StandardCharsets.UTF_8)));
-        ItemTaskStarter.Started started = starts.start(starts.freeText(workspace.id(), rest.isEmpty() ? "@" + name : "@" + name + " " + rest), Optional.empty(), taskId, input)
+        ItemTaskStarter.Started started = starts.start(starts.freeText(workspace.id(), words), Optional.empty(), taskId, input)
                 .orElseThrow(() -> new AgentConflictException("The agent for " + workspace.monitoredRepository().fullName() + " isn't ready"));
         guard.after(key, "command", true);
         guard.finished(key);
-        return AssistantItem.receipt(conversationId, clock.instant(), "Started @" + name, started(started, input).withWords(text));
+        return AssistantItem.receipt(conversationId, clock.instant(), contributes ? "Started /contribute" : "Started a task", started(started, input).withWords(text));
     }
 
     void retry(AssistantItem message)
@@ -532,7 +541,7 @@ class AssistantActions
                 case START_TASK -> {
                     checkArgument(request.optional("from").isPresent() || request.optional("workspace").isPresent(), "start_task needs from or workspace");
                     checkArgument(!pullRequest(request) || request.optional("agent").isEmpty(), "start_task from a pr: ref takes no agent");
-                    checkArgument(request.optional("command").isEmpty() || (request.optional("from").isEmpty() && COMMANDS.contains(request.text("command"))),
+                    checkArgument(request.optional("command").isEmpty() || (request.optional("from").isEmpty() && COMMANDS.containsKey(request.text("command"))),
                             "command is contribute or backport, with a workspace");
                 }
                 case ANSWER_APPROVAL -> checkArgument(ImmutableSet.of("allow_once", "deny").contains(request.text("decision")), "decision must be allow_once or deny");
@@ -828,7 +837,7 @@ class AssistantActions
             }
             ItemTaskStarter.Start start = request.optional("from").map(from -> starts.item(from).followedBy(NOTE.formatted(request.words())))
                     .orElseGet(() -> starts.freeText(request.text("workspace").substring("ws:".length()),
-                            request.optional("command").map(command -> "@" + command + " " + request.words()).orElse(request.words())));
+                            request.optional("command").map(command -> COMMANDS.get(command) + " " + request.words()).orElse(request.words())));
             TaskId taskId = new TaskId(UUID.nameUUIDFromBytes(identity(request).getBytes(StandardCharsets.UTF_8)));
             String key = key(request);
             Optional<ItemTaskStarter.Started> started = starts.start(start, request.optional("agent"), taskId, key);

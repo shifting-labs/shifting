@@ -518,63 +518,73 @@ async function sendsWithWhatIsShown(): Promise<void> {
   finally { view.dispose(); }
 }
 
-async function startsATaskCommandInARepository(): Promise<void> {
-  const searched: unknown[][] = [];
+async function sendsWordsToARepository(): Promise<void> {
   let repositories = [workspaceFixture({ id: 'ws2', monitoredOwner: 'acme', monitoredRepo: 'gateway' }),
-    workspaceFixture({ id: 'ws1', monitoredOwner: 'owner', monitoredRepo: 'repository' })];
+    workspaceFixture({ id: 'ws1', monitoredOwner: 'owner', monitoredRepo: 'repository' }),
+    workspaceFixture({ id: 'ws4', monitoredOwner: 'fork', monitoredRepo: 'gateway' })];
   // Home's list, so My work reads none of these repositories.
   publishShownWork([]);
-  const view = mount(VIEW, 0, NOTICES, [], undefined, undefined, {
-    listWorkspaces: async () => repositories,
-    getComposerSuggestions: async (...args: unknown[]) => {
-      searched.push(args);
-      return [{ number: 7, title: 'Snapshot ids drift', author: 'sam', url: 'https://github.com/owner/repository/issues/7', updatedAt: '2026-10-16T07:00:00Z' }];
-    },
-  } as unknown as Partial<Bridge>);
+  const view = mount(VIEW, 0, NOTICES, [], undefined, undefined, { listWorkspaces: async () => repositories } as unknown as Partial<Bridge>);
   const options = () => [...view.host.querySelectorAll('.agt-mentions [role="option"]')].map(option => option.textContent ?? '');
   try {
     await settle();
-    const input = type(view.host, '@');
+    const input = type(view.host, '@re');
     await settle();
-    assert(JSON.stringify(options().map(text => /^@(?:fix|review|contribute)/.exec(text)?.[0])) === '["@fix","@review","@contribute"]', `@ offers the task commands: ${options()}`);
+    assert(JSON.stringify(options()) === '["@repo-Send this message to a watched repository"]', `@ offers only @repo-: ${options()}`);
     enter(input);
     await settle();
-    assert(input.value === '@fix ' && JSON.stringify(options()) === '["owner/repository","acme/gateway"]',
-      `A command asks for a repository, the one on screen first: ${input.value} ${options()}`);
-    type(view.host, '@fix gate');
+    assert(input.value === '@repo-' && JSON.stringify(options()) === '["owner/repository","acme/gateway","fork/gateway"]',
+      `@repo- lists the watched repositories, the one on screen first: ${input.value} ${options()}`);
+    type(view.host, '@repo-gate');
     await settle();
-    assert(JSON.stringify(options()) === '["acme/gateway"]', `Typing filters the repositories: ${options()}`);
-    type(view.host, '@fix ');
-    await settle();
-    enter(input);
-    await settle();
-    assert(String(input.value) === '@fix owner/repository ' && JSON.stringify(searched) === '[["ws1","FIX",""]]', `A repository then lists its open issues: ${JSON.stringify(searched)}`);
-    enter(input);
-    await settle();
-    assert(String(input.value) === '@fix owner/repository https://github.com/owner/repository/issues/7 ' && view.calls.sent.length === 0,
-      `Choosing an issue adds it without sending: ${input.value}`);
-    type(view.host, `${input.value}keep it small`);
-    await settle();
-    assert(view.host.querySelector('.agt-mentions') === null, 'Words after the issue close the list');
-    enter(input);
-    await settle();
-    assert(view.calls.sent[0]?.[1] === '@fix owner/repository https://github.com/owner/repository/issues/7 keep it small', `Enter sends the command: ${view.calls.sent[0]}`);
-    type(view.host, '@contribute owner/repository ');
-    await settle();
-    assert(JSON.stringify(options().map(text => /^[a-z]+/.exec(text)?.[0])) === '["bug","performance","cleanup","tests","docs"]',
-      `After the repository, contribute offers its focus words: ${options()}`);
-    type(view.host, '@contribute owner/repository cl');
+    assert(JSON.stringify(options()) === '["acme/gateway","fork/gateway"]', `Typing filters by any part of the name: ${options()}`);
+    type(view.host, '@repo-acme/gate');
     await settle();
     enter(input);
     await settle();
-    assert(String(input.value) === '@contribute owner/repository cleanup ' && (view.calls.sent.length as number) === 1, `Enter completes the focus: ${input.value}`);
+    assert(String(input.value) === '@repo-acme/gateway ' && view.calls.sent.length === 0, `A name two repositories share keeps its owner: ${input.value}`);
+    type(view.host, '@repo-');
+    await settle();
+    enter(input);
+    await settle();
+    assert(String(input.value) === '@repo-repository ' && view.calls.sent.length === 0, `Choosing a repository adds its name without sending: ${input.value}`);
+    type(view.host, `${input.value}fix #7, keep it small`);
+    await settle();
+    assert(view.host.querySelector('.agt-mentions') === null, 'Words after the repository close the list');
+    enter(input);
+    await settle();
+    assert(view.calls.sent[0]?.[1] === '@repo-repository fix #7, keep it small', `Enter sends the words for the repository: ${view.calls.sent[0]}`);
+    type(view.host, '@repo-repository /co');
+    await settle();
+    assert(JSON.stringify(options()) === '["/contributeFind one small, worthwhile improvement"]', `/ after the repository offers contribute: ${options()}`);
+    enter(input);
+    await settle();
+    assert(String(input.value) === '@repo-repository /contribute '
+      && JSON.stringify(options().map(text => /^[a-z]+/.exec(text)?.[0])) === '["bug","performance","cleanup","tests","docs"]',
+      `After /contribute, it offers its focus words: ${input.value} ${options()}`);
+    type(view.host, '/co');
+    await settle();
+    enter(input);
+    await settle();
+    assert(String(input.value) === '/contribute ' && JSON.stringify(options()) === '["owner/repository","acme/gateway","fork/gateway"]',
+      `/contribute first asks for a repository: ${input.value} ${options()}`);
+    type(view.host, '/contribute @repo-ository');
+    await settle();
+    enter(input);
+    await settle();
+    assert(String(input.value) === '/contribute @repo-repository ' && options().length === 5, `Then its focus words: ${input.value} ${options()}`);
+    type(view.host, '/contribute @repo-repository cl');
+    await settle();
+    enter(input);
+    await settle();
+    assert(String(input.value) === '/contribute @repo-repository cleanup ' && (view.calls.sent.length as number) === 1, `Enter completes the focus: ${input.value}`);
     input.blur();
     input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
     await settle();
     repositories = [workspaceFixture({ id: 'ws3', monitoredOwner: 'acme', monitoredRepo: 'new-project' })];
     input.focus();
     input.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
-    type(view.host, '@review ');
+    type(view.host, '@repo-');
     await settle();
     assert(JSON.stringify(options()) === '["acme/new-project"]', `Returning to the composer refreshes watched repositories: ${options()}`);
   }
@@ -590,14 +600,14 @@ async function startsATaskCommandInARepository(): Promise<void> {
     flushSync(() => fixture.root.render(<HomeComposer />));
     const input = element<HTMLTextAreaElement>('.assistant-home textarea', fixture.host, 'Home has its composer');
     input.focus();
-    changeInput(input, '@contribute ');
+    changeInput(input, '/contribute ');
     await settle();
     enter(input);
     await settle();
-    assert(input.value === '@contribute acme/new-project ' && requests.length === 0, 'Home completes the repository without sending');
+    assert(input.value === '/contribute @repo-new-project ' && requests.length === 0, 'Home completes the repository without sending');
     enter(input);
     await settle();
-    assert(Number(requests.length) === 1 && requests[0].message === '@contribute acme/new-project' && String(input.value) === '',
+    assert(Number(requests.length) === 1 && requests[0].message === '/contribute @repo-new-project' && String(input.value) === '',
       'Home sends the command to the Assistant when no optional focus is selected');
   }
   finally { window.removeEventListener('bytequay:assistant-open', listen); fixture.dispose(); }
@@ -2505,7 +2515,7 @@ async function sendsAsyncFromHome(): Promise<void> {
     ({ id, conversationId: '', at: at(ago), kind, text, targets: {}, notReady: false, receipt: null, list: null, draft: null, report: null, ...more });
   // One request started a task on a pull request, which still runs; the other was answered in words.
   const items: Record<string, AssistantItemDto[]> = {
-    c41: [item('u', 'USER', '@contribute owner/repo Start #41: parallelize manifest reads', 60_000), item('r', 'RECEIPT', 'Started a task', 55_000, { receipt: {
+    c41: [item('u', 'USER', '@repo-repo Start #41: parallelize manifest reads', 60_000), item('r', 'RECEIPT', 'Started a task', 55_000, { receipt: {
       operation: 'START_TASK', outcome: 'DONE', detail: null, page: null, turnId: 'turn-41', fix: null, words: null,
       target: { kind: 'TASK', workspaceId: 'w1', repo: 'owner/repo', number: null, id: 't41', connectionId: null, cloudId: null } } })],
     c9: [item('u', 'USER', 'What needs my attention first?', 120_000), item('a', 'REPLY', 'Two reviews wait on you. The first is #12.', 100_000)],
@@ -2538,7 +2548,7 @@ async function sendsAsyncFromHome(): Promise<void> {
     // The task at work shows as a pill under the composer; the Assistant's latest conversations fill the history.
     window.dispatchEvent(new CustomEvent(CONVERSATIONS_EVENT, { detail: [
       { id: 'c9', title: 'What needs my attention first?', updatedAt: at(100_000), running: false },
-      { id: 'c41', title: '@contribute owner/repo Start #41: parallelize manifest reads', updatedAt: at(55_000), running: false },
+      { id: 'c41', title: '@repo-repo Start #41: parallelize manifest reads', updatedAt: at(55_000), running: false },
       { id: 'c8', title: 'Why did checks fail on #41?', updatedAt: at(3 * 24 * 3_600_000), running: false },
       { id: 'c2', title: 'Where is the storage plugin tested?', updatedAt: at(20 * 24 * 3_600_000), running: false },
     ] }));
@@ -2629,7 +2639,7 @@ async function recapsTheDayAndTheWeek(): Promise<void> {
 export async function run(): Promise<{ name: string; error?: string }[]> {
   return runScenarios([['floats over the page', floatsOverThePage], ['lands on what needs the user', landsOnWhatNeedsYou], ['shows the day once the user talks', showsTheDayOnceTheUserTalks],
     ['opens one view at a time', opensOneViewAtATime], ['answers with the task’s buttons', answersWithTheTasksButtons], ['sends with what is shown', sendsWithWhatIsShown],
-    ['starts a task command in a repository', startsATaskCommandInARepository], ['shows running tasks and All', showsRunningTasksAndAll], ['draws results with their evidence', drawsResultsWithTheirEvidence],
+    ['sends words to a repository', sendsWordsToARepository], ['shows running tasks and All', showsRunningTasksAndAll], ['draws results with their evidence', drawsResultsWithTheirEvidence],
     ['asks only where the result can answer', asksOnlyWhereTheResultCanAnswer], ['edits a finding before posting it', editsAFindingBeforePostingIt],
     ['opens at a card from its alert', opensAtACardFromItsAlert], ['waits in line while it answers', waitsInLineWhileItAnswers], ['opens My work', opensMyWork], ['takes the list Home shows', takesTheListHomeShows],
     ['stops a running reply', stopsARunningReply], ['shows a list as rows, cards or a timeline', showsAListAsRowsCardsOrATimeline],
@@ -2868,11 +2878,11 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
     const startedTask = (id: string, turnId: string, ms: number) => said(`s-${id}`, 'RECEIPT', 'Started a task', ms, { receipt: { operation: 'START_TASK', outcome: 'DONE', detail: null,
       page: null, turnId, fix: null, words: null, target: { kind: 'TASK', workspaceId: 'ws1', repo: 'owner/repository', number: null, id, connectionId: null, cloudId: null } } });
     const talks: Record<string, AssistantItemDto[]> = {
-      h1: [said('u', 'USER', '@review owner/repository#31377', 95_000), startedTask(RUNNING.id, 'turn-run-1', 92_000)],
+      h1: [said('u', 'USER', '@repo-repository review #31377', 95_000), startedTask(RUNNING.id, 'turn-run-1', 92_000)],
       h2: [said('u', 'USER', 'Run the catalog tests on the snapshot change and push it to the PR branch', 312_000), startedTask('task-1', 'turn-task-1', 300_000)],
       h3: [said('u', 'USER', 'Check whether the CI checks on PR #11245 have passed', 900_000),
         said('a', 'REPLY', '1 failure, unrelated to the change. flink-1.18 IT timed out, which is known to be flaky on master; the other 41 checks passed.', 780_000)],
-      h4: [said('u', 'USER', '@contribute owner/repository bug', 1_500_000), said('f', 'FAILURE', 'The model is not ready. Check Settings → Models.', 1_440_000)],
+      h4: [said('u', 'USER', '/contribute @repo-repository bug', 1_500_000), said('f', 'FAILURE', 'The model is not ready. Check Settings → Models.', 1_440_000)],
     };
     window.bridge = { ...window.bridge,
       listAssistantConversations: async () => Object.entries(talks).map(([id, said]) => ({ id, title: said[0].text, updatedAt: said.at(-1)?.at ?? '', running: false })),

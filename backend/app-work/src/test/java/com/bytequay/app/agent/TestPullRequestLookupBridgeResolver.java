@@ -184,7 +184,7 @@ class TestPullRequestLookupBridgeResolver
             throws Exception
     {
         List<FetchedPullRequest> rows = IntStream.rangeClosed(1, 20).mapToObj(this::summary).collect(toImmutableList());
-        when(contents.search(route.target(), true, Optional.empty(), "ordering", 2, 20)).thenReturn(rows);
+        when(contents.search(route.target(), true, "ordering", 2, 20)).thenReturn(rows);
         JsonNode result = json(resolver.resolve(id.toString()).orElseThrow(), new Query(Action.SEARCH, Optional.empty(), Optional.empty(),
                 Optional.of("ordering"), Optional.empty(), true, 2, 0));
         assertThat(result.path("pullRequests")).hasSize(20);
@@ -200,7 +200,7 @@ class TestPullRequestLookupBridgeResolver
             throws Exception
     {
         List<FetchedPullRequest> rows = IntStream.rangeClosed(1, 20).mapToObj(this::summary).collect(toImmutableList());
-        when(contents.search(route.target(), false, Optional.empty(), "", Integer.MAX_VALUE, 20)).thenReturn(rows);
+        when(contents.search(route.target(), false, "", Integer.MAX_VALUE, 20)).thenReturn(rows);
         JsonNode result = json(resolver.resolve(id.toString()).orElseThrow(), new Query(Action.SEARCH, Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), false, Integer.MAX_VALUE, 0));
         assertThat(result.path("status").asText()).isEqualTo("unavailable");

@@ -52,7 +52,6 @@ type CiStatus = 'PASSING' | 'FAILING' | 'PENDING' | 'NONE';
 /** A workspace id, or the connected account a request no workspace lists opens through. */
 export type PullRequestRoute = string | { accountId: number };
 
-export type ComposerSuggestionCommand = 'BACKPORT' | 'FIX' | 'REVIEW';
 export type ComposerSuggestionDto = {
   number: number;
   title: string;
@@ -2424,7 +2423,7 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   previewCherryPickPullRequest: (request: CherryPickPullRequestPreviewRequest) => Promise<CherryPickPreview>;
   /** Merged pull requests stored for a workspace's repository, newest merge first. */
   listMergedPullRequests: (workspaceId: string, search: string) => Promise<PullRequestDto[]>;
-  getComposerSuggestions: (workspaceId: string, command: ComposerSuggestionCommand, search: string, page?: number) => Promise<ComposerSuggestionDto[]>;
+  getComposerSuggestions: (workspaceId: string, search: string, page?: number) => Promise<ComposerSuggestionDto[]>;
   /**
    * Probes every configured provider and returns its readiness.
    *

@@ -739,7 +739,7 @@ class TestAssistantActions
     {
         AssistantItem message = message("find a contribution in repository around snapshot ids", ImmutableList.of());
         act(message, ImmutableMap.of("ws:ws1", SERVED), "{\"op\":\"start_task\",\"workspace\":\"ws:ws1\",\"command\":\"contribute\",\"words\":\"around snapshot ids\"}");
-        assertThat(started().message()).isEqualTo("@contribute around snapshot ids");
+        assertThat(started().message()).isEqualTo("/contribute around snapshot ids");
 
         assertThat(act(message, "{\"op\":\"start_task\",\"from\":\"work:w22\",\"command\":\"contribute\",\"words\":\"around snapshot ids\"}"))
                 .isEqualTo("{\"outcome\":\"error\",\"message\":\"command is contribute or backport, with a workspace\"}");
@@ -755,57 +755,66 @@ class TestAssistantActions
     }
 
     @Test
-    void startsATypedTaskCommandInItsRepositoryWithNoModelBetween()
+    void startsTheWordsForARepositoryThereWithNoModelBetween()
     {
-        assertThat(AssistantActions.isTaskCommand(" @Fix owner/repository #7")).isTrue();
-        assertThat(AssistantActions.isTaskCommand("@review")).isTrue();
-        assertThat(AssistantActions.isTaskCommand("@fixes owner/repository")).isFalse();
-        assertThat(AssistantActions.isTaskCommand("please @fix owner/repository")).isFalse();
+        assertThat(AssistantActions.isTaskCommand(" @Repo-repository fix #7")).isTrue();
+        assertThat(AssistantActions.isTaskCommand("/contribute")).isTrue();
+        assertThat(AssistantActions.isTaskCommand("/contributed owner/repository")).isFalse();
+        assertThat(AssistantActions.isTaskCommand("please @repo-repository")).isFalse();
+        assertThat(AssistantActions.isTaskCommand("@fix owner/repository #7")).isFalse();
 
-        AssistantItem receipt = actions.startCommand("c1", "@fix Owner/Repository https://github.com/owner/repository/issues/7  keep it small", "k1");
+        AssistantItem receipt = actions.startCommand("c1", "@repo-Repository https://github.com/owner/repository/issues/7  keep it small", "k1");
         InteractiveTaskStart start = started();
-        assertThat(start.message()).isEqualTo("@fix https://github.com/owner/repository/issues/7  keep it small");
+        assertThat(start.message()).isEqualTo("https://github.com/owner/repository/issues/7  keep it small");
         assertThat(start.workspaceId()).isEqualTo("ws1");
         assertThat(start.laneId()).isEqualTo(new AgentLaneId("claude"));
         assertThat(start.idempotencyKey()).isEqualTo("assistant-command:c1:k1");
-        assertThat(receipt.text()).isEqualTo("Started @fix");
+        assertThat(receipt.text()).isEqualTo("Started a task");
         assertThat(receipt.key()).isEmpty();
-        assertThat(receipt.receipt().orElseThrow().words()).contains("@fix Owner/Repository https://github.com/owner/repository/issues/7  keep it small");
+        assertThat(receipt.receipt().orElseThrow().words()).contains("@repo-Repository https://github.com/owner/repository/issues/7  keep it small");
         assertThat(receipt.receipt().orElseThrow().detail()).contains("owner/repository · Claude Code Opus 5.5 · Auto-Draft PR");
         assertThat(receipt.receipt().orElseThrow().target()).contains(AgendaTarget.of(AgendaTarget.Kind.TASK, "ws1", start.taskId().toString()));
 
         // Sent again under its key, it is the same task.
-        actions.startCommand("c1", "@fix Owner/Repository https://github.com/owner/repository/issues/7  keep it small", "k1");
+        actions.startCommand("c1", "@repo-Repository https://github.com/owner/repository/issues/7  keep it small", "k1");
         ArgumentCaptor<InteractiveTaskStart> starts = ArgumentCaptor.forClass(InteractiveTaskStart.class);
         verify(starter, times(2)).start(starts.capture());
         assertThat(starts.getAllValues()).extracting(InteractiveTaskStart::taskId).containsOnly(start.taskId());
 
-        actions.startCommand("c2", "@fix owner/repository #7", "k1");
+        actions.startCommand("c2", "@repo-owner/repository fix #7", "k1");
         assertThat(started().taskId()).isNotEqualTo(start.taskId());
         assertThat(started().idempotencyKey()).isEqualTo("assistant-command:c2:k1");
+        assertThat(started().message()).isEqualTo("fix #7");
 
-        actions.startCommand("c1", "@contribute owner/repository", "k2");
-        assertThat(started().message()).isEqualTo("@contribute");
+        // /contribute goes before or after the repository.
+        assertThat(actions.startCommand("c1", "/contribute @repo-repository", "k2").text()).isEqualTo("Started /contribute");
+        assertThat(started().message()).isEqualTo("/contribute");
+        actions.startCommand("c1", "/Contribute @repo-repository performance", "k3");
+        assertThat(started().message()).isEqualTo("/contribute performance");
+        assertThat(actions.startCommand("c1", "@repo-repository /contribute docs", "k4").text()).isEqualTo("Started a task");
+        assertThat(started().message()).isEqualTo("/contribute docs");
 
-        assertThatThrownBy(() -> actions.startCommand("c1", "@review someone/else #3", "k3")).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Name a watched repository after @review, such as owner/name");
-        assertThatThrownBy(() -> actions.startCommand("c1", "@review", "k4")).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Name a watched repository after @review, such as owner/name");
+        assertThatThrownBy(() -> actions.startCommand("c1", "@repo-else fix #3", "k5")).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("No watched repository is named else");
+        assertThatThrownBy(() -> actions.startCommand("c1", "/contribute owner/repository", "k6")).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Name a watched repository after /contribute, such as @repo-name");
+        assertThatThrownBy(() -> actions.startCommand("c1", "@repo-repository  ", "k7")).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Say what to do in repository after @repo-repository");
         when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.of("ws1")))
                 .thenReturn(new AgentModelSetting(AgentModelType.DEVELOPMENT, true, "gemini", "Gemini", "flash", "Flash", Optional.empty()));
-        assertThatThrownBy(() -> actions.startCommand("c1", "@contribute owner/repository", "k5")).isInstanceOf(AgentConflictException.class)
+        assertThatThrownBy(() -> actions.startCommand("c1", "/contribute @repo-repository", "k8")).isInstanceOf(AgentConflictException.class)
                 .hasMessage("The agent for owner/repository isn't ready");
     }
 
     @Test
-    void aTypedCommandRefusesAmbiguousRepositoryNames()
+    void wordsForARepositoryRefuseAmbiguousNames()
     {
         Workspace other = new Workspace("ws2", "Project", 2, RepoRef.of("owner", "repository"), Optional.empty(), Optional.empty(), 2, RepoRef.of("owner", "repository"),
                 Workspace.Topology.DIRECT, "main", "https://gitlab.example.com/owner/repository.git", Optional.empty(), Optional.empty(), "/managed/other", Optional.empty(),
                 Optional.empty(), 0, NOW, NOW, new HostingServer(GITLAB, URI.create("https://gitlab.example.com"), URI.create("https://gitlab.example.com/api/v4")));
         when(workspaces.findAll()).thenReturn(ImmutableList.of(repository, other));
-        assertThatThrownBy(() -> actions.startCommand("c1", "@review owner/repository #7", "k1"))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("More than one watched repository matches");
+        assertThatThrownBy(() -> actions.startCommand("c1", "@repo-repository fix #7", "k1"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("More than one watched repository is named repository; start from its repository page");
         verify(starter, never()).start(any());
     }
 

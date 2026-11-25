@@ -166,10 +166,10 @@ class TestSqliteAssistantStore
     @Test
     void aDirectCommandKeepsItsReceiptAndFollowWithoutQueuedDelivery()
     {
-        AssistantItem message = AssistantItem.user(CONVERSATION, AT, "@fix owner/repository #7", ImmutableList.of(), Optional.empty(), "command-key");
+        AssistantItem message = AssistantItem.user(CONVERSATION, AT, "@repo-repository fix #7", ImmutableList.of(), Optional.empty(), "command-key");
         AssistantReceipt started = AssistantReceipt.done(AssistantReceipt.Operation.START_TASK,
                 Optional.of(AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", "task-1"))).withWords(message.text());
-        AssistantItem receipt = AssistantItem.receipt(CONVERSATION, AT, "Started @fix", started);
+        AssistantItem receipt = AssistantItem.receipt(CONVERSATION, AT, "Started a task", started);
         store.addCommand(message, receipt);
         store.addCommand(message, AssistantItem.receipt(CONVERSATION, AT, "Duplicate receipt", started));
         entities.flush();
