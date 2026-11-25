@@ -155,6 +155,19 @@ struct AppStoreTests {
     #expect(history.visits.isEmpty)
   }
 
+  /// Recent keeps a pull request for one of the times Settings offers, 30 days unless chosen, so one of them is always ticked.
+  @Test func recentHistoryKeepsForATimeSettingsOffers() throws {
+    let suite = "ByteQuayRecentDays.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let store = AppStore(defaults: defaults)
+    #expect(store.recentDays == 30)
+    store.recentDays = 14
+    #expect(store.recentDays == 30)
+    store.recentDays = 7
+    #expect(AppStore(defaults: defaults).recentDays == 7)
+  }
+
   @Test func previewIsOptInAndNeverPersistsSampleHistoryOrDrafts() throws {
     let suite = "ByteQuayTests.\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suite))
@@ -194,7 +207,7 @@ struct AppStoreTests {
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     var history = RecentHistory()
-    history.record(makePR(), now: Date.now.addingTimeInterval(-15 * 86400), days: 14)
+    history.record(makePR(), now: Date.now.addingTimeInterval(-31 * 86400), days: 30)
     try defaults.set(JSONEncoder().encode(history), forKey: "recentVisits")
     _ = AppStore(defaults: defaults)
     let persisted = try #require(defaults.data(forKey: "recentVisits"))

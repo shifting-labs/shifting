@@ -608,7 +608,7 @@ private struct RecentHistoryPage: View {
         GroupedRow(title: String(localized: "On this iPhone"), value: count == 1 ? String(localized: "1 pull request") : String(localized: "\(count) pull requests"))
       }
       GroupedSection(header: String(localized: "Keep for")) {
-        ForEach([7, 30, 90], id: \.self) { days in
+        ForEach(AppStore.recentDayChoices, id: \.self) { days in
           Button { store.recentDays = days } label: {
             GroupedRow(title: String(localized: "\(days) days")) { EmptyView() } trailing: {
               if store.recentDays == days {

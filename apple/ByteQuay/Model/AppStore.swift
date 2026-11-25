@@ -85,7 +85,7 @@ final class AppStore {
   @ObservationIgnored private let recentCache: RecentCardsCache
   @ObservationIgnored private var recentExpiryTask: Task<Void, Never>?
   private var previewRecent = RecentHistory()
-  private var previewRecentDays = 14
+  private var previewRecentDays = 30
   private var savedRecentDays: Int
   @ObservationIgnored private let defaults: UserDefaults
 
@@ -96,7 +96,7 @@ final class AppStore {
     hiddenRepositories = Set((defaults.stringArray(forKey: "hiddenRepositories") ?? []).prefix(500).filter { $0.utf8.count <= 1024 })
     dismissedResults = Set((defaults.stringArray(forKey: "dismissedResults") ?? []).suffix(500))
     let days = defaults.integer(forKey: "recentDays")
-    savedRecentDays = [7, 14, 30, 90].contains(days) ? days : 14
+    savedRecentDays = Self.recentDayChoices.contains(days) ? days : 30
     if let data = defaults.data(forKey: "recentVisits") {
       if data.count <= 256_000, let history = try? JSONDecoder().decode(RecentHistory.self, from: data) {
         recent = history
@@ -108,10 +108,13 @@ final class AppStore {
     }
   }
 
+  /// How long Recent keeps a pull request, as Settings offers it; 30 days unless chosen.
+  static let recentDayChoices = [7, 30, 90]
+
   var recentDays: Int {
     get { isPreview ? previewRecentDays : savedRecentDays }
     set {
-      guard [7, 14, 30, 90].contains(newValue) else { return }
+      guard Self.recentDayChoices.contains(newValue) else { return }
       if isPreview {
         previewRecentDays = newValue
       } else {
