@@ -212,6 +212,7 @@ struct PullRequestTimeline: View {
     case "committed":
       let count = Int(event.body) ?? 1
       return ("git-commit-horizontal", BQ.fg2, count == 1 ? String(localized: "added 1 commit") : String(localized: "added \(count) commits"))
+    case "opened": return ("git-pull-request", BQ.ok, String(localized: "opened this"))
     case "approved": return ("circle-check", BQ.ok, String(localized: "approved"))
     case "changes_requested": return ("circle-alert", BQ.bad, String(localized: "requested changes"))
     case "review_requested": return ("eye", BQ.fg2, Self.requested(reviewers))

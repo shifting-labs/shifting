@@ -493,7 +493,7 @@ struct PullRequestScreen: View {
         Text("No description.").bqFont(16, 23).foregroundStyle(BQ.fg2)
       } else {
         ReadMore {
-          MarkdownView(text: detail.body, size: 16, repository: request.repository).foregroundStyle(BQ.fg).textSelection(.enabled)
+          MarkdownView(text: Self.withoutHeading(detail.body), size: 16, repository: request.repository).foregroundStyle(BQ.fg).textSelection(.enabled)
         }
       }
     }
@@ -542,7 +542,11 @@ struct PullRequestScreen: View {
     }
     Text("Timeline").bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg).padding(.top, 8)
     if let head = detail.expectedHead, case let pages = discussionPages(head), !pages.isEmpty {
-      let events = pages.flatMap(\.events)
+      // The host's timeline starts after the pull request was opened; its first line says when, as GitHub's app does.
+      let opened = facts?.openedAt.map {
+        ReadPREvent(id: -2, event: "opened", actor: detail.author, at: Int64($0.timeIntervalSince1970 * 1000), body: "", thread: nil, truncated: false)
+      }
+      let events = [opened].compactMap(\.self) + pages.flatMap(\.events)
       let paths = (pages.first?.threads ?? []).map(\.path) + events.compactMap(\.thread?.path) + (changedFiles(head) ?? []).map(\.path)
       PullRequestTimeline(events: events, base: detail.baseRef ?? "", request: request, author: detail.author, paths: Array(Set(paths)),
                           openThread: { thread in openPatch(head, path: thread.path, line: thread.line) },
@@ -553,6 +557,14 @@ struct PullRequestScreen: View {
     } else {
       LoadingLine()
     }
+  }
+
+  /// A description that starts with its own "Description" heading, as many templates do, without it: the page heads it already.
+  static func withoutHeading(_ body: String) -> String {
+    let text = body.trimmingCharacters(in: .whitespacesAndNewlines)
+    let first = text.prefix { $0 != "\n" }
+    guard first.wholeMatch(of: /#{1,6}\s*description\s*:?\s*#*\s*/.ignoresCase()) != nil else { return body }
+    return String(text.dropFirst(first.count)).trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
   /// A changed file's diff, as the files read carries it.

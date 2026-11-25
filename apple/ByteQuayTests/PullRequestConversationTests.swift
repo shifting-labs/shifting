@@ -47,6 +47,27 @@ struct PullRequestConversationTests {
     #expect(lines.map(\.text) == ["keep", "old", "new one", "new two"] && lines.last?.number == 12)
     #expect(PrivateReviewCard.hunk(finding("let x = 1"), patch: nil) == [PatchView.Line(kind: .added, number: 12, text: "let x = 1")])
     #expect(PrivateReviewCard.hunk(finding(nil), patch: nil).isEmpty)
+    // Removed lines count the old file's lines, so another hunk's removed line can carry a small number; only the finding's own
+    // hunk, up to its line, shows.
+    let twoHunks = "@@ -1,2 +1,3 @@\n a\n+b\n c\n@@ -2,2 +30,1 @@\n-gone\n kept"
+    let early = ReadPRFinding(id: "f", title: "Title", body: "Body", severity: "low", state: "OPEN", validatedHead: String(repeating: "c", count: 40),
+                              outdated: false, path: "a.ts", side: "RIGHT", startLine: 2, endLine: 2, truncated: false)
+    #expect(PrivateReviewCard.hunk(early, patch: twoHunks).map(\.text) == ["a", "b"])
+  }
+
+  /// A description that starts with its own "Description" heading drops it, since the page already heads the section.
+  @Test func aDescriptionDropsItsOwnDescriptionHeading() {
+    #expect(PullRequestScreen.withoutHeading("## Description\n\nReads the manifests in parallel.") == "Reads the manifests in parallel.")
+    #expect(PullRequestScreen.withoutHeading("# description:\nText") == "Text")
+    #expect(PullRequestScreen.withoutHeading("## Summary\nText") == "## Summary\nText")
+    #expect(PullRequestScreen.withoutHeading("Description of the change") == "Description of the change")
+  }
+
+  /// The timeline starts with the pull request being opened, a line on the rail.
+  @Test func theTimelineStartsWithTheOpenedLine() {
+    let opened = ReadPREvent(id: -2, event: "opened", actor: "riley", at: 0, body: "", thread: nil, truncated: false)
+    let rows = PullRequestTimeline.rows([opened, event(1, "commented")])
+    #expect(rows.map(\.id) == [-2, 1] && rows.first?.isLine == true)
   }
 
   /// The card lists open findings and posted ones, which the Mac resolves once sent; a finding's place in your review comes from the

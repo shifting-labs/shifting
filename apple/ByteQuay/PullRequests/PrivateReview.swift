@@ -136,12 +136,15 @@ struct PrivateReviewCard: View {
     return Dictionary(uniqueKeysWithValues: review.listed.map { ($0.id, FindingState.of($0, readAt: review.generatedAt, entries: mine)) })
   }
 
-  /// The last 4 lines of the diff down to a finding's line, as a review comment shows them; without the diff, its one line of code.
+  /// The last 4 lines of the diff down to a finding's line, within its hunk, as a review comment shows them; without the diff, its
+  /// one line of code. A removed line counts on the left side, any other on the right.
   nonisolated static func hunk(_ finding: ReadPRFinding, patch: String?) -> [PatchView.Line] {
     guard let line = finding.endLine ?? finding.startLine else { return [] }
-    let upTo = (patch.map(PatchView.lines) ?? []).filter { $0.kind != .hunk && ($0.number ?? .max) <= line + ($0.kind == .removed ? 1 : 0) }
-    if !upTo.isEmpty {
-      return Array(upTo.suffix(4))
+    let lines = patch.map(PatchView.lines) ?? []
+    let left = finding.side == "LEFT"
+    if let at = lines.firstIndex(where: { $0.kind != .hunk && $0.number == line && ($0.kind == .removed) == left }) {
+      let start = lines[..<at].lastIndex { $0.kind == .hunk }.map { $0 + 1 } ?? 0
+      return Array(lines[max(start, at - 3) ... at])
     }
     return finding.code.map { [PatchView.Line(kind: .added, number: finding.startLine, text: $0)] } ?? []
   }
