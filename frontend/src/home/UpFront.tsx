@@ -251,19 +251,21 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
   const queue = tab === 'decide' ? pinnedHead(natural, onScreen.current) : natural;
   useEffect(() => { onScreen.current = tab === 'decide' ? queue[0]?.key ?? null : null; });
   const now = useNow(holds.some(each => holdState(each, Date.now()) !== 'gone') || state.back !== null);
-  // Unknown until the first reads answer: what waits then is not news.
+  // Unknown until the first reads answer: what waits then is not news. People's asks and the user's own pull requests come with the
+  // agenda, which answers after the notices, so the window waits for it too or the app's first open counts them down from Today.
   const previous = useRef<number | null>(null);
+  const loaded = ready && today.agenda !== null;
 
   // The countdown, the seen count and Decide's moment after the last answer all follow the decision count and the clock.
   useEffect(() => {
     const before = previous.current;
-    if (before === null && !ready) return;
+    if (before === null && !loaded) return;
     previous.current = count;
     setState(current => {
       const next = nextWindow(current, before ?? count, count, asking, Date.now());
       return next === current ? current : next;
     });
-  }, [count, now, ready, asking]);
+  }, [count, now, loaded, asking]);
 
   // The last decision answered: Decide says so for a moment, then Today takes over.
   const settle = useCallback(() => {

@@ -1786,9 +1786,10 @@ const QUEUE_CHANGES: WaitingDto = { group: 'work', checks: 'passing', fixable: t
  * @param id the question's notice id; a card answered earlier in the page keeps its receipt, so a view that needs it unanswered takes its own
  * @param reads what the newest activity on each queue item says
  * @param question whether the agent's question waits at all
+ * @param loading whether Today's read has not answered yet, as on the app's first open; `queue` answers it
  */
-function upFrontFixture({ asking = false, waiting = [], id = 'question:turn-up', reads = {}, question = true }: { asking?: boolean; waiting?: WaitingDto[]; id?: string;
-  reads?: Record<string, EventReadDto>; question?: boolean } = {}): { host: HTMLElement; asked: AppNotice; words: unknown[][]; marks: unknown[][]; held: unknown[][];
+function upFrontFixture({ asking = false, waiting = [], id = 'question:turn-up', reads = {}, question = true, loading = false }: { asking?: boolean;
+  waiting?: WaitingDto[]; id?: string; reads?: Record<string, EventReadDto>; question?: boolean; loading?: boolean } = {}): { host: HTMLElement; asked: AppNotice; words: unknown[][]; marks: unknown[][]; held: unknown[][];
   redraw: () => void; queue: (next: WaitingDto[]) => void; dispose: () => void } {
   const asked = { ...notice(id, 'QUESTION', 'task-up', 'Rename the retry setting'), pullRequest: 'owner/repository#58',
     message: 'Keep max_retries working for one more release?' };
@@ -1800,7 +1801,7 @@ function upFrontFixture({ asking = false, waiting = [], id = 'question:turn-up',
     sendWordsToTask: async (...args: unknown[]) => { words.push(args); return { queued: false }; }, listRunningTasks: async () => [],
     homeDecisions: async () => [], recordHomeDecision: async () => {}, holdAgendaItem: async (...args: unknown[]) => { held.push(args); return AGENDA; },
     fixAgendaItem: async () => AGENDA, gotItPick: async () => AGENDA, commentPr: async () => ({}) } as unknown as Bridge;
-  let today: TodayAgenda = { agenda: { ...AGENDA, waiting, reads }, error: null, mark: (...args) => { marks.push(args); }, gotIt: () => {}, start: async () => {},
+  let today: TodayAgenda = { agenda: loading ? null : { ...AGENDA, waiting, reads }, error: null, mark: (...args) => { marks.push(args); }, gotIt: () => {}, start: async () => {},
     reload: () => {} };
   const fixture = createFixtureRoot('main');
   fixture.host.className = 'home-main';
@@ -1863,6 +1864,21 @@ async function putsPeopleFirstInDecide(): Promise<void> {
       'Today no longer lists the review request Decide holds');
   }
   finally { fresh.dispose(); }
+}
+
+/** On the app's first open the queue's people and pull requests arrive with Today's read, after the notices: Decide opens on them, with no countdown. */
+async function opensOnDecideWhenTheQueueLoadsLate(): Promise<void> {
+  const view = upFrontFixture({ question: false, loading: true });
+  try {
+    await settle();
+    await settle();
+    view.queue([QUEUE_REVIEW]);
+    await settle();
+    const tab = view.host.querySelector('.upfront__tab[aria-selected="true"]')?.textContent ?? '';
+    assert(tab.startsWith('Decide'), `The first look opens on Decide: ${tab}`);
+    assert(view.host.querySelector('.upfront-back') === null, 'What waits on the first read is not a new decision');
+  }
+  finally { view.dispose(); }
 }
 
 /**
@@ -2476,7 +2492,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['docks on Home', docksOnHome], ['opens the conversation over Home', opensTheConversationOverHome], ['sends async from Home', sendsAsyncFromHome],
     ['holds an Up front action in its card', holdsAnUpFrontActionInItsCard], ['centers the send arrow in a card’s composer', centersTheSendArrowInACardsComposer],
     ['lets the sent row go once it lingered', letsTheSentRowGoOnceItLingered], ['puts people first in Decide', putsPeopleFirstInDecide],
-    ['prepares the step of each queue item', preparesTheStepOfEachQueueItem]]);
+    ['prepares the step of each queue item', preparesTheStepOfEachQueueItem], ['opens on Decide when the queue loads late', opensOnDecideWhenTheQueueLoadsLate]]);
 }
 
 const receiptsView = (): AssistantViewDto => {
