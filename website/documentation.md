@@ -984,6 +984,12 @@ a kind of decision only watching would have done. Each count opens the rows it
 counts, and a kind with none is left out. **What it may do for you** opens
 **Rules**.
 
+Above them, the tab says how much waiting Decide for me removed this week: for
+each card it answered, the time you take to answer that kind yourself, the
+median of your own answers over the last 30 days. A kind you never answered
+yourself adds nothing, and the line's tooltip says how many answers had a time to
+compare.
+
 1. Choose **Rules** in the Assistant's composer, or open **Settings → Agents →
    Rules**. Choose **Paste a rule**.
 2. Between two `---` lines, name the event (`when`), the work (`does`), and

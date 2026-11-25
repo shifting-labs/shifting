@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowUpRight, ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, ChevronUp, CircleHelp, Sparkles } from 'lucide-react';
 import { WrongDecision } from '../agents/AgentConversation';
 import { RuleSource, type RuleHistory } from '../cards/RuleSource';
 import { pollVisible } from '../ide/pollVisible';
@@ -34,6 +34,21 @@ export function finishedHistory(row: AssistantFinishedDto): RuleHistory {
     { label: 'What it did', text: row.did },
     ...answer === null ? [] : [{ label: 'Your answer' as const, text: answer }],
   ] };
+}
+
+/** A wait in minutes, or hours and minutes. */
+export const minutesText = (seconds: number): string => seconds < 60 ? 'under a minute' : seconds < 3600 ? `${Math.round(seconds / 60)} min`
+  : `${Math.floor(seconds / 3600)} h ${Math.round((seconds % 3600) / 60)} min`;
+
+/**
+ * The wait Decide for me's answers removed: each answer worth the time the user takes to answer that kind themselves. Null when no answer
+ * has a time of theirs to compare.
+ */
+export function waitRemoved(rows: AssistantFinishedDto[]): { seconds: number; timed: number; answered: number } | null {
+  const answered = rows.filter(row => row.kind === 'DONE' && row.decided);
+  const timed = answered.filter(row => row.waitRemovedSeconds !== null);
+  return timed.length === 0 ? null
+    : { seconds: timed.reduce((sum, row) => sum + (row.waitRemovedSeconds ?? 0), 0), timed: timed.length, answered: answered.length };
 }
 
 const since = (at: number, now: number): string => now - at < 60_000 ? 'now' : now - at < 3_600_000 ? `${Math.floor((now - at) / 60_000)}m`
@@ -65,6 +80,7 @@ export function AssistantRows({ rows, label, now }: { rows: AssistantFinishedDto
           {open.has(row.id) && <>
             <div className="upfront-detail">
               <span className="upfront-detail__question">{row.because ?? row.answer ?? row.did}</span>
+              {row.waitRemovedSeconds !== null && <span className="upfront-detail__by">You usually take {minutesText(row.waitRemovedSeconds)} to answer these yourself</span>}
               <span className="upfront-detail__by">{`${row.rule} · ${row.level}`}</span>
             </div>
             {row.decided && <div className="upfront-detail__wrong">{row.wrong ? <span>Marked wrong</span> : <WrongDecision target={{ approvalId: row.id }} />}</div>}
@@ -101,8 +117,14 @@ export function AssistantWeek() {
   if (rows === null) return <div className="dock-empty">Reading the week…</div>;
   const groups = GROUPS.map(group => ({ ...group, rows: rows.filter(row => row.kind === group.kind) })).filter(group => group.rows.length > 0);
   const wrong = rows.filter(row => row.wrong).length;
+  const removed = waitRemoved(rows);
   return (
     <div className="assistant-week" aria-label="The Assistant this week">
+      {removed !== null && (
+        <div className="assistant-week__saved" title={`For each card Decide for me answered, the time you take to answer that kind yourself: the median of your own answers over the last 30 days. ${removed.timed} of ${removed.answered} answers had a time of yours to compare.`}>
+          <span>{minutesText(removed.seconds)} of waiting removed</span><CircleHelp size={13} aria-hidden="true" />
+        </div>
+      )}
       {groups.length === 0 && <div className="dock-empty">Nothing yet this week. Rules start by watching; what they would have done shows here.</div>}
       {groups.map(group => (
         <div key={group.kind} className="assistant-week__group">

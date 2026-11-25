@@ -85,6 +85,7 @@ import static com.bytequay.agent.spi.ProviderApprovalRequest.Decision.ALLOW_ONCE
 import static com.bytequay.agent.spi.ProviderApprovalRequest.Decision.DENY;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.entry;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -541,6 +542,36 @@ class TestAssistantDecisions
         logged(
                 event(1, Optional.of(replyTurn), new AgentEventPayload.UserMessage("Do whichever is smaller", ImmutableList.of(), AgentEventPayload.DeliveryKind.TURN)));
         assertThat(decisions.record()).filteredOn(record -> record.kind() == Kind.CHOICE).singleElement().satisfies(record -> assertThat(record.compared()).isZero());
+    }
+
+    @Test
+    void timesHowLongTheUserTakesToAnswerEachKindThemselves()
+    {
+        // Pushes the user allowed after 2, 6 and 30 minutes: the median is 6.
+        for (int minutes : new int[] {2, 6, 30}) {
+            ApprovalRequest request = card("push", "Push the branch", "git push");
+            picks.save(pick(request, Kind.PUSH, Pick.ALLOW, ImmutableMap.of()));
+            answeredAfter(request, Duration.ofMinutes(minutes), Optional.empty());
+        }
+        // An expiry, and a rule's allow, are no answer of the user's; the Assistant's own answer is no time of theirs either.
+        ApprovalRequest expired = card("push", "Push the branch", "git push");
+        picks.save(pick(expired, Kind.PUSH, Pick.ALLOW, ImmutableMap.of()));
+        ApprovalDecision timedOut = new ApprovalDecision(expired.id(), ApprovalDecision.Decision.DENY, false, ImmutableMap.of(), NOW.plus(Duration.ofHours(2)), true,
+                Optional.empty());
+        when(approvals.find(expired.id())).thenReturn(Optional.of(new AgentApproval(expired, Optional.of(timedOut), Optional.of(EXPIRED))));
+        ApprovalRequest byRule = card("edit", "Edit the description", "Edit it");
+        picks.save(pick(byRule, Kind.PR_DESCRIPTION, Pick.ALLOW, ImmutableMap.of()));
+        answeredAfter(byRule, Duration.ofMinutes(40), Optional.of(new RuleAuthorization("build", "Allow builds", 1)));
+        picks.save(pick("acted", Kind.CLOSE, Pick.ALLOW, ImmutableMap.of(), true, NOW.minusSeconds(60)));
+
+        assertThat(decisions.answerTimes()).containsExactly(entry(Kind.PUSH, Duration.ofMinutes(6)));
+    }
+
+    private void answeredAfter(ApprovalRequest request, Duration after, Optional<RuleAuthorization> authorization)
+    {
+        ApprovalDecision decision = new ApprovalDecision(request.id(), ApprovalDecision.Decision.ALLOW, false, ImmutableMap.of(), request.requestedAt().plus(after), false,
+                authorization);
+        when(approvals.find(request.id())).thenReturn(Optional.of(new AgentApproval(request, Optional.of(decision), Optional.of(ALLOWED))));
     }
 
     private void reading(String answer)

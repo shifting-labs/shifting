@@ -61,8 +61,9 @@ class TestAssistantFinished
     private final TaskPullRequestOwnership ownership = mock(TaskPullRequestOwnership.class);
     private final InMemoryRuleRunStore runs = new InMemoryRuleRunStore();
     private final AgentRuleService rules = new AgentRuleService(new InMemoryAppSettingsStore(), runs, new ObjectMapper().findAndRegisterModules(), CLOCK);
+    private final AssistantDecisions decisions = mock(AssistantDecisions.class);
     private final AssistantFinished finished = new AssistantFinished(picks, tasks, ownership, rules, new AssistantSettings(new InMemoryAppSettingsStore(), new ObjectMapper()),
-            CLOCK);
+            decisions, CLOCK);
 
     @Test
     void listsWhatDecideForMeAndTheRulesDidNewestFirst()
@@ -71,6 +72,8 @@ class TestAssistantFinished
                 new RepositoryIdentity("owner", "repo"), Path.of("/tmp/finished-worktree"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
         when(tasks.find(task.id())).thenReturn(Optional.of(task));
         when(ownership.linkedPullRequest(any())).thenReturn(Optional.empty());
+        // The user takes six minutes to allow a push themselves, and never answered a question to go on.
+        when(decisions.answerTimes()).thenReturn(ImmutableMap.of(DelegatedPick.Kind.PUSH, Duration.ofMinutes(6)));
         when(picks.listAfter(NOW.minus(Duration.ofDays(1)))).thenReturn(ImmutableList.of(
                 pick("approval-push", task, DelegatedPick.Kind.PUSH, DelegatedPick.Pick.ALLOW, ImmutableMap.of(), true, false, hoursAgo(3)),
                 pick("question:turn-1", task, DelegatedPick.Kind.GO_ON, DelegatedPick.Pick.ANSWER, ImmutableMap.of("Go on?", "Rebase onto the fix"), true, true, hoursAgo(1)),
@@ -101,6 +104,8 @@ class TestAssistantFinished
             assertThat(push.because()).contains("You asked to push once the tests pass.");
             assertThat(push.key()).isEmpty();
         });
+        assertThat(day.get(3).waitRemovedSeconds()).hasValue(360);
+        assertThat(day.get(0).waitRemovedSeconds()).isEmpty();
         assertThat(day.get(2).answer()).contains("Not yet");
         assertThat(day.get(4).answer()).contains("Waiting for you");
         assertThat(day.get(5).key()).contains("owner/repo#4021");

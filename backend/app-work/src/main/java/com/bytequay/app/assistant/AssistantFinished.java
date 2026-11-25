@@ -33,6 +33,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.stream.Stream;
 
 import static com.bytequay.core.domain.Checks.checkText;
@@ -68,16 +69,18 @@ public class AssistantFinished
     private final TaskPullRequestOwnership ownership;
     private final AgentRuleService rules;
     private final AssistantSettings settings;
+    private final AssistantDecisions decisions;
     private final Clock clock;
 
     public AssistantFinished(DelegatedPickStore picks, AgentTaskStore tasks, TaskPullRequestOwnership ownership, AgentRuleService rules, AssistantSettings settings,
-            Clock clock)
+            AssistantDecisions decisions, Clock clock)
     {
         this.picks = requireNonNull(picks, "picks is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.ownership = requireNonNull(ownership, "ownership is null");
         this.rules = requireNonNull(rules, "rules is null");
         this.settings = requireNonNull(settings, "settings is null");
+        this.decisions = requireNonNull(decisions, "decisions is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -101,9 +104,10 @@ public class AssistantFinished
      * @param because why Decide for me picked it
      * @param answer what the user then did, as the rule's record judges it
      * @param decided whether Decide for me answered it, which the user can mark wrong
+     * @param waitRemovedSeconds for a card Decide for me answered, how long the user takes to answer that kind themselves: the wait it removed
      */
     public record Item(String id, Kind kind, String rule, String level, String did, String what, Optional<String> key, Optional<String> because,
-            Optional<String> answer, Instant at, boolean decided, boolean wrong)
+            Optional<String> answer, Instant at, boolean decided, boolean wrong, OptionalLong waitRemovedSeconds)
     {
         public Item
         {
@@ -117,6 +121,7 @@ public class AssistantFinished
             requireNonNull(because, "because is null");
             requireNonNull(answer, "answer is null");
             requireNonNull(at, "at is null");
+            requireNonNull(waitRemovedSeconds, "waitRemovedSeconds is null");
         }
     }
 
@@ -129,8 +134,11 @@ public class AssistantFinished
         Map<String, String> names = saved.stream().collect(toImmutableMap(AgentRuleView::id, rule -> rule.rule().name()));
         Map<String, RuleDefinition.Action> actions = saved.stream().collect(toImmutableMap(AgentRuleView::id, rule -> rule.rule().action()));
         Map<DelegatedPick.Kind, AssistantDecisions.Move> moves = settings.moves();
+        List<DelegatedPick> read = picks.listAfter(since);
+        // The user's own answer times are read only when Decide for me answered something.
+        Map<DelegatedPick.Kind, Duration> waits = read.stream().anyMatch(DelegatedPick::acted) ? decisions.answerTimes() : ImmutableMap.of();
         return Stream.concat(
-                        picks.listAfter(since).stream().filter(pick -> pick.acted() || pick.pick() != DelegatedPick.Pick.LEAVE).map(pick -> decided(pick, moves)),
+                        read.stream().filter(pick -> pick.acted() || pick.pick() != DelegatedPick.Pick.LEAVE).map(pick -> decided(pick, moves, waits)),
                         rules.recentRuns().stream().filter(run -> !run.occurredAt().isBefore(since)).flatMap(run -> ruleWork(run, names, actions).stream()))
                 .sorted(Comparator.comparing(Item::at).reversed())
                 .collect(toImmutableList());
@@ -140,7 +148,7 @@ public class AssistantFinished
      * A card Decide for me read: answered, its pick shown on the card, or only kept where its kind watches. A kind's level now stands for
      * the level the pick was made at, which nothing stores.
      */
-    private Item decided(DelegatedPick pick, Map<DelegatedPick.Kind, AssistantDecisions.Move> moves)
+    private Item decided(DelegatedPick pick, Map<DelegatedPick.Kind, AssistantDecisions.Move> moves, Map<DelegatedPick.Kind, Duration> waits)
     {
         Optional<AgentTask> task = tasks.find(TaskId.valueOf(pick.taskId()));
         boolean allow = pick.pick() == DelegatedPick.Pick.ALLOW;
@@ -153,7 +161,8 @@ public class AssistantFinished
         };
         return new Item(pick.approvalId(), kind, "Decide for me", kind == Kind.DONE ? "Act" : kind == Kind.SUGGESTED ? "Suggest" : "Watch", did,
                 task.map(AgentTask::title).orElse("A task"), task.flatMap(ownership::linkedPullRequest).map(pr -> pr.repo() + "#" + pr.number()),
-                Optional.of(pick.because()), Optional.empty(), pick.at(), pick.acted(), pick.wrong());
+                Optional.of(pick.because()), Optional.empty(), pick.at(), pick.acted(), pick.wrong(),
+                pick.acted() && waits.containsKey(pick.kind()) ? OptionalLong.of(waits.get(pick.kind()).toSeconds()) : OptionalLong.empty());
     }
 
     /** A rule's run: an action the user authorized that happened, work a suggestion started, or what a watching rule would have done. */
@@ -177,7 +186,7 @@ public class AssistantFinished
 
     private static Item item(String id, Kind kind, String rule, String level, String did, RuleRun run, Optional<String> answer)
     {
-        return new Item(id, kind, rule, level, did, run.title(), Optional.of(run.subject()), Optional.empty(), answer, run.occurredAt(), false, false);
+        return new Item(id, kind, rule, level, did, run.title(), Optional.of(run.subject()), Optional.empty(), answer, run.occurredAt(), false, false, OptionalLong.empty());
     }
 
     private static Optional<String> acted(RuleRun.Outcome outcome, boolean review)

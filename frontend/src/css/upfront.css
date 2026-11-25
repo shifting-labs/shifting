@@ -103,6 +103,8 @@
 .assistant-week__count[aria-expanded="true"] { background: var(--assistant-selected); }
 .assistant-week__count > svg { margin-left: auto; }
 .assistant-week__wrong { color: var(--fg-danger); font-size: 11.5px; }
+.assistant-week__saved { display: flex; align-items: center; gap: 5px; padding: 2px 8px 6px; color: var(--fg-default); font-size: 13px; }
+.assistant-week__saved > svg { color: var(--fg-dim); }
 
 .assistant-week__rules {
   display: inline-flex;

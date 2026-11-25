@@ -19,7 +19,7 @@ import type { WaitingCard } from '../assistant/model';
 import type { AppNotice } from '../notices/contracts';
 import { BACK_MS, HOLD_MS, LINGER_MS, holdState, shownHold, undoSeconds, type Held } from './hold';
 import type { AgendaItemDto, AgentRuleRunDto, AssistantFinishedDto, EventReadDto, WaitingDto } from '../types';
-import { finishedHistory } from '../assistant/AssistantWeek';
+import { finishedHistory, minutesText, waitRemoved } from '../assistant/AssistantWeek';
 import { ruleRunHistory } from '../assistant/ResultCards';
 import { pickHistory } from './PickParts';
 import { areaFolder } from './today';
@@ -271,7 +271,7 @@ describe('The rule behind a card', () => {
 describe('What the Assistant did, in Finished', () => {
   const decided: AssistantFinishedDto = {
     id: 'approval-push', kind: 'DONE', rule: 'Decide for me', level: 'Act', did: 'Allowed the push', what: 'Rename the retry setting', key: 'owner/repo#4021',
-    because: 'You asked to push once the tests pass.', answer: null, at: '2026-11-24T09:00:00Z', decided: true, wrong: false,
+    because: 'You asked to push once the tests pass.', answer: null, at: '2026-11-24T09:00:00Z', decided: true, wrong: false, waitRemovedSeconds: 360,
   };
 
   it('says what happened, why, what it did, and whether the user marked a decision wrong', () => {
@@ -282,6 +282,14 @@ describe('What the Assistant did, in Finished', () => {
       { label: 'Your answer', text: 'Not marked wrong' },
     ] });
     expect(finishedHistory({ ...decided, wrong: true }).steps.at(-1)).toEqual({ label: 'Your answer', text: 'You marked it wrong' });
+  });
+
+  it('adds up the wait Decide for me’s answers removed, from the times the user takes themselves', () => {
+    const untimed = { ...decided, id: 'question:turn-1', waitRemovedSeconds: null };
+    const prepared = { ...decided, id: 'prepare', kind: 'PREPARED' as const, decided: false, waitRemovedSeconds: null };
+    expect(waitRemoved([decided, { ...decided, id: 'approval-push-2', waitRemovedSeconds: 600 }, untimed, prepared])).toEqual({ seconds: 960, timed: 2, answered: 3 });
+    expect(waitRemoved([untimed, prepared])).toBeNull();
+    expect([minutesText(20), minutesText(960), minutesText(4500)]).toEqual(['under a minute', '16 min', '1 h 15 min']);
   });
 
   it('explains a rule’s work by its level, with nothing to mark wrong', () => {

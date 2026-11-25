@@ -64,6 +64,7 @@ import org.springframework.stereotype.Component;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -105,6 +106,7 @@ public class AssistantDecisions
     public static final int READY_IN_ROW = 5;
     private static final Duration READ_TIME = Duration.ofMinutes(2);
     private static final Duration COMPARED = Duration.ofDays(90);
+    static final Duration ANSWER_TIMES = Duration.ofDays(30);
     private static final int USER_CHARACTERS = 6000;
     private static final int AGENT_CHARACTERS = 3000;
     private static final int CARD_CHARACTERS = 4000;
@@ -333,6 +335,46 @@ public class AssistantDecisions
     public List<KindRecord> record()
     {
         return standings(true).stream().map(Standing::record).toList();
+    }
+
+    /**
+     * How long the user takes to answer each kind of card themselves: the median over the last 30 days, from the card reaching them to their
+     * own answer, an approval's or the reply to a question. A kind they never answered themselves has none.
+     */
+    public Map<Kind, Duration> answerTimes()
+    {
+        List<DelegatedPick> recent = picks.listAfter(clock.instant().minus(ANSWER_TIMES)).stream().filter(pick -> !pick.acted()).toList();
+        Map<Kind, List<Duration>> waits = new EnumMap<>(Kind.class);
+        for (DelegatedPick pick : recent) {
+            if (pick.approvalId().startsWith(QUESTION)) {
+                continue;
+            }
+            // Only the user's own answer: not an expiry, nor a rule's or the Assistant's allow.
+            approvals.find(ApprovalId.valueOf(pick.approvalId()))
+                    .flatMap(approval -> approval.decision().filter(decision -> decision.authorization().isEmpty() && !decision.timedOut())
+                            .map(decision -> Duration.between(approval.request().requestedAt(), decision.resolvedAt())))
+                    .ifPresent(wait -> waits.computeIfAbsent(pick.kind(), ignored -> new ArrayList<>()).add(wait));
+        }
+        // ponytail: a question's reply is read from its task's turns, one read per task; cache by day if the Assistant tab shows it slow.
+        recent.stream().filter(pick -> pick.approvalId().startsWith(QUESTION)).collect(groupingBy(DelegatedPick::taskId)).forEach((taskId, asked) -> {
+            List<AgentTurn> all = turns.list(TaskId.valueOf(taskId)).stream().sorted(comparing(AgentTurn::createdAt)).toList();
+            for (DelegatedPick pick : asked) {
+                TurnId askedId = TurnId.valueOf(pick.approvalId().substring(QUESTION.length()));
+                all.stream().dropWhile(turn -> !turn.id().equals(askedId)).skip(1).filter(turn -> !startedByByteQuay(turn)).findFirst()
+                        .map(turn -> Duration.between(pick.at(), turn.createdAt())).filter(wait -> !wait.isNegative())
+                        .ifPresent(wait -> waits.computeIfAbsent(pick.kind(), ignored -> new ArrayList<>()).add(wait));
+            }
+        });
+        Map<Kind, Duration> medians = new EnumMap<>(Kind.class);
+        waits.forEach((kind, durations) -> medians.put(kind, median(durations)));
+        return medians;
+    }
+
+    private static Duration median(List<Duration> durations)
+    {
+        List<Duration> sorted = durations.stream().sorted().toList();
+        int middle = sorted.size() / 2;
+        return sorted.size() % 2 == 1 ? sorted.get(middle) : sorted.get(middle - 1).plus(sorted.get(middle)).dividedBy(2);
     }
 
     /** The kinds the user answered as the Assistant picked the last five times since they last moved them, which can still move up. */

@@ -1977,9 +1977,10 @@ const minutesAgo = (minutes: number): string => new Date(Date.now() - minutes * 
 /** What the Assistant did on its own in the last day: Decide for me's answer to a push, and a review Prepare reviews prepared. */
 const ASSISTANT_DONE: AssistantFinishedDto[] = [
   { id: 'approval-push', kind: 'DONE', rule: 'Decide for me', level: 'Act', did: 'Allowed the push', what: 'Rename the retry setting', key: 'owner/repository#4021',
-    because: 'You asked to push once the tests pass.', answer: null, at: minutesAgo(20), decided: true, wrong: false },
+    because: 'You asked to push once the tests pass.', answer: null, at: minutesAgo(20), decided: true, wrong: false,
+    waitRemovedSeconds: 360 },
   { id: 'builtin-prepare-reviews:pr:4022:requested:0', kind: 'PREPARED', rule: 'Prepare reviews', level: 'Suggest', did: 'Prepared a review',
-    what: 'Cache tag lookups per connection', key: 'owner/repository#4022', because: null, answer: 'Waiting for you', at: minutesAgo(110), decided: false, wrong: false },
+    what: 'Cache tag lookups per connection', key: 'owner/repository#4022', because: null, answer: 'Waiting for you', at: minutesAgo(110), decided: false, wrong: false, waitRemovedSeconds: null },
 ];
 
 /**
@@ -2018,13 +2019,13 @@ async function listsWhatTheAssistantDidInFinished(): Promise<void> {
 const WEEK: AssistantFinishedDto[] = [
   ...ASSISTANT_DONE,
   { id: 'builtin-merge-when-ready:pr:4019:ready:abc', kind: 'DONE', rule: 'Merge when ready', level: 'Act', did: 'Merged', what: 'Drop the old cache',
-    key: 'owner/repository#4019', because: null, answer: null, at: minutesAgo(1500), decided: false, wrong: false },
+    key: 'owner/repository#4019', because: null, answer: null, at: minutesAgo(1500), decided: false, wrong: false, waitRemovedSeconds: null },
   { id: 'approval-choice', kind: 'SUGGESTED', rule: 'Decide for me', level: 'Suggest', did: 'Picked “Per connection”', what: 'Cache tag lookups per connection',
-    key: null, because: 'You chose per-connection caches before.', answer: null, at: minutesAgo(3000), decided: false, wrong: false },
+    key: null, because: 'You chose per-connection caches before.', answer: null, at: minutesAgo(3000), decided: false, wrong: false, waitRemovedSeconds: null },
   { id: 'builtin-prepare-reviews:pr:4023:requested:0', kind: 'WATCHED', rule: 'Prepare reviews', level: 'Watch', did: 'Would have prepared a review',
-    what: 'Route reads by client tags', key: 'owner/repository#4023', because: null, answer: 'You did it yourself', at: minutesAgo(4000), decided: false, wrong: false },
+    what: 'Route reads by client tags', key: 'owner/repository#4023', because: null, answer: 'You did it yourself', at: minutesAgo(4000), decided: false, wrong: false, waitRemovedSeconds: null },
   { id: 'builtin-prepare-reviews:pr:4024:requested:0', kind: 'WATCHED', rule: 'Prepare reviews', level: 'Watch', did: 'Would have prepared a review',
-    what: 'Retry the commit on conflict', key: 'owner/repository#4024', because: null, answer: 'You did not, in time', at: minutesAgo(6000), decided: false, wrong: false },
+    what: 'Retry the commit on conflict', key: 'owner/repository#4024', because: null, answer: 'You did not, in time', at: minutesAgo(6000), decided: false, wrong: false, waitRemovedSeconds: null },
 ];
 
 /** Mounts the Assistant's week on a bridge that answers with `rows`, recording the days each read asked for. */
@@ -2048,6 +2049,8 @@ async function showsTheAssistantsWeek(): Promise<void> {
     await settle();
     await settle();
     assert(JSON.stringify(view.days) === '[7]', `It reads the last seven days: ${JSON.stringify(view.days)}`);
+    const saved = element<HTMLElement>('.assistant-week__saved', view.host, 'The week says the wait Decide for me removed');
+    assert(saved.textContent === '6 min of waiting removed' && saved.title.includes('1 of 1 answers'), `It counts the wait it removed: ${saved.textContent} · ${saved.title}`);
     const counts = [...view.host.querySelectorAll<HTMLButtonElement>('.assistant-week__count')];
     assert(JSON.stringify(counts.map(count => count.textContent)) === '["Done for you2","Prepared1","Suggested1","Would have2"]',
       `Each kind counts its rows: ${JSON.stringify(counts.map(count => count.textContent))}`);
@@ -2067,7 +2070,8 @@ async function showsTheAssistantsWeek(): Promise<void> {
   try {
     await settle();
     await settle();
-    assert(quiet.host.querySelector('.assistant-week__count') === null && quiet.host.textContent?.includes('Nothing yet this week') === true,
+    assert(quiet.host.querySelector('.assistant-week__count') === null && quiet.host.querySelector('.assistant-week__saved') === null
+      && quiet.host.textContent?.includes('Nothing yet this week') === true,
       `An empty week counts nothing: ${quiet.host.textContent}`);
   }
   finally { quiet.dispose(); }

@@ -2092,6 +2092,8 @@ export type AssistantFinishedDto = {
   /** What the user then did, as the rule's record judges it. */
   answer: string | null;
   at: string; decided: boolean; wrong: boolean;
+  /** For a card Decide for me answered, how long the user takes to answer that kind themselves: the wait it removed. */
+  waitRemovedSeconds: number | null;
 };
 /** What the Assistant would pick for a card or question that waits on the user. */
 export type AssistantSuggestionDto = { pick: 'ALLOW' | 'ANSWER'; answers: Record<string, string>; because: string };
