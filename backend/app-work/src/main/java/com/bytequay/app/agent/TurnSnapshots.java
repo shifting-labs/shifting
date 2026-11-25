@@ -27,8 +27,13 @@ import org.springframework.stereotype.Component;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 import static java.util.Objects.requireNonNull;
 
@@ -40,14 +45,19 @@ import static java.util.Objects.requireNonNull;
 public class TurnSnapshots
 {
     private static final Logger log = LoggerFactory.getLogger(TurnSnapshots.class);
+    // A phone polls a running step's diff every 20 seconds; within this long its files are read from one snapshot of the worktree.
+    private static final Duration LIVE_REUSE = Duration.ofSeconds(20);
 
     private final WorktreeDiffReader git;
     private final TurnSnapshotStore store;
+    private final Clock clock;
+    private final Map<Path, Live> live = new ConcurrentHashMap<>();
 
-    public TurnSnapshots(WorktreeDiffReader git, TurnSnapshotStore store)
+    public TurnSnapshots(WorktreeDiffReader git, TurnSnapshotStore store, Clock clock)
     {
         this.git = requireNonNull(git, "git is null");
         this.store = requireNonNull(store, "store is null");
+        this.clock = requireNonNull(clock, "clock is null");
     }
 
     /** Before the turn reaches its provider. A task without a worktree, or a Git failure, leaves the turn without a snapshot. */
@@ -98,7 +108,7 @@ public class TurnSnapshots
             return Optional.empty();
         }
         try {
-            String end = snapshot.endTree().orElseGet(() -> git.snapshotTree(checkout.orElseThrow()));
+            String end = snapshot.endTree().orElseGet(() -> live(checkout.orElseThrow()));
             GitCommandRunner.Result result = git.read(checkout.orElseThrow(), "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--unified=3",
                     snapshot.startTree(), end, "--", path);
             return result.successful() ? Optional.of(result.output()) : Optional.empty();
@@ -107,6 +117,15 @@ public class TurnSnapshots
             return Optional.empty();
         }
     }
+
+    private String live(Path checkout)
+    {
+        Instant now = clock.instant();
+        live.values().removeIf(value -> !value.at().plus(LIVE_REUSE).isAfter(now));
+        return live.computeIfAbsent(checkout, path -> new Live(git.snapshotTree(path), now)).tree();
+    }
+
+    private record Live(String tree, Instant at) {}
 
     // Renames read as a removed file and an added one; a binary file counts no lines.
     private List<TurnSnapshot.File> files(Path checkout, String from, String to)

@@ -32,8 +32,11 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -59,6 +62,8 @@ class TestTurnSnapshots
         command(git, "commit", "-qm", "Start");
         String head = command(git, "rev-parse", "HEAD");
         Map<String, TurnSnapshot> saved = new HashMap<>();
+        Instant now = Instant.ofEpochSecond(1_800_000_000);
+        MutableClock clock = new MutableClock(now);
         TurnSnapshots snapshots = new TurnSnapshots(new WorktreeDiffReader(git), new TurnSnapshotStore()
         {
             @Override
@@ -72,8 +77,7 @@ class TestTurnSnapshots
             {
                 saved.put(snapshot.turnId(), snapshot);
             }
-        });
-        Instant now = Instant.ofEpochSecond(1_800_000_000);
+        }, clock);
         AgentTask task = created(TaskId.random(), Optional.of("workspace"), true, "Cache", AgentLaneId.CLAUDE_CLI, RepositoryIdentity.valueOf("owner/repo"), repository,
                 AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), now);
         AgentTurn turn = AgentTurn.accepted(TurnId.random(), task.id(), "turn", new AgentTurnSettings(Optional.empty(), Optional.empty(), AgentPermissionPolicy.AUTO,
@@ -83,6 +87,12 @@ class TestTurnSnapshots
         Files.writeString(repository.resolve("Cache.java"), "a\nB\nc\nd\n");
         Files.writeString(repository.resolve("Bench.java"), "one\ntwo\n");
         assertThat(snapshots.diff(task, saved.get(turn.id().toString()), "Cache.java")).hasValueSatisfying(diff -> assertThat(diff).contains("+B", "-b", "+d"));
+        // While it runs, reads within 20 seconds share one snapshot of the worktree; a later one sees newer edits.
+        Files.writeString(repository.resolve("Cache.java"), "a\nB\nc\nd\ne\n");
+        assertThat(snapshots.diff(task, saved.get(turn.id().toString()), "Cache.java")).hasValueSatisfying(diff -> assertThat(diff).doesNotContain("+e"));
+        clock.advance(Duration.ofSeconds(20));
+        assertThat(snapshots.diff(task, saved.get(turn.id().toString()), "Cache.java")).hasValueSatisfying(diff -> assertThat(diff).contains("+e"));
+        Files.writeString(repository.resolve("Cache.java"), "a\nB\nc\nd\n");
         snapshots.finished(task, turn);
 
         TurnSnapshot frozen = snapshots.find(turn).orElseThrow();
@@ -92,6 +102,40 @@ class TestTurnSnapshots
         assertThat(snapshots.diff(task, frozen, "Cache.java")).hasValueSatisfying(diff -> assertThat(diff).contains("+B").doesNotContain("later"));
         assertThat(command(git, "rev-parse", "HEAD")).isEqualTo(head);
         assertThat(command(git, "status", "--porcelain")).contains("?? Bench.java");
+    }
+
+    private static final class MutableClock
+            extends Clock
+    {
+        private Instant now;
+
+        MutableClock(Instant now)
+        {
+            this.now = now;
+        }
+
+        void advance(Duration by)
+        {
+            now = now.plus(by);
+        }
+
+        @Override
+        public ZoneId getZone()
+        {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone)
+        {
+            return this;
+        }
+
+        @Override
+        public Instant instant()
+        {
+            return now;
+        }
     }
 
     private String command(GitCommandRunner git, String... args)
