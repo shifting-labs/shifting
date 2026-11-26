@@ -268,12 +268,15 @@ public class RuleWork
         if (pr.isEmpty()) {
             return Optional.of("The pull request is gone");
         }
-        Optional<Workspace> workspace = watched(pr.orElseThrow());
-        if (workspace.isEmpty()) {
+        return reviewBlocked(rule, run, reviewTarget(pr.orElseThrow()));
+    }
+
+    private Optional<String> reviewBlocked(AgentRuleView rule, RuleRun run, Optional<ReviewTarget> target)
+    {
+        if (target.isEmpty()) {
             return Optional.of("Not in a watched repository");
         }
-        return reviewer.find(workspace.orElseThrow().id(), pr.orElseThrow().repo(), pr.orElseThrow().number())
-                .filter(existing -> !canUpdate(rule, run, existing.review())).map(existing -> "Already has a review");
+        return target.orElseThrow().review().filter(existing -> !canUpdate(rule, run, existing)).map(existing -> "Already has a review");
     }
 
     /** Whether the run's work is still being started. */
@@ -330,22 +333,23 @@ public class RuleWork
     private RuleRun review(AgentRuleView rule, RuleRun run)
     {
         // Checked again here, since the review was asked for a moment ago and the user may have started one since.
-        Optional<String> cannot = cannotStart(rule, run);
+        Optional<PullRequest> request = pullRequests.findById(pullRequestId(run));
+        if (request.isEmpty()) {
+            return run.skip("The pull request is gone");
+        }
+        PullRequest pr = request.orElseThrow();
+        Optional<ReviewTarget> target = reviewTarget(pr);
+        Optional<String> cannot = reviewBlocked(rule, run, target);
         if (cannot.isPresent()) {
             return run.skip(cannot.orElseThrow());
         }
-        PullRequest pr = pullRequests.findById(pullRequestId(run)).orElseThrow();
-        String workspaceId = watched(pr).orElseThrow().id();
-        reads.prepareRead(workspaceId, pr.repo(), pr.number());
+        ReviewTarget selected = target.orElseThrow();
+        reads.prepareRead(selected.workspaceId(), pr.repo(), pr.number());
         if (!authorized(run)) {
             return run.skip("The rule changed or was paused").finished(CANCELLED);
         }
-        Optional<AgentReview> existing = reviewer.find(workspaceId, pr.repo(), pr.number()).map(projection -> projection.review());
-        if (existing.isPresent()) {
-            AgentReview review = existing.orElseThrow();
-            if (!canUpdate(rule, run, review)) {
-                return run.skip("Already has a review");
-            }
+        if (selected.review().isPresent()) {
+            AgentReview review = selected.review().orElseThrow();
             RuleRun linked = run.started(REVIEW + review.id());
             runs.save(linked.finished(STARTING));
             return reviewer.updateIfUnpaused(review.id(), () -> authorized(run))
@@ -353,7 +357,7 @@ public class RuleWork
                     .orElseGet(() -> run.skip("The review or rule was paused or changed").finished(CANCELLED));
         }
         runs.save(run.finished(STARTING));
-        return reviewer.startIfAbsent(workspaceId, pr.repo(), pr.number(), rule.rule().body(), () -> authorized(run))
+        return reviewer.startIfAbsent(selected.workspaceId(), pr.repo(), pr.number(), rule.rule().body(), () -> authorized(run))
                 .map(started -> followReview(rule, run, started.review()))
                 .orElseGet(() -> run.skip("A review already exists or the rule changed").finished(CANCELLED));
     }
@@ -374,6 +378,24 @@ public class RuleWork
                 && review.state() == AgentReview.State.OPEN && !review.followUpPaused()
                 && runs.findByRule(rule.id()).stream().anyMatch(previous -> previous.work().equals(Optional.of(REVIEW + review.id())));
     }
+
+    private Optional<ReviewTarget> reviewTarget(PullRequest pr)
+    {
+        return pullRequests.findHostingIdentity(pr.id()).flatMap(identity -> {
+            List<Workspace> eligible = workspaces.findAll().stream().filter(workspace -> watchedWorkspace(pr, workspace))
+                    .filter(workspace -> workspaces.findHostingRepositoryId(workspace.id()).filter(id -> id == identity.repositoryId()).isPresent())
+                    .collect(toImmutableList());
+            for (Workspace workspace : eligible) {
+                Optional<AgentReview> existing = reviews.findOpenReview(workspace.id(), pr.repo(), pr.number());
+                if (existing.isPresent()) {
+                    return Optional.of(new ReviewTarget(workspace.id(), existing));
+                }
+            }
+            return eligible.stream().findFirst().map(workspace -> new ReviewTarget(workspace.id(), Optional.empty()));
+        });
+    }
+
+    private record ReviewTarget(String workspaceId, Optional<AgentReview> review) {}
 
     private Optional<Workspace> watched(PullRequest pr)
     {

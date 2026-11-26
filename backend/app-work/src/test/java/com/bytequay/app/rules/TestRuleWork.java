@@ -42,6 +42,7 @@ import com.bytequay.core.domain.RepoRef;
 import com.bytequay.core.domain.RuleAuthorization;
 import com.bytequay.core.domain.RuleRun;
 import com.bytequay.core.domain.Workspace;
+import com.bytequay.core.hosting.HostingPullRequest;
 import com.bytequay.core.hosting.HostingServer;
 import com.bytequay.core.merge.AutoMerge;
 import com.bytequay.core.review.AgentReview;
@@ -113,6 +114,7 @@ class TestRuleWork
             """;
 
     private final AgentReviewService reviewer = mock(AgentReviewService.class);
+    private final AgentReviewStore reviews = mock(AgentReviewStore.class);
     private final PullRequestService reads = mock(PullRequestService.class);
     private final PullRequestStore pullRequests = mock(PullRequestStore.class);
     private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
@@ -204,8 +206,9 @@ class TestRuleWork
         RuleRun automatic = automatic("pr:21:head:head-2");
         AgentRuleView updated = view("rule-1", REVIEW_RULE.replace("review-requested", "pull-request-updated"));
         prepareRepository();
-        AgentReviewProjection projection = projection(false);
-        when(reviewer.find("ws1", "acme/warehouse", 21)).thenReturn(Optional.of(projection));
+        AgentReview existing = review(false);
+        AgentReviewProjection projection = projection(existing);
+        when(reviews.findOpenReview("ws1", "acme/warehouse", 21)).thenReturn(Optional.of(existing));
         assertThat(work.cannotStart(updated, automatic)).contains("Already has a review");
 
         runs.save(run);
@@ -224,10 +227,64 @@ class TestRuleWork
         verify(follows).save(AssistantFollow.ruleReview(projection.review().taskId(), AT, "Review it for correctness first.",
                 automatic.started("review:review-21").finished(RuleRun.Outcome.STARTED)));
 
-        AgentReviewProjection paused = projection(true);
-        when(reviewer.find("ws1", "acme/warehouse", 21)).thenReturn(Optional.of(paused));
+        when(reviews.findOpenReview("ws1", "acme/warehouse", 21)).thenReturn(Optional.of(review(true)));
         assertThat(work.cannotStart(updated, automatic("pr:21:head:head-3"))).contains("Already has a review");
         verify(reviewer, times(1)).updateIfUnpaused(eq("review-21"), any());
+    }
+
+    @Test
+    void aReviewInAnotherWorkspaceForTheSameHostingRepositoryPreventsAnotherStart()
+    {
+        RuleRun requested = automatic("pr:21:head:head-2");
+        AgentRuleView rule = view("rule-1", REVIEW_RULE);
+        prepareRepository();
+        when(workspaces.findAll()).thenReturn(ImmutableList.of(forkWorkspace(), workspace()));
+        when(workspaces.findHostingRepositoryId("fork")).thenReturn(Optional.of(70L));
+        when(reviews.findOpenReview("ws1", "acme/warehouse", 21)).thenReturn(Optional.of(review(false)));
+
+        assertThat(work.cannotStart(rule, requested)).contains("Already has a review");
+        work.start(rule, requested);
+
+        assertThat(runs.findByRule("rule-1")).containsExactly(requested.skip("Already has a review"));
+        verifyNoInteractions(reviewer, follows);
+    }
+
+    @Test
+    void anAutomaticFollowUpKeepsTheExistingReviewsWorkspaceWhenTheWatchOrderChanges()
+    {
+        RuleRun requested = automatic("pr:21:head:head-2");
+        AgentRuleView rule = view("rule-1", REVIEW_RULE.replace("review-requested", "pull-request-updated"));
+        prepareRepository();
+        when(workspaces.findAll()).thenReturn(ImmutableList.of(forkWorkspace(), workspace()));
+        when(workspaces.findHostingRepositoryId("fork")).thenReturn(Optional.of(70L));
+        AgentReview existing = review(false);
+        AgentReviewProjection projection = projection(existing);
+        when(reviews.findOpenReview("ws1", "acme/warehouse", 21)).thenReturn(Optional.of(existing));
+        when(reviewer.updateIfUnpaused(eq("review-21"), any())).thenReturn(Optional.of(projection));
+        runs.save(run);
+
+        work.start(rule, requested);
+
+        verify(reads).prepareRead("ws1", "acme/warehouse", 21);
+        verify(reviewer, never()).startIfAbsent(anyString(), anyString(), anyInt(), anyString(), any());
+        assertThat(runs.findByRule("rule-1")).contains(requested.started("review:review-21").finished(RuleRun.Outcome.STARTED));
+    }
+
+    @Test
+    void aMatchingPathInAWorkspaceBoundToADifferentHostingRepositoryIsIgnored()
+    {
+        RuleRun requested = automatic("pr:21:head:head-2");
+        prepareRepository();
+        when(workspaces.findAll()).thenReturn(ImmutableList.of(forkWorkspace(), workspace()));
+        when(workspaces.findHostingRepositoryId("fork")).thenReturn(Optional.of(71L));
+        AgentReviewProjection projection = projection(false);
+        when(reviewer.startIfAbsent(eq("ws1"), anyString(), anyInt(), anyString(), any())).thenReturn(Optional.of(projection));
+
+        work.start(view("rule-1", REVIEW_RULE), requested);
+
+        verify(reviews, never()).findOpenReview(eq("fork"), anyString(), anyInt());
+        verify(reads).prepareRead("ws1", "acme/warehouse", 21);
+        assertThat(runs.findByRule("rule-1")).containsExactly(requested.started("review:review-21").finished(RuleRun.Outcome.STARTED));
     }
 
     @Test
@@ -417,13 +474,12 @@ class TestRuleWork
     void aReviewStartsOnlyInAWatchedRepositoryAndSaysWhyItCouldNotStart()
     {
         RuleRun requested = RuleRun.suggested("rule-1", "pr:21:requested:0", "acme/warehouse#21", "Fix the importer", AT);
-        when(pullRequests.findById(21)).thenReturn(Optional.of(pullRequest()));
+        prepareRepository();
         when(workspaces.findAll()).thenReturn(ImmutableList.of());
         work.start(view("rule-1", REVIEW_RULE), requested);
         assertThat(runs.findByRule("rule-1")).containsExactly(requested.skip("Not in a watched repository"));
 
         when(workspaces.findAll()).thenReturn(ImmutableList.of(workspace()));
-        when(reviewer.find(anyString(), anyString(), anyInt())).thenReturn(Optional.empty());
         when(reads.prepareRead("ws1", "acme/warehouse", 21)).thenThrow(new IllegalStateException("GitHub is offline"));
         work.start(view("rule-1", REVIEW_RULE), requested);
         assertThat(runs.findByRule("rule-1")).containsExactly(requested.skip("Could not start: GitHub is offline").finished(RuleRun.Outcome.FAILED));
@@ -431,7 +487,7 @@ class TestRuleWork
 
     private RuleWork work(ExecutorService executor)
     {
-        return new RuleWork(reviewer, mock(AgentReviewStore.class), reads, pullRequests, workspaces, starter, mock(AgentTaskStore.class),
+        return new RuleWork(reviewer, reviews, reads, pullRequests, workspaces, starter, mock(AgentTaskStore.class),
                 mock(AgentTurnStore.class), mock(TaskPullRequestOwnership.class), runs, executor, rules, merges, lineOwnership, follows);
     }
 
@@ -445,16 +501,28 @@ class TestRuleWork
     private void prepareRepository()
     {
         when(pullRequests.findById(21)).thenReturn(Optional.of(pullRequest()));
+        when(pullRequests.findHostingIdentity(21)).thenReturn(Optional.of(new HostingPullRequest(21, 70, 21)));
         when(workspaces.findAll()).thenReturn(ImmutableList.of(workspace()));
+        when(workspaces.findHostingRepositoryId("ws1")).thenReturn(Optional.of(70L));
     }
 
     private static AgentReviewProjection projection(boolean paused)
     {
+        return projection(review(paused));
+    }
+
+    private static AgentReviewProjection projection(AgentReview review)
+    {
         AgentReviewProjection projection = mock(AgentReviewProjection.class, withSettings().mockMaker(MockMakers.INLINE));
-        when(projection.review()).thenReturn(new AgentReview("review-21", "ws1", "acme/warehouse", OptionalInt.of(21), OptionalLong.of(21),
-                UUID.randomUUID().toString(), Optional.empty(), AgentReview.State.OPEN, paused, Optional.empty(), Optional.empty(), Optional.empty(),
-                0, AT, AT, Optional.empty(), Optional.empty()));
+        when(projection.review()).thenReturn(review);
         return projection;
+    }
+
+    private static AgentReview review(boolean paused)
+    {
+        return new AgentReview("review-21", "ws1", "acme/warehouse", OptionalInt.of(21), OptionalLong.of(21),
+                UUID.randomUUID().toString(), Optional.empty(), AgentReview.State.OPEN, paused, Optional.empty(), Optional.empty(), Optional.empty(),
+                0, AT, AT, Optional.empty(), Optional.empty());
     }
 
     private static AgentRuleView view(String id, String text)
@@ -480,5 +548,15 @@ class TestRuleWork
         return new Workspace("ws1", "Warehouse", 1, repository, Optional.empty(), Optional.empty(), 1, repository, Workspace.Topology.DIRECT, "main",
                 "https://github.com/acme/warehouse.git", Optional.empty(), Optional.empty(), "/tmp/rule-work/ws1", Optional.of(AT), Optional.of(AT), 0, AT, AT,
                 server);
+    }
+
+    private static Workspace forkWorkspace()
+    {
+        RepoRef selected = RepoRef.of("example", "warehouse");
+        RepoRef monitored = RepoRef.of("acme", "warehouse");
+        return new Workspace("fork", "Warehouse fork", 2, selected, Optional.of(1L), Optional.of(monitored), 1, monitored, Workspace.Topology.FORK, "main",
+                "https://github.com/example/warehouse.git", Optional.of("main"), Optional.of("https://github.com/acme/warehouse.git"), "/tmp/rule-work/fork", Optional.of(AT),
+                Optional.of(AT), 0, AT, AT,
+                HostingServer.GITHUB_COM);
     }
 }
