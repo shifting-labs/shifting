@@ -393,6 +393,29 @@ describe('MarkdownBody', () => {
     expect(html).toContain('<a class="md-image-link" href="https://example.com/full(1)"><img src="https://example.com/preview.png" alt="Preview"/></a>');
   });
 
+  it('renders review finding badges and text together as links to their comments', () => {
+    const badge = 'https://example.com/minor.svg';
+    const thread = 'https://github.com/owner/repo/pull/42#discussion_r';
+    const row = (id: number, title: string) => `<a href="${thread}${id}"><sub><picture>`
+      + '<source media="(prefers-color-scheme: dark)" srcset="https://example.com/minor-dark.svg" />'
+      + `<img width="85" height="16" alt="Minor" src="${badge}" /></picture></sub> ${title}</a>`
+      + '<!-- hidden metadata --><img alt="" src="https://example.com/row-spacer.svg" />';
+    const body = `## Findings\n\n<p>${row(1, 'Handle missing values.')}<br>\n${row(2, 'Keep partial results.')} </p>`;
+    const html = renderToStaticMarkup(<MarkdownBody body={body} repository="owner/repo" />);
+
+    expect(html).toContain(`<a href="${thread}1"><img class="md-image" src="${badge}" alt="Minor"/> Handle missing values.</a>`);
+    expect(html).toContain(`<a href="${thread}2"><img class="md-image" src="${badge}" alt="Minor"/> Keep partial results.</a>`);
+    expect(html.match(/<a /g)).toHaveLength(2);
+    expect(html).not.toMatch(/!\[Minor|hidden metadata|minor-dark/);
+  });
+
+  it('preserves formatted link text around an inline Markdown image', () => {
+    const body = '[**See** ![Diagram](<https://example.com/diagram(1).png>) for details](<https://example.com/topic(1)>)';
+    const html = renderToStaticMarkup(<MarkdownBody body={body} />);
+
+    expect(html).toContain('<a href="https://example.com/topic(1)"><strong>See</strong> <img class="md-image" src="https://example.com/diagram(1).png" alt="Diagram"/> for details</a>');
+  });
+
   it('renders escaped backticks as literal delimiters', () => {
     const html = renderToStaticMarkup(<MarkdownBody body={'Use \\`ClickHouseClient.toColumnMapping()\\`.'} />);
 

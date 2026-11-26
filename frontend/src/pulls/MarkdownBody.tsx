@@ -355,9 +355,25 @@ export function tableAlignments(line: string) {
   });
 }
 
-// Like GitHub, `_` emphasis cannot open or close inside a word, so ICEBERG_FILESYSTEM_ERROR stays literal.
-// Its content admits only intraword underscores, which keeps an unclosed `_` from scanning the rest of the text.
-const INLINE_TOKEN = /(\\[!-/:-@[-`{-~]|\[!\[[^\]]*\]\((?:<[^<>\r\n]+>|[^)]+)\)\]\((?:<[^<>\r\n]+>|[^)]+)\)|!\[[^\]]*\]\((?:<[^<>\r\n]+>|[^)]+)\)|\*\*(?:\\.|[^*\\]|\*(?!\*))+?\*\*|(?<!\w)__[^_]+__(?!\w)|\*[^*\s][^*]*\*|(?<=^|[\s\p{P}\p{S}])_(?!\s)(?:\\.|[^_\\]|(?<=[^\s\p{P}\p{S}])_(?=[^\s\p{P}\p{S}]))+?(?<!\s)_(?=$|[\s\p{P}\p{S}])|(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n)[^])*?(?<!`)\2(?!`)|\[(?:\\.|[^\]\\])+\]\((?:<[^<>\r\n]+>|[^)]+)\)|\[[^\]]+\]\[[^\]]*\]|\[[^\]]+\]|https?:\/\/[^\s<>()\]]*[^\s<>()\].,!?;:'"]|@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?|<(strong|sub)>[^]*?<\/\3>)/gu;
+const LINK_DESTINATION = /<[^<>\r\n]+>|[^)]+/.source;
+const IMAGE_ALT = /[^\]]*/.source;
+const IMAGE_TOKEN = String.raw`!\[${IMAGE_ALT}\]\((?:${LINK_DESTINATION})\)`;
+const LINK_LABEL = String.raw`(?:${IMAGE_TOKEN}|\\.|[^\]\\])+`;
+const IMAGE = new RegExp(String.raw`^!\[(${IMAGE_ALT})\]\((${LINK_DESTINATION})\)$`);
+const DIRECT_LINK = new RegExp(String.raw`^\[(${LINK_LABEL})\]\((${LINK_DESTINATION})\)$`);
+
+const INLINE_TOKEN = new RegExp([
+  /\\[!-/:-@[-`{-~]/.source,
+  IMAGE_TOKEN,
+  /\*\*(?:\\.|[^*\\]|\*(?!\*))+?\*\*|(?<!\w)__[^_]+__(?!\w)|\*[^*\s][^*]*\*/.source,
+  // Underscore emphasis can only contain underscores that are inside a word.
+  /(?<=^|[\s\p{P}\p{S}])_(?!\s)(?:\\.|[^_\\]|(?<=[^\s\p{P}\p{S}])_(?=[^\s\p{P}\p{S}]))+?(?<!\s)_(?=$|[\s\p{P}\p{S}])/u.source,
+  /(?<!`)(?<ticks>`+)(?!`)(?:(?!\n[ \t]*\n)[^])*?(?<!`)\k<ticks>(?!`)/.source,
+  String.raw`\[${LINK_LABEL}\]\((?:${LINK_DESTINATION})\)`,
+  /\[[^\]]+\]\[[^\]]*\]|\[[^\]]+\]/.source,
+  /https?:\/\/[^\s<>()\]]*[^\s<>()\].,!?;:'"]|@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?/.source,
+  /<(?<tag>strong|sub)>[^]*?<\/\k<tag>>/.source,
+].join('|'), 'gu');
 
 export function parseGitHubCodePermalink(value: string, repository?: string): GitHubCodePermalink | null {
   if (!repository) return null;
@@ -591,16 +607,17 @@ export function inline(
       const Tag = html[1] as 'strong' | 'sub';
       return <Tag key={key}>{inline(html[2], `${key}-html`, definitions, repository, agent, resolveWebLink)}</Tag>;
     }
-    const linkedImage = part.match(/^\[!\[([^\]]*)\]\((<[^<>\r\n]+>|[^)]+)\)\]\((<[^<>\r\n]+>|[^)]+)\)$/);
-    if (linkedImage) {
-      const href = resolveWebLink === undefined ? linkDestination(linkedImage[3]) : resolveWebLink(linkDestination(linkedImage[3]));
+    const directLink = part.match(DIRECT_LINK);
+    const linkedImage = directLink?.[1].match(IMAGE);
+    if (directLink && linkedImage) {
+      const href = resolveWebLink === undefined ? linkDestination(directLink[2]) : resolveWebLink(linkDestination(directLink[2]));
       const src = resolveWebLink === undefined ? linkDestination(linkedImage[2]) : resolveWebLink(linkDestination(linkedImage[2]));
       if (!href || !src) return <span key={key}>{linkedImage[1]} ({linkDestination(linkedImage[2])})</span>;
       return <a className="md-image-link" key={key} href={href} onClick={event => {
         event.preventDefault(); void openMarkdownLink(href, resolveWebLink);
       }}><img src={src} alt={linkedImage[1]} /></a>;
     }
-    const image = part.match(/^!\[([^\]]*)\]\((<[^<>\r\n]+>|[^)]+)\)$/);
+    const image = part.match(IMAGE);
     if (image) {
       const src = resolveWebLink === undefined ? linkDestination(image[2]) : resolveWebLink(linkDestination(image[2]));
       return src ? <img className="md-image" key={key} src={src} alt={image[1]} /> : <span key={key}>{image[1]} ({linkDestination(image[2])})</span>;
@@ -612,7 +629,6 @@ export function inline(
       const code = part.slice(codeFence.length, -codeFence.length).replaceAll('\n', ' ');
       return <code key={key}>{code.startsWith(' ') && code.endsWith(' ') && code.trim() ? code.slice(1, -1) : code}</code>;
     }
-    const directLink = part.match(/^\[((?:\\.|[^\]\\])+)\]\((<[^<>\r\n]+>|[^)]+)\)$/);
     const referenceLink = directLink ? null : part.match(/^\[([^\]]+)\](?:\[([^\]]*)\])?$/);
     const definitionLabel = referenceLink ? referenceLink[2] || referenceLink[1] : null;
     const definition = definitionLabel ? definitions.get(normalizeLinkLabel(definitionLabel)) : undefined;
@@ -625,7 +641,8 @@ export function inline(
       const href = resolveWebLink === undefined ? linkHref.startsWith('/') ? `https://github.com${linkHref}` : linkHref : resolveWebLink(linkHref);
       if (!href) return <span key={key}>{linkText} ({linkHref})</span>;
       const reference = linkText.match(/^(.*) (#\d+)$/);
-      const githubReference = resolveWebLink === undefined ? parseGitHubReference(href) : null;
+      // The native PR view opens the pull request without scrolling to a GitHub discussion.
+      const githubReference = resolveWebLink === undefined && !/#discussion_r\d+$/.test(href) ? parseGitHubReference(href) : null;
       const showTitle = /^https?:\/\//i.test(linkText) || (agent && /#\d+$/.test(linkText));
       const mention = linkText.startsWith('@') && /^https:\/\/[a-z0-9-]+\.atlassian\.net\/jira\/people\/[^/?#]+$/i.test(href);
       // The label is already inside a link, so its own #numbers stay text.

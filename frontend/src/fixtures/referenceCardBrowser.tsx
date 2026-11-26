@@ -32,7 +32,7 @@ export async function run(): Promise<boolean> {
   const item: ReferenceCardItem = {
     type: 'issue', repo: 'owner/repository', number: 31252, title: 'Issue', author: null,
   };
-  let opened = '';
+  const opened: string[] = [];
   Object.assign(window, { bridge: {
     fetchPullRequestDetailByRef: async () => { throw new Error('Not a pull request'); },
     fetchGitHubIssuePreview: async (): Promise<GitHubIssuePreviewDto> => ({
@@ -40,7 +40,7 @@ export async function run(): Promise<boolean> {
       body: 'Issue details', author: 'octocat', labels: [], updatedAt: '2026-09-21T00:00:00Z',
       state: 'open', pullRequest: false, htmlUrl: 'https://github.com/owner/repository/issues/1', authorAvatarUrl: '',
     }),
-    openInAppBrowser: async (href: string) => { opened = href; },
+    openInAppBrowser: async (href: string) => { opened.push(href); },
   } });
 
   try {
@@ -60,7 +60,14 @@ export async function run(): Promise<boolean> {
     assert(link.href === 'https://github.com/owner/repository/issues/31252', 'The link must point to the issue');
     link.click();
     await settle();
-    assert(opened === link.href, 'Opening the reference must use the issue URL');
+    assert(opened.at(-1) === link.href, 'Opening the reference must use the issue URL');
+
+    const discussion = 'https://github.com/owner/repository/pull/42#discussion_r7';
+    flushSync(() => root.render(<MarkdownBody body={`[![Minor](https://example.com/minor.svg) Check the missing value.](${discussion})`} />));
+    const badge = element<HTMLImageElement>('a img', host, 'Missing linked finding badge');
+    badge.click();
+    await settle();
+    assert(opened.at(-1) === discussion, 'Opening a finding must keep the discussion anchor');
 
     const zooms: ZoomedReference[] = [];
     const zoomed = (event: Event) => { zooms.push((event as CustomEvent<ZoomedReference>).detail); };
