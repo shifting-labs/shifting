@@ -981,14 +981,47 @@ describe('PullOverview', () => {
   });
 
   it('renders headings and disclosures that a bot nests inside an alert', () => {
-    const body = '> [!IMPORTANT]\n> ## Review skipped\n>\n> No reviewable changes.\n>\n>\n> <details>\n> <summary>Run configuration</summary>\n>\n> **Plan**: Enterprise\n>\n> </details>';
+    const body = [
+      '> [!IMPORTANT]',
+      '> ## Review skipped',
+      '>',
+      '> No reviewable changes.',
+      '>',
+      '> <details>',
+      '> <summary>Run configuration</summary>',
+      '> <dl>',
+      '> <dd>',
+      '> <br>',
+      '>',
+      '> - **Plan**: Enterprise',
+      '>',
+      '> </dd>',
+      '> </dl>',
+      '> </details>',
+      '>',
+      '> <details>',
+      '> <summary>Commits</summary>',
+      '> <dl>',
+      '> <dd>',
+      '> <br>',
+      '>',
+      '> Compared two commits.',
+      '>',
+      '> </dd>',
+      '> </dl>',
+      '> </details>',
+      '>',
+      '> Retry this review.',
+      '',
+      'No comments.',
+    ].join('\n');
     const html = renderToStaticMarkup(<MarkdownBody body={body} />);
 
     expect(html).toContain('<aside class="md-alert is-important">');
     expect(html).toContain('<h2>Review skipped</h2><p>No reviewable changes.</p>');
-    expect(html).toContain('<details class="md-details"><summary>Run configuration</summary>');
-    expect(html).toContain('<strong>Plan</strong>: Enterprise');
-    expect(html).not.toContain('## Review skipped');
+    expect(html).toContain('<details class="md-details"><summary>Run configuration</summary><div class="markdown-body"><ul><li><strong>Plan</strong>: Enterprise</li></ul></div></details>');
+    expect(html).toContain('<details class="md-details"><summary>Commits</summary><div class="markdown-body"><p>Compared two commits.</p></div></details><p>Retry this review.</p></aside><p>No comments.</p>');
+    expect(html).not.toContain('&lt;/details&gt;');
   });
 
   it('renders nested details, linked image badges, and underscore emphasis', () => {

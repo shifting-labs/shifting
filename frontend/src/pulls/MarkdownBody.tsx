@@ -301,6 +301,7 @@ function htmlToMarkdown(value: string) {
 
 // Code and bracketed link destinations are not HTML; an unclosed code span must not protect later paragraphs.
 function htmlProseToMarkdown(value: string) {
+  let quotePrefix = '';
   return decodeEntities(value
     .replace(/\\[!-/:-@[-`{-~]|(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n)[^])*?(?<!`)\1(?!`)|(?<=\]\()<[^<>\r\n]+>(?=\))|&(?:lt|gt|#(?:x0*3[ce]|0*(?:60|62)));/gi,
       part => part.startsWith('&') ? `\\${part}` : part.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;'))
@@ -312,8 +313,12 @@ function htmlProseToMarkdown(value: string) {
     })
     .replace(/<a\s+[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi,
       (_match, href: string, label: string) => `[${stripHtml(label)}](${href})`)
-    .replace(/<br\s*\/?\s*>/gi, '\n')
-    .replace(/<\/(?:p|div|li|tr|table)>/gi, '\n')
+    // Block parsing needs quote markers on the new lines too, including inside alerts.
+    .replace(/(?:^|\n)(?:>[ \t]?)+|\n|<br\s*\/?\s*>|<\/(?:p|div|li|tr|table)>/gi, part => {
+      if (part.startsWith('<')) return `\n${quotePrefix}`;
+      quotePrefix = part.trimStart();
+      return part;
+    })
     .replace(/<(\/?)(strong|sub)(?:\s[^>]*)?>/gi, (_tag, closing: string, name: string) => `<${closing}${name.toLowerCase()}>`)
     .replace(/<(?!\/?(?:details|summary|strong|sub)[\s>])[^>]+>/g, ''));
 }
