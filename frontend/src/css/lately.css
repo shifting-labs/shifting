@@ -193,7 +193,7 @@
   .lately-thread.is-running > svg { animation: none; }
 }
 
-/* The Assistant panel's tabs over Home's composer: a rounded row of pills, each with a small picture, and the pin at its end. */
+/* The Assistant panel's tabs on Home: a rounded row of pills, each with a small picture, and the pin at its end. */
 .assistant-doors {
   display: flex;
   min-width: 0;

@@ -320,7 +320,7 @@ Bring your day and waiting tasks into one conversation. Turn on **Enable
 Assistant** in **Settings → Agents → Features**; each message uses your model
 allowance.
 
-1. Press **⌘J**, or type in the composer under My work on Home, and ask what
+1. Press **⌘J**, or type in the composer on Home, and ask what
    needs you, about the item on screen, or what you did in an area over the
    last 90 days.
 2. The pills under the composer open one view each: **All**, **Decision**,

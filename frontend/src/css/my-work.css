@@ -23,7 +23,7 @@
 
 .mw-spacer { flex: 1; }
 
-/* On Home, the doors and the Assistant's composer under them read as one block. */
+/* Home stacks Up front, the Assistant's composer and tabs, and the running tasks. */
 .mw-home {
   display: flex;
   flex-direction: column;

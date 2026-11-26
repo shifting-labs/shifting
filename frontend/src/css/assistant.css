@@ -3,6 +3,7 @@
 .assistant-zoom,
 .assistant-home,
 .assistant-doors,
+.task-pills,
 .home-growth,
 .medal-moment,
 .today,
@@ -36,7 +37,7 @@
 }
 
 /* The Assistant draws its icons a little finer than the app does. */
-:is(.assistant-panel, .assistant-zoom, .assistant-home) svg.lucide { stroke-width: 1.8; }
+:is(.assistant-panel, .assistant-zoom, .assistant-home, .task-pills) svg.lucide { stroke-width: 1.8; }
 
 .assistant-backdrop {
   position: absolute;
@@ -142,7 +143,7 @@
 .assistant-section__back:hover { background: var(--assistant-selected); color: var(--fg-default); }
 .assistant-section__back:focus-visible { outline: 2px solid var(--control-strong); outline-offset: 2px; }
 
-/* Home's composer: the same as the box's, under the doors; then a line while work runs in the background, and conversations to continue. */
+/* Home's composer and its conversation history. */
 .assistant-home {
   display: flex;
   flex-direction: column;
@@ -2393,6 +2394,7 @@
 .assistant-zoom,
 .assistant-home,
 .assistant-doors,
+.task-pills,
 .home-growth,
 .medal-moment,
 .atn-section.is-home,

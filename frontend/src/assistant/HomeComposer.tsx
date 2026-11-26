@@ -22,7 +22,6 @@ import { IconButton } from '../cards/Card';
 import { clockTime } from '../home/today';
 import type { AssistantSummaryDto } from '../types';
 import { CONVERSATIONS_EVENT, SUGGESTION, localDay, newShortcut, openAssistant, takesSuggestion } from './model';
-import TaskPills from './TaskPills';
 import '../css/assistant.css';
 
 const ASYNC_KEY = 'bytequay.assistant.async';
@@ -64,7 +63,7 @@ function ConversationIcon({ conversation }: { conversation: AssistantSummaryDto 
 
 /**
  * The Assistant's composer on Home. Each send starts its own conversation, which opens in a window over Home; with Async on, Send starts
- * the work and the user keeps working here. Under it, today's work as chips that say where each stands.
+ * the work and the user keeps working here.
  */
 /** `away` is set while the composer sits in a card on Home: a dashed bar holds its place and brings it back, and its draft waits here. */
 export default function HomeComposer({ away }: { away?: () => void } = {}) {
@@ -173,7 +172,6 @@ export default function HomeComposer({ away }: { away?: () => void } = {}) {
           </div>
         </>}
       </div>
-      <TaskPills />
     </div>
   );
 }

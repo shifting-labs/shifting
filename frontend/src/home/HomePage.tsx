@@ -16,6 +16,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import AddRepoModal from '../AddRepoModal';
 import AttentionList from './AttentionList';
 import HomeComposer from '../assistant/HomeComposer';
+import TaskPills from '../assistant/TaskPills';
 import { openAssistant } from '../assistant/model';
 import { useMedalMoment } from '../assistant/Growth';
 import { useGrowth } from '../assistant/useGrowth';
@@ -50,7 +51,7 @@ type Props = {
   onStartIssue?: (workspaceId: string, issueNumber: number) => void;
   /** Shows All my work in place of Home: the same reads, so moving between the two re-reads nothing. */
   allWork?: boolean;
-  /** The Assistant can be messaged, so its composer shows under My work. */
+  /** The Assistant can be messaged from Home. */
   assistantChat?: boolean;
   /** Whether the Assistant's dock shows beside Home. */
   assistantDocked?: boolean;
@@ -131,8 +132,9 @@ function HomePage({
       <div className="mw-home">
         {moment.node}
         <UpFront notices={notices} today={today} recap={recap} rate={rate} work={work} onOpenPanel={() => openAssistant({ view: 'all' })} />
-        <AssistantDoors lately={lately} agenda={today.agenda} work={work} panelOpen={assistantDocked} onTogglePanel={onToggleAssistant} />
         {assistantChat && <HomeComposer away={askId === null ? undefined : leaveAsk} />}
+        <AssistantDoors lately={lately} agenda={today.agenda} work={work} panelOpen={assistantDocked} onTogglePanel={onToggleAssistant} />
+        {assistantChat && <TaskPills />}
       </div>
       </AskContext.Provider>
 

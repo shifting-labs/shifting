@@ -50,7 +50,7 @@ const PIN_TIPS = {
 };
 
 /**
- * The panel's tabs over Home's composer: My work, Running while tasks run, Lately and Growth, each a pill with a small picture and a count
+ * The panel's tabs on Home: My work, Running while tasks run, Lately and Growth, each a pill with a small picture and a count
  * where one helps. The tab the panel shows is marked; the pin fixes it there, and the last button folds or unfolds the panel. Today stays in
  * Up front.
  */

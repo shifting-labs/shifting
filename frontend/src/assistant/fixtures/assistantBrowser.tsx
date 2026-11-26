@@ -40,9 +40,11 @@ import { settingsRoute } from '../../settings/routes';
 import { workspaceAgentTaskRoute, workspaceReviewTaskRoute } from '../../workspaces/model';
 import { workspaceFixture } from '../../workspaces/fixtures/workspace';
 import AssistantDoors from '../../home/AssistantDoors';
+import HomePage from '../../home/HomePage';
 import { publishShownWork } from '../../home/useMyWork';
 import { WORK_LANES, type WorkItem } from '../../home/work';
 import HomeComposer from '../HomeComposer';
+import TaskPills from '../TaskPills';
 import { CONVERSATIONS_EVENT, dayLabel, localDay, type AssistantRequest } from '../model';
 import type { DigestPull, DigestRequest, DigestReview, ResultDigest } from '../results';
 
@@ -2721,7 +2723,7 @@ async function opensTheConversationOverHome(): Promise<void> {
   finally { docked = false; view.dispose(); }
 }
 
-/** With Async on, Home's composer sends without opening the Assistant; under it, today's work as chips that say where each stands. */
+/** With Async on, Home's composer sends without opening the Assistant; the running tasks show below the panel tabs. */
 async function sendsAsyncFromHome(): Promise<void> {
   const fixture = createFixtureRoot();
   const requests: AssistantRequest[] = [];
@@ -2741,6 +2743,10 @@ async function sendsAsyncFromHome(): Promise<void> {
   };
   window.bridge = {
     ...base,
+    getUserProfile: async () => null,
+    listWorkspaces: async () => [],
+    fetchAttentionPrs: async () => [],
+    onPullRequestsSynced: () => () => {},
     listAssistantConversations: async () => [],
     getAssistantConversation: async (id: string) => ({ id, assessing: 0, model: null, running: false, waiting: [], items: items[id] ?? [], rows: {} }),
     getAgentTask: async () => ({ title: 'Parallelize manifest reads', titleSource: 'AGENT', issueSource: null,
@@ -2752,7 +2758,7 @@ async function sendsAsyncFromHome(): Promise<void> {
   } as unknown as Bridge;
   try {
     window.localStorage.removeItem('bytequay.assistant.async');
-    flushSync(() => fixture.root.render(<HomeComposer />));
+    flushSync(() => fixture.root.render(<HomePage assistantChat onSelectRepo={() => {}} onOpenWorkspace={() => {}} />));
     await settle();
     element<HTMLButtonElement>('.assistant-async', fixture.host, 'Home’s composer has the Async switch').click();
     await settle();
@@ -2780,6 +2786,9 @@ async function sendsAsyncFromHome(): Promise<void> {
       && pill.querySelector('.task-pill__type .lucide-code-xml') !== null && pill.querySelector('.task-pill__bar') !== null && !pill.classList.contains('is-new'),
       `The running task's pill shows its development icon, title, step, clock and moving line without a new-task border: ${pill?.outerHTML}`);
     const pillBox = pill.getBoundingClientRect();
+    const composerBox = element('.assistant-home__box', fixture.host, 'Home has a composer box').getBoundingClientRect();
+    const toolbarBox = element('.assistant-doors', fixture.host, 'Home has the Assistant toolbar').getBoundingClientRect();
+    assert(composerBox.bottom <= toolbarBox.top && toolbarBox.bottom <= pillBox.top, 'The Assistant toolbar sits between the composer and Tasks');
     assert(Math.round(pillBox.height) === 36 && pill.scrollWidth <= pill.clientWidth, `A pill is one 36px line that fits its column: ${pillBox.height} ${pill.scrollWidth}/${pill.clientWidth}`);
     pill.click();
     assert(requests.at(-1)?.view === 'running' && requests.at(-1)?.card === 't41', `A pill opens its task in Running: ${JSON.stringify(requests.at(-1))}`);
@@ -2961,7 +2970,7 @@ const mine = (number: number, title: string, extra: Partial<PullRequestDto>): Pu
 
 /**
  * Draws a view for a screenshot: `decision` the waiting decisions with their time left, `all` the three questions, `mywork` the board,
- * and `home` Home's My work line with the composer under it.
+ * and `home` Home's composer, Assistant tabs, and running tasks.
  */
 const CODEX_APPROVAL: AgentPendingApprovalDto = { ...APPROVAL, approvalId: 'a2', taskId: 'task-7', turnId: 'turn-task-7', title: 'Allow Codex command', sandboxed: false,
   detail: 'pnpm db:migrate --env staging\nReason: The integration tests need the sessions table on staging before they can run.\nNetwork approval: {"host":"db.example.com"}',
@@ -3113,7 +3122,7 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
       listRunningTasks: async () => [RUNNING, { ...RUNNING, id: 'task-1', kind: 'TASK', status: 'WAITING', pullRequestNumber: null }],
     } as unknown as Bridge;
     flushSync(() => root.render(<main className="home-main" style={{ padding: 28, maxWidth: 760 }}><div className="mw-home">
-      <AssistantDoors lately={lately} agenda={AGENDA} work={items} /><HomeComposer /></div></main>));
+      <HomeComposer /><AssistantDoors lately={lately} agenda={AGENDA} work={items} /><TaskPills /></div></main>));
     preview = { dispose };
     await new Promise(resolve => setTimeout(resolve, 600));
   }
