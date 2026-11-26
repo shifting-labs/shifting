@@ -14,6 +14,7 @@
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import '../../index.css';
+import { AgentHomeView } from '../../agents/AgentHome';
 import AttentionList from '../AttentionList';
 import { pullRequestItem, type AttentionItem } from '../attention';
 import type { RunningTask } from '../../agents/runningTaskModel';
@@ -458,6 +459,36 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['starts work from its pick', startsWorkFromItsPick], ['Up next and All caught up', upNextAndCaughtUp], ['the sheet changes the picks', sheetChangesThePicks],
     ['keeps, edits and discards the drafted lesson', keepsEditsAndDiscardsTheDraftedLesson], ['reruns checks and opens from its title', rerunsChecksAndOpensFromItsTitle],
     ['review starts from its pick', reviewStartsFromItsPick]]);
+}
+
+export function workspaceTodayFits(minimumWidth: number, besidePage: boolean): Promise<{ name: string; error?: string }[]> {
+  return runScenarios([[`workspace Today fits at ${window.innerWidth}px`, async () => {
+    const host = document.createElement('div');
+    // Leave room for the app rail and the expanded repository sidebar.
+    host.style.cssText = 'margin-left:460px;height:100vh';
+    document.body.append(host);
+    const root = createRoot(host);
+    const today: TodayAgenda = {
+      agenda: { ...AGENDA, items: [{ ...ITEMS[0], action: 'review' }, ...ITEMS.slice(2)] }, error: null,
+      mark: () => {}, gotIt: () => {}, start: async () => {}, hold: async () => {}, reload: () => {},
+    };
+    try {
+      flushSync(() => root.render(<AgentHomeView repository="owner/repo" workspaceId="ws1" laneId="codex" providers={[]} tasks={[]} models={[]}
+        selection={null} draft="" blocker={null} onDraftChange={() => {}} onSelectProvider={() => {}} onSelectModel={() => {}} onCreate={() => {}}
+        onOpenTask={() => {}} onOpenReview={() => {}} onShowAll={() => {}} today={today} />));
+      await settle();
+      const home = element('.agt-home', host);
+      const card = element('.today--card', home);
+      const pickCard = element('.assistant-card.is-pick', card);
+      const line = element('.assistant-card__line', pickCard);
+      assert((card.closest('.agt-today') !== null) === besidePage, 'Today is beside the page on wide windows and inline on narrow ones');
+      assert(card.clientWidth >= minimumWidth, `Today is ${card.clientWidth}px wide, expected at least ${minimumWidth}px`);
+      assert(line.getBoundingClientRect().left + line.scrollWidth <= pickCard.getBoundingClientRect().right,
+        'The open pick’s metadata and fold button fit the card');
+      assert(home.scrollWidth <= home.clientWidth + 1, 'Workspace Home fits without horizontal scrolling');
+    }
+    finally { flushSync(() => root.unmount()); host.remove(); }
+  }]]);
 }
 
 let preview: Mounted | null = null;

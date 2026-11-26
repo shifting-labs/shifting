@@ -3714,6 +3714,7 @@ button:is(.agt-type-chip, .agt-type-tile) {
 /* ── Workspace Home: header, attention, open tasks, docked composer with starting points ── */
 
 .agt-home {
+  --agt-today-width: min(480px, 42%);
   display: flex;
   align-items: flex-start;
   height: 100%;
@@ -3722,13 +3723,14 @@ button:is(.agt-type-chip, .agt-type-tile) {
 
 .agt-home > .agt-page {
   width: 100%;
+  min-width: 0;
   max-width: 900px;
   margin: 0 auto;
 }
 
-/* Beside Today, a third of the spare width (beyond the 900px page and 320px Today) widens the gap to Today; the rest collects on the sidebar side. */
+/* Beside Today, a third of the spare width widens the gap; the rest collects on the sidebar side. */
 .agt-home:has(> .agt-today) > .agt-page {
-  margin-right: max(0px, (100% - 900px - 320px) / 3);
+  margin-right: max(0px, (100% - 900px - var(--agt-today-width)) / 3);
 }
 
 /* Today as a card in the corner, level with Needs attention and in view while the page scrolls; no rail of its own. */
@@ -3737,7 +3739,7 @@ button:is(.agt-type-chip, .agt-type-tile) {
   top: 0;
   flex: none;
   box-sizing: border-box;
-  width: 320px;
+  width: var(--agt-today-width);
   padding: 78px 16px 22px 0;
 }
 

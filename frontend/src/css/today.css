@@ -126,6 +126,10 @@
   padding: 0 6px;
 }
 
+.today--card .assistant-card.is-pick .assistant-card__line {
+  flex-wrap: wrap;
+}
+
 /* Beside a title in My work and Needs attention: the item is also on Today. */
 .today-tag {
   flex: none;

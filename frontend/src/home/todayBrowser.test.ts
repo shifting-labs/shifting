@@ -15,6 +15,7 @@ import { expect, it } from 'vitest';
 import { runBrowserFixture, deadline, type ScenarioResult } from '../fixtures/browserFixture';
 
 const SCREENSHOTS = process.env.BYTEQUAY_TODAY_SCREENSHOTS !== undefined;
+const PREVIEW_WIDTH = 1000;
 
 it('draws, marks, starts and explains the Today picks in Chromium', async () => {
   const results = await runBrowserFixture<ScenarioResult[]>({
@@ -23,14 +24,21 @@ it('draws, marks, starts and explains the Today picks in Chromium', async () => 
     global: 'TodayTests',
     styles: true,
     charset: true,
-    width: 1000,
+    width: PREVIEW_WIDTH,
     height: 900,
     // Capturing screenshots in both themes outlasts the default lifetime of a fixture window.
     timeoutMs: SCREENSHOTS ? 90_000 : undefined,
     body: `
       const results = await window.webContents.executeJavaScript('TodayTests.run()');
+      for (const [width, minimumWidth, besidePage] of [[1920, 440, true], [1440, 390, true], [1200, 650, false]]) {
+        window.setSize(width, 900);
+        await untilWidth(width);
+        results.push(...await window.webContents.executeJavaScript('TodayTests.workspaceTodayFits(' + minimumWidth + ', ' + besidePage + ')'));
+      }
       const screenshots = process.env.BYTEQUAY_TODAY_SCREENSHOTS;
       if (screenshots) {
+        window.setSize(${PREVIEW_WIDTH}, 900);
+        await untilWidth(${PREVIEW_WIDTH});
         const { mkdir, writeFile } = require('node:fs/promises');
         const { join } = require('node:path');
         await mkdir(screenshots, { recursive: true });
@@ -47,6 +55,6 @@ it('draws, marks, starts and explains the Today picks in Chromium', async () => 
       }
     `,
   });
-  expect(results).toHaveLength(8);
+  expect(results).toHaveLength(11);
   expect(results.filter(result => result.error !== undefined)).toEqual([]);
 }, deadline(SCREENSHOTS ? 120_000 : 30_000));
