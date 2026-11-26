@@ -433,7 +433,6 @@ export default function SettingsWindow({ section, workspace, workspaces = [], on
               onRemoveClaudeAccount={removeClaudeAccount}
               checking={checking}
               saving={modelSavesPending > 0}
-              checkedAt={checkedAt}
               error={error}
               onCheck={() => loadModels(true)}
               onSignIn={providerId => setSigningIn({

@@ -222,7 +222,15 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         ? { ...provider, readiness: 'AUTHENTICATION_REQUIRED', diagnostic: '' } : provider) }); await settle();
       assert(view.host.textContent?.includes('Claude Code CLI · Default account') === true, 'Default Claude stays in the global providers card');
       assert(!view.host.textContent?.includes('Claude · Work'), 'Named accounts stay out of global provider rows');
-      assert(view.host.textContent?.includes('Add Claude account'), 'Global account setup is also available');
+      for (const label of ['Add Codex account', 'Add Claude account', 'Add API key']) {
+        const button = [...view.host.querySelectorAll('.setw-card-foot > button')].find(candidate => candidate.textContent?.trim() === label);
+        assert(button !== undefined && button.parentElement !== null, `${label} is available in a card footer`);
+        const radius = label === 'Add API key' ? '0px' : '11px';
+        for (const target of [button.parentElement, button]) {
+          const style = getComputedStyle(target);
+          assert(style.borderTopLeftRadius === radius && style.borderTopRightRadius === radius, `${label} follows the card’s top corners`);
+        }
+      }
       const signIn = [...view.host.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Sign in');
       assert(signIn !== undefined, 'The default account can authenticate'); signIn.click(); await settle();
       assert(view.signIns[0] === 'claude', 'Global sign-in uses only the default profile');

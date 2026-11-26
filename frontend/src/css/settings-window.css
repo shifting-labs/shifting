@@ -212,6 +212,11 @@
   border-radius: 0 0 11px 11px;
 }
 
+.setw-card-foot:only-child,
+.setw-card-foot:only-child > button {
+  border-radius: 11px;
+}
+
 .setw-card-foot button:hover { background: light-dark(#f2f2f5, var(--dark-subtle)); }
 
 /* A footer that reports rather than acts: a muted line with one button beside it. */

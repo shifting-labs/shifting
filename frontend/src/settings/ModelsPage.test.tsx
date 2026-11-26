@@ -85,7 +85,6 @@ describe('models page', () => {
   const markup = renderToStaticMarkup(
     <ModelsPage
       settings={SETTINGS}
-      checkedAt="09:15"
       checking={false}
       error={null}
       onCheck={vi.fn()}
@@ -93,6 +92,8 @@ describe('models page', () => {
       onInherit={vi.fn()}
       onAddKey={vi.fn()}
       onRemoveKey={vi.fn()}
+      onAddCodexAccount={vi.fn()}
+      onAddClaudeAccount={vi.fn()}
     />,
   );
 
@@ -106,12 +107,12 @@ describe('models page', () => {
       ],
     };
     const render = (onSignIn?: (providerId: string) => void) => {
-      const props = { checkedAt: '09:15', checking: false, error: null as string | null, onCheck: vi.fn(), onSignIn,
+      const props = { checking: false, error: null as string | null, onCheck: vi.fn(), onSignIn,
         onChoose: vi.fn(), onInherit: vi.fn(), onAddKey: vi.fn(), onRemoveKey: vi.fn() };
       return renderToStaticMarkup(surface === 'global' ? <ModelsPage {...props} settings={blocked} /> : <WorkspaceAgentsPage {...props}
         workspace={{ id: 'ws-1', name: 'repository', hostingServer: { provider: 'GITHUB', webBaseUrl: 'https://github.com', apiBaseUrl: 'https://api.github.com' }, selectedOwner: 'alice', selectedRepo: 'repository', localRepositoryPath: '/repos/repository' } as WorkspaceDto}
         settings={{ commitsTarget: { remote: 'origin', branch: 'main', overridden: false }, agents: blocked.agents }}
-        models={blocked} onUseGlobal={vi.fn()} />);
+        models={blocked} checkedAt="09:15" onUseGlobal={vi.fn()} />);
     };
     const blockedMarkup = render(vi.fn());
     expect(blockedMarkup).toContain('Sign in required');
@@ -124,7 +125,7 @@ describe('models page', () => {
   it('shows the upgrade command for a CLI below the minimum, since ByteQuay never upgrades it', () => {
     const diagnostic = 'Codex CLI 0.150.0 is below the minimum version 0.159.3. Run npm install --global @openai/codex@0.159.3';
     const outdated = { ...SETTINGS, providers: [{ ...SETTINGS.providers[0], readiness: 'UNSUPPORTED' as const, version: '0.150.0', diagnostic }] };
-    const html = renderToStaticMarkup(<ModelsPage settings={outdated} checkedAt="09:15" checking={false} error={null}
+    const html = renderToStaticMarkup(<ModelsPage settings={outdated} checking={false} error={null}
       onCheck={vi.fn()} onChoose={vi.fn()} onInherit={vi.fn()} onAddKey={vi.fn()} onRemoveKey={vi.fn()} />);
     expect(html).toContain('npm install --global @openai/codex@0.159.3');
   });
@@ -142,13 +143,15 @@ describe('models page', () => {
     expect(markup).not.toContain('aria-label="Review effort"');
   });
 
-  it('keeps provider rows to status and credentials', () => {
+  it('shows provider status and account controls without footnotes', () => {
     expect(markup).toContain('Codex CLI');
     expect(markup).not.toContain('DeepSeek · personal CLI');
     expect(markup.match(/DeepSeek · personal/g)).toHaveLength(1);
     expect(markup).toContain('v0.153.4');
     expect(markup).toContain('sk-4f••••2a1');
     expect(markup).toContain('Add API key');
-    expect(markup).toContain('Models and providers refresh automatically · checked 09:15');
+    expect(markup).toContain('Add Codex account');
+    expect(markup).toContain('Add Claude account');
+    expect(markup).not.toContain('setw-footnote');
   });
 });

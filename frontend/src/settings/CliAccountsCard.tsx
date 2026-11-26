@@ -52,13 +52,11 @@ export default function CliAccountsCard({ providerName = 'Claude', providers, ch
         </ProviderRow>
       ))}
     </SettingsCard>
-    <div className="setw-footnote">
-      {repository && providerName === 'Codex'
+    {repository && <div className="setw-footnote">
+      {providerName === 'Codex'
         ? 'After setup, choose the account for Development and Review. Accounts added here belong only to this repository; global accounts remain available here.'
-        : repository
-        ? 'Adding an account selects it for Development and Review in this repository. Repository accounts are hidden and cannot run in other repositories. Global accounts remain available here.'
-        : 'Accounts added here are global and available to every repository. Choose one above to use it by default.'}
-    </div>
+        : 'Adding an account selects it for Development and Review in this repository. Repository accounts are hidden and cannot run in other repositories. Global accounts remain available here.'}
+    </div>}
     {adding && onAdd !== undefined && <AddCliAccountDialog providerName={providerName} onAdd={onAdd} onCancel={() => setAdding(false)} />}
     {removing !== null && onRemove !== undefined && <RemoveCliAccountDialog providerName={providerName} provider={removing} onRemove={onRemove} onCancel={() => setRemoving(null)} />}
     {restricting !== null && onRestrict !== undefined && <Dialog title={`Use ${restricting.label} only here?`}

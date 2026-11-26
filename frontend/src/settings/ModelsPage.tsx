@@ -173,9 +173,8 @@ function AgentModelRow({ agent, subtitle, ...controls }: {
   );
 }
 
-export default function ModelsPage({ settings, checkedAt, checking, saving = false, error, onCheck, onSignIn, onChoose, onInherit, onAddKey, onRemoveKey, onAddCodexAccount, onRemoveCodexAccount, onAddClaudeAccount, onRemoveClaudeAccount }: {
+export default function ModelsPage({ settings, checking, saving = false, error, onCheck, onSignIn, onChoose, onInherit, onAddKey, onRemoveKey, onAddCodexAccount, onRemoveCodexAccount, onAddClaudeAccount, onRemoveClaudeAccount }: {
   settings: ModelSettingsDto;
-  checkedAt: string | null;
   checking: boolean;
   saving?: boolean;
   error: string | null;
@@ -227,8 +226,6 @@ export default function ModelsPage({ settings, checkedAt, checking, saving = fal
         )}
       </SettingsCard>
 
-      <div className="setw-footnote">Used by all workspaces unless changed in Model overrides.</div>
-
       <div className="setw-section"><span className="setw-section-title">Providers</span></div>
       <SettingsCard footer={<AddAction label="Add API key" onClick={() => setAddingKey(true)} />}>
         {globalSettings.providers.length === 0 && (
@@ -264,9 +261,7 @@ export default function ModelsPage({ settings, checkedAt, checking, saving = fal
           />
         )}
       </SettingsCard>
-      <div className="setw-footnote">
-        Models and providers refresh automatically{checkedAt === null ? '' : ` · checked ${checkedAt}`}. Check fetches the latest available models.
-      </div>
+
       <CliAccountsCard providerName="Codex" providers={globalSettings.providers} checking={checking} onCheck={onCheck}
         onSignIn={onSignIn} onAdd={onAddCodexAccount} onRemove={onRemoveCodexAccount} />
       <CliAccountsCard providers={globalSettings.providers.filter(provider => isClaudeAccount(provider.id))} checking={checking}
