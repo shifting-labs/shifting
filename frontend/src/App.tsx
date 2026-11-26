@@ -944,7 +944,7 @@ function AppContent() {
       </div>
       {browserTab && <InAppBrowser tab={browserTab} fullScreen={fullScreen} railExpanded={railExpanded}
         error={browserError} onError={setBrowserError} onBack={backToApp} />}
-      <AssistantPanel open={onHome ? dockShown : assistantOpen} covered={assistantCovered} docked={onHome} raised={onHome && dockRaised} chatEnabled={assistantAvailable} notices={notices}
+      <AssistantPanel open={onHome ? dockShown : assistantOpen} covered={assistantCovered} docked={onHome} raised={onHome && dockRaised} beneath={onHome && layers.length > 0 && !dockRaised} chatEnabled={assistantAvailable} notices={notices}
         request={assistantRequest} onRequestDone={assistantRequestDone} onScreen={onScreen} onClose={() => { if (onHome) setDockOpen(false); else setAssistantOpen(false); }}
         onPage={openPage} onOpenDetail={openTarget} onOpened={() => setPageComposerFocus(true)} />
     </div>

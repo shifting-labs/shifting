@@ -2148,8 +2148,9 @@
   transform: none;
 }
 
-/* The pills share the window's top strip, so the space around them drags the window as the page's does. */
-.assistant-panel.is-docked .assistant-head { -webkit-app-region: drag; }
+/* The pills share the window's top strip, so the space around them drags the window as the page's does.
+   Electron takes drag regions in document order, not paint order, so under an item (inert) the head would eat the item's toolbar clicks. */
+.assistant-panel.is-docked:not([inert]) .assistant-head { -webkit-app-region: drag; }
 
 .assistant-head__row {
   display: flex;

@@ -14,6 +14,7 @@
 import { assert, settle } from './harness';
 import '../css/base.css';
 import '../css/window-drag.css';
+import '../css/assistant.css';
 
 export async function run(): Promise<boolean> {
   document.body.innerHTML = `<div class="app-shell"><aside class="app-sidebar"></aside><main class="app-content">
@@ -85,5 +86,15 @@ export async function run(): Promise<boolean> {
   taskHeader.className = 'agt-screen-head';
   document.body.append(taskHeader);
   assert(getComputedStyle(taskHeader).getPropertyValue('-webkit-app-region') === 'drag', 'A full task header must retain its window handle');
+
+  const dock = document.createElement('div');
+  dock.className = 'assistant-panel is-docked';
+  dock.innerHTML = '<div class="assistant-head"></div>';
+  document.body.append(dock);
+  const dockHead = dock.querySelector('.assistant-head');
+  assert(dockHead !== null && getComputedStyle(dockHead).getPropertyValue('-webkit-app-region') === 'drag', 'The dock head must drag the window');
+  // Electron takes drag regions in document order, so a dock left under an item would take the item's toolbar clicks.
+  dock.inert = true;
+  assert(getComputedStyle(dockHead).getPropertyValue('-webkit-app-region') !== 'drag', 'A dock under an item must not drag the window');
   return true;
 }
