@@ -169,7 +169,7 @@ export default function AppSidebar({
   useLayoutEffect(() => {
     if (pickerOpen) pickerMenu.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [pickerOpen]);
-  const sidebar = useResizablePane(222, 200, 420);
+  const sidebar = useResizablePane(260, 200, 420);
   const memoryNeeds = useMemoryNeeds(workspace?.id ?? null, workspaceTab) ?? 0;
 
   const historyControls = (
