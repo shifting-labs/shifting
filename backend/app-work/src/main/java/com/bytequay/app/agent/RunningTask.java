@@ -22,13 +22,16 @@ import java.util.OptionalInt;
 /**
  * A navigable task in the sidebar, with a deadline only after its work has settled; the pull request and branch are what its card names.
  *
- * @param agent the product that runs it, Codex, Claude or DeepSeek, as cards name it
+ * @param agent the product that runs it, as cards name it
  */
 public record RunningTask(String id, String workspaceId, String title, String repository, Kind kind, String targetId,
         Status status, Instant startedAt, Optional<Instant> expiresAt, OptionalInt pullRequestNumber, Optional<String> branch, String agent)
 {
     public static String agent(AgentLaneId lane)
     {
+        if (lane.equals(AgentLaneId.ANTIGRAVITY_CLI)) {
+            return "Antigravity";
+        }
         return lane.usesClaude() ? "Claude" : lane.usesDeepSeekKey() ? "DeepSeek" : "Codex";
     }
 

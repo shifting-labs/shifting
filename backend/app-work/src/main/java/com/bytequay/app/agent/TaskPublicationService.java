@@ -17,6 +17,7 @@ import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnSettings;
 import com.bytequay.agent.core.DevelopmentAutomation;
+import com.bytequay.agent.core.SessionRefs;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.store.AgentTurnStore;
@@ -117,7 +118,7 @@ public class TaskPublicationService
     /** An eligible task whose provider sessions take these tools: Claude's, or Codex's past its first tool contract. */
     public Optional<AgentTask> offered(TaskId id)
     {
-        return eligible(id).filter(task -> task.laneId().usesClaude() || task.sessionReference().stream().noneMatch(reference -> reference.contractVersion() == 1));
+        return eligible(id).filter(task -> task.sessionReference().stream().noneMatch(SessionRefs::usesLegacyCodexTools));
     }
 
     /**

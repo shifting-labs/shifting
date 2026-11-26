@@ -46,6 +46,11 @@ describe('settings model helpers', () => {
 });
 
 describe('provider remedies', () => {
+  it('shows the Antigravity CLI install remedy', () => {
+    expect(laneLabel('antigravity')).toBe('Antigravity');
+    expect(providerRemedy('CLI_MISSING', 'antigravity')).toMatchObject({ kind: 'install', title: 'Install Antigravity CLI', command: null });
+  });
+
   it('routes named Codex accounts to their own authentication setup', () => {
     expect(laneLabel('codex-account-work')).toBe('Codex');
     expect(providerStatusLabel('AUTHENTICATION_REQUIRED', false, 'codex-account-work').label).toBe('Account needs attention');

@@ -963,8 +963,9 @@ and billing remain with Google.
 ## Agent execution
 
 Application features reuse the current agent service. Provider adapters translate
-Codex and Claude activity into a common conversation, while retaining meaningful
-differences in capabilities and permissions.
+Codex, Claude, and Antigravity activity into a common conversation, while
+retaining differences in capabilities and permissions. Antigravity routes
+sandboxed commands in attended turns through ByteQuay's approvals.
 
 Task tools support live discovery: `bytequay_list_tools` returns names and
 descriptions, `bytequay_get_tool` returns current usage and parameter schemas,

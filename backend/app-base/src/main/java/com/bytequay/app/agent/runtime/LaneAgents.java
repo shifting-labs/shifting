@@ -74,7 +74,7 @@ import java.util.function.Supplier;
 import static java.util.Objects.requireNonNull;
 
 /**
- * The agents of ByteQuay's lanes: the Codex and Claude Code CLIs the app's settings configure, each saved Codex or Claude account, and
+ * The agents of ByteQuay's lanes: the configured CLIs, each saved Codex or Claude account, and
  * each DeepSeek key. One agent per lane and setup, built when first needed and closed with the app; Codex ignores setups, so a Codex
  * lane has one agent.
  */
@@ -82,6 +82,8 @@ import static java.util.Objects.requireNonNull;
 public class LaneAgents
         implements AgentLanes, AutoCloseable
 {
+    public static final String ANTIGRAVITY_BUILDER = "io.github.shiftinglabs.codej.Antigravity";
+
     private static final Logger log = LoggerFactory.getLogger(LaneAgents.class);
     /** The server name ByteQuay's tools have always had; its prompts, metrics and saved conversations name them by it. */
     private static final String TOOL_SERVER = "bytequay";
@@ -154,6 +156,23 @@ public class LaneAgents
     private static Path state(AgentProperties properties)
     {
         return properties.runtimeRoot().resolve("agent-sdk");
+    }
+
+    /** The local SDK snapshot exposes this builder while builds using the published SDK can still load the other lanes. */
+    public static Agent antigravity(AgentProperties properties, String executable)
+    {
+        try {
+            Object builder = Class.forName(ANTIGRAVITY_BUILDER).getMethod("builder").invoke(null);
+            Class<?> type = builder.getClass();
+            type.getMethod("stateDirectory", Path.class).invoke(builder, state(properties));
+            if (!executable.isBlank()) {
+                type.getMethod("executable", Path.class).invoke(builder, Path.of(executable));
+            }
+            return Agent.class.cast(type.getMethod("build").invoke(builder));
+        }
+        catch (ReflectiveOperationException failure) {
+            throw new AgentUnavailableException("Could not set up the Antigravity connector", failure);
+        }
     }
 
     /**
@@ -358,8 +377,8 @@ public class LaneAgents
     {
         Capabilities api = status.capabilities();
         boolean deepSeek = lane.usesDeepSeekKey();
-        AgentCapabilities capabilities = new AgentCapabilities(!deepSeek, api.subagents(), api.steering(), ImmutableSet.copyOf(AgentPermissionPolicy.values()),
-                api.attachmentTypes());
+        AgentCapabilities capabilities = new AgentCapabilities(!deepSeek && !lane.equals(AgentLaneId.ANTIGRAVITY_CLI),
+                api.subagents(), api.steering(), ImmutableSet.copyOf(AgentPermissionPolicy.values()), api.attachmentTypes());
         AgentProviderStatus.Readiness readiness = switch (status.readiness()) {
             // A Claude CLI that cannot forward subagent text runs, without its subagents' transcripts.
             case READY -> lane.usesClaude() && !api.subagents() ? AgentProviderStatus.Readiness.DEGRADED : AgentProviderStatus.Readiness.READY;

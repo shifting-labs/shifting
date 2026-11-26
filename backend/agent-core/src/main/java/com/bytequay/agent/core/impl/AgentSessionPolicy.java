@@ -19,6 +19,7 @@ import com.bytequay.agent.core.AgentTurnSettings;
 import com.bytequay.agent.core.BuildCacheRoots;
 import com.bytequay.agent.core.CherryPickCommands;
 import com.bytequay.agent.core.CodeQueryService;
+import com.bytequay.agent.core.SessionRefs;
 import com.bytequay.agent.core.TaskToolCatalog;
 import com.bytequay.agent.core.TaskWorktree;
 import com.bytequay.agent.core.TemporaryRoots;
@@ -43,6 +44,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Function;
 
+import static com.bytequay.agent.spi.AgentLaneId.ANTIGRAVITY_CLI;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
@@ -90,13 +92,14 @@ final class AgentSessionPolicy
                 ? SessionAccess.REVIEW_READ_ONLY : SessionAccess.FULL;
         String taskId = task.id().toString();
         boolean full = access == SessionAccess.FULL;
+        boolean antigravity = task.laneId().equals(ANTIGRAVITY_CLI);
         boolean cherryPick = settings.permissionPolicy() == AgentPermissionPolicy.CHERRY_PICK;
         boolean network = full && !cherryPick;
         boolean review = taskTools.review(taskId);
         // Older Codex threads can receive new root-only tools through their shared MCP endpoint only while running without children.
-        boolean legacyMcp = !task.laneId().usesClaude() && task.interactive() && !task.defaults().mcpServerIds().isEmpty()
+        boolean legacyMcp = task.interactive() && !task.defaults().mcpServerIds().isEmpty()
                 && full && !review && settings.permissionPolicy() == AgentPermissionPolicy.AUTO
-                && task.sessionReference().stream().anyMatch(reference -> reference.contractVersion() == 1);
+                && task.sessionReference().stream().anyMatch(SessionRefs::usesLegacyCodexTools);
         AgentPermissionScope base = new AgentPermissionScope(settings.permissionPolicy(), access, review, full && taskTools.issueBound(taskId));
         // ByteQuay's command rules lead the agent's instructions and tell Claude's own reviewer what to refuse.
         AgentPermissionScope scope = AgentCommandPolicy.apply(base
@@ -112,27 +115,27 @@ final class AgentSessionPolicy
                         .addAll(network ? BuildCacheRoots.writableRoots(environment) : ImmutableList.of())
                         .addAll(full && !settings.permissionPolicy().unattended() ? TemporaryRoots.temporary(environment) : ImmutableList.of())
                         .build())
-                // Only a turn someone attends browses the web; an unattended repair or cherry-pick works from what it was given.
-                .withWebSearch(full && !settings.permissionPolicy().unattended())
+                // Antigravity has sandboxed commands but no native web tools.
+                .withWebSearch(full && !settings.permissionPolicy().unattended() && !antigravity)
                 // An unattended repair or cherry-pick works alone, so one agent answers for every change it makes. A review starts
                 // helpers only when it is attended in its own checkout; any other review works alone too.
-                .withNoSubagents(legacyMcp || settings.permissionPolicy().unattended() || review && (!base.reviewReads() || !taskTools.reviewChildContext(taskId)))
+                .withNoSubagents(antigravity || legacyMcp || settings.permissionPolicy().unattended() || review && (!base.reviewReads() || !taskTools.reviewChildContext(taskId)))
                 // A private review's helpers only read, so every finding it reports is the reviewer's own.
                 .withReadOnlySubagents(review)
-                // A cherry-pick may change history only by its expected fixup, so ByteQuay judges every command it runs.
-                .withApproveEveryCommand(cherryPick)
+                // Antigravity delegates command approval to ByteQuay for attended turns.
+                .withApproveEveryCommand(cherryPick || antigravity && full && !settings.permissionPolicy().unattended())
                 // A repair's automatic approval reviewer must not widen an unattended sandbox, so it is fixed at launch.
                 .withFixedSandbox(settings.permissionPolicy() == AgentPermissionPolicy.CI_AUTOFIX)
                 // A private review's experiments stay uncommitted; every other task that writes its checkout may commit there.
                 .withCommits(full && !review)
                 // A private review's experiments each ask before they change the checkout.
-                .withApproveEveryEdit(review));
+                .withApproveEveryEdit(review && (full || !antigravity)));
         // ByteQuay's own follow-up turns get the same tools, so they keep the user's session; selected MCP tools refuse to run in them.
         TaskToolCatalog.SessionTools offered = taskTools.forSession(task, scope, approvals);
         // App Server cannot add a root-only tool to a Codex conversation that started without one; it waits for the next conversation.
         // A session whose subagents only read resumes such a conversation alone instead, so its root-only tools stay.
-        boolean rootTools = legacyMcp || task.laneId().usesClaude() || scope.readOnlySubagents()
-                || task.sessionReference().stream().noneMatch(reference -> reference.contractVersion() == 1);
+        boolean rootTools = legacyMcp || scope.readOnlySubagents()
+                || task.sessionReference().stream().noneMatch(SessionRefs::usesLegacyCodexTools);
         List<Tool> tools = rootTools ? offered.tools() : offered.tools().stream().filter(Tool::subagents).collect(toImmutableList());
         String instructions = managedInstructions.apply(task) + developmentInstructions(settings);
         return new AgentSessionContext(

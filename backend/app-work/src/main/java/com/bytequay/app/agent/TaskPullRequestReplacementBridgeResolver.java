@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.agent;
 
+import com.bytequay.agent.core.SessionRefs;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.spi.BridgeResolver;
@@ -42,7 +43,7 @@ public class TaskPullRequestReplacementBridgeResolver
     {
         TaskId id = TaskId.valueOf(taskId);
         return replacements.getObject().eligible(id)
-                .filter(task -> task.laneId().usesClaude() || task.sessionReference().stream().noneMatch(reference -> reference.contractVersion() == 1))
+                .filter(task -> task.sessionReference().stream().noneMatch(SessionRefs::usesLegacyCodexTools))
                 .flatMap(task -> turns.findActive(id))
                 .filter(turn -> turn.developmentOrigin().isEmpty() && turn.cancellationRequestedAt().isEmpty())
                 .map(turn -> new TaskPullRequestReplacementBridge((branch, said) -> replacements.getObject().prepare(id, turn.id(), branch, said)));

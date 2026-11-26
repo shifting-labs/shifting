@@ -54,6 +54,17 @@ To try an SDK change in ByteQuay before it is released, install the SDK from its
 checkout with `mvn install`, then build ByteQuay with
 `-Dshifting-codej.version=` set to the SDK's `-SNAPSHOT` version.
 
+To try Antigravity locally, install CodeJ from its current `main` with
+`mvn -Ppublish install -DskipTests`. Run ByteQuay with
+`MAVEN_ARGS=-Dshifting-codej.version=0.169.0-3-SNAPSHOT ./dev.sh`.
+Install Antigravity CLI 1.5.10 or newer, then choose **Sign in** and **Check**
+under **Settings → Agents → Models → Antigravity CLI**. Select it for
+Development or Review there. If ByteQuay cannot find `agy` on `PATH`, set
+`BYTEQUAY_ANTIGRAVITY_EXECUTABLE` to its absolute path before starting.
+Attended Antigravity turns request approval for sandboxed commands. Review
+turns in a shared checkout use read-only file tools. The connector currently
+supports text input and runs without native web search, subagents, or steering.
+
 ByteQuay never installs or updates Claude Code; an older Claude CLI asks for
 `claude update`. Choose **Check** after upgrading.
 

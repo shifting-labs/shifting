@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.agent;
 
+import com.bytequay.agent.core.SessionRefs;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.store.AgentTurnStore;
@@ -59,7 +60,7 @@ public class RelatedWorkspaceBridgeResolverImpl
     {
         return services.getObject().eligible(taskId)
                 // App Server cannot add dynamic root tools to a previously created thread.
-                .filter(task -> task.laneId().usesClaude() || task.sessionReference().stream().noneMatch(reference -> reference.contractVersion() == 1))
+                .filter(task -> task.sessionReference().stream().noneMatch(SessionRefs::usesLegacyCodexTools))
                 .flatMap(task -> turns.findActive(TaskId.valueOf(taskId))
                         .map(turn -> new RelatedWorkspaceBridge(json -> call(taskId, task.workspaceId().orElseThrow(), turn.id(), json))));
     }

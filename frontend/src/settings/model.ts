@@ -33,7 +33,7 @@ export function providerAvailable(readiness: AgentProviderReadiness): boolean {
 /** Initial lane when neither the workspace nor the catalog has supplied a selection yet. */
 export const INTERACTIVE_LANE_ID = 'codex';
 
-const LANE_LABELS: Record<string, string> = { codex: 'Codex', claude: 'Claude' };
+const LANE_LABELS: Record<string, string> = { codex: 'Codex', claude: 'Claude', antigravity: 'Antigravity' };
 
 export function isDeepSeekKeyLane(laneId: string): boolean {
   return laneId.startsWith('deepseek-key-');
@@ -138,7 +138,9 @@ export function providerRemedy(readiness: AgentProviderReadiness, laneId = INTER
   }
   switch (readiness) {
     case 'CLI_MISSING':
-      // ByteQuay carries its own Codex, for DeepSeek too; only Claude Code is the user's to install.
+      if (laneId === 'antigravity') {
+        return { kind: 'install', title: 'Install Antigravity CLI', detail: 'Make sure agy is on your PATH, then choose Check.', command: null };
+      }
       return laneId === 'claude' || isClaudeAccount(laneId)
         ? { kind: 'install', title: 'Install the CLI', detail: 'ByteQuay runs the Claude Code you install; it does not install one for you.', command: CLAUDE_INSTALL_COMMAND }
         : { kind: 'install', title: 'Reinstall ByteQuay', detail: 'ByteQuay carries its own Codex, and this copy of it is missing or damaged.', command: null };

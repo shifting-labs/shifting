@@ -99,6 +99,7 @@ import com.bytequay.core.store.WorkspaceStore;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -133,6 +134,14 @@ public class AgentConfiguration
     public CliLane claudeLane(AgentProperties properties)
     {
         return new CliLane(AgentLaneId.CLAUDE_CLI, "Claude Code", setup -> LaneAgents.claude(properties, properties.claudeHome(), setup).build());
+    }
+
+    @Bean
+    @ConditionalOnClass(name = LaneAgents.ANTIGRAVITY_BUILDER)
+    @ConditionalOnProperty(name = "bytequay.agent.antigravity-enabled", havingValue = "true")
+    public CliLane antigravityLane(AgentProperties properties, @Value("${bytequay.agent.antigravity-executable:}") String executable)
+    {
+        return new CliLane(AgentLaneId.ANTIGRAVITY_CLI, "Antigravity", _ -> LaneAgents.antigravity(properties, executable));
     }
 
     @Bean

@@ -49,8 +49,16 @@ public final class SessionRefs
         }
     }
 
+    public static boolean usesLegacyCodexTools(AgentSessionRef reference)
+    {
+        return reference.contractVersion() == 1 && provider(reference.laneId()).equals("codex");
+    }
+
     private static String provider(AgentLaneId lane)
     {
+        if (lane.equals(AgentLaneId.ANTIGRAVITY_CLI)) {
+            return lane.value();
+        }
         return lane.usesClaude() ? "claude" : "codex";
     }
 }

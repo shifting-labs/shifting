@@ -20,6 +20,7 @@ import com.bytequay.app.activity.ActivityCollector;
 import com.bytequay.app.activity.AreaGrowth;
 import com.bytequay.app.activity.Growth;
 import com.bytequay.app.agenda.AgendaService;
+import com.bytequay.app.agent.RunningTask;
 import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.done.DoneService;
 import com.bytequay.core.domain.Activity;
@@ -341,7 +342,7 @@ public class CalendarService
             Optional<AgentTask> task = task(activity.subject());
             return Optional.of(new Finished(kind, activity.title(), subject, activity.repository(), task.flatMap(AgentTask::workspaceId), Optional.empty(), Optional.empty(),
                     Optional.empty(), Optional.empty(),
-                    task.map(found -> found.laneId().usesClaude() ? "Claude" : "Codex"), task.map(found -> found.metrics().elapsed().toMinutes()).filter(minutes -> minutes > 0),
+                    task.map(found -> RunningTask.agent(found.laneId())), task.map(found -> found.metrics().elapsed().toMinutes()).filter(minutes -> minutes > 0),
                     Optional.of(activity.at())));
         }
         Optional<PullRequest> change = Optional.ofNullable(changes.get(activity.subject()));

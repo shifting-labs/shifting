@@ -42,4 +42,15 @@ class TestSessionRefs
         assertThatThrownBy(() -> SessionRefs.saved(AgentLaneId.CODEX_CLI, new SessionRef("codex", "thread")))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void antigravityReferencesUseTheirOwnProviderAndToolContract()
+    {
+        AgentSessionRef saved = new AgentSessionRef(AgentLaneId.ANTIGRAVITY_CLI, 1, "conversation");
+        SessionRef api = SessionRefs.api(saved);
+        assertThat(api).isEqualTo(new SessionRef("antigravity", "1:conversation"));
+        assertThat(SessionRefs.saved(AgentLaneId.ANTIGRAVITY_CLI, api)).isEqualTo(saved);
+        assertThat(SessionRefs.usesLegacyCodexTools(saved)).isFalse();
+        assertThat(SessionRefs.usesLegacyCodexTools(new AgentSessionRef(AgentLaneId.CODEX_CLI, 1, "conversation"))).isTrue();
+    }
 }
