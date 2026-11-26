@@ -17,7 +17,7 @@ import { describe, expect, it } from 'vitest';
 import { Choices, HoldStatus } from '../assistant/Cards';
 import type { WaitingCard } from '../assistant/model';
 import type { AppNotice } from '../notices/contracts';
-import { BACK_MS, HOLD_MS, LINGER_MS, holdState, shownHold, undoSeconds, type Held } from './hold';
+import { BACK_MS, HOLD_MS, LINGER_MS, holdState, shownHolds, undoSeconds, type Held } from './hold';
 import type { AgendaItemDto, AgentRuleRunDto, AssistantFinishedDto, EventReadDto, WaitingDto } from '../types';
 import { finishedHistory, minutesText, waitRemoved } from '../assistant/AssistantWeek';
 import { ruleRunHistory } from '../assistant/ResultCards';
@@ -176,13 +176,14 @@ describe('Hold and linger', () => {
     expect(holdState({ ...ran, open: true }, 20_000 + 10 * LINGER_MS)).toBe('lingering');
   });
 
-  it('rows only an action that ran, the newest first; a held one stays in its card', () => {
+  it('keeps every running or completed action in order until each row expires', () => {
     const old = held({ key: 'old', at: 1_000, phase: 'done', doneAt: 6_000 });
     const fresh = held({ key: 'fresh', at: 8_000 });
-    expect(shownHold([old, fresh], 9_000)?.key).toBe('old');
-    expect(shownHold([old, held({ key: 'running', at: 2_000, phase: 'running' })], 9_000)?.key).toBe('old');
-    expect(shownHold([old, held({ key: 'later', at: 3_000, phase: 'done', doneAt: 8_500 })], 9_000)?.key).toBe('later');
-    expect(shownHold([old], 6_000 + LINGER_MS + 1)).toBeNull();
+    const running = held({ key: 'running', at: 2_000, phase: 'running' });
+    const later = held({ key: 'later', at: 3_000, phase: 'done', doneAt: 8_500 });
+    expect(shownHolds([old, fresh, running, later], 9_000)).toEqual([old, running, later]);
+    expect(shownHolds([old, later], 6_000 + LINGER_MS + 1)).toEqual([later]);
+    expect(shownHolds([old, later], 8_500 + LINGER_MS + 1)).toEqual([]);
     expect(LINGER_MS).toBe(10_000);
   });
 

@@ -152,7 +152,7 @@
 }
 
 .upfront-held.is-sent { border-style: dashed; }
-.upfront-held.is-sent:not(.is-open) { animation: upfront-linger var(--linger-ms) linear forwards; }
+.upfront-held.is-sent:not(.is-open) { animation: upfront-linger var(--linger-ms) linear var(--linger-delay) forwards; }
 
 .upfront-held__row {
   display: flex;
@@ -177,7 +177,7 @@
 
 .upfront-held__bar { position: absolute; right: 0; bottom: 0; left: 0; height: 2px; }
 .upfront-held__bar > span { display: block; width: 100%; height: 2px; transform-origin: left center; }
-.upfront-held__bar.is-linger > span { background: var(--line-default); animation: upfront-drain var(--linger-ms) linear forwards; }
+.upfront-held__bar.is-linger > span { background: var(--line-default); animation: upfront-drain var(--linger-ms) linear var(--linger-delay) forwards; }
 
 @keyframes upfront-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 @keyframes upfront-linger { 0%, 94% { opacity: 1; } 100% { opacity: 0; } }

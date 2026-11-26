@@ -63,10 +63,9 @@ export function holdState(held: Held, now: number): 'held' | 'running' | 'linger
 export const undoSeconds = (held: Pick<Held, 'at'>, now: number): number =>
   Math.min(HOLD_MS / 1000, Math.max(1, Math.ceil((held.at + HOLD_MS - now) / 1000)));
 
-/** The newest action shown as a row: one that ran and still lingers, or is open. A held action shows inside its own card instead. */
-export function shownHold(holds: readonly Held[], now: number): Held | null {
-  return holds.filter(held => { const state = holdState(held, now); return state === 'running' || state === 'lingering'; })
-    .sort((left, right) => (right.doneAt ?? right.at) - (left.doneAt ?? left.at))[0] ?? null;
+/** Actions shown as rows. A held action shows inside its own card instead. */
+export function shownHolds(holds: readonly Held[], now: number): Held[] {
+  return holds.filter(held => { const state = holdState(held, now); return state === 'running' || state === 'lingering'; });
 }
 
 /** Holds of one window: each action waits HOLD_MS, then runs; Undo inside the hold cancels it with no side effect. */

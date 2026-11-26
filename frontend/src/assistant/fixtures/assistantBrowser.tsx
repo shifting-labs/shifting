@@ -22,6 +22,7 @@ import '../../index.css';
 import { changeInput, controlTimers, element, runScenarios, until } from '../../fixtures/harness';
 import type { WorkItemDto } from '../../workitems/contracts';
 import type { AgentReviewDto, ReviewDraftDto } from '../../pulls/agent-review/contracts';
+import { runningReviewFixture } from '../../pulls/agent-review/fixtures/review';
 import { pr, prDetail } from '../../pulls/fixtures/pullRequest';
 import AssistantPanel from '../AssistantPanel';
 import type { AgentEventEnvelope } from '../../agents/events';
@@ -2218,34 +2219,47 @@ async function holdsAnUpFrontActionInItsCard(): Promise<void> {
   finally { view.dispose(); }
 }
 
-/**
- * A sent answer stays a moment as a row in the past tense over a draining line, then leaves. Home redrawing between the clock's ticks once
- * the linger is over must not leave the row behind: its fade has ended, so it would stay as empty space above the next decision.
- */
-async function letsTheSentRowGoOnceItLingered(): Promise<void> {
+async function countsDownSentRowsIndependently(): Promise<void> {
   const clock = Date.now;
   const start = clock();
   let skipped = 0;
   // A still clock: the hold's timer asks for the time left, which is all of HOLD_MS only while no time passes.
   Date.now = () => start + skipped;
   const timers = controlTimers(HOLD_MS);
-  const view = upFrontFixture();
+  const view = upFrontFixture({ waiting: [QUEUE_REVIEW] });
+  window.bridge = { ...window.bridge, startAgentReview: async () => runningReviewFixture() };
+  const rows = () => [...view.host.querySelectorAll<HTMLElement>('.upfront-held.is-sent')];
   try {
     await settle();
     await settle();
+    const review = element<HTMLElement>('.upfront-pick[aria-label="Add metadata cache"]', view.host, 'Decide shows the review first');
+    buttonIn(review, 'Review')?.click();
+    await settle();
+    skipped = HOLD_MS;
+    assert(timers.tick() > 0, 'Review starts after its Undo window');
+    await until(() => rows().length === 1, 'Review stays above the next decision as a thin row');
+    const [first] = rows();
+    assert(first.querySelector('.upfront-held__outcome')?.textContent === 'Review started' && first.querySelector('.upfront-held__bar.is-linger') !== null
+      && getComputedStyle(first).opacity === '1', `The row says what started, over its own draining line: ${first.textContent}`);
+
     const card = element<HTMLElement>(`.upfront .assistant-card[data-card="${view.asked.id}"]`, view.host, 'Decide shows the question');
     card.querySelectorAll<HTMLButtonElement>('.assistant-choice')[1]?.click();
     await settle();
+    assert(rows()[0] === first && buttonIn(card, 'Undo 5s') !== undefined, 'The previous row stays while the next action is undoable');
+    skipped = 2 * HOLD_MS;
     assert(timers.tick() > 0, 'The answer waits out its hold, then goes');
-    await until(() => view.host.querySelector('.upfront-held.is-sent') !== null, 'The sent answer stays a moment in the past tense');
-    const row = element<HTMLElement>('.upfront-held.is-sent', view.host, 'The row shows');
-    assert(row.querySelector('.upfront-held__outcome')?.textContent === 'Sent: Remove it' && row.querySelector('.upfront-held__bar.is-linger') !== null
-      && getComputedStyle(row).opacity === '1', `It says what was sent, over the line that drains until it leaves: ${row.textContent}`);
-    skipped = LINGER_MS + 500;
+    await until(() => rows().length === 2, 'Both sent rows linger above the queue');
+    const [second, older] = rows();
+    assert(older === first && second.querySelector('.upfront-held__outcome')?.textContent === 'Sent: Remove it'
+      && second.querySelector('.upfront-held__bar.is-linger') !== null, 'The second countdown leaves the first row mounted');
+
+    skipped = HOLD_MS + LINGER_MS + 1;
     view.redraw();
-    await settle();
-    await settle();
-    assert(view.host.querySelector('.upfront-held') === null, 'Once it has lingered, the row leaves, even when Home redraws before the clock ticks');
+    await until(() => rows().length === 1 && rows()[0] === second, 'The older row leaves on its own while the newer row is still counting down');
+    skipped = 2 * HOLD_MS + LINGER_MS + 1;
+    view.redraw();
+    await until(() => rows().length === 0, 'The second row leaves after its own countdown');
+    await until(() => view.host.querySelector('.upfront__tab.is-today[aria-selected="true"]') !== null, 'Today takes over after the final receipt leaves');
   }
   finally { view.dispose(); timers.restore(); Date.now = clock; }
 }
@@ -2728,7 +2742,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['recaps the day and looks back on the week', recapsTheDayAndTheWeek], ['shows growth and lands new medals', showsGrowthAndLandsNewMedals],
     ['docks on Home', docksOnHome], ['opens the conversation over Home', opensTheConversationOverHome], ['sends async from Home', sendsAsyncFromHome],
     ['holds an Up front action in its card', holdsAnUpFrontActionInItsCard], ['keeps Up front’s chosen style', keepsUpFrontsChosenStyle], ['centers the send arrow in a card’s composer', centersTheSendArrowInACardsComposer],
-    ['lets the sent row go once it lingered', letsTheSentRowGoOnceItLingered], ['puts people first in Decide', putsPeopleFirstInDecide],
+    ['counts down sent rows independently', countsDownSentRowsIndependently], ['puts people first in Decide', putsPeopleFirstInDecide],
     ['prepares the step of each queue item', preparesTheStepOfEachQueueItem], ['opens on Decide when the queue loads late', opensOnDecideWhenTheQueueLoadsLate],
     ['names the rule behind each card', namesTheRuleBehindEachCard], ['lists what the Assistant did in Finished', listsWhatTheAssistantDidInFinished],
     ['shows the Assistant’s week', showsTheAssistantsWeek]]);

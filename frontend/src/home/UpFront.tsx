@@ -33,7 +33,7 @@ import { pollVisible } from '../ide/pollVisible';
 import { useNow } from '../useNow';
 import type { WorkItem } from './work';
 import { ASSISTANT, AskPill, CardComposer, CardThread, pickQuestions, useAsk, useCardThread } from './askInCard';
-import { BACK_MS, HoldContext, LINGER_MS, holdState, shownHold, undoSeconds, useHolds, type Held, type HoldScope, type HoldSubject, type HoldWords, type Holding } from './hold';
+import { BACK_MS, HoldContext, LINGER_MS, holdState, shownHolds, undoSeconds, useHolds, type Held, type HoldScope, type HoldSubject, type HoldWords, type Holding } from './hold';
 import { REASONS, pickHistory } from './PickParts';
 import PicksSheet from './PicksSheet';
 import { DayRecap } from './Recaps';
@@ -290,7 +290,12 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
   const onScreen = useRef<string | null>(null);
   const queue = tab === 'decide' ? pinnedHead(natural, onScreen.current) : natural;
   useEffect(() => { onScreen.current = tab === 'decide' ? queue[0]?.key ?? null : null; });
-  const now = useNow(holds.some(each => holdState(each, Date.now()) !== 'gone') || state.back !== null);
+  const clock = Date.now();
+  const now = useNow(holds.some(each => holdState(each, clock) !== 'gone') || state.back !== null);
+  const decisionHolds = holds.filter(each => !each.key.startsWith('pick:'));
+  // Keep rows in order of when their actions were queued so finishing or folding one never restarts another row's animation.
+  const decisionRows = shownHolds(decisionHolds, clock).reverse();
+  const decisionInProgress = decisionRows.length > 0 || decisionHolds.some(each => each.phase === 'held');
   // Unknown until the first reads answer: what waits then is not news. People's asks and the user's own pull requests come with the
   // agenda, which answers after the notices, so the window waits for it too or the app's first open counts them down from Today.
   const previous = useRef<number | null>(null);
@@ -307,11 +312,20 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
     });
   }, [count, now, loaded, asking]);
 
-  // The last decision answered: Decide says so for a moment, then Today takes over.
+  // Keep Decide open through the last decision's Undo window and until its action and the visible rows have finished.
+  useEffect(() => {
+    if (!state.settling) return;
+    if (count > 0) {
+      setState(current => ({ ...current, settling: false }));
+      return;
+    }
+    if (decisionInProgress) return;
+    const timer = window.setTimeout(() => setState(current => ({ ...current, settling: false, tab: current.tab === 'decide' ? null : current.tab })), 1400);
+    return () => window.clearTimeout(timer);
+  }, [state.settling, count, decisionInProgress]);
   const settle = useCallback(() => {
     if (count !== 1) return;
     setState(current => ({ ...current, settling: true }));
-    window.setTimeout(() => setState(current => ({ ...current, settling: false, tab: current.tab === 'decide' ? null : current.tab })), 1400);
   }, [count]);
   const holdCard = useCallback((card: NoticeItem, refs: RefItem[]) => (words: HoldWords, run: () => Promise<void>, subject?: Partial<HoldSubject>) => {
     const item = refs.find(ref => ref.kind === 'pr')?.key ?? card.notice.repository.slice(card.notice.repository.lastIndexOf('/') + 1);
@@ -344,7 +358,6 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
   const queued = new Set(waiting.map(entry => entry.item.ref));
   const picks = (agenda?.items ?? []).filter(item => item.status !== 'fyi' && item.status !== 'seen' && !(item.status === 'open' && queued.has(item.ref)));
   const done = picks.filter(item => item.status === 'done').length;
-  const decisionHolds = holds.filter(each => !each.key.startsWith('pick:'));
   const pickHolds = holds.filter(each => each.key.startsWith('pick:'));
   const handledPicks = picks.filter(item => item.status === 'done' || item.status === 'tomorrow' || item.status === 'less');
   // Finished counts the decisions, as its tooltip says; today's handled picks show there without counting.
@@ -390,7 +403,7 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
         </button>
       </div>
       <div className="upfront__body" ref={head}>
-        {tab === 'decide' && <Decide queue={queue} holds={decisionHolds} now={now} settling={state.settling} heldOf={heldOf} onHold={holdCard} onHoldItem={holdItem}
+        {tab === 'decide' && <Decide queue={queue} rows={decisionRows} now={now} settling={state.settling} heldOf={heldOf} onHold={holdCard} onHoldItem={holdItem}
           onUndo={undo} onToggle={toggle} today={today} />}
         {tab === 'today' && <>
           {fyi > 0 && state.back === null && (
@@ -429,10 +442,10 @@ const cardBy = (notice: AppNotice): string => [notice.title, notice.repository].
 const holdingOf = (held: Held | null, now: number, label: string, onUndo: () => void): Holding | undefined =>
   held === null ? undefined : { label, left: undoSeconds(held, now), onUndo };
 
-/** Decide: the action that ran, lingering on top, the open decision (held in place while it waits out its hold), then the one after it. */
-function Decide({ queue, holds, now, settling, heldOf, onHold, onHoldItem, onUndo, onToggle, today }: {
+/** Decide: recent actions, the open decision (held in place during Undo), then the one after it. */
+function Decide({ queue, rows, now, settling, heldOf, onHold, onHoldItem, onUndo, onToggle, today }: {
   queue: QueueCard[];
-  holds: Held[];
+  rows: Held[];
   now: number;
   settling: boolean;
   heldOf: (key: string) => Held | null;
@@ -442,10 +455,9 @@ function Decide({ queue, holds, now, settling, heldOf, onHold, onHoldItem, onUnd
   onToggle: (key: string) => void;
   today: TodayAgenda;
 }) {
-  const shown = shownHold(holds, now);
   const [first, second] = queue;
   const held = first === undefined ? null : heldOf(first.key);
-  if (first === undefined && shown === null) {
+  if (first === undefined && rows.length === 0) {
     return <div className="upfront-note" role="status"><Check size={14} aria-hidden="true" />{settling ? 'All decided. Today is next.' : 'Nothing to decide right now.'}</div>;
   }
   return <>
@@ -453,7 +465,7 @@ function Decide({ queue, holds, now, settling, heldOf, onHold, onHoldItem, onUnd
       <span className="upfront-group__label">Queue</span>
       {queue.length > 0 && <><span className="upfront-group__count">1 of {queue.length}</span><span className="upfront-group__meta">one at a time · people first</span></>}
     </div>
-    {shown !== null && <HeldRow held={shown} onToggle={() => onToggle(shown.key)} />}
+    {rows.map(held => <HeldRow key={held.key} held={held} onToggle={() => onToggle(held.key)} />)}
     {first !== undefined && isAgendaCard(first) && (
       <QueueItemCard key={first.key} card={first} today={today} now={now} hold={onHoldItem}
         holding={holdingOf(held, now, `${held?.pending ?? ''} · ${first.entry.item.title}`, () => onUndo(first.key))} />
@@ -526,7 +538,11 @@ function HeldRow({ held, onToggle }: { held: Held; onToggle: () => void }) {
   const waiting = held.phase === 'running';
   const failed = held.phase === 'failed';
   const Icon = waiting ? Clock : held.icon;
-  const style = { '--linger-ms': `${LINGER_MS}ms` } as CSSProperties;
+  // Returning to the tab resumes the row's animation at its current age.
+  const style = useMemo(() => ({
+    '--linger-ms': `${LINGER_MS}ms`,
+    '--linger-delay': `${held.doneAt === null ? 0 : -Math.max(0, Date.now() - held.doneAt)}ms`,
+  }) as CSSProperties, [held.doneAt]);
   return (
     <div className={`upfront-held${waiting ? ' is-running' : ' is-sent'}${held.open ? ' is-open' : ''}${failed ? ' is-failed' : ''}`} role="status" style={style}>
       <div className="upfront-held__row" onClick={waiting ? undefined : onToggle} aria-expanded={waiting ? undefined : held.open}
@@ -619,7 +635,7 @@ function Today({ today, picks, holds, now, hold, undo, heldOf, ran, recap, rate,
   const open = picks.filter(item => item.status === 'open' && !ran(`pick:${item.ref}`));
   const head = open.find(item => heldOf(`pick:${item.ref}`) !== null) ?? open.find(item => item.ref === headRef) ?? open[0];
   const ordered = head === undefined ? [] : [head, ...open.filter(item => item !== head)];
-  const shown = shownHold(holds, now);
+  const [shown] = shownHolds(holds, now).sort((left, right) => (right.doneAt ?? right.at) - (left.doneAt ?? left.at));
   const done = picks.filter(item => item.status === 'done').length;
   const tomorrow = picks.filter(item => item.status === 'tomorrow').length;
   const meta = [done > 0 ? `${done} done` : '', tomorrow > 0 ? `${tomorrow} tomorrow` : ''].filter(Boolean).join(' · ');
@@ -634,7 +650,7 @@ function Today({ today, picks, holds, now, hold, undo, heldOf, ran, recap, rate,
       </div>
     );
   }
-  if (open.length === 0 && shown === null) {
+  if (open.length === 0 && shown === undefined) {
     return <>
       <div className="upfront-caught" role="status">
         <span className="upfront-caught__tile" aria-hidden="true"><Check size={13} /></span>
@@ -650,7 +666,7 @@ function Today({ today, picks, holds, now, hold, undo, heldOf, ran, recap, rate,
       {open.length > 0 && <span className="upfront-group__count">1 of {open.length}</span>}
       {meta !== '' && <span className="upfront-group__meta">{meta}</span>}
     </div>
-    {shown !== null && <HeldRow held={shown} onToggle={() => undefined} />}
+    {shown !== undefined && <HeldRow key={shown.key} held={shown} onToggle={() => undefined} />}
     {ordered.slice(0, 3).map((item, index) => {
       if (index > 0) return <PickPeek key={item.ref} item={item} now={now} onHead={() => setHeadRef(item.ref)} />;
       const held = heldOf(`pick:${item.ref}`);
