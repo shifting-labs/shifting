@@ -463,6 +463,14 @@
   line-height: 1.5;
 }
 .pr-review-sheet__content > textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+/* The content's 14px gap would float the tabs off the box they switch. */
+.pr-review-sheet__tabs { display: flex; gap: 4px; margin-bottom: -8px; }
+.pr-review-sheet__tabs button { border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--fg-subtle); padding: 5px 12px; font-size: var(--font-size-md); cursor: pointer; }
+.pr-review-sheet__tabs button.is-active { border-color: var(--line-default); background: light-dark(#f6f8fa, var(--dark-subtle)); color: var(--fg-strong); }
+.pr-review-sheet__preview { min-height: 158px; flex: 0 0 auto; border: 1px solid var(--line-default); border-radius: 10px; padding: 14px; font-size: var(--font-size-md); }
+.pr-review-sheet__preview .markdown-body { padding: 0; }
+/* The sheet flattens its own strong and h2; the preview shows the text as it will post. */
+.pr-review-sheet .pr-review-sheet__preview :is(strong, h2) { font-weight: 600; }
 .pr-review-choice {
   display: grid;
   align-items: start;

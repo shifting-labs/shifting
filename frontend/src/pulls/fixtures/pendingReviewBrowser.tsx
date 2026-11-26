@@ -616,6 +616,33 @@ export async function runDelayedDraftClose(): Promise<string> {
   }
 }
 
+export async function runReviewBodyPreview(): Promise<string> {
+  const previous = window.bridge;
+  const { host, root, dispose } = createFixtureRoot('main');
+  const bridge = {
+    getReviewDraft: async () => reviewDraftFixture({ repo: stored.repo, number: stored.number, body: '' }),
+  } satisfies Pick<Bridge, 'getReviewDraft'>;
+  Object.assign(window, { bridge });
+  try {
+    flushSync(() => root.render(<ReviewDialog pr={remotePullRequest(stored, 'bob')} detail={stored} onReviewSubmitted={() => {}} onClose={() => {}} />));
+    await settle();
+    const editor = fixtureElement<HTMLTextAreaElement>('textarea[aria-label="Review comment"]', host);
+    changeInput(editor, '> quoted\n\nIs there a **real** use case?'); await settle();
+    textButton('Preview', host).click(); await settle();
+    const preview = fixtureElement('.pr-review-sheet__preview', host);
+    assert(editor.hidden && preview.querySelector('blockquote')?.textContent?.trim() === 'quoted'
+      && preview.querySelector('strong')?.textContent === 'real', 'Preview must render the review text as Markdown');
+    textButton('Write', host).click(); await settle();
+    assert(!editor.hidden && host.querySelector('.pr-review-sheet__preview') === null && editor.value.startsWith('> quoted'),
+      'Write must bring back the same text');
+    return 'Review text previews as Markdown';
+  }
+  finally {
+    dispose();
+    Object.assign(window, { bridge: previous });
+  }
+}
+
 export async function runSharedDraftViews(): Promise<string> {
   const previous = window.bridge;
   const { host, root, dispose } = createFixtureRoot('main');

@@ -1547,6 +1547,7 @@ export function ReviewDialog({
   const [body, setBody] = useState(draft?.body ?? '');
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const commentRef = useRef<HTMLTextAreaElement>(null);
+  const [bodyPreview, setBodyPreview] = useState(false);
   const [commentPreview, setCommentPreview] = useState(false);
   const savedDraft = useRef(draft);
   const edited = useRef(false);
@@ -1743,9 +1744,23 @@ export function ReviewDialog({
           {submitting ? 'Submitting…' : 'Submit review'}
         </button>
     </>}>
+        <div className="pr-review-sheet__tabs" role="tablist">
+          <button type="button" role="tab" aria-selected={!bodyPreview} className={bodyPreview ? '' : 'is-active'} onClick={() => {
+            setBodyPreview(false);
+            requestAnimationFrame(() => bodyRef.current?.focus());
+          }}>Write</button>
+          <button type="button" role="tab" aria-selected={bodyPreview} className={bodyPreview ? 'is-active' : ''}
+            onClick={() => { setBodyPreview(true); command.dismiss(); }}>Preview</button>
+        </div>
+        {bodyPreview && <div className="pr-review-sheet__preview">
+          {body.trim()
+            ? <MarkdownBody body={body} repository={detail.repo} />
+            : <p className="pull-diff-review__nothing">Nothing to preview</p>}
+        </div>}
         <textarea
           ref={bodyRef}
           autoFocus
+          hidden={bodyPreview}
           disabled={submitting || saving || reviewSend !== null}
           value={body}
           placeholder="Leave a comment on this pull request…"
@@ -1768,7 +1783,7 @@ export function ReviewDialog({
           </>}
         </div>}
         <BetterWordsButton text={body} textareaRef={bodyRef} repository={detail.repo} workspaceId={review?.workspaceId}
-          disabled={busy || reviewSend !== null} onError={value => setError(value === null ? null : errorMessage(value))} />
+          disabled={busy || reviewSend !== null || bodyPreview} onError={value => setError(value === null ? null : errorMessage(value))} />
         {hasOutgoing && (
           <div className="pr-review-sheet__pending">
             {outgoing.map(({ key, comment, remove, save }) => {
