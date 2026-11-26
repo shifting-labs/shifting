@@ -42,17 +42,21 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import static com.bytequay.app.service.credentials.CredentialService.GITHUB_SERVER;
 import static com.bytequay.app.utils.PullRequestRefUtil.parseRef;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
+import static java.time.temporal.ChronoUnit.SECONDS;
 import static java.util.Objects.requireNonNull;
 
 @Component
@@ -63,12 +67,16 @@ public class GitHubPullRequestWriter
     private final GitHubPullRequestReadClient reads;
     private final GitHubPullRequestWriteClient writes;
     private final GitHubActionsClient actions;
+    private final GitHubAccountClient accounts;
+    private final Clock clock;
 
-    public GitHubPullRequestWriter(GitHubPullRequestReadClient reads, GitHubPullRequestWriteClient writes, GitHubActionsClient actions)
+    public GitHubPullRequestWriter(GitHubPullRequestReadClient reads, GitHubPullRequestWriteClient writes, GitHubActionsClient actions, GitHubAccountClient accounts, Clock clock)
     {
         this.actions = requireNonNull(actions, "actions is null");
         this.reads = requireNonNull(reads, "reads is null");
         this.writes = requireNonNull(writes, "writes is null");
+        this.accounts = requireNonNull(accounts, "accounts is null");
+        this.clock = requireNonNull(clock, "clock is null");
     }
 
     private static PullRequestRef ref(HostingTarget target, int number)
@@ -122,7 +130,9 @@ public class GitHubPullRequestWriter
     @Override
     public SubmittedReview approve(HostingTarget target, int number, String commitId, WriteAuthorization authorization)
     {
-        return new SubmittedReview(Optional.of(writes.approve(target.access().token(), ref(target, number), commitId, authorization)), ImmutableList.of());
+        String token = target.access().token();
+        PullRequestRef ref = ref(target, number);
+        return sendApproval(token, ref, commitId, () -> writes.approve(token, ref, commitId, authorization));
     }
 
     @Override
@@ -201,6 +211,9 @@ public class GitHubPullRequestWriter
         String token = target.access().token();
         // GitHub's review events carry the verdict names.
         String event = verdict.name();
+        if (verdict == ReviewVerdict.APPROVE && comments.isEmpty() && (body == null || body.isBlank())) {
+            return sendApproval(token, ref, commitId, () -> writes.submitReview(token, ref, event, body, comments, commitId));
+        }
         Set<Long> targets = comments.stream().map(InlineReviewComment::replyToCommentId).filter(OptionalLong::isPresent)
                 .map(OptionalLong::getAsLong).collect(toImmutableSet());
         // One scan of the threads finds every reply's thread, however many replies the review holds.
@@ -217,6 +230,37 @@ public class GitHubPullRequestWriter
             }
         }
         return new SubmittedReview(Optional.of(created), threads);
+    }
+
+    private SubmittedReview sendApproval(String token, PullRequestRef ref, String commitId, Supplier<PrReviewState> send)
+    {
+        // GitHub reports submission times at whole-second precision.
+        Instant startedAt = clock.instant().truncatedTo(SECONDS);
+        PrReviewState approval;
+        try {
+            approval = send.get();
+        }
+        catch (ResponseStatusException failure) {
+            if (!failure.getStatusCode().is5xxServerError()) {
+                throw failure;
+            }
+            // A server error can follow a saved approval. Look for the receipt without repeating the write.
+            Optional<PrReviewState> confirmed;
+            try {
+                String login = accounts.fetchUserIdentity(token, Optional.empty()).login();
+                confirmed = PrReviewState.latestVerdicts(reads.fetchPrReviews(token, ref)).stream()
+                        .filter(review -> login.equalsIgnoreCase(review.login()) && "APPROVED".equals(review.state()) && "".equals(review.body())
+                                && commitId.equals(review.commitId()) && review.remoteId() != null && review.remoteId() > 0
+                                && review.submittedAt() != null && !review.submittedAt().isBefore(startedAt))
+                        .findFirst();
+            }
+            catch (RuntimeException lookupFailure) {
+                failure.addSuppressed(lookupFailure);
+                throw failure;
+            }
+            approval = confirmed.orElseThrow(() -> failure);
+        }
+        return new SubmittedReview(Optional.of(approval), ImmutableList.of());
     }
 
     @Override

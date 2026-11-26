@@ -115,7 +115,7 @@ public class GitHubAccountClient
                 });
     }
 
-    /** Stable identity for private local circles; absence selects the authenticated account. */
+    /** Reads the stable GitHub identity; absence selects the authenticated account. */
     public UserIdentity fetchUserIdentity(String pat, Optional<String> login)
     {
         requireNonNull(login, "login is null");

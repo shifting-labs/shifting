@@ -255,7 +255,8 @@ final class GitHubApiSupport
             log.debug("GitHub API 404: {}", summarizeErrorBody(responseBody));
         }
         else {
-            log.warn("GitHub API {} failed: {}", e.getStatusCode().value(), summarizeErrorBody(responseBody));
+            String requestId = Optional.ofNullable(e.getResponseHeaders()).map(headers -> headers.getFirst("X-GitHub-Request-Id")).orElse("unavailable");
+            log.warn("GitHub API {} failed: {} (GitHub request ID: {})", e.getStatusCode().value(), summarizeErrorBody(responseBody), requestId);
         }
         Optional<String> githubMessage = extractGitHubErrorMessage(responseBody);
         String message = githubMessage.orElse(fallback);

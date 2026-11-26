@@ -61,7 +61,8 @@ class TestGitHubWriteAuthorization
             current.set(false);
             return withSuccess("{\"data\":{\"repository\":{\"pullRequest\":{\"id\":\"PR_7\"}}}}", MediaType.APPLICATION_JSON).createResponse(request);
         });
-        var writer = new GitHubPullRequestWriter(mock(GitHubPullRequestReadClient.class), client, mock(GitHubActionsClient.class));
+        var writer = new GitHubPullRequestWriter(mock(GitHubPullRequestReadClient.class), client, mock(GitHubActionsClient.class),
+                mock(GitHubAccountClient.class), Clock.systemUTC());
         assertThatThrownBy(() -> writer.merge(target, 7, MergeStrategy.WHEN_READY, "head", authorization(current)))
                 .isInstanceOf(WriteAuthorization.Refused.class);
     }
@@ -80,7 +81,8 @@ class TestGitHubWriteAuthorization
             current.set(false);
             return withSuccess("{\"data\":{\"repository\":{\"pullRequest\":{\"id\":\"PR_7\"}}}}", MediaType.APPLICATION_JSON).createResponse(request);
         });
-        var writer = new GitHubPullRequestWriter(mock(GitHubPullRequestReadClient.class), client, mock(GitHubActionsClient.class));
+        var writer = new GitHubPullRequestWriter(mock(GitHubPullRequestReadClient.class), client, mock(GitHubActionsClient.class),
+                mock(GitHubAccountClient.class), Clock.systemUTC());
         assertThatThrownBy(() -> writer.merge(target, 7, MergeStrategy.DEFAULT, "head", authorization(current)))
                 .isInstanceOf(IllegalStateException.class).isNotInstanceOf(WriteAuthorization.Refused.class);
     }

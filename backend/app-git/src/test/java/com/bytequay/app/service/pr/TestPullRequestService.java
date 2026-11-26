@@ -234,7 +234,7 @@ class TestPullRequestService
     {
         contents = new GitHubPullRequestContentReader(gitHub, actions, accounts, notifications, Runnable::run);
         discovery = new GitHubPullRequestDiscovery(gitHub, notifications, summaries);
-        integrations = integrations(pullRequests(GITHUB, contents, new GitHubPullRequestWriter(gitHub, writes, actions), discovery));
+        integrations = integrations(pullRequests(GITHUB, contents, new GitHubPullRequestWriter(gitHub, writes, actions, accounts, Clock.systemUTC()), discovery));
         snapshots = new PullRequestSnapshotService(integrations, requests, detailStore, diffStore);
         service = newService(Clock.systemUTC());
         HostingInstance instance = new HostingInstance(1, GITHUB, URI.create("https://github.com"), URI.create("https://api.github.com"));
@@ -334,7 +334,7 @@ class TestPullRequestService
                 connection(new HostingAccount(13, 2, "400", "gone"), gitlab, false)));
         PullRequestDiscovery gitlabDiscovery = mock(PullRequestDiscovery.class);
         when(gitlabDiscovery.mentions("alice")).thenReturn(ImmutableSet.of(PullRequestRef.of("group", "project", 4)));
-        integrations = integrations(pullRequests(GITHUB, contents, new GitHubPullRequestWriter(gitHub, writes, actions), discovery),
+        integrations = integrations(pullRequests(GITHUB, contents, new GitHubPullRequestWriter(gitHub, writes, actions, accounts, Clock.systemUTC()), discovery),
                 pullRequests(GITLAB, mock(PullRequestContentReader.class), mock(PullRequestWriter.class), gitlabDiscovery));
         service = newService(Clock.systemUTC());
         PullRequest mentioned = rowWithId(4);
@@ -1634,7 +1634,7 @@ class TestPullRequestService
         when(connections.findRepository(gitlabSession, "group/project")).thenReturn(Optional.of(project));
         when(store.findByHostingRepository(21, 4)).thenReturn(Optional.of(storedPullRequest(merge)));
         when(store.findDashboardVisibleIds(11L)).thenReturn(ImmutableSet.of(99L));
-        integrations = integrations(pullRequests(GITHUB, contents, new GitHubPullRequestWriter(gitHub, writes, actions), discovery),
+        integrations = integrations(pullRequests(GITHUB, contents, new GitHubPullRequestWriter(gitHub, writes, actions, accounts, Clock.systemUTC()), discovery),
                 pullRequests(GITLAB, mock(PullRequestContentReader.class), mock(PullRequestWriter.class), gitlabDiscovery));
         service = newService(Clock.systemUTC());
         RuntimeException failure = new IllegalStateException("search failed");
@@ -2258,7 +2258,7 @@ class TestPullRequestService
     {
         PullRequestDiscovery gitlabDiscovery = mock(PullRequestDiscovery.class);
         when(gitlabDiscovery.summaryBatchSize()).thenReturn(5);
-        integrations = integrations(pullRequests(GITHUB, contents, new GitHubPullRequestWriter(gitHub, writes, actions), discovery),
+        integrations = integrations(pullRequests(GITHUB, contents, new GitHubPullRequestWriter(gitHub, writes, actions, accounts, Clock.systemUTC()), discovery),
                 pullRequests(GITLAB, mock(PullRequestContentReader.class), mock(PullRequestWriter.class), gitlabDiscovery));
         service = newService(Clock.fixed(REVIEWED_AT, ZoneOffset.UTC));
         HostingInstance instance = new HostingInstance(1, GITLAB,
