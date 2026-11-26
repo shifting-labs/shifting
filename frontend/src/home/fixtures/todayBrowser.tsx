@@ -97,7 +97,7 @@ function mount(scope: TodayScope, agenda: AgendaDto = AGENDA, start: (ref: strin
   const render = (value: AgendaDto) => {
     const today: TodayAgenda = {
       agenda: scope === 'workspace' ? { ...value, items: value.items.filter(item => item.workspaceId === 'ws1') } : value, error: null,
-      mark: (ref, mark) => { marks.push([ref, mark]); }, gotIt: () => {}, start: ref => { starts.push(ref); return start(ref); }, reload: () => {},
+      mark: (ref, mark) => { marks.push([ref, mark]); }, gotIt: () => {}, start: ref => { starts.push(ref); return start(ref); }, hold: async () => {}, reload: () => {},
     };
     flushSync(() => root.render(<>
       <TodayList today={today} scope={scope} />

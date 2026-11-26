@@ -134,6 +134,7 @@ export function CardRow({ strip, state, tip, verdict, source, rule, subject, sid
   const refs = scope?.refs;
   const ask = scope?.ask;
   const holding = scope?.holding;
+  const footer = actions ?? (scope?.holdButton === undefined ? undefined : <ActionRow />);
   return (
     <div className={`assistant-card${urgent ? ' is-urgent' : ''}${focused ? ' is-opened' : ''}${ask?.active === true ? ' is-asking' : ''}`}
       data-card={id} data-strip={strip} tabIndex={id === undefined ? undefined : -1}>
@@ -149,7 +150,7 @@ export function CardRow({ strip, state, tip, verdict, source, rule, subject, sid
         {children}
         {ask?.thread}
       </div>
-      {ask?.active === true ? ask.composer : holding !== undefined ? <HoldStatus {...holding} /> : actions}
+      {ask?.active === true ? ask.composer : holding !== undefined ? <HoldStatus {...holding} /> : footer}
     </div>
   );
 }
@@ -329,12 +330,14 @@ export function ActionBar({ primary: given, secondary = [], onAsk, asking = fals
  * window it starts with the card's Ask pill.
  */
 export function ActionRow({ start, end, error = null }: { start?: ReactNode; end?: ReactNode; error?: string | null }) {
-  const pill = useHoldScope()?.ask?.pill;
+  const scope = useHoldScope();
+  const pill = scope?.ask?.pill;
   return <div className="assistant-actions">
     {pill}
     {start}
     {/* The Ask pill grows into the free space itself. */}
     {pill === undefined && <span className="assistant-spacer" />}
+    {scope?.holdButton}
     {end}
     {error !== null && <div className="assistant-card__fail" role="alert">{error}</div>}
   </div>;

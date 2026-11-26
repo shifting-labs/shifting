@@ -17,7 +17,7 @@ import UpFront from '../../home/UpFront';
 import { AssistantWeek } from '../AssistantWeek';
 import { AskContext, type Ask } from '../../home/askInCard';
 import { HOLD_MS, LINGER_MS } from '../../home/hold';
-import type { TodayAgenda } from '../../home/useTodayAgenda';
+import { useTodayAgenda, type TodayAgenda } from '../../home/useTodayAgenda';
 import '../../index.css';
 import { changeInput, controlTimers, element, runScenarios, until } from '../../fixtures/harness';
 import type { WorkItemDto } from '../../workitems/contracts';
@@ -840,7 +840,7 @@ async function drawsResultsWithTheirEvidence(): Promise<void> {
   });
   const home = createFixtureRoot('main');
   home.host.className = 'home-main';
-  const today: TodayAgenda = { agenda: { ...AGENDA, items: [], waiting: [] }, error: null, mark: () => {}, gotIt: () => {}, start: async () => {}, reload: () => {} };
+  const today: TodayAgenda = { agenda: { ...AGENDA, items: [], waiting: [] }, error: null, mark: () => {}, gotIt: () => {}, start: async () => {}, hold: async () => {}, reload: () => {} };
   const renderHome = () => flushSync(() => home.root.render(<div className="mw-home">
     <UpFront notices={[notice]} today={today} recap={null} rate={() => {}} work={[]} onOpenPanel={() => {}} />
   </div>));
@@ -1970,9 +1970,10 @@ const QUEUE_CHANGES: WaitingDto = { group: 'work', checks: 'passing', fixable: t
  * @param question whether the agent's question waits at all
  * @param loading whether Today's read has not answered yet, as on the app's first open; `queue` answers it
  * @param done what the Assistant did on its own in the last day, for Finished
+ * @param notices additional agent cards in the queue
  */
-function upFrontFixture({ asking = false, waiting = [], id = 'question:turn-up', reads = {}, question = true, loading = false, done = [] }: { asking?: boolean;
-  waiting?: WaitingDto[]; id?: string; reads?: Record<string, EventReadDto>; question?: boolean; loading?: boolean; done?: AssistantFinishedDto[] } = {}): {
+function upFrontFixture({ asking = false, waiting = [], id = 'question:turn-up', reads = {}, question = true, loading = false, done = [], notices = [] }: { asking?: boolean;
+  waiting?: WaitingDto[]; id?: string; reads?: Record<string, EventReadDto>; question?: boolean; loading?: boolean; done?: AssistantFinishedDto[]; notices?: AppNotice[] } = {}): {
   host: HTMLElement; asked: AppNotice; words: unknown[][]; marks: unknown[][]; held: unknown[][]; wrongs: unknown[];
   redraw: () => void; queue: (next: WaitingDto[]) => void; dispose: () => void } {
   const asked = { ...notice(id, 'QUESTION', 'task-up', 'Rename the retry setting'), pullRequest: 'owner/repository#58',
@@ -1984,10 +1985,17 @@ function upFrontFixture({ asking = false, waiting = [], id = 'question:turn-up',
   const base = window.bridge;
   window.bridge = { ...base, readNoticeDigests: digests({ [asked.id]: digestOf(asked.id, { options: ['Keep it for one more release', 'Remove it'] }) }),
     sendWordsToTask: async (...args: unknown[]) => { words.push(args); return { queued: false }; }, listRunningTasks: async () => [],
-    homeDecisions: async () => [], recordHomeDecision: async () => {}, holdAgendaItem: async (...args: unknown[]) => { held.push(args); return AGENDA; },
+    homeDecisions: async () => [], recordHomeDecision: async () => {},
     fixAgendaItem: async () => AGENDA, gotItPick: async () => AGENDA, commentPr: async () => ({}), assistantFinished: async () => done,
     markAssistantDecisionWrong: async (target: unknown) => { wrongs.push(target); } } as unknown as Bridge;
   let today: TodayAgenda = { agenda: loading ? null : { ...AGENDA, waiting, reads }, error: null, mark: (...args) => { marks.push(args); }, gotIt: () => {}, start: async () => {},
+    hold: async (...args) => {
+      held.push(args);
+      if (args[0].startsWith('notice:') && today.agenda !== null) {
+        today = { ...today, agenda: { ...today.agenda, heldNotices: [...(today.agenda.heldNotices ?? []), args[0].slice('notice:'.length)] } };
+        draw();
+      }
+    },
     reload: () => {} };
   const fixture = createFixtureRoot('main');
   fixture.host.className = 'home-main';
@@ -1995,7 +2003,7 @@ function upFrontFixture({ asking = false, waiting = [], id = 'question:turn-up',
   const ask: Ask = { id: asking ? asked.id : null, move: () => {}, enter: () => {}, leave: () => {}, viewer: null };
   // Each draw passes a new list, as Home's own redraws do.
   const draw = () => flushSync(() => fixture.root.render(<AskContext.Provider value={ask}><div className="mw-home">
-    <UpFront notices={question ? [asked] : []} today={today} recap={null} rate={() => {}} work={[]} onOpenPanel={() => {}} />
+    <UpFront notices={question ? [asked, ...notices] : [...notices]} today={today} recap={null} rate={() => {}} work={[]} onOpenPanel={() => {}} />
   </div></AskContext.Provider>));
   draw();
   return { host: fixture.host, asked, words, marks, held, wrongs, redraw: draw, dispose: () => { fixture.dispose(); window.bridge = base; },
@@ -2050,6 +2058,102 @@ async function putsPeopleFirstInDecide(): Promise<void> {
       'Today no longer lists the review request Decide holds');
   }
   finally { fresh.dispose(); }
+}
+
+async function holdsAgentCardsInDecide(): Promise<void> {
+  const clock = Date.now;
+  let now = clock();
+  Date.now = () => now;
+  const timers = controlTimers(HOLD_MS);
+  const failed = { ...notice('failed:review-hold', 'FAILURE', 'task-review-hold', 'Review the metadata cache'), reviewId: 'review-hold',
+    pullRequest: 'Owner/Repository#31377', pullRequestTitle: 'Add metadata cache', message: 'The reviewer reached its usage limit.' };
+  const question = { ...notice('question:local-hold', 'QUESTION', 'task-local-hold', 'Choose a cache setting'), message: 'Which cache size should we use?' };
+  const start = async (card: HTMLElement, choice: string, labels: string[]) => {
+    const hold = buttonIn(card, 'Hold');
+    assert(hold !== undefined, 'The agent card offers Hold');
+    hold.click();
+    await settle();
+    const menu = element('.atn-menu');
+    const options = [...menu.querySelectorAll<HTMLButtonElement>('.atn-menu__item')];
+    const offered = options.map(option => option.querySelector('.atn-menu__text')?.textContent);
+    assert(menu.querySelector('.atn-menu__label')?.textContent === 'HOLD UNTIL' && JSON.stringify(offered) === JSON.stringify(labels),
+      `Hold offers the applicable options: ${JSON.stringify(offered)}`);
+    options[labels.indexOf(choice)].click();
+    await settle();
+  };
+  const finish = () => {
+    now += HOLD_MS;
+    assert(timers.tick() > 0, 'The hold runs after its Undo window');
+  };
+  try {
+    const review = upFrontFixture({ question: false, notices: [failed], waiting: [QUEUE_REVIEW, QUEUE_MERGE] });
+    try {
+      const failure = () => review.host.querySelector<HTMLElement>('.assistant-card[data-strip="failed"]');
+      await until(() => failure() !== null, 'The review failure takes the place of its pull request');
+      const card = element<HTMLElement>('.assistant-card[data-strip="failed"]', review.host);
+      const choices = ['Tomorrow', 'Next push'];
+      await start(card, 'Next push', choices);
+      assert(card.querySelector('.hold-status__label')?.textContent === 'Holding until the next push', 'The card says when it will come back');
+      buttonIn(card, 'Undo 5s')?.click();
+      await settle();
+      timers.tick();
+      assert(review.held.length === 0 && buttonIn(card, 'Hold') !== undefined, 'Undo restores the failed review without mutating its hold');
+
+      await start(card, 'Next push', choices);
+      finish();
+      await until(() => failure() === null && review.host.querySelector<HTMLElement>('.upfront-pick')?.getAttribute('aria-label') === QUEUE_MERGE.item.title,
+        'The held review makes way for the next decision');
+      assert(JSON.stringify(review.held) === JSON.stringify([[`notice:${failed.id}`, 'push', null, 'pr:ws1:Owner/Repository#31377']])
+        && review.host.querySelector('.upfront-next') === null, 'Next push holds the exact review with its scoped PR, without a duplicate queue item');
+
+      review.queue([QUEUE_REVIEW, QUEUE_MERGE]);
+      await until(() => review.host.querySelector('.upfront-next')?.textContent?.includes(failed.pullRequestTitle) === true, 'The review returns to the queue after a push');
+    }
+    finally { review.dispose(); }
+
+    const local = upFrontFixture({ question: false, notices: [question], waiting: [QUEUE_MERGE] });
+    try {
+      const card = element<HTMLElement>(`.assistant-card[data-card="${question.id}"]`, local.host, 'Decide shows the question without a pull request');
+      await start(card, 'Tomorrow', ['Tomorrow']);
+      finish();
+      await until(() => !card.isConnected, 'The question leaves the queue when held');
+      const [call] = local.held;
+      assert(call?.[0] === `notice:${question.id}` && call[1] === 'tomorrow' && call[3] === undefined, 'Tomorrow holds the question without a pull request');
+    }
+    finally { local.dispose(); }
+
+    const base = window.bridge;
+    const visibility = Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState');
+    const updates = new Set<() => void>();
+    const wake = createFixtureRoot();
+    let agenda: AgendaDto = { ...AGENDA, heldNotices: [question.id, failed.id], nextHoldAt: new Date(now + HOLD_MS).toISOString(), waitingOnHoldEvent: true };
+    const AgendaHolds = () => {
+      const today = useTodayAgenda();
+      return <output>{today.agenda?.heldNotices?.join(',')}</output>;
+    };
+    window.bridge = { ...base, getAgendaToday: async () => agenda,
+      onPullRequestsSynced: listener => { updates.add(listener); return () => { updates.delete(listener); }; } };
+    Object.defineProperty(Document.prototype, 'visibilityState', { configurable: true, get: () => 'visible' });
+    forgetCached('seed:agenda:');
+    try {
+      flushSync(() => wake.root.render(<AgendaHolds />));
+      await until(() => wake.host.textContent === `${question.id},${failed.id}` && updates.size === 1, 'The agenda reads both holds and listens for pushes');
+      agenda = { ...agenda, heldNotices: [failed.id], nextHoldAt: null };
+      now += HOLD_MS;
+      assert(timers.tick() > 0, 'The agenda schedules a refresh for the hold deadline');
+      await until(() => wake.host.textContent === failed.id, 'The agenda refreshes when the timed hold expires');
+      agenda = { ...agenda, heldNotices: [], waitingOnHoldEvent: false };
+      updates.forEach(sync => sync());
+      await until(() => wake.host.textContent === '' && updates.size === 0, 'The agenda refreshes when pull requests sync and stops listening once the hold ends');
+    }
+    finally {
+      wake.dispose();
+      window.bridge = base;
+      forgetCached('seed:agenda:');
+      if (visibility !== undefined) Object.defineProperty(Document.prototype, 'visibilityState', visibility);
+    }
+  }
+  finally { timers.restore(); Date.now = clock; }
 }
 
 /** On the app's first open the queue's people and pull requests arrive with Today's read, after the notices: Decide opens on them, with no countdown. */
@@ -2884,7 +2988,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['recaps the day and looks back on the week', recapsTheDayAndTheWeek], ['shows growth and lands new medals', showsGrowthAndLandsNewMedals],
     ['docks on Home', docksOnHome], ['opens the conversation over Home', opensTheConversationOverHome], ['sends async from Home', sendsAsyncFromHome],
     ['holds an Up front action in its card', holdsAnUpFrontActionInItsCard], ['keeps Up front’s chosen style', keepsUpFrontsChosenStyle], ['centers the send arrow in a card’s composer', centersTheSendArrowInACardsComposer],
-    ['counts down sent rows independently', countsDownSentRowsIndependently], ['puts people first in Decide', putsPeopleFirstInDecide],
+    ['counts down sent rows independently', countsDownSentRowsIndependently], ['puts people first in Decide', putsPeopleFirstInDecide], ['holds agent cards in Decide', holdsAgentCardsInDecide],
     ['prepares the step of each queue item', preparesTheStepOfEachQueueItem], ['opens on Decide when the queue loads late', opensOnDecideWhenTheQueueLoadsLate],
     ['names the rule behind each card', namesTheRuleBehindEachCard], ['lists what the Assistant did in Finished', listsWhatTheAssistantDidInFinished],
     ['shows the Assistant’s week', showsTheAssistantsWeek]]);

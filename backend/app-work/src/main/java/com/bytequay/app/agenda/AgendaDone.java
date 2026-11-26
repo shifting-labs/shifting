@@ -26,8 +26,11 @@ import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.domain.RecentReason;
 import com.bytequay.core.domain.WorkItem;
+import com.bytequay.core.domain.Workspace;
+import com.bytequay.core.hosting.HostingRepository;
 import com.bytequay.core.store.EpicStore;
 import com.bytequay.core.store.EventReadStore;
+import com.bytequay.core.store.HostingIdentityStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.RecentStore;
 import com.bytequay.core.store.RepositoryIssueStore;
@@ -42,6 +45,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -62,6 +66,7 @@ class AgendaDone
     private final RecentStore recent;
     private final ObjectProvider<JiraService> jira;
     private final WorkspaceStore workspaces;
+    private final HostingIdentityStore identities;
     private final RepositoryIssueStore issues;
     private final IssueDevelopmentService issueDevelopment;
     private final AgentTaskStore tasks;
@@ -70,8 +75,8 @@ class AgendaDone
     private final Clock clock;
 
     AgendaDone(PullRequestStore pullRequests, WorkItemStore workItems, EpicStore epics, RecentStore recent, ObjectProvider<JiraService> jira,
-            WorkspaceStore workspaces, RepositoryIssueStore issues, IssueDevelopmentService issueDevelopment, AgentTaskStore tasks, PickSettingsService picks,
-            EventReadStore reads, Clock clock)
+            WorkspaceStore workspaces, HostingIdentityStore identities, RepositoryIssueStore issues, IssueDevelopmentService issueDevelopment, AgentTaskStore tasks,
+            PickSettingsService picks, EventReadStore reads, Clock clock)
     {
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
         this.workItems = requireNonNull(workItems, "workItems is null");
@@ -79,6 +84,7 @@ class AgendaDone
         this.recent = requireNonNull(recent, "recent is null");
         this.jira = requireNonNull(jira, "jira is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
+        this.identities = requireNonNull(identities, "identities is null");
         this.issues = requireNonNull(issues, "issues is null");
         this.issueDevelopment = requireNonNull(issueDevelopment, "issueDevelopment is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
@@ -171,7 +177,7 @@ class AgendaDone
     {
         String id = AgendaRefs.id(item.ref());
         return switch (AgendaRefs.kind(item.ref())) {
-            case PR -> AgendaRefs.numbered(item.ref()).flatMap(ref -> pullRequest(ref.repo(), ref.number())).flatMap(pr -> pullRequest(item, pr, after));
+            case PR -> AgendaRefs.numbered(item.ref()).flatMap(this::pullRequest).flatMap(pr -> pullRequest(item, pr, after));
             case ISSUE -> AgendaRefs.numbered(item.ref()).flatMap(this::issue);
             case WORK -> workItems.find(id).flatMap(AgendaDone::work);
             case EPIC -> epics.find(id).flatMap(AgendaDone::epic);
@@ -257,9 +263,24 @@ class AgendaDone
         }
     }
 
-    private Optional<PullRequest> pullRequest(String repo, int number)
+    Optional<PullRequest> pullRequest(AgendaRefs.Numbered ref)
     {
-        return pullRequests.findIdByRepoAndNumber(repo, number).flatMap(pullRequests::findById);
+        if (ref.workspaceId().isPresent()) {
+            return ref.workspaceId().flatMap(workspaces::findById)
+                    .flatMap(workspace -> repositoryId(workspace, ref.repo()))
+                    .flatMap(repository -> pullRequests.findByHostingRepository(repository, ref.number()));
+        }
+        return pullRequests.findIdByRepoAndNumber(ref.repo(), ref.number()).flatMap(pullRequests::findById);
+    }
+
+    private Optional<Long> repositoryId(Workspace workspace, String repo)
+    {
+        String monitored = workspace.monitoredRepository().fullName();
+        if (workspace.provider().pathsIgnoreCase() ? monitored.equalsIgnoreCase(repo) : monitored.equals(repo)) {
+            return workspaces.findHostingRepositoryId(workspace.id());
+        }
+        List<HostingRepository> matches = identities.findRepositories(workspace.server(), repo);
+        return matches.size() == 1 ? Optional.of(matches.getFirst().id()) : Optional.empty();
     }
 
     private static Optional<Instant> after(Instant value, Instant after)

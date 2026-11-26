@@ -1781,6 +1781,10 @@ export type AgendaDto = {
   reads: Record<string, EventReadDto>;
   /** What waits on the user besides the agents, outside the picks: people's asks, then the user's own pull requests; the global view's only. */
   waiting?: WaitingDto[];
+  /** Agent notice IDs held out of Home's Decide queue. */
+  heldNotices?: string[];
+  nextHoldAt?: string | null;
+  waitingOnHoldEvent?: boolean;
 };
 
 /** An item of the queue: a person's ask, or the user's own pull request whose next step is theirs. */
@@ -2615,7 +2619,7 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   /** Closes a pick as seen, with no reward and no penalty, until something newer happens on it. */
   gotItPick: (ref: string) => Promise<AgendaDto>;
   /** Holds an item of the queue until tomorrow, a time (an ISO instant), the next push to its pull request, or its checks passing. */
-  holdAgendaItem: (ref: string, until: HoldUntil, time?: string) => Promise<AgendaDto>;
+  holdAgendaItem: (ref: string, until: HoldUntil, time?: string, pullRef?: string) => Promise<AgendaDto>;
   /** Sends the fix of the user's own pull request in the queue to its development task: the changes asked for, failing checks or a conflict. */
   fixAgendaItem: (ref: string) => Promise<AgendaDto>;
   /** Starts the task a row suggests, as its item's own Start button does. */

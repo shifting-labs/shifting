@@ -31,6 +31,7 @@ import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.hosting.HostingServer;
 import com.bytequay.core.store.EpicStore;
 import com.bytequay.core.store.EventReadStore;
+import com.bytequay.core.store.HostingIdentityStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.RecentStore;
 import com.bytequay.core.store.RepositoryIssueStore;
@@ -72,8 +73,8 @@ class TestAgendaDone
     private final AgentTaskStore tasks = mock(AgentTaskStore.class);
     private final PickSettingsService picks = mock(PickSettingsService.class);
     private final EventReadStore reads = mock(EventReadStore.class);
-    private final AgendaDone done = new AgendaDone(pullRequests, workItems, mock(EpicStore.class), mock(RecentStore.class), jira, workspaces, issues, issueDevelopment,
-            tasks, picks, reads, Clock.fixed(MADE.plusSeconds(3600), ZoneOffset.UTC));
+    private final AgendaDone done = new AgendaDone(pullRequests, workItems, mock(EpicStore.class), mock(RecentStore.class), jira, workspaces, mock(HostingIdentityStore.class),
+            issues, issueDevelopment, tasks, picks, reads, Clock.fixed(MADE.plusSeconds(3600), ZoneOffset.UTC));
 
     {
         when(picks.get()).thenReturn(PickSettings.DEFAULT);

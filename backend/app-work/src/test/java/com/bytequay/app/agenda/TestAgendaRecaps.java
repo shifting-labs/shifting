@@ -167,7 +167,7 @@ class TestAgendaRecaps
     private void today(String day, Map<String, Lessons.Kept> lessons, AgendaView.Item... items)
     {
         when(agenda.today(Optional.empty())).thenReturn(new AgendaView(day, instant(day + "T08:00"), ImmutableList.copyOf(items), Optional.empty(), Optional.empty(),
-                Optional.empty(), lessons, ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of()));
+                Optional.empty(), lessons, ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), ImmutableList.of(), Optional.empty(), false));
     }
 
     private static AgendaView.Item pick(int number, String status, Optional<Finishes.Finish> finish)

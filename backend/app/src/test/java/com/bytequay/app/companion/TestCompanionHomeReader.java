@@ -491,7 +491,7 @@ class TestCompanionHomeReader
         AgendaView.Item chosen = item("issue:owner/repo#71", "focus", "start", AgendaTarget.issue("owner/repo", 71, "workspace"), "open", Optional.empty());
         when(agenda.today(Optional.empty())).thenReturn(new AgendaView("2026-11-10", NOW.minusSeconds(60), ImmutableList.of(chosen), Optional.empty(), Optional.empty(),
                 Optional.empty(), ImmutableMap.of(), ImmutableMap.of(), ImmutableMap.of(),
-                ImmutableList.of(new AgendaView.Waiting("people", queued, Optional.empty(), false, false))));
+                ImmutableList.of(new AgendaView.Waiting("people", queued, Optional.empty(), false, false)), ImmutableList.of(), Optional.empty(), false));
 
         assertThat(reader.home().picks()).extracting(Pick::id, Pick::less).containsExactly(tuple("pick:" + queued.ref(), false), tuple("pick:" + chosen.ref(), true));
         assertThat(reader.offered("pick:" + queued.ref()).orElseThrow()).extracting(Option::id).containsExactly("start", "tomorrow", "ask");
@@ -574,7 +574,7 @@ class TestCompanionHomeReader
                 "riley approved but asked you to resolve the merge conflict.", actions, 1);
         when(agenda.today(Optional.empty())).thenReturn(new AgendaView("2026-11-10", NOW.minusSeconds(60), ImmutableList.of(), Optional.empty(), Optional.empty(),
                 Optional.empty(), ImmutableMap.of(), ImmutableMap.of(), ImmutableMap.of(yours.ref(), read),
-                ImmutableList.of(new AgendaView.Waiting("work", yours, Optional.of("passing"), true, false))));
+                ImmutableList.of(new AgendaView.Waiting("work", yours, Optional.of("passing"), true, false)), ImmutableList.of(), Optional.empty(), false));
 
         Card card = reader.home().cards().getFirst();
         assertThat(card.options()).extracting(Option::id).containsExactly("startTask", "tomorrow");
@@ -853,7 +853,7 @@ class TestCompanionHomeReader
     private static AgendaView day(List<AgendaView.Item> items, Map<String, EventRead> reads)
     {
         return new AgendaView("2026-11-10", NOW.minusSeconds(60), items, Optional.empty(), Optional.empty(), Optional.empty(), ImmutableMap.of(), ImmutableMap.of(), reads,
-                ImmutableList.of());
+                ImmutableList.of(), ImmutableList.of(), Optional.empty(), false);
     }
 
     private static AgendaView.Item item(String ref, String reason, String action, AgendaTarget target, String status, Optional<String> upNextOf)

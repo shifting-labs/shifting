@@ -301,8 +301,10 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
   const finished = [...useFinished(holds), ...submittedReviewRows(cards, Date.now())].sort((left, right) => right.at - left.at);
   const assistantDone = useAssistantFinished();
   const waiting = today.agenda?.waiting ?? NO_WAITING;
-  // A held card stays at the head of the queue until its action runs; it no longer counts as waiting, and neither does an FYI line.
-  const natural = upFrontQueue(cards, waiting, target => pullTask(tasks, target) !== undefined).filter(card => !ran(card.key));
+  const heldNotices = new Set(today.agenda?.heldNotices);
+  // Build the queue before hiding held notices, so an agenda card for the same PR does not take the notice's place.
+  const natural = upFrontQueue(cards, waiting, target => pullTask(tasks, target) !== undefined)
+    .filter(card => !ran(card.key) && (isAgendaCard(card) || !heldNotices.has(card.key)));
   const count = natural.filter(card => !isFyi(card) && heldOf(card.key) === null).length;
   const fyi = natural.filter(isFyi).length;
   const tab = shownTab(state, count);
@@ -491,7 +493,7 @@ function Decide({ queue, rows, now, settling, heldOf, onHold, onHoldItem, onUndo
         holding={holdingOf(held, now, `${held?.pending ?? ''} · ${first.entry.item.title}`, () => onUndo(first.key))} />
     )}
     {first !== undefined && !isAgendaCard(first) && 'notice' in first && (
-      <DecisionCard key={first.key} card={first} onHold={onHold} holding={holdingOf(held, now, held?.pending ?? '', () => onUndo(first.key))} />
+      <DecisionCard key={first.key} card={first} today={today} onHold={onHold} holding={holdingOf(held, now, held?.pending ?? '', () => onUndo(first.key))} />
     )}
     {second !== undefined && (isAgendaCard(second) || 'notice' in second) && (
       <div className="upfront-next" title={`Comes up after this one: ${cardVerdict(second)}`}>
@@ -517,8 +519,9 @@ function PeekPill({ card }: { card: NoticeItem | AgendaCard }) {
 }
 
 /** The open decision: the Assistant's own card for it, inside the window's hold, with what it links to under its verdict. */
-function DecisionCard({ card, onHold, holding }: {
+function DecisionCard({ card, today, onHold, holding }: {
   card: NoticeItem;
+  today: TodayAgenda;
   onHold: (card: NoticeItem, refs: RefItem[]) => HoldScope['hold'];
   holding?: Holding;
 }) {
@@ -531,10 +534,15 @@ function DecisionCard({ card, onHold, holding }: {
   const asks = !(notice.reviewId !== null && card.lane === 'decide');
   const placeholder = notice.kind === 'QUESTION' || notice.kind === 'APPROVAL' ? 'Ask about this decision…' : 'Ask about this…';
   const pull = refs.find(ref => ref.kind === 'pr');
-  const onScreen = pull?.target.repo != null && pull.target.number !== null ? `pr:${pull.target.repo.toLowerCase()}#${pull.target.number}` : `task:${notice.taskId}`;
+  const pullKey = pull?.target.repo != null && pull.target.number !== null ? `${pull.target.repo}#${pull.target.number}` : undefined;
+  const onScreen = pullKey === undefined ? `task:${notice.taskId}` : `pr:${pullKey.toLowerCase()}`;
+  const pullRef = pullKey === undefined ? undefined : `pr:${notice.workspaceId ? `${notice.workspaceId}:` : ''}${pullKey}`;
   const about = [pull?.key ?? notice.repository.slice(notice.repository.lastIndexOf('/') + 1), notice.pullRequestTitle ?? notice.title].join(' · ');
+  const hold = onHold(card, refs);
   const scope: HoldScope = {
-    hold: onHold(card, refs), refs: <RefChips refs={refs} onOpen={openRef} />, fyi: card.lane === 'fyi', holding,
+    hold, refs: <RefChips refs={refs} onOpen={openRef} />, fyi: card.lane === 'fyi', holding,
+    holdButton: <QueueHold itemRef={`notice:${notice.id}`} pullRef={pullRef} canPush={pullRef !== undefined} checks={null} today={today} hold={hold}
+      buttonClass="assistant-button" />,
     ask: asks ? {
       active,
       pill: <AskPill id={card.key} placeholder={placeholder} />,
@@ -832,12 +840,11 @@ type HoldChoice = { id: HoldUntil; label: string; icon: string; hint: string; un
 const minutesOf = (clock: string): number => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
 
 /**
- * When an item can come back: the next morning always; a person's change once its author pushes; checks that are red or running once they
- * pass; and, during an event in the user's calendar, once that event ends.
+ * When an item can come back: tomorrow, after a push to its pull request, when failing or running checks pass, or after a calendar event.
  */
-export function holdChoices(card: AgendaCard, checks: string | null, calendar: AgendaCalendarDto | null, now: number): HoldChoice[] {
+export function holdChoices(canPush: boolean, checks: string | null, calendar: AgendaCalendarDto | null, now: number): HoldChoice[] {
   const choices: HoldChoice[] = [{ id: 'tomorrow', label: 'Tomorrow', icon: '☀', hint: 'next morning', until: 'tomorrow' }];
-  if (card.group === 'people') choices.push({ id: 'push', label: 'Next push', icon: '↥', hint: 'when the author pushes', until: 'the next push' });
+  if (canPush) choices.push({ id: 'push', label: 'Next push', icon: '↥', hint: 'when new commits are pushed', until: 'the next push' });
   if (checks !== null && checks !== 'passing') choices.push({ id: 'checks', label: 'Checks pass', icon: '✓', hint: checks === 'failing' ? 'failing now' : 'running now', until: 'checks pass' });
   const at = new Date(now);
   const minutes = at.getHours() * 60 + at.getMinutes();
@@ -847,6 +854,31 @@ export function holdChoices(card: AgendaCard, checks: string | null, calendar: A
     choices.push({ id: 'time', label: `After ${busy.to}`, icon: '◷', hint: 'this event ends', until: busy.to, time: at.toISOString() });
   }
   return choices;
+}
+
+function QueueHold({ itemRef, pullRef, canPush, checks, today, hold, buttonClass = 'upfront-button' }: {
+  itemRef: string;
+  pullRef?: string;
+  canPush: boolean;
+  checks: string | null;
+  today: TodayAgenda;
+  hold: HoldScope['hold'];
+  buttonClass?: string;
+}) {
+  const [menu, setMenu] = useState<DOMRect | null>(null);
+  const holdFor = (choice: HoldChoice) => {
+    setMenu(null);
+    hold({ pending: `Holding until ${choice.until}`, done: `Held until ${choice.until}`, icon: AlarmClock, tone: 'muted', returns: true },
+      () => today.hold(itemRef, choice.id, choice.time, choice.id === 'push' ? pullRef : undefined));
+  };
+  return <>
+    <button type="button" className={buttonClass} aria-haspopup="menu" aria-expanded={menu !== null} title="Hold it until later"
+      onClick={event => setMenu(event.currentTarget.getBoundingClientRect())}>
+      <AlarmClock size={14} aria-hidden="true" />Hold
+    </button>
+    {menu !== null && <ChoiceMenu anchor={menu} label="HOLD UNTIL" options={holdChoices(canPush, checks, today.agenda?.calendar ?? null, Date.now())}
+      hint={choice => choice.hint} onPick={holdFor} onClose={() => setMenu(null)} />}
+  </>;
 }
 
 /**
@@ -876,7 +908,6 @@ function QueueItemCard({ card, today, now, hold, holding }: {
   const refs = pickRefs(item, key);
   const subject = { verdict: item.title, itemKey: pickShort(item, key), by: [card.group === 'people' ? 'Waiting on you' : 'Your pull request', key].join(' · '), refs };
   const held = (words: HoldWords, run: () => Promise<void>) => hold(card.key, words, subject, run);
-  const [menu, setMenu] = useState<DOMRect | null>(null);
   const ask = useAsk();
   const active = ask.id === card.key;
   const thread = useCardThread(card.key, active);
@@ -884,13 +915,6 @@ function QueueItemCard({ card, today, now, hold, holding }: {
     if (step.opens) { step.run(); return; }
     held({ pending: step.reviews ? 'Starting review' : step.reruns ? 'Rerunning checks' : 'Starting', done: step.reviews ? 'Review started' : step.reruns ? 'Checks rerun' : 'Started',
       icon: step.icon, tone: 'link' }, step.perform);
-  };
-  const holdFor = (choice: HoldChoice) => {
-    setMenu(null);
-    held({ pending: `Holding until ${choice.until}`, done: `Held until ${choice.until}`, icon: AlarmClock, tone: 'muted' }, async () => {
-      await window.bridge.holdAgendaItem(item.ref, choice.id, choice.time);
-      today.reload();
-    });
   };
   const gotIt = () => held({ pending: 'Clearing', done: 'Got it', icon: Check, tone: 'muted' }, async () => {
     await window.bridge.gotItPick(item.ref);
@@ -948,10 +972,7 @@ function QueueItemCard({ card, today, now, hold, holding }: {
       {active ? <CardComposer id={card.key} answerer={ASSISTANT} about={pickShort(item, key)} placeholder="Ask about this…" quick={pickQuestions(thread)}
         error={thread.error} busy={thread.running} onSend={text => thread.send(text, [card.key], item.ref)} /> : holding !== undefined ? <HoldStatus {...holding} /> : <div className="upfront-pick__foot">
         <AskPill id={card.key} placeholder="Ask about this…" tip="Ask the Assistant about this. The composer moves here." />
-        <button type="button" className="upfront-button" aria-haspopup="menu" title="Hold it until later; it comes back with its wait"
-          onClick={event => setMenu(event.currentTarget.getBoundingClientRect())}>
-          <AlarmClock size={14} aria-hidden="true" />Hold
-        </button>
+        <QueueHold itemRef={item.ref} canPush={item.target.kind === 'PULL'} checks={checks} today={today} hold={held} />
         {item.reason === 'asked' && (
           <button type="button" className="upfront-button" title="Nothing for you to do; it comes back if someone writes again" onClick={gotIt}>
             <Check size={14} aria-hidden="true" />Got it
@@ -976,8 +997,6 @@ function QueueItemCard({ card, today, now, hold, holding }: {
           </button>
         )}
       </div>}
-      {menu !== null && <ChoiceMenu anchor={menu} label="HOLD UNTIL" options={holdChoices(card, checks, today.agenda?.calendar ?? null, now)} hint={choice => choice.hint}
-        onPick={holdFor} onClose={() => setMenu(null)} />}
     </div>
   );
 }

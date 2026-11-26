@@ -64,6 +64,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
+import static com.bytequay.core.hosting.HostingUrls.checkRepositoryPath;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
@@ -89,6 +90,7 @@ public class AgendaService
     private static final Duration BUSY_KEPT = Duration.ofMinutes(10);
     private static final String PEOPLE = "people";
     private static final String WORK = "work";
+    private static final String NOTICE_HOLD_PREFIX = "notice:";
 
     private final AgendaStore store;
     private final AgendaReader reader;
@@ -167,35 +169,49 @@ public class AgendaService
         List<AgendaView.Item> shown = Stream.concat(items.stream(), stepUp.stream()).toList();
         List<AgendaView.Item> open = shown.stream().filter(item -> item.status().equals("open")).toList();
         // The queue belongs to the global view: a workspace's own picks answer no one.
-        List<AgendaView.Waiting> waiting = workspaceId.isEmpty() ? waiting() : ImmutableList.of();
+        Queue queue = workspaceId.isEmpty() ? queue() : Queue.EMPTY;
         // Any open pick or queue item, an ask or the user's own pull request, shows what its unanswered activity says; the reader drops a read
         // once answered.
-        Set<String> asked = Stream.concat(open.stream(), waiting.stream().map(AgendaView.Waiting::item).filter(item -> item.status().equals("open")))
+        Set<String> asked = Stream.concat(open.stream(), queue.waiting().stream().map(AgendaView.Waiting::item).filter(item -> item.status().equals("open")))
                 .map(AgendaView.Item::ref).collect(toImmutableSet());
         Map<String, EventRead> unanswered = reads.find(asked)
                 .entrySet().stream().filter(entry -> entry.getValue().needsYou()).collect(toImmutableMap(Map.Entry::getKey, Map.Entry::getValue));
         return new AgendaView(day.day().toString(), day.generatedAt(), items, day.calendar(), stepUp, lessons.today(), lessons.kept(open),
-                stories.of(shown.stream().map(AgendaView::subject).toList()), unanswered, waiting);
+                stories.of(shown.stream().map(AgendaView::subject).toList()), unanswered, queue.waiting(), queue.heldNotices(), queue.nextHoldAt(), queue.waitingOnHoldEvent());
     }
 
     /**
      * Holds an item of the queue until the next morning, a time ahead, the next push to its pull request, or its checks passing. It returns
      * to its group with its first wait kept. Like Tomorrow on a pick, a hold is about timing, not preference, so nothing learns from it.
      */
-    public AgendaView hold(String ref, String until, Optional<Instant> time)
+    public AgendaView hold(String ref, String until, Optional<Instant> time, Optional<String> pullRef)
     {
         requireNonNull(ref, "ref is null");
         requireNonNull(until, "until is null");
         requireNonNull(time, "time is null");
-        checkArgument(AgendaRefs.kind(ref) == AgendaRefs.Kind.PR, "Only a pull request waits in the queue");
+        requireNonNull(pullRef, "pullRef is null");
+        boolean notice = ref.startsWith(NOTICE_HOLD_PREFIX);
+        checkArgument(AgendaRefs.kind(ref) == AgendaRefs.Kind.PR || notice && !AgendaRefs.id(ref).isBlank(), "A hold needs a pull request or a notice");
+        checkArgument(pullRef.isEmpty() || notice && until.equals("push"), "Only a notice held until its next push takes a pullRef");
         switch (until) {
-            case "tomorrow" -> picks.hold(ref, PickSettings.Hold.Kind.TIME, Optional.of(today().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant()));
+            case "tomorrow" -> picks.hold(ref, PickSettings.Hold.Kind.TIME, Optional.of(today().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant()), pullRef);
             case "time" -> {
                 checkArgument(time.filter(clock.instant()::isBefore).isPresent(), "A hold until a time needs a time ahead");
-                picks.hold(ref, PickSettings.Hold.Kind.TIME, time);
+                picks.hold(ref, PickSettings.Hold.Kind.TIME, time, pullRef);
             }
-            case "push" -> picks.hold(ref, PickSettings.Hold.Kind.PUSH, Optional.empty());
-            case "checks" -> picks.hold(ref, PickSettings.Hold.Kind.CHECKS, Optional.empty());
+            case "push" -> {
+                if (notice) {
+                    AgendaRefs.Numbered pull = pullRef.filter(value -> AgendaRefs.kind(value) == AgendaRefs.Kind.PR).flatMap(AgendaRefs::numbered)
+                            .filter(value -> value.number() > 0 && value.workspaceId().filter(String::isBlank).isEmpty())
+                            .orElseThrow(() -> new IllegalArgumentException("A notice held until a push needs a pull request"));
+                    checkRepositoryPath(pull.repo());
+                }
+                picks.hold(ref, PickSettings.Hold.Kind.PUSH, Optional.empty(), pullRef);
+            }
+            case "checks" -> {
+                checkArgument(!notice, "Only a pull request can be held until its checks pass");
+                picks.hold(ref, PickSettings.Hold.Kind.CHECKS, Optional.empty(), pullRef);
+            }
             default -> throw new IllegalArgumentException("until is tomorrow, time, push or checks");
         }
         return today(Optional.empty());
@@ -214,7 +230,7 @@ public class AgendaService
             // The week's step up is marked like a pick, though it is not on the list.
             Optional<AgendaItem> listed = Stream.concat(day.items().stream(), day.stepUp().stream()).filter(each -> each.ref().equals(ref)).findFirst();
             if (listed.isEmpty() && mark.filter(AgendaDay.Mark.TOMORROW::equals).isPresent() && queued().stream().anyMatch(each -> each.item().ref().equals(ref))) {
-                return hold(ref, "tomorrow", Optional.empty());
+                return hold(ref, "tomorrow", Optional.empty(), Optional.empty());
             }
             AgendaItem item = listed.orElseThrow(() -> new IllegalArgumentException("That item is not on today's list"));
             Map<String, AgendaDay.Mark> marks = new HashMap<>(day.marks());
@@ -450,9 +466,31 @@ public class AgendaService
      * What waits on the user besides the agents, read fresh on each look and never held to a slot: people's asks, then the user's own pull
      * requests whose next step is theirs, the longest waiting first in each. Closed, cleared and held items stay out; an FYI keeps its line.
      */
-    private List<AgendaView.Waiting> waiting()
+    private Queue queue()
     {
-        List<Queued> queued = queued();
+        PickSettings settings = picks.get();
+        Instant now = clock.instant();
+        List<Queued> entries = queueEntries(settings);
+        List<PickSettings.Hold> itemHolds = entries.stream().flatMap(entry -> activeHold(settings, entry, now).stream()).collect(toImmutableList());
+        Set<String> heldRefs = itemHolds.stream().map(PickSettings.Hold::ref).collect(toImmutableSet());
+        List<Queued> shown = entries.stream().filter(entry -> !heldRefs.contains(entry.item().ref())).collect(toImmutableList());
+        List<PickSettings.Hold> noticeHolds = settings.held().stream()
+                .filter(hold -> hold.ref().startsWith(NOTICE_HOLD_PREFIX))
+                .filter(hold -> held(hold, hold.pullRef().flatMap(AgendaRefs::numbered).flatMap(done::pullRequest), now))
+                .collect(toImmutableList());
+        List<String> heldNotices = noticeHolds.stream().map(hold -> AgendaRefs.id(hold.ref())).collect(toImmutableList());
+        Optional<Instant> nextHoldAt = settings.held().stream().flatMap(hold -> hold.until().stream()).filter(now::isBefore).min(Comparator.naturalOrder());
+        boolean waitingOnHoldEvent = Stream.concat(itemHolds.stream(), noticeHolds.stream()).anyMatch(hold -> hold.kind() != PickSettings.Hold.Kind.TIME);
+        return new Queue(waiting(shown), heldNotices, nextHoldAt, waitingOnHoldEvent);
+    }
+
+    private record Queue(List<AgendaView.Waiting> waiting, List<String> heldNotices, Optional<Instant> nextHoldAt, boolean waitingOnHoldEvent)
+    {
+        private static final Queue EMPTY = new Queue(ImmutableList.of(), ImmutableList.of(), Optional.empty(), false);
+    }
+
+    private List<AgendaView.Waiting> waiting(List<Queued> queued)
+    {
         Map<String, PickLive.Live> running = live.of(queued.stream().filter(entry -> entry.status().open()).map(Queued::item).toList());
         return queued.stream()
                 .map(entry -> new AgendaView.Waiting(entry.group(), item(entry.item(), entry.status(), running.getOrDefault(entry.item().ref(), PickLive.Live.NONE)),
@@ -470,9 +508,14 @@ public class AgendaService
 
     private List<Queued> queued()
     {
-        AgendaReader.Waiting found = reader.waiting();
         PickSettings settings = picks.get();
         Instant now = clock.instant();
+        return queueEntries(settings).stream().filter(entry -> activeHold(settings, entry, now).isEmpty()).collect(toImmutableList());
+    }
+
+    private List<Queued> queueEntries(PickSettings settings)
+    {
+        AgendaReader.Waiting found = reader.waiting();
         List<Queued> entries = new ArrayList<>();
         for (AgendaSnapshot.Ask ask : found.asks()) {
             if (Picks.PEOPLE.contains(ask.why())) {
@@ -486,21 +529,25 @@ public class AgendaService
         }
         Map<String, EventRead> read = reads.find(entries.stream().map(entry -> entry.item().ref()).collect(toImmutableSet()));
         return entries.stream()
-                .filter(entry -> !held(settings.held(entry.item().ref()), entry.pull(), now))
                 .map(entry -> entry.with(done.waiting(entry.item(), settings, Optional.ofNullable(read.get(entry.item().ref())))))
                 .filter(entry -> entry.status().open() || entry.status().state() == AgendaDone.Status.State.FYI)
                 .sorted(Comparator.comparing((Queued entry) -> !entry.group().equals(PEOPLE)).thenComparing(entry -> entry.item().at().orElse(Instant.MAX)))
                 .collect(toImmutableList());
     }
 
-    /** Whether a hold still keeps an item out: its time is ahead, no push came after it, or the checks do not pass yet. */
-    static boolean held(Optional<PickSettings.Hold> hold, Optional<PullRequest> pull, Instant now)
+    private static Optional<PickSettings.Hold> activeHold(PickSettings settings, Queued entry, Instant now)
     {
-        return hold.filter(found -> switch (found.kind()) {
-            case TIME -> found.until().orElseThrow().isAfter(now);
-            case PUSH -> pull.map(PullRequest::headPushedAt).filter(pushed -> pushed.isAfter(found.at())).isEmpty();
+        return settings.held(entry.item().ref()).filter(hold -> held(hold, entry.pull(), now));
+    }
+
+    /** Whether a hold still keeps an item out: its time is ahead, no push came after it, or the checks do not pass yet. */
+    static boolean held(PickSettings.Hold hold, Optional<PullRequest> pull, Instant now)
+    {
+        return switch (hold.kind()) {
+            case TIME -> hold.until().orElseThrow().isAfter(now);
+            case PUSH -> pull.map(PullRequest::headPushedAt).filter(pushed -> pushed.isAfter(hold.at())).isEmpty();
             case CHECKS -> pull.filter(row -> row.ciStatus() == PullRequestDetail.CiStatus.PASSING).isEmpty();
-        }).isPresent();
+        };
     }
 
     /** One item of the queue, with its group, its stored pull request and its state. */

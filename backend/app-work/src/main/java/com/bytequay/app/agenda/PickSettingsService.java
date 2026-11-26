@@ -97,11 +97,11 @@ public class PickSettingsService
     }
 
     /** Holds an item of the queue until a time or a fact; a newer hold of the same item replaces it. */
-    synchronized void hold(String ref, PickSettings.Hold.Kind kind, Optional<Instant> until)
+    synchronized void hold(String ref, PickSettings.Hold.Kind kind, Optional<Instant> until, Optional<String> pullRef)
     {
         PickSettings current = get();
         List<PickSettings.Hold> held = Stream.concat(current.held().stream().filter(entry -> !entry.ref().equals(ref)),
-                Stream.of(new PickSettings.Hold(ref, kind, until, clock.instant()))).collect(toImmutableList());
+                Stream.of(new PickSettings.Hold(ref, kind, until, clock.instant(), pullRef))).collect(toImmutableList());
         put(new PickSettings(current.pinned(), current.muted(), current.personalized(), current.less(), current.forgetBefore(), current.seen(), held));
     }
 

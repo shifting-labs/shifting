@@ -39,9 +39,13 @@ import static java.util.Objects.requireNonNull;
  * @param reads what the newest activity on each open ask says, by its ref, once read and when it needs the user
  * @param waiting what waits on the user besides the agents, outside the picks: people's asks and the user's own pull requests whose next step
  *        is theirs, the longest waiting first in each group
+ * @param heldNotices the agent notice IDs held out of the global queue
+ * @param nextHoldAt the earliest upcoming timed hold ending in the global queue
+ * @param waitingOnHoldEvent whether an item is held out of the global queue until a push or passing checks
  */
 public record AgendaView(String day, Instant generatedAt, List<Item> items, Optional<AgendaCalendar> calendar, Optional<Item> stepUp,
-        Optional<Lessons.Draft> lesson, Map<String, Lessons.Kept> lessons, Map<String, StoryLink> stories, Map<String, EventRead> reads, List<Waiting> waiting)
+        Optional<Lessons.Draft> lesson, Map<String, Lessons.Kept> lessons, Map<String, StoryLink> stories, Map<String, EventRead> reads, List<Waiting> waiting,
+        List<String> heldNotices, Optional<Instant> nextHoldAt, boolean waitingOnHoldEvent)
 {
     public AgendaView
     {
@@ -55,6 +59,8 @@ public record AgendaView(String day, Instant generatedAt, List<Item> items, Opti
         stories = ImmutableMap.copyOf(stories);
         reads = ImmutableMap.copyOf(reads);
         waiting = ImmutableList.copyOf(waiting);
+        heldNotices = ImmutableList.copyOf(heldNotices);
+        requireNonNull(nextHoldAt, "nextHoldAt is null");
     }
 
     /**

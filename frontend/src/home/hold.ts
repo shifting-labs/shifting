@@ -24,7 +24,7 @@ export const LINGER_MS = 10000;
 export const BACK_MS = 10000;
 
 /** What a held action says: while held ("Approving"), once done ("Approved"), and its icon. */
-export type HoldWords = { pending: string; done: string; icon: LucideIcon; tone?: 'success' | 'muted' | 'link' };
+export type HoldWords = { pending: string; done: string; icon: LucideIcon; tone?: 'success' | 'muted' | 'link'; returns?: boolean };
 
 /** What the card was, kept so its row reads the same after its notice or pick is gone. */
 export type HoldSubject = {
@@ -76,7 +76,7 @@ export function useHolds(): {
   toggle: (key: string) => void;
   /** A card's own action while it waits out its hold: the card stays at the head of its queue and says so. */
   heldOf: (key: string) => Held | null;
-  /** Whether a card's own action ran, so its queue moves past it; a failed one brings the card back. */
+  /** Whether a card's action is running or finished it for good. Deferred cards follow their saved hold once the action runs. */
   ran: (key: string) => boolean;
 } {
   const [holds, setHolds] = useState<Held[]>([]);
@@ -112,7 +112,7 @@ export function useHolds(): {
   // Folding an open row starts its linger again, so it does not vanish the moment it closes.
   const toggle = useCallback((key: string) => patch(key, held => held.open ? { ...held, open: false, doneAt: held.doneAt === null ? null : Date.now() } : { ...held, open: true }), [patch]);
   const heldOf = useCallback((key: string) => holds.find(held => held.key === key && held.phase === 'held') ?? null, [holds]);
-  const ran = useCallback((key: string) => holds.some(held => held.key === key && (held.phase === 'running' || held.phase === 'done')), [holds]);
+  const ran = useCallback((key: string) => holds.some(held => held.key === key && (held.phase === 'running' || held.phase === 'done' && held.returns !== true)), [holds]);
   return { holds, hold, undo, toggle, heldOf, ran };
 }
 
@@ -127,8 +127,9 @@ export type HoldScope = {
   hold: (words: HoldWords, run: () => Promise<void>, subject?: Partial<HoldSubject>) => void;
   /** The card's linked items, drawn under its verdict. */
   refs?: ReactNode;
-  /** An FYI card's only action is Mark read. */
+  /** An FYI card uses Mark read instead of Dismiss. */
   fyi?: boolean;
+  holdButton?: ReactNode;
   /** Asking about the card: its Ask pill, its thread, and the composer while it holds it. */
   ask?: CardAsk;
   /** The card's own action, while it waits out its hold. */

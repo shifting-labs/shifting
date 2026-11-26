@@ -38,10 +38,14 @@ import com.bytequay.core.domain.AgendaTarget;
 import com.bytequay.core.domain.EventRead;
 import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.PullRequestDetail;
+import com.bytequay.core.domain.RepoRef;
+import com.bytequay.core.domain.Workspace;
+import com.bytequay.core.hosting.HostingRepository;
 import com.bytequay.core.store.ActivityStore;
 import com.bytequay.core.store.AgendaStore;
 import com.bytequay.core.store.EpicStore;
 import com.bytequay.core.store.EventReadStore;
+import com.bytequay.core.store.HostingIdentityStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.RecentStore;
 import com.bytequay.core.store.RepositoryIssueStore;
@@ -57,6 +61,7 @@ import org.mockito.MockMakers;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -72,6 +77,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static com.bytequay.core.hosting.HostingServer.GITHUB_COM;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -104,6 +110,9 @@ class TestAgendaService
     private final PickLive live = mock(PickLive.class);
     private final AgendaCalendarReader calendars = mock(AgendaCalendarReader.class);
     private final Map<String, PullRequest> pulls = new HashMap<>();
+    private final PullRequestStore cachedPulls = mock(PullRequestStore.class);
+    private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
+    private final HostingIdentityStore identities = mock(HostingIdentityStore.class);
     private AgendaService agenda;
 
     @BeforeEach
@@ -143,8 +152,8 @@ class TestAgendaService
         when(growth.areas()).thenReturn(ImmutableList.of());
         // Marks decide; no stored fact closes anything here.
         PickSettingsService picks = new PickSettingsService(settings, AgendaFixtures.mapper(), clock);
-        AgendaDone done = new AgendaDone(mock(PullRequestStore.class), mock(WorkItemStore.class), mock(EpicStore.class), mock(RecentStore.class),
-                mock(ObjectProvider.class), mock(WorkspaceStore.class), mock(RepositoryIssueStore.class), mock(IssueDevelopmentService.class), mock(AgentTaskStore.class),
+        AgendaDone done = new AgendaDone(cachedPulls, mock(WorkItemStore.class), mock(EpicStore.class), mock(RecentStore.class),
+                mock(ObjectProvider.class), workspaces, identities, mock(RepositoryIssueStore.class), mock(IssueDevelopmentService.class), mock(AgentTaskStore.class),
                 picks, reads, clock);
         agenda = new AgendaService(store, reader, calendars, done, new AgendaSettings(settings, AgendaFixtures.mapper()), picks, areas, growth, mock(Finishes.class),
                 starts, mock(Lessons.class), activities, mock(StoryLinks.class), reads, live, new AssistantSettings(settings, AgendaFixtures.mapper()), clock);
@@ -274,34 +283,114 @@ class TestAgendaService
     {
         agenda.today(Optional.empty());
 
-        AgendaView held = agenda.hold("pr:owner/repo#34", "tomorrow", Optional.empty());
+        AgendaView held = agenda.hold("pr:owner/repo#34", "tomorrow", Optional.empty(), Optional.empty());
 
         assertThat(held.waiting()).extracting(waiting -> waiting.item().ref()).containsExactly("pr:owner/gateway#612");
-        now.set(LocalDate.ofInstant(MORNING, ZONE).plusDays(1).atStartOfDay(ZONE).toInstant().plusSeconds(1));
+        Instant tomorrow = LocalDate.ofInstant(MORNING, ZONE).plusDays(1).atStartOfDay(ZONE).toInstant();
+        assertThat(held.nextHoldAt()).contains(tomorrow);
+        now.set(tomorrow);
         assertThat(agenda.today(Optional.empty()).waiting()).filteredOn(waiting -> waiting.item().ref().equals("pr:owner/repo#34")).singleElement()
                 .satisfies(waiting -> assertThat(waiting.item().at()).contains(MORNING.minus(Duration.ofDays(2))));
 
-        assertThatThrownBy(() -> agenda.hold("work:w22", "tomorrow", Optional.empty())).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> agenda.hold("pr:owner/repo#34", "time", Optional.of(MORNING))).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> agenda.hold("pr:owner/repo#34", "later", Optional.empty())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> agenda.hold("work:w22", "tomorrow", Optional.empty(), Optional.empty())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> agenda.hold("pr:owner/repo#34", "time", Optional.of(MORNING), Optional.empty())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> agenda.hold("pr:owner/repo#34", "later", Optional.empty(), Optional.empty())).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void timedNoticeHoldsKeepExistingPullRequestHoldsAndEndAtTheirOwnTime()
+    {
+        Instant pullReturns = MORNING.plusSeconds(1800);
+        settings.put("picks.settings", """
+                {"pinned": [], "muted": [], "personalized": true, "less": [],
+                 "held": [{"ref": "pr:owner/repo#34", "kind": "TIME", "until": "%s", "at": "%s"}]}
+                """.formatted(pullReturns, MORNING));
+
+        Instant tomorrow = LocalDate.ofInstant(MORNING, ZONE).plusDays(1).atStartOfDay(ZONE).toInstant();
+        agenda.hold("notice:failure:review1", "tomorrow", Optional.empty(), Optional.empty());
+
+        AgendaView holding = agenda.today(Optional.empty());
+        assertThat(holding.heldNotices()).containsExactly("failure:review1");
+        assertThat(holding.waiting()).extracting(waiting -> waiting.item().ref()).containsExactly("pr:owner/gateway#612");
+        assertThat(holding.nextHoldAt()).contains(pullReturns);
+        assertThat(holding.waitingOnHoldEvent()).isFalse();
+        AgendaView workspace = agenda.today(Optional.of("ws1"));
+        assertThat(workspace.heldNotices()).isEmpty();
+        assertThat(workspace.nextHoldAt()).isEmpty();
+        assertThat(workspace.waitingOnHoldEvent()).isFalse();
+
+        now.set(pullReturns);
+        assertThat(agenda.today(Optional.empty()).nextHoldAt()).contains(tomorrow);
+        now.set(tomorrow);
+        AgendaView returned = agenda.today(Optional.empty());
+        assertThat(returned.heldNotices()).isEmpty();
+        assertThat(returned.nextHoldAt()).isEmpty();
+    }
+
+    @Test
+    void aNoticeHeldForTheNextPushUsesTheStoredWorkspacePullRequest()
+    {
+        RepoRef repo = RepoRef.of("owner", "repo");
+        Workspace workspace = new Workspace("ws1", "Repository", 1, repo, Optional.empty(), Optional.empty(), 1, repo, Workspace.Topology.DIRECT, "main",
+                "https://github.com/owner/repo.git", Optional.empty(), Optional.empty(), "/tmp/repo", Optional.empty(), Optional.empty(), 0, MORNING, MORNING, GITHUB_COM);
+        when(workspaces.findById("ws1")).thenReturn(Optional.of(workspace));
+        when(workspaces.findHostingRepositoryId("ws1")).thenReturn(Optional.of(100L));
+        when(cachedPulls.findByHostingRepository(100, 34)).thenReturn(Optional.of(row(MORNING, PullRequestDetail.CiStatus.FAILING)));
+
+        String ref = "notice:failure:review1";
+        Optional<String> pullRef = Optional.of("pr:ws1:owner/repo#34");
+        AgendaView holding = agenda.hold(ref, "push", Optional.empty(), pullRef);
+        assertThat(holding.heldNotices()).containsExactly("failure:review1");
+        assertThat(holding.nextHoldAt()).isEmpty();
+        assertThat(holding.waitingOnHoldEvent()).isTrue();
+        assertThat(holding.waiting()).extracting(waiting -> waiting.item().ref()).contains("pr:owner/repo#34");
+        assertThatThrownBy(() -> agenda.hold(ref, "push", Optional.empty(), Optional.empty())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> agenda.hold(ref, "checks", Optional.empty(), Optional.empty())).isInstanceOf(IllegalArgumentException.class);
+
+        now.set(MORNING.plusSeconds(120));
+        when(cachedPulls.findByHostingRepository(100, 34)).thenReturn(Optional.of(row(MORNING.plusSeconds(60), PullRequestDetail.CiStatus.FAILING)));
+        AgendaView returned = agenda.today(Optional.empty());
+        assertThat(returned.heldNotices()).isEmpty();
+        assertThat(returned.waitingOnHoldEvent()).isFalse();
+
+        // A cross-repository notice uses a unique cached path on the same server as its workspace.
+        HostingRepository related = new HostingRepository(101, 1, "2", "owner/related", URI.create("https://github.com/owner/related"),
+                URI.create("https://github.com/owner/related.git"), Optional.empty(), Optional.of("main"));
+        when(identities.findRepositories(workspace.server(), "owner/related")).thenReturn(ImmutableList.of(related));
+        when(cachedPulls.findByHostingRepository(101, 34)).thenReturn(Optional.of(row(MORNING, PullRequestDetail.CiStatus.FAILING)));
+        assertThat(agenda.hold(ref, "push", Optional.empty(), Optional.of("pr:ws1:owner/related#34")).heldNotices()).containsExactly("failure:review1");
+        when(cachedPulls.findByHostingRepository(101, 34)).thenReturn(Optional.of(row(MORNING.plusSeconds(180), PullRequestDetail.CiStatus.FAILING)));
+        assertThat(agenda.today(Optional.empty()).heldNotices()).isEmpty();
+    }
+
+    @Test
+    void aQueuedPullRequestHeldForItsChecksWaitsOnlyUntilTheyPass()
+    {
+        String ref = "pr:owner/repo#34";
+        pulls.put(ref, row(MORNING, PullRequestDetail.CiStatus.FAILING));
+        AgendaView holding = agenda.hold(ref, "checks", Optional.empty(), Optional.empty());
+        assertThat(holding.waiting()).extracting(waiting -> waiting.item().ref()).doesNotContain(ref);
+        assertThat(holding.waitingOnHoldEvent()).isTrue();
+
+        pulls.put(ref, row(MORNING, PullRequestDetail.CiStatus.PASSING));
+        assertThat(agenda.today(Optional.empty()).waitingOnHoldEvent()).isFalse();
     }
 
     @Test
     void aHoldEndsAtItsTimeOnTheNextPushOrWhenTheChecksPass()
     {
         String ref = "pr:owner/repo#34";
-        PickSettings.Hold time = new PickSettings.Hold(ref, PickSettings.Hold.Kind.TIME, Optional.of(MORNING.plusSeconds(60)), MORNING);
-        assertThat(AgendaService.held(Optional.of(time), Optional.empty(), MORNING)).isTrue();
-        assertThat(AgendaService.held(Optional.of(time), Optional.empty(), MORNING.plusSeconds(60))).isFalse();
+        PickSettings.Hold time = new PickSettings.Hold(ref, PickSettings.Hold.Kind.TIME, Optional.of(MORNING.plusSeconds(60)), MORNING, Optional.empty());
+        assertThat(AgendaService.held(time, Optional.empty(), MORNING)).isTrue();
+        assertThat(AgendaService.held(time, Optional.empty(), MORNING.plusSeconds(60))).isFalse();
 
-        PickSettings.Hold push = new PickSettings.Hold(ref, PickSettings.Hold.Kind.PUSH, Optional.empty(), MORNING);
-        assertThat(AgendaService.held(Optional.of(push), Optional.of(row(MORNING.minusSeconds(60), PullRequestDetail.CiStatus.FAILING)), MORNING)).isTrue();
-        assertThat(AgendaService.held(Optional.of(push), Optional.of(row(MORNING.plusSeconds(60), PullRequestDetail.CiStatus.FAILING)), MORNING)).isFalse();
+        PickSettings.Hold push = new PickSettings.Hold(ref, PickSettings.Hold.Kind.PUSH, Optional.empty(), MORNING, Optional.empty());
+        assertThat(AgendaService.held(push, Optional.of(row(MORNING.minusSeconds(60), PullRequestDetail.CiStatus.FAILING)), MORNING)).isTrue();
+        assertThat(AgendaService.held(push, Optional.of(row(MORNING.plusSeconds(60), PullRequestDetail.CiStatus.FAILING)), MORNING)).isFalse();
 
-        PickSettings.Hold checks = new PickSettings.Hold(ref, PickSettings.Hold.Kind.CHECKS, Optional.empty(), MORNING);
-        assertThat(AgendaService.held(Optional.of(checks), Optional.of(row(MORNING, PullRequestDetail.CiStatus.PENDING)), MORNING)).isTrue();
-        assertThat(AgendaService.held(Optional.of(checks), Optional.of(row(MORNING, PullRequestDetail.CiStatus.PASSING)), MORNING)).isFalse();
-        assertThat(AgendaService.held(Optional.empty(), Optional.empty(), MORNING)).isFalse();
+        PickSettings.Hold checks = new PickSettings.Hold(ref, PickSettings.Hold.Kind.CHECKS, Optional.empty(), MORNING, Optional.empty());
+        assertThat(AgendaService.held(checks, Optional.of(row(MORNING, PullRequestDetail.CiStatus.PENDING)), MORNING)).isTrue();
+        assertThat(AgendaService.held(checks, Optional.of(row(MORNING, PullRequestDetail.CiStatus.PASSING)), MORNING)).isFalse();
     }
 
     /** riley's pull request #34 as stored, with when its head was last pushed and what its checks show. */

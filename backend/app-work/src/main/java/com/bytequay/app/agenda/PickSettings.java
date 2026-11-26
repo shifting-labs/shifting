@@ -65,8 +65,9 @@ public record PickSettings(List<String> pinned, List<String> muted, boolean pers
      * pull request; or until its checks pass. Its wait still counts from when it became the user's.
      *
      * @param until the time a {@link Kind#TIME} hold ends; the other kinds end on a fact
+     * @param pullRef the pull request a notice waits for, when the notice is held until its next push
      */
-    public record Hold(String ref, Kind kind, Optional<Instant> until, Instant at)
+    public record Hold(String ref, Kind kind, Optional<Instant> until, Instant at, Optional<String> pullRef)
     {
         public enum Kind
         {
@@ -79,6 +80,7 @@ public record PickSettings(List<String> pinned, List<String> muted, boolean pers
             requireNonNull(kind, "kind is null");
             requireNonNull(until, "until is null");
             requireNonNull(at, "at is null");
+            requireNonNull(pullRef, "pullRef is null");
             checkArgument(until.isPresent() == (kind == Kind.TIME), "only a hold until a time has one");
         }
     }

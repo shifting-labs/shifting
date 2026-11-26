@@ -114,14 +114,15 @@ public class AgendaController
     {
         checkText(request.ref(), "ref");
         checkText(request.until(), "until");
-        return agenda.hold(request.ref(), request.until(), request.time());
+        return agenda.hold(request.ref(), request.until(), request.time(), request.pullRef());
     }
 
     /**
      * @param until tomorrow, time, push or checks
      * @param time when a hold until a time ends
+     * @param pullRef the pull request a notice waits for when held until its next push
      */
-    public record HoldRequest(String ref, String until, Optional<Instant> time) {}
+    public record HoldRequest(String ref, String until, Optional<Instant> time, Optional<String> pullRef) {}
 
     @GetMapping("/agenda/recap")
     public AgendaRecaps.Recap recap()

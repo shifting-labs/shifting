@@ -12,11 +12,12 @@
  * limitations under the License.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { AgendaDto } from '../types';
+import type { AgendaDto, HoldUntil } from '../types';
 import { useHandled } from './useHandled';
 import { withoutSnoozed } from './today';
 import { errorMessage } from '../errorMessage';
 import { getCached, sameJson, setCached } from '../dataCache';
+import { pollVisible } from '../ide/pollVisible';
 
 /** Pull request refreshes arrive every few seconds; done states only need a look now and then. */
 const ATTENTION_REFRESH_MS = 30_000;
@@ -36,6 +37,7 @@ export type TodayAgenda = {
   gotIt: (ref: string) => void;
   /** Starts the task a pick suggests; rejects with why it could not, which the pick says. */
   start: (ref: string) => Promise<void>;
+  hold: (ref: string, until: HoldUntil, time?: string, pullRef?: string) => Promise<void>;
   /** Reads the list again, as after a change in "How picks are chosen". */
   reload: () => void;
 };
@@ -47,21 +49,23 @@ export function useTodayAgenda(workspaceId?: string): TodayAgenda {
   const [error, setError] = useState<string | null>(null);
   const request = useRef(0);
   const loadedAt = useRef(0);
+  const show = useCallback((value: AgendaDto) => {
+    loadedAt.current = Date.now();
+    setCached(`seed:agenda:${workspaceId ?? ''}`, value);
+    setAgenda(shown => sameJson(shown, value) ? shown : value);
+  }, [workspaceId]);
 
   const load = useCallback(async () => {
     const ticket = ++request.current;
     try {
       const value = await window.bridge.getAgendaToday(workspaceId);
-      if (ticket !== request.current) return;
-      loadedAt.current = Date.now();
-      setCached(`seed:agenda:${workspaceId ?? ''}`, value);
-      setAgenda(shown => sameJson(shown, value) ? shown : value);
+      if (ticket === request.current) show(value);
     }
     catch {
       // A failed background read keeps what is on screen and the next read retries; a bridge without Today, such as a test
       // fixture's, draws no Today section.
     }
-  }, [workspaceId]);
+  }, [workspaceId, show]);
 
   useEffect(() => {
     void load();
@@ -78,6 +82,31 @@ export function useTodayAgenda(workspaceId?: string): TodayAgenda {
     };
   }, [load]);
 
+  const waitingOnHoldEvent = agenda?.waitingOnHoldEvent === true;
+  useEffect(() => {
+    if (!waitingOnHoldEvent) return;
+    // A push to a held card's PR may not change the attention list.
+    const stop = pollVisible(load, ATTENTION_REFRESH_MS);
+    const stopSync = window.bridge.onPullRequestsSynced?.(() => { void load(); });
+    return () => { stop(); stopSync?.(); };
+  }, [waitingOnHoldEvent, load]);
+
+  const nextHoldAt = agenda?.nextHoldAt;
+  useEffect(() => {
+    if (nextHoldAt == null) return;
+    const until = Date.parse(nextHoldAt);
+    if (!Number.isFinite(until)) return;
+    let timer: number;
+    let stop: (() => void) | undefined;
+    const schedule = () => {
+      const delay = until - Date.now();
+      if (delay <= 0) stop = pollVisible(load, ATTENTION_REFRESH_MS);
+      else timer = window.setTimeout(schedule, Math.min(delay, 2_147_483_647));
+    };
+    schedule();
+    return () => { window.clearTimeout(timer); stop?.(); };
+  }, [nextHoldAt, load]);
+
   const send = useCallback((step: () => Promise<unknown>) => {
     setError(null);
     const ticket = ++request.current;
@@ -91,11 +120,17 @@ export function useTodayAgenda(workspaceId?: string): TodayAgenda {
     await window.bridge.startAgendaItem(ref);
     await load();
   }, [load]);
+  const hold = useCallback<TodayAgenda['hold']>(async (ref, until, time, pullRef) => {
+    const ticket = ++request.current;
+    const value = await window.bridge.holdAgendaItem(ref, until, time, pullRef);
+    if (ticket === request.current) show(value);
+    else await load();
+  }, [load, show]);
   const reload = useCallback(() => { void load(); }, [load]);
 
   // A snoozed item leaves Today until its snooze ends, as it leaves Needs attention.
   const handled = useHandled();
   const shown = useMemo(() => agenda === null ? null : withoutSnoozed(agenda, handled, Date.now()), [agenda, handled]);
 
-  return { agenda: shown, error, mark, gotIt, start, reload };
+  return { agenda: shown, error, mark, gotIt, start, hold, reload };
 }

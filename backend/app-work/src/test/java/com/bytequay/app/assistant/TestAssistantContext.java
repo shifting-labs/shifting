@@ -312,7 +312,7 @@ class TestAssistantContext
                 "unfinished", "rerun", "Fix the retry test", "A check failed on your last push", Optional.empty(), Optional.of("ws1"), pull, Optional.empty(),
                 Optional.of("owner/repository:plugin/storage"), Optional.of("M"), Optional.empty(), "done", false, Optional.of("Merged"), Optional.of(NOW), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), Optional.empty())),
-                Optional.empty(), Optional.empty(), Optional.empty(), ImmutableMap.of(), ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of()));
+                Optional.empty(), Optional.empty(), Optional.empty(), ImmutableMap.of(), ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), ImmutableList.of(), Optional.empty(), false));
         AssistantContext context = context(Optional.empty(), ImmutableMap.of());
 
         JsonNode today = read(context.tool(), "today");
@@ -324,7 +324,7 @@ class TestAssistantContext
         assertThat(context.served()).containsEntry("pr:owner/repository#31402", new ServedRef("today", Optional.of(pull)));
 
         when(agendaService.today(Optional.empty())).thenReturn(new AgendaView(TODAY.toString(), NOW, ImmutableList.of(), Optional.empty(), Optional.empty(), Optional.empty(),
-                ImmutableMap.of(), ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of()));
+                ImmutableMap.of(), ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), ImmutableList.of(), Optional.empty(), false));
         assertThat(read(context.tool(), "today").toString()).isEqualTo("{\"kind\":\"today\"}");
     }
 

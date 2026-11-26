@@ -23,8 +23,7 @@ import { finishedHistory, minutesText, waitRemoved } from '../assistant/Assistan
 import { ruleRunHistory } from '../assistant/ResultCards';
 import { pickHistory } from './PickParts';
 import { areaFolder } from './today';
-import { INITIAL_WINDOW, decideGroup, decideQueue, holdChoices, isAgendaCard, isFyi, nextWindow, pinnedHead, queueHistory, shownTab, upFrontQueue,
-  type AgendaCard,
+import { INITIAL_WINDOW, decideGroup, decideQueue, holdChoices, isFyi, nextWindow, pinnedHead, queueHistory, shownTab, upFrontQueue,
   type WindowState } from './UpFront';
 
 const notice = (id: string, fields: Partial<AppNotice> = {}): AppNotice => ({
@@ -97,21 +96,16 @@ describe('The whole queue', () => {
 });
 
 describe('Holding an item', () => {
-  const card = (entry: WaitingDto): AgendaCard => {
-    const [only] = upFrontQueue([], [entry], () => false);
-    if (only === undefined || !isAgendaCard(only)) throw new Error('no card');
-    return only;
-  };
-
-  it('offers the next push for a person\'s change, the checks while they do not pass, and the end of the event under way', () => {
+  it('offers the next push for a linked PR, the checks while they do not pass, and the end of the event under way', () => {
     const now = new Date(2026, 10, 24, 10, 15).getTime();
     const calendar = { state: 'used' as const, busyHours: 1, allDay: false, busy: [{ from: '10:00', to: '10:45' }], free: [] };
-    expect(holdChoices(card(ask(34, 'people', 'review', null)), 'failing', calendar, now).map(choice => choice.id)).toEqual(['tomorrow', 'push', 'checks', 'time']);
-    const later = holdChoices(card(ask(34, 'people', 'review', null)), 'failing', calendar, now).find(choice => choice.id === 'time');
+    const choices = holdChoices(true, 'failing', calendar, now);
+    expect(choices.map(choice => choice.id)).toEqual(['tomorrow', 'push', 'checks', 'time']);
+    const later = choices.find(choice => choice.id === 'time');
     expect(later?.label).toBe('After 10:45');
     expect(later?.time).toBe(new Date(2026, 10, 24, 10, 45).toISOString());
-    // The user's own pull request with passing checks and no event under way can only wait for tomorrow.
-    expect(holdChoices(card(ask(12, 'work', 'merge', null)), 'passing', null, now).map(choice => choice.id)).toEqual(['tomorrow']);
+    expect(holdChoices(true, 'passing', null, now).map(choice => choice.id)).toEqual(['tomorrow', 'push']);
+    expect(holdChoices(false, null, null, now).map(choice => choice.id)).toEqual(['tomorrow']);
   });
 });
 
