@@ -19,7 +19,7 @@ import { ConfirmDialog } from '../../../ConfirmDialog';
 import UnsavedChanges from '../../../ide/UnsavedChanges';
 import CodeTestsTab, { type CodeTestsBridge } from '../CodeTestsTab';
 import type { AgentReviewDto } from '../../agent-review/contracts';
-import type { PullRequestDetailDto } from '../../../types';
+import type { InlineReviewCommentDto, PullRequestDetailDto, PullRequestDto } from '../../../types';
 import type { IdeContext, IdeEvent, IdeUnsavedChanges } from '../../../ide/contracts';
 import { reviewFixture, runningReviewFixture } from '../../agent-review/fixtures/review';
 import { textButton, assert, settle } from '../../../fixtures/harness';
@@ -30,6 +30,9 @@ import '../../../css/base.css';
 export async function runStartup(taskHost: boolean): Promise<string> {
   const review = reviewFixture();
   const task = { ...parseAgentTask(contracts.task), interactive: true };
+  const pending: InlineReviewCommentDto[] = [{ path: 'Example.java', body: 'Check the boundary', side: 'RIGHT', line: 1,
+    startLine: null, startSide: null, commitId: review.observedHeadSha, draftItemId: 'pending-1' }];
+  const pr = { repo: review.repo, number: review.number } as PullRequestDto;
   let show: (active: boolean) => void = () => {};
   let event: (event: IdeEvent) => void = () => {};
   let visibility: (visible: boolean) => void = () => {};
@@ -41,6 +44,9 @@ export async function runStartup(taskHost: boolean): Promise<string> {
   let finish: (id: string) => void = () => {};
   let fail: (error: Error) => void = () => {};
   const presentations: Parameters<typeof window.ide.present>[] = [];
+  let context: IdeContext | null = null;
+  let request: Parameters<typeof window.ide.onRequest>[0] = () => {};
+  let staged: [InlineReviewCommentDto[], InlineReviewCommentDto[] | undefined] | null = null;
   const oldIde = window.ide;
   window.ide = {
     resume: async (host, previousId) => { checks++; return previousId && previousId === suspendedId ? window.ide.open(host) : readyId; },
@@ -52,8 +58,9 @@ export async function runStartup(taskHost: boolean): Promise<string> {
         fail = reject;
       });
     },
-    present: async (...args) => { presentations.push(args); }, update: async () => {}, reply: () => {}, close: async () => {},
-    onRequest: () => () => {}, onEvent: listener => { event = listener; return () => { event = () => {}; }; },
+    present: async (...args) => { presentations.push(args); }, update: async (_, value) => { context = value; }, reply: () => {}, close: async () => {},
+    onRequest: listener => { request = listener; return () => { request = () => {}; }; },
+    onEvent: listener => { event = listener; return () => { event = () => {}; }; },
     onVisibility: listener => {
       let live = true; visibility = listener;
       queueMicrotask(() => { if (live) listener(nativeVisible); });
@@ -70,8 +77,11 @@ export async function runStartup(taskHost: boolean): Promise<string> {
   const { host, root, dispose } = createFixtureRoot(); host.style.cssText = 'display:flex;flex-direction:column;height:820px;width:1050px';
   function Harness() {
     const [active, setActive] = useState(false); show = setActive;
-    return <Activity mode={active ? 'visible' : 'hidden'}><CodeTestsTab workspaceId="workspace-1" review={taskHost ? null : review} task={taskHost ? task : null}
-      onReviewChange={() => {}} active={active} ownReviewStream={false} bridge={bridge} /></Activity>;
+    return <Activity mode={active ? 'visible' : 'hidden'}><CodeTestsTab workspaceId={review.workspaceId} review={review} task={taskHost ? task : null}
+      onReviewChange={() => {}} active={active} ownReviewStream={false} bridge={bridge}
+      comments={{ repo: pr.repo, number: pr.number, canReview: true, viewer: null, pending, onPendingChange: (next, previous) => { staged = [next, previous]; },
+        threads: { pr, activities: [], unavailable: false, onRefresh: async () => {}, onDetailUpdate: () => {} }, onDetailChange: () => {},
+        localReview: { threads: [], onReply: async () => {}, onResolve: async () => {}, onRetry: async () => {} } }} /></Activity>;
   }
   const click = (label: string) => textButton(label, host).click();
   try {
@@ -90,6 +100,15 @@ export async function runStartup(taskHost: boolean): Promise<string> {
     assert(host.querySelector('[role="alert"]')?.textContent?.includes('Server failed'), 'Failed starts must expose the error');
     click('Reconnect editor'); await settle();
     finish('editor'); await settle();
+    if (taskHost) {
+      const shown = context as IdeContext | null;
+      assert(shown?.host.kind === 'task' && shown.host.taskId === task.id && shown.review?.id === review.id
+        && shown.comments?.pending === pending, 'The development editor must receive the linked review and the shared pending comments without changing its worktree');
+      // A later desktop update may already have added a different comment. Forward the editor's displayed baseline.
+      request({ id: 'editor', requestId: 'add-comment', method: 'comments.pending', args: [pending, [], { repo: pr.repo, number: pr.number }] });
+      await settle();
+      assert(JSON.stringify(staged) === JSON.stringify([pending, []]), 'Staging from the editor must preserve the baseline sent by the child');
+    }
     const entrance = document.createElement('dialog');
     entrance.open = true;
     entrance.textContent = 'A companion is arriving';

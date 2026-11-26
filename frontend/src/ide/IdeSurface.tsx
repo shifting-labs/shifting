@@ -23,7 +23,7 @@ import type { CodeHostRef } from '../pulls/code-tests/contracts';
 import type { CodeCommentsOptions } from '../pulls/code-tests/useCodeComments';
 import type { GitHubCodeSnippetRequest, AgentTaskDto, HostingServerDto, InlineReviewCommentDto, PullReactionContent, PullRequestDetailDto } from '../types';
 import type { IdeContext, IdeRequest, IdeUnsavedChanges } from './contracts';
-import { useHostingPresentation } from '../pulls/PullRequestWorkspace';
+import { routedPullRequestBridge, useHostingPresentation } from '../pulls/PullRequestWorkspace';
 import { useFocusBreakSurface } from '../focus/background';
 import { errorMessage } from '../errorMessage';
 
@@ -75,7 +75,8 @@ async function handleRequest(props: IdeSurfaceProps, request: IdeRequest, findin
   if (request.method.startsWith('github.')) {
     if (!comments) throw new Error('Review actions are no longer available');
     switch (request.method) {
-      case 'github.post': return window.bridge.postPrReviewComment(comments.repo, comments.number, args[2] as InlineReviewCommentDto, args[3] as string, comments.workspaceId);
+      case 'github.post': return routedPullRequestBridge(window.bridge, comments.workspaceId)
+        .postPrReviewComment(comments.repo, comments.number, args[2] as InlineReviewCommentDto, args[3] as string);
       case 'github.reply': return window.bridge.replyToReviewComment(comments.repo, comments.number, args[2] as number, args[3] as string, comments.workspaceId);
       case 'github.resolve': return window.bridge.setReviewThreadResolved(comments.repo, comments.number, args[2] as number, args[3] as boolean, comments.workspaceId);
       case 'github.edit': return window.bridge.editPrComment(comments.repo, comments.number, 'review_comment', args[3] as number, args[4] as string, comments.workspaceId);
@@ -124,7 +125,13 @@ async function handleRequest(props: IdeSurfaceProps, request: IdeRequest, findin
       break;
     }
     case 'betterWords': return window.bridge.betterWords(args[0] as string, comments?.repo, comments?.workspaceId);
-    case 'comments.pending': return comments?.onPendingChange(args[0] as CodeCommentsOptions['pending']);
+    case 'comments.pending': {
+      const target = args[2] as Pick<CodeCommentsOptions, 'repo' | 'number' | 'workspaceId'>;
+      if (!comments || target.repo !== comments.repo || target.number !== comments.number || target.workspaceId !== comments.workspaceId) {
+        throw new Error('The editor switched to a different pull request.');
+      }
+      return comments.onPendingChange(args[0] as CodeCommentsOptions['pending'], args[1] as CodeCommentsOptions['pending']);
+    }
     case 'comments.detail': case 'comments.refresh': return comments?.threads.onRefresh();
     case 'comments.ask': return comments?.onAskAgent?.(args[0] as Parameters<NonNullable<CodeCommentsOptions['onAskAgent']>>[0]);
     case 'comments.finding': return comments?.onOpenFindingInReview?.(args[0] as string);

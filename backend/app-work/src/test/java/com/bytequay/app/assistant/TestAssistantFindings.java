@@ -268,7 +268,7 @@ class TestAssistantFindings
         ResultDigest.Pull pull = new ResultDigest.Pull(12, "Fix cache eviction", "https://github.com/example/harbor/pull/12", "open", false, mine, "sam-r",
                 Optional.of(HEAD), Optional.of("main"), 40, 6, 2, ImmutableList.of(), ImmutableList.of(), false, false, Optional.of(true), true);
         ResultDigest.Review result = new ResultDigest.Review(HEAD, Optional.of(HEAD), 2, 2, true, ImmutableList.of(), ImmutableList.of(), ImmutableList.of(),
-                ImmutableList.of(HIGH, MEDIUM, NIT, OUTDATED), 0, review.sourceTaskId());
+                ImmutableList.of(HIGH, MEDIUM, NIT, OUTDATED), 0, review.sourceTaskId(), Optional.empty());
         when(digests.review("r1")).thenReturn(Optional.of(new ResultDigest(REF, "GitHub", review.number().isPresent() ? Optional.of(pull) : Optional.empty(),
                 Optional.of(result), Optional.empty(), ImmutableList.of())));
     }

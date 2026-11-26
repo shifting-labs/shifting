@@ -64,14 +64,36 @@ export function latestRun(review: AgentReviewDto): ReviewRunDto | null {
   return review.runs.findLast(run => !isExplanationRun(run)) ?? null;
 }
 
-/** Delayed reads must not undo Resolve/Reopen; finding versions advance independently of the review. */
+function emptyInitialDraft(draft: ReviewDraftDto): boolean {
+  return draft.version === 0 && draft.body === '' && draft.items.length === 0 && draft.event === 'COMMENT'
+    && draft.reviewPublication === null && draft.postedSummaryFindingIds.length === 0;
+}
+
+export function latestReviewDraft(current: ReviewDraftDto | null, incoming: ReviewDraftDto | null): ReviewDraftDto | null {
+  if (current === null) return incoming;
+  if (incoming === null || current.version > incoming.version) return current;
+  // The empty draft returned before the first write and the first stored draft both have version zero.
+  if (current.version === 0 && emptyInitialDraft(incoming) && !emptyInitialDraft(current)) return current;
+  return incoming;
+}
+
+/** Finding and draft versions advance independently of the review. */
 export function mergeReviewFindings(current: AgentReviewDto | null, updated: AgentReviewDto): AgentReviewDto {
   if (current === null || current.id !== updated.id) return updated;
   const findings = new Map(current.findings.map(finding => [finding.id, finding]));
-  return { ...updated, findings: updated.findings.map(finding => {
+  const samePull = current.workspaceId === updated.workspaceId && current.number === updated.number
+    && current.repo.toLowerCase() === updated.repo.toLowerCase();
+  const draft = samePull ? latestReviewDraft(current.draft, updated.draft) : updated.draft;
+  return { ...updated, draft, findings: updated.findings.map(finding => {
     const latest = findings.get(finding.id);
     return latest !== undefined && latest.version > finding.version ? latest : finding;
   }) };
+}
+
+export function reviewWithDraft(review: AgentReviewDto | null, draft: ReviewDraftDto | null): AgentReviewDto | null {
+  if (review === null || draft === null || review.number !== draft.number || review.repo.toLowerCase() !== draft.repo.toLowerCase()) return review;
+  const latest = latestReviewDraft(review.draft, draft);
+  return latest === review.draft ? review : { ...review, draft: latest };
 }
 
 export function isExplanationRun(run: ReviewRunDto): boolean {

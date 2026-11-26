@@ -44,9 +44,10 @@ export default function ArchivedCode({ host, onExit, comments, active, bridge, o
   const [changed, setChanged] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const column = useResizablePane(280, 190, 650);
-  const review = host.kind === 'review' ? host.review : null;
-  const version = review?.task.version ?? (host.kind === 'task' ? host.task.version : 0);
-  const open = (review ?? (host.kind === 'task' ? host.task : null))?.state === 'OPEN';
+  const review = host.review ?? null;
+  const codeTask = host.kind === 'task' ? host.task : host.review.task;
+  const { version } = codeTask;
+  const open = codeTask.state === 'OPEN';
   useEffect(() => {
     if (!active) return;
     let live = true;

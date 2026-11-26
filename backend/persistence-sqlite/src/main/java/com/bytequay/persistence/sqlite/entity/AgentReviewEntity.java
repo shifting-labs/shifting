@@ -32,6 +32,7 @@ import java.util.OptionalLong;
 @Entity
 @Table(name = "agent_review", indexes = {
         @Index(name = "idx_agent_review_pr", columnList = "workspace_id, repo, number"),
+        @Index(name = "idx_agent_review_request", columnList = "pull_request_id"),
         @Index(name = "idx_agent_review_source_task", columnList = "source_task_id")})
 public class AgentReviewEntity
         extends AssignedIdEntity<String>

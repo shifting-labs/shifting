@@ -143,7 +143,7 @@ describe('loadAgentReviewContext', () => {
     bridge.findAgentReview.mockResolvedValue(null);
     await expect(loadAgentReviewContext(bridge, review.repo, 30304, review.workspaceId))
       .resolves.toEqual({ workspaceId: review.workspaceId, review, developerTask });
-    expect(bridge.findAgentReview).not.toHaveBeenCalled();
+    expect(bridge.findAgentReview).toHaveBeenCalledWith(review.workspaceId, review.repo, 30304);
     bridge.findTaskAgentReview.mockResolvedValue(null);
     await expect(loadAgentReviewContext(bridge, review.repo, 30304, review.workspaceId))
       .resolves.toEqual({ workspaceId: review.workspaceId, review: null, developerTask });
@@ -159,6 +159,20 @@ describe('loadAgentReviewContext', () => {
     await expect(loadAgentReviewContext(bridge, 'owner/repository', 30304))
       .resolves.toEqual({ workspaceId: 'workspace-1', review: null, developerTask: null });
     expect(bridge.findAgentReview).toHaveBeenCalledTimes(2);
+  });
+
+  it('finds the review on the pull request’s hosting server when repository paths match', async () => {
+    const bridge = reviewContextBridge();
+    const review = reviewFixture({ workspaceId: 'workspace-2' });
+    bridge.listWorkspaces.mockResolvedValue([
+      workspace('workspace-1'),
+      workspace('workspace-2', { hostingServer: { provider: 'GITLAB', webBaseUrl: 'https://git.example.com', apiBaseUrl: 'https://git.example.com/api/v4' } }),
+    ]);
+    bridge.findAgentReview.mockResolvedValue(review);
+    await expect(loadAgentReviewContext(bridge, review.repo, review.number, undefined, undefined, undefined,
+      `https://git.example.com/${review.repo}/-/merge_requests/${review.number}`))
+      .resolves.toEqual({ workspaceId: review.workspaceId, review, developerTask: null });
+    expect(bridge.findAgentReview.mock.calls).toEqual([['workspace-2', review.repo, review.number]]);
   });
 
   it('requires a monitored repository match instead of matching only the selected fork', async () => {

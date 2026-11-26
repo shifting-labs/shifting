@@ -36,6 +36,10 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
   const previous = window.bridge;
   const bridge = {
     getAgentReview: async () => saved,
+    getReviewDraft: async () => {
+      assert(saved.draft !== null, 'The draft must exist');
+      return saved.draft;
+    },
     betterWords: async (text, repo, workspaceId) => {
       assert(text === originalBody && repo === saved.repo && workspaceId === saved.workspaceId,
         'Rewriting uses the outgoing text and the review workspace');
@@ -59,7 +63,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       saved = { ...saved, draft };
       return draft;
     },
-  } satisfies Pick<Bridge, 'getAgentReview' | 'saveReviewDraft' | 'addReviewDraftFinding' | 'betterWords'>;
+  } satisfies Pick<Bridge, 'getAgentReview' | 'getReviewDraft' | 'saveReviewDraft' | 'addReviewDraftFinding' | 'betterWords'>;
   Object.defineProperty(window, 'bridge', { configurable: true, value: bridge });
   let replaceReview: (value: typeof saved) => void = () => {};
   function Surface() {

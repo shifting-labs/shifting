@@ -17,9 +17,9 @@ import { recordAttentionAction, recordPullRequestAttentionAction, type Attention
 import { errorMessage } from '../../errorMessage';
 import { findingFixPrompt } from '../local-review/conversation';
 import { routedPullRequestBridge } from '../PullRequestWorkspace';
-import { findingReviewText } from './model';
+import { draftItemFor, findingReviewText, mergeReviewFindings } from './model';
 import type { FindingActions } from './ReviewFindingCard';
-import type { AgentReviewDto, ReviewFindingDto } from './contracts';
+import type { AgentReviewDto, ReviewDraftDto, ReviewFindingDto } from './contracts';
 
 /** A review belongs to its pull request and, for local reviews, the source development task. */
 export function recordReviewAttentionAction(review: AgentReviewDto, action: AttentionAction): void {
@@ -45,6 +45,8 @@ export function useFindingActions({
   onNavigate: (finding: ReviewFindingDto) => void;
 }): { actions: FindingActions; busy: boolean; error: string | null; clearError: () => void } {
   const bridge = routedPullRequestBridge(globalThis.window?.bridge, review.workspaceId);
+  const currentReview = useRef(review);
+  currentReview.current = review;
   const fixKeys = useRef(new Map<string, string>());
   const askKeys = useRef(new Map<string, string>());
   const [busy, setBusy] = useState(false);
@@ -66,15 +68,22 @@ export function useFindingActions({
     }
   }, []);
 
-  const reload = useCallback(async () => {
-    onReviewChange(await window.bridge.getAgentReview(review.id));
-  }, [onReviewChange, review.id]);
-
   const draftVersion = () => review.draft?.version ?? 0;
   const number = () => {
     if (review.number === null) throw new Error('This local review has no pull request');
     return review.number;
   };
+  const readDraft = () => bridge.getReviewDraft(review.repo, number());
+  const matchingReview = () => {
+    const current = currentReview.current;
+    return current.id === review.id && current.workspaceId === review.workspaceId
+      && current.number === review.number && current.repo.toLowerCase() === review.repo.toLowerCase() ? current : null;
+  };
+  const showDraft = (draft: ReviewDraftDto) => {
+    const current = matchingReview();
+    if (current !== null && draft.version >= (current.draft?.version ?? -1)) onReviewChange({ ...current, draft });
+  };
+  const refreshDraft = async () => showDraft(await readDraft());
 
   const actions: FindingActions = {
     onRequestFix: review.sourceTaskId == null ? undefined : (finding, instruction) => guard(async () => {
@@ -102,58 +111,71 @@ export function useFindingActions({
       recordReviewAttentionAction(review, 'update');
     }),
     onAddToReview: finding => guard(async () => {
-      await bridge.addReviewDraftFinding(review.repo, number(), draftVersion(), review.id, finding.id);
-      await reload();
-    }),
+      const draft = await readDraft();
+      // The preview may have already staged this finding while the button was still on screen.
+      if (draftItemFor(draft, finding.id) !== null) {
+        showDraft(draft);
+        return;
+      }
+      try {
+        showDraft(await bridge.addReviewDraftFinding(review.repo, number(), draft.version, review.id, finding.id));
+      }
+      catch (failure) {
+        await refreshDraft().catch(() => {});
+        throw failure;
+      }
+    }, true),
     onPostNow: (finding, body) => guard(async () => {
       // One item, one reservation: the finding is promoted first, so Post now and Submit review
       // consume the same draft item and cannot both send it.
-      let version = draftVersion();
-      const existing = review.draft?.items.find(item => item.findingId === finding.id) ?? null;
-      let itemId = existing?.id ?? null;
-      if (itemId === null) {
-        const draft = await bridge.addReviewDraftFinding(review.repo, number(), version, review.id, finding.id);
-        version = draft.version;
-        itemId = draft.items.find(item => item.findingId === finding.id)?.id ?? null;
-      }
-      if (itemId === null) throw new Error('The comment could not be prepared for sending');
-      if (body !== (existing?.body ?? findingReviewText(finding))) {
-        version = (await bridge.editReviewDraftComment(review.repo, number(), version, itemId, body, true)).version;
-      }
+      let draft = await readDraft();
+      let published: ReviewDraftDto;
       try {
-        await bridge.publishReviewDraftComment(review.repo, number(), version, itemId);
+        const existing = draftItemFor(draft, finding.id);
+        const shownBody = draftItemFor(review.draft, finding.id)?.body ?? findingReviewText(finding);
+        if (existing !== null && existing.body !== body && existing.body !== shownBody) {
+          throw new Error('The saved comment changed. Review the saved text before posting.');
+        }
+        if (existing === null) draft = await bridge.addReviewDraftFinding(review.repo, number(), draft.version, review.id, finding.id);
+        const item = draftItemFor(draft, finding.id);
+        if (item === null) throw new Error('The comment could not be prepared for sending');
+        if (body !== item.body) {
+          draft = await bridge.editReviewDraftComment(review.repo, number(), draft.version, item.id, body, true);
+        }
+        published = await bridge.publishReviewDraftComment(review.repo, number(), draft.version, item.id);
       }
       catch (failure) {
         // A failed request can still save an uncertain delivery; preserve the send error if reloading also fails.
-        await reload().catch(() => {});
+        await refreshDraft().catch(() => showDraft(draft));
         throw failure;
       }
+      showDraft(published);
       recordPullRequestAttentionAction(review.repo, number(), 'comment', review.workspaceId);
-      await reload();
+      const updated = await window.bridge.getAgentReview(review.id).catch(() => null);
+      const current = matchingReview();
+      if (current !== null && updated !== null) {
+        onReviewChange(mergeReviewFindings((current.draft?.version ?? -1) > published.version ? current : { ...current, draft: published }, updated));
+      }
     }, true),
     onEditDraft: (finding, body, expectedVersion) => guard(async () => {
-      const item = review.draft?.items.find(candidate => candidate.findingId === finding.id) ?? null;
+      const item = draftItemFor(review.draft, finding.id);
       if (item !== null) {
-        await bridge.editReviewDraftComment(review.repo, number(), expectedVersion, item.id, body, item.included);
+        showDraft(await bridge.editReviewDraftComment(review.repo, number(), expectedVersion, item.id, body, item.included));
       }
       else if (finding.path === null && review.draft !== null) {
-        await bridge.saveReviewDraft(review.repo, number(), expectedVersion, body, review.draft.event);
+        showDraft(await bridge.saveReviewDraft(review.repo, number(), expectedVersion, body, review.draft.event));
       }
-      else return;
-      await reload();
     }, true),
     onRemoveFromReview: finding => guard(async () => {
-      const item = review.draft?.items.find(candidate => candidate.findingId === finding.id) ?? null;
+      const item = draftItemFor(review.draft, finding.id);
       if (item !== null) {
-        await bridge.removeReviewDraftComment(review.repo, number(), draftVersion(), item.id);
+        showDraft(await bridge.removeReviewDraftComment(review.repo, number(), draftVersion(), item.id));
       }
       else if (finding.path === null && review.draft !== null) {
         const text = findingReviewText(finding);
         const body = review.draft.body.replace(review.draft.body.includes(text) ? text : finding.body.trim(), '').trim();
-        await bridge.saveReviewDraft(review.repo, number(), draftVersion(), body, review.draft.event);
+        showDraft(await bridge.saveReviewDraft(review.repo, number(), draftVersion(), body, review.draft.event));
       }
-      else return;
-      await reload();
     }, true),
     onNavigate,
   };

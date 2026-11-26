@@ -666,9 +666,12 @@ Watch the repository and pick a ready Review model first.
    **Walkthrough** follows one example input through the code, step by step,
    to the result that goes wrong, then shows the fix; it is never posted.
    **Ask reviewer** opens a private discussion.
-3. **Add to my review** turns a finding into a comment you publish with **Submit
-   review**. **Request fix → Send to developer** asks the development agent to
-   fix it instead.
+3. A completed pull request review adds its eligible inline findings to the
+   pending review. Comments you write join those findings in the same saved
+   draft. Home, Changes, Summary, and Tears of time show the draft's contents.
+   You can edit or remove a comment from the draft, then use **Submit review**
+   to preview and publish its comments and summary.
+   **Request fix → Send to developer** asks the development agent to fix it.
 4. **Review latest** checks new commits.
 
 **View in Changes** opens a finding on the displayed diff. Findings from an

@@ -36,6 +36,8 @@ public interface AgentReviewStore
 
     Optional<AgentReview> findOpenReview(String workspaceId, String repo, int number);
 
+    Optional<AgentReview> findCompletedPullRequestReview(long pullRequestId);
+
     Optional<AgentReview> findReviewByTask(String taskId);
 
     List<AgentReview> listOpenReviews();

@@ -30,6 +30,11 @@
   inset: 0;
 }
 
+.assistant-review-overlay {
+  position: fixed;
+  z-index: 1103;
+}
+
 /* The Assistant draws its icons a little finer than the app does. */
 :is(.assistant-panel, .assistant-zoom, .assistant-home) svg.lucide { stroke-width: 1.8; }
 

@@ -13,9 +13,10 @@
  */
 import { useEffect, useId, useRef, useState } from 'react';
 import { ArrowUpRight, X } from 'lucide-react';
+import CodeExcerpt from '../pulls/CodeExcerpt';
 import MarkdownBody from '../pulls/MarkdownBody';
 import { shortPath } from '../pulls/agent-review/model';
-import { ReviewThreadCard, ReviewThreadMessage } from '../pulls/ReviewThreadCard';
+import { ReviewThreadCard, ReviewThreadCodeTitle, ReviewThreadMessage } from '../pulls/ReviewThreadCard';
 import type { ReviewCommentCard, ReviewCommentTarget } from './reviewCommentModel';
 import './review-comments.css';
 
@@ -65,20 +66,26 @@ export default function ReviewComments({ cards, selectedPath, repository, unavai
       {visible.length === 0 && <p className="ide-comments__empty">{scope === 'file'
         ? selectedPath === null ? 'Select a file to see its review comments.' : 'No review comments in this file.'
         : 'No review comments yet.'}</p>}
-      {visible.map(card => <ReviewThreadCard key={card.id} tone={card.kind === 'Posted' ? 'github' : 'local'}
-        title={<code className="lrc__title" title={card.location}>{shortPath(card.location)}</code>}
-        chip={<span className="lrc__chip">{card.kind}</span>}
-        badges={card.status && <span className="lrc__badge">{card.status}</span>}
-        resolved={card.resolved} outdated={card.outdated} attributes={{ 'data-comment-id': card.id }}
-        controls={card.target && <footer className="lrc__foot"><button type="button" className="ide-comments__jump" disabled={opening !== null}
-          aria-label={`${card.target.end === null ? 'Open file' : 'Jump to code'}: ${card.location}`} onClick={() => { void jump(card); }}>
-          <ArrowUpRight size={13} />{opening === card.id ? 'Opening…' : card.target.end === null ? 'Open file' : 'Jump to code'}
-        </button></footer>}>
-        {card.messages.map((message, index) => <ReviewThreadMessage key={index} author={<strong>{message.author}</strong>} timestamp={message.timestamp}>
-          {index === 0 && card.title && <strong>{card.title}</strong>}
-          <MarkdownBody body={message.body} repository={repository} />
-        </ReviewThreadMessage>)}
-      </ReviewThreadCard>)}
+      {visible.map(card => {
+        const anchor = card.pendingAnchor;
+        const hasExcerpt = anchor !== undefined && anchor.codeLines.length > 0;
+        return <ReviewThreadCard key={card.id} tone={card.kind === 'Posted' || anchor !== undefined ? 'github' : 'local'}
+          title={anchor === undefined ? <code className="lrc__title" title={card.location}>{shortPath(card.location)}</code>
+            : <ReviewThreadCodeTitle path={card.path} line={hasExcerpt ? null : anchor.line} side={anchor.side} startLine={anchor.startLine} />}
+          code={hasExcerpt && <CodeExcerpt path={card.path} lines={anchor.codeLines} />}
+          chip={<span className="lrc__chip">{card.kind}</span>}
+          badges={card.status && <span className="lrc__badge">{card.status}</span>}
+          resolved={card.resolved} outdated={card.outdated} attributes={{ 'data-comment-id': card.id }}
+          controls={card.target && <footer className="lrc__foot"><button type="button" className="ide-comments__jump" disabled={opening !== null}
+            aria-label={`${card.target.end === null ? 'Open file' : 'Jump to code'}: ${card.location}`} onClick={() => { void jump(card); }}>
+            <ArrowUpRight size={13} />{opening === card.id ? 'Opening…' : card.target.end === null ? 'Open file' : 'Jump to code'}
+          </button></footer>}>
+          {card.messages.map((message, index) => <ReviewThreadMessage key={index} author={<strong>{message.author}</strong>} timestamp={message.timestamp}>
+            {index === 0 && card.title && <strong>{card.title}</strong>}
+            <MarkdownBody body={message.body} repository={repository} />
+          </ReviewThreadMessage>)}
+        </ReviewThreadCard>;
+      })}
     </div>
   </aside>;
 }

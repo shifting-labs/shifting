@@ -15,6 +15,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { getCached, setCached } from '../dataCache';
 import { pollVisible } from '../ide/pollVisible';
 import type { AppNotice } from '../notices/contracts';
+import { onReviewDraftChanged } from '../pulls/reviewDraftUpdates';
 import { digestRequest, parseDigests, type ResultDigest } from './results';
 
 /** Checks finish and reviews land between notice changes, so a shown result reads its facts again this often. */
@@ -39,6 +40,7 @@ export function useDigests(notices: AppNotice[]): Digests {
   const key = JSON.stringify(requests.map(request => [request, notices.find(notice => notice.id === request.noticeId)?.occurredAt]));
   // The last read draws at once when the dock comes back, so its cards keep their facts and their height; an unchanged poll renders nothing.
   const [state, setState] = useState<Read>(() => getCached<Read>(DIGESTS_SEED) ?? { key: null, json: '', digests: new Map() });
+  const [submission, setSubmission] = useState(0);
 
   useEffect(() => {
     if (requests.length === 0) {
@@ -46,6 +48,11 @@ export function useDigests(notices: AppNotice[]): Digests {
       return;
     }
     let live = true;
+    const stopDraft = onReviewDraftChanged(update => {
+      if (update.submitted && requests.some(request => request.reviewId !== undefined && request.pullRequest?.toLowerCase() === `${update.repo.toLowerCase()}#${update.number}`)) {
+        setSubmission(current => current + 1);
+      }
+    });
     const stop = pollVisible(async () => {
       try {
         const read = parseDigests(await window.bridge.readNoticeDigests(requests));
@@ -63,10 +70,11 @@ export function useDigests(notices: AppNotice[]): Digests {
     return () => {
       live = false;
       stop();
+      stopDraft();
     };
     // The key covers what the requests say; the array itself is new on each render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, submission]);
 
   return { digests: state.digests, ready: state.key === key };
 }

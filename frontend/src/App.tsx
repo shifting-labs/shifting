@@ -422,7 +422,8 @@ function AppContent() {
       // still opens its composer.
       setLayers(current => [
         ...current.filter(layer => layerKey(layer) !== layerKey(target)),
-        (target.kind === 'jira' && target.start ? undefined : current.find(layer => layerKey(layer) === layerKey(target))) ?? target,
+        ((target.kind === 'jira' && target.start) || (target.kind === 'pull' && target.reviewId !== undefined)
+          ? undefined : current.find(layer => layerKey(layer) === layerKey(target))) ?? target,
       ]);
     };
     window.addEventListener(ZOOM_REFERENCE, open);
@@ -899,6 +900,7 @@ function AppContent() {
                 <AccountPullRequestScope accountId={layer.workspaceId === undefined ? layer.accountId : undefined}>
                 <PullsScreen
                   initialPr={layer}
+                  initialReviewId={layer.reviewId}
                   repositoryScope={layer.workspaceId === undefined
                     ? undefined
                     : { workspaceId: layer.workspaceId, repository: layer.repo, ...workspacePresentation(layer.workspaceId) }}

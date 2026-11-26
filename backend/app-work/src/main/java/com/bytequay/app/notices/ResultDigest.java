@@ -15,6 +15,7 @@ package com.bytequay.app.notices;
 
 import com.google.common.collect.ImmutableList;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -89,9 +90,10 @@ public record ResultDigest(String noticeId, String host, Optional<Pull> pull, Op
      * @param findings the open findings at the reviewed revision, the most severe first
      * @param handled the findings at the reviewed revision resolved since, posted, dismissed or fixed
      * @param fixTask the development task that wrote the pull request, which takes the findings to fix
+     * @param submittedAt when the user submitted a review for this completed round
      */
     public record Review(String reviewedHead, Optional<String> currentHead, int filesRead, int filesChanged, boolean complete, List<String> omissions, List<String> warnings,
-            List<Command> commands, List<Finding> findings, int handled, Optional<String> fixTask)
+            List<Command> commands, List<Finding> findings, int handled, Optional<String> fixTask, Optional<Instant> submittedAt)
     {
         public Review
         {
@@ -102,6 +104,7 @@ public record ResultDigest(String noticeId, String host, Optional<Pull> pull, Op
             commands = ImmutableList.copyOf(commands);
             findings = ImmutableList.copyOf(findings);
             requireNonNull(fixTask, "fixTask is null");
+            requireNonNull(submittedAt, "submittedAt is null");
         }
     }
 

@@ -67,6 +67,7 @@ import com.bytequay.core.memory.MemorySource;
 import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.ReviewAnchor;
 import com.bytequay.core.review.ReviewCoverage;
+import com.bytequay.core.review.ReviewDraft;
 import com.bytequay.core.review.ReviewDraftItem;
 import com.bytequay.core.review.ReviewEvidence;
 import com.bytequay.core.review.ReviewFinding;
@@ -100,6 +101,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -358,6 +360,38 @@ class TestReviewRuntimeRecovery
         verify(publications).postComment(route, key, new ReviewDraftItem("new", ReviewDraftItem.Source.MANUAL, Optional.empty(), OptionalInt.empty(),
                 "src/Main.java", "RIGHT", 18, OptionalInt.empty(), "Please simplify this", true, Optional.empty(), Optional.of("head-sha"), OptionalLong.empty()));
         verifyNoMoreInteractions(publications);
+    }
+
+    @Test
+    void pendingCommentReturnsItsExactExcerptAndIgnoresAnInvalidOrOversizedOne()
+            throws Exception
+    {
+        MockMvc mvc = standaloneSetup(controller).setCustomArgumentResolvers(new PullRequestRouteResolver()).setControllerAdvice(new GlobalExceptionHandler()).build();
+        HostingInstance server = new HostingInstance(1, HostingProvider.GITHUB, URI.create("https://github.com"), URI.create("https://api.github.com"));
+        URI repositoryUrl = URI.create("https://github.com/owner/repo");
+        PullRequestRead route = new PullRequestRead(new HostingReadSession(1, "account", new HostingAccess(server, "token")),
+                new HostingRepository(1, 1, "repository", "owner/repo", repositoryUrl, repositoryUrl, Optional.empty(), Optional.of("main")), 7, "viewer");
+        when(pullRequests.prepareRead(PullRequestRoute.of(null, null), "owner/repo", 7)).thenReturn(route);
+        when(publications.addManual(eq(route), eq(0L), any())).thenAnswer(call -> ReviewDraft.empty("1#7", "owner/repo", 7, NOW)
+                .withItems(ImmutableList.of(call.getArgument(2)), NOW));
+        String comment = """
+                {"expectedVersion":0,"path":"src/Main.java","body":"Please simplify this","line":18,"side":"RIGHT","startLine":17,
+                 "codeLines":[{"lineNumber":17,"prefix":" ","text":""},{"lineNumber":18,"prefix":"+","text":"    return count;"}]}
+                """;
+
+        mvc.perform(post("/api/agent-review/drafts/items").param("repo", "owner/repo").param("number", "7").contentType("application/json").content(comment))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].codeLines[0].prefix").value(" "))
+                .andExpect(jsonPath("$.items[0].codeLines[0].text").value(""))
+                .andExpect(jsonPath("$.items[0].codeLines[1].lineNumber").value(18))
+                .andExpect(jsonPath("$.items[0].codeLines[1].text").value("    return count;"));
+        for (String invalid : ImmutableList.of(comment.replace("\"lineNumber\":17", "\"lineNumber\":16"), comment.replace("\"+\"", "\"-\""),
+                comment.replace("    return count;", "x".repeat(50_001)))) {
+            mvc.perform(post("/api/agent-review/drafts/items").param("repo", "owner/repo").param("number", "7").contentType("application/json").content(invalid))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items[0].body").value("Please simplify this"))
+                    .andExpect(jsonPath("$.items[0].codeLines").isEmpty());
+        }
     }
 
     @Test

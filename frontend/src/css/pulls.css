@@ -1190,6 +1190,7 @@
 .pull-diff-code tr:is(.is-review-composer, .is-pending-review, .is-review-thread).is-add > td { background: linear-gradient(to right, var(--diff-add-num) 84px, var(--diff-add) 84px); }
 .pull-diff-code tr:is(.is-review-composer, .is-pending-review, .is-review-thread).is-del > td { background: linear-gradient(to right, var(--diff-del-num) 84px, var(--diff-del) 84px); }
 .pull-diff-pending { width: 100%; max-width: 780px; margin-left: 0; }
+.pending-review-cards { display: grid; gap: 8px; min-width: 0; }
 .pull-diff-pending__badge { border: 1px solid light-dark(#bf8700, var(--dark-amber)); border-radius: 999px; color: var(--fg-warning); padding: 2px 8px; font-size: 10.5px; font-weight: 600; }
 .pull-diff-pending__actions { justify-content: flex-end; }
 .pull-diff-pending__actions button.is-destructive { color: var(--fg-danger); }

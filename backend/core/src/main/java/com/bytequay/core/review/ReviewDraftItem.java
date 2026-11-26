@@ -13,6 +13,9 @@
  */
 package com.bytequay.core.review;
 
+import com.google.common.collect.ImmutableList;
+
+import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
@@ -39,7 +42,8 @@ public record ReviewDraftItem(
         boolean included,
         Optional<ReviewPublication> publication,
         Optional<String> commitId,
-        OptionalLong replyToCommentId)
+        OptionalLong replyToCommentId,
+        List<CodeLine> codeLines)
 {
     public ReviewDraftItem
     {
@@ -58,6 +62,14 @@ public record ReviewDraftItem(
         replyToCommentId.ifPresent(value -> checkArgument(value > 0, "replyToCommentId is not positive"));
         checkOptionalText(commitId, "commitId");
         checkArgument((source == Source.AGENT_FINDING) == findingId.isPresent(), "findingId and source disagree");
+        // Retained items predate saved excerpts.
+        codeLines = codeLines == null ? ImmutableList.of() : ImmutableList.copyOf(codeLines);
+    }
+
+    public ReviewDraftItem(String id, Source source, Optional<String> findingId, OptionalInt findingRevision, String path, String side, int line, OptionalInt startLine,
+            String body, boolean included, Optional<ReviewPublication> publication, Optional<String> commitId, OptionalLong replyToCommentId)
+    {
+        this(id, source, findingId, findingRevision, path, side, line, startLine, body, included, publication, commitId, replyToCommentId, ImmutableList.of());
     }
 
     public boolean published()
@@ -67,24 +79,26 @@ public record ReviewDraftItem(
 
     public ReviewDraftItem withBody(String updatedBody)
     {
-        return new ReviewDraftItem(id, source, findingId, findingRevision, path, side, line, startLine, updatedBody, included, publication, commitId, replyToCommentId);
+        return new ReviewDraftItem(id, source, findingId, findingRevision, path, side, line, startLine, updatedBody, included, publication, commitId, replyToCommentId, codeLines);
     }
 
     public ReviewDraftItem withIncluded(boolean updatedIncluded)
     {
-        return new ReviewDraftItem(id, source, findingId, findingRevision, path, side, line, startLine, body, updatedIncluded, publication, commitId, replyToCommentId);
+        return new ReviewDraftItem(id, source, findingId, findingRevision, path, side, line, startLine, body, updatedIncluded, publication, commitId, replyToCommentId, codeLines);
     }
 
     public ReviewDraftItem withPublication(Optional<ReviewPublication> updatedPublication)
     {
-        return new ReviewDraftItem(id, source, findingId, findingRevision, path, side, line, startLine, body, included, updatedPublication, commitId, replyToCommentId);
+        return new ReviewDraftItem(id, source, findingId, findingRevision, path, side, line, startLine, body, included, updatedPublication, commitId, replyToCommentId, codeLines);
     }
 
     public ReviewDraftItem withCommitId(String updatedCommitId)
     {
         return new ReviewDraftItem(
-                id, source, findingId, findingRevision, path, side, line, startLine, body, included, publication, Optional.of(updatedCommitId), replyToCommentId);
+                id, source, findingId, findingRevision, path, side, line, startLine, body, included, publication, Optional.of(updatedCommitId), replyToCommentId, codeLines);
     }
+
+    public record CodeLine(int lineNumber, String prefix, String text) {}
 
     public enum Source
     {

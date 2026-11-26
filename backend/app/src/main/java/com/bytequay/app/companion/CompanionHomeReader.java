@@ -768,6 +768,7 @@ public class CompanionHomeReader
         Optional<ResultDigest> digest = digest(notice);
         Optional<ResultDigest.Pull> pull = digest.flatMap(ResultDigest::pull).filter(found -> found.state().equals("open"));
         Optional<ResultDigest.Review> review = digest.flatMap(ResultDigest::review);
+        Optional<Instant> submitted = submittedReview(digest);
         Subject subject = noticeSubject(notice, "done");
         String verdict = firstSentence(reported(notice, digest));
         List<Option> options = new ArrayList<>();
@@ -775,7 +776,7 @@ public class CompanionHomeReader
         pull.ifPresent(found -> facts.addAll(pullFacts(found)));
         String kind = pull.filter(ResultDigest.Pull::draft).isPresent() ? "draft" : "delivered";
         List<Finding> listed = ImmutableList.of();
-        if (notice.reviewId().isPresent()) {
+        if (notice.reviewId().isPresent() && submitted.isEmpty()) {
             String reviewId = notice.reviewId().orElseThrow();
             List<ResultDigest.Finding> open = review.map(read -> read.findings().stream().filter(finding -> !finding.outdated()).toList()).orElse(ImmutableList.of());
             kind = "review";
@@ -796,7 +797,7 @@ public class CompanionHomeReader
                 }
             }
         }
-        else if (!taskEnded(notice)) {
+        else if (notice.reviewId().isEmpty() && !taskEnded(notice)) {
             if (pull.filter(found -> !failing(found).isEmpty()).isPresent()) {
                 return Optional.of(card(id, "failed", subject, notice.taskId(), Optional.empty(), notice.occurredAt(), resultVerdict(notice, digest), Optional.empty(), facts,
                         checkOptions(notice, pull.orElseThrow()), ImmutableList.of(verdict), Optional.empty()));
@@ -823,8 +824,9 @@ public class CompanionHomeReader
         }
         // Work with nothing to decide is news, which Mark read clears.
         boolean news = options.isEmpty() && listed.isEmpty();
-        Card card = card(id, news ? "fyi" : kind, subject, Optional.of(notice.taskId()), Optional.empty(), Optional.of(notice.occurredAt()), verdict, Optional.empty(), facts,
-                options, Optional.of(notice.message()).filter(message -> !message.equals(verdict)).stream().toList(), Optional.empty(),
+        List<String> context = submitted.isPresent() || notice.message().equals(verdict) ? ImmutableList.of() : ImmutableList.of(notice.message());
+        Card card = card(id, news ? "fyi" : kind, subject, Optional.of(notice.taskId()), Optional.empty(), submitted.or(() -> Optional.of(notice.occurredAt())), verdict,
+                Optional.empty(), facts, options, context, Optional.empty(),
                 news ? hide(id, "Mark read") : dismiss(id), Optional.empty());
         return Optional.of(notice.reviewId().isPresent() && !listed.isEmpty() ? reviewing(card, notice.reviewId().orElseThrow(), listed) : card);
     }
@@ -852,7 +854,16 @@ public class CompanionHomeReader
 
     private static String reported(AppNotice notice, Optional<ResultDigest> digest)
     {
+        if (submittedReview(digest).isPresent()) {
+            return "Review submitted";
+        }
         return notice.report().flatMap(AssistantReport::assessment).or(() -> digest.flatMap(ResultDigest::report)).orElse(notice.message());
+    }
+
+    private static Optional<Instant> submittedReview(Optional<ResultDigest> digest)
+    {
+        return digest.flatMap(ResultDigest::review).filter(review -> review.currentHead().filter(head -> !head.equals(review.reviewedHead())).isEmpty())
+                .flatMap(ResultDigest.Review::submittedAt);
     }
 
     /**

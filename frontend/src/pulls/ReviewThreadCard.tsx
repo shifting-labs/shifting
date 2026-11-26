@@ -15,6 +15,23 @@ import type { ReactNode } from 'react';
 import { ChevronRight, CircleCheck } from 'lucide-react';
 import { relativeTime } from '@bytequay/ui/relativeTime';
 
+export function threadLocation(path: string | null, line: number | null, side: string | null, startLine: number | null) {
+  const prefix = side === 'RIGHT' ? 'R' : 'L';
+  const range = startLine !== null && startLine !== line ? `${prefix}${startLine}–` : '';
+  return `${path ?? 'Changed file'}${line ? `:${range}${prefix}${line}` : ''}`;
+}
+
+export function ReviewThreadCodeTitle({ path, line, side, startLine }: {
+  path: string | null;
+  line: number | null;
+  side: string | null;
+  startLine: number | null;
+}) {
+  return <span className="lrc__title is-path" title={path ?? undefined}>
+    <bdi dir="ltr"><code>{threadLocation(path, line, side, startLine)}</code></bdi>
+  </span>;
+}
+
 /** Shared frame; callers supply destination badges, code, messages and their own actions. */
 export function ReviewThreadCard({ title, tone = 'github', icon, badges, chip, resolved, outdated = false, defaultOpen, code, children, controls, className, attributes }: {
   /** Omit for a timeline comment without a file/range disclosure. */

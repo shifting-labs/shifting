@@ -185,6 +185,26 @@ function finishedOf(row: HomeDecisionDto): FinishedDecision {
     recommended: detail?.recommended ?? undefined, refs: detail?.refs, at: Date.parse(row.at), failed: row.failed };
 }
 
+function submittedReviewRows(cards: WaitingCard[], now: number): FinishedDecision[] {
+  const since = now - 24 * 60 * 60_000;
+  return cards.flatMap(card => {
+    if (card.group !== 'finished' || card.lane !== 'done' || card.notice.reviewId === null) return [];
+    const submittedAt = card.digest?.review?.submittedAt;
+    if (submittedAt == null) return [];
+    const at = Date.parse(submittedAt);
+    if (!(at >= since)) return [];
+    const { notice } = card;
+    const refs = noticeRefs(notice);
+    const itemKey = refs.find(ref => ref.kind === 'pr')?.key ?? '';
+    if (!refs.some(ref => ref.target.kind === 'REVIEW')) {
+      refs.unshift({ kind: 'task', key: 'Open review', title: '', target: { kind: 'REVIEW', id: card.notice.reviewId, workspaceId: notice.workspaceId,
+        repo: null, number: null, connectionId: null, cloudId: null } });
+    }
+    return [{ key: `submitted:${notice.id}`, itemKey, pending: 'Submitting review', done: 'Review submitted', verdict: notice.pullRequestTitle ?? notice.title,
+      by: cardBy(notice), refs, tone: 'success' as const, at, failed: null }];
+  });
+}
+
 /**
  * The last day's decisions from the Mac's shared log, which the phone's Finished lists too: each action this Home ran goes into it once,
  * picks included so the phone can say where they were handled; Finished itself lists decisions only.
@@ -278,7 +298,7 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
     window.localStorage.setItem(SCHEME_KEY, next);
     setScheme(next);
   };
-  const finished = useFinished(holds);
+  const finished = [...useFinished(holds), ...submittedReviewRows(cards, Date.now())].sort((left, right) => right.at - left.at);
   const assistantDone = useAssistantFinished();
   const waiting = today.agenda?.waiting ?? NO_WAITING;
   // A held card stays at the head of the queue until its action runs; it no longer counts as waiting, and neither does an FYI line.

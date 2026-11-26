@@ -257,13 +257,16 @@ it('posts a single comment through the pending review under its comment box key'
     expect.objectContaining({ method: 'POST', body: JSON.stringify(comment), headers: withHeaders({ 'X-ByteQuay-Session': 'test-session' }) }));
 });
 
-it('carries the viewed head commit through review submission', async () => {
+it('carries the viewed head through review submission and returns the saved draft', async () => {
   await startMain();
-  const fetch = vi.fn(async () => new Response('{}'));
+  const draft: ReviewDraftDto = { repo: 'owner/repo', number: 7, body: '', event: 'COMMENT', items: [], reviewPublication: null,
+    postedSummaryFindingIds: [], version: 5, updatedAt: '2026-09-07T00:00:00Z' };
+  const fetch = vi.fn(async () => new Response(JSON.stringify({ draft, publishedItemIds: ['comment-1'], uncertainReason: null })));
   vi.stubGlobal('fetch', fetch);
 
-  await desktop.handlers.get('review:draft:submit')?.({}, 'owner/repo', 7, 4, '', 'APPROVE', 'viewed-head');
+  const result = await desktop.handlers.get('review:draft:submit')?.({}, 'owner/repo', 7, 4, '', 'APPROVE', 'viewed-head');
 
+  expect(result).toEqual(draft);
   expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:9527/api/agent-review/drafts/submit?repo=owner%2Frepo&number=7',
     expect.objectContaining({ method: 'POST', body: JSON.stringify({ expectedVersion: 4, body: '', event: 'APPROVE', headSha: 'viewed-head' }) }));
 });

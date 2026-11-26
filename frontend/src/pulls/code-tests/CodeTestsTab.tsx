@@ -11,16 +11,17 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AgentTaskDto, Bridge, PullRequestDetailDto } from '../../types';
 import { errorMessage } from '../../errorMessage';
+import { followAgentReview } from '../../agents/agentConversations';
 import type { AgentReviewDto } from '../agent-review/contracts';
 import { latestRun } from '../agent-review/model';
 import IdeWorkingCopy from '../../ide/IdeWorkingCopy';
 import type { IdeUnsavedChanges } from '../../ide/contracts';
 import ArchivedCode from './ArchivedCode';
 import type { CodeCommentsOptions } from './useCodeComments';
-import { shortSha } from './codeModel';
+import { reviewForCodeHost, shortSha } from './codeModel';
 import '../../css/code-tests.css';
 
 export type CodeTestsBridge = Pick<Bridge,
@@ -42,7 +43,7 @@ export type CodeTestsBridge = Pick<Bridge,
 /** Whose worktree the tab reads: an Agent review's, or the development task's that owns the pull request. */
 export type CodeTestsHost =
   | { kind: 'review'; review: AgentReviewDto }
-  | { kind: 'task'; task: AgentTaskDto; workspaceId: string };
+  | { kind: 'task'; task: AgentTaskDto; workspaceId: string; review?: AgentReviewDto | null };
 
 export default function CodeTestsTab({
   detail = null,
@@ -60,7 +61,7 @@ export default function CodeTestsTab({
   detail?: PullRequestDetailDto | null;
   workspaceId: string | undefined;
   review: AgentReviewDto | null;
-  /** The development task whose worktree the pull request is bound to; it wins over any review. */
+  /** The development task owns the worktree while the linked review supplies its findings. */
   task?: AgentTaskDto | null;
   onReviewChange: (review: AgentReviewDto) => void;
   /** Whether this tab is the visible one; it stays mounted while hidden. */
@@ -78,19 +79,29 @@ export default function CodeTestsTab({
   const [endedReview, setEndedReview] = useState<AgentReviewDto | null>(null);
   const [startReviewId, setStartReviewId] = useState<string | null>(null);
   const shown = review ?? endedReview;
+  const taskHost = task !== null && workspaceId !== undefined ? {
+    kind: 'task' as const, task, workspaceId, review: reviewForCodeHost({ kind: 'task', taskId: task.id, workspaceId }, review, comments),
+  } : null;
+  const visibleReview = taskHost === null ? shown : taskHost.review;
+  const reviewId = visibleReview?.state === 'OPEN' ? visibleReview.id : null;
+  const onChange = useRef(onReviewChange);
+  onChange.current = onReviewChange;
+  useEffect(() => {
+    if (!active || !ownReviewStream || reviewId === null) return;
+    return followAgentReview(bridge, reviewId, value => onChange.current(value));
+  }, [active, ownReviewStream, reviewId, bridge]);
 
-  if (task !== null && workspaceId !== undefined) {
-    const TaskCopy = task.state === 'OPEN' && task.interactive !== false ? IdeWorkingCopy : ArchivedCode;
+  if (taskHost !== null) {
+    const TaskCopy = taskHost.task.state === 'OPEN' && taskHost.task.interactive !== false ? IdeWorkingCopy : ArchivedCode;
     return (
       <TaskCopy
-        key={`task:${task.id}`}
-        host={{ kind: 'task', task, workspaceId }}
+        key={`task:${taskHost.task.id}`}
+        host={taskHost}
         onReviewChange={onReviewChange}
         onUnsavedChange={onUnsavedChange}
         onAgentDraft={onAgentDraft}
         comments={comments}
         active={active}
-        ownReviewStream={ownReviewStream}
         bridge={bridge}
       />
     );
@@ -114,7 +125,6 @@ export default function CodeTestsTab({
       onAgentDraft={onAgentDraft}
       comments={comments}
       active={active}
-      ownReviewStream={ownReviewStream}
       bridge={bridge}
     />
   );

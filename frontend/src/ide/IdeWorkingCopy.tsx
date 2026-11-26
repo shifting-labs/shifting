@@ -12,7 +12,6 @@
  * limitations under the License.
  */
 import { useEffect, useRef, useState } from 'react';
-import { followAgentReview } from '../agents/agentConversations';
 import IdeSurface from './IdeSurface';
 import type { CodeTestsBridge, CodeTestsHost } from '../pulls/code-tests/CodeTestsTab';
 import type { CodeHostRef } from '../pulls/code-tests/contracts';
@@ -23,20 +22,17 @@ import { pollVisible } from './pollVisible';
 import type { IdeUnsavedChanges } from './contracts';
 import { errorMessage } from '../errorMessage';
 
-export default function IdeWorkingCopy({ host, onReviewChange, onUnsavedChange, onAgentDraft, comments, active, ownReviewStream, bridge, startRequested = false }: {
+export default function IdeWorkingCopy({ host, onReviewChange, onUnsavedChange, onAgentDraft, comments, active, bridge, startRequested = false }: {
   host: CodeTestsHost; onReviewChange: (review: AgentReviewDto) => void; onExit?: () => void;
-  onUnsavedChange?: (changes: IdeUnsavedChanges) => void; onAgentDraft?: (taskId: string) => boolean; comments?: CodeCommentsOptions; active: boolean; ownReviewStream: boolean; bridge: CodeTestsBridge;
+  onUnsavedChange?: (changes: IdeUnsavedChanges) => void; onAgentDraft?: (taskId: string) => boolean; comments?: CodeCommentsOptions; active: boolean; bridge: CodeTestsBridge;
   startRequested?: boolean;
 }) {
   const [hostRef] = useState<CodeHostRef>(() => host.kind === 'review' ? { kind: 'review', reviewId: host.review.id }
     : { kind: 'task', taskId: host.task.id, workspaceId: host.workspaceId });
   const [task, setTask] = useState<AgentTaskDto | null>(host.kind === 'task' ? host.task : null);
-  const review = host.kind === 'review' ? host.review : null;
+  const review = host.review ?? null;
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
-  const callback = useRef(onReviewChange); callback.current = onReviewChange;
-  const reviewId = review?.id ?? null;
-  const open = review?.state === 'OPEN';
   const unsavedCallback = useRef(onUnsavedChange); unsavedCallback.current = onUnsavedChange;
   useEffect(() => () => unsavedCallback.current?.({ files: [], drafts: 0 }), []);
   useEffect(() => {
@@ -52,10 +48,6 @@ export default function IdeWorkingCopy({ host, onReviewChange, onUnsavedChange, 
     const stop = pollVisible(load, 5000);
     return () => { live = false; stop(); };
   }, [active, bridge, hostRef, reload]);
-  useEffect(() => {
-    if (!active || !open || !reviewId || !ownReviewStream) return;
-    return followAgentReview(bridge, reviewId, next => callback.current(next));
-  }, [active, open, reviewId, ownReviewStream, bridge]);
   return <div className="ct">
     {loadError && <div className="ct-banner is-error" role="alert">{loadError}<button onClick={() => { setLoadError(null); setReload(value => value + 1); }}>Retry</button></div>}
     <IdeSurface host={hostRef} active={active} review={review} task={task} comments={comments} onReviewChange={onReviewChange}

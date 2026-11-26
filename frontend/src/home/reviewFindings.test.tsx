@@ -13,62 +13,57 @@
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { PendingReviewCards } from '../pulls/PullChanges';
+import { findingLines } from '../pulls/agent-review/contracts';
 import { reviewDraftFixture, reviewFixture } from '../pulls/agent-review/fixtures/review';
-import { findingPublication } from '../pulls/agent-review/model';
 import { AskContext, type Ask } from './askInCard';
-import { ReviewFindings, inReview, withPending } from './ReviewFindings';
+import { ReviewFindings } from './ReviewFindings';
 
 const review = reviewFixture();
 const lined = review.findings.filter(finding => finding.path !== null && finding.state === 'OPEN');
-const none: ReadonlySet<string> = new Set();
-
-describe('What a review card posts', () => {
-  it('starts with every finding on a line in the review, until the user takes one out', () => {
-    expect(lined.length).toBeGreaterThan(1);
-    expect(lined.every(finding => inReview(review, finding, none))).toBe(true);
-    expect(inReview(review, lined[0], new Set([lined[0].id]))).toBe(false);
-  });
-
-  it('draws a finding still in the review as its pending comment, without writing anything', () => {
-    const shown = withPending(review, lined[0], none);
-    expect(findingPublication(review, lined[0]).kind).toBe('publishable');
-    expect(findingPublication(shown, lined[0]).kind).toBe('draft');
-    expect(shown.draft?.items.filter(item => item.findingId === lined[0].id)).toHaveLength(1);
-    expect(review.draft).toBeNull();
-    expect(withPending(review, lined[0], new Set([lined[0].id]))).toBe(review);
-  });
-
-  it('counts a comment already saved in the pull request’s review once', () => {
-    const pending = withPending(review, lined[0], none).draft?.items[0];
-    expect(pending).toBeDefined();
-    const saved = reviewFixture({ draft: reviewDraftFixture({ items: pending === undefined ? [] : [{ ...pending, id: 'item-1' }] }) });
-    expect(inReview(saved, lined[0], none)).toBe(true);
-    expect(withPending(saved, lined[0], none)).toBe(saved);
-  });
-});
-
 describe('A review card’s findings on Home', () => {
   const ask: Ask = { id: null, move: () => {}, enter: () => {}, leave: () => {}, viewer: { login: 'riley', avatarUrl: null } };
-  const render = (excluded: ReadonlySet<string>, id: string | null = null) => renderToStaticMarkup(
+  const render = (current = review, id: string | null = null) => renderToStaticMarkup(
     <AskContext.Provider value={{ ...ask, id }}>
-      <ReviewFindings cardKey="card" review={review} findings={lined} excluded={excluded} onReview={() => {}} onExclude={() => {}} />
+      <ReviewFindings cardKey="card" review={current} findings={lined} onReview={() => {}} />
     </AskContext.Provider>);
 
-  it('draws each as the review’s own finding card, the first open, each starting in the review, with Home’s Ask', () => {
-    const html = render(none);
+  it('draws private findings as their own cards with Home’s Ask and an explicit Add', () => {
+    const html = render();
     expect(html.match(/<article class="agr-finding/g)).toHaveLength(lined.length);
     expect(html.match(/<details[^>]* open=""/g)).toHaveLength(1);
-    expect(html.match(/>✓ In my review</g)).toHaveLength(lined.length);
+    expect(html.match(/>Add to my review</g)).toHaveLength(lined.length);
+    expect(html).not.toContain('>✓ In my review<');
     expect(html.match(/<span>Ask the reviewer about this finding…<\/span>/g)).toHaveLength(lined.length);
     expect(html).not.toContain('>Ask reviewer<');
   });
 
-  it('offers Add to my review for a finding taken out, and puts the composer in the finding asked about', () => {
-    const html = render(new Set([lined[1].id]), `card:${lined[0].id}`);
-    expect(html.match(/>✓ In my review</g)).toHaveLength(lined.length - 2);
-    expect(html).toContain('Add to my review');
+  it('uses saved outgoing text from the shared draft and puts Ask in the selected finding', () => {
+    const finding = lined[0];
+    const lines = findingLines(finding);
+    if (lines === null) throw new Error('The first finding needs a code anchor');
+    const draft = reviewDraftFixture({ items: [{ id: 'item-1', source: 'AGENT_FINDING', findingId: finding.id, findingRevision: finding.revision,
+      commitId: finding.validatedHeadSha, path: lines.path, side: lines.side, line: lines.endLine, startLine: lines.startLine,
+      body: 'Edited in another view', included: true, published: false, publication: null }] });
+    const html = render({ ...review, draft }, `card:${lined[1].id}`);
+    expect(html.match(/>✓ In my review</g)).toHaveLength(1);
+    expect(html).toContain('Edited in another view');
     expect(html).toContain('class="upfront-finding is-asking"');
     expect(html).toContain('Reviewer');
     expect(html).toContain('Leave<kbd>Esc</kbd>');
   });
 });
+
+it.each([['RESERVED', 'Sending…'], ['UNCERTAIN', 'Delivery unconfirmed']] as const)(
+  'shows the text of a manual comment with %s delivery and keeps it locked',
+  (state, label) => {
+    const html = renderToStaticMarkup(<PendingReviewCards repository={review.repo} onChange={() => {}}
+      items={[{ id: 'manual-1', source: 'MANUAL', findingId: null, findingRevision: null, commitId: review.observedHeadSha, path: 'src/cache.ts',
+        line: 12, startLine: null, side: 'RIGHT', body: 'My pending comment', included: true, published: false,
+        publication: { state, remoteCommentId: null, remoteReviewId: null, url: null, at: review.createdAt } }]} />);
+    expect(html).toContain(label);
+    expect(html).toContain('My pending comment');
+    expect(html).not.toContain('>Edit<');
+    expect(html).not.toContain('>Discard<');
+  },
+);

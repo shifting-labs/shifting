@@ -101,6 +101,13 @@ public class SqliteAgentReviewStore
     }
 
     @Override
+    public Optional<AgentReview> findCompletedPullRequestReview(long pullRequestId)
+    {
+        return reviews.findFirstByPullRequestIdAndStateAndSourceTaskIdIsNullAndLatestCompletedRunIdIsNotNullOrderByCreatedAtDescIdAsc(pullRequestId, AgentReview.State.OPEN)
+                .map(AgentReviewEntity::toDomain);
+    }
+
+    @Override
     public Optional<AgentReview> findReviewByTask(String taskId)
     {
         return reviews.findByTaskId(taskId).map(AgentReviewEntity::toDomain);

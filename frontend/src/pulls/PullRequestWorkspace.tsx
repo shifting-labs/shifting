@@ -14,6 +14,8 @@
 
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Bridge, HostingCapabilitiesDto, HostingConnectionDto, HostingServerDto, PullRequestRoute, PullRequestViewer } from '../types';
+import { reviewDraftChanged } from './reviewDraftUpdates';
+import type { ReviewDraftDto } from './agent-review/contracts';
 
 type HostingWorkspace = { workspaceId?: string; accountId?: number; server?: HostingServerDto; capabilities?: HostingCapabilitiesDto; repository?: string };
 const PullRequestWorkspace = createContext<HostingWorkspace>({});
@@ -106,9 +108,37 @@ export async function readPullRequestViewer(
 }
 
 /** The review controls address the account the route names: a workspace's selected account, or a connected account. */
-export function routedPullRequestBridge(bridge: Bridge, route: PullRequestRoute): Bridge {
-  return {
+export function routedPullRequestBridge(bridge: Bridge, route: PullRequestRoute | undefined): Bridge {
+  const writeDraft = async <T extends ReviewDraftDto | void,>(repo: string, number: number, write: Promise<T>, submitted = false): Promise<T> => {
+    let draft: T | undefined;
+    try {
+      draft = await write;
+      return draft;
+    }
+    finally {
+      reviewDraftChanged(bridge, { repo, number, route, draft: draft ?? undefined, ...(submitted && draft ? { submitted: true } : {}) });
+    }
+  };
+  const routeArgs: [PullRequestRoute?] = route === undefined ? [] : [route];
+  const reviewBridge: Bridge = {
     ...bridge,
+    postPrReviewComment: (repo, number, comment, key) => bridge.postPrReviewComment(repo, number, comment, key, ...routeArgs)
+      .finally(() => reviewDraftChanged(bridge, { repo, number, route })),
+    getReviewDraft: (repo, number) => bridge.getReviewDraft(repo, number, ...routeArgs),
+    addReviewDraftComment: (repo, number, expectedVersion, comment) => writeDraft(repo, number, bridge.addReviewDraftComment(repo, number, expectedVersion, comment, ...routeArgs)),
+    addReviewDraftFinding: (repo, number, expectedVersion, reviewId, findingId) => writeDraft(repo, number, bridge.addReviewDraftFinding(repo, number, expectedVersion, reviewId, findingId, ...routeArgs)),
+    editReviewDraftComment: (repo, number, expectedVersion, itemId, body, included) => writeDraft(repo, number, bridge.editReviewDraftComment(repo, number, expectedVersion, itemId, body, included, ...routeArgs)),
+    removeReviewDraftComment: (repo, number, expectedVersion, itemId) => writeDraft(repo, number, bridge.removeReviewDraftComment(repo, number, expectedVersion, itemId, ...routeArgs)),
+    confirmReviewDraftCommentNotPosted: (repo, number, expectedVersion, itemId) => writeDraft(repo, number, bridge.confirmReviewDraftCommentNotPosted(repo, number, expectedVersion, itemId, ...routeArgs)),
+    confirmReviewDraftCommentPosted: (repo, number, expectedVersion, itemId) => writeDraft(repo, number, bridge.confirmReviewDraftCommentPosted(repo, number, expectedVersion, itemId, ...routeArgs)),
+    confirmReviewDraftReview: (repo, number, expectedVersion, posted) => writeDraft(repo, number, bridge.confirmReviewDraftReview(repo, number, expectedVersion, posted, ...routeArgs), posted),
+    saveReviewDraft: (repo, number, expectedVersion, body, event) => writeDraft(repo, number, bridge.saveReviewDraft(repo, number, expectedVersion, body, event, ...routeArgs)),
+    publishReviewDraftComment: (repo, number, expectedVersion, itemId) => writeDraft(repo, number, bridge.publishReviewDraftComment(repo, number, expectedVersion, itemId, ...routeArgs)),
+    submitReviewDraft: (repo, number, expectedVersion, body, event, headSha) => writeDraft(repo, number, bridge.submitReviewDraft(repo, number, expectedVersion, body, event, headSha, ...routeArgs), true),
+  };
+  if (route === undefined) return reviewBridge;
+  return {
+    ...reviewBridge,
     setPrMonitored: (prId, monitored) => bridge.setPrMonitored(prId, monitored, route),
     findStoredPullRequest: (repo, number) => bridge.findStoredPullRequest(repo, number, route),
     lookupPullRequest: (repo, number) => bridge.lookupPullRequest(repo, number, route),
@@ -127,7 +157,6 @@ export function routedPullRequestBridge(bridge: Bridge, route: PullRequestRoute)
     refreshPrDiffFiles: (repo, number, baseSha, headSha) => bridge.refreshPrDiffFiles(repo, number, baseSha, headSha, route),
     fetchPrDiffCommits: (repo, number) => bridge.fetchPrDiffCommits(repo, number, route),
     refreshPrDiffFileContent: (repo, number, path, baseSha, headSha) => bridge.refreshPrDiffFileContent(repo, number, path, baseSha, headSha, route),
-    postPrReviewComment: (repo, number, comment, key) => bridge.postPrReviewComment(repo, number, comment, key, route),
     updatePrDescription: (repo, number, body) => bridge.updatePrDescription(repo, number, body, route),
     updatePrTitle: (repo, number, title) => bridge.updatePrTitle(repo, number, title, route),
     commentPr: (repo, number, body) => bridge.commentPr(repo, number, body, route),
@@ -142,21 +171,11 @@ export function routedPullRequestBridge(bridge: Bridge, route: PullRequestRoute)
     rerunFailedPrChecks: (repo, number) => bridge.rerunFailedPrChecks(repo, number, route),
     mergePr: (prId, repo, number, strategy, headSha) => bridge.mergePr(prId, repo, number, strategy, headSha, route),
     removePrFromMergeQueue: (repo, number, autoMerge) => bridge.removePrFromMergeQueue(repo, number, autoMerge, route),
-    getReviewDraft: (repo, number) => bridge.getReviewDraft(repo, number, route),
-    addReviewDraftComment: (repo, number, expectedVersion, comment) => bridge.addReviewDraftComment(repo, number, expectedVersion, comment, route),
-    addReviewDraftFinding: (repo, number, expectedVersion, reviewId, findingId) => bridge.addReviewDraftFinding(repo, number, expectedVersion, reviewId, findingId, route),
-    editReviewDraftComment: (repo, number, expectedVersion, itemId, body, included) => bridge.editReviewDraftComment(repo, number, expectedVersion, itemId, body, included, route),
-    removeReviewDraftComment: (repo, number, expectedVersion, itemId) => bridge.removeReviewDraftComment(repo, number, expectedVersion, itemId, route),
-    confirmReviewDraftCommentNotPosted: (repo, number, expectedVersion, itemId) => bridge.confirmReviewDraftCommentNotPosted(repo, number, expectedVersion, itemId, route),
-    confirmReviewDraftCommentPosted: (repo, number, expectedVersion, itemId) => bridge.confirmReviewDraftCommentPosted(repo, number, expectedVersion, itemId, route),
-    confirmReviewDraftReview: (repo, number, expectedVersion, posted) => bridge.confirmReviewDraftReview(repo, number, expectedVersion, posted, route),
-    saveReviewDraft: (repo, number, expectedVersion, body, event) => bridge.saveReviewDraft(repo, number, expectedVersion, body, event, route),
-    publishReviewDraftComment: (repo, number, expectedVersion, itemId) => bridge.publishReviewDraftComment(repo, number, expectedVersion, itemId, route),
-    submitReviewDraft: (repo, number, expectedVersion, body, event, headSha) => bridge.submitReviewDraft(repo, number, expectedVersion, body, event, headSha, route),
   };
 }
 
 export function usePullRequestBridge(): Bridge {
   const route = usePullRequestRoute();
-  return useMemo(() => route === undefined ? globalThis.window?.bridge : routedPullRequestBridge(globalThis.window?.bridge, route), [route]);
+  const bridge = globalThis.window?.bridge;
+  return useMemo(() => routedPullRequestBridge(bridge, route), [bridge, route]);
 }

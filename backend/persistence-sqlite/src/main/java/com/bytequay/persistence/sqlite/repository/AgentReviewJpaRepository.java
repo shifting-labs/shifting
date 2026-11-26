@@ -25,6 +25,9 @@ public interface AgentReviewJpaRepository
 {
     Optional<AgentReviewEntity> findFirstByWorkspaceIdAndRepoAndNumberAndStateOrderByCreatedAtDesc(String workspaceId, String repo, int number, AgentReview.State state);
 
+    Optional<AgentReviewEntity> findFirstByPullRequestIdAndStateAndSourceTaskIdIsNullAndLatestCompletedRunIdIsNotNullOrderByCreatedAtDescIdAsc(
+            long pullRequestId, AgentReview.State state);
+
     Optional<AgentReviewEntity> findByTaskId(String taskId);
 
     List<AgentReviewEntity> findByStateOrderByCreatedAtAsc(AgentReview.State state);

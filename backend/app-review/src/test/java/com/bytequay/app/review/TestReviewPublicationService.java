@@ -21,6 +21,7 @@ import com.bytequay.core.domain.InlineReviewComment;
 import com.bytequay.core.domain.PrTimelineComment;
 import com.bytequay.core.domain.PrTimelineEvent;
 import com.bytequay.core.domain.PrTimelinePayload;
+import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.domain.PullRequestDetail.CiStatus;
 import com.bytequay.core.hosting.HostingAccess;
@@ -37,6 +38,7 @@ import com.bytequay.core.review.ReviewConflictException;
 import com.bytequay.core.review.ReviewCoverage;
 import com.bytequay.core.review.ReviewDraft;
 import com.bytequay.core.review.ReviewDraftItem;
+import com.bytequay.core.review.ReviewDraftItem.CodeLine;
 import com.bytequay.core.review.ReviewDraftItem.Source;
 import com.bytequay.core.review.ReviewDraftStore;
 import com.bytequay.core.review.ReviewEvidence;
@@ -120,7 +122,89 @@ class TestReviewPublicationService
         pullRequests = mock(PullRequestService.class);
         service = new ReviewPublicationService(drafts, reviews.service, pullRequests, Clock.fixed(NOW, ZoneOffset.UTC));
         when(pullRequests.prepareRead(anyString(), eq(REPO), eq(NUMBER))).thenReturn(ROUTE);
+        when(pullRequests.findStored(ROUTE)).thenReturn(Optional.empty());
         when(pullRequests.capabilities(any())).thenReturn(HostingCapabilities.ALL);
+    }
+
+    @Test
+    void aCompletedReviewAddsFindingsToAnExistingManualDraftAndHonorsRemovals()
+    {
+        when(pullRequests.findStored(ROUTE)).thenReturn(Optional.of(openRequest()));
+        when(pullRequests.findHeadSha(ROUTE)).thenReturn(Optional.of(REVIEWED_HEAD));
+        ReviewDraft manual = service.addManual(ROUTE, 0, manual("src/Other.java", 8, "A user comment"));
+        reviews.put(finding(FINDING_ID, 1, "src/Service.java", 118, 131, "Guard the null case"));
+
+        assertThat(service.draft(ROUTE)).isEqualTo(manual);
+        ReviewDraft offered = service.previewDraft(ROUTE);
+        assertThat(offered.version()).isGreaterThan(manual.version());
+        assertThat(offered.items()).extracting(ReviewDraftItem::body).containsExactly("A user comment", "Guard the null case");
+        assertThat(service.previewDraft(ROUTE)).isEqualTo(offered);
+
+        ReviewDraft edited = service.editItem(ROUTE, offered.version(), lastItemId(offered), "Please guard the null case here", true);
+        ReviewDraft additional = service.addManual(ROUTE, edited.version(), manual("src/Other.java", 14, "Another user comment"));
+        assertThat(service.previewDraft(ROUTE).items()).extracting(ReviewDraftItem::body)
+                .containsExactly("A user comment", "Please guard the null case here", "Another user comment");
+        ReviewDraft removed = service.removeItem(ROUTE, additional.version(), lastItemId(offered));
+        assertThat(service.previewDraft(ROUTE)).isEqualTo(removed);
+        assertThat(removed.items()).extracting(ReviewDraftItem::body).containsExactly("A user comment", "Another user comment");
+        assertThat(service.addFinding(ROUTE, removed.version(), REVIEW_ID, FINDING_ID).items()).hasSize(3);
+        verifyNoMoreInteractions(ignoreStubs(pullRequests));
+    }
+
+    @Test
+    void automaticFindingsMakeAnEarlierEmptyPreviewStale()
+    {
+        when(pullRequests.findStored(ROUTE)).thenReturn(Optional.of(openRequest()));
+        ReviewDraft earlier = service.previewDraft(ROUTE);
+        assertThat(earlier.version()).isZero();
+        reviews.put(finding(FINDING_ID, 1, "src/Service.java", 118, 131, "Guard the null case"));
+        when(pullRequests.findHeadSha(ROUTE)).thenReturn(Optional.of(CURRENT_HEAD));
+        assertThat(service.previewDraft(ROUTE).items()).isEmpty();
+        when(pullRequests.findHeadSha(ROUTE)).thenReturn(Optional.of(REVIEWED_HEAD));
+
+        assertThat(service.previewDraft(ROUTE).items()).singleElement().extracting(ReviewDraftItem::body).isEqualTo("Guard the null case");
+        assertThatThrownBy(() -> service.saveReview(ROUTE, earlier.version(), "Only these words", "COMMENT"))
+                .isInstanceOf(ReviewConflictException.class).hasMessageContaining("pending review changed");
+        verifyNoMoreInteractions(ignoreStubs(pullRequests));
+    }
+
+    @Test
+    void aDifferentOpenReviewCannotAddToTheSamePullRequestsDraft()
+    {
+        PullRequest request = openRequest();
+        ReviewFinding finding = finding(FINDING_ID, 1, "src/Service.java", 118, 131, "Guard the null case");
+        AgentReview older = pullRequestReview("older-review", "workspace-2", REPO, NUMBER, "another-task", NOW)
+                .withPullRequest(NUMBER, OptionalLong.of(PR_ID), NOW)
+                .withLatestCompletedRun(RUN_ID, NOW)
+                .withObservedHead(REVIEWED_HEAD, NOW);
+        ReviewRun accepted = acceptedReport(finding, true, true).withCoverage(
+                new ReviewCoverage(true, ImmutableList.of(), ImmutableList.of(), NOW), NOW);
+
+        assertThat(service.draftForReview(ROUTE.repository().id(), older, ImmutableList.of(accepted), ImmutableList.of(finding), Optional.of(request))).isEmpty();
+        assertThat(service.findDraft(ROUTE.repository().id(), NUMBER)).isEmpty();
+        verifyNoMoreInteractions(ignoreStubs(pullRequests));
+    }
+
+    @Test
+    void aRevisedFindingWaitsForValidationBeforeItIsAutomaticallyAdded()
+    {
+        when(pullRequests.findStored(ROUTE)).thenReturn(Optional.of(openRequest()));
+        when(pullRequests.findHeadSha(ROUTE)).thenReturn(Optional.of(REVIEWED_HEAD));
+        ReviewFinding finding = finding(FINDING_ID, 1, "src/Service.java", 118, 131, "Guard the null case");
+        reviews.setRun(acceptedReport(finding, true, true).withCoverage(
+                new ReviewCoverage(true, ImmutableList.of(), ImmutableList.of(), NOW), NOW));
+        reviews.put(finding.revised(finding.title(), "A different suggestion", finding.walkthrough(), finding.severity(),
+                finding.anchor(), finding.evidence(), REVIEWED_HEAD, NOW));
+
+        assertThat(service.previewDraft(ROUTE).items()).isEmpty();
+        verifyNoMoreInteractions(ignoreStubs(pullRequests));
+    }
+
+    private static PullRequest openRequest()
+    {
+        return new PullRequest(PR_ID, REPO, NUMBER, "Example change", "reviewer", "https://github.com/example/repository/pull/7", NOW, NOW, PullRequest.Origin.OTHER,
+                ImmutableList.of(), null, false, null, null, null, ImmutableList.of(), null,
+                0, 0, 0, "open", null, null, null, null, null, null, null, null, null, null);
     }
 
     @Test
@@ -530,10 +614,12 @@ class TestReviewPublicationService
         when(pullRequests.getPullRequestDetail(ROUTE)).thenReturn(detail());
         when(pullRequests.submitReview(ROUTE, PR_ID, "APPROVE", "", ImmutableList.of(), REVIEWED_HEAD)).thenReturn(posted());
 
-        service.submit(ROUTE, 0, "", "APPROVE", REVIEWED_HEAD);
+        ReviewDraft submitted = service.submit(ROUTE, 0, "", "APPROVE", REVIEWED_HEAD).draft();
 
         verify(pullRequests).submitReview(ROUTE, PR_ID, "APPROVE", "", ImmutableList.of(), REVIEWED_HEAD);
         verify(pullRequests, never()).findHeadSha(ROUTE);
+        assertThat(submitted.submittedAt(REVIEWED_HEAD)).contains(NOW);
+        assertThat(submitted.submittedAt(CURRENT_HEAD)).isEmpty();
     }
 
     @Test
@@ -588,14 +674,21 @@ class TestReviewPublicationService
     @Test
     void submitGroupsEachOriginalCommitAndPlacesTheCurrentHeadVerdictLast()
     {
+        Clock clock = mock(Clock.class);
+        when(clock.instant()).thenReturn(NOW);
+        service = new ReviewPublicationService(drafts, reviews.service, pullRequests, clock);
         reviews.put(finding(FINDING_ID, 1, "src/Service.java", 118, 131, "Guard the null case"));
         ReviewDraft draft = service.addManual(ROUTE, 0, manual("src/Main.java", 12, "Rename this").withCommitId(CURRENT_HEAD));
         draft = service.addFinding(ROUTE, draft.version(), REVIEW_ID, FINDING_ID);
         when(pullRequests.findHeadSha(ROUTE)).thenReturn(Optional.of(CURRENT_HEAD));
         when(pullRequests.getPullRequestDetail(ROUTE)).thenReturn(detail());
-        when(pullRequests.submitReview(eq(ROUTE), eq(PR_ID), any(), any(), any(), anyString())).thenReturn(posted());
+        when(pullRequests.submitReview(eq(ROUTE), eq(PR_ID), any(), any(), any(), anyString())).thenAnswer(invocation -> {
+            assertThat(service.draft(ROUTE).lastSubmission()).isEmpty();
+            when(clock.instant()).thenReturn(NOW.plusSeconds(5));
+            return posted();
+        });
 
-        service.submit(ROUTE, draft.version(), "Please fix these", "REQUEST_CHANGES", CURRENT_HEAD);
+        ReviewDraft submitted = service.submit(ROUTE, draft.version(), "Please fix these", "REQUEST_CHANGES", CURRENT_HEAD).draft();
 
         ArgumentCaptor<String> events = ArgumentCaptor.captor();
         ArgumentCaptor<String> bodies = ArgumentCaptor.captor();
@@ -605,6 +698,9 @@ class TestReviewPublicationService
         assertThat(bodies.getAllValues()).containsExactly("", "Please fix these");
         assertThat(comments.getAllValues().getFirst()).singleElement().satisfies(item -> assertThat(item.commitId()).isEqualTo(REVIEWED_HEAD));
         assertThat(comments.getAllValues().getLast()).singleElement().satisfies(item -> assertThat(item.commitId()).isEqualTo(CURRENT_HEAD));
+        assertThat(submitted.updatedAt()).isEqualTo(NOW.plusSeconds(5));
+        assertThat(submitted.submittedAt(CURRENT_HEAD)).contains(NOW);
+        assertThat(submitted.submittedAt(REVIEWED_HEAD)).isEmpty();
     }
 
     @Test
@@ -718,14 +814,15 @@ class TestReviewPublicationService
         PullRequestRead route = new PullRequestRead(new HostingReadSession(11, "account", new HostingAccess(gitLab, "token")),
                 new HostingRepository(21, 2, "repository", REPO, URI.create("https://gitlab.example.com/" + REPO),
                         URI.create("https://gitlab.example.com/" + REPO + ".git"), Optional.empty(), Optional.of("main")), NUMBER, "viewer");
+        List<CodeLine> excerpt = ImmutableList.of(new CodeLine(118, " ", ""), new CodeLine(119, "+", "return value;"));
         ReviewDraft draft = service.addManual(route, 0, new ReviewDraftItem("new", Source.MANUAL, Optional.empty(), OptionalInt.empty(), "src/Service.java", "RIGHT", 119,
-                OptionalInt.of(118), "Guard the empty value.", true, Optional.empty(), Optional.of(REVIEWED_HEAD), OptionalLong.empty()));
+                OptionalInt.of(118), "Guard the empty value.", true, Optional.empty(), Optional.of(REVIEWED_HEAD), OptionalLong.empty(), excerpt));
         when(pullRequests.findHeadSha(route)).thenReturn(Optional.of(REVIEWED_HEAD));
         when(pullRequests.getPullRequestDetail(route)).thenReturn(detail());
         when(pullRequests.submitReview(eq(route), eq(PR_ID), eq("COMMENT"), eq(""), any(), anyString())).thenReturn(posted());
         when(pullRequests.capabilities(route)).thenReturn(new HostingCapabilities(false, false, true, true, false, true));
 
-        service.submit(route, draft.version(), "", "COMMENT", REVIEWED_HEAD);
+        ReviewDraft sentDraft = service.submit(route, draft.version(), "", "COMMENT", REVIEWED_HEAD).draft();
 
         ArgumentCaptor<List<InlineReviewComment>> sent = ArgumentCaptor.captor();
         verify(pullRequests).submitReview(eq(route), eq(PR_ID), eq("COMMENT"), eq(""), sent.capture(), anyString());
@@ -733,7 +830,9 @@ class TestReviewPublicationService
             assertThat(comment.line()).isEqualTo(119);
             assertThat(comment.startLine()).isNull();
             assertThat(comment.startSide()).isNull();
+            assertThat(comment.body()).isEqualTo("Guard the empty value.");
         });
+        assertThat(sentDraft.items().getFirst().codeLines()).isEqualTo(excerpt);
     }
 
     @Test
@@ -1112,6 +1211,7 @@ class TestReviewPublicationService
         assertThat(publication.remoteReviewId()).hasValue(77L);
         assertThat(publication.url()).contains("https://github.com/octo/widgets/pull/7#discussion_r9001");
         assertThat(result.uncertainReason()).isEmpty();
+        assertThat(result.draft().submittedAt(REVIEWED_HEAD)).isEmpty();
     }
 
     @Test
@@ -1269,6 +1369,27 @@ class TestReviewPublicationService
     }
 
     @Test
+    void retainedDraftsInferSubmissionOnlyFromACompletedGroupedAttemptOnThatHead()
+    {
+        ReviewDraft draft = service.addManual(ROUTE, 0, manual("src/A.java", 1, "First"));
+        draft = service.addManual(ROUTE, draft.version(), manual("src/B.java", 2, "Second"));
+        draft = service.addManual(ROUTE, draft.version(), manual("src/C.java", 3, "Keep private"));
+        ReviewPublication first = new ReviewPublication("attempt", ReviewPublication.State.PUBLISHED, OptionalLong.of(501), OptionalLong.of(901), Optional.empty(), NOW);
+        ReviewPublication second = new ReviewPublication("attempt", ReviewPublication.State.PUBLISHED, OptionalLong.of(501), OptionalLong.of(902),
+                Optional.empty(), NOW.plusSeconds(1));
+        ReviewPublication separate = new ReviewPublication("other", ReviewPublication.State.PUBLISHED, OptionalLong.of(502), OptionalLong.of(903), Optional.empty(), NOW);
+        ReviewDraftItem a = draft.items().get(0).withPublication(Optional.of(first));
+        ReviewDraftItem b = draft.items().get(1).withPublication(Optional.of(second));
+        ReviewDraftItem c = draft.items().get(2);
+
+        assertThat(draft.withItems(ImmutableList.of(a, b, c), NOW).submittedAt(REVIEWED_HEAD)).isEmpty();
+        assertThat(draft.withItems(ImmutableList.of(a, b.withPublication(Optional.of(separate))), NOW).submittedAt(REVIEWED_HEAD)).isEmpty();
+        ReviewDraft submitted = draft.withItems(ImmutableList.of(a, b, c.withIncluded(false)), NOW);
+        assertThat(submitted.submittedAt(REVIEWED_HEAD)).contains(NOW.plusSeconds(1));
+        assertThat(submitted.submittedAt(CURRENT_HEAD)).isEmpty();
+    }
+
+    @Test
     void partialGroupedFailureKeepsSuccessfulItemsAndReleasesOnlyUnsentItems()
     {
         String middle = "c".repeat(40);
@@ -1288,6 +1409,8 @@ class TestReviewPublicationService
         assertThat(after.items().get(1).publication()).hasValueSatisfying(value -> assertThat(value.state()).isEqualTo(ReviewPublication.State.UNCERTAIN));
         assertThat(after.items()).extracting(ReviewDraftItem::published).containsExactly(true, false, false);
         assertThat(after.items().get(2).publication()).isEmpty();
+        assertThat(after.lastSubmission()).isEmpty();
+        assertThat(after.submittedAt(REVIEWED_HEAD)).isEmpty();
         // The summary rides the last batch, so it never left and waits for no confirmation.
         assertThat(after.body()).isEqualTo("Final summary");
         assertThat(after.reviewPublication()).isEmpty();
@@ -1298,6 +1421,7 @@ class TestReviewPublicationService
         when(pullRequests.submitReview(eq(ROUTE), eq(PR_ID), any(), any(), any(), anyString())).thenReturn(posted());
         ReviewPublicationService.Publication retried = service.submit(ROUTE, ready.version(), ready.body(), ready.event(), CURRENT_HEAD);
         assertThat(retried.publishedItemIds()).containsExactly(after.items().get(1).id(), after.items().get(2).id());
+        assertThat(retried.draft().submittedAt(CURRENT_HEAD)).contains(NOW);
         ArgumentCaptor<List<InlineReviewComment>> comments = ArgumentCaptor.captor();
         verify(pullRequests, times(4)).submitReview(eq(ROUTE), eq(PR_ID), any(), any(), comments.capture(), anyString());
         assertThat(comments.getAllValues().stream().flatMap(List::stream).map(InlineReviewComment::body))
@@ -1550,6 +1674,9 @@ class TestReviewPublicationService
             doAnswer(call -> findFinding(call.getArgument(0))).when(service).findFinding(anyString());
             doAnswer(call -> findReview(call.getArgument(0))).when(service).findReview(anyString());
             doAnswer(call -> listRuns(call.getArgument(0))).when(service).listRuns(anyString());
+            doAnswer(call -> call.<Long>getArgument(0) == PR_ID ? Optional.of(review) : Optional.empty()).when(service).findCompletedPullRequestReview(anyLong());
+            doAnswer(call -> ImmutableList.copyOf(findings.values())).when(service).listFindings(anyString());
+            doAnswer(call -> listRuns(REVIEW_ID).stream().filter(run -> run.id().equals(call.getArgument(0))).findFirst()).when(service).findRun(anyString());
         }
 
         void put(ReviewFinding finding)
@@ -1585,7 +1712,8 @@ class TestReviewPublicationService
                                 ImmutableList.of(), "No counterexample", Optional.of(selected.get(index).id()), Optional.of(selected.get(index).revision()), Optional.empty()))
                         .collect(toImmutableList()), new ReviewCoverage(true, ImmutableList.of(), ImmutableList.of(), NOW), ImmutableList.of(),
                         selected.stream().map(ReviewFinding::id).collect(toImmutableList()), "Select the supported findings", ImmutableList.of());
-                return run.withStep(ReviewStep.initial(), NOW).withStep(ReviewStep.initial().next(ReviewStep.Kind.VALIDATE).withValidation(validation), NOW);
+                return run.withStep(ReviewStep.initial(), NOW).withStep(ReviewStep.initial().next(ReviewStep.Kind.VALIDATE).withValidation(validation), NOW)
+                        .withCoverage(validation.coverage(), NOW);
             }).collect(toImmutableList());
         }
     }

@@ -12,11 +12,12 @@
  * limitations under the License.
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { IdeUnsavedChanges } from '../ide/contracts';
 import { privateThreadSource } from '../pulls/PrivateThread';
-import { pullReviewThreads, type CommitRange, type DiffAgentComment } from '../pulls/PullChanges';
+import { PendingReviewCards, pullReviewThreads, type CommitRange, type DiffAgentComment } from '../pulls/PullChanges';
 import { SubmitReviewButton } from '../pulls/PullsScreen';
+import type { PendingReviewCommentChange } from '../pulls/ReviewDrafts';
 import { ChevronLeft, GitPullRequest, Maximize2, RefreshCw } from 'lucide-react';
 import { zoomReference } from '../githubReference';
 import { TaskPanelBar, VIEW_ICONS, type PanelExtra, type PanelView, type Reviewer } from './TaskTopBar';
@@ -26,7 +27,8 @@ import AgentReviewTab, { type ReviewNavigationTarget } from '../pulls/agent-revi
 import { FindingsHead, shownRound } from '../pulls/agent-review/SummaryTimeline';
 import type { TaskReviewOptions } from '../pulls/agent-review/TaskReviewSummary';
 import type { AgentReviewDto } from '../pulls/agent-review/contracts';
-import { mergeReviewFindings, openFindings, reviewStatus } from '../pulls/agent-review/model';
+import { mergeReviewFindings, openFindings, reviewStatus, reviewWithDraft } from '../pulls/agent-review/model';
+import { useReviewDraft } from '../pulls/usePendingReviewComments';
 import CodeTestsTab from '../pulls/code-tests/CodeTestsTab';
 import WorktreeChanges from '../pulls/code-tests/WorktreeChanges';
 import type { CodeHostRef } from '../pulls/code-tests/contracts';
@@ -144,7 +146,7 @@ export default function TaskSidePanel({
   pullRequestCommitRange: CommitRange;
   pullRequestPendingComments: InlineReviewCommentDto[];
   onPullRequestCommitRangeChange: (range: CommitRange) => void;
-  onPullRequestPendingCommentsChange: (comments: InlineReviewCommentDto[]) => void | Promise<void>;
+  onPullRequestPendingCommentsChange: PendingReviewCommentChange;
   workspaceId?: string;
   /** The task's result branch and the repository a draft would target, for the empty state. */
   branch: string | null;
@@ -194,7 +196,9 @@ export default function TaskSidePanel({
   if (tab === 'review' && !summaryVisited) setSummaryVisited(true);
   const reviewContainer = useRef<HTMLDivElement>(null);
   useReviewCardFocus(reviewContainer, reviewFocus, tab === 'review');
-  const [review, setReview] = useState<AgentReviewDto | null>(null);
+  const [projectedReview, setReview] = useState<AgentReviewDto | null>(null);
+  const { draft } = useReviewDraft(pullRequest, workspaceId);
+  const review = useMemo(() => reviewWithDraft(projectedReview, draft), [projectedReview, draft]);
   const updateReview = useCallback((value: AgentReviewDto) => setReview(current => mergeReviewFindings(current, value)), []);
   const [reviewLoading, setReviewLoading] = useState(true);
   const [reviewError, setReviewError] = useState<string | null>(null);
@@ -280,7 +284,7 @@ export default function TaskSidePanel({
     const shown = shownReview.current;
     if (shown === null) return;
     void Promise.resolve().then(() => window.bridge.getAgentReview(shown.id))
-      .then(value => setReview(current => (current === shown ? value : current)), () => {});
+      .then(value => setReview(current => current?.id === shown.id ? mergeReviewFindings(current, value) : current), () => {});
   }, [activeTurn]);
   const privateThreads = discussions === undefined || pullRequest === null || task?.interactive !== true ? undefined
     : { ...privateThreadSource(discussions, pullRequest, undefined, workspaceId), fix: onFixComment, fixDisabledReason: onAskAgentDisabled };
@@ -366,11 +370,11 @@ export default function TaskSidePanel({
       <CodeTestsTab
         detail={detail ?? undefined}
         workspaceId={workspaceId}
-        review={null}
+        review={review}
         task={task}
-        onReviewChange={() => {}}
+        onReviewChange={updateReview}
         active={tab === 'code'}
-        ownReviewStream={false}
+        ownReviewStream
         onUnsavedChange={onCodeUnsavedChange}
         comments={detail === null || pullRequest === null ? undefined : {
           repo: pullRequest.repo,
@@ -384,14 +388,18 @@ export default function TaskSidePanel({
           onDetailChange: pullRequestDetail.replace,
           localReview: localThreads,
           onAskAgent: onAskAgentDisabled == null ? onAskAgent : undefined,
+          onOpenFindingInReview: findingId => { setFocusFindingId(findingId); onSelectTab('review'); },
         }} />
     </div>
   ) : null;
-  const taskReview: TaskReviewOptions | undefined = task !== null && task.interactive && workspaceId !== undefined ? {
+  const taskReview: TaskReviewOptions | undefined = task !== null && task.interactive && workspaceId !== undefined
+    && (review === null || review.sourceTaskId === task.id) ? {
     workspaceId, active: tab === 'review', onReviewChange: setReview, onSelectCommit: (sha, snapshot) => selectCommit('review', sha, snapshot),
     focusFindingId, focusReviewCard: reviewFocus, onNavigateToChanges: navigateToChanges,
   } : undefined;
   const summaryBody = summaryVisited ? <ReviewCommentIndex className="agr-development-learning" ref={reviewContainer} hidden={tab !== 'review'}>
+    {pullRequest !== null && <PendingReviewCards items={draft?.items ?? []} repository={pullRequest.repo}
+      number={tab === 'review' ? pullRequest.number : undefined} route={workspaceId} onChange={onPullRequestPendingCommentsChange} />}
     {(typeof learning === 'function' ? learning(sha => selectCommit('task', sha), taskReview) : learning) ?? <p className="agr-card__empty">After a turn changes code or commits, the agent will refine the summary here automatically.</p>}
     {localThreads.threads.length > 0 && <LocalFindings local={localThreads} />}
     {taskReview !== undefined ? null
@@ -419,7 +427,8 @@ export default function TaskSidePanel({
     </PanelFrame>;
   }
   if (keptPanels.keptShown) return <PanelFrame
-    label={tab === 'code' ? 'Tears of time' : tab === 'review' ? 'Summary' : 'Changes'} tabs={tabs} toolbar={tab === 'changes' ? changesRow : null} width={width} flush {...keptPanels} />;
+    label={tab === 'code' ? 'Tears of time' : tab === 'review' ? 'Summary' : 'Changes'} tabs={tabs}
+    toolbar={tab === 'changes' || (tab === 'code' && reviewable) ? changesRow : null} width={width} flush {...keptPanels} />;
   if (tab === 'pr') {
     return (
       <PanelFrame label={pullRequest === null ? 'Pull request' : `Pull request #${pullRequest.number}`} tabs={tabs} width={width} overview={pullRequest !== null} {...keptPanels}>
@@ -459,6 +468,7 @@ export default function TaskSidePanel({
           toolbarTarget={changesToolbar}
           workspaceId={workspaceId}
           commitRange={pullRequestCommitRange}
+          reviewDraft={draft}
           pendingComments={pullRequestPendingComments}
           localReview={localThreads}
           agentReview={review === null ? undefined : { review, viewer: null, navigation: reviewNavigation,

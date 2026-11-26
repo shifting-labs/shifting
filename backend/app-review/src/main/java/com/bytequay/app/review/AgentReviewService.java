@@ -1460,10 +1460,13 @@ public class AgentReviewService
         int pendingApprovals = active.map(turn -> approvals.listPending(turn.id()).size()).orElse(0);
         List<QueuedAgentInput> queuedInputs = task.state() == TaskState.OPEN ? turns.queued(taskId) : ImmutableList.of();
         List<String> queued = queuedInputs.stream().map(QueuedAgentInput::id).map(Object::toString).collect(toImmutableList());
+        List<ReviewFinding> findings = store.listFindings(reviewId);
+        Optional<PullRequest> request = review.number().stream().mapToObj(number -> pullRequests.findWorkspaceStored(review.workspaceId(), review.repo(), number))
+                .flatMap(Optional::stream).findFirst();
         return new AgentReviewProjection(
                 review,
                 runs,
-                store.listFindings(reviewId),
+                findings,
                 store.listMessages(reviewId).stream().map(message -> messageView(taskId, message)).collect(toImmutableList()),
                 new AgentReviewProjection.TaskView(
                         task.id().toString(),
@@ -1485,10 +1488,9 @@ public class AgentReviewService
                 pendingApprovals,
                 runs.stream().flatMap(run -> run.turnIds().stream()).collect(toImmutableList()),
                 review.number().stream().mapToObj(number -> pullRequests.findWorkspaceHostingRepositoryId(review.workspaceId())
-                                .flatMap(repositoryId -> publications.findDraft(repositoryId, number)))
+                                .flatMap(repositoryId -> publications.draftForReview(repositoryId, review, runs, findings, request)))
                         .flatMap(Optional::stream).findFirst(),
-                review.number().stream().mapToObj(number -> pullRequests.findWorkspaceStored(review.workspaceId(), review.repo(), number))
-                        .flatMap(Optional::stream).findFirst(),
+                request,
                 inspectWorktree ? worktreeSync.view(review, task, runs) : Optional.empty());
     }
 

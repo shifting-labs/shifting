@@ -78,6 +78,14 @@ class InMemoryReviewStore
     }
 
     @Override
+    public Optional<AgentReview> findCompletedPullRequestReview(long pullRequestId)
+    {
+        return reviews.values().stream().filter(review -> review.state() == AgentReview.State.OPEN && review.sourceTaskId().isEmpty()
+                        && review.latestCompletedRunId().isPresent() && review.pullRequestId().orElse(0) == pullRequestId)
+                .min(Comparator.comparing(AgentReview::createdAt).reversed().thenComparing(AgentReview::id));
+    }
+
+    @Override
     public Optional<AgentReview> findReviewByTask(String taskId)
     {
         return reviews.values().stream().filter(review -> review.taskId().equals(taskId)).findFirst();

@@ -31,15 +31,16 @@ describe('conversation reviewer lookup', () => {
     const review = reviewFixture({ number: null, sourceTaskId: 'task-1' });
     ports.findTaskAgentReview.mockResolvedValue(review);
     await expect(findConversationReview(ports, 'workspace-1', 'task-1', pr)).resolves.toBe(review);
-    expect(ports.findAgentReview).not.toHaveBeenCalled();
+    expect(ports.findAgentReview).toHaveBeenCalledWith('workspace-1', pr.repo, pr.number);
   });
 
   it('finds the same PR reviewer after switching to its developer conversation', async () => {
     const ports = bridge();
     const review = reviewFixture({ sourceTaskId: null });
     ports.findAgentReview.mockResolvedValue(review);
+    ports.findTaskAgentReview.mockResolvedValue(reviewFixture({ id: 'task-review', number: null }));
     await expect(findConversationReview(ports, 'workspace-1', 'task-1', pr)).resolves.toBe(review);
-    expect(ports.findTaskAgentReview).toHaveBeenCalledWith('workspace-1', 'task-1');
+    expect(ports.findTaskAgentReview).not.toHaveBeenCalled();
     expect(ports.findAgentReview).toHaveBeenCalledWith('workspace-1', pr.repo, pr.number);
   });
 
@@ -82,6 +83,25 @@ describe('following a review', () => {
     expect(ports.getAgentReview).toHaveBeenCalledTimes(2);
     expect(shown).toHaveLength(2);
     stop();
+  });
+
+  it('shares a stream and projection with other open views', async () => {
+    const review = reviewFixture();
+    const { ports, shown, stop, event, answer } = follow(review);
+    const nextView = vi.fn();
+    const stopNext = followAgentReview(ports, review.id, nextView);
+    await vi.waitFor(() => expect(ports.subscribeAgentReview).toHaveBeenCalledTimes(1));
+    event();
+    await answer();
+    expect(ports.getAgentReview).toHaveBeenCalledTimes(1);
+    expect(shown).toEqual([review]);
+    expect(nextView).toHaveBeenCalledWith(review);
+    stop();
+    event();
+    await answer();
+    expect(shown).toEqual([review]);
+    expect(nextView).toHaveBeenCalledTimes(2);
+    stopNext();
   });
 
   it('follows a settling run up once instead of polling it', async () => {

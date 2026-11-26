@@ -14,6 +14,10 @@
 import type { AgentReviewDto } from '../pulls/agent-review/contracts';
 import type { Bridge } from '../types';
 
+type ReviewListener = (review: AgentReviewDto) => void;
+type ReviewFollow = { listeners: Set<ReviewListener>; latest: AgentReviewDto | null; stop: () => void };
+const follows = new WeakMap<Bridge['subscribeAgentReview'], Map<string, ReviewFollow>>();
+
 /**
  * Re-reads a review whenever its stream reports a change, one read at a time: a review is often over 100 KB and a running
  * reviewer reports several events a second, so the events during a read cost one more read, not one each.
@@ -21,7 +25,40 @@ import type { Bridge } from '../types';
 export function followAgentReview(
   bridge: Pick<Bridge, 'getAgentReview' | 'subscribeAgentReview'>,
   reviewId: string,
-  onReview: (review: AgentReviewDto) => void,
+  onReview: ReviewListener,
+): () => void {
+  if (typeof bridge.subscribeAgentReview !== 'function') return () => {};
+  let active = follows.get(bridge.subscribeAgentReview);
+  if (active === undefined) {
+    active = new Map();
+    follows.set(bridge.subscribeAgentReview, active);
+  }
+  let follow = active.get(reviewId);
+  if (follow === undefined) {
+    const state: ReviewFollow = { listeners: new Set(), latest: null, stop: () => {} };
+    state.stop = readReviewStream(bridge, reviewId, value => {
+      state.latest = value;
+      for (const listener of state.listeners) listener(value);
+    });
+    active.set(reviewId, state);
+    follow = state;
+  }
+  const { listeners, latest, stop } = follow;
+  listeners.add(onReview);
+  if (latest !== null) onReview(latest);
+  return () => {
+    listeners.delete(onReview);
+    if (listeners.size === 0) {
+      active.delete(reviewId);
+      stop();
+    }
+  };
+}
+
+function readReviewStream(
+  bridge: Pick<Bridge, 'getAgentReview' | 'subscribeAgentReview'>,
+  reviewId: string,
+  onReview: ReviewListener,
 ): () => void {
   let live = true;
   let reading = false;
@@ -70,9 +107,9 @@ export async function findConversationReview(
   taskId: string | undefined,
   pullRequest?: { repo: string; number: number },
 ) {
-  if (taskId !== undefined) {
-    const review = await bridge.findTaskAgentReview(workspaceId, taskId);
+  if (pullRequest !== undefined) {
+    const review = await bridge.findAgentReview(workspaceId, pullRequest.repo, pullRequest.number);
     if (review !== null) return review;
   }
-  return pullRequest === undefined ? null : bridge.findAgentReview(workspaceId, pullRequest.repo, pullRequest.number);
+  return taskId === undefined ? null : bridge.findTaskAgentReview(workspaceId, taskId);
 }

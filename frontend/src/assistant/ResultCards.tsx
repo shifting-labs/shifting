@@ -11,7 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check, ChevronDown, ChevronRight, ChevronUp, CircleCheck, EyeOff, FlaskConical, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestArrow, GitPullRequestClosed,
   GitPullRequestDraft, LoaderCircle, MessageCircleQuestion, MessageSquare, MessageSquareReply, RotateCw, ShieldCheck, ShieldX, Terminal,
@@ -20,9 +21,13 @@ import {
 import { renderMarkdown } from '../agents/markdown';
 import { requestTaskFix } from '../agents/taskFix';
 import { RULE_RESULT_NOTICE, noticeLabel, type AppNotice } from '../notices/contracts';
-import { routedPullRequestBridge } from '../pulls/PullRequestWorkspace';
+import { PullRequestWorkspaceProvider, routedPullRequestBridge } from '../pulls/PullRequestWorkspace';
+import { ReviewDialog } from '../pulls/PullsScreen';
+import { PendingReviewCards } from '../pulls/PullChanges';
+import { remotePullRequest } from '../pulls/model';
+import { usePendingReviewComments } from '../pulls/usePendingReviewComments';
 import type { AgentReviewDto, ReviewFindingDto } from '../pulls/agent-review/contracts';
-import { findingReviewText } from '../pulls/agent-review/model';
+import { findingInResults, findingPublication, findingReviewText, latestRun, pendingDraftCount, reviewWithDraft } from '../pulls/agent-review/model';
 import ReviewComposer from '../pulls/agent-review/ReviewComposer';
 import { recordReviewAttentionAction, useFindingActions } from '../pulls/agent-review/useFindingActions';
 import { findingFixPrompt } from '../pulls/local-review/conversation';
@@ -30,7 +35,7 @@ import { relativeTime } from '@bytequay/ui/relativeTime';
 import { plural, shortDate, shortSha } from '@bytequay/ui/displayText';
 import type { RuleHistory } from '../cards/RuleSource';
 import { laneLabel } from '../settings/model';
-import type { AgendaTargetDto, AgentRuleRunDto, AssistantReportDto } from '../types';
+import type { AgendaTargetDto, AgentRuleRunDto, AssistantReportDto, PullRequestDetailDto, WorkspaceDto } from '../types';
 import { errorMessage } from '../errorMessage';
 import { useAsyncAction } from '../useAsyncAction';
 import {
@@ -43,12 +48,13 @@ import { localDay, type WaitingCard } from './model';
 import { approvePull, mergePull } from './pullActions';
 import { ResultDiscussion, askable } from './ResultDiscussion';
 import {
-  askSuggestions, checkCounts, findingPlace, firstSentence, headMoved, openFindings, recommend, sentences, severityCounts, shortCommand, taskEnded, waitsOnUser, walkthroughSections,
+  askSuggestions, checkCounts, findingPlace, firstSentence, headMoved, openFindings, recommend, SEVERITIES, sentences, severityCounts, shortCommand, taskEnded, waitsOnUser, walkthroughSections,
   type ActionId, type DigestCommand, type DigestFinding, type DigestPull, type DigestReview, type Lane, type ResultDigest,
 } from './results';
 import { settledToday, useSettled } from './settled';
 import { useHoldScope } from '../home/hold';
-import { ReviewFindings, inReview, useFullReview } from '../home/ReviewFindings';
+import { ReviewFindings, useFullReview } from '../home/ReviewFindings';
+import { useAsk } from '../home/askInCard';
 
 /** Where a card's links go: an item's detail, the notice's own task or review page, or a web page in the app's browser. */
 export type CardHost = {
@@ -97,11 +103,15 @@ function RuleReceipt({ notice }: { notice: AppNotice }) {
  */
 export function ResultCard({ notice, lane, digest, host, children }: { notice: AppNotice; lane: Lane; digest?: ResultDigest; host: CardHost; children?: ReactNode }) {
   const props = { notice, lane, digest, host, children };
+  const submittedAt = digest?.review?.submittedAt;
   const card = notice.id.startsWith(RULE_RESULT_NOTICE) ? <RuleResultCard {...props} />
     : notice.ruleRun != null && notice.taskId.startsWith('rule:') ? <RuleActionCard {...props} />
       : notice.kind === 'FAILURE' ? <FailureCard {...props} />
         : notice.kind === 'NEXT_WORK' ? <NextWorkCard {...props} />
-          : notice.reviewId !== null ? <ReviewResultCard {...props} />
+          : notice.reviewId !== null ? lane === 'done' && submittedAt != null
+            ? <ReceiptRow receipt={{ noticeId: notice.id, icon: CircleCheck, lead: 'Review submitted', rest: pullName(notice, digest?.pull ?? null),
+              at: Date.parse(submittedAt), link: { label: 'Open review', open: () => host.openNotice(notice.id) } }} />
+            : <ReviewResultCard {...props} />
             : <TaskResultCard {...props} />;
   return <Settled notice={notice}>{card}</Settled>;
 }
@@ -212,36 +222,23 @@ function reviewVerdict(review: DigestReview, yours: boolean, merge: boolean): st
   return merge ? `${found} Your PR is ready to merge.` : found;
 }
 
-/** The user's unsent review draft, which a one-click Approve or Post must not send for them. */
-function useDraftPending(notice: AppNotice, wanted: boolean): boolean {
-  const [pending, setPending] = useState(false);
-  const { workspaceId, pullRequest } = notice;
-  useEffect(() => {
-    const pull = pullOf({ pullRequest });
-    if (!wanted || pull === null) return;
-    let live = true;
-    routedPullRequestBridge(window.bridge, workspaceId).getReviewDraft(pull.repo, pull.number)
-      .then(draft => { if (live) setPending(draft.body.trim() !== '' || draft.items.length > 0 || draft.reviewPublication !== null); }, () => {});
-    return () => { live = false; };
-  }, [workspaceId, pullRequest, wanted]);
-  return pending;
-}
-
-/** Posts the open findings as one review, comments only: refused, sending nothing, when the user's draft holds anything else. */
-async function postFindings(notice: AppNotice, review: DigestReview, findings: DigestFinding[]): Promise<boolean> {
-  const pull = pullOf(notice);
-  if (pull === null || notice.reviewId === null) throw new Error('This review has no pull request to post to');
-  const bridge = routedPullRequestBridge(window.bridge, notice.workspaceId);
-  let draft = await bridge.getReviewDraft(pull.repo, pull.number);
-  if (draft.reviewPublication !== null) throw new Error('A review you sent has no answer yet. Open the pull request to settle it first.');
-  const ids = new Set(findings.map(finding => finding.id));
-  if (draft.body.trim() !== '' || draft.items.some(item => item.findingId === null || !ids.has(item.findingId))) return false;
-  for (const finding of findings) {
-    if (!draft.items.some(item => item.findingId === finding.id)) draft = await bridge.addReviewDraftFinding(pull.repo, pull.number, draft.version, notice.reviewId, finding.id);
-  }
-  const saved = await bridge.saveReviewDraft(pull.repo, pull.number, draft.version, draft.body, 'COMMENT');
-  await bridge.submitReviewDraft(pull.repo, pull.number, saved.version, saved.body.trim(), 'COMMENT', review.reviewedHead);
-  return true;
+/** Keep the digest's evidence while the review's live findings drive the card. */
+function currentReviewResult(digest: DigestReview, review: AgentReviewDto): DigestReview {
+  const run = latestRun(review);
+  const source = run?.state === 'ACCEPTED' ? run.worktreeTreeSha ?? run.headSha : digest.reviewedHead;
+  const citedCommands = new Map(digest.findings.map(finding => [finding.id, finding]));
+  const findings = review.findings.filter(finding => finding.state === 'OPEN' && finding.validatedHeadSha === source && findingInResults(review, finding))
+    .map((finding): DigestFinding => {
+      const cited = citedCommands.get(finding.id);
+      return { ...finding, severity: finding.severity?.toLowerCase() ?? null, line: finding.startLine, ran: cited?.revision === finding.revision ? cited.ran : null };
+    });
+  const rank = (finding: DigestFinding) => {
+    const index = SEVERITIES.findIndex(severity => severity === finding.severity);
+    return index < 0 ? SEVERITIES.length : index;
+  };
+  return { ...digest, reviewedHead: run?.state === 'ACCEPTED' ? run.headSha : digest.reviewedHead, currentHead: review.observedHeadSha ?? digest.currentHead,
+    findings: findings.toSorted((left, right) => rank(left) - rank(right)),
+    handled: review.findings.filter(finding => finding.state === 'RESOLVED' && finding.validatedHeadSha === source).length };
 }
 
 /** Sends every open finding to the task that wrote the pull request, one request each, as the review's own Request fix does. */
@@ -268,42 +265,63 @@ const FIX_WORDS = 'Fix this finding.';
  */
 function ReviewResultCard({ notice, lane, digest, host, children }: CardProps) {
   const [asking, setAsking] = useState<string[] | null>(null);
-  const review = digest?.review ?? null;
+  const [reviewSheet, setReviewSheet] = useState<{ detail: PullRequestDetailDto; workspace: WorkspaceDto; workspaceId: string } | null>(null);
+  const summary = digest?.review ?? null;
   const pull = digest?.pull ?? null;
-  // In Home's Up front window each finding is the review's own card, all start in the review, and Post sends the ones still in it.
   const scope = useHoldScope();
-  const [full, setFull] = useFullReview(scope !== null ? notice.reviewId : null);
-  const [excluded, setExcluded] = useState<ReadonlySet<string>>(() => new Set());
-  const exclude = (findingId: string, out: boolean) => setExcluded(current => {
-    const next = new Set(current);
-    if (out) next.add(findingId);
-    else next.delete(findingId);
-    return next;
-  });
-  const recommended = recommend(notice, digest);
-  const draftPending = useDraftPending(notice, recommended === 'approve');
+  const { viewer } = useAsk();
+  const [full, setFull] = useFullReview(summary !== null && !headMoved(summary) && openFindings(summary).length > 0 ? notice.reviewId : null);
+  const liveFindings = scope !== null;
+  const review = useMemo(() => summary === null || full === null || !liveFindings ? summary : currentReviewResult(summary, full),
+    [summary, full, liveFindings]);
+  const recommended = recommend(notice, digest === undefined ? undefined : { ...digest, review });
+  const workspaceId = full?.workspaceId ?? notice.workspaceId;
+  const pullRef = full?.number == null ? pullOf(notice) : { repo: full.repo, number: full.number };
+  const canOpenDraft = pullRef !== null && (pull === null || pull.state === 'open');
+  const { draft: savedDraft, onChange: changePendingComments } = usePendingReviewComments(canOpenDraft ? pullRef : null, workspaceId);
+  const shownReview = useMemo(() => reviewWithDraft(full, savedDraft), [full, savedDraft]);
+  const draft = shownReview?.draft ?? savedDraft;
+  const pending = pendingDraftCount(draft);
+  const hasDraft = draft !== null && (pending > 0 || draft.body.trim() !== '' || draft.reviewPublication !== null
+    || draft.items.some(item => item.publication?.state === 'RESERVED' || item.publication?.state === 'UNCERTAIN'));
+  const manualComments = canOpenDraft && draft !== null && <PendingReviewCards items={draft.items} repository={draft.repo}
+    number={draft.number} route={workspaceId} viewer={viewer} onChange={changePendingComments} />;
+  const reviewDraft: CardAction = { id: 'draft', label: pending > 0 ? `Submit review (${pending})` : 'Submit review', icon: MessageSquare,
+    run: async () => {
+      if (pullRef === null) return;
+      const bridge = routedPullRequestBridge(window.bridge, workspaceId);
+      const [detail, workspace] = await Promise.all([bridge.fetchPullRequestDetailByRef(pullRef.repo, pullRef.number), bridge.getWorkspace(workspaceId)]);
+      setReviewSheet({ detail, workspace, workspaceId });
+    } };
   const target = pullTarget(notice);
   // Only a result whose private discussion can open takes questions, from the card or from a finding.
   const askAbout = notice.report !== null && askable(notice.report) ? notice.report : null;
   const openReview: CardAction = { id: 'open-review', label: 'Open review', run: async () => host.openNotice(notice.id) };
   const openPull: CardAction = { id: 'open-pr', label: 'Open PR', run: async () => { if (target !== null) host.show(target); else host.openNotice(notice.id); } };
+  const sheet = reviewSheet !== null && createPortal(
+    <div className="assistant-review-overlay">
+      <PullRequestWorkspaceProvider workspaceId={reviewSheet.workspaceId} server={reviewSheet.workspace.hostingServer} capabilities={reviewSheet.workspace.capabilities}>
+        <ReviewDialog detail={reviewSheet.detail} pr={remotePullRequest(reviewSheet.detail, pull?.mine ? reviewSheet.detail.author ?? undefined : undefined)}
+          review={shownReview?.workspaceId === reviewSheet.workspaceId && shownReview.number === reviewSheet.detail.number
+            && shownReview.repo.toLowerCase() === reviewSheet.detail.repo.toLowerCase() ? shownReview : null}
+          onReviewChange={setFull} onReviewSubmitted={() => {}} onClose={() => setReviewSheet(null)} />
+      </PullRequestWorkspaceProvider>
+    </div>, document.body);
   if (review === null) {
     return <CardRow strip={STRIPS[lane]} verdict={sentence(notice.message)} source={reviewSource(notice, pull, null)}
       subject={<NoticeSubject notice={notice} />} state={<StatePill text="Result" tone="success" />} side={<Age at={notice.occurredAt} />}
-      actions={<ActionBar secondary={[openReview]} onClear={() => clearCard(notice)} />}>{children}<RuleReceipt notice={notice} /></CardRow>;
+      actions={<ActionBar primary={hasDraft && canOpenDraft ? reviewDraft : null} secondary={[openReview]} onClear={() => clearCard(notice)} />}>
+      {children}<RuleReceipt notice={notice} />{manualComments}{sheet}
+    </CardRow>;
   }
   const moved = headMoved(review);
   const open = openFindings(review);
   const own = review.fixTask !== null;
-  const posting = full === null ? open : open.filter(finding => {
-    const dto = full.findings.find(each => each.id === finding.id);
-    return dto !== undefined && inReview(full, dto, excluded);
-  });
   const name = pullName(notice, pull);
   const number = pull?.number ?? pullOf(notice)?.number;
   const primary = ((): CardAction | null => {
     switch (recommended) {
-      case 'approve': return draftPending ? { id: 'draft', label: 'Open your draft review', run: async () => { if (target !== null) host.show(target); } }
+      case 'approve': return hasDraft ? reviewDraft
         : { id: 'approve', label: `Approve PR #${number}`, icon: CircleCheck, run: async () => {
           const pullRef = pullOf(notice);
           if (pullRef === null) return;
@@ -312,12 +330,7 @@ function ReviewResultCard({ notice, lane, digest, host, children }: CardProps) {
           settleCard({ noticeId: notice.id, icon: CircleCheck, tone: 'success', lead: 'Approved', rest: `${name} · at ${sha(review.reviewedHead)}`, link: viewOn(digest, host) });
         } };
       case 'merge': return mergeAction(notice, pull, name, digest, host);
-      case 'post-findings': return { id: 'post', label: posting.length === 0 ? 'Post comments' : `Post ${plural(posting.length, 'comment')}`, icon: MessageSquare,
-        blocked: posting.length === 0 ? 'Add a finding to your review first' : undefined, run: async () => {
-          const posted = await postFindings(notice, review, posting);
-          if (!posted) { host.openNotice(notice.id); return; }
-          settleCard({ noticeId: notice.id, icon: MessageSquare, lead: `Posted ${plural(posting.length, 'comment')}`, rest: name, link: viewOn(digest, host, 'View review') });
-        } };
+      case 'post-findings': return reviewDraft;
       case 'fix-findings': return { id: 'fix', label: `Fix ${plural(open.length, 'finding')}`, icon: Wrench, run: async () => {
         if (notice.reviewId === null) return;
         const taskId = await fixFindings(notice.reviewId, open);
@@ -333,7 +346,8 @@ function ReviewResultCard({ notice, lane, digest, host, children }: CardProps) {
       default: return null;
     }
   })();
-  const secondary = [open.length > 0 && !moved ? openReview : openPull].filter(action => action.id !== primary?.id);
+  const secondary = [open.length > 0 && !moved ? openReview : openPull, ...(hasDraft && canOpenDraft ? [reviewDraft] : [])]
+    .filter(action => action.id !== primary?.id);
   const was = severityCounts(review.findings).map(({ severity, count }) => `${count} ${severity}`).join(' ');
   return (
     <CardRow strip={STRIPS[lane]} verdict={reviewVerdict(review, own || pull?.mine === true, recommended === 'merge')}
@@ -347,10 +361,12 @@ function ReviewResultCard({ notice, lane, digest, host, children }: CardProps) {
         onAsk={askAbout === null ? undefined : () => setAsking(current => current === null ? askSuggestions(digest) : null)} />}>
       {children}
       <RuleReceipt notice={notice} />
-      {!moved && open.length > 0 && notice.reviewId !== null && (scope !== null && full !== null
-        ? <ReviewFindings cardKey={notice.id} review={full} findings={open} excluded={excluded} onReview={setFull} onExclude={exclude} />
-        : <Findings notice={notice} reviewId={notice.reviewId} findings={open} own={own} host={host}
+      {!moved && open.length > 0 && notice.reviewId !== null && (liveFindings && shownReview !== null
+        ? <ReviewFindings cardKey={notice.id} review={shownReview} findings={open} onReview={setFull} />
+        : <Findings notice={notice} review={shownReview} onReview={setFull} findings={open} own={own} host={host}
           onAsk={askAbout === null ? undefined : suggestions => setAsking(suggestions)} />)}
+      {manualComments}
+      {sheet}
       {asking !== null && askAbout !== null && <ResultDiscussion report={askAbout} suggestions={asking} scope="Ask about this review"
         placeholder={open.length > 0 ? `Ask about ${open.map(finding => finding.label).join(', ')} or the diff` : 'Ask about this review or the diff'} onClose={() => setAsking(null)} />}
     </CardRow>
@@ -373,17 +389,12 @@ function mergeAction(notice: AppNotice, pull: DigestPull | null, name: string, d
 }
 
 /** The open findings once the review is read in full: the most severe as a box, the rest one line each until opened. */
-function Findings({ notice, reviewId, findings, own, host, onAsk }: {
-  notice: AppNotice; reviewId: string; findings: DigestFinding[]; own: boolean; host: CardHost; onAsk?: (suggestions: string[]) => void;
+function Findings({ notice, review, onReview, findings, own, host, onAsk }: {
+  notice: AppNotice; review: AgentReviewDto | null; onReview: (review: AgentReviewDto) => void;
+  findings: DigestFinding[]; own: boolean; host: CardHost; onAsk?: (suggestions: string[]) => void;
 }) {
-  const [review, setReview] = useState<AgentReviewDto | null>(null);
-  useEffect(() => {
-    let live = true;
-    window.bridge.getAgentReview(reviewId).then(read => { if (live) setReview(read); }, () => {});
-    return () => { live = false; };
-  }, [reviewId]);
   const body = { notice, findings, own, host, onAsk };
-  return review === null ? <FindingList {...body} review={null} actions={null} /> : <ActingFindings {...body} review={review} onReview={setReview} />;
+  return review === null ? <FindingList {...body} review={null} actions={null} /> : <ActingFindings {...body} review={review} onReview={onReview} />;
 }
 
 /** Without `onAsk`, the review cannot be asked about, so its findings offer no Ask. */
@@ -415,7 +426,8 @@ function FindingList({ notice, findings, own, host, onAsk, review, actions }: Fi
   });
   const act = (finding: DigestFinding): FindingAct[] => {
     const dto = full(finding.id);
-    if (actions === null || dto === undefined) return [];
+    if (review === null || actions === null || dto === undefined) return [];
+    const publication = findingPublication(review, dto);
     const ask = onAsk === undefined ? [] : [{ id: 'ask', label: 'Ask', icon: MessageCircleQuestion, run: async () => onAsk([finding.severity === null ? `Why does ${finding.label} matter?`
       : `Why is ${finding.label} ${finding.severity}?`, `How would I fix ${finding.label}?`]) }];
     const dismiss = { id: 'dismiss', label: 'Dismiss', icon: EyeOff, run: async () => {
@@ -427,13 +439,17 @@ function FindingList({ notice, findings, own, host, onAsk, review, actions }: Fi
         handle(finding.id, null);
       } });
     } };
-    const main = own && actions.onRequestFix !== undefined
-      ? { id: 'fix', label: 'Request fix', icon: Wrench, run: async () => { await actions.onRequestFix?.(dto, FIX_WORDS); handle(finding.id, { lead: `Fix requested · ${finding.label}` }); } }
-      : { id: 'post', label: 'Post as comment', icon: MessageSquare, edit: findingReviewText(dto), run: async (text: string) => {
+    const main: FindingAct[] = own && actions.onRequestFix !== undefined
+      ? [{ id: 'fix', label: 'Request fix', icon: Wrench, run: async () => { await actions.onRequestFix?.(dto, FIX_WORDS); handle(finding.id, { lead: `Fix requested · ${finding.label}` }); } }]
+      : dto.path !== null && publication.kind === 'publishable' ? [{ id: 'post', label: 'Post as comment', icon: MessageSquare, edit: findingReviewText(dto), run: async (text: string) => {
         await actions.onPostNow(dto, text);
         handle(finding.id, { lead: `Posted ${finding.label}` });
-      } };
-    return [main, ...ask, dismiss];
+      } }] : [];
+    if (publication.kind === 'publishable') main.push({ id: 'add', label: 'Add to my review', icon: MessageSquare, run: async () => actions.onAddToReview(dto) });
+    else if (publication.kind === 'draft' || publication.kind === 'inReviewText') {
+      main.push({ id: 'remove', label: '✓ In my review', icon: MessageSquare, run: async () => actions.onRemoveFromReview(dto) });
+    }
+    return [...main, ...ask, dismiss];
   };
   // Three at most until asked, the most severe first; the one the user opened stays in view.
   const shown = all ? findings : findings.filter((finding, index) => index < SHOWN_FINDINGS || finding.id === opened);
@@ -746,18 +762,27 @@ export function DoneDigest({ cards, host }: { cards: WaitingCard[]; host: CardHo
   const [open, setOpen] = useState(false);
   useSettled();
   const today = localDay(Date.now());
-  const done = cards.flatMap(card => card.group === 'finished' && card.lane === 'done' && localDay(card.at) === today ? [card] : []);
+  const done = cards.flatMap(card => {
+    if (card.group !== 'finished' || card.lane !== 'done') return [];
+    const submittedAt = card.digest?.review?.submittedAt;
+    const at = submittedAt == null ? card.at : Date.parse(submittedAt);
+    return localDay(at) === today ? [{ card, at, submitted: submittedAt != null }] : [];
+  });
   const rows: DoneRow[] = [
-    ...done.map((card): DoneRow => {
+    ...done.map(({ card, at, submitted }): DoneRow => {
       const pull = card.digest?.pull ?? null;
       const merged = pull?.state === 'merged' || card.notice.ruleRun?.outcome === 'MERGED';
       const target = pullTarget(card.notice);
+      if (submitted) {
+        return { key: card.key, icon: CircleCheck, tone: 'success', title: pullName(card.notice, pull), what: 'Review submitted', at,
+          open: () => host.openNotice(card.notice.id) };
+      }
       // A finish the Assistant found nothing in for the user is done too, as its task.
       if (!merged && pull?.state !== 'closed') {
-        return { key: card.key, icon: CircleCheck, tone: 'muted', title: card.notice.title, what: 'Finished', at: card.at, open: () => host.openNotice(card.notice.id) };
+        return { key: card.key, icon: CircleCheck, tone: 'muted', title: card.notice.title, what: 'Finished', at, open: () => host.openNotice(card.notice.id) };
       }
       return { key: card.key, icon: merged ? GitMerge : GitPullRequestClosed, tone: merged ? 'purple' : 'danger', title: pullName(card.notice, pull),
-        what: merged ? 'Merged' : 'Closed', at: card.at, open: () => { if (target !== null) host.show(target); else host.openNotice(card.notice.id); } };
+        what: merged ? 'Merged' : 'Closed', at, open: () => { if (target !== null) host.show(target); else host.openNotice(card.notice.id); } };
     }),
     ...settledToday().map((receipt): DoneRow => ({ key: `receipt:${receipt.noticeId}`, icon: receipt.icon, tone: receipt.tone ?? 'success', title: receipt.rest, what: receipt.lead,
       at: receipt.at, open: receipt.link?.open ?? (() => {}) })),

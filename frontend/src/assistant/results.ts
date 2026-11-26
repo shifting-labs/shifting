@@ -38,6 +38,8 @@ export type DigestFinding = {
 };
 export type DigestReview = {
   reviewedHead: string; currentHead: string | null; filesRead: number; filesChanged: number; complete: boolean; omissions: string[]; warnings: string[];
+  /** When the user submitted this review round. */
+  submittedAt?: string | null;
   commands: DigestCommand[];
   /** Open at the reviewed revision, the most severe first. */
   findings: DigestFinding[];
@@ -92,6 +94,7 @@ function parseReview(value: unknown): DigestReview | null {
     }),
     handled: integer(review.handled) ?? 0,
     fixTask: optionalText(review.fixTask),
+    submittedAt: optionalText(review.submittedAt),
   };
 }
 
@@ -169,6 +172,7 @@ export function recommend(notice: AppNotice, digest: ResultDigest | undefined): 
     const review = digest?.review ?? null;
     if (review === null || pull !== null && pull.state !== 'open') return null;
     if (headMoved(review)) return 're-review';
+    if (review.submittedAt != null) return null;
     if (openFindings(review).length > 0) return review.fixTask !== null ? 'fix-findings' : pull?.mine === true ? 'open-review' : 'post-findings';
     if (pull === null) return null;
     if (!pull.mine) return pull.youApproved || pull.head !== null && pull.head !== review.reviewedHead ? null : 'approve';
@@ -201,7 +205,10 @@ export function laneOf(notice: AppNotice, digest: ResultDigest | undefined): Lan
   const pull = digest?.pull ?? null;
   if (pull !== null && pull.state !== 'open') return 'done';
   const review = digest?.review ?? null;
-  if (review !== null && !headMoved(review) && openFindings(review).length > 0) return 'decide';
+  if (review !== null && !headMoved(review)) {
+    if (review.submittedAt != null) return 'done';
+    if (openFindings(review).length > 0) return 'decide';
+  }
   return recommend(notice, digest) !== null ? 'next' : quietlyDone(notice) ? 'done' : 'fyi';
 }
 

@@ -815,7 +815,7 @@ export async function runReviewSheet(): Promise<string> {
       calls.push(`draft v${version} ${event} "${body}"`);
       if (publicationProblem !== null) throw new Error(publicationProblem);
       submitted.push(stored);
-      stored = { ...stored, body: '', event: 'COMMENT', items: stored.items.map(item => ({ ...item, published: true })), version: version + 1 };
+      return (stored = { ...stored, body: '', event: 'COMMENT', items: stored.items.map(item => ({ ...item, published: true })), version: version + 1 });
     },
     getAgentReview: async () => { calls.push('reload'); return { ...review, draft: stored }; },
     fetchPullRequestDetailByRef: async () => { calls.push('detail'); return detail; },
@@ -837,6 +837,7 @@ export async function runReviewSheet(): Promise<string> {
   let mounted = 0;
   const mount = (saved: ReviewDraftDto, withReview = true) => {
     stored = saved;
+    Object.assign(window, { bridge: { ...bridge } });
     flushSync(() => root.render(
     <ReviewDialog key={++mounted} pr={remotePullRequest(detail, 'bob')}
     detail={detail} review={withReview ? { ...review, draft: saved } : null} onReviewChange={() => events.push('review')}
@@ -869,7 +870,7 @@ export async function runReviewSheet(): Promise<string> {
     host.querySelector<HTMLInputElement>('input[type="radio"]')?.click();
     await settle();
     await submit();
-    assert(closed && calls.join(' | ') === 'load | save v4 COMMENT "" | draft v5 COMMENT "" | reload | load | detail',
+    assert(closed && calls.join(' | ') === 'load | save v4 COMMENT "" | draft v5 COMMENT "" | reload | detail',
       `Added findings must go out through the draft with the written comments, not the plain review: ${calls.join(' | ')}`);
     assert(stored.items.every(item => item.published) && events.includes('submitted COMMENT') && events.includes('review'),
       `Submitting must clear written comments and refresh the review and pull request: ${events.join(' | ')}`);
@@ -912,7 +913,7 @@ export async function runReviewSheet(): Promise<string> {
     await settle();
     await submit();
     assert(closed && calls.join(' | ')
-      === 'load | save v0 COMMENT "" | draft v1 COMMENT "" | load | detail',
+      === 'load | save v0 COMMENT "" | draft v1 COMMENT "" | detail',
     `Without an agent review, written comments still go out through the durable draft: ${calls.join(' | ')}`);
     assert(submitted[0].items.length === 2 && submitted[0].items[0].commitId === written.commitId && submitted[0].items[1].commitId === 'older-commit'
       && stored.items.every(item => item.published), 'Both saved comment revisions are submitted exactly once and the refreshed draft marks them published');

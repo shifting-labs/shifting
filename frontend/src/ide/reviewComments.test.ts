@@ -15,7 +15,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { IdeContext } from './contracts';
 import type { IdeRuntime } from './runtime';
 import type { ReviewCodeFilesDto } from '../pulls/code-tests/contracts';
-import { reviewFixture } from '../pulls/agent-review/fixtures/review';
+import { reviewDraftFixture, reviewFixture } from '../pulls/agent-review/fixtures/review';
 import { openReviewComment, reviewCommentCards } from './reviewCommentModel';
 import { runBrowserFixture, deadline } from '../fixtures/browserFixture';
 
@@ -60,6 +60,16 @@ describe('review comment browser', () => {
     expect(cards[0].target).toBeNull();
     expect(cards[1].target?.revision).toBe(review.runs[0].mergeBaseSha);
     expect(cards[1].outdated).toBe(true);
+  });
+
+  it('shows the saved outgoing text and anchor for staged findings, including unavailable findings', () => {
+    const finding = review.findings[0];
+    const saved = { id: 'saved', source: 'AGENT_FINDING' as const, findingId: finding.id, findingRevision: finding.revision, commitId: 'earlier-head',
+      path: 'A.java', side: 'RIGHT' as const, startLine: null, line: 5, body: 'Edited review comment', included: true, published: false, publication: null };
+    const cards = reviewCommentCards({ review: { ...review, draft: reviewDraftFixture({ items: [saved, { ...saved, id: 'older', findingId: 'older-finding' }] }) } });
+    expect(cards.find(card => card.id === `finding:${finding.id}`)).toMatchObject({ status: 'Pending · in your review',
+      messages: [{ body: saved.body }], target: { path: saved.path, start: null, end: 5, revision: saved.commitId } });
+    expect(cards.filter(card => card.kind === 'Pending')).toMatchObject([{ id: 'pending:older', messages: [{ body: saved.body }] }]);
   });
 
   it('does not send old-side or outdated GitHub lines into the current file', () => {

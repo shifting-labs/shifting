@@ -67,6 +67,12 @@ public class PrReviewDraftEntity
     @Column(name = "posted_summary_finding_ids_json", nullable = false, columnDefinition = "TEXT DEFAULT '[]'")
     private String postedSummaryFindingIdsJson;
 
+    @Column(name = "offered_finding_ids_json", nullable = false, columnDefinition = "TEXT DEFAULT '[]'")
+    private String offeredFindingIdsJson;
+
+    @Column(name = "last_submission_json", columnDefinition = "TEXT")
+    private String lastSubmissionJson;
+
     @Version
     @Getter
     private long version;
@@ -95,6 +101,8 @@ public class PrReviewDraftEntity
         itemsJson = REVIEW.write(draft.items(), "review draft items");
         summaryFindingIdsJson = REVIEW.write(draft.summaryFindingIds(), "review summary findings");
         postedSummaryFindingIdsJson = REVIEW.write(draft.postedSummaryFindingIds(), "posted review summary findings");
+        offeredFindingIdsJson = REVIEW.write(draft.offeredFindingIds(), "offered review findings");
+        lastSubmissionJson = draft.lastSubmission().map(submission -> REVIEW.write(submission, "review submission")).orElse(null);
         updatedAt = draft.updatedAt();
     }
 
@@ -110,6 +118,8 @@ public class PrReviewDraftEntity
                 REVIEW.read(itemsJson, ITEMS, "review draft items"),
                 REVIEW.read(summaryFindingIdsJson, IDS, "review summary findings"),
                 REVIEW.read(postedSummaryFindingIdsJson, IDS, "posted review summary findings"),
+                REVIEW.read(offeredFindingIdsJson, IDS, "offered review findings"),
+                Optional.ofNullable(lastSubmissionJson).map(json -> REVIEW.read(json, ReviewDraft.Submission.class, "review submission")),
                 version,
                 updatedAt);
     }

@@ -88,7 +88,9 @@ function reviewOptions(context: IdeContext): CodeCommentsOptions | undefined {
   if (!source) return undefined;
   return {
     ...source,
-    onPendingChange: async pending => { await request('comments.pending', pending); },
+    onPendingChange: async (pending, previous = source.pending) => {
+      await request('comments.pending', pending, previous, { repo: source.repo, number: source.number, workspaceId: source.workspaceId });
+    },
     onDetailChange: detail => { void request('comments.detail', detail); },
     onAskAgent: source.askAgent ? async comment => { await request('comments.ask', comment); } : undefined,
     onOpenFindingInReview: source.openFinding ? finding => { void request('comments.finding', finding); } : undefined,
@@ -219,10 +221,11 @@ function Workbench({ runtime, context, connection }: { runtime: IdeRuntime; cont
   useEffect(() => {
     if (files) void reloadOpenFiles(runtime.workspace).catch(cause => setError(String(cause)));
   }, [runtime, files?.revision, files?.sourceFingerprint]); // eslint-disable-line react-hooks/exhaustive-deps
-  const behindNotice = files === null ? null : workingCopyBehindNotice(files.revision, files.targetRevision, context.review);
+  const worktreeReview = context.host.kind === 'review' ? context.review : null;
+  const behindNotice = files === null ? null : workingCopyBehindNotice(files.revision, files.targetRevision, worktreeReview);
   // A push moves the review's target before its working copy catches up; no task event says so, so read the review's sync reason again.
   useEffect(() => {
-    if (behindNotice !== null && context.review !== null) void request('review.changed', context.review).catch(() => {});
+    if (behindNotice !== null && worktreeReview !== null) void request('review.changed', worktreeReview).catch(() => {});
   }, [behindNotice !== null, files?.revision, files?.targetRevision]); // eslint-disable-line react-hooks/exhaustive-deps
   const [catchingUp, setCatchingUp] = useState(false);
   const catchUp = async () => {
@@ -310,7 +313,7 @@ function Workbench({ runtime, context, connection }: { runtime: IdeRuntime; cont
       }}><option>Follow app</option><option value="ByteQuay IDEA Light">ByteQuay Light</option><option>ByteQuay Darcula</option><option>GitHub Light</option><option>GitHub Dark</option></select>
     </header>
     {behindNotice !== null && <div className="ide-notice" role="status"><span>{behindNotice}</span>
-      <button disabled={catchingUp} onClick={() => { void catchUp(); }}>{catchingUp ? 'Updating…' : 'Update code'}</button></div>}
+      {worktreeReview !== null && <button disabled={catchingUp} onClick={() => { void catchUp(); }}>{catchingUp ? 'Updating…' : 'Update code'}</button>}</div>}
     {executionError && <div className="ide-notice" role="alert">{executionError}</div>}
     {execution?.treeUnverified && <div className="ide-notice" role="status">Execution finished; verifying process cleanup.
       <button onClick={() => { void runtime.executions.stop(true).catch(cause => setError(String(cause))); }}>Stop code tools to finish cleanup</button>

@@ -55,8 +55,8 @@ export default function TestRuns({ context, files, runtime, active }: {
     return () => { live = false; stop(); };
   }, [host, active]);
   const output = useCallback(async (id: string, after: number) => parseLocalRunOutput(await window.ideWorkbench.request('readCodeRunOutput', host, id, after)), [host]);
-  const showRunHint = files !== null && (context.review
-    ? context.review.state === 'OPEN' && files.source === 'WORKING_COPY'
+  const showRunHint = files !== null && (host.kind === 'review'
+    ? context.review?.state === 'OPEN' && files.source === 'WORKING_COPY'
     : context.task?.interactive !== false && context.task?.state === 'OPEN' && context.task.checkoutRemovedAt === null);
   const stop = async (run: LocalRunDto) => {
     try {
@@ -71,7 +71,7 @@ export default function TestRuns({ context, files, runtime, active }: {
     {(notice || loadError) && <div className="ide-notice" role="status">{notice ?? loadError}<button onClick={() => { setNotice(null); setLoadError(null); }}>Dismiss</button></div>}
     <RunPanel embedded runs={runs} files={files} showRunHint={showRunHint} hostKind={host.kind}
       onStop={run => { void stop(run); }} readOutput={output} selectedRunId={selected} onSelectRun={setSelected}
-      onAskAgent={(context.review ?? context.task)?.state === 'OPEN' ? (run, text) => {
+      onAskAgent={(host.kind === 'task' ? context.task : context.review)?.state === 'OPEN' ? (run, text) => {
         void window.ideWorkbench.request('run.ask', run.id, text).then(shown => setNotice(shown === true ? null
           : 'Added to the agent draft. Open the conversation to review and send.'), error => setNotice(errorMessage(error)));
       } : undefined}

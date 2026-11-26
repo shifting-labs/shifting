@@ -41,6 +41,7 @@ import type { MemoryHarvestStartedDto, MemoryPageDto, MemoryPullDto, MemorySwitc
 import type { MarkReplayRequest, ReplayDto, StartReplayRequest } from './memory/replays';
 import type {
   AgentReviewDto,
+  ReviewDraftCodeLine,
   ReviewDraftDto,
   ReviewEvent,
   ReviewModelSelection,
@@ -198,6 +199,7 @@ export type InlineReviewCommentDto = {
   startLine: number | null;
   startSide: 'LEFT' | 'RIGHT' | null;
   commitId: string | null;
+  codeLines?: ReviewDraftCodeLine[];
 };
 
 export type RepoUserDto = {
@@ -2908,8 +2910,8 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   confirmReviewDraftReview: (repo: string, number: number, expectedVersion: number, posted: boolean, route?: PullRequestRoute) => Promise<ReviewDraftDto>;
   saveReviewDraft: (repo: string, number: number, expectedVersion: number, body: string, event: ReviewEvent, route?: PullRequestRoute) => Promise<ReviewDraftDto>;
   /** Publishes one previewed comment at its saved commit; the backend validates the payload first. */
-  publishReviewDraftComment: (repo: string, number: number, expectedVersion: number, itemId: string, route?: PullRequestRoute) => Promise<void>;
-  submitReviewDraft: (repo: string, number: number, expectedVersion: number, body: string, event: ReviewEvent, headSha: string, route?: PullRequestRoute) => Promise<void>;
+  publishReviewDraftComment: (repo: string, number: number, expectedVersion: number, itemId: string, route?: PullRequestRoute) => Promise<ReviewDraftDto>;
+  submitReviewDraft: (repo: string, number: number, expectedVersion: number, body: string, event: ReviewEvent, headSha: string, route?: PullRequestRoute) => Promise<ReviewDraftDto>;
   /** Why each pending comment cannot be sent right now; an eligible one is absent. */
 
   /** Streams one task's events; the returned function stops the subscription. */

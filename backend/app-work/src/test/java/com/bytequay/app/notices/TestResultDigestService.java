@@ -26,10 +26,13 @@ import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.hosting.HostingProvider;
+import com.bytequay.core.hosting.HostingPullRequest;
 import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.review.ReviewAnchor;
 import com.bytequay.core.review.ReviewCoverage;
+import com.bytequay.core.review.ReviewDraft;
+import com.bytequay.core.review.ReviewDraftStore;
 import com.bytequay.core.review.ReviewEvidence;
 import com.bytequay.core.review.ReviewFinding;
 import com.bytequay.core.review.ReviewInvestigation;
@@ -45,6 +48,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.OptionalLong;
 
 import static com.bytequay.app.review.ReviewTestData.openReview;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -63,7 +67,8 @@ class TestResultDigestService
     private final PullRequestService details = mock(PullRequestService.class);
     private final CredentialService credentials = mock(CredentialService.class);
     private final AgentTurnStore turns = mock(AgentTurnStore.class);
-    private final ResultDigestService service = new ResultDigestService(workspaces, reviews, pullRequests, details, credentials, turns);
+    private final ReviewDraftStore drafts = mock(ReviewDraftStore.class);
+    private final ResultDigestService service = new ResultDigestService(workspaces, reviews, pullRequests, details, credentials, turns, drafts);
 
     @Test
     void aReviewSaysWhatItReadRanAndFoundAtTheRevisionItReviewed()
@@ -124,6 +129,31 @@ class TestResultDigestService
 
         when(reviews.findReview("elsewhere")).thenReturn(Optional.of(openReview("elsewhere", "other", "owner/repo", OptionalInt.of(61), "task", Optional.empty(), NOW)));
         assertThat(service.digest(request(Optional.of("elsewhere"), Optional.empty(), Optional.empty())).review()).isEmpty();
+    }
+
+    @Test
+    void aSubmissionSettlesTheReviewRoundAndLeavesItsPrivateFindingsReadable()
+    {
+        AgentReview review = openReview("review", "workspace", "owner/repo", OptionalInt.of(61), "review-task", Optional.empty(), NOW)
+                .withPullRequest(61, OptionalLong.of(17), NOW).withObservedHead("head", NOW);
+        when(reviews.findReview("review")).thenReturn(Optional.of(review));
+        when(pullRequests.findHostingIdentity(17)).thenReturn(Optional.of(new HostingPullRequest(17, 23, 61)));
+        ReviewRun round = run(ReviewRun.State.ACCEPTED, ImmutableList.of(), Optional.empty(), Optional.empty(), ImmutableMap.of());
+        when(reviews.listRuns("review")).thenReturn(ImmutableList.of(round));
+        ReviewFinding omitted = finding("omitted", 1, "Keep this finding private", "medium", ImmutableList.of());
+        when(reviews.listFindings("review")).thenReturn(ImmutableList.of(omitted));
+        Instant submitted = NOW.plusSeconds(1);
+        ReviewDraft draft = ReviewDraft.empty("23#61", "owner/repo", 61, NOW);
+        when(drafts.find("23#61")).thenReturn(Optional.of(draft.withSubmission("different-head", submitted)));
+        assertThat(service.review("review").flatMap(ResultDigest::review).orElseThrow().submittedAt()).isEmpty();
+
+        when(drafts.find("23#61")).thenReturn(Optional.of(draft.withSubmission("head", submitted)));
+        ResultDigest.Review settled = service.review("review").flatMap(ResultDigest::review).orElseThrow();
+        assertThat(settled.submittedAt()).contains(submitted);
+        assertThat(settled.findings()).extracting(ResultDigest.Finding::id).containsExactly(omitted.id());
+
+        when(reviews.listRuns("review")).thenReturn(ImmutableList.of(round.ended(ReviewRun.State.ACCEPTED, Optional.empty(), submitted.plusSeconds(1))));
+        assertThat(service.review("review").flatMap(ResultDigest::review).orElseThrow().submittedAt()).isEmpty();
     }
 
     @Test

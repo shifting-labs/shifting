@@ -24,6 +24,7 @@ import { useLocalReviewThreads } from '../../local-review/useLocalReviewThreads'
 import ReviewSummaryCard from '../ReviewSummaryCard';
 import ReviewFindingCard from '../ReviewFindingCard';
 import { useFindingActions } from '../useFindingActions';
+import { findingReviewText } from '../model';
 import { reviewDraftFixture, reviewFixture } from './review';
 import WorktreeChanges from '../../code-tests/WorktreeChanges';
 import type { WorktreeChangesDto } from '../../code-tests/contracts';
@@ -120,10 +121,81 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         && discussionReview.messages.every(message => !fixes[0].message.includes(message.body))
         && !fixes[0].message.includes(review.findings[0].evidence[1].excerpt), 'The developer must receive a lookup for the finding instead of a discussion and evidence dump');
     });
+    await scenario('Consecutive adds and Post now use the saved draft while the review projection is stale', async () => {
+      const stale = reviewFixture();
+      let draft = reviewDraftFixture({ version: 0 });
+      let refuseSecondAdd = true;
+      const posts: string[] = [];
+      install({
+        getAgentReview: async () => stale,
+        getReviewDraft: async (repo, number, route) => {
+          assert(repo === stale.repo && number === stale.number && route === stale.workspaceId, 'Draft reads must use the same workspace and PR as the write');
+          return draft;
+        },
+        addReviewDraftFinding: async (_repo, _number, expectedVersion, _reviewId, findingId) => {
+          assert(expectedVersion === draft.version, 'Adding a finding must use the saved draft version');
+          if (refuseSecondAdd && findingId === stale.findings[1].id) {
+            refuseSecondAdd = false;
+            throw new Error('Could not save this finding');
+          }
+          const finding = stale.findings.find(item => item.id === findingId);
+          assert(finding !== undefined && finding.path !== null && finding.side !== null && finding.endLine !== null, 'The finding needs a code anchor');
+          draft = { ...draft, version: draft.version + 1, items: [...draft.items, {
+            id: `outgoing-${finding.id}`, source: 'AGENT_FINDING', findingId: finding.id, findingRevision: finding.revision, commitId: finding.validatedHeadSha,
+            path: finding.path, side: finding.side, line: finding.endLine, startLine: finding.startLine, body: findingReviewText(finding),
+            included: true, published: false, publication: null,
+          }] };
+          return draft;
+        },
+        publishReviewDraftComment: async (_repo, _number, expectedVersion, itemId) => {
+          assert(expectedVersion === draft.version, 'Posting a finding must use the saved draft version');
+          posts.push(itemId);
+          draft = { ...draft, version: draft.version + 1, items: draft.items.map(item => item.id === itemId ? { ...item, published: true } : item) };
+          return draft;
+        },
+      });
+      function Surface() {
+        const [value, setValue] = useState<AgentReviewDto>(stale);
+        const { actions, busy } = useFindingActions({ review: value, onReviewChange: setValue, onNavigate: () => {} });
+        return <>{value.findings.map(finding => <ReviewFindingCard key={finding.id} review={value} finding={finding} projection="changes"
+          defaultOpen viewerLogin="me" viewerAvatarUrl={null} actions={actions} busy={busy} />)}</>;
+      }
+      const card = (index: number) => fixtureElement<HTMLElement>(`[data-finding-id="${stale.findings[index].id}"]`, host);
+      flushSync(() => root.render(<Surface />)); await settle();
+      textButton('Add to my review', card(0)).click(); await settle();
+      assert(card(0).classList.contains('is-draft'), 'The first saved comment must appear without a refreshed review projection');
+      textButton('Add to my review', card(1)).click(); await settle();
+      assert(host.querySelectorAll('[role="alert"]').length === 1 && card(1).querySelector('[role="alert"]')?.textContent === 'Could not save this finding',
+        'A failed add must show its error only on the selected finding');
+      const seeded = await window.bridge.addReviewDraftFinding(stale.repo, stale.number, draft.version, stale.id, stale.findings[1].id, stale.workspaceId);
+      textButton('Add to my review', card(1)).click(); await settle();
+      assert(card(1).classList.contains('is-draft') && card(1).querySelector('[role="alert"]') === null && draft.version === seeded.version,
+        'A freshly seeded comment must appear without adding it twice, clearing the previous error');
+      textButton('Post now', card(2)).click(); await settle();
+      const outgoing = () => fixtureElement<HTMLTextAreaElement>('textarea[aria-label="Outgoing comment text"]', card(2));
+      changeInput(outgoing(), 'My outgoing text.'); await settle();
+      // Another surface can stage and edit the same comment while this composer is open.
+      const third = stale.findings[2];
+      const savedBody = 'The independently edited comment.';
+      const prepared = await window.bridge.addReviewDraftFinding(stale.repo, stale.number, draft.version, stale.id, third.id, stale.workspaceId);
+      draft = { ...prepared, version: prepared.version + 1, body: 'Keep my review summary.',
+        items: prepared.items.map(item => item.findingId === third.id ? { ...item, body: savedBody } : item) };
+      textButton('Post now', card(2)).click(); await settle();
+      assert(posts.length === 0 && draft.items[2].body === savedBody && outgoing().value === 'My outgoing text.'
+        && card(2).textContent?.includes('The saved comment changed.'), 'A stale composer must preserve both versions of the comment and report the conflict');
+      changeInput(outgoing(), savedBody); await settle();
+      textButton('Post now', card(2)).click(); await settle();
+      assert(Number(posts.length) === 1 && posts[0] === `outgoing-${third.id}` && card(2).textContent?.includes('Posted as a review comment'),
+        'The third finding must post exactly once and show its published state');
+      assert(draft.items.filter(item => !item.published).map(item => item.findingId).join() === stale.findings.slice(0, 2).map(item => item.id).join()
+        && draft.body === 'Keep my review summary.', 'Posting must retain the first two staged findings and the review summary');
+    });
     await scenario('A failed GitHub post reloads its unconfirmed delivery and preserves the comment', async () => {
-      let current = reviewFixture({ draft: null });
+      const stale = reviewFixture();
+      let current: AgentReviewDto = stale;
       let posts = 0;
       install({
+        getReviewDraft: async () => current.draft ?? reviewDraftFixture({ version: 0 }),
         addReviewDraftFinding: async () => {
           const finding = current.findings[0];
           assert(finding.path !== null && finding.side !== null && finding.endLine !== null, 'The outgoing finding needs a code anchor');
@@ -142,7 +214,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
           } })) } };
           throw new Error('Network connection lost');
         },
-        getAgentReview: async () => current,
+        getAgentReview: async () => stale,
       });
       function Surface() {
         const [value, setValue] = useState<AgentReviewDto>(current);

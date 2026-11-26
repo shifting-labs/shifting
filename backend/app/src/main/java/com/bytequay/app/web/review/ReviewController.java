@@ -38,6 +38,7 @@ import com.bytequay.app.web.agent.ResolveApprovalRequest;
 import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.memory.MemorySource;
 import com.bytequay.core.review.ReviewDraftItem;
+import com.bytequay.core.review.ReviewDraftItem.CodeLine;
 import com.bytequay.core.review.ReviewFinding;
 import com.bytequay.core.review.ReviewInvalidRequestException;
 import com.bytequay.core.review.ReviewNotFoundException;
@@ -78,6 +79,9 @@ import static java.util.Objects.requireNonNull;
 @RequestMapping("/api/agent-review")
 public class ReviewController
 {
+    private static final int MAX_DRAFT_CODE_LINES = 200;
+    private static final int MAX_DRAFT_CODE_TEXT = 50_000;
+
     private final AgentReviewService reviews;
     private final ReviewFindingService findings;
     private final ReviewPublicationService publications;
@@ -388,7 +392,7 @@ public class ReviewController
     @GetMapping("/drafts")
     public ReviewHttpModels.DraftResponse draft(@RequestParam String repo, @RequestParam int number, PullRequestRoute route)
     {
-        return ReviewHttpModels.draft(publications.draft(pullRequests.prepareRead(route, repo, number)));
+        return ReviewHttpModels.draft(publications.previewDraft(pullRequests.prepareRead(route, repo, number)));
     }
 
     @PostMapping("/drafts/items")
@@ -545,20 +549,46 @@ public class ReviewController
     {
         checkText(request.path(), "path");
         checkText(request.body(), "body");
+        String side = side(request.side());
+        int line = required(request.line(), "line");
         return new ReviewDraftItem(
                 "new",
                 ReviewDraftItem.Source.MANUAL,
                 Optional.empty(),
                 OptionalInt.empty(),
                 request.path(),
-                side(request.side()),
-                required(request.line(), "line"),
+                side,
+                line,
                 request.startLine(),
                 request.body(),
                 true,
                 Optional.empty(),
                 request.commitId(),
-                request.replyToCommentId());
+                request.replyToCommentId(),
+                draftCodeLines(request, side, line));
+    }
+
+    private static List<CodeLine> draftCodeLines(ReviewHttpModels.DraftItemRequest request, String side, int endLine)
+    {
+        List<CodeLine> lines = request.codeLines().orElse(ImmutableList.of());
+        int startLine = request.startLine().orElse(endLine);
+        if (request.replyToCommentId().isPresent() || lines.size() > MAX_DRAFT_CODE_LINES || lines.size() != (long) endLine - startLine + 1) {
+            return ImmutableList.of();
+        }
+        String changed = side.equals("LEFT") ? "-" : "+";
+        long length = 0;
+        for (int index = 0; index < lines.size(); index++) {
+            CodeLine line = lines.get(index);
+            if (line == null || line.lineNumber() != startLine + index
+                    || (!" ".equals(line.prefix()) && !changed.equals(line.prefix())) || line.text() == null || line.text().indexOf('\n') >= 0) {
+                return ImmutableList.of();
+            }
+            length += line.text().length();
+            if (length > MAX_DRAFT_CODE_TEXT) {
+                return ImmutableList.of();
+            }
+        }
+        return lines;
     }
 
     private static String side(Optional<String> side)

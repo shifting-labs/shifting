@@ -13,10 +13,10 @@
  */
 import { flushSync } from 'react-dom';
 import { createFixtureRoot } from '../../../fixtures/reactFixture';
-import ArchivedCode, { SourceSnapshot } from '../ArchivedCode';
+import { SourceSnapshot } from '../ArchivedCode';
 import RunPanel from '../RunPanel';
 import type { LocalRunDto, ReviewCodeFilesDto } from '../contracts';
-import type { CodeTestsBridge } from '../CodeTestsTab';
+import CodeTestsTab, { type CodeTestsBridge } from '../CodeTestsTab';
 import { useCodeComments, type CodeCommentsOptions } from '../useCodeComments';
 import { textButton, element as fixtureElement, assert, changeInput, settle, controlTimers } from '../../../fixtures/harness';
 import type { InlineReviewCommentDto, PullRequestDetailDto, PullRequestDto } from '../../../types';
@@ -24,6 +24,8 @@ import { reviewFixture } from '../../agent-review/fixtures/review';
 import TestRuns from '../../../ide/TestRuns';
 import type { IdeContext } from '../../../ide/contracts';
 import type { IdeRuntime } from '../../../ide/runtime';
+import { parseAgentTask } from '../../../agents/contracts';
+import contracts from '../../../agents/fixtures/agent-contracts-v1.json';
 const pr = { repo: 'owner/repo', number: 1, headRef: 'feature' } as PullRequestDto;
 
 export async function runArchivedCodeScenarios(): Promise<{ name: string; error?: string }[]> {
@@ -66,20 +68,27 @@ export async function runArchivedCodeScenarios(): Promise<{ name: string; error?
   const originalBridge = window.bridge;
   try {
     const head = 'b'.repeat(40);
-    const review = reviewFixture({ observedHeadSha: head });
+    const review = reviewFixture({ observedHeadSha: head, repo: pr.repo, number: pr.number });
+    const task = { ...parseAgentTask(contracts.task), interactive: false };
     review.findings = [{ ...review.findings[0], path: 'notes.txt', startLine: 3, endLine: 3, excerpt: ['line 3'] }];
     let observedHead: string | null = head;
+    let workingHead = head;
     let uncommitted = false;
     let pending: InlineReviewCommentDto[] = [];
     const posts: InlineReviewCommentDto[] = [];
     const keys: string[] = [];
     const bridge: CodeTestsBridge = {
       ...originalBridge,
-      listCodeFiles: async (): Promise<ReviewCodeFilesDto> => ({ source: 'WORKING_COPY', revision: head, sourceFingerprint: uncommitted ? 'edited' : 'clean',
-        truncated: false, targetRevision: null, savedExperiment: false, files: [{ path: 'notes.txt', changedInPr: true, addedInPr: false, onlyInWorkingCopy: false, uncommitted }] }),
+      listCodeFiles: async (codeHost): Promise<ReviewCodeFilesDto> => {
+        assert(codeHost.kind === 'task' && codeHost.taskId === task.id, 'A linked review must not change the archived code owner');
+        return { source: 'WORKING_COPY', revision: workingHead, sourceFingerprint: uncommitted ? 'edited' : 'clean',
+          truncated: false, targetRevision: null, savedExperiment: false, files: [{ path: 'notes.txt', changedInPr: true, addedInPr: false, onlyInWorkingCopy: false, uncommitted }] };
+      },
       listCodeRuns: async () => [],
-      readCodeFile: async () => ({ path: 'notes.txt', content: text, contentHash: 'hash', editable: false, readOnlyReason: null, unavailableReason: null,
-        prPatch: '@@ -1,8 +1,8 @@\n' + text.split('\n').slice(0, 8).map(line => ' ' + line).join('\n'), lineChanges: [] }),
+      readCodeFile: async () => ({ path: 'notes.txt', content: uncommitted || workingHead !== head ? text.replace('line 3', 'local edit') : text, contentHash: 'hash',
+        editable: false, readOnlyReason: null, unavailableReason: null,
+        prPatch: '@@ -1,8 +1,8 @@\n' + text.split('\n').slice(0, 8).map((line, index) => index === 2 ? `-previous line\n+${line}` : ' ' + line).join('\n'),
+        lineChanges: [] }),
     };
     Object.defineProperty(window, 'bridge', { configurable: true, value: { ...originalBridge,
       postPrReviewComment: async (repo: string, number: number, comment: InlineReviewCommentDto, key: string) => {
@@ -89,8 +98,8 @@ export async function runArchivedCodeScenarios(): Promise<{ name: string; error?
         posts.push(comment); return {} as PullRequestDetailDto;
       },
     } });
-    const render = () => flushSync(() => root.render(<ArchivedCode active bridge={bridge}
-      host={{ kind: 'review', review: { ...review, observedHeadSha: observedHead } }} onReviewChange={() => { throw new Error('Do not rerun the agent review'); }}
+    const render = () => flushSync(() => root.render(<CodeTestsTab active bridge={bridge} ownReviewStream={false} workspaceId={review.workspaceId}
+      task={task} review={{ ...review, observedHeadSha: observedHead }} onReviewChange={() => { throw new Error('Do not rerun the agent review'); }}
       comments={{ ...options, pending, onPendingChange: next => { pending = next; render(); } }} />));
     const button = (label: string) => textButton(label, host, `Missing ${label}`);
     const compose = async (line: number, body: string) => {
@@ -107,13 +116,28 @@ export async function runArchivedCodeScenarios(): Promise<{ name: string; error?
     button('Add to review').click(); await settle();
     assert(pending.length === 1 && pending[0].commitId === head && pending[0].line === 3 && pending[0].path === 'notes.txt'
       && pending[0].body === 'My pending comment' && posts.length === 0, 'Staging binds the comment to the displayed commit without publishing');
+    assert(JSON.stringify(pending[0].codeLines) === JSON.stringify([{ lineNumber: 3, prefix: '+', text: 'line 3' }]),
+      'Staging from the editor must retain the exact patch row and line number');
     assert(host.querySelector('.ct-inline-card .pull-diff-pending')?.textContent?.includes('My pending comment') === true,
       'The pending comment stays beside its line on the latest PR');
+    const placed = pending;
+    pending = [...pending, { ...pending[0], draftItemId: 'older-comment', body: 'Draft on earlier code', side: 'LEFT', commitId: 'a'.repeat(40), codeLines: undefined }];
+    render(); await settle();
+    fixtureElement<HTMLElement>('.ct-unplaced > summary', host).click(); await settle();
+    const fallback = fixtureElement<HTMLElement>('.ct-unplaced .pull-diff-pending', host);
+    assert(fallback.textContent?.includes('Draft on earlier code'), 'The editor must keep a manual comment outside the currently displayed revision visible');
+    assert(fallback.querySelector('.is-excerpt') === null, 'The detached old-side comment has no verified source in the head file');
+    textButton('Edit', fallback).click(); await settle();
+    changeInput(fixtureElement('[aria-label="Edit pending review comment"]', fallback), 'Edited earlier draft'); await settle();
+    textButton('Save', fallback).click(); await settle();
+    assert(pending[1]?.body === 'Edited earlier draft' && pending[0] === placed[0], 'Editing the unplaced item must preserve the other saved comment');
+    pending = placed; render(); await settle();
     await compose(4, 'My immediate comment');
     button('Post now').click(); await settle();
     button('Post now').click(); await settle();
     assert(Number(posts.length) === 1 && posts[0].commitId === head && posts[0].line === 4 && posts[0].body === 'My immediate comment',
       'Post now sends exactly once against the displayed PR commit');
+    assert(posts[0].codeLines === undefined, 'Staging captures excerpts while immediate posts retain their existing payload');
     assert(keys.length === 2 && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(keys[0]) && keys[1] === keys[0],
       'A retry from the same comment box sends its key again, so the backend cannot post it twice');
     await compose(5, 'Keep this draft');
@@ -123,10 +147,22 @@ export async function runArchivedCodeScenarios(): Promise<{ name: string; error?
     }
     observedHead = head; render(); await settle();
     assert(!blocked(), 'Matching the current PR re-enables the retained draft');
+    pending = [{ ...pending[0], codeLines: undefined }];
+    render(); await settle();
     uncommitted = true;
     host.querySelector<HTMLButtonElement>('[aria-label="Reload files"]')?.click(); await settle(); await settle();
     assert(blocked(), 'Saved local changes must disable both actions');
     assert(host.querySelector<HTMLTextAreaElement>('.pull-diff-review textarea')?.value === 'Keep this draft', 'Revision checks preserve the composed comment');
+    const savedLine = host.querySelector('.ct-unplaced .pull-diff-pending .is-excerpt .is-add .is-source')?.textContent;
+    assert(savedLine?.includes('line 3') && !savedLine.includes('local edit'), 'A detached right-side draft must quote the saved patch instead of the local edit');
+    pending = placed;
+    uncommitted = false;
+    workingHead = 'c'.repeat(40);
+    observedHead = workingHead;
+    render(); await settle();
+    host.querySelector<HTMLButtonElement>('[aria-label="Reload files"]')?.click(); await settle(); await settle();
+    assert(host.querySelector('.ct-unplaced .pull-diff-pending .is-excerpt .is-add .is-source')?.textContent === savedLine,
+      'A staged excerpt stays on the original revision after the working copy moves');
     results.push({ name: 'Latest PR source supports human staging and publication independently of the agent review' });
   } catch (error) { results.push({ name: 'Human comments on latest PR source', error: String(error) }); }
   finally { Object.defineProperty(window, 'bridge', { configurable: true, value: originalBridge }); }

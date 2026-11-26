@@ -21,8 +21,9 @@ import type { TodayAgenda } from '../../home/useTodayAgenda';
 import '../../index.css';
 import { changeInput, controlTimers, element, runScenarios, until } from '../../fixtures/harness';
 import type { WorkItemDto } from '../../workitems/contracts';
-import type { AgentReviewDto, ReviewDraftDto } from '../../pulls/agent-review/contracts';
-import { runningReviewFixture } from '../../pulls/agent-review/fixtures/review';
+import type { ReviewDraftDto } from '../../pulls/agent-review/contracts';
+import { reviewDraftFixture, reviewFixture, runningReviewFixture } from '../../pulls/agent-review/fixtures/review';
+import { routedPullRequestBridge } from '../../pulls/PullRequestWorkspace';
 import { pr, prDetail } from '../../pulls/fixtures/pullRequest';
 import AssistantPanel from '../AssistantPanel';
 import type { AgentEventEnvelope } from '../../agents/events';
@@ -749,9 +750,16 @@ const RESULT_DIGESTS: Record<string, ResultDigest> = {
   'finished:draft': digestOf('finished:draft', { pull: facts({ checks: [passing('test'), passing('lint'), { name: 'e2e', state: 'pending', url: null }] }),
     report: 'Updated the install guide for the new flags. Screenshots are next.' }),
 };
-const FULL_REVIEW = {
-  id: 'r9', workspaceId: 'ws1', repo: 'acme/warehouse', number: 42, sourceTaskId: null, draft: null, task: { laneLabel: 'Claude' },
-  findings: REVIEWED.findings.map(finding => ({ ...finding, runId: 'run', origin: 'AUTOMATIC', side: 'RIGHT', startLine: finding.line, endLine: finding.line, range: null,
+const BASE_REVIEW = reviewFixture();
+const FULL_REVIEW = reviewFixture({
+  id: 'r9', workspaceId: 'ws1', repo: 'acme/warehouse', number: 42, sourceTaskId: null, draft: null, messages: [],
+  observedHeadSha: REVIEWED.currentHead, task: { ...BASE_REVIEW.task, laneLabel: 'Claude' },
+  runs: BASE_REVIEW.runs.map(run => ({ ...run, headSha: REVIEWED.reviewedHead,
+    steps: run.steps.map(step => ({ ...step, validation: step.validation === null ? null : {
+      ...step.validation, selectedFindingIds: REVIEWED.findings.map(finding => finding.id),
+    } })) })),
+  findings: REVIEWED.findings.map(finding => ({ ...finding, runId: BASE_REVIEW.runs[0].id, origin: 'AUTOMATIC', side: finding.path === null ? null : 'RIGHT',
+    startLine: finding.line, endLine: finding.line, range: finding.line === null ? null : `R${finding.line}`,
     excerpt: [], evidence: [], state: 'OPEN', stateReason: null, validatedHeadSha: 'abc1234', updatedAt: '2026-10-16T07:09:00Z', memories: [],
     walkthrough: finding.id === 'f1' ? [
       '**Input:** a table with 10 rows whose statistics are cached, then one row written.',
@@ -772,26 +780,68 @@ const FULL_REVIEW = {
       '',
       '**Fix:** drop the entry after the commit.',
     ].join('\n') : null })),
-} as unknown as AgentReviewDto;
+});
 
 async function drawsResultsWithTheirEvidence(): Promise<void> {
   const posted: unknown[][] = [];
   const sentWords: unknown[][] = [];
-  let draft: ReviewDraftDto = { repo: 'acme/warehouse', number: 42, body: '', event: 'COMMENT', reviewPublication: null, items: [], postedSummaryFindingIds: [], version: 1,
-    updatedAt: '2026-10-16T07:09:00Z' };
-  const view = mount(VIEW, 0, [previewed(FINISHED_REVIEW, FINISHED_REVIEW.id), DRAFTED, FAILED], [], undefined, undefined, {
-    readNoticeDigests: digests(RESULT_DIGESTS),
-    getAgentReview: async () => FULL_REVIEW,
+  const manualPath = 'src/stats/RefreshPlannerCache.ts';
+  const manualDiff = { filename: manualPath, status: 'added', additions: 4, deletions: 0,
+    patch: '@@ -0,0 +1,4 @@\n+export function refreshPlannerCache() {\n+  resetStats();\n+  refreshCache();\n+}' };
+  let full = FULL_REVIEW;
+  let submittedAt: string | null = null;
+  const notice = previewed(FINISHED_REVIEW, FINISHED_REVIEW.id);
+  const notices = [notice, DRAFTED, FAILED];
+  let draft = reviewDraftFixture({ repo: full.repo, number: full.number, version: 1, items: [
+    { id: 'item-f4', source: 'AGENT_FINDING', findingId: 'f4', findingRevision: 1, commitId: REVIEWED.reviewedHead,
+      path: 'src/stats/cache.spec.ts', side: 'RIGHT', line: 12, startLine: null, body: 'Existing agent draft', included: true, published: false, publication: null },
+  ] });
+  const view = mount(VIEW, 0, notices, [], undefined, undefined, {
+    readNoticeDigests: requests => digests({ ...RESULT_DIGESTS, [notice.id]: { ...RESULT_DIGESTS[notice.id], review: { ...REVIEWED, submittedAt } } })(requests),
+    getAgentReview: async () => ({ ...full, draft }),
     getReviewDraft: async () => draft,
-    addReviewDraftFinding: async (...args: unknown[]) => {
-      draft = { ...draft, version: draft.version + 1, items: [...draft.items, { id: `item-${String(args[4])}`, source: 'AGENT_FINDING', findingId: String(args[4]), findingRevision: 1,
-        commitId: null, path: 'src/stats/cache.ts', side: 'RIGHT', line: 1, startLine: null, body: '', included: true, published: false, publication: null }] };
+    addReviewDraftFinding: async (_repo, _number, version, _reviewId, findingId) => {
+      assert(version === draft.version && findingId === 'f1', 'Home adds exactly the finding the user selected at the saved version');
+      draft = { ...draft, version: draft.version + 1, items: [...draft.items, { id: 'item-f1', source: 'AGENT_FINDING', findingId, findingRevision: 1,
+        commitId: REVIEWED.reviewedHead, path: 'src/stats/cache.ts', side: 'RIGHT', line: 142, startLine: null, body: 'Saved finding', included: true, published: false, publication: null }] };
       return draft;
     },
-    saveReviewDraft: async () => draft,
-    submitReviewDraft: async (...args: unknown[]) => { posted.push(args); },
+    addReviewDraftComment: async (_repo, _number, version, comment) => {
+      assert(version === draft.version, 'Manual comments edit the same draft at the saved version');
+      draft = { ...draft, version: draft.version + 1, items: [...draft.items, { ...comment, id: 'manual', source: 'MANUAL',
+        findingId: null, findingRevision: null, included: true, published: false, publication: null }] };
+      return draft;
+    },
+    editReviewDraftComment: async (_repo, _number, version, itemId, body, included) => {
+      assert(version === draft.version && itemId === 'manual', 'Editing on Home changes only the selected manual draft item');
+      draft = { ...draft, version: draft.version + 1, items: draft.items.map(item => item.id === itemId ? { ...item, body, included } : item) };
+      return draft;
+    },
+    saveReviewDraft: async (_repo, _number, version, body, event) => {
+      assert(version === draft.version, 'The same review draft is saved before publishing');
+      return (draft = { ...draft, body, event, version: draft.version + 1 });
+    },
+    submitReviewDraft: async (...args) => {
+      assert(args[2] === draft.version, 'The saved draft supplies the submission version');
+      posted.push(args);
+      draft = { ...draft, body: '', event: 'COMMENT', version: draft.version + 1, items: draft.items.map(item => ({ ...item, published: true })) };
+      full = { ...full, findings: full.findings.map(finding => finding.id === 'f1' || finding.id === 'f4'
+        ? { ...finding, state: 'RESOLVED', version: finding.version + 1 } : finding) };
+      submittedAt = new Date().toISOString();
+      return draft;
+    },
+    fetchPullRequestDetailByRef: async () => prDetail({ repo: full.repo, number: full.number, headSha: REVIEWED.reviewedHead }),
+    fetchPrDiffFiles: async () => [manualDiff],
+    fetchPrDiffCommits: async () => [{ sha: REVIEWED.reviewedHead, parentSha: 'parent', message: 'Add a cache helper', author: null, authoredAt: null }],
+    getWorkspace: async () => workspaceFixture({ id: full.workspaceId }),
     sendWordsToTask: async (...args: unknown[]) => { sentWords.push(args); return { queued: false }; },
   });
+  const home = createFixtureRoot('main');
+  home.host.className = 'home-main';
+  const today: TodayAgenda = { agenda: { ...AGENDA, items: [], waiting: [] }, error: null, mark: () => {}, gotIt: () => {}, start: async () => {}, reload: () => {} };
+  const renderHome = () => flushSync(() => home.root.render(<div className="mw-home">
+    <UpFront notices={[notice]} today={today} recap={null} rate={() => {}} work={[]} onOpenPanel={() => {}} />
+  </div>));
   try {
     await settle();
     assert(pill(view.host, 'decision')?.textContent === 'Decision2' && pill(view.host, 'finished')?.textContent === 'Results',
@@ -844,7 +894,7 @@ async function drawsResultsWithTheirEvidence(): Promise<void> {
     more.click();
     await settle();
     const acts = [...box.querySelectorAll<HTMLButtonElement>('.assistant-finding__actions button')];
-    assert(acts.length === 3 && acts.every(act => act.classList.contains('assistant-button') && getComputedStyle(act).borderTopStyle === 'solid'),
+    assert(acts.length === 4 && acts.every(act => act.classList.contains('assistant-button') && getComputedStyle(act).borderTopStyle === 'solid'),
       `A finding's own actions read as buttons: ${acts.map(act => act.className).join(', ')}`);
     buttonIn(box, 'Walkthrough')?.click();
     await settle();
@@ -858,19 +908,93 @@ async function drawsResultsWithTheirEvidence(): Promise<void> {
     assert(buttonIn(box, 'Request fix') === undefined && buttonIn(box, 'Post as comment') !== undefined, 'Someone else’s pull request has no task to send a fix to');
     assert(failed.dataset.strip === 'failed' && failed.querySelector('.assistant-card__verdict')?.textContent === 'The last turn failed. The task is still open.'
       && failed.querySelector('.assistant-line-e')?.textContent === '2 checks failing' && buttonIn(failed, 'Retry') !== undefined, `A failure says what failed in its own words: ${failed.textContent}`);
-    buttonIn(review, 'Post 5 comments')?.click();
+    renderHome();
+    await until(() => buttonIn(home.host, 'Submit review (1)') !== undefined && buttonIn(home.host, 'Add to my review') !== undefined,
+      'Home opens the waiting review with its finding actions');
+    assert(draft.items.map(item => item.id).join() === 'item-f4' && buttonIn(home.host, 'Submit review (1)') !== undefined,
+      'Home starts with the existing saved agent draft in the count');
+    buttonIn(home.host, 'Add to my review')?.click();
+    await until(() => buttonIn(home.host, 'Submit review (2)') !== undefined && buttonIn(review, 'Submit review (2)') !== undefined,
+      'Adding a finding on Home updates its draft count everywhere');
+    const bridge = routedPullRequestBridge(window.bridge, full.workspaceId);
+    await bridge.addReviewDraftComment(full.repo, full.number, draft.version, { path: manualPath, side: 'RIGHT', line: 3,
+      startLine: 2, body: 'Manual draft from Changes', commitId: REVIEWED.reviewedHead });
     await settle();
-    assert(JSON.stringify(posted) === JSON.stringify([['acme/warehouse', 42, 6, '', 'COMMENT', 'abc1234', 'ws1']])
-      && JSON.stringify(draft.items.map(item => item.findingId)) === '["f1","f2","f3","f4","f5"]',
-      `Every open finding goes out as one review of comments, at the head the review saw: ${JSON.stringify(posted)}`);
-    const receipt = element<HTMLElement>('.assistant-receipt', view.host, 'The card collapses to its receipt');
-    assert(receipt.textContent === 'Posted 5 comments · PR #42 Cache table statistics between queriesView review' && view.calls.removed.includes(FINISHED_REVIEW.id),
-      `The receipt says what happened and where, and the notice goes: ${receipt.textContent}`);
+    const pending = element<HTMLElement>('.pending-review-cards', home.host, 'Home shows the manual pending comment directly');
+    assert(pending.textContent?.includes('Manual draft from Changes') && pending.textContent?.includes('RefreshPlannerCache.ts')
+      && home.host.textContent?.includes('Existing agent draft') && buttonIn(home.host, 'Submit review (3)') !== undefined,
+    'Home shows both saved texts and counts the new manual comment alongside agent findings');
+    const excerpt = (host: ParentNode | null) => [...(host?.querySelectorAll('table.is-excerpt tbody tr') ?? [])].map(row =>
+      [row.className, row.querySelector('.is-line')?.textContent, row.querySelector('.is-source code')?.textContent]);
+    const expectedExcerpt = JSON.stringify([['is-add', '2', '  resetStats();'], ['is-add', '3', '  refreshCache();']]);
+    assert(JSON.stringify(excerpt(pending)) === expectedExcerpt && JSON.stringify(excerpt(review.querySelector('.pending-review-cards'))) === expectedExcerpt,
+      'Home and the Assistant show the exact two numbered added lines at the saved comment range');
+    const manualTitle = pending.querySelector('summary .lrc__title.is-path');
+    assert(manualTitle?.getAttribute('title') === manualPath && manualTitle.querySelector('bdi[dir="ltr"] code')?.textContent === manualPath,
+      'The pending comment’s file heading uses the timeline’s full path layout');
+    buttonIn(pending, 'Edit')?.click();
+    await settle();
+    changeInput(element<HTMLTextAreaElement>('textarea[aria-label="Edit pending review comment"]', pending, 'Home can edit the manual comment'), 'Manual draft updated from Home');
+    await settle();
+    buttonIn(pending, 'Save')?.click();
+    await settle();
+    assert(pending.textContent?.includes('Manual draft updated from Home') && review.textContent?.includes('Manual draft updated from Home')
+      && JSON.stringify(excerpt(pending)) === expectedExcerpt && posted.length === 0,
+    'Editing on Home updates the shared body while preserving its anchored code and keeping the draft private');
+    buttonIn(review, 'Submit review (3)')?.click();
+    await settle();
+    const assistantSheet = element<HTMLElement>('.pr-review-sheet', document.body, 'The review sheet opens over the Assistant');
+    const editor = element<HTMLTextAreaElement>('textarea[aria-label="Review comment"]', assistantSheet, 'The shared sheet shows the review text');
+    const bounds = editor.getBoundingClientRect();
+    assert(assistantSheet.contains(document.elementFromPoint(bounds.left + 8, bounds.top + 8)), 'The review sheet sits above the floating Assistant');
+    press(editor, 'Escape');
+    await settle();
+    assert(document.body.querySelector('.pr-review-sheet') === null && view.host.querySelector('.assistant-panel') !== null,
+      'Escape closes the sheet and keeps the Assistant open');
+    buttonIn(home.host, 'Submit review (3)')?.click();
+    await settle();
+    const sheet = element<HTMLElement>('.pr-review-sheet', document.body, 'Home opens the shared review sheet');
+    assert(sheet.textContent?.includes('Saved finding') && sheet.textContent?.includes('Existing agent draft')
+      && sheet.textContent?.includes('Manual draft updated from Home') && posted.length === 0,
+    'The sheet previews all saved comments before explicit submission');
+    buttonIn(sheet, 'Submit review')?.click();
+    await settle();
+    assert(JSON.stringify(posted) === JSON.stringify([['acme/warehouse', 42, 5, '', 'COMMENT', 'abc1234', 'ws1']])
+      && draft.items.map(item => item.id).join() === 'item-f4,item-f1,manual' && draft.items.every(item => item.published),
+      `Submission posts only the shared draft at its displayed revision: ${JSON.stringify(posted)}`);
+    await until(() => !review.isConnected && home.host.querySelector('.agr-finding') === null,
+      'Both decision queues advance as soon as the successful submission is known');
+    assert(document.body.querySelector('.pr-review-sheet') === null && view.host.querySelector('.assistant-panel') !== null
+      && home.host.querySelector('.pending-review-cards') === null && full.findings.some(finding => finding.id === 'f2' && finding.state === 'OPEN'),
+      'Submission closes the sheet cleanly and keeps omitted findings private');
     buttonIn(failed, 'Retry')?.click();
     await settle();
     assert(sentWords.length === 1 && sentWords[0][0] === 'task-6' && sentWords[0][1] === 'Try again.', `Retry sends the task the words to try again: ${JSON.stringify(sentWords)}`);
+    pill(view.host, 'finished')?.click();
+    await settle();
+    element<HTMLButtonElement>('.assistant-done__head', view.host, 'Assistant results has a Done section').click();
+    await settle();
+    const assistantReceipt = [...view.host.querySelectorAll<HTMLButtonElement>('.assistant-done__row')].find(row => row.textContent?.includes('Review submitted'));
+    assert(assistantReceipt !== undefined, `Assistant Done identifies the submitted review: ${view.host.querySelector('.assistant-done')?.textContent}`);
+    assistantReceipt.click();
+    await settle();
+    assert(view.calls.opened.includes(notice.id), 'Assistant Done opens the private review');
+
+    flushSync(() => home.root.render(null));
+    forgetCached('seed:digests');
+    renderHome();
+    await until(() => home.host.querySelector('.upfront__tab.is-finished .upfront__tab-count')?.textContent === '1',
+      'A fresh Home reads the completed review into Finished');
+    assert(home.host.querySelector('.agr-finding') === null, 'A fresh Home keeps the submitted round out of Decide');
+    element<HTMLButtonElement>('.upfront__tab.is-finished', home.host).click();
+    await settle();
+    const homeReceipt = element<HTMLElement>('.upfront-list__row', home.host, 'The submitted review is in Home Finished');
+    assert(homeReceipt.textContent?.includes('Review submitted'), 'Home Finished identifies the submitted review');
+    homeReceipt.click();
+    await settle();
+    assert(buttonIn(home.host, 'Open review') !== undefined, 'Home Finished can reopen the private review');
   }
-  finally { view.dispose(); }
+  finally { home.dispose(); view.dispose(); }
 }
 
 async function asksOnlyWhereTheResultCanAnswer(): Promise<void> {
@@ -886,7 +1010,7 @@ async function asksOnlyWhereTheResultCanAnswer(): Promise<void> {
     await settle();
     const card = cards(view.host)[0];
     const acts = [...card.querySelectorAll<HTMLButtonElement>('.assistant-finding__actions button')].map(button => button.textContent);
-    assert(JSON.stringify(acts) === '["Post as comment","Dismiss"]' && buttonIn(card.querySelector('.assistant-actions'), 'Ask') === undefined,
+    assert(JSON.stringify(acts) === '["Post as comment","Add to my review","Dismiss"]' && buttonIn(card.querySelector('.assistant-actions'), 'Ask') === undefined,
       `Neither the review nor its findings offer an Ask that could not open: ${JSON.stringify(acts)}`);
   }
   finally { view.dispose(); }
@@ -901,13 +1025,22 @@ async function editsAFindingBeforePostingIt(): Promise<void> {
   const view = mount(VIEW, 0, [reviewed], [], undefined, undefined, {
     readNoticeDigests: digests({ [reviewed.id]: { ...RESULT_DIGESTS[FINISHED_REVIEW.id], noticeId: reviewed.id } }),
     getAgentReview: async () => FULL_REVIEW,
+    getReviewDraft: async () => draft,
     addReviewDraftFinding: async (...args: unknown[]) => {
       draft = { ...draft, version: draft.version + 1, items: [{ id: 'item-f1', source: 'AGENT_FINDING', findingId: String(args[4]), findingRevision: 1, commitId: null,
         path: 'src/stats/cache.ts', side: 'RIGHT', line: 142, startLine: null, body: '', included: true, published: false, publication: null }] };
       return draft;
     },
-    editReviewDraftComment: async (...args: unknown[]) => { edited.push(args[4]); return draft; },
-    publishReviewDraftComment: async (...args: unknown[]) => { published.push(args[3]); },
+    editReviewDraftComment: async (_repo, _number, _version, itemId, body) => {
+      edited.push(body);
+      draft = { ...draft, version: draft.version + 1, items: draft.items.map(item => item.id === itemId ? { ...item, body } : item) };
+      return draft;
+    },
+    publishReviewDraftComment: async (_repo, _number, _version, itemId) => {
+      published.push(itemId);
+      draft = { ...draft, version: draft.version + 1, items: draft.items.map(item => item.id === itemId ? { ...item, published: true } : item) };
+      return draft;
+    },
   });
   try {
     await settle();
@@ -1395,7 +1528,7 @@ async function actsOnAPullRequestFromItsCard(): Promise<void> {
   let written = false;
   let head = 'abc123';
   let release = () => {};
-  const draft: ReviewDraftDto = { repo: 'owner/repository', number: 31377, body: '', event: 'COMMENT', reviewPublication: null, items: [], postedSummaryFindingIds: [],
+  let draft: ReviewDraftDto = { repo: 'owner/repository', number: 31377, body: '', event: 'COMMENT', reviewPublication: null, items: [], postedSummaryFindingIds: [],
     version: 3, updatedAt: '2026-10-16T07:00:00Z' };
   // Someone else's pull request the user already approved.
   const approved = row({ ref: 'pr:example/catalogs#4127', kind: 'PULL', title: 'Retry catalog loads after a timeout', key: '#4127', state: 'open',
@@ -1405,8 +1538,8 @@ async function actsOnAPullRequestFromItsCard(): Promise<void> {
     getReviewDraft: async () => unsettled
       ? { ...draft, reviewPublication: { state: 'UNCERTAIN', remoteReviewId: null, remoteCommentId: null, url: null, at: '2026-10-16T06:00:00Z' } }
       : written ? { ...draft, body: 'One nit below.' } : draft,
-    saveReviewDraft: async (...args: unknown[]) => { steps.push(['save', ...args]); return { ...draft, version: 4, event: 'APPROVE' }; },
-    submitReviewDraft: async (...args: unknown[]) => { steps.push(['submit', ...args]); },
+    saveReviewDraft: async (...args: unknown[]) => { steps.push(['save', ...args]); return (draft = { ...draft, version: 4, event: 'APPROVE' }); },
+    submitReviewDraft: async (...args: unknown[]) => { steps.push(['submit', ...args]); return (draft = { ...draft, version: 5, event: 'COMMENT' }); },
     refreshPullRequestDetailByRef: async () => { steps.push(['refresh']); return { full: true, detail: prDetail({}), status: null }; },
     fetchPullRequestDetailByRef: async (repo: string, number: number) => prDetail({ repo, number, viewerCanWrite: ready, headSha: head }),
     fetchMergeMode: async () => ({ mergeQueue: false }),

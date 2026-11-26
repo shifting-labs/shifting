@@ -14,7 +14,8 @@
 import type { IdeContext } from './contracts';
 import type { IdeRuntime } from './runtime';
 import type { ReviewCodeFilesDto } from '../pulls/code-tests/contracts';
-import { findingInResults, findingPill, messagesFor } from '../pulls/agent-review/model';
+import type { ReviewDraftCodeLine, ReviewSide } from '../pulls/agent-review/contracts';
+import { draftCommentCommit, findingInResults, findingPill, messagesFor } from '../pulls/agent-review/model';
 
 export type ReviewCommentTarget = { path: string; start: number | null; end: number | null; revision: string | null };
 export type ReviewCommentCard = {
@@ -28,6 +29,7 @@ export type ReviewCommentCard = {
   title?: string;
   messages: { author: string; body: string; timestamp: string | null }[];
   target: ReviewCommentTarget | null;
+  pendingAnchor?: { side: ReviewSide; startLine: number | null; line: number; codeLines: readonly ReviewDraftCodeLine[] };
 };
 
 const location = (path: string | null, side: string | null, start: number | null, end: number | null) => {
@@ -40,14 +42,24 @@ export function reviewCommentCards({ review, comments }: Pick<IdeContext, 'revie
   const cards: ReviewCommentCard[] = [];
   const threadRoots = new Set<number>();
   const user = comments?.viewer?.login ?? 'You';
+  const outgoing = new Map(review?.draft?.items.filter(item => item.source === 'AGENT_FINDING' && !item.published)
+    .map(item => [item.findingId, item]));
   for (const finding of review?.findings ?? []) {
     if (!review || finding.state === 'WITHDRAWN' || !findingInResults(review, finding)) continue;
-    const revision = finding.side === 'LEFT' ? review.runs.find(run => run.id === finding.runId)?.mergeBaseSha ?? null : finding.validatedHeadSha;
-    cards.push({ id: `finding:${finding.id}`, path: finding.path, location: location(finding.path, finding.side, finding.startLine, finding.endLine),
+    const item = outgoing.get(finding.id);
+    outgoing.delete(finding.id);
+    const path = item?.path ?? finding.path;
+    const side = item?.side ?? finding.side;
+    const start = item === undefined ? finding.startLine : item.startLine;
+    const end = item?.line ?? finding.endLine;
+    const commit = item === undefined ? finding.validatedHeadSha : draftCommentCommit(item, review.findings);
+    const revision = side === 'LEFT' ? review.runs.find(run => item === undefined ? run.id === finding.runId : run.headSha === commit)?.mergeBaseSha ?? null : commit;
+    cards.push({ id: `finding:${finding.id}`, path, location: location(path, side, start, end),
       kind: 'Agent', status: findingPill(review, finding).text, resolved: finding.state === 'RESOLVED', outdated: finding.outdated, title: finding.title,
-      messages: [{ author: 'Reviewer', body: finding.body, timestamp: finding.updatedAt },
+      messages: [item === undefined ? { author: 'Reviewer', body: finding.body, timestamp: finding.updatedAt }
+        : { author: user, body: item.body, timestamp: null },
         ...messagesFor(review, finding.id).map(message => ({ author: message.author === 'USER' ? user : 'Reviewer', body: message.body, timestamp: message.createdAt }))],
-      target: finding.path === null ? null : { path: finding.path, start: revision ? finding.startLine : null, end: revision ? finding.endLine : null, revision } });
+      target: path === null ? null : { path, start: revision ? start : null, end: revision ? end : null, revision } });
   }
   for (const activity of comments?.threads.activities ?? []) {
     if (activity.eventType !== 'review_thread') continue;
@@ -72,13 +84,19 @@ export function reviewCommentCards({ review, comments }: Pick<IdeContext, 'revie
       messages: thread.messages.map(message => ({ author: message.author === 'USER' ? user : 'Agent', body: message.body, timestamp: message.createdAt })),
       target: thread.path ? { path: thread.path, start: revision ? thread.startLine : null, end: revision ? thread.line : null, revision } : null });
   }
-  for (const [index, comment] of (comments?.pending ?? []).entries()) {
+  for (const [index, comment] of [...(comments?.pending ?? []), ...outgoing.values()].entries()) {
     if (comment.replyToCommentId != null && threadRoots.has(comment.replyToCommentId)) continue;
     const revision = comment.side === 'LEFT' ? review?.runs.find(run => run.headSha === comment.commitId)?.mergeBaseSha ?? null : comment.commitId;
-    cards.push({ id: `pending:${index}`, path: comment.path, location: location(comment.path, comment.side, comment.startLine, comment.line),
-      kind: 'Pending', status: 'Not posted', resolved: false, outdated: false,
+    const key = 'id' in comment ? comment.id : comment.draftItemId ?? index;
+    const status = 'publication' in comment && comment.publication?.state === 'UNCERTAIN' ? 'Delivery unconfirmed'
+      : 'publication' in comment && comment.publication?.state === 'RESERVED' ? 'Sending…' : 'Not posted';
+    const manual = !('source' in comment) || comment.source === 'MANUAL';
+    const pendingAnchor = manual && comment.path !== '' && comment.replyToCommentId == null
+      ? { side: comment.side, startLine: comment.startLine, line: comment.line, codeLines: comment.codeLines ?? [] } : undefined;
+    cards.push({ id: `pending:${key}`, path: comment.path || null, location: location(comment.path, comment.side, comment.startLine, comment.line),
+      kind: 'Pending', status, resolved: false, outdated: false, pendingAnchor,
       messages: [{ author: user, body: comment.body, timestamp: null }],
-      target: { path: comment.path, start: revision ? comment.startLine : null, end: revision ? comment.line : null, revision } });
+      target: comment.path ? { path: comment.path, start: revision ? comment.startLine : null, end: revision ? comment.line : null, revision } : null });
   }
   return cards;
 }

@@ -33,6 +33,7 @@ import com.bytequay.core.review.ReviewConflictException;
 import com.bytequay.core.review.ReviewCoverage;
 import com.bytequay.core.review.ReviewDraft;
 import com.bytequay.core.review.ReviewDraftItem;
+import com.bytequay.core.review.ReviewDraftItem.CodeLine;
 import com.bytequay.core.review.ReviewEvidence;
 import com.bytequay.core.review.ReviewEvidenceAnswer;
 import com.bytequay.core.review.ReviewEvidenceRequest;
@@ -430,7 +431,9 @@ class TestSqliteReviewStores
                 "Name this after what it returns.",
                 true,
                 Optional.empty(),
-                Optional.of("a".repeat(40)), OptionalLong.empty());
+                Optional.of("a".repeat(40)),
+                OptionalLong.empty(),
+                ImmutableList.of(new CodeLine(42, "+", "    return count;")));
         ReviewDraftItem promoted = new ReviewDraftItem(
                 "item-2",
                 ReviewDraftItem.Source.AGENT_FINDING,
@@ -449,6 +452,7 @@ class TestSqliteReviewStores
         reply = reply.withPublication(Optional.of(new ReviewPublication(
                 "attempt-2", ReviewPublication.State.UNCERTAIN, OptionalLong.empty(), OptionalLong.empty(), Optional.empty(), NOW.plusSeconds(11))));
         ReviewDraft draft = ReviewDraft.empty("bytequay/sample#7", "ByteQuay/Sample", 7, NOW)
+                .withSubmission(HEAD_SHA, NOW)
                 .withReview("Close, but the counter is wrong.", "REQUEST_CHANGES", NOW.plusSeconds(1))
                 .withItems(ImmutableList.of(manual, promoted, reply), NOW.plusSeconds(2))
                 .withSummaryFindings(ImmutableList.of("finding-pending"), ImmutableList.of("finding-posted"), NOW.plusSeconds(3))
@@ -466,9 +470,13 @@ class TestSqliteReviewStores
         assertThat(stored.items().get(1).published()).isTrue();
         assertThat(stored.items().get(2).published()).isFalse();
 
-        draftStore.save(stored.withReviewPublication(Optional.empty(), NOW.plusSeconds(5)));
+        ReviewDraftItem edited = manual.withBody("Clarify what it returns.");
+        draftStore.save(stored.withReviewPublication(Optional.empty(), NOW.plusSeconds(5)).withItems(ImmutableList.of(edited, promoted, reply), NOW.plusSeconds(5)));
         entityManager.clear();
-        assertThat(draftStore.find("bytequay/sample#7").orElseThrow().reviewPublication()).isEmpty();
+        ReviewDraft updated = draftStore.find("bytequay/sample#7").orElseThrow();
+        assertThat(updated.reviewPublication()).isEmpty();
+        assertThat(updated.submittedAt(HEAD_SHA)).contains(NOW);
+        assertThat(updated.items().getFirst().codeLines()).containsExactly(new CodeLine(42, "+", "    return count;"));
     }
 
     @Test
@@ -490,7 +498,7 @@ class TestSqliteReviewStores
                 "RIGHT", 42, OptionalInt.empty(), "User-edited wording", true, Optional.empty(), Optional.of(HEAD_SHA), OptionalLong.empty());
         ReviewDraft saved = draftStore.save(ReviewDraft.empty("bytequay/sample#7", "bytequay/sample", 7, NOW)
                 .withReview("Retained summary", "REQUEST_CHANGES", NOW).withItems(ImmutableList.of(item), NOW));
-        NativeSql.update(entityManager, "UPDATE pr_review_draft SET items_json = json_remove(items_json, '$[0].commitId') WHERE id = ?", saved.id());
+        NativeSql.update(entityManager, "UPDATE pr_review_draft SET items_json = json_remove(items_json, '$[0].commitId', '$[0].codeLines') WHERE id = ?", saved.id());
         entityManager.clear();
 
         ReviewDraft retained = draftStore.find("bytequay/sample#7").orElseThrow();
@@ -501,6 +509,7 @@ class TestSqliteReviewStores
             assertThat(value.body()).isEqualTo("User-edited wording");
             assertThat(value.line()).isEqualTo(42);
             assertThat(value.commitId()).isEmpty();
+            assertThat(value.codeLines()).isEmpty();
         });
     }
 
@@ -523,6 +532,7 @@ class TestSqliteReviewStores
         ReviewDraft original = draftStore.save(ReviewDraft.empty("bytequay/sample#7", "ByteQuay/Sample", 7, NOW)
                 .withItems(ImmutableList.of(manual, promoted, reply), NOW)
                 .withSummaryFindings(ImmutableList.of("pending-finding"), ImmutableList.of("posted-finding"), NOW)
+                .withOfferedFindings(ImmutableList.of("removed-finding"), NOW)
                 .withReviewPublication(Optional.of(reserved), NOW));
         ReviewDraft retained = draftStore.save(original.withReview("Retained summary", "REQUEST_CHANGES", NOW.plusSeconds(1)));
         entityManager.clear();
@@ -531,6 +541,7 @@ class TestSqliteReviewStores
         entityManager.clear();
 
         assertThat(adopted).isEqualTo(retained.withId(repository.id() + "#7"));
+        assertThat(adopted.offeredFindingIds()).containsExactly("removed-finding");
         assertThat(adopted.version()).isEqualTo(1);
         assertThat(draftStore.find(retained.id())).isEmpty();
         assertThat(draftStore.find(repository.id(), 7)).contains(adopted);

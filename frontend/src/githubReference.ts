@@ -116,7 +116,7 @@ export type ZoomedReference =
   | { kind: 'task'; workspaceId: string; taskId: string; from?: string }
   /** An agent review's own conversation, opened over the task that shows its status. */
   | { kind: 'review'; workspaceId: string; reviewId: string }
-  | { kind: 'pull'; repo: string; number: number; workspaceId?: string; accountId?: number }
+  | { kind: 'pull'; repo: string; number: number; workspaceId?: string; accountId?: number; reviewId?: string }
   | { kind: 'issue'; repo: string; number: number; workspaceId: string }
   /**
    * `start` also opens the development composer over the ticket, with `draft` as its instruction when given; `replaces` names

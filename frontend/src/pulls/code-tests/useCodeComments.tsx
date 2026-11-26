@@ -15,7 +15,7 @@ import { usePullRequestBridge } from '../PullRequestWorkspace';
 import { findingInResults } from '../agent-review/model';
 import { useRef, useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
-import { useReviewDraft } from '../ReviewDrafts';
+import { useReviewDraft, type PendingReviewCommentChange } from '../ReviewDrafts';
 import type { InlineReviewCommentDto, PullRequestDetailDto, PullRequestViewer } from '../../types';
 import type { AgentReviewDto, ReviewFindingDto } from '../agent-review/contracts';
 import ReviewFindingCard, { type FindingActions } from '../agent-review/ReviewFindingCard';
@@ -30,6 +30,7 @@ import {
   type ReviewThreads,
 } from '../PullChanges';
 import { ReviewThread } from '../PullOverview';
+import { captureReviewCodeLines } from '../reviewCommentDiff';
 import { errorMessage } from '../../errorMessage';
 import { inlineReviewComment, NO_RANGE_SELECTION, rangeHeading, rangeSelectionReducer } from '../lineRangeSelection';
 import LocalReviewThreadCard, { localReviewMatchesRevision } from '../local-review/LocalReviewThreadCard';
@@ -51,7 +52,7 @@ export type CodeCommentsOptions = {
   canReview: boolean;
   viewer: PullRequestViewer | null;
   pending: InlineReviewCommentDto[];
-  onPendingChange: (comments: InlineReviewCommentDto[]) => void | Promise<void>;
+  onPendingChange: PendingReviewCommentChange;
   threads: ReviewThreads;
   onDetailChange: (detail: PullRequestDetailDto) => void;
   localReview: LocalReviewThreads;
@@ -136,6 +137,8 @@ export function useCodeComments(options: CodeCommentsOptions | undefined, contex
   const lines = text.split('\n');
   const clean = !context.draft && !context.uncommitted && context.sourceHead !== null;
   const atHead = context.sourceHead !== null && context.sourceHead === context.observedHead;
+  const lastRun = findings?.review.runs.at(-1);
+  const committedPatch = atHead && !(lastRun !== undefined && lastRun.headSha === context.sourceHead && lastRun.worktreeTreeSha !== null);
   const active = rangePath === path ? range.selection : null;
   const selecting = range.anchor !== null;
 
@@ -162,7 +165,18 @@ export function useCodeComments(options: CodeCommentsOptions | undefined, contex
     }
     : undefined;
 
-  const comment = (commitId: string | null) => active === null ? null : inlineReviewComment(path, body, active, commitId);
+  const matchingPatchLines = (item: InlineReviewCommentDto) =>
+    item.replyToCommentId == null && item.side === 'RIGHT' && item.commitId === context.sourceHead && committedPatch
+      ? captureReviewCodeLines(context.prPatch, item) : [];
+
+  const comment = (commitId: string | null, captureCode = false): InlineReviewCommentDto | null => {
+    if (active === null) return null;
+    const value = inlineReviewComment(path, body, active, commitId);
+    if (value === null || !captureCode || !clean) return value;
+    const codeLines = matchingPatchLines(value);
+    return codeLines.length > 0 && codeLines.every(line => lines[line.lineNumber - 1]?.replace(/\r$/, '') === line.text)
+      ? { ...value, codeLines } : value;
+  };
 
   const blocker = active === null ? null : githubCommentBlocker({
     prPatch: context.prPatch,
@@ -174,9 +188,13 @@ export function useCodeComments(options: CodeCommentsOptions | undefined, contex
   });
   const askReason = context.askBlocked ?? (context.draft ? 'Save or revert your edits to send them to the agent' : null);
 
-  const pendingHere = options.pending.filter(item => item.replyToCommentId == null && item.path === path && item.side === 'RIGHT');
-  const placedPending = clean ? pendingHere.filter(item => item.commitId === context.sourceHead) : [];
   const threadsHere = options.threads.activities.filter(activity => activity.eventType === 'review_thread' && activity.payload.path === path);
+  const threadRoots = new Set(threadsHere.map(activity => (
+    activity.payload.comments.find(comment => comment.inReplyToId === null) ?? activity.payload.comments[0]
+  )?.remoteId));
+  const pendingHere = options.pending.filter(item => item.path === path && (item.replyToCommentId == null || !threadRoots.has(item.replyToCommentId)));
+  const placedPending = clean ? pendingHere.filter(item =>
+    item.replyToCommentId == null && item.side === 'RIGHT' && item.commitId === context.sourceHead && item.line <= lines.length) : [];
   const placedThreads = clean && atHead
     ? threadsHere.filter(activity => !activity.payload.outdated && activity.payload.side === 'RIGHT' && activity.payload.line !== null)
     : [];
@@ -193,6 +211,25 @@ export function useCodeComments(options: CodeCommentsOptions | undefined, contex
     <FindingCard review={findings.review} finding={finding} viewer={options.viewer} busy={findingActions.busy} error={findingActions.error}
       actions={options.onOpenFindingInReview === undefined ? { ...findingActions.actions, onNavigate: undefined } : findingActions.actions} />
   );
+  const pendingCard = (item: InlineReviewCommentDto, inline: boolean) => {
+    const start = item.startLine ?? item.line;
+    // Older drafts without a quote can still use a matching committed patch.
+    const codeLines = inline ? undefined : item.codeLines?.length ? item.codeLines : matchingPatchLines(item);
+    return <PendingReviewCard comment={item} viewer={options.viewer} repository={options.repo} showLocation={!inline}
+      codeLines={codeLines} suggestion={inline ? { startLine: start, lines: lines.slice(start - 1, item.line) } : undefined}
+      editBody={editing(item) && pendingEdit !== null ? pendingEdit.body : null}
+      onEdit={body => setPendingEdit(body === null ? null : { comment: editing(item) && pendingEdit !== null ? pendingEdit.comment : item, body })}
+      onSave={async () => {
+        if (!editing(item) || pendingEdit === null || !pendingEdit.body.trim()) return;
+        const previous = options.pending.map(comment => comment === item ? pendingEdit.comment : comment);
+        await options.onPendingChange(updatePendingReviewComment(options.pending, item, pendingEdit.body), previous);
+        setPendingEdit(null);
+      }}
+      onDiscard={async () => {
+        await options.onPendingChange(updatePendingReviewComment(options.pending, item, null));
+        if (editing(item)) setPendingEdit(null);
+      }} />;
+  };
 
   const cards: LineCard[] = [
     ...placedFindings.map(finding => ({ key: `finding:${finding.id}`, line: finding.endLine })),
@@ -217,22 +254,7 @@ export function useCodeComments(options: CodeCommentsOptions | undefined, contex
     }
     if (key.startsWith('pending:')) {
       const item = placedPending[Number(key.slice('pending:'.length))];
-      if (item === undefined) return null;
-      return (
-        <PendingReviewCard comment={item} viewer={options.viewer} repository={options.repo}
-          suggestion={{ startLine: item.startLine ?? item.line, lines: lines.slice((item.startLine ?? item.line) - 1, item.line) }}
-          editBody={editing(item) && pendingEdit !== null ? pendingEdit.body : null}
-          onEdit={value => setPendingEdit(value === null ? null : { comment: item, body: value })}
-          onSave={async () => {
-            if (!editing(item) || pendingEdit === null || !pendingEdit.body.trim()) return;
-            await options.onPendingChange(updatePendingReviewComment(options.pending, item, pendingEdit.body));
-            setPendingEdit(null);
-          }}
-          onDiscard={async () => {
-            await options.onPendingChange(updatePendingReviewComment(options.pending, item, null));
-            if (editing(item)) setPendingEdit(null);
-          }} />
-      );
+      return item === undefined ? null : pendingCard(item, true);
     }
     if (active === null) return null;
     return (
@@ -269,8 +291,9 @@ export function useCodeComments(options: CodeCommentsOptions | undefined, contex
         }}
         onCancel={close}
         onAddPending={async () => {
-          const value = comment(context.sourceHead);
-          if (value === null || blocker !== null) return;
+          if (blocker !== null) return;
+          const value = comment(context.sourceHead, true);
+          if (value === null) return;
           await options.onPendingChange([...options.pending, value]);
           close();
         }}
@@ -302,9 +325,8 @@ export function useCodeComments(options: CodeCommentsOptions | undefined, contex
       </summary>
       {unplacedFindings.map(finding => <div key={finding.id} className="ct-unplaced__card">{findingCard(finding)}</div>)}
       {unplacedPending.map((item, index) => (
-        <div key={`pending:${index}`} className="ct-unplaced__card">
-          <PendingReviewCard comment={item} viewer={options.viewer} repository={options.repo} editBody={null} onEdit={() => {}} onSave={() => {}}
-            onDiscard={() => options.onPendingChange(updatePendingReviewComment(options.pending, item, null))} />
+        <div key={`pending:${item.draftItemId ?? index}`} className="ct-unplaced__card">
+          {pendingCard(item, false)}
         </div>
       ))}
       {unplacedThreads.map(activity => (

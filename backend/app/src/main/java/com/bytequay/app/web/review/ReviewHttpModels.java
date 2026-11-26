@@ -26,6 +26,7 @@ import com.bytequay.core.review.ReviewCommit;
 import com.bytequay.core.review.ReviewCoverage;
 import com.bytequay.core.review.ReviewDraft;
 import com.bytequay.core.review.ReviewDraftItem;
+import com.bytequay.core.review.ReviewDraftItem.CodeLine;
 import com.bytequay.core.review.ReviewEvidence;
 import com.bytequay.core.review.ReviewFinding;
 import com.bytequay.core.review.ReviewInvestigation;
@@ -195,7 +196,8 @@ final class ReviewHttpModels
                 item.body(),
                 item.included(),
                 item.published(),
-                item.publication().map(ReviewHttpModels::publication));
+                item.publication().map(ReviewHttpModels::publication),
+                item.codeLines());
     }
 
     static PublishResponse publish(ReviewPublicationService.Publication publication)
@@ -331,7 +333,8 @@ final class ReviewHttpModels
             String body,
             boolean included,
             boolean published,
-            Optional<PublicationResponse> publication) {}
+            Optional<PublicationResponse> publication,
+            List<CodeLine> codeLines) {}
 
     record PublicationResponse(
             String state,
@@ -408,7 +411,8 @@ final class ReviewHttpModels
             String body,
             Optional<Boolean> included,
             Optional<String> commitId,
-            OptionalLong replyToCommentId) {}
+            OptionalLong replyToCommentId,
+            Optional<List<CodeLine>> codeLines) {}
 
     record PromoteFindingRequest(Long expectedVersion, String reviewId, String findingId)
     {

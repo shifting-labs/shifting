@@ -588,7 +588,7 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
       <section className={`assistant-float${busy || sending ? ' is-replying' : ''}${view === 'mywork' && !history && !docked ? ' is-wide' : ''}`}
         role={docked ? 'complementary' : 'dialog'} aria-label="Assistant"
         onKeyDown={event => {
-          if (event.defaultPrevented) return;
+          if (event.defaultPrevented || !event.currentTarget.contains(event.target as Node)) return;
           if (event.key === 'Escape') {
             event.preventDefault();
             if (history) setHistory(false);
@@ -634,7 +634,7 @@ function ConversationWindow({ title, running, full, history, scroller, conversat
       <button type="button" className="assistant-zoom__scrim" tabIndex={-1} aria-label="Close the conversation" onMouseDown={onClose} />
       <section className={`assistant-zoom__card${full ? ' is-full' : ''}`} role="dialog" aria-modal="true" aria-label="Conversation"
         onKeyDown={event => {
-          if (event.defaultPrevented) return;
+          if (event.defaultPrevented || !event.currentTarget.contains(event.target as Node)) return;
           if (event.key === 'Escape') {
             event.preventDefault();
             if (history) onHistory();

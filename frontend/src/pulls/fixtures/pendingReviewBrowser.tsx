@@ -24,12 +24,15 @@ import { textButton, element as fixtureElement, assert, changeInput, settle } fr
 import { DETAIL_REFRESH_INTERVAL } from '../usePullRequestDetail';
 import type { AgentReviewDto, ReviewDraftDto, ReviewDraftItemDto } from '../agent-review/contracts';
 import { errorMessage } from '../../errorMessage';
+import { PullRequestWorkspaceProvider, routedPullRequestBridge } from '../PullRequestWorkspace';
+import { usePendingReviewComments } from '../usePendingReviewComments';
+import { reviewDraftChanged } from '../reviewDraftUpdates';
 
 const review = reviewFixture({ id: 'pending-review', state: 'CLOSED', closedAt: '2026-09-07T00:00:00Z' });
 const stored = prDetail({
   id: 9001, repo: review.repo, number: review.number, title: 'Sort by nested fields', htmlUrl: null,
   mergeable: null, mergeableState: null, author: 'alice', updatedAt: '2026-01-01T00:00:00Z',
-  baseRef: 'master', body: 'Implementation',
+  baseRef: 'master', headSha: 'two', body: 'Implementation',
   reviewers: [{ login: 'bob', avatarUrl: null, state: 'PENDING' }], deletions: 1,
   recentActivity: [timelineActivity({ remoteId: 61, actor: 'alice', timestamp: null, body: 'Existing discussion' }, { path: 'src/Example.java', line: 1, originalLine: 1, side: 'RIGHT',
       comments: [timelineComment({ remoteId: 61, actor: 'alice', timestamp: null, body: 'Existing discussion', reviewId: 50 })] })],
@@ -87,7 +90,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         selectedCommit: null, sourceFingerprint: 'local-only', truncated: false, staged: [], unstaged: ['local.txt'], untracked: [],
         files: [{ filename: 'local.txt', status: 'modified', additions: 1, deletions: 0, patch: '@@ -0,0 +1 @@\n+Unpublished reviewer edit' }], commits: [] };
     },
-    getAgentReview: async () => review,
+    getAgentReview: async () => submissions.length === 0 ? review : { ...review, draft: saved },
     findAgentReview: async () => review,
     findPullRequestTask: async () => null,
     listWorkspaces: async () => [],
@@ -117,7 +120,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     },
     submitReviewDraft: async (...request) => {
       submissions.push(request); submittedItems = saved.items;
-      saved = { ...saved, items: saved.items.map(item => ({ ...item, published: true })) };
+      return (saved = { ...saved, body: '', event: 'COMMENT', version: saved.version + 1,
+        items: saved.items.map(item => ({ ...item, published: true })) });
     },
     recordRecentTouch: async () => {},
   } satisfies Pick<Bridge, 'getUserProfile' | 'getWorkspaceHostingViewer' | 'fetchWorkspaceHostingAttention' | 'readAgentReviewHistory' | 'fetchAttentionPrs' | 'fetchPullRequestDetailByRef'
@@ -181,6 +185,31 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     assert(await staged(), 'Adding an inline comment must save it on the diff');
     assert(saved.items[0]?.body === 'Keep this pending review' && submissions.length === 0,
       'Add to review must save locally before the editor closes without publishing');
+    const codeLines = saved.items[0]?.codeLines;
+    assert(codeLines?.length === 1 && codeLines[0].lineNumber === 1 && codeLines[0].prefix === '+' && codeLines[0].text === 'new',
+      'Adding from Changes must stage the exact diff lines with the comment');
+    button('Summary').click(); await settle();
+    const summaryDraft = fixtureElement('.pull-detail__review [aria-label="Pending review comments"]', host);
+    assert(summaryDraft.textContent?.includes('Keep this pending review'), 'Summary must show the same manual comment saved from Changes');
+    const excerpt = summaryDraft.querySelector('table.is-excerpt tbody tr.is-add');
+    assert(excerpt?.querySelector('.is-line')?.textContent === '1' && excerpt.querySelector('.is-source code')?.textContent === 'new',
+      'Summary must show the numbered addition for the saved comment’s revision');
+    const showSavedCommit = (commitId: string, lines?: ReviewDraftItemDto['codeLines']) => {
+      saved = { ...saved, version: saved.version + 1, items: saved.items.map(item => ({ ...item, commitId, codeLines: lines })) };
+      reviewDraftChanged(window.bridge, { repo: saved.repo, number: saved.number, route: review.workspaceId, draft: saved });
+    };
+    showSavedCommit('older-commit', codeLines); await settle();
+    assert(summaryDraft.querySelector('table.is-excerpt tbody tr.is-add .is-source code')?.textContent === 'new',
+      'A saved excerpt stays with the comment after the current diff moves on');
+    showSavedCommit('older-commit'); await settle();
+    assert(summaryDraft.querySelector('table.is-excerpt') === null && summaryDraft.textContent?.includes('Keep this pending review')
+      && summaryDraft.querySelector('summary .lrc__title.is-path code')?.textContent === 'src/Example.java:R1',
+    'Summary keeps the text and line anchor without borrowing code from a different revision');
+    showSavedCommit('two', codeLines); await settle();
+    textButton('Edit', summaryDraft).click(); await settle();
+    assert(fixtureElement<HTMLTextAreaElement>('[aria-label="Edit pending review comment"]', summaryDraft).value === 'Keep this pending review',
+      'Summary must edit the saved manual comment');
+    textButton('Cancel', summaryDraft).click(); await settle();
     flushSync(() => root.render(<p>Another page</p>)); await settle();
     render();
     for (let attempt = 0; attempt < 60 && !named('Changes'); attempt++) await settle();
@@ -278,13 +307,15 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     submit.click(); await settle();
     assert(Number(submissions.length) === 1, 'The explicit submit action must publish the review exactly once');
     const [repo, number, version, , event, headSha] = submissions[0];
-    assert(repo === detail.repo && number === detail.number && version === saved.version && event === 'COMMENT' && headSha === stored.headSha && submittedItems.length === 2
+    assert(repo === detail.repo && number === detail.number && version === saved.version - 1 && event === 'COMMENT' && headSha === stored.headSha && submittedItems.length === 2
       && submittedItems[0].path === files[0].filename && submittedItems[0].side === 'RIGHT' && submittedItems[0].line === 1
       && submittedItems[0].commitId === 'two' && submittedItems[0].body === editedBody
       && submittedItems[1].replyToCommentId === 61 && submittedItems[1].body === 'Include this reply in my review',
     'Submitting from WorkBench must preserve the PR, revision, line, and staged comment');
     assert(host.querySelector('.pr-review-sheet') === null && host.querySelector('[aria-label^="Submit review, 2 pending"]') === null,
       'Successful submission must close the dialog and clear the staged comment');
+    assert(host.querySelector('.pull-detail__changes .pull-diff-code') !== null && host.textContent?.includes(stored.title ?? ''),
+      'The pull request and its diff stay visible after submitting the review');
     return [{ name: 'Saved review comments survive leaving the pull request' }];
   }
   catch (error) { return [{ name: 'Saved review comments survive leaving the pull request', error: errorMessage(error) }]; }
@@ -301,6 +332,7 @@ export async function runDraftCommentEdit(): Promise<string> {
       path: files[0].filename, side: 'RIGHT', line: 1, startLine: null, commitId: 'two', body: 'Original finding', included: true,
       published: false, publication: null }] });
   let currentReview: AgentReviewDto = reviewFixture({ draft });
+  let submittedBody: string | null = null;
   const edits: Parameters<Bridge['editReviewDraftComment']>[] = [];
   let saveError: string | null = 'The draft changed. Try again.';
   let finishSave = () => {};
@@ -346,9 +378,12 @@ export async function runDraftCommentEdit(): Promise<string> {
       draft = { ...draft, body, event, version: version + 1 };
       return draft;
     },
-    submitReviewDraft: async (_repo, _number, version) => {
+    submitReviewDraft: async (_repo, _number, version, body) => {
       assert(version === draft.version && draft.items[0].body === 'Edited finding', 'Submission must use the saved comment');
       published++;
+      submittedBody = body;
+      return (draft = { ...draft, body: '', event: 'COMMENT', version: version + 1,
+        items: draft.items.map(item => ({ ...item, published: true })) });
     },
     fetchPullRequestDetailByRef: async () => stored,
   } satisfies Pick<Bridge, 'getUserProfile' | 'getWorkspaceHostingViewer' | 'fetchWorkspaceHostingAttention' | 'fetchPrDiffFiles' | 'fetchPrDiffCommits' | 'getAgentReview' | 'getReviewDraft' | 'editReviewDraftComment'
@@ -418,7 +453,7 @@ export async function runDraftCommentEdit(): Promise<string> {
     assert(summary.value === 'Review summary with retries' && draft.items[0].body === 'Edited finding' && draft.items[0].commitId === 'two',
       'Recovery must preserve unsaved review prose, the saved comment, and its original commit');
     button('.pr-review-sheet__footer .is-primary').click(); await settle();
-    assert(Number(published) === 1 && closed && draft.body === 'Review summary with retries', 'Explicit submission must publish the saved edit and preserve review prose');
+    assert(Number(published) === 1 && closed && submittedBody === 'Review summary with retries', 'Explicit submission must publish the saved edit and preserve review prose');
     return 'Saved draft comments support editing, retry and explicit submission';
   }
   finally {
@@ -492,7 +527,10 @@ export async function runApprovalCommitBinding(): Promise<string> {
   let draft: ReviewDraftDto = reviewDraftFixture({ repo: stored.repo, number: stored.number, event: 'APPROVE', version: 0, updatedAt: review.createdAt });
   const bridge = {
     saveReviewDraft: async (_repo, _number, version, body, event) => { writes++; return (draft = { ...draft, body, event, version: version + 1 }); },
-    submitReviewDraft: async (...request) => { submissions.push(request); },
+    submitReviewDraft: async (...request) => {
+      submissions.push(request);
+      return (draft = { ...draft, version: draft.version + 1 });
+    },
     getAgentReview: async () => ({ ...review, draft }),
     getReviewDraft: async () => draft,
     fetchPullRequestDetailByRef: async () => stored,
@@ -559,7 +597,7 @@ export async function runDelayedDraftClose(): Promise<string> {
     assert(Number(closes) === 1 && writes.join() === 'Keep this review', 'Once loaded, closing must save the original text');
 
     const existing = Promise.withResolvers<ReviewDraftDto>();
-    bridge.getReviewDraft = () => existing.promise;
+    Object.assign(window, { bridge: { ...bridge, getReviewDraft: () => existing.promise } });
     render('existing'); await settle();
     changeInput(fixtureElement<HTMLTextAreaElement>('textarea[aria-label="Review comment"]', host), 'New local prose'); await settle();
     existing.resolve(reviewDraftFixture({ repo: stored.repo, number: stored.number, body: 'Previously saved prose' })); await settle();
@@ -571,6 +609,60 @@ export async function runDelayedDraftClose(): Promise<string> {
     textButton('Close without saving', host).click(); await settle();
     assert(Number(closes) === 2, 'Discarding edits must remain an explicit available action');
     return 'Unloaded review drafts never silently discard edits';
+  }
+  finally {
+    dispose();
+    Object.assign(window, { bridge: previous });
+  }
+}
+
+export async function runSharedDraftViews(): Promise<string> {
+  const previous = window.bridge;
+  const { host, root, dispose } = createFixtureRoot('main');
+  const target = { repo: stored.repo, number: stored.number };
+  let draft = reviewDraftFixture({ ...target, version: 1 });
+  const otherDraft = reviewDraftFixture({ ...target, version: 8, body: 'Separate repository review' });
+  const first = { path: 'src/Example.java', side: 'RIGHT' as const, line: 1, startLine: null, startSide: null, body: 'From Changes', commitId: 'two' };
+  const bridge = {
+    getReviewDraft: async (_repo, _number, route) => route === 'other-workspace' ? otherDraft : draft,
+    addReviewDraftComment: async (_repo, _number, version, item) => {
+      assert(version === draft.version, 'Each surface must add against the saved version');
+      const comment: ReviewDraftItemDto = { ...item, id: `comment-${version}`, source: 'MANUAL', findingId: null, findingRevision: null,
+        included: true, published: false, publication: null };
+      draft = { ...draft, items: [...draft.items, comment], version: version + 1 };
+      return draft;
+    },
+    saveReviewDraft: async (_repo, _number, version, body, event) => {
+      assert(version === draft.version, 'The review editor must use the same draft version');
+      draft = { ...draft, body, event, version: version + 1 };
+      return draft;
+    },
+  } satisfies Pick<Bridge, 'getReviewDraft' | 'addReviewDraftComment' | 'saveReviewDraft'>;
+  Object.assign(window, { bridge });
+  const views: Record<string, ReturnType<typeof usePendingReviewComments>> = {};
+  function View({ name }: { name: string }) {
+    const state = usePendingReviewComments(target);
+    views[name] = state;
+    return <div data-view={name}>{state.draft?.body}{state.comments.map(comment => <div key={comment.draftItemId}>{comment.body}</div>)}</div>;
+  }
+  try {
+    flushSync(() => root.render(<>
+      <PullRequestWorkspaceProvider workspaceId={review.workspaceId}><View name="changes" /><View name="ide" /></PullRequestWorkspaceProvider>
+      <PullRequestWorkspaceProvider workspaceId="other-workspace"><View name="other" /></PullRequestWorkspaceProvider>
+    </>));
+    await settle();
+    const ideBaseline = views.ide.comments;
+    await views.changes.onChange([first]); await settle();
+    await views.ide.onChange([{ ...first, line: 2, body: 'From the IDE' }], ideBaseline); await settle();
+    const home = routedPullRequestBridge(window.bridge, review.workspaceId);
+    await home.saveReviewDraft(target.repo, target.number, draft.version, 'From Home', 'COMMENT'); await settle();
+    for (const name of ['changes', 'ide']) {
+      assert(host.querySelector(`[data-view="${name}"]`)?.textContent === 'From HomeFrom ChangesFrom the IDE',
+        'Both views must show the same summary and both comments after editing from different places');
+    }
+    assert(host.querySelector('[data-view="other"]')?.textContent === 'Separate repository review',
+      'An equally named repository read through another route keeps its own draft');
+    return 'Home, Changes and the IDE share one pending review';
   }
   finally {
     dispose();

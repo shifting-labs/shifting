@@ -23,6 +23,7 @@ import {
   findingInResults,
   findingPill,
   findingPublication,
+  latestReviewDraft,
   latestRun,
   mergeReviewFindings,
   messagesFor,
@@ -39,6 +40,7 @@ import {
   reviewRequests,
   reviewRunning,
   reviewStatus,
+  reviewWithDraft,
   shortPath,
   shortSha,
   workingCopyBehindNotice,
@@ -65,9 +67,39 @@ it('keeps newer finding state when review reads arrive out of order', () => {
   expect(mergeReviewFindings(resolved, other)).toBe(other);
 });
 
+it('keeps the latest pending draft when reads of the same pull request arrive out of order', () => {
+  const first = reviewFixture({ draft: reviewDraftFixture({ version: 0, body: 'First finding' }) });
+  const second = { ...first, draft: reviewDraftFixture({ version: 1, body: 'Two findings' }) };
+  const sameVersion = { ...second, draft: { ...second.draft, body: 'Updated projection' } };
+  const otherPull = { ...first, number: first.number + 1, draft: null };
+  const otherWorkspace = { ...first, workspaceId: 'workspace-2', draft: null };
+  const otherRepo = { ...first, repo: 'owner/another-repository', draft: null };
+
+  expect(mergeReviewFindings(first, { ...first, draft: null }).draft).toBe(first.draft);
+  expect(mergeReviewFindings(first, second).draft).toBe(second.draft);
+  expect(mergeReviewFindings(second, first).draft).toBe(second.draft);
+  expect(mergeReviewFindings(second, sameVersion).draft).toBe(sameVersion.draft);
+  for (const other of [otherPull, otherWorkspace, otherRepo]) {
+    expect(mergeReviewFindings(second, other).draft).toBeNull();
+  }
+});
+
 function draft(items: ReviewDraftDto['items']): ReviewDraftDto {
   return reviewDraftFixture({ items });
 }
+
+it('keeps the first seeded agent comment alongside a later manual comment', () => {
+  const review = reviewFixture();
+  const empty = reviewDraftFixture({ repo: review.repo, number: review.number, version: 0 });
+  const seeded = { ...empty, items: [draftItem()] };
+  const withManual = { ...seeded, version: 1, items: [...seeded.items, draftItem({ id: 'manual-1', source: 'MANUAL', findingId: null, findingRevision: null })] };
+
+  expect(latestReviewDraft(empty, seeded)).toBe(seeded);
+  expect(latestReviewDraft(seeded, empty)).toBe(seeded);
+  expect(reviewWithDraft({ ...review, draft: seeded }, empty)?.draft).toBe(seeded);
+  expect(reviewWithDraft({ ...review, draft: seeded }, withManual)?.draft).toBe(withManual);
+  expect(pendingDraftCount(withManual)).toBe(2);
+});
 
 function draftItem(overrides: Partial<ReviewDraftDto['items'][number]> = {}): ReviewDraftDto['items'][number] {
   return {

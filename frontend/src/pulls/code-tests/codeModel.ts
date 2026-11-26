@@ -12,8 +12,17 @@
  * limitations under the License.
  */
 import { lineCommentBlocker, parseUnifiedDiff } from '../../diffParse';
-import type { ReviewFindingDto } from '../agent-review/contracts';
-import type { ReviewCodeFileEntryDto } from './contracts';
+import type { AgentReviewDto, ReviewFindingDto } from '../agent-review/contracts';
+import type { CodeHostRef, ReviewCodeFileEntryDto } from './contracts';
+
+/** A task's editor can show its private reviewer or the review of the pull request it is displaying. */
+export function reviewForCodeHost(host: CodeHostRef, review: AgentReviewDto | null, pullRequest?: { repo: string; number: number } | null): AgentReviewDto | null {
+  if (review === null) return null;
+  if (host.kind === 'review') return review.id === host.reviewId ? review : null;
+  if (review.workspaceId !== host.workspaceId) return null;
+  if (review.number === null) return review.sourceTaskId === host.taskId ? review : null;
+  return pullRequest?.number === review.number && pullRequest.repo.toLowerCase() === review.repo.toLowerCase() ? review : null;
+}
 
 export type FileScope = 'all' | 'changed';
 

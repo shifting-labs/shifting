@@ -31,6 +31,7 @@ import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.review.ReviewAnchor;
 import com.bytequay.core.review.ReviewCoverage;
+import com.bytequay.core.review.ReviewDraftStore;
 import com.bytequay.core.review.ReviewEvidence;
 import com.bytequay.core.review.ReviewFinding;
 import com.bytequay.core.review.ReviewInvestigation;
@@ -41,6 +42,7 @@ import com.bytequay.core.store.WorkspaceStore;
 import com.google.common.collect.ImmutableList;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -72,9 +74,10 @@ public class ResultDigestService
     private final PullRequestService details;
     private final CredentialService credentials;
     private final AgentTurnStore turns;
+    private final ReviewDraftStore drafts;
 
     public ResultDigestService(WorkspaceStore workspaces, AgentReviewStore reviews, PullRequestStore pullRequests, PullRequestService details, CredentialService credentials,
-            AgentTurnStore turns)
+            AgentTurnStore turns, ReviewDraftStore drafts)
     {
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.reviews = requireNonNull(reviews, "reviews is null");
@@ -82,6 +85,7 @@ public class ResultDigestService
         this.details = requireNonNull(details, "details is null");
         this.credentials = requireNonNull(credentials, "credentials is null");
         this.turns = requireNonNull(turns, "turns is null");
+        this.drafts = requireNonNull(drafts, "drafts is null");
     }
 
     /**
@@ -193,7 +197,19 @@ public class ResultDigestService
                 run.coverage().map(ReviewCoverage::complete).orElse(true),
                 run.coverage().map(ReviewCoverage::omissions).orElse(ImmutableList.of()),
                 run.coverage().map(ReviewCoverage::warnings).orElse(ImmutableList.of()),
-                commands(run, cited), open, handled, review.sourceTaskId()));
+                commands(run, cited), open, handled, review.sourceTaskId(), submittedAt(review, run)));
+    }
+
+    private Optional<Instant> submittedAt(AgentReview review, ReviewRun run)
+    {
+        if (review.pullRequestId().isEmpty() || review.number().isEmpty()) {
+            return Optional.empty();
+        }
+        return pullRequests.findHostingIdentity(review.pullRequestId().getAsLong())
+                .filter(identity -> identity.number() == review.number().getAsInt())
+                .flatMap(identity -> drafts.find(identity.repositoryId() + "#" + identity.number()))
+                .flatMap(draft -> draft.submittedAt(run.headSha()))
+                .filter(submitted -> !submitted.isBefore(run.endedAt().orElseThrow()));
     }
 
     /** The commands the reviewer ran in this run that no finding cites, each once, with the exit code of its latest run. */

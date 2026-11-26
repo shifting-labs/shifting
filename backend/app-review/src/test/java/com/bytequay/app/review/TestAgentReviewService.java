@@ -2985,7 +2985,7 @@ class TestAgentReviewService
     {
         ReviewDraft saved = ReviewDraft.empty("saved-draft", REPO, NUMBER, NOW).withReview("User notes", "COMMENT", NOW);
         when(fixture.pullRequests.findWorkspaceHostingRepositoryId(WORKSPACE)).thenReturn(Optional.of(20L));
-        when(fixture.publications.findDraft(20, NUMBER)).thenReturn(Optional.of(saved));
+        when(fixture.publications.draftForReview(eq(20L), any(), any(), any(), any())).thenReturn(Optional.of(saved));
         String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
         clearInvocations(fixture.pullRequests, fixture.publications);
         when(fixture.pullRequests.prepareRead(nullable(String.class), anyString(), anyInt())).thenThrow(new IllegalStateException("Account disconnected"));
@@ -2993,7 +2993,7 @@ class TestAgentReviewService
         AgentReviewProjection projection = fixture.service.get(reviewId);
 
         assertThat(projection.draft()).contains(saved);
-        verify(fixture.publications).findDraft(20, NUMBER);
+        verify(fixture.publications).draftForReview(eq(20L), eq(projection.review()), any(), any(), any());
         verify(fixture.pullRequests, never()).prepareRead(nullable(String.class), anyString(), anyInt());
     }
 

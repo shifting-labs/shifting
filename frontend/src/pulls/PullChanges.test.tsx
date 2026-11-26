@@ -17,18 +17,20 @@ import { timelineActivity, timelineComment, pr as pullRequest } from './fixtures
 import type { DiffCommitDto, DiffFileDto, InlineReviewCommentDto, PullRequestDetailDto, PullTimelinePayloadDto, UserProfileDto } from '../types';
 import { parseUnifiedDiff } from '../diffParse';
 import type { AgentReviewDto } from './agent-review/contracts';
-import { reviewFixture } from './agent-review/fixtures/review';
+import { reviewDraftFixture, reviewFixture } from './agent-review/fixtures/review';
 import {
   DiffViewer,
   filenameTooltip,
   patchLineReader,
   nextCommitRange,
   PendingReviewCommentRow,
+  PendingReviewCards,
   reviewTarget,
   submitInlineReviewComment,
   updatePendingReviewComment,
   type DiffViewerProps,
 } from './PullChanges';
+import { captureReviewCodeLines } from './reviewCommentDiff';
 
 const commits: DiffCommitDto[] = [
   { sha: '1111111', parentSha: '0000000', message: 'First', author: 'alice', authoredAt: '2026-08-25T10:00:00Z' },
@@ -263,6 +265,26 @@ describe('DiffViewer', () => {
     expect(html.indexOf(bodies[1])).toBeLessThan(html.indexOf(bodies[2]));
     expect(html).not.toContain('Reply belongs to its thread');
     expect(html).not.toContain('Different revision');
+  });
+
+  it('shows every saved pending comment even when its code or thread is unavailable', () => {
+    const pendingComments = [
+      reviewComment({ body: 'Attached to the diff', commitId: commits[0].sha }),
+      reviewComment({ body: 'Attached to an earlier commit', commitId: commits[1].sha }),
+      reviewComment({ body: 'Attached to an unavailable line', line: 500 }),
+      reviewComment({ body: 'Attached to another file', path: 'src/Other.java' }),
+      reviewComment({ body: 'Reply in the thread', replyToCommentId: 93 }),
+      reviewComment({ body: 'Reply awaiting its thread', replyToCommentId: 94 }),
+    ].map((comment, index) => ({ ...comment, draftItemId: `comment-${index}` }));
+    const draft = reviewDraftFixture({ items: pendingComments.map(comment => ({ ...comment, id: comment.draftItemId, source: 'MANUAL',
+      findingId: null, findingRevision: null, included: true, published: false, publication: null })) });
+    const html = renderToStaticMarkup(<DiffViewer files={[file]} commits={[commits[0]]}
+      reviewThreads={reviewThreads([reviewActivity(93, 'Original review thread')])}
+      review={{ repo: 'owner/repo', number: 42, canReview: true, reviewDraft: draft, pendingComments,
+        onPendingCommentsChange: () => {}, onDetailChange: () => {} }} />);
+    for (const { body } of pendingComments) expect(html.split(`>${body}<`)).toHaveLength(2);
+    expect(html.match(/class="is-pending-review/g)).toHaveLength(1);
+    expect(html).toContain('aria-label="Pending review comments"');
   });
 
   it('renders a pending new-side suggestion against the diff lines it covers', () => {
@@ -548,6 +570,23 @@ describe('DiffViewer', () => {
 });
 
 describe('pending review comments', () => {
+  it('keeps the original numbered deletion when a later comparison has different code at that line', () => {
+    const comment = reviewComment({ side: 'LEFT', startLine: 95, startSide: 'LEFT', commitId: 'head' });
+    const codeLines = captureReviewCodeLines(file.patch, comment);
+    expect(codeLines).toEqual([
+      { lineNumber: 95, prefix: ' ', text: 'context' },
+      { lineNumber: 96, prefix: '-', text: 'old value' },
+    ]);
+    const other = { ...file, patch: file.patch?.replace('old value', 'different value') ?? null };
+    const html = renderToStaticMarkup(<PendingReviewCards
+      items={[{ ...comment, id: 'draft', source: 'MANUAL', codeLines, findingId: null, findingRevision: null, included: true, published: false, publication: null }]}
+      repository="owner/repo" diff={{ files: [other], headSha: 'head' }} onChange={() => {}} />);
+    expect(html).toContain('<bdi dir="ltr"><code>src/Example.java</code></bdi>');
+    expect(html).toContain('class="is-del"><td class="is-line">96</td>');
+    expect(html).toContain('old value');
+    expect(html).not.toContain('different value');
+  });
+
   it('edits only the selected duplicate and preserves its range and commit payload', () => {
     const first = reviewComment({ line: 97, startLine: 95, startSide: 'RIGHT', commitId: 'head-sha' });
     const second = { ...first };

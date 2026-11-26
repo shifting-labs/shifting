@@ -166,6 +166,11 @@ type ReviewTurnDto = {
 
 type ReviewPublicationDto = NonNullable<ReturnType<typeof parsePublication>>;
 
+export type ReviewDraftCodeLine = { lineNumber: number; prefix: ' ' | '+' | '-'; text: string };
+
+export const REVIEW_DRAFT_CODE_MAX_LINES = 200;
+export const REVIEW_DRAFT_CODE_MAX_CHARACTERS = 50_000;
+
 export type ReviewDraftItemDto = {
   replyToCommentId?: number | null;
   id: string;
@@ -177,6 +182,7 @@ export type ReviewDraftItemDto = {
   side: ReviewSide;
   line: number;
   startLine: number | null;
+  codeLines?: ReviewDraftCodeLine[];
   body: string;
   included: boolean;
   published: boolean;
@@ -495,6 +501,10 @@ export function parseReviewDraft(value: unknown): ReviewDraftDto {
         side: oneOf(draftItem.side, ['LEFT', 'RIGHT'] as const, 'comment side'),
         line: count(draftItem.line, 'comment line'),
         startLine: optionalCount(draftItem.startLine),
+        codeLines: draftItem.codeLines == null ? undefined : list(draftItem.codeLines).map(value => {
+          const line = object(value, 'pending comment code line');
+          return { lineNumber: count(line.lineNumber, 'code line number'), prefix: oneOf(line.prefix, [' ', '+', '-'], 'code line prefix'), text: text(line.text, 'code line text') };
+        }),
         body: text(draftItem.body, 'comment body'),
         included: flag(draftItem.included),
         published: flag(draftItem.published),

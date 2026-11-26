@@ -154,6 +154,12 @@ export default function ReviewFindingCard({
     }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not send your message.'); }
   };
+  const add = async () => {
+    if (actionsDisabled) return;
+    setError(null);
+    try { await actions.onAddToReview(finding); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not add this finding to your review.'); }
+  };
   const remove = async () => {
     if (actionsDisabled || awaitingConfirmation) return;
     setError(null);
@@ -355,7 +361,7 @@ export default function ReviewFindingCard({
                 <button type="button" className="lrc__action is-add" disabled={actionsDisabled}
                   title={waitingReason ?? (lines === null ? 'Adds this text to your review summary, which you can edit before submitting'
                     : 'Copies this comment into your pending review. Nothing is sent until you submit.')}
-                  onClick={() => { void actions.onAddToReview(finding); }}>Add to my review</button>
+                  onClick={() => { void add(); }}>Add to my review</button>
                 {lines !== null && <button type="button" className="lrc__action is-primary" disabled={actionsDisabled} title={waitingReason ?? undefined}
                   onClick={() => openComposer('post', findingReviewText(finding))}>Post now</button>}
               </>

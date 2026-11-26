@@ -1130,10 +1130,10 @@ function registerIpc(): void {
     const read = await backendJsonIfChanged<unknown>(reviewUrl('', { workspaceId }), held);
     return read.changed ? { etag: read.etag, reviews: parseAgentReviews(read.value) } : { etag: held, reviews: null };
   });
-  ipcMain.handle('review:find', async (_event, workspaceId: string, repo: string, number: number) => {
+  ipcMain.handle('review:find', sharedRead(async (workspaceId: string, repo: string, number: number) => {
     const value = await backendJson(reviewUrl('', { workspaceId, repo, number: String(number) }));
     return value === null ? null : parseAgentReview(value);
-  });
+  }));
   // Starting or updating a review fetches remote refs and waits for provider startup before responding.
   ipcMain.handle('review:start', (_event, workspaceId: string, repo: string, number: number, commits?: string[], configuration?: ReviewModelSelection) =>
     review('', {}, { method: 'POST', body: JSON.stringify({ workspaceId, repo, number, commits, configuration }), signal: AbortSignal.timeout(15 * 60_000) }));
@@ -1145,7 +1145,7 @@ function registerIpc(): void {
   });
   ipcMain.handle('review:task:start', (_event, workspaceId: string, taskId: string) =>
     review(`/tasks/${encodeURIComponent(taskId)}`, { workspaceId }, { method: 'POST', signal: AbortSignal.timeout(15 * 60_000) }));
-  ipcMain.handle('review:get', (_event, reviewId: string) => review(`/${encodeURIComponent(reviewId)}`));
+  ipcMain.handle('review:get', sharedRead((reviewId: string) => review(`/${encodeURIComponent(reviewId)}`)));
   ipcMain.handle('review:stop', (_event, reviewId: string) => review(`/${encodeURIComponent(reviewId)}/stop`, {}, { method: 'POST' }));
   ipcMain.handle('review:runtime:stop-impact', (_event, reviewId: string) =>
     backendJson(reviewUrl(`/${encodeURIComponent(reviewId)}/runtime/stop-impact`))
@@ -1316,8 +1316,8 @@ function registerIpc(): void {
     reviewSubscriptions.stop(subscriptionId);
   });
 
-  ipcMain.handle('review:draft:get', (_event, repo: string, number: number, route?: PullRequestRoute) =>
-    draft('/drafts', { repo, number: String(number), ...routeQuery(route) }));
+  ipcMain.handle('review:draft:get', sharedRead((repo: string, number: number, route?: PullRequestRoute) =>
+    draft('/drafts', { repo, number: String(number), ...routeQuery(route) })));
   ipcMain.handle('review:draft:add-comment', (_event, repo: string, number: number, expectedVersion: number, comment: unknown, route?: PullRequestRoute) =>
     draft('/drafts/items', { repo, number: String(number), ...routeQuery(route) }, jsonInit('POST', { expectedVersion, ...(comment as Record<string, unknown>) })));
   ipcMain.handle('review:draft:add-finding', (_event, repo: string, number: number, expectedVersion: number, reviewId: string, findingId: string, route?: PullRequestRoute) =>
@@ -1337,13 +1337,11 @@ function registerIpc(): void {
   ipcMain.handle('review:draft:save', (_event, repo: string, number: number, expectedVersion: number, body: string, event: string, route?: PullRequestRoute) =>
     draft('/drafts/review', { repo, number: String(number), ...routeQuery(route) }, jsonInit('PUT', { expectedVersion, body, event })));
   ipcMain.handle('review:draft:publish', (_event, repo: string, number: number, expectedVersion: number, itemId: string, route?: PullRequestRoute) =>
-    backendJson(reviewUrl(`/drafts/items/${encodeURIComponent(itemId)}/publish`, { repo, number: String(number), ...routeQuery(route), expectedVersion: String(expectedVersion) }), {
-      method: 'POST',
-          }));
+    backendJson<{ draft: unknown }>(reviewUrl(`/drafts/items/${encodeURIComponent(itemId)}/publish`, { repo, number: String(number), ...routeQuery(route), expectedVersion: String(expectedVersion) }),
+      { method: 'POST' }).then(result => parseReviewDraft(result.draft)));
   ipcMain.handle('review:draft:submit', (_event, repo: string, number: number, expectedVersion: number, body: string, event: string, headSha: string, route?: PullRequestRoute) =>
-    backendJson(reviewUrl('/drafts/submit', { repo, number: String(number), ...routeQuery(route) }),
-      jsonInit('POST', { expectedVersion, body, event, headSha }))
-      );
+    backendJson<{ draft: unknown }>(reviewUrl('/drafts/submit', { repo, number: String(number), ...routeQuery(route) }),
+      jsonInit('POST', { expectedVersion, body, event, headSha })).then(result => parseReviewDraft(result.draft)));
   ipcMain.handle('agent:providers:refresh', () =>
     backendJson(`${backendBase()}/agent/providers/status`, {
       headers: { 'X-ByteQuay-Session': sessionToken() },

@@ -55,3 +55,10 @@ it('keeps review text while the saved draft is still loading', async () => {
   });
   expect(result).toBe('Unloaded review drafts never silently discard edits');
 }, deadline(40_000));
+
+it('updates mounted review surfaces and preserves a comment absent from a stale IDE view', async () => {
+  const result = await fixture.run<string>({
+    body: "const results = await window.webContents.executeJavaScript('PendingReviewTests.runSharedDraftViews()');",
+  });
+  expect(result).toBe('Home, Changes and the IDE share one pending review');
+}, deadline(40_000));

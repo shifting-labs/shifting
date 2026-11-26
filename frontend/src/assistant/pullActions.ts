@@ -23,7 +23,7 @@ export type PullAction = 'approve' | 'merge' | 'comment' | 'close';
  * commit the card showed. Resolves false, sending nothing, when the draft holds text or comments: those go out from the review itself.
  */
 export async function approvePull(repo: string, number: number, head: string | null, workspaceId?: string): Promise<boolean> {
-  const bridge = workspaceId === undefined ? window.bridge : routedPullRequestBridge(window.bridge, workspaceId);
+  const bridge = routedPullRequestBridge(window.bridge, workspaceId);
   const draft = await bridge.getReviewDraft(repo, number);
   if (draft.reviewPublication !== null) throw new Error('A review you sent has no answer yet. Open the pull request to settle it first.');
   if (draft.body.trim() !== '' || draft.items.length > 0) return false;

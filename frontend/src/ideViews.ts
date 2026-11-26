@@ -25,6 +25,7 @@ import { parseCodeHost, codeHostKey, parseReviewCodeFiles, parseReviewCodeFile, 
 import { parseCodeQuery, parseCodeQueryReply, queryFailure, type CodeQueryRequest, type CodeQueryReply } from './ide/codeQuery';
 import { parseExecutionRequest } from './ide/executionProtocol';
 import { parseLocalRun } from './pulls/code-tests/contracts';
+import { reviewForCodeHost } from './pulls/code-tests/codeModel';
 import { validateIdeAction } from './ide/actionPolicy';
 import { editorPartition, removeForgottenEditorStorage } from './ide/editorStorage';
 import type { IdeConnection, IdeContext, IdeEvent, IdeReply, IdeRequest, IdeStateReport, IdeUnsavedChanges } from './ide/contracts';
@@ -190,6 +191,7 @@ export class IdeViews {
       if (this.editors.get(id)?.suspending || this.suspended.has(id)) return;
       const editor = this.require(id);
       if (codeHostKey(parseCodeHost(context.host)) !== codeHostKey(editor.host)) throw new Error('IDE context belongs to another task');
+      if (context.review !== null && reviewForCodeHost(editor.host, context.review, context.comments) === null) throw new Error('IDE review belongs to another task or pull request');
       editor.context = context;
       editor.contents.send('ide:context', context);
     });

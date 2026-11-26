@@ -12,8 +12,10 @@
  * limitations under the License.
  */
 import { findingInResults } from '../pulls/agent-review/model';
+import { REVIEW_DRAFT_CODE_MAX_CHARACTERS, REVIEW_DRAFT_CODE_MAX_LINES } from '../pulls/agent-review/contracts';
 import type { IdeContext } from './contracts';
 import { codeHostKey, parseCodeHost } from '../pulls/code-tests/contracts';
+import { reviewForCodeHost } from '../pulls/code-tests/codeModel';
 import { TEST_IDENTIFIER } from '../pulls/code-tests/runModel';
 
 const READ_METHODS = new Set(['getRepositoryAvatar', 'getGitHubUserProfile', 'fetchGitHubCodeSnippet', 'listCodeFiles', 'readCodeFile', 'readCodeBlame', 'readCodeHistory', 'readHistoryCommit', 'readHistorySnapshot', 'listCodeRuns', 'readCodeRunOutput', 'readWorktreeChanges', 'getAgentReview', 'getAgentTask']);
@@ -45,6 +47,8 @@ export function validateIdeAction(method: unknown, args: unknown, context: IdeCo
   if (!READ_METHODS.has(method) && !['comments.refresh', 'review.changed', 'comments.detail'].includes(method) && !userGesture) {
     throw new Error('This action requires a user click or keypress in the editor');
   }
+  const comments = context.comments;
+  const review = reviewForCodeHost(context.host, context.review, comments);
   if (method === 'getRepositoryAvatar') {
     if (args.length < 1 || args.length > 2) throw new Error('Invalid avatar arguments');
     text(args[0], 39);
@@ -74,7 +78,7 @@ export function validateIdeAction(method: unknown, args: unknown, context: IdeCo
   }
   if (method === 'run.ask') {
     count(args, 2); id(args[0]); text(args[1], 30_000);
-    if (!args[1].trim() || (context.review ?? context.task)?.state !== 'OPEN') throw new Error('Open a task to prepare an agent request');
+    if (!args[1].trim() || (context.host.kind === 'task' ? context.task : review)?.state !== 'OPEN') throw new Error('Open a task to prepare an agent request');
     return;
   }
   if (method === 'run.agent') {
@@ -94,8 +98,6 @@ export function validateIdeAction(method: unknown, args: unknown, context: IdeCo
     if (codeHostKey(parseCodeHost(args[0])) !== codeHostKey(context.host)) throw new Error('Different run owner');
     return;
   }
-  const review = context.review;
-  const comments = context.comments;
   if (['listCodeFiles', 'readCodeFile', 'readCodeBlame', 'readCodeHistory', 'readHistoryCommit', 'readHistorySnapshot', 'listCodeRuns', 'readCodeRunOutput', 'readWorktreeChanges'].includes(method)) {
     if (codeHostKey(parseCodeHost(args[0])) !== codeHostKey(context.host)) throw new Error('The code request names a different task');
     switch (method) {
@@ -148,7 +150,8 @@ export function validateIdeAction(method: unknown, args: unknown, context: IdeCo
       count(args, 2, method === 'finding.resolve' ? 3 : 2); text(args[1]);
       if (args[2] !== undefined && typeof args[2] !== 'boolean') throw new Error('Invalid remember choice');
     }
-    if (['finding.add', 'finding.post', 'finding.editDraft', 'finding.remove'].includes(method) && (review.number === null || !comments?.canReview)) {
+    if (['finding.add', 'finding.post', 'finding.editDraft', 'finding.remove'].includes(method)
+      && (!comments?.canReview || review.number !== comments.number || review.repo.toLowerCase() !== comments.repo.toLowerCase())) {
       throw new Error('This review cannot publish comments');
     }
     if (method === 'finding.fix' && !review.sourceTaskId) throw new Error('No development task is associated with this finding');
@@ -231,16 +234,37 @@ export function validateIdeAction(method: unknown, args: unknown, context: IdeCo
       return;
     }
     case 'comments.pending': {
-      count(args, 1);
-      if (!Array.isArray(args[0]) || args[0].length > 500) throw new Error('Invalid local review draft');
-      for (const value of args[0]) {
-        const comment = object(value); file(comment.path); text(comment.body); integer(comment.line);
-        if (comment.replyToCommentId != null) {
-          integer(comment.replyToCommentId);
-          const thread = comments.threads.activities.find(activity => activity.eventType === 'review_thread'
-            && (activity.payload.comments.find(value => value.inReplyToId === null) ?? activity.payload.comments[0])?.remoteId === comment.replyToCommentId);
-          if (!thread || thread.payload.path !== comment.path) throw new Error('Unknown review thread');
-        }
+      count(args, 3);
+      const target = object(args[2]);
+      if (target.repo !== comments.repo || target.number !== comments.number || target.workspaceId !== comments.workspaceId) throw new Error('Different pull request');
+      const [next, previous] = args.slice(0, 2).map(list => {
+        if (!Array.isArray(list) || list.length > 500) throw new Error('Invalid local review draft');
+        return list.map(value => {
+          const comment = object(value); text(comment.body); integer(comment.line);
+          if (comment.replyToCommentId != null) integer(comment.replyToCommentId);
+          if (comment.path !== '' || comment.replyToCommentId == null) file(comment.path);
+          if (comment.draftItemId !== undefined) id(comment.draftItemId);
+          if (comment.codeLines !== undefined) {
+            if (!Array.isArray(comment.codeLines) || comment.codeLines.length > REVIEW_DRAFT_CODE_MAX_LINES) throw new Error('Invalid review excerpt');
+            let remaining = REVIEW_DRAFT_CODE_MAX_CHARACTERS;
+            for (const value of comment.codeLines) {
+              const line = object(value);
+              integer(line.lineNumber);
+              if (line.lineNumber === 0 || (line.prefix !== '+' && line.prefix !== '-' && line.prefix !== ' ')) throw new Error('Invalid review excerpt line');
+              text(line.text, remaining);
+              remaining -= line.text.length;
+            }
+          }
+          return comment;
+        });
+      });
+      const previousById = new Map(previous.map(comment => [comment.draftItemId, comment]));
+      for (const comment of next) {
+        const earlier = comment.draftItemId === undefined ? undefined : previousById.get(comment.draftItemId);
+        if (comment.replyToCommentId == null || (earlier?.replyToCommentId === comment.replyToCommentId && earlier.path === comment.path)) continue;
+        const thread = comments.threads.activities.find(activity => activity.eventType === 'review_thread'
+          && (activity.payload.comments.find(value => value.inReplyToId === null) ?? activity.payload.comments[0])?.remoteId === comment.replyToCommentId);
+        if (!thread || (thread.payload.path ?? '') !== comment.path) throw new Error('Unknown review thread');
       }
       return;
     }

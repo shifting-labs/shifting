@@ -78,7 +78,7 @@ testBrowserScenarios([
   },
   {
     name: 'reviews local work, routes questions and fixes, and inspects changing worktree history in Chromium',
-    expected: 7, timeout: 30_000,
+    expected: 8, timeout: 30_000,
     fixture: { prefix: 'bytequay-workbench-',
       entry: 'src/pulls/agent-review/fixtures/workbenchBrowser.tsx', global: 'WorkbenchTests', styles: true, charset: true, width: 700, height: 800 },
   },

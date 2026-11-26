@@ -44,8 +44,8 @@ import { workspaceReviewTaskRoute } from '../workspaces/model';
 import { useZoom, ZoomActions, ZoomScrim, type ZoomControls } from '../Zoom';
 import AgentReviewTab, { type ReviewNavigationTarget } from './agent-review/AgentReviewTab';
 import { takePullChanges } from './changesRequest';
-import type { AgentReviewDto, ReviewDraftDto, ReviewDraftItemDto, ReviewEvent } from './agent-review/contracts';
-import { draftCommentCommit, mergeReviewFindings, openFindings, pendingDraftCount, reviewStatus } from './agent-review/model';
+import type { AgentReviewDto, ReviewDraftDto, ReviewEvent } from './agent-review/contracts';
+import { draftCommentCommit, latestReviewDraft, mergeReviewFindings, openFindings, pendingDraftCount, reviewStatus, reviewWithDraft } from './agent-review/model';
 import { PanelViewButtons, TaskTitleMenu, VIEW_ICONS, type PanelView } from '../agents/TaskTopBar';
 import { RelatedPrSwitcher, sameRelated, useRelatedPullRequests } from '../agents/RelatedPullRequests';
 import PullSearchBar from './PullSearchBar';
@@ -74,17 +74,18 @@ import {
   type PullTab,
 } from './model';
 import { usePrivateThreads, type PrivateThreadSource } from './PrivateThread';
-import PullChanges, { pullReviewThreads, type CommitRange, type DiffAgentComment } from './PullChanges';
+import PullChanges, { PendingReviewCards, pullReviewThreads, type CommitRange, type DiffAgentComment } from './PullChanges';
 import PullOverview, { commentedCodeLines, useViewer } from './PullOverview';
+import { reviewCommentDiffLines, useReviewCommentDiff } from './reviewCommentDiff';
 import { mergePullRequestWriteDetail, type PullDetailUpdater } from './pullDetail';
 import { errorMessage } from '../errorMessage';
 import ErrorDetails from '../ErrorDetails';
 import { PullRequestChip } from './PullRequestChip';
 import PullRequestTaskActions from './PullRequestTaskActions';
 import PullRowItem from './PullRowItem';
-import { PendingReviewComments } from './ReviewDrafts';
-import { reviewDraftChanged, usePendingReviewComments } from './usePendingReviewComments';
-import { ReviewThreadCard, ReviewThreadMessage } from './ReviewThreadCard';
+import { PendingReviewComments, type PendingReviewCommentChange } from './ReviewDrafts';
+import { usePendingReviewComments, useReviewDraft } from './usePendingReviewComments';
+import { ReviewThreadCard, ReviewThreadCodeTitle, ReviewThreadMessage } from './ReviewThreadCard';
 import { usePrCommentCommand } from './usePrCommentCommand';
 import { usePullCommentThreads } from './usePullCommentThreads';
 import { pullRequestDiffRevision, usePullRequestChanges } from './usePullRequestChanges';
@@ -107,6 +108,7 @@ export async function loadAgentReviewContext(
   /** The exact review, or its id to read it. */
   requested?: string | AgentReviewDto,
   findTask?: Bridge['findPullRequestTask'],
+  pullUrl?: string,
 ): Promise<AgentReviewContext> {
   const context = async (workspaceId: string, knownTask?: PullRequestTaskLink | null): Promise<AgentReviewContext> => {
     const developerTask = knownTask === undefined ? await bridge.findPullRequestTask(workspaceId, repo, number) : knownTask;
@@ -127,7 +129,8 @@ export async function loadAgentReviewContext(
     return context(workspaceId);
   }
   const workspaces = (await bridge.listWorkspaces()).filter(workspace =>
-    `${workspace.monitoredOwner}/${workspace.monitoredRepo}`.toLowerCase() === repo.toLowerCase());
+    `${workspace.monitoredOwner}/${workspace.monitoredRepo}`.toLowerCase() === repo.toLowerCase()
+    && (!pullUrl || pullUrl.startsWith(`${(workspace.hostingServer?.webBaseUrl ?? 'https://github.com').replace(/\/$/, '')}/`)));
   if (findTask !== undefined) {
     for (const workspace of workspaces) {
       const task = await findTask(workspace.id, repo, number);
@@ -749,6 +752,7 @@ function PullsContent({
   const selectedPrId = selectedPr?.id;
   const selectedPrNumber = selectedPr?.number;
   const selectedPrRepo = selectedPr?.repo;
+  const selectedPrUrl = selectedPr?.htmlUrl;
   selectedPullRequest.current = selectedPr === null
     ? null
     : { id: selectedPr.id, key: `${selectedPr.repo.toLowerCase()}#${selectedPr.number}`, pr: selectedPr, paneOpen };
@@ -837,7 +841,9 @@ function PullsContent({
   if (detailTab === 'code' && codeTabKey !== reviewKey) setCodeTabKey(reviewKey);
   if (detailTab === 'review' && summaryTabKey !== reviewKey) setSummaryTabKey(reviewKey);
   const workspaceId = currentReviewContext?.workspaceId;
-  const review = currentReviewContext?.review ?? null;
+  const projectedReview = currentReviewContext?.review ?? null;
+  const draft = pendingReview.draft;
+  const review = useMemo(() => reviewWithDraft(projectedReview, draft), [projectedReview, draft]);
   // Home's review card asked for this pull request's Changes at a finding: shown once the review is here.
   useEffect(() => {
     if (review === null || selectedPrRepo === undefined || selectedPrNumber === undefined) return;
@@ -869,7 +875,7 @@ function PullsContent({
     const preloaded = preloadedReview.current?.id === requestedReviewId ? preloadedReview.current : undefined;
     preloadedReview.current = undefined;
     void loadAgentReviewContext(bridge, selectedPrRepo, selectedPrNumber, scopedWorkspaceId, preloaded ?? requestedReviewId,
-      authored ? bridge.findPullRequestTask : undefined)
+      authored ? bridge.findPullRequestTask : undefined, selectedPrUrl)
       .then(context => {
         if (!cancelled) setReviewContext({ ...context, key: reviewKey, error: null });
       })
@@ -879,7 +885,20 @@ function PullsContent({
           : { key: reviewKey, workspaceId: undefined, review: null, developerTask: null, error: errorMessage(failure) });
       });
     return () => { cancelled = true; };
-  }, [scopedWorkspaceId, selectedPrRepo, selectedPrNumber, reviewKey, reviewReload, requestedReviewId, authored, bridge]);
+  }, [scopedWorkspaceId, selectedPrRepo, selectedPrNumber, selectedPrUrl, reviewKey, reviewReload, requestedReviewId, authored, bridge]);
+
+  useEffect(() => {
+    if (requestedReviewId !== undefined || selectedPrRepo === undefined || selectedPrNumber === undefined || review?.number === selectedPrNumber) return;
+    const reference = `${selectedPrRepo.toLowerCase()}#${selectedPrNumber}`;
+    let last: string | undefined;
+    return bridge.onAppNotices?.(({ notices }) => {
+      const notice = notices.find(item => item.reviewId !== null && item.pullRequest?.toLowerCase() === reference
+        && (scopedWorkspaceId === undefined || item.workspaceId === scopedWorkspaceId));
+      if (notice === undefined || notice.id === last) return;
+      last = notice.id;
+      setReviewReload(value => value + 1);
+    });
+  }, [bridge, requestedReviewId, review?.number, scopedWorkspaceId, selectedPrNumber, selectedPrRepo]);
 
   // The worktree is what Tears of time binds to, so a development task wins however the pull request was opened.
   useEffect(() => {
@@ -1236,7 +1255,9 @@ function PullsContent({
               </div>
             )}
             {summaryTabKey !== null && summaryTabKey === reviewKey && <div className="pull-detail__body pull-detail__review" hidden={detailTab !== 'review'}>
-              {codeTask !== null ? <DevelopmentLearningPanel task={codeTask} repository={detail.repo} refreshKey={codeTask.version}
+              <PendingReviewCards items={draft?.items ?? []} repository={detail.repo}
+                number={detailTab === 'review' ? detail.number : undefined} viewer={viewer} onChange={setPendingReviewComments} />
+              {codeTask !== null && (review === null || review.sourceTaskId === codeTask.id) ? <DevelopmentLearningPanel task={codeTask} repository={detail.repo} refreshKey={codeTask.version}
                 refining={codeTask.developmentContinuationUnfinished} disabledReason={codeTask.state === 'OPEN' ? null : 'The development task is closed'}
                 localReview={localReview} bridge={bridge} onSelectCommit={selectCommit}
                 review={{ workspaceId: codeTask.workspaceId, active: detailTab === 'review', onReviewChange: updateReview, onSelectCommit: selectCommit,
@@ -1277,6 +1298,7 @@ function PullsContent({
               diffCommits={diffCommits}
               diffRange={diffRange}
               diffLoading={diffLoading}
+              reviewDraft={draft}
               pendingComments={pendingReviewComments}
               onCommitRangeChange={changes.changeCommitRange}
               onPendingCommentsChange={setPendingReviewComments}
@@ -1422,7 +1444,8 @@ export function PullDetailHeader({
         {agentTab}
         <span className="tb-gap" />
         {/* A reply staged from a thread here must be sendable here too, not only from the Changes row. */}
-        {tab === 'overview' && canReview && detail !== null && pendingComments.length > 0 && <SubmitReviewButton className="bq-btn is-primary" pr={pr}
+        {(tab === 'code' || (tab === 'overview' && (pendingComments.length > 0 || pendingDraftCount(review?.draft ?? null) > 0 || !!review?.draft?.body.trim())))
+          && canReview && detail !== null && <SubmitReviewButton className="bq-btn is-primary" pr={pr}
           detail={detail} review={review} onReviewChange={onReviewChange} pendingComments={pendingComments} onReviewSubmitted={onReviewSubmitted} />}
         {zoom
           ? <ZoomActions {...zoom} label="pull request details" className="tb-icon" />
@@ -1517,8 +1540,8 @@ export function ReviewDialog({
 }) {
   const bridge = usePullRequestBridge();
   // The saved draft includes manual comments staged from any PR surface.
-  const [loadedDraft, setLoadedDraft] = useState<ReviewDraftDto | null>(null);
-  const draft = loadedDraft !== null && loadedDraft.version >= (review?.draft?.version ?? -1) ? loadedDraft : review?.draft ?? null;
+  const { draft: loadedDraft, error: draftError, refresh: refreshDraft } = useReviewDraft(detail);
+  const draft = latestReviewDraft(review?.draft ?? null, loadedDraft);
   // A background refresh must not turn this verdict into approval of a later push.
   const reviewedHead = useRef(detail.headSha).current;
   const [body, setBody] = useState(draft?.body ?? '');
@@ -1539,7 +1562,8 @@ export function ReviewDialog({
   const [unsavedClose, setUnsavedClose] = useState(false);
   const [commentEdit, setCommentEdit] = useState<{ key: string; body: string; version: number } | null>(null);
   const busy = submitting || saving || command.loading;
-  const [error, setError] = useState<string | null>(null);
+  const [actionError, setError] = useState<string | null>(null);
+  const error = actionError ?? draftError;
   const draftComments = draft?.items.filter(item => !item.published && (item.included || item.publication !== null)) ?? [];
   // Review text in a send stays as sent until the user says whether it reached the provider.
   const reviewSend = draft?.reviewPublication?.state ?? null;
@@ -1549,23 +1573,13 @@ export function ReviewDialog({
   const bodyRequired = earlierCommentsNeedText || (event !== 'APPROVE' && draftComments.length === 0);
   const failed = useCallback((value: unknown) => setError(errorMessage(value)), []);
 
-  useEffect(() => {
-    let live = true;
-    bridge.getReviewDraft(detail.repo, detail.number).then(value => { if (live) setLoadedDraft(value); }, failed);
-    return () => { live = false; };
-  }, [detail.repo, detail.number, failed, bridge]);
-
-  // A draft write can leave the draft changed even when it fails, so the sheet re-reads it.
+  // Draft writes notify every view. Publication can also resolve the originating findings.
   const reloadReview = useCallback(() => {
-    reviewDraftChanged();
     if (review !== null) void bridge.getAgentReview(review.id).then(onReviewChange, () => {});
-    void bridge.getReviewDraft(detail.repo, detail.number).then(setLoadedDraft, () => {});
-  }, [review, bridge, onReviewChange, detail.repo, detail.number]);
+  }, [review, bridge, onReviewChange]);
 
   const showDraft = (updated: ReviewDraftDto) => {
     if (updated.body === savedDraft.current?.body && updated.event === savedDraft.current?.event) savedDraft.current = updated;
-    setLoadedDraft(updated);
-    reviewDraftChanged();
     if (review !== null) onReviewChange({ ...review, draft: updated });
   };
 
@@ -1595,7 +1609,7 @@ export function ReviewDialog({
         ? 'The saved review draft is unavailable. Keep this text open until it loads, or close without saving.'
         : 'A different saved review draft arrived while you were typing. Copy your text, then close without saving and reopen the review to edit the saved draft.');
       setUnsavedClose(true);
-      if (draft === null) reloadReview();
+      if (draft === null) void refreshDraft();
       return;
     }
     // Locked text cannot have changed, though it may differ from the stored copy by trimmed whitespace.
@@ -1621,7 +1635,7 @@ export function ReviewDialog({
       inFlight.current = false;
       setSaving(false);
     }
-  }, [commentEdit, reviewSend, body, event, draft, reloadReview, onClose, bridge, detail.repo, detail.number, failed]);
+  }, [commentEdit, reviewSend, body, event, draft, refreshDraft, reloadReview, onClose, bridge, detail.repo, detail.number, failed]);
 
   const writeDraft = async (write: (loaded: ReviewDraftDto) => Promise<void>) => {
     if (draft === null || inFlight.current) return;
@@ -1682,23 +1696,9 @@ export function ReviewDialog({
   };
   const hasOutgoing = outgoing.length > 0;
   const viewer = useViewer(hasOutgoing);
-  const [snapshot, setSnapshot] = useState<{ files: DiffFileDto[]; headSha: string | null } | null>(null);
-
-  useEffect(() => {
-    if (!hasOutgoing) return;
-    let live = true;
-    Promise.all([bridge.fetchPrDiffFiles(detail.repo, detail.number), bridge.fetchPrDiffCommits(detail.repo, detail.number)])
-      .then(([files, commits]) => { if (live) setSnapshot({ files, headSha: commits.at(-1)?.sha ?? null }); })
-      .catch(() => { /* the cards just omit the commented line */ });
-    return () => { live = false; };
-  }, [detail.repo, detail.number, hasOutgoing, bridge]);
-
-  // Line numbers of a comment written on selected commits belong to that range, not to the stored diff.
-  const codeLines = (comment: InlineReviewCommentDto | ReviewDraftItemDto) => {
-    if (snapshot === null || comment.commitId === null || comment.commitId !== snapshot.headSha) return [];
-    const file = snapshot.files.find(value => value.filename === comment.path);
-    return file ? commentedCodeLines(file.patch, comment.side, comment.startLine, comment.line) : [];
-  };
+  const needsSnapshot = outgoing.some(({ comment }) => comment.replyToCommentId == null && comment.commitId !== null && !comment.codeLines?.length
+    && (comment.side === 'RIGHT' || comment.source === 'AGENT_FINDING'));
+  const snapshot = useReviewCommentDiff(detail.repo, needsSnapshot ? detail.number : undefined, detail.headSha ?? '');
 
   const submit = async () => {
     if (inFlight.current || command.loading || unconfirmed || commentEdit !== null || detail.state?.toLowerCase() !== 'open' || (bodyRequired && !body.trim())) return;
@@ -1772,13 +1772,20 @@ export function ReviewDialog({
         {hasOutgoing && (
           <div className="pr-review-sheet__pending">
             {outgoing.map(({ key, comment, remove, save }) => {
-              const lines = comment.replyToCommentId == null ? codeLines(comment) : [];
+              const findingPatch = comment.source === 'AGENT_FINDING' && comment.side === 'LEFT' && comment.commitId !== null
+                && comment.commitId === snapshot?.headSha ? snapshot.files.find(file => file.filename === comment.path)?.patch : null;
+              const lines = findingPatch ? commentedCodeLines(findingPatch, comment.side, comment.startLine, comment.line)
+                : reviewCommentDiffLines(snapshot, comment);
               const publication = 'publication' in comment ? comment.publication : null;
               const locked = publication !== null;
               return <ReviewThreadCard key={key} resolved={false} controls={null}
-                title={<span className="lrc__title"><code title={comment.path}>{comment.path}</code>
+                title={comment.source === 'MANUAL' && comment.replyToCommentId == null
+                  ? <ReviewThreadCodeTitle path={comment.path} line={lines.length > 0 ? null : comment.line} side={comment.side} startLine={comment.startLine} />
+                  : <span className="lrc__title"><code title={comment.path}>{comment.path}</code>
                   {comment.replyToCommentId != null && <span> · Reply to thread</span>}
                   {comment.replyToCommentId == null && comment.commitId !== null && <span> · commit {shortSha(comment.commitId)}</span>}</span>}
+                badges={comment.source === 'MANUAL' && comment.replyToCommentId == null && comment.commitId !== null
+                  && <span className="lrc__badge" title={comment.commitId}>commit {shortSha(comment.commitId)}</span>}
                 code={lines.length > 0 && <CodeExcerpt path={comment.path} lines={lines} />}>
                 <ReviewThreadMessage timestamp={null}
                   author={<>{viewer && <UserAvatar login={viewer.login} avatarUrl={viewer.avatarUrl} size={22} showLogin />}
@@ -1869,6 +1876,7 @@ function DetailBody({
   diffCommits,
   diffRange,
   diffLoading,
+  reviewDraft,
   pendingComments,
   onCommitRangeChange,
   onPendingCommentsChange,
@@ -1899,9 +1907,10 @@ function DetailBody({
   diffCommits: DiffCommitDto[];
   diffRange: CommitRange;
   diffLoading: boolean;
+  reviewDraft: ReviewDraftDto | null;
   pendingComments: InlineReviewCommentDto[];
   onCommitRangeChange: (range: CommitRange) => void;
-  onPendingCommentsChange: (comments: InlineReviewCommentDto[]) => void | Promise<void>;
+  onPendingCommentsChange: PendingReviewCommentChange;
   contributorsWorkspaceId?: string;
   /** The workspace watching this pull request's repository, wherever the page opens. */
   workspaceId?: string;
@@ -1911,7 +1920,10 @@ function DetailBody({
   onReviewPosted: (detail: PullRequestDetailDto) => void;
 }) {
   if (tab === 'files') {
-    if (diffs === null) return <div className="hp-loading">Loading files…</div>;
+    if (diffs === null) return <div className="pull-detail__body">
+      <div className="hp-loading">Loading files…</div>
+      <PendingReviewCards items={reviewDraft?.items ?? []} repository={detail.repo} viewer={viewer} onChange={onPendingCommentsChange} />
+    </div>;
     return <div className="pull-detail__body pull-detail__changes"><PullChanges
       toolbarTarget={toolbarTarget} defaultTreeOpen={defaultTreeOpen}
       localReview={localReview}
@@ -1924,6 +1936,7 @@ function DetailBody({
       commits={diffCommits}
       commitRange={diffRange}
       loading={diffLoading}
+      reviewDraft={reviewDraft}
       pendingComments={pendingComments}
       agentReview={review === null ? undefined : {
         review,

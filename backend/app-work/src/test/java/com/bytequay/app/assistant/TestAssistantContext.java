@@ -455,7 +455,7 @@ class TestAssistantContext
                 Optional.of("head"), 2, 2, true, ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(
                         digestFinding("F-1", "Cache keeps evicted entries", Optional.of("high"), Optional.of("src/cache.ts"), Optional.of(40), false),
                         digestFinding("F-3", "Nit: rename evict to drop", Optional.empty(), Optional.empty(), Optional.empty(), false),
-                        digestFinding("F-4", "Cache size is unbounded", Optional.of("low"), Optional.of("src/cache.ts"), Optional.of(9), true)), 0, Optional.empty())),
+                        digestFinding("F-4", "Cache size is unbounded", Optional.of("low"), Optional.of("src/cache.ts"), Optional.of(9), true)), 0, Optional.empty(), Optional.empty())),
                 Optional.empty(), ImmutableList.of())));
         AssistantContext context = new AssistantContext(reader, TODAY, ImmutableList.of(card.id()), Optional.empty(), ImmutableMap.of(), mapper, _ -> {});
 

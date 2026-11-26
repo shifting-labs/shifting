@@ -392,9 +392,7 @@ class TestCompanionHomeReader
                 Optional.of(index == 0 ? "high" : "medium"), Optional.of("Reader.java"), Optional.of(88), false, 1, 1, Optional.empty())).collect(toImmutableList());
         ResultDigest.Pull theirs = new ResultDigest.Pull(52, "Reader", "https://github.com/owner/repo/pull/52", "open", false, false, "riley", Optional.of("a".repeat(40)),
                 Optional.of("main"), 0, 0, 0, ImmutableList.of(), ImmutableList.of(), false, false, Optional.of(true), true);
-        when(digests.digest(any())).thenAnswer(call -> new ResultDigest("notice", "GitHub", Optional.of(theirs), Optional.of(new ResultDigest.Review("a".repeat(40),
-                Optional.of("a".repeat(40)), 6, 6, true, ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), findings, 0, Optional.of(TASK))), Optional.empty(),
-                ImmutableList.of()));
+        when(digests.digest(any())).thenReturn(reviewDigest(theirs, findings, "a".repeat(40), Optional.empty()));
         when(notices.taskAlerts()).thenReturn(ImmutableList.of(finished));
         ReviewFinding low = finding("finding-1", 1, "low", "Retries sleep", "Polls instead.", Optional.empty(), ReviewFinding.State.OPEN);
         ReviewFinding high = finding("finding-2", 2, "high", "Backoff passes the lock timeout", "Cap it.\n```python\ndelay = min(delay, 19)\n```",
@@ -421,6 +419,25 @@ class TestCompanionHomeReader
         assertThat(reader.offered(delivered.id()).orElseThrow()).extracting(Option::id).contains("finding.ask:F-2", "finding.resolve:F-2", "finding.reopen:F-1");
         assertThat(delivered.options().get(1).label()).isEqualTo("Fix the 3 findings");
         assertThat(delivered.options().getFirst().act()).contains(new CompanionHomeContract.Findings("review", ImmutableList.of("F-1", "F-2", "F-3"), false));
+
+        when(digests.digest(any())).thenReturn(reviewDigest(theirs, findings, "a".repeat(40), Optional.of(NOW)));
+        Card submitted = reader.home().cards().getFirst();
+        assertThat(submitted.kind()).isEqualTo("fyi");
+        assertThat(submitted.verdict()).isEqualTo("Review submitted");
+        assertThat(submitted.options()).isEmpty();
+        assertThat(submitted.findings()).isEmpty();
+        assertThat(reader.resultVerdict(finished)).isEqualTo(submitted.verdict());
+
+        when(digests.digest(any())).thenReturn(reviewDigest(theirs, findings, "b".repeat(40), Optional.of(NOW)));
+        Card moved = reader.home().cards().getFirst();
+        assertThat(moved.kind()).isEqualTo("outdated");
+        assertThat(moved.options()).extracting(Option::id).containsExactly("rereview");
+    }
+
+    private static ResultDigest reviewDigest(ResultDigest.Pull pull, List<ResultDigest.Finding> findings, String currentHead, Optional<Instant> submittedAt)
+    {
+        return new ResultDigest("notice", "GitHub", Optional.of(pull), Optional.of(new ResultDigest.Review("a".repeat(40), Optional.of(currentHead), 6, 6, true, ImmutableList.of(),
+                ImmutableList.of(), ImmutableList.of(), findings, 0, Optional.of(TASK), submittedAt)), Optional.empty(), ImmutableList.of());
     }
 
     @Test

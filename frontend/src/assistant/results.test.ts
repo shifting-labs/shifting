@@ -93,6 +93,22 @@ describe('the one recommended action and where a result sits', () => {
     expect([recommend(reviewNotice, moved), laneOf(reviewNotice, moved)]).toEqual(['re-review', 'next']);
   });
 
+  it('settles a submitted round with private findings and lets a fresh round ask for a decision', () => {
+    const findings = [finding('1', 'high')];
+    const submittedAt = '2026-11-07T09:30:00Z';
+    const [submitted] = parseDigests([digest({ noticeId: reviewNotice.id, review: review({ findings, submittedAt }), pull: pull() })]);
+    expect(submitted.review?.findings).toEqual(findings);
+    expect(submitted.review?.submittedAt).toBe(submittedAt);
+    expect(recommend(reviewNotice, submitted)).toBeNull();
+    const [card] = waitingCards([reviewNotice], [], new Map([[reviewNotice.id, submitted]]));
+    expect(card).toMatchObject({ group: 'finished', lane: 'done' });
+
+    const afterPush = { ...submitted, review: review({ findings, submittedAt, currentHead: 'new-head' }) };
+    expect([recommend(reviewNotice, afterPush), laneOf(reviewNotice, afterPush)]).toEqual(['re-review', 'next']);
+    const freshRound = { ...submitted, review: review({ findings, submittedAt: null }) };
+    expect([recommend(reviewNotice, freshRound), laneOf(reviewNotice, freshRound)]).toEqual(['post-findings', 'decide']);
+  });
+
   it('recommends Mark ready, Merge, a CI fix or a push from a development result’s state, and folds merged work into Done', () => {
     const passing = [{ name: 'test', state: 'successful' as const, url: null }];
     expect(recommend(notice(), digest({ pull: pull({ draft: true, checks: passing }) }))).toBe('mark-ready');

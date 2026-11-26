@@ -52,7 +52,7 @@ export async function run(): Promise<string> {
     },
     getReviewDraft: async () => saved,
     saveReviewDraft: async (_repo, _number, version, body) => (saved = draft(body, version + 1)),
-    submitReviewDraft: async (_repo, _number, _version, body) => { posted.push(body); saved = draft('', saved.version + 1); },
+    submitReviewDraft: async (_repo, _number, _version, body) => { posted.push(body); return (saved = draft('', saved.version + 1)); },
     fetchPullRequestDetailByRef: async () => detail,
     fetchRepoUsers: async repo => {
       assert(repo === detail.repo, 'Mentions must read this repository\'s people');

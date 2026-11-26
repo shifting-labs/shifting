@@ -58,7 +58,7 @@ import { PullRequestEpicCard, PullRequestEpicLink, usePullRequestEpic } from './
 import { PullRequestIcon } from './PullRowItem';
 import ReviewCommentIndex, { commentIndexTarget } from './ReviewCommentIndex';
 import { PendingReviewComments, useReviewDraft } from './ReviewDrafts';
-import { ReviewThreadCard, ReviewThreadMessage } from './ReviewThreadCard';
+import { ReviewThreadCard, ReviewThreadCodeTitle, ReviewThreadMessage, threadLocation } from './ReviewThreadCard';
 import { mentionCandidates, useMentions, type MentionCandidate } from './useMentions';
 import { usePrCommentCommand } from './usePrCommentCommand';
 
@@ -729,10 +729,10 @@ export function ReviewThread({ activity, viewerLogin, privateThreads, pr, worksp
   const sidePrefix = payload.side === 'LEFT' ? 'L' : payload.side === 'RIGHT' ? 'R' : '';
   const isRange = startLine !== null && startLine !== targetLine;
   const location = showCode
-    ? <bdi dir="ltr"><code>{threadLocation(payload.path, resolved || commentedLines.length === 0 ? targetLine : null, payload.side, startLine)}</code></bdi>
-    : targetLine === null
+    ? <ReviewThreadCodeTitle path={payload.path} line={resolved || commentedLines.length === 0 ? targetLine : null} side={payload.side} startLine={startLine} />
+    : <span className="lrc__title">{targetLine === null
       ? <span>Comment on file</span>
-      : <span>Comment on {isRange ? 'lines' : 'line'} <strong>{isRange ? `${sidePrefix}${startLine}–` : ''}{sidePrefix}{targetLine}</strong></span>;
+      : <span>Comment on {isRange ? 'lines' : 'line'} <strong>{isRange ? `${sidePrefix}${startLine}–` : ''}{sidePrefix}{targetLine}</strong></span>}</span>;
   const submit = async () => {
     if (!rootCommentId || !body.trim()) return;
     setPosting(true);
@@ -865,7 +865,7 @@ export function ReviewThread({ activity, viewerLogin, privateThreads, pr, worksp
   const commentLocation = threadLocation(payload.path, targetLine, payload.side, startLine);
   const indexLabel = `${commentLocation} · ${resolved ? 'Resolved' : 'Open'} · ${payload.outdated ? 'Outdated · ' : ''}`;
   return (
-    <ReviewThreadCard title={<span className={`lrc__title${showCode ? ' is-path' : ''}`} title={showCode ? payload.path ?? undefined : undefined}>{location}</span>}
+    <ReviewThreadCard title={location}
       resolved={resolved} outdated={payload.outdated}
       badges={pendingReplies.length > 0 && <span className="pull-diff-pending__badge">Pending</span>}
       code={commentedLines.length > 0 && <CodeExcerpt path={payload.path} lines={commentedLines} />} controls={controls}>
@@ -1375,12 +1375,6 @@ function reviewBadge({ state, authorCanPush }: PullTimelinePayloadDto) {
     case 'DISMISSED': return <span className="pr-review-badge is-dismissed">Dismissed</span>;
     default: return null;
   }
-}
-
-function threadLocation(path: string | null, line: number | null, side: string | null, startLine: number | null) {
-  const prefix = side === 'RIGHT' ? 'R' : 'L';
-  const range = startLine !== null && startLine !== line ? `${prefix}${startLine}–` : '';
-  return `${path ?? 'Changed file'}${line ? `:${range}${prefix}${line}` : ''}`;
 }
 
 /** Puts the cursor in a composer once it is drawn, and brings it into view. */

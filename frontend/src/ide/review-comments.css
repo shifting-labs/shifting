@@ -16,6 +16,6 @@
 .ide-comments__list > .lrc { margin: 0 0 10px; width: 100%; min-width: 0; }
 .ide-comments .lrc__head { flex-wrap: wrap; }
 .ide-comments .lrc__title { flex-basis: calc(100% - 30px); }
-.ide-comments .lrc__head :is(code.lrc__title, .lrc__chip, .lrc__badge, .lrc__resolved), .ide-comments .markdown-body code { font-size: var(--code-font-size); }
+.ide-comments .lrc__head :is(.lrc__title, .lrc__title code, .lrc__chip, .lrc__badge, .lrc__resolved), .ide-comments .markdown-body code { font-size: var(--code-font-size); }
 .ide-comments .lrc__foot { justify-content: flex-end; }
 .ide-comments .ide-comments__jump { color: var(--accent); }
