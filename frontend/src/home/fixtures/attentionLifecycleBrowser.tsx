@@ -20,6 +20,7 @@ import { previewTask } from '../../agents/fixtures/previewBridge';
 import { assert, controlTimers, runScenarios, settle, until, element } from '../../fixtures/harness';
 import { jiraAttentionItem } from '../../jira/attention';
 import { jiraIssue } from '../../jira/fixtures/jira';
+import { refreshTeams } from '../../teams/useTeams';
 import type { Bridge, ModelSettingsDto, PullRequestDto, WorkspaceDto, WorkspaceRelationshipsDto } from '../../types';
 import AttentionList from '../AttentionList';
 import HomePage from '../HomePage';
@@ -602,15 +603,39 @@ async function newSinceLooked(): Promise<void> {
 
 async function paging(): Promise<void> {
   const f = mount(Array.from({ length: 30 }, (_, index) => item(index + 100)));
+  window.bridge.getTeams = async () => [{
+    accountId: 1, accountLogin: 'viewer', server: workspace.hostingServer,
+    circles: [{ id: 'circle', name: 'Reviewers', description: '', avatar: { color: 'blue', shape: 'circle' }, repositories: [], members: [] }],
+  }];
   try {
+    await refreshTeams();
     await settle();
-    assert(f.cards().length === 5 && !f.host.textContent?.includes('Show less'), 'The first page has only Show more');
-    button(f.host, 'Show more').click(); await settle();
-    assert(f.cards().length === 15, 'Show more adds ten');
-    button(f.host, 'Show less').click(); await settle();
-    assert(f.cards().length === 5, 'Show less folds back while more still wait');
+    const head = element('.atn-head', f.host);
+    assert(f.cards().length === 5 && element('.atn-head__side', head).textContent === 'more', 'The first page has only the more control');
+    element<HTMLButtonElement>('button[aria-label^="Acknowledge #"]', f.host).click(); await settle();
+    const more = button(head, 'more');
+    assert(element('.atn-head__hidden', head).textContent === '1 ack', 'The header uses the short acknowledgement label');
+
+    f.host.style.width = '700px';
+    const circles = button(head, 'Circles').getBoundingClientRect();
+    const moreRect = more.getBoundingClientRect();
+    assert(Math.abs((circles.top + circles.bottom) - (moreRect.top + moreRect.bottom)) < 2 && head.scrollWidth === head.clientWidth,
+      'The filters and session controls fit on one row at 700px');
+    f.host.style.width = '450px';
+    head.scrollLeft = head.scrollWidth;
+    assert(head.scrollLeft > 0 && more.getBoundingClientRect().right <= head.getBoundingClientRect().right,
+      'The more control can scroll into view in a narrower pane');
+
+    more.click(); await settle();
+    assert(f.cards().length === 15, 'The more control adds ten');
+    button(head, 'less').click(); await settle();
+    assert(f.cards().length === 5, 'The less control collapses to the first page');
   }
-  finally { await f.dispose(); }
+  finally {
+    await f.dispose();
+    window.bridge.getTeams = async () => [];
+    await refreshTeams();
+  }
 }
 
 export async function run(): Promise<{ name: string; error?: string }[]> {
@@ -636,7 +661,7 @@ export async function showPreview(): Promise<void> {
   await preview.open();
   for (const action of ['review', 'post two comments']) { button(preview.host, action).click(); await settle(); }
   preview.host.querySelectorAll<HTMLElement>('.fixture-detail').forEach(detail => { detail.style.display = 'none'; });
-  // News after the look heads the list with a dot; older asks past the first five wait behind Show more.
+  // News after the look heads the list with a dot; older asks past the first five wait behind the more control.
   const news = { ...item(50), title: 'Retry a failed metadata read', updatedAt: new Date(Date.now() + 1000).toISOString() };
   await preview.items([...initial, news, item(44), item(45), item(46)]);
 }

@@ -59,17 +59,17 @@ export async function runAttentionActions(): Promise<void> {
     assert(handled[issue.key]?.kind === 'ack' && !host.querySelector('.item-row'), 'Ack must hide the suggestion');
     assert(host.textContent?.includes('All acknowledged or snoozed for now.') === true, 'An emptied list must say everything was handled');
     assert(started === 1 && opened === 1, 'Ack must not launch or navigate');
-    assert(host.querySelector('.atn-head .atn-head__hidden')?.textContent?.includes('1 acknowledged') === true, 'The head must count what was handled');
-    flushSync(() => button('View').click());
+    assert(host.querySelector('.atn-head .atn-head__hidden')?.textContent === '1 ack', 'The head must count what was handled');
+    flushSync(() => button('view').click());
     const handledRow = host.querySelector<HTMLElement>('[aria-label="Hidden this session"] [role="listitem"]');
     assert(handledRow?.textContent?.includes('Restore uploads') === true && handledRow.textContent.includes('Acknowledged')
       && !handledRow.querySelector('[aria-label="Acknowledge #7"]'), 'View must list the item and its state without triage actions');
     handledRow?.querySelector<HTMLButtonElement>('.atn-tray__title')?.click();
     assert(opened === 2, 'A handled row must still open');
-    flushSync(() => button('Hide').click());
+    flushSync(() => button('hide').click());
     assert(!host.querySelector('[aria-label="Hidden this session"]'), 'Hide must fold the list');
-    flushSync(() => button('Bring back').click());
-    assert(handled[issue.key] === undefined && host.querySelector('.item-row') !== null && !host.querySelector('.atn-head__hidden'), 'Bring back must restore the row and drop the note');
+    flushSync(() => button('restore').click());
+    assert(handled[issue.key] === undefined && host.querySelector('.item-row') !== null && !host.querySelector('.atn-head__hidden'), 'Restore must return the row and clear the summary');
   }
   finally {
     disposeRoot();

@@ -466,8 +466,8 @@ describe('handledSummary', () => {
     const ack: HandledEntry = { kind: 'ack', until: null, seenUpdatedAt: '', label: '' };
     const snooze: HandledEntry = { kind: 'snooze', until: 1, seenUpdatedAt: '', label: '' };
 
-    expect(handledSummary([ack, ack, snooze])).toBe('2 acknowledged · 1 snoozed');
-    expect(handledSummary([ack])).toBe('1 acknowledged');
+    expect(handledSummary([ack, ack, snooze])).toBe('2 ack · 1 snoozed');
+    expect(handledSummary([ack])).toBe('1 ack');
     expect(handledSummary([])).toBe('');
   });
 });

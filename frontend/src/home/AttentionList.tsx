@@ -57,7 +57,6 @@ const FILTERS: AttentionFilter[] = ['all', 'pr', 'issue', 'jira', 'task'];
 const HOME_FILTERS: AttentionFilter[] = ['all', 'pr', 'issue'];
 const OPEN_ONLY_KEY = 'bytequay.attention.openOnly';
 const MY_PR_PREVIEW_LIMIT = 2;
-/** How many more cards each Show more adds. */
 const MORE_STEP = 10;
 /** A look away shorter than this keeps the visit, so a glance at another window does not clear what is new. */
 const AWAY_MS = 60_000;
@@ -122,7 +121,7 @@ export default function AttentionList({
       .filter(item => !(variant === 'workspace' && item.pr?.state === 'open' && pullRequestIsMine(item.pr, viewerLogin))
         && (!openOnly || attentionEnded(item) === null) && skip?.(item) !== true);
     const filters = (variant === 'home' ? HOME_FILTERS : FILTERS).filter(id => id !== 'jira' || jiraConnected || live.some(item => attentionSource(item) === 'jira'));
-    // One card past those shown says whether Show more has more to show.
+    // One extra card determines whether more are available.
     const cards = myPrs ? myPullRequestCards(reminders, handled, viewerLogin, at)
       : attentionCards(live, filters.includes(filter) ? filter : 'all', shown + 1, { directories, viewerLogin, onlyTeam }, at, since);
     const approved = myPrs ? [] : approvedPullRequestCards(reminders, handled, viewerLogin, at);
@@ -136,7 +135,7 @@ export default function AttentionList({
     .filter((entry): entry is HandledEntry => entry !== undefined);
   const summary = handledSummary(sessionEntries);
   const sessionItems = session.flatMap(key => handled[key] === undefined ? [] : reminders.filter(item => item.key === key));
-  // Show more while more wait; once past the first page, Show less folds back to it at any point.
+  // Once past the first page, the list can collapse back to it.
   const more = !myPrs && cards.length > shown;
   const less = !myPrs && shown > ATTENTION_CARD_LIMIT;
 
@@ -242,18 +241,18 @@ export default function AttentionList({
                   <EyeOff size={13} aria-hidden="true" />{summary}
                 </span>
                 <span className="atn-head__dot" aria-hidden="true">·</span>
-                <button type="button" className="atn-head__link" aria-expanded={showHandled} onClick={() => setShowHandled(value => !value)}>{showHandled ? 'Hide' : 'View'}</button>
+                <button type="button" className="atn-head__link" aria-expanded={showHandled} onClick={() => setShowHandled(value => !value)}>{showHandled ? 'hide' : 'view'}</button>
                 <span className="atn-head__dot" aria-hidden="true">·</span>
-                <button type="button" className="atn-head__link" title="Bring every acknowledged and snoozed item back into the list" onClick={() => restore(session)}>Bring back</button>
+                <button type="button" className="atn-head__link" title="Restore all acknowledged and snoozed items to the list" onClick={() => restore(session)}>restore</button>
               </>}
               {(more || less) && <>
                 {summary !== '' && <span className="atn-head__rule" aria-hidden="true" />}
                 {more && <button type="button" className="atn-head__link" title={`Show ${MORE_STEP} more`} onClick={() => setShown(shown + MORE_STEP)}>
-                  Show more<ChevronDown size={13} aria-hidden="true" />
+                  more<ChevronDown size={13} aria-hidden="true" />
                 </button>}
                 {more && less && <span className="atn-head__dot" aria-hidden="true">·</span>}
                 {less && <button type="button" className="atn-head__link" title={`Back to the first ${ATTENTION_CARD_LIMIT}`} onClick={() => setShown(ATTENTION_CARD_LIMIT)}>
-                  Show less<ChevronUp size={13} aria-hidden="true" />
+                  less<ChevronUp size={13} aria-hidden="true" />
                 </button>}
               </>}
             </div>

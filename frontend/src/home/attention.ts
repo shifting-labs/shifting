@@ -765,12 +765,12 @@ export function snoozeHint(id: SnoozeId, now: number): string {
     : date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 }
 
-/** "2 acknowledged · 1 snoozed", or an empty string when nothing was handled. */
+/** "2 ack · 1 snoozed", or an empty string when nothing was handled. */
 export function handledSummary(entries: HandledEntry[]): string {
   const acknowledged = entries.filter(entry => entry.kind === 'ack').length;
   const snoozed = entries.length - acknowledged;
   return [
-    acknowledged > 0 ? `${acknowledged} acknowledged` : null,
+    acknowledged > 0 ? `${acknowledged} ack` : null,
     snoozed > 0 ? `${snoozed} snoozed` : null,
   ].filter(Boolean).join(' · ');
 }

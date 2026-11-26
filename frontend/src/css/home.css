@@ -1105,7 +1105,14 @@
 /* Home's Needs attention as its design draws it: the head, then one list of rows on the card colour, each row an icon, the title with its
    key, state and Today, then who, where and what happened, and its age. Circles' and the workspace's lists keep the shared rows. */
 .atn-section.is-home { display: flex; flex-direction: column; gap: 8px; }
-.atn-section.is-home .atn-head { flex-wrap: wrap; }
+.atn-section.is-home .atn-head {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  /* Leave room for keyboard focus outlines inside the scroll area. */
+  padding: 4px;
+  margin: -4px;
+}
+.atn-section.is-home .atn-head__side { flex: none; flex-wrap: nowrap; }
 .atn-section.is-home .atn-filters { border-color: var(--border); }
 .atn-section.is-home .atn-filter.is-active { box-shadow: none; }
 .atn-section.is-home .atn-group { display: none; }
@@ -1146,7 +1153,7 @@
 :is(.atn-section.is-home, .atn-approved) .item-person > span { font-weight: 400; }
 :is(.atn-section.is-home, .atn-approved) .item-row > :is(.card-age, .card-actions) { padding-top: 2px; font-variant-numeric: tabular-nums; }
 
-/* Needs attention's head ends with what was handled this session and Show more; on a narrow Home they wrap to their own line, right-aligned. */
+/* The session summary and paging controls sit at the right of the header. */
 .atn-head__side {
   display: flex;
   min-width: 0;
