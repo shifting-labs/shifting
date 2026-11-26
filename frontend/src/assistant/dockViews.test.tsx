@@ -77,6 +77,18 @@ describe('Running in the dock', () => {
   const task: RunningTask = { id: 't41', workspaceId: 'w', title: 'Parallelize manifest reads', repository: 'owner/repo', kind: 'TASK', targetId: 't41', status: 'RUNNING',
     startedAt: new Date(Date.now() - 14 * 60_000).toISOString(), expiresAt: null, pullRequestNumber: 41, branch: 'bq/parallel-reads' };
 
+  it.each([
+    ['REVIEW', 'Review', 'eye'],
+    ['TASK', 'Development', 'code-xml'],
+    ['CHERRY_PICK', 'Development', 'code-xml'],
+    ['CI_FIX', 'Development', 'code-xml'],
+  ] as const)('shows the %s kind as %s on a task with a pull request', (kind, label, glyph) => {
+    const html = renderToStaticMarkup(<DockRunningCard task={{ ...task, kind }} onOpen={() => {}} />);
+    expect(html).toContain(`aria-label="${label} task"`);
+    expect(html).toContain(`lucide-${glyph}`);
+    expect(html).toContain('repo#41');
+  });
+
   it('draws a task in full: its state, repository and time, what it does, its pull request and branch, and a box to message its agent', () => {
     const html = renderToStaticMarkup(<DockRunningCard task={task} onOpen={() => {}} />);
     expect(html).toContain('data-card="t41"');

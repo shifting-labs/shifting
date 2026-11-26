@@ -24,7 +24,7 @@ import { latestStep, PendingApprovalCard, shellCommand, type ApprovalDecider, ty
 import { DECIDE_FOR_ME } from '../agents/contracts';
 import { useAssistantSuggestion } from '../agents/assistantSuggestion';
 import { approvalDecisions, approvalQuestions } from '../agents/model';
-import { RUNNING_TASK_TYPES, type RunningTask } from '../agents/runningTaskModel';
+import { workingTaskType, type RunningTask } from '../agents/runningTaskModel';
 import { TaskTypeIcon } from '../agents/TaskListCards';
 import { TASK_TYPES, type TaskType } from '../agents/taskList';
 import { currentPlan, formatDuration, projectTranscript, type PlanStep, type TranscriptTurn } from '../agents/transcript';
@@ -65,22 +65,27 @@ export const pullOf = (notice: Pick<AppNotice, 'pullRequest'>): { repo: string; 
 
 type Subject = Pick<AgendaTargetDto, 'kind' | 'workspaceId' | 'repo' | 'number' | 'accountId'>;
 
+export function TaskSubjectIcon({ type }: { type: TaskType }) {
+  const title = `${TASK_TYPES[type].label} task`;
+  return <span className="assistant-card__subject" role="img" aria-label={title} title={title}><TaskTypeIcon type={type} size={13} /></span>;
+}
+
 /**
  * What a card is about, drawn as GitHub draws it: a pull request or an open issue in its state's colour; else a Jira ticket, a work item,
  * or a task by its type. A pull request's state comes from its stored row, never from GitHub.
  */
-export function SubjectIcon({ subject, task }: { subject: Subject; task?: TaskType }) {
+export function SubjectIcon({ subject }: { subject: Subject }) {
   const { kind, repo, number } = subject;
   if (kind === 'PULL' && repo !== null && number !== null) {
     return <span className="assistant-card__subject">
       <StoredPullRequestIcon repo={repo} number={number} workspaceId={subject.workspaceId ?? undefined} accountId={subject.accountId ?? undefined} size={13} />
     </span>;
   }
-  const type = task ?? (kind === 'REVIEW' ? 'review' : 'dev');
-  const [title, icon] = kind === 'ISSUE' ? ['Open issue', <CircleDot size={13} aria-hidden="true" />]
+  const mark: [string, ReactNode] | null = kind === 'ISSUE' ? ['Open issue', <CircleDot size={13} aria-hidden="true" />]
     : kind === 'JIRA' ? ['Jira ticket', <SourceIcon source="jira" size={13} />]
-      : kind === 'WORK' ? ['Work item', <ListTodo size={13} aria-hidden="true" />]
-        : [`${TASK_TYPES[type].label} task`, <TaskTypeIcon type={type} size={13} />];
+      : kind === 'WORK' ? ['Work item', <ListTodo size={13} aria-hidden="true" />] : null;
+  if (mark === null) return <TaskSubjectIcon type={kind === 'REVIEW' ? 'review' : 'dev'} />;
+  const [title, icon] = mark;
   return <span className={`assistant-card__subject${kind === 'ISSUE' ? ' is-open' : ''}`} role="img" aria-label={title} title={title}>{icon}</span>;
 }
 
@@ -965,8 +970,7 @@ export function RunningCard({ task, onOpen }: { task: RunningTask; onOpen: () =>
   return (
     <CardRow state={<StatePill text="Running" tone="accent" spinning />} verdict={task.title}
       source={[task.repository, task.pullRequestNumber === null ? null : `#${task.pullRequestNumber}`].filter(Boolean).join(' · ')}
-      subject={<SubjectIcon subject={{ kind: task.pullRequestNumber === null ? 'TASK' : 'PULL', workspaceId: task.workspaceId, repo: task.repository, number: task.pullRequestNumber }}
-        task={RUNNING_TASK_TYPES[task.kind]} />}
+      subject={<TaskSubjectIcon type={workingTaskType(task.kind)} />}
       side={<Age at={task.startedAt} />}
       evidence={<Chip icon={<Activity size={12} aria-hidden="true" />} title={step === null ? 'Working' : step.text}>
         {step === null ? 'Working' : took !== null && took >= 1000 ? `${step.text} · ${formatDuration(took)}` : step.text}

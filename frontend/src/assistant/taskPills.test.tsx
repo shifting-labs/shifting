@@ -26,7 +26,18 @@ describe('A task pill under the composer', () => {
     expect(clockLength(-5)).toBe('0:00');
   });
 
-  it('spins, names the task and its step, keeps a clock and a moving line, and says what a click does', () => {
+  it.each([
+    ['REVIEW', 'Review', 'eye'],
+    ['TASK', 'Development', 'code-xml'],
+    ['CHERRY_PICK', 'Development', 'code-xml'],
+    ['CI_FIX', 'Development', 'code-xml'],
+  ] as const)('shows the %s kind as %s', (kind, label, glyph) => {
+    const html = renderToStaticMarkup(<TaskPill task={{ ...task, kind }} fresh={false} />);
+    expect(html).toContain(`class="task-pill__type" role="img" aria-label="${label}"`);
+    expect(html).toContain(`lucide-${glyph}`);
+  });
+
+  it('names the task and its step, keeps a clock and a moving line, and says what a click does', () => {
     const html = renderToStaticMarkup(<TaskPill task={task} fresh={false} />);
     expect(html).toContain('role="listitem"');
     expect(html).toContain('class="task-pill__title">Parallelize manifest reads<');

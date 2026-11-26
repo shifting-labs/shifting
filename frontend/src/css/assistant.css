@@ -2249,7 +2249,7 @@
 
 .task-pill:hover { border-color: var(--fg-dim); }
 .task-pill.is-new { border-color: color-mix(in oklab, var(--fg-link) 60%, var(--assistant-line)); }
-.task-pill__spin { flex: none; color: var(--fg-link); animation: bq-spin 1.6s linear infinite; }
+.task-pill__type { display: flex; flex: none; color: var(--fg-link); }
 .task-pill__title { min-width: 0; flex: 0 1 auto; overflow: hidden; font-size: 13.5px; text-overflow: ellipsis; white-space: nowrap; }
 .task-pill__now { min-width: 0; flex: 1 1 0; overflow: hidden; color: var(--fg-muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .task-pill__clock { flex: none; color: var(--fg-dim); font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -2257,9 +2257,7 @@
 .task-pill__bar > span { display: block; width: 30%; height: 2px; border-radius: 1px; background: var(--fg-link); animation: task-pill-slide 1.8s ease-in-out infinite; }
 @keyframes task-pill-slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
 
-/* Without motion the spinner stands still, and the line goes: there is no step count it could fill to. */
 @media (prefers-reduced-motion: reduce) {
-  .task-pill__spin { animation: none; }
   .task-pill__bar { display: none; }
 }
 
@@ -2593,7 +2591,7 @@
 .dock-run:focus-visible { outline: none; }
 .dock-run__main { display: flex; min-width: 0; flex-direction: column; gap: 10px; padding: 12px 14px 14px; }
 .dock-run__top { display: flex; min-width: 0; align-items: center; gap: 8px; font-size: 12.5px; line-height: 18px; }
-.dock-run__bot { flex: none; color: var(--fg-muted); }
+.dock-run__top .assistant-card__subject { margin-right: 0; }
 .dock-run__key { min-width: 0; overflow: hidden; color: var(--fg-muted); text-overflow: ellipsis; white-space: nowrap; }
 .dock-run__spacer { flex: 1; }
 .dock-run__elapsed { flex: none; color: var(--fg-dim); font-size: 12px; font-variant-numeric: tabular-nums; }

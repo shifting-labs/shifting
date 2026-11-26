@@ -652,8 +652,7 @@ async function picksStoredItems(): Promise<void> {
 async function showsRunningTasksAndAll(): Promise<void> {
   const rows = Array.from({ length: 3 }, (_, index) => ({ ...notice(`finished:turn-${index + 3}`, 'TURN_FINISHED', `task-${index + 3}`, `Results task ${index + 3}`),
     occurredAt: `2026-10-16T07:0${index}:00Z` }));
-  const view = mount(VIEW, 0, [...NOTICES, ...rows], [RUNNING], undefined, undefined,
-    { findStoredPullRequest: async (repo: string, number: number) => pr({ id: number, repo, number, draft: true }) });
+  const view = mount(VIEW, 0, [...NOTICES, ...rows], [RUNNING]);
   try {
     await settle();
     // What is one click from done waits in Decision; the three with nothing to do yet wait quietly in Results, which has no count.
@@ -690,8 +689,8 @@ async function showsRunningTasksAndAll(): Promise<void> {
     const card = top(view.host);
     assert(card?.querySelector('.assistant-card__verdict')?.textContent === 'Expose snapshot id in metadata'
       && card.querySelector('.assistant-card__source')?.textContent === 'owner/repository · #31377', `A running task names where it runs: ${card?.textContent}`);
-    assert(card?.querySelector('.assistant-card__line .agt-pr-icon.is-draft')?.getAttribute('aria-label') === 'Draft pull request',
-      'Its line opens with its pull request in that pull request\'s state');
+    assert(card?.querySelector('.assistant-card__line [aria-label="Review task"] .lucide-eye') instanceof SVGElement,
+      'The review shows the eye icon alongside the pull request number');
     assert(/^IcebergMetadata\.java · 1\ds$/.test(card?.querySelector('.assistant-chip-e')?.textContent ?? ''),
       `It shows its current step and how long it has run: ${card?.querySelector('.assistant-chip-e')?.textContent}`);
     history = [...history, step(2, '/bin/zsh -lc "./mvnw -pl :catalog test"', 'OTHER', null)];
@@ -2631,8 +2630,8 @@ async function sendsAsyncFromHome(): Promise<void> {
     const pill = pills[0];
     assert(pills.length === 1 && pill.querySelector('.task-pill__title')?.textContent === 'Parallelize manifest reads'
       && pill.querySelector('.task-pill__now')?.textContent === 'Working' && /^\d+:\d\d$/.test(pill.querySelector('[role="timer"]')?.textContent ?? '')
-      && pill.querySelector('.task-pill__spin') !== null && pill.querySelector('.task-pill__bar') !== null && !pill.classList.contains('is-new'),
-      `The running task is a pill: its title, its step, its clock, a spinner and a moving line; already running, it is not marked new: ${pill?.outerHTML}`);
+      && pill.querySelector('.task-pill__type .lucide-code-xml') !== null && pill.querySelector('.task-pill__bar') !== null && !pill.classList.contains('is-new'),
+      `The running task's pill shows its development icon, title, step, clock and moving line without a new-task border: ${pill?.outerHTML}`);
     const pillBox = pill.getBoundingClientRect();
     assert(Math.round(pillBox.height) === 36 && pill.scrollWidth <= pill.clientWidth, `A pill is one 36px line that fits its column: ${pillBox.height} ${pill.scrollWidth}/${pill.clientWidth}`);
     pill.click();

@@ -15,7 +15,7 @@ import { useState } from 'react';
 import { ArrowUp, Bot, Check, Circle, CircleCheck, CircleDot, GitBranch, GitPullRequest, GitPullRequestDraft, LoaderCircle, MessageCircleQuestion, MessageSquare,
   NotebookPen, type LucideIcon } from 'lucide-react';
 import { relativeTime } from '@bytequay/ui/relativeTime';
-import type { RunningTask } from '../agents/runningTaskModel';
+import { workingTaskType, type RunningTask } from '../agents/runningTaskModel';
 import type { PlanStep } from '../agents/transcript';
 import { SourceIcon } from '../cards/Card';
 import { RefChips, openRef, repoKey, type RefItem } from '../home/RefChips';
@@ -23,7 +23,7 @@ import { WORK_LANES, WORK_SOURCES, workPrStatus, type WorkItem, type WorkLane } 
 import type { AgendaTargetDto } from '../types';
 import { useAsyncAction } from '../useAsyncAction';
 import { useNow } from '../useNow';
-import { sendToTask, StatePill, StopButton, useLive } from './Cards';
+import { sendToTask, StatePill, StopButton, TaskSubjectIcon, useLive } from './Cards';
 import { PANEL_TABS, pickPanelTab, usePanelTabs, type PanelTab } from './panelTabs';
 import '../css/upfront.css';
 
@@ -222,7 +222,7 @@ export function DockRunningCard({ task, onOpen }: { task: RunningTask; onOpen: (
       <div className="dock-run__main">
         <div className="dock-run__top">
           <StatePill text="Running" tone="accent" />
-          <Bot size={14} className="dock-run__bot" aria-hidden="true" />
+          <TaskSubjectIcon type={workingTaskType(task.kind)} />
           <span className="dock-run__key" title={task.repository}>{task.repository}</span>
           <span className="dock-run__spacer" />
           <span className="dock-run__elapsed" title={`Running for ${elapsed}`}>{elapsed}</span>

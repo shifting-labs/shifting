@@ -35,7 +35,7 @@ describe('Working sidebar', () => {
     expect(html).toContain('>Working</span>');
     expect(html).toContain('is-completed');
     expect(html).toContain('Finished');
-    expect(html).toContain('Fix the connector, Running, owner/repo');
+    expect(html).toContain('Fix the connector, Development, Running, owner/repo');
     expect(html).toContain('<span class="app-sidebar__label is-working">Fix the connector<span class="app-sidebar__shimmer" aria-hidden="true"><span>Fix the connector</span></span></span></button>');
     expect(html).not.toContain('aria-label="Running"');
     expect(visibleRunningTasks([done], now + eightHours - 1)).toHaveLength(1);
@@ -54,6 +54,12 @@ describe('Working sidebar', () => {
     const html = renderToStaticMarkup(<RunningTaskList tasks={[{ ...task, kind: 'REVIEW', title: 'Review owner/repository#31710' }]} />);
     expect(html).toContain('lucide-eye');
     expect(html).toContain('>owner/repository#31710</span>');
+    expect(html).toContain('aria-label="owner/repository#31710, Review, Running, owner/repo"');
+  });
+
+  it.each(['TASK', 'CHERRY_PICK', 'CI_FIX'] as const)('shows the Development icon for %s', kind => {
+    const html = renderToStaticMarkup(<RunningTaskList tasks={[{ ...task, kind }]} />);
+    expect(html).toContain('lucide-code-xml');
   });
 
   it('lights a pinned task, review or pull request only while its work runs', () => {

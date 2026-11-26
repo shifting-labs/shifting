@@ -12,9 +12,10 @@
  * limitations under the License.
  */
 import { useEffect, useRef, useState } from 'react';
-import { LoaderCircle } from 'lucide-react';
 import { subscribeRunningTasks } from '../agents/RunningTasks';
-import { visibleRunningTasks, type RunningTask } from '../agents/runningTaskModel';
+import { visibleRunningTasks, workingTaskType, type RunningTask } from '../agents/runningTaskModel';
+import { TaskTypeIcon } from '../agents/TaskListCards';
+import { TASK_TYPES } from '../agents/taskList';
 import { useNow } from '../useNow';
 import { useLive } from './Cards';
 import { openAssistant } from './model';
@@ -59,8 +60,8 @@ function useFresh(tasks: RunningTask[] | null): ReadonlySet<string> {
 }
 
 /**
- * The tasks at work under Home's composer, two to a row: each spins, says what it is and the step it is on, how long it has run, and
- * draws a line moving under it. A click opens it in the Assistant's Running.
+ * The tasks at work under Home's composer, two to a row, with their type, current step, elapsed time, and a moving line.
+ * A click opens the task in the Assistant's Running.
  */
 export default function TaskPills() {
   const tasks = useRunning();
@@ -80,10 +81,11 @@ export function TaskPill({ task, fresh }: { task: RunningTask; fresh: boolean })
   const { step } = useLive(task.id);
   const now = useNow(true);
   const doing = step?.text ?? 'Working';
+  const type = workingTaskType(task.kind);
   return (
     <button type="button" role="listitem" className={`task-pill${fresh ? ' is-new' : ''}`} title={`${task.title} · ${task.repository} · ${doing}. Click for details.`}
       onClick={() => openAssistant({ view: 'running', card: task.id })}>
-      <LoaderCircle size={15} className="task-pill__spin" aria-hidden="true" />
+      <span className="task-pill__type" role="img" aria-label={TASK_TYPES[type].label}><TaskTypeIcon type={type} size={15} /></span>
       <span className="task-pill__title">{task.title}</span>
       <span className="task-pill__now">{doing}</span>
       <span role="timer" className="task-pill__clock">{clockLength(now - Date.parse(task.startedAt))}</span>

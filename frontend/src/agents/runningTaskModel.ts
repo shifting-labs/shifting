@@ -25,8 +25,10 @@ export type RunningTask = {
   branch: string | null;
 };
 
-/** The task-type icon each kind shows, as the task lists draw it. */
-export const RUNNING_TASK_TYPES = { TASK: 'dev', REVIEW: 'review', CHERRY_PICK: 'cherry', CI_FIX: 'ci' } as const;
+/** Home task pills, the Working sidebar and the Assistant show work as Review or Development. */
+export function workingTaskType(kind: RunningTask['kind']): 'review' | 'dev' {
+  return kind === 'REVIEW' ? 'review' : 'dev';
+}
 
 export const RUNNING_TASK_LABELS: Record<RunningTask['status'], string> = {
   RUNNING: 'Running', WAITING: 'Needs you', COMPLETED: 'Finished', FAILED: 'Failed', STOPPED: 'Stopped', BLOCKED: 'Needs recovery',
