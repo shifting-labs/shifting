@@ -1255,7 +1255,10 @@ passive, announce or interrupt delivery and its reason. A turn whose publication
 review's verdict, announces itself once without counting as waiting on the user. A development turn that finished in
 the last hour in a task no chat follows gets the same read, checked only after a turn or task changed. Directly
 requested completion is passive by default; real blockers and serious risks interrupt, and a development turn's then
-becomes the user's question, whose answers are the read's suggested messages, recommendation first. A step the result
+becomes the user's question, whose answers are the read's suggested messages, recommendation first. A development
+turn's read also gets its pull request as last synced: open or not, conflicts, checks, and whose review it waits on. It
+suggests no step that only checks that state, and a rebase or other update that adds no change and did not publish,
+while the pull request merges cleanly and waits on other people's reviews, leaves nothing to the user. A step the result
 leaves to the user by hand is a blocker the app enforces whatever the attention
 level, and it never continues automatically. When that step is pushing the task
 branch or closing its pull request and the task has those tools, the card offers

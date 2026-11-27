@@ -37,12 +37,14 @@ import com.bytequay.app.notices.AppNotice;
 import com.bytequay.app.notices.AppNoticeService;
 import com.bytequay.app.service.ai.TextOnlyHelper;
 import com.bytequay.app.service.settings.SetupSettingsService;
+import com.bytequay.app.workspace.TaskPullRequestOwnership;
 import com.bytequay.core.domain.AgendaTarget;
 import com.bytequay.core.domain.AssistantAssessment;
 import com.bytequay.core.domain.AssistantFollow;
 import com.bytequay.core.domain.AssistantItem;
 import com.bytequay.core.domain.AssistantReport;
 import com.bytequay.core.domain.AssistantRuleAction;
+import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.RuleRun;
 import com.bytequay.core.domain.UserWords;
 import com.bytequay.core.domain.WorkItem;
@@ -109,12 +111,16 @@ class AssistantFollowing
             "nextStep":"NONE","handBack":"NONE"}.
             options holds up to three messages the user could send the task next, each written as the user would type it in at most 120
             characters, your recommendation first; leave it empty when nothing is left for the user. Never suggest adding an AI
-            disclosure or a Generated-by token, even when the repository asks for one.
+            disclosure or a Generated-by token, even when the repository asks for one. Never offer a step that only checks or compares
+            state, such as a pull request's heads, checks or reviews: the app reads that state, and Pull request facts give it.
             attention is NONE, DECISION, RISK, or REQUESTED_NOTIFICATION. Every summary remains available even when attention is NONE.
             Use NONE when nothing is left for the user: ordinary completion, a check with nothing to deliver, progress, waiting, routine
-            approvals already handled, and a review with no useful new findings.
+            approvals already handled, and a review with no useful new findings. When the task's own pull request is open, merges cleanly
+            and waits only on other people's reviews or on running checks, a rebase or another update that adds no change of its own and
+            did not publish leaves nothing to the user either: use NONE with no handBack.
             Use DECISION when the user should see this now: the turn stopped for their choice or go-ahead, is blocked on something only
-            they can do, or answers a question they asked. Use RISK only for a serious unresolved problem or uncertain external outcome.
+            they can do, or answers a question they asked. Use RISK only for a serious unresolved problem or an uncertain external
+            outcome that the Pull request facts do not settle.
             Use REQUESTED_NOTIFICATION only when an activated rule explicitly asks for notification and this result meets that request.
             handBack names a step the result leaves for the user to do by hand, such as running a command: PUSH when it is pushing the task's
             branch, CLOSE when it is closing the task's pull request, OTHER for any other such step, else NONE. Any handBack is a blocker: use DECISION.
@@ -155,6 +161,7 @@ class AssistantFollowing
     private final Clock clock;
     private final WriteVersion writes;
     private final ExecutorService executor;
+    private final TaskPullRequestOwnership ownership;
     private final Semaphore capacity = new Semaphore(2);
     private final Set<String> assessing = ConcurrentHashMap.newKeySet();
     private final Set<String> completing = ConcurrentHashMap.newKeySet();
@@ -163,7 +170,8 @@ class AssistantFollowing
     AssistantFollowing(AssistantFollowStore follows, AssistantStore conversations, AgentTaskStore tasks, AgentTurnStore turns, TaskLogStore logs,
             WorkItemStore workItems, AgentApprovalStore approvals, AgentReviewStore reviews, AssistantContinuation continuation, ObjectMapper mapper,
             AppNoticeService notices, SetupSettingsService setup, LaneAgents lanes, TextOnlyHelper textOnly,
-            ObjectProvider<TaskPublicationService> publications, Clock clock, WriteVersion writes, @Qualifier(IO_EXECUTOR) ExecutorService executor)
+            ObjectProvider<TaskPublicationService> publications, Clock clock, WriteVersion writes, @Qualifier(IO_EXECUTOR) ExecutorService executor,
+            TaskPullRequestOwnership ownership)
     {
         this.follows = requireNonNull(follows, "follows is null");
         this.conversations = requireNonNull(conversations, "conversations is null");
@@ -183,6 +191,7 @@ class AssistantFollowing
         this.clock = requireNonNull(clock, "clock is null");
         this.writes = requireNonNull(writes, "writes is null");
         this.executor = requireNonNull(executor, "executor is null");
+        this.ownership = requireNonNull(ownership, "ownership is null");
     }
 
     int assessing(String conversationId)
@@ -477,8 +486,12 @@ class AssistantFollowing
         // Private evidence stays with its originating account, including after repository defaults change.
         lanes.checkWorkspaceAccess(lane, task.workspaceId());
         String evidence = review.map(this::reviewEvidence).orElseGet(() -> evidence(TaskId.valueOf(job.taskId())));
+        // A review's pull request waits on the user's own review, so only a development task's pull request settles what its turn left.
+        String pullRequest = review.isPresent() ? "" : ownership.linkedPullRequest(task).map(pr -> "\nPull request facts (as last synced): " + pullRequestFacts(pr))
+                .orElse("");
         String answered = textOnly.answer(lane, model, effort,
                 "User request or activated rule: " + clip(job.context(), 4000) + "\nApp facts: " + job.sourceLine() + "\nCard state: " + job.report().state()
+                        + pullRequest
                         + "\nRule actions already recorded (bounded): " + clip(resultReport(job).ruleActions().toString(), 8000)
                         + "\nRetained evidence (bounded, not a complete transcript):\n" + evidence,
                 INSTRUCTIONS, "The Assistant could not read the result", Duration.ofMinutes(2));
@@ -490,6 +503,27 @@ class AssistantFollowing
             log.warn("Could not read the Assistant's assessment of task {}: {}", job.taskId(), invalid.getOriginalMessage());
             return Optional.empty();
         }
+    }
+
+    /**
+     * The task's pull request in plain words, as ByteQuay last synced it: whether it is open, merges cleanly, passes its checks, and whose
+     * review it waits on. These settle what a turn left open, such as an update that did not publish, without asking anyone to look.
+     */
+    static String pullRequestFacts(PullRequest pr)
+    {
+        String state = pr.mergedAt() != null ? "merged" : pr.closedAt() != null || "closed".equalsIgnoreCase(pr.state()) ? "closed" : pr.draft() ? "open as a draft" : "open";
+        String merges = pr.mergeable() == null ? "mergeability unknown" : pr.mergeable() ? "merges cleanly" : "conflicts with its base";
+        String checks = pr.ciStatus() == null ? "checks unknown" : switch (pr.ciStatus()) {
+            case PASSING -> "checks pass";
+            case FAILING -> "checks fail";
+            case PENDING -> "checks running";
+            case NONE -> "no checks";
+        };
+        String review = "changes_requested".equalsIgnoreCase(pr.reviewDecision()) ? "changes requested"
+                : "approved".equalsIgnoreCase(pr.reviewDecision()) ? "approved"
+                : pr.requestedReviewers().isEmpty() ? "no review requested"
+                : "waiting on " + pr.requestedReviewers().size() + (pr.requestedReviewers().size() == 1 ? " requested reviewer" : " requested reviewers");
+        return pr.repo() + "#" + pr.number() + ": " + String.join(", ", state, merges, checks, review);
     }
 
     private Optional<ReviewRun> latestReview(String reviewId)

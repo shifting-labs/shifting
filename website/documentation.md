@@ -379,7 +379,9 @@ A finished task reaches you only when it matters:
   its verdict. You get one alert; the card leads with what was delivered.
 - **Answer needed** — it asked you something, or the Assistant read the finish
   and found something only you can do, such as a choice or a go-ahead. The card
-  says why it stopped.
+  says why it stopped. The Assistant reads the pull request's state itself, so
+  a finish that only leaves a check, or an update that didn't publish while the
+  pull request waits on reviewers, stays quiet.
 - Anything else stays quiet and moves to **Done today**.
 
 Each card that reaches you suggests up to three messages to send the task next,

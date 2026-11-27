@@ -41,10 +41,13 @@ import com.bytequay.app.notices.AppNoticeService;
 import com.bytequay.app.service.ai.TextOnlyHelper;
 import com.bytequay.app.service.settings.SetupPreferences;
 import com.bytequay.app.service.settings.SetupSettingsService;
+import com.bytequay.app.workspace.TaskPullRequestOwnership;
 import com.bytequay.core.domain.AssistantAssessment;
 import com.bytequay.core.domain.AssistantConversation;
 import com.bytequay.core.domain.AssistantFollow;
 import com.bytequay.core.domain.AssistantReport;
+import com.bytequay.core.domain.PullRequest;
+import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.domain.RuleAuthorization;
 import com.bytequay.core.domain.RuleRun;
 import com.bytequay.core.domain.WorkItem;
@@ -116,6 +119,7 @@ class TestAssistantFollowing
     private final SetupSettingsService setup = mock(SetupSettingsService.class);
     private final LaneAgents lanes = mock(LaneAgents.class);
     private final TextOnlyHelper textOnly = mock(TextOnlyHelper.class);
+    private final TaskPullRequestOwnership ownership = mock(TaskPullRequestOwnership.class);
     private final ObjectProvider<TaskPublicationService> publications = mock();
     private final TaskPublicationService publication = mock(TaskPublicationService.class);
     private final ExecutorService executor = mock(ExecutorService.class);
@@ -160,7 +164,7 @@ class TestAssistantFollowing
     private AssistantFollowing create()
     {
         return new AssistantFollowing(follows, conversations, tasks, turns, logs, workItems, approvals, reviews, continuation, new ObjectMapper(), notices, setup,
-                lanes, textOnly, publications, Clock.fixed(NOW, ZoneOffset.UTC), writes, executor);
+                lanes, textOnly, publications, Clock.fixed(NOW, ZoneOffset.UTC), writes, executor, ownership);
     }
 
     @Test
@@ -217,6 +221,31 @@ class TestAssistantFollowing
         queued.removeFirst().run();
         following.poll(conversations::add);
         assertThat(queued).hasSize(2);
+    }
+
+    @Test
+    void readsTheTasksPullRequestAsLastSyncedRatherThanOfferingToCheckIt()
+    {
+        when(ownership.linkedPullRequest(task)).thenReturn(Optional.of(pullRequest(true, PullRequestDetail.CiStatus.PASSING, null, ImmutableList.of("riley", "sam"))));
+        following.poll(conversations::add);
+        queued.removeFirst().run();
+
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> instructions = ArgumentCaptor.forClass(String.class);
+        verify(textOnly).answer(any(), any(), any(), prompt.capture(), instructions.capture(), any(), any());
+        assertThat(prompt.getValue()).contains("Pull request facts (as last synced): owner/repo#4021: open, merges cleanly, checks pass, waiting on 2 requested reviewers");
+        assertThat(instructions.getValue()).contains("Never offer a step that only checks or compares", "did not publish leaves nothing to the user");
+    }
+
+    @Test
+    void saysThePullRequestsStateInPlainWords()
+    {
+        assertThat(AssistantFollowing.pullRequestFacts(pullRequest(false, PullRequestDetail.CiStatus.FAILING, "CHANGES_REQUESTED", ImmutableList.of())))
+                .isEqualTo("owner/repo#4021: open, conflicts with its base, checks fail, changes requested");
+        assertThat(AssistantFollowing.pullRequestFacts(pullRequest(null, null, "APPROVED", ImmutableList.of("riley"))))
+                .isEqualTo("owner/repo#4021: open, mergeability unknown, checks unknown, approved");
+        assertThat(AssistantFollowing.pullRequestFacts(pullRequest(true, PullRequestDetail.CiStatus.PENDING, null, ImmutableList.of("riley"))))
+                .isEqualTo("owner/repo#4021: open, merges cleanly, checks running, waiting on 1 requested reviewer");
     }
 
     @Test
@@ -855,6 +884,14 @@ class TestAssistantFollowing
         queued.removeFirst().run();
         create().poll(conversations::add);
         assertThat(conversations.items(CONVERSATION)).hasSize(1);
+    }
+
+    /** The task's own open pull request #4021, as synced. */
+    private static PullRequest pullRequest(Boolean mergeable, PullRequestDetail.CiStatus ci, String decision, List<String> reviewers)
+    {
+        return new PullRequest(4021, "owner/repo", 4021, "Fix the test", "viewer", "https://github.com/owner/repo/pull/4021", NOW, NOW, PullRequest.Origin.AUTHORED,
+                ImmutableList.of(), ImmutableMap.of(), false, null, null, null, reviewers, ci, 1, 0, 0, "open", null, null, mergeable, null, NOW, "feature", null, null,
+                null, decision);
     }
 
     private void answering(String text)

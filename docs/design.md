@@ -206,7 +206,8 @@ progress, and rule approvals stay quiet. An unresolved decision, serious risk, o
 notification explicitly requested by a rule can interrupt the user. A finished turn
 reaches the user only when it delivered work, which it announces once, or asks
 something; the Assistant reads any other finish and asks only when the user must
-act, saying why it stopped. Every finish that reaches the user suggests what to send
+act, saying why it stopped. It reads the pull request's own state rather than asking
+anyone to check it, so a finish that leaves only a check stays quiet. Every finish that reaches the user suggests what to send
 next, recommendation first, so the user never rebuilds the context to decide. Card state and
 notification delivery are separate: a result can be ready without requiring action.
 One work card shows the latest result; Activity preserves earlier reports, evidence,
