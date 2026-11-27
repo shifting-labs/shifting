@@ -24,7 +24,8 @@ it('floats the Assistant over the page, opens one view per pill, answers decisio
     styles: true,
     width: 1000,
     height: 800,
-    timeoutMs: SCREENSHOTS ? 90_000 : undefined,
+    // The 52 scenarios take about 21 s on a developer Mac, past the fixture's 20 s default.
+    timeoutMs: SCREENSHOTS ? 90_000 : 40_000,
     body: `
       const results = await window.webContents.executeJavaScript('AssistantTests.run()');
       const screenshots = process.env.SHIFTING_ASSISTANT_SCREENSHOTS;
@@ -54,4 +55,4 @@ it('floats the Assistant over the page, opens one view per pill, answers decisio
   });
   expect(results.filter(result => result.error !== undefined)).toEqual([]);
   expect(results).toHaveLength(52);
-}, deadline(SCREENSHOTS ? 120_000 : 30_000));
+}, deadline(SCREENSHOTS ? 120_000 : 60_000));
