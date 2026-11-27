@@ -20,10 +20,14 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# One image and Xcode for every Apple job, so a runner update can't change the toolchain under them.
+env:
+  DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+
 jobs:
   shared:
     name: Shared Swift contracts
-    runs-on: macos-latest
+    runs-on: macos-26
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
@@ -42,7 +46,7 @@ jobs:
         run: swift test --package-path apple/Packages/ByteQuaySync
   iphone:
     name: iPhone app
-    runs-on: macos-latest
+    runs-on: macos-26
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
@@ -85,7 +89,7 @@ jobs:
           retention-days: 7
   mac-helper:
     name: Mac connection helper
-    runs-on: macos-latest
+    runs-on: macos-26
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6

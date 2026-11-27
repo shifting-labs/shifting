@@ -18,9 +18,11 @@ concurrency:
 jobs:
   upload:
     name: Upload to App Store Connect
-    runs-on: macos-latest
+    runs-on: macos-26
     timeout-minutes: 45
     env:
+      # App Store Connect takes builds from Xcode 26 or later; pin one so a runner update can't change it.
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       VERSION: ${{ inputs.version }}
       APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
       APPLE_API_KEY_ID: ${{ vars.APPLE_API_KEY_ID }}
