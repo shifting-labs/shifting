@@ -18,6 +18,7 @@ import UIKit
 
 @MainActor private enum Layouts {
   static var card = 0
+  static var placed = 0
 }
 
 /// Around a card, counting how often SwiftUI lays the card out.
@@ -28,6 +29,7 @@ private struct Around: Layout {
   }
 
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+    MainActor.assumeIsolated { Layouts.placed += 1 }
     subviews[0].place(at: bounds.origin, proposal: proposal)
   }
 }
@@ -62,5 +64,31 @@ struct SwipeMotionTests {
       try await Task.sleep(for: .milliseconds(30))
     }
     #expect(Layouts.card == 0, "\(Layouts.card) layouts of the card in 11 frames of a swipe")
+  }
+
+  /// The first frame of a swipe only moves the card, as every later frame does. Bringing in the action's tiles behind it placed the
+  /// card's parts again, a dropped frame as the swipe began on the phone.
+  @Test func theFirstFrameOfASwipeOnlyMovesTheCard() async throws {
+    let drag = SwipeDrag(x: 0)
+    await OnScreen.take()
+    defer { OnScreen.free() }
+    let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    window.rootViewController = UIHostingController(rootView: Around { Text(verbatim: "A card").frame(maxWidth: .infinity, minHeight: 200) }
+      .modifier(SwipeMotion(drag: drag, tiles: (label: "Dismiss", icon: "x"), past: false, leaving: false, reduceMotion: false)))
+    window.isHidden = false
+    defer {
+      window.isHidden = true
+      window.rootViewController = nil
+    }
+    try await Task.sleep(for: .milliseconds(300))
+    Layouts.placed = 0
+    drag.x = -10
+    try await Task.sleep(for: .milliseconds(100))
+    let first = Layouts.placed
+    drag.x = -20
+    try await Task.sleep(for: .milliseconds(100))
+    let next = Layouts.placed - first
+    #expect(first <= next, "the card placed \(first) times on the swipe's first frame, \(next) on the next")
   }
 }

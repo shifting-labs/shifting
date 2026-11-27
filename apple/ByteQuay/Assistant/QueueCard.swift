@@ -867,14 +867,15 @@ struct SwipeMotion: ViewModifier {
   let reduceMotion: Bool
 
   func body(content: Content) -> some View {
-    ZStack {
-      if drag.x != 0, let tiles {
-        SwipeTiles(label: tiles.label, icon: tiles.icon, past: past)
+    content
+      .offset(x: drag.x)
+      .rotationEffect(.degrees(reduceMotion ? 0 : leaving ? (drag.x < 0 ? -6 : 6) : drag.x * 0.02))
+      .opacity(leaving && reduceMotion ? 0 : 1)
+      .background {
+        // Always there, shown once the card moves: bringing them in on the first frame placed all of the card's parts again.
+        if let tiles {
+          SwipeTiles(label: tiles.label, icon: tiles.icon, past: past).opacity(drag.x != 0 ? 1 : 0)
+        }
       }
-      content
-        .offset(x: drag.x)
-        .rotationEffect(.degrees(reduceMotion ? 0 : leaving ? (drag.x < 0 ? -6 : 6) : drag.x * 0.02))
-        .opacity(leaving && reduceMotion ? 0 : 1)
-    }
   }
 }
