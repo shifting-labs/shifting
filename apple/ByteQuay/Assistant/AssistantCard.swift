@@ -262,32 +262,42 @@ struct PressedFade: ButtonStyle {
 
 /// The first line, laid out as the design's wrapping flex row: the subject starts at `subjectBasis` points, the badge, Mac and
 /// timer at their own width; whatever doesn't fit on a line moves to the next, then the subject grows to fill its line and ends in
-/// an ellipsis. The badge and timer never shrink.
+/// an ellipsis. The badge and timer never shrink. Every piece is one line high whatever its width.
 struct LineOne: Layout {
   var spacing: CGFloat
   var lineSpacing: CGFloat
   var subjectBasis: CGFloat = 80
 
-  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
-    let width = proposal.width ?? 10000
-    let frames = arrange(width: width, subviews: subviews)
-    return CGSize(width: width, height: frames.map(\.maxY).max() ?? 0)
+  /// Each piece's own size, measured once per change. SwiftUI asks the line's size at several widths in each pass, narrow ones
+  /// too, and measuring the pieces at each width made the subject try every shorter form of its ref each time: most of a Home
+  /// update's work on the phone.
+  func makeCache(subviews: Subviews) -> [CGSize] {
+    subviews.map { $0.sizeThatFits(.unspecified) }
   }
 
-  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
-    for (index, frame) in arrange(width: proposal.width ?? bounds.width, subviews: subviews).enumerated() {
+  func updateCache(_ cache: inout [CGSize], subviews: Subviews) {
+    cache = makeCache(subviews: subviews)
+  }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews _: Subviews, cache: inout [CGSize]) -> CGSize {
+    let width = proposal.width ?? 10000
+    return CGSize(width: width, height: arrange(width: width, natural: cache).map(\.maxY).max() ?? 0)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout [CGSize]) {
+    for (index, frame) in arrange(width: proposal.width ?? bounds.width, natural: cache).enumerated() {
       subviews[index].place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(frame.size))
     }
   }
 
   /// The second subview is the subject.
-  private func arrange(width: CGFloat, subviews: Subviews) -> [CGRect] {
-    let basis = subviews.indices.map { index in
-      index == 1 ? subjectBasis : min(subviews[index].sizeThatFits(.unspecified).width, width)
+  private func arrange(width: CGFloat, natural: [CGSize]) -> [CGRect] {
+    let basis = natural.indices.map { index in
+      index == 1 ? subjectBasis : min(natural[index].width, width)
     }
     var lines: [[Int]] = []
     var used: CGFloat = 0
-    for index in subviews.indices {
+    for index in natural.indices {
       if let last = lines.last, !last.isEmpty, used + spacing + basis[index] <= width {
         lines[lines.count - 1].append(index)
         used += spacing + basis[index]
@@ -296,16 +306,15 @@ struct LineOne: Layout {
         used = basis[index]
       }
     }
-    var frames = Array(repeating: CGRect.zero, count: subviews.count)
+    var frames = Array(repeating: CGRect.zero, count: natural.count)
     var y: CGFloat = 0
     for line in lines {
       let taken = line.reduce(0) { $0 + basis[$1] } + spacing * CGFloat(line.count - 1)
       let widths = line.map { $0 == 1 ? basis[$0] + max(0, width - taken) : basis[$0] }
-      let heights = zip(line, widths).map { subviews[$0].sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }
-      let height = heights.max() ?? 0
+      let height = line.map { natural[$0].height }.max() ?? 0
       var x: CGFloat = 0
       for (position, index) in line.enumerated() {
-        frames[index] = CGRect(x: x, y: y + (height - heights[position]) / 2, width: widths[position], height: heights[position])
+        frames[index] = CGRect(x: x, y: y + (height - natural[index].height) / 2, width: widths[position], height: natural[index].height)
         x += widths[position] + spacing
       }
       y += height + lineSpacing
