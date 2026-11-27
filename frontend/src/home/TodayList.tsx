@@ -13,7 +13,7 @@
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import {
-  AlarmClock, ArrowUpRight, Check, ChevronUp, CircleCheck, CircleHelp, CirclePause, Compass, CornerDownRight, Eye, GitMerge, GitPullRequestArrow, Info, Lightbulb,
+  AlarmClock, ArrowUpRight, Check, ChevronUp, CircleCheck, CircleHelp, Compass, CornerDownRight, Eye, GitMerge, GitPullRequestArrow, Info, Lightbulb,
   LoaderCircle, MessageSquareReply, Play, RefreshCw, ThumbsDown, TriangleAlert, Undo2, UserRoundCheck, type LucideIcon,
 } from 'lucide-react';
 import { useRunningTasks } from '../agents/RunningTasks';
@@ -31,7 +31,7 @@ import { workspaceAgentTaskRoute, workspaceReviewTaskRoute } from '../workspaces
 import { areaFolder, calendarFact, dayText, doneText, handled, pickKey, shortKey, showsToday, waitedText, type TodayScope } from './today';
 import type { TodayAgenda } from './useTodayAgenda';
 import { DoneCard, EffortTicks, StretchMarker, effortTip, showsAsCard, stretchOf, subjectOf } from './DoneCard';
-import { REASONS, pickHistory } from './PickParts';
+import { PickNote, REASONS, pickHistory } from './PickParts';
 import { useStoredPullRequest } from '../pulls/PullRequestStateIcon';
 import { AccountPullRequestScope, WorkspacePullRequestScope } from '../pulls/PullRequestWorkspace';
 import RepoAvatar from '../RepoAvatar';
@@ -362,7 +362,7 @@ export function PickCard({ item, scope, now, after, label, lesson, read, focused
           <button type="button" className="pick-open" title={item.title} onClick={open}><span className="assistant-card__verdict pick-title">{item.title}</span></button>
           {why !== '' && <div className="pick-why">{why}</div>}
           {read !== undefined && read.happening !== '' && <ContextDrawer label="What changed" text={read.happening} headline="" repository={repo ?? ''} />}
-          {item.note != null && <div className="pick-note"><CirclePause size={12} aria-hidden="true" /><span>{item.note}</span></div>}
+          {item.note != null && <PickNote note={item.note} />}
           {lesson !== undefined && (
             <div className="pick-lesson" title={`${lesson.text}\nkept${lesson.from === null ? '' : ` from ${lesson.from}`} · ${keptDay(lesson.at)}`}>
               <Lightbulb size={12} className="pick-lesson__icon" aria-hidden="true" />

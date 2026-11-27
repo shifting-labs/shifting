@@ -1972,8 +1972,9 @@ const QUEUE_CHANGES: WaitingDto = { group: 'work', checks: 'passing', fixable: t
  * @param done what the Assistant did on its own in the last day, for Finished
  * @param notices additional agent cards in the queue
  */
-function upFrontFixture({ asking = false, waiting = [], id = 'question:turn-up', reads = {}, question = true, loading = false, done = [], notices = [] }: { asking?: boolean;
-  waiting?: WaitingDto[]; id?: string; reads?: Record<string, EventReadDto>; question?: boolean; loading?: boolean; done?: AssistantFinishedDto[]; notices?: AppNotice[] } = {}): {
+function upFrontFixture({ asking = false, waiting = [], id = 'question:turn-up', reads = {}, question = true, loading = false, done = [], notices = [], items = AGENDA.items }: {
+  asking?: boolean; waiting?: WaitingDto[]; id?: string; reads?: Record<string, EventReadDto>; question?: boolean; loading?: boolean; done?: AssistantFinishedDto[];
+  notices?: AppNotice[]; items?: AgendaDto['items'] } = {}): {
   host: HTMLElement; asked: AppNotice; words: unknown[][]; marks: unknown[][]; held: unknown[][]; wrongs: unknown[];
   redraw: () => void; queue: (next: WaitingDto[]) => void; dispose: () => void } {
   const asked = { ...notice(id, 'QUESTION', 'task-up', 'Rename the retry setting'), pullRequest: 'owner/repository#58',
@@ -1988,7 +1989,7 @@ function upFrontFixture({ asking = false, waiting = [], id = 'question:turn-up',
     homeDecisions: async () => [], recordHomeDecision: async () => {},
     fixAgendaItem: async () => AGENDA, gotItPick: async () => AGENDA, commentPr: async () => ({}), assistantFinished: async () => done,
     markAssistantDecisionWrong: async (target: unknown) => { wrongs.push(target); } } as unknown as Bridge;
-  let today: TodayAgenda = { agenda: loading ? null : { ...AGENDA, waiting, reads }, error: null, mark: (...args) => { marks.push(args); }, gotIt: () => {}, start: async () => {},
+  let today: TodayAgenda = { agenda: loading ? null : { ...AGENDA, items, waiting, reads }, error: null, mark: (...args) => { marks.push(args); }, gotIt: () => {}, start: async () => {},
     hold: async (...args) => {
       held.push(args);
       if (args[0].startsWith('notice:') && today.agenda !== null) {
@@ -2504,6 +2505,21 @@ async function holdsAnUpFrontActionInItsCard(): Promise<void> {
       'Undo brings the pick’s footer back and marks nothing');
   }
   finally { view.dispose(); }
+  // The head pick says what runs on it and what holds it, and a read that needs the user gives its why, as the Today list does.
+  const asked = AGENDA.items[1];
+  const live = upFrontFixture({ question: false, items: [{ ...asked, running: 'Its checks are running.', note: 'CI Autofix paused: it may not push here.' }],
+    reads: { [asked.ref]: { subject: asked.ref, newest: '2026-10-16T06:00:00Z', at: '2026-10-16T06:30:00Z', needsYou: true,
+      happening: 'riley pushed a fix for the cache key.', why: 'riley asks you to look again', actions: [] } } });
+  try {
+    await settle();
+    element<HTMLButtonElement>('.upfront__tab.is-today', live.host, 'The window has a Today tab').click();
+    await settle();
+    const head = element<HTMLElement>('.upfront-pick', live.host, 'Today shows the running pick');
+    assert(head.querySelector('[title="Its checks are running."]')?.textContent === 'Running'
+      && head.querySelector('.pick-note')?.textContent === 'CI Autofix paused: it may not push here.'
+      && head.querySelector('.upfront-pick__why')?.textContent === 'riley asks you to look again', `The head pick shows what runs, what holds it and the read's why: ${head.textContent}`);
+  }
+  finally { live.dispose(); }
 }
 
 async function countsDownSentRowsIndependently(): Promise<void> {

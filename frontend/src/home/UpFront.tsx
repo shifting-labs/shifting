@@ -35,7 +35,7 @@ import type { WorkItem } from './work';
 import { ASSISTANT, AskPill, CardComposer, CardThread, pickQuestions, useAsk, useCardThread } from './askInCard';
 import { cardAgents } from './cardAgents';
 import { BACK_MS, HoldContext, LINGER_MS, holdState, shownHolds, undoSeconds, useHolds, type Held, type HoldScope, type HoldSubject, type HoldWords, type Holding } from './hold';
-import { REASONS, pickHistory } from './PickParts';
+import { PickNote, REASONS, pickHistory } from './PickParts';
 import PicksSheet from './PicksSheet';
 import { DayRecap } from './Recaps';
 import { RefChips, noticeRefs, openRef, pickRefs, repoKey, type RefItem } from './RefChips';
@@ -742,6 +742,10 @@ function PickHead({ item, today, now, hold, holding }: {
 }) {
   const key = pickKey(item.target, 'global', item.where);
   const step = usePickStep(item, key, openTarget, today.start);
+  // What works on it now and what holds it, as the Today list shows them; a read that needs the user says why in place of the pick's own line.
+  const read = today.agenda?.reads[item.ref];
+  const running = step.rerunning ? 'Its checks are rerunning.' : item.running ?? null;
+  const why = read?.why ?? item.why;
   const waited = item.reason === 'asked' && item.at !== null ? waitedText(item.at, now) : null;
   const refs = pickRefs(item, key);
   const subject = { verdict: pickTitle(item), itemKey: pickShort(item, key), by: [REASONS[item.reason].label, item.size === null ? null : `size ${item.size}`, key].filter(Boolean).join(' · '), refs };
@@ -762,15 +766,18 @@ function PickHead({ item, today, now, hold, holding }: {
       <div className="upfront-pick__main">
         <div className="upfront-pick__line">
           <ReasonTag item={item} />
+          {step.working ? <StatePill text={step.state} spinning />
+            : running !== null && <span title={running}><StatePill text="Running" tone="accent" spinning /></span>}
           {item.upNextOf !== null && <span className="upfront-upnext">Up next</span>}
           <span className="upfront-pick__key" title={key}>{key}</span>
-          <RuleSource history={pickHistory(item, today.agenda?.reads[item.ref])} />
+          <RuleSource history={pickHistory(item, read)} />
           <span className="upfront__spacer" />
           {waited !== null && <span className="upfront-pick__wait" title={`Waited ${waited} for you`}><Hourglass size={12} aria-hidden="true" />{waited}</span>}
           <SizeMark size={item.size} />
         </div>
         <span className="upfront-pick__title">{item.title}</span>
-        {item.why !== '' && <span className="upfront-pick__why">{item.why}</span>}
+        {why !== '' && <span className="upfront-pick__why">{why}</span>}
+        {item.note != null && <PickNote note={item.note} />}
         <RefChips refs={refs} onOpen={openRef} />
         {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
         <CardThread messages={thread.messages} active={active} running={thread.running} answerer={ASSISTANT} />
