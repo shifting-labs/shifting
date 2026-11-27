@@ -203,3 +203,30 @@ private struct ReadFixture {
     try ReadInterest(grantID: grant.grantID, phoneID: phone.id, destinationMacID: mac.id, accountScope: scope, createdAt: now, expiresAt: now + 300_000, query: query)
   }
 }
+
+/// A Mac answers a phone's read from iCloud with one save: it neither checks the read again nor deletes it, each another call,
+/// and the delete another push to the phone.
+@Test func aMacAnswersAReadFromICloudWithOneSave() async throws {
+  let cloud = RecordedDocuments()
+  let answer = try CloudDocument(key: CloudDocument.key(.readProjection, id: UUID()), kind: .readProjection, macID: UUID(),
+                                 expiresAt: .now.addingTimeInterval(600), payload: Data("signed answer".utf8))
+  try await ReadAnswer.publish(answer, accountScope: String(repeating: "a", count: 64), via: cloud)
+  #expect(await cloud.calls == ["save \(answer.key)"])
+}
+
+private actor RecordedDocuments: CompanionDocuments {
+  private(set) var calls: [String] = []
+
+  func document(for key: String, accountScope _: String) -> CloudDocument? {
+    calls.append("read \(key)")
+    return nil
+  }
+
+  func putDocument(_ document: CloudDocument, accountScope _: String) {
+    calls.append("save \(document.key)")
+  }
+
+  func removeDocument(_ key: String, accountScope _: String, matchingPayload _: Data?) {
+    calls.append("delete \(key)")
+  }
+}

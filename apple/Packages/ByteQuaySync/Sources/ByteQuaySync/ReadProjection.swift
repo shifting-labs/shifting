@@ -170,3 +170,22 @@ public extension SignedPayload {
     return projection
   }
 }
+
+/// The document calls on the user's iCloud zone: CloudKitConnection, or a stand-in in tests.
+public protocol CompanionDocuments: Sendable {
+  func document(for key: String, accountScope: String) async throws -> CloudDocument?
+  func putDocument(_ document: CloudDocument, accountScope: String) async throws
+  func removeDocument(_ key: String, accountScope: String, matchingPayload: Data?) async throws
+}
+
+extension CloudKitConnection: CompanionDocuments {}
+
+public enum ReadAnswer {
+  /// How a Mac answers a phone's read that came through iCloud: one save of its signed answer, which wakes the phone once. The
+  /// read stays in iCloud until the phone's next read replaces it, its screen lets it go, or it expires. Checking it again
+  /// first and deleting it after took three more calls and woke the phone a second time. An answer to a read the phone
+  /// replaced meanwhile is one it ignores, and the Mac answers the new read on its next turn.
+  public static func publish(_ answer: CloudDocument, accountScope: String, via cloud: some CompanionDocuments) async throws {
+    try await cloud.putDocument(answer, accountScope: accountScope)
+  }
+}

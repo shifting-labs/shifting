@@ -601,18 +601,15 @@ actor CompanionTransport {
     guard result.source == publishedSource else { throw HelperError.invalidRequest }
     let interest = try verifyInterest(result.request, state: state, identity: identity, scope: scope)
     let cacheID = try interest.cacheID
-    let interestKey = CloudDocument.key(.readInterest, id: cacheID)
-    let original = try result.request.encoded()
-    guard let current = try await cloud.document(for: interestKey, accountScope: scope), current.payload == original else { return }
     let projection = try projection(result, interest: interest)
     let signed = try identity.sign(payload: projection.encoded(), purpose: .readProjection)
     let document = try CloudDocument(key: CloudDocument.key(.readProjection, id: cacheID), kind: .readProjection,
                                      macID: identity.id, expiresAt: date(projection.expiresAt), payload: signed.encoded())
-    try await cloud.putDocument(document, accountScope: scope)
+    try await ReadAnswer.publish(document, accountScope: scope, via: cloud)
     logRead(interest, by: "iCloud")
-    try await cloud.removeDocument(interestKey, accountScope: scope, matchingPayload: original)
+    // After the save, from the inbox as it is then: answers publish side by side, and each takes its own read off.
     if let inbox {
-      try saveInbox(inbox.removing([interestKey]))
+      try saveInbox(inbox.removing([CloudDocument.key(.readInterest, id: cacheID)]))
     }
   }
 
